@@ -9,6 +9,7 @@ import "../semtypes";
 import "../typeinfo";
 import "../ircore";
 import "../irtables";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -83,7 +84,7 @@ function byte_prefix(): ssarc.Helpers {
   h
 }
 
-pub function run(target: string): () {
+pub function run(target: platforms.Target): () {
   let source = "enum List { Cons(string, List), Nil } enum Tree { Branch(Tree, string, Tree), Leaf(string), Empty } struct Box[T] { value: T } function list(own x: List): i32 { return 0; } function tree(own x: Tree): i32 { return 0; } function box(own x: Box[string]): i32 { return 0; } function box_list(own x: Box[List]): i32 { return 0; } function bytes(own x: u8[]): i32 { return 0; }";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let built = semsource.build_module(driven.full);

@@ -53,7 +53,7 @@ function check(n: i32): i32 {
   for b in p.func.graph.blocks {
     let at: i32 = 0;
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.bytes_new()) {
+      if (ins.kind_tag == ssa.BytesNewSem) {
         found = found + 1;
         if (ins.imm != n || !byteconst.valid(ins.str, n) || ins.args.len() != 0) { return 4; }
         if (!refused(p.func, bi, at, ssa.SInst { ...ins, imm: n + 1 })) { return 5; }
@@ -105,7 +105,7 @@ function main(): i32 {
   let found: i32 = 0;
   for b in p.func.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.bytes_new() && ins.imm == 10001 && ins.args.len() == 0) { found = found + 1; }
+      if (ins.kind_tag == ssa.BytesNewSem && ins.imm == 10001 && ins.args.len() == 0) { found = found + 1; }
     }
   }
   if (found != 1) { return 19; }

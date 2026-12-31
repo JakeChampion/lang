@@ -11,6 +11,7 @@ import "../ssacreditabi" as abi;
 import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
+import "../platforms";
 
 function partial_sibling_controls(sub: ircore.Sub): () {
   partial_expect(sub, "partial_left", 1, false, "field differs from incoming", 198);
@@ -77,7 +78,7 @@ function partial_metadata_controls(sub: ircore.Sub): () {
       found = found.append(body);
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
+        if op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_inc" {
           hits += 1;
         } else {
           ops = ops.append(op);
@@ -120,7 +121,7 @@ function selected_sibling_release_control(sub: ircore.Sub): () {
     if b.name == "__sem_drop_Parent" {
       let ops: ir.Op[] = [];
       for op in b.ops {
-        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
+        if op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_dec" {
           releases += 1;
           if releases == 2 {
             ops = ops.append(ir.op_call_direct("__fern_rc_is_unique", 1));
@@ -150,14 +151,14 @@ function selected_body_controls(sub: ircore.Sub): () {
         let ops: ir.Op[] = [];
         let i = 0;
         for op in b.ops {
-          if mutation == 0 && i > 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && b.ops[i - 1].kind_tag == ir.kind_id("load_local") && b.ops[i - 1].i32_imm == 0 {
+          if mutation == 0 && i > 0 && op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_dec" && b.ops[i - 1].kind_tag == ir.LoadLocalKind && b.ops[i - 1].i32_imm == 0 {
             hits += 1;
-          } else if mutation == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
+          } else if mutation == 1 && op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_inc" {
             hits += 1;
-          } else if mutation == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
+          } else if mutation == 2 && op.kind_tag == ir.CallDirectKind && op.str == "__sem_release_Parent" {
             ops = ops.append(ir.op_load_local(0)).append(op).append(ir.op_drop()).append(op);
             hits += 1;
-          } else if mutation == 3 && op.kind_tag == ir.kind_id("struct_get") && hits == 0 {
+          } else if mutation == 3 && op.kind_tag == ir.StructGetKind && hits == 0 {
             ops = ops.append(ir.Op { ...op, i32_imm: 1 });
             hits += 1;
           } else {
@@ -189,7 +190,7 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
     if body.name == name {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if op.kind_tag == ir.kind_id("return") {
+        if op.kind_tag == ir.ReturnKind {
           hits += 1;
           ops = caller_condition(ops, body, op, mode);
           ops = caller_invocation(ops, mode);
@@ -200,7 +201,7 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
     } else if body.name == "assertion" && mode == 12 {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if op.kind_tag == ir.kind_id("load_local") && op.i32_imm == 0 {
+        if op.kind_tag == ir.LoadLocalKind && op.i32_imm == 0 {
           ops = ops.append(ir.op_const_i32(0));
         } else {
           ops = ops.append(op);
@@ -228,7 +229,7 @@ function caller_invocation(ops: ir.Op[], mode: i32): ir.Op[] {
     ops = ops.append(ir.op_const_i32(7));
     arity = 3;
   } else if mode == 11 {
-    ops = ops.append(ir.op_const_i32(1)).append(ir.op_bin("add", 0, false));
+    ops = ops.append(ir.op_const_i32(1)).append(ir.op_bin(ir.AddKind, 0, false));
   }
   let callee = "assertion";
   if mode == 13 {
@@ -243,13 +244,13 @@ function caller_invocation(ops: ir.Op[], mode: i32): ir.Op[] {
 
 function caller_condition(ops: ir.Op[], body: irtables.LowerResult, op: ir.Op, mode: i32): ir.Op[] {
   if mode >= 5 && mode <= 7 {
-    ops = ops.append(ir.op_load_local(1)).append(ir.Op { ...op, kind_tag: ir.kind_id("struct_get"), i32_imm: 0 }).append(ir.op_const_i32(0)).append(ir.op_bin("gt_s", 0, false)).append(ir.op_store_local(body.n_locals));
+    ops = ops.append(ir.op_load_local(1)).append(ir.Op { ...op, kind_tag: ir.StructGetKind, i32_imm: 0 }).append(ir.op_const_i32(0)).append(ir.op_bin(ir.GtSKind, 0, false)).append(ir.op_store_local(body.n_locals));
     if mode >= 6 {
       ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_if(0));
     }
     ops = ops.append(ir.op_load_local(body.n_locals));
     if mode == 7 {
-      ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("eq", 0, false));
+      ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin(ir.EqKind, 0, false));
     }
   } else if mode == 3 {
     ops = ops.append(ir.op_load_local(1));
@@ -329,10 +330,10 @@ function origin_mutated_bodies(sub: ircore.Sub, mode: i32): irtables.LowerResult
     if mode == 13 && b.name == "select_parent" || mode == 16 && b.name == "parent" {} else {
       let ops: ir.Op[] = [];
       for op in b.ops {
-        if b.name == "parent" && mode == 20 && op.kind_tag == ir.kind_id("return") {
+        if b.name == "parent" && mode == 20 && op.kind_tag == ir.ReturnKind {
           ops = ops.append(ir.op_call_direct("unknown", 0)).append(ir.op_drop());
         }
-        if b.name == "select_parent" && op.kind_tag == ir.kind_id("call_direct") && op.str == "parent" && (mode == 19 || mode == 21) {
+        if b.name == "select_parent" && op.kind_tag == ir.CallDirectKind && op.str == "parent" && (mode == 19 || mode == 21) {
           ops = ops.append(ir.Op { ...op, str: if mode == 19 { "unbound" } else { "renamed_constructor" } });
         } else {
           ops = ops.append(op);
@@ -443,7 +444,7 @@ function source(mode: i32): string {
     + "function main(): i32 { let l = " + value + "; let p = " + init + "; return " + result + "; }\n"
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let reasons = ["", "", "user finalizer", "user finalizer", "child is not a flat", "exactly the result child", "", "user finalizer", "", "user finalizer"];
   for mode in 0..10 {
     let driven = semlower.driven(boxed.parsed(source(mode), ["extract"]), target);
@@ -535,7 +536,7 @@ function replacement_source(mode: i32): string {
     + "function main(): i32 { let l: " + child_type + " = " + value + "; let p = " + init + "; return " + result + "; }\n"
 }
 
-function replacement_checks(target: string): () {
+function replacement_checks(target: platforms.Target): () {
   let reasons = ["", "user finalizer", "user finalizer", "child is not a flat", "exactly the incoming child", ""];
   for mode in 0..6 {
     let sub = semlower.driven(boxed.parsed(replacement_source(mode), ["replace"]), target).sub;
@@ -565,7 +566,7 @@ function replacement_checks(target: string): () {
           let ops: ir.Op[] = [];
           let removed = 0;
           for op in b.ops {
-            if op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
+            if op.kind_tag == ir.CallDirectKind && op.str == "__sem_release_Parent" {
               removed += 1;
             } else {
               ops = ops.append(op);
@@ -616,7 +617,7 @@ function selected_source(mode: i32): string {
     + "function main(): i32 { let l = Leaf { n: 7, a:7, b:7, c:7, d:7 }; let p = Parent { left: l, marker: 9, right: " + value + " }; return extract_left(p).n; }\n"
 }
 
-function selected_checks(target: string): () {
+function selected_checks(target: platforms.Target): () {
   for mode in 0..4 {
     let sub = semlower.driven(boxed.parsed(selected_source(mode), ["extract_left", "extract_right"]), target).sub;
     let left_reason = "";
@@ -748,7 +749,7 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
     if body.name == name {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
+        if op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_dec" {
           hits += 1;
           ops = ops.append(ir.op_store_local(body.n_locals));
           ops = ops.append(ir.op_load_local(0)).append(ir.op_const_i32(0)).append(ir.op_struct_set(field, 0));
@@ -778,7 +779,7 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
   ircore.Sub { ...sub, bodies: bodies }
 }
 
-function partial_checks(target: string): () {
+function partial_checks(target: platforms.Target): () {
   let reasons = ["", "", "", "sibling type or user finalizer", "sibling is not a flat", "nominal type or user finalizer", "nominal type or user finalizer", "exactly two child fields"];
   for mode in 0..8 {
     let sub = semlower.driven(boxed.parsed(partial_source(mode), ["partial_left", "partial_right"]), target).sub;
@@ -810,7 +811,7 @@ function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: strin
   }
 }
 
-function assertion_checks(target: string): () {
+function assertion_checks(target: platforms.Target): () {
   let source = "@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   assertion_expect(sub, "assertion", true, "proved scalar", 210);
@@ -851,8 +852,8 @@ function assertion_checks(target: string): () {
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in b.ops {
-    if op.kind_tag == ir.kind_id("exit") {
-      ops = ops.append(ir.Op { ...op, kind_tag: ir.kind_id("call_direct"), str: "unknown_effect", i32_imm: 1 });
+    if op.kind_tag == ir.ExitKind {
+      ops = ops.append(ir.Op { ...op, kind_tag: ir.CallDirectKind, str: "unknown_effect", i32_imm: 1 });
       hits += 1;
     } else {
       ops = ops.append(op);
@@ -864,7 +865,7 @@ function assertion_checks(target: string): () {
   assertion_expect(sub, "assertion", true, "proved scalar", 227);
 }
 
-function caller_controls(target: string): () {
+function caller_controls(target: platforms.Target): () {
   let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(boxed.parsed(text, ["partial_left", "partial_right"]), target).sub;
   for field in [0, 1] {
@@ -949,7 +950,7 @@ function producer_source(mode: i32): string {
     + "function main(): i32 { let ps: Map[i32, Parent] = Map { 0: parent(leaf(" + value + "), " + right_value + ") }; return ps.len() - 1; }\n"
 }
 
-function producer_checks(target: string): () {
+function producer_checks(target: platforms.Target): () {
   let reasons = ["", "", "", "unsupported producer result or finalizer", "unsupported producer child or finalizer", "producer child is not flat", "unsupported producer layout or ABI arity"];
   let mode = 0;
   for why in reasons {
@@ -997,7 +998,7 @@ function producer_checks(target: string): () {
       producer_expect(ircore.Sub { ...sub, bodies: [irtables.LowerResult { ...body, ok: false }], extra: [] }, "parent", 0, "unproduced producer body", 230);
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if op.kind_tag == ir.kind_id("return") {
+        if op.kind_tag == ir.ReturnKind {
           ops = ops.append(ir.op_call_direct("unknown", 0)).append(ir.op_drop());
         }
         ops = ops.append(op);
@@ -1019,7 +1020,7 @@ function origin_caller_expect(sub: ircore.Sub, name: string, why: string): () {
   }
 }
 
-function origin_caller_checks(target: string): () {
+function origin_caller_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let leaf = if generic { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
     let child = if generic { "Leaf[i32]" } else { "Leaf" };
@@ -1045,31 +1046,31 @@ function origin_caller_checks(target: string): () {
 }
 
 function main(): i32 {
-  origin_caller_checks("arm64-darwin");
-  origin_caller_checks("x86-64-linux");
-  origin_caller_checks("wasm32-wasi");
-  producer_checks("arm64-darwin");
-  producer_checks("x86-64-linux");
-  producer_checks("wasm32-wasi");
-  caller_controls("arm64-darwin");
-  caller_controls("x86-64-linux");
-  caller_controls("wasm32-wasi");
-  assertion_checks("arm64-darwin");
-  assertion_checks("x86-64-linux");
-  assertion_checks("wasm32-wasi");
+  origin_caller_checks(platforms.Arm64DarwinTarget);
+  origin_caller_checks(platforms.X86LinuxTarget);
+  origin_caller_checks(platforms.Wasm32WasiTarget);
+  producer_checks(platforms.Arm64DarwinTarget);
+  producer_checks(platforms.X86LinuxTarget);
+  producer_checks(platforms.Wasm32WasiTarget);
+  caller_controls(platforms.Arm64DarwinTarget);
+  caller_controls(platforms.X86LinuxTarget);
+  caller_controls(platforms.Wasm32WasiTarget);
+  assertion_checks(platforms.Arm64DarwinTarget);
+  assertion_checks(platforms.X86LinuxTarget);
+  assertion_checks(platforms.Wasm32WasiTarget);
   runtime_checks();
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
-  replacement_checks("arm64-darwin");
-  replacement_checks("x86-64-linux");
-  replacement_checks("wasm32-wasi");
-  selected_checks("arm64-darwin");
-  selected_checks("x86-64-linux");
-  selected_checks("wasm32-wasi");
-  partial_checks("arm64-darwin");
-  partial_checks("x86-64-linux");
-  partial_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
+  replacement_checks(platforms.Arm64DarwinTarget);
+  replacement_checks(platforms.X86LinuxTarget);
+  replacement_checks(platforms.Wasm32WasiTarget);
+  selected_checks(platforms.Arm64DarwinTarget);
+  selected_checks(platforms.X86LinuxTarget);
+  selected_checks(platforms.Wasm32WasiTarget);
+  partial_checks(platforms.Arm64DarwinTarget);
+  partial_checks(platforms.X86LinuxTarget);
+  partial_checks(platforms.Wasm32WasiTarget);
   print("typed physical containment: layouts, finalizers and replacement ABI checked");
   0
 }

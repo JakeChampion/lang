@@ -7,6 +7,7 @@ import "../irtables";
 import "../ssarc";
 import "../semtypes";
 import "../typeinfo";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -98,7 +99,7 @@ function mapping(source: string): () {
   require(same(pruned[0], renamed) && same(pruned[1], first), 247);
 }
 
-function generic(target: string): () {
+function generic(target: platforms.Target): () {
   let source = "struct Box[T] { value: T } @noinline function discard(own x: Box[string]): i32 { return 0; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let drop_box: (own Box[string]) => i32 = discard; return drop_box(Box { value: \"x\" }); }";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   nominal(sub.physical_origins.extra, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box__string", args: [] }));
@@ -113,7 +114,7 @@ function generic(target: string): () {
   require(keys > 0, 253);
 }
 
-pub function run(target: string): () {
+pub function run(target: platforms.Target): () {
   let source = "enum List { Cons(string, List), Nil } @noinline function discard(own x: List): i32 { return 0; } function main(): i32 { return discard(Cons(\"x\", Nil)); }";
   let d = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let g = semlower.program(d);

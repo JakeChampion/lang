@@ -1,3 +1,4 @@
+import "./ssa";
 import "./ir";
 import "./irtables";
 import "./ssasem";
@@ -36,14 +37,14 @@ pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
   while i < funcs.len() {
     for b in funcs[i].graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.call_value() {
+        if ins.kind_tag == ssa.CallValueSem {
           through = through.with(i, through[i].append(value_sig(funcs[i], [ins.args[0]])));
-        } else if ins.kind_tag == ssasem.closure_new() {
+        } else if ins.kind_tag == ssa.ClosureNewSem {
           made = made.append(ins.str);
           made_sigs = made_sigs.append(value_sig(funcs[i], [ins.result]));
-        } else if ins.kind_tag == ssasem.call() && ssasem.is_dyn_call(ins.str) {
+        } else if ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
           dyn_calls = dyn_calls.with(i, true);
-        } else if ins.kind_tag == ssasem.call() {
+        } else if ins.kind_tag == ssa.CallSem {
           if ins.str == "__task_park" || ins.str == "__task_park_until" {
             marks = marks.with(i, true);
           }
@@ -96,7 +97,7 @@ function any_park(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.call() && (ins.str == "__task_park" || ins.str == "__task_park_until") {
+        if ins.kind_tag == ssa.CallSem && (ins.str == "__task_park" || ins.str == "__task_park_until") {
           return true;
         }
       }
@@ -203,10 +204,10 @@ function spread(seed: bool[], callers: i32[][], keys: string[]): bool[] {
 }
 
 function is_site(o: ir.Op, set: Set): bool {
-  if o.kind_tag == ir.K_CALL_DIRECT {
+  if o.kind_tag == ir.CallDirectKind {
     return o.str == "__task_park" || o.str == "__fern_task_park" || o.str == "__task_park_until" || o.str == "__fern_task_park_until" || set.rows.has(o.str);
   }
-  if o.kind_tag == ir.K_CALL_INDIRECT || o.kind_tag == ir.K_CALL_CLOSURE_DIRECT || o.kind_tag == ir.K_DYN_DISPATCH {
+  if o.kind_tag == ir.CallIndirectKind || o.kind_tag == ir.CallClosureDirectKind || o.kind_tag == ir.DynDispatchKind {
     return set.indirect;
   }
   false
@@ -229,7 +230,7 @@ struct Tx {
 
 pub function transform_state(r: irtables.LowerState, set: Set): irtables.LowerState {
   for o in r.ops {
-    if o.kind_tag == ir.K_BR_TABLE {
+    if o.kind_tag == ir.BrTableKind {
       return irtables.LowerState { ...r, ok: false, why: "a suspending function has a br_table, and the state transform has no edges for a table" };
     }
   }
@@ -279,11 +280,11 @@ function run(r: irtables.LowerState, set: Set): Tx {
   i = 0;
   while i < n {
     let k = ops[i].kind_tag;
-    if k == ir.K_BLOCK || k == ir.K_LOOP || k == ir.K_IF {
+    if k == ir.BlockKind || k == ir.LoopKind || k == ir.IfKind {
       stack = stack.append(i);
-    } else if k == ir.K_ELSE {
+    } else if k == ir.ElseKind {
       else_of = else_of.with(stack[stack.len() - 1], i);
-    } else if k == ir.K_END {
+    } else if k == ir.EndKind {
       let opener = stack[stack.len() - 1];
       stack = sub_i32(stack, 0, stack.len() - 1);
       end_of = end_of.with(opener, i);
@@ -300,20 +301,20 @@ function run(r: irtables.LowerState, set: Set): Tx {
       if t.why == "" {
         i = group_end(ops, i) - 1;
       }
-    } else if (k == ir.K_BLOCK || k == ir.K_LOOP || k == ir.K_IF) && site_free(t, ops, i) {
+    } else if (k == ir.BlockKind || k == ir.LoopKind || k == ir.IfKind) && site_free(t, ops, i) {
       t = Tx { ...t, seg: util.append_all(t.seg, sub_ops(ops, i, t.end_of[i] + 1)) };
       i = t.end_of[i];
-    } else if k == ir.K_IF {
+    } else if k == ir.IfKind {
       t = routed_if(t, r, set, ops, i);
-    } else if k == ir.K_BRIF {
+    } else if k == ir.BrifKind {
       t = routed_brif(t, r, set, o);
-    } else if k == ir.K_BLOCK || k == ir.K_LOOP {
+    } else if k == ir.BlockKind || k == ir.LoopKind {
       t = open_scope(t, r, set, ops, i);
       t = Tx { ...t, out: t.out.append(o) };
-    } else if k == ir.K_ELSE {
+    } else if k == ir.ElseKind {
       t = flush(t);
       t = Tx { ...t, out: t.out.append(o) };
-    } else if k == ir.K_END {
+    } else if k == ir.EndKind {
       t = flush(t);
       let top = t.carry.len() - 1;
       t = Tx { ...t, out: t.out.append(o), seg: t.carry[top], carry: sub_carry(t.carry, top) };
@@ -359,7 +360,7 @@ function arm_end(t: Tx, at: i32): i32 {
 }
 
 function normal_test(t: Tx): ir.Op[] {
-  [ir.op_load_local(t.ci), ir.op_const_i32(-1), ir.op_bin("eq", 0, false)]
+  [ir.op_load_local(t.ci), ir.op_const_i32(-1), ir.op_bin(ir.EqKind, 0, false)]
 }
 
 function flush(t: Tx): Tx {
@@ -385,7 +386,7 @@ function site_free(t: Tx, ops: ir.Op[], at: i32): bool {
   }
   for j in at..end + 1 {
     let k = ops[j].kind_tag;
-    if (k == ir.K_BLOCK || k == ir.K_LOOP || k == ir.K_IF) && ops[j].i32_imm != 0 {
+    if (k == ir.BlockKind || k == ir.LoopKind || k == ir.IfKind) && ops[j].i32_imm != 0 {
       return false;
     }
   }
@@ -399,7 +400,7 @@ function guarded(seg: ir.Op[]): ir.Op[] {
   let depth = 0;
   for o in seg {
     let k = o.kind_tag;
-    if (k == ir.K_BR || k == ir.K_BRIF) && o.i32_imm >= depth {
+    if (k == ir.BrKind || k == ir.BrifKind) && o.i32_imm >= depth {
       out = out.append(ir.Op { ...o, i32_imm: o.i32_imm + 1 });
     } else {
       out = out.append(o);
@@ -409,11 +410,11 @@ function guarded(seg: ir.Op[]): ir.Op[] {
   out
 }
 
-function nest_step(k: i32): i32 {
-  if k == ir.K_BLOCK || k == ir.K_LOOP || k == ir.K_IF {
+function nest_step(k: ir.OpKind): i32 {
+  if k == ir.BlockKind || k == ir.LoopKind || k == ir.IfKind {
     return 1;
   }
-  if k == ir.K_END {
+  if k == ir.EndKind {
     return -1;
   }
   0
@@ -431,15 +432,15 @@ function ends_control(seg: ir.Op[]): bool {
 }
 
 function prologue(t: Tx, r: irtables.LowerState): ir.Op[] {
-  let out: ir.Op[] = [ir.op_call_direct("__fern_task_mode", 0), ir.op_const_i32(2), ir.op_bin("eq", 0, false), ir.op_if(0)];
+  let out: ir.Op[] = [ir.op_call_direct("__fern_task_mode", 0), ir.op_const_i32(2), ir.op_bin(ir.EqKind, 0, false), ir.op_if(0)];
   out = util.append_all(out, [ir.op_call_direct("__fern_task_pop_w", 0), ir.op_store_local(t.ci)]);
-  out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(frame_tag(r.name)), ir.op_bin("ne", 0, false), ir.op_if(0)]);
+  out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(frame_tag(r.name)), ir.op_bin(ir.NeKind, 0, false), ir.op_if(0)]);
   out = util.append_all(out, [ir.op_call_direct("__fern_oob_abort", 0), ir.op_drop(), ir.op_end()]);
   out = util.append_all(out, [ir.op_call_direct("__fern_task_pop_w", 0), ir.op_store_local(t.ci)]);
   for k in 0..t.saves.len() {
     let slots = t.saves[k];
     if slots.len() > 0 {
-      out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(k), ir.op_bin("eq", 0, false), ir.op_if(0)]);
+      out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(k), ir.op_bin(ir.EqKind, 0, false), ir.op_if(0)]);
       out = util.append_all(out, [ir.op_const_i32(slots.len()), ir.op_call_direct("__fern_task_take", 1), ir.op_store_local(t.tc)]);
       for i in 0..slots.len() {
         out = util.append_all(out, word_at(t, i));
@@ -503,7 +504,7 @@ function site(t: Tx, r: irtables.LowerState, set: Set, ops: ir.Op[], at: i32, k:
   }
   let t2 = flush(Tx { ...c.t, seg: c.prefix });
   let out = util.append_all(t2.out, normal_test(t2));
-  out = util.append_all(out, [ir.op_load_local(t2.ci), ir.op_const_i32(k), ir.op_bin("eq", 0, false), ir.op_bin("or", 0, false), ir.op_if(0)]);
+  out = util.append_all(out, [ir.op_load_local(t2.ci), ir.op_const_i32(k), ir.op_bin(ir.EqKind, 0, false), ir.op_bin(ir.OrKind, 0, false), ir.op_if(0)]);
   out = util.append_all(out, args);
   out = out.append(call);
   out = util.append_all(out, stores);
@@ -511,7 +512,7 @@ function site(t: Tx, r: irtables.LowerState, set: Set, ops: ir.Op[], at: i32, k:
   out = out.append(ir.op_store_local(t2.ci));
   out = out.append(ir.op_end());
   let saved = site_saves(t2, r, at, call, util.append_all(args, c.carried));
-  out = util.append_all(out, [ir.op_call_direct("__fern_task_mode", 0), ir.op_const_i32(1), ir.op_bin("eq", 0, false), ir.op_if(0)]);
+  out = util.append_all(out, [ir.op_call_direct("__fern_task_mode", 0), ir.op_const_i32(1), ir.op_bin(ir.EqKind, 0, false), ir.op_if(0)]);
   out = util.append_all(out, save_ops(t2, r, saved, k));
   out = out.append(dummy(r));
   out = out.append(ir.op_return());
@@ -537,7 +538,7 @@ function word_at(t: Tx, i: i32): ir.Op[] {
   if i == 0 {
     return [ir.op_load_local(t.tc)];
   }
-  [ir.op_load_local(t.tc), ir.op_const_i32(i * 8), ir.op_bin("add", ir.width_ptr(), true)]
+  [ir.op_load_local(t.tc), ir.op_const_i32(i * 8), ir.op_bin(ir.AddKind, ir.width_ptr(), true)]
 }
 
 function to_word(class: string): ir.Op[] {
@@ -561,11 +562,11 @@ function from_word(class: string): ir.Op[] {
 }
 
 function group_end(ops: ir.Op[], at: i32): i32 {
-  if at + 1 >= ops.len() || ops[at + 1].kind_tag != ir.K_STORE_LOCAL && ops[at + 1].kind_tag != ir.K_DROP {
+  if at + 1 >= ops.len() || ops[at + 1].kind_tag != ir.StoreLocalKind && ops[at + 1].kind_tag != ir.DropKind {
     return -1;
   }
   let end = at + 2;
-  while end + 1 < ops.len() && ops[end].kind_tag == ir.K_CALL_WORD && ops[end + 1].kind_tag == ir.K_STORE_LOCAL {
+  while end + 1 < ops.len() && ops[end].kind_tag == ir.CallWordKind && ops[end + 1].kind_tag == ir.StoreLocalKind {
     end += 2;
   }
   end
@@ -612,10 +613,10 @@ function read_lo(o: ir.Op): i32 {
 }
 
 function read_count(o: ir.Op): i32 {
-  if o.kind_tag == ir.K_LOAD_LOCAL {
+  if o.kind_tag == ir.LoadLocalKind {
     return 1;
   }
-  if o.kind_tag == ir.K_DYN_DISPATCH {
+  if o.kind_tag == ir.DynDispatchKind {
     return o.width;
   }
   0
@@ -652,7 +653,7 @@ function live_in(ops: ir.Op[], else_of: i32[], end_of: i32[], n_slots: i32): i32
     let i = stack[top];
     queued = queued.with(i, false);
     let o = ops[i];
-    let kills = o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL;
+    let kills = o.kind_tag == ir.StoreLocalKind || o.kind_tag == ir.TeeLocalKind;
     let kill = o.i32_imm;
     let lo = read_lo(o);
     let hi = lo + read_count(o);
@@ -741,9 +742,9 @@ function flow(ops: ir.Op[], else_of: i32[], end_of: i32[]): Flow {
     next = next.append(next_op(ops, i, open, end_of));
     jump = jump.append(jump_op(ops, i, open, else_of, end_of));
     let k = ops[i].kind_tag;
-    if k == ir.K_BLOCK || k == ir.K_LOOP || k == ir.K_IF {
+    if k == ir.BlockKind || k == ir.LoopKind || k == ir.IfKind {
       open = open.append(i);
-    } else if k == ir.K_END {
+    } else if k == ir.EndKind {
       open = sub_i32(open, 0, open.len() - 1);
     }
   }
@@ -752,13 +753,13 @@ function flow(ops: ir.Op[], else_of: i32[], end_of: i32[]): Flow {
 
 function next_op(ops: ir.Op[], at: i32, open: i32[], end_of: i32[]): i32 {
   let k = ops[at].kind_tag;
-  if k == ir.K_BR {
+  if k == ir.BrKind {
     return branch_target(ops, open, end_of, ops[at].i32_imm, ops.len());
   }
-  if k == ir.K_RETURN || k == ir.K_EXIT {
+  if k == ir.ReturnKind || k == ir.ExitKind {
     return ops.len();
   }
-  if k == ir.K_ELSE {
+  if k == ir.ElseKind {
     return end_of[open[open.len() - 1]];
   }
   at + 1
@@ -766,10 +767,10 @@ function next_op(ops: ir.Op[], at: i32, open: i32[], end_of: i32[]): i32 {
 
 function jump_op(ops: ir.Op[], at: i32, open: i32[], else_of: i32[], end_of: i32[]): i32 {
   let k = ops[at].kind_tag;
-  if k == ir.K_BRIF {
+  if k == ir.BrifKind {
     return branch_target(ops, open, end_of, ops[at].i32_imm, ops.len());
   }
-  if k != ir.K_IF {
+  if k != ir.IfKind {
     return -1;
   }
   if else_of[at] >= 0 {
@@ -783,7 +784,7 @@ function branch_target(ops: ir.Op[], open: i32[], end_of: i32[], depth: i32, n: 
     return n;
   }
   let opener = open[open.len() - 1 - depth];
-  if ops[opener].kind_tag == ir.K_LOOP {
+  if ops[opener].kind_tag == ir.LoopKind {
     return opener;
   }
   end_of[opener]
@@ -806,7 +807,7 @@ function carry_out(t: Tx, r: irtables.LowerState, set: Set, hi: i32, body: ir.Op
     let chain = sub_ops(t.seg, s, end);
     let pure = true;
     for o in chain {
-      if !ir.pure_value_op(o) || o.kind_tag == ir.K_LOAD_LOCAL && stores_slot(body, o.i32_imm) {
+      if !ir.pure_value_op(o) || o.kind_tag == ir.LoadLocalKind && stores_slot(body, o.i32_imm) {
         pure = false;
       }
     }
@@ -847,17 +848,17 @@ function producer_of(chain: ir.Op[]): i32 {
 }
 
 function value_class(t: Tx, r: irtables.LowerState, set: Set, o: ir.Op): string {
-  if o.kind_tag == ir.K_LOAD_LOCAL {
+  if o.kind_tag == ir.LoadLocalKind {
     return slot_class(t, r, o.i32_imm);
   }
-  if o.kind_tag == ir.K_CALL_DIRECT {
+  if o.kind_tag == ir.CallDirectKind {
     let row = set.rows.find(o.str);
     if row >= 0 {
       return set.classes[row];
     }
     return "";
   }
-  if o.kind_tag == ir.K_ARR_MAKE || o.kind_tag == ir.K_STRUCT_MAKE || o.kind_tag == ir.K_TUPLE_MAKE || o.kind_tag == ir.K_STR_CONCAT {
+  if o.kind_tag == ir.ArrMakeKind || o.kind_tag == ir.StructMakeKind || o.kind_tag == ir.TupleMakeKind || o.kind_tag == ir.StrConcatKind {
     return "w";
   }
   ""
@@ -913,7 +914,7 @@ function sub_carry(xs: ir.Op[][], n: i32): ir.Op[][] {
 
 function stores_slot(ops: ir.Op[], slot: i32): bool {
   for o in ops {
-    if (o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL) && o.i32_imm == slot {
+    if (o.kind_tag == ir.StoreLocalKind || o.kind_tag == ir.TeeLocalKind) && o.i32_imm == slot {
       return true;
     }
   }
@@ -957,7 +958,7 @@ function routed_cond(t: Tx, r: irtables.LowerState, set: Set, lo: i32, hi: i32, 
   out = out.append(ir.op_store_local(t.tc));
   out = out.append(ir.op_else());
   if hi > lo {
-    out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(lo), ir.op_bin("ge_s", 0, false), ir.op_load_local(t.ci), ir.op_const_i32(hi), ir.op_bin("lt_s", 0, false), ir.op_bin("and", 0, false)]);
+    out = util.append_all(out, [ir.op_load_local(t.ci), ir.op_const_i32(lo), ir.op_bin(ir.GeSKind, 0, false), ir.op_load_local(t.ci), ir.op_const_i32(hi), ir.op_bin(ir.LtSKind, 0, false), ir.op_bin(ir.AndKind, 0, false)]);
   } else {
     out = out.append(ir.op_const_i32(0));
   }

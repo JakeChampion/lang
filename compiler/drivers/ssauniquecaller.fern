@@ -1,6 +1,7 @@
 import "../ssauniquecaller" as caller;
 import "../ssaprepare";
 import "../ssa";
+import "../platforms";
 import "std/string";
 
 function require(ok: bool, code: i32): () {
@@ -9,7 +10,7 @@ function require(ok: bool, code: i32): () {
   }
 }
 
-function check(text: string, arch: string, f: ssa.SFunc, expected: bool): () {
+function check(text: string, arch: platforms.Isa, f: ssa.SFunc, expected: bool): () {
   let p = caller.check_body(text, arch, f);
   let rows = caller.check_lines(text.split("\n"), arch, f);
   require(rows.ok == p.ok && rows.function_name == p.function_name && rows.message == p.message, 188);
@@ -31,8 +32,8 @@ function change(text: string, old: string, replacement: string): string {
   out
 }
 
-function paths(text: string, arch: string, f: ssa.SFunc): () {
-  let jump = if arch == "arm64" { "    b " } else { "    jmp " };
+function paths(text: string, arch: platforms.Isa, f: ssa.SFunc): () {
+  let jump = if arch == platforms.Arm64Isa { "    b " } else { "    jmp " };
   let reg = "__fn_" + f.name + ".r:\n";
   let prefix = jump + ".Lpath_first\n.Lpath_back:\n" + jump + ".Lpath_body\n.Lpath_first:\n" + jump + ".Lpath_back\n.Lpath_body:\n";
   check(change(text, reg, reg + prefix), arch, f, true);
@@ -41,8 +42,8 @@ function paths(text: string, arch: string, f: ssa.SFunc): () {
   indexed_paths(text, arch, f);
 }
 
-function indexed_paths(text: string, arch: string, f: ssa.SFunc): () {
-  let jump = if arch == "arm64" { "    b " } else { "    jmp " };
+function indexed_paths(text: string, arch: platforms.Isa, f: ssa.SFunc): () {
+  let jump = if arch == platforms.Arm64Isa { "    b " } else { "    jmp " };
   let reg = "__fn_" + f.name + ".r:\n";
   let prefix = jump + ".Lindexed0\n";
   let i = 65;
@@ -63,7 +64,7 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
   let f = row.body.formed.f;
   let text = row.assembly;
   let arch = row.context.architecture;
-  let arm = arch == "arm64";
+  let arm = arch == platforms.Arm64Isa;
   check(text, arch, f, !aligned);
   if aligned {
     return;
@@ -77,7 +78,7 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
   require(!caller.check_lines([text], arch, f).ok, 190);
   require(!caller.check_lines(padded.append(".set hidden, 0"), arch, f).ok, 191);
   check("\n" + text + "\n", arch, f, true);
-  check(text, "wasi", f, false);
+  check(text, platforms.Wasm32Isa, f, false);
   check(text, arch, ssa.SFunc { ...f, nparams: 2 }, false);
   check(text, arch, ssa.SFunc { ...f, takes_env: true }, false);
   check(text, arch, ssa.SFunc { ...f, name: "other" }, false);
@@ -116,8 +117,8 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
   }
 }
 
-function successors(text: string, arch: string, f: ssa.SFunc): () {
-  let arm = arch == "arm64";
+function successors(text: string, arch: platforms.Isa, f: ssa.SFunc): () {
+  let arm = arch == platforms.Arm64Isa;
   let seven = if arm { "mov x0, #7" } else { "movl $7, %eax" };
   let nine = if arm { "mov x0, #9" } else { "movl $9, %eax" };
   check(change(text, seven, nine), arch, f, false);

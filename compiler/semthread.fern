@@ -8,6 +8,8 @@ import "./semrecords";
 import "./sourcepos";
 import "./typeinfo";
 import "./util";
+import "./ir";
+import "./ir";
 
 pub struct Threaded { f: ssasem.Func, changed: i32 }
 
@@ -81,13 +83,13 @@ function decidable(g: ssa.SFunc): bool {
         continue;
       }
       let k = ins.kind_tag;
-      if k == ssa.CONST_BOOL || k == ssa.CONST_INT {
+      if k == ssa.ConstBoolIns || k == ssa.ConstIntIns {
         constant = constant.with(ins.result, true);
-      } else if ins.args.len() == 1 && (k == ssa.COPY || k == ssasem.variant_get() || k == ssasem.record_get() || k == ssasem.tuple_get()) || ins.args.len() >= 1 && ssasem.is_field_step(ins) {
+      } else if ins.args.len() == 1 && (k == ssa.CopyIns || k == ssa.VariantGetSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem) || ins.args.len() >= 1 && ssasem.is_field_step(ins) {
         up = up.with(ins.result, ins.args[0]);
-      } else if k == ssasem.variant_is() && ins.args.len() == 1 {
+      } else if k == ssa.VariantIsSem && ins.args.len() == 1 {
         tested = tested.append(ins.args[0]);
-      } else if k == ssa.BINARY && ast.is_comparison(ins.op) && ins.args.len() == 2 {
+      } else if k == ssa.BinaryIns && ast.is_comparison(ins.op) && ins.args.len() == 2 {
         compared = compared.append(ins.args[0]).append(ins.args[1]);
       }
     }
@@ -142,7 +144,7 @@ function with_phi_operands(g: ssa.SFunc, up: i32[], constant: bool[], tested: i3
   let values = tested;
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag != ssa.PHI || ins.result < 0 || ins.result >= g.nvals || !root[ins.result] {
+      if ins.kind_tag != ssa.PhiIns || ins.result < 0 || ins.result >= g.nvals || !root[ins.result] {
         continue;
       }
       if any_constant(constant, ins.args) {
@@ -216,7 +218,7 @@ function decided_term(f: ssasem.Func, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm
 
 function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): i32 {
   let c = through_copies(s.defs, cond);
-  if c.kind_tag == ssa.CONST_BOOL {
+  if c.kind_tag == ssa.ConstBoolIns {
     if c.imm != 0 {
       return 1;
     }
@@ -255,7 +257,7 @@ function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): i32 {
 }
 
 function float_constant(f: ssasem.Func, ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CONST_INT && ins.str != "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_float(f.values[ins.result])
+  ins.kind_tag == ssa.ConstIntIns && ins.str != "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_float(f.values[ins.result])
 }
 
 function moved_term(f: ssasem.Func, g: ssa.SFunc, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
@@ -323,7 +325,7 @@ function only_tests(f: ssasem.Func, s: Seen, b: ssa.SBlock): bool {
   if ins.result != b.term.cond || s.uses[ins.result] != 1 {
     return false;
   }
-  if ins.kind_tag == ssasem.variant_is() {
+  if ins.kind_tag == ssa.VariantIsSem {
     return n == 1;
   }
   if !test_of(f, s.defs, ins.result).ok {
@@ -339,7 +341,7 @@ function only_tests(f: ssasem.Func, s: Seen, b: ssa.SBlock): bool {
 }
 
 function small_constant(f: ssasem.Func, ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result])
+  ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result])
 }
 
 // What a test asks of a value: its variant, whether a float is NaN (`x != x`),
@@ -365,16 +367,16 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
   let yes = true;
   let d = through_copies(defs, cond);
   let hops = 0;
-  while d.kind_tag == ssa.UNARY && d.str == "!" && d.args.len() == 1 && hops < 8 {
+  while d.kind_tag == ssa.UnaryIns && d.str == "!" && d.args.len() == 1 && hops < 8 {
     yes = !yes;
     d = through_copies(defs, d.args[0]);
     hops += 1;
   }
   let none = Test { ok: false, root: -1, path: "", variant: "", asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[0], yes: false };
-  if d.kind_tag == ssa.BINARY && ast.is_comparison(d.op) && d.args.len() == 2 {
+  if d.kind_tag == ssa.BinaryIns && ast.is_comparison(d.op) && d.args.len() == 2 {
     return compare_test(f, defs, d, yes, none);
   }
-  if d.kind_tag != ssasem.variant_is() || d.args.len() != 1 || d.args[0] < 0 {
+  if d.kind_tag != ssa.VariantIsSem || d.args.len() != 1 || d.args[0] < 0 {
     return none;
   }
   let k = key_of(defs, d.args[0]);
@@ -513,20 +515,20 @@ function key_of(defs: ssa.SInst[], v: i32): Key {
     let by = "";
     if d.args.len() == 2 {
       let c = through_copies(defs, d.args[1]);
-      if d.args[1] < 0 || c.kind_tag != ssa.CONST_INT && c.kind_tag != ssa.CONST_I64 {
+      if d.args[1] < 0 || c.kind_tag != ssa.ConstIntIns && c.kind_tag != ssa.ConstI64Ins {
         return Key { root: d.result, path: "" };
       }
       by = c.str + "/" + util.i32_to_string(c.imm);
     }
     let from = key_of(defs, d.args[0]);
-    return Key { root: from.root, path: from.path + "." + util.i32_to_string(k) + ":" + d.str + ":" + ast.binary_text(d.op) + ":" + by };
+    return Key { root: from.root, path: from.path + "." + ssa.kind_name(k) + ":" + d.str + ":" + ast.binary_text(d.op) + ":" + by };
   }
-  let reads = k == ssasem.variant_get() || k == ssasem.record_get() || k == ssasem.tuple_get();
+  let reads = k == ssa.VariantGetSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem;
   if !reads || d.args.len() != 1 || d.args[0] < 0 {
     return Key { root: d.result, path: "" };
   }
   let from = key_of(defs, d.args[0]);
-  Key { root: from.root, path: from.path + "." + util.i32_to_string(k) + ":" + util.i32_to_string(d.imm) + ":" + d.str }
+  Key { root: from.root, path: from.path + "." + ssa.kind_name(k) + ":" + util.i32_to_string(d.imm) + ":" + d.str }
 }
 
 // An index of the facts for a comparison of an i32 and for a test of a
@@ -774,7 +776,7 @@ function untested(g: ssa.SFunc): ssa.SBlock[] {
   for b in g.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      let test = ins.kind_tag == ssasem.variant_is() || ins.kind_tag == ssa.BINARY && ast.is_comparison(ins.op);
+      let test = ins.kind_tag == ssa.VariantIsSem || ins.kind_tag == ssa.BinaryIns && ast.is_comparison(ins.op);
       if !test || ins.result < 0 || uses[ins.result] > 0 {
         insts = insts.append(ins);
       }
@@ -920,7 +922,7 @@ function forwardable(g: ssa.SFunc, at: i32[], yi: i32): bool {
     return false;
   }
   let xb = g.blocks[at[x]];
-  if y.insts.len() > 0 && y.insts[0].kind_tag != ssa.PHI {
+  if y.insts.len() > 0 && y.insts[0].kind_tag != ssa.PhiIns {
     return false;
   }
   if !ssa.has_phi(xb) || util.index_of_i32(xb.preds, y.id) < 0 {
@@ -949,10 +951,10 @@ function join_cost_allows(g: ssa.SFunc, at: i32[], yi: i32, xi: i32, stack_phi_j
 function ends_on_phi(g: ssa.SFunc, at: i32[], xi: i32): bool {
   let xb = g.blocks[xi];
   if xb.term.kind_tag == ssa.RetTerm {
-    return phi_of(xb, xb.term.value).kind_tag == ssa.PHI;
+    return phi_of(xb, xb.term.value).kind_tag == ssa.PhiIns;
   }
   if xb.term.kind_tag == ssa.BrIfTerm {
-    return xb.term.t != xb.term.f && phi_of(xb, xb.term.cond).kind_tag == ssa.PHI;
+    return xb.term.t != xb.term.f && phi_of(xb, xb.term.cond).kind_tag == ssa.PhiIns;
   }
   chained_branch(g, at, xi) >= 0
 }
@@ -962,7 +964,7 @@ function ends_on_phi(g: ssa.SFunc, at: i32[], xi: i32): bool {
 function phis_read_on_edge(y: ssa.SBlock, xb: ssa.SBlock, uses: i32[]): bool {
   let slot = util.index_of_i32(xb.preds, y.id);
   for p in y.insts {
-    if p.kind_tag != ssa.PHI || p.args.len() != y.preds.len() || p.result < 0 || p.result >= uses.len() {
+    if p.kind_tag != ssa.PhiIns || p.args.len() != y.preds.len() || p.result < 0 || p.result >= uses.len() {
       return false;
     }
     if edge_reads(xb, slot, p.result) != uses[p.result] {
@@ -974,7 +976,7 @@ function phis_read_on_edge(y: ssa.SBlock, xb: ssa.SBlock, uses: i32[]): bool {
 
 function reads_own_phi(b: ssa.SBlock, ins: ssa.SInst): bool {
   for a in ins.args {
-    if phi_of(b, a).kind_tag == ssa.PHI {
+    if phi_of(b, a).kind_tag == ssa.PhiIns {
       return true;
     }
   }
@@ -984,7 +986,7 @@ function reads_own_phi(b: ssa.SBlock, ins: ssa.SInst): bool {
 function edge_reads(xb: ssa.SBlock, slot: i32, v: i32): i32 {
   let reads = 0;
   for ins in xb.insts {
-    if ins.kind_tag == ssa.PHI && slot < ins.args.len() && ins.args[slot] == v {
+    if ins.kind_tag == ssa.PhiIns && slot < ins.args.len() && ins.args[slot] == v {
       reads += 1;
     }
   }
@@ -1057,7 +1059,7 @@ function with_joins(own g: ssa.SFunc, at: i32[], into: i32[]): ssa.SFunc {
     }
     let insts: ssa.SInst[] = [];
     for ins in x.insts {
-      if ins.kind_tag == ssa.PHI {
+      if ins.kind_tag == ssa.PhiIns {
         insts = insts.append(ssa.SInst { ...ins, args: edge_args(g, at, e, ins) });
       } else {
         insts = insts.append(ins);
@@ -1084,7 +1086,7 @@ function edge_args(g: ssa.SFunc, at: i32[], e: Edges, ins: ssa.SInst): i32[] {
     } else {
       v = vals[e.up[i]];
       let phi = phi_of(g.blocks[at[e.pred[e.up[i]]]], v);
-      if phi.kind_tag == ssa.PHI {
+      if phi.kind_tag == ssa.PhiIns {
         v = phi.args[e.slot[i]];
       }
     }
@@ -1132,7 +1134,7 @@ function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
     }
     let nb = g.blocks[ni];
     if nb.term.kind_tag == ssa.BrIfTerm {
-      return if phi_of(jb, nb.term.cond).kind_tag == ssa.PHI && nb.term.t != nb.term.f { ni } else { -1 };
+      return if phi_of(jb, nb.term.cond).kind_tag == ssa.PhiIns && nb.term.t != nb.term.f { ni } else { -1 };
     }
     if nb.term.kind_tag != ssa.BrTerm {
       return -1;
@@ -1219,7 +1221,7 @@ function returns_arm_values(f: ssasem.Func, defs: ssa.SInst[], r: ssa.SBlock): b
     return false;
   }
   let phi = phi_of(r, v);
-  if phi.kind_tag == ssa.PHI {
+  if phi.kind_tag == ssa.PhiIns {
     return phi_of_constants(defs, phi, r.preds.len());
   }
   r.preds.len() == 1
@@ -1227,7 +1229,7 @@ function returns_arm_values(f: ssasem.Func, defs: ssa.SInst[], r: ssa.SBlock): b
 
 function only_phis(r: ssa.SBlock): bool {
   for ins in r.insts {
-    if ins.kind_tag != ssa.PHI || reads_own_phi(r, ins) {
+    if ins.kind_tag != ssa.PhiIns || reads_own_phi(r, ins) {
       return false;
     }
   }
@@ -1265,7 +1267,7 @@ function return_in_predecessors(g: ssa.SFunc, at: i32[], ri: i32): ssa.SFunc {
   let blocks = g.blocks;
   for k in 0..r.preds.len() {
     let value = r.term.value;
-    if phi.kind_tag == ssa.PHI {
+    if phi.kind_tag == ssa.PhiIns {
       value = phi.args[k];
     }
     let qi = at[r.preds[k]];
@@ -1327,7 +1329,7 @@ function split_round(f: ssasem.Func): Joined {
         gone = gone.with(ch, true);
       }
       for ins in g.blocks[c.j].insts {
-        if ins.kind_tag == ssa.PHI {
+        if ins.kind_tag == ssa.PhiIns {
           split = split.with(ins.result, true);
           for a in ins.args {
             read = read.with(a, true);
@@ -1376,7 +1378,7 @@ function apart(g: ssa.SFunc, at: i32[], c: Join, gone: bool[], split: bool[], re
     }
   }
   for ins in g.blocks[c.j].insts {
-    if ins.kind_tag == ssa.PHI {
+    if ins.kind_tag == ssa.PhiIns {
       if read[ins.result] {
         return false;
       }
@@ -1391,12 +1393,12 @@ function apart(g: ssa.SFunc, at: i32[], c: Join, gone: bool[], split: bool[], re
 }
 
 function dead_copy(uses: i32[], ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.COPY && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 0
+  ins.kind_tag == ssa.CopyIns && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 0
 }
 
 function movable_constant(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  ins.args.len() == 0 && ins.result >= 0 && (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.CONST_STR || k == ssasem.zero())
+  ins.args.len() == 0 && ins.result >= 0 && (k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstStrIns || k == ssa.ZeroSem)
 }
 
 // The shape of a join that can be split, before the dominance tests of
@@ -1408,7 +1410,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
   }
   let any_phi = false;
   for ins in jb.insts {
-    if ins.kind_tag == ssa.PHI {
+    if ins.kind_tag == ssa.PhiIns {
       any_phi = true;
     } else if !dead_copy(uses, ins) && !movable_constant(ins) {
       return no_join(ji);
@@ -1445,14 +1447,14 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
     return no_join(ji);
   }
   let cond = phi_of(jb, bb.term.cond);
-  if cond.kind_tag != ssa.PHI || cond.args.len() != jb.preds.len() {
+  if cond.kind_tag != ssa.PhiIns || cond.args.len() != jb.preds.len() {
     return no_join(ji);
   }
   // The later SSA pass handles joins that carry only the branch value.
   // Preserve its register layout when no payload needs this earlier split.
   let payload = false;
   for ins in jb.insts {
-    if ins.kind_tag == ssa.PHI && ins.result != cond.result && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] > 0 {
+    if ins.kind_tag == ssa.PhiIns && ins.result != cond.result && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] > 0 {
       payload = true;
     }
   }
@@ -1462,7 +1464,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
   let picks: i32[] = [];
   for a in cond.args {
     let d = through_copies(defs, a);
-    if d.kind_tag != ssa.CONST_INT && d.kind_tag != ssa.CONST_BOOL || d.args.len() != 0 {
+    if d.kind_tag != ssa.ConstIntIns && d.kind_tag != ssa.ConstBoolIns || d.args.len() != 0 {
       return no_join(ji);
     }
     if d.imm != 0 {
@@ -1505,7 +1507,7 @@ function dominance_allows(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, readers: Re
 
 function phi_of(b: ssa.SBlock, v: i32): ssa.SInst {
   for ins in b.insts {
-    if ins.kind_tag == ssa.PHI && ins.result == v {
+    if ins.kind_tag == ssa.PhiIns && ins.result == v {
       return ins;
     }
   }
@@ -1525,7 +1527,7 @@ function plain_arm(g: ssa.SFunc, ti: i32, from: i32, ji: i32, chain: i32[]): boo
 function phi_results(b: ssa.SBlock): i32[] {
   let out: i32[] = [];
   for ins in b.insts {
-    if ins.kind_tag == ssa.PHI {
+    if ins.kind_tag == ssa.PhiIns {
       out = out.append(ins.result);
     }
   }
@@ -1577,7 +1579,7 @@ function reads_under_arms(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom, readers: Re
 
 function phi_reads(b: ssa.SBlock, v: i32): bool {
   for ins in b.insts {
-    if ins.kind_tag == ssa.PHI && util.index_of_i32(ins.args, v) >= 0 {
+    if ins.kind_tag == ssa.PhiIns && util.index_of_i32(ins.args, v) >= 0 {
       return true;
     }
   }
@@ -1587,7 +1589,7 @@ function phi_reads(b: ssa.SBlock, v: i32): bool {
 // The arm that holds the read of argument k of `ins` in the block at xi. A
 // phi reads on the edge from its predecessor.
 function read_arm(at: i32[], dom: ssadeps.Dom, c: Join, b: ssa.SBlock, xi: i32, ins: ssa.SInst, k: i32): i32 {
-  if ins.kind_tag != ssa.PHI {
+  if ins.kind_tag != ssa.PhiIns {
     return arm_of(dom, c, xi);
   }
   let qi = if k < b.preds.len() { ssa.position_of(at, b.preds[k]) } else { -1 };
@@ -1601,7 +1603,7 @@ function same_pick(defs: ssa.SInst[], a: i32, b: i32): bool {
   let da = through_copies(defs, a);
   let db = through_copies(defs, b);
   let k = da.kind_tag;
-  if k != db.kind_tag || k != ssa.CONST_INT && k != ssa.CONST_BOOL && k != ssa.CONST_I64 && k != ssa.CONST_STR {
+  if k != db.kind_tag || k != ssa.ConstIntIns && k != ssa.ConstBoolIns && k != ssa.ConstI64Ins && k != ssa.ConstStrIns {
     return false;
   }
   da.args.len() == 0 && db.args.len() == 0 && da.imm == db.imm && da.str == db.str
@@ -1655,7 +1657,7 @@ function arm_values(own s: Split, g: ssa.SFunc, defs: ssa.SInst[], c: Join, ti: 
       // a constant of its own.
       consts = consts.append(ssa.SInst { ...through_copies(defs, args[0]), result: id, args: [] });
     } else {
-      phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: id, args: args, imm: 0, str: "", counted: false });
+      phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: id, args: args, imm: 0, str: "", counted: false });
     }
   }
   let blocks = s.blocks;
@@ -1875,7 +1877,7 @@ function phi_operands(g: ssa.SFunc, r: Region): i32[] {
   for q in r.preds {
     let slot = util.index_of_i32(jb.preds, q);
     for ins in jb.insts {
-      if ins.kind_tag == ssa.PHI {
+      if ins.kind_tag == ssa.PhiIns {
         out = out.append(ins.args[slot]);
       }
     }
@@ -2059,7 +2061,7 @@ function decides(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, si: i32): bool 
 // The test `q` as predecessor `p` of the join `jb` meets it.
 function test_from(defs: ssa.SInst[], jb: ssa.SBlock, p: i32, q: Test): Test {
   for ins in jb.insts {
-    if ins.kind_tag == ssa.PHI && ins.result == q.root && p < ins.args.len() && ins.args[p] >= 0 {
+    if ins.kind_tag == ssa.PhiIns && ins.result == q.root && p < ins.args.len() && ins.args[p] >= 0 {
       let key = key_of(defs, ins.args[p]);
       return Test { ...q, root: key.root, path: key.path + q.path };
     }
@@ -2098,10 +2100,10 @@ function copyable(f: ssasem.Func, ins: ssa.SInst): bool {
     return false;
   }
   let k = ins.kind_tag;
-  if k == ssasem.call() {
+  if k == ssa.CallSem {
     return ssasem.scalar_primitive(ins.str);
   }
-  k == ssa.PHI || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.COPY || k == ssa.BINARY || k == ssa.UNARY || k == ssa.SELECT || k == ssasem.cast()
+  k == ssa.PhiIns || k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstFloatIns || k == ssa.CopyIns || k == ssa.BinaryIns || k == ssa.UnaryIns || k == ssa.SelectIns || k == ssa.CastSem
 }
 
 function region_insts(g: ssa.SFunc, blocks: i32[]): i32 {
@@ -2199,7 +2201,7 @@ function copy_for(own c: Copies, heads: ssa.SBlock[], pred: i32, tid: i32, land:
     old_ids = old_ids.append(heads[k].id);
     ids = ids.append(c.next + k);
     for ins in heads[k].insts {
-      if k == 0 && ins.kind_tag == ssa.PHI {
+      if k == 0 && ins.kind_tag == ssa.PhiIns {
         map = map.append(ins.args[slot]);
       } else {
         map = map.append(values.len());
@@ -2214,7 +2216,7 @@ function copy_for(own c: Copies, heads: ssa.SBlock[], pred: i32, tid: i32, land:
     let b = heads[k];
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if k > 0 || ins.kind_tag != ssa.PHI {
+      if k > 0 || ins.kind_tag != ssa.PhiIns {
         insts = insts.append(ssa.SInst { ...ins, result: renamed(olds, map, ins.result), args: renamed_list(olds, map, ins.args) });
       }
     }
@@ -2505,11 +2507,11 @@ function walked(own r: Rejoin, dom: ssadeps.Dom, xi: i32): Rejoin {
 // constant is the same constant, so the block makes the constant again.
 function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, result: i32): ssa.SBlock {
   let k = def.kind_tag;
-  if def.args.len() == 0 && (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT) {
+  if def.args.len() == 0 && (k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstI64Ins || k == ssa.ConstFloatIns) {
     let phis: ssa.SInst[] = [];
     let rest: ssa.SInst[] = [];
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI {
+      if ins.kind_tag == ssa.PhiIns {
         phis = phis.append(ins);
       } else {
         rest = rest.append(ins);
@@ -2521,7 +2523,7 @@ function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, re
   for p in b.preds {
     args = args.append(reach[at[p]]);
   }
-  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: args, imm: 0, str: "", counted: false };
   ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) }
 }
 
@@ -2534,7 +2536,7 @@ function live_in(own r: Rejoin, at: i32[], outside: i32[], v: i32): Rejoin {
     for ins in b.insts {
       for k in 0..ins.args.len() {
         if ins.args[k] == v {
-          work = work.append(if ins.kind_tag == ssa.PHI { at[b.preds[k]] } else { xi });
+          work = work.append(if ins.kind_tag == ssa.PhiIns { at[b.preds[k]] } else { xi });
         }
       }
     }
@@ -2562,7 +2564,7 @@ function reread(b: ssa.SBlock, at: i32[], reach: i32[], v: i32, xi: i32): ssa.SB
     let args = ins.args;
     for k in 0..args.len() {
       if args[k] == v {
-        args = args.with(k, if ins.kind_tag == ssa.PHI { reach[at[b.preds[k]]] } else { reach[xi] });
+        args = args.with(k, if ins.kind_tag == ssa.PhiIns { reach[at[b.preds[k]]] } else { reach[xi] });
       }
     }
     insts = insts.append(ssa.SInst { ...ins, args: args });
@@ -2586,7 +2588,7 @@ function reached_reads(b: ssa.SBlock, at: i32[], reach: i32[], v: i32, xi: i32, 
   }
   for ins in b.insts {
     for k in 0..ins.args.len() {
-      if ins.args[k] == v && (if ins.kind_tag == ssa.PHI { reach[at[b.preds[k]]] } else { reach[xi] }) < 0 {
+      if ins.args[k] == v && (if ins.kind_tag == ssa.PhiIns { reach[at[b.preds[k]]] } else { reach[xi] }) < 0 {
         return false;
       }
     }

@@ -3,6 +3,7 @@ import "./astwalk";
 import "./parser";
 import "./astbuild";
 import "./util";
+import "std/option";
 
 function iter_range_args(iter: ast.Expr): ast.Expr[] {
   if ast.range_call_name(iter) == "" {
@@ -231,7 +232,7 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
-        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: dr_expr(arm.guard) });
+        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: arm.guard.map((e: ast.Expr): ast.Expr => dr_expr(e)) });
       }
       return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms })];
     },
@@ -250,7 +251,7 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
     ast.StmtAssign(a) => {
       return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return [st];
     }
   }

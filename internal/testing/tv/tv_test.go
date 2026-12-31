@@ -8,17 +8,6 @@ import (
 	"testing"
 )
 
-var kindOf = map[string]int{
-	"const_i32": kConstI32, "const_i32_text": kConstI32Text, "const_i64": kConstI64,
-	"int_extend": kIntExtend, "int_wrap": kIntWrap, "int_cast": kIntCast, "u32_wrap": kU32Wrap,
-	"load_local": kLoadLocal, "store_local": kStoreLocal, "tee_local": kTeeLocal,
-	"add": kAdd, "sub": kSub, "mul": kMul, "div_s": kDivS, "div_u": kDivU, "rem_s": kRemS, "rem_u": kRemU,
-	"and": kAnd, "or": kOr, "xor": kXor, "shl": kShl, "shr_s": kShrS, "shr_u": kShrU, "not": kNot,
-	"eq": kEq, "ne": kNe, "lt_s": kLtS, "le_s": kLeS, "gt_s": kGtS, "ge_s": kGeS,
-	"lt_u": kLtU, "le_u": kLeU, "gt_u": kGtU, "ge_u": kGeU,
-	"drop": kDrop, "call_direct": 149, "return": 160,
-}
-
 func dumpLine(t *testing.T, spec string) string {
 	t.Helper()
 	name, arg, _ := strings.Cut(strings.TrimSpace(spec), " ")
@@ -27,13 +16,9 @@ func dumpLine(t *testing.T, spec string) string {
 		name = n
 		fmt.Sscan(w, &width)
 	}
-	kind, ok := kindOf[name]
-	if !ok {
-		t.Fatalf("no kind %q", name)
-	}
 	var i32, i64 int64
 	str := ""
-	switch kind {
+	switch name {
 	case kConstI32, kLoadLocal, kStoreLocal, kTeeLocal:
 		fmt.Sscan(arg, &i32)
 	case kConstI64:
@@ -42,7 +27,7 @@ func dumpLine(t *testing.T, spec string) string {
 	default:
 		str = arg
 	}
-	return fmt.Sprintf("%s %d %d %d 0 %d 0 -1 :%s", name, kind, i32, i64, width, hex.EncodeToString([]byte(str)))
+	return fmt.Sprintf("%s %d %d 0 %d 0 -1 :%s", name, i32, i64, width, hex.EncodeToString([]byte(str)))
 }
 
 func ops(t *testing.T, list string) []Op {

@@ -97,7 +97,7 @@ function main(): i32 {
 }
 `
 
-var ssaKernelLine = regexp.MustCompile(`(?m)^\s+\d+: v\d+ (\w+) cold=(\d+)$`)
+var ssaKernelLine = regexp.MustCompile(`(?m)^\s+\d+: v\d+ (\w+) cold=(\w+)$`)
 
 // An inline byte kernel of the x86-64 emitter changes only the registers
 // that its text names. A value that lives across the kernel keeps one of the
@@ -128,8 +128,8 @@ func TestSelfHostSSAKernelClobbers(t *testing.T) {
 		table := string(msg)
 		var got []string
 		for _, m := range ssaKernelLine.FindAllStringSubmatch(table, -1) {
-			if m[2] != "5" {
-				t.Errorf("%s: %s has cold=%s, want the kernel kind 5", fn, m[1], m[2])
+			if m[2] != "kernel" {
+				t.Errorf("%s: %s has cold=%s, want cold=kernel", fn, m[1], m[2])
 			}
 			got = append(got, m[1])
 		}

@@ -1,11 +1,12 @@
 import "../ssa";
+import "./liftedinst";
 import "../ssaalloccheck";
 import "../ssafixed";
 import "../ssalive";
 import "../util";
 
-function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
-  ssa.lifted_inst(kind, v, args, 0, str)
+function inst(kind: ssa.InstKind, v: i32, args: i32[], str: string): ssa.SInst {
+  liftedinst.inst(kind, v, args, 0, str)
 }
 
 function jump(to: i32): ssa.STerm {
@@ -26,23 +27,23 @@ function ret(v: i32): ssa.STerm {
 // two more phis. A phi borrows no register, so with four registers the second
 // loop must spill v0 or v1.
 function two_loops(phis: bool): ssa.SFunc {
-  let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], "")], term: jump(1), preds: [] };
-  let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 2, [1, 6], ""), inst(ssa.BINARY, 3, [2, 0], "lt_s")], term: branch(3, 2, 3), preds: [0, 9] };
-  let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 4, [2, 1], "add"), inst(ssa.BINARY, 5, [4, 1], "eq")], term: branch(5, 7, 9), preds: [1] };
-  let b9 = ssa.SBlock { id: 9, insts: [inst(ssa.BINARY, 6, [4, 1], "add")], term: jump(1), preds: [2] };
+  let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.ConstIntIns, 0, [], ""), inst(ssa.ConstIntIns, 1, [], "")], term: jump(1), preds: [] };
+  let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PhiIns, 2, [1, 6], ""), inst(ssa.BinaryIns, 3, [2, 0], "lt_s")], term: branch(3, 2, 3), preds: [0, 9] };
+  let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BinaryIns, 4, [2, 1], "add"), inst(ssa.BinaryIns, 5, [4, 1], "eq")], term: branch(5, 7, 9), preds: [1] };
+  let b9 = ssa.SBlock { id: 9, insts: [inst(ssa.BinaryIns, 6, [4, 1], "add")], term: jump(1), preds: [2] };
   let b3 = ssa.SBlock { id: 3, insts: [], term: jump(4), preds: [1] };
-  let head: ssa.SInst[] = [inst(ssa.PHI, 7, [0, 12], "")];
-  let body: ssa.SInst[] = [inst(ssa.BINARY, 9, [7, 7], "add"), inst(ssa.BINARY, 10, [9, 0], "xor"), inst(ssa.BINARY, 11, [10, 9], "add"), inst(ssa.BINARY, 12, [11, 0], "sub")];
+  let head: ssa.SInst[] = [inst(ssa.PhiIns, 7, [0, 12], "")];
+  let body: ssa.SInst[] = [inst(ssa.BinaryIns, 9, [7, 7], "add"), inst(ssa.BinaryIns, 10, [9, 0], "xor"), inst(ssa.BinaryIns, 11, [10, 9], "add"), inst(ssa.BinaryIns, 12, [11, 0], "sub")];
   let n = 15;
   if phis {
-    head = head.append(inst(ssa.PHI, 15, [0, 17], "")).append(inst(ssa.PHI, 16, [0, 18], ""));
-    body = body.append(inst(ssa.BINARY, 17, [15, 16], "add")).append(inst(ssa.BINARY, 18, [16, 15], "xor"));
+    head = head.append(inst(ssa.PhiIns, 15, [0, 17], "")).append(inst(ssa.PhiIns, 16, [0, 18], ""));
+    body = body.append(inst(ssa.BinaryIns, 17, [15, 16], "add")).append(inst(ssa.BinaryIns, 18, [16, 15], "xor"));
     n = 19;
   }
-  let b4 = ssa.SBlock { id: 4, insts: head.append(inst(ssa.BINARY, 8, [7, 0], "lt_s")), term: branch(8, 5, 6), preds: [3, 5] };
+  let b4 = ssa.SBlock { id: 4, insts: head.append(inst(ssa.BinaryIns, 8, [7, 0], "lt_s")), term: branch(8, 5, 6), preds: [3, 5] };
   let b5 = ssa.SBlock { id: 5, insts: body, term: jump(4), preds: [4] };
-  let b6 = ssa.SBlock { id: 6, insts: [inst(ssa.BINARY, 13, [7, 0], "add")], term: ret(13), preds: [4] };
-  let b7 = ssa.SBlock { id: 7, insts: [inst(ssa.BINARY, 14, [1, 1], "add")], term: ret(14), preds: [2] };
+  let b6 = ssa.SBlock { id: 6, insts: [inst(ssa.BinaryIns, 13, [7, 0], "add")], term: ret(13), preds: [4] };
+  let b7 = ssa.SBlock { id: 7, insts: [inst(ssa.BinaryIns, 14, [1, 1], "add")], term: ret(14), preds: [2] };
   ssa.SFunc { name: "two_loops", nparams: 0, nvals: n, blocks: [b0, b1, b2, b9, b3, b4, b5, b6, b7], entry: 0, takes_env: false }
 }
 
@@ -61,16 +62,16 @@ function allocation_error(f: ssa.SFunc, a: ssa.Alloc): string {
 
 function call_crossings(): bool {
   let ops = [
-    inst(ssa.CONST_INT, 0, [], ""),
-    inst(ssa.CALL, 1, [0], "cold"),
-    inst(ssa.BINARY, 2, [0, 1], "add"),
-    inst(ssa.CALL, 3, [2], "hard"),
-    inst(ssa.BINARY, 4, [2, 3], "add"),
+    inst(ssa.ConstIntIns, 0, [], ""),
+    inst(ssa.CallIns, 1, [0], "cold"),
+    inst(ssa.BinaryIns, 2, [0, 1], "add"),
+    inst(ssa.CallIns, 3, [2], "hard"),
+    inst(ssa.BinaryIns, 4, [2, 3], "add"),
   ];
   let b = ssa.SBlock { id: 0, insts: ops, term: ret(4), preds: [] };
   let f = ssa.SFunc { name: "call_crossings", nparams: 0, nvals: 5, blocks: [b], entry: 0, takes_env: false };
-  let slow: i32[] = [0, ssa.COLD_SLOW, 0, 0, 0, 0];
-  let light: i32[] = [0, ssa.COLD_LIGHT, 0, 0, 0, 0];
+  let slow: ssa.CallCost[] = [ssa.HardCall, ssa.SlowCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall];
+  let light: ssa.CallCost[] = [ssa.HardCall, ssa.LightCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall];
   let live = ssalive.lives(f, ssa.hard_call_positions(f, slow), ssa.float_call_positions(f, slow));
   let boxed = ssalive.lives(f, ssa.hard_call_positions(f, light), ssa.float_call_positions(f, light));
   let unmarked = ssalive.lives(f, [], ssa.float_call_positions(f, []));
@@ -85,38 +86,38 @@ function call_crossings(): bool {
 // The first side entry bypasses the store. The second passes the store but
 // reaches an early read without passing through the header phi.
 function split_with_side_entry(skip_store: bool, skip_phi: bool): bool {
-  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.BINARY, 2, [0, 1], "add")], term: if skip_store { branch(0, 1, 6) } else { jump(1) }, preds: [] };
+  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.BinaryIns, 2, [0, 1], "add")], term: if skip_store { branch(0, 1, 6) } else { jump(1) }, preds: [] };
   let pre = ssa.SBlock { id: 1, insts: [], term: if skip_phi { branch(0, 2, 3) } else { jump(2) }, preds: [0] };
   let outer = ssa.SBlock { id: 2, insts: [], term: branch(0, 3, 8), preds: [1, 7] };
-  let early = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 3, [2, 1], "sub")], term: jump(4), preds: if skip_phi { [1, 2] } else { [2] } };
+  let early = ssa.SBlock { id: 3, insts: [inst(ssa.BinaryIns, 3, [2, 1], "sub")], term: jump(4), preds: if skip_phi { [1, 2] } else { [2] } };
   let inner = ssa.SBlock { id: 4, insts: [], term: branch(3, 5, 6), preds: [3, 5] };
   let inner_tail = ssa.SBlock { id: 5, insts: [], term: jump(4), preds: [4] };
-  let late = ssa.SBlock { id: 6, insts: [inst(ssa.BINARY, 4, [2, 1], "add")], term: branch(0, 7, 8), preds: if skip_store { [0, 4] } else { [4] } };
+  let late = ssa.SBlock { id: 6, insts: [inst(ssa.BinaryIns, 4, [2, 1], "add")], term: branch(0, 7, 8), preds: if skip_store { [0, 4] } else { [4] } };
   let outer_tail = ssa.SBlock { id: 7, insts: [], term: jump(2), preds: [6] };
-  let done = ssa.SBlock { id: 8, insts: [inst(ssa.PHI, 5, [0, 4], "")], term: ret(5), preds: [2, 6] };
+  let done = ssa.SBlock { id: 8, insts: [inst(ssa.PhiIns, 5, [0, 4], "")], term: ret(5), preds: [2, 6] };
   let f = ssa.SFunc { name: "split_entry", nparams: 2, nvals: 6, blocks: [entry, pre, outer, early, inner, inner_tail, late, outer_tail, done], entry: 0, takes_env: false };
   let split = ssa.split_spilled(f, [0, 1, -2, 0, 0, 0], []);
   ssalive.graph_error(f) == "" && split.cost > 0 == !(skip_store || skip_phi)
 }
 
 function saved_loop_home_cases(): bool {
-  let entry = ssa.SBlock { id: 8, insts: [inst(ssa.PARAM, 0, [], ""), inst(ssa.PARAM, 1, [], "")], term: jump(10), preds: [] };
+  let entry = ssa.SBlock { id: 8, insts: [inst(ssa.ParamIns, 0, [], ""), inst(ssa.ParamIns, 1, [], "")], term: jump(10), preds: [] };
   let pre = ssa.SBlock { id: 10, insts: [], term: jump(20), preds: [8] };
-  let head = ssa.SBlock { id: 20, insts: [inst(ssa.PHI, 2, [1, 5], ""), inst(ssa.LD_AT, 3, [0], ""), inst(ssa.BINARY, 4, [2, 3], "lt_s")], term: branch(4, 30, 40), preds: [10, 30] };
-  let body = ssa.SBlock { id: 30, insts: [inst(ssa.ARR_AT, 5, [0, 2], "")], term: jump(20), preds: [20] };
-  let end = ssa.SBlock { id: 40, insts: [inst(ssa.COPY, 6, [0], "")], term: ret(6), preds: [20] };
+  let head = ssa.SBlock { id: 20, insts: [inst(ssa.PhiIns, 2, [1, 5], ""), inst(ssa.LdAtIns, 3, [0], ""), inst(ssa.BinaryIns, 4, [2, 3], "lt_s")], term: branch(4, 30, 40), preds: [10, 30] };
+  let body = ssa.SBlock { id: 30, insts: [inst(ssa.ArrAtIns, 5, [0, 2], "")], term: jump(20), preds: [20] };
+  let end = ssa.SBlock { id: 40, insts: [inst(ssa.CopyIns, 6, [0], "")], term: ret(6), preds: [20] };
   let f = ssa.SFunc { name: "array_loop", nparams: 2, nvals: 7, entry: 8, takes_env: false, blocks: [entry, pre, head, body, end] };
-  let a = ssa.Alloc { reg_of: [-2, 10, 10, 0, 1, 2, 9], def_pos: [0, 1, 4, 5, 6, 8, 10], lo: [0, 1, 4, 5, 6, 8, 10], hi: [10, 3, 9, 6, 7, 9, 11], cold: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] };
+  let a = ssa.Alloc { reg_of: [-2, 10, 10, 0, 1, 2, 9], def_pos: [0, 1, 4, 5, 6, 8, 10], lo: [0, 1, 4, 5, 6, 8, 10], hi: [10, 3, 9, 6, 7, 9, 11], cold: [ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.SlowCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall] };
   let saved = [9, 10];
   if let Some(w) = ssa.array_loop_home(f, a, saved) {
     let g = ssa.with_loop_home(f, w);
     let b = ssa.with_loop_allocation(a, w);
     let copy = g.blocks[1].insts[0];
-    let reads = copy.kind_tag == ssa.COPY && copy.args == [0] && copy.result == 7
+    let reads = copy.kind_tag == ssa.CopyIns && copy.args == [0] && copy.result == 7
       && g.blocks[2].insts[1].args == [7] && g.blocks[3].insts[0].args == [7, 2]
       && g.blocks[4].insts[0].args == [0];
     let homes = b.reg_of[0] == -2 && b.reg_of[7] == 9 && b.lo[7] == 3 && b.hi[7] == 10;
-    if ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != 1 {
+    if ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != ssa.SlowCall {
       return false;
     }
   } else {
@@ -136,8 +137,8 @@ function saved_loop_home_cases(): bool {
   if let Some(_) = ssa.array_loop_home(side, a, saved) {
     return false;
   }
-  let phi = ssa.SBlock { ...head, insts: head.insts.with(1, inst(ssa.LD_AT, 3, [2], "")) };
-  let phi_body = ssa.SBlock { ...body, insts: [inst(ssa.ARR_AT, 5, [2, 1], "")] };
+  let phi = ssa.SBlock { ...head, insts: head.insts.with(1, inst(ssa.LdAtIns, 3, [2], "")) };
+  let phi_body = ssa.SBlock { ...body, insts: [inst(ssa.ArrAtIns, 5, [2, 1], "")] };
   let varying = ssa.SFunc { ...f, blocks: [entry, pre, phi, phi_body, end] };
   if let Some(_) = ssa.array_loop_home(varying, ssa.Alloc { ...a, reg_of: a.reg_of.with(2, -3) }, saved) {
     return false;
@@ -146,15 +147,15 @@ function saved_loop_home_cases(): bool {
 }
 
 function guarded_cases(): bool {
-  let entry = ssa.SBlock { id: 8, insts: [inst(ssa.PARAM, 0, [], ""), inst(ssa.PARAM, 1, [], "")], term: jump(10), preds: [] };
+  let entry = ssa.SBlock { id: 8, insts: [inst(ssa.ParamIns, 0, [], ""), inst(ssa.ParamIns, 1, [], "")], term: jump(10), preds: [] };
   let pre = ssa.SBlock { id: 10, insts: [], term: jump(20), preds: [8] };
-  let head = ssa.SBlock { id: 20, insts: [inst(ssa.PHI, 2, [1, 7], ""), inst(ssa.BINARY, 3, [2, 1], "lt_s")], term: branch(3, 30, 70), preds: [10, 60] };
-  let proven = ssa.SInst { ...inst(ssa.ARR_AT, 9, [0, 2], ""), imm: 1 };
-  let read = ssa.SBlock { id: 30, insts: [proven, inst(ssa.ARR_AT, 4, [0, 2], ""), inst(ssa.BINARY, 5, [1, 4], "ne")], term: branch(5, 40, 50), preds: [20] };
-  let store = ssa.SBlock { id: 40, insts: [inst(ssa.ARR_ST, 6, [0, 2, 1], "")], term: jump(60), preds: [30] };
+  let head = ssa.SBlock { id: 20, insts: [inst(ssa.PhiIns, 2, [1, 7], ""), inst(ssa.BinaryIns, 3, [2, 1], "lt_s")], term: branch(3, 30, 70), preds: [10, 60] };
+  let proven = ssa.SInst { ...inst(ssa.ArrAtIns, 9, [0, 2], ""), imm: 1 };
+  let read = ssa.SBlock { id: 30, insts: [proven, inst(ssa.ArrAtIns, 4, [0, 2], ""), inst(ssa.BinaryIns, 5, [1, 4], "ne")], term: branch(5, 40, 50), preds: [20] };
+  let store = ssa.SBlock { id: 40, insts: [inst(ssa.ArrStIns, 6, [0, 2, 1], "")], term: jump(60), preds: [30] };
   let skip = ssa.SBlock { id: 50, insts: [], term: jump(60), preds: [30] };
-  let latch = ssa.SBlock { id: 60, insts: [inst(ssa.BINARY, 7, [2, 1], "add")], term: jump(20), preds: [40, 50] };
-  let exit = ssa.SBlock { id: 70, insts: [inst(ssa.COPY, 8, [0], "")], term: ret(8), preds: [20] };
+  let latch = ssa.SBlock { id: 60, insts: [inst(ssa.BinaryIns, 7, [2, 1], "add")], term: jump(20), preds: [40, 50] };
+  let exit = ssa.SBlock { id: 70, insts: [inst(ssa.CopyIns, 8, [0], "")], term: ret(8), preds: [20] };
   let f = ssa.SFunc { name: "conditional_array", nparams: 2, nvals: 10, entry: 8, takes_env: false, blocks: [entry, pre, head, read, store, skip, latch, exit] };
   let positions = ssa.block_positions(f);
   let defs = [0, 1, 4, 5, 8, 9, 11, 14, 16, 7];
@@ -180,7 +181,7 @@ function guarded_cases(): bool {
   if let Some(_) = ssa.guarded_loop_home(f, ssa.Alloc { ...a, lo: a.lo.with(8, 15) }, [9], positions) {
     return false;
   }
-  let varying = ssa.SFunc { ...f, blocks: f.blocks.with(3, ssa.SBlock { ...read, insts: read.insts.with(1, inst(ssa.ARR_AT, 4, [2, 1], "")) }).with(4, ssa.SBlock { ...store, insts: [inst(ssa.ARR_ST, 6, [2, 1, 1], "")] }) };
+  let varying = ssa.SFunc { ...f, blocks: f.blocks.with(3, ssa.SBlock { ...read, insts: read.insts.with(1, inst(ssa.ArrAtIns, 4, [2, 1], "")) }).with(4, ssa.SBlock { ...store, insts: [inst(ssa.ArrStIns, 6, [2, 1, 1], "")] }) };
   if let Some(_) = ssa.guarded_loop_home(varying, ssa.Alloc { ...a, reg_of: a.reg_of.with(2, -3) }, [9], positions) {
     return false;
   }

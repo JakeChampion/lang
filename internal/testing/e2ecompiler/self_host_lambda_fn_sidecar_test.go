@@ -95,7 +95,7 @@ func TestSelfHostLambdaFnSidecarCensus(t *testing.T) {
 			t.Logf("census:\n%s", report)
 			if strings.Contains(report, "unresolved result type") {
 				t.Errorf("the producer has no spelling for the nested function's result — the "+
-					"lambda's ret_fn_ret / ret_fn_param_types were dropped or left stale on the "+
+					"lambda's ret_sig was dropped or left stale on the "+
 					"way here.\n%s", report)
 			}
 			if strings.Contains(report, "no semantic contract: __lam_") {

@@ -88,21 +88,21 @@ function header(s: State, address: string, b: Boundary, c: Case): bool {
 }
 
 pub function step(s: State, op: isa.Op, b: Boundary, c: Case): State {
-  if op.kind == 1 || op.kind == 2 {
-    let width = if op.kind == 1 { 64 } else { 32 };
+  if op.kind == isa.Copy64Step || op.kind == isa.Copy32Step {
+    let width = if op.kind == isa.Copy64Step { 64 } else { 32 };
     return write(s, op.b, value(s, op.a, b, width), b, width);
   }
-  if op.kind == 3 {
+  if op.kind == isa.ZeroStep {
     return write(State { ...s, zero: 1, below: 0 }, op.b, 3, b, 32);
   }
-  if op.kind == 4 {
+  if op.kind == isa.ClearTagStep {
     if pointer(s, op.a, b, 64) == 0 {
       return State { ...s, ok: false };
     }
     let next = write(s, op.b, 2, b, 64);
     return State { ...next, zero: if b.arm { s.zero } else { -1 }, below: if b.arm { s.below } else { 0 } };
   }
-  if op.kind == 5 {
+  if op.kind == isa.LoadCountStep {
     if !header(s, op.a, b, c) {
       return State { ...s, ok: false };
     }
@@ -112,35 +112,35 @@ pub function step(s: State, op: isa.Op, b: Boundary, c: Case): State {
 }
 
 function flags(s: State, op: isa.Op, b: Boundary, c: Case): State {
-  if op.kind == 6 {
+  if op.kind == isa.CompareCountStep {
     let valid = if b.arm { value(s, op.a, b, 32) == 5 } else { header(s, op.a, b, c) };
     return State { ...s, ok: valid, zero: if c.one { 1 } else { 0 }, below: -1 };
   }
-  if op.kind == 7 {
+  if op.kind == isa.TestTagStep {
     let p = pointer(s, op.a, b, if b.arm { 64 } else { 8 });
     return State { ...s, ok: p > 0, zero: if c.tagged { 0 } else { 1 }, below: if b.arm { 1 } else { 0 } };
   }
-  if op.kind == 8 {
+  if op.kind == isa.CompareFloorStep {
     let p = pointer(s, op.a, b, 64);
     return State { ...s, ok: p > 0, zero: if c.low { 0 } else { -1 }, below: if c.low { 1 } else { 0 } };
   }
-  State { ...s, ok: op.kind == 30 }
+  State { ...s, ok: op.kind == isa.LabelStep }
 }
 
 pub function branch(s: State, op: isa.Op, b: Boundary, c: Case): i32 {
-  if op.kind == 20 {
+  if op.kind == isa.NotEqualStep {
     return if s.zero < 0 { -1 } else { 1 - s.zero };
   }
-  if op.kind == 21 {
+  if op.kind == isa.EqualStep {
     return s.zero;
   }
-  if op.kind == 22 {
+  if op.kind == isa.BelowStep {
     return s.below;
   }
-  if op.kind == 24 {
+  if op.kind == isa.JumpStep {
     return 1;
   }
-  if op.kind == 23 && pointer(s, op.a, b, 64) > 0 {
+  if op.kind == isa.TaggedStep && pointer(s, op.a, b, 64) > 0 {
     return if c.tagged { 1 } else { 0 };
   }
   -1

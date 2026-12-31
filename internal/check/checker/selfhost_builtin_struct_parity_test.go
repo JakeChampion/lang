@@ -104,12 +104,12 @@ func injectedFieldSpelling(lit string) string {
 	name, ty := attr("name"), attr("type_name")
 	if ty == "fn" {
 		var params []string
-		if m := regexp.MustCompile(`fn_param_types: \[((?:"[^"]*"(?:, )?)*)\]`).FindStringSubmatch(lit); m != nil {
+		if m := regexp.MustCompile(`params: \[((?:"[^"]*"(?:, )?)*)\]`).FindStringSubmatch(lit); m != nil {
 			for _, q := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(m[1], -1) {
 				params = append(params, q[1])
 			}
 		}
-		ty = "(" + strings.Join(params, ", ") + ") => " + attr("fn_ret")
+		ty = "(" + strings.Join(params, ", ") + ") => " + attr("ret")
 	}
 	return name + ": " + ty
 }
