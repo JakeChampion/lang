@@ -3235,7 +3235,19 @@ function ambiguous_call_diags(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: ty
   if choice.several && choice.accepted.len() < 2 {
     declared = declared.filter((m: MethodSig): bool => !of_later_impl(m));
   }
-  ambiguity_diags(fa, ns, declared.map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
+  ambiguity_diags(fa, ns, without_redeclared(declared).map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
+}
+
+// The methods, less each one that an earlier method of the same trait has
+// already declared. E006 is the report of such a method.
+function without_redeclared(methods: MethodSig[]): MethodSig[] {
+  let kept: MethodSig[] = [];
+  for m in methods {
+    if of_later_impl(m) || !kept.any((k: MethodSig): bool => k.impl_trait == m.impl_trait && !of_later_impl(k)) {
+      kept = kept.append(m);
+    }
+  }
+  kept
 }
 
 // The namespace of the declared methods of t, or "" when the compiler gives
@@ -10303,7 +10315,26 @@ function nest_type_once(e: ast.Expr, s: Scope): typeinfo.Type {
   if let ast.ExprStructLit(sl) = e {
     return struct_lit_type(sl, t_unknown("no destination"), s);
   }
+  if let ast.ExprBinary(b) = e {
+    return check_binary_expr(b, s);
+  }
   check_expr(e, s)
+}
+
+// compares_nest is true when b compares a composite literal that has a part
+// that nests. The literal can take the type of the other operand, and that
+// check asks for the types of its parts again.
+function compares_nest(b: ast.ExprBinary): bool {
+  ast.is_comparison(b.op) && (parts_nest(b.left) || parts_nest(b.right))
+}
+
+// parts_nest is true when e is a composite literal, or a call with a
+// composite literal as an argument, and a part of the literal nests.
+function parts_nest(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    return c.args.any((a: ast.Expr): bool => composite_parts(a).any(nests));
+  }
+  composite_parts(e).any(nests)
 }
 
 function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
@@ -10321,6 +10352,9 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return check_ident_expr(id, s);
     },
     ast.ExprBinary(b) => {
+      if compares_nest(b) {
+        return nest_type(e, b.line, b.col, s);
+      }
       return check_binary_expr(b, s);
     },
     ast.ExprUnary(u) => {
@@ -57943,7 +57977,7 @@ function lit_seed_number_blocks(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if !ast.is_value_block(c) || !number_block_needs_walk(ast.vb_body(c)) || lit_body_walked(ast.vb_body(c), st) {
     return st;
   }
-  lit_walk_value(e, s, st)
+  lit_walk_value(e, true, s, st)
 }
 
 // number_block_needs_walk is true when block_needs_walk is and each value of
@@ -58414,10 +58448,11 @@ function lit_body_yields_float(body: ast.Stmt[]): bool {
 // lit_walk_value walks the arms of the value block e one time, before the
 // routes of its let. It walks their statements, conditions and guards, and
 // records the scope at each tail. A route then reads only the tails, so a
-// nested value block is not walked again by each route. A body that stores a
-// composite in its value local, or that has statements before an `if` or
-// `match` tail, is not walked here.
-function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+// nested value block is not walked again by each route. When opens is true, no
+// destination gives a number type to a tail, and each open tail gets a literal
+// group. A body that stores a composite in its value local, or that has
+// statements before an `if` or `match` tail, is not walked here.
+function lit_walk_value(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprCall(c) = e else {
     return st;
   };
@@ -58431,23 +58466,23 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return st;
   }
   let first = st.parent.len();
-  let out = lit_walk_arms(lm.body, lambda_body_scope(lm, s), st);
+  let out = lit_walk_arms(lm.body, opens, lambda_body_scope(lm, s), st);
   LitInfer { ...out, walks: out.walks.append(lit_first_tail_at(lm.body)), walk_first: out.walk_first.append(first) }
 }
 
-// lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
-// tail that no walk has recorded.
 // lit_walk_block_once is lit_walk_value of the value block e, or st when e is
 // no value block or a walk of it is in st.
-function lit_walk_block_once(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+function lit_walk_block_once(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) && !lit_body_walked(ast.vb_body(c), st) {
-      return lit_walk_value(e, s, st);
+      return lit_walk_value(e, opens, s, st);
     }
   }
   st
 }
 
+// lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
+// tail that no walk has recorded.
 function lit_walkable(body: ast.Stmt[], st: LitInfer): bool {
   if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all((v: ast.Expr) => number_tree_shape(v, false)) {
     return false;
@@ -58519,7 +58554,7 @@ function lit_open_tail_id(e: ast.Expr, s: Scope): i32 {
 }
 
 // lit_walk_arms walks a body that lit_walkable accepts.
-function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): LitInfer {
+function lit_walk_arms(body: ast.Stmt[], opens: bool, s: Scope, st: LitInfer): LitInfer {
   let cur = s;
   let out = st;
   let last = body.len() - 1;
@@ -58530,13 +58565,15 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): LitInfer {
   }
   if let ast.StmtReturn(r) = body[last] {
     // The walk of an open tail can record the tails that nest in it.
-    out = lit_open_tail(r.value, cur, out);
+    if opens {
+      out = lit_open_tail(r.value, cur, out);
+    }
     let tails = out.tails.append(lit_tail_at(r));
     let recorded = LitInfer { ...out, tails: tails, tail_at: out.tail_at.with_last_position(tails), tail_scopes: out.tail_scopes.append(cur) };
-    return lit_seed_number_blocks(r.value, cur, lit_walk_value(r.value, cur, recorded));
+    return lit_seed_number_blocks(r.value, cur, lit_walk_value(r.value, opens, cur, recorded));
   }
   if let ast.StmtIf(f) = body[last] {
-    return lit_walk_arms(f.else_body, cur, lit_walk_arms(f.then_body, cur, lit_expr(f.cond, cur, out)));
+    return lit_walk_arms(f.else_body, opens, cur, lit_walk_arms(f.then_body, opens, cur, lit_expr(f.cond, cur, out)));
   }
   let ast.StmtMatch(m) = body[last] else {
     return out;
@@ -58550,7 +58587,7 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): LitInfer {
     if let Some(guard) = arm.guard {
       mst = lit_expr(guard, asc, mst);
     }
-    mst = lit_walk_arms(arm.body, asc, mst);
+    mst = lit_walk_arms(arm.body, opens, asc, mst);
   }
   mst
 }
@@ -58854,7 +58891,7 @@ function lit_joined_block(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
         if st.unjoined.get().contains(site.position) {
           return (none, st, false);
         }
-        let (vt, vst, found) = lit_value_composite(e, s, lit_walk_value(e, s, st));
+        let (vt, vst, found) = lit_value_composite(e, s, lit_walk_value(e, true, s, st));
         if found && lit_args_bound(vt) {
           return (vt, LitInfer { ...vst, pargs: vst.pargs.append(site), ptypes: vst.ptypes.append(vt) }, true);
         }
@@ -59267,7 +59304,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
-  st = lit_walk_block_once(e, s, st);
+  st = lit_walk_block_once(e, !settled_number(want), s, st);
   if settled_type(want) {
     st = lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st));
   }
@@ -63287,7 +63324,7 @@ function lit_block_arg(c: ast.ExprCall, i: i32, s: Scope, st: LitInfer): (LitInf
   if i >= sig.param_type_names.len() || !type_ref_names_any(sig_param_ref(sig, i), sig.all_type_params) {
     return (st, false);
   }
-  st = lit_walk_block_once(c.args[i], s, st);
+  st = lit_walk_block_once(c.args[i], true, s, st);
   let (_, joined, literal) = lit_literal_join(c.args[i], s, st);
   if literal {
     return (joined, true);
@@ -67005,7 +67042,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       // Each route below reads the lambda arguments, so they open here.
       st = lit_seed_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
-      let wst = lit_walk_value(v.init, s, st);
+      let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
       let open_composite = open_composite_init(v.init, s, wst);
       let open_join = holds_open_element(v.init, s);
