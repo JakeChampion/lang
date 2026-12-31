@@ -5642,6 +5642,7 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
   if ssasem.is_bool(whole) && scalar_boolean_total(m) {
     closes = m.arms.len() - 1;
   }
+  let covered = covered_match(m, whole, names.inhabited, c, s);
   s = learn_escaping(m, s, whole, owner, layout);
   let join = s.next_block;
   s = State { ...s, next_block: join + 1 };
@@ -5653,7 +5654,7 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
     arms = match_arm(m.arms[i], scrut, owner, layout, arms, arms.s.vals, join, count, scope, i == closes, ty);
     i += 1;
   }
-  return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, names.inhabited, c, s) };
+  return Chain { arms: arms, join: join, count: count, covered: covered };
 }
 
 function scalar_boolean_total(m: ast.StmtMatch): bool {
