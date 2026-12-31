@@ -213,9 +213,18 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 // settleComparedArrayLiteral gives an array literal on one side of == or !=
 // the element type of the array on the other side, as an assignment does.
 func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
+	if ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
+		return lt, rt
+	}
+	if c.settleComparedRead(n.Left, lt, rt) {
+		return rt, rt
+	}
+	if c.settleComparedRead(n.Right, rt, lt) {
+		return lt, lt
+	}
 	la, lok := lt.(ast.ArrayType)
 	ra, rok := rt.(ast.ArrayType)
-	if !lok || !rok || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
+	if !lok || !rok {
 		return lt, rt
 	}
 	if al, ok := n.Right.(*ast.ArrayLit); ok {
@@ -231,6 +240,16 @@ func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *
 		}
 	}
 	return lt, rt
+}
+
+// settleComparedRead gives the read e of a composite literal, such as
+// `[[0.1]][0]`, the type other of the other operand. It is true when e takes it.
+func (c *checker) settleComparedRead(e ast.Expr, t, other ast.Type) bool {
+	if !isCompositeType(other) || holdsPolymorphicNumeric(other) || len(c.litCompositeReadParts(e)) == 0 || !openPartsTake(t, other) {
+		return false
+	}
+	c.settleNumeric(e, other)
+	return ast.Equal(c.postSettleType(e, t), other)
 }
 
 func settledBranchJoin(a, b ast.Type) ast.Type {

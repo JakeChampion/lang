@@ -1,0 +1,49 @@
+import "core/cmp";
+
+// A read of an array, tuple or struct literal is a literal: it takes the type
+// of its destination, of a typed element beside it, or of the other operand.
+
+struct Holder[T] { v: T }
+
+function at_f32(): () {
+  let a: f32 = [2.5, 1][0];
+  let b: f32[] = [[2.5, 1]][0];
+  let c: (f32, i32) = [(2.5, 1), (1, 2)][1];
+  let d: Holder[f32] = [Holder { v: 2.5 }, Holder { v: 1 }][1];
+  let e: f32[] = Holder { v: [2.5, 1] }.v;
+  let f = [[2.5, 1]][0];
+  let g: f32[] = f;
+  print(a + b[0] + b[1] + c.0 + d.v + e[1] + g[1]);
+  print([2.5, 1][1] + 0.5);
+}
+
+function beside_a_typed_element(): () {
+  let n: u8 = 5;
+  let lead: u8[][] = [[[3]][0], [n]];
+  let tail = [[n], [[3]][0]];
+  let same: u8[][] = tail;
+  let scalar = [n, [3][0], (4, 1).0];
+  let bytes: u8[] = scalar;
+  print(f"{lead[0][0]} {same[1][0]} {bytes[1]} {bytes[2]}");
+  let x: f32 = 0.1;
+  let floats = [x, [0.1][0], [2.5, 1][1]];
+  print(floats[0] == floats[1]);
+  print(floats[2]);
+  let wide: i64 = 5;
+  print([wide, [3][0]][1] + 5000000000);
+}
+
+function compared(): () {
+  let x: f32 = 0.1;
+  print([[0.1]][0] == [x]);
+  print((x, 1) == [(0.1, 1)][0]);
+  let n: u8 = 5;
+  print([[5]][0] == [n]);
+}
+
+function main(): i32 {
+  at_f32();
+  beside_a_typed_element();
+  compared();
+  0
+}

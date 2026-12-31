@@ -10,8 +10,8 @@ import (
 // settleLitRead gives the literal parts of the read e of a composite literal
 // the number type want, so that the read takes want. A read is an index of an
 // array literal, or a field of a tuple literal or of a generic struct literal.
-// A part that is not an unsettled number literal, or a float literal part at
-// an integer of want, leaves the read as it is.
+// A part that is not an unsettled number literal or an open generic call, or a
+// float literal part at an integer of want, leaves the read as it is.
 func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	if parts := c.litCompositeReadParts(e); len(parts) > 0 && isCompositeType(want) {
 		if slices.ContainsFunc(parts, func(p ast.Expr) bool { return floatLitAtInt(p, want) }) {
@@ -33,12 +33,18 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	}
 	parts = append(parts, c.litReadSiblings(e)...)
 	for _, p := range parts {
-		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) || floatLitAtInt(p, want) {
+		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) || floatLitAtInt(p, want) {
 			return
 		}
 	}
+	taken := true
 	for _, p := range parts {
+		call := c.openCallPlace(p)
 		c.settleNumeric(p, want)
+		taken = taken && (!call || ast.Equal(c.settledProjectionType(p), want))
+	}
+	if !taken {
+		return
 	}
 	c.retypeLitStructs(e)
 	c.noteSettledRead(e, want)
@@ -356,6 +362,10 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 		}
 		var out []ast.Expr
 		for _, base := range c.litReadPartsOrSelf(x.Array) {
+			if call, ok := base.(*ast.Call); ok && base != x.Array {
+				out = append(out, &ast.Index{P: x.P, Array: call, Idx: x.Idx})
+				continue
+			}
 			al, ok := base.(*ast.ArrayLit)
 			if !ok || len(al.Elems) == 0 {
 				return nil
@@ -372,6 +382,10 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 		var out []ast.Expr
 		for _, base := range c.litReadPartsOrSelf(x.Target) {
 			switch b := base.(type) {
+			case *ast.Call:
+				if base != x.Target {
+					out = append(out, &ast.FieldAccess{P: x.P, Target: b, Field: x.Field})
+				}
 			case *ast.TupleLit:
 				if k, err := strconv.Atoi(x.Field); err == nil && k >= 0 && k < len(b.Elems) {
 					out = append(out, b.Elems[k])
