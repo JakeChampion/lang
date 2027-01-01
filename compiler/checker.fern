@@ -48345,7 +48345,7 @@ function e065_stmts(stmts: ast.Stmt[], fname: string, ps: E065Params, str_ret_na
               }
             },
             ast.ExprCall(c) => {
-              if e065_call_roots(c, ps, sbacked, sums, vix, cur).local {
+              if is_str_view(check_expr(v.init, cur)) && e065_call_roots(c, ps, sbacked, sums, vix, cur).local {
                 sbacked = sbacked.append(v.name);
               }
               let callee_name = "";
