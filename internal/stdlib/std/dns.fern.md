@@ -3433,7 +3433,7 @@ pub function netd_answer(b: [u8]): Option[Result[u8[], DnsError]] {
   if b.len() < 4 {
     return None;
   }
-  if (binary.u32_be_at(b, 0) as i32) < 0 {
+  if binary.u32_be_at(b, 0) as i32 < 0 {
     return Some(Err(ServerFailure));
   }
   if b.len() < 8 {
