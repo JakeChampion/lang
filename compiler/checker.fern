@@ -35130,18 +35130,56 @@ function lu_assigns_owned(fx: LuFn, name: string): bool {
   owned
 }
 
-// The content that `replace` takes out of a cell that owns it.
-function lu_taken_content(fx: LuFn, init: ast.Expr): bool {
-  if let ast.ExprUnary(u) = init {
-    return u.op == ast.TryOp && lu_taken_content(fx, u.operand);
+// The `replace` that gives the value `e`, and its cell.
+function lu_taken_cell(fx: LuFn, e: ast.Expr): Option[(ast.ExprCall, ast.Expr)] {
+  if let ast.ExprUnary(u) = e {
+    return if u.op == ast.TryOp { lu_taken_cell(fx, u.operand) } else { None };
   }
-  let ast.ExprCall(c) = init else {
-    return false;
+  let ast.ExprCall(c) = e else {
+    return None;
   };
   let ast.ExprFieldAccess(field) = c.callee else {
-    return false;
+    return None;
   };
-  ast.receiver_tag(field.obj) == "Cell" && field.field == "replace" && lu_methods_of(fx.lenders, field).len() == 0 && lu_cell_owns(fx, c, field.obj)
+  if ast.receiver_tag(field.obj) == "Cell" && field.field == "replace" && lu_methods_of(fx.lenders, field).len() == 0 { Some((c, field.obj)) } else { None }
+}
+
+// The content that `replace` takes out of a cell that owns it.
+function lu_taken_content(fx: LuFn, init: ast.Expr): bool {
+  match lu_taken_cell(fx, init) {
+    Some((c, cell)) => lu_cell_owns(fx, LuTake { line: c.line, col: c.col, first: "" }, cell),
+    None => false,
+  }
+}
+
+// As `lu_taken_content`, for a `replace` that is an argument. The callee can
+// end the content while the statement holds a value that it read before the
+// `replace`. So the statement does not read the cell before the `replace`, and
+// no name in the statement shares the content.
+function lu_taken_arg(fx: LuFn, site: LuSite, a: ast.Expr): bool {
+  match lu_taken_cell(fx, a) {
+    Some((c, cell)) => {
+      let path = ow_access_path(cell);
+      let reads = (x: ast.Expr, own found: bool): bool => found || lu_reads_content(x, path);
+      let earlier = (x: ast.Expr, own found: bool): bool => found || lu_place(ast.expr_line(x), ast.expr_col(x)) < lu_place(c.line, c.col) && lu_reads_content(x, path);
+      let nothing = (st: ast.Stmt, own found: bool): bool => found;
+      if path.len() == 0 || astwalk.fold_stmt_nodes(site.stmts[site.idx], false, nothing, earlier, lu_below_path) || c.args.any((v: ast.Expr): bool => astwalk.fold_expr_pruned(v, false, reads, lu_below_path)) {
+        return false;
+      }
+      let first = astwalk.fold_stmt(site.stmts[site.idx], ast.ExprIdent { name: "", line: c.line, col: c.col, ty: "", builtin: false, slot: 0 }, lu_earlier_name);
+      lu_cell_owns(fx, LuTake { line: first.line, col: first.col, first: first.name }, cell)
+    },
+    None => false,
+  }
+}
+
+function lu_earlier_name(x: ast.Expr, own first: ast.ExprIdent): ast.ExprIdent {
+  if let ast.ExprIdent(id) = x {
+    if id.line > 0 && (id.line < first.line || id.line == first.line && id.col < first.col) {
+      return id;
+    }
+  }
+  first
 }
 
 function lu_owned_values(fx: LuFn, values: ast.Expr[], seen: string[]): bool {
@@ -35296,7 +35334,7 @@ function lu_builtin_borrows(fx: LuFn, c: ast.ExprCall, field: ast.ExprFieldAcces
     return false;
   }
   if ast.receiver_tag(field.obj) == "Cell" && field.field == "replace" {
-    return !lu_cell_owns(fx, c, field.obj);
+    return !lu_cell_owns(fx, LuTake { line: c.line, col: c.col, first: "" }, field.obj);
   }
   if lu_arg_may_borrow(fx, field.obj) {
     return true;
@@ -35309,11 +35347,16 @@ function lu_builtin_borrows(fx: LuFn, c: ast.ExprCall, field: ast.ExprFieldAcces
   false
 }
 
-// The call `take` is a `replace` of `cell`. A cell owns its content when no
-// run reads a name that shares the content after the call. A local cell must
-// also be an owned name. Each other cell is one that a caller or an owner
-// gave.
-function lu_cell_owns(fx: LuFn, take: ast.ExprCall, cell: ast.Expr): bool {
+// A `replace` that takes the content of a cell. No run can read a name that
+// shares the content after the place (line, col). A `replace` that is an argument is a part of the
+// value of its statement. The place is then the first name of that statement,
+// and `first` is the name.
+struct LuTake { line: i32, col: i32, first: string }
+
+// A cell owns its content when no run reads a name that shares the content
+// after the place of `take`. A local cell must also be an owned name. Each
+// other cell is one that a caller or an owner gave.
+function lu_cell_owns(fx: LuFn, take: LuTake, cell: ast.Expr): bool {
   let path = ow_access_path(cell);
   if path.len() > 0 {
     for rows in [fx.facts.vars, fx.facts.assigns, fx.facts.matched, fx.facts.iterated, fx.facts.unpacked] {
@@ -35341,31 +35384,61 @@ function lu_cell_owns(fx: LuFn, take: ast.ExprCall, cell: ast.Expr): bool {
 // A name whose value can hold a handle, and was made from a read of `cell`
 // or of a holder of `cell`, shares the content of the cell. The result of a
 // `replace` does not: that content left the cell.
-function lu_content_shared(fx: LuFn, take: ast.ExprCall, cell: string, rows: LuVar[]): bool {
+function lu_content_shared(fx: LuFn, take: LuTake, cell: string, rows: LuVar[]): bool {
   function reads(x: ast.Expr, own found: bool): bool {
-    let path = ow_access_path(x);
-    if found || path.len() == 0 {
-      return found;
-    }
-    if path.starts_with(cell + ".") {
-      let method = slice_unchecked(path, cell.len() + 1, path.len()).to_owned();
-      return method != "replace" && method != "set";
-    }
-    path == cell || cell.starts_with(path + ".")
-  }
-  function below_path(x: ast.Expr): bool {
-    ow_access_path(x).len() == 0
+    found || lu_reads_content(x, cell)
   }
   for row in rows {
     let ty = ast.expr_ty(row.init);
-    if ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls) || !astwalk.fold_expr_pruned(row.init, false, reads, below_path) {
+    if ty.len() > 0 && ow_holds_no_handle(ty, fx.lenders.decls) || !astwalk.fold_expr_pruned(row.init, false, reads, lu_below_path) {
       continue;
     }
-    if lu_read_after(fx, row.name, take.line, take.col) {
+    if lu_made_after(fx, row, take) {
+      continue;
+    }
+    if row.name == take.first || lu_read_after(fx, row.name, take.line, take.col) {
       return true;
     }
   }
   false
+}
+
+// The row is the one binding of its name, after the place of `take`, which is
+// not in a loop. Thus the name can hold the new content of the cell only.
+function lu_made_after(fx: LuFn, row: LuVar, take: LuTake): bool {
+  let none = ast.ExprIdent { name: "", line: I32_MAX, col: 0, ty: "", builtin: false, slot: 0 };
+  let first = astwalk.fold_expr(row.init, none, lu_earlier_name);
+  if lu_place(first.line, first.col) < lu_place(take.line, take.col) || fx.assigned.has(row.name) || lu_decl_count(fx, row.name) + util.count_str(fx.params, row.name) != 1 {
+    return false;
+  }
+  let fl = lu_flow_of(fx);
+  let n = lu_flow_node(fl, lu_place(take.line, take.col));
+  n >= 0 && !lu_in_loop(fl, n)
+}
+
+function lu_in_loop(fl: LuFlow, n: i32): bool {
+  let at = n;
+  while at >= 0 {
+    if fl.looping[at] {
+      return true;
+    }
+    at = fl.owner[fl.block[at]];
+  }
+  false
+}
+
+// Whether `x` is a path that reads the content of `cell`, or a holder of it.
+function lu_reads_content(x: ast.Expr, cell: string): bool {
+  let path = ow_access_path(x);
+  if path.starts_with(cell + ".") {
+    let method = slice_unchecked(path, cell.len() + 1, path.len()).to_owned();
+    return method != "replace" && method != "set";
+  }
+  path.len() > 0 && (path == cell || cell.starts_with(path + "."))
+}
+
+function lu_below_path(x: ast.Expr): bool {
+  ow_access_path(x).len() == 0
 }
 
 // The path that `e` reads from a name through fields: `m.cell`. Empty for
@@ -39048,7 +39121,8 @@ function lu_held_local(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
 
 // An argument to an own parameter that is a literal, an update or a call,
 // and that an owned name holds as lu_held_local says. Its key carries "&".
-// So does the key of a value block that gives a fresh value in each arm.
+// So does the key of a value block that gives a fresh value in each arm, and
+// of a `replace` that takes the content of its cell.
 function lu_held_arg(a: ast.Expr, e: ast.Expr, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if fx.interp || ow_ident_name(a).len() > 0 || ow_reads_a_part(a) {
     return acc;
@@ -39057,6 +39131,9 @@ function lu_held_arg(a: ast.Expr, e: ast.Expr, site: LuSite, fx: LuFn, own acc: 
     if ast.is_value_block(c) && lu_fresh_value(fx, a) {
       return acc.append(lu_key(ast.expr_line(a), ast.expr_col(a)) + "&");
     }
+  }
+  if lu_taken_arg(fx, site, a) {
+    return acc.append(lu_key(ast.expr_line(a), ast.expr_col(a)) + "&");
   }
   let last = astwalk.fold_expr(a, ast.ExprIdent { name: "", line: 0, col: 0, ty: "", builtin: false, slot: 0 }, lu_later_name);
   if last.line > 0 && lu_held_value(fx, site, e, a, ast.ExprIdent { ...last, name: "" }) {
@@ -39895,7 +39972,7 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: Option[ast.Expr], site: Lu
           acc = lu_reread_receiver(p, e, outer, site, fx, acc);
         }
       }
-      if !lu_fresh_value(fx, fa.obj) {
+      if !lu_fresh_value(fx, fa.obj) || lu_taken_cell(fx, fa.obj).is_some() {
         acc = lu_held_arg(fa.obj, e, site, fx, acc);
       }
     }

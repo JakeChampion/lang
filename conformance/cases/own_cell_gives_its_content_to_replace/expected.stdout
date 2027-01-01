@@ -6,3 +6,5 @@ stored by replace 3
 snapshot read before the call 2
 cell of an array of a local 1
 assigned at the last read 2
+result as an argument 2
+content of a field 4
