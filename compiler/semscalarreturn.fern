@@ -2025,6 +2025,12 @@ pub function split_args(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, spl
 // `split` as their parts, and the parameters and modes that declares.
 pub struct Operands { f: ssasem.Func, insts: ssa.SInst[], args: i32[], params: typeinfo.Type[], modes: passing.Mode[] }
 
+// The value `a` of the type `ty` as its parts.
+pub function value_parts(f: ssasem.Func, a: i32, ty: typeinfo.Type, defs: ssa.SInst[]): Operands {
+  let c = ssasem.Contract { name: "", params: [ty], modes: [], result: ty };
+  split_operands(f, ssa.SInst { ...ssa.no_inst(), args: [a] }, c, [true], defs, no_given())
+}
+
 pub function split_operands(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: bool[], defs: ssa.SInst[], given: Given): Operands {
   let f = f0;
   let insts: ssa.SInst[] = [];

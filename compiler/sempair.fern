@@ -3620,8 +3620,9 @@ function flat_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], v: i32): Fiel
   no_field()
 }
 
-// Drops a field some body uses whole: other than read apart, or handed to a
-// laid-out field of the same type in a construction.
+// Drops a field some body uses whole: other than read apart, handed to a
+// laid-out field of the same type in a construction, or joined as its parts
+// (`phis_apart`).
 function fields_kept_apart(lay0: Layout, funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let lay = lay0;
   let changed = true;
@@ -3644,11 +3645,12 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
   let lay = lay0;
   let changed = false;
   let defs = ssa.inst_defs(f.graph);
+  let joined = phis_apart(f, lay, defs);
   for b in f.graph.blocks {
     for ins in b.insts {
       for pos in 0..ins.args.len() {
         let fl = flat_read(f, lay, defs, ins.args[pos]);
-        if fl.r >= 0 && !field_read_apart(f, lay, ins, pos, fl) {
+        if fl.r >= 0 && !is_marked(joined, ins.result) && !field_read_apart(f, lay, ins, pos, lay.list[fl.r].old[fl.i].ty) {
           lay = without_field(lay, fl);
           changed = true;
         }
@@ -3663,7 +3665,7 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
   Narrowed { lay: lay, changed: changed }
 }
 
-function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, fl: FieldRef): bool {
+function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, ty: typeinfo.Type): bool {
   if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
   }
@@ -3671,7 +3673,76 @@ function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32,
   if r < 0 || pos >= lay.list[r].flat.len() || !lay.list[r].flat[pos] {
     return false;
   }
-  semtypes.equal(lay.list[r].old[pos].ty, lay.list[fl.r].old[fl.i].ty)
+  semtypes.equal(lay.list[r].old[pos].ty, ty)
+}
+
+function is_marked(marks: bool[], v: i32): bool {
+  v >= 0 && v < marks.len() && marks[v]
+}
+
+// The phis that can join parts in the place of a box, or an empty list without
+// one. Each arm is a read of a laid-out field, a value built whole, or another
+// such phi. Each use reads the value apart, gives it to a laid-out field, or is
+// another such phi.
+function phis_apart(f: ssasem.Func, lay: Layout, defs: ssa.SInst[]): bool[] {
+  let marks: bool[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.PhiIns && joins_read(f, lay, defs, ins) {
+        if marks.len() == 0 {
+          marks = __alloc_bool(defs.len());
+        }
+        marks = marks.with(ins.result, true);
+      }
+    }
+  }
+  let changed = marks.len() > 0;
+  while changed {
+    changed = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if is_marked(marks, ins.result) && !ins.args.all((a: i32): bool => arm_apart(f, lay, defs, marks, a)) {
+          marks = marks.with(ins.result, false);
+          changed = true;
+        }
+        for pos in 0..ins.args.len() {
+          let a = ins.args[pos];
+          if is_marked(marks, a) && !is_marked(marks, ins.result) && !field_read_apart(f, lay, ins, pos, f.values[a]) {
+            marks = marks.with(a, false);
+            changed = true;
+          }
+        }
+        let base = ssasem.update_base(ins);
+        if is_marked(marks, base) {
+          marks = marks.with(base, false);
+          changed = true;
+        }
+      }
+      let v = ssa.term_operand(b.term);
+      if is_marked(marks, v) {
+        marks = marks.with(v, false);
+        changed = true;
+      }
+    }
+  }
+  marks
+}
+
+function joins_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], phi: ssa.SInst): bool {
+  for a in phi.args {
+    if flat_read(f, lay, defs, a).r >= 0 || a >= 0 && a < defs.len() && defs[a].kind_tag == ssa.PhiIns {
+      return semscalarreturn.laid_parts(f, f.values[phi.result]).len() > 0;
+    }
+  }
+  false
+}
+
+function arm_apart(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], marks: bool[], a: i32): bool {
+  if is_marked(marks, a) || flat_read(f, lay, defs, a).r >= 0 {
+    return true;
+  }
+  let d = ssa.copy_source(defs, a);
+  d.kind_tag == ssa.VariantNewSem || d.kind_tag == ssa.RecordNewSem && ssasem.update_base(d) < 0
 }
 
 function without_field(lay: Layout, fl: FieldRef): Layout {
@@ -3722,14 +3793,59 @@ function touches(f: ssasem.Func, lay: Layout): bool {
 function relaid(f0: ssasem.Func, lay: Layout): ssasem.Func {
   let f = f0;
   let sites = Sites { funcs: [], modes: [], ix: util.name_index([]), split: [], lay: lay };
+  let joined = phis_apart(f, lay, ssa.inst_defs(f.graph));
   if has_sites(f, sites) {
-    f = split_calls(f, sites, flat_reads(f, lay));
+    f = split_calls(f, sites, flat_reads(f, lay, joined));
   }
-  read_laid(f, lay)
+  read_laid(joined_parts(f, joined), lay)
 }
 
-function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
-  let out = __alloc_bool(f.graph.nvals);
+// The function with each phi of `joined` as one phi for each part. Each arm is
+// taken apart at the end of its block. `slot`, `parts` and `payloads` give the
+// parts of each such phi.
+function joined_parts(f0: ssasem.Func, joined: bool[]): Reads {
+  let rd = Reads { f: f0, slot: __alloc_i32(f0.graph.nvals), parts: [], payloads: [] };
+  if !util.any_true(joined) {
+    return rd;
+  }
+  let defs = ssa.inst_defs(f0.graph);
+  let at = ssa.block_positions(f0.graph);
+  let tails = f0.graph.blocks.map((_: ssa.SBlock): ssa.SInst[] => []);
+  let heads: ssa.SInst[][] = [];
+  for b in f0.graph.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if !is_marked(joined, ins.result) {
+        insts = insts.append(ins);
+        continue;
+      }
+      let ty = f0.values[ins.result];
+      rd = part_values(rd, ins.result, semscalarreturn.laid_parts(f0, ty), semscalarreturn.option_payload(f0, ty));
+      let ids = rd.parts[rd.parts.len() - 1];
+      let arms: i32[][] = [];
+      for k in 0..ins.args.len() {
+        let taken = semscalarreturn.value_parts(rd.f, ins.args[k], ty, defs);
+        let from = at[b.preds[k]];
+        rd = Reads { ...rd, f: taken.f };
+        tails = tails.with(from, util.append_all(tails[from], taken.insts));
+        arms = arms.append(taken.args);
+      }
+      for k in 0..ids.len() {
+        insts = insts.append(ssa.SInst { ...ins, result: ids[k], args: arms.map((arm: i32[]): i32 => arm[k]), counted: false });
+      }
+    }
+    heads = heads.append(insts);
+  }
+  let blocks: ssa.SBlock[] = [];
+  for i in 0..heads.len() {
+    blocks = blocks.append(ssa.SBlock { ...f0.graph.blocks[i], insts: util.append_all(heads[i], tails[i]) });
+  }
+  Reads { ...rd, f: ssasem.Func { ...rd.f, graph: ssa.SFunc { ...rd.f.graph, blocks: blocks } } }
+}
+
+// The reads of laid-out fields, and the phis of `joined`.
+function flat_reads(f: ssasem.Func, lay: Layout, joined: bool[]): bool[] {
+  let out = if joined.len() > 0 { joined } else { __alloc_bool(f.graph.nvals) };
   for b in f.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f, lay, ins);
@@ -3745,8 +3861,9 @@ function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
 // becomes one read per part, and each read taking it apart reads its parts.
 struct Reads { f: ssasem.Func, slot: i32[], parts: i32[][], payloads: typeinfo.Type[][] }
 
-function read_laid(f0: ssasem.Func, lay: Layout): ssasem.Func {
-  let rd = Reads { f: f0, slot: __alloc_i32(f0.graph.nvals), parts: [], payloads: [] };
+function read_laid(rd0: Reads, lay: Layout): ssasem.Func {
+  let f0 = rd0.f;
+  let rd = Reads { ...rd0, slot: rd0.slot.concat(__alloc_i32(f0.graph.nvals - rd0.slot.len())) };
   for b in f0.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f0, lay, ins);
