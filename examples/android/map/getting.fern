@@ -92,7 +92,7 @@ function want_in(dir: string, file: string): Option[Want] {
 function wrote(dir: string, w: Want): bool {
   let _ = filesystem.make_directories(dir);
   let a = w.area;
-  write_file(w.path(dir, WANT), f"{w.url}\n{w.tag}\n{w.name}\n{w.size}\n{a.west}\n{a.south}\n{a.east}\n{a.north}\n").is_ok()
+  filesystem.write(w.path(dir, WANT), f"{w.url}\n{w.tag}\n{w.name}\n{w.size}\n{a.west}\n{a.south}\n{a.east}\n{a.north}\n").is_ok()
 }
 
 pub function (g: Get) asking(): Get {
