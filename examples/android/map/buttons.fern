@@ -1,0 +1,64 @@
+// The pictures of the round buttons on the map.
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+
+// The side of an icon as a part of its box, in hundredths.
+const SIDE: i32 = 42;
+
+function bar(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, color: i32): () {
+  f.fill(x - w / 2, y - h / 2, w, h, color);
+}
+
+// A plus, or a minus.
+pub function zoom(color: i32, more: bool): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 9).max(2);
+    bar(f, x + w / 2, y + h / 2, s, t, color);
+    if more {
+      bar(f, x + w / 2, y + h / 2, t, s, color);
+    }
+  }
+}
+
+// A cross with a ring, which is filled while the map follows the phone.
+pub function locate(color: i32, back: i32, on: bool): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 10).max(2);
+    let (cx, cy) = (x + w / 2, y + h / 2);
+    bar(f, cx, cy, s * 13 / 10, t, color);
+    bar(f, cx, cy, t, s * 13 / 10, color);
+    f.disc(cx, cy, s / 2, color);
+    f.disc(cx, cy, s / 2 - t, back);
+    f.disc(cx, cy, if on { s * 3 / 10 } else { s / 7 }, color);
+  }
+}
+
+// The needle of a compass. Its red half points to the north of a map that
+// turned by `turn` radians.
+pub function compass(turn: f64, grey: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let long = w.min(h) as f64 * 0.3;
+    let (cx, cy) = ((x + w / 2) as f64, (y + h / 2) as f64);
+    let n = long as i32;
+    for k in -n..n + 1 {
+      let part = k as f64 / long;
+      let r = ((1.0 - part.abs()) * long * 0.34).max(1.0) as i32;
+      let color = if k < 0 { draw.rgb(217, 48, 37) } else { grey };
+      f.disc((cx - turn.sin() * (k as f64)) as i32, (cy + turn.cos() * (k as f64)) as i32, r, color);
+    }
+  }
+}
+
+// Three lines.
+pub function menu(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 9).max(2);
+    for k in -1..2 {
+      bar(f, x + w / 2, y + h / 2 + k * s * 4 / 10, s, t, color);
+    }
+  }
+}

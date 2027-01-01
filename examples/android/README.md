@@ -95,6 +95,11 @@ It makes the pages of a book with `std/epub/page`, and it draws each
 glyph with `std/truetype`. It draws a page of a PDF file with
 `std/pdf/render`. It opens a file that a different app gives it.
 
+[Fern Map](map/README.md) is a map of vector tiles. It makes the triangles of
+each tile with `std/tessellate`, and the GPU draws them at any size, turn and
+lean. It has a map of the world and a search for places, and it needs no
+network.
+
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
 reader. It reads a tag and the loyalty card of a second phone, and it
 writes a text or a link to a tag. It reads the chip of a passport. It also

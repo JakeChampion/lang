@@ -1,0 +1,17 @@
+// What a frame of the map shows.
+import "core/cmp";
+import "./camera";
+
+// The place of the phone. `metres` is the radius in which it is.
+@derive(cmp.Eq)
+pub struct Me { x: f64, y: f64, metres: f64 }
+
+// The marks on the map: the place of the phone, and the pin of the place that
+// the person chose.
+@derive(cmp.Eq)
+pub struct Marks { me: Option[Me], pin: Option[(f64, f64)] }
+
+// `density` is the pixels of one dp, and `tag` is the language for the names,
+// such as "de".
+@derive(cmp.Eq)
+pub struct Look { cam: camera.Camera, view: camera.View, dark: bool, density: f64, tag: string, marks: Marks }

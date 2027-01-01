@@ -1,0 +1,258 @@
+// Checks the camera, the gestures and the flights on the host.
+import "std/android/ui";
+import "std/f64";
+import "std/i64";
+import "std/math";
+import "std/option";
+import "std/test";
+import "./camera";
+import "./flight";
+import "./hand";
+
+const V: camera.View = camera.View { width: 1080, height: 2000, tile: 1344.0 };
+
+const B: hand.Box = hand.Box { left: 0.0, top: 0.0, width: 1080.0, height: 2000.0 };
+
+const MS: i64 = 1000000i64;
+
+function berlin(): camera.Camera {
+  let (x, y) = camera.place_of(13.4, 52.5);
+  camera.Camera { x: x, y: y, zoom: 4.0, turn: 0.3, lean: 0.5 }
+}
+
+function close(a: f64, b: f64, by: f64): bool {
+  (a - b).abs() < by
+}
+
+function held(ok: bool, what: string): test.TestOutcome {
+  if ok { test.pass() } else { test.fail(what) }
+}
+
+function at(id: i32, x: f64, y: f64): ui.Finger {
+  ui.Finger { id: id, x: x / 1080.0, y: y / 2000.0 }
+}
+
+// The hand and the camera after the steps, one each 16 ms from `now`.
+function play(h: hand.Hand, c: camera.Camera, steps: ui.Finger[][], now: i64): (hand.Hand, camera.Camera, hand.Done, i64) {
+  let (g, cam, done, t) = (h, c, hand.Nothing, now);
+  for fs in steps {
+    t += 16i64 * MS;
+    let (g2, c2, d2) = g.touched(cam, V, B, 2.625, fs, t);
+    g = g2;
+    cam = c2;
+    done = d2;
+  }
+  (g, cam, done, t)
+}
+
+// The steps of two fingers from a0 and b0 to a and b.
+function pair(a0: (f64, f64), b0: (f64, f64), a: (f64, f64), b: (f64, f64)): ui.Finger[][] {
+  let out: ui.Finger[][] = [];
+  for i in 0..11 {
+    let k = i as f64 / 10.0;
+    out = out.append([at(1, a0.0 + (a.0 - a0.0) * k, a0.1 + (a.1 - a0.1) * k), at(2, b0.0 + (b.0 - b0.0) * k, b0.1 + (b.1 - b0.1) * k)]);
+  }
+  out
+}
+
+function drag(x0: f64, y0: f64, x1: f64, y1: f64): ui.Finger[][] {
+  let out: ui.Finger[][] = [];
+  for i in 0..11 {
+    let k = i as f64 / 10.0;
+    out = out.append([at(1, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)]);
+  }
+  out.append([])
+}
+
+function main(): i32 {
+  let r = test.new("map camera");
+
+  r = r.it("a place goes to degrees and back", (): test.TestOutcome => {
+    let (x, y) = camera.place_of(-122.084, 37.422);
+    let (lon, lat) = camera.degrees_of(x, y);
+    if !close(lon, -122.084, 1.0e-9) || !close(lat, 37.422, 1.0e-9) {
+      return test.fail(f"{lon} {lat}");
+    }
+    let (mx, my) = camera.place_of(0.0, 0.0);
+    held(close(mx, 0.5, 1.0e-12) && close(my, 0.5, 1.0e-12), "the middle")
+  });
+
+  r = r.it("a pixel gives the place that it shows", (): test.TestOutcome => {
+    for p in [(100.0, 300.0), (540.0, 1000.0), (1000.0, 1900.0)] {
+      let (x, y) = berlin().place(V, p.0, p.1);
+      let s = berlin().spot(V, x, y);
+      if !close(s.x, p.0, 0.001) || !close(s.y, p.1, 0.001) {
+        return test.fail(f"{p.0} {p.1} gives {s.x} {s.y}");
+      }
+    }
+    test.pass()
+  });
+
+  r = r.it("the matrix of a tile agrees with the camera", (): test.TestOutcome => {
+    let c = berlin();
+    for t in c.tiles(V, 14) {
+      let m = c.matrix(V, t);
+      let side = (1 << t.z) as f64;
+      let s = c.spot(V, t.copy as f64 + (t.x as f64 + 0.5) / side, (t.y as f64 + 0.5) / side);
+      let w = m[3] * 2048.0 + m[7] * 2048.0 + m[15];
+      let x = (m[0] * 2048.0 + m[4] * 2048.0 + m[12]) / w * 540.0 + 540.0;
+      let y = 1000.0 - (m[1] * 2048.0 + m[5] * 2048.0 + m[13]) / w * 1000.0;
+      if s.far > 0.1 && (!close(x, s.x, 0.01) || !close(y, s.y, 0.01)) {
+        return test.fail(f"tile {t.z}/{t.x}/{t.y}: {x} {y}, the camera gives {s.x} {s.y}");
+      }
+    }
+    test.pass()
+  });
+
+  r = r.it("the tiles cover the window one time", (): test.TestOutcome => {
+    let c = berlin();
+    let ts = c.tiles(V, 14);
+    for i in 0..40 {
+      for j in 0..40 {
+        let (x, y) = c.place(V, 13.5 + 27.0 * (i as f64), 25.0 + 50.0 * (j as f64));
+        let n = ts.filter((t: camera.Tile): bool => {
+          let side = (1 << t.z) as f64;
+          let (a, b) = ((x - t.copy as f64) * side, y * side);
+          a >= t.x as f64 && a < (t.x + 1) as f64 && b >= t.y as f64 && b < (t.y + 1) as f64
+        }).len();
+        if y > 0.0 && y < 1.0 && n != 1 {
+          return test.fail(f"{n} tiles at {i} {j}");
+        }
+      }
+    }
+    held(ts.len() < 40, f"{ts.len()} tiles")
+  });
+
+  r = r.it("one finger keeps its place on the map", (): test.TestOutcome => {
+    let c = berlin();
+    let (x, y) = c.place(V, 300.0, 900.0);
+    let (_, seen, _, _) = play(hand.hand(), c, drag(300.0, 900.0, 700.0, 1400.0).take(11), 0i64);
+    let s = seen.spot(V, x, y);
+    // The first 8 dp of a gesture do not move the map.
+    held(close(s.x, 700.0, 41.0) && close(s.y, 1400.0, 51.0), f"{s.x} {s.y}")
+  });
+
+  r = r.it("a quick move goes on and stops", (): test.TestOutcome => {
+    let (h, c, _, t) = play(hand.hand(), berlin(), drag(300.0, 900.0, 700.0, 900.0), 0i64);
+    if !h.coasting() {
+      return test.fail("the map does not go on");
+    }
+    let (g, cam) = (h, c);
+    let n = 0;
+    while g.coasting() && n < 1000 {
+      t += 8i64 * MS;
+      let (g2, c2) = g.coasted(cam, V, t);
+      g = g2;
+      cam = c2;
+      n += 1;
+    }
+    let moved = (cam.x - c.x).hypot(cam.y - c.y) * cam.size(V);
+    held(n < 400 && moved > 300.0 && moved < 1500.0, f"{n} frames, {moved} pixels")
+  });
+
+  r = r.it("a finger that stops before it goes up does not throw the map", (): test.TestOutcome => {
+    let (h, c, _, t) = play(hand.hand(), berlin(), drag(300.0, 900.0, 700.0, 900.0).take(11), 0i64);
+    let (g, _, _) = h.touched(c, V, B, 2.625, [], t + 200i64 * MS);
+    held(!g.coasting(), "the map goes on")
+  });
+
+  r = r.it("two fingers zoom about their places", (): test.TestOutcome => {
+    let c = camera.Camera { ...berlin(), turn: 0.0, lean: 0.0 };
+    let (_, seen, _, _) = play(hand.hand(), c, pair((440.0, 1000.0), (640.0, 1000.0), (240.0, 1000.0), (840.0, 1000.0)), 0i64);
+    if seen.turn != 0.0 || seen.lean != 0.0 {
+      return test.fail("the map turned");
+    }
+    held(seen.zoom > 5.2 && seen.zoom < 5.6, f"zoom {seen.zoom}")
+  });
+
+  r = r.it("two fingers turn the map", (): test.TestOutcome => {
+    let c = camera.Camera { ...berlin(), turn: 0.0, lean: 0.0 };
+    let steps: ui.Finger[][] = [];
+    for i in 0..21 {
+      let a = i as f64 * 0.05;
+      steps = steps.append([at(1, 540.0 + 250.0 * a.cos(), 1000.0 + 250.0 * a.sin()), at(2, 540.0 - 250.0 * a.cos(), 1000.0 - 250.0 * a.sin())]);
+    }
+    let (_, seen, _, _) = play(hand.hand(), c, steps, 0i64);
+    held(close(seen.turn, 0.85, 0.1) && close(seen.zoom, 4.0, 0.05), f"turn {seen.turn}, zoom {seen.zoom}")
+  });
+
+  r = r.it("two fingers that go up lean the map", (): test.TestOutcome => {
+    let c = camera.Camera { ...berlin(), turn: 0.0, lean: 0.0 };
+    let (_, seen, _, _) = play(hand.hand(), c, pair((340.0, 1400.0), (740.0, 1400.0), (340.0, 900.0), (740.0, 900.0)), 0i64);
+    held(seen.lean > 0.4 && close(seen.zoom, 4.0, 1.0e-9) && seen.turn == 0.0, f"lean {seen.lean}, zoom {seen.zoom}")
+  });
+
+  r = r.it("a tap, two taps and a long press", (): test.TestOutcome => {
+    let c = berlin();
+    let (h, seen, done, t) = play(hand.hand(), c, [[at(1, 500.0, 700.0)], []], 0i64);
+    let hand.Tap(x, _) = done else {
+      return test.fail("no tap");
+    };
+    if !close(x, 500.0, 0.01) || seen.x != c.x {
+      return test.fail("the tap moved the map");
+    }
+    let (twice, _, _, _) = play(h, seen, [[at(1, 505.0, 700.0)], []], t + 50i64 * MS);
+    if !twice.coasting() {
+      return test.fail("two taps do not zoom");
+    }
+    let (down, _, _) = hand.hand().touched(c, V, B, 2.625, [at(1, 500.0, 700.0)], 0i64);
+    if down.pressed(2.625, 400i64 * MS).is_some() {
+      return test.fail("a press that is too short");
+    }
+    let Some((after, px, _)) = down.pressed(2.625, 600i64 * MS) else {
+      return test.fail("no long press");
+    };
+    let (_, _, up) = after.touched(c, V, B, 2.625, [], 650i64 * MS);
+    match up {
+      hand.Nothing => held(close(px, 500.0, 0.01) && after.pressed(2.625, 900i64 * MS).is_none(), "two long presses"),
+      _ => test.fail("a tap after the long press"),
+    }
+  });
+
+  r = r.it("the animated zoom adds all of its levels", (): test.TestOutcome => {
+    let (h, c, t) = (hand.hand().zooming(1.0, 300.0, 500.0, 0i64), berlin(), 0i64);
+    let (x, y) = c.place(V, 300.0, 500.0);
+    while h.coasting() && t < 4000i64 * MS {
+      t += 16i64 * MS;
+      let (h2, c2) = h.coasted(c, V, t);
+      h = h2;
+      c = c2;
+    }
+    let s = c.spot(V, x, y);
+    held(close(c.zoom, 5.0, 1.0e-9) && close(s.x, 300.0, 0.01) && close(s.y, 500.0, 0.01) && t < 800i64 * MS, f"zoom {c.zoom}, {s.x} {s.y}, {t / MS} ms")
+  });
+
+  r = r.it("a flight starts and ends at its places", (): test.TestOutcome => {
+    let (x, y) = camera.place_of(151.2, -33.9);
+    let to = camera.Camera { x: x, y: y, zoom: 6.0, turn: 0.0, lean: 0.0 };
+    let f = flight.flight(V, berlin(), to, 0i64);
+    let (a, _) = f.at(V, 0i64);
+    let (b, early) = f.at(V, (f.ms * 0.9999 * 1.0e6) as i64);
+    let (c, done) = f.at(V, 4000i64 * MS);
+    if early || !done || !close(a.x, berlin().x, 1.0e-9) || !close(a.zoom, 4.0, 1.0e-9) {
+      return test.fail(f"the start is {a.x} {a.zoom}");
+    }
+    if !close(b.x, x, 1.0e-4) || !close(b.y, y, 1.0e-4) || !close(b.zoom, 6.0, 0.01) {
+      return test.fail(f"before the end {b.x} {b.y} {b.zoom}");
+    }
+    let (m, _) = f.at(V, (f.ms * 0.5e6) as i64);
+    held(c.x == x && m.zoom < 2.5, f"the middle has the zoom {m.zoom}")
+  });
+
+  r = r.it("a flight goes the short way around the earth", (): test.TestOutcome => {
+    let side = (lon: f64): camera.Camera => {
+      let (x, y) = camera.place_of(lon, 0.0);
+      camera.Camera { x: x, y: y, zoom: 5.0, turn: 0.0, lean: 0.0 }
+    };
+    let f = flight.flight(V, side(179.0), side(-179.0), 0i64);
+    held(close(f.dx, 2.0 / 360.0, 1.0e-9), f"{f.dx}")
+  });
+
+  r = r.it("a flight with no way across only zooms", (): test.TestOutcome => {
+    let f = flight.flight(V, berlin(), camera.Camera { ...berlin(), zoom: 9.0, turn: -3.0 }, 0i64);
+    let (m, _) = f.at(V, (f.ms * 0.5e6) as i64);
+    held(close(m.zoom, 6.5, 0.001) && close(m.x, berlin().x, 1.0e-9) && m.turn > 1.7, f"zoom {m.zoom}, turn {m.turn}")
+  });
+
+  r.finish()
+}

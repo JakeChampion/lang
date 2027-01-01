@@ -1,0 +1,73 @@
+// The map files of the app: the files of one directory with the suffix
+// .pmtiles.
+import "std/filesystem";
+import "std/option";
+import "std/path";
+import "std/process";
+import "std/result";
+
+const SUFFIX: string = ".pmtiles";
+
+// The bytes that the copy reads at a time.
+const CHUNK: i32 = 262144;
+
+// The paths of the map files in the directory `dir`.
+pub function maps(dir: string): string[] {
+  let out: string[] = [];
+  for name in filesystem.entries(dir).unwrap_or([]) {
+    if name.ends_with(SUFFIX) {
+      out = out.append(dir + "/" + name);
+    }
+  }
+  out
+}
+
+// The path for a file with the name `name` of another app.
+pub function path_for(dir: string, name: string): string {
+  let base = path.stem(name).unwrap_or("");
+  dir + "/" + (if base.len() > 0 { base.replace("/", "-") } else { "map" }) + SUFFIX
+}
+
+// Copies the file of the descriptor `fd` to `to`, and tells whether the file is
+// there. A copy that stops leaves no file at `to`. The descriptor is closed
+// after it.
+pub function keep(fd: i32, to: string): bool {
+  let part = to + ".part";
+  let _ = filesystem.make_directories(path.parent(to).unwrap_or("."));
+  let done = copied(fd, part).is_ok() && filesystem.replace(part, to).is_ok();
+  if !done {
+    let _ = filesystem.remove(part);
+  }
+  done
+}
+
+function copied(fd: i32, to: string): Result[(), IoError] {
+  let r = process.reader_on(fd)?;
+  defer r.close();
+  let w = filesystem.writer(to)?;
+  let wrote = pumped(r, w);
+  let closed = w.close();
+  wrote?;
+  closed
+}
+
+function pumped(r: Reader, w: Writer): Result[(), IoError] {
+  loop {
+    let data = r.read_chunk_bytes(CHUNK)?;
+    if data.len() == 0 {
+      return Ok(());
+    }
+    w.write_bytes(data)?;
+  }
+}
+
+// Closes a descriptor that a worker with a process of its own copied.
+pub function done_with(fd: i32): () {
+  if let Ok(r) = process.reader_on(fd) {
+    let _ = r.close();
+  }
+}
+
+pub function remove(path: string): () {
+  let _ = filesystem.remove(path);
+}

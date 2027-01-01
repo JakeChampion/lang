@@ -1,0 +1,80 @@
+package e2e
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+const mapApp = "examples/android/map"
+
+// camera_test.fern checks the places of the camera, the matrix and the tiles
+// of a window, each gesture, and the flight from one place to another.
+func TestAndroidMapCamera(t *testing.T) {
+	runAppSuite(t, mapApp, "camera_test.fern")
+}
+
+// places_test.fern searches the places of the app: names in other languages
+// and scripts, names with no accents, and a latitude with a longitude.
+func TestAndroidMapPlaces(t *testing.T) {
+	runAppSuite(t, mapApp, "places_test.fern")
+}
+
+// build_test.fern makes the triangles and the names of tiles, and places the
+// names of a window.
+func TestAndroidMapBuild(t *testing.T) {
+	runAppSuite(t, mapApp, "build_test.fern")
+}
+
+// map_test.fern runs the app on a simulated phone: the search, the gestures,
+// the buttons, the place of the phone, a map file of another app, and the last
+// place after a restart.
+func TestAndroidMapApp(t *testing.T) {
+	runAppSuite(t, mapApp, "map_test.fern")
+}
+
+// gpu_test.fern draws the map with Mesa: the sea, the land and the names, a
+// dark map that leans, the marks, and the map after the system took the memory.
+func TestAndroidMapGPU(t *testing.T) {
+	runGLCheck(t, "examples/android/map/gpu_test.fern", "11111")
+}
+
+// fern -apk builds the map from the [android] table of its fern.toml: the
+// permissions for the place, the filter for map files, the two assets, and the
+// native methods of its classes.
+func TestAndroidMapApk(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "map.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
+		e2eharness.RepoPath(mapApp, "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr := zipOf(t, raw)
+	have := map[string]bool{}
+	for _, f := range zr.File {
+		have[f.Name] = true
+	}
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "assets/places.txt", "assets/world.pmtiles", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		if !have[name] {
+			t.Errorf("the APK has no %s", name)
+		}
+	}
+	man := readZipEntry(t, zr, "AndroidManifest.xml")
+	for _, s := range []string{"dev.fern.map", "Fern Map", "dev.fern.map.Main", "android.intent.action.VIEW", "application/vnd.pmtiles", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 2 {
+		t.Errorf("the manifest names %d permissions, want 2", n)
+	}
+}

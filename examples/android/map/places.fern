@@ -1,0 +1,108 @@
+// The places that the person can search: the countries and the towns of
+// assets/places.txt, and a pair of a latitude and a longitude.
+import "std/f64";
+import "std/number_parse";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/unicode";
+import "std/utf8";
+
+// `zoom` is the zoom that shows the place well. `country` is empty for a
+// country. `keys` has each name of the place without case and accents, with a
+// semicolon before and after it.
+pub struct Place { name: string, country: string, latitude: f64, longitude: f64, zoom: f64, keys: string }
+
+// The zoom for a pair of numbers.
+const NEAR: f64 = 14.0;
+
+// The text without case and accents.
+pub function folded(s: string): string {
+  let out: char[] = [];
+  for c in unicode.nfd(s).chars() {
+    if !c.is_mark() {
+      out = out.append(c);
+    }
+  }
+  utf8.encode_all(out).to_lower()
+}
+
+// The places of the file. A line that is not a place is not in the list.
+pub function read(text: string): Place[] {
+  let out: Place[] = [];
+  for line in text.split("\n") {
+    if let Some(p) = place(line) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+function place(line: string): Option[Place] {
+  let f = line.split("\t");
+  if f.len() != 7 {
+    return None;
+  }
+  Some(Place { name: f[0], country: f[5], latitude: number(f[1])?, longitude: number(f[2])?, zoom: number(f[3])?, keys: ";" + f[6] + ";" })
+}
+
+function number(s: string): Option[f64] {
+  let v = s.trim().parse[f64]().ok()?;
+  if v.is_finite() { Some(v) } else { None }
+}
+
+// How well a place has the text `q`: 0 for a whole name, 1 for the start of a
+// name, 2 for the start of a later word, and 3 for no such text.
+function rank(p: Place, q: string): i32 {
+  if !p.keys.contains(q) {
+    return 3;
+  }
+  if p.keys.contains(f";{q};") {
+    return 0;
+  }
+  if p.keys.contains(";" + q) {
+    return 1;
+  }
+  if p.keys.contains(" " + q) || p.keys.contains("-" + q) { 2 } else { 3 }
+}
+
+// The first `most` places for what the person typed, the best rank first. The
+// file has the places with the most people first, and the places with one rank
+// keep that order.
+pub function search(all: [Place], text: string, most: i32): Place[] {
+  let q = folded(text.trim().to_owned());
+  if q.len() == 0 {
+    return [];
+  }
+  if let Some(p) = pair(q) {
+    return [p];
+  }
+  let found: Place[][] = [[], [], []];
+  for p in all {
+    let r = rank(p, q);
+    if r < 3 && found[r].len() < most {
+      found = found.with(r, found[r].append(p));
+    }
+  }
+  found[0].concat(found[1]).concat(found[2]).take(most)
+}
+
+// The place of a text such as "51.5, -0.12": a latitude and a longitude in
+// degrees.
+function pair(s: string): Option[Place] {
+  let parts = s.split(if s.contains(",") { "," } else { " " });
+  if parts.len() != 2 {
+    return None;
+  }
+  let (latitude, longitude) = (number(parts[0])?, number(parts[1])?);
+  if latitude.abs() > 90.0 || longitude.abs() > 180.0 {
+    return None;
+  }
+  Some(Place { name: written(latitude, longitude), country: "", latitude: latitude, longitude: longitude, zoom: NEAR, keys: "" })
+}
+
+// A latitude and a longitude with five digits after the point, which is about
+// one metre.
+pub function written(latitude: f64, longitude: f64): string {
+  latitude.to_string_prec(5) + ", " + longitude.to_string_prec(5)
+}

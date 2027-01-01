@@ -1,0 +1,201 @@
+// The camera of the map: the place that it looks at, and the change between
+// places on the earth and pixels of the window.
+//
+// A place on the map is two numbers from 0 to 1, from the left to the right
+// and from the top to the bottom of the square of the web map. One tile of the
+// zoom level of the camera has `View.tile` pixels.
+import "core/cmp";
+import "std/f64";
+import "std/i32";
+import "std/math";
+
+// `turn` and `lean` are in radians. The map turns to the right, and its far
+// side leans away.
+@derive(cmp.Eq)
+pub struct Camera { x: f64, y: f64, zoom: f64, turn: f64, lean: f64 }
+
+@derive(cmp.Eq)
+pub struct View { width: i32, height: i32, tile: f64 }
+
+pub const MOST_ZOOM: f64 = 20.0;
+
+pub const MOST_LEAN: f64 = 1.05;
+
+// The extent of a tile in the meshes of this app.
+pub const EXTENT: f64 = 4096.0;
+
+// The distance from the eye to the middle of the map, in heights of the
+// window.
+const EYE: f64 = 1.5;
+
+// The width of the whole map in pixels.
+pub function (c: Camera) size(v: View): f64 {
+  v.tile * c.zoom.exp2()
+}
+
+// The least zoom: the map fills the height of the window.
+pub function least_zoom(v: View): f64 {
+  (v.height as f64 / v.tile).log2().max(0.0)
+}
+
+// The camera inside the limits. The map has no left and no right end.
+pub function (c: Camera) held(v: View): Camera {
+  let zoom = c.zoom.min(MOST_ZOOM).max(least_zoom(v));
+  let half = v.height as f64 / 2.0 / (v.tile * zoom.exp2());
+  Camera { x: c.x - c.x.floor(), y: if half >= 0.5 { 0.5 } else { c.y.max(half).min(1.0 - half) }, zoom: zoom, turn: wrapped(c.turn), lean: c.lean.max(0.0).min(MOST_LEAN) }
+}
+
+// The angle between -PI and PI.
+pub function wrapped(a: f64): f64 {
+  let turn = 2.0 * math.PI;
+  a - turn * ((a + math.PI) / turn).floor()
+}
+
+// The place of the longitude and the latitude in degrees.
+pub function place_of(longitude: f64, latitude: f64): (f64, f64) {
+  let s = (latitude.max(-85.05112878).min(85.05112878) * math.PI / 180.0).sin();
+  ((longitude + 180.0) / 360.0, 0.5 - ((1.0 + s) / (1.0 - s)).log() / (4.0 * math.PI))
+}
+
+// The longitude and the latitude of a place, in degrees.
+pub function degrees_of(x: f64, y: f64): (f64, f64) {
+  let n = math.PI * (1.0 - 2.0 * y);
+  (x * 360.0 - 180.0, (2.0 * n.exp().atan() - math.PI / 2.0) * 180.0 / math.PI)
+}
+
+// A point of the window, and how many times farther than the middle of the map
+// it is.
+pub struct Spot { x: f64, y: f64, far: f64 }
+
+// The numbers that put many places on one window. `cos` and `sin` are those of
+// the turn, `flat` is the cosine of the lean, and `deep` is how much farther one
+// pixel more to the top is.
+pub struct Lens { x: f64, y: f64, size: f64, cos: f64, sin: f64, flat: f64, deep: f64, left: f64, top: f64 }
+
+pub function (c: Camera) lens(v: View): Lens {
+  Lens { x: c.x, y: c.y, size: c.size(v), cos: c.turn.cos(), sin: c.turn.sin(), flat: c.lean.cos(), deep: c.lean.sin() / (EYE * (v.height as f64)), left: v.width as f64 / 2.0, top: v.height as f64 / 2.0 }
+}
+
+// The place x, y on the window. `far` is not positive for a place behind the
+// eye.
+pub function (l: Lens) spot(x: f64, y: f64): Spot {
+  let (dx, dy) = ((x - l.x) * l.size, (y - l.y) * l.size);
+  let down = l.sin * dx + l.cos * dy;
+  let far = 1.0 - down * l.deep;
+  Spot { x: l.left + (l.cos * dx - l.sin * dy) / far, y: l.top + down * l.flat / far, far: far }
+}
+
+pub function (c: Camera) spot(v: View, x: f64, y: f64): Spot {
+  c.lens(v).spot(x, y)
+}
+
+// The place on the map under the pixel x, y. A pixel over the horizon gives a
+// place near it.
+pub function (c: Camera) place(v: View, x: f64, y: f64): (f64, f64) {
+  let (a, b) = (x - v.width as f64 / 2.0, y - v.height as f64 / 2.0);
+  let lean = c.lean.sin() / (EYE * (v.height as f64));
+  let down = b / (c.lean.cos() + b * lean).max(0.08);
+  let across = a * (1.0 - down * lean);
+  let size = c.size(v);
+  (c.x + (c.turn.cos() * across + c.turn.sin() * down) / size, c.y + (c.turn.cos() * down - c.turn.sin() * across) / size)
+}
+
+// The camera that has the place p.0, p.1 under the pixel x, y.
+function (c: Camera) with_place(v: View, p: (f64, f64), x: f64, y: f64): Camera {
+  let now = c.place(v, x, y);
+  Camera { ...c, x: c.x + p.0 - now.0, y: c.y + p.1 - now.1 }
+}
+
+// The camera after a finger goes from x0, y0 to x1, y1.
+pub function (c: Camera) moved(v: View, x0: f64, y0: f64, x1: f64, y1: f64): Camera {
+  c.with_place(v, c.place(v, x0, y0), x1, y1).held(v)
+}
+
+// The camera with `zoom` more levels and `turn` more, about the pixel x, y.
+pub function (c: Camera) zoomed(v: View, zoom: f64, turn: f64, x: f64, y: f64): Camera {
+  let p = c.place(v, x, y);
+  let next = (c.zoom + zoom).min(MOST_ZOOM).max(least_zoom(v));
+  Camera { ...c, zoom: next, turn: c.turn + turn }.with_place(v, p, x, y).held(v)
+}
+
+// The matrix that puts the units of the tile `t` on the window, in the order
+// of std/android/mesh.
+pub function (c: Camera) matrix(v: View, t: Tile): f64[] {
+  let size = c.size(v);
+  let across = (1 << t.z) as f64;
+  let k = size / across / EXTENT;
+  let (dx, dy) = ((t.copy as f64 + t.x as f64 / across - c.x) * size, (t.y as f64 / across - c.y) * size);
+  let (cos, sin) = (c.turn.cos(), c.turn.sin());
+  let (w, h) = (2.0 / (v.width as f64), -2.0 * c.lean.cos() / (v.height as f64));
+  let lean = -c.lean.sin() / (EYE * (v.height as f64));
+  let (left, top) = (cos * dx - sin * dy, sin * dx + cos * dy);
+  [k * cos * w, k * sin * h, 0.0, k * sin * lean, -k * sin * w, k * cos * h, 0.0, k * cos * lean, 0.0, 0.0, 1.0, 0.0, left * w, top * h, 0.0, 1.0 + top * lean]
+}
+
+// The units of a tile of the level `z` in one pixel at the middle of the
+// window.
+pub function (c: Camera) unit(v: View, z: i32): f64 {
+  EXTENT * ((1 << z) as f64) / c.size(v)
+}
+
+// A tile, and the number of the copy of the map that it is in. The copy 0 has
+// the places from 0 to 1.
+@derive(cmp.Eq)
+pub struct Tile { z: i32, x: i32, y: i32, copy: i32 }
+
+pub function (t: Tile) key(): i64 {
+  t.z as i64 << 58 | t.x as i64 << 29 | t.y as i64
+}
+
+// The tile of the level `z` that has the tile `t`.
+pub function (t: Tile) above(z: i32): Tile {
+  let n = t.z - z;
+  Tile { z: z, x: t.x >> n, y: t.y >> n, copy: t.copy }
+}
+
+// The tiles that the window shows, the levels from 0 to `most`. A part of the
+// map that is far away has larger tiles.
+pub function (c: Camera) tiles(v: View, most: i32): Tile[] {
+  let reach = (v.width + v.height) as f64 * 2.0 / c.size(v);
+  let out: Tile[] = [];
+  for copy in (c.x - reach).floor() as i32..(c.x + reach).floor() as i32 + 1 {
+    out = c.within(v, most, Tile { z: 0, x: 0, y: 0, copy: copy }, out);
+  }
+  out
+}
+
+// The tiles in `t` that the window shows, added to `out`.
+function (c: Camera) within(v: View, most: i32, t: Tile, own out: Tile[]): Tile[] {
+  let near = c.nearest(v, t);
+  if near <= 0.0 {
+    return out;
+  }
+  if t.z >= most || t.z >= (c.zoom - near.max(1.0).log2()).floor() as i32 {
+    return out.append(t);
+  }
+  for k in 0..4 {
+    out = c.within(v, most, Tile { z: t.z + 1, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: t.copy }, out);
+  }
+  out
+}
+
+// The distance of the nearest corner of the tile, as `Spot.far`, or 0 when
+// the window does not show the tile. A tile with the eye over it has a corner
+// behind the eye, and it is near.
+function (c: Camera) nearest(v: View, t: Tile): f64 {
+  let m = c.matrix(v, t);
+  let (left, right, top, bottom) = (0, 0, 0, 0);
+  let near = 1.0e9;
+  for k in 0..4 {
+    let (x, y) = ((k & 1) as f64 * EXTENT, (k >> 1) as f64 * EXTENT);
+    let a = m[0] * x + m[4] * y + m[12];
+    let b = m[1] * x + m[5] * y + m[13];
+    let w = m[3] * x + m[7] * y + m[15];
+    left += if a < -w { 1 } else { 0 };
+    right += if a > w { 1 } else { 0 };
+    top += if b > w { 1 } else { 0 };
+    bottom += if b < -w { 1 } else { 0 };
+    near = near.min(w);
+  }
+  if left == 4 || right == 4 || top == 4 || bottom == 4 { 0.0 } else { near.max(0.01) }
+}

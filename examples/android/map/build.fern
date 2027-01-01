@@ -1,0 +1,259 @@
+// The triangles and the labels of a tile, from the bytes of its archive. This
+// module calls no function of Android, so a test can build a tile on the host.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/mvt";
+import "std/tessellate";
+import "./camera";
+import "./style";
+
+// The triangles from the index `from`.
+pub struct Part { from: i32, count: i32 }
+
+// The place of a label: a point, or the line that it goes along.
+pub enum Where { At(i32, i32), Along(i32[]) }
+
+// A label with a small rank comes first. `letters` is the count of its
+// characters. `long` is the length of its line, and the other numbers are the
+// box of the line.
+pub struct Label { text: string, letters: i32, role: Role, rank: i32, where_: Where, long: f64, left: i32, top: i32, right: i32, bottom: i32 }
+
+pub enum Role { Country, Region, City, Village, Water, Street, Spot }
+
+// `points` and `solid` are the polygons, and `lines` the lines. `parts` has the
+// triangles of each group of the style.
+pub struct Built { points: i32[], solid: i32[], lines: tessellate.Lines, parts: Part[], labels: Label[] }
+
+// The group of each feature of the layer, for the groups of that layer.
+function members(l: mvt.Layer, g: style.Group): mvt.Feature[] {
+  if g.kinds.len() == 0 {
+    return l.features;
+  }
+  // Each value is in the layer one time, so the kind is a compare of numbers.
+  let wanted = l.values.map((v: mvt.Value): bool => match v {
+    mvt.Text(s) => g.kinds.contains(s),
+    _ => false,
+  });
+  let Some(key) = l.keys.index_of("kind") else {
+    return [];
+  };
+  let found = l.features.filter((f: mvt.Feature): bool => {
+    for k in 0..f.tags.len() / 2 {
+      if f.tags[2 * k] == key && f.tags[2 * k + 1] < wanted.len() && wanted[f.tags[2 * k + 1]] {
+        return true;
+      }
+    }
+    false
+  });
+  if g.kinds.contains("rail") { found.filter((f: mvt.Feature): bool => !in_tunnel(l, f)) } else { found }
+}
+
+// The map has no railway that is below the streets.
+function in_tunnel(l: mvt.Layer, f: mvt.Feature): bool {
+  match l.value(f, "is_tunnel") {
+    Some(mvt.Flag(b)) => b,
+    Some(_) | None => false,
+  }
+}
+
+// The points of a feature in the units of the meshes.
+function scaled(f: mvt.Feature, extent: i32): i32[] {
+  let most = camera.EXTENT as i32;
+  if extent == most { f.points } else { f.points.map((p: i32): i32 => (p as i64 * (most as i64) / (extent as i64)) as i32) }
+}
+
+// Adds the polygons of `fs` to the tile.
+function (own b: Built) with_solids(fs: mvt.Feature[], extent: i32): Built {
+  let Built { points, solid, lines, parts, labels } = b;
+  for f in fs {
+    if let mvt.Polygons = f.shape {
+      let at = points.len() / 2;
+      let ps = scaled(f, extent);
+      solid = tessellate.fill(solid, ps, f.starts, at);
+      for p in ps {
+        points = points.append(p);
+      }
+    }
+  }
+  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+}
+
+// Adds the lines of `fs` to the tile, or with `edges` the outlines of its
+// polygons.
+function (own b: Built) with_lines(fs: mvt.Feature[], extent: i32, edges: bool): Built {
+  let Built { points, solid, lines, parts, labels } = b;
+  let (join, cap) = if edges { (tessellate.Miter, tessellate.Butt) } else { (tessellate.Round, tessellate.RoundEnd) };
+  for f in fs {
+    let wanted = match f.shape {
+      mvt.Polygons => edges,
+      mvt.Lines => !edges,
+      mvt.Points | mvt.UnknownShape => false,
+    };
+    if wanted {
+      let ps = scaled(f, extent);
+      for k in 0..f.parts() {
+        let (i, j) = f.part(k);
+        lines = tessellate.stroke(lines, ps, i, j, edges, join, cap);
+      }
+    }
+  }
+  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+}
+
+// Adds the features of a group to the tile.
+function (own b: Built) with_group(shape: style.Shape, fs: mvt.Feature[], extent: i32): Built {
+  let (from, out, to) = match shape {
+    style.Solid => {
+      let from = b.solid.len();
+      let out = b.with_solids(fs, extent);
+      let to = out.solid.len();
+      (from, out, to)
+    },
+    style.Edge | style.Way => {
+      let from = b.lines.indices.len();
+      let edges = match shape {
+        style.Edge => true,
+        _ => false,
+      };
+      let out = b.with_lines(fs, extent, edges);
+      let to = out.lines.indices.len();
+      (from, out, to)
+    },
+  };
+  let Built { points, solid, lines, parts, labels } = out;
+  Built { points: points, solid: solid, lines: lines, parts: parts.append(Part { from: from, count: to - from }), labels: labels }
+}
+
+function number(l: mvt.Layer, f: mvt.Feature, key: string): i32 {
+  match l.value(f, key) {
+    Some(mvt.Whole(n)) => n.max(-1000i64).min(1000i64) as i32,
+    Some(mvt.Real(r)) => r as i32,
+    Some(_) | None => 0,
+  }
+}
+
+// The role and the rank of a place. The rank of its population is from 0 to
+// about 17.
+function of_place(l: mvt.Layer, f: mvt.Feature): (Role, i32) {
+  let people = number(l, f, "population_rank");
+  match l.text(f, "kind") {
+    "country" => (Country, 20 - people),
+    "region" => (Region, 60),
+    "locality" => if people >= 9 || l.text(f, "capital") != "" { (City, 120 - 5 * people - (if l.text(f, "capital") == "yes" { 20 } else { 0 })) } else { (Village, 130 - 5 * people) },
+    _ => (Village, 140),
+  }
+}
+
+// The role and the rank of a name on a layer, or None for a layer whose names
+// the map does not show.
+function of_name(l: mvt.Layer, f: mvt.Feature): Option[(Role, i32)] {
+  match l.name {
+    "places" => Some(of_place(l, f)),
+    "water" => Some((Water, 90)),
+    "roads" => match l.text(f, "kind") {
+      "highway" => Some((Street, 200)),
+      "major_road" => Some((Street, 210)),
+      "rail" => None,
+      _ => Some((Street, 220)),
+    },
+    "pois" => Some((Spot, 300 + number(l, f, "min_zoom"))),
+    _ => None,
+  }
+}
+
+// The name of a feature in the language `tag`, or its local name.
+function name_of(l: mvt.Layer, f: mvt.Feature, tag: string): string {
+  let own_name = l.text(f, "name:" + tag);
+  if own_name != "" { own_name } else { l.text(f, "name") }
+}
+
+// The label that goes along the line `ps`.
+function along(text: string, letters: i32, role: Role, rank: i32, ps: i32[]): Label {
+  let (left, top, right, bottom) = (ps[0], ps[1], ps[0], ps[1]);
+  let long = 0.0;
+  for i in 1..ps.len() / 2 {
+    let (x, y) = (ps[2 * i], ps[2 * i + 1]);
+    let (dx, dy) = ((x - ps[2 * i - 2]) as f64, (y - ps[2 * i - 1]) as f64);
+    long += (dx * dx + dy * dy).sqrt();
+    left = left.min(x);
+    top = top.min(y);
+    right = right.max(x);
+    bottom = bottom.max(y);
+  }
+  Label { text: text, letters: letters, role: role, rank: rank, where_: Along(ps), long: long, left: left, top: top, right: right, bottom: bottom }
+}
+
+// Adds the names of a layer.
+function (own b: Built) with_names(l: mvt.Layer, tag: string): Built {
+  let Built { points, solid, lines, parts, labels } = b;
+  for f in l.features {
+    let text = name_of(l, f, tag);
+    if text != "" && f.points.len() > 0 {
+      if let Some((role, rank)) = of_name(l, f) {
+        let ps = scaled(f, l.extent);
+        let many = text.chars().len();
+        match f.shape {
+          mvt.Points => {
+            labels = labels.append(Label { text: text, letters: many, role: role, rank: rank, where_: At(ps[0], ps[1]), long: 0.0, left: ps[0], top: ps[1], right: ps[0], bottom: ps[1] });
+          },
+          mvt.Lines => {
+            for k in 0..f.parts() {
+              let (i, j) = f.part(k);
+              labels = labels.append(along(text, many, role, rank, ps.slice(2 * i, 2 * j)));
+            }
+          },
+          mvt.Polygons | mvt.UnknownShape => {}
+        }
+      }
+    }
+  }
+  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+}
+
+// The bytes that the triangles need on the GPU.
+pub function size(b: Built): i64 {
+  2i64 * (b.points.len() as i64) + 4i64 * ((b.solid.len() + b.lines.vertices.len() + b.lines.indices.len()) as i64)
+}
+
+// A tile that is not complete. Each group of the style is one step, and then
+// the names of each layer are one. So a frame can make a part of a large tile.
+pub struct Job { layers: mvt.Layer[], built: Built, done: i32 }
+
+// The job for the bytes of a tile. The tile is empty for bytes that are not a
+// tile.
+pub function start(data: u8[]): own Job {
+  let layers = match mvt.decode(data) {
+    Ok(ls) => ls,
+    Err(mvt.Damaged) => [],
+  };
+  Job { layers: layers, built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0 }
+}
+
+pub function (j: Job) complete(groups: style.Group[]): bool {
+  j.done == groups.len() + j.layers.len()
+}
+
+// Does one step of a tile of the level `z`. The names are in the language
+// `tag`.
+pub function (own j: Job) step(groups: style.Group[], z: i32, tag: string): own Job {
+  let Job { layers, built, done } = j;
+  if done >= groups.len() {
+    return Job { layers: layers, built: built.with_names(layers[done - groups.len()], tag), done: done + 1 };
+  }
+  let g = groups[done];
+  let out = match layers.find((l: mvt.Layer): bool => l.name == g.layer) {
+    Some(l) => built.with_group(g.shape, if z < g.low { [] } else { members(l, g) }, l.extent),
+    None => built.with_group(g.shape, [], 1),
+  };
+  Job { layers: layers, built: out, done: done + 1 }
+}
+
+// The complete tile of the level `z` from its bytes.
+pub function tile(data: u8[], groups: style.Group[], z: i32, tag: string): Built {
+  let j = start(data);
+  while !j.complete(groups) {
+    j = j.step(groups, z, tag);
+  }
+  j.built
+}

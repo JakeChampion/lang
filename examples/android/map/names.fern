@@ -1,0 +1,382 @@
+// The names on the map: which ones have room, and where their letters go.
+import "core/cmp";
+import "core/map";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/letters";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/string";
+import "./build";
+import "./camera";
+import "./paint";
+import "./room";
+import "./style";
+
+// How the names of a role look: the size in dp, the weight of the letters,
+// the colours for the light and for the dark map, and the widest line in
+// letters of the size.
+struct Look { size: f64, weight: i32, light: i32, dark: i32, room: f64 }
+
+function look(role: build.Role, zoom: f64): Look {
+  let ink = (size: f64, weight: i32, light: i32, dark: i32): Look => Look { size: size, weight: weight, light: style.hex(light), dark: style.hex(dark), room: 9.0 };
+  match role {
+    build.Country => ink((8.5 + zoom).min(16.0), 700, 0x5B4B6B, 0xBDB2CC),
+    build.Region => ink(12.0, 500, 0x7C7188, 0x9A90A8),
+    build.City => ink((9.5 + 0.6 * zoom).min(18.0), 500, 0x2E2E33, 0xE4E2DD),
+    build.Village => ink((8.0 + 0.4 * zoom).min(14.0), 400, 0x4A4A50, 0xC2BFB9),
+    build.Water => ink(11.5, 400, 0x3E7CA6, 0x6FA3C7),
+    build.Street => ink(10.5, 400, 0x5C564B, 0xB6B2A8),
+    build.Spot => ink(11.0, 400, 0x5F5A7A, 0xB0A9CF),
+  }
+}
+
+// A name on the window: the lines of its text with the place of each one, or
+// its letters along a road. `key` names it from frame to frame.
+struct Line { word: letters.Word, x: f64, y: f64 }
+
+struct Turned { shape: letters.Shape, from: f64, x: f64, y: f64, cos: f64, sin: f64 }
+
+struct Name { key: string, lines: Line[], along: Turned[], size: f64, ink: letters.Ink }
+
+// A name that wants a place on the window, and its tile. `words` has its lines
+// after the first frame that needs them. A name along a line has one.
+struct Wanted { label: build.Label, tile: camera.Tile, words: letters.Word[] }
+
+// What one frame keeps for the next one. `words` has the word of each text,
+// which takes time to make. `wanted` has the names of the tiles `tiles`, the
+// first rank first. `shown` tells how much of each name shows now.
+pub struct Memory { words: Map[string, letters.Word], tiles: i64[], wanted: Wanted[], shown: Map[string, f64] }
+
+pub function memory(): Memory {
+  Memory { words: map_new(512), tiles: [], wanted: [], shown: map_new(128) }
+}
+
+// The count of the names that the last frame showed.
+pub function count(m: Memory): i32 {
+  m.shown.len()
+}
+
+// The state while the names of a frame get their places.
+struct Work { letters: letters.Letters, words: Map[string, letters.Word], grid: room.Grid, near: Map[string, room.Box[]], names: Name[], find: (i32, i32) => fonts.Found[] }
+
+function (own w: Work) word(weight: i32, s: string): (Work, letters.Word) {
+  let key = f"{weight}|{s}";
+  if let Some(found) = w.words.get(key) {
+    return (w, found);
+  }
+  let Work { letters, words, grid, near, names, find } = w;
+  let (l, made) = letters.word(weight, s, find);
+  (Work { letters: l, words: words.insert(key, made), grid: grid, near: near, names: names, find: find }, made)
+}
+
+// The text in lines of about `room` letters.
+function lines_of(s: string, room: f64): string[] {
+  let out: string[] = [];
+  let line = "";
+  for part in s.split(" ") {
+    if line != "" && (line.chars().len() + 1 + part.chars().len()) as f64 > 1.4 * room {
+      out = out.append(line);
+      line = part;
+    } else {
+      line = if line == "" { part } else { line + " " + part };
+    }
+  }
+  out.append(line)
+}
+
+// Whether a name with this text is nearer than `far` to `b`.
+function (w: Work) repeated(text: string, b: room.Box, far: f64): bool {
+  for o in w.near.get(text).unwrap_or([]) {
+    if (o.x0 + o.x1 - b.x0 - b.x1).abs() < 2.0 * far && (o.y0 + o.y1 - b.y0 - b.y1).abs() < 2.0 * far {
+      return true;
+    }
+  }
+  false
+}
+
+// Adds a name with its boxes, when they have room.
+function (own w: Work) placed(text: string, n: Name, boxes: room.Box[], far: f64): Work {
+  for b in boxes {
+    if !w.grid.free(b) {
+      return w;
+    }
+  }
+  let middle = boxes[boxes.len() / 2];
+  if w.repeated(text, middle, far) {
+    return w;
+  }
+  let Work { letters, words, grid, near, names, find } = w;
+  for b in boxes {
+    grid = grid.with_box(b);
+  }
+  let old = near.get(text).unwrap_or([]);
+  Work { letters: letters, words: words, grid: grid, near: near.insert(text, old.append(middle)), names: names.append(n), find: find }
+}
+
+// The words of a name.
+function (own w: Work) words_of(n: build.Label, l: Look): (Work, letters.Word[]) {
+  let out = w;
+  let words: letters.Word[] = [];
+  let parts = match n.where_ {
+    build.At(_, _) => lines_of(n.text, l.room),
+    build.Along(_) => [n.text],
+  };
+  for part in parts {
+    let (next, made) = out.word(l.weight, part);
+    out = next;
+    words = words.append(made);
+  }
+  (out, words)
+}
+
+// A name on a point of the window.
+function (own w: Work) at(n: build.Label, words: letters.Word[], l: Look, ink: letters.Ink, x: f64, y: f64, density: f64): Work {
+  let size = l.size * density;
+  let k = size / (letters.BASE as f64);
+  let high = 1.18 * size;
+  let half = 0.0;
+  for word in words {
+    half = half.max(word.width * k / 2.0);
+  }
+  let tall = high * (words.len() as f64) / 2.0;
+  let gap = 3.0 * density;
+  let b = room.Box { x0: x - half - gap, y0: y - tall - gap, x1: x + half + gap, y1: y + tall + gap };
+  if !w.grid.free(b) {
+    return w;
+  }
+  let lines: Line[] = [];
+  for i in 0..words.len() {
+    let base = y + (i as f64 - (words.len() - 1) as f64 / 2.0) * high + 0.36 * size;
+    lines = lines.append(Line { word: words[i], x: x - words[i].width * k / 2.0, y: base });
+  }
+  w.placed(n.text, Name { key: f"{n.rank}|{n.text}", lines: lines, along: [], size: size, ink: ink }, [b], 60.0 * density)
+}
+
+// The distance from the start of a line of the window to each of its points.
+function lengths(ps: [(f64, f64)]): f64[] {
+  let out = [0.0];
+  for i in 1..ps.len() {
+    let (dx, dy) = (ps[i].0 - ps[i - 1].0, ps[i].1 - ps[i - 1].1);
+    out = out.append(out[i - 1] + (dx * dx + dy * dy).sqrt());
+  }
+  out
+}
+
+// The steepest turn between two letters, as a cosine.
+const LEAST_COS: f64 = 0.82;
+
+// The letters of `word` along the middle of the line `ps`, or None when the
+// line has too much of a turn there. `at` has the lengths of the line.
+function along(word: letters.Word, ps: [(f64, f64)], at: [f64], k: f64, size: f64): Option[Turned[]] {
+  let all = at[at.len() - 1];
+  let wide = word.width * k;
+  let from = (all - wide) / 2.0;
+  let (a, b) = (point_at(ps, at, from), point_at(ps, at, from + wide));
+  let back = b.0 < a.0;
+  let out: Turned[] = [];
+  let last = (0.0, 0.0);
+  for s in word.shapes {
+    let m = s.middle() * k;
+    let d = if back { from + wide - m } else { from + m };
+    let (p, q) = (point_at(ps, at, d - size / 2.0), point_at(ps, at, d + size / 2.0));
+    let (dx, dy) = if back { (p.0 - q.0, p.1 - q.1) } else { (q.0 - p.0, q.1 - p.1) };
+    let n = (dx * dx + dy * dy).sqrt();
+    if n < size * 0.6 {
+      return None;
+    }
+    let (cos, sin) = (dx / n, dy / n);
+    if out.len() > 0 && cos * last.0 + sin * last.1 < LEAST_COS {
+      return None;
+    }
+    last = (cos, sin);
+    let c = point_at(ps, at, d);
+    out = out.append(Turned { shape: s, from: s.middle(), x: c.0 - 0.34 * size * sin, y: c.1 + 0.34 * size * cos, cos: cos, sin: sin });
+  }
+  Some(out)
+}
+
+// The point of a line at the distance `d` from its start.
+function point_at(ps: [(f64, f64)], at: [f64], d: f64): (f64, f64) {
+  let (low, high) = (0, ps.len() - 1);
+  while high - low > 1 {
+    let mid = (low + high) / 2;
+    if at[mid] <= d {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  let step = at[low + 1] - at[low];
+  let t = if step > 0.0 { ((d - at[low]) / step).max(0.0).min(1.0) } else { 0.0 };
+  (ps[low].0 + (ps[low + 1].0 - ps[low].0) * t, ps[low].1 + (ps[low + 1].1 - ps[low].1) * t)
+}
+
+// The least distance in dp between two equal names of a road.
+const APART: f64 = 220.0;
+
+// A name along a line of the window.
+function (own w: Work) on_line(n: build.Label, word: letters.Word, l: Look, ink: letters.Ink, ps: [(f64, f64)], density: f64): Work {
+  let size = l.size * density;
+  let k = size / (letters.BASE as f64);
+  if ps.len() < 2 {
+    return w;
+  }
+  let at = lengths(ps);
+  let m = point_at(ps, at, at[at.len() - 1] / 2.0);
+  // Many parts of one road have the same name, so this test comes first.
+  if at[at.len() - 1] < word.width * k + size || w.repeated(n.text, room.Box { x0: m.0, y0: m.1, x1: m.0, y1: m.1 }, APART * density) {
+    return w;
+  }
+  let Some(ls) = along(word, ps, at, k, size) else {
+    return w;
+  };
+  if ls.len() == 0 {
+    return w;
+  }
+  let half = 0.62 * size;
+  let boxes = ls.map((t: Turned): room.Box => room.Box { x0: t.x - half, y0: t.y - 0.34 * size - half, x1: t.x + half, y1: t.y - 0.34 * size + half });
+  w.placed(n.text, Name { key: f"{n.rank}|{n.text}", lines: [], along: ls, size: size, ink: ink }, boxes, APART * density)
+}
+
+// The names of the tiles that the window shows, the first rank first.
+function wanted(shown: paint.Shown[]): Wanted[] {
+  let out: Wanted[] = [];
+  for s in shown {
+    let at = camera.Tile { ...s.from.tile, copy: s.tile.copy };
+    let b = paint.bounds(s.tile, s.from.tile);
+    for l in s.from.labels {
+      let inside = match l.where_ {
+        build.At(x, y) => x as f64 >= b.x0 && x as f64 < b.x1 && y as f64 >= b.y0 && y as f64 < b.y1,
+        build.Along(_) => true,
+      };
+      if inside {
+        out = out.append(Wanted { label: l, tile: at, words: [] });
+      }
+    }
+  }
+  cmp.sort_by(out, (a: Wanted, b: Wanted): i32 => if a.label.rank != b.label.rank { a.label.rank - b.label.rank } else { a.label.text.cmp(b.label.text) })
+}
+
+// The point of a tile on the window, or None when it is behind the eye or far
+// from the window.
+function on_window(lens: camera.Lens, t: camera.Tile, x: i32, y: i32): Option[(f64, f64)] {
+  let across = (1 << t.z) as f64;
+  let p = lens.spot(t.copy as f64 + (t.x as f64 + x as f64 / camera.EXTENT) / across, (t.y as f64 + y as f64 / camera.EXTENT) / across);
+  if p.far < 0.1 || p.far > 4.0 { None } else { Some((p.x, p.y)) }
+}
+
+// Whether the window can show a part of the name: it has a part of the box of
+// its line. A box that goes behind the eye counts also.
+function touches(lens: camera.Lens, v: camera.View, n: Wanted): bool {
+  let b = n.label;
+  let (x0, y0, x1, y1) = (FAR, FAR, -FAR, -FAR);
+  for (x, y) in [(b.left, b.top), (b.right, b.top), (b.left, b.bottom), (b.right, b.bottom)] {
+    let Some(p) = on_window(lens, n.tile, x, y) else {
+      return true;
+    };
+    x0 = x0.min(p.0);
+    y0 = y0.min(p.1);
+    x1 = x1.max(p.0);
+    y1 = y1.max(p.1);
+  }
+  x1 > 0.0 && x0 < v.width as f64 && y1 > 0.0 && y0 < v.height as f64
+}
+
+const FAR: f64 = 1.0e9;
+
+// The time in ms that a name takes to show or to go.
+const FADE: f64 = 180.0;
+
+// Places the names, and adds them to the batch of the letters. `ms` is the
+// time since the last frame. The bool is true while a name is not yet fully
+// there, so the map needs one more frame. `find` is that of std/android/letters.
+pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v: camera.View, shown: paint.Shown[], dark: bool, density: f64, ms: f64, find: (i32, i32) => fonts.Found[]): (letters.Letters, Memory, letters.Batch, bool) {
+  let Memory { words: known, tiles: last, wanted: order, shown: before } = m;
+  let tiles = keys(shown);
+  if tiles != last {
+    order = wanted(shown);
+  }
+  let w = Work { letters: ls, words: known, grid: room.grid(v.width, v.height), near: map_new(64), names: [], find: find };
+  let lens = cam.lens(v);
+  for i in 0..order.len() {
+    let n = order[i];
+    let l = look(n.label.role, cam.zoom);
+    if short(n.label, cam.unit(v, n.tile.z), l.size * density) || !touches(lens, v, n) {
+      continue;
+    }
+    if n.words.len() == 0 {
+      let (next, made) = w.words_of(n.label, l);
+      w = next;
+      n = Wanted { ...n, words: made };
+      order = order.with(i, n);
+    }
+    w = w.with_wanted(n, l, lens, v, dark, density);
+  }
+  let Work { letters: done, words, grid: _g, near: _n, names, find: _f } = w;
+  let batch = letters.batch();
+  let now: Map[string, f64] = map_new(128);
+  let moving = false;
+  for n in names {
+    let alpha = (before.get(n.key).unwrap_or(0.0) + ms / FADE).min(1.0);
+    now = now.insert(n.key, alpha);
+    moving = moving || alpha < 1.0;
+    batch = with_name(batch, n, alpha);
+  }
+  (done, Memory { words: words, tiles: tiles, wanted: order, shown: now }, batch, moving)
+}
+
+// Whether the line of a name is too short for it. `unit` is the units of the
+// line in a pixel. A letter is about half as wide as it is high, and the near
+// side of the map is larger.
+function short(n: build.Label, unit: f64, size: f64): bool {
+  n.long > 0.0 && n.long / unit < 0.2 * size * (n.letters as f64)
+}
+
+// Gives a name its place when it has room.
+function (own w: Work) with_wanted(n: Wanted, l: Look, lens: camera.Lens, v: camera.View, dark: bool, density: f64): Work {
+  let ink = letters.Ink { color: if dark { l.dark } else { l.light }, line: if dark { draw.rgba(24, 26, 30, 230) } else { draw.rgba(255, 255, 255, 230) }, width: 1.4 * density };
+  match n.label.where_ {
+    build.At(x, y) => match on_window(lens, n.tile, x, y) {
+      Some(p) => if inside(v, p) { w.at(n.label, n.words, l, ink, p.0, p.1, density) } else { w },
+      None => w,
+    },
+    build.Along(ps) => w.on_line(n.label, n.words[0], l, ink, window_line(lens, n.tile, ps), density),
+  }
+}
+
+// The numbers of the tiles of the window, and of the tiles that draw them.
+function keys(shown: paint.Shown[]): i64[] {
+  let out: i64[] = [];
+  for s in shown {
+    out = out.append(s.tile.key()).append(s.tile.copy as i64).append(s.from.tile.key());
+  }
+  out
+}
+
+function inside(v: camera.View, p: (f64, f64)): bool {
+  p.0 > 0.0 && p.0 < v.width as f64 && p.1 > 0.0 && p.1 < v.height as f64
+}
+
+// The points of a line of a tile on the window.
+function window_line(lens: camera.Lens, t: camera.Tile, ps: [i32]): (f64, f64)[] {
+  let out: (f64, f64)[] = [];
+  for i in 0..ps.len() / 2 {
+    if let Some(p) = on_window(lens, t, ps[2 * i], ps[2 * i + 1]) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+function with_name(own b: letters.Batch, n: Name, alpha: f64): letters.Batch {
+  let out = b;
+  for l in n.lines {
+    out = out.straight(l.word, l.x, l.y, n.size, n.ink, alpha);
+  }
+  for t in n.along {
+    out = out.letter(t.shape, t.from, t.x, t.y, n.size, t.cos, t.sin, n.ink, alpha);
+  }
+  out
+}

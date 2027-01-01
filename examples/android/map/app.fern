@@ -1,0 +1,197 @@
+// The Fern Map app: a NativeActivity that shows a map of vector tiles. map.fern
+// holds its behaviour, and stage.fern draws the map under the screen. This file
+// gives them the device of the phone.
+import "std/android";
+import "std/android/gl";
+import "std/android/intents";
+import "std/android/launch";
+import "std/android/location";
+import "std/android/text";
+import "std/android/ui";
+import "std/android/ui/app";
+import "std/android/ui/painter";
+import "std/clock";
+import "std/f64";
+import "std/i64";
+import "std/jni";
+import "std/log";
+import "std/option";
+import "std/utf8";
+import "./archive";
+import "./look";
+import "./map";
+import "./stage";
+import "./store";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// The activity of the app. Android gives an intent to an activity that runs
+// with this call.
+@jni("dev.fern.map.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+  intents.arrived(env, thiz, intent);
+}
+
+const LISTENER: string = "dev.fern.map.Where";
+
+@jni("dev.fern.map.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
+pub function where_changed(env: jni.Env, thiz: usize, loc: usize): () {
+  location.changed(env, thiz, loc);
+}
+
+@jni("dev.fern.map.Where", "void onProviderEnabled(java.lang.String)")
+pub function where_enabled(env: jni.Env, thiz: usize, provider: usize): () {
+  location.enabled(env, thiz, provider);
+}
+
+@jni("dev.fern.map.Where", "void onProviderDisabled(java.lang.String)")
+pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): () {
+  location.disabled(env, thiz, provider);
+}
+
+@jni("dev.fern.map.Where", "void onStatusChanged(java.lang.String, int, android.os.Bundle)")
+pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): () {}
+
+// The time between two fixes.
+const PERIOD_MS: i64 = 1000i64;
+
+// The family and the weights of the names on the map.
+const FAMILY: string = "sans-serif";
+
+const WEIGHTS: i32[] = [400, 500, 700];
+
+// Starts or stops the fixes. The cell has the listener while they run.
+function locate(ctx: usize, listener: Cell[Option[location.Location]], on: bool): bool {
+  if let Some(l) = listener.get() {
+    if !on {
+      location.stop(ctx, l);
+      listener.set(None);
+      log.info("map: place off");
+    }
+    return true;
+  }
+  if !on {
+    return true;
+  }
+  if !location.allowed(ctx, true) && !location.allowed(ctx, false) {
+    return false;
+  }
+  listener.set(location.start(ctx, LISTENER, location.allowed(ctx, true), PERIOD_MS));
+  let on_now = listener.get().is_some();
+  log.info(f"map: place on {on_now}");
+  on_now
+}
+
+// The descriptor and the name of the map file of the intent, one time for each
+// intent.
+function sent(ctx: usize): Option[(i32, string)] {
+  let i = intents.take(ctx)?;
+  let uri = intents.data(ctx, i);
+  intents.release(ctx, i);
+  if uri == "" {
+    return None;
+  }
+  let Some(fd) = intents.open(ctx, uri) else {
+    log.warn("map: the app cannot open the file of the intent");
+    return None;
+  };
+  Some((fd, intents.named(ctx, uri).0))
+}
+
+function world(ctx: usize): Option[archive.MapFile] {
+  archive.open(archive.Bytes(android.asset(ctx, "world.pmtiles")?))
+}
+
+// The frames of one movement of the map, for the log. `started` is the time of
+// the start of the app, or 0 after the first complete picture.
+struct Watch { started: i64, first: i64, last: i64, frames: i32, worst: i64 }
+
+// The pause between two frames that ends a movement.
+const PAUSE: i64 = 200000000i64;
+
+// The movements with fewer frames than this do not go to the log.
+const LEAST: i32 = 20;
+
+// The watch after one more frame, which the app draws now.
+function watched(w: Watch, st: stage.Stage): Watch {
+  let now = clock.monotonic_nanos();
+  let started = w.started;
+  if started != 0i64 && !stage.busy(st) {
+    let (names, tiles) = stage.counts(st);
+    if tiles > 0 {
+      log.info(f"map: first picture after {(now - started) / 1000000i64} ms, {tiles} tiles, {names} names");
+      started = 0i64;
+    }
+  }
+  if now - w.last < PAUSE {
+    return Watch { started: started, first: w.first, last: now, frames: w.frames + 1, worst: w.worst.max(now - w.last) };
+  }
+  if w.frames >= LEAST {
+    let (names, tiles) = stage.counts(st);
+    let mean = (w.last - w.first) as f64 / (w.frames as f64) / 1.0e6;
+    log.info(f"map: {w.frames} frames, {mean.to_string_prec(1)} ms each, {(w.worst as f64 / 1.0e6).to_string_prec(1)} ms at most, {tiles} tiles, {names} names");
+  }
+  Watch { started: started, first: now, last: now, frames: 0, worst: 0i64 }
+}
+
+function system(e: android.Event): Option[map.Msg] {
+  if let Some(location.Moved(f)) = location.event(e) {
+    return Some(map.Moved(f.latitude, f.longitude, f.accuracy as f64));
+  }
+  if let android.Posted(kind, level) = e {
+    if kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN {
+      return Some(map.Trim);
+    }
+  }
+  None
+}
+
+function device(ctx: usize, st: stage.Stage): map.Device {
+  let listener: Cell[Option[location.Location]] = cell_new(None);
+  map.Device {
+    now: (): i64 => clock.monotonic_nanos(),
+    dir: maps_dir(ctx),
+    places: (): string => utf8.from_bytes_lossy(android.asset(ctx, "places.txt").unwrap_or([])),
+    locate: (on: bool): bool => locate(ctx, listener, on),
+    ask: (): () => location.ask(ctx, true),
+    take: (): Option[(i32, string)] => sent(ctx),
+    languages: android.languages(ctx),
+    show: (l: look.Look): () => stage.show(st, l),
+    show_regions: (fs: archive.MapFile[]): () => {
+      stage.show_regions(st, fs);
+      log.info(f"map: {fs.len()} map files");
+    },
+    trim: (): () => stage.trim(st),
+    busy: (): bool => stage.busy(st),
+  }
+}
+
+function maps_dir(ctx: usize): string {
+  android.no_backup_dir(ctx) + "/maps"
+}
+
+function app_main(ctx: usize): usize {
+  let begin = clock.monotonic_nanos();
+  let st = stage.new(stage.Source { world: world(ctx), regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => text.system(ctx, FAMILY, WEIGHTS), text.system_fallbacks(ctx, FAMILY));
+  let dev = device(ctx, st);
+  let first = map.start(dev);
+  stage.show_regions(st, map.files(first.regions));
+  let p = map.program(dev);
+  let inner = p.system;
+  let whole = p.with_system((e: android.Event): Option[map.Msg] => match system(e) {
+    Some(m) => Some(m),
+    None => inner(e),
+  });
+  let watch = cell_new(Watch { started: begin, first: begin, last: begin, frames: 0, worst: 0i64 });
+  let _ = app.run_over(ctx, first, whole, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => {
+    watch.set(watched(watch.get(), st));
+    stage.under(st, q)
+  });
+  log.info("map: closed");
+  0 as usize
+}

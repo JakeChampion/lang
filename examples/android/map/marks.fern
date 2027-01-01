@@ -1,0 +1,133 @@
+// The marks on the map: the place of the phone, and the pin of the place that
+// the person chose.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/mesh";
+import "std/array";
+import "std/f64";
+import "std/math";
+import "std/tessellate";
+import "./camera";
+import "./look";
+
+// The shapes of the marks. A disc has a radius of `UNITS`, and the point of a
+// drop is at 0, 0.
+pub struct Shapes { disc: mesh.Mesh, ring: mesh.Mesh, drop: mesh.Mesh, edge: mesh.Mesh }
+
+const UNITS: f64 = 4096.0;
+
+const SIDES: i32 = 64;
+
+// The length of the equator in metres.
+const EQUATOR: f64 = 40075016.686;
+
+// The radius of the round part of a drop, and the distance from its point to
+// the middle of that part, for a unit radius of 1.
+const ROUND: f64 = 0.46;
+
+const HIGH: f64 = 1.54;
+
+// The points of a disc.
+function disc(): i32[] {
+  let out: i32[] = [];
+  for i in 0..SIDES {
+    let a = 2.0 * math.PI * (i as f64) / (SIDES as f64);
+    out = out.append((a.cos() * UNITS) as i32).append((a.sin() * UNITS) as i32);
+  }
+  out
+}
+
+// The points of a drop: its point, and the arc between the two lines from the
+// point that touch the disc.
+function drop(): i32[] {
+  let out: i32[] = [0, 0];
+  let open = (ROUND / HIGH).acos();
+  for i in 0..SIDES {
+    let a = math.PI / 2.0 - open - 2.0 * (math.PI - open) * (i as f64) / ((SIDES - 1) as f64);
+    out = out.append((a.cos() * ROUND * UNITS) as i32).append(((a.sin() * ROUND - HIGH) * UNITS) as i32);
+  }
+  out
+}
+
+// The triangles of a shape that has no corner that goes in.
+function fan(points: [i32]): i32[] {
+  let out: i32[] = [];
+  for i in 1..points.len() / 2 - 1 {
+    out = out.append(0).append(i).append(i + 1);
+  }
+  out
+}
+
+function around(points: [i32]): mesh.Mesh {
+  mesh.lines(tessellate.stroke(tessellate.no_lines(), points, 0, points.len() / 2, true, tessellate.Round, tessellate.Butt))
+}
+
+pub function shapes(): Shapes {
+  let (a, b) = (disc(), drop());
+  Shapes { disc: mesh.polygons(a, fan(a)), ring: around(a), drop: mesh.polygons(b, fan(b)), edge: around(b) }
+}
+
+pub function free(s: Shapes): () {
+  mesh.free(s.disc);
+  mesh.free(s.ring);
+  mesh.free(s.drop);
+  mesh.free(s.edge);
+}
+
+// The pixels of a metre at a place of the map, in the middle of the window.
+pub function (c: camera.Camera) metre(v: camera.View, y: f64): f64 {
+  let (_, latitude) = camera.degrees_of(0.0, y);
+  c.size(v) / (EQUATOR * (latitude * math.PI / 180.0).cos())
+}
+
+// The matrix that puts a shape at the pixel x, y, with a unit radius of `wide`
+// by `high` pixels.
+function at(v: camera.View, x: f64, y: f64, wide: f64, high: f64): f64[] {
+  let (w, h) = (2.0 / (v.width as f64), 2.0 / (v.height as f64));
+  [wide / UNITS * w, 0.0, 0.0, 0.0, 0.0, -high / UNITS * h, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x * w - 1.0, 1.0 - y * h, 0.0, 1.0]
+}
+
+function all(): mesh.Bounds {
+  mesh.Bounds { x0: -3.0 * UNITS, y0: -3.0 * UNITS, x1: 3.0 * UNITS, y1: 3.0 * UNITS }
+}
+
+function edge(width: f64, radius: f64): mesh.Pen {
+  mesh.Pen { width: width, unit: UNITS / radius, on: 0.0, off: 0.0 }
+}
+
+// The place on the window of the copy of x, y that is nearest to its middle.
+function spot(c: camera.Camera, v: camera.View, x: f64, y: f64): camera.Spot {
+  let across = x - c.x;
+  c.spot(v, x - (across + 0.5).floor(), y)
+}
+
+// Draws the marks. `d` is the pixels of one dp.
+pub function draw_all(c: gl.Canvas, p: mesh.Painter, s: Shapes, m: look.Marks, cam: camera.Camera, v: camera.View, d: f64): () {
+  p.begin(c);
+  if let Some(me) = m.me {
+    let o = spot(cam, v, me.x, me.y);
+    if o.far > 0.05 {
+      let blue = draw.rgb(66, 133, 244);
+      let white = draw.rgb(255, 255, 255);
+      let wide = me.metres * cam.metre(v, me.y) / o.far;
+      if wide > 10.0 * d {
+        p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, wide, wide * cam.lean.cos()), all(), blue, 0.16);
+      }
+      let r = 8.0 * d;
+      p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, r, r), all(), blue, 1.0);
+      p.line(s.ring, s.ring.all(), at(v, o.x, o.y, r, r), all(), edge(2.5 * d, r), white, 1.0);
+    }
+  }
+  if let Some(pin) = m.pin {
+    let o = spot(cam, v, pin.0, pin.1);
+    if o.far > 0.05 {
+      let r = 24.0 * d;
+      p.fill(s.drop, s.drop.all(), at(v, o.x, o.y, r, r), all(), draw.rgb(217, 48, 37), 1.0);
+      p.line(s.edge, s.edge.all(), at(v, o.x, o.y, r, r), all(), edge(1.5 * d, r), draw.rgb(255, 255, 255), 1.0);
+      let dot = 4.0 * d;
+      p.fill(s.disc, s.disc.all(), at(v, o.x, o.y - r * HIGH, dot, dot), all(), draw.rgb(255, 255, 255), 1.0);
+      p.line(s.ring, s.ring.all(), at(v, o.x, o.y - r * HIGH, dot, dot), all(), edge(1.5 * d, dot), draw.rgb(255, 255, 255), 1.0);
+    }
+  }
+  p.finish(c);
+}

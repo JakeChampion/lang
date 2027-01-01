@@ -1,0 +1,61 @@
+// Checks the search of the places with the file of the app.
+import "std/clock";
+import "std/f64";
+import "std/filesystem";
+import "std/result";
+import "std/test";
+import "./places";
+
+function all(): places.Place[] {
+  for dir in ["examples/android/map", "."] {
+    if let Ok(text) = filesystem.read(dir + "/assets/places.txt") {
+      return places.read(text);
+    }
+  }
+  []
+}
+
+// The first place for the text has the name and the country.
+function first(ps: [places.Place], text: string, name: string, country: string): test.TestOutcome {
+  let found = places.search(ps, text, 20);
+  if found.len() == 0 {
+    return test.fail("nothing for " + text);
+  }
+  if found[0].name == name && found[0].country == country { test.pass() } else { test.fail(f"{text} gives {found[0].name}, {found[0].country}") }
+}
+
+function main(): i32 {
+  let ps = all();
+  let r = test.new("map places");
+  r = r.it("the file has the countries and the towns", (): test.TestOutcome => if ps.len() > 7000 { test.pass() } else { test.fail(f"{ps.len()} places") });
+  r = r.it("a country comes before a town", (): test.TestOutcome => first(ps, "germ", "Germany", ""));
+  r = r.it("a name in a different language", (): test.TestOutcome => first(ps, "deutschland", "Germany", ""));
+  r = r.it("a name in a different script", (): test.TestOutcome => first(ps, "Германия", "Germany", ""));
+  r = r.it("a town in its own language", (): test.TestOutcome => first(ps, "wien", "Vienna", "Austria"));
+  r = r.it("a town in a different script", (): test.TestOutcome => first(ps, "東京", "Tokyo", "Japan"));
+  r = r.it("marks of Hindi, Arabic and Greek", (): test.TestOutcome => {
+    for (text, name, country) in [("मुम्बई", "Mumbai", "India"), ("नई दिल्ली", "New Delhi", "India"), ("القاهرة", "Cairo", "Egypt"), ("Αθήνα", "Athens", "Greece")] {
+      if let test.Fail(why) = first(ps, text, name, country) {
+        return test.fail(why);
+      }
+    }
+    test.pass()
+  });
+  r = r.it("no accents", (): test.TestOutcome => first(ps, "sao pau", "São Paulo", "Brazil"));
+  r = r.it("accents and capitals", (): test.TestOutcome => first(ps, " ZÜRICH ", "Zürich", "Switzerland"));
+  r = r.it("the town with the most people", (): test.TestOutcome => first(ps, "london", "London", "United Kingdom"));
+  r = r.it("a later word", (): test.TestOutcome => first(ps, "janeiro", "Rio de Janeiro", "Brazil"));
+  r = r.it("the whole name is first", (): test.TestOutcome => first(ps, "roma", "Rome", "Italy"));
+  r = r.it("a latitude and a longitude", (): test.TestOutcome => {
+    let found = places.search(ps, "51.5007, -0.1246", 20);
+    if found.len() != 1 || found[0].latitude != 51.5007 || found[0].longitude != -0.1246 {
+      return test.fail("the numbers");
+    }
+    if found[0].name == "51.50070, -0.12460" { test.pass() } else { test.fail(found[0].name) }
+  });
+  r = r.it("numbers that are no place", (): test.TestOutcome => if places.search(ps, "91, 5", 20).len() + places.search(ps, "nan, 5", 20).len() + places.search(ps, "", 20).len() == 0 { test.pass() } else { test.fail("a place") });
+  let t = clock.monotonic_nanos();
+  let n = places.search(ps, "a", 30).len();
+  r = r.log(f"a search took {(clock.monotonic_nanos() - t) / 1000i64} us for {n} places");
+  r.finish()
+}

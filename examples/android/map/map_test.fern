@@ -1,0 +1,282 @@
+// Runs the map app on the host with a simulated phone.
+import "std/android";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/f64";
+import "std/filesystem";
+import "std/i32";
+import "std/i64";
+import "std/result";
+import "std/test";
+import "std/truetype";
+import "./archive";
+import "./camera";
+import "./look";
+import "./map";
+import "./places";
+
+const MS: i64 = 1000000i64;
+
+function dir(): string {
+  if filesystem.read_bytes("examples/android/map/assets/world.pmtiles").is_ok() { "examples/android/map" } else { "." }
+}
+
+// What the phone has and what the app told it.
+struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32] }
+
+function phone(): Phone {
+  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0) }
+}
+
+function device(p: Phone): map.Device {
+  map.Device {
+    dir: p.dir,
+    now: (): i64 => p.time.get(),
+    places: (): string => filesystem.read(dir() + "/assets/places.txt").unwrap_or(""),
+    locate: (on: bool): bool => {
+      p.fixes.set(on && p.allowed.get());
+      p.allowed.get()
+    },
+    ask: (): () => p.asked.set(p.asked.get() + 1),
+    take: (): Option[(i32, string)] => p.sent.replace(None),
+    languages: ["de-CH"],
+    show: (_l: look.Look): () => {},
+    show_regions: (fs: archive.MapFile[]): () => p.shown.set(fs.len()),
+    trim: (): () => {},
+    busy: (): bool => false,
+  }
+}
+
+function app(p: Phone): sim.Sim[map.Model, map.Msg] {
+  let dev = device(p);
+  let s: sim.Sim[map.Model, map.Msg] = sim.start(map.start(dev), map.program(dev), fonts(), 1080, 2000, 2.625);
+  s
+}
+
+// The fonts of the tests of Paper.
+function fonts(): text.Fonts {
+  let faces: truetype.Font[] = [];
+  for n in ["Regular", "Medium", "Bold"] {
+    if let Some(f) = truetype.parse(filesystem.read_bytes(dir() + "/../paper/testfonts/Roboto-" + n + ".ttf").unwrap_or([])) {
+      faces = faces.append(f);
+    }
+  }
+  text.from_faces(faces, [400, 500, 700])
+}
+
+// Another app sends the file `name` of the assets.
+function send_file(p: Phone, name: string): () {
+  if let Ok(r) = filesystem.reader(dir() + "/assets/" + name) {
+    p.sent.set(Some((r.fd, name)));
+  }
+}
+
+// One frame later, for the phone and for the simulator.
+function tick(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, map.Msg] {
+  p.time.set(p.time.get() + 16i64 * MS);
+  sim.after(s, 16i64)
+}
+
+// The app after the map stopped.
+function rest(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, map.Msg] {
+  let t = tick(s, p);
+  let n = 0;
+  while (t.shell.app.flight.is_some() || t.shell.app.hand.coasting()) && n < 400 {
+    t = tick(t, p);
+    n += 1;
+  }
+  t
+}
+
+// The app after one finger went to the left.
+function swiped(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, map.Msg] {
+  let t = sim.finger_down(s, 1, 500, 900);
+  for i in 1..11 {
+    t = sim.finger_to(tick(t, p), 1, 500 - 30 * i, 900);
+  }
+  rest(sim.finger_up(t, 1), p)
+}
+
+function held(ok: bool, what: string): test.TestOutcome {
+  if ok { test.pass() } else { test.fail(what) }
+}
+
+function zoom(s: sim.Sim[map.Model, map.Msg]): f64 {
+  s.shell.app.cam.zoom
+}
+
+// The longitude and the latitude in the middle of the map.
+function middle(s: sim.Sim[map.Model, map.Msg]): (f64, f64) {
+  camera.degrees_of(s.shell.app.cam.x, s.shell.app.cam.y)
+}
+
+function near(a: (f64, f64), longitude: f64, latitude: f64): bool {
+  (a.0 - longitude).abs() < 0.01 && (a.1 - latitude).abs() < 0.01
+}
+
+function main(): i32 {
+  let r = test.new("map app");
+  r = r.it("the first screen has the search and the credit", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    held(sim.shows(s, "Search for a place") && sim.shows(s, "Natural Earth"), "the screen")
+  });
+  r = r.it("a search goes to the place", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.tap(app(p), "Search");
+    s = sim.type_in(s, "search", "zurich");
+    if !sim.shows(s, "Zürich") || !sim.shows(s, "Switzerland") {
+      return test.fail("the list");
+    }
+    s = rest(sim.tap(s, "Zürich"), p);
+    held(near(middle(s), 8.548, 47.382) && sim.shows(s, "Switzerland"), f"the map is at {middle(s).0} {middle(s).1}")
+  });
+  r = r.it("enter takes the first place", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.type_in(sim.tap(app(p), "Search"), "search", "-33.9, 151.2");
+    s = rest(sim.enter(s), p);
+    held(near(middle(s), 151.2, -33.9) && zoom(s) > 13.9, f"the map is at {middle(s).0} {middle(s).1}")
+  });
+  r = r.it("a search with no answer tells so", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.type_in(sim.tap(app(p), "Search"), "search", "xyzzy");
+    held(sim.shows(s, "No place has this name."), "the text")
+  });
+  r = r.it("the back key closes the search, then the card, then the app", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.type_in(sim.tap(app(p), "Search"), "search", "rome");
+    s = rest(sim.enter(s), p);
+    s = sim.tap(s, "Search");
+    s = sim.back(s);
+    if sim.finished(s) || !sim.shows(s, "Rome") {
+      return test.fail("the map");
+    }
+    s = sim.back(s);
+    if sim.finished(s) || sim.shows(s, "Rome") {
+      return test.fail("the card");
+    }
+    held(sim.finished(sim.back(s)), "the app is open")
+  });
+  r = r.it("a finger moves the map", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    let x = s.shell.app.cam.x;
+    s = swiped(s, p);
+    held(s.shell.app.cam.x > x + 0.05, f"{x} and {s.shell.app.cam.x}")
+  });
+  r = r.it("the buttons zoom", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    let z = zoom(s);
+    s = rest(sim.tap(rest(sim.tap(s, "Zoom in"), p), "Zoom in"), p);
+    if (zoom(s) - z - 2.0).abs() > 0.001 {
+      return test.fail(f"{zoom(s)}");
+    }
+    s = rest(sim.tap(s, "Zoom out"), p);
+    held((zoom(s) - z - 1.0).abs() < 0.001, f"{zoom(s)}")
+  });
+  r = r.it("the compass shows for a map that turned", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    if sim.says(s, "North is up") {
+      return test.fail("a compass at the start");
+    }
+    s = sim.finger_down(s, 1, 300, 900);
+    s = sim.finger_down(s, 2, 800, 900);
+    for i in 1..11 {
+      s = sim.finger_to(s, 1, 300, 900 - 25 * i);
+      s = sim.finger_to(s, 2, 800, 900 + 25 * i);
+    }
+    s = rest(sim.finger_up(sim.finger_up(s, 1), 2), p);
+    if s.shell.app.cam.turn < 0.3 || !sim.says(s, "North is up") {
+      return test.fail(f"turn {s.shell.app.cam.turn}");
+    }
+    s = rest(sim.tap(s, "North is up"), p);
+    held(s.shell.app.cam.turn == 0.0 && !sim.says(s, "North is up"), f"turn {s.shell.app.cam.turn}")
+  });
+  r = r.it("the map goes to the phone and follows it", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.tap(app(p), "My place");
+    if !p.fixes.get() {
+      return test.fail("no fixes");
+    }
+    s = rest(sim.send(s, map.Moved(52.5, 13.4, 12.0)), p);
+    if !near(middle(s), 13.4, 52.5) || zoom(s) < 14.9 {
+      return test.fail(f"the first fix: {middle(s).0} {middle(s).1}");
+    }
+    s = rest(sim.send(s, map.Moved(52.51, 13.41, 12.0)), p);
+    if !near(middle(s), 13.41, 52.51) {
+      return test.fail("the second fix");
+    }
+    s = swiped(s, p);
+    let (longitude, _) = middle(s);
+    s = rest(sim.send(s, map.Moved(52.6, 13.5, 12.0)), p);
+    held((middle(s).0 - longitude).abs() < 1.0e-9, "a map that the person moved goes back")
+  });
+  r = r.it("the fixes stop with the app and start again", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.tap(app(p), "My place");
+    s = sim.event(s, android.Pause);
+    if p.fixes.get() {
+      return test.fail("the fixes go on");
+    }
+    s = sim.event(s, android.Resume);
+    held(p.fixes.get(), "no fixes")
+  });
+  r = r.it("a person who permits the place later gets it", (): test.TestOutcome => {
+    let p = phone();
+    p.allowed.set(false);
+    let s = sim.tap(app(p), "My place");
+    p.allowed.set(true);
+    s = sim.event(s, android.Resume);
+    held(p.fixes.get() && p.asked.get() == 1, "no fixes")
+  });
+  r = r.it("a person who refuses the place gets no second question", (): test.TestOutcome => {
+    let p = phone();
+    p.allowed.set(false);
+    let s = sim.event(sim.event(sim.tap(app(p), "My place"), android.Resume), android.Resume);
+    held(p.asked.get() == 1 && !p.fixes.get(), f"{p.asked.get()} questions")
+  });
+  r = r.it("a long press puts a pin", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.finger_down(app(p), 1, 500, 900);
+    for _i in 0..40 {
+      s = tick(s, p);
+    }
+    held(sim.shows(s, "Pin"), "no pin")
+  });
+  r = r.it("a map file of another app becomes a region", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    send_file(p, "world.pmtiles");
+    s = rest(sim.jobs_done(sim.event(s, android.Resume)), p);
+    if s.shell.app.regions.len() != 1 || p.shown.get() != 1 {
+      return test.fail("no region");
+    }
+    s = sim.tap(s, "Map files");
+    if !sim.shows(s, "world") || !sim.shows(s, "Zooms 0 to 5") {
+      return test.fail("the list");
+    }
+    s = sim.tap(s, "Delete world");
+    held(!sim.shows(s, "Zooms 0 to 5") && p.shown.get() == 0 && filesystem.entries(p.dir).unwrap_or(["x"]).len() == 0, "the file is there")
+  });
+  r = r.it("a file that is no map gives a note", (): test.TestOutcome => {
+    let p = phone();
+    let s = app(p);
+    send_file(p, "places.txt");
+    s = sim.jobs_done(sim.event(s, android.Resume));
+    held(sim.shows(s, "The file is not a map of vector tiles.") && filesystem.entries(p.dir).unwrap_or(["x"]).len() == 0, "no note")
+  });
+  r = r.it("the app starts at the last place", (): test.TestOutcome => {
+    let p = phone();
+    let s = rest(sim.enter(sim.type_in(sim.tap(app(p), "Search"), "search", "tokyo")), p);
+    let at = middle(s);
+    let again = rest(sim.relaunch(sim.event(s, android.Pause), map.start(device(p))), p);
+    held(near(middle(again), at.0, at.1), f"{middle(again).0} {middle(again).1}")
+  });
+  r = r.it("the credit of a file has no marks of HTML", (): test.TestOutcome => {
+    let text = "<a href=\"https://www.openstreetmap.org/copyright\">&copy; OpenStreetMap</a> contributors";
+    held(archive.plain(text) == "© OpenStreetMap contributors", archive.plain(text))
+  });
+  r.finish()
+}

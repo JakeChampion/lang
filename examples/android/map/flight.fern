@@ -1,0 +1,81 @@
+// The way of the camera from one place to another: it goes up, across and down,
+// with the path of van Wijk and Nuij ("Smooth and efficient zooming and
+// panning", 2003). The speed on the window stays the same along it.
+import "std/f64";
+import "std/i64";
+import "./camera";
+
+// How much the path goes up. A larger number goes up more.
+const CURVE: f64 = 1.42;
+
+// The units of the path in one second.
+const SPEED: f64 = 2.6;
+
+const SHORTEST: f64 = 250.0;
+
+const LONGEST: f64 = 2800.0;
+
+// `long` is the length of the path, and `ms` is its time. `dx` and `dy` go from
+// the first place to the last one, and `far` is their length.
+pub struct Flight { from: camera.Camera, to: camera.Camera, since: i64, ms: f64, long: f64, dx: f64, dy: f64, far: f64 }
+
+// The part of the map that the window shows at a zoom.
+function span(v: camera.View, zoom: f64): f64 {
+  v.width.max(v.height) as f64 / (v.tile * zoom.exp2())
+}
+
+// The start of the path in the formulas of the paper: w0, w1, r0 and r1.
+function ends(v: camera.View, from: camera.Camera, to: camera.Camera, far: f64): (f64, f64, f64, f64) {
+  let (w0, w1) = (span(v, from.zoom), span(v, to.zoom));
+  let k = CURVE * CURVE;
+  let side = k * k * far * far;
+  let b0 = (w1 * w1 - w0 * w0 + side) / (2.0 * w0 * k * far);
+  let b1 = (w1 * w1 - w0 * w0 - side) / (2.0 * w1 * k * far);
+  (w0, w1, -b0.asinh(), -b1.asinh())
+}
+
+// Two places nearer than this part of the window have no way across.
+function near(v: camera.View, from: camera.Camera, to: camera.Camera, far: f64): bool {
+  far < 0.001 * span(v, from.zoom).min(span(v, to.zoom))
+}
+
+// The flight that starts at the time `now` in ns. It goes the short way around
+// the earth.
+pub function flight(v: camera.View, from: camera.Camera, to: camera.Camera, now: i64): Flight {
+  let end = to.held(v);
+  let across = end.x - from.x;
+  let (dx, dy) = (across - (across + 0.5).floor(), end.y - from.y);
+  let far = dx.hypot(dy);
+  let long = if near(v, from, end, far) {
+    (end.zoom - from.zoom).abs() * 2.0.log() / CURVE
+  } else {
+    let (_, _, r0, r1) = ends(v, from, end, far);
+    (r1 - r0).abs() / CURVE
+  };
+  Flight { from: from, to: end, since: now, ms: (long / SPEED * 1000.0).max(SHORTEST).min(LONGEST), long: long, dx: dx, dy: dy, far: far }
+}
+
+// The camera at the time `now`, and whether the flight is at its end.
+pub function (f: Flight) at(v: camera.View, now: i64): (camera.Camera, bool) {
+  let t = (now - f.since) as f64 / 1.0e6 / f.ms;
+  if t >= 1.0 {
+    return (f.to, true);
+  }
+  let part = t.max(0.0);
+  let eased = part * part * (3.0 - 2.0 * part);
+  let (way, zoom) = f.along(v, eased);
+  let turn = f.from.turn + camera.wrapped(f.to.turn - f.from.turn) * eased;
+  (camera.Camera { x: f.from.x + f.dx * way, y: f.from.y + f.dy * way, zoom: zoom, turn: turn, lean: f.from.lean + (f.to.lean - f.from.lean) * eased }.held(v), false)
+}
+
+// The part of the way across, and the zoom, at the part `t` of the path.
+function (f: Flight) along(v: camera.View, t: f64): (f64, f64) {
+  if near(v, f.from, f.to, f.far) {
+    return (t, f.from.zoom + (f.to.zoom - f.from.zoom) * t);
+  }
+  let (w0, _, r0, r1) = ends(v, f.from, f.to, f.far);
+  let r = r0 + (r1 - r0) * t;
+  let w = w0 * r0.cosh() / r.cosh();
+  let way = w0 / (CURVE * CURVE) * (r0.cosh() * r.tanh() - r0.sinh()) / f.far;
+  (way, f.from.zoom + (w0 / w).log2())
+}
