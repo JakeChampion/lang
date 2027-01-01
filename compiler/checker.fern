@@ -8365,6 +8365,14 @@ function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s:
       return gsubst;
     }
   }
+  // The destination settles an open call in a part of an argument, as in
+  // `first([mk()])`.
+  if !is_unknown(dest) && c.type_args.len() == 0 && any_generic_call_value(c.args, s) {
+    let held = held_call_ret(sig, c, dest, s);
+    if !type_contains_unknown(held) {
+      return held;
+    }
+  }
   open_sig_ret(sig, c, dest, s, cn, ct)
 }
 
@@ -8382,7 +8390,26 @@ function held_call_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
       return open;
     }
   }
-  type_from_ref_subst(sig_ret_ref(sig), names, types, s.type_names())
+  let (rn, rt) = refused_argument_bindings(sig, c, names, types, s);
+  type_from_ref_subst(sig_ret_ref(sig), rn, rt, s.type_names())
+}
+
+// refused_argument_bindings is the bindings names and types of the call c,
+// where an argument that cannot have its parameter type at them binds the
+// type that it has. The result then shows the part that does not fit.
+function refused_argument_bindings(sig: FuncSig, c: ast.ExprCall, names: string[], types: typeinfo.Type[], s: Scope): (string[], typeinfo.Type[]) {
+  for i in 0..c.args.len().min(sig.param_type_names.len()) {
+    if !generic_call_value(c.args[i], s) {
+      continue;
+    }
+    let want = type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names());
+    let at = unread_parts_from(type_at(c.args[i], want, s), want);
+    if !type_contains_unknown(at) && !init_fits(c.args[i], at, want, s) {
+      let (an, at_types) = gc_bind_param(sig_param_ref(sig, i), at, sig.type_params, s.type_names(), [], []);
+      return with_bindings(names, types, an, at_types);
+    }
+  }
+  (names, types)
 }
 
 // holds_open_argument is true when the type of an argument of c holds an open
@@ -11644,6 +11671,10 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       if is_unknown(t) {
         let (ret_block, is_block) = value_block_body(r.value);
         if is_block && vb_settles(ret_block, s.ret_type, s) || (generic_fn_value_arg(r.value, s) || dest_bound_result(r.value, s) || is_struct_lit(r.value) || generic_call_value(r.value, s)) && settles_to(r.value, s.ret_type, s) {
+          return CheckResult { scope: s, ty: s.ret_type };
+        }
+        let at = type_at(r.value, s.ret_type, s);
+        if !type_contains_unknown(at) && init_fits(r.value, at, s.ret_type, s) {
           return CheckResult { scope: s, ty: s.ret_type };
         }
         return CheckResult { scope: s, ty: t };
@@ -18056,13 +18087,24 @@ function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSi
   out
 }
 
+// any_value_block is true when an expression of es is a value block, or holds
+// one in a part of a literal or in an argument of a call.
 function any_value_block(es: ast.Expr[]): bool {
-  for e in es {
-    if let ast.ExprCall(c) = e {
-      if ast.is_value_block(c) {
-        return true;
-      }
-    }
+  es.any(holds_value_block)
+}
+
+function holds_value_block(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    return ast.is_value_block(c) || any_value_block(c.args);
+  }
+  if let ast.ExprArray(a) = e {
+    return any_value_block(a.elements);
+  }
+  if let ast.ExprTuple(t) = e {
+    return any_value_block(t.elements);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return any_value_block(sl.field_values);
   }
   false
 }
@@ -20791,7 +20833,8 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
     }
   }
   if dest_bound_result(e, s) {
-    return true;
+    let at = type_at(e, want, s);
+    return type_contains_unknown(at) || coercible(at, want, s);
   }
   if let typeinfo.TypeFunc(wf) = want {
     if generic_fn_value_arg(e, s) {
@@ -53399,7 +53442,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   };
   if open_type_argument(c, s) {
     c = ast.ExprCall { ...c, type_args: [] };
-  } else if !held_open_call_type(e, s).1 && (c.type_args.len() > 0 || !any_generic_call_value(c.args, s)) {
+  } else if !held_open_call_type(e, s).1 {
     return e;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);

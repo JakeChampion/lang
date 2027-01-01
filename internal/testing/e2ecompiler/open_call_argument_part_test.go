@@ -65,6 +65,12 @@ var openCallPartCases = []struct{ name, prog, want string }{
 	{"u8", `function v(): (El[Msg], u8) { return id((text("x"), 7)); } function main(): i32 { print(f"{v().1}"); 0 }`, "7"},
 	{"u8-bad", `function v(): (El[Msg], u8) { return id((text("x"), 700)); } function main(): i32 { print(f"{v().1}"); 0 }`, "E047"},
 	{"mix-bad", `function v(): El[Msg] { return rows([text("x"), 3]); } function main(): i32 { print(f"{v().n}"); 0 }`, "E034"},
+	{"let-tuple-bad", `function main(): i32 { let t: (El[Msg], i32) = id((text("x"), "s")); print(f"{t.1}"); 0 }`, "E003"},
+	{"tuple-bad", `function v(): (El[Msg], i32) { return id((text("x"), "s")); } function main(): i32 { print(f"{v().1}"); 0 }`, "E002"},
+	{"rows-bad", `function v(): El[Msg] { return rows([id(3)]); } function main(): i32 { print(f"{v().n}"); 0 }`, "E002"},
+	{"if-elem-bad", `function v(): El[Msg] { return rows([if true { text("x") } else { 3 }]); } function main(): i32 { print(f"{v().n}"); 0 }`, "E031"},
+	{"outer-param", `function v[Q](q: Q): (El[Q], Q) { return id((text("x"), q)); } function main(): i32 { let t = v(4); print(f"{t.0.n + t.1}"); 0 }`, "5"},
+	{"outer-same-name", `function v[T](q: T): (El[T], T) { return id((text("x"), q)); } function main(): i32 { let t = v(4); print(f"{t.0.n + t.1}"); 0 }`, "5"},
 	{"if-none", `function main(): i32 { let e = rows([if true { text("x") } else { text("yy") }]); print(f"{e.n}"); 0 }`, "E040"},
 }
 
@@ -86,6 +92,20 @@ func TestOpenCallInArgumentPartTakesTheResultType(t *testing.T) {
 			refused := strings.HasPrefix(tc.want, "E0")
 			if !refused {
 				runs["x86-64-linux"] = func() *exec.Cmd { return runX86_64Bin(cli.runner, cli.x86Binary(t, src)) }
+			}
+			checks := map[string]func() *exec.Cmd{
+				"self-host -check": func() *exec.Cmd { return runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib) },
+				"oracle -check":    func() *exec.Cmd { return exec.Command(oracle, "-check", src) },
+			}
+			for name, cmd := range checks {
+				stdout, stderr, code := runInterpCLI(t, cmd(), "")
+				ok := code == 0
+				if refused {
+					ok = code != 0 && strings.Contains(stdout+stderr, "error["+tc.want+"]")
+				}
+				if !ok {
+					t.Errorf("%s: exit %d, want %q; output:\n%s%s", name, code, tc.want, stdout, stderr)
+				}
 			}
 			for name, cmd := range runs {
 				stdout, stderr, code := runInterpCLI(t, cmd(), "")
