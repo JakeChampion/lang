@@ -213,10 +213,10 @@ function int_part_meets_open_float(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
-  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && int_literal_tree(b.right)) {
+  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && ast.is_unsettled_int_literal(b.right)) {
     return (lt, lt);
   }
-  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_tree(b.right)) && int_literal_tree(b.left)) {
+  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_tree(b.right)) && ast.is_unsettled_int_literal(b.left)) {
     return (rt, rt);
   }
   (lt, rt)
@@ -11379,7 +11379,7 @@ function struct_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
 // number type, or a generic struct literal or variant that yields to to.
 function literal_yields(e: ast.Expr, to: typeinfo.Type, s: Scope, to_float: bool): bool {
   if is_integer(to) || to_float && is_float(to) {
-    return int_literal_tree(e) || to_float && is_float(to) && float_literal_tree(e);
+    return int_literal_tree(e) && int_tree_takes(e, to) || to_float && is_float(to) && float_literal_tree(e);
   }
   generic_lit_yields(e, check_expr(e, s), to, s, to_float)
 }
@@ -17400,7 +17400,7 @@ function mx_default_width(a: VbStore): VbStore {
 }
 
 function mx_int_literal_settles(a: VbStore, t: typeinfo.Type, elem: bool): bool {
-  arm_unsettled(a) && (is_integer(t) || !elem && is_float(t))
+  arm_unsettled(a) && (is_integer(t) || !elem && is_float(t) && !keeps_integer(a.e))
 }
 
 function arm_unsettled(a: VbStore): bool {
@@ -17446,7 +17446,7 @@ function mx_arm_join(a: VbStore, b: VbStore): VbStore {
     }
   }
   if arm_unsettled(b) {
-    return a;
+    return if arm_unsettled(a) && keeps_integer(b.e) { b } else { a };
   }
   if arm_unsettled(a) {
     return b;
@@ -17682,7 +17682,43 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   for i in 0..types.len() {
     out = out.append(mx_struct_arm_target(exprs[i], types[i], targets, join_scope(scopes, i)));
   }
+  out = mx_integer_arms(out, exprs, scopes);
   mx_literal_call_arms(out, exprs, scopes)
+}
+
+// mx_integer_arms is types with i32 for an arm that keeps an integer, such as
+// `id(7 % 2)`, when another arm is a float. A payload, as in `Some(7 % 2)`,
+// has the same rule.
+function mx_integer_arms(types: typeinfo.Type[], exprs: ast.Expr[], scopes: Scope[]): typeinfo.Type[] {
+  let out = types;
+  for i in 0..types.len() {
+    if is_poly_int(types[i]) && types.any(is_float) && value_keeps_integer(exprs[i], join_scope(scopes, i)) {
+      out = out.with(i, typeinfo.t_i32());
+      continue;
+    }
+    let typeinfo.TypeUnion(u) = types[i] else {
+      continue;
+    };
+    let payloads = vb_payload_elems(exprs[i], u.name, u.args.len(), join_scope(scopes, i));
+    let args = u.args;
+    for k in 0..args.len() {
+      if is_poly_int(args[k]) && keeps_integer(payloads[k]) && types.any((t: typeinfo.Type) => is_float(union_argument(t, u.name, k))) {
+        args = args.with(k, typeinfo.t_i32());
+      }
+    }
+    out = out.with(i, typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args }));
+  }
+  out
+}
+
+// union_argument is type argument k of t, when t is the enum owner.
+function union_argument(t: typeinfo.Type, owner: string, k: i32): typeinfo.Type {
+  if let typeinfo.TypeUnion(u) = t {
+    if u.name == owner && k < u.args.len() {
+      return u.args[k];
+    }
+  }
+  t_unknown("not the enum")
 }
 
 // mx_literal_call_arms is types with the number type of the first typed arm
@@ -17695,7 +17731,7 @@ function mx_literal_call_arms(types: typeinfo.Type[], exprs: ast.Expr[], scopes:
   let float = t_unknown("no float arm");
   for i in 0..types.len() {
     let s = join_scope(scopes, i);
-    let call = is_integer(types[i]) && lit_open_integer(exprs[i], s);
+    let call = is_integer(types[i]) && lit_open_integer(exprs[i], s) && !value_keeps_integer(exprs[i], s);
     open = open.append(call);
     if is_unknown(typed) && !call && is_integer(types[i]) && !is_poly_int(types[i]) && typed_join_value(exprs[i], s) {
       typed = types[i];
@@ -20416,6 +20452,48 @@ function float_settled_tree(e: ast.Expr): bool {
 @derive(cmp.Eq)
 pub enum LiteralKind { NoLiteral, IntegerLiteral, FloatLiteral }
 
+// int_tree_takes is true when the integer literal tree e can take the number
+// type t. `%`, a bit operator and a saturating operator have no float form.
+function int_tree_takes(e: ast.Expr, t: typeinfo.Type): bool {
+  is_integer(t) || is_float(t) && !keeps_integer(e)
+}
+
+// keeps_integer is true for arithmetic that holds an operator with no float
+// form, such as `7 % 2` or `1 + (x & 3)`, and for a read of it from a literal.
+// It takes no float type.
+function keeps_integer(e: ast.Expr): bool {
+  if let ast.ExprUnary(u) = e {
+    return u.op == ast.NegOp && keeps_integer(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return ast.gives_integer(b.op) && (!ast.has_float_form(b.op) || keeps_integer(b.left) || keeps_integer(b.right));
+  }
+  lit_read_parts(e).any(keeps_integer)
+}
+
+// value_keeps_integer is keeps_integer for a value that can also be a generic
+// call or a read of one, such as `id(7 % 2)`.
+function value_keeps_integer(e: ast.Expr, s: Scope): bool {
+  if keeps_integer(e) || open_number_parts(e, s).any((part: ast.Expr) => value_keeps_integer(part, s)) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if ast.is_value_block(c) || !gcall_yields_typevar(e, s) {
+    return false;
+  }
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  for i in 0..c.args.len() {
+    if i < sig.param_type_names.len() && sig.param_type_names[i] == sig.ret_type_name && value_keeps_integer(c.args[i], s) {
+      return true;
+    }
+  }
+  false
+}
+
 pub function numeric_literal_kind(e: ast.Expr): LiteralKind {
   if !ast.number_literal_tree(e) {
     return NoLiteral;
@@ -20892,9 +20970,11 @@ function float_read_int_tree(e: ast.Expr): bool {
   false
 }
 
-function literal_gives_way(kind: LiteralKind, t: typeinfo.Type): bool {
+// literal_gives_way is true when a literal of the kind takes the number type t.
+// stays is true for a value that keeps an integer.
+function literal_gives_way(kind: LiteralKind, stays: bool, t: typeinfo.Type): bool {
   if kind == IntegerLiteral {
-    return is_integer(t) || is_float(t);
+    return is_integer(t) || is_float(t) && !stays;
   }
   if kind == FloatLiteral {
     return is_float(t);
@@ -21063,7 +21143,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
       return mlit_is_desugared(e) && mlit_first_entry_fits(e, wm, s);
     },
     typeinfo.TypeFloat(_) => {
-      return int_literal_tree(e) || is_poly_float(check_expr(e, s)) || block_arithmetic_settles(e, want, s);
+      return ast.is_unsettled_int_literal(e) || is_poly_float(check_expr(e, s)) || block_arithmetic_settles(e, want, s);
     },
     typeinfo.TypeI32(wi) => {
       if wi.is_char {
@@ -21624,7 +21704,7 @@ function float_operands(e: ast.Expr): ast.Expr[] {
     return if u.op == ast.NegOp { [u.operand] } else { [] };
   }
   if let ast.ExprBinary(b) = e {
-    return if ast.group_of(b.op) == ast.ArithmeticGroup && b.op != ast.RemOp { [b.left, b.right] } else { [] };
+    return if ast.has_float_form(b.op) { [b.left, b.right] } else { [] };
   }
   []
 }
@@ -24595,12 +24675,13 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
   let gives = !reads_lit_local(ast.ExprArray(a), s);
   let first = anchor;
   let anchor_lit = array_literal_kind(a, a.elements[0], gives, s);
+  let anchor_stays = value_keeps_integer(a.elements[0], s);
   // A typed destination settles the literals before a typed element. The
   // element type of the literal comes first.
-  if a.elem_ty.len() > 0 && literal_gives_way(anchor_lit, s.resolve_type(a.elem_ty)) {
+  if a.elem_ty.len() > 0 && literal_gives_way(anchor_lit, anchor_stays, s.resolve_type(a.elem_ty)) {
     settle = s.resolve_type(a.elem_ty);
   }
-  if literal_gives_way(anchor_lit, settle) {
+  if literal_gives_way(anchor_lit, anchor_stays, settle) {
     anchor = settle;
   }
   let prefix = no_joined_prefix();
@@ -24616,12 +24697,14 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
       continue;
     }
     let lit = array_literal_kind(a, a.elements[k], gives, s);
+    let stays = value_keeps_integer(a.elements[k], s);
     if array_of_elemless(etk) && !type_contains_unknown(anchor) && !typeinfo.is_array(anchor) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
-    } else if !type_contains_unknown(etk) && !literal_gives_way(lit, anchor) {
-      if type_eq(etk, anchor) && (!typeinfo.is_tuple(anchor) || type_assignable(etk, anchor, s.unions.unions)) || literal_gives_way(anchor_lit, etk) {
+    } else if !type_contains_unknown(etk) && !literal_gives_way(lit, stays, anchor) {
+      if type_eq(etk, anchor) && (!typeinfo.is_tuple(anchor) || type_assignable(etk, anchor, s.unions.unions)) || literal_gives_way(anchor_lit, anchor_stays, etk) {
         anchor = etk;
         anchor_lit = lit;
+        anchor_stays = stays;
       } else {
         let taken = composite_literal_join(a, types, k, anchor, etk, prefix, s);
         let joined = taken.t;
@@ -24650,6 +24733,8 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           anchor_lit = NoLiteral;
         }
       }
+    } else {
+      anchor_stays = anchor_stays || stays;
     }
     k += 1;
   }
@@ -24910,6 +24995,9 @@ function literal_written_type(e: ast.Expr, t: typeinfo.Type): typeinfo.Type {
 
 // literal_parts_take is true when e of the type from can take the type to, and only its number literals change type.
 function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
+  if is_float(to) && value_keeps_integer(e, s) {
+    return false;
+  }
   if type_eq(from, to) {
     return coercible(from, to, s);
   }
@@ -25836,6 +25924,9 @@ function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
     return check_expr(e, s);
   }
   if let ast.ExprCall(c) = e {
+    if is_float(dest) && value_keeps_integer(e, s) {
+      return check_expr(e, s);
+    }
     return call_type_at(c, dest, s);
   }
   if let ast.ExprStructLit(sl) = e {
@@ -49393,7 +49484,7 @@ function array_element_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type,
 
 function dest_parts(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if int_literal_tree(e) || float_literal_tree(e) {
-    if (is_integer(dest) || is_float(dest)) && literal_takes(t, dest) {
+    if (is_integer(dest) || is_float(dest) && !keeps_integer(e)) && literal_takes(t, dest) {
       return dest;
     }
     return t;
@@ -52996,7 +53087,7 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
 // place leaves the width open, an integer literal becomes a float literal
 // whose width stays open.
 function settle_float_part(e: ast.Expr, t: typeinfo.Type): ast.Expr {
-  if int_literal_tree(e) {
+  if ast.is_unsettled_int_literal(e) {
     return lit_float_scalar(e, if settled_number(t) { typeinfo.spelling(t) } else { "" });
   }
   if float_literal_tree(e) && settled_number(t) {
@@ -55207,7 +55298,7 @@ function vb_untyped_takes(e: ast.Expr, t: typeinfo.Type, beside: ast.Expr): bool
   if !int_literal_tree(e) {
     return false;
   }
-  is_float(t) || is_integer(t) && (!int_literal_tree(beside) || int_range_diags(e, type_to_irtag(t), false).len() == 0)
+  is_float(t) && int_tree_takes(e, t) || is_integer(t) && (!int_literal_tree(beside) || int_range_diags(e, type_to_irtag(t), false).len() == 0)
 }
 
 function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope): util.Diag[] {
@@ -55410,6 +55501,12 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
         return a;
       }
     }
+  }
+  if is_float(b.t) && is_integer(a.t) && keeps_integer(a.e) {
+    return a;
+  }
+  if is_float(a.t) && is_integer(b.t) && keeps_integer(b.e) {
+    return b;
   }
   let t = join_result_types(a.t, b.t);
   if is_unknown(t) && vb_untyped_takes(b.e, a.t, a.e) {
@@ -57067,6 +57164,8 @@ function shared_literal_variant(name: string, want: typeinfo.Type, s: Scope): Op
 @derive(cmp.Eq)
 enum LitSiteKind {
   NoSite,
+  // The group of a value that keeps an integer. No float joins it.
+  IntegerSite,
   ParsedSite,
   GeneratedSite,
   RangeSite,
@@ -57105,6 +57204,11 @@ function lit_no_binding(): LitBindingSite {
   LitBindingSite { name: "", kind: NoSite, position: 0i64, range_line: 0 }
 }
 
+// lit_value_site is the site of the group of the literal value e.
+function lit_value_site(e: ast.Expr, s: Scope): LitBindingSite {
+  LitBindingSite { ...lit_no_binding(), kind: if value_keeps_integer(e, s) { IntegerSite } else { NoSite } }
+}
+
 function lit_site_bucket(site: LitBindingSite, count: i32): i32 {
   let hash = (site.position >> 32) * 31i64 + (site.position as i32) as i64 + site.range_line as i64;
   (hash & 2147483647i64) as i32 % count
@@ -57116,7 +57220,7 @@ function lit_binding_index(sites: LitBindingSite[]): LitBindingIndex {
   let i = sites.len();
   while i > 0 {
     i -= 1;
-    if sites[i].kind == NoSite {
+    if sites[i].kind == NoSite || sites[i].kind == IntegerSite {
       continue;
     }
     let bucket = lit_site_bucket(sites[i], heads.len());
@@ -58582,6 +58686,9 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
 // takes to the group k, so that the argument takes the width of the group. A
 // read of an open call ties the group of that call.
 function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
+  if lit_float_group(st, [k]) && value_keeps_integer(e, s) {
+    return st;
+  }
   let (pt, pst, place) = lit_open_place(e, s, st);
   if place {
     return lit_link(pst, [lit_id(pt), k]);
@@ -61566,6 +61673,9 @@ function lit_float_beside_fixed_int(st: LitInfer, f: i32, r: i32): bool {
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if is_float(want) && keeps_integer(e) {
+    return lit_expr(e, s, st);
+  }
   if lit_demanded(e, want, false, st) {
     return st;
   }
@@ -61721,7 +61831,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
 // lit_open_call_arithmetic is true for arithmetic that holds a generic call, or
 // a read of one, when only integer literals bind each operand.
 function lit_open_call_arithmetic(e: ast.Expr, s: Scope): bool {
-  number_operands(e).len() > 0 && value_leaf_any(e, call_or_part_read) && lit_open_integer(e, s)
+  float_operands(e).len() > 0 && value_leaf_any(e, call_or_part_read) && lit_open_integer(e, s)
 }
 
 function call_or_part_read(e: ast.Expr): bool {
@@ -63778,6 +63888,9 @@ function gcall_linked(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if is_float(want) && keeps_integer(e) {
+    return lit_expr(e, s, st);
+  }
   if is_float(want) && lit_open_call_arithmetic(e, s) {
     return lit_float_operands_demand(e, want, s, st);
   }
@@ -67139,6 +67252,9 @@ function lit_float_site(e: ast.Expr): LitExprSite {
 }
 
 function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if keeps_integer(e) {
+    return st;
+  }
   if let ast.ExprIdent(id) = e {
     if typeinfer.is_value_local_name(id.name) {
       return st;
@@ -67910,7 +68026,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   if seed || number_literal_side(e, s) {
     st = at;
     let k = st.parent.len();
-    st = lit_new(st, lit_no_binding());
+    st = lit_new(st, lit_value_site(e, s));
     if lit_float_tree(e, s) {
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
@@ -67934,7 +68050,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   }
   if !plain_call(e) && open_literal_call(e, s) && !lit_float_mix(st, e, [], s) {
     let k = st.parent.len();
-    st = lit_new(st, lit_no_binding());
+    st = lit_new(st, lit_value_site(e, s));
     if lit_float_tree(e, s) {
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
@@ -70510,7 +70626,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_leaf(x, s)) {
+      let (values, _) = scoped_leaves(v.init, s);
+      // The values of a block that holds such an integer do not join as a float.
+      if !values.any((x: ScopedLeaf) => value_keeps_integer(x.value, x.scope)) && (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_leaf(x, s))) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_operands(v.init, s, lit_call_literals(v.init, s, nst, k), k);
@@ -71049,7 +71167,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
       if slot >= 0 && slot < args.len() && (seed || float_value_side(c.args[p], s)) {
         let k = out.parent.len();
-        out = lit_new(out, lit_no_binding());
+        out = lit_new(out, lit_value_site(c.args[p], s));
         if lit_float_tree(c.args[p], s) {
           out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
         }
@@ -71368,7 +71486,7 @@ function lit_rewrites(st: LitInfer, s: Scope): LitRewrite {
   let ix = lit_binding_index(st.keys);
   for k in 0..st.keys.len() {
     let site = st.keys[k];
-    if site.kind == NoSite {
+    if site.kind == NoSite || site.kind == IntegerSite {
       tags = tags.append("");
       continue;
     }
@@ -72549,8 +72667,8 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
 }
 
 function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: LiteralKind, first_expr: ast.Expr, first: typeinfo.Type, first_lit: LiteralKind, s: Scope): bool {
-  !vaguer_than(t, first) && !literal_gives_way(lit, first) && !generic_lit_yields(e, t, first, s, true)
-    && (type_eq(t, first) || literal_gives_way(first_lit, t))
+  !vaguer_than(t, first) && !literal_gives_way(lit, value_keeps_integer(e, s), first) && !generic_lit_yields(e, t, first, s, true)
+    && (type_eq(t, first) || literal_gives_way(first_lit, value_keeps_integer(first_expr, s), t))
     || generic_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, t, first_expr, first, s)
     || literal_array_yields(first_expr, e, t, s)
 }

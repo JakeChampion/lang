@@ -36,6 +36,9 @@ type NumberType struct {
 	Signed      bool
 	Spelling    string
 	Polymorphic bool
+	// Integral marks a polymorphic type that takes no float type, as the type
+	// of `7 % 2`.
+	Integral bool
 }
 type BoolType struct{}
 type VoidType struct{}
