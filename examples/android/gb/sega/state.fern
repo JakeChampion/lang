@@ -141,6 +141,12 @@ pub const BANKS: i32 = 98;
 
 pub const RAM_DIRTY: i32 = 102;
 
+// The light gun in the first port, in the form of gun.fern, and the count of
+// the pairs of pixels when it last told of light.
+pub const GUN: i32 = 104;
+
+pub const GUN_DOT: i32 = 105;
+
 // The offset of each page of 1 KB of the address space.
 pub const PAGES: i32 = 128;
 

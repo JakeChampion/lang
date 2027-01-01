@@ -267,8 +267,8 @@ pub function press_two(c: Console, keys: i32, two: i32): () {
   }
 }
 
-// The light gun of the machine, in the form of gun.fern. Only two of the
-// machines have one.
+// The light gun of the machine, in the form of gun.fern. Only three of
+// the machines have one.
 pub function point(c: Console, word: i32): () {
   match c {
     Nes(m) => {
@@ -276,6 +276,9 @@ pub function point(c: Console, word: i32): () {
     },
     Snes(m) => {
       snes.point(m, word);
+    },
+    Sega(m) => {
+      sega.point(m, word);
     },
     _ => {}
   }

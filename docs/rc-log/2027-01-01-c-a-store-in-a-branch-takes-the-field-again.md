@@ -27,6 +27,9 @@ for a child that lives out of the block.
 
 ## The change
 
+Pull request #22664 first kept each such read apart, also without the two
+conditions below. The section "Traps" gives the programs that got worse.
+
 `SpentMerge` keeps the read apart also below a spent child, on two
 conditions:
 

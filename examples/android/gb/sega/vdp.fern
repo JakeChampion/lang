@@ -55,7 +55,7 @@ function classic_mode(g: block.Block): bool {
 }
 
 // The lines of the picture that the program chose.
-function height(g: block.Block): i32 {
+pub function height(g: block.Block): i32 {
   if (reg(g, 0) & 6) != 6 || block.get(g, state.KIND) == state.FIRST {
     return 192;
   }
@@ -80,10 +80,14 @@ pub function line_count(g: block.Block): i32 {
   if line > last { line - 6 & 255 } else { line }
 }
 
-// The number of the pair of pixels in the line.
+// The pairs of pixels from the start of the line.
+pub function pairs(g: block.Block): i32 {
+  (LINE_CYCLES - (block.get(g, state.NEXT) - block.get(g, state.CYCLES))) * 3 / 4
+}
+
+// The number of the pair of pixels, as the program reads it.
 pub function dot_count(g: block.Block): i32 {
-  let cycle = LINE_CYCLES - (block.get(g, state.NEXT) - block.get(g, state.CYCLES));
-  let at = cycle * 3 / 4;
+  let at = pairs(g);
   if at > 0x93 { at + 0x55 & 255 } else { at }
 }
 
