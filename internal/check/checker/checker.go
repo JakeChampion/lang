@@ -18050,7 +18050,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return t
 			}
 		}
-		c.checkOpaqueAccess(sd, n.P, "construct")
+		if n.ConstModule == "" || n.ConstModule != sd.SourceModule {
+			c.checkOpaqueAccess(sd, n.P, "construct")
+		}
 		if builtinHandle(n.TypeName) {
 			c.errfCode(n.P, "E099", "a %s cannot be built from a literal: only the call that opens it makes one", n.TypeName)
 			return ast.StructType{Name: sd.Name}

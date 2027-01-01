@@ -1,0 +1,8 @@
+// Only the module that declares `Level` can build one, in a const also.
+import "./lib";
+
+const FORGED: lib.Level = lib.Level { number: 99 };
+
+function main(): i32 {
+  FORGED.number()
+}
