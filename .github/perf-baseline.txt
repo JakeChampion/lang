@@ -89,7 +89,7 @@ x86_64/sort_inplace.ir	26576709
 x86_64/sort_ints.text	2393
 x86_64/sort_ints.ir	15936372
 x86_64/sort_strings.text	3977
-x86_64/sort_strings.ir	85726827
+x86_64/sort_strings.ir	83376515
 x86_64/string_build.text	2187
 x86_64/string_build.ir	38936928
 x86_64/string_count_byte.text	1491
@@ -106,9 +106,9 @@ x86_64/struct_drop.text	2828
 x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1233
 x86_64/tokenize.ir	27500112
-x86_64/utf8_ingest_unchecked.text	9193
+x86_64/utf8_ingest_unchecked.text	9370
 x86_64/utf8_ingest_unchecked.ir	1446537
-x86_64/utf8_ingest_validated.text	9849
+x86_64/utf8_ingest_validated.text	10025
 x86_64/utf8_ingest_validated.ir	2838975
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -316,7 +316,7 @@ x86_64/pvec_with.dr	10176286
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5259951
 x86_64/sort_ints.dr	3182894
-x86_64/sort_strings.dr	20990115
+x86_64/sort_strings.dr	20718333
 x86_64/string_build.dr	9576923
 x86_64/string_count_byte.dr	13913900
 x86_64/string_find_byte.dr	6269916

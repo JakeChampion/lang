@@ -1,13 +1,16 @@
 # Fern Map
 
 Fern Map is a map of vector tiles for Android (#20871). It draws the map on
-the GPU, and it needs no network after it has its map files. All of its code is Fern: the archive of the
-tiles, the decoder, the triangles, the letters and the gestures. The app uses
-no map library.
+the GPU. All of its code is Fern: the archive of the tiles, the decoder, the
+triangles, the letters and the gestures. The app uses no map library.
 
-The app has a map of the whole world with few details. A person adds a region
-with streets, from a server or as a file. In such a region, the app finds the way for a car, and
-it tells the driver each turn.
+The app gets the tiles of the map from a server while the person moves the map,
+and it keeps them on the phone. It finds the way by car, by public transport, on
+foot and by bicycle, and it tells the person each turn.
+
+The app also works with no network. It has a map of the whole world with few
+details. A person can add a region, from a server or as a file. In such a region
+the phone draws the streets and finds the ways on its own.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -30,6 +33,7 @@ The app needs Android 8 or later.
 | `hand.fern` | The gestures: how the fingers move, turn and lean the map. |
 | `flight.fern` | The path of the camera from one place to another. |
 | `camera.fern` | The place, the zoom, the turn and the lean, the tiles that the window shows, and the matrix of each tile. |
+| `cloud.fern` | The tiles of the server: the workers that get them, and their files. |
 | `archive.fern` | The map files, and the names of the makers of their data. |
 | `build.fern` | The triangles and the names of a tile, from its bytes. |
 | `style.fern` | The colours and the widths of the light and of the dark map. |
@@ -43,16 +47,19 @@ The app needs Android 8 or later.
 | `store.fern` | The directory with the map files of the app. |
 | `area.fern` | The tiles of an area in a large archive, and the map file that they make. |
 | `getting.fern` | The states of a download, and its work. |
-| `server.fern` | The parts of a file on a web server. |
+| `server.fern` | The answers of a web server, and the parts of a file on it. |
 | `download.fern` | The page of a download. |
+| `modes.fern` | The ways to travel, with the roads and the speeds of each one. |
+| `online.fern` | The question to Valhalla for a way, and its answer. |
+| `transit.fern` | The question to Transitous for a connection, and its answer. |
 | `roads.fern` | The roads of one tile, cut at the places where they meet. |
 | `graph.fern` | The roads of all the tiles of a file as one graph. |
 | `hierarchy.fern` | The order of the nodes of the graph, and the search for the fastest way. |
 | `trip.fern` | The times of the roads, and a route from one place on a road to another. |
 | `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
-| `roadfile.fern` | The file with the graph of a map file. |
-| `track.fern` | The road that a car is on, from its last fixes. |
-| `drive.fern` | The place of the car on its trip, and the words of the voice. |
+| `roadfile.fern` | The files with the graph of a map file. |
+| `track.fern` | The road that a person is on, from its last fixes. |
+| `drive.fern` | The place of the person on the trip, and the words of the voice. |
 | `journey.fern` | The states of a trip, and the work that finds it. |
 | `panel.fern` | The rows of a trip on the screen. |
 | `phone.fern` | The simulated phone of the tests. |
@@ -85,6 +92,27 @@ until a finger moves it. The fixes stop when the app is not on the screen.
 
 The app keeps the place of the camera for its next start.
 
+## The tiles of the map
+
+The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
+14, the app uses the map files of the person first. For the other places it asks
+[OpenFreeMap](https://openfreemap.org/), which needs no key:
+
+- The app asks only for the tiles that the window shows, the most important
+  first. Four workers get them, each one with its own connection.
+- Until a tile is there, the map shows the tile above it.
+- Each tile is a file in the cache directory of the app. The app does not ask for
+  it again. When the tiles need more than 256 MB, the oldest ones go away.
+  Android can also remove them when the phone has not much room.
+- After an error, the app waits for 10 seconds.
+
+`Use the internet` on the page `Map files` turns these tiles and the routes of the
+servers off. It is on at the first start.
+
+The tiles have the layers of
+[OpenMapTiles](https://openmaptiles.org/schema/), and a map file has those of
+Protomaps. `style.fern` has both forms.
+
 ## Search
 
 The search knows 7584 places: the countries, and the large towns of each
@@ -100,30 +128,66 @@ that language shows its usual name.
 
 ## Routes
 
-`Route` is on the card of a place. It finds the fastest way for a car from the
-place of the phone. The map shows the line of the trip, and the card shows its
-time and its length. `Steps` shows all the turns. `Start` begins the drive:
+`Route` is on the card of a place. The card then has a tab for each way to travel:
+`Drive`, `Transit`, `Walk` and `Cycle`. Each tab shows up to three plans with their
+time and their length. A tap on a plan shows its line on the map. A connection by
+public transport shows its two times and its lines, in the time zone of the stops.
 
-- The map leans and turns with the car. It shows more of the road when the car
-  goes fast.
+`Steps` shows all the turns, or the stops and the tracks. The trip starts at the place of the phone. `Change` is for a different start.
+
+`Start` begins the trip by car, on foot or by bicycle:
+
+- The map leans and turns with the person. It shows more of the road when the
+  person goes fast.
 - A voice says each turn two times: some time before it, and then just before
-  it. The texts are in English.
+  it. For a person on foot, it speaks nearer to the turn. The texts are in
+  English.
 - A notification shows the next turn. A foreground service keeps the fixes and
   the voice on while the window is away or the screen is off.
-- When the car leaves the way, the app finds a new one from the road of the car.
+- When the person leaves the way, the app finds a new one.
 
-All this is work of the phone, with no network. The roads come from the vector
+### The servers
+
+| Way to travel | Server |
+|---|---|
+| By car, on foot, by bicycle | [Valhalla](https://valhalla.github.io/valhalla/) at `valhalla1.openstreetmap.de`, which FOSSGIS runs |
+| By public transport | [Transitous](https://transitous.org/), which has the timetables of many countries |
+
+The app sends the start and the end of the trip to one of them, and only for the
+tab that the person looks at. It also sends the direction of a person who moves.
+
+Volunteers run these servers for everyone. Obey their rules before you give this
+app to other people:
+
+- FOSSGIS permits one request each second, and no heavy use.
+- Transitous is for open source apps that do not earn money. It wants a name, a
+  version and a contact in the `User-Agent`. `AGENT` in `server.fern` has the name
+  and the version. Add your contact there.
+
+`TILES` and `SERVERS` in `app.fern` have the addresses, so a server of your own can
+take their place.
+
+### On the phone
+
+When the server does not answer, and a map file has the start and the end, the
+phone finds the way with the map file. This is for a car, a bicycle and a person
+on foot. Each one has its own roads and speeds in `modes.fern`. A bicycle does not
+use a motorway or steps. A person on foot can go against a street with one
+direction.
+
+The roads come from the vector
 tiles of the region, because the app has no other data of them. A tile is made
 for the eye. Two roads that meet can have no common point in it. A road that
 goes into the next tile can have two places on the edge between the two.
 `roads.fern` and `graph.fern` find these places and join the roads.
 
 The graph is a contraction hierarchy (Geisberger and others, 2008). The first
-route in a region makes the graph of the region. The app then keeps it in a file
-next to the map file, and the next routes only read it.
+route in a region makes the graph of the region. The first one for each way to
+travel makes its order of the nodes. The app then keeps them in files next to the
+map file, and the next routes only read them.
 
 The fixes of a phone are often nearer to a different street than to the street
-of the car. `track.fern` compares the last 12 fixes with the roads, and it takes
+of the person. `track.fern` compares the last 12 fixes with the roads, and it takes
 the most probable series of roads (a hidden Markov model, Newson and Krumm,
 2009). `route_test.fern` simulates a drive with errors in the fixes. The app
 found the right street for all 107 fixes, and the nearest street was right for
@@ -232,7 +296,7 @@ The app makes a large tile in steps, over more than one frame. `docs/WORKERS.md`
 has the cost of a worker for a tile. The app frees the tiles that it did not use
 when they need more than 128 MB, and when the phone has not much memory. It frees
 all of them when its window does not show. The APK for arm64 and x86-64 has
-8.6 MB.
+15.3 MB.
 
 No phone ran the app yet. The app writes these lines to logcat. They give the
 times of a cold start and of a frame:
@@ -256,22 +320,25 @@ The second line comes at the start of the next movement.
 | `map_test.fern` | The app on a simulated phone. |
 | `download_test.fern` | The map file of an area, a download that stops and goes on, the answers of a server, and a download in the app. |
 | `hierarchy_test.fern` | The fastest ways, against a plain search on random graphs. |
-| `route_test.fern` | The roads of a tile, the trips and their steps, the file of the roads, the road of a car, and a drive. |
+| `route_test.fern` | The roads of a tile, the trips and their steps, the roads for each way to travel, the file of the roads, the road of a car, and a drive. |
 | `gpu_test.fern` | The pixels of the map and of the line of a trip, with the OpenGL ES of Mesa. |
+| `online_test.fern` | The tiles and the routes of a server on the same computer, and each way to travel in the app. |
 
-`emulator_check.py` drives the APK on an emulator. It moves the map and
+`emulator_check.py` drives the APK on an emulator. It turns the internet off in the
+app, so that it needs no server. It moves the map and
 searches for a town. It then sets the place of the phone with `adb emu geo fix`,
 and gives the app a map file. At the end it drives in the town of the tests, and the
 voice must read the next turn.
 
 ## What it does not have
 
-- Forbidden turns and speed limits. The tiles do not have them, so a route can
-  take a turn that a sign forbids. Obey the signs.
-- The time of a turn or of a traffic light in the time of a trip.
-- Routes for a bicycle or on foot, and the traffic.
+- Forbidden turns and speed limits in a route of the phone. The tiles do not have
+  them, so such a route can take a turn that a sign forbids. Obey the signs.
+- The traffic on the roads.
+- A voice for a trip by public transport, and a time for it that is not now.
 - Instructions in a language that is not English.
-- A search in the names of a region, such as its streets.
+- A search for an address, a street or a shop. The search knows only the places in
+  the app.
 - Icons for the points of interest. The map shows their names.
 - Terrain, satellite pictures and 3D buildings.
 - A download that goes on while the window of the app is away for a long time.

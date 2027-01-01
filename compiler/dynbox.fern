@@ -56,7 +56,8 @@ function forwarder(fd: ast.FuncDecl, name: string): ast.FuncDecl {
     args = args.append(astbuild.e_ident(p.name));
   }
   let value = astbuild.s_var(fd.receiver_name, fd.receiver_type, astbuild.e_field_access(astbuild.e_ident(RECORD), FIELD));
-  let call = astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(fd.receiver_name), fd.name), args);
+  let callee = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: astbuild.e_ident(fd.receiver_name), field: fd.name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: fd.receiver_type });
+  let call = astbuild.e_call(callee, args);
   let last = if fd.ret_type == "()" { astbuild.s_expr(call) } else { astbuild.s_return(call) };
   ast.FuncDecl { ...fd, name: name, receiver_name: "", receiver_type: "", impl_trait: "", params: params, type_params: [], all_type_params: [], body: [value, last] }
 }

@@ -32,13 +32,15 @@ func TestAndroidMapBuild(t *testing.T) {
 
 // map_test.fern runs the app on a simulated phone: the search, the gestures,
 // the buttons, the place of the phone, a map file of another app, the last place
-// after a restart, and a drive from its question to its end.
+// after a restart, a drive from its question to its end, and the ways on foot and
+// by bicycle.
 func TestAndroidMapApp(t *testing.T) {
 	runAppSuite(t, mapApp, "map_test.fern")
 }
 
 // route_test.fern checks the routes on a small town: the meeting places of the
-// streets, the trips with their steps, the roads in a file, the street of a fix,
+// streets, the trips with their steps, the roads for each way to travel and in a
+// file, the street of a fix,
 // and a drive that leaves its way.
 func TestAndroidMapRoute(t *testing.T) {
 	runAppSuite(t, mapApp, "route_test.fern")
@@ -49,6 +51,12 @@ func TestAndroidMapRoute(t *testing.T) {
 // whole way in the app.
 func TestAndroidMapDownload(t *testing.T) {
 	runAppSuite(t, mapApp, "download_test.fern")
+}
+
+// online_test.fern has a server on this machine: the tiles that the map needs,
+// the answers of the servers for routes, and each way to travel in the app.
+func TestAndroidMapOnline(t *testing.T) {
+	runAppSuite(t, mapApp, "online_test.fern")
 }
 
 // hierarchy_test.fern compares the shortest routes of the contraction hierarchy
