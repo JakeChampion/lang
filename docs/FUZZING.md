@@ -278,7 +278,7 @@ regression test where the bug lived:
   write-backs, rejecting valid programs. Rows in `TestSelfHostCheckerCodesX86_64`.
 - **E049 read generic declarations unsubstituted** (Go checker). `Option[i32]`
   counted as able to reach a function because `Some`'s payload still names the
-  parameter `T`. `TestOuterRebindOfFunctionFreeCaptureAllowed`.
+  parameter `T`.
 - **An unlinkable binary from the tree shake.** An enum with a map-holding
   variant, named only in the signature of a nested function nothing calls,
   kept its drop glue but lost the map runtime it calls.

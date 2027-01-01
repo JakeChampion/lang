@@ -357,7 +357,7 @@ no verbatim parse, so `fern -fmt` there fails on the file instead.
   `TestGenMainStaysFloatFree` pins it.
 
 - `ProfilePrintable` — drives the stdout oracle
-  (`TestDifferential_PrintableStdout`, `TestDifferential_Arm64SSAStdout`).
+  (`TestDifferential_PrintableStdout`).
   This is where float coverage lives, and the reason it can exist is
   the observation channel, not a change to what this document
   under-specifies: a float reaches stdout only as `"T"`/`"F"` from a

@@ -220,9 +220,8 @@ load/store machinery:
 Slot width follows the element-width rules already used for arrays
 (`WidthPtr` on native, 4/8 on wasm by `T`). Backends to touch: the Go
 reference checker and retired Go IR, plus every
-self-host emitter (`asm.fern`, `asm_arm64.fern`, `ssa.fern` +
-`ssa_x86`/`ssa_arm64`/`ssa_wasm`, `wasm.fern`) plus the self-host
-`checker.fern` for E057 parity. The self-host heap is leak-everything
+self-host emitter (`asm_ir.fern`, `asm_arm64_ir.fern`, `wasm_ir.fern`) plus the
+self-host `checker.fern` for E057 parity. The self-host heap is leak-everything
 (RC intrinsics are no-ops), so `Cell` there is just alloc + load/store.
 
 ### RC (Go reference compiler only)
