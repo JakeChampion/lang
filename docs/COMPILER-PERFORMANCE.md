@@ -624,6 +624,8 @@ The next table uses `-jobs 1`.
 
 Negative results:
 
+- `ow_body_lenders` and `ow_held_rows` of the checker read each function again in each round. A worklist of the functions that name a changed row gave no gain.
+  The checker driver took 0.02% more instructions, and the program that imports `std/fetch` took 0.10% fewer. The first round changes 308 rows, so the second round reads almost each function.
 - A removal of unreached functions at the first reach pass of the lowering made the compile slower.
   It took 53.96 billion instructions against 52.07 billion, and the binary was 31 KB larger.
 - A proof cache that the jobs of one CI run share saves little. A cold cache took 68 seconds for 58 compiles of standard library tests, and a warm cache took 61 seconds.
