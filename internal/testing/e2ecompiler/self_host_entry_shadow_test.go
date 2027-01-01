@@ -76,3 +76,79 @@ func TestEntryShadowDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+// A function with the name of a variant hides the constructor in the calls of
+// its own module only. A pattern and the code of other modules keep the
+// variant.
+func TestFunctionWithTheNameOfAVariant(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const half = `pub function half(n: i32): Result[i32, string] {
+  if (n % 2 == 1) { return Err("odd"); }
+  return Ok(n / 2);
+}
+`
+	const box = `pub enum Box { Packed(i32), Empty }
+pub function packed(n: i32): Box { return Packed(n); }
+`
+	const packed = "function Packed(n: i32): i32 { return n + 1; }\n"
+	cases := []struct{ name, src, module, other string }{
+		{"ok-of-the-entry", `import "./m";
+function Ok(n: i32): i32 { return n + 1; }
+function main(): i32 {
+  return match (m.half(8)) { Ok(v) => v + Ok(1), Err(_) => 99 } - 6;
+}
+`, half, ""},
+		{"every-constructor-of-the-entry", `import "./m";
+function Err(s: string): string { return s + "!"; }
+function Some(n: i32): i32 { return n * 2; }
+function None(): i32 { return 3; }
+function main(): i32 {
+  let k = match (m.half(7)) { Ok(v) => v, Err(e) => e.len() };
+  let o: Option[i32] = Option.Some(k);
+  let n = match (o) { Some(v) => v, None => 50 };
+  return n + Some(2) + None() + Err("a").len() - 12;
+}
+`, half, ""},
+		{"ok-of-a-module", `import "./m";
+function main(): i32 { return m.run(Ok(4)) - 6; }
+`, `function Ok(n: i32): i32 { return n + 1; }
+pub function run(r: Result[i32, string]): i32 { return match (r) { Ok(v) => v + Ok(1), Err(_) => 9 }; }
+`, ""},
+		{"imported-variant-in-the-entry", `import "./other";
+` + packed + `function main(): i32 { return match (other.packed(4)) { Packed(v) => v + Packed(1), Empty => 9 } - 6; }
+`, "", box},
+		{"imported-variant-in-a-module", `import "./m";
+import "./other";
+function main(): i32 { return m.run(other.packed(4)) - 6; }
+`, `import "./other";
+` + packed + `pub function run(b: other.Box): i32 { return match (b) { Packed(v) => v + Packed(1), Empty => 9 }; }
+`, box},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, src := range map[string]string{"main": c.src, "m": c.module, "other": c.other} {
+				if src == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(dir, name+".fern"), []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(dir, "main.fern")
+			for _, run := range [][]string{{h.cli, "-interp", path, h.stdlib}, {oracle, "-interp", path}} {
+				if out, err := exec.Command(run[0], run[1:]...).CombinedOutput(); err != nil {
+					t.Errorf("%s -interp: %v\n%s", filepath.Base(run[0]), err, out)
+				}
+			}
+			bin := filepath.Join(dir, "main")
+			if out, err := exec.Command(h.cli, "-o", bin, path, h.stdlib).CombinedOutput(); err != nil {
+				t.Fatalf("build: %v\n%s", err, out)
+			}
+			if out, err := exec.Command(bin).CombinedOutput(); err != nil {
+				t.Errorf("run: %v\n%s", err, out)
+			}
+		})
+	}
+}

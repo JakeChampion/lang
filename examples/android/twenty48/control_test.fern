@@ -541,6 +541,23 @@ function item(l: Log, id: i32): string {
   "none"
 }
 
+function test_spoken_pages(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_END, 900), "1200\n");
+  let s = shown(f, l);
+  let play = item(l, 40);
+  let end = rest(swipe(s, -100, 0));
+  let card = item(l, 41);
+  let duel_page = play_duel(back(end));
+  test.assert_eq(f"{play} / {card} / {item(l, 40)} {duel_page.page}", "Score 900, best 1200 / No moves / One phone hosts. The other one joins. 2 minutes, same board 9")
+}
+
+// The app at the page of the duel.
+function play_duel(s: control.App): control.App {
+  play(press(s, pages.MODE + modes.DUEL))
+}
+
 function test_access(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
@@ -839,6 +856,7 @@ function main(): i32 {
   r = r.it("midnight", test_midnight);
   r = r.it("the record", test_stats);
   r = r.it("the accessibility service", test_access);
+  r = r.it("the words of the pages", test_spoken_pages);
   r = r.it("rewind and branch", test_rewind);
   r = r.it("the film runs", test_film_runs);
   r = r.it("a race on the board of the day", test_race_on_the_board_of_the_day);
