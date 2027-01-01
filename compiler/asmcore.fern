@@ -6563,6 +6563,37 @@ pub function before_immediates(imm: ssa.Imms, blk: ssa.SBlock, k: i32, stop: i32
   k
 }
 
+// The one predecessor of `blk` when its flags are still set at the compare
+// with `b` in the last `n` instructions of `blk`, or -1. The predecessor must
+// end in a branch. Nothing on the edge or before these instructions may emit
+// code, except a constant that only the compare reads.
+pub function flags_reach(f: ssa.SFunc, blk_pos: i32[], slots: ssa.EdgeSlots, imm: ssa.Imms, uses: i32[], reg_of: i32[], blk: ssa.SBlock, n: i32, b: i32): i32 {
+  if n == 0 || blk.preds.len() != 1 {
+    return -1;
+  }
+  for k in 0..blk.insts.len() - n {
+    let ins = blk.insts[k];
+    if !immediate_inst(ins) || !imm.is_imm[ins.result] && !compare_constant(uses, ins, b) {
+      return -1;
+    }
+  }
+  let p = ssa.block_index(blk_pos, blk.preds[0]);
+  if p < 0 || f.blocks[p].term.kind_tag != ssa.BrIfTerm || ssa.edge_moves(f, blk_pos, slots, imm, reg_of, blk.preds[0], blk.id) {
+    return -1;
+  }
+  p
+}
+
+// Whether `ins` is the constant `b`, and only one instruction reads it.
+pub function compare_constant(uses: i32[], ins: ssa.SInst, b: i32): bool {
+  ins.result == b && (ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins) && uses[b] == 1
+}
+
+// Whether two compares read the same right operand.
+pub function same_right(imm: ssa.Imms, a: i32, b: i32): bool {
+  a == b || a >= 0 && b >= 0 && imm.konst[a] && imm.konst[b] && imm.value[a] == imm.value[b]
+}
+
 // A compare that a branch fuses, as the count of instructions it covers and
 // its two operands. `narrow` means that it reads only the low 32 bits.
 pub struct FusedCompare { n: i32, a: i32, b: i32, narrow: bool }

@@ -9889,22 +9889,27 @@ function ends_in_exit(f: ssasem.Func, b: ssa.SBlock): bool {
   last.kind_tag == ssa.CallSem && last.str == "exit" && util.index_of_str(f.shadows, "exit") < 0
 }
 
-// The edge that a chain takes for the variant `name`: from block `from` to
-// block `to`. `at` is the place of the variant in the order of the tags.
-struct ChainEntry { at: i32, name: string, from: i32, to: i32 }
+// The edge that a chain takes for the key `at`: from block `from` to block
+// `to`. The key is the place of the variant `name` in the order of the tags, or
+// the integer itself.
+struct ChainEntry { at: i64, name: string, from: i32, to: i32 }
 
-// A chain of tests of the variant of one box: the block `head` tests it, and
-// each next block on the false side only tests it again. `entries` holds the
-// tested variants in the order of their tags, each with the edge of its first
-// test. `other` is the false edge of the last test, which each other variant
-// takes. `after` holds the blocks of the chain after the head. With
-// `immediate`, the value of the box is the index of its variant, and `shapes`
-// is empty. Else `shapes` holds each member, and `first` is the index of the
-// first one.
-struct Chain { head: i32, box: i32, immediate: bool, shapes: string[], first: i32, entries: ChainEntry[], other: ChainEntry, after: i32[] }
+// What a chain tests. A box of an immediate enum is the index of its variant.
+enum ChainKey { Shape, Variant, Integer }
+
+// A chain of tests of one value: the block `head` tests it, and each next
+// block on the edge of a test that fails only tests it again. `entries` holds
+// the tested keys in their order, each with the edge of its first test.
+// `other` is the edge of the last test when it fails, which each other key
+// takes. `after` holds the blocks of the chain after the head. For `Shape`,
+// `shapes` holds each member, and `first` is the index of the first one.
+struct Chain { head: i32, box: i32, key: ChainKey, shapes: string[], first: i32, entries: ChainEntry[], other: ChainEntry, after: i32[] }
 
 // The largest step between the tags of two entries of one table.
-const TABLE_STEP: i32 = 8;
+const TABLE_STEP: i64 = 8i64;
+
+// A chain of this number of tests or fewer stays a chain.
+const CHAIN_TESTS: i32 = 4;
 
 // A group with this number of entries or fewer has a test for each one.
 const GROUP_TESTS: i32 = 4;
@@ -9921,20 +9926,120 @@ function no_chains(n: i32): Chains {
   Chains { list: [], of: of, skip: __alloc_bool(n) }
 }
 
-// The test of the variant of a box that ends `b`: the box and the name of
-// the variant, or a box of -1.
-struct Test { box: i32, name: string }
+// The test that ends a block: the variant `name` of the box `box`, or the
+// integer `at`. `box` is -1 for no test. `hit` is the block of a test that
+// holds, and `next` the block of a test that fails.
+struct Test { box: i32, name: string, integer: bool, at: i64, hit: i32, next: i32 }
 
-function block_test(b: ssa.SBlock): Test {
+// The values of a function with a chain of integer tests, or no lists.
+struct IntTests { defs: ssa.SInst[], uses: i32[] }
+
+function no_test(): Test {
+  Test { box: -1, name: "", integer: false, at: 0i64, hit: -1, next: -1 }
+}
+
+function block_test(f: ssasem.Func, known: IntTests, b: ssa.SBlock): Test {
+  let none = no_test();
   if b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f {
-    return Test { box: -1, name: "" };
+    return none;
   }
   for ins in b.insts {
-    if ins.result == b.term.cond && ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
-      return Test { box: ins.args[0], name: ins.str };
+    if ins.result != b.term.cond {
+      continue;
+    }
+    if ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
+      return Test { ...none, box: ins.args[0], name: ins.str, hit: b.term.t, next: b.term.f };
+    }
+    return integer_test(f, known, ins, b.term);
+  }
+  none
+}
+
+function integer_test(f: ssasem.Func, known: IntTests, ins: ssa.SInst, t: ssa.STerm): Test {
+  let none = no_test();
+  if known.defs.len() == 0 || ins.kind_tag != ssa.BinaryIns || ins.op != ast.EqOp && ins.op != ast.NeOp || ins.args.len() != 2 {
+    return none;
+  }
+  let key = ins.args[0];
+  let ty = f.values[key];
+  if !ssasem.is_integer(ty) && !ssasem.is_char(ty) {
+    return none;
+  }
+  let at = constant_key(f, known.defs, ins.args[1], ty, 0);
+  if at == None {
+    key = ins.args[1];
+    at = constant_key(f, known.defs, ins.args[0], ty, 0);
+  }
+  let Some(k) = at else {
+    return none;
+  };
+  let equal = ins.op == ast.EqOp;
+  Test { ...none, box: key, integer: true, at: k, hit: if equal { t.t } else { t.f }, next: if equal { t.f } else { t.t } }
+}
+
+// The value of the integer constant `v` of the type `t`. A constant of 2^63
+// or more has none.
+function constant_key(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type, depth: i32): Option[i64] {
+  let d = defs[v];
+  if d.kind_tag == ssa.ConstIntIns {
+    if d.str == "" {
+      return Some(d.imm as i64);
+    }
+    let k = util.digits_to_i64(d.str);
+    return if util.i64_to_string(k) == d.str { Some(k) } else { None };
+  }
+  if depth >= 3 || d.args.len() != 1 || !ssasem.is_integer(f.values[d.args[0]]) {
+    return None;
+  }
+  let Some(k) = constant_key(f, defs, d.args[0], f.values[d.args[0]], depth + 1) else {
+    return None;
+  };
+  if d.kind_tag == ssa.UnaryIns && d.str == "-" {
+    k = if ssasem.is_i32(t) { ((-k) as i32) as i64 } else { -k };
+  } else if d.kind_tag != ssa.CastSem {
+    return None;
+  }
+  if in_range(t, k) { Some(k) } else { None }
+}
+
+// Whether the integer type `t` holds `k`.
+function in_range(t: typeinfo.Type, k: i64): bool {
+  if ssasem.is_unsigned_int(t) && k < 0i64 {
+    return false;
+  }
+  if register_width(t) {
+    return true;
+  }
+  let bits = if ssasem.is_u8(t) { 8 } else if ssasem.is_u16(t) { 16 } else if ssasem.is_i16(t) { 15 } else if ssasem.is_u32(t) { 32 } else { 31 };
+  let end = 1i64 << bits as i64;
+  k < end && k >= -end
+}
+
+// Whether `b` holds only its test: a compare, and constants that nothing else
+// reads.
+function only_tests(known: IntTests, b: ssa.SBlock): bool {
+  if b.insts.len() == 1 {
+    return true;
+  }
+  for ins in b.insts {
+    let constant = ins.kind_tag == ssa.ConstIntIns || (ins.kind_tag == ssa.CastSem || ins.kind_tag == ssa.UnaryIns) && known.defs[ins.args[0]].kind_tag == ssa.ConstIntIns;
+    if known.defs.len() == 0 || ins.result < 0 || known.uses[ins.result] != 1 || ins.result != b.term.cond && !constant {
+      return false;
     }
   }
-  Test { box: -1, name: "" }
+  true
+}
+
+// The values of `f` when it has enough branches for a chain.
+function int_tests(f: ssasem.Func): IntTests {
+  let n = 0;
+  for b in f.graph.blocks {
+    n += if b.term.kind_tag == ssa.BrIfTerm { 1 } else { 0 };
+  }
+  if n <= CHAIN_TESTS {
+    return IntTests { defs: [], uses: [] };
+  }
+  IntTests { defs: ssa.inst_defs(f.graph), uses: ssa.use_counts(f.graph) }
 }
 
 function quiet_step(s: ssaunits.Step): bool {
@@ -9968,35 +10073,40 @@ function quiet_edge(carry: ssaunits.Carry, pred: i32, id: i32): bool {
 }
 
 // The chain from the head `b`, or a chain with no entries.
-function chain_from(f: ssasem.Func, loud: bool[], carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
-  let none = Chain { head: b.id, box: -1, immediate: false, shapes: [], first: -1, entries: [], other: ChainEntry { at: -1, name: "", from: -1, to: -1 }, after: [] };
-  let test = block_test(b);
+function chain_from(f: ssasem.Func, known: IntTests, loud: bool[], carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
+  let none = Chain { head: b.id, box: -1, key: Shape, shapes: [], first: -1, entries: [], other: ChainEntry { at: -1i64, name: "", from: -1, to: -1 }, after: [] };
+  let test = block_test(f, known, b);
   if test.box < 0 {
     return none;
   }
   let t = f.values[test.box];
-  let immediate = ssasem.immediate_enum(f, t);
-  if !immediate && !never_odd(t, f) {
+  let immediate = !test.integer && ssasem.immediate_enum(f, t);
+  if !test.integer && !immediate && !never_odd(t, f) {
     return none;
   }
   let froms: i32[] = [b.id];
-  let names: string[] = [test.name];
-  let tos: i32[] = [b.term.t];
-  let cur = b;
+  let tests: Test[] = [test];
+  let last = test;
   while true {
-    let next = f.graph.blocks[at[cur.term.f]];
-    let t = block_test(next);
-    if t.box != test.box || next.insts.len() != 1 || next.preds.len() != 1 || loud[next.id] || !quiet_edge(carry, cur.id, next.id) {
+    let next = f.graph.blocks[at[last.next]];
+    let from = froms[froms.len() - 1];
+    let u = block_test(f, known, next);
+    if u.box != test.box || u.integer != test.integer || next.preds.len() != 1 || !only_tests(known, next) || loud[next.id] || !quiet_edge(carry, from, next.id) {
       break;
     }
     froms = froms.append(next.id);
-    names = names.append(t.name);
-    tos = tos.append(next.term.t);
-    cur = next;
+    tests = tests.append(u);
+    last = u;
   }
-  if names.len() <= 4 {
+  if tests.len() <= CHAIN_TESTS {
     return none;
   }
+  let other = ChainEntry { at: -1i64, name: "", from: froms[froms.len() - 1], to: last.next };
+  let after = froms.slice(1, froms.len());
+  if test.integer {
+    return Chain { ...none, box: test.box, key: Integer, entries: integer_entries(tests, froms), other: other, after: after };
+  }
+  let names = tests.map((u: Test): string => u.name);
   // The key of each entry and of each test: a variant name for an
   // immediate enum, else a shape.
   let keys: string[] = [];
@@ -10025,15 +10135,30 @@ function chain_from(f: ssasem.Func, loud: bool[], carry: ssaunits.Carry, at: i32
   for at in 0..keys.len() {
     let k = found.find(keys[at]);
     if k >= 0 {
-      entries = entries.append(ChainEntry { at: at, name: names[k], from: froms[k], to: tos[k] });
+      entries = entries.append(ChainEntry { at: at as i64, name: names[k], from: froms[k], to: tests[k].hit });
     }
   }
   if entries.len() == 0 {
     return none;
   }
   let shapes = if immediate { none.shapes } else { keys };
-  let other = ChainEntry { at: -1, name: "", from: cur.id, to: cur.term.f };
-  Chain { ...none, box: test.box, immediate: immediate, shapes: shapes, first: first, entries: entries, other: other, after: froms.slice(1, froms.len()) }
+  Chain { ...none, box: test.box, key: if immediate { Variant } else { Shape }, shapes: shapes, first: first, entries: entries, other: other, after: after }
+}
+
+// The entries of a chain of integer tests, in order. Only the first test of a
+// value can hold.
+function integer_entries(tests: Test[], froms: i32[]): ChainEntry[] {
+  let all: ChainEntry[] = [];
+  for k in 0..tests.len() {
+    all = all.append(ChainEntry { at: tests[k].at, name: "", from: froms[k], to: tests[k].hit });
+  }
+  let out: ChainEntry[] = [];
+  for e in util.sorted_by(all, (a: ChainEntry, b: ChainEntry): bool => a.at > b.at) {
+    if out.len() == 0 || out[out.len() - 1].at != e.at {
+      out = out.append(e);
+    }
+  }
+  out
 }
 
 // The chains of `f`. A function that suspends keeps its tests: the state
@@ -10044,12 +10169,13 @@ function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: 
     return out;
   }
   let loud = loud_blocks(f, p, at);
+  let known = int_tests(f);
   for bi in order {
     let b = f.graph.blocks[bi];
     if out.skip[b.id] {
       continue;
     }
-    let c = chain_from(f, loud, carry, at, b, structs);
+    let c = chain_from(f, known, loud, carry, at, b, structs);
     if c.box < 0 {
       continue;
     }
@@ -10061,6 +10187,23 @@ function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: 
   out
 }
 
+// Whether the edges from the blocks `a` and `b` to `to` do the same: no step,
+// and the same values for the phis.
+function alike_edges(e: Emit, f: ssasem.Func, p: ssaunits.Plan, a: i32, b: i32, to: i32): bool {
+  for from in [a, b] {
+    if !quiet_edge(e.carry, from, to) || !quiet_step(at(p, e.steps, from, ssaunits.edge_point(), to)) {
+      return false;
+    }
+  }
+  let dest = f.graph.blocks[e.at[to]];
+  if !ssa.has_phi(dest) {
+    return true;
+  }
+  let pa = e.slots.find(dest, a);
+  let pb = e.slots.find(dest, b);
+  dest.insts.all((ins: ssa.SInst): bool => ins.kind_tag != ssa.PhiIns || ins.args[pa] == ins.args[pb])
+}
+
 // The branch of the chain `c`: one stub for each distinct edge of its entries,
 // each stub a block that the branch leaves to take its edge.
 function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i32, c: Chain): Emit {
@@ -10070,13 +10213,22 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
   // The last stub of each block, and the stub before each stub of its block.
   let last = util.minus_ones(e.chains.of.len());
   let before: i32[] = [];
+  // The first stub to each block. Only it can serve the edge of another block,
+  // so that many edges to one block take linear time.
+  let first = util.minus_ones(e.chains.of.len());
   for edge in c.entries.append(c.other) {
     let at = last[edge.from];
     while at >= 0 && tos[at] != edge.to {
       at = before[at];
     }
+    if at < 0 && first[edge.to] >= 0 && alike_edges(e, f, p, froms[first[edge.to]], edge.from, edge.to) {
+      at = first[edge.to];
+    }
     if at < 0 {
       at = froms.len();
+      if first[edge.to] < 0 {
+        first = first.with(edge.to, at);
+      }
       before = before.append(last[edge.from]);
       last = last.with(edge.from, at);
       froms = froms.append(edge.from);
@@ -10087,7 +10239,7 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
   for _ in 0..froms.len() {
     e = push(e, ir.op_block(0), label_if());
   }
-  let groups = entry_groups(c.entries);
+  let groups = entry_groups(c);
   e = Emit { ...e, r: chain_search(e.r, f, c, stub, groups, 0, groups.len() - 1, 0) };
   for s in 0..froms.len() {
     e = pop(e);
@@ -10097,14 +10249,29 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
 }
 
 // The first entry of each group of near entries, and the number of entries.
-function entry_groups(entries: ChainEntry[]): i32[] {
-  let out: i32[] = [0];
-  for k in 1..entries.len() {
-    if entries[k].at - entries[k - 1].at > TABLE_STEP {
-      out = out.append(k);
+// An integer of a group that is too small for a table is a group of its own.
+function entry_groups(c: Chain): i32[] {
+  let out: i32[] = [];
+  let lo = 0;
+  for k in 1..=c.entries.len() {
+    if k < c.entries.len() && !far(c.entries[k - 1].at, c.entries[k].at) {
+      continue;
     }
+    out = out.append(lo);
+    if c.shapes.len() == 0 && k - lo <= GROUP_TESTS {
+      for one in lo + 1..k {
+        out = out.append(one);
+      }
+    }
+    lo = k;
   }
-  out.append(entries.len())
+  out.append(c.entries.len())
+}
+
+// Whether two keys in order are too far apart for one table. The step
+// overflows only between keys that are far apart.
+function far(a: i64, b: i64): bool {
+  b - a > TABLE_STEP || b - a < 0i64
 }
 
 // The branch to the stub of the box, by a binary search of the groups from
@@ -10115,17 +10282,36 @@ function chain_search(own r: irtables.LowerState, f: ssasem.Func, c: Chain, stub
   }
   let mid = (lo + hi) / 2;
   let at = c.entries[groups[mid]].at;
-  r = emit(r, ir.op_load_local(c.box));
-  if c.immediate {
-    r = emit(r, ir.op_const_i32(at));
-    r = emit(r, ir.op_bin(ir.LtSKind, 0, false));
-  } else {
-    r = emit(r, ir.op_variant_below(c.shapes[at], c.first + at));
+  let single = c.shapes.len() == 0 && groups[mid + 1] - groups[mid] == 1;
+  if single {
+    // The two tests of one value read the flags of one compare.
+    r = key_branch(r, f, c, groups[mid], stub[groups[mid]] + d);
+    if hi - lo == 2 {
+      return chain_search(r, f, c, stub, groups, lo, mid, d);
+    }
   }
+  r = emit(r, ir.op_load_local(c.box));
+  r = match c.key {
+    Shape => emit(r, ir.op_variant_below(c.shapes[at as i32], c.first + at as i32)),
+    Variant => key_compare(r, typeinfo.t_i32(), at, ast.LtOp),
+    Integer => key_compare(r, f.values[c.box], at, ast.LtOp),
+  };
   r = emit(r, ir.op_if(0));
   r = chain_search(r, f, c, stub, groups, lo, mid, d + 1);
   r = emit(r, ir.op_end());
-  chain_search(r, f, c, stub, groups, mid, hi, d)
+  chain_search(r, f, c, stub, groups, if single { mid + 1 } else { mid }, hi, d)
+}
+
+// The branch to the depth `to` when the value is the key of the entry `k`.
+function key_branch(own r: irtables.LowerState, f: ssasem.Func, c: Chain, k: i32, to: i32): irtables.LowerState {
+  let t = f.values[c.box];
+  r = emit(r, ir.op_load_local(c.box));
+  r = match c.key {
+    Shape => variant_test(r, f, t, c.entries[k].name),
+    Variant => key_compare(r, typeinfo.t_i32(), c.entries[k].at, ast.EqOp),
+    Integer => key_compare(r, t, c.entries[k].at, ast.EqOp),
+  };
+  emit(r, ir.op_brif(to))
 }
 
 // The branch for the entries from `lo` up to `hi`: a test of each one, or a
@@ -10133,35 +10319,74 @@ function chain_search(own r: irtables.LowerState, f: ssasem.Func, c: Chain, stub
 function chain_group(own r: irtables.LowerState, f: ssasem.Func, c: Chain, stub: i32[], lo: i32, hi: i32, d: i32): irtables.LowerState {
   let other = stub[c.entries.len()] + d;
   if hi - lo <= GROUP_TESTS {
-    let t = f.values[c.box];
     for k in lo..hi {
-      r = emit(r, ir.op_load_local(c.box));
-      if c.immediate {
-        r = emit(r, ir.op_const_i32(c.entries[k].at));
-        r = emit(r, ir.op_bin(ir.EqKind, 0, false));
-      } else {
-        r = variant_test(r, f, t, c.entries[k].name);
-      }
-      r = emit(r, ir.op_brif(stub[k] + d));
+      r = key_branch(r, f, c, k, stub[k] + d);
     }
     return emit(r, ir.op_br(other));
   }
   let first = c.entries[lo].at;
-  if c.immediate && first <= TABLE_STEP {
-    first = 0;
+  if c.shapes.len() == 0 && first >= 0i64 && first <= TABLE_STEP {
+    first = 0i64;
   }
-  let depths = util.filled(c.entries[hi - 1].at + 1 - first, other);
+  let depths = util.filled((c.entries[hi - 1].at + 1i64 - first) as i32, other);
   for k in lo..hi {
-    depths = depths.with(c.entries[k].at - first, stub[k] + d);
+    depths = depths.with((c.entries[k].at - first) as i32, stub[k] + d);
   }
-  r = emit(r, ir.op_load_local(c.box));
-  if !c.immediate {
-    r = emit(r, ir.op_variant_index(c.shapes.slice(first, first + depths.len()), c.first + first));
-  } else if first > 0 {
-    r = emit(r, ir.op_const_i32(first));
-    r = emit(r, ir.op_bin(ir.SubKind, 0, false));
-  }
+  r = match c.key {
+    Shape => {
+      let at = first as i32;
+      r = emit(r, ir.op_load_local(c.box));
+      emit(r, ir.op_variant_index(c.shapes.slice(at, at + depths.len()), c.first + at))
+    },
+    Variant => key_from(r, typeinfo.t_i32(), c.box, first),
+    Integer => integer_index(r, f.values[c.box], c.box, first, depths.len(), other),
+  };
   emit(r, ir.op_br_table(depths, other))
+}
+
+// The constant `k` of the integer type `t`.
+function key_constant(t: typeinfo.Type, k: i64): ir.Op {
+  if ssasem.is_wide(t) {
+    return ir.op_const_i64_text(util.i64_to_string(k));
+  }
+  if ssasem.is_usize(t) {
+    return ir.op_const_ptr_text(util.i64_to_string(k));
+  }
+  if ssasem.is_u32(t) {
+    return ir.op_const_i32_text(util.i64_to_string(k));
+  }
+  ir.op_const_i32(k as i32)
+}
+
+function key_width(t: typeinfo.Type): i32 {
+  if ssasem.is_wide(t) { 64 } else if ssasem.is_usize(t) { ir.width_ptr() } else { 0 }
+}
+
+// The value on the stack compared with `k`.
+function key_compare(own r: irtables.LowerState, t: typeinfo.Type, k: i64, op: ast.Operator): irtables.LowerState {
+  emit(emit(r, key_constant(t, k)), ir.op_bin(integer_kind(op, t), key_width(t), false))
+}
+
+// The value in the local `v` less `first`.
+function key_from(own r: irtables.LowerState, t: typeinfo.Type, v: i32, first: i64): irtables.LowerState {
+  r = emit(r, ir.op_load_local(v));
+  if first == 0i64 {
+    return r;
+  }
+  emit(emit(r, key_constant(t, first)), ir.op_bin(ir.SubKind, key_width(t), false))
+}
+
+// The index in a table of `n` entries. The table reads 32 bits, so an index of
+// 64 bits that is not below `n` takes the branch `other` first.
+function integer_index(own r: irtables.LowerState, t: typeinfo.Type, v: i32, first: i64, n: i32, other: i32): irtables.LowerState {
+  if key_width(t) != 64 {
+    return key_from(r, t, v, first);
+  }
+  r = key_from(r, t, v, first);
+  r = emit(r, key_constant(t, n as i64));
+  r = emit(r, ir.op_bin(ir.GeUKind, 64, false));
+  r = emit(r, ir.op_brif(other));
+  emit(key_from(r, t, v, first), ir.op_int_wrap(true))
 }
 
 function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32): Emit {

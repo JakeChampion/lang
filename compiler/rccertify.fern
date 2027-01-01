@@ -4366,9 +4366,45 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
   Progress { ...p, state: p.state.with(kr, held).with(ko, 0) }
 }
 
+// The tags that an edge leaves for a word: one of `bits`, or with `others` one
+// that is not in `bits`. `word` is -1 for an edge that says nothing.
+struct Tags { word: i32, bits: i32, others: bool }
+
+const TAG_BITS: i32 = 31;
+
+function tags_on_edge(w: Walk, bi: i32, sid: i32): Tags {
+  let none = Tags { word: -1, bits: 0, others: false };
+  let t = w.f.blocks[bi].term;
+  if t.kind_tag != ssa.SwitchTerm {
+    let tg = tag_on_edge(w, bi, sid);
+    return if tg.word < 0 || tg.c < 0 || tg.c >= TAG_BITS { none } else { Tags { word: tg.word, bits: 1 << tg.c, others: !tg.equal } };
+  }
+  let word = t.cond;
+  let first = 0;
+  let index = def_in(w, word);
+  if index.kind_tag == ssa.BinaryIns && index.ir_kind == ir.SubKind && def_at(w, index.args[1]).kind_tag == ssa.ConstIntIns {
+    word = index.args[0];
+    first = def_at(w, index.args[1]).imm;
+  }
+  let others = sid == t.f;
+  let bits = 0;
+  for k in 0..t.targets.len() {
+    if t.targets[k] == sid == others {
+      continue;
+    }
+    let c = first + k;
+    if c >= 0 && c < TAG_BITS {
+      bits |= 1 << c;
+    } else if !others {
+      return none;
+    }
+  }
+  Tags { word: word, bits: bits, others: others }
+}
+
 function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
-  let tg = tag_on_edge(w, bi, sid);
-  if tg.word < 0 || tg.c < 0 || tg.c >= 31 {
+  let tg = tags_on_edge(w, bi, sid);
+  if tg.word < 0 {
     return p;
   }
   let away = -1;
@@ -4407,21 +4443,15 @@ function emptied_pair_word(p: Progress, w: Walk, v: i32): bool {
 }
 
 // The tags that the test `tg` on an edge out of block `bi` rules out, or the
-// one tag that it leaves when it tests for equality.
-function tag_away(w: Walk, tg: Tag, bi: i32): i32 {
-  if tg.equal {
-    return 1 << tg.c;
-  }
-  1 << tg.c | excluded_tags(w, bi, tg.word)
+// tags that it leaves.
+function tag_away(w: Walk, tg: Tags, bi: i32): i32 {
+  if tg.others { tg.bits | excluded_tags(w, bi, tg.word) } else { tg.bits }
 }
 
 // Whether a pair word whose variants `mask` hold a unit holds none after the
 // test `tg`.
-function empty_after(tg: Tag, away: i32, mask: i32): bool {
-  if tg.equal {
-    return (mask & away) == 0;
-  }
-  (mask & away) == mask
+function empty_after(tg: Tags, away: i32, mask: i32): bool {
+  (mask & away) == (if tg.others { mask } else { 0 })
 }
 
 // Whether input `i` of the phi `ins` in block `b` is a pair word that holds
@@ -4456,8 +4486,8 @@ function empty_arg(w: Walk, pair_tag: i32[], pair_mask: i32[], b: ssa.SBlock, in
 }
 
 function empty_on(w: Walk, tag: i32, mask: i32, bi: i32, sid: i32): bool {
-  let tg = tag_on_edge(w, bi, sid);
-  if tg.word < 0 || tg.c < 0 || tg.c >= 31 || w.root[tg.word] != w.root[tag] {
+  let tg = tags_on_edge(w, bi, sid);
+  if tg.word < 0 || w.root[tg.word] != w.root[tag] {
     return false;
   }
   empty_after(tg, tag_away(w, tg, bi), mask)
@@ -4470,22 +4500,25 @@ function excluded_tags(w: Walk, bi: i32, word: i32): i32 {
     let d = w.tag_tests.items[k];
     if d != bi && ssadeps.dom_holds(w.dom, bi, d) {
       let t = w.f.blocks[d].term;
-      out = out | excluded_on(w, bi, d, t.t) | excluded_on(w, bi, d, t.f);
+      out |= excluded_on(w, bi, d, t.f);
+      if t.kind_tag == ssa.BrIfTerm {
+        out |= excluded_on(w, bi, d, t.t);
+      }
     }
   }
   out
 }
 
 function excluded_on(w: Walk, bi: i32, d: i32, sid: i32): i32 {
-  let tg = tag_on_edge(w, d, sid);
-  if tg.equal || tg.c < 0 || tg.c >= 31 {
+  let tg = tags_on_edge(w, d, sid);
+  if tg.word < 0 || !tg.others {
     return 0;
   }
   let si = w.at[sid];
   if si < 0 || w.f.blocks[si].preds.len() != 1 || !ssadeps.dom_holds(w.dom, bi, si) {
     return 0;
   }
-  1 << tg.c
+  tg.bits
 }
 
 // The blocks that test a word, by the root of the word. No function without a
@@ -4497,7 +4530,7 @@ function tag_tests_of(w: Walk, pair_words: i32[]): util.Groups {
     return util.Groups { first: [], items: [] };
   }
   for d in 0..w.f.blocks.len() {
-    let word = tag_on_edge(w, d, w.f.blocks[d].term.t).word;
+    let word = tags_on_edge(w, d, w.f.blocks[d].term.f).word;
     if word >= 0 {
       words = words.append(w.root[word]);
       blocks = blocks.append(d);

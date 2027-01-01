@@ -13958,6 +13958,24 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   s
 }
 
+// Whether the branch before `blk` left the flags that the test `fu` sets.
+function ssa_flags_kept(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, fu: SsaFuse): bool {
+  if !ssa_plain_compare(fu) {
+    return false;
+  }
+  let p = asmcore.flags_reach(f, fr.blk_pos, fr.slots, fr.imm, fr.uses, reg_of, blk, fu.n, fu.b);
+  if p < 0 {
+    return false;
+  }
+  let before = ssa_fuse(ssa_fuse_view(fr), f.blocks[p]);
+  ssa_plain_compare(before) && before.a == fu.a && before.narrow == fu.narrow && asmcore.same_right(fr.imm, before.b, fu.b)
+}
+
+// Whether the test is one `cmp` of two integer values.
+function ssa_plain_compare(fu: SsaFuse): bool {
+  fu.n > 0 && fu.tag != ir.NoKind && !fu.unique && !fu.test && fu.load_bits == 0 && fu.eq < 0 && !ssa.float_cmp(fu.tag)
+}
+
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: bool, target: asmcore.Lab): asmcore.EmitState {
   let tag = ssa.double_cmp(fu.tag);
   if !ssa.float_cmp(tag) || tag == ir.FgtKind || tag == ir.FgeKind {
@@ -14554,6 +14572,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
     let fu = ssa_fuse(ssa_fuse_view(fr), blk);
     fusions = ssa_retain_fusion(fusions, fu, s.retain_prepared);
+    let kept = split.early.len() == 0 && ssa_flags_kept(f, fr, reg_of, blk, fu);
     let ii = 0;
     let tailed = false;
     while ii < blk.insts.len() - fu.n {
@@ -14570,7 +14589,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
-      } else {
+      } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, SlowSaves { mask: cold.by_pos[pos + ii], base: fr.cold_base, save: save }, s);
       }
@@ -14584,7 +14603,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
       s = ssa_cold_save(s, mask, fr.cold_base, save, true);
     }
-    s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    if !kept {
+      s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    }
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if !tailed {
       let padded = after < f.blocks.len() && tops[after];

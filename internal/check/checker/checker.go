@@ -6499,14 +6499,16 @@ type checker struct {
 	litFollowLeaders map[*ast.Call]map[int]*litLocal
 	litArraySteps    map[*ast.Call]litArrayStep
 	// openSteps holds the append and with calls that a read takes an element of.
-	openSteps         map[*ast.Call]bool
-	litIdents         map[*ast.Ident]*litLocal
-	litFloatIdents    map[*ast.Ident]*litLocal
-	litFloatFields    map[*ast.FieldAccess]*litLocal
-	litCompositeOf    map[*ast.Var][]*litLocal
-	litNestedOf       map[*ast.Var][]*litLocal
-	litFields         map[*ast.FieldAccess]*litLocal
-	settledReads      map[ast.Expr]ast.Type
+	openSteps      map[*ast.Call]bool
+	litIdents      map[*ast.Ident]*litLocal
+	litFloatIdents map[*ast.Ident]*litLocal
+	litFloatFields map[*ast.FieldAccess]*litLocal
+	litCompositeOf map[*ast.Var][]*litLocal
+	litNestedOf    map[*ast.Var][]*litLocal
+	litFields      map[*ast.FieldAccess]*litLocal
+	settledReads   map[ast.Expr]ast.Type
+	// readParts holds the results of litReadParts for the scan that runs now.
+	readParts         map[ast.Expr][]ast.Expr
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
@@ -16002,6 +16004,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return nil
 	case *ast.Call:
+		// A second check sees the type that the local has now.
+		c.stampLocalStep(n)
 		c.keepLitFuncValue(n.Callee)
 		c.noteLitFuncArgs(n, s)
 		defer c.settleLitFuncArgs(n)
@@ -18933,7 +18937,7 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return open && len(locals) > 0 && c.readsLiteralPart(e)
 	case *ast.Call:
 		locals, open := c.litTreeLocals(e, nil)
-		return open && len(locals) > 0
+		return open && firstLocal(locals) != nil
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -21574,6 +21578,15 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			call.TypeArgs[i] = want
 			continue
 		}
+		if !open && settledNumeric(want) && isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i])) && c.openBesideFunc(call, fn, tp) {
+			call.TypeArgs[i] = want
+			for j, p := range fn.Params {
+				if j < len(call.Args) && typeMentionsParam(p.Type, tp) {
+					c.settleBesideFunc(fn, call, j, tp, want)
+				}
+			}
+			continue
+		}
 		// A float of the receiver, or one that a read gives, keeps its type at an
 		// integer destination. The destination then refuses the result.
 		ofRecv := call.Method != nil && typeMentionsParam(fn.Params[0].Type, tp) && !c.integerReceiver(call, fn, tp)
@@ -22046,9 +22059,12 @@ func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[i
 // refusedBesideFunc does refuseFloatArgs for a function call in which a lambda
 // with a literal result also binds tp, such as `pick(Some(3.5), () => 4)`.
 func (c *checker) refusedBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
-	if call.Method != nil {
-		return false
-	}
+	return call.Method == nil && c.openBesideFunc(call, fn, tp) && c.refuseFloatArgs(call, fn, tp, want, refused)
+}
+
+// openBesideFunc reports that a lambda with a literal result binds the type
+// parameter tp of fn in call, and that each other argument that binds tp is open.
+func (c *checker) openBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string) bool {
 	beside := false
 	for j, p := range fn.Params {
 		if j >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
@@ -22060,7 +22076,17 @@ func (c *checker) refusedBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string,
 			return false
 		}
 	}
-	return beside && c.refuseFloatArgs(call, fn, tp, want, refused)
+	return beside
+}
+
+// settleBesideFunc gives argument j of call, a literal or a lambda with a
+// literal result, the type want for the type parameter tp of fn.
+func (c *checker) settleBesideFunc(fn *ast.FuncDecl, call *ast.Call, j int, tp string, want ast.Type) {
+	if c.literalFuncResult(fn.Params[j].Type, tp, call.Args[j]) {
+		c.settleLitFuncValue(call.Args[j], &ast.FuncType{Result: want})
+		return
+	}
+	c.settleParamParts(fn, call, j, tp, want)
 }
 
 // floatArg is an argument j that gives a float literal where an integer

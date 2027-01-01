@@ -451,6 +451,26 @@ func (c *checker) litVariantType(call *ast.Call, construction EnumConstruction, 
 // field of a struct literal is a part only when its declared type names a type
 // parameter of the struct. The part of a local is a read of the local.
 func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
+	switch e.(type) {
+	case *ast.Index, *ast.FieldAccess:
+	default:
+		return nil
+	}
+	if c.readParts == nil {
+		// Nothing settles during one scan, so a nest of reads scans each level once.
+		c.readParts = map[ast.Expr][]ast.Expr{}
+		defer func() { c.readParts = nil }()
+	}
+	parts, done := c.readParts[e]
+	if !done {
+		parts = slices.Clip(c.scanReadParts(e))
+		c.readParts[e] = parts
+	}
+	return parts
+}
+
+// scanReadParts is litReadParts with no memo for e.
+func (c *checker) scanReadParts(e ast.Expr) []ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
 		if x.IsString || x.IsSlice {

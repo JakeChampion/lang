@@ -1,0 +1,17 @@
+2012
+ dense_ dense0 dense1 dense2 dense3 dense4 dense5 dense6 dense7 dense8 dense9 dense10 dense11 dense_
+ sparse0 sparse_ sparse_ sparse1 sparse_ sparse_ sparse2 sparse_ sparse_ sparse3 sparse_ sparse_ sparse4 sparse_ sparse_ sparse5 sparse_ sparse_ sparse6 sparse_ sparse_ sparse7 sparse_ sparse_ sparse8 sparse_ sparse_ sparse9 sparse_ sparse_ sparse10 sparse_ sparse_ sparse11
+ mixed_ mixed6 mixed7 mixed_ mixed_ mixed_ mixed_ mixed_ mixed12 mixed_ mixed12 mixed_ mixed12 mixed_ mixed12 mixed_ mixed_ mixed0 mixed1 mixed4 mixed5 mixed_ mixed_ mixed13 mixed13 mixed13 mixed13 mixed_ mixed_ mixed8 mixed9 mixed_ mixed10 mixed_ mixed_ mixed11 mixed_
+ below_ below_ below_ below7 below_ below_ below6 below_ below_ below0 below1 below4 below5 below_ below_ below_
+ byte0 byte1 byte3 byte4 byte_ byte_ byte5 byte6 byte9 byte10 byte_ byte_ byte11
+ half0 half1 half4 half5 half_ half_ half6 half_ half_ half7
+ uhalf5 uhalf6 uhalf_ uhalf_ uhalf_ uhalf_ uhalf_ uhalf7 uhalf_ uhalf_ uhalf4 uhalf3 uhalf1 uhalf0
+ word0 word1 word_ word_ word2 word3 word4 word_ word_ word5 word6 word8 word9
+ wide0 wide1 wide_ wide_ wide_ wide_ wide2 wide3 wide4 wide7 wide8 wide_ wide_ wide9 wide10 wide12 wide13 wide_ wide_ wide_ wide_ wide_ wide14
+ uwide0 uwide1 uwide4 uwide5 uwide_ uwide_ uwide6 uwide_ uwide_ uwide7 uwide_ uwide8 uwide9 uwide_ uwide_ uwide_ uwide_ uwide_ uwide_
+1400 7
+eleven,ten,thirteen,a,fourteen,ten a
+only
+76930
+0 -1 1 1 -1 0
+1 2 4 3

@@ -629,9 +629,21 @@ emitted, in the order it was admitted:
   compare, then `adr`, `add` and `br` into a table of branches. Hardened
   code puts `bti j` in front of each branch. An entry with phi moves goes to
   a stub that makes them. An index outside the entries takes the default
-  edge. The drop helpers of an enum and a `match` on an enum with more than
-  four tests can make the op. A match on a boxed enum needs at least seven
-  variants for a table (`docs/RC-DESIGN.md`).
+  edge. The drop helpers of an enum make the op, and so does a chain of more
+  than four tests of one value against variants or integer constants
+  (`chain_from` in `compiler/ssarc.fern`). A match on a boxed enum needs at
+  least seven variants for a table (`docs/RC-DESIGN.md`).
+- **A chain of integer tests** (#22587): `chain_from` takes the `==` and `!=`
+  tests of a `match` or an `if`, and stops at a block that does other work.
+  `entry_groups` makes a group of keys where no step between two keys is more
+  than 8. A group of more than four keys is a `br_table`. Each other key is a
+  group of its own. `chain_search` finds the group by a binary search. For a
+  group of one key it tests `==` and then `<`. The native backends emit one
+  compare for the two tests: a block does not compare again when its only
+  predecessor compared the same operands, and no code comes between
+  (`asmcore.flags_reach`). WebAssembly has no flags, so it compares twice.
+  Entries with the same target and no edge work share one stub, so an
+  or-pattern stays a switch of two targets, which is one test of a bit.
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the

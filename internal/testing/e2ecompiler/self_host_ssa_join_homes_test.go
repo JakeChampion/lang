@@ -51,28 +51,28 @@ func TestSelfHostSSAJoinPhiSharesTheHeaderHome(t *testing.T) {
 		t.Fatal("__fn_f not in the listing")
 	}
 	lines := strings.Split(fn, "\n")
-	test := regexp.MustCompile(`^\s*cmpq \$\d+, `)
-	jne := regexp.MustCompile(`^\s*jne `)
+	label := regexp.MustCompile(`^\s*\.Lssa_f_\d+:$`)
+	add := regexp.MustCompile(`^\s*(add|lea)\w* `)
 	jmp := regexp.MustCompile(`^\s*jmp `)
-	label := regexp.MustCompile(`^\s*\.L\w+:$`)
+	// An arm is a block that adds and ends with a jump.
 	arms := 0
-	for i := 1; i < len(lines); i++ {
-		if !jne.MatchString(lines[i]) || !test.MatchString(lines[i-1]) {
+	for i := 0; i < len(lines); i++ {
+		if !label.MatchString(lines[i]) {
 			continue
 		}
 		start := i + 1
-		n := 0
-		for i++; i < len(lines) && !jmp.MatchString(lines[i]); i++ {
-			if strings.TrimSpace(lines[i]) != "" && !label.MatchString(lines[i]) {
-				n++
-			}
+		adds := false
+		end := start
+		for end < len(lines) && !jmp.MatchString(lines[end]) && !label.MatchString(lines[end]) {
+			adds = adds || add.MatchString(lines[end])
+			end++
 		}
-		if i == len(lines) {
-			break
+		if end == len(lines) || !adds || !strings.Contains(lines[end], "jmp .") {
+			continue
 		}
 		arms++
-		if n > 3 {
-			t.Errorf("an arm runs %d instructions before its jump, want at most 3:\n%s", n, strings.Join(lines[start:i+1], "\n"))
+		if n := end - start; n > 3 {
+			t.Errorf("an arm runs %d instructions before its jump, want at most 3:\n%s", n, strings.Join(lines[start:end+1], "\n"))
 		}
 	}
 	if arms < 19 {

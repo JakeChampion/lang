@@ -127,6 +127,9 @@ struct Two[T] { a: T, b: T }
 		{"a read of a struct literal in a struct literal beside a float", 8, func(n int) string {
 			return "El { n: { let t = Two { a: " + strings.Repeat("(Two { a: ", n) + "(2, 1)" + strings.Repeat(", b: (2.5, 1) }.a.0, 1)", n) + ", b: (2.5, 1) }; t.b.1 } }"
 		}},
+		{"a read of a struct literal that holds a literal local", 8, func(n int) string {
+			return "El { n: { let q = 2; let t = Two { a: " + strings.Repeat("(Two { a: ", n) + "(q, 1)" + strings.Repeat(", b: (2, 1) }.a.0, 1)", n) + ", b: (2, 1) }; t.b.1 } }"
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
