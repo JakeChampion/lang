@@ -917,27 +917,22 @@ function c_import_floats(f: ast.FuncDecl): i32 {
   n
 }
 
-function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: platforms.Target): string {
+function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
   let what = "@import " + f.name + ": ";
   if f.import_form.data && (f.params.len() > 0 || f.ret_type != "usize") {
     return what + "a declaration of a data symbol takes no parameters and returns usize, the address of the data";
   }
-  let floats = c_import_floats(f);
-  let ints = f.params.len() - floats;
-  if ints > 14 || floats > 8 {
-    return what + "a C import takes at most 14 integer parameters and 8 float parameters (it has " + util.i32_to_string(ints) + " and " + util.i32_to_string(floats) + ")";
-  }
-  let bad = cabi.refusal(f, structs, is_native_target(target), target);
+  let bad = cabi.refusal(f, structs);
   if bad.len() > 0 {
     return what + bad;
   }
   ""
 }
 
-pub function native_import_refusal(m: ast.Module, target: platforms.Target): string {
+pub function native_import_refusal(m: ast.Module): string {
   for f in m.funcs {
     if platforms.is_c_library(f.import_iface) {
-      let bad = c_import_refusal(f, m.structs, target);
+      let bad = c_import_refusal(f, m.structs);
       if bad.len() > 0 {
         return bad;
       }
@@ -1711,7 +1706,7 @@ function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, 
   if callback_bad.len() > 0 {
     return (m, none, callback_bad);
   }
-  let import_bad = native_import_refusal(m, target);
+  let import_bad = native_import_refusal(m);
   if import_bad.len() > 0 {
     return (m, none, import_bad);
   }

@@ -228,7 +228,7 @@ function callv(entry: usize, ints: [i64], floats: [f64], kind: i32): i64 {
     for i in 0..floats.len() {
       __store_i64(pf + (8 * i) as usize, f64_bits(floats[i]));
     }
-    let r = __c_callv(entry, pi, pf, kind);
+    let r = __c_callv(entry, pi, pf, kind + 8 * 256);
     __free(pi, 128);
     __free(pf, 80);
     return r as i64;
