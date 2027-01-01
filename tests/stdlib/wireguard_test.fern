@@ -269,6 +269,29 @@ function test_no_answer(): test.TestOutcome {
   test.assert_true(tries >= 17 && tries <= 18 && at >= 90000 && at < 96000 && last == "peer 0: no answer")
 }
 
+// Data that comes near the end of the 90 seconds gets 90 seconds of its own.
+// The device tells of the lost peer, and it keeps the data.
+function test_late_data(): test.TestOutcome {
+  let Pair { a, b, .. } = pair(0);
+  let (left, _) = a.send(packet(1, 2, "1"), 0);
+  while left.due() < 89000 {
+    let now = left.due();
+    let (d, _) = left.tick(now);
+    left = d;
+  }
+  let (kept, _) = left.send(packet(1, 2, "2"), 89000);
+  let (lost, tried) = (kept, wireguard.Output { packet: None, datagrams: [], event: wireguard.Quiet });
+  let at = 89000i64;
+  while tried.event == wireguard.Quiet {
+    at = lost.due();
+    let (d, out) = lost.tick(at);
+    lost = d;
+    tried = out;
+  }
+  let p = settled(Pair { a: lost, b: b, log: [f"{tried.event}"] }, tried.datagrams, [], at);
+  test.assert_eq_array(p.log, ["peer 0: no answer", "b nothing", "a peer 0: connected", "b 1", "b 2"])
+}
+
 // A peer that went away: 15 seconds after data with no answer, the device
 // starts a handshake.
 function test_silence(): test.TestOutcome {
@@ -550,6 +573,7 @@ function main(): i32 {
   r = r.it("an answer with no data", test_answer);
   r = r.it("the next session", test_next_session);
   r = r.it("a peer that does not answer", test_no_answer);
+  r = r.it("data near the end of the tries", test_late_data);
   r = r.it("a peer that went away", test_silence);
   r = r.it("a persistent keepalive", test_keepalive);
   r = r.it("messages out of order", test_order);

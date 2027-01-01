@@ -432,10 +432,12 @@ struct Link {
   cookie: u8[],
   cookie_at: i64,
   last_mac: u8[],
-  // The time of the last handshake message, the next try, and the end of the tries.
+  // The time of the last handshake message, the next try, the end of the tries,
+  // and the last data that needed a handshake.
   tried: i64,
   retry_at: i64,
   give_up_at: i64,
+  asked: i64,
   // An empty message in answer to data, the end of the wait for an answer, and
   // the persistent keepalive.
   answer_at: i64,
@@ -597,7 +599,7 @@ function link(p: Peer, now: i64): Link {
   Link {
     key: p.key, shared: if p.shared.len() == 0 { zeros(32) } else { p.shared }, mac_key: labelled("mac1----", p.key), cookie_key: labelled("cookie--", p.key),
     endpoint: p.endpoint, keepalive: p.keepalive, serial: 0u32, attempt: None, previous: None, current: None, next: None, waiting: [],
-    stamp: zeros(12), accepted: LONG_AGO, told: 0, cookie: [], cookie_at: 0, last_mac: [], tried: LONG_AGO, retry_at: NEVER, give_up_at: NEVER,
+    stamp: zeros(12), accepted: LONG_AGO, told: 0, cookie: [], cookie_at: 0, last_mac: [], tried: LONG_AGO, retry_at: NEVER, give_up_at: NEVER, asked: LONG_AGO,
     answer_at: NEVER, silence_at: NEVER, keep_at: if p.keepalive > 0 { now } else { NEVER }, wipe_at: NEVER, connected: LONG_AGO, sent: 0, received: 0,
   }
 }
@@ -688,12 +690,12 @@ pub function (own d: Device) send(packet: [u8], now: i64): (Device, Output) {
   }
   let (l2, sealed) = l.sealed(packet, me.mtu, now);
   if sealed.len() == 0 {
-    let (d2, first) = rest.start(i, l2.queued(packet), now);
+    let (d2, first) = rest.start(i, l2.queued(packet, now), now);
     return (d2, output(first, Waiting(i)));
   }
   let out = [Datagram { to: to, bytes: sealed }];
   if l2.is_worn(now) {
-    let (d2, first) = rest.start(i, l2, now);
+    let (d2, first) = rest.start(i, Link { ...l2, asked: now }, now);
     return (d2, output(out.concat(first), Quiet));
   }
   (rest.put(i, l2), output(out, Quiet))
@@ -723,9 +725,9 @@ function length(packet: [u8]): i32 {
 }
 
 // Keeps a packet until a handshake ends. The oldest one goes when there are too many.
-function (own l: Link) queued(packet: [u8]): Link {
+function (own l: Link) queued(packet: [u8], now: i64): Link {
   let waiting = if l.waiting.len() == MOST_WAITING { l.waiting.drop(1) } else { l.waiting };
-  Link { ...l, waiting: waiting.append(copied(packet)) }
+  Link { ...l, waiting: waiting.append(copied(packet)), asked: now }
 }
 
 // Seals a packet with the current session, or gives no bytes when it has none.
@@ -1307,6 +1309,12 @@ function (own d: Device) ticked(i: i32, own l: Link, now: i64): (Device, Output)
   }
   if l2.retry_at <= now {
     if l2.give_up_at <= now {
+      // Data that came after the first try has its own 90 seconds.
+      let until = l2.asked + REKEY_ATTEMPT_TIME;
+      if until > now {
+        let (d2, more) = d.initiated(i, Link { ...l2, give_up_at: until }, now);
+        return (d2, output(out.concat(more), Lost(i)));
+      }
       let lost = Link { ...l2, attempt: None, waiting: [], retry_at: NEVER, give_up_at: NEVER, silence_at: NEVER };
       return (d.put(i, lost), output(out, Lost(i)));
     }
