@@ -213,6 +213,12 @@ between random places took 0.1 ms on average, and 0.44 ms at most. The full trip
 from Amsterdam to Den Haag, with its line and its steps, takes 3.2 ms. The trip
 of 392 km from Des Moines to Minneapolis takes 4 to 6 ms.
 
+A test program drew that trip on the computer with Mesa. The drive took 3 hours
+and 45 minutes, with two pictures for each 3 seconds of it. The program had 224 MB
+of memory at the start and 250 MB after 3 hours. The heap of Fern had 112 MB at
+the start and 118 MB after 3 hours. The map tiles on the GPU had 21 MB at that
+time. A phone did not run this yet.
+
 A download from a daily build of Protomaps, on the network of the cloud server:
 
 | Area | Tiles | Map file | Find the tiles | Get them |
