@@ -36,8 +36,10 @@ func TestWasmTcpConnectOutbound(t *testing.T) {
 
 	src := `import "std/time";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
+import "std/process";
+
 function port_from_env(): i32 {
-    match (env("PORT")) {
+    match (process.variable("PORT")) {
         Some(s) => {
             let n: i32 = 0;
             let i: i32 = 0;

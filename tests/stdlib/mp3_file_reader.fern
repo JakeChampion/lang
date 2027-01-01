@@ -5,6 +5,7 @@ import "std/audio/pcm";
 import "std/hex";
 import "mp3_vectors";
 import "mp3_file_check";
+import "std/process";
 
 function tail(own cursor: file.Cursor, reader: Reader, ref: mp3.Decoded, position: i64): Result[file.Cursor, string] {
   let at = position;
@@ -50,7 +51,7 @@ function read_file(path: string, ref: mp3.Decoded): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

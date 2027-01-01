@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const constantArgumentSrc = `
+const constantArgumentSrc = `import "std/process";
 struct Options { level: i32, strict: bool }
 @noinline function mode(x: i32, m: i32): i32 {
   if m == 1 { return x * 3; }
@@ -21,7 +21,7 @@ struct Options { level: i32, strict: bool }
 @noinline function apply(f: (i32, bool) => i32, x: i32): i32 { f(x, x > 3) }
 @noinline function field(o: Options, x: i32): i32 { if o.strict { x * 9 } else { x + o.level } }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let r = mode(n, 1) + mode(n + 4, 1) + two(n, 1) + two(n, 2) + taken(n, true) + apply(taken, n);
   r + field(Options { level: 3, strict: false }, n) + field(Options { level: 3, strict: false }, r)
 }

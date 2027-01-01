@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/audio/file";
 import "std/audio/source";
+import "std/process";
 
 function range(reader: Reader): Result[(), string] {
   let window = match file.create(8589934592i64, 3, source.Limits { chunk_size: 1, max_buffer_bytes: 3 }) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
@@ -19,7 +20,7 @@ function range(reader: Reader): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

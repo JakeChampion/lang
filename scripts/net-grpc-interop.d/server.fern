@@ -9,6 +9,7 @@
 // request's EchoStatus is echoed as the call's status.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/headers";
 import "std/http";
@@ -226,17 +227,17 @@ function answer(req: HttpRequest): HttpResponse {
 }
 
 function port(): i32 {
-  let Some(p) = env("PORT") else {
+  let Some(p) = process.variable("PORT") else {
     return 8080;
   };
   p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function tls_config(cfg: serve.Config): Result[serve.Config, string] {
-  let Some(cert_path) = env("TLS_CERT") else {
+  let Some(cert_path) = process.variable("TLS_CERT") else {
     return Ok(cfg);
   };
-  let Some(key_path) = env("TLS_KEY") else {
+  let Some(key_path) = process.variable("TLS_KEY") else {
     return Err("TLS_CERT without TLS_KEY");
   };
   let Ok(cert) = filesystem.read(cert_path) else {

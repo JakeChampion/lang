@@ -21,10 +21,12 @@ func TestSelfHostWasmHostScratchFreed(t *testing.T) {
     unsafe { let p: usize = __alloc(0); __free(p, 0); }
     return 0;
 }`, 0, 0},
-		{"args", `function main(): i32 {
+		{"args", `import "std/process";
+
+function main(): i32 {
     let n: i32 = 0;
     let k: i32 = 0;
-    while (k < 3) { let xs: string[] = args(); n = n + xs.len() + xs[1].len(); k = k + 1; }
+    while (k < 3) { let xs: string[] = process.arguments(); n = n + xs.len() + xs[1].len(); k = k + 1; }
     return n;
 }`, 15, 15},
 		{"environ", `import "std/process";
@@ -39,12 +41,14 @@ function main(): i32 {
     }
     return n;
 }`, 0, 84},
-		{"env", `function main(): i32 {
+		{"env", `import "std/process";
+
+function main(): i32 {
     let n: i32 = 0;
     let k: i32 = 0;
     while (k < 3) {
-        match (env("BB")) { Some(v) => { n = n + v.len() + 1; }, None => { n = n + 10; } }
-        match (env("ZZ")) { Some(v) => { n = n + 100; }, None => { n = n + 1; } }
+        match (process.variable("BB")) { Some(v) => { n = n + v.len() + 1; }, None => { n = n + 10; } }
+        match (process.variable("ZZ")) { Some(v) => { n = n + 100; }, None => { n = n + 1; } }
         k = k + 1;
     }
     return n;

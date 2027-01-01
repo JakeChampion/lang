@@ -1,8 +1,9 @@
 import "core/map";
+import "std/process";
 import "std/test";
 
 function test_argv_basic(): test.TestOutcome {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 1 {
     return test.fail("args() returned empty (expected at least argv[0])");
   }
@@ -84,7 +85,7 @@ function invert_pass_b8(result: test.TestOutcome): test.TestOutcome {
 }
 
 function main(): i32 {
-  let filter = test.parse_filter_from_args(args());
+  let filter = test.parse_filter_from_args(process.arguments());
   let r = test.new_filtered("batch 8", filter);
 
   r = r.it("argv populated", test_argv_basic);

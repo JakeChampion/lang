@@ -507,6 +507,16 @@ pub function run_text(program: string, args: string[], input: string): ProcessRe
   subprocess(program, args, input)
 }
 
+// The arguments of the process. The first one is the name of the program.
+pub function arguments(): string[] {
+  args()
+}
+
+// The value of the environment variable `name`. None when it is not set.
+pub function variable(name: string): Option[string] {
+  env(name)
+}
+
 // The environment of the process, one "NAME=value" text for each entry.
 pub function environment(): string[] {
   environ()
@@ -518,7 +528,7 @@ pub function new_pipe(): Result[Pipe, IoError] {
   pipe()
 }
 
-// Replaces the arguments that `args()` gives from now on. A program that runs
+// Replaces the arguments that `arguments` gives from now on. A program that runs
 // the `main` of a different program in the same process uses it.
 pub function set_arguments(argv: string[]): () {
   set_args(argv);

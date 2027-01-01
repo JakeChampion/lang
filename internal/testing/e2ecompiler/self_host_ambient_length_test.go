@@ -22,8 +22,9 @@ func TestSelfHostAmbientBuiltinLength(t *testing.T) {
 	} {
 		t.Run(body, func(t *testing.T) {
 			src := `import "std/platform";
+import "std/process";
 struct Unrelated { n: i32 }
-function (u: Unrelated) len(): i32 { return args().len(); }
+function (u: Unrelated) len(): i32 { return process.arguments().len(); }
 function measured(plat: platform.Platform): i32 { ` + body + ` }
 function main(): i32 { return 0; }`
 			path := filepath.Join(t.TempDir(), "length.fern")

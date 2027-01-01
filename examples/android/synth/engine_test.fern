@@ -3,6 +3,7 @@
 import "std/filesystem";
 import "std/f64";
 import "std/hash";
+import "std/process";
 import "std/test";
 import "std/unicode";
 import "./engine";
@@ -495,7 +496,7 @@ function test_each_preset_keeps_its_sound(): test.TestOutcome {
   let k = 0;
   for p in patch.presets() {
     let s = chord(p);
-    if let Some(dir) = env("SYNTH_WAV") {
+    if let Some(dir) = process.variable("SYNTH_WAV") {
       if let Ok(file) = offline.wav_file(s, RATE) {
         let wrote = filesystem.write_bytes(dir + "/" + file_name(p), file);
       }

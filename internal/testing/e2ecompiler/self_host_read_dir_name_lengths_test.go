@@ -10,8 +10,9 @@ import (
 )
 
 const readDirNameLengthsProg = `import "std/filesystem";
+import "std/process";
 function main(): i32 {
-    match (filesystem.entries(args()[1])) {
+    match (filesystem.entries(process.arguments()[1])) {
         Ok(names) => {
             for n in names {
                 print(n);
@@ -20,7 +21,7 @@ function main(): i32 {
         Err(_) => { return 2; }
     }
     print("--");
-    match (filesystem.entries_ino(args()[1])) {
+    match (filesystem.entries_ino(process.arguments()[1])) {
         Ok(es) => {
             for e in es {
                 print(e.name);
@@ -28,7 +29,7 @@ function main(): i32 {
         },
         Err(_) => { return 3; }
     }
-    match (filesystem.remove_tree(args()[2])) {
+    match (filesystem.remove_tree(process.arguments()[2])) {
         Ok(_) => { return 0; },
         Err(_) => { return 4; }
     }

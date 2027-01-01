@@ -3,6 +3,7 @@ import "../x86_native";
 import "../arm64_native";
 import "../elfimage";
 import "../util";
+import "std/process";
 
 // Feeds a text file to one in-process assembler. The assemblers consume the
 // compiler's own output, so on foreign text the accepted outcomes are exit 0
@@ -15,7 +16,7 @@ import "../util";
 // each. Size 0 is a refusal with a cause line.
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 {
     eprint("usage: asm_fuzz_run x86|arm64|x86-image|arm64-image FILE");
     return 2;

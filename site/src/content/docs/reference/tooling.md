@@ -157,7 +157,7 @@ Each of these stays a plain `fern:` line.
 ### Program arguments
 
 Driver flags go before `FILE`; everything after it goes to the program,
-which reads it with `args()`. Put a `--` first when the program's own
+which reads it with `process.arguments()` from `std/process`. Put a `--` first when the program's own
 arguments start with `-`:
 
 ```bash
@@ -165,7 +165,7 @@ fern -interp grep.fern -- -i pattern notes.txt
 fern -target x86-64-linux -run grep.fern -- -i pattern notes.txt
 ```
 
-Both engines see the same `args()[1:]`. A flag written after `FILE`
+Both engines see the same `process.arguments()[1:]`. A flag written after `FILE`
 without the `--` is an error rather than being passed to the program
 silently.
 

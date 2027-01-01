@@ -64,7 +64,8 @@ func TestServeH3RetryX86_64(t *testing.T) {
 
 // The client: a bare Initial sent from a socket that then only listens, a
 // client that answers a Retry it forged itself, then a real request.
-const serveH3RetryClient = `import "std/time";
+const serveH3RetryClient = `import "std/process";
+import "std/time";
 import "std/clock";
 import "std/net";
 import "std/quic/conn";
@@ -211,7 +212,7 @@ function forged_token(cfg: conn.Config, sock: Socket, peer: net.SocketAddr): str
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };

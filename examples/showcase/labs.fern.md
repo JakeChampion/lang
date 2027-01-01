@@ -27,6 +27,7 @@ import "std/png";
 import "std/f64";
 import "std/json";
 import "std/array";
+import "std/process";
 import "std/result";
 import "std/option";
 import "./common";
@@ -62,7 +63,7 @@ struct ArchiveStatus { revision: i64, documents: i32, terms: i32, words: i32, pe
 struct SearchResult { revision: i64, result: lantern.Results, server_us: i64 }
 
 pub function state(): State {
-  State { directory: env("FERN_LABS_DATA").unwrap_or(""), rooms: cell_new([] as Room[]), preview: cell_new(None as Option[u8[]]), connections: cell_new(0), inputs: cell_new(0i64) }
+  State { directory: process.variable("FERN_LABS_DATA").unwrap_or(""), rooms: cell_new([] as Room[]), preview: cell_new(None as Option[u8[]]), connections: cell_new(0), inputs: cell_new(0i64) }
 }
 
 function failure(message: string): http.HttpError {

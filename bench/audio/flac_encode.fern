@@ -4,6 +4,7 @@ import "std/audio/pcm";
 import "std/audio/wire";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/bench";
@@ -54,7 +55,7 @@ function run(input: [i32], format: pcm.Format, rounds: i32): Result[(u32, i64), 
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 7 {
     return 1;
   }

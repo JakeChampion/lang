@@ -47,7 +47,7 @@ import "./tools";
 import "std/process";
 
 function fixture_dir(): string {
-  args()[1]
+  process.arguments()[1]
 }
 
 function font_dir(): string {
@@ -1557,7 +1557,7 @@ function test_a_selected_text(): test.TestOutcome {
 
 // Saves the picture of the page in the directory ASK_UI_PNG.
 function save_page(s: sim.Sim[page.Page, page.Msg], name: string): () {
-  if let Some(dir) = env("ASK_UI_PNG") {
+  if let Some(dir) = process.variable("ASK_UI_PNG") {
     let fr = sim.picture(s);
     let saved = testkit.save_png(fr, dir + "/" + name);
     draw.release(fr);

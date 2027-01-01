@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-const stackChainSrc = `@noinline
+const stackChainSrc = `import "std/process";
+
+@noinline
 function leaf(n: i64): i64 {
   return n * 3i64 + 1i64;
 }
@@ -23,11 +25,13 @@ function middle(n: i64): i64 {
 }
 
 function main(): i32 {
-  return middle(args().len() as i64) as i32 & 1;
+  return middle(process.arguments().len() as i64) as i32 & 1;
 }
 `
 
-const stackCycleSrc = `@noinline
+const stackCycleSrc = `import "std/process";
+
+@noinline
 function even(n: i64): i64 {
   if (n == 0i64) {
     return 1i64;
@@ -44,7 +48,7 @@ function odd(n: i64): i64 {
 }
 
 function main(): i32 {
-  return even(args().len() as i64) as i32 & 1;
+  return even(process.arguments().len() as i64) as i32 & 1;
 }
 `
 
@@ -68,7 +72,9 @@ function main(): i32 {
 
 // A call through a function value and a call through a dyn reach the function
 // with the largest frame.
-const stackPointerSrc = `trait Shape { function (s: Self) area(n: i64): i64; }
+const stackPointerSrc = `import "std/process";
+
+trait Shape { function (s: Self) area(n: i64): i64; }
 
 struct Small { w: i64 }
 
@@ -105,7 +111,7 @@ function apply(fs: ((i64) => i64)[], n: i64): i64 {
 }
 
 function main(): i32 {
-  let n = args().len() as i64;
+  let n = process.arguments().len() as i64;
   let shapes: (dyn Shape)[] = [Small { w: n }, Large { w: n }];
   let t = apply([(x: i64): i64 => x + n, (x: i64): i64 => deep_value(x) * deep_value(n)], n);
   for s in shapes {

@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -512,7 +513,7 @@ function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.St
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("c", "bytes", opt_bytes()));
   opts = opts.append(gnu.valued("n", "lines", opt_lines()));

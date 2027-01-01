@@ -1,5 +1,6 @@
 import "core/cmp";
 import "std/array";
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/io";
@@ -48,7 +49,7 @@ function format_row(c: Counts, sh: Show, label: string): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let none = Show { lines: false, words: false, bytes: false, chars: false };
   let sh = none;
   let inputs: string[] = [];

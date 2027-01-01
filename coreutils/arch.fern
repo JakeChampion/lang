@@ -1,5 +1,6 @@
 import "./lib/gnu";
 import "./lib/sys";
+import "std/process";
 
 function help_text(): string {
   let out = "";
@@ -12,7 +13,7 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  let operands = gnu.parse_standard_options_only(args(), "arch", help_text(), 1);
+  let operands = gnu.parse_standard_options_only(process.arguments(), "arch", help_text(), 1);
   if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }

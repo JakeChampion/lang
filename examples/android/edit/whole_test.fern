@@ -8,6 +8,7 @@ import "std/clock";
 import "std/filesystem";
 import "std/option";
 import "std/poll";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -98,7 +99,7 @@ function closed(r: Rig): () {
 // An error that the person types shows its message. The person corrects it,
 // and runs the program.
 function test_whole(): test.TestOutcome {
-  let r = rig(env("FERN").unwrap_or(""));
+  let r = rig(process.variable("FERN").unwrap_or(""));
   let p = phone(r);
   let s = sim.start(program.start(p), program.program(p), text.from_faces([], []), 720, 1280, 2.0);
   s = sim.tap(s, "hello.fern");
@@ -120,7 +121,7 @@ function test_whole(): test.TestOutcome {
 
 // The Stop button ends a program that does not end.
 function test_stop(): test.TestOutcome {
-  let r = rig(env("FERN").unwrap_or(""));
+  let r = rig(process.variable("FERN").unwrap_or(""));
   let p = phone(r);
   let s = sim.start(program.start(p), program.program(p), text.from_faces([], []), 720, 1280, 2.0);
   s = sim.tap(s, "hello.fern");

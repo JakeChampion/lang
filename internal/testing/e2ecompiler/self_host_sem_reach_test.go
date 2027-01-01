@@ -315,7 +315,9 @@ func TestSelfHostSemReachOption(t *testing.T) {
 	}
 }
 
-const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32): i32 {
+const semReachCaptureProg = `import "std/process";
+
+@noinline function each(xs: i32[], f: (i32) => i32): i32 {
   let t: i32 = 0;
   for x in xs {
     t = t + f(x);
@@ -333,7 +335,7 @@ const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32)
 }
 
 function main(): i32 {
-  return pick(args().len() > 0, [1, 2, 3]) + pick(args().len() > 5, [4]);
+  return pick(process.arguments().len() > 0, [1, 2, 3]) + pick(process.arguments().len() > 5, [4]);
 }
 `
 
@@ -346,7 +348,9 @@ func TestSelfHostSemReachCapture(t *testing.T) {
 	}
 }
 
-const semReachTransportProg = `struct Cfg { loud: bool, n: i32 }
+const semReachTransportProg = `import "std/process";
+
+struct Cfg { loud: bool, n: i32 }
 
 struct Job { id: i32, step: i32 }
 
@@ -383,7 +387,7 @@ struct Job { id: i32, step: i32 }
 }
 
 function main(): i32 {
-  let c: Cfg = made((): Cfg => Cfg { loud: LOUD, n: args().len() + 2 });
+  let c: Cfg = made((): Cfg => Cfg { loud: LOUD, n: process.arguments().len() + 2 });
   let jobs: Job[] = [];
   if (JOBS) {
     jobs = jobs.append(Job { id: c.n, step: 5 });
@@ -437,6 +441,7 @@ func TestSelfHostSemReachTransport(t *testing.T) {
 }
 
 const serveWithoutH2Prog = `import "std/http";
+import "std/process";
 import "std/serve";
 import "std/platform";
 import "std/tls/identity";
@@ -449,7 +454,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 
 function main(): i32 {
   let opts: serve.Config = serve.Config { ...serve.config(), max_connections: 16384 };
-  match (env("TLS_PEM")) {
+  match (process.variable("TLS_PEM")) {
     Some(pem) => {
       match (identity.from_pem(pem, pem)) {
         Ok(id) => {
@@ -465,7 +470,7 @@ function main(): i32 {
     },
     None => {}
   }
-  if (env("H3").is_some()) {
+  if (process.variable("H3").is_some()) {
     opts = opts.with_h3();
   }
   return serve.exit_code(serve.supervise(8080, opts, handle));
@@ -501,6 +506,7 @@ func TestSelfHostSemReachServeWithoutH2(t *testing.T) {
 }
 
 const serveWithoutH3Prog = `import "std/http";
+import "std/process";
 import "std/serve";
 import "std/platform";
 import "std/tls/identity";
@@ -513,7 +519,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 
 function main(): i32 {
   let opts: serve.Config = serve.Config { ...serve.config(), max_connections: 16384 };
-  match (env("TLS_PEM")) {
+  match (process.variable("TLS_PEM")) {
     Some(pem) => {
       match (identity.from_pem(pem, pem)) {
         Ok(id) => {

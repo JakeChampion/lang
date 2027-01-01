@@ -8,6 +8,7 @@ import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/kv";
+import "std/process";
 import "std/result";
 import "std/test";
 import "./dim";
@@ -88,7 +89,7 @@ function ready(f: Fake): sim.Sim[page.Model, page.Msg] {
 }
 
 function saved(s: sim.Sim[page.Model, page.Msg], name: string): () {
-  if let Some(out) = env("DIM_UI_PNG") {
+  if let Some(out) = process.variable("DIM_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

@@ -9,12 +9,14 @@ import (
 	"testing"
 )
 
-const slotCallProg = `@noinline function apply(f: (i32) => i32, x: i32): i32 { return f(x) + f(x + 1); }
+const slotCallProg = `import "std/process";
+
+@noinline function apply(f: (i32) => i32, x: i32): i32 { return f(x) + f(x + 1); }
 @noinline function wide(f: (i32, i32, i32, i32, i32, i32, i32, i32, i32) => i32): i32 { return f(1, 2, 3, 4, 5, 6, 7, 8, 9); }
 function inc(x: i32): i32 { return x + 1; }
 function sum9(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32): i32 { return a + b + c + d + e + f + g + h + i; }
 function main(): i32 {
-    let k: i32 = args().len() + 2;
+    let k: i32 = process.arguments().len() + 2;
     let add = (x: i32): i32 => x + k;
     let sum = (a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32): i32 => sum9(a, b, c, d, e, f, g, h, i) + k - 3;
     return apply(inc, 3) + apply(add, 10) + wide(sum);
@@ -65,10 +67,12 @@ func TestSelfHostSlotCall(t *testing.T) {
 	}
 }
 
-const callResultProg = `@noinline function one(f: (i32) => i32): i32 { return f(1); }
+const callResultProg = `import "std/process";
+
+@noinline function one(f: (i32) => i32): i32 { return f(1); }
 @noinline function seven(f: (i32, i32, i32, i32, i32, i32, i32) => i32): i32 { return f(1, 2, 3, 4, 5, 6, 7); }
 function main(): i32 {
-    let k: i32 = args().len() + 2;
+    let k: i32 = process.arguments().len() + 2;
     let g = (a: i32): i32 => a + k;
     let s = (a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, q: i32): i32 => a + b + c + d + e + f + q + k;
     return one(g) + seven(s);

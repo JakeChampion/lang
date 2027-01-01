@@ -10,7 +10,9 @@ import (
 
 // The two bytes of a word in either order, from an array, a string and a
 // byte view. A read past the end still aborts.
-const word16Program = `@noinline
+const word16Program = `import "std/process";
+
+@noinline
 function le16(data: u8[], cur: i32, best: i32): i32 {
   let at = cur + best - 1;
   return data[at] as i32 | data[at + 1] as i32 << 8;
@@ -70,7 +72,7 @@ function main(): i32 {
   if (be16v(d, 2) != 65408) { return 8; }
   if (le16v(d, 2) != 33023) { return 9; }
   if (be16v("a\u{7f}b".as_bytes(), 1) != 32610) { return 10; }
-  if (args().len() > 1) { return le16(d, 8, 1) + be16v(d, 8); }
+  if (process.arguments().len() > 1) { return le16(d, 8, 1) + be16v(d, 8); }
   return 0;
 }
 `

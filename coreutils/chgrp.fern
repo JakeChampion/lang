@@ -1,5 +1,6 @@
 import "./chown";
+import "std/process";
 
 pub function main(): i32 {
-  chown.run(args(), true, "chgrp")
+  chown.run(process.arguments(), true, "chgrp")
 }

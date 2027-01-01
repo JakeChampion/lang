@@ -1,5 +1,6 @@
 import "./lib/gnu";
 import "./lib/sys";
+import "std/process";
 
 function help_text(): string {
   let out = "";
@@ -170,7 +171,7 @@ function from_env(value: string, name: string): string {
   if target_os() != "darwin" {
     return value;
   }
-  match env(name) {
+  match process.variable(name) {
     Some(v) => {
       return v;
     },
@@ -215,7 +216,7 @@ function line_for(s: Selection): string {
 }
 
 pub function main(): i32 {
-  let s = scan(args());
+  let s = scan(process.arguments());
   if nothing_selected(s) {
     s = Selection { ...s, kernel_name: true };
   }

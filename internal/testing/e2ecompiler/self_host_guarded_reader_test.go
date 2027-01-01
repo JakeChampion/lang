@@ -12,6 +12,7 @@ import (
 // Each program function calls a checked reader of std/binary. The reader has a
 // guard, and then calls a direct reader that the compiler puts inline.
 const guardedReaderSrc = `import "std/binary";
+import "std/process";
 @noinline function be16(b: [u8], n: i32): u16 { match binary.read_u16_be(b, n) { Ok(v) => v, Err(_) => 7 } }
 @noinline function be32(b: [u8], n: i32): u32 { match binary.read_u32_be(b, n) { Ok(v) => v, Err(_) => 7 } }
 @noinline function be64(b: [u8], n: i32): u64 { match binary.read_u64_be(b, n) { Ok(v) => v, Err(_) => 7 } }
@@ -27,7 +28,7 @@ const guardedReaderSrc = `import "std/binary";
 @noinline function direct(b: [u8], n: i32): u32 { binary.u32_be_at(b, n) }
 function main(): i32 {
   let b: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  let n = args().len() - 2;
+  let n = process.arguments().len() - 2;
   print(f"{be16(b, n)} {be32(b, n)} {be64(b, n)} {le16(b, n)} {le32(b, n)} {le64(b, n)} {direct(b, n + 2)}");
   print(f"{sum_be16(b, n)} {sum_be32(b, n)} {sum_be64(b, n)} {sum_le16(b, n)} {sum_le32(b, n)} {sum_le64(b, n)}");
   0

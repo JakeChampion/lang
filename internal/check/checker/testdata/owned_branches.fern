@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 
 struct Box { data: u8[] }
@@ -137,7 +138,7 @@ function main(): i32 {
   if (loop_local_moves() != 18) {
     return 13;
   }
-  let data = args()[0].bytes();
+  let data = process.arguments()[0].bytes();
   if (data.len() == 0) {
     return 5;
   }

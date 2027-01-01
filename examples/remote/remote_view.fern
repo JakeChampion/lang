@@ -19,6 +19,7 @@ import "./peer";
 import "./protocol";
 import "./session";
 import "./source";
+import "std/process";
 
 // The client stops with an error when no picture comes in this time.
 const QUIET_NANOS: i64 = 10000000000i64;
@@ -78,7 +79,7 @@ function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let screen = argv.len() == 8 && argv[7] == "screen";
   if argv.len() != 7 && !screen || argv[4] != "pair" && argv[4] != "known" {
     return usage();

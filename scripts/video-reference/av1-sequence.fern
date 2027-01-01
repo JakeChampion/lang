@@ -1,11 +1,12 @@
 // Emit independently comparable metadata for one AV1 sequence-header OBU.
 import "std/filesystem";
+import "std/process";
 import "std/video/av1/sequence";
 import "std/video/frame";
 import "../../tests/stdlib/video_av1_sequence_fields" as fields;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

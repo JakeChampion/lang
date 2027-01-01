@@ -106,7 +106,8 @@ func TestServeH3SocketX86_64(t *testing.T) {
 	})
 }
 
-const serveH3SocketClient = `import "std/time";
+const serveH3SocketClient = `import "std/process";
+import "std/time";
 import "std/clock";
 import "std/net";
 import "std/quic/conn";
@@ -121,7 +122,7 @@ import "std/string";
 import "std/rand";
 import "std/i32";
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(peer) = net.socket_addr_parse(argv[1]) else { return 2; };
   let Ok(local) = net.socket_addr_parse(argv[2]) else { return 2; };
   let Ok(roots) = verify.roots_from_file(argv[3]) else { return 2; };

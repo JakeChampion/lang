@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/io_buffered";
@@ -41,7 +42,7 @@ function format_counts(label: string, c: Counts): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let total = Counts { lines: 0, words: 0, bytes: 0 };
   let nfiles = 0;
   let status = 0;

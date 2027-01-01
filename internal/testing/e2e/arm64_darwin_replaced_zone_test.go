@@ -11,6 +11,7 @@ import (
 
 func TestArm64DarwinReplacedZoneLocal(t *testing.T) {
 	const prog = `import "std/clock";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -38,7 +39,7 @@ function declare_options(): gnu.Opt[] {
 
 function scan_options(): (Scan, string[]) {
   let s: Scan = Scan { date_text: "", has_date: false, file: "", has_file: false, reference: "", has_reference: false, format: "", has_format: false, utc: false, debug: false };
-  let g: gnu.Getopt = gnu.getopt_new(args(), declare_options(), "date", "help\n", 1);
+  let g: gnu.Getopt = gnu.getopt_new(process.arguments(), declare_options(), "date", "help\n", 1);
   while (true) {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

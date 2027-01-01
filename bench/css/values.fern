@@ -7,6 +7,7 @@ import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/string";
 
@@ -37,7 +38,7 @@ function pass(lines: string[]): Tally {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 {
     print("usage: values RUNS FILE...");
     return 2;

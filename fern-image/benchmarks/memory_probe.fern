@@ -3,6 +3,7 @@ import "../packages/pixels/pixels";
 import "../packages/resize/resize";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 @noinline
 function source_image(): Result[pixels.Image, pixels.ImageError] {
@@ -188,7 +189,7 @@ function eager(count: i32, keep: bool): i32 {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() != 3 || av[2] != "16" && av[2] != "128" {
     eprint("usage: memory_probe MODE 16|128");
     return 1;

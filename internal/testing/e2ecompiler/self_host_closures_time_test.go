@@ -44,7 +44,7 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 	program := func(types int) string {
 		var b strings.Builder
-		b.WriteString("trait Sized {\n  function (self: Self) size(): i32;\n}\n")
+		b.WriteString("import \"std/process\";\ntrait Sized {\n  function (self: Self) size(): i32;\n}\n")
 		b.WriteString("struct Base { v: string[] }\nimpl Sized for Base {\n  function (self: Self) size(): i32 { return self.v.len(); }\n}\n")
 		for i := range types {
 			fmt.Fprintf(&b, "struct S%d { v: string[] }\nimpl Sized for S%d {\n  function (self: Self) size(): i32 { return self.v.len() + %d; }\n}\n", i, i, i)
@@ -52,9 +52,9 @@ func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 		b.WriteString("@noinline\nfunction take(d: dyn Sized): i32 { return d.size(); }\n")
 		b.WriteString("@noinline\nfunction make(k: i32): dyn Sized {\n")
 		for i := range types {
-			fmt.Fprintf(&b, "  if (k == %d) { return S%d { v: args() }; }\n", i, i)
+			fmt.Fprintf(&b, "  if (k == %d) { return S%d { v: process.arguments() }; }\n", i, i)
 		}
-		b.WriteString("  return Base { v: args() };\n}\n")
+		b.WriteString("  return Base { v: process.arguments() };\n}\n")
 		b.WriteString("function main(): i32 {\n  let t = 0;\n")
 		for i := range types {
 			fmt.Fprintf(&b, "  t = t + take(make(%d));\n", i)
@@ -74,15 +74,15 @@ func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 // table of the concrete types (#21262).
 func TestSelfHostFunctionsOfOneDynTypeCompileInLinearTime(t *testing.T) {
 	for _, c := range []struct{ name, field, size, decl, result, value, use string }{
-		{"result", "string[]", "self.v.len()", "", "dyn Sized", "S%[1]d { v: args() }", "mk%d()"},
-		{"nothing to drop", "i32", "self.v", "", "dyn Sized", "S%[1]d { v: args().len() }", "mk%d()"},
-		{"field of one record", "string[]", "self.v.len()", "", "World", "World { item: S%[1]d { v: args() }, name: \"a\" }", "mk%d().item"},
-		{"field of own record", "string[]", "self.v.len()", "struct X%[1]d { a: string[], item: dyn Sized }\n", "X%[1]d", "X%[1]d { a: args(), item: S%[1]d { v: args() } }", "mk%d().item"},
+		{"result", "string[]", "self.v.len()", "", "dyn Sized", "S%[1]d { v: process.arguments() }", "mk%d()"},
+		{"nothing to drop", "i32", "self.v", "", "dyn Sized", "S%[1]d { v: process.arguments().len() }", "mk%d()"},
+		{"field of one record", "string[]", "self.v.len()", "", "World", "World { item: S%[1]d { v: process.arguments() }, name: \"a\" }", "mk%d().item"},
+		{"field of own record", "string[]", "self.v.len()", "struct X%[1]d { a: string[], item: dyn Sized }\n", "X%[1]d", "X%[1]d { a: process.arguments(), item: S%[1]d { v: process.arguments() } }", "mk%d().item"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			program := func(types int) string {
 				var b, calls strings.Builder
-				b.WriteString("trait Sized { function (self: Self) size(): i32; }\nstruct World { item: dyn Sized, name: string }\n")
+				b.WriteString("import \"std/process\";\ntrait Sized { function (self: Self) size(): i32; }\nstruct World { item: dyn Sized, name: string }\n")
 				one := "struct S%[1]d { v: " + c.field + " }\nimpl Sized for S%[1]d { function (self: Self) size(): i32 { return " + c.size + " + %[1]d; } }\n" +
 					c.decl + "@noinline\nfunction mk%[1]d(): " + c.result + " { return " + c.value + "; }\n"
 				for i := range types {
@@ -132,7 +132,7 @@ func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
 		for j := range callees {
 			fmt.Fprintf(&b, "function h%d(x: i32, y: i32): i32 { return x * 2 + y + %d; }\n", j, j)
 		}
-		b.WriteString("function main(): i32 {\n  let t = args().len();\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let t = process.arguments().len();\n")
 		for j := range callees {
 			fmt.Fprintf(&b, "  t = h%d(t, %d) %% 1000003;\n", j, j)
 		}
@@ -163,7 +163,7 @@ func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
 func TestSelfHostLiveLocalsAcrossTestsCompileInLessThanSquareTime(t *testing.T) {
 	program := func(locals int) string {
 		var b strings.Builder
-		b.WriteString("@noinline\nfunction h(x: i32): i32 { return x * 3; }\nfunction main(): i32 {\n  let t = args().len() as i32;\n")
+		b.WriteString("import \"std/process\";\n\n@noinline\nfunction h(x: i32): i32 { return x * 3; }\nfunction main(): i32 {\n  let t = process.arguments().len() as i32;\n")
 		for i := range locals {
 			fmt.Fprintf(&b, "  let v%d = h(t);\n", i)
 		}
@@ -185,7 +185,7 @@ func TestSelfHostLiveLocalsAcrossTestsCompileInLessThanSquareTime(t *testing.T) 
 // tags to split.
 func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
 	program := func(reads int) string {
-		return "@noinline\nfunction seed(): i32 { return args().len(); }\n" +
+		return "import \"std/process\";\n\n@noinline\nfunction seed(): i32 { return process.arguments().len(); }\n" +
 			"function f(t: i32): Option[i32] {\n  if (t % 3 == 0) { return None; }\n  return Some(t % 7);\n}\n" +
 			"function main(): i32 {\n  let t = seed();\n" +
 			strings.Repeat("  if let Some(v) = f(t) { t += v; }\n", reads) +
@@ -232,7 +232,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 	}{
 		{"constant-arms", func(n int) string {
 			var b strings.Builder
-			b.WriteString("function main(): i32 {\n  let t = 0;\n  match (args().len()) {\n")
+			b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let t = 0;\n  match (process.arguments().len()) {\n")
 			for i := range n {
 				fmt.Fprintf(&b, "    %d => { t = %d; },\n", i, 3*i)
 			}
@@ -242,7 +242,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 		{"defers", func(n int) string {
 			return "function d(k: i32): i32 {\n  let a: i32[] = [k];\n" +
 				strings.Repeat("  defer print(a.len());\n", n) +
-				"  return a[0];\n}\nfunction main(): i32 { return d(args().len()) & 1; }\n"
+				"  return a[0];\n}\nimport \"std/process\";\nfunction main(): i32 { return d(process.arguments().len()) & 1; }\n"
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -541,7 +541,7 @@ func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
 					fmt.Fprintf(&b, update, i)
 				}
 				b.WriteString("  return xs[0] + xs.len();\n}\n")
-				b.WriteString("function main(): i32 {\n  return pick(args().len(), [1, 2]) % 100;\n}\n")
+				b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  return pick(process.arguments().len(), [1, 2]) % 100;\n}\n")
 				return b.String()
 			}
 			const updates = 500
@@ -562,7 +562,7 @@ func TestSelfHostLiteralArmsCompileInLinearTime(t *testing.T) {
 		for i := range arms {
 			fmt.Fprintf(&b, "    %d => %d,\n", i, i*7)
 		}
-		b.WriteString("    _ => 1\n  };\n}\nfunction main(): i32 {\n  return pick(args().len()) % 100;\n}\n")
+		b.WriteString("    _ => 1\n  };\n}\nimport \"std/process\";\nfunction main(): i32 {\n  return pick(process.arguments().len()) % 100;\n}\n")
 		return b.String()
 	}
 	const arms = 1000
@@ -583,7 +583,7 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 		for i := range calls {
 			fmt.Fprintf(&b, "  t = t ^ g(k + %d)?;\n", i%7)
 		}
-		b.WriteString("  return Ok(t);\n}\nfunction main(): i32 {\n  return match (f(args().len())) { Ok(v) => v % 7, Err(_) => 1 };\n}\n")
+		b.WriteString("  return Ok(t);\n}\nimport \"std/process\";\nfunction main(): i32 {\n  return match (f(process.arguments().len())) { Ok(v) => v % 7, Err(_) => 1 };\n}\n")
 		return b.String()
 	}
 	const calls = 200
@@ -624,7 +624,7 @@ func enumCompareProgram(variants int) string {
 	}
 	return "import \"core/cmp\";\n@derive(cmp.Eq)\nenum E { " + names.String() + "First, Last }\n" +
 		"@noinline\nfunction count(a: E, b: E): i32 {\n  let n = 0;\n" + tests.String() + "  return n;\n}\n" +
-		"function main(): i32 {\n  return count(if args().len() > 9 { E.Last } else { E.First }, E.Last) % 7;\n}\n"
+		"import \"std/process\";\nfunction main(): i32 {\n  return count(if process.arguments().len() > 9 { E.Last } else { E.First }, E.Last) % 7;\n}\n"
 }
 
 // The time to check an enum of N variants and a match of N arms must grow with
@@ -661,7 +661,7 @@ func enumMatchProgram(variants int) string {
 	}
 	return "enum E { " + names.String() + "Last(i32) }\n" +
 		"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
-		"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
+		"import \"std/process\";\n\nfunction main(): i32 {\n  return pick(E.Last(process.arguments().len())) % 7;\n}\n"
 }
 
 // The time to compile a function that makes a record of each of N types must
@@ -674,7 +674,7 @@ func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
 			fmt.Fprintf(&b, "struct Rec%d { a: i32, b: string }\n", j)
 			fmt.Fprintf(&b, "@noinline\nfunction h%d(r: Rec%d): i32 { return r.a + r.b.len(); }\n", j, j)
 		}
-		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let k = process.arguments().len();\n  let t = 0;\n")
 		for j := range types {
 			fmt.Fprintf(&b, "  t = t + h%d(Rec%d { a: k, b: \"x\" });\n", j, j)
 		}
@@ -704,7 +704,7 @@ func TestSelfHostMethodsOfOneNameCompileInLinearTime(t *testing.T) {
 					fmt.Fprintf(&b, "struct St%d { a: i32 }\n", j)
 					fmt.Fprintf(&b, method, j)
 				}
-				b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+				b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let k = process.arguments().len();\n  let t = 0;\n")
 				for j := range types {
 					fmt.Fprintf(&b, "  t += St%d { a: k }.g();\n", j)
 				}
@@ -751,7 +751,7 @@ func TestSelfHostNestedGenericCallsCompileInPolynomialTime(t *testing.T) {
 	compileGrowth(t, func(levels int) string {
 		return "@noinline\nfunction g[T](a: T, b: i32): T { return if (b > 90000) { a } else { a }; }\n" +
 			"@noinline\nfunction f(k: i32): i32 { return " + strings.Repeat("g(", levels) + "k" + strings.Repeat(", 1)", levels) + "; }\n" +
-			"function main(): i32 { return f(args().len()) % 7; }\n"
+			"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len()) % 7; }\n"
 	}, 10, 8)
 }
 
@@ -832,7 +832,7 @@ func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
 	program := func(calls int) string {
 		return "struct P { n: i32 }\n@noinline\nfunction (self: P) add(k: i32): P { return P { n: self.n ^ k }; }\n" +
 			"@noinline\nfunction f(k: i32): i32 { return P { n: k }" + strings.Repeat(".add(3)", calls) + ".n; }\n" +
-			"function main(): i32 { return f(args().len()) % 7; }\n"
+			"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len()) % 7; }\n"
 	}
 	const calls = 100
 	short, long, over := compileGrowth(t, program, calls, 32)
@@ -850,7 +850,7 @@ func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
 		for i := range arms {
 			fmt.Fprintf(&b, " else if (k == %d) { t = %s%d; }", i*3, strings.Repeat("k ^ ", 30), i)
 		}
-		b.WriteString("\n  return t;\n}\nfunction main(): i32 { return f(args().len()) % 7; }\n")
+		b.WriteString("\n  return t;\n}\nimport \"std/process\";\nfunction main(): i32 { return f(process.arguments().len()) % 7; }\n")
 		return b.String()
 	}
 	const arms = 500
@@ -880,7 +880,7 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 					"enum N[T] { W { v: T }, Z }\nfunction uw[T](x: N[T], d: T): T { if let W { v } = x { return v; } return d; }\n" +
 					"function id[T](x: T): T { return x; }\nfunction ub[T](x: B[T]): T { return x.v; }\nfunction first[T](x: T[]): T { return x[0]; }\n@noinline\nfunction f(k: i32): i32 { return " +
 					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
-					"function main(): i32 { return f(args().len()) % 7; }\n"
+					"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len()) % 7; }\n"
 			}, 5, 8)
 			if long > 2*time.Second {
 				t.Errorf("20 levels take %v", long)
@@ -898,7 +898,7 @@ func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
 			fmt.Fprintf(&decl, "  V%d(i32),\n", i)
 			fmt.Fprintf(&body, "  if let V%d(x) = E.V%d(k) { t = t ^ x; }\n", i, i)
 		}
-		return "enum E {\n  Z,\n" + decl.String() + "}\nfunction main(): i32 {\n  let k = args().len();\n  let t = 0;\n" + body.String() + "  return t % 7;\n}\n"
+		return "enum E {\n  Z,\n" + decl.String() + "}\nimport \"std/process\";\nfunction main(): i32 {\n  let k = process.arguments().len();\n  let t = 0;\n" + body.String() + "  return t % 7;\n}\n"
 	}
 	const variants = 1000
 	short, long, over := compileGrowth(t, program, variants, 11)
@@ -920,7 +920,7 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			program := func(loops int) string {
 				var b strings.Builder
-				b.WriteString("function main(): i32 {\n  let xs = args();\n  let k = xs.len();\n  let t = 0;\n")
+				b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let xs = process.arguments();\n  let k = xs.len();\n  let t = 0;\n")
 				for i := range loops {
 					fmt.Fprintf(&b, c.loop, i)
 				}
@@ -977,7 +977,7 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 func TestSelfHostLocalLambdasCompileInLinearTime(t *testing.T) {
 	short, long, over := compileGrowth(t, func(lambdas int) string {
 		var b strings.Builder
-		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let k = process.arguments().len();\n  let t = 0;\n")
 		for i := range lambdas {
 			fmt.Fprintf(&b, "  let g%d = (x: i32): i32 => x + k + %d;\n  t = t ^ g%d(k);\n", i, i, i)
 		}
@@ -1116,7 +1116,7 @@ func TestSelfHostStepsBelowComparesCompileInLinearTime(t *testing.T) {
 		for i := range steps {
 			fmt.Fprintf(&b, "  print(if (t < k + %d) { t + 1 } else { k });\n", i)
 		}
-		b.WriteString("  return 0;\n}\nfunction main(): i32 {\n  return f(args().len() as i32, 3);\n}\n")
+		b.WriteString("  return 0;\n}\nimport \"std/process\";\nfunction main(): i32 {\n  return f(process.arguments().len() as i32, 3);\n}\n")
 		return b.String()
 	}
 	const steps = 500
@@ -1135,7 +1135,7 @@ func TestSelfHostDestructuredResultsCompileInLinearTime(t *testing.T) {
 		b.WriteString("struct Two { p: i32, q: i32 }\n")
 		b.WriteString("@noinline\nfunction pair(x: i32): (i32, i32) {\n  return (x + 1, x ^ 3);\n}\n")
 		b.WriteString("@noinline\nfunction two(x: i32): Two {\n  return Two { p: x + 1, q: x ^ 5 };\n}\n")
-		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let t = process.arguments().len() as i32;\n")
 		for i := range calls {
 			fmt.Fprintf(&b, "  let (a%d, b%d) = pair(t);\n  let Two { p: c%d, q: d%d } = two(a%d);\n  t = b%d ^ c%d ^ d%d;\n", i, i, i, i, i, i, i, i)
 		}
@@ -1158,7 +1158,7 @@ func TestSelfHostEnumsThatShareVariantNamesCompileInLinearTime(t *testing.T) {
 		for i := range enums {
 			fmt.Fprintf(&b, "enum E%d { A(i32), B }\nfunction h%d(e: E%d): i32 {\n  match (e) { E%d.A(x) => { return x; }, E%d.B => { return %d; } }\n}\n", i, i, i, i, i, i%60)
 		}
-		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let t = process.arguments().len() as i32;\n")
 		for i := range enums {
 			fmt.Fprintf(&b, "  t = t ^ h%d(E%d.A(t));\n", i, i)
 		}
@@ -1185,7 +1185,7 @@ func TestSelfHostIfExpressionsCompileInLinearTime(t *testing.T) {
 			program := func(ifs int) string {
 				var b strings.Builder
 				b.WriteString("function up(x: i32): i32 { return x + 1; }\nfunction down(x: i32): i32 { return x - 1; }\n")
-				b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+				b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let t = process.arguments().len() as i32;\n")
 				for i := range ifs {
 					fmt.Fprintf(&b, c.value, i)
 					b.WriteString(strings.Repeat("  t = t ^ 5;\n  t = t + 3;\n", 4))
@@ -1210,7 +1210,7 @@ func TestSelfHostGenericFunctionsCompileInLinearTime(t *testing.T) {
 		for i := range funcs {
 			fmt.Fprintf(&b, "function id%d[T](x: T): T { return x; }\n", i)
 		}
-		b.WriteString("function main(): i32 {\n  let s = args().len() as i32;\n")
+		b.WriteString("import \"std/process\";\nfunction main(): i32 {\n  let s = process.arguments().len() as i32;\n")
 		for i := range funcs {
 			fmt.Fprintf(&b, "  s = s + id%d(%d);\n", i, i%7)
 		}
@@ -1233,7 +1233,7 @@ func TestSelfHostFieldsOfOneRecordCompileInLinearTime(t *testing.T) {
 		for i := range fields {
 			fmt.Fprintf(&b, "fld%d: i32, ", i)
 		}
-		b.WriteString("last: i32 }\nfunction main(): i32 {\n  let n = args().len() as i32;\n  let r = R { ")
+		b.WriteString("last: i32 }\nimport \"std/process\";\nfunction main(): i32 {\n  let n = process.arguments().len() as i32;\n  let r = R { ")
 		for i := range fields {
 			fmt.Fprintf(&b, "fld%d: n + %d, ", i, i%7)
 		}
@@ -1267,7 +1267,7 @@ func TestSelfHostValuesAcrossLoopNestsCompileInLessThanCubicTime(t *testing.T) {
 		for i := range nests {
 			fmt.Fprintf(&b, "  t = t * 3 + x%d;\n", i)
 		}
-		b.WriteString("  return t;\n}\nfunction main(): i32 { return g(args().len(), 5) & 1; }\n")
+		b.WriteString("  return t;\n}\nimport \"std/process\";\nfunction main(): i32 { return g(process.arguments().len(), 5) & 1; }\n")
 		return b.String()
 	}
 	const nests = 250
@@ -1304,7 +1304,7 @@ func TestSelfHostFoldedChainCompilesInLinearTime(t *testing.T) {
 func TestSelfHostRisingThresholdsCompileInLessThanSquareTime(t *testing.T) {
 	program := func(tests int) string {
 		var b strings.Builder
-		b.WriteString("function main(): i32 {\n  let x = args().len();\n  let s = 0;\n")
+		b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let x = process.arguments().len();\n  let s = 0;\n")
 		for i := range tests {
 			fmt.Fprintf(&b, "  if (x > %[1]d) { s += %[1]d; } else { s -= 1; }\n", i)
 		}

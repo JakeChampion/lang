@@ -1,6 +1,7 @@
 import "std/errno";
 import "std/filemode";
 import "std/filesystem";
+import "std/process";
 import "std/terminal";
 import "./lib/filetype";
 import "./lib/fts";
@@ -614,7 +615,7 @@ function prompt_once(s: Settings, n: i32): bool {
 }
 
 pub function main(): i32 {
-  let parsed: (Settings, gnu.Getopt) = parse(args());
+  let parsed: (Settings, gnu.Getopt) = parse(process.arguments());
   let s = parsed.0;
   let files = parsed.1.operands();
   if files.len() == 0 {

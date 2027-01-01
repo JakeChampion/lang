@@ -1,11 +1,12 @@
 // Emit AVC picture metadata for independent parameter-set checks.
 import "std/filesystem";
+import "std/process";
 import "std/video/avc";
 import "std/video/frame";
 import "../../tests/stdlib/video_avc_pps_check" as check;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

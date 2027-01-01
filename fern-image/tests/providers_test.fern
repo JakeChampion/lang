@@ -3,6 +3,7 @@ import "../packages/pipeline/regions";
 import "../packages/pixels/pixels";
 import "../packages/resize/resize";
 import "./fixtures/provider" as fixtures;
+import "std/process";
 import "std/test";
 
 function never_cancel(): bool {
@@ -212,8 +213,8 @@ function malformed_rows(): test.TestOutcome {
 }
 
 function failures(): test.TestOutcome {
-  let expected_open = args()[0] + ": open failure";
-  let expected_read = args()[0] + ": read failure";
+  let expected_open = process.arguments()[0] + ": open failure";
+  let expected_read = process.arguments()[0] + ": read failure";
   let opens = fixtures.counters();
   let Ok(open_input) = graph(pixels.RGBA8, pipeline.RandomRows, 9, opens) else {
     return test.fail("open graph");
@@ -228,7 +229,7 @@ function failures(): test.TestOutcome {
   let Ok(valid) = graph(pixels.RGBA8, pipeline.RandomRows, 0, counts) else {
     return test.fail("valid");
   };
-  let seed = args()[0] + ": consumer failure";
+  let seed = process.arguments()[0] + ": consumer failure";
   let consume = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let consumer_error = match pipeline.fold_rows_fused(valid, 0, 2, pipeline.default_limits(), 32, never_cancel, seed, consume) { Err(pipeline.ConsumerFailure(e)) => e == seed, _ => false };
   let after = match collect(valid, 1, pipeline.default_limits(), 0, false) { Ok(v) => v.value.len() == 1, _ => false };
@@ -275,7 +276,7 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let counts = fixtures.counters();
   let bytes: u8[] = [0];
-  bytes = bytes.append(args()[0].len() as u8);
+  bytes = bytes.append(process.arguments()[0].len() as u8);
   let source = fixtures.spec(4, 4, pixels.RGBA8, pipeline.RandomRows, 0, bytes, counts);
   let Ok(input) = pipeline.from_provider(4, 4, pixels.RGBA8, source, pipeline.default_limits()) else {
     return test.fail("source");

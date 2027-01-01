@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/signal";
 import "./lib/gnu";
 
@@ -154,7 +155,7 @@ function open_outs(files: string[], append: bool, mode: i32): Copy {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("a", "append", opt_append()));
   opts = opts.append(gnu.flag("i", "ignore-interrupts", opt_ignore_interrupts()));

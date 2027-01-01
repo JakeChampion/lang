@@ -17,6 +17,7 @@
 //
 // Showcases: multiple option arguments, right-aligned numeric
 // formatting via `pad_start`.
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/io";
@@ -29,7 +30,7 @@ function slurp(path: string): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { body: "t", width: 6, sep: "\t", start: 1, incr: 1 };
   let inputs: string[] = [];
 

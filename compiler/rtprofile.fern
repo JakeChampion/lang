@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/envflag";
 import "./platforms";
@@ -10,7 +11,7 @@ pub enum Recording { NoRecording, CpuRecording, AllocRecording, CpuPprofRecordin
 // The recording that FERN_PROFILE asks for, or None when it names no
 // recording and is not an off value.
 pub function requested(): Option[Recording] {
-  let Some(v) = env("FERN_PROFILE") else {
+  let Some(v) = process.variable("FERN_PROFILE") else {
     return Some(NoRecording);
   };
   match v {
@@ -57,7 +58,7 @@ pub function allocation(r: Recording): bool {
 }
 
 pub function output(): string {
-  match env("FERN_PROFILE_FILE") {
+  match process.variable("FERN_PROFILE_FILE") {
     Some(p) => {
       return p;
     },

@@ -63,7 +63,8 @@ func TestServeH3PeerLimitX86_64(t *testing.T) {
 	}
 }
 
-const serveH3AdmissionClient = `import "std/time";
+const serveH3AdmissionClient = `import "std/process";
+import "std/time";
 import "std/clock";
 import "std/net";
 import "std/quic/conn";
@@ -125,7 +126,7 @@ function driven(cs: h3q.Conn[], socks: Socket[], peer: net.SocketAddr, buf: u8[]
 }
 
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };

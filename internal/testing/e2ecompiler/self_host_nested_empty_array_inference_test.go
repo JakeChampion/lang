@@ -30,7 +30,7 @@ func TestSelfHostNestedEmptyArrayInference(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")
-			source := tc.declarations + "\nfunction main(): i32 { let seed = args()[0] + \"-nested-array-owned-value\"; if (seed.len() < 24) { return 90; } " + tc.body + " }\n"
+			source := tc.declarations + "\nimport \"std/process\";\n\nfunction main(): i32 { let seed = process.arguments()[0] + \"-nested-array-owned-value\"; if (seed.len() < 24) { return 90; } " + tc.body + " }\n"
 			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}

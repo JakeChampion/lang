@@ -50,7 +50,7 @@ func ifLetRuntimeSource(t *testing.T, src string) string {
 		"B(42)", "B(n + 39)",
 		"C(9)", "C(n + 6)",
 		"C(13)", "C(n + 10)",
-	).Replace(src) + " function main(): i32 { return probe(args().len()); }"
+	).Replace(src) + "import \"std/process\";\n\n function main(): i32 { return probe(process.arguments().len()); }"
 }
 
 func TestSelfHostIfLetIRX86_64(t *testing.T) {

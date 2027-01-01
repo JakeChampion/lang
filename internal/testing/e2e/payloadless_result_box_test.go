@@ -3,8 +3,10 @@ package e2e
 import "testing"
 
 const payloadlessResultBoxProg = `
+import "std/process";
+
 function myenv(name: string): Option[string] {
-    return env(name);
+    return process.variable(name);
 }
 function main(): i32 {
     eprint("ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ");

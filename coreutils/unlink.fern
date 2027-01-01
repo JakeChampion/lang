@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -15,7 +16,7 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  let operands = gnu.parse_standard_options_only(args(), "unlink", help_text(), 1);
+  let operands = gnu.parse_standard_options_only(process.arguments(), "unlink", help_text(), 1);
   if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }

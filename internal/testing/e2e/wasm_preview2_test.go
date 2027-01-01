@@ -1185,10 +1185,12 @@ func TestWasmPreview2SocketCliExtrasAdapterFree(t *testing.T) {
 	tcpPort := tcpProbe.Addr().(*net.TCPAddr).Port
 	tcpProbe.Close()
 	tcpComp := build("tcpx", `import "std/clock";
-`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+`+e2eharness.NetImports+e2eharness.NetCalls+`import "std/process";
+
+function main(): i32 {
     print("starting");
     let t: i64 = clock.unix_nanos();
-    match (env("MODE")) { Some(_) => {}, None => {} }
+    match (process.variable("MODE")) { Some(_) => {}, None => {} }
     let s: Socket = net_listen_any(`+itoa(tcpPort)+`);
     if (s.fd < 0) { return 1; }
     net_close(s);
@@ -1206,9 +1208,10 @@ func TestWasmPreview2SocketCliExtrasAdapterFree(t *testing.T) {
 	defer pc.Close()
 	udpPort := pc.LocalAddr().(*net.UDPAddr).Port
 	udpComp := build("udpx", fernUDPSend+`import "std/clock";
+import "std/process";
 function main(): i32 {
     let host: string = "127.0.0.1";
-    match (env("TARGET")) { Some(v) => { host = v; }, None => {} }
+    match (process.variable("TARGET")) { Some(v) => { host = v; }, None => {} }
     let t: i64 = clock.unix_nanos();
     match (net.ipv4_parse(host)) {
         Ok(ip) => { if (send_datagram(ip, `+itoa(udpPort)+`, "telemetry") && t > 0) { return 0; } },

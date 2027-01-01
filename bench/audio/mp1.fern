@@ -5,6 +5,7 @@ import "std/audio/mp3/spectral";
 import "std/audio/wire";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/bench";
 import "std/clock";
@@ -58,7 +59,7 @@ function peak_rss(): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 6 || argv[2] != "whole" && argv[2] != "frames" || argv[5] != "decode" {
     return 1;
   }

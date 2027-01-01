@@ -1,2 +1,2 @@
-main takes no parameters; read the command line with args()
+main takes no parameters; read the command line with process.arguments()
 main returns an integer, a bool or (), not string

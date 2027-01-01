@@ -60,10 +60,12 @@ function main(): i32 { unsafe {
  return 0;
 } }
 `
-const twoReferenceAlloc = `@noinline function pair(a: i64[], b: i64[], n: i32): (i64[], i64[], bool) { return (a, b, n % 2 == 0); }
+const twoReferenceAlloc = `import "std/process";
+
+@noinline function pair(a: i64[], b: i64[], n: i32): (i64[], i64[], bool) { return (a, b, n % 2 == 0); }
 function main(): i32 {
- let a = __alloc_i64(args().len() + 1); a = a.with(0, 17i64);
- let b = __alloc_i64(args().len() + 1); b = b.with(0, 23i64);
+ let a = __alloc_i64(process.arguments().len() + 1); a = a.with(0, 17i64);
+ let b = __alloc_i64(process.arguments().len() + 1); b = b.with(0, 23i64);
  let keep_a = a; let keep_b = b; let before = __heap_alloc_count();
  for i in 0..1000 { let (x, y, even) = pair(a, b, i); if (x[0] != 17i64 || y[0] != 23i64 || even != (i % 2 == 0)) { return 91; } }
  if (__heap_alloc_count() - before != 0i64 || keep_a[0] != 17i64 || keep_b[0] != 23i64) { return 92; }
@@ -71,10 +73,12 @@ function main(): i32 {
 }
 `
 
-const twoReferenceQuadAlloc = `@noinline function quad(a: i64[], b: i64[], lo: bool, hi: bool): (i64[], i64[], bool, bool) { return (a, b, lo, hi); }
+const twoReferenceQuadAlloc = `import "std/process";
+
+@noinline function quad(a: i64[], b: i64[], lo: bool, hi: bool): (i64[], i64[], bool, bool) { return (a, b, lo, hi); }
 function main(): i32 {
- let a = __alloc_i64(args().len() + 1); a = a.with(0, 17i64);
- let b = __alloc_i64(args().len() + 1); b = b.with(0, 23i64);
+ let a = __alloc_i64(process.arguments().len() + 1); a = a.with(0, 17i64);
+ let b = __alloc_i64(process.arguments().len() + 1); b = b.with(0, 23i64);
  let keep_a = a; let keep_b = b; let before = __heap_alloc_count();
  for i in 0..1000 { let (x, y, even, high) = quad(a, b, i % 2 == 0, i % 3 == 0); if (x[0] != 17i64 || y[0] != 23i64 || even != (i % 2 == 0) || high != (i % 3 == 0)) { return 91; } }
  if (__heap_alloc_count() - before != 0i64 || keep_a[0] != 17i64 || keep_b[0] != 23i64) { return 92; }

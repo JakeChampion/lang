@@ -424,11 +424,12 @@ test("standalone mode does NOT show the embed tab strip", async ({ page }) => {
 
 // The program input: argv after the program name, and stdin. Both run
 // paths take it, and a share link carries it in the hash.
-const grepSrc = `import "std/string";
+const grepSrc = `import "std/process";
+import "std/string";
 import "std/io";
 
 function main(): i32 {
-    let argv: string[] = args();
+    let argv: string[] = process.arguments();
     if (argv.len() < 2) {
         eprint("usage: grep PATTERN");
         return 2;

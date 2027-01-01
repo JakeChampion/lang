@@ -18,11 +18,13 @@ import (
 // On x86-64 neither needs a frame pointer, so the walk from boom starts at
 // the frame pointer mid passed through: the corrupted one in the patched
 // build, the entry frame's in the control.
-const corruptFrameSrc = `@noinline
+const corruptFrameSrc = `import "std/process";
+
+@noinline
 function boom(xs: i32[], i: i32): i32 { return xs[i]; }
 @noinline
 function mid(n: i32): i32 { let r: i32 = boom([1, 2, 3], n + 7); return r + 1; }
-function main(): i32 { let r: i32 = mid(args().len()); return r - 1; }
+function main(): i32 { let r: i32 = mid(process.arguments().len()); return r - 1; }
 `
 
 var corruptFrameReport = regexp.MustCompile(`^fern: array index out of range\nbacktrace:\n(  0x[0-9a-f]{16}\n){0,1}$`)

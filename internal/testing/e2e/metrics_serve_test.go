@@ -21,6 +21,7 @@ import (
 const metricsServeSource = `import "std/number_parse";
 import "std/http";
 import "std/platform";
+import "std/process";
 import "std/serve";
 import "std/metrics";
 import "core/int";
@@ -28,7 +29,7 @@ import "core/int";
 function main(): i32 {
   let hits: metrics.Counter = metrics.counter("hits_total", "Requests the handler saw.");
   let workers: i32 = 1;
-  match (env("WORKERS")) {
+  match (process.variable("WORKERS")) {
     Some(w) => {
       match (w.parse_radix[i32](10)) {
         Ok(n) => { workers = n; },

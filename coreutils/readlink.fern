@@ -1,4 +1,5 @@
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -80,7 +81,7 @@ pub function main(): i32 {
   let no_newline = false;
   let verbose = false;
   let zero = false;
-  let g = gnu.getopt_new(args(), opts, "readlink", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "readlink", help_text(), 1);
   while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
@@ -126,7 +127,7 @@ pub function main(): i32 {
   if !zero && io.stdout().isatty() {
     qstyle = gnu.quoting_style_from_env_with(3);
   }
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       verbose = true;
     },

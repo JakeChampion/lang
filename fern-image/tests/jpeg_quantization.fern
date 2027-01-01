@@ -2,6 +2,7 @@ import "std/filesystem";
 import "../packages/codecs/jpeg/quantization";
 import "std/binary";
 import "std/i32";
+import "std/process";
 
 function never(): bool {
   false
@@ -48,7 +49,7 @@ function emit_case(path: string): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

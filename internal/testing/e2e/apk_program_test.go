@@ -14,8 +14,10 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const apkProgramSource = `function main(): i32 {
-  let argv = args();
+const apkProgramSource = `import "std/process";
+
+function main(): i32 {
+  let argv = process.arguments();
   let line = "list";
   for i in 1..argv.len() {
     line += " " + argv[i];

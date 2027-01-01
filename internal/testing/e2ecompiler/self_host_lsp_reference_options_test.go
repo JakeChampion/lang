@@ -14,11 +14,12 @@ import "./ast";
 import "./lexer";
 import "./util";
 import "./drivers/rundriver";
+import "std/process";
 
 function main():i32 {
  let source=rundriver.read_stdin("reference_probe");
  let parsed=parser.parse_module(lexer.tokenize(source));
- let av=args();
+ let av=process.arguments();
  let mod=if(av.len()>3){ast.Module{...parsed,funcs:parsed.funcs.with(0,ast.FuncDecl{...parsed.funcs[0],line:0,col:0})}}else{parsed};
  let p=lspquery.viewed(lspquery.program(mod,mod,[],[source]));
  let refs=lsprefs.references(p,util.digits_to_i32(av[1]),util.digits_to_i32(av[2]));

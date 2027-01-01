@@ -12,6 +12,7 @@ import "std/android/ui/sim";
 import "std/array";
 import "std/filesystem";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -30,7 +31,7 @@ function test_fonts(): text.Fonts {
   let found = ws.map((w: i32): Option[fonts.Found] => fonts.find_in("../paper/testfonts", "Roboto", w));
   let fs = text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]));
   // A picture needs letters of one width, which no font of the repository has.
-  match truetype.parse(filesystem.read_bytes(env("EDIT_UI_MONO").unwrap_or("")).unwrap_or([])) {
+  match truetype.parse(filesystem.read_bytes(process.variable("EDIT_UI_MONO").unwrap_or("")).unwrap_or([])) {
     Some(mono) => fs.with_fixed([mono], [400]),
     None => fs,
   }
@@ -123,7 +124,7 @@ function editing(f: Fake, name: string): sim.Sim[page.Model, page.Msg] {
 }
 
 function saved(s: sim.Sim[page.Model, page.Msg], name: string): () {
-  if let Some(out) = env("EDIT_UI_PNG") {
+  if let Some(out) = process.variable("EDIT_UI_PNG") {
     let fr = sim.picture(s);
     let _ = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

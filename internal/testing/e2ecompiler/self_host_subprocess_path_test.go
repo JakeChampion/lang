@@ -12,11 +12,11 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// The program runs args()[1] with the rest of its arguments, and prints the
+// The program runs its first argument with the rest of its arguments, and prints the
 // result of subprocess.
 const subprocessPathProg = `import "std/process";
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let rest: string[] = [];
   for i in 2..argv.len() {
     rest = rest.append(argv[i]);

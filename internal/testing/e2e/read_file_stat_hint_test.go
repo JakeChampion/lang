@@ -266,8 +266,9 @@ func TestInterpReadFileGrowsPastStatHint(t *testing.T) {
 func readFileCensusProgram(n int) string {
 	return fmt.Sprintf(`
 import "std/filesystem";
+import "std/process";
 function main(): i32 {
-    let path: string = args()[1];
+    let path: string = process.arguments()[1];
     let i: i32 = 0;
     let total: i32 = 0;
     while (i < %d) {

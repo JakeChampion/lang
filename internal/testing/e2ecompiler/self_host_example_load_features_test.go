@@ -658,6 +658,7 @@ const loadH3Server = `import "std/filesystem";
 import "std/http";
 import "std/number_parse";
 import "std/platform";
+import "std/process";
 import "std/rand";
 import "std/result";
 import "std/serve";
@@ -676,7 +677,7 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let port = argv[1].parse[i32]().unwrap_or(0);
   let Ok(cert) = filesystem.read(argv[2]) else {
     return 2;

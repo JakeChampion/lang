@@ -25,7 +25,7 @@ func TestSelfHostFunctionOfManyBlocksCompiles(t *testing.T) {
 		fmt.Fprintf(&b, "  if (k == %d) { return %d; }\n", i, i*7%1000)
 	}
 	b.WriteString("  return -1;\n}\n")
-	fmt.Fprintf(&b, "function main(): i32 {\n  print(pick(%d + args().len() * 0).to_string() + \" \" + pick(-5).to_string());\n  return 0;\n}\n", arms-2)
+	fmt.Fprintf(&b, "import \"std/process\";\n\nfunction main(): i32 {\n  print(pick(%d + process.arguments().len() * 0).to_string() + \" \" + pick(-5).to_string());\n  return 0;\n}\n", arms-2)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "arms.fern")
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {

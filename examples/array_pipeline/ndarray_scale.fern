@@ -2,6 +2,7 @@
 // Input size and round count are runtime parameters. Both builds must print
 // the same checksum. Counters include the handle's metadata, not just data.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/ndarray";
 import "std/string";
@@ -21,7 +22,7 @@ function checksum(a: ndarray.NdArray[f64]): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
   let rounds = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   if n < 1 || rounds < 1 {

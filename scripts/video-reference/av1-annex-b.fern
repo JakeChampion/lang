@@ -1,5 +1,6 @@
 // Emit AV1 Annex B ranges and payloads for independent checks.
 import "std/filesystem";
+import "std/process";
 import "std/video/av1/annex_b";
 import "std/video/av1/annex_b/input";
 import "std/audio/source";
@@ -70,7 +71,7 @@ function sequential(path: string, size: string): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() == 2 {
     return packets(argv[1]);
   }

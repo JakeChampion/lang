@@ -37,7 +37,7 @@ impl mem.Drop for Blk { function (self: Blk) drop(): () { raw_free(self.h); } }
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), "main.fern")
-			source := decls + "function work(n: i32): i32 { " + tc.body + " }\nfunction main(): i32 { return work(args().len()); }\n"
+			source := decls + "function work(n: i32): i32 { " + tc.body + " }\nimport \"std/process\";\nfunction main(): i32 { return work(process.arguments().len()); }\n"
 			if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}

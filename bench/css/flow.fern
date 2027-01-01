@@ -7,6 +7,7 @@ import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/epub/flow";
+import "std/process";
 import "std/result";
 import "std/xml";
 
@@ -27,7 +28,7 @@ function least(run: i32, old: i64, new: i64): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 4 {
     print("usage: flow RUNS SHEET DOCUMENT");
     return 2;

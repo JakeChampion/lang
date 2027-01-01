@@ -406,10 +406,11 @@ function main(): i32 {
 import "std/clock";
 
 import "std/i32";
+import "std/process";
 function probe_env(): i32 {
     let n: i32 = 0;
-    match (env("FERN_SSA_HOST_PROBE_UNSET")) { Some(v) => { n = n + 100; }, None => { n = n + 1; } }
-    match (env("PATH")) { Some(v) => { if (v.len() > 0) { n = n + 2; } }, None => { n = n + 200; } }
+    match (process.variable("FERN_SSA_HOST_PROBE_UNSET")) { Some(v) => { n = n + 100; }, None => { n = n + 1; } }
+    match (process.variable("PATH")) { Some(v) => { if (v.len() > 0) { n = n + 2; } }, None => { n = n + 200; } }
     return n;
 }
 function probe_fs(path: string): i32 {

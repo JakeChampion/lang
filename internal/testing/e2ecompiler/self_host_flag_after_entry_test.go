@@ -11,8 +11,10 @@ func TestSelfHostFlagAfterEntryIsRefused(t *testing.T) {
 	cli := newStrictCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "prog.fern")
-	prog := `function main(): i32 {
-  let av: string[] = args();
+	prog := `import "std/process";
+
+function main(): i32 {
+  let av: string[] = process.arguments();
   let i: i32 = 1;
   while (i < av.len()) {
     print(av[i]);

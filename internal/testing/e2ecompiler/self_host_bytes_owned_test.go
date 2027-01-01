@@ -52,11 +52,13 @@ func TestSelfHostBytesOwned(t *testing.T) {
 		map[string]string{"arm64-linux": want, "x86-64-linux": want, "x86-64-sanitize": want, "wasm32-wasi": want})
 }
 
-const bytesOwnedIsolationProgram = `@noinline function materialize(view: [u8]): u8[] {
+const bytesOwnedIsolationProgram = `import "std/process";
+
+@noinline function materialize(view: [u8]): u8[] {
   return __bytes_owned(view);
 }
 function main(): i32 {
-  let seed = args()[0].len() % 7;
+  let seed = process.arguments()[0].len() % 7;
   let source: u8[] = __alloc_u8(17);
   let i = 0;
   while (i < 17) { source = source.with(i, (i * 13 + seed) as u8); i = i + 1; }
@@ -76,7 +78,7 @@ function main(): i32 {
   if (empty.len() != 0) { return 3; }
   source = source.with(5, 199 as u8);
   if (retained[0] != (65 + seed) as u8 || copy[1] != (78 + seed) as u8 || source[5] != 199 as u8) { return 4; }
-  let text = args()[0] + ": owned bytes";
+  let text = process.arguments()[0] + ": owned bytes";
   let text_copy = materialize(text.as_bytes()[1:text.len() - 1]);
   let text_alias = text_copy;
   text_copy = text_copy.with(0, (text_copy[0] as i32 ^ 255) as u8);

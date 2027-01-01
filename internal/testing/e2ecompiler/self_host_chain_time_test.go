@@ -84,16 +84,16 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 			return inMain("let x: i32 = y" + strings.Repeat(" as i32", n) + ";")
 		}},
 		{"names of no written type", 1000, func(n int) string {
-			return inMain("let k = args().len(); let x = k" + strings.Repeat(" + k", n) + ";")
+			return "import \"std/process\";\n" + inMain("let k = process.arguments().len(); let x = k"+strings.Repeat(" + k", n)+";")
 		}},
 		{"names of no written type into i32", 1000, func(n int) string {
-			return inMain("let k = args().len(); let x: i32 = k" + strings.Repeat(" + k", n) + ";")
+			return "import \"std/process\";\n" + inMain("let k = process.arguments().len(); let x: i32 = k"+strings.Repeat(" + k", n)+";")
 		}},
 		{"names and literals", 1000, func(n int) string {
-			return inMain("let k = args().len(); let x: i32 = k" + strings.Repeat(" + 1 + k", n/2) + ";")
+			return "import \"std/process\";\n" + inMain("let k = process.arguments().len(); let x: i32 = k"+strings.Repeat(" + 1 + k", n/2)+";")
 		}},
 		{"floats and literals", 1000, func(n int) string {
-			return inMain("let f = args().len() as f64; let x = f" + strings.Repeat(" * 2.0 + f", n/2) + ";")
+			return "import \"std/process\";\n" + inMain("let f = process.arguments().len() as f64; let x = f"+strings.Repeat(" * 2.0 + f", n/2)+";")
 		}},
 		{"integer literals beside a float local", 1000, func(n int) string {
 			return inMain("let f = 1.5; let x = f" + strings.Repeat(" + 1", n) + ";")

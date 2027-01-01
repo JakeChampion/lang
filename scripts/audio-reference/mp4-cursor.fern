@@ -7,6 +7,7 @@ import "std/audio/source";
 import "std/hex";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 
 function bytes(samples: [f32]): u8[] {
   let output: u8[] = [];
@@ -102,7 +103,7 @@ function stream(reader: Reader, mode: string, track: Option[i32]): Result[(), st
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 || argv.len() > 4 {
     return 2;
   }

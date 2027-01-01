@@ -6,6 +6,7 @@ import "./lib/gnu";
 import "./lib/filetype";
 import "./lib/fts";
 import "./lib/mode";
+import "std/process";
 
 function opt_changes(): i32 {
   1
@@ -473,7 +474,7 @@ function current_umask(): i32 {
 }
 
 pub function main(): i32 {
-  let p = parse(args());
+  let p = parse(process.arguments());
   let s = p.s;
   if s.recursive && s.traverse == trav_physical() {
     if s.deref == 1 {

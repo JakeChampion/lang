@@ -832,12 +832,14 @@ function main(): i32 {
 `
 
 const shiftxSrc = `
+import "std/process";
+
 @noinline function shifts(x: i64, y: i32, n: i64, m: i32): i64 {
     let u: u64 = x as u64 >> n as u64;
     return (x << n) ^ (x >> n) ^ (y << m) as i64 ^ (y >> m) as i64 ^ u as i64;
 }
 function main(): i32 {
-    let k: i64 = args().len() as i64;
+    let k: i64 = process.arguments().len() as i64;
     return (shifts(0x12345678i64 * k, 0 - 99, 3i64 * k, 37) & 63i64) as i32;
 }
 `
@@ -894,6 +896,8 @@ function main(): i32 {
 `
 
 const maskTestSrc = `
+import "std/process";
+
 @noinline function masked(x: i32, tag: string): i32 {
     if ((x & 256) != 0) { print(tag); return 5; }
     return 3;
@@ -904,7 +908,7 @@ const maskTestSrc = `
 }
 function main(): i32 {
     let p: u8[] = pad([1u8, 2u8, 3u8]);
-    return masked(args().len() * 300, "set") * 10 + p.len();
+    return masked(process.arguments().len() * 300, "set") * 10 + p.len();
 }
 `
 

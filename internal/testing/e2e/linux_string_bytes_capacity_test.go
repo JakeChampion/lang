@@ -43,9 +43,10 @@ func TestSelfHostStringBytesAllocationCapacity(t *testing.T) {
 			}
 			dir := t.TempDir()
 			src, asm := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.s")
-			const program = `import "std/string";
+			const program = `import "std/process";
+import "std/string";
 function main(): i32 {
-  let bytes: u8[] = args()[0].bytes();
+  let bytes: u8[] = process.arguments()[0].bytes();
   return bytes.len();
 }
 `

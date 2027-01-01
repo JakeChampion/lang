@@ -544,7 +544,7 @@ function temp_file(m: Merge): (string, Writer) {
       }
     }
   }
-  let dir = match env("TMPDIR") {
+  let dir = match process.variable("TMPDIR") {
     Some(d) => d,
     None => "/tmp",
   };
@@ -579,7 +579,7 @@ function temp_file(m: Merge): (string, Writer) {
 }
 
 function run_editor(m: Merge, name: string): () {
-  let editor = match env("EDITOR") {
+  let editor = match process.variable("EDITOR") {
     Some(e) => e,
     None => "ed",
   };
@@ -920,7 +920,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
 
 function main(): i32 {
   gnu.open_std_streams(EXIT_TROUBLE);
-  let parsed = parse(args());
+  let parsed = parse(process.arguments());
   let cfg = parsed.0;
   let ops = parsed.1;
   if cfg.output.len() == 0 {

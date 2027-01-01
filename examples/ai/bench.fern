@@ -234,7 +234,7 @@ function record(p: Plan): Result[string, string] {
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   let p = match plan(a) {
     Ok(p) => p,
     Err(why) => {

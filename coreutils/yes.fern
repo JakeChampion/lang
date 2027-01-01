@@ -1,4 +1,5 @@
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -22,7 +23,7 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let operands = gnu.parse_standard_options_only(argv, "yes", help_text(), 1);
   let line = "y";
   if operands.len() > 0 {

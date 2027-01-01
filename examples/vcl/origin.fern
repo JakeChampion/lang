@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/http";
 import "std/number_parse";
@@ -5,7 +6,7 @@ import "std/serve";
 import "std/platform";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let port = 9000;
   if argv.len() > 1 {
     let Ok(n) = argv[1].parse[i32]() else {

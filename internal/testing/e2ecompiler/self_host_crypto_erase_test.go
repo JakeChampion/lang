@@ -25,6 +25,7 @@ import "std/crypto/aes_gcm";
 import "std/crypto/aes";
 import "std/crypto/legacy/des";
 import "std/hex";
+import "std/process";
 import "std/result";
 import "std/crypto/chacha20poly1305";
 import "std/crypto/ed25519";
@@ -275,7 +276,7 @@ function main(): i32 {
     let probe: usize = __alloc(8);
     let before: i64 = __heap_bump_bytes();
     let mode: string = "plant";
-    if (args().len() > 1) { mode = args()[1]; }
+    if (process.arguments().len() > 1) { mode = process.arguments()[1]; }
     let key: u8[] = filled(32, 65 as u8);
     let msg: u8[] = filled(40, 66 as u8);
     let nonce12: u8[] = filled(12, 67 as u8);

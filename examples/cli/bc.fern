@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -167,7 +168,7 @@ function eval_line(line: string): bool {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let ok = true;
 
   if argv.len() > 1 {

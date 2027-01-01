@@ -42,8 +42,9 @@ function missing(): GenericState[string] { return GenericState.Missing; }
 function pattern_type_value(holder: Holder): Box[string] {
   match (holder) { Held(Box) => { return Box.Packed; } }
 }
+@noinline function texts(n: i32): string[] { return ["text " + n.to_string()]; }
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = texts(1);
   let count = argv.len();
   assert(count == 1);
   let idle = Idle;

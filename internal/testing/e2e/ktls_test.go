@@ -224,6 +224,8 @@ import "std/rand";
 // The client: connects to port, offloads, sends hello and big 100000
 // and checks both answers, waits for the tickets, and reports.
 
+import "std/process";
+
 function read_text(path: string): Result[string, string] {
   match (filesystem.read(path)) {
     Ok(text) => {
@@ -522,7 +524,7 @@ function dial(port: i32): i32 {
 }
 
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   if (argv.len() >= 2 && argv[argv.len() - 2] == "client") {
     match (argv[argv.len() - 1].parse[i32]()) {
       Ok(port) => {

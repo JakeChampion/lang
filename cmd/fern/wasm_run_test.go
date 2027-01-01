@@ -11,7 +11,7 @@ func TestRunWasmUnderWasmtime(t *testing.T) {
 		t.Skip("wasmtime not on PATH")
 	}
 	bin := buildFernForStdoutTest(t)
-	entry := writeFern(t, "function main(): i32 {\n  let a: string[] = args();\n  print(a[1]);\n  return 3;\n}\n")
+	entry := writeFern(t, "import \"std/process\";\n\nfunction main(): i32 {\n  let a: string[] = process.arguments();\n  print(a[1]);\n  return 3;\n}\n")
 	for _, tc := range []struct {
 		name string
 		emit []string

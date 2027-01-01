@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -835,7 +836,7 @@ function cache_spent(c: Cache): Cache {
 
 function info_signal(): Option[signal.Signal] {
   let info = signals.named("INFO");
-  if info.is_some() || env("POSIXLY_CORRECT").is_some() {
+  if info.is_some() || process.variable("POSIXLY_CORRECT").is_some() {
     return info;
   }
   Some(signal.sigusr1())
@@ -1551,7 +1552,7 @@ function discard_all(res: Result[(), IoError], name: string, unnamed: string): b
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   scan_options(argv);
   let scan = scan_operands(argv);
   let s = scan.s;

@@ -215,7 +215,7 @@ func checkNestedArmE051(t *testing.T, bin string, runner []string, name, source 
 	if len(runner) > 0 {
 		command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
 	}
-	command.Stdin = strings.NewReader(e2eharness.StubStdio(source))
+	command.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(source))
 	ds := driverDiags(runCheckerDriver(t, command, name))
 	refused := false
 	for _, d := range ds {

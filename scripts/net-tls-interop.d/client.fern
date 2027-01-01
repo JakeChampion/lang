@@ -17,6 +17,7 @@
 // socket cases' answers when there is one.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/fetch";
 import "std/http";
@@ -37,7 +38,7 @@ struct Outcome { answer: string, tickets: client.Ticket[], resumed: bool }
 struct Raw { conn: client.Connection, data: u8[], truncated: bool }
 
 function setting(name: string, fallback: string): string {
-  match env(name) { Some(v) => v, None => fallback }
+  match process.variable(name) { Some(v) => v, None => fallback }
 }
 
 function port_of(name: string): i32 {
@@ -195,7 +196,7 @@ function main(): i32 {
   } else {
     print("nocert: refused");
   }
-  if env("BULK").is_some() {
+  if process.variable("BULK").is_some() {
     print("bulk: " + bulk(base));
   }
   print("handshakes: " + handshakes(cfg, port));

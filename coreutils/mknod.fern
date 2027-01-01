@@ -1,6 +1,7 @@
 import "std/array";
 import "std/filemode";
 import "std/filesystem";
+import "std/process";
 import "std/u64";
 import "./lib/gnu";
 import "./lib/mode";
@@ -72,7 +73,7 @@ function scan_options(): (Scan, string[]) {
   opts = opts.append(gnu.flag("Z", "", opt_z()));
 
   let s = Scan { mode_text: "", mode_given: false };
-  let g = gnu.getopt_new(args(), opts, "mknod", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "mknod", help_text(), 1);
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

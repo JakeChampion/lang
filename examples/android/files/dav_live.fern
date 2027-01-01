@@ -4,6 +4,7 @@
 // scripts/files-dav-check runs this program against wsgidav.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -12,7 +13,7 @@ import "./dav";
 import "./smb";
 
 function server(): dav.Server {
-  let parts = env("FILES_DAV_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_DAV_SERVER").unwrap_or("").split(" ");
   if parts.len() != 3 {
     return dav.Server { url: "", user: "", password: "", pin: "" };
   }
@@ -98,7 +99,7 @@ function test_rename_and_remove(): test.TestOutcome {
 // whose fingerprint is its fourth part. The phone does not trust it until
 // the server has that pin.
 function test_pinned(): test.TestOutcome {
-  let parts = env("FILES_DAV_TLS").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_DAV_TLS").unwrap_or("").split(" ");
   if parts.len() != 4 {
     return test.fail("set FILES_DAV_TLS to: url user password fingerprint");
   }
@@ -148,7 +149,7 @@ function size_of(local: string): i64 {
 // The file of FILES_DAV_LARGE goes to the server from the disk in parts:
 // the most memory that this program held is less than half of the file.
 function test_large_file(): test.TestOutcome {
-  let local = env("FILES_DAV_LARGE").unwrap_or("");
+  let local = process.variable("FILES_DAV_LARGE").unwrap_or("");
   let size = size_of(local);
   if size == 0i64 {
     return test.fail("set FILES_DAV_LARGE to the path of a large file");

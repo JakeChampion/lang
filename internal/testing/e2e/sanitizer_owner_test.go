@@ -722,7 +722,9 @@ func TestWasmSanitizeReportsUninitializedRead(t *testing.T) {
 // width of element is checked with a constant index and with a variable one.
 func TestWasmSanitizeReportsElementAfterFree(t *testing.T) {
 	const report = "fern-sanitizer: use-after-free (a released block was read)"
-	const releasedElementSrc = `@noinline
+	const releasedElementSrc = `import "std/process";
+
+@noinline
 function release(at: usize): () {
   unsafe {
     __fern_rc_dec(at);
@@ -730,7 +732,7 @@ function release(at: usize): () {
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let a: ELEM[] = [];
   for i in 0..16 {
     a = a.append(i as ELEM);

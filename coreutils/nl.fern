@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/i64";
@@ -617,7 +618,7 @@ function delimiters(cc: string): (u8[], u8[], u8[]) {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("h", "header-numbering", opt_header()));
   opts = opts.append(gnu.valued("b", "body-numbering", opt_body()));

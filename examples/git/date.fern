@@ -5,6 +5,7 @@
 // `--date=`, and `approxidate` reads the dates of `--since` and `@{...}`.
 import "std/clock";
 import "std/i64";
+import "std/process";
 import "std/string";
 import "std/time";
 import "std/tz";
@@ -22,7 +23,7 @@ const WEEKDAYS: string[] = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thu
 
 // The time now: `GIT_TEST_DATE_NOW` when it is set, as git reads it.
 pub function now(): i64 {
-  if let Some(text) = env("GIT_TEST_DATE_NOW") {
+  if let Some(text) = process.variable("GIT_TEST_DATE_NOW") {
     return atoi(text);
   }
   clock.now().sec
