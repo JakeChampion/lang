@@ -1,0 +1,17 @@
+import "core/error";
+import "./lib";
+
+function main(): i32 {
+  print(lib.failed("no answer").message());
+  match lib.stopped() {
+    Ok(n) => {
+      print(f"{n}");
+    },
+    Err(e) => {
+      print(e.message());
+    }
+  }
+  print(lib.missing("a").message());
+  print(f"{lib.mine(4)} {lib.named(lib.kind())}");
+  0
+}

@@ -1,0 +1,36 @@
+import "./kinds";
+
+enum Mine { NotFound(i32), Plain }
+
+pub function named(k: kinds.Kind): string {
+  match k {
+    kinds.Other(s) => s,
+    kinds.Interrupted => "a stop",
+  }
+}
+
+// The result type tells which enum each variant is of.
+pub function failed(why: string): IoError {
+  Other("the server", why, 5)
+}
+
+pub function stopped(): Result[i32, IoError] {
+  Err(Interrupted)
+}
+
+pub function missing(path: string): IoError {
+  let e: IoError = NotFound(path);
+  e
+}
+
+pub function mine(n: i32): i32 {
+  let m: Mine = if n > 0 { NotFound(n) } else { Plain };
+  match m {
+    Mine.NotFound(k) => k,
+    Mine.Plain => 0,
+  }
+}
+
+pub function kind(): kinds.Kind {
+  Other("a kind")
+}
