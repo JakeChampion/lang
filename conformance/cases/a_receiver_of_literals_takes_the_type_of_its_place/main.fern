@@ -1,0 +1,58 @@
+// The receiver of a method call takes its type from the place of the call. Each
+// literal and each literal local that the receiver joins takes that type too.
+import "std/option";
+
+struct Bx[T] {
+  v: T,
+}
+
+function (b: Bx[T]) got(): T {
+  b.v
+}
+
+function take(a: u64): u64 {
+  a + 1
+}
+
+function branches(c: bool): () {
+  let a: u64 = (if c { Some(3) } else { Some(18000000000000000000) }).unwrap_or(1);
+  print(a);
+  let b: u64 = match c { true => Some(3), false => Some(18000000000000000000) }.unwrap_or(1);
+  print(b);
+  print(take((if c { Some(3) } else { Some(18000000000000000000) }).unwrap_or(1)));
+  print(take((if c { Bx { v: 3 } } else { Bx { v: 18000000000000000000 } }).got()));
+  let one: u64 = 1;
+  print(one + (if c { Some(3) } else { Some(18000000000000000000) }).unwrap_or(1));
+  let t = Bx { v: 3 };
+  print(one + (if c { t } else { Bx { v: 18000000000000000000 } }).got());
+  print(t.v + one);
+}
+
+function locals(): () {
+  let a = Some(3);
+  let b: u64 = [a, Some(18000000000000000000)][1].unwrap_or(1);
+  print(b + a.unwrap_or(0));
+  let d = Bx { v: 3 };
+  print(take([d, Bx { v: 18000000000000000000 }][1].got()));
+  print(d.v);
+  let e: u64 = [Some(3), None][1].unwrap_or(18000000000000000000);
+  print(e);
+  print(take((Some(30), 1).0.unwrap_or(5000000000)));
+}
+
+function defaults(): () {
+  let a = Some(3);
+  print([a, Some(5000000000)][1].unwrap_or(1) + 1);
+  let b = [3];
+  print([b, [5000000000]][1].len());
+  let d = Bx { v: 3 };
+  print([d, Bx { v: 5000000000 }][1].got());
+}
+
+function main(): i32 {
+  branches(true);
+  branches(false);
+  locals();
+  defaults();
+  0
+}
