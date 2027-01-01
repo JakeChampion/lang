@@ -68485,13 +68485,15 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       }
     }
   }
-  if lit_field_or_index(e) && lit_read_root(e) {
+  let typed = lit_typed_scope(e, s, st);
+  // Without an open local, the read has no literal part, and the check is the only walk.
+  if typed.id != s.id && lit_field_or_index(e) && lit_read_root(e) {
     let (ct, cst, found) = lit_composite_read(e, s, st);
     if found {
       return (ct, cst, true);
     }
   }
-  (check_expr(e, lit_typed_scope(e, s, st)), st, false)
+  (check_expr(e, typed), st, false)
 }
 
 // lit_composite_read is lit_composite_part for a read of a composite literal
