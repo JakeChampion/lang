@@ -139,7 +139,7 @@ function guessed(m: model.Model, most: i32): Result[string, string] {
   let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
   let seen: string[] = [];
   for guess in guesses {
-    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
+    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most, most)?;
     seen = seen.append(if got == want { "same" } else { got.len().to_string() + " tokens" });
   }
   Ok(want.len().to_string() + ": " + seen.join(" "))
@@ -151,6 +151,26 @@ function test_guesses(): test.TestOutcome {
   // A model that stops at its last token before the limit.
   let ended = told(loaded().and_then((m: model.Model): Result[string, string] => guessed(model.Model { ...m, config: model.Config { ...small(), last_token: 4 } }, 10)));
   test.assert_eq([even, other, ended].join("|"), "10: same same same same same same|7: same same same same same same|5: same same same same same same")
+}
+
+// The tokens of a model that repeats itself, after more tokens than a
+// person can say in the time of the sound.
+function looped(m: model.Model): Result[string, string] {
+  let (heard, frames) = m.encode(audio())?;
+  let all = m.tokens(heard, frames, 40)?;
+  let wrong = [(all[0] + 1) % 8];
+  let free = m.tokens_after(m.decoder(heard, frames)?, wrong, 40, 40)?;
+  let held = m.tokens_after(m.decoder(heard, frames)?, wrong, 40, 20)?;
+  let start = held.len() < 20 && all.slice(0, held.len()) == held;
+  Ok((free == all).to_string() + " " + start.to_string())
+}
+
+function test_loop(): test.TestOutcome {
+  let words = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  let twice = words.concat(words);
+  let seen = [model.before_loop(words), model.before_loop(twice.slice(0, 16)), model.before_loop(twice), model.before_loop([0].concat(twice)), model.before_loop(words.concat([0]).concat(words)), model.before_loop(twice.with(12, 0)), model.before_loop([])];
+  let held = told(uneven().and_then(looped));
+  test.assert_eq(seen.map((v: i32): string => v.to_string()).join(" ") + "|" + held, "-1 -1 9 10 10 -1 -1|true true")
 }
 
 // `tokens` stops before the last token of the model, or at the limit.
@@ -704,6 +724,7 @@ function main(): i32 {
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
   r = r.it("a guess of the tokens does not change the tokens", test_guesses);
+  r = r.it("a loop of the model ends the tokens", test_loop);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);
   r = r.it("a bad file of weights gives an error", test_bad_files);
   r = r.it("the text of the tokens", test_vocabulary);
