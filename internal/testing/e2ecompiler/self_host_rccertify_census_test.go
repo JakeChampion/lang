@@ -1331,6 +1331,63 @@ function main(): i32 {
 	}
 }
 
+// The loop takes an element out of its array on a path that ends in exit. The
+// mutant that loses the retain of the element must not pass as the function did.
+func TestSelfHostRcCertifyLostRetainBeforeExit(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Job { name: string, pid: Option[i32], size: i32, left: i32 }
+
+@noinline
+function shut(a: i32, b: i32): i32 {
+  a + b
+}
+
+function (own j: Job) outcome(): Option[i32] {
+  if let Some(p) = j.pid {
+    if p == 9 {
+      let a = j.size;
+      let b = j.left;
+      shut(a, b);
+      return None;
+    }
+    return Some(p + j.name.len());
+  }
+  None
+}
+
+@noinline
+function total(n: i32): i32 {
+  let jobs: Job[] = [];
+  for i in 0..n {
+    jobs = jobs.append(Job { name: "a" + i.to_string(), pid: Some(i), size: i, left: 2 });
+  }
+  let t = 0;
+  for j in jobs {
+    match j.outcome() {
+      Some(k) => { t += k; },
+      None => { exit(3); }
+    }
+  }
+  t
+}
+
+function main(): i32 {
+  total(5)
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants total refuted=2 weakened=1 missed=0$`).MatchString(out) {
+		t.Fatalf("mutants of total: want no missed mutant:\n%s", out)
+	}
+}
+
 // The only release of f is on the path to exit, where the certifier ends each
 // obligation. A deletion of it changes no run, so it is not a mutant. The
 // doubled release is still one.

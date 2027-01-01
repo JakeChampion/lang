@@ -994,6 +994,14 @@ function pick(name: string): Case {
         let insts: ssa.SInst[] = [param(0), call(1, "__fern_rc_dec", [0]), const_int(2, 1), inst(ssa.RtCallIns, 3, [2], 0, "exit"), const_int(4, 0)];
         return Case { f: one_block(1, 5, insts, ret(4)), modes: [borrow], returns_unit: false };
     }
+    if (name == "undecided-release-before-an-exit") {
+        // One arm retains the load and the other does not. No value dies on a
+        // path to exit, so the release itself is unproved.
+        let b0 = block(0, [], [param(0), param(1), counted_load(2, 0, 8)], brif(1, 1, 2));
+        let b1 = block(1, [0], [call(3, "__fern_rc_inc", [2])], br(2));
+        let b2 = block(2, [0, 1], [call(4, "__fern_rc_dec", [2]), const_int(5, 1), inst(ssa.RtCallIns, 6, [5], 0, "exit"), const_int(7, 0)], ret(7));
+        return Case { f: func(2, 8, [b0, b1, b2]), modes: [borrow, value], returns_unit: false };
+    }
     if (name == "frame-view-kept") {
         // A view of a borrowed string in the frame, with no release.
         let insts: ssa.SInst[] = [param(0), inst(ssa.StrViewIns, 1, [0], 1, ""), const_int(2, 0)];
@@ -1308,6 +1316,7 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"exit-ends-the-path", nil, 0},
 		{"unit-held-into-an-exit", nil, 0},
 		{"borrow-released-before-an-exit", []string{"spent without a unit of v0"}, 0},
+		{"undecided-release-before-an-exit", nil, 1},
 		{"leak-in-an-endless-loop", []string{"leaked where it dies of v0"}, 0},
 		{"kept-before-an-endless-loop", nil, 0},
 		{"leak-before-a-loop-in-an-endless-loop", []string{"leaked where it dies of v1"}, 0},
