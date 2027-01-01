@@ -95,6 +95,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/mesh":                        "atomics,cabi,now",
 	"std/android/motion":                      "",
 	"std/android/native_window":               "",
+	"std/android/network":                     "atomics,cabi,log,now",
+	"std/android/network/bindings":            "cabi",
 	"std/android/nfc":                         "atomics,cabi,now",
 	"std/android/nfc/bindings":                "cabi",
 	"std/android/noisy":                       "atomics,cabi,now",
