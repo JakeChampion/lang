@@ -95,6 +95,9 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		{"floats and literals", 1000, func(n int) string {
 			return inMain("let f = args().len() as f64; let x = f" + strings.Repeat(" * 2.0 + f", n/2) + ";")
 		}},
+		{"terms of two literals", 1000, func(n int) string {
+			return inMain("let x: i32 = (1 ^ 1)" + strings.Repeat(" + (1 ^ 1)", n) + ";")
+		}},
 		{"elements that are structs", 500, func(n int) string {
 			return "struct P { a: i32, b: string }\n" + inMain("let x = [P { a: 0, b: \"s\" }"+strings.Repeat(", P { a: 1, b: \"s\" }", n)+"];")
 		}},
