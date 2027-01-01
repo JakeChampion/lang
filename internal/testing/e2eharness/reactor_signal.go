@@ -21,7 +21,7 @@ function deliver(): i32 {
 
 function watcher(port: i32): i32 {
     let d: async.RealDriver = async.real_driver();
-    if (d.watch_parent() != 0) { return 1; }
+    if (d.watch_parent().is_err()) { return 1; }
     let got: i32[] = d.wait(2, Some(time.duration_millis(10000)));
     if (got.len() < 2 || got[0] != 0 - 15 || got[1] != 1) { return 2; }
     match (net.connect(net.socket_addr(net.ipv4_loopback(), port))) { Ok(fd) => { net_close(fd); return 0; }, Err(e) => { return 3; } }
@@ -38,7 +38,7 @@ function parent_exit(drv: async.RealDriver): i32 {
         exit(0);
     };
     let Ok(process.Exited(0)) = process.wait_for(child) else { return 2; };
-    if (drv.watch(ln.fd, 1) != 0) { return 3; }
+    if (drv.watch(ln.fd, reactor.READ).is_err()) { return 3; }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(15000)));
     if (got.len() < 2 || got[0] != ln.fd) { return 4; }
     match (net.accept(ln)) { Ok(fd) => { net_close(fd); }, Err(e) => { return 5; } }
@@ -51,7 +51,7 @@ function parent_exit(drv: async.RealDriver): i32 {
 	if mode == "wasm" {
 		deliver = ""
 	}
-	body := `    if (drv.watch_signal(signal.sigusr1()) != 0) { return fail(2); }
+	body := `    if (drv.watch_signal(signal.sigusr1()).is_err()) { return fail(2); }
     if (drv.wait(2, Some(time.duration_millis(20))).len() != 0) { return fail(3); }
     if (deliver() != 0) { return fail(4); }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(2000)));
@@ -60,12 +60,15 @@ function parent_exit(drv: async.RealDriver): i32 {
     if (deliver() != 0) { return fail(4); }
     got = drv.wait(2, Some(time.duration_millis(2000)));
     if (got.len() < 2 || got[0] != -signal.sigusr1().number()) { return fail(7); }
-    if (drv.unwatch_signal(signal.sigusr1()) != 0) { return fail(8); }
-    if (drv.watch_signal(signal.sigusr1()) != 0) { return fail(9); }
-    if (drv.unwatch_signal(signal.sigusr1()) != 0) { return fail(10); }
+    drv.unwatch_signal(signal.sigusr1());
+    if (drv.watch_signal(signal.sigusr1()).is_err()) { return fail(9); }
+    drv.unwatch_signal(signal.sigusr1());
 `
 	imports := `import "core/int";
 import "std/async";
+import "std/errno";
+import "std/reactor";
+import "std/result";
 import "std/signal";
 import "std/time";
 `
@@ -77,11 +80,11 @@ import "std/time";
 `
 		deliver += NetCalls
 	case "interp":
-		body += `    if (drv.watch_parent() != 0) { return fail(12); }
+		body += `    if (drv.watch_parent().is_err()) { return fail(12); }
 `
 	case "wasm":
-		body = `    if (drv.watch_signal(signal.sigusr1()) != 0 - 58) { return fail(1); }
-    if (drv.watch_parent() != 0 - 58) { return fail(12); }
+		body = `    if (refused(drv.watch_signal(signal.sigusr1())) != 58) { return fail(1); }
+    if (refused(drv.watch_parent()) != 58) { return fail(12); }
 `
 	}
 	return imports + `
@@ -90,6 +93,10 @@ function fail(n: i32): i32 {
     return n;
 }
 ` + deliver + `
+
+function refused(r: Result[(), IoError]): i32 {
+    return match (r) { Ok(_) => 0, Err(e) => errno.of(e) };
+}
 
 function main(): i32 {
     let drv: async.RealDriver = async.real_driver();

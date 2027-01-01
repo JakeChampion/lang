@@ -11,6 +11,8 @@ import (
 
 const ringDriverProbe = `import "std/clock";
 import "std/async";
+import "std/errno";
+import "std/reactor";
 import "std/time";
 import "std/i32";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
@@ -24,19 +26,19 @@ function main(): i32 {
   let any: u8[] = [0u8, 0u8, 0u8, 0u8];
   let ln: Socket = net_listen(any, 0, 64, false);
   let port: i32 = net_port(ln);
-  d.watch(ln.fd, 5);
+  let _ = d.watch(ln.fd, reactor.READ.with(reactor.EXCLUSIVE));
   let c0: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   let ex: i32[] = pairs(d, 2000);
   print("exclusive listener " + (ex.len() == 2 && ex[0] == ln.fd && ex[1] == 1).to_string());
-  print("exclusive again " + d.watch(ln.fd, 5).to_string());
+  print("exclusive again " + match (d.watch(ln.fd, reactor.READ.with(reactor.EXCLUSIVE))) { Ok(_) => "0", Err(e) => "-" + errno.of(e).to_string() });
   net_close(net_accept(ln));
   net_close(c0);
-  d.watch(ln.fd, 1);
+  let _ = d.watch(ln.fd, reactor.READ);
   let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   let got: i32[] = pairs(d, 2000);
   print("listener " + (got.len() == 2 && got[0] == ln.fd && got[1] == 1).to_string());
   let a: Socket = net_accept(ln);
-  d.watch(a.fd, 1);
+  let _ = d.watch(a.fd, reactor.READ);
   net_write(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
   let first: i32[] = pairs(d, 2000);
   print("readable " + (first.len() == 2 && first[0] == a.fd && (first[1] & 1) == 1).to_string());
@@ -45,13 +47,13 @@ function main(): i32 {
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
   let n: i32 = net_read(a, buf);
   print("read " + n.to_string() + " then " + pairs(d, 100).len().to_string());
-  d.watch(a.fd, 3);
+  let _ = d.watch(a.fd, reactor.READ.with(reactor.WRITE));
   let w: i32[] = pairs(d, 2000);
   print("writable " + (w.len() == 2 && w[0] == a.fd && (w[1] & 2) == 2).to_string());
   d.unwatch(a.fd);
   net_write(c, [109u8, 111u8, 114u8, 101u8]);
   print("unwatched " + pairs(d, 100).len().to_string());
-  d.watch(a.fd, 1);
+  let _ = d.watch(a.fd, reactor.READ);
   let back: i32[] = pairs(d, 2000);
   print("watched anew " + (back.len() == 2 && back[0] == a.fd).to_string());
   net_read(a, buf);
@@ -73,7 +75,7 @@ function main(): i32 {
       ai = net_accept(ln);
       tries = tries + 1;
     }
-    d.watch(ai.fd, 1);
+    let _ = d.watch(ai.fd, reactor.READ);
     net_write(ci, [120u8]);
     cs = cs.append(ci);
     accs = accs.append(ai);
@@ -177,6 +179,7 @@ func TestRingDriverArm64(t *testing.T) {
 
 const ringRecvProbe = `import "std/clock";
 import "std/async";
+import "std/reactor";
 import "std/time";
 import "std/i32";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
@@ -227,7 +230,7 @@ function main(): i32 {
     tries = tries + 1;
   }
   let _ = net.set_nonblocking(a, true);
-  d.watch(a.fd, 9);
+  let _ = d.watch(a.fd, reactor.READ.with(reactor.AHEAD));
   let buf: u8[] = __alloc_u8(4096);
   net_write(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
   let first: i32[] = pairs(d, 2000);
@@ -241,11 +244,11 @@ function main(): i32 {
   print("pieces " + text(small, d.recv_into(a, small)) + " " + text(small, d.recv_into(a, small)) + " " + d.recv_into(a, small).to_string());
   net_write(c, [111u8, 110u8, 101u8]);
   pairs(d, 2000);
-  d.watch(a.fd, 1);
+  let _ = d.watch(a.fd, reactor.READ);
   net_write(c, [116u8, 119u8, 111u8]);
   clock.sleep_millis(50 as i64);
   print("in order " + text(buf, d.recv_into(a, buf)));
-  d.watch(a.fd, 9);
+  let _ = d.watch(a.fd, reactor.READ.with(reactor.AHEAD));
   let forty: Socket[] = [];
   let accs: Socket[] = [];
   let i: i32 = 0;
@@ -270,7 +273,7 @@ function main(): i32 {
   }
   i = 0;
   while (i < 40) {
-    d.watch(accs[i].fd, 9);
+    let _ = d.watch(accs[i].fd, reactor.READ.with(reactor.AHEAD));
     i = i + 1;
   }
   let got: i32[] = [];
@@ -374,6 +377,7 @@ func TestRingRecvArm64(t *testing.T)  { runRingRecvProbe(t, "arm64-linux") }
 
 const ringZcProbe = `import "std/clock";
 import "std/async";
+import "std/reactor";
 import "std/time";
 import "std/i32";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
@@ -439,7 +443,7 @@ function main(): i32 {
     tries = tries + 1;
   }
   let _ = net.set_nonblocking(a, true);
-  d.watch(a.fd, 8);
+  let _ = d.watch(a.fd, reactor.AHEAD);
   let data: u8[] = pattern(32768);
   print("whole " + send(d, a, c, data, 0));
   print("half " + send(d, a, c, data, 16384));

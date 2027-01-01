@@ -152,6 +152,7 @@ func CheckWorkersStopWithSupervisor(t *testing.T, cmd *exec.Cmd, addr string) {
 func ParentGoneProbe() string {
 	return `import "std/clock";
 import "std/async";
+import "std/errno";
 import "std/process";
 function main(): i32 {
     let Ok(forked) = process.fork() else { return 1; };
@@ -161,7 +162,7 @@ function main(): i32 {
     }
     clock.sleep_millis(500 as i64);
     let drv: async.RealDriver = async.real_driver();
-    print(drv.watch_parent().to_string());
+    print((match (drv.watch_parent()) { Ok(_) => 0, Err(e) => -errno.of(e) }).to_string());
     return 0;
 }
 `
