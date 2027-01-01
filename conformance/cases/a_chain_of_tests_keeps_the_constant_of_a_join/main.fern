@@ -1,0 +1,61 @@
+import "std/i32";
+
+@noinline
+function size(s: string): i32 {
+  s.len()
+}
+
+@noinline
+function show(name: string, n: i32): () {
+  print(name + " " + n.to_string());
+}
+
+// The constant 99 is in the block of the test of 7, and only the join after
+// the chain reads it.
+@noinline
+function numbers(keys: i32[]): () {
+  for k in keys {
+    if k == 20 {
+      show("a", k);
+    } else if k == 3 {
+      show("b", k);
+    } else if k == 4 {
+      show("c", k);
+    } else if k == 5 {
+      show("d", k);
+    } else {
+      let mode = 99;
+      if k == 7 {
+        mode = size("abc");
+      }
+      show("mode", mode);
+    }
+  }
+}
+
+@noinline
+function texts(keys: string[]): () {
+  for k in keys {
+    if k == "twenty" {
+      show("a", k.len());
+    } else if k == "three" {
+      show("b", k.len());
+    } else if k == "four" {
+      show("c", k.len());
+    } else if k == "five" {
+      show("d", k.len());
+    } else {
+      let mode = 77;
+      if k == "seven" {
+        mode = size("abcd");
+      }
+      show("mode", mode);
+    }
+  }
+}
+
+function main(): i32 {
+  numbers([2, 3, 20, 7, 8]);
+  texts(["two", "three", "twenty", "seven", "eight"]);
+  0
+}

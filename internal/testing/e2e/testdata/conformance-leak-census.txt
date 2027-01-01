@@ -2204,3 +2204,4 @@ arrays_of_literal_tuples_join_part_by_part 0
 two_instances_of_a_generic_function_have_two_names  0
 read_of_a_generic_call_takes_the_float_of_a_branch 0
 a_string_match_of_many_arms 0
+a_chain_of_tests_keeps_the_constant_of_a_join 0

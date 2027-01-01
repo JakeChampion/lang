@@ -1,0 +1,10 @@
+mode 99
+b 3
+a 20
+mode 3
+mode 99
+mode 77
+b 5
+a 6
+mode 4
+mode 77
