@@ -159,8 +159,12 @@ function pumped(fd: i32, mtu: i32, way: page.Way, files: string[], box: worker.O
     uptime: vpn.uptime_ms,
   };
   match way {
-    page.Tunnelled(w) => tunnelled(w.conf, mtu, files, phone, box),
-    page.Direct(server) => resolver.run(blocked(files), phone, if server == "" { upstream.network } else { upstream.encrypted(server) }, box),
+    page.Tunnelled(w) => {
+      tunnelled(w.conf, mtu, files, phone, box);
+    },
+    page.Direct(server) => {
+      resolver.run(blocked(files), phone, if server == "" { upstream.network } else { upstream.encrypted(server) }, box);
+    }
   }
 }
 
