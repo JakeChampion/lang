@@ -292,7 +292,7 @@ function get(k0: Cli, path: string): (Cli, string) {
     return (k0, "ERR request");
   };
   let k: Cli = Cli { ...k0, c: sent.0 };
-  let id: i64 = sent.1;
+  let id = sent.1;
   let started: time.Instant = now();
   while (clock.elapsed(started).cmp(time.duration_seconds(30)) < 0) {
     k = pump(k, 10);
@@ -644,7 +644,7 @@ function get(k0: Cli, path: string): (Cli, string) {
     return (k0, "ERR request");
   };
   let k: Cli = Cli { ...k0, c: sent.0 };
-  let id: i64 = sent.1;
+  let id = sent.1;
   let started: time.Instant = now();
   while (clock.elapsed(started).cmp(time.duration_seconds(30)) < 0) {
     k = pump(k, 10);

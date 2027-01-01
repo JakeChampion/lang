@@ -22,7 +22,7 @@ The functions do no I/O and keep no state. A parser refuses a message that does 
 
 <<dependencies>>
 
-<<suites>>
+<<client hello>>
 
 <<key derivation>>
 
@@ -47,43 +47,30 @@ import "std/crypto";
 import "std/crypto/aes_gcm";
 import "std/crypto/chacha20poly1305";
 import "std/tls/keyschedule";
+import "std/tls/keyshare";
 import "std/tls/message";
 import "std/tls/record";
 import "std/tls/sigscheme";
+import "std/tls/suites";
 ```
 
-### `suites`
+### `client hello`
 
 The client offers the suites in this order: ECDSA before RSA, AES-128 before AES-256, and ChaCha20-Poly1305 last. Each extension code is the one the client hello sends when it offers TLS 1.2.
 
 ```fern
-<<suites>>=
+<<client hello>>=
 pub const VERSION: i32 = 0x0303;
 
 // ECDHE_ECDSA and ECDHE_RSA with AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305.
-pub const SUITES: i32[] = [0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8];
-
-// The TLS 1.3 suite with the AEAD and the hash of a TLS 1.2 suite, or None for a suite this module does not take.
-pub function suite(code: i32): Option[keyschedule.CipherSuite] {
-  if code == 0xc02b || code == 0xc02f {
-    return Some(keyschedule.Aes128GcmSha256);
-  }
-  if code == 0xc02c || code == 0xc030 {
-    return Some(keyschedule.Aes256GcmSha384);
-  }
-  if code == 0xcca9 || code == 0xcca8 {
-    return Some(keyschedule.ChaCha20Poly1305Sha256);
-  }
-  None
-}
+pub const SUITES: suites.Suite12[] = [suites.EcdsaAes128Gcm, suites.RsaAes128Gcm, suites.EcdsaAes256Gcm, suites.RsaAes256Gcm, suites.EcdsaChaCha20Poly1305, suites.RsaChaCha20Poly1305];
 
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
-pub function allows_signature(code: i32, scheme: sigscheme.SignatureScheme): bool {
-  match code {
-    0xc02f | 0xc030 | 0xcca8 => [sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512].contains(scheme),
-    0xc02b | 0xc02c | 0xcca9 => [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Ed25519].contains(scheme),
-    _ => false,
+pub function allows_signature(suite: suites.Suite12, scheme: sigscheme.SignatureScheme): bool {
+  match suite {
+    suites.RsaAes128Gcm | suites.RsaAes256Gcm | suites.RsaChaCha20Poly1305 => [sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512].contains(scheme),
+    suites.EcdsaAes128Gcm | suites.EcdsaAes256Gcm | suites.EcdsaChaCha20Poly1305 => [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Ed25519].contains(scheme),
   }
 }
 
@@ -303,7 +290,7 @@ Each parser takes a whole handshake message: the type, the 3-byte length and the
 ```fern
 <<messages>>=
 // The ECDHE parameters and their signature. params is the part that the signature covers after the two randoms.
-pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: sigscheme.SignatureScheme, signature: u8[] }
+pub struct KeyExchange { group: keyshare.NamedGroup, public: u8[], params: u8[], scheme: sigscheme.SignatureScheme, signature: u8[] }
 
 function __u16(b: [u8], at: i32): i32 {
   b[at] as i32 << 8 | b[at + 1] as i32
@@ -366,7 +353,7 @@ pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
   if end + 4 + sig_len != b.len() || sig_len == 0 {
     return Err(message.DecodeError("signature"));
   }
-  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: sigscheme.from_code(__u16(b, end)), signature: __bytes_owned(b[end + 4:b.len()]) })
+  Ok(KeyExchange { group: keyshare.named_group(__u16(b, 1)), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: sigscheme.from_code(__u16(b, end)), signature: __bytes_owned(b[end + 4:b.len()]) })
 }
 
 // The 12 bytes of verify_data of a Finished message.

@@ -1,0 +1,45 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+enum Op {
+  Yes(Box[Box[i32]]),
+  No,
+}
+
+function part(b: Option[(Box[i32], i32)]): i32 {
+  match b {
+    Some((Box { v: q }, r)) => q + r,
+    None => 0,
+  }
+}
+
+function inner(o: Op): i32 {
+  match o {
+    Yes(Box { v: Box { v: q } }) => q,
+    No => 0,
+  }
+}
+
+function main(): i32 {
+  print(part(Some((Box { v: 3 }, 4))));
+  print(part(None));
+  print(inner(Op.Yes(Box { v: Box { v: 5 } })));
+  print(inner(Op.No));
+  let c = Box { v: (Box { v: "in" }, 2) };
+  match c {
+    Box { v: (Box { v: q }, r) } => {
+      print(q);
+      print(r);
+    }
+  }
+  let d = Box { v: Box { v: Box { v: 6 } } };
+  match d {
+    Box { v: Box { v: Box { v: q } } } => {
+      print(q);
+    }
+  }
+  0
+}

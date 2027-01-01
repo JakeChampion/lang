@@ -3295,19 +3295,14 @@ function mg_clone_of(ins: typeinfer.Insts, base: string, ty: string): bool {
   false
 }
 
-// A tuple destructure binds each name to the type of its element.
-function ms_bind_var(env: typeinfer.MEnv, v: ast.StmtVar, vty: string): typeinfer.MEnv {
-  let names = v.destr.binds;
-  if ast.record_destr(v.destr) || names.len() < 2 {
-    return env.ebind(v.name, vty);
+// A destructure binds each name to the type of its part, or to no type when
+// the part has no known type.
+function ms_bind_var(env: typeinfer.MEnv, v: ast.StmtVar, vty: string, funcs: monofns.MFns): typeinfer.MEnv {
+  let out = env.ebind(v.name, vty);
+  for name in ast.destr_names(v.destr) {
+    out = out.ebind(name, "");
   }
-  let out = env;
-  for i in 0..names.len() {
-    if names[i].name.len() > 0 {
-      out = out.ebind(names[i].name, typeinfer.me_tuple_elem_type(vty, util.i32_to_string(i)));
-    }
-  }
-  out
+  typeinfer.menv_bind_destructure(out, v.destr, vty, funcs)
 }
 
 function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts, ret_ty: string): RStmtOne {
@@ -3324,7 +3319,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs), funcs), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);

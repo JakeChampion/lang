@@ -1,3 +1,4 @@
+import "std/tls/record";
 import "std/tls/sigscheme";
 import "std/test";
 import "std/result";
@@ -553,6 +554,24 @@ function records_across(p: Pair): Result[string, string] {
   let first = srd(p.server, __first(all, cut))?;
   let second = srd(first.session, __bytes_range(all, cut, all.len()))?;
   Ok(unsafe { string_from_bytes_unchecked(first.data) } + "|" + unsafe { string_from_bytes_unchecked(second.data) })
+}
+
+// A write of no bytes gives no record, and the next record still opens.
+function no_bytes(p: Pair): Result[string, string] {
+  let c = cwrite(p.client, "")?;
+  let s = swrite(p.server, "")?;
+  let Ok(framed) = s.session.write_framed(__alloc_u8(record.FRAMED_HEAD + record.FRAMED_TAIL)) else {
+    return Err("write_framed");
+  };
+  let sizes = c.output.len().to_string() + " " + s.output.len().to_string() + " " + framed.output.len().to_string();
+  Ok(sizes + " " + exchange(Pair { ...p, client: c.session, server: framed.session })?)
+}
+
+function test_no_bytes(): test.TestOutcome {
+  let Ok(p) = connect(client.config("tls.example", roots()), fixture_config(identity_of(ED_LEAF, ED_PKCS8), rand.bytes(32))) else {
+    return test.fail("no connection");
+  };
+  test.assert_eq(no_bytes(p).unwrap_or("an error"), "0 0 0 ping pong")
 }
 
 function close_both(p: Pair): Result[string, string] {
@@ -1190,6 +1209,7 @@ function main(): i32 {
   r = r.it("no signature scheme in common", test_no_common_scheme);
   r = r.it("a key that is not the chain's", test_wrong_key);
   r = r.it("close_notify", test_close);
+  r = r.it("a write of no bytes sends no record", test_no_bytes);
   r = r.it("records across reads", test_records_across_reads);
   r = r.it("KeyUpdate both ways", test_key_update);
   r = r.it("offloaded to the kernel's record layer", test_offload);

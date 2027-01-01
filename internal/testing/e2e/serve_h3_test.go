@@ -171,6 +171,7 @@ const serveH3ClientSource = `import "std/time";
 import "std/number_parse";
 import "std/net";
 import "std/quic/conn";
+import "std/quic/frames";
 import "std/quic/params";
 import "std/http/h3";
 import "std/http/h3q";
@@ -212,7 +213,7 @@ function summary(method: string, resp: HttpResponse): string {
   return out;
 }
 
-struct Asked { reqs: HttpRequest[], ids: i64[], answers: string[], got: i32, sent: bool }
+struct Asked { reqs: HttpRequest[], ids: frames.StreamId[], answers: string[], got: i32, sent: bool }
 
 function asked(c: h3q.Conn, a: Asked): (h3q.Conn, Asked) {
   let evs: h3q.Event[] = c.events;
@@ -230,7 +231,7 @@ function asked(c: h3q.Conn, a: Asked): (h3q.Conn, Asked) {
         }
       },
       h3q.StreamDropped(id, code) => {
-        print("stream " + id.to_string() + " dropped " + code.code().to_string());
+        print("stream " + id.number.to_string() + " dropped " + code.code().to_string());
         next = Asked { ...next, got: next.got + 1 };
       },
       _ => {}

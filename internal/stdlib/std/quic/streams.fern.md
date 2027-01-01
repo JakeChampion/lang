@@ -44,7 +44,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<14 function (s: Streams) __fail(e: frames.FrameError): Streams>>
 
-<<15 function (s: Streams) __on_stop(id: i64, code: i64): Streams>>
+<<15 function (s: Streams) __on_stop(id: frames.StreamId, code: i64): Streams>>
 
 <<16 pub function (s: Streams) fill(own out: u8[], room: i32): Streams>>
 
@@ -241,7 +241,7 @@ function __compact(r: Reassembly): Reassembly {
 // A stream holds both its halves in one record: from `buf` to `blocked_at`
 // the sending half, from `data` to `fin_read` the receiving half.
 struct Stream {
-  id: i64,
+  id: frames.StreamId,
   closed: bool,
   has_send: bool,
   buf: u8[],
@@ -273,7 +273,7 @@ struct Stream {
 @derive(cmp.Eq)
 enum __Delivery { NotAsked, ToSend, Sent, Acked }
 
-pub enum Event { Opened(i64), Readable(i64), ResetByPeer(i64, i64), StopRequested(i64, i64) }
+pub enum Event { Opened(frames.StreamId), Readable(frames.StreamId), ResetByPeer(frames.StreamId, i64), StopRequested(frames.StreamId, i64) }
 
 pub struct Streams {
   server: bool,
@@ -297,7 +297,7 @@ pub struct Streams {
   events: Event[],
   refused: string,
   failed: Option[frames.FrameError],
-  last_opened: i64,
+  last_opened: Option[frames.StreamId],
   read_data: u8[],
   read_fin: bool,
   filled: u8[],
@@ -315,7 +315,7 @@ pub struct Streams {
 <<7 pub function table(server: bool, local: params.Params): Streams>>=
 pub function table(server: bool, local: params.Params): Streams {
   let none = params.defaults();
-  let s = Streams { server: server, list: [], local: local, peer: none, limits: [0 as i64, 0 as i64, 0 as i64, 0 as i64], opened: [0 as i64, 0 as i64, 0 as i64, 0 as i64], limits_dirty: [false, false, false, false], closed: [0 as i64, 0 as i64, 0 as i64, 0 as i64], open_blocked: [-1i64, -1i64, -1i64, -1i64], recv_max: local.initial_max_data, recv_window: local.initial_max_data, recv_highest: 0 as i64, recv_taken: 0 as i64, recv_max_dirty: false, send_max: 0 as i64, send_sent: 0 as i64, blocked_at: -1i64, next: 0, events: [], refused: "", failed: None, last_opened: -1i64, read_data: [], read_fin: false, filled: [], resend: [], fit: false, retired: 0, index: [], base: 0 as i64 };
+  let s = Streams { server: server, list: [], local: local, peer: none, limits: [0 as i64, 0 as i64, 0 as i64, 0 as i64], opened: [0 as i64, 0 as i64, 0 as i64, 0 as i64], limits_dirty: [false, false, false, false], closed: [0 as i64, 0 as i64, 0 as i64, 0 as i64], open_blocked: [-1i64, -1i64, -1i64, -1i64], recv_max: local.initial_max_data, recv_window: local.initial_max_data, recv_highest: 0 as i64, recv_taken: 0 as i64, recv_max_dirty: false, send_max: 0 as i64, send_sent: 0 as i64, blocked_at: -1i64, next: 0, events: [], refused: "", failed: None, last_opened: None, read_data: [], read_fin: false, filled: [], resend: [], fit: false, retired: 0, index: [], base: 0 as i64 };
   let bidi = s.__peer_type(false);
   Streams { ...s, limits: s.limits.with(bidi, local.initial_max_streams_bidi).with(bidi + 2, local.initial_max_streams_uni) }
 }
@@ -354,16 +354,12 @@ function (s: Streams) __peer_type(uni: bool): i32 {
   s.__local_type(uni) ^ 1
 }
 
-function (s: Streams) __is_local(id: i64): bool {
-  (id & 1) == s.__local_type(false) as i64
+function (s: Streams) __is_local(id: frames.StreamId): bool {
+  (id.kind() & 1) == s.__local_type(false)
 }
 
-function __is_uni(id: i64): bool {
-  (id & 2) != 0
-}
-
-function (s: Streams) __recv_window(id: i64): i64 {
-  if __is_uni(id) {
+function (s: Streams) __recv_window(id: frames.StreamId): i64 {
+  if id.is_uni() {
     return s.local.initial_max_stream_data_uni;
   }
   if s.__is_local(id) {
@@ -372,8 +368,8 @@ function (s: Streams) __recv_window(id: i64): i64 {
   s.local.initial_max_stream_data_bidi_remote
 }
 
-function (s: Streams) __send_window(id: i64): i64 {
-  if __is_uni(id) {
+function (s: Streams) __send_window(id: frames.StreamId): i64 {
+  if id.is_uni() {
     return s.peer.initial_max_stream_data_uni;
   }
   if s.__is_local(id) {
@@ -382,14 +378,14 @@ function (s: Streams) __send_window(id: i64): i64 {
   s.peer.initial_max_stream_data_bidi_local
 }
 
-function (s: Streams) __new_stream(id: i64): Stream {
+function (s: Streams) __new_stream(id: frames.StreamId): Stream {
   let window = s.__recv_window(id);
   let local = s.__is_local(id);
-  Stream { id: id, closed: false, has_send: local || !__is_uni(id), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NotAsked, blocked_at: -1i64, has_recv: !local || !__is_uni(id), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NotAsked, fin_read: false }
+  Stream { id: id, closed: false, has_send: local || !id.is_uni(), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NotAsked, blocked_at: -1i64, has_recv: !local || !id.is_uni(), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NotAsked, fin_read: false }
 }
 
-function (s: Streams) __find(id: i64): i32 {
-  if (id & 2) != 0 {
+function (s: Streams) __find(id: frames.StreamId): i32 {
+  if id.is_uni() {
     let i = s.list.len() - 1;
     while i >= 0 {
       if s.list[i].id == id {
@@ -416,7 +412,7 @@ function (s: Streams) __find(id: i64): i32 {
   i
 }
 
-function (s: Streams) __scan(id: i64): i32 {
+function (s: Streams) __scan(id: frames.StreamId): i32 {
   let i = s.list.len() - 1;
   while i >= 0 {
     if s.list[i].id == id {
@@ -430,12 +426,12 @@ function (s: Streams) __scan(id: i64): i32 {
   -1
 }
 
-function __bidi_key(id: i64): i64 {
-  (id >> 2) * 2 + (id & 1)
+function __bidi_key(id: frames.StreamId): i64 {
+  id.index() * 2 + (id.kind() & 1) as i64
 }
 
-function (s: Streams) __indexed(id: i64, pos: i32): Streams {
-  if (id & 2) != 0 {
+function (s: Streams) __indexed(id: frames.StreamId, pos: i32): Streams {
+  if id.is_uni() {
     return s;
   }
   let k = __bidi_key(id) - s.base;
@@ -494,14 +490,14 @@ function (s: Streams) __refuse(why: string): Streams {
 pub function (s: Streams) open(uni: bool): Streams {
   let t = s.__local_type(uni);
   if s.opened[t] >= s.limits[t] {
-    return Streams { ...s, refused: "the peer's limit on streams is reached", last_opened: -1i64 };
+    return Streams { ...s, refused: "the peer's limit on streams is reached", last_opened: None };
   }
-  let id = s.opened[t] * 4 + t as i64;
-  let cur = Streams { ...s, list: s.list.append(s.__new_stream(id)), opened: s.opened.with(t, s.opened[t] + 1), refused: "", last_opened: id };
+  let id = frames.stream_at(t, s.opened[t]);
+  let cur = Streams { ...s, list: s.list.append(s.__new_stream(id)), opened: s.opened.with(t, s.opened[t] + 1), refused: "", last_opened: Some(id) };
   cur.__indexed(id, cur.list.len() - 1)
 }
 
-pub function (s: Streams) write(id: i64, data: u8[], fin: bool): Streams {
+pub function (s: Streams) write(id: frames.StreamId, data: u8[], fin: bool): Streams {
   let i = s.__find(id);
   if i < 0 || !s.list[i].has_send {
     return s.__refuse("no stream to write to");
@@ -517,7 +513,7 @@ pub function (s: Streams) write(id: i64, data: u8[], fin: bool): Streams {
   s.__refuse("").__put(i, Stream { ...st, buf: buf, fin: fin })
 }
 
-pub function (s: Streams) read(id: i64): Streams {
+pub function (s: Streams) read(id: frames.StreamId): Streams {
   let i = s.__find(id);
   if i < 0 || !s.list[i].has_recv {
     return s.__refuse("no stream to read from");
@@ -540,7 +536,7 @@ function (r: Reassembly) __emptied(): Reassembly {
   Reassembly { ...r, taken: r.delivered(), ready: [] }
 }
 
-pub function (s: Streams) reset(id: i64, code: i64): Streams {
+pub function (s: Streams) reset(id: frames.StreamId, code: i64): Streams {
   let i = s.__find(id);
   if i < 0 || !s.list[i].has_send {
     return s.__refuse("no stream to reset");
@@ -548,7 +544,7 @@ pub function (s: Streams) reset(id: i64, code: i64): Streams {
   s.__refuse("").__put(i, __reset_send(s.list[i], code))
 }
 
-pub function (s: Streams) stop(id: i64, code: i64): Streams {
+pub function (s: Streams) stop(id: frames.StreamId, code: i64): Streams {
   let i = s.__find(id);
   if i < 0 || !s.list[i].has_recv {
     return s.__refuse("no stream to stop");
@@ -560,7 +556,7 @@ pub function (s: Streams) stop(id: i64, code: i64): Streams {
   s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: ToSend, data: st.data.__discard() })
 }
 
-pub function (s: Streams) buffered(id: i64): i64 {
+pub function (s: Streams) buffered(id: frames.StreamId): i64 {
   let i = s.__find(id);
   if i < 0 {
     return 0 as i64;
@@ -649,13 +645,13 @@ function (s: Streams) __on_connection_frame(f: frames.Frame): Streams {
   }
 }
 
-function (s: Streams) __stream_for(id: i64, recv: bool, kind: i64): (Streams, i32) {
+function (s: Streams) __stream_for(id: frames.StreamId, recv: bool, kind: i64): (Streams, i32) {
   let local = s.__is_local(id);
-  if __is_uni(id) && local == recv {
+  if id.is_uni() && local == recv {
     return (s.__fail(__error(frames.StreamStateError, kind, "a frame for the half of a unidirectional stream that does not exist")), -1);
   }
-  let t = (id & 3) as i32;
-  let n = id / 4;
+  let t = id.kind();
+  let n = id.index();
   if local && n >= s.opened[t] {
     return (s.__fail(__error(frames.StreamStateError, kind, "a frame for a stream this side has not opened")), -1);
   }
@@ -674,7 +670,7 @@ function (s: Streams) __peer_opens(t: i32, n: i64): Streams {
   let cur = s;
   let k = s.opened[t];
   while k <= n {
-    let id = k * 4 + t as i64;
+    let id = frames.stream_at(t, k);
     cur = Streams { ...cur, list: cur.list.append(cur.__new_stream(id)), events: cur.events.append(Opened(id)) };
     cur = cur.__indexed(id, cur.list.len() - 1);
     k += 1;
@@ -683,7 +679,7 @@ function (s: Streams) __peer_opens(t: i32, n: i64): Streams {
 }
 
 // on_stream takes a STREAM frame's fields, its data a view of the packet.
-pub function (s: Streams) on_stream(id: i64, offset: i64, data: [u8], fin: bool): Streams {
+pub function (s: Streams) on_stream(id: frames.StreamId, offset: i64, data: [u8], fin: bool): Streams {
   let (cur, i) = Streams { ...s, failed: None }.__stream_for(id, true, frames.STREAM);
   if i < 0 {
     return cur;
@@ -712,7 +708,7 @@ pub function (s: Streams) on_stream(id: i64, offset: i64, data: [u8], fin: bool)
 
 // __readable_after reports the stream readable when it delivered more data, or when
 // the frame first ends it and all of its data is delivered.
-function (s: Streams) __readable_after(id: i64, i: i32, before: i64, first_fin: bool): Streams {
+function (s: Streams) __readable_after(id: frames.StreamId, i: i32, before: i64, first_fin: bool): Streams {
   let st = s.list[i];
   if st.data.delivered() > before || first_fin && st.data.delivered() == st.final_size {
     return Streams { ...s, events: s.events.append(Readable(id)) };
@@ -776,11 +772,11 @@ function (s: Streams) __on_reset(rs: frames.ResetStream): Streams {
 }
 ```
 
-### `15 function (s: Streams) __on_stop(id: i64, code: i64): Streams`
+### `15 function (s: Streams) __on_stop(id: frames.StreamId, code: i64): Streams`
 
 ```fern
-<<15 function (s: Streams) __on_stop(id: i64, code: i64): Streams>>=
-function (s: Streams) __on_stop(id: i64, code: i64): Streams {
+<<15 function (s: Streams) __on_stop(id: frames.StreamId, code: i64): Streams>>=
+function (s: Streams) __on_stop(id: frames.StreamId, code: i64): Streams {
   let (cur, i) = s.__stream_for(id, false, frames.STOP_SENDING);
   if i < 0 {
     return cur;
@@ -792,7 +788,7 @@ function (s: Streams) __on_stop(id: i64, code: i64): Streams {
   Streams { ...cur, events: cur.events.append(StopRequested(id, code)) }.__put(i, __reset_send(st, code))
 }
 
-function (s: Streams) __on_max_stream_data(id: i64, v: i64): Streams {
+function (s: Streams) __on_max_stream_data(id: frames.StreamId, v: i64): Streams {
   let (cur, i) = s.__stream_for(id, false, frames.MAX_STREAM_DATA);
   if i < 0 {
     return cur;
@@ -1217,7 +1213,7 @@ function (s: Streams) __lost_stream_frame(f: frames.Frame): Streams {
   }
 }
 
-function (s: Streams) __restate(id: i64, send: bool): Streams {
+function (s: Streams) __restate(id: frames.StreamId, send: bool): Streams {
   let i = s.__find(id);
   if i < 0 {
     return s;
@@ -1250,7 +1246,7 @@ function (s: Streams) __retire_done(i: i32): Streams {
   }
   let cur = Streams { ...s, retired: s.retired + 1 };
   if !cur.__is_local(st.id) {
-    let t = (st.id & 3) as i32;
+    let t = st.id.kind();
     let initial = cur.__initial_streams(t);
     let target = cur.closed[t] + 1 + initial;
     cur = Streams { ...cur, closed: cur.closed.with(t, cur.closed[t] + 1) };
@@ -1274,7 +1270,7 @@ function (s: Streams) __sweep(): Streams {
   for st in s.list {
     if !st.closed {
       list = list.append(st);
-      if (st.id & 2) == 0 {
+      if !st.id.is_uni() {
         let key = __bidi_key(st.id);
         if key < base {
           base = key;

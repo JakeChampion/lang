@@ -34,9 +34,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 function __request_fields(out: http.Outgoing): qpack.Field[]>>
 
-<<8 pub function (c: Conn) respond(id: i64, resp: HttpResponse): Conn>>
+<<8 pub function (c: Conn) respond(id: frames.StreamId, resp: HttpResponse): Conn>>
 
-<<9 function __find(ps: Partial[], id: i64): i32>>
+<<9 function __find(ps: Partial[], id: frames.StreamId): i32>>
 ```
 
 ### `module introduction`
@@ -73,13 +73,13 @@ import "std/time";
 ```fern
 <<3 pub enum Event>>=
 // `PastLimit`: this side reset a stream whose body passed `max_body`.
-pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), StreamDropped(i64, h3.ErrorCode), PastLimit(i64), Ended(conn.Close) }
+pub enum Event { Requested(frames.StreamId, HttpRequest), Responded(frames.StreamId, HttpResponse), StreamDropped(frames.StreamId, h3.ErrorCode), PastLimit(frames.StreamId), Ended(conn.Close) }
 
 pub struct Step { conn: Conn, output: u8[][], events: Event[], tickets: conn.Ticket[], ecn: i32 }
 
-struct Partial { id: i64, fields: qpack.Field[], chunks: u8[][], size: i32, trailers: qpack.Field[] }
+struct Partial { id: frames.StreamId, fields: qpack.Field[], chunks: u8[][], size: i32, trailers: qpack.Field[] }
 
-pub struct Conn { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: i64[], events: Event[], date: string, date_line: u8[] }
+pub struct Conn { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: frames.StreamId[], events: Event[], date: string, date_line: u8[] }
 ```
 
 ### `4 pub function transport(c: conn.Config): conn.Config`
@@ -133,14 +133,14 @@ pub function (c: Conn) done(): bool {
 }
 
 pub function (c: Conn) ready(): bool {
-  c.started && c.quic.connected() && c.session.goaway_received() < 0
+  c.started && c.quic.connected() && c.session.goaway_received().is_none()
 }
 
 // early says a client can send a request in 0-RTT before the handshake
 // ends. Only a request that is safe to replay may go early (RFC 8470
 // section 2.1).
 pub function (c: Conn) early(): bool {
-  c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received() < 0
+  c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received().is_none()
 }
 
 // tickets are the session tickets the connection received.
@@ -159,7 +159,7 @@ pub function (c: Conn) events_taken(): Conn {
 // received is the count of the body bytes of stream `id` that the connection
 // holds: for a client, the body of the response so far. It is 0 before the
 // first byte and after the response event.
-pub function (c: Conn) received(id: i64): i32 {
+pub function (c: Conn) received(id: frames.StreamId): i32 {
   let i = __find(c.partials, id);
   if i < 0 {
     return 0;
@@ -169,7 +169,7 @@ pub function (c: Conn) received(id: i64): i32 {
 
 // Parked is a connection between requests, without its events, so a client
 // pool can keep it in a cell. The events are read before it is parked.
-pub struct Parked { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: i64[], date: string, date_line: u8[] }
+pub struct Parked { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: frames.StreamId[], date: string, date_line: u8[] }
 
 pub function (c: Conn) park(): Parked {
   Parked { quic: c.quic, session: c.session, started: c.started, stopping: c.stopping, max_body: c.max_body, partials: c.partials, next: c.next, parked: c.parked, date: c.date, date_line: c.date_line }
@@ -302,7 +302,7 @@ function (c: Conn) __fatal(why: string): Conn {
   Conn { ...c, quic: c.quic.close(frames.ApplicationClose(h3.GeneralProtocolError.code()), why, time.instant_from_nanos(0)) }
 }
 
-function (c: Conn) __readable(id: i64): Conn {
+function (c: Conn) __readable(id: frames.StreamId): Conn {
   if c.session.waiting(id) {
     if c.parked.contains(id) {
       return c;
@@ -338,8 +338,7 @@ function (c: Conn) __applied(now: time.Instant): Conn {
     cur = Conn { ...cur, session: cur.session.taken(), quic: __acts(cur.quic, acts, now) };
     let k = 0;
     while k < evs.len() {
-      let id = __ended_by(evs, k);
-      if id >= 0 {
+      if let Some(id) = __ended_by(evs, k) {
         cur = cur.__whole(id, evs[k]);
         k += 2;
       } else {
@@ -351,27 +350,27 @@ function (c: Conn) __applied(now: time.Instant): Conn {
 }
 
 // __ended_by is the stream whose header section at evs[k] the next event
-// ends, or -1: a whole message with no body, taken without a Partial to
+// ends, or None: a whole message with no body, taken without a Partial to
 // gather one.
-function __ended_by(evs: h3.Event[], k: i32): i64 {
+function __ended_by(evs: h3.Event[], k: i32): Option[frames.StreamId] {
   if k + 1 >= evs.len() {
-    return 0 - 1 as i64;
+    return None;
   }
   let Some(id) = __headers_of(evs[k]) else {
-    return 0 - 1 as i64;
+    return None;
   };
   match evs[k + 1] {
     h3.StreamEnded(end) => {
       if end == id {
-        return id;
+        return Some(id);
       }
     },
     _ => {}
   }
-  0 - 1 as i64
+  None
 }
 
-function __headers_of(e: h3.Event): Option[i64] {
+function __headers_of(e: h3.Event): Option[frames.StreamId] {
   match e {
     h3.HeadersReceived(id, _) => {
       return Some(id);
@@ -434,7 +433,7 @@ function (c: Conn) __session_event(e: h3.Event): Conn {
   }
 }
 
-function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
+function (c: Conn) __headers(id: frames.StreamId, fields: qpack.Field[]): Conn {
   if c.__rejects(id) {
     return Conn { ...c, session: c.session.abort(id, h3.RequestRejected) };
   }
@@ -444,7 +443,7 @@ function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
 
 // __whole takes a message whose header section, the event e, ends its
 // stream.
-function (c: Conn) __whole(id: i64, e: h3.Event): Conn {
+function (c: Conn) __whole(id: frames.StreamId, e: h3.Event): Conn {
   if c.__rejects(id) {
     return Conn { ...c, session: c.session.abort(id, h3.RequestRejected) };
   }
@@ -467,19 +466,19 @@ function (c: Conn) __whole(id: i64, e: h3.Event): Conn {
 }
 
 // __rejects says a server that is shutting down refuses request stream id.
-function (c: Conn) __rejects(id: i64): bool {
-  c.session.is_server() && c.stopping && id >= c.next
+function (c: Conn) __rejects(id: frames.StreamId): bool {
+  c.session.is_server() && c.stopping && id.number >= c.next
 }
 
 // __next_for is the request stream a server's GOAWAY names once id opens.
-function (c: Conn) __next_for(id: i64): i64 {
-  if c.session.is_server() && id + 4 > c.next {
-    return id + 4;
+function (c: Conn) __next_for(id: frames.StreamId): i64 {
+  if c.session.is_server() && id.number + 4 > c.next {
+    return id.number + 4;
   }
   c.next
 }
 
-function (c: Conn) __data(id: i64, data: u8[]): Conn {
+function (c: Conn) __data(id: frames.StreamId, data: u8[]): Conn {
   let i = __find(c.partials, id);
   if i < 0 {
     return c;
@@ -496,7 +495,7 @@ function (c: Conn) __data(id: i64, data: u8[]): Conn {
   Conn { ...c, partials: c.partials.with(i, Partial { ...p, chunks: p.chunks.append(data), size: size as i32 }) }
 }
 
-function (c: Conn) __with_partial(id: i64, f: (Partial) => Partial): Conn {
+function (c: Conn) __with_partial(id: frames.StreamId, f: (Partial) => Partial): Conn {
   let i = __find(c.partials, id);
   if i < 0 {
     return c;
@@ -521,7 +520,7 @@ function __partial_body(p: Partial): u8[] {
   body
 }
 
-function (c: Conn) __ended(id: i64): Conn {
+function (c: Conn) __ended(id: frames.StreamId): Conn {
   let i = __find(c.partials, id);
   if i < 0 {
     return c;
@@ -540,7 +539,7 @@ function (c: Conn) __ended(id: i64): Conn {
 // (RFC 8470 section 5.2), and the client sends it again after the
 // handshake. A safe one goes on with the field Early-Data: 1, so the
 // handler knows (RFC 8470 section 5.1).
-function (c: Conn) __requested(id: i64, req: HttpRequest): Conn {
+function (c: Conn) __requested(id: frames.StreamId, req: HttpRequest): Conn {
   if !c.quic.early_stream(id) {
     return Conn { ...c, events: c.events.append(Requested(id, req)) };
   }
@@ -655,11 +654,11 @@ function __trailer_fields(t: HeaderMap): qpack.Field[] {
 }
 ```
 
-### `8 pub function (c: Conn) respond(id: i64, resp: HttpResponse): Conn`
+### `8 pub function (c: Conn) respond(id: frames.StreamId, resp: HttpResponse): Conn`
 
 ```fern
-<<8 pub function (c: Conn) respond(id: i64, resp: HttpResponse): Conn>>=
-pub function (c: Conn) respond(id: i64, resp: HttpResponse): Conn {
+<<8 pub function (c: Conn) respond(id: frames.StreamId, resp: HttpResponse): Conn>>=
+pub function (c: Conn) respond(id: frames.StreamId, resp: HttpResponse): Conn {
   match resp.body {
     BodyText(s) => {
       return c.__respond_with(id, resp, s.as_bytes());
@@ -670,7 +669,7 @@ pub function (c: Conn) respond(id: i64, resp: HttpResponse): Conn {
   }
 }
 
-function (c: Conn) __respond_with(id: i64, resp: HttpResponse, bytes: [u8]): Conn {
+function (c: Conn) __respond_with(id: frames.StreamId, resp: HttpResponse, bytes: [u8]): Conn {
   let n = bytes.len();
   if http.bodiless(resp.status) {
     n = 0;
@@ -683,29 +682,29 @@ function (c: Conn) __respond_with(id: i64, resp: HttpResponse, bytes: [u8]): Con
   sent.end(id, resp.trailers)
 }
 
-pub function (c: Conn) respond_head(id: i64, resp: HttpResponse, length: i64): Conn {
+pub function (c: Conn) respond_head(id: frames.StreamId, resp: HttpResponse, length: i64): Conn {
   Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, length, c.date_line), [], false) }.__applied(time.instant_from_nanos(0))
 }
 
-pub function (c: Conn) write(id: i64, bytes: [u8]): Conn {
+pub function (c: Conn) write(id: frames.StreamId, bytes: [u8]): Conn {
   if bytes.len() == 0 {
     return c;
   }
   Conn { ...c, session: c.session.send_data(id, bytes, false) }.__applied(time.instant_from_nanos(0))
 }
 
-pub function (c: Conn) end(id: i64, trailers: HeaderMap): Conn {
+pub function (c: Conn) end(id: frames.StreamId, trailers: HeaderMap): Conn {
   if trailers.names.len() > 0 {
     return Conn { ...c, session: c.session.send_trailers(id, __trailer_fields(trailers)) }.__applied(time.instant_from_nanos(0));
   }
   Conn { ...c, session: c.session.send_data(id, [], true) }.__applied(time.instant_from_nanos(0))
 }
 
-pub function (c: Conn) abort(id: i64, code: h3.ErrorCode): Conn {
+pub function (c: Conn) abort(id: frames.StreamId, code: h3.ErrorCode): Conn {
   Conn { ...c, session: c.session.abort(id, code), partials: __without(c.partials, id) }.__applied(time.instant_from_nanos(0))
 }
 
-pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, i64), string] {
+pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, frames.StreamId), string] {
   let whole = out.body.len() == 0 && out.trailers.names.len() == 0;
   let (cur, id) = c.__asked(out, whole)?;
   if !whole {
@@ -716,12 +715,12 @@ pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, i64), string] 
 
 // Opens a request whose body comes after it, in calls to `write` that a call
 // to `end` follows. `out` has no body.
-pub function (c: Conn) request_producing(out: http.Outgoing): Result[(Conn, i64), string] {
+pub function (c: Conn) request_producing(out: http.Outgoing): Result[(Conn, frames.StreamId), string] {
   let (cur, id) = c.__asked(out, false)?;
   Ok((cur.__applied(time.instant_from_nanos(0)), id))
 }
 
-function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, i64), string] {
+function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, frames.StreamId), string] {
   if !c.ready() && !c.early() {
     return Err("h3: the connection takes no requests");
   }
@@ -730,11 +729,11 @@ function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, i64),
 }
 ```
 
-### `9 function __find(ps: Partial[], id: i64): i32`
+### `9 function __find(ps: Partial[], id: frames.StreamId): i32`
 
 ```fern
-<<9 function __find(ps: Partial[], id: i64): i32>>=
-function __find(ps: Partial[], id: i64): i32 {
+<<9 function __find(ps: Partial[], id: frames.StreamId): i32>>=
+function __find(ps: Partial[], id: frames.StreamId): i32 {
   let i = 0;
   while i < ps.len() {
     if ps[i].id == id {
@@ -745,8 +744,8 @@ function __find(ps: Partial[], id: i64): i32 {
   -1
 }
 
-function __without_id(ids: i64[], id: i64): i64[] {
-  let out: i64[] = [];
+function __without_id(ids: frames.StreamId[], id: frames.StreamId): frames.StreamId[] {
+  let out: frames.StreamId[] = [];
   for k in ids {
     if k != id {
       out = out.append(k);
@@ -755,7 +754,7 @@ function __without_id(ids: i64[], id: i64): i64[] {
   out
 }
 
-function __without(ps: Partial[], id: i64): Partial[] {
+function __without(ps: Partial[], id: frames.StreamId): Partial[] {
   let out: Partial[] = [];
   for p in ps {
     if p.id != id {

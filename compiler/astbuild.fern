@@ -253,9 +253,9 @@ pub function p_wildcard(): ast.Pattern {
   ast.PatWildcard
 }
 
-// The pattern of a tuple with these elements.
-pub function p_tuple(elems: ast.PatElem[]): ast.Pattern {
-  ast.PatVariant(ast.PatVariant { ...variant_fields("", ""), elems: elems })
+// The pattern of a tuple with these elements, after `at @` when at is not "".
+pub function p_tuple(elems: ast.PatElem[], at: string): ast.Pattern {
+  ast.PatVariant(ast.PatVariant { ...variant_fields("", ""), elems: elems, at_binding: at })
 }
 
 pub function p_variant_n(type_name: string, prefix: string, n: i32): ast.Pattern {

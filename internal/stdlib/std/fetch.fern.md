@@ -203,6 +203,7 @@ import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
+import "std/quic/frames";
 import "core/cmp";
 ```
 
@@ -972,8 +973,8 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
 }
 
 // Sends a request on the connection `fd`. None when the connection is gone or
-// takes no more requests.
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
+// takes no more requests. A response body over `max_body` gives `BodyLimit`.
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if at < 0 {
@@ -984,7 +985,7 @@ pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let Some(stream) = opened else {
     return None;
   };
-  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
+  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn.with_body_limit(stream, max_body), out: d.out.concat(sent.output), streams: d.streams + 1 }));
   let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
   Some(id)
@@ -1330,6 +1331,9 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
       },
       h2.Reset(sid, code) => {
         streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
+      },
+      h2.TooLarge(sid) => {
+        streams -= __mail_deliver(sh, fd, sid, Err(BodyLimit));
       },
       _ => {}
     }
@@ -3061,7 +3065,7 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
+  let Some(id) = sh.submit(fd, __outgoing(req, t), req.limits.body) else {
     return Err(Io(net.ConnectionReset));
   };
   let a = __shared_wait(tr, req, started, sh, id)?;
@@ -3232,7 +3236,7 @@ function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call
   let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
   };
-  Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream))
+  Ok((__H2Call { ...call, h2: sent.conn.with_body_limit(stream, req.limits.body), out: sent.output, up: up }, stream))
 }
 
 function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
@@ -3331,6 +3335,11 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       h2.Reset(sid, code) => {
         if sid.number == stream.number {
           return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
+        }
+      },
+      h2.TooLarge(sid) => {
+        if sid.number == stream.number {
+          return Some(Err(BodyLimit));
         }
       },
       h2.Closed(code, reason) => {
@@ -3649,7 +3658,7 @@ function __h3_too_early[T: Transport](tr: T, req: Request, t: __Target, started:
 
 // __h3_asked opens the stream of the request. A body from a file comes
 // after, from __h3_fed.
-function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i64, __Upload), FetchError] {
+function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, frames.StreamId, __Upload), FetchError] {
   let up = __upload(req)?;
   match __h3_stream(h, req, t, up) {
     Ok(asked) => {
@@ -3661,14 +3670,14 @@ function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i
   }
 }
 
-function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, i64), string] {
+function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, frames.StreamId), string] {
   if up.open {
     return h.request_producing(__outgoing_head(req, t, up.left));
   }
   h.request(__outgoing(req, t))
 }
 
-function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
+function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
   let quiet = time.instant_nanos(tr.now());
   while true {
     h = __h3_flush(tr, fd, h);
@@ -3699,7 +3708,7 @@ function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32,
 
 // __h3_body_left stops a body that the answer came before the end of, with
 // `RequestCancelled`.
-function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: __Upload): h3q.Conn {
+function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): h3q.Conn {
   if up.open {
     return __h3_flush(tr, fd, h.abort(id, h3.RequestCancelled));
   }
@@ -3708,12 +3717,12 @@ function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: 
 
 // The stream takes a piece when it holds less than one. When the server or
 // the congestion window holds the bytes back, the caller waits for a datagram.
-function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): bool {
+function __h3_feeds(h: h3q.Conn, id: frames.StreamId, up: __Upload): bool {
   up.open && h.quic().buffered(id) < 65536 as i64
 }
 
 // __h3_fed gives the next piece of the file to the stream, or ends the body.
-function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
+function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = up.file else {
     return Ok((h, up));
@@ -3745,7 +3754,7 @@ function __h3_most(timeouts: Timeouts, started: i64, quiet: i64, now: i64): Resu
   Ok(most)
 }
 
-function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, FetchError]] {
+function __h3_answer(events: h3q.Event[], id: frames.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match e {
       h3q.Responded(sid, resp) => {
@@ -3869,8 +3878,12 @@ function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: bool, 
   }
 }
 
+// The bytes that a server can send before the client gives it more credit. A
+// path of 100 ms can then give 40 MB in a second.
+const H2_WINDOW: i32 = 4194304;
+
 function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchError] {
-  let start = h2.client(h2.config());
+  let start = h2.client(h2.Config { ...h2.config(), initial_window: H2_WINDOW });
   match __send_all(tr, __Conn { ...conn, h2: Some(start.conn) }, start.output) {
     Ok(c) => {
       return Ok(c);

@@ -2883,7 +2883,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
       } else if p.peek_punct() == "(" {
         let (elems, next) = parse_tuple_arm_pattern(p);
         p = next;
-        test = ast.PatternTest(astbuild.p_tuple(elems));
+        test = ast.PatternTest(astbuild.p_tuple(elems, ""));
         bind = "";
       } else if nested_pattern_start(p) {
         let (fp, fpp) = parse_pattern(p);
@@ -4245,6 +4245,10 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range: range, at_binding: at_binding }), next);
   }
   if name.len() == 0 {
+    if p.peek_punct() == "(" {
+      let (inner, next) = parse_tuple_arm_pattern(p);
+      return (astbuild.p_tuple(inner, at_binding), next);
+    }
     if p.reported_at(p.peek_line(), p.peek_col()) {
       return (astbuild.p_variant("", ""), p);
     }
@@ -4282,7 +4286,12 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     p = p.advance();
     let bn = 0;
     while p.peek_punct() != ")" && !p.at_end() {
-      if nested_pattern_start(p) {
+      if nested_pattern_start(p) || bn > 0 && p.peek_punct() == "(" {
+        if elems.len() > 0 {
+          nested = [astbuild.p_tuple(elems, "")];
+          binding = "__np" + util.i32_to_string(at_line) + "_" + util.i32_to_string(at_col) + "_0";
+          elems = [];
+        }
         let sub_line = p.peek_line();
         let sub_col = p.peek_col();
         let (sub_pat, sub_p) = parse_pattern(p);

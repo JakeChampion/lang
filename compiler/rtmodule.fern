@@ -6,7 +6,6 @@ import "./lexer";
 import "./parser";
 import "./modmerge";
 import "./astbuild";
-import "./returninfer";
 import "./rtbundle";
 import "./rtprofile";
 import "./rttemplates";
@@ -125,7 +124,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
   if mark_direct {
     shaken = direct_marked(shaken, roots_at);
   }
-  returninfer.infer_ret_types_module(shaken)
+  shaken
 }
 
 function direct_marked(mod: ast.Module, roots: util.NameIndex): ast.Module {

@@ -218,7 +218,7 @@ function qpack_summary(raw: u8[]): string {
       return "qpack encoder refused " + e.message().len().to_string();
     }
   }
-  d = d.decode(0i64, __bytes_range(raw, split, raw.len()));
+  d = d.decode(frames.StreamId { number: 0 }, __bytes_range(raw, split, raw.len()));
   if let Some(e) = d.failed {
     return "qpack refused " + e.message().len().to_string();
   }
