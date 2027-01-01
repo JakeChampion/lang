@@ -323,6 +323,10 @@ that picks an array the frame keeps counts nothing
 The join can read a part of a held value. That part stays in the held value
 until the last read of the join. Thus no take moves it out
 (`ssaunits.joined_reads`, `TestSelfHostJoinOfPayloadsKeepsThem`).
+A part that itself stays alive for the join is different, for example
+`r.conn` when the join picks `r.conn.inbox` or `r.conn.block`. A take of that
+part makes it the value that lends, so the function can update its box in
+place (`part_lends`, `TestSelfHostJoinOfPartsKeepsTheUpdateInPlace`).
 
 A join with no held value is lent before that test (`ssaunits.phi_ownership`).
 Each value that enters it is a borrowed parameter, a string constant, a
