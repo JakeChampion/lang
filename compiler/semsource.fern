@@ -9555,15 +9555,15 @@ function byte_copy_contracts(): ssasem.Contract[] {
   ]
 }
 
-// The contracts of the builtins, built once for each module, and an index of
-// their names. The lowering replaces a call to one of these names with the
+// The contracts of the builtins, an index of their names, and their rows for
+// the ownership inference. The modules of one compile share them. The lowering replaces a call to one of these names with the
 // contract's op, such as string.to_ascii_upper with the runtime kernel. Thus
 // a splice of the function's own body must not replace that call first.
-pub struct Builtins { list: ssasem.Contract[], names: util.NameIndex }
+pub struct Builtins { list: ssasem.Contract[], names: util.NameIndex, rows: ownership.Escapes[] }
 
-function module_builtins(): Builtins {
+pub function all_builtins(): Builtins {
   let list = builtin_contracts();
-  Builtins { list: list, names: util.name_index(contract_names(list)) }
+  Builtins { list: list, names: util.name_index(contract_names(list)), rows: list.map(builtin_row) }
 }
 
 function builtin_contracts(): ssasem.Contract[] {
@@ -10549,20 +10549,30 @@ function inferred_contract(c: ssasem.Contract, rows: ownership.Escapes[], ix: ow
     return c;
   }
   let modes = c.modes;
+  let changed = false;
   let i = 0;
   while i < modes.len() && i < c.params.len() {
-    modes = modes.with(i, inferred_mode(modes[i], c.params[i], ownership.consumed_at(rows, row, i)));
+    let mode = inferred_mode(modes[i], c.params[i], ownership.consumed_at(rows, row, i));
+    if mode != modes[i] {
+      modes = modes.with(i, mode);
+      changed = true;
+    }
     i += 1;
   }
-  ssasem.Contract { ...c, modes: modes }
+  if changed { ssasem.Contract { ...c, modes: modes } } else { c }
 }
 
 function inferred_table(table: ssasem.Contracts, rows: ownership.Escapes[], ix: ownership.Index): ssasem.Contracts {
   let out: ssasem.Contract[] = [];
+  let envs: ssasem.Contract[] = [];
   for c in table.list {
-    out = out.append(inferred_contract(c, rows, ix));
+    let inferred = inferred_contract(c, rows, ix);
+    out = out.append(inferred);
+    if ssasem.takes_env(inferred) {
+      envs = envs.append(inferred);
+    }
   }
-  ssasem.contracts_of(out)
+  ssasem.Contracts { ...table, list: out, envs: envs }
 }
 
 function inferred_produced(p: Produced, name: string, rows: ownership.Escapes[], ix: ownership.Index): Produced {
@@ -10791,9 +10801,9 @@ function infer_rows(all: Produced[], names: string[], pinned: string[], builtins
   let produced = ownership.index(rows);
   rows = quiet_cycles(rows, produced, all, names);
   for j in 0..builtins.list.len() {
-    let c = builtins.list[j];
-    if builtins.names.find(c.name) == j && ownership.find(rows, produced, c.name) < 0 {
-      rows = rows.append(builtin_row(c));
+    let name = builtins.list[j].name;
+    if builtins.names.find(name) == j && ownership.find(rows, produced, name) < 0 {
+      rows = rows.append(builtins.rows[j]);
     }
   }
   let ix = ownership.index(rows);
@@ -10978,10 +10988,14 @@ pub function quick_passes(): PassSwitches {
 @derive(cmp.Eq)
 pub enum DebugRows { NoRows, LineRows, VariableRows }
 
-pub struct BuildOpts { jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
+pub struct BuildOpts { jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
-  BuildOpts { jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  plain_build_with(all_builtins())
+}
+
+pub function plain_build_with(builtins: Builtins): BuildOpts {
+  BuildOpts { jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11002,10 +11016,11 @@ function stores_view(all: Produced[]): bool {
 }
 
 pub function check_bodies(mod: ast.Module): util.Diag[] {
-  let built = produce_module(mod, false, plain_build());
+  let opts = plain_build();
+  let built = produce_module(mod, false, opts);
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
-    built = produce_module(mod, false, BuildOpts { ...plain_build(), debug: VariableRows });
+    built = produce_module(mod, false, BuildOpts { ...opts, debug: VariableRows });
   }
   body_diags(mod, built)
 }
@@ -11021,7 +11036,7 @@ function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
 function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[], boxed: typeinfo.Type[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
-  let builtins = module_builtins();
+  let builtins = opts.builtins;
   let table = contracts(mod, scopes, builtins);
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);

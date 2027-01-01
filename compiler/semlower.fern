@@ -854,7 +854,7 @@ function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers, lent: 
   let producers: physicalbody.Metadata[] = [app];
   let origins = helper_origins(helpers);
   if keys.len() > 0 {
-    let lowered = runtime_module_lowering(keyhelpers.module(keys));
+    let lowered = runtime_lowering_with(semsource.plain_build_with(built.builtins), keyhelpers.module(keys));
     origins = util.append_all(origins, physicalbody.lowered_origins(lowered, producers.len()));
     producers = producers.append(physicalbody.metadata(lowered));
     for body in lowered.bodies {
@@ -974,6 +974,10 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 }
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
+  runtime_lowering_with(semsource.plain_build(), source)
+}
+
+function runtime_lowering_with(opts: semsource.BuildOpts, source: ast.Module): physicalbody.Lowered {
   let mod = ast.Module { ...source, structs: builtinenums.inject_builtin_enums(unpositioned(source.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if diags.len() > 0 {
@@ -981,7 +985,7 @@ pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
   let im = checker.annotate_module(mod);
-  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
+  let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), opts, false);
   if inf.built.instances.len() > 0 {
     return runtime_refused(first_name(im), "instantiates a generic");
   }
@@ -1052,7 +1056,7 @@ pub function body_diags(annotated: ast.Module): util.Diag[] {
 }
 
 pub function build_opts(debug: semsource.DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink): semsource.BuildOpts {
-  semsource.BuildOpts { jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() }
+  semsource.BuildOpts { jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes(), builtins: semsource.all_builtins() }
 }
 
 pub function target_substitution(typed: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): ircore.Sub {
@@ -1071,7 +1075,8 @@ function substitution_of(im: ast.Module, opts: semsource.BuildOpts): ircore.Sub 
   let stab = irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums);
   util.arr_push_cliff_report("sem:gated", 0);
   let sub = substitution(im, stab, opts);
-  ircore.Sub { ...sub, rt_lower: runtime_module_lowering }
+  let plain = semsource.plain_build_with(opts.builtins);
+  ircore.Sub { ...sub, rt_lower: (m: ast.Module): physicalbody.Lowered => runtime_lowering_with(plain, m) }
 }
 
 pub struct Driven { full: ast.Module, sub: ircore.Sub }
