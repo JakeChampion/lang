@@ -10239,21 +10239,19 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
           anchors = helper_anchors(anchors, helpers);
           p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
         }
-        let analysis = ssasem.analyze(p.func);
-        if !analysis.ok {
-          let why = "produced graph fails semantic verification: " + analysis.why;
-          let word = ssasem.outlived_owner_word(p.func);
-          if plan.lent >= 0 {
-            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
-            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
-          } else if word >= 0 {
-            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, word));
-            p = Produced { ...refuse(why), key: p.key, view_escape: WORD_STORED, view_store: stored };
+        // A later pass changes most graphs, so `analysed_rows` verifies each one
+        // after the last pass. This analysis finds the position of a stored view
+        // or of a stored owned word.
+        let word = ssasem.outlived_owner_word(p.func);
+        if plan.lent >= 0 || word >= 0 {
+          let analysis = ssasem.analyze(p.func);
+          if analysis.ok {
+            p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
           } else {
-            p = Produced { ...refuse(why), key: p.key };
+            let lent = plan.lent >= 0;
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, if lent { plan.lent } else { word }));
+            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { VIEW_STORED } else { WORD_STORED }, view_store: stored };
           }
-        } else {
-          p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
       }
     }
@@ -10558,7 +10556,11 @@ function analysed_rows(rows: Produced[]): Produced[] {
       match rows[i].analysis {
         None => {
           let analysis = ssasem.analyze(rows[i].func);
-          rows = rows.with(i, Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) });
+          rows = rows.with(i, if analysis.ok {
+            Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) }
+          } else {
+            Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: rows[i].key }
+          });
         },
         Some(_) => {}
       }
