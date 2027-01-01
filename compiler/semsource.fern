@@ -51,6 +51,7 @@ import "./semthread";
 import "./semunroll";
 import "./semfuse";
 import "./semflat";
+import "./semnewtype";
 import "./semreserve";
 import "./semoption";
 import "./semndarray";
@@ -10072,6 +10073,45 @@ function close_module(all: Produced[], names: util.NameIndex): Produced[] {
   all
 }
 
+struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
+
+// The functions with the integer of each newtype in the place of its box
+// (semnewtype).
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[]): Unwrapped {
+  let bodies: semnewtype.Member[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
+    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
+  }
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers);
+  if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
+    for r in plan.refused {
+      eprint("newtypes: boxed " + r);
+    }
+  }
+  if semnewtype.is_empty(plan) {
+    return Unwrapped { all: all, plan: plan };
+  }
+  let starts = semnewtype.no_starts();
+  for i in 0..all.len() {
+    if !bodies[i].live {
+      continue;
+    }
+    let r = semnewtype.rewrite(plan, starts, all[i].func);
+    starts = r.starts;
+    if r.changed {
+      all = all.with(i, Produced { ...all[i], func: r.f, modes: semnewtype.retype_modes(all[i].modes, r.f.params), analysis: None });
+    }
+  }
+  Unwrapped { all: all, plan: plan }
+}
+
+function without_newtype_contracts(plan: semnewtype.Plan, table: ssasem.Contracts): ssasem.Contracts {
+  let unwrapped = (c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plan, c);
+  ssasem.Contracts { ...table, list: table.list.map(unwrapped), envs: table.envs.map(unwrapped) }
+}
+
 struct Anchored { all: Produced[], names: string[] }
 
 // The functions that still wait on a call to a function with a view result
@@ -10794,7 +10834,7 @@ function infer_ownership(all: Produced[], names: string[], table: ssasem.Contrac
 // once, where the build options are made.
 // range_proofs covers each rewrite that a proof of a range permits: a check
 // that is removed or grouped, a word load, a loop version, a quotient.
-pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool }
+pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool, newtypes: bool }
 
 pub function env_passes(): PassSwitches {
   let inline = true;
@@ -10812,13 +10852,14 @@ pub function env_passes(): PassSwitches {
     fusion: !util.debug_flag("FERN_DEBUG_NO_ARRAY_FUSION", "FERN_NO_ARRAY_FUSION"),
     range_proofs: !util.debug_flag("FERN_DEBUG_NO_RANGE_PROOFS", "FERN_NO_RANGE_PROOFS"),
     flat_arrays: !util.debug_flag("FERN_DEBUG_NO_FLAT_ARRAYS", "FERN_NO_FLAT_ARRAYS"),
+    newtypes: !util.debug_flag("FERN_DEBUG_NO_NEWTYPES", "FERN_NO_NEWTYPES"),
   }
 }
 
 // The passes of a quick build. Each pass that is off only makes the program
 // faster. `reach` removes functions that nothing calls, so it saves time.
 pub function quick_passes(): PassSwitches {
-  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false }
+  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false }
 }
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
@@ -10934,6 +10975,15 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()), util.append_all(boxed, layout.boxes.met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
+  if verify && opts.passes.newtypes {
+    let plain = without_newtypes(closed, names, mod, memo, finalizers);
+    if !semnewtype.is_empty(plain.plan) {
+      closed = plain.all;
+      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums) };
+      table = without_newtype_contracts(plain.plan, table);
+      instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
+    }
+  }
   finalizers = cell_writing_finalizers(closed, names, finalizers);
   let anchored = anchor_module(with_finalizers(closed, finalizers), names, verify);
   let all = anchored.all;

@@ -4893,7 +4893,7 @@ function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string
     let slot = at;
     let ft = "";
     if at < rec.fields.len() && rec.fields[at].name == fl.name {
-      ft = dbg_type(f, fl.ty, open);
+      ft = dbg_type(f, rec.fields[at].ty, open);
       at += 1;
     } else {
       while at < rec.fields.len() && rec.fields[at].name.starts_with(fl.name + "$") {

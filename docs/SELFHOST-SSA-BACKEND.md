@@ -534,6 +534,28 @@ array part keeps the bounds facts of its field: `ssabounds.caller_facts`
 gives each array parameter the length and the bound of the elements that its
 callers give it.
 
+## A struct of one integer is that integer
+
+`struct StreamId { number: i64 }` gives a number a type of its own. At run time
+its value is the number, with no box (`semnewtype`). The pass runs when the
+functions of the module are complete and before a pass reads ownership. It
+replaces the type in each value, contract and schema, and a construction or a
+read of the struct becomes a copy. So `StreamId[]` is an `i64[]`, and
+`Option[StreamId]` is an `Option[i64]`.
+
+These structs keep their boxes, because something names them by their type: the
+key of a map, a value of a `dyn` type, a member of a union, a struct that a
+builtin or a function with no body here takes, a struct in the signature of an
+exported function, and a struct that is `@secret` or has a finalizer.
+`FERN_DEBUG_NEWTYPES=1` prints each one with the reason.
+
+A slot of a closure environment holds 32 bits on wasm. A captured struct of 64
+bits keeps its box in the environment, and the body of the closure reads the
+number. The environment of a `once` closure keeps the box for each width.
+
+`FERN_DEBUG_NO_NEWTYPES=1` turns the pass off. `TestSelfHostNewtypes` pins the
+values and the allocations on three targets.
+
 ## A field laid out as its parts
 
 The same shapes as fields: a record field that is a record of one to four
