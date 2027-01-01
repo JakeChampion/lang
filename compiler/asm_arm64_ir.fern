@@ -3706,7 +3706,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     return ssa_store(reg_of, ins.result, d, s.write("    ldrb " + ssa_wreg(d) + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
   }
   if k == ssa.LdAtIns && ins.str == "i32" {
-    return ssa_store(reg_of, ins.result, d, s.write("    ldrsw " + d + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
+    return ssa_store(reg_of, ins.result, d, ssa_load32(s, true, d, a, ins.imm));
   }
   if k == ssa.LdAtIns {
     s = ssa_ldst(s, true, if ins.str == "u32" { ssa_wreg(d) } else { d }, a, ins.imm);
@@ -3942,6 +3942,9 @@ function ssa_load32(s: asmcore.EmitState, signed: bool, d: string, base: string,
   }
   if off >= 0 && off % 4 == 0 && off / 4 <= 4095 {
     return s.write("    ldrsw " + d + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
+  }
+  if off >= -256 && off <= 255 {
+    return s.write("    ldursw " + d + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
   }
   let scratch = if d == "x17" || base == "x17" { "x16" } else { "x17" };
   s = s.write("    movz " + scratch + ", #" + util.i32_to_string(off & 65535) + "\n");
