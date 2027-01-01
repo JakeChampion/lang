@@ -55719,14 +55719,13 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   if s.known(name) || s.has_sig(name) || !s.variant_shared(name) {
     return "";
   }
-  let written = util.unqualified(name, s.fn_module);
-  if builtinenums.builtin_enum_of(written) == du.name {
-    return written;
+  if builtinenums.builtin_enum_of(name) == du.name {
+    return name;
   }
   let Some(u) = s.lookup_union(du.name) else {
     return "";
   };
-  let own = !names_other_module(name, written);
+  let own = !names_other_module(name, util.unqualified(name, s.fn_module));
   let bare = variant_bare_name(name);
   for v in u.variants {
     if v == name || own && variant_bare_name(v) == bare {
