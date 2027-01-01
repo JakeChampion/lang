@@ -996,6 +996,55 @@ function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): bool[] {
   out
 }
 
+// The times at which a walk of the dominator tree enters and leaves each block
+// position, or -1 for a block that the entry does not reach. The first `ticks`
+// times are in use. A block dominates the blocks that the walk enters and
+// leaves between its own two times.
+pub struct DomClock { pre: i32[], post: i32[], ticks: i32 }
+
+// The clock of the tree `idom`, as immediate_dominators gives it.
+pub function dominator_clock(idom: i32[], entry: i32): DomClock {
+  let n = idom.len();
+  let first_child = util.minus_ones(n);
+  let next_sibling = util.minus_ones(n);
+  for bi in 0..n {
+    if bi != entry && idom[bi] >= 0 {
+      next_sibling = next_sibling.with(bi, first_child[idom[bi]]);
+      first_child = first_child.with(idom[bi], bi);
+    }
+  }
+  let pre = util.minus_ones(n);
+  let post = util.minus_ones(n);
+  let clock = 0;
+  let block = entry;
+  pre = pre.with(entry, clock);
+  clock += 1;
+  // Consume the child list on descent and follow the parent on ascent.
+  while true {
+    let c = first_child[block];
+    if c >= 0 {
+      first_child = first_child.with(block, next_sibling[c]);
+      pre = pre.with(c, clock);
+      clock += 1;
+      block = c;
+    } else {
+      post = post.with(block, clock);
+      clock += 1;
+      if block == entry {
+        break;
+      }
+      block = idom[block];
+    }
+  }
+  DomClock { pre: pre, post: post, ticks: clock }
+}
+
+// Whether each path from the entry to the block `d` goes through the block `b`.
+// No path goes to a block that the entry does not reach.
+function on_each_path(c: DomClock, b: i32, d: i32): bool {
+  c.pre[d] < 0 || c.pre[b] >= 0 && c.pre[b] <= c.pre[d] && c.post[d] <= c.post[b]
+}
+
 // The immediate dominator of each block position, the entry its own, or -1
 // for a block the entry does not reach.
 pub function immediate_dominators(f: SFunc, at: i32[]): i32[] {
@@ -14181,10 +14230,18 @@ pub function drop_low_wraps(f: SFunc): Formed {
   let repl: i32[] = [];
   let dropped = false;
   let at = block_positions(f);
-  let heads = signed_compare_heads(f, def_b, def_k);
+  let heads = signed_compare_heads(f, at, def_b, def_k);
+  let clock = DomClock { pre: [], post: [], ticks: 0 };
   for w in need.wraps {
     let arg = def_at(f, def_b, def_k, w).args[0];
-    if required[w] <= low_wrap_bits(def_at(f, def_b, def_k, w)) || signed_extension(def_at(f, def_b, def_k, w)) && counter_step(f, at, heads, def_b, def_k, arg) {
+    let drops = required[w] <= low_wrap_bits(def_at(f, def_b, def_k, w));
+    if !drops && heads.block.len() > 0 && signed_extension(def_at(f, def_b, def_k, w)) {
+      if clock.ticks == 0 {
+        clock = dominator_clock(immediate_dominators(f, at), position_of(at, f.entry));
+      }
+      drops = counter_step(f, clock, heads, def_b, def_k, arg);
+    }
+    if drops {
       if !dropped {
         for i in 0..f.nvals {
           repl = repl.append(i);
@@ -14300,20 +14357,20 @@ function block_reads_replaced(blk: SBlock, repl: i32[]): bool {
 }
 
 // x + k below a test that leaves k free above x, or x - 1 below a test that x is greater than an i32.
-function counter_step(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): bool {
+function counter_step(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): bool {
   let st = def_at(f, def_b, def_k, a);
   if st.kind_tag != BinaryIns || st.imm == 64 || st.args.len() != 2 {
     return false;
   }
   if st.ir_kind == ir.SubKind {
-    return const_one(f, def_b, def_k, st.args[1]) && tested(f, at, heads, def_b, def_k, st.args[0], def_b[a], false, 1);
+    return const_one(f, def_b, def_k, st.args[1]) && tested(f, clock, heads, def_b, def_k, st.args[0], def_b[a], false, 1);
   }
   if st.ir_kind != ir.AddKind {
     return false;
   }
   for k in 0..2 {
     let step = def_at(f, def_b, def_k, st.args[k]);
-    if step.kind_tag == ConstIntIns && step.imm > 0 && tested(f, at, heads, def_b, def_k, st.args[1 - k], def_b[a], true, step.imm) {
+    if step.kind_tag == ConstIntIns && step.imm > 0 && tested(f, clock, heads, def_b, def_k, st.args[1 - k], def_b[a], true, step.imm) {
       return true;
     }
   }
@@ -14341,27 +14398,33 @@ function length_less(f: SFunc, def_b: i32[], def_k: i32[], v: i32): i32 {
 // where `v` is below (or above) the other operand by `step` or more. The
 // other operand can be a length minus a constant, and the sum can then go up
 // to that length.
-function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: bool, step: i32): bool {
+function tested(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: bool, step: i32): bool {
   if v < 0 || v >= heads.first.len() {
     return false;
   }
   let row = heads.first[v];
   while row >= 0 {
-    let h = f.blocks[heads.block[row]];
+    let yes = heads.yes[row];
+    let no = heads.no[row];
+    let t = f.blocks[heads.block[row]].term;
     row = heads.next[row];
-    let t = h.term;
+    let under_yes = yes >= 0 && on_each_path(clock, yes, d);
+    let under_no = no >= 0 && on_each_path(clock, no, d);
+    if !under_yes && !under_no {
+      continue;
+    }
     let c = def_at(f, def_b, def_k, t.cond);
-    let pass: i32 = -1;
+    let under = under_no;
     let room = 1;
     if below && compares_below(c, v, ir.LtSKind, ir.GtSKind) || !below && compares_below(c, v, ir.GtSKind, ir.LtSKind) {
-      pass = t.t;
+      under = under_yes;
     } else if below && compares_below(c, v, ir.GeSKind, ir.LeSKind) || !below && compares_below(c, v, ir.LeSKind, ir.GeSKind) {
-      pass = t.f;
+      under = under_no;
     } else if below && compares_below(c, v, ir.LeSKind, ir.GeSKind) {
-      pass = t.t;
+      under = under_yes;
       room = 0;
     } else if below && compares_below(c, v, ir.GtSKind, ir.LtSKind) {
-      pass = t.f;
+      under = under_no;
       room = 0;
     } else {
       continue;
@@ -14369,8 +14432,7 @@ function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i
     if below && step > room {
       room += length_less(f, def_b, def_k, c.args[if c.args[0] == v { 1 } else { 0 }]);
     }
-    let b = position_of(at, pass);
-    if step <= room && b >= 0 && f.blocks[b].preds.len() == 1 && f.blocks[b].preds[0] == h.id && dominates_position(f, at, b, d) {
+    if step <= room && under {
       return true;
     }
   }
@@ -14379,12 +14441,22 @@ function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i
 
 // The blocks whose two-way branch tests a signed compare, by operand. first[v]
 // is the first row of value v, or -1, and next[row] is the row after it.
-struct CompareHeads { first: i32[], next: i32[], block: i32[] }
+// yes[row] and no[row] are the blocks that only the edges of the branch enter,
+// or -1.
+struct CompareHeads { first: i32[], next: i32[], block: i32[], yes: i32[], no: i32[] }
 
-function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): CompareHeads {
+// The position of the block `id` when `from` is its only predecessor, or -1.
+function sole_successor(f: SFunc, at: i32[], from: i32, id: i32): i32 {
+  let b = position_of(at, id);
+  if b >= 0 && f.blocks[b].preds.len() == 1 && f.blocks[b].preds[0] == from { b } else { -1 }
+}
+
+function signed_compare_heads(f: SFunc, at: i32[], def_b: i32[], def_k: i32[]): CompareHeads {
   let first = util.minus_ones(f.nvals);
   let next: i32[] = [];
   let block: i32[] = [];
+  let yes: i32[] = [];
+  let no: i32[] = [];
   for hi in 0..f.blocks.len() {
     let t = f.blocks[hi].term;
     if t.kind_tag == BrIfTerm && t.t != t.f {
@@ -14395,12 +14467,14 @@ function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): CompareHead
             next = next.append(first[v]);
             first = first.with(v, block.len());
             block = block.append(hi);
+            yes = yes.append(sole_successor(f, at, f.blocks[hi].id, t.t));
+            no = no.append(sole_successor(f, at, f.blocks[hi].id, t.f));
           }
         }
       }
     }
   }
-  CompareHeads { first: first, next: next, block: block }
+  CompareHeads { first: first, next: next, block: block, yes: yes, no: no }
 }
 
 function dominates_position(f: SFunc, at: i32[], b: i32, d: i32): bool {

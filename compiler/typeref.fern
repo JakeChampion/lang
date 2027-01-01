@@ -375,10 +375,6 @@ pub function ref_fn_param_spellings(r: TypeRef): string[] {
   out
 }
 
-pub function is_fn_contract_tag(tag: string): bool {
-  tag == "fn" || tag == "fn[]" || tag == "[fn]"
-}
-
 // The result and the parameters of a function type that has a tag for its name.
 pub struct FnSig { ret: string, params: string[] }
 
@@ -412,33 +408,26 @@ pub function fn_tag_spelling(tag: string, sig: Option[FnSig]): string {
   let Some(s) = sig else {
     return tag;
   };
-  if !is_fn_contract_tag(tag) {
+  if !is_coarse_fn_tag(tag) {
     return tag;
   }
   let spelled: string = "(" + s.params.join(", ") + ") => " + s.ret;
-  if tag == "fn[]" {
-    return "(" + spelled + ")[]";
-  }
-  if tag == "[fn]" {
-    return "[" + spelled + "]";
-  }
-  spelled
+  let at = util.index_of_byte(tag, b'f', 0);
+  let views = slice_unchecked(tag, 0, at);
+  let layers = slice_unchecked(tag, at + 2, tag.len());
+  if layers.starts_with("[]") { views + "(" + spelled + ")" + layers } else { views + spelled + layers }
 }
 
+// is_coarse_fn_tag is true for the name that the parser gives a function type:
+// `fn`, or an array `t[]` or a view `[t]` of such a name.
 pub function is_coarse_fn_tag(s: string): bool {
-  let i = 2;
-  if s.len() >= 4 && s.starts_with("[fn]") {
-    i = 4;
-  } else if s.len() < 2 || !s.starts_with("fn") {
-    return false;
+  if s == "fn" {
+    return true;
   }
-  while i < s.len() {
-    if i + 2 > s.len() || !util.str_eq_at(s, i, "[]") {
-      return false;
-    }
-    i += 2;
+  if s.ends_with("[]") {
+    return is_coarse_fn_tag(slice_unchecked(s, 0, s.len() - 2));
   }
-  true
+  s.starts_with("[") && s.ends_with("]") && is_coarse_fn_tag(slice_unchecked(s, 1, s.len() - 1))
 }
 
 // A function type, in parentheses when it is the element of an array.

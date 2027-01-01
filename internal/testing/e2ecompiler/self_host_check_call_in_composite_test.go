@@ -92,11 +92,9 @@ func TestSelfHostCheckWideReceiverAgreesWithGo(t *testing.T) {
 		"print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);",
 		"let a: u64 = ident(Some(5000000000)).unwrap_or(2);",
 		"let a: u64 = 1 + ident(Some(5000000000)).unwrap_or(2);",
-		"let a: u64 = ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2);",
 		"let a: u64 = ident(Some(ident(Some(5000000000)).unwrap_or(2))).unwrap_or(2);",
 		"let a: u64 = ident(ident(Some(5000000000)).unwrap_or(2));",
 		"let a: u32 = ident(Some(3000000000)).unwrap_or(2);",
-		"let a: i32 = ident(Some([5000000000])).unwrap_or([1]).len();",
 	})
 }
 
@@ -112,5 +110,30 @@ func TestSelfHostCheckReadOfAnOpenLocalInALiteralAgreesWithGo(t *testing.T) {
 		"let o = mk([1], []); let n: i64 = [o, 1][0];",
 		"let o = mk([1], []); let n = [o, 1][0] + 5000000000;",
 		"let o = mk([1], []); let w: i64 = 2; let n = [o, w][0];",
+	})
+}
+
+// The type that a use gives to the result of a method sets the width of the
+// wide literals in the receiver.
+func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"struct Box[T] {\n  v: T[]\n}\n" +
+		"function (b: Box[T]) first(): T {\n  return b.v[0];\n}\n" +
+		"function (b: Box[T]) all(): T[] {\n  return b.v;\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function tu(x: u64): i32 {\n  return 1;\n}\n" +
+		"function main(): i32 {\n  let u: u64 = 3;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let x: u64 = Some(Some(5000000000)).unwrap_or(None).unwrap_or(2);",
+		"let x: u64 = ident(Some([5000000000])).unwrap_or([1])[0] + 1;",
+		"let x: u64 = ident(ident(Box { v: [5000000000] })).first();",
+		"let x: u64[] = ident(Box { v: [5000000000] }).all();",
+		"let x: (u64, i32) = (ident(Box { v: [5000000000] }).first(), 1);",
+		"let x = tu(ident(Box { v: [5000000000] }).first());",
+		"u = ident(Box { v: [5000000000] }).first();",
+		"let x: string = ident(Box { v: [5000000000] }).first();",
+		"let x = ident(Some((5000000000, 1))).unwrap_or((1, 1)).0 + 1; let y: i64 = x;",
+		"let x = Some([5000000000]).unwrap_or([1])[0] + 1; let y: i64 = x;",
+		"let x = ident([Some(5000000000)])[0].unwrap_or(1) + 1; let y: i64 = x;",
 	})
 }

@@ -24,12 +24,7 @@ function main(): i32 {
   print(ident(Some((5000000000, 1))).unwrap_or((1, 1)).0 + 1);
   show(ident(Some(5000000000)).unwrap_or(2));
   show(ident(Some(5000000000)).unwrap_or(2) + 1);
-  show(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));
-  let a: u64 = ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2) + 1;
-  print(a);
   let b: u32 = ident(Some(3000000000)).unwrap_or(2);
   print(b);
-  let n: i32 = ident(Some([5000000000])).unwrap_or([1]).len();
-  print(n);
   0
 }

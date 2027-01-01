@@ -418,9 +418,11 @@ pub function decode(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
   }
 }
 
-// The most pixels in all the frames, as a multiple of the limit for the
-// picture.
+// The frames of the largest permitted picture that the decoder has work for.
 const WORK: i64 = 16i64;
+
+// The work of a frame without its pixels, as a number of pixels.
+const FRAME_WORK: i64 = 65536i64;
 
 function too_large(w: i32, h: i32, max_pixels: i64): bool {
   w < 1 || h < 1 || w as i64 * (h as i64) > max_pixels.min(500000000i64)
@@ -461,7 +463,7 @@ function frame_at(data: [u8], at: i32, p: header.Picture): Option[(header.Frame,
 // frame that is too large.
 function rest(left: i64, f: header.Frame): Option[i64] {
   let area = f.w as i64 * (f.h as i64);
-  let out = left - area - 65536i64;
+  let out = left - area - FRAME_WORK;
   if out < 0i64 || area > 500000000i64 { None } else { Some(out) }
 }
 
@@ -482,7 +484,7 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
   let none = canvas.no_canvas();
   let empty = layer.no_layer();
   let before = frame.Before { lows: [none, none, none, none], slots: [empty, empty, empty, empty], number: 0 };
-  let left = WORK * max_pixels.min(500000000i64);
+  let left = WORK * (max_pixels.min(500000000i64) + FRAME_WORK);
   loop {
     let Some((f, all)) = frame_at(data, at, p) else {
       return Err(Damaged);

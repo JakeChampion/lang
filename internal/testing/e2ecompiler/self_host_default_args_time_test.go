@@ -37,7 +37,7 @@ func TestSelfHostDefaultArgsFillInLinearTime(t *testing.T) {
 		}
 		best := time.Duration(0)
 		for range 3 {
-			if took := cpuTime(t, cli, "-check", path, stdlib); best == 0 || took < best {
+			if took := compilerTime(t, cli, "-check", path, stdlib); best == 0 || took < best {
 				best = took
 			}
 		}

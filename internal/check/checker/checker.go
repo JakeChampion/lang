@@ -6617,10 +6617,6 @@ type checker struct {
 	typedRecvType ast.Type
 
 	expectedType ast.Type
-	// openRecvCall is set for a call that is the receiver of a call with an
-	// expected type, or an argument that reaches one. Its open numbers wait for
-	// that type.
-	openRecvCall bool
 
 	requireMapImport bool
 	mapErrReported   bool
@@ -13488,6 +13484,44 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
+// receiverWidensFirst reports whether the wide literals in the receiver recv
+// give its type before the method name takes its type arguments. This is so
+// when the type expected of the result cannot give another width. For a
+// receiver that is a method call, a field or an element, it is also so when
+// that type gives none.
+func (c *checker) receiverWidensFirst(recv ast.Expr, name string, expected ast.Type) bool {
+	fn, sig := c.info.GenericFuncs[name], c.info.FuncSigs[name]
+	if fn == nil || sig == nil {
+		return false
+	}
+	if !containsParamType(sig.Result) {
+		return true
+	}
+	params := map[string]bool{}
+	for _, tp := range fn.TypeParams {
+		params[tp] = true
+	}
+	bound := map[string]ast.Type{}
+	bindOpenParams(sig.Result, expected, params, bound)
+	gives, refuses := false, false
+	for _, t := range bound {
+		mapNumberParts(t, func(part ast.Type) ast.Type {
+			// An i32 can be the default of a literal argument.
+			number := isInteger(part) || isFloat(part)
+			gives = gives || number && !isPolymorphicNumeric(part) && !ast.Equal(part, i32Type)
+			refuses = refuses || !number && !containsParamType(part)
+			return part
+		})
+	}
+	switch x := recv.(type) {
+	case *ast.Call:
+		return refuses || x.Method != nil && !gives
+	case *ast.FieldAccess, *ast.Index:
+		return !gives
+	}
+	return refuses
+}
+
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
 // that an element of a tuple literal e or a branch of e is. It also widens
@@ -15837,8 +15871,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
 		delete(c.info.IntrinsicCalls, n)
-		callExpected, openRecvCall := c.expectedType, c.openRecvCall
-		c.expectedType, c.openRecvCall = nil, false
+		callExpected := c.expectedType
+		c.expectedType = nil
 		var writtenTypeArgs []ast.Type
 		recvTypeArgs := false
 		c.retagIndexAsTypeArgs(n, s)
@@ -16142,10 +16176,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if c.expectedType != nil && !containsParamType(c.expectedType) {
 						c.stampLambdaAt(a, c.expectedType, nil, nil)
 					}
-					_, isCall := a.(*ast.Call)
-					c.openRecvCall = openRecvCall && isCall && c.expectedType == nil
 					at := c.checkExpr(a, s)
-					c.expectedType, c.openRecvCall = nil, false
+					c.expectedType = nil
 					if i < len(vr.payloads) {
 						if hint := substituteType(vr.payloads[i], sub); !containsParamType(hint) {
 							c.settleNumeric(a, hint)
@@ -16259,10 +16291,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			} else if want := c.receiverExpected(n, fa, callExpected, s); want != nil {
 				c.expectedType = want
 			}
-			_, isRecvCall := fa.Target.(*ast.Call)
-			c.openRecvCall = isRecvCall && (callExpected != nil || openRecvCall)
 			tt := c.receiverType(fa.Target, s)
-			c.expectedType, c.openRecvCall = nil, false
+			c.expectedType = nil
 			if recvHint != nil {
 				c.expectedType = nil
 				c.elemHint = nil
@@ -16344,11 +16374,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if dt, ok := tt.(ast.DynTraitType); ok {
 				return c.checkDynMethodCall(n, fa, dt, s)
 			}
-			// The widths of the numbers in a receiver decide which method it has.
-			if isPolymorphicNumeric(tt) || holdsPolymorphicNumeric(tt) && !openRecvCall && !c.resultBindsReceiver(tt, fa, callExpected) {
-				if isRecvCall && callExpected != nil {
-					tt = c.receiverType(fa.Target, s)
-				}
+			// The width of a number receiver decides which method it has.
+			if isPolymorphicNumeric(tt) {
 				if w := c.widenGenericValue(fa.Target, tt); w != nil {
 					tt = w
 				}
@@ -16402,7 +16429,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if sig := c.info.FuncSigs[mangled]; sig != nil && !containsParamType(sig.Result) && holdsPolymorphicNumeric(tt) {
+					if holdsPolymorphicNumeric(tt) && c.receiverWidensFirst(fa.Target, mangled, callExpected) {
 						if w := c.widenGenericValue(fa.Target, tt); w != nil {
 							tt = w
 						}
@@ -16695,8 +16722,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
-					} else if _, isNumber := ft.Params[i].(ast.NumberType); isNumber {
-						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
 					} else if _, isTuple := pt.(ast.TupleType); isTuple && !containsParamType(pt) {
@@ -16743,10 +16768,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
-				passes := genericFn != nil && callExpected != nil && i < len(ft.Params) && ast.Equal(ft.Result, ft.Params[i])
-				c.openRecvCall = argCall != nil && (openRecvCall && openArg || passes)
 				at = c.checkExpr(n.Args[i], s)
-				c.openRecvCall = false
 				c.openArrayArg, c.openArgLit = nil, nil
 				if openArg {
 					c.openArgDepth--
@@ -17072,13 +17094,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
-		// A number destination is the type of each operand of an arithmetic
-		// operator. Another destination settles both operands after the check.
-		var operand ast.Type
-		if _, isNumber := c.expectedType.(ast.NumberType); isNumber && operandsShareType(n.Op) {
-			operand = c.expectedType
-		}
-		c.expectedType = operand
+		// A destination settles both operands after the check. It is no hint for the left operand alone.
+		c.expectedType = nil
 		lt := c.checkExpr(n.Left, s)
 		var rt ast.Type
 		if (n.Op == "==" || n.Op == "!=") && lt != nil {
@@ -17093,9 +17110,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 		} else {
-			c.expectedType = operand
 			rt = c.checkExpr(n.Right, s)
-			c.expectedType = nil
 		}
 		if lt == nil || rt == nil {
 			return nil
@@ -21011,12 +21026,12 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	if !typeMentionsParam(pt, tp) {
 		return nil, true
 	}
+	if ec, ok := c.info.EnumConstructions[e]; ok && len(ec.Payloads) == 0 {
+		return nil, true
+	}
 	if leaves := valueLeaves(e); len(leaves) != 1 || leaves[0] != e {
 		var out []ast.Expr
 		for _, leaf := range leaves {
-			if ec, ok := c.info.EnumConstructions[leaf]; ok && len(ec.Payloads) == 0 {
-				continue
-			}
 			got, ok := c.paramBoundParts(pt, leaf, tp)
 			if !ok {
 				return nil, false
@@ -22153,8 +22168,9 @@ func (c *checker) wholeBoundReadParts(e ast.Expr) []ast.Expr {
 			return nil
 		}
 		for j, p := range fn.Params {
-			if bare, ok := p.Type.(ast.ParamType); ok && bare.Name == pt.Name && j < len(call.Args) {
-				bases = append(bases, call.Args[j])
+			if j < len(call.Args) {
+				parts, _ := c.paramBoundParts(p.Type, call.Args[j], pt.Name)
+				bases = append(bases, parts...)
 			}
 		}
 	}
