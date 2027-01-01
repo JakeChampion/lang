@@ -1776,6 +1776,20 @@ pub function part_mode(t: typeinfo.Type, whole: passing.Mode): passing.Mode {
   whole
 }
 
+// The types of the fields of the receiver of the finalizer `f`, when each one
+// is a scalar and `f` only reads them. Empty otherwise: a receiver that `f`
+// uses whole can outlive the call.
+pub function receiver_fields(f: ssasem.Func): typeinfo.Type[] {
+  if f.params.len() != 1 || semrecords.find(f.records, f.params[0]) < 0 || ssasem.holds_view(f, f.params[0]) || ssasem.secret_record(f.params[0], f) {
+    return [];
+  }
+  let parts = parts_of(f, f.params[0]);
+  if parts.tuple || parts.types.len() > 8 || !parts.types.all((t: typeinfo.Type): bool => ssasem.is_scalar(t)) {
+    return [];
+  }
+  if ssasem.only_fields_read(f.graph, 0) { parts.types } else { [] }
+}
+
 // The callee taking parameter `p` as its fields: each field read of `p` is a
 // copy of that field's parameter, and the values after `p` move up to make
 // room for the new parameters.

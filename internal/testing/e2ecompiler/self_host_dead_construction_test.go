@@ -45,9 +45,15 @@ function main(): i32 { let s: i32 = 0; let i: i32 = 0; while (i < 4) { s = s + f
 @noinline function via(read: (P)=>i32, p: P): i32 { return read(p); }
 @noinline function f(i: i32): i32 { let a: P = P { x: i, y: 1 }; let b: P = P { ...a, x: 2, y: 1 }; return via(get, b) + i; }
 function main(): i32 { let s: i32 = 0; let i: i32 = 0; while (i < 4) { s = s + f(i); i = i + 1; } return s; }`, 18, 4, ""},
-		{"finalizer-kept", `import "core/mem";
+		{"finalizer-apart", `import "core/mem";
 struct G { n: i32 }
 impl mem.Drop for G { function (self: Self) drop(): () { eprint("dropped"); } }
+@noinline function f(i: i32): i32 { let g: G = G { n: i }; return i * 2; }
+function main(): i32 { let s: i32 = 0; let i: i32 = 0; while (i < 4) { s = s + f(i); i = i + 1; } return s; }`, 12, 0, "dropped\ndropped\ndropped\ndropped\n"},
+		{"finalizer-of-whole-receiver-kept", `import "core/mem";
+struct G { n: i32 }
+@noinline function seen(g: G): i32 { return g.n; }
+impl mem.Drop for G { function (self: Self) drop(): () { if (seen(self) >= 0) { eprint("dropped"); } } }
 @noinline function f(i: i32): i32 { let g: G = G { n: i }; return i * 2; }
 function main(): i32 { let s: i32 = 0; let i: i32 = 0; while (i < 4) { s = s + f(i); i = i + 1; } return s; }`, 12, 4, "dropped\ndropped\ndropped\ndropped\n"},
 		{"loop-carried-unread", `struct P { xs: i32[], note: string, n: i32 }

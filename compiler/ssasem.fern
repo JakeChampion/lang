@@ -40,7 +40,9 @@ import "std/option";
 // A type whose drop has an effect: a call of its finalizer `symbol`, or for
 // a `@secret` struct with no finalizer an empty symbol and the wipe of its
 // arrays and scalar fields. Such a type keeps its box, so its drop helper runs.
-pub struct Finalizer { receiver: string, symbol: string, writes: bool }
+// `apart` is the form of the finalizer that takes the fields of the receiver
+// and not its box, or empty.
+pub struct Finalizer { receiver: string, symbol: string, writes: bool, apart: string }
 
 pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   for i in 0..rows.len() {
@@ -191,6 +193,31 @@ pub function finalizer_of(f: Func, t: typeinfo.Type): string {
   }
   if n != "" {
     return finalizer_named(f.finalizers, n);
+  }
+  ""
+}
+
+// Whether each use of the record `v` is a read of one of its fields.
+pub function only_fields_read(g: ssa.SFunc, v: i32): bool {
+  for b in g.blocks {
+    for ins in b.insts {
+      if ins.kind_tag != ssa.RecordGetSem && util.has_i32(ins.args, v) {
+        return false;
+      }
+    }
+    if ssa.term_operand(b.term) == v {
+      return false;
+    }
+  }
+  true
+}
+
+// The form of the finalizer of the record `t` that takes its fields, or empty.
+pub function finalizer_apart(f: Func, t: typeinfo.Type): string {
+  if let typeinfo.TypeStruct(r) = t {
+    if let Some(i) = finalizer_index(f.finalizers, r.name) {
+      return f.finalizers[i].apart;
+    }
   }
   ""
 }

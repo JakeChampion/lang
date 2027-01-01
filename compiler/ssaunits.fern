@@ -38,7 +38,7 @@ pub struct Supply { value: i32, slot: i32, mode: Transfer }
 
 pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops: i32[], hand_roots: i32[], hand_fields: i32[] }
 
-pub struct Plan { ok: bool, why: string, steps: Step[], owned: bool[], literal: bool[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: bool[], payloads: bool[], likely: bool[], kept: bool[], entry_kept: bool[], frame_views: bool[], constants: string[], text_lens: i32[], appended: bool[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: passing.Mode[], unit_analysis: ssasem.Analysis, unique_receivers: bool[], linked_receivers: bool[], fresh_seeded: bool, checked_writes: bool[], links: i32[], chained: bool[], reuse: Reuse, forced: bool[], lenders: ssasem.Lenders, lent: i32 }
+pub struct Plan { ok: bool, why: string, steps: Step[], owned: bool[], literal: bool[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: bool[], payloads: bool[], likely: bool[], kept: bool[], entry_kept: bool[], frame_views: bool[], apart: bool[], constants: string[], text_lens: i32[], appended: bool[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: passing.Mode[], unit_analysis: ssasem.Analysis, unique_receivers: bool[], linked_receivers: bool[], fresh_seeded: bool, checked_writes: bool[], links: i32[], chained: bool[], reuse: Reuse, forced: bool[], lenders: ssasem.Lenders, lent: i32 }
 
 // The counted units of the replay. `log` has each value whose flag changed
 // since the row was clear, so a flag that is set has its value in `log`.
@@ -393,7 +393,7 @@ function plan_callers(parts: GrowPart[]): i32[][] {
 }
 
 function bad(why: string): Plan {
-  Plan { ok: false, why: why, steps: [], owned: [], literal: [], grows: [], grow_fields: [], grow_tops: [], takes: [], held: [], payloads: [], likely: [], kept: [], entry_kept: [], frame_views: [], constants: [], text_lens: [], appended: [], analysis: ssasem.refused_analysis(why), defs: [], modes: [], unit_analysis: ssasem.refused_analysis(why), unique_receivers: [], linked_receivers: [], fresh_seeded: false, checked_writes: [], links: [], chained: [], reuse: no_reuse(), forced: [], lenders: ssasem.no_lenders(), lent: -1 }
+  Plan { ok: false, why: why, steps: [], owned: [], literal: [], grows: [], grow_fields: [], grow_tops: [], takes: [], held: [], payloads: [], likely: [], kept: [], entry_kept: [], frame_views: [], apart: [], constants: [], text_lens: [], appended: [], analysis: ssasem.refused_analysis(why), defs: [], modes: [], unit_analysis: ssasem.refused_analysis(why), unique_receivers: [], linked_receivers: [], fresh_seeded: false, checked_writes: [], links: [], chained: [], reuse: no_reuse(), forced: [], lenders: ssasem.no_lenders(), lent: -1 }
 }
 
 pub function refused(why: string): Plan {
@@ -1203,6 +1203,24 @@ function frame_views(f: ssasem.Func, defs: ssa.SInst[]): bool[] {
       let ret = lent_view(f, defs, b.term.value);
       if ret >= 0 {
         out = out.with(ret, false);
+      }
+    }
+  }
+  out
+}
+
+// The records with a finalizer that need no box: the function builds the
+// record and only reads its fields. The fields stay in their own values, and
+// the drop gives them to the finalizer.
+function records_apart(f: ssasem.Func, consts: string[]): bool[] {
+  let out = __alloc_bool(f.graph.nvals);
+  if f.finalizers.all((r: ssasem.Finalizer): bool => r.apart == "") {
+    return out;
+  }
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.RecordNewSem && consts[ins.result] == "" && ssasem.finalizer_apart(f, f.values[ins.result]) != "" {
+        out = out.with(ins.result, ssasem.only_fields_read(f.graph, ins.result));
       }
     }
   }
@@ -3568,7 +3586,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
     return bad(why);
   }
   let receivers = receivers_of(f, steps, consts, no_fresh(), view.loans, defs, owned, kept);
-  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
+  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), apart: records_apart(f, consts), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
   if view.lent >= 0 && !lends_unowned(f, planned) {
     return bad(lent_refusal());
   }

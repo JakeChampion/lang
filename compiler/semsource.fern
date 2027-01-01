@@ -22,6 +22,7 @@ import "./monomorph";
 import "./semdyn";
 import "./semtypes";
 import "./semrecords";
+import "./semscalarreturn";
 import "./ssa";
 import "./ssabounds";
 import "./ssaquotient";
@@ -8309,12 +8310,12 @@ function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if derive.drop_provider(fd) && !generic_decl(fd) {
-      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
+      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true, apart: "" });
     }
   }
   for sd in mod.structs {
     if sd.secret && ssasem.finalizer_index(out, sd.name).is_none() {
-      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false });
+      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false, apart: "" });
     }
   }
   out
@@ -10834,7 +10835,7 @@ function infer_ownership(all: Produced[], names: string[], table: ssasem.Contrac
 // once, where the build options are made.
 // range_proofs covers each rewrite that a proof of a range permits: a check
 // that is removed or grouped, a word load, a loop version, a quotient.
-pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool, newtypes: bool }
+pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool, newtypes: bool, finalizers_apart: bool }
 
 pub function env_passes(): PassSwitches {
   let inline = true;
@@ -10853,21 +10854,23 @@ pub function env_passes(): PassSwitches {
     range_proofs: !util.debug_flag("FERN_DEBUG_NO_RANGE_PROOFS", "FERN_NO_RANGE_PROOFS"),
     flat_arrays: !util.debug_flag("FERN_DEBUG_NO_FLAT_ARRAYS", "FERN_NO_FLAT_ARRAYS"),
     newtypes: !util.debug_flag("FERN_DEBUG_NO_NEWTYPES", "FERN_NO_NEWTYPES"),
+    finalizers_apart: !util.debug_flag("FERN_DEBUG_NO_FINALIZERS_APART", "FERN_NO_FINALIZERS_APART"),
   }
 }
 
 // The passes of a quick build. Each pass that is off only makes the program
 // faster. `reach` removes functions that nothing calls, so it saves time.
 pub function quick_passes(): PassSwitches {
-  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false }
+  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false, finalizers_apart: false }
 }
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
 pub struct BuildOpts { debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
 
+// The build of a runtime module, which accepts no body that a pass adds.
 pub function plain_build(): BuildOpts {
-  BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: PassSwitches { ...env_passes(), finalizers_apart: false } }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11020,6 +11023,13 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = dispatched.all;
     names = dispatched.names;
     instance_contracts = dispatched.contracts;
+    if opts.passes.finalizers_apart {
+      let apart = finalizers_apart(all, names, instance_contracts, finalizers);
+      all = apart.all;
+      names = apart.names;
+      instance_contracts = apart.contracts;
+      finalizers = apart.rows;
+    }
   }
   all = niche_options(all);
   if opts.shape_slot {
@@ -11191,6 +11201,35 @@ function dyn_dispatchers(own all: Produced[], own names: string[], own contracts
     contracts = contracts.append(c);
   }
   Dispatched { all: all, names: names, contracts: contracts }
+}
+
+struct Apart { all: Produced[], names: string[], contracts: ssasem.Contract[], rows: ssasem.Finalizer[] }
+
+// Adds the form that takes the fields of the receiver for each finalizer that
+// can have one. A drop of a record that has no box calls it.
+function finalizers_apart(own all: Produced[], own names: string[], own contracts: ssasem.Contract[], own rows: ssasem.Finalizer[]): Apart {
+  let ix = util.name_index(names);
+  let found = false;
+  for i in 0..rows.len() {
+    let at = if rows[i].symbol == "" { -1 } else { ix.find(rows[i].symbol) };
+    if at < 0 || !all[at].ok || all[at].template || all[at].bodyless {
+      continue;
+    }
+    let fields = semscalarreturn.receiver_fields(all[at].func);
+    if fields.len() == 0 {
+      continue;
+    }
+    let name = "__sem_finalize_" + rows[i].receiver;
+    let split = semscalarreturn.split_param(all[at].func, 0, fields);
+    let f = ssasem.Func { ...split, graph: ssa.SFunc { ...split.graph, name: name } };
+    let modes = fields.map((t: typeinfo.Type): passing.Mode => passing.Value);
+    all = all.append(Produced { ...refuse(""), ok: true, func: f, modes: modes });
+    names = names.append(name);
+    contracts = contracts.append(ssasem.Contract { name: name, params: fields, modes: modes, result: f.result });
+    rows = rows.with(i, ssasem.Finalizer { ...rows[i], apart: name });
+    found = true;
+  }
+  Apart { all: if found { with_finalizers(all, rows) } else { all }, names: names, contracts: contracts, rows: rows }
 }
 
 struct Spliced { all: Produced[], spliced: bool[], laid: sempair.Layout }

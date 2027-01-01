@@ -126,7 +126,7 @@ function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): (
       }
     }
   }
-  check(ircore.Sub { ...sub, physical_finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "finalize", writes: true }] }, fs, calls, false);
+  check(ircore.Sub { ...sub, physical_finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "finalize", writes: true, apart: "" }] }, fs, calls, false);
 }
 
 function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): () {

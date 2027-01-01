@@ -2748,7 +2748,9 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
 // (-1).
 function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, links: i32[], b: ssa.SBlock, to: i32): irtables.LowerState {
   for value in step.drops {
-    if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
+    if p.apart[value] {
+      r = drop_apart(r, f, p, value);
+    } else if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
       r = static_drop(r, value, f);
     } else if !null_unit(p, value) {
       r = drop_linked(r, value, links, f);
@@ -2757,13 +2759,46 @@ function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, 
   r
 }
 
+// The drop of a record that has no box calls its finalizer with the fields.
+function drop_apart(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, value: i32): irtables.LowerState {
+  let fields = p.defs[value].args;
+  for v in fields {
+    r = emit(r, ir.op_load_local(v));
+  }
+  r = emit(r, ir.op_call_direct(ssasem.finalizer_apart(f, f.values[value]), fields.len()));
+  emit(r, ir.op_drop())
+}
+
+// `f` with the binding of each record that has no box as the pieces that
+// hold its fields.
+function bound_apart(f: ssasem.Func, p: ssaunits.Plan): ssasem.Func {
+  if f.dbg_vals.all((v: i32): bool => v < 0 || !p.apart[v]) {
+    return f;
+  }
+  let vals: i32[] = [];
+  let names: string[] = [];
+  let pieces = f.dbg_pieces;
+  for i in 0..f.dbg_vals.len() {
+    let v = f.dbg_vals[i];
+    if v >= 0 && p.apart[v] {
+      pieces = pieces.append(ssasem.DebugPieces { name: f.dbg_names[i], ty: f.values[v], values: p.defs[v].args });
+    } else {
+      vals = vals.append(v);
+      names = names.append(f.dbg_names[i]);
+    }
+  }
+  ssasem.Func { ...f, dbg_vals: vals, dbg_names: names, dbg_pieces: pieces }
+}
+
 function null_unit(p: ssaunits.Plan, value: i32): bool {
   value < p.defs.len() && p.defs[value].kind_tag == ssa.ZeroSem
 }
 
 function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
   for value in step.drops {
-    if ssaunits.shell_box(f, p, value, b.id, step.point) {
+    if p.apart[value] {
+      r = drop_apart(r, f, p, value);
+    } else if ssaunits.shell_box(f, p, value, b.id, step.point) {
       r = shell_release(release(r, value, f.values[value], f));
     } else if value != taken && value != took && value != held && !null_unit(p, value) && static_unit(p, b, links, value) {
       r = static_drop(r, value, f);
@@ -6299,6 +6334,13 @@ function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.So
 
 function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst, structs: irtables.StructTab, defer0: bool, link: Link, token: i32, tested: bool): irtables.LowerState {
   let scratch_start = r.scratch_start;
+  if ins.kind_tag == ssa.RecordNewSem && p.apart[ins.result] {
+    return r;
+  }
+  if ins.kind_tag == ssa.RecordGetSem && p.apart[ins.args[0]] {
+    r = emit(r, ir.op_load_local(p.defs[ins.args[0]].args[ins.imm]));
+    return emit(r, ir.op_store_local(ins.result));
+  }
   if ins.kind_tag == ssa.BinaryIns && ins.op == ast.NoOp {
     return irtables.LowerState { ...r, ok: false, why: "a binary op v" + util.i32_to_string(ins.result) + " has no operator code" };
   }
@@ -10316,7 +10358,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   let maps = in_place_maps(f, modes, p, steps, links, pure, no_reuse);
   let at = ssa.block_positions(f.graph);
   let ranks = order_ranks(f.graph, layout.order, at.len());
-  let framed = frame(f);
+  let framed = frame(bound_apart(f, p));
   framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
   let chains = chains_of(f, p, p.reuse.carry, at, layout.order, structs, susp.on && susp.rows.has(f.graph.name));
   let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, labels_of(f, layout, ranks, chains), 0, layout.order.len() - 1, false, structs, grows);

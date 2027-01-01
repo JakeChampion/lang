@@ -761,6 +761,18 @@ facts it needs from the graph rather than trusting a sidecar. It refuses the
 shapes its vocabulary does not cover (a 32-bit float, a record with no schema
 or with type arguments) rather than falling through.
 
+A record with a finalizer needs no box when the function builds it and each
+use reads one of its fields (`ssaunits.records_apart`). The fields then stay
+in their own values. The plan and its drop points do not change, and
+`ssarc.drop_apart` gives the fields to the finalizer at each drop.
+`semsource.finalizers_apart` makes that form of the finalizer. A finalizer has
+one when each field of its receiver is a scalar and the finalizer only reads
+them. A finalizer that uses the receiver whole could keep it after the call, so
+its records stay in boxes. A record that is an argument, a part of another
+value, a result or the input of a phi also stays in a box. A runtime module and a
+`-quick` build have no such form. `FERN_DEBUG_NO_FINALIZERS_APART=1` turns the
+pass off.
+
 ### 1.6 The certifier
 
 `rccertify.certify` reads the lowered ops back as SSA (`ssa_lift`) and

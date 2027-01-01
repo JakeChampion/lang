@@ -361,6 +361,46 @@ function main(): i32 {
     return 0;
 }
 `, "pushed\ndrop\nxy\n= 1\nadded\ndrop\nab\n= 2\nheld\ndrop\nn\n= 3"},
+	{"fields-with-no-box", `import "core/mem";
+import "std/i32"; import "std/i64"; import "std/f32"; import "std/u64";
+struct Saved { n: i32 }
+struct Own { n: i32 }
+impl mem.Drop for Own { function (self: Own) drop(): () { self.close("own"); } }
+function (o: Own) close(name: string): () { print(name + " " + o.n.to_string()); }
+@noinline function total(all: Saved[]): i32 { let t = 0; for s in all { t += s.n; } t }
+impl mem.Drop for Saved { function (self: Saved) drop(): () { print("saved " + self.n.to_string()); if self.n > 0 { print(total([Saved { ...self, n: 0 }, Saved { n: -1 }]).to_string()); } } }
+struct Mixed { a: u8, b: f32, c: u64, d: char, e: i16 }
+impl mem.Drop for Mixed { function (self: Mixed) drop(): () { print("mixed " + (self.a as i32).to_string() + " " + self.b.to_string() + " " + self.c.to_string() + " " + (self.d as i32).to_string() + " " + (self.e as i32).to_string()); } }
+struct None0 { n: i64 }
+impl mem.Drop for None0 { function (self: None0) drop(): () { print("none"); } }
+@noinline function early(n: i32): i32 {
+  let o = Own { n: n };
+  if n > 2 { return 1; }
+  let m = Mixed { a: n as u8, b: 2.5f32, c: 18446744073709551615u64, d: 'x', e: -3 as i16 };
+  while n < 2 { let q = Own { n: n + 10 }; if q.n == 11 { break; } n += 1; }
+  (m.a as i32) + o.n
+}
+@noinline function chosen(b: bool): i32 {
+  let o = if b { Own { n: 1 } } else { Own { n: 2 } };
+  print("chosen");
+  o.n
+}
+@noinline function captured(n: i32): i32 {
+  let o = Own { n: n };
+  let f = (k: i32): i32 => k + o.n;
+  f(1) + f(2)
+}
+@noinline function shadowed(n: i32): i32 {
+  let o = Own { n: n }; o = Own { n: o.n + 1 }; print("again"); o.n
+}
+@noinline function unread(n: i32): i32 { let x = None0 { n: n as i64 }; let _ = None0 { n: 4i64 }; n }
+@noinline function saves(n: i32): i32 { let s = Saved { n: n }; print("s"); s.n }
+function main(): i32 {
+  let s = early(1) + early(2) + early(3) + chosen(true) + chosen(false) + captured(5) + shadowed(8) + unread(3) + saves(7);
+  print(s.to_string());
+  0
+}
+`, "own 11\nmixed 1 2.5 18446744073709551615 120 -3\nown 1\nmixed 2 2.5 18446744073709551615 120 -3\nown 2\nown 3\nchosen\nown 1\nchosen\nown 2\nown 5\nown 8\nagain\nown 9\nnone\nnone\ns\nsaved 7\nsaved 0\nsaved -1\n-1\n42"},
 	{"inlined-finalizer-reads-counted-field", `import "core/mem";
 struct Res { id: i32, name: string }
 impl mem.Drop for Res {

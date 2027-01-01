@@ -12,11 +12,13 @@ import (
 	"testing"
 )
 
-// The compiler can pass a record parameter as its parts. DWARF then has one
+// The compiler can pass a record parameter as its parts, and it can keep the
+// fields of a local record with a finalizer in their own places. DWARF then has one
 // parameter of the record type at a DW_OP_piece composition of the parts.
 func TestSelfHostDWARFSplitParams(t *testing.T) {
 	cli := newStrictCLI(t)
-	const source = `struct Span { sec: i64, nsec: i32 }
+	const source = `import "core/mem";
+struct Span { sec: i64, nsec: i32 }
 struct Point { x: i32, y: i32 }
 struct FloatPoint { x: f64, y: f64 }
 @noinline function sum(p: Point, k: i32): i32 { return p.x + p.y + k; }
@@ -27,11 +29,18 @@ struct FloatPoint { x: f64, y: f64 }
     None => { return k; }
   }
 }
+struct Held { id: i32, size: i64 }
+impl mem.Drop for Held { function (self: Held) drop(): () { eprint(if self.id > 0 { "drop" } else { "none" }); } }
+@noinline function hold(n: i32): i32 {
+  let h = Held { id: n + 6, size: n as i64 };
+  eprint("held");
+  return h.id + (h.size as i32);
+}
 function main(): i32 {
   let n = args().len();
   let i = sum(Point { x: n, y: n + 1 }, n);
   let j = read(Some(Span { sec: n as i64, nsec: n + 1 }), n);
-  return i + j + (total(FloatPoint { x: n as f64 + 0.25, y: n as f64 + 1.5 }) as i32);
+  return i + j + hold(n) + (total(FloatPoint { x: n as f64 + 0.25, y: n as f64 + 1.5 }) as i32);
 }
 `
 	dir := t.TempDir()
@@ -87,13 +96,13 @@ function main(): i32 {
 	if t.Failed() {
 		return
 	}
-	// Lines 4, 8 and 5 are in sum, read and total. A breakpoint by name misses
+	// Lines 5, 9, 17 and 6 are in sum, read, hold and total. A breakpoint by name misses
 	// the register entry (#19813).
-	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:4", "-ex", "break pieces.fern:8", "-ex", "break pieces.fern:5", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print p", bins["x86-64-linux"]).CombinedOutput()
+	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:5", "-ex", "break pieces.fern:9", "-ex", "break pieces.fern:17", "-ex", "break pieces.fern:6", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print h", "-ex", "continue", "-ex", "print p", bins["x86-64-linux"]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, out)
 	}
-	for _, want := range []string{"x = 1, y = 2", "some = true", "sec = 1", "nsec = 2", "x = 1.25, y = 2.5"} {
+	for _, want := range []string{"x = 1, y = 2", "some = true", "sec = 1", "nsec = 2", "id = 7, size = 1", "x = 1.25, y = 2.5"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("gdb did not read %q\n%s", want, out)
 		}
