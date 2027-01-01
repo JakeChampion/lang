@@ -1,0 +1,6 @@
+function main(): i32 {
+  let es: (() => i64)[] = [() => 1, () => "x"];
+  let t: (() => i64, i32) = (() => true, 1);
+  let o: Option[() => i64] = Some(() => 1.5);
+  0
+}

@@ -40,7 +40,7 @@ func TestSelfHostContractRowsFoldEveryCalleeFact(t *testing.T) {
 	if call == nil {
 		t.Fatal("cannot find the produced_body call in semlower.fern")
 	}
-	tables := regexp.MustCompile(`\bpl\.r\.([a-z_0-9]+)\b`).FindAllStringSubmatch(call[1], -1)
+	tables := regexp.MustCompile(`\br\.([a-z_0-9]+)\b`).FindAllStringSubmatch(call[1], -1)
 	if len(tables) < 3 {
 		t.Fatalf("produced_body passes only %d Rows tables; the pattern no longer matches the call", len(tables))
 	}
