@@ -53928,7 +53928,7 @@ function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], type
     return c.type_args;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
-  let spelled = spelled_type_args(sig, bn, fix(sig, bn, bt));
+  let spelled = spelled_type_args(sig, bn, caller_params_named(c, fix(sig, bn, bt), s));
   if spelled.len() == 0 {
     return c.type_args;
   }
@@ -53951,7 +53951,7 @@ function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scop
     return [];
   }
   let mb = method_binding(c, msig, recv, s);
-  let spelled = spelled_type_args(sig, mb.names, fix(sig, mb.names, mb.types));
+  let spelled = spelled_type_args(sig, mb.names, caller_params_named(c, fix(sig, mb.names, mb.types), s));
   if spelled.len() == 0 { [] } else { spelled.slice(owned, spelled.len()) }
 }
 
@@ -53996,6 +53996,13 @@ function fixed_width(t: typeinfo.Type): typeinfo.Type {
 
 function spells_unbound(t: string): bool {
   util.contains(t, "$unbound")
+}
+
+// The type arguments bt of the call c, with the name of each type parameter of
+// the function that holds c. An open call keeps its own type parameters, which
+// can have the same names.
+function caller_params_named(c: ast.ExprCall, bt: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  if held_open_call_type(ast.ExprCall(c), s).1 { bt } else { own_params_named(bt, s) }
 }
 
 // spelled_type_args are the type arguments of sig that the bindings bn and

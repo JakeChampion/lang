@@ -115,6 +115,7 @@ is the number of slots it leaves.
 | `attend_dots` | 5 | 1 |
 | `attend_sums` | 5 | 1 |
 | `bf16_rows` | 4 | 1 |
+| `bitfield` | 1 | 1 |
 | `block` | 0 | 0 |
 | `block_rows` | 4 | 1 |
 | `boot_info` | 0 | 1 |
