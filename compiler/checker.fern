@@ -63530,7 +63530,7 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
       return lit_compared(b.right, both, s, lit_compared(b.left, both, s, st));
     }
   }
-  st = lit_read_beside(b.right, b.left, s, lit_read_beside(b.left, b.right, s, st));
+  st = lit_read_beside(b.right, b.left, true, s, lit_read_beside(b.left, b.right, false, s, st));
   if b.op != ast.ShlOp && b.op != ast.ShrOp {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
@@ -63788,13 +63788,15 @@ function lit_reads_call(e: ast.Expr): bool {
 
 // lit_read_beside gives the locals that the reads of composite literals in e
 // hold, such as the `x` of `(x + 1, 2).0`, the integer type of the other
-// operand. The type comes before the walk of a long sum.
-function lit_read_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if !lit_operation(e) && !local_literal_read(e, s) || float_open_tree(other, s) {
+// operand. right is true when e is the right operand. The left operand can be
+// a long sum, so a test of the right operand or of a leaf comes first.
+function lit_read_beside(e: ast.Expr, other: ast.Expr, right: bool, s: Scope, st: LitInfer): LitInfer {
+  let other_first = lit_operation(e) && !(right && lit_operation(other));
+  if other_first && float_open_tree(other, s) || !local_literal_read(e, s) || !other_first && float_open_tree(other, s) {
     return st;
   }
   let t = check_expr(other, s);
-  if !is_integer(t) || holds_poly_literal(t) || holds_lit_marker(t) || holds_open_marker(t) || !local_literal_read(e, s) {
+  if !is_integer(t) || holds_poly_literal(t) || holds_lit_marker(t) || holds_open_marker(t) {
     return st;
   }
   lit_demand(e, t, s, st)
