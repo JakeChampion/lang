@@ -533,6 +533,7 @@ Later changes on the same program, each with the same output bytes:
 | A small integer literal in an array settles with no search | 39,866,625,339 | 39,673,124,939 |
 | The pass over the instances takes the folded consts | 32,423,867,725 | 32,282,781,875 |
 | A walk of the pairing pass finds the readers of a function one time | 33,044,279,406 | 32,806,298,693 |
+| An instruction with no name gets no name lookup, and the whole values of a caller stay until the next splice | 28,448,667,583 | 28,359,571,872 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.
