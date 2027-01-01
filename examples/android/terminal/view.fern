@@ -145,14 +145,15 @@ function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
 // The lists of each row of the screen. `places[y]` is the place in `rows` of
 // the row `y`. A row keeps its place when the screen or the scrollback moves
 // it, so the lists and the picture of the row stay correct. `back` is the
-// number of lines of the scrollback above the screen. `slots[k]` is the place
-// in `rows` of the row that the grid has at its place `k`, and is correct
-// when `back` is 0. `changed` tells, for each place, that the last `update`
-// read the row there.
-pub struct View { rows: Row[], places: i32[], slots: i32[], cols: i32, back: i32, changed: bool[] }
+// number of lines of the scrollback above the screen, and `first` is the
+// number of the line of the scrollback that the row 0 has or would have.
+// `slots[k]` is the place in `rows` of the row that the grid has at its place
+// `k`, or -1 when the view does not show that row. `changed` tells, for each
+// place, that the last `update` read the row there.
+pub struct View { rows: Row[], places: i32[], slots: i32[], cols: i32, back: i32, first: i64, changed: bool[] }
 
 pub function new(): View {
-  View { rows: [], places: [], slots: [], cols: 0, back: 0, changed: [] }
+  View { rows: [], places: [], slots: [], cols: 0, back: 0, first: 0i64, changed: [] }
 }
 
 // The lists of the row `y`.
@@ -160,73 +161,97 @@ pub function (v: View) row(y: i32): Row {
   v.rows[v.places[y]]
 }
 
-// A view with each row of the grid to read, at the place that the grid has
-// for it.
-function unread(g: grid.Grid, back: i32): View {
+function filled(n: i32, v: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..n {
+    out = out.append(v);
+  }
+  out
+}
+
+// A view of the size of the grid that shows no row yet.
+function empty(g: grid.Grid): View {
   let rows: Row[] = [];
-  let slots: i32[] = [];
   let changed: bool[] = [];
-  for k in 0..g.rows {
+  for _ in 0..g.rows {
     rows = rows.append(Row { fills: [], glyphs: [], under: [], strike: [] });
-    slots = slots.append(k);
     changed = changed.append(true);
   }
-  View { rows: rows, places: g.places(), slots: slots, cols: g.cols, back: back, changed: changed }
+  View { rows: rows, places: filled(g.rows, -1), slots: filled(g.rows, -1), cols: g.cols, back: 0, first: 0i64, changed: changed }
 }
 
-function any_damaged(g: grid.Grid): bool {
-  for y in 0..g.rows {
-    if g.damaged(y) {
-      return true;
+// The place of each row that the view shows now and that stays, or -1. The
+// view then has `back` lines of the scrollback above the screen, and the
+// first of them has the number `first`. A place is there one time only.
+function (v: View) kept(g: grid.Grid, back: i32, first: i64): i32[] {
+  let n = g.rows;
+  let out = filled(n, -1);
+  let free = v.slots;
+  let lines = back.min(n) as i64;
+  for from in 0..v.back.min(n) {
+    let y = v.first + from as i64 - first;
+    if y >= 0i64 && y < lines {
+      out = out.with(y as i32, v.places[from]);
     }
   }
-  false
-}
-
-// The view with `back` lines of the scrollback above a screen that did not
-// change. The rows move, and those that come in have `changed` set.
-function (own v: View) moved(g: grid.Grid, back: i32): View {
-  let n = v.rows.len();
-  let down = back - v.back;
-  let was = v.places;
-  for y in 0..n {
-    let from = y - down;
-    let k = was[(from % n + n) % n];
-    v = View { ...v, places: v.places.with(y, k), changed: v.changed.with(k, from < 0 || from >= n) };
-  }
-  if back == 0 {
-    let at = g.places();
-    for y in 0..n {
-      v = View { ...v, slots: v.slots.with(at[y], v.places[y]) };
+  let left = g.left_lines();
+  for k in 0..n {
+    let y = left[k] - first;
+    if left[k] >= 0i64 && y >= 0i64 && y < lines {
+      out = out.with(y as i32, free[k]);
+      free = free.with(k, -1);
     }
   }
-  View { ...v, back: back }
+  let at = g.places();
+  for y in back..n {
+    out = out.with(y, free[at[y - back]]);
+  }
+  out
 }
 
-// Reads the rows that changed since the last `update`. The caller then
-// tells the screen that it is shown. It reads each row after a change of the
-// size, and after a change of the screen with lines of the scrollback in
-// view. `back` is at most the number of lines of the scrollback.
+// Reads the rows that changed since the last `update`, and those that come
+// in. The caller then tells the screen that it is shown. `back` is at most
+// the number of lines of the scrollback.
 pub function (own v: View) update(g: grid.Grid, t: Theme, back: i32): View {
   let above = if back < 0 { 0 } else if back > g.history.count { g.history.count } else { back };
-  if v.rows.len() != g.rows || v.cols != g.cols || (above != 0 || v.back != 0) && any_damaged(g) {
-    v = unread(g, above);
-  } else if above != 0 || v.back != 0 {
-    v = v.moved(g, above);
-  } else {
-    let at = g.places();
-    for y in 0..g.rows {
-      let k = v.slots[at[y]];
-      v = View { ...v, places: v.places.with(y, k), changed: v.changed.with(k, g.damaged(y)) };
+  let n = g.rows;
+  if v.rows.len() != n || v.cols != g.cols || g.all_damaged() {
+    v = empty(g);
+  }
+  let at = g.places();
+  let first = g.history.next - above as i64;
+  let places = v.kept(g, above, first);
+  let changed = v.changed;
+  for k in 0..n {
+    changed = changed.with(k, true);
+  }
+  let taken = filled(n, 0);
+  for y in 0..n {
+    let k = places[y];
+    if k >= 0 {
+      taken = taken.with(k, 1);
+      changed = changed.with(k, y >= above && g.damaged(y - above));
     }
   }
-  for y in 0..g.rows {
-    let k = v.places[y];
-    if v.changed[k] {
+  let slots = filled(n, -1);
+  let free = 0;
+  for y in 0..n {
+    if places[y] < 0 {
+      while taken[free] != 0 {
+        free += 1;
+      }
+      places = places.with(y, free);
+      free += 1;
+    }
+    let k = places[y];
+    if y >= above {
+      slots = slots.with(at[y - above], k);
+    }
+    if changed[k] {
       v = View { ...v, rows: v.rows.with(k, row_of(g, t, y, above)) };
     }
   }
-  v
+  View { ...v, places: places, slots: slots, back: above, first: first, changed: changed }
 }
 
 // The cursor in the view. `shape` is the number of DECSCUSR: 0 to 2 are a

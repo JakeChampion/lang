@@ -87,7 +87,7 @@ x86_64/record_update.text	1205
 x86_64/sort_inplace.text	1735
 x86_64/sort_inplace.ir	26576709
 x86_64/sort_ints.text	2393
-x86_64/sort_ints.ir	16518561
+x86_64/sort_ints.ir	15936372
 x86_64/sort_strings.text	3977
 x86_64/sort_strings.ir	85726827
 x86_64/string_build.text	2187
@@ -153,8 +153,8 @@ aarch64/map_int.text	5209
 aarch64/map_int.ir	18856110
 aarch64/map_probe_chain.text	5218
 aarch64/map_probe_chain.ir	174539403
-aarch64/map_string.text	6634
-aarch64/map_string.ir	39348358	2
+aarch64/map_string.text	6563
+aarch64/map_string.ir	38544579	2
 aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
 aarch64/pmap_insert.text	4360
@@ -166,11 +166,11 @@ aarch64/record_update.ir	21309961
 aarch64/sort_inplace.text	1915
 aarch64/sort_inplace.ir	27344219
 aarch64/sort_ints.text	2600
-aarch64/sort_ints.ir	16989711
+aarch64/sort_ints.ir	16308414
 aarch64/sort_strings.text	4292
-aarch64/sort_strings.ir	86952508
+aarch64/sort_strings.ir	85946482
 aarch64/string_build.text	2517
-aarch64/string_build.ir	40927780
+aarch64/string_build.ir	40387780
 aarch64/string_count_byte.text	1717
 aarch64/string_count_byte.ir	75235258
 aarch64/string_find_byte.text	2159
@@ -178,7 +178,7 @@ aarch64/string_find_byte.ir	55735315
 aarch64/string_rfind_byte.text	2201
 aarch64/string_rfind_byte.ir	55668589
 aarch64/string_scan.text	2733
-aarch64/string_scan.ir	59382911
+aarch64/string_scan.ir	58777737
 aarch64/string_slice.text	1355
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
@@ -218,7 +218,7 @@ x86_64/hex_encode.ir	34304821
 aarch64/hex_encode.text	1905
 x86_64/base64_encode.text	2011
 x86_64/base64_encode.ir	55166547
-aarch64/base64_encode.text	2163
+aarch64/base64_encode.text	2141
 aarch64/hex_encode.ir	31536280
 aarch64/base64_encode.ir	41224064
 x86_64/hex_decode.text	2268
@@ -268,8 +268,8 @@ aarch64/perceus_rbtree_ck.dr	7396645
 aarch64/pmap_insert.dr	10265909
 aarch64/pvec_with.dr	9836275
 aarch64/record_update.dr	1639642
-aarch64/sort_inplace.dr	4365027
-aarch64/sort_ints.dr	2459500
+aarch64/sort_inplace.dr	4485027
+aarch64/sort_ints.dr	2507500
 aarch64/sort_strings.dr	18344949
 aarch64/string_build.dr	7803941
 aarch64/string_count_byte.dr	24608650

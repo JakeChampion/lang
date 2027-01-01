@@ -470,6 +470,17 @@ test("Run (wasm) gives the program its arguments and stdin", async ({ page }) =>
   await expect(page.locator("#out")).toHaveText("fern frond\nfern spore\n", { timeout: 30_000 });
 });
 
+test("Run (wasm) names the functions of a program that traps", async ({ page }) => {
+  const src = `import "std/io";
+function pick(xs: i32[], i: i32): i32 { return xs[i] + 1; }
+function main(): i32 { print("before"); return pick([1, 2], args().len() + 8) + 1; }`;
+  await page.goto("/index.html#src=" + b64url(src));
+  await expect(page.locator("#status")).toContainText("ready", { timeout: 30_000 });
+  await page.locator("#runWasm").click();
+  await expect(page.locator("#out")).toHaveText(/^before\n[^]*trap: [^]*\n  main\n$/, { timeout: 15_000 });
+  await expect(page.locator("#meta .exit-err")).toHaveText("134");
+});
+
 test("Share keeps the program input in the hash", async ({ page }) => {
   await page.goto("/index.html" + grepHash);
   await expect(page.locator("#status")).toContainText("ready", { timeout: 30_000 });

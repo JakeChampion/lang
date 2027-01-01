@@ -6,10 +6,11 @@ Usage: emulator_check.py APK OUT_DIR
 It installs the APK, which fern -apk wrote, and starts its NativeActivity.
 The app draws its own pixels, so the check reads the log lines of the app
 and the colors of the screen. It requires the title with its PLAY button, a
-tap that starts a game, swipes that move the tiles, an undo, the same score
-after the app stops and starts again, a NEW button that asks for a second
-tap, the title after the back key, and a back key that closes the app. It
-fails on a crash in logcat. OUT_DIR gets the frames and logcat.
+tap that starts a game, swipes that move the tiles, a board that an
+accessibility service reads, an undo, the same score after the app stops and
+starts again, a NEW button that asks for a second tap, the title after the
+back key, a game on the board of the day, and a back key that closes the app.
+It fails on a crash in logcat. OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
@@ -19,7 +20,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, count, crashes, dump, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.twenty48"
 # The color of the PLAY button, and the color of an empty cell.
@@ -51,14 +52,25 @@ def start():
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
 
 
+def play_button(width, height):
+    """The middle of the PLAY button. This is arcade.button."""
+    return width / 2, height - 100 * min(width, height) / 400
+
+
+def mode_button(width, height, mode):
+    """The middle of the button of a mode, from 0. This is ui.mode_button."""
+    dp = min(width, height) / 400
+    return width / 2 + (mode - 1.5) * 92 * dp, height - 170 * dp
+
+
 def buttons(width, height):
     """The middles of UNDO and NEW. This is ui.layout with no top inset. A
     top inset moves the buttons down by half of its height at most, and the
     points stay on them."""
     dp = min(width, height) / 400
-    y = 70 * dp
-    side = min(height - y - 88 * dp, width - 32 * dp)
-    row = y + (height - y - side - 88 * dp) / 2 + side + 44 * dp
+    y = 12 * dp
+    side = min(height - y - 176 * dp, width - 32 * dp)
+    row = y + (height - y - side - 176 * dp) / 2 + side + 130 * dp
     left = (width - side) / 2
     return (left + side / 4, row), (left + side * 3 / 4, row)
 
@@ -81,9 +93,9 @@ def main(apk, out):
     if ink < MIN_INK_PART:
         fail(f"the title has ink on {ink:.3f} of the screen, not {MIN_INK_PART} or more")
 
-    tap(width / 2, height / 2)
+    tap(*play_button(width, height))
     if not wait_for(r"2048: play"):
-        fail("a tap on the title did not start a game")
+        fail("a tap on PLAY did not start a game")
     time.sleep(1)
     empty = part(out, "2-start", EMPTY)
     if empty < MIN_EMPTY_PART:
@@ -98,6 +110,11 @@ def main(apk, out):
     found = re.findall(r"2048: move \d, score (\d+)", logcat())
     if len(found) < 4:
         fail(f"12 swipes gave {len(found)} moves, not 4 or more")
+
+    tree = dump(out, "tree")
+    for text in ["Score ", "Row 1: ", "Row 4: ", "Undo", "New game", "Move left"]:
+        if text not in tree:
+            fail(f"an accessibility service does not read {text!r}")
 
     undo, new = buttons(width, height)
     tap(*undo)
@@ -129,6 +146,18 @@ def main(apk, out):
         fail("the back key did not show the title")
     time.sleep(1)
     part(out, "6-title", INK)
+    tap(*mode_button(width, height, 3))
+    if not wait_for(r"2048: board DAILY"):
+        fail("a tap on DAILY did not show the board of the day")
+    time.sleep(1)
+    plays = len(re.findall(r"2048: play", logcat()))
+    tap(*play_button(width, height))
+    time.sleep(2)
+    if len(re.findall(r"2048: play", logcat())) != plays + 1:
+        fail("a tap on PLAY did not start the board of the day")
+    part(out, "7-daily", EMPTY)
+    back()
+    time.sleep(1)
     back()
     if not wait_for(r"2048: destroyed"):
         fail("the back key on the title did not close the app")

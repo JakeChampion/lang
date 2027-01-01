@@ -65,7 +65,7 @@ An `f32` or `f64` result moves from `%xmm0` or `d0` into that register after a w
 | Gap | Consequence |
 |---|---|
 | A direct foreign call (`__c_call0` to `__c_call6`) takes at most six integer arguments and no float argument | A C function with a float parameter or a seventh parameter has no direct call. An `@import` declaration reaches it through `__c_callv` (see "The vector shim") |
-| A variadic C callee on arm64-darwin | Apple's convention passes variadic arguments on the stack; the shim passes them in registers, so such a call is wrong on that target |
+| A variadic C callee on arm64-darwin | Apple's convention passes variadic arguments on the stack; a direct `__c_call0` to `__c_call6` call passes them in registers, so such a call is wrong on that target. An `@import` with `variadic(n)` passes them on the stack |
 | Tail calls | A call in tail position to a register entry is a jump (`jmp __fn_f.r`, `b __fn_f.r`), so the caller's frame is gone and a backtrace omits it; `TestSelfHostAbortBacktraceCorruptFrame` keeps work after its call for that reason |
 | The register entry `.r` is not exported | A C caller reaches only the stack entry, which is the exported symbol, so this is a limit on size and not on safety |
 | A signal handler's frame | The alternate signal stack is 64 KiB (`docs/security/STACK-GUARD.md`); a handler that allocates is outside this record |
@@ -90,11 +90,13 @@ Its callees check the AAPCS64 stack alignment and clobber every caller-saved int
 An `@import` whose signature has a float, more integers than six, or a struct with `@derive(ffi.CLayout)` by value does not use the shims of one arity.
 `compiler/cabi.fern` assigns each argument to a register or a stack word, as the System V ABI and AAPCS64 do, and the call goes through `__c_callv(fn, ints, floats, kind)`.
 
-- The shim loads the integer argument registers and eight stack words from `ints`, and the eight vector argument registers from `floats`.
-- `kind` names the register of the result: an integer, an `f32`, an `f64`, or each result register for a struct.
-- The compiler refuses an import with a struct whose arguments need more than eight stack words (`refusal` in `compiler/cabi.fern`).
+- The shim loads the integer argument registers from `ints`, and the eight vector argument registers from `floats`.
+- The low byte of `kind` names the register of the result: an integer, an `f32`, an `f64`, or each result register for a struct.
+- The higher bits of `kind` give the number of stack words. These words follow the integer registers in `ints`, and the shim copies each one.
 
 `TestSharedCImportsFloatArgs`, `TestSharedCImportsStackArgs`, `TestSharedCImportsVariadic` and `TestSharedCImportsStructByValue` in `internal/testing/e2e/shared_imports_test.go` call C functions of these shapes.
+`TestSharedCSignatures` in `internal/testing/e2e/shared_signatures_test.go` makes random signatures and calls them in the two directions.
+GCC and Clang compile the C side, for x86-64 and arm64.
 A direct `__c_call0` to `__c_call6` call keeps the limit of six integer arguments.
 
 ## Commands

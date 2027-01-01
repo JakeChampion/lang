@@ -2,13 +2,17 @@
 // holds its behaviour. This file gives it the device of the phone: the
 // files of the app, the window, the frames of the display, the audio
 // stream and the system calls of the activity.
+import "std/clock";
 import "std/filesystem";
 import "std/android";
+import "std/android/access";
 import "std/android/audio";
 import "std/android/draw";
 import "std/android/launch";
 import "std/log";
 import "std/rand";
+import "std/tz";
+import "../save";
 import "./control";
 import "./sound";
 
@@ -28,8 +32,11 @@ function read_text(path: string): string {
   ""
 }
 
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
+// The local day, counted from 1970-01-01.
+function today(): i32 {
+  let now = clock.now();
+  let local = now.sec + tz.local_zone().offset_at(now) as i64;
+  (local / 86400) as i32
 }
 
 function window_size(window: usize): (i32, i32) {
@@ -69,7 +76,7 @@ function quiet(stream: Cell[audio.Stream]): () {
 function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
   control.Device {
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
@@ -78,7 +85,10 @@ function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
     request_frame: (): () => android.request_frame(ctx),
     sound: (s: i32, power: i32): () => play(stream, s, power),
     quiet: (): () => quiet(stream),
+    buzz: (): () => android.tap(ctx),
     random: (): i32 => rand.next_i32() & 2147483647,
+    today: (): i32 => today(),
+    access: (items: android.AccessItem[]): () => access.publish(ctx, items),
   }
 }
 

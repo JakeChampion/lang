@@ -25,6 +25,7 @@ import "std/result";
 import "../document";
 import "../gpu";
 import "../look";
+import "../save";
 import "./console";
 import "./control";
 import "./party";
@@ -73,10 +74,6 @@ function read_text(path: string): string {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
-}
-
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
 }
 
 // A file that is not there is not an error.
@@ -264,7 +261,7 @@ function device(ctx: android.App, stream: Cell[audio.Buffered], screen: Cell[gpu
   let zoned = cell_new((0i64, 0));
   control.Device {
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     read_bytes: (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]),
     write_bytes: (path: string, bytes: u8[]): () => write_bytes(path, bytes),
     remove: (path: string): () => remove(path),

@@ -1239,6 +1239,14 @@ bits and integer casts into one `bitfield` unary. The unary becomes `ubfx`,
 next operation is its only reader. The pass runs after
 `ssaprepare.with_selects`, and only for arm64.
 
+### Arm64 conditional operations
+
+`ssacondop.folded` folds an increment, an inversion or a negation on one side
+of a select into the select. The select becomes `csinc`, `csinv` or `csneg`. A
+side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
+32-bit cast of the folded side moves behind the select, when the other side
+already has that form.
+
 ### Single-precision chains
 
 The lift gives an f32 value as the f64 of the same value. Each f32 result is

@@ -467,9 +467,8 @@ On arm64, a struct of one to four floats of one type takes one vector
 register for each float. Each other struct of 16 bytes or less takes integer
 registers. The callee gets the address of a copy of a larger struct. The
 Apple ABI of `arm64-darwin` packs the stack arguments. There, an integer or
-a float argument on the stack takes its own size and alignment. The arguments that get no
-register can fill 64 bytes of stack. The compiler refuses an import that
-needs more.
+a float argument on the stack takes its own size and alignment. An import
+can have any number of parameters.
 
 `@callback` gives C code the address of a function. Put it on a function with
 no body and no parameters, and name the target:

@@ -137,8 +137,9 @@ function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme,
   p.glyph(f, g, v.rows[c.y].glyphs[at + 1], v.rows[c.y].glyphs[at + 3], left, base, th.bg)
 }
 
-function same(a: view.Cursor, b: view.Cursor): bool {
-  a.shown == b.shown && a.x == b.x && a.y == b.y && a.shape == b.shape
+// The two cursors look the same. A cursor that is not shown has no look.
+pub function same(a: view.Cursor, b: view.Cursor): bool {
+  a.shown == b.shown && (!a.shown || a.x == b.x && a.y == b.y && a.shape == b.shape)
 }
 
 // The cursor `c` is on the row at the place `k`.

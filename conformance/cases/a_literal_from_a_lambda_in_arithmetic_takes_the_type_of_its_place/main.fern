@@ -1,0 +1,35 @@
+// A generic call that only integer literals and the literal result of a lambda
+// bind takes the number type of its place when it is an operand of an operator.
+import "std/option";
+
+struct Held[T] { v: T }
+
+function none(): bool {
+  false
+}
+
+function (h: Held[T]) or(f: () => T): T {
+  if none() { h.v } else { f() }
+}
+
+function two[T](a: Option[T], f: () => T): T {
+  a.unwrap_or_else(f)
+}
+
+function main(): i32 {
+  let half: f32 = two(Some(3), () => 4) / 2 + 1;
+  let under: f64 = -two(None, () => 7) / 2;
+  let both: f32 = two(None, () => 4) * two(Some(3), () => 9) / 8;
+  let parts: f32[] = [two(Some(3), () => 4) / 8, 2];
+  print(f"{half} {under} {both} {parts[0]}");
+  let base: f32 = 2.5;
+  let sum = base + two(Some(3), () => 4) / 2;
+  let same = two(None, () => 5) / 2 == base;
+  let branch: f32 = if none() { 2 } else { two(None, () => 7) / 2 };
+  print(f"{sum} {same} {branch}");
+  let byte: u8 = Held { v: 3 }.or(() => 200) + 1;
+  let held: f32 = Held { v: 3 }.or(() => 7) / 2;
+  let given: f32 = Some(3).unwrap_or_else(() => 4) / 2;
+  print(f"{byte} {held} {given}");
+  0
+}

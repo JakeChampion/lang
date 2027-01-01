@@ -1,0 +1,87 @@
+// The boards of Fern 2048: 3 by 3, 4 by 4, 5 by 5, and the board of the day,
+// which is the same on each phone. Every function is pure.
+import "std/number_parse";
+import "std/string";
+import "../scores";
+
+pub const SMALL: i32 = 0;
+
+pub const CLASSIC: i32 = 1;
+
+pub const LARGE: i32 = 2;
+
+pub const DAILY: i32 = 3;
+
+pub const LABELS: string[] = ["3X3", "4X4", "5X5", "DAILY"];
+
+// What an accessibility service reads for `mode`.
+pub function spoken(mode: i32): string {
+  ["3 by 3", "4 by 4", "5 by 5", "Board of the day"][mode]
+}
+
+// The cells on a side of the board of `mode`.
+pub function side(mode: i32): i32 {
+  if mode == SMALL {
+    return 3;
+  }
+  if mode == LARGE {
+    return 5;
+  }
+  4
+}
+
+// The name of the file `name` of `mode`. Each mode has its own game and its
+// own scores.
+pub function file(name: string, mode: i32): string {
+  if mode == CLASSIC {
+    return name;
+  }
+  name + ["-3", "", "-5", "-daily"][mode]
+}
+
+// The seed of the board of the day `day`, counted from 1970-01-01.
+pub function daily_seed(day: i32): i64 {
+  day as i64 * 2654435761 + 97 & 2147483647
+}
+
+const DAY: string = "day ";
+
+// The text of the file of the scores of the day `day`.
+pub function daily_text(day: i32, table: [i32]): string {
+  DAY + day.to_string() + "\n" + scores.scores_text(table)
+}
+
+// The day in the text of the file of the scores of a day, or -1.
+pub function daily_day(text: string): i32 {
+  number_after(text, DAY, -1)
+}
+
+// The number in the line of `text` that starts with `key`, or `other`.
+pub function number_after(text: string, key: string, other: i32): i32 {
+  for line in text.split("\n") {
+    if line.starts_with(key) {
+      if let Ok(n) = line.drop(key.len()).parse[i32]() {
+        return n;
+      }
+    }
+  }
+  other
+}
+
+// The text of the file of the settings.
+pub function settings_text(sound: bool, mode: i32): string {
+  let out = "sound off\n";
+  if sound {
+    out = "sound on\n";
+  }
+  out + "mode " + mode.to_string() + "\n"
+}
+
+// The sound and the mode in the text of the file of the settings.
+pub function parse_settings(text: string): (bool, i32) {
+  let mode = number_after(text, "mode ", CLASSIC);
+  if mode < 0 || mode >= LABELS.len() {
+    mode = CLASSIC;
+  }
+  (!text.starts_with("sound off"), mode)
+}

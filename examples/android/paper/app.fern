@@ -23,6 +23,7 @@ import "std/log";
 import "std/option";
 import "std/utf8";
 import "std/worker";
+import "../save";
 import "./bindings";
 import "./control";
 import "./face";
@@ -581,10 +582,6 @@ function read_text(path: string): string {
   ""
 }
 
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
-}
-
 function app_label(e: jni.Env, context: usize, pkg: string): string {
   let Ok(j) = bindings.classes(e) else {
     return pkg;
@@ -665,7 +662,7 @@ function keep(e: jni.Env, j: bindings.Classes, service: jni.Object, sbn: binding
   let held = paper.Held { pkg: h.pkg, app: app_label_of(e, j, service.raw(), h.pkg), title: extra_text(e, j, extras, "android.title"), text: text, posted: value_or(j.status_bar_notification.get_post_time(e, sbn), 0i64), key: h.key };
   drop(e, extras.local());
   let held_path = dir + "/" + control.HELD_FILE;
-  write_text(held_path, paper.format_held(paper.add_held(paper.parse_held(read_text(held_path)), held)));
+  save.write(held_path, paper.format_held(paper.add_held(paper.parse_held(read_text(held_path)), held)));
   let pi = value_or(j.notification.content_intent(e, n), unsafe { bindings.pending_intent_from_raw(0 as usize) });
   let class = jni.get_object_class(e, service);
   let map = intents(e, j, class.borrow());
@@ -1122,7 +1119,7 @@ function device(ctx: android.App, wall: u8[]): control.Device {
     is_24h: (): bool => is_24h(ctx),
     country: (): string => country(ctx),
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => ui.wallpaper(wall, w)),
     apps: (): paper.Entry[] => query_apps(ctx, true),
