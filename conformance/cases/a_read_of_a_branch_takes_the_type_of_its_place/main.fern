@@ -1,0 +1,76 @@
+// A part of a value block takes the type of its place. The literals of each
+// branch, and a literal local that a branch gives, take that type too.
+struct Bx[T] {
+  v: T,
+}
+
+struct P2[A, B] {
+  a: A,
+  b: B,
+}
+
+function take(a: u64): u64 {
+  a + 1
+}
+
+function open(b: Bx[u64]): u64 {
+  b.v + 2
+}
+
+function reads(c: bool): () {
+  let a: u64 = (if c { [3] } else { [18000000000000000000] })[0];
+  print(a);
+  let b: u64 = (if c { (3, 1) } else { (18000000000000000000, 2) }).0;
+  print(b);
+  let d: u64 = (if c { Bx { v: 3 } } else { Bx { v: 18000000000000000000 } }).v;
+  print(d);
+  let e: u64 = (if c { P2 { a: 3, b: true } } else { P2 { a: 18000000000000000000, b: false } }).a;
+  print(e);
+  let f: u64 = match c { true => [3], false => [18000000000000000000] }[0];
+  print(f);
+  let g: u64[] = (if c { [[3]] } else { [[18000000000000000000]] })[0];
+  print(g[0]);
+  let h: f32 = (if c { [3.5] } else { [5.25] })[0];
+  print(h);
+  let i: f64 = (if c { [3] } else { [5] })[0];
+  print(i);
+  print(take((if c { [3] } else { [18000000000000000000] })[0]));
+  print(open((if c { [Bx { v: 3 }] } else { [Bx { v: 18000000000000000000 }] })[0]));
+  let one: u64 = 1;
+  print(one + (if c { (3, 1) } else { (18000000000000000000, 2) }).0);
+  print((if c { [3] } else { [18000000000000000000] })[0] > one);
+}
+
+function locals(c: bool): () {
+  let a = [3];
+  let b: u64 = (if c { a } else { [18000000000000000000] })[0];
+  print(b + a[0]);
+  let d = Bx { v: 3 };
+  let e: u64 = (if c { d } else { Bx { v: 18000000000000000000 } }).v;
+  print(e + d.v);
+  let f = P2 { a: 3, b: 4 };
+  let g: u64 = [f, P2 { a: 18000000000000000000, b: 5 }][1].a;
+  print(g + f.a);
+  let h = (3, 1.5);
+  let i: f32 = [h, (4, 2.5)][1].1;
+  print(i + h.1);
+  let j = [3.5];
+  let k: f32 = [j, [5.25]][1][0];
+  print(k + j[0]);
+  let l = (3, 4);
+  let m: u64 = {
+    print("block");
+    l
+  }.0;
+  print(m + 18000000000000000000);
+  let n = Bx { v: 3 };
+  print(open([n, Bx { v: 18000000000000000000 }][1]));
+}
+
+function main(): i32 {
+  reads(true);
+  reads(false);
+  locals(true);
+  locals(false);
+  0
+}

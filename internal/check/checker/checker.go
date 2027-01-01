@@ -11727,7 +11727,11 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 	if want != nil {
 		return c.checkArmAt(&n.Tail, s, want)
 	}
-	return c.checkExprAt(n.Tail, s, expected)
+	t := c.checkExprAt(n.Tail, s, expected)
+	if isCompositeType(t) {
+		c.recordArmJoin(n, t)
+	}
+	return t
 }
 
 // checkArmAt checks a branch of a value `if` or `match` where the enum want
