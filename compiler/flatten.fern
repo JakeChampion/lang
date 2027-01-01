@@ -1139,6 +1139,7 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         line: f.line,
         col: f.col,
         destr: f.destr,
+        iter_ty: "",
       });
     },
     ast.StmtMatch(m) => {
