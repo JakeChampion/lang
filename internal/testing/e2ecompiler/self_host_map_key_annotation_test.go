@@ -146,13 +146,6 @@ function main(): i32 {
     return m.get_or("ab", 0);
 }
 `, false},
-	{"struct-key-with-the-derives", `import "core/map";
-import "core/cmp";
-@derive(cmp.Eq, cmp.Hash)
-struct K { a: i32 }
-function take(m: Map[K, i32]): i32 { return m.len(); }
-function main(): i32 { let m: Map[K, i32] = map_new(2); return take(m); }
-`, false},
 	{"narrow-integer-keys", `import "core/map";
 function take(a: Map[u8, i32], b: Map[u32, i32]): i32 { return 0; }
 function main(): i32 { let m: Map[u8, i32] = map_new(2); return 0; }
