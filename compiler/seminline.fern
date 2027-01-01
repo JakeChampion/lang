@@ -3230,8 +3230,9 @@ struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst, before: i32 
 // `uses` and `keep` count the reads of each value in the function as the edits
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
-// `built` holds the types that the function builds. `after` holds the reads
-// of a held record. Each goes after the definition of its operand.
+// `built` holds the types that the function builds. `uses` and `built` are
+// empty before the first edit. `after` holds the reads of a held record. Each
+// goes after the definition of its operand.
 struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], after: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: bool[], carried: bool[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
@@ -3256,9 +3257,11 @@ pub function split_records(f: ssasem.Func, modes: passing.Mode[]): ssasem.Func {
 // phi carries a record.
 function split_constructions(f0: ssasem.Func, modes: passing.Mode[]): Rewrite {
   let cy = if carries_record(f0) { cycles_of(f0.graph) } else { Cycles { on: [], exits: [] } };
-  let crowded = crowded_blocks(cy);
   let plain = split_settled(f0, modes, []);
-  let webs = carried_records(plain.f, modes, cy, crowded);
+  if !any_marked(cy.on) {
+    return plain;
+  }
+  let webs = carried_records(plain.f, modes, cy, crowded_blocks(cy));
   if !webs.any {
     return plain;
   }
@@ -3321,9 +3324,6 @@ function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crow
   }
   let none = Webs { any: false, root: root, ok: [], built: [], phied: phied };
   if !any_marked(phied) {
-    return none;
-  }
-  if !any_marked(cy.on) {
     return none;
   }
   let ok = __alloc_bool(g.nvals);
@@ -3643,12 +3643,9 @@ function split_round(f: ssasem.Func, modes: passing.Mode[], carried: bool[]): Re
   if !any_splittable(f, defs) {
     return Rewrite { f: f, changed: false };
   }
-  let swap: i32[] = [];
-  for v in 0..f.graph.nvals {
-    swap = swap.append(-1);
-  }
+  let swap = util.minus_ones(f.graph.nvals);
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], after: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], after: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: [], keep: keep_counts(f.graph, defs), built: semtypes.no_types(), chained: chained, carried: carried };
   let any = false;
   let tried = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3744,8 +3741,8 @@ function operand(e: Edits, v: i32): i32 {
 
 // For each value, the number of reads that need it whole. A copy or a phi
 // needs its arguments whole only when a read needs the copy or the phi whole.
-function keep_counts(g: ssa.SFunc): i32[] {
-  let kept = kept_values(g);
+function keep_counts(g: ssa.SFunc, defs: Defs): i32[] {
+  let kept = sempair.through_joins(defs.insts, used_whole(g));
   let keep = __alloc_i32(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
@@ -3766,40 +3763,6 @@ function keep_counts(g: ssa.SFunc): i32[] {
   keep
 }
 
-function kept_values(g: ssa.SFunc): bool[] {
-  let kept = used_whole(g);
-  let copy_b = __alloc_i32(g.nvals);
-  let copy_k = __alloc_i32(g.nvals);
-  let work: i32[] = [];
-  for bi in 0..g.blocks.len() {
-    let insts = g.blocks[bi].insts;
-    for k in 0..insts.len() {
-      let ins = insts[k];
-      if (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns) && ins.result >= 0 && ins.result < g.nvals {
-        copy_b = copy_b.with(ins.result, bi + 1);
-        copy_k = copy_k.with(ins.result, k);
-        if kept[ins.result] {
-          work = work.append(ins.result);
-        }
-      }
-    }
-  }
-  let at = 0;
-  while at < work.len() {
-    let v = work[at];
-    at += 1;
-    for a in g.blocks[copy_b[v] - 1].insts[copy_k[v]].args {
-      if a >= 0 && a < g.nvals && !kept[a] {
-        kept = kept.with(a, true);
-        if copy_b[a] != 0 {
-          work = work.append(a);
-        }
-      }
-    }
-  }
-  kept
-}
-
 function used_whole(g: ssa.SFunc): bool[] {
   let kept = __alloc_bool(g.nvals);
   for b in g.blocks {
@@ -3809,10 +3772,10 @@ function used_whole(g: ssa.SFunc): bool[] {
       }
     }
     if b.term.kind_tag == ssa.RetTerm {
-      kept = all_kept(kept, [b.term.value]);
+      kept = with_mark(kept, b.term.value);
     }
     if b.term.kind_tag == ssa.BrIfTerm {
-      kept = all_kept(kept, [b.term.cond]);
+      kept = with_mark(kept, b.term.cond);
     }
   }
   kept
@@ -3837,6 +3800,9 @@ function resolve(f: ssasem.Func, own e: Edits, read: ssa.SInst): Edits {
   let feasible: (bool, i32[]) = resolvable(f, e, read, from, 0, []);
   if !feasible.0 {
     return e;
+  }
+  if e.uses.len() == 0 {
+    e = Edits { ...e, uses: ssa.use_counts(f.graph), built: built_types(f.graph, f) };
   }
   let made = e.heads.len();
   let w = part_of(f, Walk { e: e, value: -1, phis: [], parts: [] }, read, from, 0);
