@@ -17,7 +17,7 @@ import "core/cmp";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, stack: irverifyclass.Shape[], census: usize, memo: rcmemo.Memo, verify: bool, certify: i32 }
+pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, stack: irverifyclass.Shape[], census: usize, memo: rcmemo.Memo, verify: bool, certify: util.CertifyMode }
 
 pub function gate(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, abis);
@@ -30,7 +30,7 @@ pub function gate(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
 pub function gate_unreported(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   let certify = util.certify_mode();
   let census = 0 as usize;
-  if certify == 1 || certify == 3 {
+  if certify == util.CertifyReport || certify == util.CertifyMutate {
     census = buf_new(256);
   }
   Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify }
@@ -53,18 +53,18 @@ pub function in_mode(g: Gate, quick: bool): Gate {
   if util.checks_on(quick) {
     return g;
   }
-  Gate { ...g, verify: false, certify: 0 }
+  Gate { ...g, verify: false, certify: util.CertifyOff }
 }
 
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
-  if g.certify != 2 {
+  if g.certify != util.CertifyRefuse {
     return g;
   }
   Gate { ...g, memo: m }
 }
 
 pub function open_memo(target: string): rcmemo.Memo {
-  if util.certify_mode() != 2 {
+  if util.certify_mode() != util.CertifyRefuse {
     return rcmemo.off();
   }
   rcmemo.open(target)
@@ -153,12 +153,12 @@ pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i3
 
 pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[], g: Gate): i32 {
   let mode = g.certify;
-  if mode == 0 {
+  if mode == util.CertifyOff {
     return 0;
   }
   let f = decided(lifted);
   let k: Option[rcmemo.Key] = None;
-  if mode == 2 && g.memo.on {
+  if mode == util.CertifyRefuse && g.memo.on {
     let made = rcmemo.key(g.memo, fn_name, f, ops, g.abis);
     if rcmemo.hit(g.memo, made) {
       return 0;
@@ -166,9 +166,9 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
     k = Some(made);
   }
   let r = rccertify.certify(f, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
-  if mode == 1 || mode == 3 {
+  if mode == util.CertifyReport || mode == util.CertifyMutate {
     report_one(fn_name, f, r, g);
-    if mode == 3 && r.findings.len() == 0 && r.failed == "" {
+    if mode == util.CertifyMutate && r.findings.len() == 0 && r.failed == "" {
       mutants(fn_name, f, ops, g, r);
     }
     return 0;
@@ -226,7 +226,7 @@ pub function certify_lowered_or_refuse(fn_name: string, r: irtables.Lowered, g: 
 }
 
 pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
-  if g.certify == 0 {
+  if g.certify == util.CertifyOff {
     return 0;
   }
   match ssa_lift.lift_from_ir_prod(fn_name, n_params, n_locals, ops, false) {

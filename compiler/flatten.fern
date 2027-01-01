@@ -424,7 +424,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
     return entry;
   };
   let init_index = top_fn_index(entry, "init");
-  let init_kind = 0;
+  let init_kind = typeref.ReturnsNothing;
   let init_args: ast.Expr[] = [];
   let qual = ast.std_qualifier(entry, "serve");
   if let Some(ii) = init_index {
@@ -440,7 +440,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
       init_args = [plat];
     }
   }
-  let returns_state = init_kind == 1 || init_kind == 3;
+  let returns_state = init_kind == typeref.ReturnsState || init_kind == typeref.ReturnsBoth;
   let takes_state = entry.funcs[hi].params.len() == 3;
   if returns_state != takes_state {
     return entry;
@@ -458,13 +458,13 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
   let body: ast.Stmt[] = [];
   let opts: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" });
   let state: ast.Expr = init_call;
-  if init_kind == 3 {
+  if init_kind == typeref.ReturnsBoth {
     body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, sig: None, destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), is_const: false, header: false, lit_until: [] }));
     opts = ast.ExprIdent(ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
     state = ast.ExprIdent(ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  } else if init_kind == 2 {
+  } else if init_kind == typeref.ReturnsConfig {
     opts = init_call;
-  } else if init_index.is_some() && init_kind == 0 {
+  } else if init_index.is_some() && init_kind == typeref.ReturnsNothing {
     body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: ast.NoOp }));
   }
   let supervised = platforms.has_capability(target, "proc");

@@ -125,7 +125,7 @@ function self_checks(): i32 {
   if dm.decls[1].name != "bare" || dm.decls[1].doc != "" {
     return 53;
   }
-  if dm.decls[0].kind != "function" {
+  if dm.decls[0].kind != ferndoc.FunctionDecl {
     return 54;
   }
 
@@ -144,19 +144,19 @@ function self_checks(): i32 {
   if dm2.decls.len() != 3 {
     return 61;
   }
-  if dm2.decls[0].kind != "struct" || dm2.decls[0].name != "P" {
+  if dm2.decls[0].kind != ferndoc.StructDecl || dm2.decls[0].name != "P" {
     return 62;
   }
   if dm2.decls[0].doc != "Point." {
     return 63;
   }
-  if dm2.decls[1].kind != "enum" || dm2.decls[1].name != "C" {
+  if dm2.decls[1].kind != ferndoc.EnumDecl || dm2.decls[1].name != "C" {
     return 64;
   }
   if dm2.decls[1].doc != "Colour." {
     return 65;
   }
-  if dm2.decls[2].kind != "function" || dm2.decls[2].name != "make" {
+  if dm2.decls[2].kind != ferndoc.FunctionDecl || dm2.decls[2].name != "make" {
     return 66;
   }
   if dm2.decls[2].doc != "Maker." {
@@ -187,13 +187,13 @@ function self_checks(): i32 {
   if dm4.decls.len() != 2 {
     return 80;
   }
-  if dm4.decls[0].kind != "const" || dm4.decls[0].name != "MAX" {
+  if dm4.decls[0].kind != ferndoc.ConstDecl || dm4.decls[0].name != "MAX" {
     return 81;
   }
   if dm4.decls[0].doc != "Limit." {
     return 82;
   }
-  if dm4.decls[1].kind != "function" || dm4.decls[1].name != "zero" {
+  if dm4.decls[1].kind != ferndoc.FunctionDecl || dm4.decls[1].name != "zero" {
     return 83;
   }
   if dm4.decls[1].doc != "Zero." {
@@ -206,7 +206,7 @@ function self_checks(): i32 {
   if dm5.decls.len() != 1 {
     return 85;
   }
-  if dm5.decls[0].kind != "const" || dm5.decls[0].name != "__RAW" {
+  if dm5.decls[0].kind != ferndoc.ConstDecl || dm5.decls[0].name != "__RAW" {
     return 86;
   }
 

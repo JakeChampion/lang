@@ -15,6 +15,7 @@ import "./passing";
 import "./ir";
 import "std/string";
 import "std/option";
+import "core/cmp";
 
 function max_leaf_insts(): i32 {
   40
@@ -2231,13 +2232,13 @@ function updater(f: ssasem.Func): bool {
   let n = 0;
   for ins in b.insts {
     let role = updater_role(f, ins);
-    if role < 0 || role == 2 && built >= 0 {
+    if role == OtherStep || role == BuildStep && built >= 0 {
       return false;
     }
-    if role == 2 {
+    if role == BuildStep {
       built = ins.result;
     }
-    if role > 0 {
+    if role != FreeStep {
       n += 1;
     }
   }
@@ -2248,18 +2249,23 @@ function updater_shape(f: ssasem.Func): bool {
   straight(f) && !f.graph.takes_env && !lends_view(f) && typeinfo.is_record(f.result)
 }
 
-function updater_role(f: ssasem.Func, ins: ssa.SInst): i32 {
+// What an instruction does in the body of an updater. `OtherStep` is one that
+// an updater cannot have.
+@derive(cmp.Eq)
+enum UpdaterRole { FreeStep, CountedStep, BuildStep, OtherStep }
+
+function updater_role(f: ssasem.Func, ins: ssa.SInst): UpdaterRole {
   let k = ins.kind_tag;
   if k == ssa.ParamIns || line_mark(k) {
-    return 0;
+    return FreeStep;
   }
   if ssa.is_literal(k) || k == ssa.CopyIns || k == ssa.RecordGetSem || k == ssa.WithSem || k == ssa.AppendSem {
-    return 1;
+    return CountedStep;
   }
   if k == ssa.RecordNewSem && record_param(f, ssasem.update_base(ins)) {
-    return 2;
+    return BuildStep;
   }
-  -1
+  OtherStep
 }
 
 function record_param(f: ssasem.Func, v: i32): bool {

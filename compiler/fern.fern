@@ -3701,7 +3701,7 @@ function load_diag(code: string, message: string, line: i32, col: i32): util.Dia
 function manifest_reqs(man: fern_toml.Manifest): mvs.Req[] {
   let out: mvs.Req[] = [];
   for i in 0..man.deps.len() {
-    if man.deps[i].kind == "version" && man.deps[i].version.len() > 0 {
+    if man.deps[i].kind == fern_toml.VersionDep && man.deps[i].version.len() > 0 {
       out = out.append(mvs.Req { pkg: man.deps[i].name + "", min: man.deps[i].version + "" });
     }
   }
@@ -4093,7 +4093,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
       return out;
     }
     let ddir = "";
-    if d.kind == "url" {
+    if d.kind == fern_toml.UrlDep {
       if store_dir(d.hash).len() == 0 {
         eprint(mode_message("-fetch", "fetching " + d.name + " (" + d.url + ")"));
         out = FetchWalk { ...out, fetched: out.fetched + 1 };
@@ -4103,7 +4103,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
         return FetchWalk { ...out, err: "dependency " + util.quoted(d.name) + ": " + got.err };
       }
       ddir = got.dir;
-    } else if d.kind == "path" {
+    } else if d.kind == fern_toml.PathDep {
       ddir = vendor_dep_dir(mdir, d).dir;
     }
     if ddir.len() > 0 && has_manifest(ddir) {
@@ -4231,7 +4231,7 @@ function vendor_collect(starts: string[]): VendorSet {
     while di < man.deps.len() {
       let d = man.deps[di];
       di += 1;
-      if d.kind == "workspace" {
+      if d.kind == fern_toml.WorkspaceDep {
         continue;
       }
       let src = vendor_dep_dir(mdir, d);
@@ -4264,10 +4264,10 @@ function vendor_collect(starts: string[]): VendorSet {
 }
 
 function vendor_dep_dir(mdir: string, d: fern_toml.Dep): VendorSrc {
-  if d.kind == "version" {
+  if d.kind == fern_toml.VersionDep {
     return vendor_locked_dir(mdir, d.name);
   }
-  if d.kind == "url" {
+  if d.kind == fern_toml.UrlDep {
     let store = store_dir(d.hash);
     if store.len() == 0 {
       return VendorSrc { dir: "", err: "dependency " + util.quoted(d.name) + " (" + d.hash

@@ -3,6 +3,7 @@ import "std/envflag";
 import "std/number_parse";
 import "std/string";
 import "std/i64";
+import "core/cmp";
 
 pub function arity_message(subject: string, want: i32, got: i32, unit: string): string {
   let units = unit;
@@ -1202,22 +1203,27 @@ pub function verify_on(): bool {
   }
 }
 
-pub function certify_mode(): i32 {
+// What a build does with the findings of the certifier. `CertifyRefuse` stops
+// the build, and `CertifyMutate` also tests the certifier on changed bodies.
+@derive(cmp.Eq)
+pub enum CertifyMode { CertifyOff, CertifyReport, CertifyRefuse, CertifyMutate }
+
+pub function certify_mode(): CertifyMode {
   match debug_env("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY") {
     Some(v) => {
       if v == "report" {
-        return 1;
+        return CertifyReport;
       }
       if v == "mutate" {
-        return 3;
+        return CertifyMutate;
       }
       if !envflag.value_on(v) {
-        return 0;
+        return CertifyOff;
       }
-      return 2;
+      return CertifyRefuse;
     },
     None => {
-      return 2;
+      return CertifyRefuse;
     }
   }
 }

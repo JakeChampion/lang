@@ -10146,37 +10146,40 @@ function ssa_vint_sfx(w: i32): string {
   if w == 8 { "b" } else if w == 16 { "w" } else if w == 32 { "d" } else { "q" }
 }
 
+// How a binary op on integer lanes uses its instruction. `Swapped` has the
+// operands in the other order. `Complement` gives the complement of a compare.
+// `MaxCompare` is the unsigned less-than: the complement of max(a, b) == a.
+@derive(cmp.Eq)
+enum VIntMode { InOrder, Swapped, Complement, MaxCompare }
+
 // A binary op on integer lanes: its mnemonic, its operand mode and the lane
 // widths that it has.
-struct VIntForm { mnem: string, mode: i32, narrowest: i32, widest: i32 }
+struct VIntForm { mnem: string, mode: VIntMode, narrowest: i32, widest: i32 }
 
 function ssa_vint_form(kind: ir.OpKind): Option[VIntForm] {
   match kind {
-    ir.ViaddKind => Some(VIntForm { mnem: "vpadd", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VisubKind => Some(VIntForm { mnem: "vpsub", mode: 0, narrowest: 8, widest: 64 }),
-    ir.ViaddsKind => Some(VIntForm { mnem: "vpadds", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViadduKind => Some(VIntForm { mnem: "vpaddus", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubsKind => Some(VIntForm { mnem: "vpsubs", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubuKind => Some(VIntForm { mnem: "vpsubus", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViminsKind => Some(VIntForm { mnem: "vpmins", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViminuKind => Some(VIntForm { mnem: "vpminu", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxsKind => Some(VIntForm { mnem: "vpmaxs", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxuKind => Some(VIntForm { mnem: "vpmaxu", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViavgKind => Some(VIntForm { mnem: "vpavg", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VieqKind => Some(VIntForm { mnem: "vpcmpeq", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VineKind => Some(VIntForm { mnem: "vpcmpeq", mode: 2, narrowest: 8, widest: 64 }),
-    ir.ViltsKind => Some(VIntForm { mnem: "vpcmpgt", mode: 1, narrowest: 8, widest: 64 }),
-    ir.ViltuKind => Some(VIntForm { mnem: "vpmaxu", mode: 3, narrowest: 8, widest: 64 }),
-    ir.VimulKind => Some(VIntForm { mnem: "vpmull", mode: 0, narrowest: 16, widest: 32 }),
+    ir.ViaddKind => Some(VIntForm { mnem: "vpadd", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VisubKind => Some(VIntForm { mnem: "vpsub", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.ViaddsKind => Some(VIntForm { mnem: "vpadds", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViadduKind => Some(VIntForm { mnem: "vpaddus", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubsKind => Some(VIntForm { mnem: "vpsubs", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubuKind => Some(VIntForm { mnem: "vpsubus", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViminsKind => Some(VIntForm { mnem: "vpmins", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViminuKind => Some(VIntForm { mnem: "vpminu", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxsKind => Some(VIntForm { mnem: "vpmaxs", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxuKind => Some(VIntForm { mnem: "vpmaxu", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViavgKind => Some(VIntForm { mnem: "vpavg", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VieqKind => Some(VIntForm { mnem: "vpcmpeq", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VineKind => Some(VIntForm { mnem: "vpcmpeq", mode: Complement, narrowest: 8, widest: 64 }),
+    ir.ViltsKind => Some(VIntForm { mnem: "vpcmpgt", mode: Swapped, narrowest: 8, widest: 64 }),
+    ir.ViltuKind => Some(VIntForm { mnem: "vpmaxu", mode: MaxCompare, narrowest: 8, widest: 64 }),
+    ir.VimulKind => Some(VIntForm { mnem: "vpmull", mode: InOrder, narrowest: 16, widest: 32 }),
     _ => None,
   }
 }
 
 // A binary op on integer lanes. The VEX form writes a third register, so
-// the result can share a register with an operand. `mode` 1 has the
-// operands in the other order, 2 gives the complement of the compare,
-// and 3 is the unsigned less-than: the complement of max(a, b) == a.
-// Lanes of 64 bits have no unsigned maximum, so their unsigned less-than
+// the result can share a register with an operand. Lanes of 64 bits have no unsigned maximum, so their unsigned less-than
 // is the signed compare with the top bit of each lane changed.
 function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let w = ins.imm;
@@ -10198,19 +10201,19 @@ function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.
     return ssa_fput(reg_of, ins.result, d, s);
   }
   // The last source of the instruction can be the frame slot of its value.
-  let last = if form.mode == 1 { 0 } else { 1 };
-  if form.mode == 0 && ssa_vint_commutes(ins.ir_kind) && ssa_fhome(reg_of, ins.args[0]) == "" {
+  let last = if form.mode == Swapped { 0 } else { 1 };
+  if form.mode == InOrder && ssa_vint_commutes(ins.ir_kind) && ssa_fhome(reg_of, ins.args[0]) == "" {
     last = 0;
   }
   s = ssa_fread(reg_of, ins.args[1 - last], "%xmm1", s);
   s = ssa_lane_rm_read(reg_of, ins.args[last], "%xmm2", s);
   let x = ssa_fsrc(reg_of, ins.args[1 - last], "%xmm1");
   let y = ssa_lane_rm(reg_of, ins.args[last], "%xmm2", s);
-  if form.mode < 2 {
+  if form.mode == InOrder || form.mode == Swapped {
     s = s.write("    " + op + " " + y + ", " + x + ", " + d + "\n");
   } else {
     s = s.write("    " + op + " " + y + ", " + x + ", %xmm0\n");
-    if form.mode == 3 {
+    if form.mode == MaxCompare {
       s = s.write("    vpcmpeq" + sfx + " " + x + ", %xmm0, %xmm0\n");
     }
     s = s.write("    vpcmpeqb %xmm2, %xmm2, %xmm2\n    vpxor %xmm2, %xmm0, " + d + "\n");
