@@ -74,18 +74,15 @@ function shown(v: f32x4): f32x4 {
 
 ```fern
 <<changes>>=
-const XYB: i32 = 1;
-
-const YCC: i32 = 2;
-
-const SPACE: i32 = 3;
+// What the three samples of a pixel are before the change.
+enum Samples { Srgb, Xyb, Ycc, Curved }
 
 // `matrix` goes from light to the light of sRGB. `curves` has the light for
 // each step of the three samples. `white` is the brightness of white, and
 // `most` the brightest light, where white is 1.
-pub struct Change { kind: i32, matrix: f32[], bias: f32[], curves: f32[], high: bool, scene: bool, white: f32, most: f32 }
+pub struct Change { from: Samples, matrix: f32[], bias: f32[], curves: f32[], high: bool, scene: bool, white: f32, most: f32 }
 
-const NONE: Change = Change { kind: 0, matrix: [], bias: [], curves: [], high: false, scene: false, white: 1.0f32, most: 1.0f32 };
+const NONE: Change = Change { from: Srgb, matrix: [], bias: [], curves: [], high: false, scene: false, white: 1.0f32, most: 1.0f32 };
 
 // The places of the three rows of colors.
 struct Rows { a: i32, b: i32, c: i32, w: i32 }
@@ -95,11 +92,11 @@ function rows_at(v: canvas.Canvas, y: i32): Rows {
 }
 
 function changed(own px: f32[], by: Change, r: Rows): f32[] {
-  match by.kind {
-    1 => xyb_row(px, by, r),
-    2 => ycc_row(px, r),
-    3 => space_row(px, by, r),
-    _ => px,
+  match by.from {
+    Xyb => xyb_row(px, by, r),
+    Ycc => ycc_row(px, r),
+    Curved => space_row(px, by, r),
+    Srgb => px,
   }
 }
 ```
@@ -159,7 +156,7 @@ pub function from_xyb(p: header.Picture): Change {
   for v in p.opsin.matrix {
     m = m.append(v * 255.0f32 / white);
   }
-  Change { ...NONE, kind: XYB, matrix: m, bias: p.opsin.bias, high: high, white: white, most: p.nits / white }
+  Change { ...NONE, from: Xyb, matrix: m, bias: p.opsin.bias, high: high, white: white, most: p.nits / white }
 }
 
 function xyb_row(own px: f32[], by: Change, r: Rows): f32[] {
@@ -199,7 +196,7 @@ function xyb_row(own px: f32[], by: Change, r: Rows): f32[] {
 <<from ycc>>=
 // From Cb, Y and Cr to red, green and blue.
 pub function from_ycc(): Change {
-  Change { ...NONE, kind: YCC }
+  Change { ...NONE, from: Ycc }
 }
 
 function ycc_row(own px: f32[], r: Rows): f32[] {
@@ -257,7 +254,7 @@ const STEPS: i32 = 4096;
 const SAME: f32[] = [1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32];
 
 function space(curves: f32[], matrix: f32[]): Change {
-  Change { ...NONE, kind: SPACE, curves: curves, matrix: if matrix.len() == 9 { matrix } else { SAME } }
+  Change { ...NONE, from: Curved, curves: curves, matrix: if matrix.len() == 9 { matrix } else { SAME } }
 }
 
 // The matrix in columns from red, green and blue to XYZ. `at` has the places
