@@ -78,6 +78,47 @@ struct T { x: i32, y: Option[i32] }
 	}
 }
 
+// The value of a branch can hold a chain of `let … else`, and each one is a
+// value block in the one before it. The type of a block must have one scope
+// for all its readers, or the checker finds the type of each block again for
+// each block around it. A literal in the first local gives each scope a value.
+func TestSelfHostLetElseChainInAValueBranchIsFast(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	dir := t.TempDir()
+	write := func(name string, links int) string {
+		var b strings.Builder
+		b.WriteString("import \"std/option\";\n")
+		for i := range 4 {
+			fmt.Fprintf(&b, "function chain%d(c: bool): i32 {\n  if c {\n    let a = 0;\n", i)
+			for d := range links {
+				fmt.Fprintf(&b, "    let Some(a) = Some(a + %d) else { return 9; };\n", d)
+			}
+			b.WriteString("    a\n  } else { 2 }\n}\n")
+		}
+		b.WriteString("function main(): i32 { chain0(true) }\n")
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	none, long := write("none.fern", 0), write("long.fern", 100)
+	var base, took time.Duration
+	for range 3 {
+		if d := compilerTime(t, cli, "-check", none, stdlib); base == 0 || d < base {
+			base = d
+		}
+		if d := compilerTime(t, cli, "-check", long, stdlib); took == 0 || d < took {
+			took = d
+		}
+	}
+	t.Logf("no chain: %v, four chains of 100: %v", base, took)
+	if took > 16*base {
+		t.Errorf("four chains of 100 take %v and no chain takes %v", took, base)
+	}
+}
+
 // Each `let … else` of a block counts as one level of the nest limit, as its
 // else block does, so a block can hold a long list of them.
 func TestSelfHostLongLetElseChain(t *testing.T) {

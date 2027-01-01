@@ -203,7 +203,7 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 	if len(found) < 10 {
 		t.Fatalf("found %d copies of a scope in compiler/checker.fern: the pattern is stale", len(found))
 	}
-	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.step_id\(Step\w+, [^\n]*\))? \}`)
+	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.(?:held_)?step_id\(Step\w+, [^\n]*\))? \}`)
 	for _, line := range found {
 		if !numbered.MatchString(line) {
 			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()` or `id: s.step_id(...)`):\n  %s", line)

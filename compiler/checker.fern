@@ -2508,7 +2508,7 @@ function (s: Scope) next_id(): i32 {
 
 // A change that makes a scope from another one.
 @derive(cmp.Eq)
-enum ScopeStep { StepBind, StepUntypedInt, StepInner, StepLoop, StepReturn, StepBlockReturn }
+enum ScopeStep { StepBind, StepUntypedInt, StepInner, StepLoop, StepReturn, StepBlockReturn, StepLitValue, StepConst, StepRange, StepUnsafe }
 
 // The part of the step in the hash of an entry.
 function scope_step_hash(step: ScopeStep): i32 {
@@ -2519,6 +2519,10 @@ function scope_step_hash(step: ScopeStep): i32 {
     StepLoop => 4,
     StepReturn => 5,
     StepBlockReturn => 6,
+    StepLitValue => 7,
+    StepConst => 8,
+    StepRange => 9,
+    StepUnsafe => 10,
   }
 }
 
@@ -2534,19 +2538,34 @@ struct ScopeSteps {
   steps: ScopeStep[],
   names: string[],
   types: typeinfo.Type[],
+  // The literal of each StepLitValue.
+  held: Option[LitValue][],
   made: i32[],
+}
+
+function same_held(a: Option[LitValue], b: Option[LitValue]): bool {
+  if let Some(x) = a {
+    if let Some(y) = b {
+      return x.untils == y.untils && asteq.same_expr(x.init, y.init);
+    }
+  }
+  a.is_none() && b.is_none()
 }
 
 // step_id is the number of the scope that `step`, with the name `name` and
 // the type t, makes from s.
 function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i32 {
+  s.held_step_id(step, name, t, None)
+}
+
+function (s: Scope) held_step_id(step: ScopeStep, name: string, t: typeinfo.Type, held: Option[LitValue]): i32 {
   let q = s.unions.queries;
   let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len() + type_name_hash(t, 3);
   let m = q.steps.get().unwrap_or(no_scope_steps());
   if m.head.len() > 0 {
     let i = m.head[h & m.head.len() - 1] - 1;
     while i >= 0 {
-      if m.hashes[i] == h && m.from[i] == s.id && m.steps[i] == step && m.names[i] == name && asteq.same_type(m.types[i], t) {
+      if m.hashes[i] == h && m.from[i] == s.id && m.steps[i] == step && m.names[i] == name && asteq.same_type(m.types[i], t) && same_held(m.held[i], held) {
         return m.made[i];
       }
       i = m.next[i];
@@ -2555,7 +2574,7 @@ function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i3
   let id = next_scope_id(q);
   // The cell gives up the table, so the arrays of the table grow in place.
   q.steps.set(None);
-  q.steps.set(Some(steps_with(m, h, s.id, step, name, t, id)));
+  q.steps.set(Some(steps_with(m, h, s.id, step, name, t, held, id)));
   id
 }
 
@@ -2590,12 +2609,12 @@ function type_args_hash(name: string, args: typeinfo.Type[], depth: i32): i32 {
 }
 
 function no_scope_steps(): ScopeSteps {
-  ScopeSteps { head: [], next: [], hashes: [], from: [], steps: [], names: [], types: [], made: [] }
+  ScopeSteps { head: [], next: [], hashes: [], from: [], steps: [], names: [], types: [], held: [], made: [] }
 }
 
-function steps_with(own m: ScopeSteps, h: i32, from: i32, step: ScopeStep, name: string, t: typeinfo.Type, id: i32): ScopeSteps {
+function steps_with(own m: ScopeSteps, h: i32, from: i32, step: ScopeStep, name: string, t: typeinfo.Type, held: Option[LitValue], id: i32): ScopeSteps {
   let (head, next) = with_bucket_entry(m.head, m.next, m.hashes, h);
-  ScopeSteps { head: head, next: next, hashes: m.hashes.append(h), from: m.from.append(from), steps: m.steps.append(step), names: m.names.append(name), types: m.types.append(t), made: m.made.append(id) }
+  ScopeSteps { head: head, next: next, hashes: m.hashes.append(h), from: m.from.append(from), steps: m.steps.append(step), names: m.names.append(name), types: m.types.append(t), held: m.held.append(held), made: m.made.append(id) }
 }
 
 // QueryMemo holds the answers of the queries on the calls of one module.
@@ -3421,8 +3440,7 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name), id: id };
   }
   if let Some(init) = held {
-    let id = b.next_id();
-    return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: until, ty: t })), id: id };
+    return b.with_lit_value(LitValue { name: v.name, init: init, untils: until, ty: t });
   }
   b
 }
@@ -3507,8 +3525,13 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let Some(init) = held else {
     return b;
   };
-  let id = b.next_id();
-  Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t })), id: id }
+  b.with_lit_value(LitValue { name: v.name, init: init, untils: v.lit_until, ty: t })
+}
+
+// The scope after the local that v names, the last binding of s, holds v.
+function (s: Scope) with_lit_value(v: LitValue): Scope {
+  let held = Some(v);
+  Scope { ...s, lit_values: s.lit_values.added(v.name, held), id: s.held_step_id(StepLitValue, v.name, v.ty, held) }
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
@@ -3991,6 +4014,9 @@ function (s: Scope) for_diagnostics(): Scope {
 }
 
 function (s: Scope) with_block_ret(rt: typeinfo.Type): Scope {
+  if asteq.same_type(s.ret_type, rt) {
+    return s;
+  }
   Scope { ...s, ret_type: rt, id: s.step_id(StepBlockReturn, "", rt) }
 }
 
@@ -7781,12 +7807,12 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
         }
         let vlocal = vb_local_name(lm.body);
         if lm.params.len() == 0 && vlocal.len() > 0 {
-          return vb_local_result_type(lm.body, vlocal, dest, s);
+          return vb_local_result_type(lm.body, vlocal, dest, lambda_body_scope(lm, s));
         }
         // A computed scrutinee adds a temporary before the inner value expression.
         if lm.params.len() == 0 && (lm.origin == ast.BlockLambda
           || lm.origin == ast.MatchLambda || lm.origin == ast.IfLambda) {
-          return value_block_tail_type(lm.body, dest, s);
+          return value_block_tail_type(lm.body, dest, lambda_body_scope(lm, s));
         }
       },
       _ => {}
@@ -11773,7 +11799,7 @@ function bind_var(v: ast.StmtVar, s: Scope, t: typeinfo.Type): Scope {
   if !v.is_const {
     return bound;
   }
-  let id = bound.next_id();
+  let id = bound.step_id(StepConst, "", t_unknown(""));
   Scope { ...bound, const_locals: bound.const_locals.append(bound.bound_count() - 1), id: id }
 }
 
@@ -18024,13 +18050,9 @@ function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arm
 
 // mx_value_local_arms checks that the values each arm stores into the value local agree.
 function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: ast.EnumDecl[], at_line: i32, at_col: i32): util.Diag[] {
-  let types: typeinfo.Type[] = [];
-  let exprs: ast.Expr[] = [];
-  for store in vb_leaf_stores(body, local, want, s) {
-    types = types.append(store.t);
-    exprs = exprs.append(store.e);
-  }
-  let settled = mx_arm_types(types, exprs, want, [s]);
+  let leaves = vb_leaf_stores(body, local, want, s);
+  let exprs = leaves.exprs();
+  let settled = mx_arm_types(leaves.types(), exprs, want, leaves.scopes);
   let fold = mx_fold_arms(settled, exprs, unions, enums, false, true);
   let out: util.Diag[] = [];
   for one in mx_each_bad(fold) {
@@ -18054,18 +18076,20 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
 // store of `body` holds and whose arms disagree at the expression at (line,
 // col). The first value of a block disagrees with an arm of its parent.
 function vb_nested_position(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, line: i32, col: i32): (bool, i32, i32) {
-  for store in vb_value_stores(body, local, want, s) {
-    if let ast.ExprCall(c) = store.e {
+  let all = vb_value_stores(body, local, want, s);
+  for i in 0..all.stores.len() {
+    if let ast.ExprCall(c) = all.stores[i].e {
       if ast.is_value_block(c) {
         let inner = ast.vb_body(c);
         if stmts_hold_position(inner, line, col) {
           let inner_local = vb_local_name(inner);
           if inner_local.len() > 0 {
-            let (deeper, in_line, in_col) = vb_nested_position(inner, inner_local, want, s, line, col);
+            let at = block_scope(c, all.scopes[i]);
+            let (deeper, in_line, in_col) = vb_nested_position(inner, inner_local, want, at, line, col);
             if deeper {
               return (true, in_line, in_col);
             }
-            let leaves = vb_leaf_stores(inner, inner_local, want, s);
+            let leaves = vb_leaf_stores(inner, inner_local, want, at).stores;
             if leaves.len() > 0 && (expr_line(leaves[0].e) != line || expr_col(leaves[0].e) != col) {
               return (true, c.line, c.col);
             }
@@ -25102,6 +25126,11 @@ pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
   lsc.with_ret_type(lambda_ret_type(lm, s))
 }
 
+// block_scope is the scope of the body of the value block c.
+function block_scope(c: ast.ExprCall, s: Scope): Scope {
+  if let ast.ExprLambda(lm) = c.callee { lambda_body_scope(lm, s) } else { s }
+}
+
 // The body of a value block (a match or an if in value position) returns to
 // the destination of the block. A block with no destination that gives a
 // generic call returns to the type of the block, not to the type that the
@@ -27815,7 +27844,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
 // The then body of an unsafe block is an unsafe context.
 function then_scope(f: ast.StmtIf, s: Scope): Scope {
   if f.origin == ast.UnsafeIf {
-    return Scope { ...s, in_unsafe: true, id: s.next_id() };
+    return Scope { ...s, in_unsafe: true, id: s.step_id(StepUnsafe, "", t_unknown("")) };
   }
   s
 }
@@ -53518,7 +53547,7 @@ function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
   let body = s.enter_loop();
   let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
   if bound.bound_count() > body.bound_count() {
-    let id = bound.next_id();
+    let id = bound.step_id(StepRange, "", t_unknown(""));
     bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.bound_count() - 1), id: id };
   }
   ForBinding { scope: bound, valid: fr.destr.binds.len() == 0 }
@@ -54126,14 +54155,26 @@ function vb_local_name(body: ast.Stmt[]): string {
 
 struct VbStore { t: typeinfo.Type, e: ast.Expr }
 
-function vb_assigned_stores(stmts: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope, acc: VbStore[]): VbStore[] {
+// BlockStores are the values that a value block stores, and the scope at
+// each, with the locals of its branch.
+struct BlockStores { stores: VbStore[], scopes: Scope[] }
+
+function (b: BlockStores) types(): typeinfo.Type[] {
+  b.stores.map((store: VbStore): typeinfo.Type => store.t)
+}
+
+function (b: BlockStores) exprs(): ast.Expr[] {
+  b.stores.map((store: VbStore): ast.Expr => store.e)
+}
+
+function vb_assigned_stores(stmts: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope, acc: BlockStores): BlockStores {
   let out = acc;
   let cur = s;
   for st in stmts {
     match st {
       ast.StmtAssign(a) => {
         if a.target == name {
-          out = out.append(VbStore { t: type_at(a.value, dest, cur), e: a.value });
+          out = BlockStores { stores: out.stores.append(VbStore { t: type_at(a.value, dest, cur), e: a.value }), scopes: out.scopes.append(cur) };
         }
       },
       ast.StmtIf(f) => {
@@ -54493,13 +54534,10 @@ function vb_local_result_type(body: ast.Stmt[], name: string, dest: typeinfo.Typ
   if !is_unknown(t) {
     return t;
   }
-  let types: typeinfo.Type[] = [];
-  let exprs: ast.Expr[] = [];
-  for store in vb_leaf_stores(body, name, dest, s) {
-    types = types.append(store.t);
-    exprs = exprs.append(store.e);
-  }
-  let sibling = sibling_dest(types, exprs, dest, [s]);
+  let leaves = vb_leaf_stores(body, name, dest, s);
+  let types = leaves.types();
+  let exprs = leaves.exprs();
+  let sibling = sibling_dest(types, exprs, dest, leaves.scopes);
   if !is_unknown(sibling) {
     return vb_local_result_type(body, name, sibling, s);
   }
@@ -54509,7 +54547,7 @@ function vb_local_result_type(body: ast.Stmt[], name: string, dest: typeinfo.Typ
   if types.len() < 2 {
     return t;
   }
-  let fold = vb_arms_fold(mx_settle_struct_arms(types, exprs, t_unknown("no destination"), [s]), exprs, s);
+  let fold = vb_arms_fold(mx_settle_struct_arms(types, exprs, t_unknown("no destination"), leaves.scopes), exprs, s);
   if is_unknown(fold.acc.t) {
     return t;
   }
@@ -54519,28 +54557,33 @@ function vb_local_result_type(body: ast.Stmt[], name: string, dest: typeinfo.Typ
 // vb_leaf_stores gives the values that the local name of a value block
 // stores. A value that is a value block itself, as the else branch of an
 // `if let` chain, gives its own values in its place.
-function vb_leaf_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): VbStore[] {
-  let out: VbStore[] = [];
-  for store in vb_value_stores(body, name, dest, s) {
-    if let ast.ExprCall(c) = store.e {
+function vb_leaf_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): BlockStores {
+  let all = vb_value_stores(body, name, dest, s);
+  let stores: VbStore[] = [];
+  let scopes: Scope[] = [];
+  for i in 0..all.stores.len() {
+    if let ast.ExprCall(c) = all.stores[i].e {
       if ast.is_value_block(c) {
         let inner = ast.vb_body(c);
         let local = vb_local_name(inner);
         if local.len() > 0 {
-          for leaf in vb_leaf_stores(inner, local, dest, s) {
-            out = out.append(leaf);
+          let leaves = vb_leaf_stores(inner, local, dest, block_scope(c, all.scopes[i]));
+          for k in 0..leaves.stores.len() {
+            stores = stores.append(leaves.stores[k]);
+            scopes = scopes.append(leaves.scopes[k]);
           }
           continue;
         }
       }
     }
-    out = out.append(store);
+    stores = stores.append(all.stores[i]);
+    scopes = scopes.append(all.scopes[i]);
   }
-  out
+  BlockStores { stores: stores, scopes: scopes }
 }
 
 function vb_store_type(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  let t = vb_stores_unified(vb_value_stores(body, name, dest, s));
+  let t = vb_stores_unified(vb_value_stores(body, name, dest, s).stores);
   if is_unknown(t) {
     if let ast.StmtVar(v) = body[0] {
       let u = vb_union_dest(body, name, v.type_name, s);
@@ -54552,13 +54595,12 @@ function vb_store_type(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: S
   t
 }
 
-function vb_value_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): VbStore[] {
+function vb_value_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): BlockStores {
   let chain: ast.Stmt[] = [];
   for i in 1..body.len() - 1 {
     chain = chain.append(body[i]);
   }
-  let none: VbStore[] = [];
-  vb_assigned_stores(chain, name, dest, bind_stmt(body[0], s), none)
+  vb_assigned_stores(chain, name, dest, bind_stmt(body[0], s), BlockStores { stores: [], scopes: [] })
 }
 
 function vb_local_tag(t: typeinfo.Type): string {
@@ -54665,7 +54707,7 @@ function vb_union_dest(body: ast.Stmt[], name: string, dest: string, s: Scope): 
   }
   let want = s.resolve_type(dest);
   if let typeinfo.TypeUnion(_) = want {
-    for st in vb_value_stores(body, name, t_unknown("no destination"), s) {
+    for st in vb_value_stores(body, name, t_unknown("no destination"), s).stores {
       if is_unknown(st.t) || !type_assignable(st.t, want, s.unions.unions) {
         return none;
       }
@@ -54686,7 +54728,8 @@ function vb_literal_dest(body: ast.Stmt[], name: string, dest: string, s: Scope)
   if is_unknown(want) {
     return none;
   }
-  let stores = vb_value_stores(body, name, t_unknown("no destination"), s);
+  let all = vb_value_stores(body, name, t_unknown("no destination"), s);
+  let stores = all.stores;
   if stores.len() == 0 {
     return none;
   }
@@ -54694,12 +54737,12 @@ function vb_literal_dest(body: ast.Stmt[], name: string, dest: string, s: Scope)
   // The check of the store then refuses a payload that does not fit.
   let taken: VbStore[] = [];
   if let typeinfo.TypeUnion(_) = want {
-    taken = vb_value_stores(body, name, want, s);
+    taken = vb_value_stores(body, name, want, s).stores;
   }
   for i in 0..stores.len() {
     let st = stores[i];
     let takes = taken.len() == stores.len() && type_eq(taken[i].t, want);
-    if !takes && !vb_block_settles(st.e, want, s) && (is_unknown(st.t) || !type_eq(st.t, want) && !vb_literal_settles(st.e, st.t, want, s)) {
+    if !takes && !vb_block_settles(st.e, want, all.scopes[i]) && (is_unknown(st.t) || !type_eq(st.t, want) && !vb_literal_settles(st.e, st.t, want, all.scopes[i])) {
       return none;
     }
   }
@@ -54792,16 +54835,21 @@ function vb_retype_tails(body: ast.Stmt[], dest: string, s: Scope): ast.Stmt[] {
   }
   let at = body.len() - 1;
   let last = body[at];
+  let cur = s;
+  for k in 0..at {
+    cur = bind_stmt(body[k], cur);
+  }
   if let ast.StmtReturn(r) = last {
-    return body.with(at, ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_dest(r.value, s, dest) }));
+    return body.with(at, ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_dest(r.value, cur, dest) }));
   }
   if let ast.StmtIf(f) = last {
-    return body.with(at, ast.StmtIf(ast.StmtIf { ...f, then_body: vb_retype_tails(f.then_body, dest, s), else_body: vb_retype_tails(f.else_body, dest, s) }));
+    return body.with(at, ast.StmtIf(ast.StmtIf { ...f, then_body: vb_retype_tails(f.then_body, dest, cur), else_body: vb_retype_tails(f.else_body, dest, cur) }));
   }
   if let ast.StmtMatch(m) = last {
+    let whole = check_expr(m.scrutinee, cur);
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_tails(arm.body, dest, s) });
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_tails(arm.body, dest, annotate_arm_scope(arm, cur, whole)) });
     }
     return body.with(at, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
   }
@@ -54811,8 +54859,10 @@ function vb_retype_tails(body: ast.Stmt[], dest: string, s: Scope): ast.Stmt[] {
 // vb_retype_stores retypes each value block that the local name stores.
 function vb_retype_stores(stmts: ast.Stmt[], name: string, dest: string, s: Scope): ast.Stmt[] {
   let out: ast.Stmt[] = [];
+  let cur = s;
   for st in stmts {
-    out = out.append(vb_retype_store(st, name, dest, s));
+    out = out.append(vb_retype_store(st, name, dest, cur));
+    cur = bind_stmt(st, cur);
   }
   out
 }
@@ -54827,9 +54877,10 @@ function vb_retype_store(st: ast.Stmt, name: string, dest: string, s: Scope): as
     return ast.StmtIf(ast.StmtIf { ...f, then_body: vb_retype_stores(f.then_body, name, dest, s), else_body: vb_retype_stores(f.else_body, name, dest, s) });
   }
   if let ast.StmtMatch(m) = st {
+    let whole = check_expr(m.scrutinee, s);
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_stores(arm.body, name, dest, s) });
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole)) });
     }
     return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
   }
@@ -54860,7 +54911,7 @@ function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
         body = vb_retype_stores(body, name, dest, s);
       }
       if is_unknown(want) {
-        want = vb_local_result_type(body, name, t_unknown("no destination"), s);
+        want = vb_local_result_type(body, name, t_unknown("no destination"), block_scope(c, s));
         let joined = vb_annotation_of(want, s);
         if !is_unknown(want) && joined.len() > 0 {
           body = vb_retype_stores(body, name, joined, s);
@@ -65407,7 +65458,7 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
 // lit_stores_no_number is true when a store of the value block vb has a known
 // type that is not a number. Its hidden local then holds no literal.
 function lit_stores_no_number(vb: ast.ExprLambda, s: Scope): bool {
-  for store in vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s)) {
+  for store in vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s)).stores {
     let number = is_integer(store.t) || is_float(store.t) || holds_lit_marker(store.t) || holds_open_marker(store.t);
     if is_composite_type(store.t) || !is_unknown(store.t) && !number {
       return true;
