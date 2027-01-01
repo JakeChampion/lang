@@ -66189,14 +66189,30 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
       st = lit_first_demand(c.args[k], w, s, st);
-    } else if lit_func_param(sig, k, tp) && settled_type(w) && lambda_literals_take(c.args[k], w, s) {
-      let want = function_with_result(check_expr(c.args[k], s), w);
+    } else if let Some(result) = lambda_result_want(c, sig, k, tp, w, names, types, s) {
+      let want = function_with_result(check_expr(c.args[k], s), result);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
     } else {
       st = lit_part_demand(c, sig, k, tp, w, names, types, s, st);
     }
   }
   st
+}
+
+// lambda_result_want is the result type that argument k takes where tp is w.
+// The argument is a lambda that returns literals, and its parameter is a
+// function whose result names tp.
+function lambda_result_want(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], s: Scope): Option[typeinfo.Type] {
+  let ref = sig_param_ref(sig, k);
+  if !typeref.ref_is_fn_value(ref) {
+    return None;
+  }
+  let result = typeref.ref_fn_result(ref);
+  if !type_ref_names_any(result, [tp]) {
+    return None;
+  }
+  let want = type_from_ref_subst(result, [tp].concat(names), [w].concat(types), s.type_names());
+  if settled_type(want) && lambda_literals_take(c.args[k], want, s) { Some(want) } else { None }
 }
 
 // lambda_literals_take is true when e is a lambda with no written result type
