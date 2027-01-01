@@ -53046,9 +53046,29 @@ function all_int_literal_trees(es: ast.Expr[]): bool {
   true
 }
 
+// held_element_type is the type that the elements of an array of the element
+// type elem take from the elements that are not literals, such as the local `t`
+// of `[t, Bx { v: 50 }]`. It is unknown when each element is a literal.
+function held_element_type(elements: ast.Expr[], elem: typeinfo.Type, s: Scope): typeinfo.Type {
+  let held = t_unknown("each element is a literal");
+  for element in elements {
+    if !literal_only(element) {
+      let et = check_expr(element, s);
+      if type_eq(et, elem) || !untyped_number_value(element, s) {
+        return elem;
+      }
+      if is_unknown(held) {
+        held = et;
+      }
+    }
+  }
+  held
+}
+
 function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
-    let typed = !untyped_number_value(ast.ExprArray(a), s);
+    let want = held_element_type(a.elements, at.elem, s);
+    let typed = !is_unknown(want);
     let els: ast.Expr[] = [];
     for element in a.elements {
       let settled = element;
@@ -53064,8 +53084,8 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       if is_float(at.elem) {
         settled = settle_float_block(settled, at.elem, s);
       }
-      if typed && !is_primitive_type(at.elem) && !type_eq(et, at.elem) && literal_parts_take(element, et, at.elem, s) {
-        settled = settle_struct_literals(settle_at(settled, at.elem, s), at.elem);
+      if typed && !is_primitive_type(want) && !type_eq(et, want) && literal_parts_take(element, et, want, s) {
+        settled = settle_struct_literals(settle_at(settled, want, s), want);
       }
       els = els.append(settled);
     }
@@ -63903,7 +63923,7 @@ function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
 function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   let t = lit_place_type(fa.obj, s);
   if is_unknown(t) {
-    t = check_expr(fa.obj, s);
+    t = read_place_type(fa.obj, s);
   }
   if let typeinfo.TypeArray(a) = t {
     return array_method_sig(s, fa.field, a.view);
