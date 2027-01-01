@@ -886,12 +886,14 @@ function linked_words(w: Words, funcs: ssasem.Func[], ix: util.NameIndex): Words
   }
   let callees = w.callees;
   let callers = w.callers;
+  let seen = util.minus_ones(funcs.len());
   for i in 0..funcs.len() {
     if w.stale[i] {
       for at in callees[i] {
         callers = callers.with(at, without_i32(callers[at], i));
       }
-      let now = word_callees(funcs[i], ix);
+      let (now, marked) = word_callees(funcs[i], ix, seen, i);
+      seen = marked;
       for at in now {
         callers = callers.with(at, callers[at].append(i));
       }
@@ -912,7 +914,8 @@ function without_i32(xs: i32[], n: i32): i32[] {
 }
 
 // The functions whose result memory_read takes from words in f, each once.
-function word_callees(f: ssasem.Func, ix: util.NameIndex): i32[] {
+// It puts `own_id` at each of them in `seen`.
+function word_callees(f: ssasem.Func, ix: util.NameIndex, own seen: i32[], own_id: i32): (i32[], i32[]) {
   let out: i32[] = [];
   let bodies: i32[] = [];
   for b in f.graph.blocks {
@@ -924,18 +927,22 @@ function word_callees(f: ssasem.Func, ix: util.NameIndex): i32[] {
         }
         at = closure_callee(bodies, ins);
       }
-      if at >= 0 && util.index_of_i32(out, at) < 0 {
+      if at >= 0 && seen[at] != own_id {
         out = out.append(at);
+        seen = seen.with(at, own_id);
       }
     }
   }
-  out
+  (out, seen)
 }
 
 function all_word_callees(funcs: ssasem.Func[], ix: util.NameIndex): i32[][] {
   let out: i32[][] = [];
-  for f in funcs {
-    out = out.append(word_callees(f, ix));
+  let seen = util.minus_ones(funcs.len());
+  for i in 0..funcs.len() {
+    let (own_callees, marked) = word_callees(funcs[i], ix, seen, i);
+    out = out.append(own_callees);
+    seen = marked;
   }
   out
 }

@@ -102,6 +102,8 @@ struct State {
   template: bool,
   binding: ssasem.Binding,
   requests: Request[],
+  // The names of `requests`.
+  requested: util.NameIndex,
   foreign: i32[],
   handers: Handers,
   shadows: string[],
@@ -1501,26 +1503,44 @@ function has_record_schema(name: string, s: State): bool {
 }
 
 function record_sig(t: typeinfo.Type, s: State): Option[checker.StructSig] {
-  if let typeinfo.TypeStruct(r) = t {
-    let Some(sig) = record_declaration(r.name, s) else {
-      return None;
-    };
-    let fields = resolved_types(sig.field_types, s.scope);
-    if r.args.len() == 0 {
-      return Some(checker.StructSig { ...sig, field_types: fields });
-    }
-    let vars = record_variables(r.name, s.scope, []);
-    if vars.len() != r.args.len() {
-      return None;
-    }
-    let b = ssasem.Binding { ok: true, why: "", names: vars, types: r.args };
-    let fts: typeinfo.Type[] = [];
-    for ft in fields {
-      fts = fts.append(resolved(ft, true, b, s.scope));
-    }
-    return Some(checker.StructSig { ...sig, field_types: fts });
+  let Some(r) = record_shape(t, s) else {
+    return None;
+  };
+  let fields = resolved_types(r.sig.field_types, s.scope);
+  if !r.bound.ok {
+    return Some(checker.StructSig { ...r.sig, field_types: fields });
   }
-  None
+  let fts: typeinfo.Type[] = [];
+  for ft in fields {
+    fts = fts.append(resolved(ft, true, r.bound, s.scope));
+  }
+  Some(checker.StructSig { ...r.sig, field_types: fts })
+}
+
+// The declaration of a record type, and its type arguments when it has some.
+struct RecordShape { sig: checker.StructSig, bound: ssasem.Binding }
+
+function record_shape(t: typeinfo.Type, s: State): Option[RecordShape] {
+  let typeinfo.TypeStruct(r) = t else {
+    return None;
+  };
+  let Some(sig) = record_declaration(r.name, s) else {
+    return None;
+  };
+  if r.args.len() == 0 {
+    return Some(RecordShape { sig: sig, bound: ssasem.Binding { ...ssasem.unbound(), ok: false } });
+  }
+  let vars = record_variables(r.name, s.scope, []);
+  if vars.len() != r.args.len() {
+    return None;
+  }
+  Some(RecordShape { sig: sig, bound: ssasem.Binding { ok: true, why: "", names: vars, types: r.args } })
+}
+
+// The type of field `at` of the record, as `record_sig` gives it.
+function (r: RecordShape) field_type(at: i32, s: State): typeinfo.Type {
+  let ft = resolved(r.sig.field_types[at], false, ssasem.unbound(), s.scope);
+  if r.bound.ok { resolved(ft, true, r.bound, s.scope) } else { ft }
 }
 
 // The value of the field `fd` of a built-in handle.
@@ -1540,14 +1560,18 @@ function record_field(fa: ast.ExprFieldAccess, s: State): Value {
   if fa.field == "fd" && semtypes.is_fd_handle(s.values[container.id]) {
     return handle_descriptor(container);
   }
-  let Some(sig) = record_sig(s.values[container.id], s) else {
+  let Some(record) = record_shape(s.values[container.id], s) else {
     return refused(s, "unsupported projection");
   };
-  let at = util.index_of_str(sig.field_names, fa.field);
-  if at < 0 || !semtypes.concrete(sig.field_types[at], true) {
+  let at = record.sig.field_at(fa.field);
+  if at < 0 {
     return refused(s, "record projection contract");
   }
-  field_read(s, container.id, at, fa.field, sig.field_types[at])
+  let ft = record.field_type(at, s);
+  if !semtypes.concrete(ft, true) {
+    return refused(s, "record projection contract");
+  }
+  field_read(s, container.id, at, fa.field, ft)
 }
 
 struct Written { s: State, ids: i32[], at: i32[] }
@@ -1555,11 +1579,14 @@ struct Written { s: State, ids: i32[], at: i32[] }
 function written_fields(sl: ast.ExprStructLit, sig: checker.StructSig, s: State): Written {
   let ids: i32[] = [];
   let at: i32[] = [];
+  // The last field in the order of the record that has a value.
+  let top = -1;
   for i in 0..sl.field_values.len() {
-    let slot = util.index_of_str(sig.field_names, sl.field_names[i]);
-    if slot < 0 || util.index_of_i32(at, slot) >= 0 {
+    let slot = sig.field_at(sl.field_names[i]);
+    if slot < 0 || slot <= top && util.index_of_i32(at, slot) >= 0 {
       return Written { s: fail(s, "unsupported record literal"), ids: [], at: [] };
     }
+    top = if slot > top { slot } else { top };
     let v = expr(sl.field_values[i], s, sig.field_types[slot]);
     s = v.s;
     if !s.ok {
@@ -1582,8 +1609,12 @@ function place_fields(w: Written, sig: checker.StructSig, base: i32): Written {
   }
   let s = w.s;
   let ids: i32[] = [];
+  let value_of = util.minus_ones(sig.field_names.len());
+  for i in 0..w.at.len() {
+    value_of = value_of.with(w.at[i], i);
+  }
   for d in 0..sig.field_names.len() {
-    let found = util.index_of_i32(w.at, d);
+    let found = value_of[d];
     if found >= 0 {
       ids = ids.append(w.ids[found]);
     } else {
@@ -1742,7 +1773,7 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   let ids: i32[] = [];
   let at: i32[] = [];
   for i in 0..sl.field_values.len() {
-    let slot = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let slot = sig.field_at(sl.field_names[i]);
     if slot < 0 || util.index_of_i32(at, slot) >= 0 {
       return refused(s, "unsupported variant literal");
     }
@@ -3332,10 +3363,11 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     return dyn_method(c, fa, recv, s, statement);
   }
   let owner = method_owner(s.values[recv]);
-  if let Some(fsig) = record_sig(s.values[recv], s) {
-    let fat = util.index_of_str(fsig.field_names, fa.field);
-    if fat >= 0 && ssasem.is_func(fsig.field_types[fat]) {
-      let fv = field_read(s, recv, fat, fa.field, fsig.field_types[fat]);
+  if let Some(record) = record_shape(s.values[recv], s) {
+    let fat = record.sig.field_at(fa.field);
+    let fty = if fat < 0 { typeinfo.unchecked() } else { record.field_type(fat, s) };
+    if ssasem.is_func(fty) {
+      let fv = field_read(s, recv, fat, fa.field, fty);
       if !fv.s.ok {
         return fv;
       }
@@ -4630,12 +4662,10 @@ function later_binding(b: ssasem.Binding, args: ast.Expr[], from: i32, base: i32
 }
 
 function request(s: State, key: string, name: string, b: ssasem.Binding): State {
-  for r in s.requests {
-    if r.name == name {
-      return s;
-    }
+  if s.requested.has(name) {
+    return s;
   }
-  State { ...s, requests: s.requests.append(Request { key: key, name: name, binding: b }) }
+  State { ...s, requests: s.requests.append(Request { key: key, name: name, binding: b }), requested: s.requested.added(name) }
 }
 
 function enum_origin(t: typeinfo.Type, s: State): typeinfo.Type {
@@ -4951,7 +4981,7 @@ function destructure_record(d: ast.Destr, whole: i32, s: State): State {
     return fail(s, "unsupported destructuring declaration");
   }
   for i in 0..d.binds.len() {
-    let at = util.index_of_str(sig.field_names, d.fields[i]);
+    let at = sig.field_at(d.fields[i]);
     if at < 0 || !semtypes.concrete(sig.field_types[at], true) {
       return fail(s, "record projection contract");
     }
@@ -6808,7 +6838,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
   State {
     ok: true, why: "", blocks: [], cur: entry, live: true, next_block: 1, values: [],
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
-    template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
+    template: false, binding: binding, requests: [], requested: util.name_index([]), foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
     narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
@@ -10506,17 +10536,16 @@ function template_entry(key: string, ok: bool, why: string, bodyless: bool): Pro
   Produced { ...refuse(why), ok: ok, template: true, key: key, bodyless: bodyless }
 }
 
-function template_verdict(key: string, instances: Produced[]): Produced {
-  let seen = false;
-  for p in instances {
-    if p.key == key {
-      seen = true;
-      if !p.ok && !p.dropped {
-        return template_entry(key, false, p.why, false);
-      }
+// `keys` is the index of the keys of `instances`.
+function template_verdict(key: string, instances: Produced[], keys: util.NameIndex): Produced {
+  let own = keys.entries(key);
+  for at in own {
+    let p = instances[at];
+    if !p.ok && !p.dropped {
+      return template_entry(key, false, p.why, false);
     }
   }
-  if !seen {
+  if own.len() == 0 {
     return template_entry(key, false, "uninstantiated generic", true);
   }
   template_entry(key, true, "", false)
@@ -11179,10 +11208,11 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     i += 1;
   }
+  let keys = util.name_index(instances.map((p: Produced): string => p.key));
   i = 0;
   while i < decls.len() {
     if decls[i].template {
-      decls = decls.with(i, template_verdict(names[i], instances));
+      decls = decls.with(i, template_verdict(names[i], instances, keys));
     }
     i += 1;
   }

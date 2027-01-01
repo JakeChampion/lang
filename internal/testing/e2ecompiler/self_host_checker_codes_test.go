@@ -31,6 +31,22 @@ function consume(own h: Handle): i32 { return h.close(); }
 
 const methodBorrowEnd = "\nfunction main(): i32 { return 0; }\n"
 
+// wideRecord is a program with a record of 40 fields and one literal of it.
+// The literal omits its last `omitted` fields. `decl` and `lit` go at the end
+// of the field list and of the literal.
+func wideRecord(decl string, omitted int, lit string) string {
+	const fields = 40
+	var types, values []string
+	for i := range fields {
+		types = append(types, fmt.Sprintf("f_%d: i32", i))
+		if i < fields-omitted {
+			values = append(values, fmt.Sprintf("f_%d: %d", i, i))
+		}
+	}
+	return "struct W { " + strings.Join(types, ", ") + decl + " }\nfunction main(): i32 { let w = W { " +
+		strings.Join(values, ", ") + lit + " }; return w.f_0; }\n"
+}
+
 // socketCalls has the ownership of the socket functions of std/net. The driver
 // has no module loader.
 const socketCalls = `function net_listen_any(port: i32): Socket { unsafe { return __socket_from_fd(port); } }
@@ -2067,6 +2083,11 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"return-mismatch-nested", "function f(): i32 { if (true) { return \"no\"; } return 1; }\nfunction main(): i32 { return 0; }\n", []string{"E002"}},
 		{"return-ok", "function f(): string { let s: string = \"x\"; return s; }\nfunction main(): i32 { return 0; }\n", nil},
 		{"struct-missing-field", "struct P { x: i32, y: i32 }\nfunction main(): i32 { let p: P = P { x: 1 }; return p.x; }\n", []string{"E005"}},
+		{"wide-struct-clean", wideRecord("", 0, ""), nil},
+		{"wide-struct-dup-field", wideRecord(", f_3: i32", 0, ""), []string{"E007"}},
+		{"wide-struct-missing-field", wideRecord("", 1, ""), []string{"E005"}},
+		{"wide-struct-literal-dup-field", wideRecord("", 0, ", f_3: 1"), []string{"E007"}},
+		{"wide-struct-literal-unknown-field", wideRecord("", 0, ", g: 1"), []string{"E043"}},
 		{"struct-nested-missing", "struct Q { a: i32 }\nstruct P { q: Q }\nfunction main(): i32 { let p: P = P { q: Q {} }; return 0; }\n", []string{"E005"}},
 		{"struct-extra-field", "struct P { x: i32 }\nfunction main(): i32 { let p = P { x: 1, y: 2 }; return p.x; }\n", []string{"E043"}},
 		{"struct-extra-update", "struct P { x: i32, y: i32 }\nfunction f(p: P): P { return P { ...p, z: 9 }; }\nfunction main(): i32 { return 0; }\n", []string{"E043"}},

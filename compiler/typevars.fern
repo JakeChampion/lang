@@ -36,7 +36,7 @@ pub function written_type_vars_module(mod: ast.Module): ast.Module {
 }
 
 function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
-  let mvals = module_value_names(mod);
+  let mvals = util.name_index(module_value_names(mod));
   let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
@@ -257,13 +257,13 @@ function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]
   ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), sig: typeref.subst_sig(pd.sig, vars, cts), default_value: dv }
 }
 
-function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: string[]): ast.FuncDecl {
+function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: util.NameIndex): ast.FuncDecl {
   if vars.len() == 0 {
     return fd;
   }
   let values: string[] = [];
   for v in vars {
-    if util.has_str(mvals, v) {
+    if mvals.has(v) {
       values = values.append(v);
     }
   }

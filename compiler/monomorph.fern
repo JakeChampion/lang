@@ -1927,23 +1927,23 @@ function promote_erased_forwarders(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
 
 function promote_value_named(marked: Marked): ast.FuncDecl[] {
   let funcs = marked.mod.funcs;
-  let names: string[] = [];
-  let at: i32[] = [];
   let gnames: string[] = [];
+  // For each name, the function when it has a type parameter that is not
+  // written, or -1.
+  let at: i32[] = [];
   for i in 0..funcs.len() {
     let fd = funcs[i];
     if fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > 0 && signature_vars_complete(fd) {
       gnames = gnames.append(fd.name);
-      if fd.all_type_params.len() > fd.type_params.len() {
-        names = names.append(fd.name);
-        at = at.append(i);
-      }
+      at = at.append(if fd.all_type_params.len() > fd.type_params.len() { i } else { -1 });
     }
   }
   if gnames.len() == 0 {
     return funcs;
   }
-  let scan = ValScan { names: names, refs: __alloc_i32(names.len()), callee_refs: __alloc_i32(names.len()) };
+  let scan = ValScan { names: util.name_index(gnames), net: __alloc_i32(gnames.len()), hit: [] };
+  // For each name, its uses as a value in the whole module.
+  let total = __alloc_i32(gnames.len());
   let enclosers: i32[] = [];
   for fi in 0..funcs.len() {
     if marked.is_plain(fi) {
@@ -1953,13 +1953,20 @@ function promote_value_named(marked: Marked): ast.FuncDecl[] {
     for st in fd.body {
       scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
     }
-    if fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() && body_names_value(fd.body, gnames) {
+    let names_value = false;
+    for k in scan.hit {
+      names_value = names_value || scan.net[k] > 0;
+      total = total.with(k, total[k] + scan.net[k]);
+      scan = ValScan { ...scan, net: scan.net.with(k, 0) };
+    }
+    scan = ValScan { ...scan, hit: [] };
+    if names_value && fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() {
       enclosers = enclosers.append(fi);
     }
   }
   let out = funcs;
-  for k in 0..names.len() {
-    if scan.refs[k] > scan.callee_refs[k] {
+  for k in 0..gnames.len() {
+    if at[k] >= 0 && total[k] > 0 {
       out = out.with(at[k], promote_all_vars(funcs[at[k]]));
     }
   }
@@ -1981,19 +1988,6 @@ function promote_all_vars(fd: ast.FuncDecl): ast.FuncDecl {
   ast.FuncDecl { ...fd, type_params: tps, bound_traits: bts }
 }
 
-function body_names_value(body: ast.Stmt[], gnames: string[]): bool {
-  let scan = ValScan { names: gnames, refs: __alloc_i32(gnames.len()), callee_refs: __alloc_i32(gnames.len()) };
-  for st in body {
-    scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
-  }
-  for k in 0..gnames.len() {
-    if scan.refs[k] > scan.callee_refs[k] {
-      return true;
-    }
-  }
-  false
-}
-
 function signature_vars_complete(fd: ast.FuncDecl): bool {
   let spelled = typeref.type_str_vars(typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), []);
   for p in fd.params {
@@ -2007,7 +2001,17 @@ function signature_vars_complete(fd: ast.FuncDecl): bool {
   true
 }
 
-struct ValScan { names: string[], refs: i32[], callee_refs: i32[] }
+// The uses of each name in one body: `net` has the uses as a value, and `hit`
+// the names with a use. A callee counts up as a name and down as a callee.
+struct ValScan { names: util.NameIndex, net: i32[], hit: i32[] }
+
+function (acc: ValScan) counted(name: string, by: i32): ValScan {
+  let k = acc.names.find(name);
+  if k < 0 {
+    return acc;
+  }
+  ValScan { ...acc, net: acc.net.with(k, acc.net[k] + by), hit: acc.hit.append(k) }
+}
 
 function val_scan_stmt(st: ast.Stmt, own acc: ValScan): ValScan {
   acc
@@ -2016,32 +2020,21 @@ function val_scan_stmt(st: ast.Stmt, own acc: ValScan): ValScan {
 function val_scan_expr(e: ast.Expr, own acc: ValScan): ValScan {
   match e {
     ast.ExprIdent(id) => {
-      let k = util.index_of_str(acc.names, id.name);
-      if k >= 0 {
-        return ValScan { ...acc, refs: acc.refs.with(k, acc.refs[k] + 1) };
-      }
+      return acc.counted(id.name, 1);
     },
     ast.ExprFieldAccess(fa) => {
       if let ast.ExprIdent(m) = fa.obj {
-        let k = util.index_of_str(acc.names, m.name + "." + fa.field);
-        if k >= 0 {
-          return ValScan { ...acc, refs: acc.refs.with(k, acc.refs[k] + 1) };
-        }
+        return acc.counted(m.name + "." + fa.field, 1);
       }
     },
     ast.ExprCall(c) => {
-      let name = "";
       if let ast.ExprIdent(cid) = c.callee {
-        name = cid.name;
+        return acc.counted(cid.name, -1);
       }
       if let ast.ExprFieldAccess(cfa) = c.callee {
         if let ast.ExprIdent(cm) = cfa.obj {
-          name = cm.name + "." + cfa.field;
+          return acc.counted(cm.name + "." + cfa.field, -1);
         }
-      }
-      let k = util.index_of_str(acc.names, name);
-      if k >= 0 {
-        return ValScan { ...acc, callee_refs: acc.callee_refs.with(k, acc.callee_refs[k] + 1) };
       }
     },
     _ => {}

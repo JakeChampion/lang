@@ -108,14 +108,24 @@ function settle_method_params(fns: SettleFns, recv_type: string, name: string): 
   []
 }
 
-struct SettleStructs { decls: ast.StructDecl[], index: util.NameIndex }
+// `fields` has the names of the fields of each record, and `by_field` the index
+// of them.
+struct SettleStructs { decls: ast.StructDecl[], index: util.NameIndex, fields: string[][], by_field: util.NameIndex[] }
 
 function settle_structs_of(decls: ast.StructDecl[]): SettleStructs {
   let names: string[] = [];
+  let fields: string[][] = [];
+  let by_field: util.NameIndex[] = [];
   for sd in decls {
+    let own: string[] = [];
+    for fd in sd.fields {
+      own = own.append(fd.name);
+    }
     names = names.append(sd.name);
+    by_field = by_field.append(util.wide_index(own));
+    fields = fields.append(own);
   }
-  SettleStructs { decls: decls, index: util.name_index(names) }
+  SettleStructs { decls: decls, index: util.name_index(names), fields: fields, by_field: by_field }
 }
 
 function settle_field_type(structs: SettleStructs, type_name: string, field: string): string {
@@ -123,12 +133,8 @@ function settle_field_type(structs: SettleStructs, type_name: string, field: str
   if i < 0 {
     return "";
   }
-  for fd in structs.decls[i].fields {
-    if fd.name == field {
-      return fd.type_name;
-    }
-  }
-  ""
+  let at = structs.by_field[i].find_in(structs.fields[i], field);
+  if at < 0 { "" } else { structs.decls[i].fields[at].type_name }
 }
 
 struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
