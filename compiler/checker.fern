@@ -2560,7 +2560,7 @@ function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i3
 
 function (s: Scope) held_step_id(step: ScopeStep, name: string, t: typeinfo.Type, held: Option[LitValue]): i32 {
   let q = s.unions.queries;
-  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len() + type_name_hash(t, 3);
+  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + (__str_hash(name, 0) & 16777215) + type_name_hash(t, 3);
   let m = q.steps.get().unwrap_or(no_scope_steps());
   if m.head.len() > 0 {
     let i = m.head[h & m.head.len() - 1] - 1;
@@ -12929,20 +12929,10 @@ function collect_union_sigs(mod: ast.Module): UnionSig[] {
   out
 }
 
-function validate_union_sigs(unions: UnionSig[], struct_names: string[]): bool {
+function validate_union_sigs(unions: UnionSig[], structs: util.NameIndex): bool {
   for u in unions {
     for variant in u.variants {
-      let name = variant;
-      let k = 0;
-      let found = false;
-      while k < struct_names.len() {
-        if struct_names[k] == name {
-          found = true;
-          break;
-        }
-        k += 1;
-      }
-      if !found {
+      if !structs.has(variant) {
         return false;
       }
     }
@@ -51401,7 +51391,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
   // Callback ownership depends on the types of captures held in records, so
   // a field of an unknown type stops the ownership rules.
-  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index.names), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
+  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
