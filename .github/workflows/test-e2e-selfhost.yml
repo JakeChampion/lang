@@ -1204,7 +1204,7 @@ jobs:
           - { leg: arm64-harden, test: "TestFernFixturesSelfHostArm64Harden", wasmtime: "false", qemu: "true" }
           - { leg: wasm-core-component-http, test: "TestFernFixturesSelfHostWasm|TestFernFixturesSelfHostWasmComponent|TestFernFixturesSelfHostWasiHttp", wasmtime: "true", qemu: "false" }
           - { leg: wasm-sanitize, test: "TestFernFixturesSelfHostWasmSanitize", wasmtime: "true", qemu: "false" }
-          - { leg: wasm-harden, test: "TestFernFixturesSelfHostWasmHarden", wasmtime: "true", qemu: "false" }
+          - { leg: wasm-harden-v8, test: "TestFernFixturesSelfHostWasmHarden|TestFernFixturesSelfHostWasmV8", wasmtime: "true", qemu: "false" }
           - { leg: front-end, test: "TestFernFixturesSelfHostInterp|TestFernFixturesSelfHostCheck|TestGrammarDerivesSelfHostParsedSources", wasmtime: "false", qemu: "false" }
           - { leg: cpu-baseline, test: "TestCPUBaselineOfTheCompiler|TestCPUBaselineRefusesAnInstructionAboveIt|TestCPUBaselineRefusesTheMemoryTaggingOfAHardenedProgram|TestFernFixturesSelfHostArm64DarwinBaseline|TestSectionsFlagNamesTheCodeAndKeepsTheSegments", wasmtime: "false", qemu: "true" }
     steps:
@@ -1226,6 +1226,7 @@ jobs:
       - name: run the fixture corpus through the self-host compiler
         env:
           FERN_SELFHOST_FIXTURES: "1"
+          FERN_REQUIRE_NODE: "1"
           FERN_REQUIRE_WASMTIME: "${{ matrix.wasmtime == 'true' && '1' || '' }}"
           FERN_REQUIRE_ARM64_TOOLING: "${{ matrix.qemu == 'true' && '1' || '' }}"
           FERN_REQUIRE_X86_64_TOOLING: "1"
