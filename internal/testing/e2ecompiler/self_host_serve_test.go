@@ -200,6 +200,53 @@ func TestSelfHostSupervisedServeCrashLoopStopsSurvivor(t *testing.T) {
 	e2eharness.CheckCrashLoopStopsSurvivor(t, cmd, addr, stderrPath)
 }
 
+// A user with at most three processes starts the supervisor and two of its
+// four workers. The supervisor then stops, and leaves no worker behind.
+func TestSelfHostSupervisedServeFailedForkStopsWorkers(t *testing.T) {
+	bin, runner := selfHostServer(t, `import "std/http";
+import "std/platform";
+import "std/process";
+import "std/serve";
+function main(): i32 {
+    let opts = serve.Config { ...serve.config(), workers: 4 };
+    let Ok(ended) = serve.supervise(0, opts, (_: HttpRequest, _: platform.Host): HttpResponse => http.text(200, "ok")) else { return 1; };
+    if (ended != -11) { return 2; }
+    match (process.try_wait_any()) { Ok(_) => { return 3; }, Err(_) => { return 7; } }
+}
+`)
+	if len(runner) != 0 {
+		t.Skip("the limit of processes needs a program that runs on this computer")
+	}
+	limited := []string{"setpriv", "--reuid", "54321", "--regid", "54321", "--clear-groups", "prlimit", "--nproc=3"}
+	if os.Geteuid() != 0 {
+		limited = append([]string{"sudo", "-n"}, limited...)
+	}
+	if out, err := exec.Command(limited[0], append(limited[1:], "true")...).CombinedOutput(); err != nil {
+		t.Skipf("a program cannot run as another user here: %v\n%s", err, out)
+	}
+	dir, err := os.MkdirTemp("", "serve-limited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	raw, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := filepath.Join(dir, "serve")
+	if err := os.WriteFile(open, raw, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(limited[0], append(limited[1:], open)...)
+	out, _ := cmd.CombinedOutput()
+	if code := cmd.ProcessState.ExitCode(); code != 7 {
+		t.Fatalf("exit %d, want 7 (2: another error than EAGAIN, 3: a worker is left)\n%s", code, out)
+	}
+}
+
 func TestSelfHostSupervisedServeTrapThenShutdownExitsClean(t *testing.T) {
 	bin, runner := selfHostServer(t, e2eharness.TrappingServerSource(0))
 	cmd := binCmd(runner, bin)
