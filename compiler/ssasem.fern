@@ -2949,7 +2949,16 @@ pub function is_lend_helper(name: string): bool {
 // The per-type helper that `__send_root` calls: it takes its value and
 // returns its word, so the address can be handed to another process.
 pub function release_helper_name(t: typeinfo.Type): string {
-  "__sem_release_" + type_key(t)
+  "__sem_release_" + release_key(t)
+}
+
+// The key of the helpers that drop and release a value of `t`. They read only
+// the captures of an environment, so closures with equal captures share them.
+pub function release_key(t: typeinfo.Type): string {
+  if let typeinfo.TypeEnv(env) = t {
+    return key_args(if env.takes { "__env$$" } else { "__env" }, env.captures);
+  }
+  type_key(t)
 }
 
 pub function is_release_helper(name: string): bool {

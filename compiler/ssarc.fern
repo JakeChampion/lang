@@ -3380,7 +3380,7 @@ function named(t: typeinfo.Type): string {
 }
 
 pub function drop_helper_name(t: typeinfo.Type): string {
-  "__sem_drop_" + ssasem.type_key(t)
+  "__sem_drop_" + ssasem.release_key(t)
 }
 
 pub function release_helper_name(t: typeinfo.Type): string {
@@ -3873,8 +3873,8 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       continue;
     }
     let rec = f.records.list[i];
-    let k = ssasem.type_key(rec.ty);
-    if !seen.has(k) {
+    let k = ssasem.release_key(rec.ty);
+    if !grown.has(k) {
       out = append_helpers(out, rec.ty, f, done, structs);
       grown = util.grown(grown, k);
     }
@@ -3884,8 +3884,8 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       continue;
     }
     let e = f.enums.list[i];
-    let k = ssasem.type_key(e.ty);
-    if !seen.has(k) {
+    let k = ssasem.release_key(e.ty);
+    if !grown.has(k) {
       out = append_helpers(out, e.ty, f, done, structs);
       grown = util.grown(grown, k);
     }
