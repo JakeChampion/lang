@@ -918,6 +918,7 @@ TestSelfHostLSPBindingOptions 56
 TestSelfHostLSPHoverLiterateAndStdlibX86_64 2
 TestSelfHostLSPLocationOptions 96
 TestSelfHostLSPPublishesCheckFindingsX86_64 66
+TestSelfHostLSPRandomEditsX86_64 58
 TestSelfHostLSPReferenceOptions 68
 TestSelfHostLSPSignatureOptions 56
 TestSelfHostLSPSiteOptions 98

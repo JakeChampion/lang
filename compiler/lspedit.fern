@@ -1,0 +1,333 @@
+// The edits that the language server takes into a loaded document without a
+// new load: a change inside the body of one function.
+import "./ast";
+import "./lexer";
+import "./parser";
+import "./typesubst";
+import "./util";
+
+// An edited function keeps its place in the module. Its new text has the lines
+// after the last line of the loaded document, so no other position moves.
+// `lines` has the line in `text` of each line, or 0 for a line that is gone.
+// `funcs` has the place of each edited function in the entry module, and
+// `unsettled` the ones that no full check has read. `todos` has the `todo`
+// stubs and `words` the words of each of them.
+pub struct Edits { text: string, lines: i32[], funcs: i32[], decls: ast.FuncDecl[], todos: ast.TodoSite[][], words: string[][], unsettled: i32[], last: Move }
+
+// The lines `first` to `to` are gone, and each later line moves by `by`.
+pub struct Move { first: i32, to: i32, by: i32 }
+
+// The bytes of a text that changed: `from` to `old_to` became `from` to
+// `new_to`.
+struct Window { from: i32, old_to: i32, new_to: i32 }
+
+// The places of the first brace outside all brackets and of its close.
+struct Braces { open: i32, close: i32 }
+
+const LAST_LINE: i32 = 1000000;
+
+pub function none(text: string): Edits {
+  Edits { text: text, lines: line_numbers(text), funcs: [], decls: [], todos: [], words: [], unsettled: [], last: Move { first: 0, to: 0, by: 0 } }
+}
+
+// The number of each line of a text.
+pub function line_numbers(text: string): i32[] {
+  let out: i32[] = [];
+  for i in 0..1 + newlines(text, 0, text.len()) {
+    out = out.append(i + 1);
+  }
+  out
+}
+
+// `lines` after the move `m`.
+pub function moved(lines: i32[], m: Move): i32[] {
+  let out: i32[] = [];
+  for line in lines {
+    if line >= m.first && line <= m.to {
+      out = out.append(0);
+    } else {
+      out = out.append(if line > m.to { line + m.by } else { line });
+    }
+  }
+  out
+}
+
+pub function settled(e: Edits): Edits {
+  Edits { ...e, unsettled: [] }
+}
+
+// `e` with the document changed to `text`, or None when the change is not
+// inside the body of one function of `entry`.
+pub function edited(e: Edits, entry: ast.Module, text: string): Option[Edits] {
+  let w = window(e.text, text);
+  let at = function_at(e, entry, 1 + newlines(e.text, 0, w.from));
+  if at.func < 0 {
+    return None;
+  }
+  let start = line_start(e.text, at.line);
+  let old = braces(e.text, start, line_start(e.text, at.next));
+  if old.close < 0 || w.from <= old.open || w.old_to > old.close {
+    return None;
+  }
+  let close = old.close + w.new_to - w.old_to;
+  let new = braces(text, start, close + 1);
+  let first = e.lines.len() + 1;
+  let count = 1 + newlines(text, start, close);
+  if new.open != old.open || new.close != close || first + count > LAST_LINE {
+    return None;
+  }
+  let made = slice_unchecked(text, start, close + 1).to_owned();
+  let part = parser.parse_part(lexer.tokenize_from(made, first), const_names(entry));
+  let decl = decl_at(e, entry, at.func);
+  if part.faults.len() > 0 || part.funcs.len() != 1 || part.funcs[0].name != decl.name || part.funcs[0].params.len() != decl.params.len() {
+    return None;
+  }
+  let to = at.line + newlines(e.text, start, old.close);
+  let m = Move { first: at.line, to: to, by: count - 1 - (to - at.line) };
+  let lines = moved(e.lines, m);
+  for i in 0..count {
+    lines = lines.append(at.line + i);
+  }
+  let now = part.funcs[0];
+  Some(with_decl(Edits { ...e, text: text, lines: lines, last: m }, at.func, with_body(decl, now), part.todo_sites, words_of(made)))
+}
+
+// `decl` with the body and the lines of `now`, a parse of its text alone.
+function with_body(decl: ast.FuncDecl, now: ast.FuncDecl): ast.FuncDecl {
+  let params: ast.ParamDecl[] = [];
+  for i in 0..decl.params.len() {
+    params = params.append(ast.ParamDecl { ...decl.params[i], line: now.params[i].line });
+  }
+  let body = if decl.impl_trait.len() > 0 { typesubst.subst_stmts(now.body, ["Self"], [decl.receiver_type]) } else { now.body };
+  ast.FuncDecl { ...decl, body: body, line: now.line, receiver_line: now.receiver_line, params: params }
+}
+
+function with_decl(own e: Edits, func: i32, decl: ast.FuncDecl, todos: ast.TodoSite[], words: string[]): Edits {
+  let unsettled = if util.has_i32(e.unsettled, func) { e.unsettled } else { e.unsettled.append(func) };
+  let row = row_of(e.funcs, func);
+  if row < 0 {
+    return Edits { ...e, funcs: e.funcs.append(func), decls: e.decls.append(decl), todos: e.todos.append(todos), words: e.words.append(words), unsettled: unsettled };
+  }
+  Edits { ...e, decls: e.decls.with(row, decl), todos: e.todos.with(row, todos), words: e.words.with(row, words), unsettled: unsettled }
+}
+
+function row_of(rows: i32[], func: i32): i32 {
+  for i in 0..rows.len() {
+    if rows[i] == func {
+      return i;
+    }
+  }
+  -1
+}
+
+function decl_at(e: Edits, entry: ast.Module, func: i32): ast.FuncDecl {
+  let row = row_of(e.funcs, func);
+  if row < 0 { entry.funcs[func] } else { e.decls[row] }
+}
+
+// The function that starts last before a line, its line in the text, and the
+// line of the next function.
+struct Place { func: i32, line: i32, next: i32 }
+
+function function_at(e: Edits, entry: ast.Module, line: i32): Place {
+  let out = Place { func: -1, line: 0, next: LAST_LINE };
+  for i in 0..entry.funcs.len() {
+    let own_line = decl_at(e, entry, i).line;
+    let at = if own_line > 0 && own_line <= e.lines.len() { e.lines[own_line - 1] } else { 0 };
+    if at > line && at < out.next {
+      out = Place { ...out, next: at };
+    } else if at > out.line && at <= line {
+      out = Place { ...out, func: i, line: at };
+    }
+  }
+  if out.func >= 0 && (entry.funcs[out.func].is_const || is_trait_body(entry, entry.funcs[out.func].line)) { Place { ...out, func: -1 } } else { out }
+}
+
+// Each impl that does not declare a method of its trait has a copy of the
+// trait's own body, at the line of the trait method.
+function is_trait_body(entry: ast.Module, line: i32): bool {
+  for t in entry.trait_decls {
+    for m in t.methods {
+      if m.line == line {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function const_names(entry: ast.Module): util.NameIndex {
+  let out: string[] = [];
+  for fd in entry.funcs {
+    if fd.is_const {
+      out = out.append(fd.name);
+    }
+  }
+  util.name_index(out)
+}
+
+function window(old: string, new: string): Window {
+  let shorter = if old.len() < new.len() { old.len() } else { new.len() };
+  let from = shorter;
+  for i in 0..shorter {
+    if old[i] != new[i] {
+      from = i;
+      break;
+    }
+  }
+  let (old_to, new_to) = (old.len(), new.len());
+  while old_to > from && new_to > from && old[old_to - 1] == new[new_to - 1] {
+    old_to -= 1;
+    new_to -= 1;
+  }
+  Window { from: from, old_to: old_to, new_to: new_to }
+}
+
+function newlines(text: string, from: i32, to: i32): i32 {
+  let n = 0;
+  let at = __memchr(text, 10, from);
+  while at >= 0 && at < to {
+    n += 1;
+    at = __memchr(text, 10, at + 1);
+  }
+  n
+}
+
+// The place of the first byte of a line, or the length of the text when the
+// text has no such line.
+function line_start(text: string, line: i32): i32 {
+  let at = 0;
+  for _ in 1..line {
+    let end = __memchr(text, 10, at);
+    if end < 0 {
+      return text.len();
+    }
+    at = end + 1;
+  }
+  at
+}
+
+// The braces of the function at the start of `text[from:to]`. An indented
+// function is a part of an `impl`, and gives -1 as the close.
+function braces(text: string, from: i32, to: i32): Braces {
+  let out = Braces { open: -1, close: -1 };
+  let part = slice_unchecked(text, from, to).to_owned();
+  let depth = 0;
+  for tok in lexer.tokenize(part) {
+    if let lexer.TokPunct(p) = tok {
+      if depth == 0 && p.text == "{" {
+        out = Braces { ...out, open: from + line_start(part, p.line) + p.col - 1 };
+      }
+      if p.text == "(" || p.text == "[" || p.text == "{" {
+        depth += 1;
+      } else if p.text == ")" || p.text == "]" || p.text == "}" {
+        depth -= 1;
+      }
+      if depth == 0 && p.text == "}" {
+        return Braces { ...out, close: from + line_start(part, p.line) + p.col - 1 };
+      }
+    }
+  }
+  out
+}
+
+// The `todo` stubs of the unsettled functions.
+pub function unsettled_todos(e: Edits): ast.TodoSite[] {
+  let out: ast.TodoSite[] = [];
+  for i in 0..e.funcs.len() {
+    if util.has_i32(e.unsettled, e.funcs[i]) {
+      out = out.concat(e.todos[i]);
+    }
+  }
+  out
+}
+
+// The line map of a document at `path`, when line k of it is `lines[k - 1]` now.
+pub function line_map(path: string, lines: i32[]): util.LineMap {
+  util.LineMap { doc: path, lits: lines, shifts: util.filled(lines.len(), 0) }
+}
+
+// `entry` with each edited function.
+pub function with_edits(entry: ast.Module, e: Edits): ast.Module {
+  let funcs = entry.funcs;
+  for i in 0..e.funcs.len() {
+    funcs = funcs.with(e.funcs[i], e.decls[i]);
+  }
+  ast.Module { ...entry, funcs: funcs }
+}
+
+// What a load needs of `mod` to give the edited functions their names: these
+// functions, the consts, and the signature of each function that they can name.
+// `keep` has the places of the edited functions, and `words` the words of their
+// text.
+pub function outline(mod: ast.Module, keep: i32[], words: util.NameIndex): ast.Module {
+  let funcs: ast.FuncDecl[] = [];
+  for i in 0..mod.funcs.len() {
+    let fd = mod.funcs[i];
+    if fd.is_const || util.has_i32(keep, i) {
+      funcs = funcs.append(fd);
+    } else if words.has(short_name(fd.name)) {
+      funcs = funcs.append(ast.FuncDecl { ...fd, body: [] });
+    }
+  }
+  ast.Module { ...mod, funcs: funcs, todo_sites: [] }
+}
+
+// The name of a method that two traits give has the name of its trait first.
+function short_name(name: string): string {
+  if let Some(dot) = name.last_index_of(".") { slice_unchecked(name, dot + 1, name.len()).to_owned() } else { name }
+}
+
+// The words of the edited functions.
+pub function words(e: Edits): util.NameIndex {
+  let out: string[] = [];
+  for ws in e.words {
+    out = util.append_all(out, ws);
+  }
+  util.name_index(out)
+}
+
+// The different words of a text, with the ones in its strings and comments.
+function words_of(text: string): string[] {
+  let out = util.name_index([]);
+  let from = 0;
+  for at in 0..text.len() + 1 {
+    if at == text.len() || !lexer.is_alphanumeric(text[at] as i32) {
+      let word = slice_unchecked(text, from, at);
+      if at > from && !out.has(word) {
+        out = util.grown(out, word.to_owned());
+      }
+      from = at + 1;
+    }
+  }
+  out.names
+}
+
+// `base` with the edited functions of `made`, which has the same functions.
+// The second part has the places of the unsettled ones. None when one is
+// absent.
+pub function spliced(base: ast.Module, entry: ast.Module, e: Edits, made: ast.Module): Option[(ast.Module, i32[])] {
+  let funcs = base.funcs;
+  let focus: i32[] = [];
+  for i in 0..e.funcs.len() {
+    let old = place_of(base, entry.funcs[e.funcs[i]]);
+    let new = place_of(made, e.decls[i]);
+    if old < 0 || new < 0 {
+      return None;
+    }
+    funcs = funcs.with(old, made.funcs[new]);
+    if util.has_i32(e.unsettled, e.funcs[i]) {
+      focus = focus.append(old);
+    }
+  }
+  Some((ast.Module { ...base, funcs: funcs }, focus))
+}
+
+function place_of(mod: ast.Module, fd: ast.FuncDecl): i32 {
+  for i in 0..mod.funcs.len() {
+    if mod.funcs[i].line == fd.line && mod.funcs[i].col == fd.col && !mod.funcs[i].is_const {
+      return i;
+    }
+  }
+  -1
+}

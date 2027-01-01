@@ -202,18 +202,47 @@ pub function request_range(params: json.JsonValue): (i32, i32, i32, i32) {
   (l0, c0, l1, c1)
 }
 
-pub function changed_text(params: json.JsonValue): Option[string] {
-  match json.get_array(params, "contentChanges") {
-    Some(cs) => {
-      if cs.len() == 0 {
-        return None;
-      }
-      return json.get[string](cs[cs.len() - 1], "text");
-    },
-    None => {
-      return None;
-    }
+// The text `old` after the changes of a `didChange` message. A change without a
+// range has the whole text.
+pub function changed_text(params: json.JsonValue, old: string): Option[string] {
+  let changes = json.get_array(params, "contentChanges")?;
+  if changes.len() == 0 {
+    return None;
   }
+  let text = old;
+  for change in changes {
+    let new = json.get[string](change, "text")?;
+    let (l0, c0, l1, c1) = request_range(change);
+    text = if l0 >= 0 {
+      let from = offset_of(text, l0, c0);
+      let to = offset_of(text, l1, c1);
+      slice_unchecked(text, 0, from) + new + slice_unchecked(text, if to < from { from } else { to }, text.len())
+    } else {
+      new
+    };
+  }
+  Some(text)
+}
+
+// The byte of a text at a position of the protocol. A position after the end of
+// its line is the end of the line.
+function offset_of(text: string, line: i32, units: i32): i32 {
+  let start = 0;
+  for _ in 0..line {
+    let end = __memchr(text, 10, start);
+    if end < 0 {
+      return text.len();
+    }
+    start = end + 1;
+  }
+  let end = __memchr(text, 10, start);
+  if end < 0 {
+    end = text.len();
+  }
+  if end > start && text[end - 1] == b'\r' {
+    end -= 1;
+  }
+  start + byte_col(slice_unchecked(text, start, end).to_owned(), units) - 1
 }
 
 pub function send(body: string): Result[(), IoError] {
@@ -241,7 +270,7 @@ pub function initialize_result(): string {
   for t in semantic_token_types() {
     types = types.append(quote(t));
   }
-  let caps: string = "\"textDocumentSync\":1,\"documentFormattingProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,"
+  let caps: string = "\"textDocumentSync\":2,\"documentFormattingProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,"
     + "\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
     + "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"],\"retriggerCharacters\":[\",\"]},"
     + "\"documentSymbolProvider\":true,\"inlayHintProvider\":true,\"codeActionProvider\":true,\"referencesProvider\":true,\"renameProvider\":true,"

@@ -70,11 +70,11 @@ x86_64/http_hello.text	17646
 x86_64/http_hello.ir	19868352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
-x86_64/map_int.text	5415
-x86_64/map_int.ir	21723642
-x86_64/map_probe_chain.text	5421
-x86_64/map_probe_chain.ir	210514352
-x86_64/map_string.text	6714
+x86_64/map_int.text	5340
+x86_64/map_int.ir	20943231
+x86_64/map_probe_chain.text	5346
+x86_64/map_probe_chain.ir	205004243
+x86_64/map_string.text	6639
 x86_64/map_string.ir	42201494	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62112979
@@ -104,7 +104,7 @@ x86_64/string_slice.text	1119
 x86_64/string_slice.ir	22500112
 x86_64/struct_drop.text	2828
 x86_64/struct_drop.ir	172700244
-x86_64/tokenize.text	1215
+x86_64/tokenize.text	1233
 x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	9193
 x86_64/utf8_ingest_unchecked.ir	1446537
@@ -149,12 +149,12 @@ aarch64/http_hello.text	18977
 aarch64/http_hello.ir	21588520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
-aarch64/map_int.text	5209
-aarch64/map_int.ir	18856110
-aarch64/map_probe_chain.text	5218
-aarch64/map_probe_chain.ir	174539403
+aarch64/map_int.text	5149
+aarch64/map_int.ir	18200057
+aarch64/map_probe_chain.text	5158
+aarch64/map_probe_chain.ir	169219325
 aarch64/map_string.text	6563
-aarch64/map_string.ir	38544579	2
+aarch64/map_string.ir	37749274	2
 aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
 aarch64/pmap_insert.text	4360
@@ -184,7 +184,7 @@ aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1479
-aarch64/tokenize.ir	27840123
+aarch64/tokenize.ir	26500123
 aarch64/utf8_ingest_unchecked.text	9454
 aarch64/utf8_ingest_unchecked.ir	1620470
 aarch64/utf8_ingest_validated.text	10206
@@ -278,7 +278,7 @@ aarch64/string_rfind_byte.dr	12340743
 aarch64/string_scan.dr	15509910
 aarch64/string_slice.dr	2580011
 aarch64/struct_drop.dr	39240051
-aarch64/tokenize.dr	5160013
+aarch64/tokenize.dr	4610012
 aarch64/utf8_ingest_unchecked.dr	401682
 aarch64/utf8_ingest_validated.dr	698086
 aarch64/utf8_validate.dr	31626180
@@ -324,7 +324,7 @@ x86_64/string_rfind_byte.dr	6277999
 x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
-x86_64/tokenize.dr	5590008
+x86_64/tokenize.dr	4960008
 x86_64/utf8_ingest_unchecked.dr	388840
 x86_64/utf8_ingest_validated.dr	542840
 x86_64/utf8_validate.dr	16254703
@@ -350,7 +350,7 @@ x86_64/jpeg_decode.dr	13732786
 aarch64/draw_fill.text	1930
 aarch64/draw_fill.ir	60668572
 aarch64/draw_fill.dr	3966061
-aarch64/draw_mask.text	2577
+aarch64/draw_mask.text	2551
 aarch64/draw_mask.ir	91440480
 aarch64/draw_mask.dr	4708685
 aarch64/draw_rgba.text	2507
