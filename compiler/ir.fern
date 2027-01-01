@@ -2920,6 +2920,15 @@ pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): O
   Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
+// A record in the frame of its function, with an immortal count.
+pub function op_struct_make_frame(type_name: string, nfields: i32, decl_index: i32): Op {
+  Op { ...op_struct_make(type_name, nfields, decl_index), width: 1 }
+}
+
+pub function frame_struct(o: Op): bool {
+  o.kind_tag == StructMakeKind && o.width == 1
+}
+
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
   Op { source: 0, decl: -1, kind_tag: ConstStructKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values }
 }
@@ -6590,7 +6599,7 @@ function render_op_part_3(o: Op): string {
     return "opt_set_payload";
   }
   if o.kind_tag == StructMakeKind {
-    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm);
+    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_struct(o) { " frame" } else { "" });
   }
   if o.kind_tag == StructGetKind {
     return "struct_get " + util.i32_to_string(o.i32_imm);

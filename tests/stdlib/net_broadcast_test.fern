@@ -89,8 +89,32 @@ function test_broadcast_needs_the_option(): test.TestOutcome {
   test.pass()
 }
 
+// `packed` gives the bytes that the host writes for a sender, and a batch
+// takes them for a destination.
+function test_packed_sender(): test.TestOutcome {
+  let Some(rx) = bound(net.ipv4_loopback()) else {
+    return test.fail("no UDP socket");
+  };
+  let Some(tx) = bound(net.ipv4_loopback()) else {
+    let _ = net.close(rx);
+    return test.fail("no UDP socket");
+  };
+  let (here, there) = (net.socket_addr(net.ipv4_loopback(), port_of(tx)), net.socket_addr(net.ipv4_loopback(), port_of(rx)));
+  let from = here.packed().map((_: u8): u8 => 255u8);
+  let buf = [0u8, 0u8];
+  let went = net.send_many(tx, there.packed(), [[7u8, 8u8]]);
+  let came = net.recv_into(rx, buf, from);
+  let again = net.send_many(tx, there.packed(), [[9u8]]);
+  let (box, read) = net.inbox(1, 16).receive(rx);
+  let boxed = again == Ok(1) && read == Ok(1) && box.len() == 1 && box.bytes_of(0) == 1 && net.sender(box.froms).to_string() == here.to_string();
+  let _ = net.close(rx);
+  let _ = net.close(tx);
+  test.assert_true(boxed && went == Ok(1) && came == Ok(2) && buf == [7u8, 8u8] && from == here.packed())
+}
+
 function main(): i32 {
   let r = test.new("std/net broadcast");
   r = r.it("a broadcast needs set_broadcast", test_broadcast_needs_the_option);
+  r = r.it("the packed form of an address", test_packed_sender);
   r.finish()
 }
