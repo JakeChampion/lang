@@ -812,11 +812,11 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
 // the loader enters at _start.
 function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
-  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_vaddr_pie(false));
+  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_off_kernel());
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "assembler", p.unknown);
   }
-  let tv = base + elf.elf_text_vaddr_pie(false) as i64;
+  let tv = base + elf.elf_text_off_kernel() as i64;
   let dv = base + elf.elf_data_vaddr_kernel(p.asm.text.len()) as i64;
   let gap = elf.elf_executable_relro_gap(p.relro_pad, elf.elf_page_align());
   p = arm64_native.arm64_relro_gap(p, gap);
@@ -6963,13 +6963,6 @@ function executable_pie(pie: bool, target: platforms.Target, shared: bool): bool
   pie || target == platforms.X86AndroidTarget && !shared
 }
 
-function x86_executable_page_align(target: platforms.Target): i32 {
-  if target == platforms.X86AndroidTarget {
-    return elf.elf_x86_android_page_align();
-  }
-  elf.elf_x86_page_align()
-}
-
 function shared_refusal(shared: bool, target: platforms.Target, out_path: string, emit: emitforms.Form): string {
   if !shared {
     return "";
@@ -9365,7 +9358,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
+      image = elfimage.arm64_android_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
       if image.len() == 0 {
         return 2;
       }
@@ -9489,7 +9482,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
+      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, target == platforms.X86AndroidTarget);
       if image.len() == 0 {
         return 2;
       }
