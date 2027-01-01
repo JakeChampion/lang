@@ -299,13 +299,19 @@ It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
 
 `placed(document, page)` gives the text with the place of each glyph, and `cells_of(from, to)` gives the cells of the lines of a part of that text.
-The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
+The module does not sort the text by its place.
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
 A font with no widths and the name of one of the 14 standard fonts has the widths of that font.
 The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
+
+`std/pdf/cmap.named(name)` gives a predefined character map for Chinese, Japanese or Korean text, for example `90ms-RKSJ-H`.
+A `CodeMap` gives the length of a code and its character identifier, and `cmap.read_map(stream, parent)` reads a map from a stream.
+`cmap.texts(collection)` gives the character of each identifier of a collection, for example `Japan1`.
+
+`std/pdf/field.appearance(document, annotation, budget)` makes the content for a form field or a `FreeText` annotation that has no appearance stream.
 
 `std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
 `eval(inputs)` gives the outputs of a function.
@@ -329,6 +335,7 @@ It paints the shadings of the types 1 to 7, which include the meshes, for the op
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 It paints the appearance stream of each annotation of the page, after the content.
 For an annotation with no such stream, it paints a mark for the usual kinds: the border of a link, a highlight, a line, a shape or a note.
+It also paints the value of a form field and the text of a `FreeText` annotation, as `std/pdf/field` makes them.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page, in a `render.Known`.
 It also keeps the samples of the images, so the module reads an image one time for many paints and for many sections.

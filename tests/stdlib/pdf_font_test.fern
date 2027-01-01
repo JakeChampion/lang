@@ -1,5 +1,6 @@
 // Tests of std/pdf/font: the values, the widths and the look of simple
 // fonts, the codes of composite fonts, and the budget of a read.
+import "std/pdf/cmap";
 import "std/pdf/font";
 import "std/pdf/read";
 import "std/result";
@@ -226,9 +227,9 @@ function codes(f: font.Font, b: [u8]): string {
   let at = 0;
   while at < b.len() {
     let n = f.length_at(b, at);
-    let code = font.code_of(b[at:at + n]);
+    let code = cmap.code_of(b[at:at + n]);
     let (value, before) = f.value(n, code);
-    out += n.to_string() + ":" + code.to_string() + ":" + before + value.to_string() + ":" + ((f.wide(code) * 1000.0).round() as i32).to_string() + " ";
+    out += n.to_string() + ":" + code.to_string() + ":" + before + value.to_string() + ":" + ((f.wide(f.id(n, code)) * 1000.0).round() as i32).to_string() + " ";
     at += n;
   }
   out
@@ -250,7 +251,7 @@ function test_identity(): test.TestOutcome {
   }
   let got = [
     below_width,
-    f.composite.to_string() + " " + f.identity.to_string() + " " + f.vertical.to_string() + " " + f.direct.to_string(),
+    f.composite.to_string() + " " + f.codes.same.to_string() + " " + f.vertical.to_string() + " " + f.direct.to_string(),
     codes(f, [0u8, 3u8, 0u8, 4u8, 0u8, 5u8, 0u8, 11u8, 0u8, 13u8, 7u8]),
     upright.vertical.to_string() + " " + codes(upright, [0u8, 65u8]),
   ];
@@ -262,7 +263,7 @@ function test_identity(): test.TestOutcome {
 function talls(f: font.Font, codes: [i32]): string {
   let out: string[] = [];
   for code in codes {
-    let v = f.tall(code as i64);
+    let v = f.tall(f.id(2, code as i64));
     out = out.append([v.fall, v.x, v.y].map((n: f64): string => ((n * 1000.0).round() as i32).to_string()).join(","));
   }
   out.join(" ")
@@ -298,7 +299,7 @@ function test_vertical(): test.TestOutcome {
 function test_utf16(): test.TestOutcome {
   let dict = "<< /Type /Font /Subtype /Type0 /Encoding /UniJIS-UTF16-H /DescendantFonts [4 0 R] >>";
   let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font /Subtype /CIDFontType0 >>\nendobj\n"), 10000i64);
-  test.assert_eq(f.direct.to_string() + " " + f.identity.to_string() + " " + codes(f, [0u8, 65u8, 0xd8u8, 0x3du8, 0xdeu8, 0u8, 0u8, 0u8]), "true false 2:65:65:1000 4:3627933184:128512:1000 2:0:65533:1000 ")
+  test.assert_eq(f.direct.to_string() + " " + f.codes.same.to_string() + " " + codes(f, [0u8, 65u8, 0xd8u8, 0x3du8, 0xdeu8, 0u8, 0u8, 0u8]), "true false 2:65:65:1000 4:3627933184:128512:1000 2:0:65533:1000 ")
 }
 
 // A character map in the `Encoding` of a composite font gives the
@@ -308,6 +309,75 @@ function test_code_lengths(): test.TestOutcome {
   let dict = "<< /Type /Font /Subtype /Type0 /Encoding 5 0 R /DescendantFonts [4 0 R] >>";
   let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font >>\nendobj\n" + stream(5, lengths)), 10000i64);
   test.assert_eq(codes(f, [65u8, 0x81u8, 0x40u8, 66u8, 0x90u8]), "1:65:65533:1000 2:33088:65533:1000 1:66:65533:1000 1:144:65533:1000 ")
+}
+
+// A composite font with the encoding `encoding` and the keys `keys` in the
+// font below it. `more` has the objects from 5.
+function encoded(encoding: string, keys: string, more: string): font.Font {
+  let dict = "<< /Type /Font /Subtype /Type0 /Encoding " + encoding + " /DescendantFonts [4 0 R] >>";
+  let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font /Subtype /CIDFontType0 " + keys + " >>\nendobj\n" + more), 100000i64);
+  f
+}
+
+// A predefined character map gives the identifier of a code, and the
+// identifier gives the text and the width. The collection of the font
+// gives the text of a font with an `Identity` map.
+function test_predefined(): test.TestOutcome {
+  let system = "/CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >>";
+  let sjis = encoded("/90ms-RKSJ-V", "/W [264 [500] 843 [700]] /W2 [7887 7887 -600 100 200]", "");
+  let got = [
+    codes(sjis, [0x41u8, 0x82u8, 0xa0u8, 0x20u8]) + sjis.vertical.to_string() + " " + talls(sjis, [0x8141, 0x82a0]),
+    codes(encoded("/GBK2K-H", "", ""), [0x81u8, 0x39u8, 0xefu8, 0x30u8, 0xc4u8, 0xe3u8]),
+    codes(encoded("/Identity-H", system, ""), [3u8, 75u8, 0u8, 1u8]),
+    codes(encoded("/Nothing-H", system, ""), [3u8, 75u8]),
+  ];
+  let want = [
+    "1:65:65:500 2:33440:12354:700 1:32:32:1000 true -600,100,200 -1000,350,880",
+    "4:2168057648:13313:1000 2:50403:20320:1000 ",
+    "2:843:12354:1000 2:1:32:1000 ",
+    "2:843:65533:1000 ",
+  ];
+  test.assert_eq(got.join("|"), want.join("|"))
+}
+
+// A stream as the encoding gives identifiers. `UseCMap` names the map that
+// it starts from, which can be a stream also, and `WMode` can be in the
+// dictionary. A map that starts from itself has an end.
+function test_map_stream(): test.TestOutcome {
+  let map = "1 begincodespacerange <00> <FF> endcodespacerange 1 begincidrange <41> <42> 842 endcidrange";
+  let keyed = (number: i32, keys: string, data: string): string => number.to_string() + " 0 obj\n<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream\nendobj\n";
+  let system = "/W [842 [300 400]] /CIDSystemInfo << /Ordering (Japan1) >>";
+  let plain = encoded("5 0 R", system, keyed(5, "/WMode 1", map));
+  let above = encoded("6 0 R", system, keyed(5, "", map) + keyed(6, "/UseCMap 5 0 R", "1 begincidchar <43> 231 endcidchar"));
+  let named = encoded("5 0 R", "", keyed(5, "/UseCMap /90ms-RKSJ-H", "1 begincidchar <43> 843 endcidchar"));
+  let circle = encoded("5 0 R", "", keyed(5, "/UseCMap 5 0 R", map));
+  let got = [
+    codes(plain, [0x41u8, 0x42u8, 0x43u8]) + plain.vertical.to_string(),
+    codes(above, [0x42u8, 0x43u8]) + above.vertical.to_string(),
+    codes(named, [0x42u8, 0x43u8, 0x82u8, 0xa0u8]),
+    circle.id(1, 0x42i64).to_string(),
+  ];
+  test.assert_eq(got.join("|"), "1:65:12353:300 1:66:12354:400 1:67:65533:1000 true|1:66:12354:400 1:67:32:1000 false|1:66:66:1000 1:67:12354:1000 2:33440:12354:1000 |843")
+}
+
+// `code_for` gives the bytes of a code for a character.
+function test_code_for(): test.TestOutcome {
+  let hex = (b: u8[]): string => cmap.code_of(b).to_string() + "/" + b.len().to_string();
+  let dict = "<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 5 0 R >>";
+  let (mapped, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font >>\nendobj\n" + stream(5, WIDE_MAP)), 10000i64);
+  let sjis = encoded("/90ms-RKSJ-H", "", "");
+  let wide = encoded("/UniJIS-UTF16-H", "", "");
+  let got = [
+    hex(font.plain().code_for(8364)),
+    hex(font.plain().code_for(12354)),
+    hex(mapped.code_for(65)),
+    hex(mapped.code_for(66)),
+    hex(sjis.code_for(12354)),
+    hex(sjis.code_for(0x1f600)),
+    hex(wide.code_for(12354)),
+    hex(wide.code_for(0x1f600)),
+  ];
+  test.assert_eq(got.join(" "), "128/1 0/0 3/2 0/0 33440/2 0/0 12354/2 3627933184/4")
 }
 
 // `font_of` takes the cost of each read and the bytes of the character
@@ -363,6 +433,9 @@ function main(): i32 {
   r = r.it("a composite font of character identifiers", test_identity);
   r = r.it("the metrics of a vertical font", test_vertical);
   r = r.it("a composite font of UTF-16 code units", test_utf16);
+  r = r.it("a composite font with a predefined character map", test_predefined);
+  r = r.it("a composite font with a character map in a stream", test_map_stream);
+  r = r.it("a code for a character", test_code_for);
   r = r.it("the lengths of the codes of a character map", test_code_lengths);
   r = r.it("the budget of a read", test_budget);
   r = r.it("the glyph names of a simple font", test_names);

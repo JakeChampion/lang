@@ -746,6 +746,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"aztec", langSrcAbs(t, "tests/stdlib/aztec_test.fern"), ""},
 		{"aztec_scan", langSrcAbs(t, "tests/stdlib/aztec_scan_test.fern"), ""},
 		{"pdf", langSrcAbs(t, "tests/stdlib/pdf_test.fern"), ""},
+		{"pdf_cmap", langSrcAbs(t, "tests/stdlib/pdf_cmap_test.fern"), ""},
+		{"pdf_field", langSrcAbs(t, "tests/stdlib/pdf_field_test.fern"), ""},
 		{"pdf_font", langSrcAbs(t, "tests/stdlib/pdf_font_test.fern"), ""},
 		{"pdf_func", langSrcAbs(t, "tests/stdlib/pdf_func_test.fern"), ""},
 		{"pdf_read", langSrcAbs(t, "tests/stdlib/pdf_read_test.fern"), ""},
