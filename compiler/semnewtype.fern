@@ -481,11 +481,12 @@ pub function retype_enums(p: Plan, enums: semrecords.Enums): semrecords.Enums {
 
 // The tables of a function start with entries that it can share with other
 // functions (semrecords.Start). `ids[k]` is the id of the start that `tables[k]`
-// has with no newtype.
-pub struct Starts { ids: i32[], tables: Tables[] }
+// has with no newtype. `plain` has the places of the records that are not
+// newtypes.
+pub struct Starts { ids: i32[], tables: Tables[], plain: i32[] }
 
 pub function no_starts(): Starts {
-  Starts { ids: [], tables: [] }
+  Starts { ids: [], tables: [], plain: [] }
 }
 
 function with_start(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
@@ -497,6 +498,7 @@ function with_start(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
   let t = with_retyped(p, no_tables(), f.records.list.slice(0, r.len), f.enums.list.slice(0, e.len));
   let checked = if semrecords.verify(t.records, t.enums) == "" { r.checked } else { 0 };
   Starts {
+    ...starts,
     ids: starts.ids.append(r.id),
     tables: starts.tables.append(Tables {
       records: semrecords.Records { ...t.records, start: semrecords.Start { id: r.id, len: t.records.list.len(), checked: checked } },
@@ -516,9 +518,24 @@ function tables_of(p: Plan, starts: Starts, f: ssasem.Func): Tables {
   with_sources(p, with_retyped(p, no_tables(), f.records.list, f.enums.list), f.records.list, f.enums.list)
 }
 
-function touched(p: Plan, f: ssasem.Func): bool {
-  f.records.list.any((r: semrecords.Record): bool => p.types.find(r.ty) >= 0)
-    || f.values.any((t: typeinfo.Type): bool => names_one(p.types, t))
+// `starts` with each record of f that is not a newtype in `plain`.
+function with_plain(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
+  let plain = starts.plain;
+  for i in 0..f.records.list.len() {
+    if semrecords.place_of(plain, f.records.ids[i]) < 0 && p.types.find(f.records.list[i].ty) < 0 {
+      plain = semrecords.with_place(plain, f.records.ids[i], 0);
+    }
+  }
+  Starts { ...starts, plain: plain }
+}
+
+function touched(p: Plan, plain: i32[], f: ssasem.Func): bool {
+  for i in 0..f.records.list.len() {
+    if semrecords.place_of(plain, f.records.ids[i]) < 0 && p.types.find(f.records.list[i].ty) >= 0 {
+      return true;
+    }
+  }
+  f.values.any((t: typeinfo.Type): bool => names_one(p.types, t))
     || f.calls.list.any((c: ssasem.Contract): bool => names_one(p.types, c.result) || c.params.any((t: typeinfo.Type): bool => names_one(p.types, t)))
 }
 
@@ -624,7 +641,8 @@ function alias_ends(own alias: i32[], n: i32): i32[] {
 pub struct Rewritten { f: ssasem.Func, starts: Starts, changed: bool }
 
 pub function rewrite(p: Plan, own starts: Starts, f: ssasem.Func): Rewritten {
-  if !touched(p, f) {
+  starts = with_plain(p, starts, f);
+  if !touched(p, starts.plain, f) {
     return Rewritten { f: f, starts: starts, changed: false };
   }
   starts = with_start(p, starts, f);
