@@ -54564,7 +54564,9 @@ function stamped_args(c: ast.ExprCall, args: ast.Expr[], s: Scope): ast.Expr[] {
   for arg in c.args {
     held = held || generic_call_value(arg, s) || !float_literal_tree(arg) && float_value_side(arg, s);
   }
-  if !held {
+  // The literals of a composite argument take a float of its parameter.
+  let composite = c.args.any((arg: ast.Expr): bool => number_composite_literal(arg) || number_variant_literal(arg));
+  if !held && !composite {
     return args;
   }
   let dests = bound_argument_dests(c, t_unknown("no destination"), s, call_param_types(c, s));
@@ -54583,7 +54585,7 @@ function stamped_args(c: ast.ExprCall, args: ast.Expr[], s: Scope): ast.Expr[] {
   }
   let out: ast.Expr[] = [];
   for i in 0..args.len() {
-    out = out.append(stamped_at_dest(args[i], dests[i], s));
+    out = out.append(if held || holds_float_type(dests[i]) { stamped_at_dest(args[i], dests[i], s) } else { args[i] });
   }
   out
 }
