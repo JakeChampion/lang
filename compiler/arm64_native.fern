@@ -2,6 +2,7 @@ import "./sysreg";
 import "./util";
 import "./gas";
 import "./macsign";
+import "std/builder";
 import "std/string";
 import "std/option";
 import "std/number_parse";
@@ -35,11 +36,11 @@ function arm64_le32(buf: i32[], v: i64): i32[] {
   buf
 }
 
-function arm64_push_word(b: usize, v: i64): () {
-  buf_push_byte(b, (v & 255) as i32);
-  buf_push_byte(b, (v >> 8 & 255) as i32);
-  buf_push_byte(b, (v >> 16 & 255) as i32);
-  buf_push_byte(b, (v >> 24 & 255) as i32);
+function arm64_push_word(b: builder.Builder, v: i64): () {
+  b.push_byte((v & 255) as i32);
+  b.push_byte((v >> 8 & 255) as i32);
+  b.push_byte((v >> 16 & 255) as i32);
+  b.push_byte((v >> 24 & 255) as i32);
 }
 
 function arm64_rec_gpr(tok: string): i32 {
@@ -813,9 +814,9 @@ function arm64_bl(buf: i32[], rel: i32): i32[] {
 }
 
 pub struct Arm64Asm {
-  code: usize,
+  code: builder.Builder,
   text: u8[],
-  patq: usize,
+  patq: builder.Builder,
   lab_names: string[],
   lab_offs: i32[],
   files: string[],
@@ -832,7 +833,7 @@ pub struct Arm64Asm {
   lab_head: i32[],
   lab_next: i32[],
   lab_tail: i32[],
-  fixq: usize,
+  fixq: builder.Builder,
   fix_names: string[],
   lid_offs: i32[],
   unres: string[],
@@ -887,21 +888,21 @@ function arm64_loc_row(own a: Arm64Asm, line: string): Arm64Asm {
   }
   Arm64Asm {
     ...a,
-    loc_offs: a.loc_offs.append(buf_len(a.code)), loc_files: a.loc_files.append(arm64_gas_atoi(f[1])),
+    loc_offs: a.loc_offs.append(a.code.len()), loc_files: a.loc_files.append(arm64_gas_atoi(f[1])),
     loc_lines: a.loc_lines.append(arm64_gas_atoi(f[2])), loc_cols: a.loc_cols.append(col), loc_flags: a.loc_flags.append(flags),
     loc_inlines: a.loc_inlines.append(inlined),
   }
 }
 
 function arm64_asm_new(): Arm64Asm {
-  Arm64Asm { ...arm64_asm_vacant(), code: buf_new(4096) }
+  Arm64Asm { ...arm64_asm_vacant(), code: builder.new(4096) }
 }
 
 function arm64_asm_vacant(): Arm64Asm {
   Arm64Asm {
-    code: 0 as usize, text: [], patq: 0 as usize, lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
+    code: builder.new(0), text: [], patq: builder.new(0), lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
     lab_head: gas.empty_buckets(), lab_next: [], lab_tail: gas.empty_buckets(),
-    fixq: 0 as usize, fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
+    fixq: builder.new(0), fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
     relax: false, far: [], far_at: 0, cond_ats: [], far_next: [],
   }
 }
@@ -957,7 +958,7 @@ function arm64_asm_label(own a: Arm64Asm, name: string): Arm64Asm {
   let b = arm64_name_hash(name) % a.lab_head.len();
   let prev = a.lab_tail[b];
   a = Arm64Asm { ...a, lab_names: a.lab_names.append(name) };
-  a = Arm64Asm { ...a, lab_offs: a.lab_offs.append(buf_len(a.code)) };
+  a = Arm64Asm { ...a, lab_offs: a.lab_offs.append(a.code.len()) };
   a = Arm64Asm { ...a, lab_next: a.lab_next.append(-1) };
   if prev < 0 {
     a = Arm64Asm { ...a, lab_head: a.lab_head.with(b, at) };
@@ -1037,7 +1038,7 @@ function arm64_asm_forward_cond(own a: Arm64Asm, at: i32): Arm64Asm {
 }
 
 function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: Arm64Branch): Arm64Asm {
-  let at = buf_len(a.code) - 4;
+  let at = a.code.len() - 4;
   let target = arm64_asm_label_off(a, name);
   if target >= 0 {
     let bits = arm64_branch_field_bits(kind);
@@ -1052,7 +1053,7 @@ function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: Arm64Bran
   let queued = kind;
   if a.relax && kind != JumpBranch {
     a = arm64_asm_forward_cond(a, at);
-    if buf_len(a.code) - 4 != at {
+    if a.code.len() - 4 != at {
       at += 4;
       queued = JumpBranch;
     }
@@ -1063,18 +1064,12 @@ function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: Arm64Bran
 }
 
 function arm64_queue_fixup(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
-  if a.fixq == 0 as usize {
-    a = Arm64Asm { ...a, fixq: buf_new(8192) };
-  }
-  buf_push_u64(a.fixq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
+  a.fixq.push_u64((hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
   a
 }
 
 function arm64_fix_count(a: Arm64Asm): i32 {
-  if a.fixq == 0 as usize {
-    return 0;
-  }
-  buf_len(a.fixq) / 8
+  a.fixq.len() / 8
 }
 
 function arm64_asm_label_id(own a: Arm64Asm, id: i32): Arm64Asm {
@@ -1083,7 +1078,7 @@ function arm64_asm_label_id(own a: Arm64Asm, id: i32): Arm64Asm {
   while offs.len() <= id {
     offs = offs.append(-1);
   }
-  Arm64Asm { ...a, lid_offs: offs.with(id, buf_len(a.code)) }
+  Arm64Asm { ...a, lid_offs: offs.with(id, a.code.len()) }
 }
 
 function arm64_lid_off(a: Arm64Asm, id: i32): i32 {
@@ -1094,13 +1089,13 @@ function arm64_lid_off(a: Arm64Asm, id: i32): i32 {
 }
 
 function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: Arm64Branch): Arm64Asm {
-  let at = buf_len(a.code) - 4;
+  let at = a.code.len() - 4;
   let target = arm64_lid_off(a, id);
   if target < 0 {
     let queued = kind;
     if a.relax && kind != JumpBranch {
       a = arm64_asm_forward_cond(a, at);
-      if buf_len(a.code) - 4 != at {
+      if a.code.len() - 4 != at {
         at += 4;
         queued = JumpBranch;
       }
@@ -1122,10 +1117,7 @@ function arm64_queue_patch(own a: Arm64Asm, at: i32, kind: Arm64Branch, rel: i32
 }
 
 function arm64_queue_patch_word(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
-  if a.patq == 0 as usize {
-    a = Arm64Asm { ...a, patq: buf_new(8192) };
-  }
-  buf_push_u64(a.patq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
+  a.patq.push_u64((hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
   a
 }
 
@@ -1216,13 +1208,9 @@ function arm64_fixup_name(a: Arm64Asm, hi: i32): string {
 }
 
 function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
-  let code = buf_take_bytes(a.code);
-  buf_free(a.code);
-  a = Arm64Asm { ...a, code: 0 as usize };
-  if a.patq != 0 as usize {
-    let pq = buf_take_bytes(a.patq);
-    buf_free(a.patq);
-    a = Arm64Asm { ...a, patq: 0 as usize };
+  let code = a.code.take_bytes();
+  if a.patq.len() > 0 {
+    let pq = a.patq.take_bytes();
     let q = 0;
     let nq = pq.len();
     while q < nq {
@@ -1241,12 +1229,7 @@ function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
       q += 8;
     }
   }
-  let fq: u8[] = [];
-  if a.fixq != 0 as usize {
-    fq = buf_take_bytes(a.fixq);
-    buf_free(a.fixq);
-    a = Arm64Asm { ...a, fixq: 0 as usize };
-  }
+  let fq = a.fixq.take_bytes();
   let i = 0;
   let nf = fq.len();
   while i < nf {
@@ -9092,7 +9075,7 @@ function arm64_section_kind(line: string): gas.Section {
 // up to the boundary of the address. `origin` is the address of the first code
 // byte modulo a page, or -1 when the caller does not know it. The result is a
 // refusal, or "".
-function arm64_gas_text_directive(code: usize, line: string, origin: i32): string {
+function arm64_gas_text_directive(code: builder.Builder, line: string, origin: i32): string {
   if line.starts_with(".align") || line.starts_with(".p2align") || line.starts_with(".balign") {
     return arm64_gas_text_align(code, arm64_gas_alignment(line), origin, line);
   }
@@ -9104,14 +9087,14 @@ function arm64_gas_text_directive(code: usize, line: string, origin: i32): strin
   ""
 }
 
-function arm64_gas_text_align(code: usize, a: i32, origin: i32, line: string): string {
+function arm64_gas_text_align(code: builder.Builder, a: i32, origin: i32, line: string): string {
   if a > 0 && a <= 4 {
     return "";
   }
   if a == 0 || a > 4096 || origin < 0 {
     return line + ": a text alignment above 4 needs a known origin, and at most a page";
   }
-  while (origin + buf_len(code)) % a != 0 {
+  while (origin + code.len()) % a != 0 {
     arm64_push_word(code, arm64_nop_word());
   }
   ""
@@ -9191,12 +9174,12 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   if p.lit_sites.len() == 0 {
     return aw;
   }
-  while (buf_len(aw.code) & 7) != 0 {
-    buf_push_byte(aw.code, 0);
+  while (aw.code.len() & 7) != 0 {
+    aw.code.push_byte(0);
   }
   for i in 0..p.lit_sites.len() {
     let site = p.lit_sites[i];
-    let rel = buf_len(aw.code) - site;
+    let rel = aw.code.len() - site;
     aw = arm64_queue_patch(aw, site, CompareBranch, rel);
     arm64_push_word(aw.code, p.lit_vals[i]);
     arm64_push_word(aw.code, p.lit_vals[i] >> 32);
@@ -9605,15 +9588,15 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       } else if mark == 6 {
         let w0 = gas.words_i32(words, wi);
         let cfi_bad_before = cfi.bad.len();
-        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, gas.words_i32(words, wi + 4), buf_len(a.code));
+        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, gas.words_i32(words, wi + 4), a.code.len());
         if cfi.bad.len() > cfi_bad_before {
           p = Arm64GasProg { ...p, unknown: p.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
         }
       } else {
-        buf_push_bytes_range(a.code, words, wi, wi + 4);
+        a.code.push_bytes_range(words, wi, wi + 4);
         if mark == 2 {
           if let Some(fixup) = arm64_named_fixup(words[wi + 3]) {
-            pf_sites = pf_sites.append(buf_len(a.code) - 4);
+            pf_sites = pf_sites.append(a.code.len() - 4);
             pf_syms = pf_syms.append(slice_unchecked(src, pos + 1, end).to_owned());
             pf_kinds = pf_kinds.append(fixup);
           } else {
@@ -9668,7 +9651,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
           p = Arm64GasProg { ...p, unknown: p.unknown.append(line + " outside .text") };
         } else {
           let cfi_bad_before = cfi.bad.len();
-          cfi = gas.cfi_directive(cfi, line, buf_len(a.code));
+          cfi = gas.cfi_directive(cfi, line, a.code.len());
           if cfi.bad.len() > cfi_bad_before {
             p = Arm64GasProg { ...p, unknown: p.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
           }
@@ -9678,7 +9661,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
           p = Arm64GasProg { ...p, unknown: p.unknown.append(line + ": the arm64 targets assemble " + util.ARM64_ARCH + " alone") };
         }
       } else if line == ".ltorg" {
-        if arm64_lit_pool_far(p, buf_len(a.code)) > arm64_lit_reach() {
+        if arm64_lit_pool_far(p, a.code.len()) > arm64_lit_reach() {
           p = Arm64GasProg { ...p, unknown: p.unknown.append("ltorg:range") };
         }
         a = arm64_gas_ltorg(p, a);
@@ -9752,7 +9735,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
         continue;
       };
       arm64_push_word(a.code, lw);
-      p = Arm64GasProg { ...p, lit_sites: p.lit_sites.append(buf_len(a.code) - 4) };
+      p = Arm64GasProg { ...p, lit_sites: p.lit_sites.append(a.code.len() - 4) };
       p = Arm64GasProg { ...p, lit_vals: p.lit_vals.append(nval) };
       continue;
     }
@@ -9769,7 +9752,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       let rd = arm64_gas_reg(ops[0]);
       let word = if mnem == "adrp" { arm64_adrp([], rd, 0) } else { arm64_adr([], rd, 0) };
       util.push_bytes(a.code, word);
-      pf_sites = pf_sites.append(buf_len(a.code) - 4);
+      pf_sites = pf_sites.append(a.code.len() - 4);
       pf_syms = pf_syms.append(sym);
       pf_kinds = pf_kinds.append(if mnem == "adrp" { PageFixup } else { NearFixup });
       continue;
@@ -9787,7 +9770,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       } else {
         util.push_bytes(a.code, arm64_ldr([], arm64_gas_reg(ops[0]), lm.base, 0, arm64_gas_is_w(ops[0])));
       }
-      pf_sites = pf_sites.append(buf_len(a.code) - 4);
+      pf_sites = pf_sites.append(a.code.len() - 4);
       pf_syms = pf_syms.append(sym);
       pf_kinds = pf_kinds.append(arm64_ldr_page_kind(ops[0]));
       continue;
@@ -9799,7 +9782,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
         continue;
       }
       util.push_bytes(a.code, arm64_addimm([], arm64_gas_page_add_reg(ops[0]), arm64_gas_page_add_reg(ops[1]), 0, arm64_gas_is_w(ops[0])));
-      pf_sites = pf_sites.append(buf_len(a.code) - 4);
+      pf_sites = pf_sites.append(a.code.len() - 4);
       pf_syms = pf_syms.append(sym);
       pf_kinds = pf_kinds.append(PageAddFixup);
       continue;
@@ -9842,7 +9825,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   if wi != words.len() {
     p = Arm64GasProg { ...p, unknown: p.unknown.append("words left over past the last word record") };
   }
-  if arm64_lit_pool_far(p, buf_len(a.code)) > arm64_lit_reach() {
+  if arm64_lit_pool_far(p, a.code.len()) > arm64_lit_reach() {
     p = Arm64GasProg { ...p, unknown: p.unknown.append("ltorg:range") };
   }
   a = arm64_gas_ltorg(p, a);

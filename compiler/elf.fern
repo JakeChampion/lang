@@ -1,5 +1,6 @@
 import "./gas";
 import "./util";
+import "std/builder";
 import "std/string";
 
 function elf_eh_size(): i32 {
@@ -222,25 +223,23 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
     }
   }
 
-  let img = buf_new(data_off + data.len());
+  let img = builder.new(data_off + data.len());
   util.push_bytes(img, buf);
-  buf_push_bytes_range(img, text, 0, text.len());
+  img.push_bytes_range(text, 0, text.len());
   if has_unwind {
-    elf_push_zeros(img, hdr_off - buf_len(img));
+    elf_push_zeros(img, hdr_off - img.len());
     util.push_bytes(img, hdr);
-    elf_push_zeros(img, eh_off - buf_len(img));
+    elf_push_zeros(img, eh_off - img.len());
     util.push_bytes(img, eh);
   }
-  elf_push_zeros(img, data_off - buf_len(img));
+  elf_push_zeros(img, data_off - img.len());
   util.push_bytes(img, data);
-  let out = buf_take_bytes(img);
-  buf_free(img);
-  out
+  img.take_bytes()
 }
 
-function elf_push_zeros(b: usize, n: i32): () {
+function elf_push_zeros(b: builder.Builder, n: i32): () {
   for i in 0..n {
-    buf_push_byte(b, 0);
+    b.push_byte(0);
   }
 }
 
@@ -887,35 +886,33 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   buf = elf_note_ph(buf, note, base, note_off);
   buf = elf_stack_ph(buf, nx_stack);
 
-  let img = buf_new(data_off + data.len() - hole);
+  let img = builder.new(data_off + data.len() - hole);
   util.push_bytes(img, buf);
-  elf_push_zeros(img, headers - buf_len(img));
-  buf_push_bytes_range(img, text, 0, text.len());
+  elf_push_zeros(img, headers - img.len());
+  img.push_bytes_range(text, 0, text.len());
   if has_unwind {
-    elf_push_zeros(img, hdr_off - buf_len(img));
+    elf_push_zeros(img, hdr_off - img.len());
     util.push_bytes(img, hdr);
-    elf_push_zeros(img, eh_off - buf_len(img));
+    elf_push_zeros(img, eh_off - img.len());
     util.push_bytes(img, eh);
   }
   elf_push_note(img, note, note_off);
   if android {
-    elf_push_zeros(img, tables_off - buf_len(img));
+    elf_push_zeros(img, tables_off - img.len());
     util.push_bytes(img, elf_loader_tables(base + tables_off as i64));
   }
-  elf_push_zeros(img, data_off - buf_len(img));
+  elf_push_zeros(img, data_off - img.len());
   if hole > 0 {
     for i in 0..readonly {
-      buf_push_byte(img, data[i]);
+      img.push_byte(data[i]);
     }
     for i in mutable..data.len() {
-      buf_push_byte(img, data[i]);
+      img.push_byte(data[i]);
     }
   } else {
     util.push_bytes(img, data);
   }
-  let out = buf_take_bytes(img);
-  buf_free(img);
-  out
+  img.take_bytes()
 }
 
 // The data bytes follow the code in the file at the next 16-byte boundary.
@@ -1063,9 +1060,9 @@ function elf_note_phs(note: bool): i32 {
   0
 }
 
-function elf_push_note(img: usize, note: ElfNote, off: i32): () {
+function elf_push_note(img: builder.Builder, note: ElfNote, off: i32): () {
   if note.bytes.len() > 0 {
-    elf_push_zeros(img, off - buf_len(img));
+    elf_push_zeros(img, off - img.len());
     util.push_bytes(img, note.bytes);
   }
 }

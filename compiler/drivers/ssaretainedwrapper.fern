@@ -45,7 +45,7 @@ function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] 
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
-  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies
+  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, None, sw, true).bodies
 }
 
 function check(rows: ssaprepare.Emitted[], architecture: platforms.Isa, ok: bool): () {

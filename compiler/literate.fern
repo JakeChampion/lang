@@ -1,5 +1,6 @@
 import "./util";
 import "core/cmp";
+import "std/builder";
 import "std/string";
 import "std/utf8";
 import "std/option";
@@ -204,16 +205,14 @@ pub function join_range(lines: string[], from: i32, to: i32): string {
   if to - from == 1 {
     return lines[from];
   }
-  let buffer = buf_new(0);
+  let buffer = builder.new(0);
   for i in from..to {
     if i > from {
-      buf_push_byte(buffer, 10);
+      buffer.push_byte(10);
     }
-    buf_push(buffer, lines[i]);
+    buffer.push(lines[i]);
   }
-  let text = buf_take(buffer);
-  buf_free(buffer);
-  text
+  buffer.take()
 }
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
@@ -337,7 +336,7 @@ struct Lines { lits: i32[], shifts: i32[] }
 // Adds the body of `b` to the text of `buffer`, with each reference replaced
 // by its chunk and `indent` before each line. `active` has the chunks that
 // contain `b`.
-function expand_body(d: Doc, b: Block, indent: string, active: string[], buffer: usize, own o: Lines): Result[Lines, Error] {
+function expand_body(d: Doc, b: Block, indent: string, active: string[], buffer: builder.Builder, own o: Lines): Result[Lines, Error] {
   for k in b.first..b.first + b.count {
     let text = d.lines[k];
     if can_start_with(text, b'<') {
@@ -352,17 +351,17 @@ function expand_body(d: Doc, b: Block, indent: string, active: string[], buffer:
       }
     }
     if o.lits.len() > 0 {
-      buf_push_byte(buffer, 10);
+      buffer.push_byte(10);
     }
     let shown = de_escape(text);
-    buf_push(buffer, indent);
-    buf_push(buffer, shown);
+    buffer.push(indent);
+    buffer.push(shown);
     o = Lines { lits: o.lits.append(k + 1), shifts: o.shifts.append(indent.len() - (text.len() - shown.len())) };
   }
   Ok(o)
 }
 
-function expand(d: Doc, name: string, indent: string, active: string[], buffer: usize, own o: Lines): Result[Lines, Error] {
+function expand(d: Doc, name: string, indent: string, active: string[], buffer: builder.Builder, own o: Lines): Result[Lines, Error] {
   if stack_has(active, name) {
     return Err(Error { msg: "literate: chunk \"<<" + name + ">>\" is defined in terms of itself (cyclic chunk reference)", line: chunk_line(d, name), col: 1 });
   }
@@ -379,15 +378,14 @@ pub struct Tangled { code: string, lits: i32[], shifts: i32[] }
 
 // The text that the blocks of `parts` make, one after the other.
 function tangled(d: Doc, parts: Block[]): Result[Tangled, Error] {
-  let buffer = buf_new(0);
+  let buffer = builder.new(0);
   let made: Result[Lines, Error] = Ok(Lines { lits: [], shifts: [] });
   for b in parts {
     if let Ok(o) = made {
       made = expand_body(d, b, "", if b.kind == Chunk { [b.name] } else { [] }, buffer, o);
     }
   }
-  let code = buf_take(buffer);
-  buf_free(buffer);
+  let code = buffer.take();
   let o = made?;
   Ok(Tangled { code: code, lits: o.lits, shifts: o.shifts })
 }

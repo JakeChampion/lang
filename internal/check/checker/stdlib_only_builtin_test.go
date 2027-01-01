@@ -103,7 +103,7 @@ func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
 		{"tcp_close(c)", "net.close(c)"},
 		{"tcp_accept_with(s, true).fd", "net.accept_with(s, true)"},
 		{"tcp_addr_into(s, true, b)", "net.addr_into(s, true, b)"},
-		{"tcp_send_buf(s, 0 as usize, 0)", "net.write_buf(s, 0 as usize, 0)"},
+		{"tcp_send_buf(s, 0 as usize, 0)", "net.write_builder(s, builder.new(0), 0)"},
 		{"tcp_sendfile(s, 0, 1)", "net.send_file(s, 0, 1)"},
 		{"tcp_socket_ctl(s, 1, 1)", "net.set_nodelay(s, true)"},
 		{"udp_bind(a, 0).fd", "net.udp_socket(a)"},
@@ -123,7 +123,7 @@ func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
 			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
 				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
 			}
-			prog, _, err := modload.LoadSource("import \"std/net\";\nfunction f(" + params + "): i32 { let _ = " + tc.wrapper + "; return 0; } function main(): i32 { return 0; }")
+			prog, _, err := modload.LoadSource("import \"std/builder\";\nimport \"std/net\";\nfunction f(" + params + "): i32 { let _ = " + tc.wrapper + "; return 0; } function main(): i32 { return 0; }")
 			if err == nil {
 				_, err = Check(prog)
 			}

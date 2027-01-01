@@ -25,6 +25,5 @@ function main(): i32 {
   if !s.leak_check || !s.rc_free_debug {
     return 4;
   }
-  s.release();
   0
 }

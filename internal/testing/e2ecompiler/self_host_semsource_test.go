@@ -3932,9 +3932,9 @@ function main(): i32 {
     }
     let d = semlower.driven_annotated(shaken, target);
     if (target == platforms.X86LinuxTarget) {
-        print(asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize));
+        print(asm_ir.emit_module_or_error_sub(d.full, d.sub, None));
     } else if (target == platforms.Arm64LinuxTarget) {
-        print(asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, 0 as usize));
+        print(asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, None));
     } else { print(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, d.sub)); }
     return 0;
 }

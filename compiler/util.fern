@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/envflag";
 import "std/number_parse";
@@ -968,9 +969,9 @@ pub function is_symbol_byte(c: u8): bool {
   c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.' || c == b'$'
 }
 
-pub function push_bytes(b: usize, xs: i32[]): () {
+pub function push_bytes(b: builder.Builder, xs: i32[]): () {
   for x in xs {
-    buf_push_byte(b, x);
+    b.push_byte(x);
   }
 }
 

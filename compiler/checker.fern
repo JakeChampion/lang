@@ -16170,7 +16170,7 @@ function stdlib_only_wrapper(name: string): string {
     return "net.addr_into from \"std/net\"";
   }
   if name == "tcp_send_buf" {
-    return "net.write_buf from \"std/net\"";
+    return "net.write_builder from \"std/net\"";
   }
   if name == "tcp_sendfile" {
     return "net.send_file from \"std/net\"";
