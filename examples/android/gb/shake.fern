@@ -1,0 +1,30 @@
+// The motor of the phone, which follows the motor of a cartridge. A game can
+// set its motor on and off at each picture for a soft shake. The phone is
+// too slow for that, so its motor stops only after a short rest.
+
+// The time at which the phone stops its motor, or 0 while the motor is off,
+// and the time at which it needs a new order to run on. Both are in
+// nanoseconds.
+pub struct Motor { stop_at: i64, again_at: i64 }
+
+pub const OFF: Motor = Motor { stop_at: 0i64, again_at: 0i64 };
+
+// The orders for the phone: no change, or the milliseconds to run for. An
+// order of 0 stops the motor.
+pub const NO_ORDER: i32 = -1;
+
+const ORDER_MS: i32 = 4000;
+
+const AGAIN_NS: i64 = 3000000000i64;
+
+const REST_NS: i64 = 60000000i64;
+
+// The motor at the time `now`, and the order for the phone. `on` tells that
+// the motor of the cartridge ran.
+pub function next(m: Motor, on: bool, now: i64): (Motor, i32) {
+  if on {
+    let runs = m.stop_at != 0i64 && now < m.again_at;
+    return (Motor { stop_at: now + REST_NS, again_at: if runs { m.again_at } else { now + AGAIN_NS } }, if runs { NO_ORDER } else { ORDER_MS });
+  }
+  if m.stop_at != 0i64 && now >= m.stop_at { (OFF, 0) } else { (m, NO_ORDER) }
+}

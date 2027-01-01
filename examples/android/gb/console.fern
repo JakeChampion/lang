@@ -4,6 +4,7 @@
 // Sega consoles. The Mega Drive console has a machine of its own. The header
 // of a ROM tells which machine runs it.
 import "./advance/gba";
+import "./advance/motion";
 import "./advance/state";
 import "./drive/drive";
 import "./gb";
@@ -372,6 +373,63 @@ pub function time(c: Console, now: i64, zone: i32): () {
     Snes(m) => {},
     Sega(m) => {},
     Drive(m) => {}
+  }
+}
+
+// The motor of the cartridge ran after the last call.
+pub function shook(c: Console): bool {
+  match c {
+    Classic(m) => gb.shook(m),
+    Advance(m) => gba.shook(m),
+    _ => false,
+  }
+}
+
+// The sensors of a phone that a cartridge can use: none, how the person holds
+// it, how fast it turns, and the light.
+pub const NO_SENSOR: i32 = motion.NONE;
+
+pub const TILT: i32 = motion.TILT;
+
+pub const TURN: i32 = motion.TURN;
+
+pub const LIGHT: i32 = motion.LIGHT;
+
+// The sensor of the cartridge.
+pub function sensor(c: Console): i32 {
+  match c {
+    Classic(m) => if gb.tilts(m) { TILT } else { NO_SENSOR },
+    Advance(m) => gba.sensor(m),
+    _ => NO_SENSOR,
+  }
+}
+
+// The weight of a thing of 1 kg on the earth, in newtons.
+const EARTH: f32 = 9.80665f32;
+
+// The sensor of the phone gave the values `v` on the axes of the screen: the
+// push against the weight in m/s², the turn in radians a second, or the light
+// in lux. `flip_x` and `flip_y` turn an axis round.
+pub function sensed(c: Console, v: f32[], flip_x: bool, flip_y: bool): () {
+  let kind = sensor(c);
+  if v.len() < 3 && kind != LIGHT || v.len() == 0 {
+    return;
+  }
+  let across = if kind == TURN { v[2] } else { v[0] };
+  let x = if flip_x && kind != LIGHT { -across } else { across };
+  let y = 0.0f32;
+  if kind == TILT {
+    x /= EARTH;
+    y = (if flip_y { -v[1] } else { v[1] }) / EARTH;
+  }
+  match c {
+    Classic(m) => {
+      gb.held(m, x, y);
+    },
+    Advance(m) => {
+      gba.sensed(m, x, y);
+    },
+    _ => {}
   }
 }
 

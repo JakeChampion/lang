@@ -1,10 +1,12 @@
 // A NativeActivity app for the emulator check of std/android/sensors. At
 // the first Resume it turns the accelerometer on at 20 ms. It logs three
 // readings and whether the size of the acceleration is near gravity, then
-// stops the sensor and finishes.
+// stops the sensor. It logs the turn of the screen, runs the motor of
+// std/android/vibrator and finishes.
 import "std/android";
 import "std/android/launch";
 import "std/android/sensors";
+import "std/android/vibrator";
 import "std/f32";
 import "std/log";
 import "std/option";
@@ -50,6 +52,8 @@ function step(s: App, e: android.Event): App {
   if seen >= 3 {
     sensors.stop(on);
     log.warn("sensortest: stopped");
+    log.warn("sensortest: turn " + sensors.turn(s.ctx).to_string() + ", vibrated " + vibrator.vibrate(s.ctx, 100).to_string());
+    vibrator.stop(s.ctx);
     android.finish(s.ctx);
     return App { ...s, sensors: None, seen: seen };
   }

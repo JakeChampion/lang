@@ -11,6 +11,7 @@ import "./cable";
 import "./cpu";
 import "./devices";
 import "./dma";
+import "./motion";
 import "./rtc";
 import "./save";
 import "./spin";
@@ -94,6 +95,7 @@ pub function load(rom: [u8], rate: i32): Machine {
   }
   save.start(g);
   rtc.start(g);
+  motion.start(g);
   audio.start(g, rate);
   devices.sync(g);
   Machine { g: g, title: title(rom) }
@@ -226,6 +228,33 @@ pub function run_two(a: Machine, b: Machine, cycles: i32): () {
 // cartridge with a clock.
 pub function time(m: Machine, now: i64): () {
   rtc.time(m.g, now);
+}
+
+// The motor of the cartridge ran after the last call.
+pub function shook(m: Machine): bool {
+  motion.shook(m.g)
+}
+
+// The sensor of the cartridge: one of the numbers of motion.fern.
+pub function sensor(m: Machine): i32 {
+  motion.sensor(m.g)
+}
+
+// The sensor of the cartridge has the values `x` and `y`: the parts of its
+// weight to the right and to the top, the speed of a turn, or the light.
+pub function sensed(m: Machine, x: f32, y: f32): () {
+  match motion.sensor(m.g) {
+    motion.TILT => {
+      motion.held(m.g, x, y);
+    },
+    motion.TURN => {
+      motion.spun(m.g, x);
+    },
+    motion.LIGHT => {
+      motion.lit(m.g, x);
+    },
+    _ => {}
+  }
 }
 
 // The count of the pictures that the display made.

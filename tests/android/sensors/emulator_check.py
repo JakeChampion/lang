@@ -5,7 +5,8 @@ Usage: emulator_check.py APK OUT_DIR
 
 It starts the app, and requires its lines in logcat: the accelerometer is
 on, three readings come, the size of each is near gravity, and the app
-turns the sensor off. It fails on a crash. OUT_DIR gets logcat.
+turns the sensor off. The screen has no turn, and the motor runs. It fails
+on a crash. OUT_DIR gets logcat.
 """
 
 from pathlib import Path
@@ -24,6 +25,7 @@ LINES = (
     re.compile(r"sensortest: reading 2 near gravity true"),
     re.compile(r"sensortest: reading 3 near gravity true"),
     re.compile(r"sensortest: stopped"),
+    re.compile(r"sensortest: turn 0, vibrated true"),
 )
 
 
