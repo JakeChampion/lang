@@ -57757,7 +57757,7 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     return (parts[0], next, true);
   }
   // A literal part never settles an open call beside it (#20655).
-  if !lit_composite(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
+  if !lit_composite(c.args[p]) && !is_struct_lit(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(c.args[p], s, st);
@@ -58172,8 +58172,18 @@ function any_literal_block(es: ast.Expr[], s: Scope): bool {
   false
 }
 
+// lit_composite_name is true for a local of a composite with an open literal.
+function lit_composite_name(e: ast.Expr, s: Scope): bool {
+  let ast.ExprIdent(id) = e else {
+    return false;
+  };
+  let t = s.lookup(id.name);
+  lit_marked(t) && lit_id(t) < 0
+}
+
 // lit_literal_block is true for a value `if`, `match` or block with a branch
-// that is a composite of literals, such as `if (c) { Some(5) } else { None }`.
+// that is a composite of literals, such as `if (c) { Some(5) } else { None }`, or
+// a local of one.
 function lit_literal_block(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
@@ -58185,7 +58195,7 @@ function lit_literal_block(e: ast.Expr, s: Scope): bool {
     return false;
   }
   for tail in value_tails(vb.body) {
-    if lit_ctor_form(tail, s) || number_composite_literal(tail) || lit_open_payload(tail, lambda_body_scope(vb, s)) || lit_plain_call(tail) && gcall_open(tail, lambda_body_scope(vb, s)) {
+    if lit_ctor_form(tail, s) || number_composite_literal(tail) || lit_composite_name(tail, lambda_body_scope(vb, s)) || lit_open_payload(tail, lambda_body_scope(vb, s)) || lit_plain_call(tail) && gcall_open(tail, lambda_body_scope(vb, s)) {
       return true;
     }
   }
@@ -61451,7 +61461,7 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     // A wide or a typed part decides the same part of the receiver alone.
-    if c.args.any((a: ast.Expr) => holds_wide_part(a) || lit_composite(a) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
+    if c.args.any((a: ast.Expr) => holds_wide_part(a) || (lit_composite(a) || is_struct_lit(a)) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
       return true;
     }
     if let ast.ExprCall(rc) = fa.obj {
@@ -61461,10 +61471,16 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_open(c.args, s, st)
 }
 
+// builds_struct_of_literals is true when e, or a part of the composite or
+// constructor e, is a struct literal that holds an integer literal.
+function builds_struct_of_literals(e: ast.Expr): bool {
+  is_struct_lit(e) && lit_holds_int_literal(e) || composite_or_payloads(e).any(builds_struct_of_literals)
+}
+
 // lit_typed_part_beside_open is true when a value of es holds an open call
-// that gives a composite, or builds a composite from an open local, and another
-// builds one with a typed part and no such call, such as the arguments of
-// `two(ident((2, 1)), (q, 1))` with `q: i64`.
+// that gives a composite, or builds a composite from an open local or from
+// literals in a struct literal, and another builds one with a typed part and no
+// such call, such as the arguments of `two(ident((2, 1)), (q, 1))` with `q: i64`.
 function lit_typed_part_beside_open(es: ast.Expr[], s: Scope, st: LitInfer): bool {
   if es.len() < 2 {
     return false;
@@ -61472,7 +61488,7 @@ function lit_typed_part_beside_open(es: ast.Expr[], s: Scope, st: LitInfer): boo
   let builds = (e: ast.Expr): bool => lit_composite(e) || is_struct_lit(e) || variant_value(e);
   let from_local = (e: ast.Expr): bool => builds(e) && (builds_from_open_literal(e, s, st) || composite_parts(e).any((part: ast.Expr) => lit_float_local(part, s, st)));
   es.any((e: ast.Expr) => builds(e) && !lit_holds_open_call(e, s) && holds_typed_part(e, s))
-    && es.any((e: ast.Expr) => lit_holds_open_call(e, s) && is_composite_type(check_expr(e, s)) || from_local(e))
+    && es.any((e: ast.Expr) => lit_holds_open_call(e, s) && is_composite_type(check_expr(e, s)) || from_local(e) || builds_struct_of_literals(e))
 }
 
 // lit_takes_float_local is true when an argument of c is a float local of open
@@ -67042,7 +67058,7 @@ function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (t
     let (first, next, found) = lit_composite_local(es[0], s, out);
     out = next;
     let int_local = lit_int_local(first, out);
-    let float = float_literal_tree(es[0]) || lit_float_marker(first, out);
+    let float = float_literal_tree(es[0]) || lit_float_marker(first, out) || is_float(first);
     let float_part = first;
     for j in 1..es.len() {
       let (ty, more, f2) = lit_composite_local(es[j], s, out);
@@ -67051,11 +67067,11 @@ function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (t
         return (whole, st, false);
       }
       int_local = int_local || lit_int_local(ty, more);
-      if !float && (float_literal_tree(es[j]) || lit_float_marker(ty, more)) {
+      if !float && (float_literal_tree(es[j]) || lit_float_marker(ty, more) || is_float(ty)) {
         float = true;
         float_part = ty;
       }
-      out = lit_type_link(first, ty, more);
+      out = lit_type_link(first, ty, lit_join_floats(first, ty, more));
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
@@ -67280,12 +67296,18 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): bool {
 // typed field, such as `2 as u8`. A typed field keeps its type, and the other
 // fields stay literal parts.
 function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): bool {
-  for v in sl.field_values {
-    if lit_holds_int_literal(v) && !lit_literal_field(v, s) {
-      return false;
-    }
+  sl.field_values.all((v: ast.Expr) => lit_takes_literals(v, s))
+}
+
+// lit_takes_literals is lit_literal_field that also takes a value with no
+// integer literal, and a composite or a constructor call of such values, such
+// as `(y, 1)`.
+function lit_takes_literals(v: ast.Expr, s: Scope): bool {
+  if !lit_holds_int_literal(v) || lit_literal_field(v, s) {
+    return true;
   }
-  true
+  let parts = composite_or_payloads(v);
+  parts.len() > 0 && parts.all((part: ast.Expr) => lit_takes_literals(part, s))
 }
 
 // lit_local_arith is true for arithmetic on integer literals and reads of
@@ -68063,11 +68085,16 @@ function wide_part_call(c: ast.ExprCall): bool {
 // holds_wide_part is true when a part of the composite or variant literal e
 // is an integer literal that i32 does not hold, such as `(5000000000, 1)`.
 function holds_wide_part(e: ast.Expr): bool {
-  let parts = composite_parts(e);
+  composite_or_payloads(e).any((part: ast.Expr) => wide_int_tree(part) || holds_wide_part(part))
+}
+
+// composite_or_payloads is composite_parts, or the payloads of the constructor
+// call e.
+function composite_or_payloads(e: ast.Expr): ast.Expr[] {
   if let ast.ExprCall(c) = e {
-    parts = if variant_value(e) { c.args } else { [] };
+    return if variant_value(e) { c.args } else { [] };
   }
-  parts.any((part: ast.Expr) => wide_int_tree(part) || holds_wide_part(part))
+  composite_parts(e)
 }
 
 function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
@@ -68519,7 +68546,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
           return (s.bind(v.name, marked), open_state);
         }
-        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_literal_reads(v.init, s)) {
+        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_typed_fields(v.init, s)) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if found {
             return (s.bind(v.name, ct), cs.with_place(lit_var_site(v), ct));

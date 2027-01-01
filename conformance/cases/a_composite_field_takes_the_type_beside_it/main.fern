@@ -1,0 +1,29 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function (b: Box[T]) other(o: Box[T]): Box[T] {
+  o
+}
+
+function same[T](b: Box[T], o: Box[T]): Box[T] {
+  o
+}
+
+function main(): i32 {
+  let y: i64 = 7;
+  let a = Box { v: (2, 1) };
+  print(same(a, Box { v: (y, 1) }).v.0);
+  print(a.v.0 + 5000000000);
+  let b = Box { v: (2, 1) };
+  print(b.other(Box { v: (y, 1) }).v.0 + 5000000000);
+  let d = Box { v: (y, 250) };
+  let byte: u8 = d.v.1;
+  print(byte + 10);
+  let e = Box { v: (y, 1) };
+  print(e.v.1 + 5000000000);
+  print([Box { v: Some((1, 1)) }, Box { v: Some((y, 1)) }][0].v.unwrap_or((3, 3)).0 + 5000000000);
+  0
+}

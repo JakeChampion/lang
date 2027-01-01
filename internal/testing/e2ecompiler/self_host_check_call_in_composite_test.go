@@ -296,6 +296,34 @@ func TestSelfHostCheckReadOfAPartLeavesALocalOpen(t *testing.T) {
 	})
 }
 
+// A composite field of a struct literal takes part in the join of the values
+// beside it, and a local keeps the literals of such a field open (#22359).
+func TestSelfHostCheckCompositeFieldBesideATypedPartAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T\n}\n" +
+		"function (b: Box[T]) me(): Box[T] {\n  return b;\n}\n" +
+		"function (b: Box[T]) sm(o: Box[T]): Box[T] {\n  return o;\n}\n" +
+		"function same[T](b: Box[T], o: Box[T]): Box[T] {\n  return o;\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let c = args().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: (2, 1) };\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"print(same(a, Box { v: (y, 1) }).v.0);",
+		"print(a.sm(Box { v: (y, 1) }).v.0);",
+		"print(same(Box { v: (y, 1) }, a).v.0);",
+		"print(two(a, Box { v: (y, 1) }).v.0);",
+		"print([a, Box { v: (y, 1) }][0].v.0);",
+		"print(if c { a } else { Box { v: (y, 1) } }.v.0);",
+		"print(same(a, Box { v: (5000000000, 1) }).v.0);",
+		"print(same(a, Box { v: (w, 1) }).v.0);",
+		"let b = Box { v: (y, 1) }; print(b.v.1 + 5000000000);",
+		"let b = Box { v: (y, 300) }; let z: u8 = b.v.1;",
+		"let b = Box { v: (c, 1) }; print(same(b, Box { v: (c, y) }).v.1);",
+		"print([Box { v: Some((1, 1)) }, Box { v: Some((y, 1)) }].len());",
+		"let f: f32 = 1.5; let b = Box { v: (f, 250) }; let z: u8 = b.v.1;",
+		"let f: f32 = 1.5; let b = Box { v: [3, f] }; print(b.v[0] / 2.0);",
+	})
+}
+
 // The type that a use gives to the result of a method sets the width of the
 // wide literals in the receiver.
 func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {

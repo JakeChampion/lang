@@ -57,6 +57,7 @@ a_comparison_gives_its_type_to_an_open_operand       0
 a_composite_argument_follows_its_literal_local       0
 a_composite_argument_of_a_composite_call_follows_the_local 0
 a_composite_field_settles_its_struct_local           0
+a_composite_field_takes_the_type_beside_it          0
 a_composite_in_a_struct_or_payload_follows_its_local 0
 a_composite_lambda_result_settles_its_parts          0
 a_composite_local_takes_the_type_of_a_typed_branch 0
