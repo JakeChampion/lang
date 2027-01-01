@@ -18,6 +18,11 @@ impl Shape for Box { function (self: Self) area(): i32 { return self.n; } }
 @must_consume
 struct Ticket { id: i32 }
 function redeem(own t: Ticket): i32 { return t.id; }
+trait Drop { function (self: Self) drop(): (); }
+struct Owner { id: i32 }
+impl Drop for Owner { function (self: Self) drop(): () { print("owner"); } }
+enum Slot { Full(i32), Empty }
+impl Drop for Slot { function (self: Self) drop(): () { print("slot"); } }
 `
 
 func TestSendParameterRefusesWhatCannotCrossAWorkerBoundary(t *testing.T) {
@@ -34,6 +39,14 @@ func TestSendParameterRefusesWhatCannotCrossAWorkerBoundary(t *testing.T) {
 			`captures "d" of type dyn Shape, which cannot cross a worker boundary: a dyn value hides its concrete type`},
 		{"must_consume", `function main(): i32 { let t: Ticket = Ticket { id: 1 }; return spawn((): i32 => t.id); }`,
 			`captures "t" of type Ticket, which cannot cross a worker boundary: a @must_consume value carries an obligation that a copy would double`},
+		{"finalizer", `function main(): i32 { let o: Owner = Owner { id: 1 }; return spawn((): i32 => o.id); }`,
+			`captures "o" of type Owner, which cannot cross a worker boundary: ` + sendFinalizer},
+		{"array_of_finalizer", `function main(): i32 { let os: Owner[] = [Owner { id: 1 }]; return spawn((): i32 => os.len()); }`,
+			`captures "os" of type Owner[], which cannot cross a worker boundary: ` + sendFinalizer},
+		{"enum_finalizer", `function main(): i32 { let s: Slot = Full(1); return spawn((): i32 => match (s) { Full(n) => n, Empty => 0 }); }`,
+			`captures "s" of type Slot, which cannot cross a worker boundary: ` + sendFinalizer},
+		{"send_copy_of_finalizer", `function main(): i32 { let o: Owner = __send_copy(Owner { id: 1 }); return o.id; }`,
+			`has type Owner, which cannot cross a worker boundary: ` + sendFinalizer},
 		{"struct_of_cell", `function main(): i32 { let h: Holder = Holder { c: cell_new(1) }; return spawn((): i32 => h.c.get()); }`,
 			`captures "h" of type Holder, which cannot cross a worker boundary: a Cell is shared by aliasing`},
 		{"type_parameter", `function g[T](x: T): i32 { return spawn((): i32 => { let y: T = x; return 0; }); }
