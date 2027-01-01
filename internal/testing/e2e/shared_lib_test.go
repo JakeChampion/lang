@@ -497,9 +497,12 @@ struct Wide { a: i64, b: i64, c: i64 }
 function probe(a: usize, h: Handle): i32 { return (h.raw + a) as i32; }
 function sum(p: Pair, w: Wide, x: f64): i64 { return p.a as i64 + p.b + w.a + w.b + w.c + x as i64; }
 function make(a: i32, b: i64): Pair { return Pair { a: a + 1, b: b + 2 }; }
+@derive(ffi.CLayout)
+struct Narrow { a: bool, b: u16, c: i16 }
+function turn(n: Narrow): Narrow { return Narrow { a: !n.a, b: n.b + 1, c: n.c - 1 }; }
 function wrap(v: usize): Handle { return Handle { raw: v * 2 }; }
 function main(): i32 { return 0; }`
-	so := selfHostShared(t, target, src, "probe", "sum", "make", "wrap")
+	so := selfHostShared(t, target, src, "probe", "sum", "make", "wrap", "turn")
 	dir := t.TempDir()
 	soPath := filepath.Join(dir, "libfern.so")
 	if err := os.WriteFile(soPath, so, 0o755); err != nil {
@@ -510,15 +513,18 @@ function main(): i32 { return 0; }`
 struct Handle { unsigned long raw; };
 struct Pair { int a; long b; };
 struct Wide { long a, b, c; };
+struct Narrow { _Bool a; unsigned short b; short c; };
 int main(int c, char**v){
   void*h=dlopen(v[1],RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
   int(*probe)(unsigned long,struct Handle)=dlsym(h,"probe"); if(!probe)return 101;
   long(*sum)(struct Pair,struct Wide,double)=dlsym(h,"sum"); if(!sum)return 102;
   struct Pair(*make)(int,long)=dlsym(h,"make"); if(!make)return 103;
   struct Handle(*wrap)(unsigned long)=dlsym(h,"wrap"); if(!wrap)return 104;
+  struct Narrow(*turn)(struct Narrow)=dlsym(h,"turn"); if(!turn)return 105;
+  struct Narrow n={0,65534,-32767}; n=turn(n);
   struct Handle hd={41}; struct Pair p={1,2}; struct Wide w={10,20,30};
   struct Pair m=make(5,6);
-  printf("%d %ld %d %ld %lu\n",probe(1,hd),sum(p,w,100.5),m.a,m.b,wrap(21).raw);
+  printf("%d %ld %d %ld %lu %d %d %d\n",probe(1,hd),sum(p,w,100.5),m.a,m.b,wrap(21).raw,n.a,n.b,n.c);
   return 0;
 }`
 	cPath := filepath.Join(dir, "loader.c")
@@ -535,7 +541,7 @@ int main(int c, char**v){
 	}
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
-	if got, want := string(out), "42 163 6 8 42\n"; err != nil || got != want {
+	if got, want := string(out), "42 163 6 8 42 1 65535 -32768\n"; err != nil || got != want {
 		t.Fatalf("exports with structs on %s gave %q (%v), want %q", target, got, err, want)
 	}
 }

@@ -801,6 +801,92 @@ func TestSharedCImportsStructByValue(t *testing.T) {
 	runImportLoader(t, structValueSrc, structValueLib)
 }
 
+const narrowFieldsLib = `#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+struct event { uint8_t tag; int16_t delta; uint16_t kind; bool down; int32_t code; bool last; };
+struct flags { bool a; uint16_t b; int16_t c; };
+int64_t event_layout(void) {
+  return sizeof(struct event) * 1000000 + offsetof(struct event, delta) * 10000 + offsetof(struct event, down) * 100 + offsetof(struct event, last);
+}
+int64_t event_flip(struct event* e) {
+  int ok = e->tag == 255 && e->delta == -300 && e->kind == 65000 && e->down && e->code == -1 && !e->last;
+  e->tag = 1; e->delta = -32768; e->kind = 32768; e->down = !e->down; e->code = 5; e->last = !e->last;
+  return ok;
+}
+struct flags flags_next(struct flags f) { struct flags r = { !f.a, (uint16_t)(f.b + 1), (int16_t)(f.c - 1) }; return r; }
+int64_t flags_sum(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t h, struct flags x) {
+  return a + b + c + d + e + f + g + h + x.a * 10 + x.b * 100 + x.c * 10000000;
+}
+`
+
+const narrowFieldsSrc = `import "std/ffi";
+
+@derive(ffi.CLayout)
+struct Event { tag: u8, delta: i16, kind: u16, down: bool, code: i32, last: bool }
+
+@derive(ffi.CLayout)
+struct Flags { a: bool, b: u16, c: i16 }
+
+@import("libmix.so", "event_layout")
+function c_event_layout(): i64;
+
+@import("libmix.so", "event_flip")
+function c_event_flip(p: usize): i64;
+
+@import("libmix.so", "flags_next")
+function c_flags_next(f: Flags): Flags;
+
+@import("libmix.so", "flags_sum")
+function c_flags_sum(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: Flags): i64;
+
+// Each check is a digit of the result: the layout agrees with C, C reads what
+// Fern writes, Fern reads what C writes, one field at a time does not change
+// the fields beside it, and a struct by value in registers and on the stack.
+pub function check(): i32 {
+  let n = 0;
+  if (Event.c_size() as i64 * 1000000 + Event.c_offset_delta() as i64 * 10000 + Event.c_offset_down() as i64 * 100 + Event.c_offset_last() as i64 == c_event_layout()) {
+    n += 1;
+  }
+  let p = unsafe { __alloc(Event.c_size() as i32) };
+  let e = Event { tag: 255, delta: -300, kind: 65000, down: true, code: -1, last: false };
+  unsafe {
+    e.c_store(p);
+  }
+  if (c_event_flip(p) == 1) {
+    n += 10;
+  }
+  let back = unsafe { Event.c_load(p) };
+  if (back.tag == 1 && back.delta == -32768 && back.kind == 32768 && !back.down && back.code == 5 && back.last) {
+    n += 100;
+  }
+  unsafe {
+    Event.c_store_kind(p, 513);
+    Event.c_store_down(p, true);
+    let one = Event.c_load(p);
+    if (one.delta == -32768 && one.kind == 513 && one.down && one.code == 5 && Event.c_load_kind(p) == 513 && Event.c_load_delta(p) == -32768 && Event.c_load_down(p)) {
+      n += 1000;
+    }
+    __free(p, Event.c_size() as i32);
+  }
+  let f = c_flags_next(Flags { a: false, b: 65535, c: -32768 });
+  if (f.a && f.b == 0 && f.c == 32767 && c_flags_sum(1, 1, 1, 1, 1, 1, 1, 1, Flags { a: true, b: 300, c: -2 }) == -19969982) {
+    n += 10000;
+  }
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}
+`
+
+// A bool, an i16 and a u16 field have the C form of _Bool, int16_t and
+// uint16_t, in memory and in a struct by value.
+func TestSharedCImportsNarrowFields(t *testing.T) {
+	runImportLoader(t, narrowFieldsSrc, narrowFieldsLib)
+}
+
 const bytesDataLib = `#include <stddef.h>
 #include <stdint.h>
 int64_t sum_bytes(const uint8_t* p, size_t n) {
