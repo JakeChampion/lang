@@ -6338,15 +6338,15 @@ function __h3_respond[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, s
   match resp.body {
     BodyChunks(producer) => {
       if method == "HEAD" || http.bodiless(resp.status) {
-        return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, -1i64).end(id, HeaderMap { names: [], values: [] })) } }, fls);
+        return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, None).end(id, HeaderMap { names: [], values: [] })) } }, fls);
       }
       let p = __H3Producer { serial: serial, stream: id, producer: producer, index: 0, trailers: resp.trailers, running: false };
-      cur = __Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, -1i64)), producers: q.producers.append(p) } };
+      cur = __Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, None)), producers: q.producers.append(p) } };
       return __h3_produce(drv, cur, fls, cur.quic.producers.len() - 1);
     },
     _ => {
       if method == "HEAD" {
-        return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, resp.body_bytes().len() as i64).end(id, HeaderMap { names: [], values: [] })) } }, fls);
+        return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond_head(id, resp, Some(resp.body_bytes().len() as i64)).end(id, HeaderMap { names: [], values: [] })) } }, fls);
       }
       return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond(id, resp)) } }, fls);
     }

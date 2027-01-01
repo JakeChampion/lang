@@ -23,7 +23,7 @@ function reg(g: block.Block, n: i32): i32 {
 }
 
 // A program shows two half pictures of twice the lines.
-function tall(g: block.Block): i32 {
+pub function tall(g: block.Block): i32 {
   if (reg(g, 12) & 6) == 6 { 1 } else { 0 }
 }
 

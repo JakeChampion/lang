@@ -2560,7 +2560,7 @@ function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i3
 
 function (s: Scope) held_step_id(step: ScopeStep, name: string, t: typeinfo.Type, held: Option[LitValue]): i32 {
   let q = s.unions.queries;
-  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len() + type_name_hash(t, 3);
+  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + (__str_hash(name, 0) & 16777215) + type_name_hash(t, 3);
   let m = q.steps.get().unwrap_or(no_scope_steps());
   if m.head.len() > 0 {
     let i = m.head[h & m.head.len() - 1] - 1;
@@ -2667,7 +2667,7 @@ function drop_full_memos(q: Queries): () {
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles, AskLiteralJoin }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2682,6 +2682,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskLiteralBound => 8,
     AskNoLiteral => 9,
     AskReadSettles => 10,
+    AskLiteralJoin => 11,
   }
 }
 
@@ -12928,20 +12929,10 @@ function collect_union_sigs(mod: ast.Module): UnionSig[] {
   out
 }
 
-function validate_union_sigs(unions: UnionSig[], struct_names: string[]): bool {
+function validate_union_sigs(unions: UnionSig[], structs: util.NameIndex): bool {
   for u in unions {
     for variant in u.variants {
-      let name = variant;
-      let k = 0;
-      let found = false;
-      while k < struct_names.len() {
-        if struct_names[k] == name {
-          found = true;
-          break;
-        }
-        k += 1;
-      }
-      if !found {
+      if !structs.has(variant) {
         return false;
       }
     }
@@ -51400,7 +51391,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
   // Callback ownership depends on the types of captures held in records, so
   // a field of an unknown type stops the ownership rules.
-  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index.names), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
+  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
@@ -57906,10 +57897,10 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     }
   }
   s = lit_keyed(s, st);
-  if !c.args.any(nests) || any_reads_open(c.args, s) {
+  if !lit_call_memoed(c, s) {
     return lit_call_local_once(c, s, st);
   }
-  let key = lit_marker(st.parent.len() * 2 + (if st.open_wide { 1 } else { 0 }));
+  let key = lit_state_key(st);
   if memo_read(s, AskNoLiteral, c, key).0 {
     return (none, st, false, no_names, no_types);
   }
@@ -57918,6 +57909,18 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     memo_keep(s, AskNoLiteral, c, key, key, false, false);
   }
   (t, out, found, bn, bt)
+}
+
+// lit_call_memoed is true for a call whose walk gives an answer that the memo
+// can keep: a nested argument makes the walk long, and no open local changes
+// the answer.
+function lit_call_memoed(c: ast.ExprCall, s: Scope): bool {
+  c.args.any(nests) && !any_reads_open(c.args, s)
+}
+
+// lit_state_key is the part of st that an answer in the memo depends on.
+function lit_state_key(st: LitInfer): typeinfo.Type {
+  lit_marker(st.parent.len() * 2 + (if st.open_wide { 1 } else { 0 }))
 }
 
 // lit_call_local_once is lit_call_local_bound with no memo, for the scope s
@@ -67235,6 +67238,24 @@ function lit_whole_call_value(e: ast.Expr, s: Scope): bool {
   false
 }
 
+// lit_call_of_literals is true when lit_join_part gives the call c a marked
+// type. The memo keeps the answer, because the join walks the call again.
+function lit_call_of_literals(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  let e = ast.ExprCall(c);
+  let keyed = lit_keyed(s, st);
+  if !lit_call_memoed(c, keyed) {
+    return lit_join_part(e, s, st).2;
+  }
+  let key = lit_state_key(st);
+  let (known, _, kept, _) = memo_read(keyed, AskLiteralJoin, c, key);
+  if known {
+    return kept;
+  }
+  let found = lit_join_part(e, s, st).2;
+  memo_keep(keyed, AskLiteralJoin, c, key, key, found, false);
+  found
+}
+
 // lit_join_of_literals is true when each value of es is a literal, a generic
 // call that lit_call_local gives a marked type, or a composite, a read or
 // arithmetic with only such parts. No typed value is there to settle a wide
@@ -67246,7 +67267,7 @@ function lit_join_of_literals(es: ast.Expr[], s: Scope, st: LitInfer): bool {
     }
     if let ast.ExprCall(c) = e {
       if lit_whole_call(c, s) {
-        return lit_join_part(e, s, st).2;
+        return lit_call_of_literals(c, s, st);
       }
       if ast.is_value_block(c) {
         return false;

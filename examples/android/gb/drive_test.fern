@@ -66,9 +66,12 @@ function shown(m: drive.Machine, code: i32, at: i32, words: [i32]): () {
   }
 }
 
-// The 5 bits of red, green and blue of the pixel, one after the other.
 function color(m: drive.Machine, x: i32, y: i32): string {
-  let c = drive.pixel(m, x, y);
+  color_of(drive.pixel(m, x, y))
+}
+
+// The 5 bits of red, green and blue of a pixel, one after the other.
+function color_of(c: i32): string {
   (c & 31).to_string() + "/" + (c >> 5 & 31).to_string() + "/" + (c >> 10 & 31).to_string() + " "
 }
 
@@ -187,6 +190,32 @@ function test_planes(): test.TestOutcome {
   shown(m, 5, 0, [2]);
   drive.run(m, 2.0 * PICTURE);
   test.assert_eq(got + color(m, 3, 0) + color(m, 4, 5) + color(m, 4, 6), "0/31/0 0/31/0 0/31/0 0/0/0 0/0/0 31/0/0 0/31/0 0/0/31 0/31/0 31/0/0 0/31/0 ")
+}
+
+// A picture of two halves has each line of its tiles one time, and `pixel`
+// has the lines of one half.
+function test_halves(): test.TestOutcome {
+  let m = drawing();
+  defer drive.release(m);
+  let lines: i32[] = [];
+  for y in 0..16 {
+    let v = if (y & 1) == 0 { 0x1111 } else { 0x2222 };
+    lines = lines.append(v).append(v);
+  }
+  shown(m, 1, 64, lines);
+  shown(m, 1, 0xC000, [1]);
+  register(m, 12, 0x86);
+  drive.run(m, 4.0 * PICTURE);
+  let (w, h) = drive.dots(m);
+  let got = w.to_string() + "x" + h.to_string() + " ";
+  for y in [0, 1, 2, 15, 16] {
+    got += color_of(drive.dot(m, 32, y));
+  }
+  got += (color(m, 32, 0) == color(m, 32, 1)).to_string() + " ";
+  register(m, 12, 0x80);
+  drive.run(m, 2.0 * PICTURE);
+  let (_, usual) = drive.dots(m);
+  test.assert_eq(got + usual.to_string(), "320x448 31/0/0 0/31/0 31/0/0 0/31/0 0/0/0 true 224")
 }
 
 // The interrupt of the line 100 changes a colour and the scroll. The colour is
@@ -529,6 +558,7 @@ function main(): i32 {
   r = r.it("the time of an instruction", test_time);
   r = r.it("the interrupts", test_interrupts);
   r = r.it("the planes and the window", test_planes);
+  r = r.it("the two half pictures", test_halves);
   r = r.it("a change in the middle of a picture", test_line_change);
   r = r.it("the objects", test_objects);
   r = r.it("the shadow and a narrow picture", test_shadow);
