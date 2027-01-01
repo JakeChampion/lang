@@ -9011,14 +9011,15 @@ func namedTypeArity(t ast.Type) (string, int, bool) {
 
 // takeSettledParts is have, where each open number part takes the type that
 // from settles. The two types are equal, and ast.Equal does not see an open
-// part.
+// part. An open float does not take an integer type.
 func takeSettledParts(have, from ast.Type) ast.Type {
 	paths, ok := numberPartPaths(have, from, nil)
 	if !ok {
 		return have
 	}
 	for _, path := range paths {
-		if w := typeAt(from, path); isPolymorphicNumeric(typeAt(have, path)) && !isPolymorphicNumeric(w) {
+		w, h := typeAt(from, path), typeAt(have, path)
+		if isPolymorphicNumeric(h) && !isPolymorphicNumeric(w) && !(isFloat(h) && isInteger(w)) {
 			have = withTypeAt(have, path, w)
 		}
 	}
@@ -14046,6 +14047,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 				st := []ast.Type{ft}
 				c.checkTuplePatElem(arm.P, slot, st, 0, ft, s, armScope, seen)
 				*arm.Payloads[k] = slot[0]
+				c.bindStructLiteralPattern(holder, field, arm.Payloads[k], &arm.BindingTypes[k], armScope)
 				continue
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
@@ -14406,6 +14408,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 				st := []ast.Type{ft}
 				c.checkTuplePatElem(arm.P, slot, st, 0, ft, s, armScope, seen)
 				*arm.Payloads[k] = slot[0]
+				c.bindStructLiteralPattern(holder, field, arm.Payloads[k], &arm.BindingTypes[k], armScope)
 				continue
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
@@ -17825,6 +17828,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
 		}
+		c.linkArmParts([]ast.Expr{n.Then, n.Else}, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -17876,6 +17880,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
 			result = first
 		}
+		c.linkArmParts(bodies, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -18218,6 +18223,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return nil
 				}
 				n.TypeArgs = args
+				if slices.ContainsFunc(args, holdsPolymorphicNumeric) {
+					// A later use can settle a local in a field.
+					c.onLitSettled = append(c.onLitSettled, func() {
+						for _, f := range n.Fields {
+							c.retypeLitStruct(n, f.Name)
+						}
+					})
+				}
 				c.recordOwnLitType(n, sd, ownSub, baseArgs)
 				return ast.StructType{Name: sd.Name, Args: args}
 			}
@@ -18342,13 +18355,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.expectedType = nil
 		ft := c.fieldAccessType(n, s, c.checkExpr(n.Target, s))
 		c.noteLitField(n, ft, s)
-		switch readRoot(n).(type) {
-		case *ast.ArrayLit, *ast.StructLit, *ast.TupleLit:
-			if holdsPolymorphicNumeric(ft) {
-				// A later use can settle a local in the literal.
-				c.onLitSettled = append(c.onLitSettled, func() { c.retypeLitStructs(n) })
-			}
-		}
 		return ft
 	}
 	return nil

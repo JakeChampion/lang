@@ -27264,18 +27264,21 @@ function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverP
         return record_pattern_cover(pv, st, s);
       }
     }
+    if pv.type_name.len() == 0 && pv.elems.len() > 0 {
+      return typed_tuple_cover(pv.elems, t, s);
+    }
     let base = pattern_cover(ast.PatVariant(variant_of_type(pv, t, s)));
-    if pv.nested.len() == 0 {
+    if pv.nested.len() == 0 && pv.elems.len() == 0 {
       return base;
     }
     let args = base.args;
     let types = cover_arg_types(t, base.ctor, args.len(), s);
-    let i = 0;
-    while i < args.len() && i < pv.nested.len() && i < types.len() {
-      if nested_tests(pv.nested[i]) {
+    for i in 0..args.len().min(types.len()) {
+      if i < pv.nested.len() && nested_tests(pv.nested[i]) {
         args = args.with(i, typed_pattern_cover(pv.nested[i], types[i], s));
+      } else if pv.elems.len() > 0 && ast.payload_binder(pv, i) == "__tupslot" {
+        args = args.with(i, typed_tuple_cover(pv.elems, types[i], s));
       }
-      i += 1;
     }
     return CoverPat { ...base, args: args };
   }
@@ -42905,7 +42908,7 @@ function ow_pattern_scope(pat: ast.Pattern, scope: Scope, whole: typeinfo.Type):
   let out = annotate_arm_scope(arm, scope, whole);
   let payload = variant_pattern_payload_type(scope, pv.type_name, whole, 0);
   if pv.elems.len() > 0 {
-    out = ow_tuple_scope(pv.elems, pv.at_binding, out, payload);
+    out = ow_tuple_scope(pv.elems, "", out, payload);
   }
   for i in 0..pv.nested.len() {
     let part = variant_pattern_payload_type(scope, pv.type_name, whole, i);
@@ -58178,7 +58181,7 @@ function lit_composite_name(e: ast.Expr, s: Scope): bool {
     return false;
   };
   let t = s.lookup(id.name);
-  lit_marked(t) && lit_id(t) < 0
+  lit_marked(t) && lit_id(t) < 0 || lit_struct_of(t).1.any((k: i32) => k >= 0)
 }
 
 // lit_literal_block is true for a value `if`, `match` or block with a branch
@@ -67095,7 +67098,7 @@ function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (t
 
 // lit_link_struct_calls links group k, which binds tp in sl, with the groups
 // that the calls of lit_struct_call_ids bind to tp. A float group makes each
-// of them a float.
+// of them a float. An integer local does not take a float, so it stays alone.
 function lit_link_struct_calls(sl: ast.ExprStructLit, sig: StructSig, tp: string, k: i32, s: Scope, st: LitInfer): LitInfer {
   let (ids, called) = lit_struct_call_ids(sl, sig, tp, s, st);
   if ids.len() == 0 {
@@ -67103,6 +67106,9 @@ function lit_link_struct_calls(sl: ast.ExprStructLit, sig: StructSig, tp: string
   }
   ids = ids.append(k);
   if ids.any((id: i32) => lit_float_group(called, [id])) {
+    if ids.any((id: i32) => lit_int_local(lit_marker(id), called)) {
+      return st;
+    }
     return lit_link(lit_open_as_float(called, ids), ids);
   }
   lit_link(called, ids)
@@ -68724,6 +68730,10 @@ function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Ty
     if found {
       return (ct, cst.with_place(lit_for_site(fr), ct));
     }
+  }
+  let (joined, next, found) = lit_literal_join(fr.iter, s, st);
+  if found {
+    return (joined, next);
   }
   let placed = lit_field_place(fr.iter, s, st);
   if !is_unknown(placed) {
