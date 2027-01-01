@@ -170,7 +170,8 @@ A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. 
 
 A trial on main `ca966e0136` divided the unit plans (`semlower.rows_planned`) between processes, as the lowering step does. The output was the same, and the time did not decrease.
 The plans are about 1.6 s of the self-build. The median total of five runs was 43,076 ms before and 43,839 ms after.
-One more `fork` at this point costs 770,000 page faults, 1.4 s of system time and 1.5 s of user time, because the processes copy each page on which they change a reference count.
+One more `fork` at this point costs 770,000 page faults, 1.4 s of system time and 1.5 s of user time.
+The probable cause is that the processes copy each page on which they change a reference count.
 A step of `plan` must thus have much more than 1.6 s of work before its own workers are useful.
 
 With `-jobs 4`, one process runs for 22 s of the 45 s of a self-build. Almost all of that time is in `plan`.
