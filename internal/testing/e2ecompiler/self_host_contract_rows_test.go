@@ -36,7 +36,7 @@ func TestSelfHostContractRowsFoldEveryCalleeFact(t *testing.T) {
 		}
 	}
 
-	call := regexp.MustCompile(`= produced_body\(([^;]*)\);`).FindStringSubmatch(semlower)
+	call := regexp.MustCompile(`\bproduced_body\((produced_at\(.*)\)`).FindStringSubmatch(semlower)
 	if call == nil {
 		t.Fatal("cannot find the produced_body call in semlower.fern")
 	}

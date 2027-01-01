@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"bytes"
 	"debug/dwarf"
 	goelf "debug/elf"
 	"encoding/binary"
@@ -372,7 +373,17 @@ const dwarfVarsSrc = `@noinline function bump(x: i64): i64 { return x + 1; }
     return (bump(q) - q) + q + p + o + l + k + j + h + g + e + d + c + b + a - 1;
 }
 function main(): i32 {
-    return f("hi", 41) + sum(10) + (many(1) % 100) as i32;
+    let one: i32 = args().len();
+    return f("hi", one + 40) + sum(one + 9) + (many(one as i64) % 100) as i32 + fixed(Mode { level: -300, strict: true }, one, 7);
+}
+struct Mode { level: i32, strict: bool }
+@noinline function fixed(mode: Mode, x: i32, w: i32): i32 {
+    let twice: i32 = w * 2;
+    let sum: i32 = 0;
+    if (mode.strict) {
+        sum = x + twice;
+    }
+    return sum - mode.level - 315;
 }
 `
 
@@ -461,11 +472,13 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 		t.Fatal(err)
 	}
 	wants := map[string]map[string]string{
-		"f":    {"n": "i32", "m": "i32", "k": "i64"},
-		"sum":  {"n": "i32", "acc": "i32", "i": "i32"},
-		"many": {"a": "i64", "b": "i64", "c": "i64", "d": "i64", "e": "i64", "g": "i64", "h": "i64", "j": "i64", "k": "i64", "l": "i64", "o": "i64", "p": "i64", "q": "i64"},
+		"f":     {"n": "i32", "m": "i32", "k": "i64"},
+		"sum":   {"n": "i32", "acc": "i32", "i": "i32"},
+		"fixed": {"x": "i32", "w": "i32", "twice": "i32", "sum": "i32"},
+		"many":  {"a": "i64", "b": "i64", "c": "i64", "d": "i64", "e": "i64", "g": "i64", "h": "i64", "j": "i64", "k": "i64", "l": "i64", "o": "i64", "p": "i64", "q": "i64"},
 	}
-	params := map[string]bool{"n": true, "a": true}
+	params := map[string]bool{"n": true, "a": true, "x": true, "w": true}
+	constants := map[string][]byte{"fixed.w": {0x11, 7, 0x9f}, "fixed.twice": {0x11, 14, 0x9f}}
 	fp := map[string]byte{"x86-64-linux": 0x76, "arm64-linux": 0x8d}
 	bins := map[string]string{}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
@@ -502,6 +515,12 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 							t.Errorf("%s.%s: range [%#x,%#x) is not inside %s [%#x,%#x)", fn, name, rg[0], rg[1], fn, subs[fn][0], subs[fn][1])
 						}
 						e := v.exprs[i]
+						if want := constants[fn+"."+name]; want != nil {
+							if !bytes.Equal(e, want) {
+								t.Errorf("%s.%s: location % x, want the constant % x", fn, name, e, want)
+							}
+							continue
+						}
 						switch {
 						case len(e) == 1 && e[0] >= 0x50 && e[0] <= 0x6f:
 						case len(e) >= 2 && e[0] == fp[target]:
@@ -522,8 +541,9 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 	if err != nil || runtime.GOARCH != "amd64" || bins["x86-64-linux"] == "" {
 		t.Skip("gdb on an amd64 host reads the x86-64 binary's variables; none here")
 	}
-	o, err := exec.Command(gdb, "-batch", "-ex", "break vars.fern:5", "-ex", "break vars.fern:12", "-ex", "break vars.fern:29",
+	o, err := exec.Command(gdb, "-batch", "-ex", "break vars.fern:5", "-ex", "break vars.fern:12", "-ex", "break vars.fern:29", "-ex", "break vars.fern:42",
 		"-ex", "run", "-ex", "info locals", "-ex", "continue", "-ex", "info locals", "-ex", "delete 2", "-ex", "continue", "-ex", "info args", "-ex", "info locals",
+		"-ex", "continue", "-ex", "print mode", "-ex", "print w", "-ex", "print twice",
 		bins["x86-64-linux"]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
@@ -531,6 +551,7 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 	got := string(o)
 	for _, want := range []string{
 		"m = 42\nk = 126\n",
+		"{level = -300, strict = true}\n$2 = 7\n$3 = 14\n",
 		"acc = 0\ni = 0\n",
 		"a = 1\n",
 		"b = 2\nc = 4\nd = 7\ne = 13\ng = 24\nh = 45\nj = 84\nk = 181\nl = 362\no = 724\np = 1448\nq = 2896\n",
@@ -558,8 +579,9 @@ function product(r: Rect): i32 { return r.w * r.h; }
 }
 function main(): i32 {
     let pt: Point = Point { x: 7, y: 35, a: 0, b: 0, c: 0 };
-    let p: Person = Person { name: "Ada", age: 36, score: 99 };
-    let r: Rect = Rect { origin: Point { x: 3, y: 4, a: 0, b: 0, c: 0 }, w: 5, h: 6 };
+    let one: i32 = args().len();
+    let p: Person = Person { name: "Ada", age: one + 35, score: one + 98 };
+    let r: Rect = Rect { origin: Point { x: one + 2, y: one + 3, a: 0, b: 0, c: 0 }, w: one + 4, h: one + 5 };
     let point_x: (Point) => i32 = (q: Point): i32 => q.x;
     let boxed = points(pt);
     return point_sum(boxed[0]) + describe(p) + area(r) + point_x(r.origin);

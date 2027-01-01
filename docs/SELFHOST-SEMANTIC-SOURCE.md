@@ -48,9 +48,11 @@ Unsupported constructs refuse the whole function with a reason.
   enum variant is built until a reached body builds one, and no function
   returns until one of its reached `ret`s runs. It widens to a fixpoint over
   the bool and i32 fields of records, the variants of declared enums, and
-  each function's scalar result. A branch a fact decides keeps its test, and
-  its other side becomes unreachable, so variant guards and paired words
-  (`sempair`) are still read off tests. A function nothing reached is
+  each function's scalar result and parameters. A branch a fact decides
+  keeps its branch, and its other side becomes unreachable. A variant test
+  stays, so variant guards and paired words (`sempair`) are still read off
+  tests. Each other pure value that a fact decides becomes a constant
+  (`known_values`). A function nothing reached is
   dropped, together with its closure environment's row in the release
   tables. So `std/serve`'s HTTP/2 is not in a program that never calls
   `with_h2`.
@@ -90,6 +92,23 @@ Unsupported constructs refuse the whole function with a reason.
     variant-layout enum's is the null word, which is no variant.
     Neither makes its type opaque. An option- or member-layout enum's
     zero is a real variant, so it still does.
+  - A parameter starts with no value, and each reached call joins its
+    argument into it. A root has any value in each parameter. So has a
+    function that something other than a direct call names: a function
+    value, a dyn arm, or the `hash` or `eq` of a map key. A function whose
+    calls run a kernel has any value too. So has a `fip` or `fbip` function,
+    because its claim is about each call. Only the second run of the pass
+    reads parameters. After the first run, a later pass can still make a call
+    to a function that the run reached.
+  - A parameter that has one value in all its calls is removed
+    (`semspecial.bind_constants`). The entry block makes the constant, and
+    the calls, the contracts, the anchors and the slot phis lose the
+    parameter. `TestSelfHostConstantArgument` pins this. `optbisect` names
+    the decision `bind-constants`.
+  - A source variable that is a constant in the whole function keeps its DWARF
+    entry. `ssasem.with_constant_rows` puts the constant on the debug row, and
+    the location is the value itself. The code is the same with `-g` and
+    without it.
   - `FERN_DEBUG_NO_SEM_REACH=1` turns the pass off.
 - Record literals as `record_new` and named-field projections as
   `record_get`. A record is a declared struct with no type parameters and no
