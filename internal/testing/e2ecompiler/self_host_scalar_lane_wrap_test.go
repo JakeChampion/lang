@@ -93,3 +93,46 @@ func TestSelfHostScalarLaneNeedsNoWrap(t *testing.T) {
 		}
 	}
 }
+
+// The callee `load` is inline, so the extension of its u32 lane and the decode
+// in the caller are in one function. Each reader compares a full register.
+const inlineLaneExtendProg = `struct Mixed { f: f64, u: u32, s: i16 }
+
+@noinline function unsigned(m: Mixed): bool { m.u == 4282535431 }
+
+@noinline function signed(m: Mixed): bool { m.s == -2 }
+
+function load(p: usize): Mixed {
+  unsafe { Mixed { f: f64_from_bits(__load_i64(p)), u: __load_i32(p + 8) as u32, s: __load_i32(p + 12) as i16 } }
+}
+
+@noinline function pass_unsigned(p: usize): bool { unsigned(load(p)) }
+
+@noinline function pass_signed(p: usize): bool { signed(load(p)) }
+
+function main(): i32 {
+  unsafe {
+    let p = __alloc(16);
+    __store_i64(p, f64_bits(1.5));
+    __store_i32(p + 8, -12431865);
+    __store_i32(p + 12, 65534);
+    if !pass_unsigned(p) {
+      return 1;
+    }
+    if !pass_signed(p) {
+      return 2;
+    }
+    __free(p, 16);
+  }
+  0
+}
+`
+
+func TestSelfHostInlineScalarLaneKeepsItsExtension(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if stderr, code := cli.exitOf(t, inlineLaneExtendProg, target); code != 0 {
+			t.Errorf("%s: exit %d, want 0\n%s", target, code, stderr)
+		}
+	}
+}
