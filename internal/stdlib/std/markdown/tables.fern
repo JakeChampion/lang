@@ -1,4 +1,5 @@
 // Pipe tables use byte ranges into the block parser's source lines.
+import "std/builder";
 import "std/i32";
 import "std/markdown/blocks";
 import "std/markdown/inlines";
@@ -13,24 +14,25 @@ function line(d: blocks.Doc, seg: i32): i32[] {
 const ALIGN: string[] = ["", " align=\"left\"", " align=\"right\"", " align=\"center\""];
 
 // The table grammar removes a backslash before a pipe even inside code spans.
-function cell(out: usize, d: blocks.Doc, a: i32, e: i32, w: inlines.Work): inlines.Work {
+function cell(out: builder.Builder, d: blocks.Doc, a: i32, e: i32, w: inlines.Work): inlines.Work {
   let from = a;
-  let buf = 0 as usize;
+  let buf: Option[builder.Builder] = None;
   for k in a..e {
     if d.src[k] == b'|' && k > a && d.src[k - 1] == 92 as u8 {
-      if buf == 0 as usize {
-        buf = buf_new(e - a);
-      }
-      buf_push_bytes_range(buf, d.src, from, k - 1);
+      let parts = match buf {
+        Some(have) => have,
+        None => builder.new(e - a),
+      };
+      parts.push_bytes_range(d.src, from, k - 1);
+      buf = Some(parts);
       from = k;
     }
   }
-  if from == a {
+  let Some(parts) = buf else {
     return inlines.inline(out, d.src, a, e, d, w);
-  }
-  buf_push_bytes_range(buf, d.src, from, e);
-  let text = buf_take_bytes(buf);
-  buf_free(buf);
+  };
+  parts.push_bytes_range(d.src, from, e);
+  let text = parts.take_bytes();
   inlines.inline(out, text, 0, text.len(), d, w)
 }
 
@@ -57,32 +59,32 @@ function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
   Position { line: el - (d.to(r) - k - 1), column: sc, offset: sc - a, end: e - start }
 }
 
-function sourcepos(out: usize, line: i32, start: i32, end: i32): () {
+function sourcepos(out: builder.Builder, line: i32, start: i32, end: i32): () {
   if line > 0 {
-    buf_push(out, " data-sourcepos=\"" + line.to_string() + ":" + start.to_string() + "-" + line.to_string() + ":" + end.to_string() + "\"");
+    out.push(" data-sourcepos=\"" + line.to_string() + ":" + start.to_string() + "-" + line.to_string() + ":" + end.to_string() + "\"");
   }
 }
 
-function row(out: usize, d: blocks.Doc, spans: i32[], cols: i32[], tag: string, pos: Position, w: inlines.Work): inlines.Work {
-  buf_push(out, "<tr");
+function row(out: builder.Builder, d: blocks.Doc, spans: i32[], cols: i32[], tag: string, pos: Position, w: inlines.Work): inlines.Work {
+  out.push("<tr");
   sourcepos(out, pos.line, pos.column, pos.end);
-  buf_push(out, ">\n");
+  out.push(">\n");
   for i in 0..cols.len() {
-    buf_push(out, "<" + tag + ALIGN[cols[i]]);
+    out.push("<" + tag + ALIGN[cols[i]]);
     if 2 * i < spans.len() {
       let start = spans[2 * i];
       let end = spans[2 * i + 1];
       sourcepos(out, pos.line, pos.offset + start, pos.offset + end - 1);
-      buf_push(out, ">");
+      out.push(">");
       let (a, e) = table_row.trim(d.src, start, end);
       w = cell(out, d, a, e, w);
     } else {
       sourcepos(out, pos.line, 0, 0);
-      buf_push(out, ">");
+      out.push(">");
     }
-    buf_push(out, "</" + tag + ">\n");
+    out.push("</" + tag + ">\n");
   }
-  buf_push(out, "</tr>\n");
+  out.push("</tr>\n");
   w
 }
 
@@ -120,10 +122,10 @@ pub function line_start(src: u8[], a: i32): i32 {
   a
 }
 
-pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols: i32[], w: inlines.Work): (inlines.Work, i32) {
-  buf_push(out, "<thead>\n");
+pub function render(out: builder.Builder, d: blocks.Doc, r: i32, from: i32, to: i32, cols: i32[], w: inlines.Work): (inlines.Work, i32) {
+  out.push("<thead>\n");
   w = row(out, d, line(d, from), cols, "th", position(d, r, from, true), w);
-  buf_push(out, "</thead>\n");
+  out.push("</thead>\n");
   let next = from + 2;
   let padded = 0;
   while next < to && padded <= 0x80000 && !html_block(d, next) {
@@ -132,7 +134,7 @@ pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols:
       break;
     }
     if next == from + 2 {
-      buf_push(out, "<tbody>\n");
+      out.push("<tbody>\n");
     }
     if spans.len() / 2 < cols.len() {
       padded += cols.len() - spans.len() / 2;
@@ -141,8 +143,8 @@ pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols:
     next += 1;
   }
   if next > from + 2 {
-    buf_push(out, "</tbody>\n");
+    out.push("</tbody>\n");
   }
-  buf_push(out, "</table>\n");
+  out.push("</table>\n");
   (w, next)
 }

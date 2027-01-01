@@ -2,6 +2,7 @@
 // of each pair of files, and `--stat`, `--numstat`, `--shortstat` and
 // `--summary`. The hunks come from the xdiff engine of std/linediff.
 import "std/array";
+import "std/builder";
 import "std/linediff";
 import "core/cmp";
 import "core/map";
@@ -281,7 +282,7 @@ function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) 
   }
   let (la, lb) = diff_lines(a, b, o.context == 0);
   let script = linediff.diff(la, lb, o.algo);
-  let out = buf_new(4096);
+  let out = builder.new(4096);
   linediff.unified(out, la, lb, script, linediff.Emit { context: o.context, interhunk: o.interhunk, funcnames: true, find_func: find });
   (taken(out), "")
 }
@@ -354,7 +355,7 @@ struct RangeHunk { cur: i32, post: i32, pre: i32, func: u8[], active: bool, chan
 
 // Writes the hunk of the range with its header, unless it has only lines
 // of context (`flush_rhunk`).
-function flush_range(out: usize, h_in: RangeHunk): RangeHunk {
+function flush_range(out: builder.Builder, h_in: RangeHunk): RangeHunk {
   let h = h_in;
   if !h.active {
     return h;
@@ -363,13 +364,13 @@ function flush_range(out: usize, h_in: RangeHunk): RangeHunk {
     h = RangeHunk { ...h, lines: h.lines.concat(h.pending), old_count: h.old_count + h.pending_count, changes: true, pending: [], pending_count: 0 };
   }
   if h.changes {
-    buf_push(out, "@@ -" + h.old_begin.to_string() + "," + h.old_count.to_string() + " +" + h.new_begin.to_string() + "," + h.new_count.to_string() + " @@");
+    out.push("@@ -" + h.old_begin.to_string() + "," + h.old_count.to_string() + " +" + h.new_begin.to_string() + "," + h.new_count.to_string() + " @@");
     if h.func.len() > 0 {
-      buf_push_byte(out, b' ' as i32);
-      buf_push_bytes_range(out, h.func, 0, h.func.len());
+      out.push_byte(b' ' as i32);
+      out.push_bytes_range(h.func, 0, h.func.len());
     }
-    buf_push_byte(out, b'\n' as i32);
-    buf_push_bytes_range(out, h.lines, 0, h.lines.len());
+    out.push_byte(b'\n' as i32);
+    out.push_bytes_range(h.lines, 0, h.lines.len());
   }
   RangeHunk { ...h, active: false, lines: [] }
 }
@@ -389,10 +390,10 @@ pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u
   let la = linediff.lines_of(a);
   let lb = linediff.lines_of(b);
   let script = linediff.diff(la, lb, o.algo);
-  let full = buf_new(4096);
+  let full = builder.new(4096);
   linediff.unified(full, la, lb, script, linediff.Emit { context: o.context.max(span), interhunk: o.interhunk, funcnames: false, find_func: None });
   let text = taken(full);
-  let out = buf_new(4096);
+  let out = builder.new(4096);
   let h = RangeHunk { cur: 0, post: 0, pre: 0, func: [], active: false, changes: false, old_begin: 0, old_count: 0, new_begin: 0, new_count: 0, lines: [], pending: [], pending_count: 0, pending_begin: 0 };
   let funclineprev = -1;
   let at = 0;
@@ -450,9 +451,8 @@ pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u
 
 // The bytes of the builder `out`, which is then free: a builder has no
 // drop of its own.
-function taken(out: usize): u8[] {
-  let b = buf_take_bytes(out);
-  buf_free(out);
+function taken(out: builder.Builder): u8[] {
+  let b = out.take_bytes();
   b
 }
 
@@ -878,10 +878,10 @@ function words_of(text: u8[], re: bre.Bre[]): (i32[], i32[]) {
 
 // The words as lines, one word in each, for the diff of the words.
 function word_lines(text: u8[], begins: i32[], ends: i32[]): u8[] {
-  let out = buf_new(text.len() + begins.len());
+  let out = builder.new(text.len() + begins.len());
   for k in 1..begins.len() {
-    buf_push_bytes_range(out, text, begins[k], ends[k]);
-    buf_push_byte(out, 10);
+    out.push_bytes_range(text, begins[k], ends[k]);
+    out.push_byte(10);
   }
   taken(out)
 }
@@ -988,8 +988,8 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
   let t = t_in;
   let reset = if o.color { color.RESET } else { "" };
   let context = if o.color { o.pal.get(color.CONTEXT) } else { "" };
-  let minus = buf_new(256);
-  let plus = buf_new(256);
+  let minus = builder.new(256);
+  let plus = builder.new(256);
   let pending = false;
   let at = 0;
   while at < body.len() {
@@ -999,7 +999,7 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
     at = end + 1;
     let first = if line.len() > 0 { line[0] } else { b' ' };
     if first == b'-' || first == b'+' {
-      buf_push(if first == b'-' { minus } else { plus }, objects.part(line, 1, line.len()) + "\n");
+      (if first == b'-' { minus } else { plus }).push(objects.part(line, 1, line.len()) + "\n");
       pending = true;
       continue;
     }
@@ -1007,7 +1007,7 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
       continue;
     }
     if pending {
-      t = words_show(t, o, buf_take_bytes(minus), buf_take_bytes(plus));
+      t = words_show(t, o, minus.take_bytes(), plus.take_bytes());
       pending = false;
     }
     let (t1, k) = call(t);
@@ -1021,10 +1021,8 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
     }
   }
   if pending {
-    t = words_show(t, o, buf_take_bytes(minus), buf_take_bytes(plus));
+    t = words_show(t, o, minus.take_bytes(), plus.take_bytes());
   }
-  buf_free(minus);
-  buf_free(plus);
   t
 }
 
@@ -1548,47 +1546,47 @@ function without_space(b: u8[]): u8[] {
 // with the same text have the same patch id.
 pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opts): (store.Store, u8[]) {
   let s = s_in;
-  let out = buf_new(1024);
+  let out = builder.new(1024);
   for c in changes {
     let p = pair_of(c);
     let one = without_space(p.one.path);
     let two = without_space(p.two.path);
-    buf_push(out, "diff--gita/");
-    buf_push_bytes_range(out, one, 0, one.len());
-    buf_push(out, "b/");
-    buf_push_bytes_range(out, two, 0, two.len());
+    out.push("diff--gita/");
+    out.push_bytes_range(one, 0, one.len());
+    out.push("b/");
+    out.push_bytes_range(two, 0, two.len());
     if !p.one.valid {
-      buf_push(out, "newfilemode" + mode6(p.two.mode));
+      out.push("newfilemode" + mode6(p.two.mode));
     } else if !p.two.valid {
-      buf_push(out, "deletedfilemode" + mode6(p.one.mode));
+      out.push("deletedfilemode" + mode6(p.one.mode));
     } else if p.one.mode != p.two.mode {
-      buf_push(out, "oldmode" + mode6(p.one.mode) + "newmode" + mode6(p.two.mode));
+      out.push("oldmode" + mode6(p.one.mode) + "newmode" + mode6(p.two.mode));
     }
     let (s1, a) = content(s, p.one);
     let (s2, b) = content(s1, p.two);
     s = s2;
     if side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b) {
-      buf_push(out, p.one.hash + p.two.hash);
+      out.push(p.one.hash + p.two.hash);
       continue;
     }
     if !p.one.valid {
-      buf_push(out, "---/dev/null+++b/");
-      buf_push_bytes_range(out, two, 0, two.len());
+      out.push("---/dev/null+++b/");
+      out.push_bytes_range(two, 0, two.len());
     } else if !p.two.valid {
-      buf_push(out, "---a/");
-      buf_push_bytes_range(out, one, 0, one.len());
-      buf_push(out, "+++/dev/null");
+      out.push("---a/");
+      out.push_bytes_range(one, 0, one.len());
+      out.push("+++/dev/null");
     } else {
-      buf_push(out, "---a/");
-      buf_push_bytes_range(out, one, 0, one.len());
-      buf_push(out, "+++b/");
-      buf_push_bytes_range(out, two, 0, two.len());
+      out.push("---a/");
+      out.push_bytes_range(one, 0, one.len());
+      out.push("+++b/");
+      out.push_bytes_range(two, 0, two.len());
     }
     let la = linediff.lines_of(a);
     let lb = linediff.lines_of(b);
     let plain = linediff.Options { algorithm: linediff.Myers, minimal: false, indent_heuristic: false };
     let script = linediff.diff(la, lb, plain);
-    let hunk = buf_new(1024);
+    let hunk = builder.new(1024);
     linediff.unified(hunk, la, lb, script, linediff.Emit { context: 3, interhunk: 0, funcnames: false, find_func: None });
     let text = taken(hunk);
     // The lines without the hunk headers and the lines that say that a
@@ -1600,7 +1598,7 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
       let skip = text[at] == b'@' || end - at > 12 && text[at] == b'\\' && text[at + 1] == b' ';
       if !skip {
         let line = without_space(array.slice(text, at, end));
-        buf_push_bytes_range(out, line, 0, line.len());
+        out.push_bytes_range(line, 0, line.len());
       }
       at = end;
     }

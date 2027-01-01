@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/i32";
@@ -206,7 +207,7 @@ function all_random(passes: i32, zero: bool): i32[] {
 
 struct Choice { value: u64, high: u64 }
 
-struct Rand { from_file: bool, r: Reader, name: string, st: Cell[i64], block: usize, choice: Cell[Choice] }
+struct Rand { from_file: bool, r: Reader, name: string, st: Cell[i64], block: builder.Builder, choice: Cell[Choice] }
 
 function empty_choice(): Cell[Choice] {
   cell_new(Choice { value: 0 as u64, high: 0 as u64 })
@@ -242,7 +243,7 @@ function choose(rnd: Rand, count: i32): i32 {
 }
 
 function rand_none(): Rand {
-  Rand { choice: empty_choice(), from_file: false, r: stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: buf_new(block_bytes(random_pass())) }
+  Rand { choice: empty_choice(), from_file: false, r: stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: builder.new(block_bytes(random_pass())) }
 }
 
 function rand_open(s: Settings): Option[Rand] {
@@ -251,7 +252,7 @@ function rand_open(s: Settings): Option[Rand] {
   }
   match filesystem.reader(s.source) {
     Ok(r) => {
-      return Some(Rand { choice: empty_choice(), from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: 0 as usize });
+      return Some(Rand { choice: empty_choice(), from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: builder.new(0) });
     },
     Err(e) => {
       gnu.error(s.source + ": " + gnu.io_error_text(e));
@@ -263,9 +264,9 @@ function rand_open(s: Settings): Option[Rand] {
 function rand_block(rnd: Rand, n: i32): (u8[], bool) {
   if !rnd.from_file {
     rnd.st.set(rand.rng_fill(rnd.st.get(), rnd.block, n));
-    return (buf_take_bytes(rnd.block), true);
+    return (rnd.block.take_bytes(), true);
   }
-  let h = 0 as usize;
+  let h = builder.new(0);
   let got = 0;
   let full = true;
   while got < n {
@@ -278,10 +279,7 @@ function rand_block(rnd: Rand, n: i32): (u8[], bool) {
         if got == 0 && bytes.len() == n {
           return (bytes, true);
         }
-        if h == 0 as usize {
-          h = buf_new(n);
-        }
-        buf_push_bytes_range(h, bytes, 0, bytes.len());
+        h.push_bytes_range(bytes, 0, bytes.len());
         got += bytes.len();
       },
       Err(_) => {
@@ -290,19 +288,13 @@ function rand_block(rnd: Rand, n: i32): (u8[], bool) {
       }
     }
   }
-  let out: u8[] = [];
-  if h != 0 as usize {
-    out = buf_take_bytes(h);
-    buf_free(h);
-  }
-  (out, full)
+  (h.take_bytes(), full)
 }
 
 function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(bytes, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
@@ -313,17 +305,16 @@ function pattern_block(code: i32, n: i32): u8[] {
   if n < 3 {
     out = copy_bytes(out, 0, n);
   }
-  let h = buf_new(6);
+  let h = builder.new(6);
   while out.len() < n {
     let take = out.len();
     if take > n - out.len() {
       take = n - out.len();
     }
-    buf_push_bytes_range(h, out, 0, out.len());
-    buf_push_bytes_range(h, out, 0, take);
-    out = buf_take_bytes(h);
+    h.push_bytes_range(out, 0, out.len());
+    h.push_bytes_range(out, 0, take);
+    out = h.take_bytes();
   }
-  buf_free(h);
   if (code & 0x1000) != 0 {
     let offset = 0;
     while offset < n {
@@ -1001,7 +992,5 @@ function shred_all(operands: string[], s: Settings, rnd: Rand): i32 {
 }
 
 function rand_close(rnd: Rand): () {
-  if !rnd.from_file {
-    buf_free(rnd.block);
-  }
+  if !rnd.from_file {}
 }
