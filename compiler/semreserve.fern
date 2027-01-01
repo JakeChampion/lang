@@ -9,9 +9,6 @@ import "./sourcepos";
 import "./semarrayreport";
 import "./util";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "core/cmp";
 
 pub struct Reserved { f: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }

@@ -316,7 +316,9 @@ func TestSelfHostLintRules(t *testing.T) {
 		"unreachable-code  [warn]\n" +
 		"    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n" +
 		"address-field  [allow]\n" +
-		"    a public struct with a `usize` field that is not `opaque`, so another module can build it with a forged address\n"
+		"    a public struct with a `usize` field that is not `opaque`, so another module can build it with a forged address\n" +
+		"duplicate-import  [warn]\n" +
+		"    an import that the file already has\n"
 	if err != nil || string(out) != want {
 		t.Errorf("-lint-rules: %v\n--- got ---\n%s--- want ---\n%s", err, out, want)
 	}
@@ -430,6 +432,36 @@ function allowed(n: i32): i32 {
 		t.Errorf("allow: exit %d, output %q", code, out)
 	}
 	if out, code := lintRun(t, files, "-lint-opt", "unreachable-code.max=3", "t.fern"); code != 2 || !strings.Contains(out, "unreachable-code has no options") {
+		t.Errorf("option: exit %d, output %q", code, out)
+	}
+}
+
+// The same path with the same name is a finding at each import after the first.
+func TestSelfHostLintDuplicateImport(t *testing.T) {
+	files := map[string]string{"t.fern": `import "std/array";
+import "std/string";
+import "std/array";
+import "std/array" as arr;
+import "std/array";
+// fern-lint: allow duplicate-import
+import "std/string";
+
+function f(): i32 { 1 }
+`}
+	out, code := lintRun(t, files, "-q", "t.fern")
+	want := "t.fern:3:1: warning[duplicate-import]: the file already imports \"std/array\"\n" +
+		"t.fern:5:1: warning[duplicate-import]: the file already imports \"std/array\"\n" +
+		"2 warnings generated\n"
+	if code != 0 || out != want {
+		t.Errorf("exit %d\n--- got ---\n%s--- want ---\n%s", code, out, want)
+	}
+	if out, code := lintRun(t, files, "-q", "-lint-set", "duplicate-import=deny", "t.fern"); code != 1 || !strings.Contains(out, "error[duplicate-import]") {
+		t.Errorf("deny: exit %d\n%s", code, out)
+	}
+	if out, code := lintRun(t, files, "-lint-set", "duplicate-import=allow", "t.fern"); code != 0 || out != "" {
+		t.Errorf("allow: exit %d, output %q", code, out)
+	}
+	if out, code := lintRun(t, files, "-lint-opt", "duplicate-import.max=3", "t.fern"); code != 2 || !strings.Contains(out, "duplicate-import has no options") {
 		t.Errorf("option: exit %d, output %q", code, out)
 	}
 }

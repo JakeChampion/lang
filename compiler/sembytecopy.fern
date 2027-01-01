@@ -8,12 +8,6 @@ import "./semtypes";
 import "./sourcepos";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "core/cmp";
 
 pub struct Rewritten { func: ssasem.Func, changed: bool }

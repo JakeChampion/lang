@@ -47,7 +47,6 @@ import "std/system";
 import "std/terminal";
 import "std/workdir";
 import "std/xattr";
-import "std/option";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.

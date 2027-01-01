@@ -8,8 +8,6 @@ import "./typeinfo";
 import "./sourcepos";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
 
 function definition(f: ssasem.Func, value: i32): Option[ssa.SInst] {
   if value < f.graph.nparams {
