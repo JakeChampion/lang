@@ -119,6 +119,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdJBIG2", stdparse, "jbig2", jbig2Seeds, jbig2Holds, false},
 	{"FuzzSelfHostStdJPEG2000", stdparse, "jpeg2000", jpeg2000Seeds, jpeg2000Holds, false},
 	{"FuzzSelfHostStdJXL", stdparse, "jxl", jxlSeeds, jxlHolds, false},
+	{"FuzzSelfHostStdTiles", stdparse, "tiles", tilesSeeds, tilesHolds, false},
 	{"FuzzSelfHostStdICC", stdparse, "icc", iccSeeds, iccHolds, false},
 	{"FuzzSelfHostStdXML", stdparse, "xml", xmlSeeds, xmlRoundTrips, false},
 	{"FuzzSelfHostStdHyphen", stdparse, "hyphen", hyphenSeeds, hyphenAgreesWithGo, false},

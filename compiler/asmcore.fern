@@ -3784,7 +3784,7 @@ function infer_expr_unary_type(u: ast.ExprUnary, s: EmitState): Ty {
         return option_inner(ot);
       },
       _ => {
-        return ty_i32();
+        return ty_unknown();
       }
     }
   }

@@ -1,0 +1,372 @@
+// The tiles of the window: it reads them from the archives, keeps them on the
+// GPU, and draws them under the screen of the app.
+import "core/cmp";
+import "core/map";
+import "std/android/gl";
+import "std/android/letters";
+import "std/android/mesh";
+import "std/android/fonts";
+import "std/android/text";
+import "std/android/ui/painter";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "./archive";
+import "./build";
+import "./camera";
+import "./line";
+import "./look";
+import "./marks";
+import "./names";
+import "./paint";
+import "./style";
+
+// The archives with the tiles. `world` has the whole earth for the small
+// zooms, and `regions` have a part of it for each zoom.
+pub struct Source { world: Option[archive.MapFile], regions: archive.MapFile[] }
+
+// A tile that is ready, and the number of the last frame that used it.
+struct Kept { ready: paint.Ready, used: i64 }
+
+// The programs and the letters, which the GPU keeps for one context.
+struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes }
+
+// The points of the trip, and its line on the GPU.
+struct Way { points: i32[], line: Option[line.Line] }
+
+// The tile that the last frame did not complete.
+struct Work { tile: camera.Tile, job: build.Job }
+
+// `missing` has the tiles that no region has. `bytes` is the size of the
+// tiles on the GPU. `busy` is true while the window needs one more frame.
+struct Show { source: Source, look: Option[look.Look], tools: Option[Tools], work: Option[Work], tiles: Map[i64, Kept], missing: Map[i64, bool], memory: names.Memory, bytes: i64, frame: i64, last: i64, busy: bool, count: i32, way: Way }
+
+pub struct Stage { show: Cell[Show], now: () => i64, fonts: () => text.Fonts, find: (i32, i32) => fonts.Found[] }
+
+// The size of the tiles above which a frame frees the tiles that it did not
+// use.
+const BUDGET: i64 = 134217728i64;
+
+// The time in ns that a frame gives to new tiles.
+const SLICE: i64 = 5000000i64;
+
+// The largest zoom that the world has. A region has the zooms above it.
+pub const WORLD_ZOOM: i32 = 5;
+
+// The state for the cell while a function has the true state. That function
+// then changes the state and makes no copy of it.
+function empty(): own Show {
+  Show { source: Source { world: None, regions: [] }, look: None, tools: None, work: None, tiles: map_new(8), missing: map_new(8), memory: names.memory(), bytes: 0i64, frame: 0i64, last: 0i64, busy: false, count: 0, way: Way { points: [], line: None } }
+}
+
+// A stage with the archives `source`. `now` is a clock in ns, and `fonts`
+// gives the fonts for the names. `find` gives the font files for the characters
+// that those fonts do not have.
+pub function new(own source: Source, now: () => i64, fonts: () => text.Fonts, find: (i32, i32) => fonts.Found[]): Stage {
+  Stage { show: cell_new(Show { ...empty(), source: source, tiles: map_new(128), missing: map_new(128) }), now: now, fonts: fonts, find: find }
+}
+
+// The map shows `l` from the next frame on.
+pub function show(st: Stage, l: look.Look): () {
+  if let Some(old) = st.show.get().look {
+    if old == l {
+      return;
+    }
+  }
+  let s = st.show.replace(empty());
+  // The names of a tile are in the language of its time.
+  let same = match s.look {
+    Some(old) => old.tag == l.tag,
+    None => true,
+  };
+  let next = if same { s } else { Show { ...freed(s), memory: names.memory() } };
+  st.show.set(Show { ...next, look: Some(l), busy: true });
+}
+
+// The window needs one more frame: a tile is not ready, or a name comes in.
+pub function busy(st: Stage): bool {
+  st.show.get().busy
+}
+
+// The count of the names and of the tiles in the last frame.
+pub function counts(st: Stage): (i32, i32) {
+  let s = st.show.get();
+  (s.count, s.tiles.len())
+}
+
+// The map reads its tiles from these regions from now on.
+pub function show_regions(st: Stage, regions: archive.MapFile[]): () {
+  let s = freed(st.show.replace(empty()));
+  st.show.set(Show { ...s, source: Source { world: s.source.world, regions: regions }, missing: map_new(128), busy: true });
+}
+
+// The map shows the line of a trip through these points from now on, or no line
+// for no points.
+pub function show_way(st: Stage, points: i32[]): () {
+  let s = bare(st.show.replace(empty()));
+  st.show.set(Show { ...s, way: Way { points: points, line: None }, busy: true });
+}
+
+// The state with no line on the GPU.
+function bare(own s: Show): Show {
+  if let Some(l) = s.way.line {
+    line.free(l);
+  }
+  Show { ...s, way: Way { points: s.way.points, line: None } }
+}
+
+// Gives the memory of the GPU back. The next frame makes its tiles and its
+// letters again.
+pub function trim(st: Stage): () {
+  let s = bare(freed(st.show.replace(empty())));
+  if let Some(t) = s.tools {
+    t.mesh.close();
+    t.letters.close();
+    marks.free(t.shapes);
+  }
+  st.show.set(Show { ...s, tools: None, memory: names.memory(), busy: true });
+}
+
+// Frees the tiles that the last frame did not use.
+pub function spare(st: Stage): () {
+  st.show.set(st.show.replace(empty()).evicted(0i64));
+}
+
+function freed(own s: Show): Show {
+  for e in s.tiles.entries() {
+    paint.free(e.1.ready);
+  }
+  Show { ...s, work: None, tiles: map_new(128), bytes: 0i64 }
+}
+
+// The largest zoom of the tiles.
+function most_zoom(s: Source): i32 {
+  let most = WORLD_ZOOM;
+  for r in s.regions {
+    most = most.max(r.archive.header.max_zoom);
+  }
+  most
+}
+
+// The bytes of a tile. The world has the small zooms, and the first region
+// with the tile has the others.
+function (own s: Source) tile(t: camera.Tile): (Source, Option[u8[]]) {
+  let Source { world, regions } = s;
+  if t.z <= WORLD_ZOOM {
+    let Some(w) = world else {
+      return (Source { world: None, regions: regions }, None);
+    };
+    let (next, data) = w.tile(t);
+    return (Source { world: Some(next), regions: regions }, data);
+  }
+  for i in 0..regions.len() {
+    if regions[i].covers(t) {
+      let (next, data) = regions[i].tile(t);
+      regions = regions.with(i, next);
+      if data.is_some() {
+        return (Source { world: world, regions: regions }, data);
+      }
+    }
+  }
+  (Source { world: world, regions: regions }, None)
+}
+
+// The tile that has the data for `t`: the tile itself, or a tile above it
+// when no archive has `t`.
+function (s: Show) origin(t: camera.Tile): camera.Tile {
+  if t.z <= WORLD_ZOOM {
+    return t;
+  }
+  if s.missing.get(t.key()).is_none() && s.source.regions.any((r: archive.MapFile): bool => r.covers(t)) { t } else { t.above(WORLD_ZOOM) }
+}
+
+// Does one step of the tile `t`: reads it, makes one part of it, or puts it on
+// the GPU.
+function (own s: Show) with_step(t: camera.Tile, groups: style.Group[], tag: string): Show {
+  let begun = match s.work {
+    Some(w) => w.tile.key() == t.key(),
+    None => false,
+  };
+  if begun { s.continued(groups, tag) } else { s.started(t) }
+}
+
+// Reads the tile `t`.
+function (own s: Show) started(t: camera.Tile): Show {
+  let Show { source, look, tools, work: _old, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
+  let (next, data) = source.tile(t);
+  let work: Option[Work] = None;
+  if data.is_none() && t.z > WORLD_ZOOM {
+    missing = missing.insert(t.key(), true);
+  } else {
+    work = Some(Work { tile: t, job: build.start(data.unwrap_or([])) });
+  }
+  Show { source: next, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
+}
+
+// Does one step of the tile that is not complete.
+function (own s: Show) continued(groups: style.Group[], tag: string): Show {
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
+  let next: Option[Work] = None;
+  if let Some(w) = work {
+    let Work { tile, job } = w;
+    if job.complete(groups) {
+      let made = paint.ready(tile, job.built);
+      tiles = tiles.insert(tile.key(), Kept { ready: made, used: frame });
+      bytes += made.bytes;
+    } else {
+      next = Some(Work { tile: tile, job: job.step(groups, tile.z, tag) });
+    }
+  }
+  Show { source: source, look: look, tools: tools, work: next, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
+}
+
+// The tiles that draw `t` now: the tile itself, or the nearest tile above it,
+// or the four tiles below it.
+function (s: Show) standing(t: camera.Tile, origin: camera.Tile): paint.Shown[] {
+  for z in 0..origin.z + 1 {
+    if let Some(k) = s.tiles.get(origin.above(origin.z - z).key()) {
+      return [paint.Shown { tile: t, from: k.ready }];
+    }
+  }
+  let out: paint.Shown[] = [];
+  for k in 0..4 {
+    let below = camera.Tile { z: t.z + 1, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: t.copy };
+    if let Some(k) = s.tiles.get(below.key()) {
+      out = out.append(paint.Shown { tile: below, from: k.ready });
+    }
+  }
+  out
+}
+
+// The tiles of the window, the nearest to its middle first.
+function nearest(l: look.Look, most: i32): camera.Tile[] {
+  let far = (t: camera.Tile): f64 => {
+    let side = (1 << t.z) as f64;
+    let (x, y) = (t.copy as f64 + (t.x as f64 + 0.5) / side - l.cam.x, (t.y as f64 + 0.5) / side - l.cam.y);
+    x * x + y * y
+  };
+  cmp.sort_by(l.cam.tiles(l.view, most), (a: camera.Tile, b: camera.Tile): i32 => if far(a) < far(b) { -1 } else if far(a) > far(b) { 1 } else { 0 })
+}
+
+// Frees the tiles that are not of the last frame, the oldest first, until the
+// rest is in the budget.
+function (own s: Show) evicted(budget: i64): Show {
+  if s.bytes <= budget {
+    return s;
+  }
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
+  let old = cmp.sort_by(tiles.entries().filter((e: (i64, Kept)): bool => e.1.used < frame), (a: (i64, Kept), b: (i64, Kept)): i32 => if a.1.used < b.1.used { -1 } else if a.1.used > b.1.used { 1 } else { 0 });
+  for e in old {
+    if bytes > budget {
+      bytes -= e.1.ready.bytes;
+      paint.free(e.1.ready);
+      tiles = tiles.remove(e.0);
+    }
+  }
+  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
+}
+
+// The tile that the last frame did not complete, when the window still needs
+// it.
+function (s: Show) begun(wanted: camera.Tile[]): camera.Tile[] {
+  match s.work {
+    Some(w) => if wanted.any((t: camera.Tile): bool => s.origin(t).key() == w.tile.key()) { [w.tile] } else { [] },
+    None => [],
+  }
+}
+
+// Makes the tiles that the window needs, for `SLICE` ns, and gives what the
+// window shows with the tiles that are ready.
+function (own s: Show) gathered(st: Stage, l: look.Look): (Show, paint.Shown[]) {
+  let wanted = nearest(l, most_zoom(s.source));
+  let groups = style.groups();
+  let until = st.now() + SLICE;
+  let out = s;
+  let left = false;
+  for t in out.begun(wanted).concat(wanted) {
+    let o = out.origin(t);
+    while out.tiles.get(o.key()).is_none() && !left {
+      out = out.with_step(o, groups, l.tag);
+      o = out.origin(t);
+      left = st.now() > until;
+    }
+  }
+  let shown: paint.Shown[] = [];
+  for t in wanted {
+    let o = out.origin(t);
+    left = left || out.tiles.get(o.key()).is_none();
+    shown = shown.concat(out.standing(t, o));
+  }
+  for p in shown {
+    out = out.touched(p.from.tile.key());
+  }
+  (Show { ...out, busy: left }, shown)
+}
+
+// Notes that the frame uses a tile.
+function (own s: Show) touched(key: i64): Show {
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
+  if let Some(k) = tiles.get(key) {
+    if k.used != frame {
+      tiles = tiles.insert(key, Kept { ready: k.ready, used: frame });
+    }
+  }
+  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
+}
+
+// The state with its tools for the context. A new context has no tile and no
+// letter of the context before it.
+function (own s: Show) equipped(st: Stage, fresh: bool): Show {
+  let out = if fresh { Show { ...s, tools: None, tiles: map_new(128), bytes: 0i64, memory: names.memory(), way: Way { points: s.way.points, line: None } } } else { s };
+  if out.way.line.is_none() && out.way.points.len() > 0 {
+    out = Show { ...out, way: Way { points: out.way.points, line: Some(line.line(out.way.points)) } };
+  }
+  if out.tools.is_some() {
+    return out;
+  }
+  match (mesh.painter(), letters.letters(st.fonts())) {
+    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes() }) },
+    _ => out,
+  }
+}
+
+// The map for one frame of the app: the painter, and the drawer of the map.
+// The drawer is None while the stage has nothing to show.
+pub function under(st: Stage, own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) {
+  let s = st.show.replace(empty());
+  let Some(l) = s.look else {
+    st.show.set(s);
+    return (p, None);
+  };
+  let fresh = painter.frames(p) == 0i64;
+  let draw = (c: gl.Canvas): () => { draw_map(st, c, l, fresh); };
+  st.show.set(s);
+  (p, Some(draw))
+}
+
+// Draws one frame. `fresh` is true for a context that the stage did not see yet.
+pub function draw_map(st: Stage, c: gl.Canvas, l: look.Look, fresh: bool): () {
+  let s = st.show.replace(empty()).equipped(st, fresh);
+  let now = st.now();
+  let ms = (now - s.last) as f64 / 1.0e6;
+  let (next, shown) = Show { ...s, frame: s.frame + 1i64, last: now }.gathered(st, l);
+  st.show.set(next.painted(c, l, shown, ms, st.find).evicted(BUDGET));
+}
+
+// Draws the tiles and then the names.
+function (own s: Show) painted(c: gl.Canvas, l: look.Look, shown: paint.Shown[], ms: f64, find: (i32, i32) => fonts.Found[]): Show {
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
+  let Some(t) = tools else {
+    return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0, way: way };
+  };
+  let Tools { mesh, letters, shapes } = t;
+  paint.frame(c, mesh, l.cam, l.view, shown, l.dark, l.density);
+  if let Some(trip) = way.line {
+    line.paint(c, mesh, trip, l.cam, l.view, l.density);
+  }
+  let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, shown, l.dark, l.density, ms.min(50.0), find);
+  ls.draw(c, batch);
+  marks.draw_all(c, mesh, shapes, l.marks, l.cam, l.view, l.density);
+  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
+}

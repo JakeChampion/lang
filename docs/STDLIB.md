@@ -268,6 +268,10 @@ Of an animation, it gives the first picture. `size_of(file)` gives the size from
 
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
 
+`std/pmtiles.open(read, most)` opens a PMTiles archive of map tiles. `Archive.tile(read, z, x, y)` gives the bytes of one tile, and it reads only the parts of the file that it needs.
+`std/mvt.decode(tile)` gives the layers of a Mapbox Vector Tile: the points, the lines and the polygons, with their attributes.
+`std/tessellate` changes polygons and lines into triangles for a GPU. `fill` cuts polygons with holes, and `stroke` gives lines whose width a shader sets.
+
 `std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.
 `Profile.srgb(numbers)` gives the sRGB levels of a colour of the profile, and `Profile.table()` gives a table that changes the bytes of a picture.
 The module changes a colour from the white of the profile to the white of sRGB with the Bradford method.

@@ -1,0 +1,303 @@
+// The fingers on the map: one finger moves it, two fingers zoom, turn and lean
+// it, and the map goes on after a quick move. Two quick taps zoom in, and a tap
+// with two fingers zooms out.
+import "core/cmp";
+import "std/android/ui";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "./camera";
+
+// A finger of the map, in pixels of the window.
+struct Point { id: i32, x: f64, y: f64 }
+
+struct Sample { x: f64, y: f64, at: i64 }
+
+// What two fingers do. `Unsure` has the places where they went down. `Turning`
+// is a move that turns the map too.
+enum Pair { Unsure(Point, Point), Zooming, Turning, Leaning }
+
+// What a gesture was when the last finger goes up.
+pub enum Done { Nothing, Tap(f64, f64) }
+
+// `travel` is the farthest that a finger went from its first place, and `most`
+// is the largest count of fingers of the gesture. `zoom` has the levels that an
+// animation must add yet, about the pixel `about`.
+pub struct Hand { points: Point[], first: Point[], travel: f64, most: i32, since: i64, tap: Option[Sample], pair: Pair, trail: Sample[], speed: (f64, f64), zoom: f64, about: (f64, f64), last: i64 }
+
+// A finger moves the map after this many dp.
+const SLOP: f64 = 8.0;
+
+// Two fingers turn the map after this angle in radians.
+const TWIST: f64 = 0.16;
+
+const TAP_NS: i64 = 260000000i64;
+
+const DOUBLE_NS: i64 = 320000000i64;
+
+const LONG_NS: i64 = 500000000i64;
+
+// The speed comes from the samples of this time.
+const TRAIL_NS: i64 = 90000000i64;
+
+// The speed of the map falls to 1/e in this time, in ms.
+const COAST: f64 = 325.0;
+
+// The animated zoom covers all but 1/e of its way in this time, in ms.
+const ZOOM_MS: f64 = 70.0;
+
+pub function hand(): Hand {
+  Hand { points: [], first: [], travel: 0.0, most: 0, since: 0i64, tap: None, pair: Zooming, trail: [], speed: (0.0, 0.0), zoom: 0.0, about: (0.0, 0.0), last: 0i64 }
+}
+
+// Whether the map moves with no finger on it.
+pub function (h: Hand) coasting(): bool {
+  h.speed.0 != 0.0 || h.speed.1 != 0.0 || h.zoom != 0.0
+}
+
+// Whether a finger is on the map.
+pub function (h: Hand) held(): bool {
+  h.points.len() > 0
+}
+
+// The hand with no move of its own.
+pub function (h: Hand) still(): Hand {
+  Hand { ...h, speed: (0.0, 0.0), zoom: 0.0 }
+}
+
+// The pixel of a finger that stays at its place for a long time, and the hand
+// after that press. The rest of the gesture is not a tap.
+pub function (h: Hand) pressed(d: f64, now: i64): Option[(Hand, f64, f64)] {
+  if h.points.len() != 1 || h.most != 1 || h.travel >= SLOP * d || now - h.since < LONG_NS {
+    return None;
+  }
+  Some((Hand { ...h, travel: 2.0 * SLOP * d, most: 1 }, h.points[0].x, h.points[0].y))
+}
+
+// The hand that adds `levels` to the zoom about the pixel x, y.
+pub function (h: Hand) zooming(levels: f64, x: f64, y: f64, now: i64): Hand {
+  Hand { ...h, speed: (0.0, 0.0), zoom: h.zoom + levels, about: (x, y), last: now }
+}
+
+// The place of an element of the map on the window, in pixels.
+@derive(cmp.Eq)
+pub struct Box { left: f64, top: f64, width: f64, height: f64 }
+
+// The hand, the camera and the end of the gesture for the fingers `fs` at the
+// time `now` in ns. `d` is the pixels of one dp.
+pub function (h: Hand) touched(cam: camera.Camera, v: camera.View, b: Box, d: f64, fs: [ui.Finger], now: i64): (Hand, camera.Camera, Done) {
+  let points: Point[] = [];
+  for f in fs {
+    points = points.append(Point { id: f.id, x: b.left + f.x * b.width, y: b.top + f.y * b.height });
+  }
+  if points.len() == 0 {
+    return h.lifted(cam, d, now);
+  }
+  let start = h.points.len() == 0;
+  let g = if start { Hand { ...h.still(), travel: 0.0, most: 0, since: now, first: [] } } else { h };
+  if !same_fingers(g.points, points) {
+    return (g.grasped(points, now), cam, Nothing);
+  }
+  let (next, seen) = match points.len() {
+    1 => g.dragged(cam, v, d, points[0]),
+    _ => g.pinched(cam, v, d, points[0], points[1]),
+  };
+  (next.traced(points, now), seen, Nothing)
+}
+
+function same_fingers(a: [Point], b: [Point]): bool {
+  if a.len() != b.len() {
+    return false;
+  }
+  for i in 0..a.len() {
+    if a[i].id != b[i].id {
+      return false;
+    }
+  }
+  true
+}
+
+// The hand with a different set of fingers.
+function (h: Hand) grasped(ps: Point[], now: i64): Hand {
+  let first = h.first;
+  for p in ps {
+    if !first.any((q: Point): bool => q.id == p.id) {
+      first = first.append(p);
+    }
+  }
+  let pair = if ps.len() > 1 { Unsure(ps[0], ps[1]) } else { h.pair };
+  Hand { ...h, points: ps, first: first, most: h.most.max(ps.len()), pair: pair, trail: [] }.traced(ps, now)
+}
+
+// The hand that knows the place of its fingers at the time `now`.
+function (h: Hand) traced(ps: Point[], now: i64): Hand {
+  let (x, y) = middle(ps);
+  let trail = h.trail.filter((s: Sample): bool => now - s.at <= TRAIL_NS).append(Sample { x: x, y: y, at: now });
+  let travel = h.travel;
+  for p in ps {
+    for q in h.first {
+      if q.id == p.id {
+        travel = travel.max((p.x - q.x).hypot(p.y - q.y));
+      }
+    }
+  }
+  Hand { ...h, points: ps, trail: trail, travel: travel }
+}
+
+function middle(ps: [Point]): (f64, f64) {
+  let (x, y) = (0.0, 0.0);
+  for p in ps {
+    x += p.x;
+    y += p.y;
+  }
+  let n = ps.len().max(1) as f64;
+  (x / n, y / n)
+}
+
+// One finger moves the map. The first `SLOP` dp of a gesture do nothing, so a
+// tap does not move it.
+function (h: Hand) dragged(cam: camera.Camera, v: camera.View, d: f64, p: Point): (Hand, camera.Camera) {
+  let from = h.points[0];
+  let out = h.first.filter((q: Point): bool => q.id == p.id);
+  let gone = if out.len() > 0 { (p.x - out[0].x).hypot(p.y - out[0].y) } else { 0.0 };
+  if h.most == 1 && h.travel.max(gone) < SLOP * d {
+    return (h, cam);
+  }
+  (h, cam.moved(v, from.x, from.y, p.x, p.y))
+}
+
+// Two fingers zoom the map, and they turn it or lean it when their move is
+// clear.
+function (h: Hand) pinched(cam: camera.Camera, v: camera.View, d: f64, a: Point, b: Point): (Hand, camera.Camera) {
+  let (a0, b0) = (h.points[0], h.points[1]);
+  let pair = match h.pair {
+    Unsure(a1, b1) => decided(h.pair, a1, b1, a, b, d),
+    Zooming => if twisted(h, a, b) { Turning } else { Zooming },
+    Turning | Leaning => h.pair,
+  };
+  let (x0, y0, x, y) = ((a0.x + b0.x) / 2.0, (a0.y + b0.y) / 2.0, (a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+  let next = Hand { ...h, pair: pair };
+  match pair {
+    Unsure(_, _) => (next, cam),
+    Leaning => (next, camera.Camera { ...cam, lean: cam.lean - (y - y0) / (v.height as f64) * 3.0 }.held(v)),
+    Zooming => (next, cam.moved(v, x0, y0, x, y).zoomed(v, widened(a0, b0, a, b), 0.0, x, y)),
+    Turning => (next, cam.moved(v, x0, y0, x, y).zoomed(v, widened(a0, b0, a, b), camera.wrapped(angle(a, b) - angle(a0, b0)), x, y)),
+  }
+}
+
+// The levels of zoom between two distances of the fingers.
+function widened(a0: Point, b0: Point, a: Point, b: Point): f64 {
+  ((a.x - b.x).hypot(a.y - b.y).max(1.0) / (a0.x - b0.x).hypot(a0.y - b0.y).max(1.0)).log2()
+}
+
+function angle(a: Point, b: Point): f64 {
+  (b.y - a.y).atan2(b.x - a.x)
+}
+
+// Whether the fingers turned far enough from the places where they went down.
+function twisted(h: Hand, a: Point, b: Point): bool {
+  let was = (id: i32): Option[Point] => {
+    let found: Option[Point] = None;
+    for p in h.first {
+      if p.id == id {
+        found = Some(p);
+      }
+    }
+    found
+  };
+  match (was(a.id), was(b.id)) {
+    (Some(p), Some(q)) => camera.wrapped(angle(a, b) - angle(p, q)).abs() > TWIST,
+    _ => false,
+  }
+}
+
+// Whether two fingers side by side both went up or both went down.
+function leaned(a0: Point, b0: Point, a: Point, b: Point, least: f64): bool {
+  let steep = (p: Point, q: Point): bool => (q.y - p.y).abs() > least && (q.x - p.x).abs() < (q.y - p.y).abs();
+  let level = (a0.y - b0.y).abs() < (a0.x - b0.x).abs();
+  level && (a.y - a0.y) * (b.y - b0.y) > 0.0 && steep(a0, a) && steep(b0, b)
+}
+
+// What two fingers do after they went from a0 and b0 to a and b. Two fingers
+// that go up or down together lean the map.
+function decided(now: Pair, a0: Point, b0: Point, a: Point, b: Point, d: f64): Pair {
+  let least = SLOP * d;
+  if leaned(a0, b0, a, b, least) {
+    return Leaning;
+  }
+  if camera.wrapped(angle(a, b) - angle(a0, b0)).abs() > TWIST {
+    return Turning;
+  }
+  let wide = ((a.x - b.x).hypot(a.y - b.y) - (a0.x - b0.x).hypot(a0.y - b0.y)).abs();
+  let most = (a.x - a0.x).hypot(a.y - a0.y).max((b.x - b0.x).hypot(b.y - b0.y));
+  if wide > least || most > 3.0 * least { Zooming } else { now }
+}
+
+// The hand after the last finger went up.
+function (h: Hand) lifted(cam: camera.Camera, d: f64, now: i64): (Hand, camera.Camera, Done) {
+  if h.points.len() == 0 {
+    return (h, cam, Nothing);
+  }
+  let empty = Hand { ...h, points: [], first: [], trail: [], last: now, tap: None };
+  if h.travel < SLOP * d {
+    return h.tapped(empty, cam, now);
+  }
+  if h.most > 1 && h.points.len() > 1 {
+    return (empty, cam, Nothing);
+  }
+  (Hand { ...empty, speed: speed(h.trail, now, d) }, cam, Nothing)
+}
+
+// The end of a gesture that did not move.
+function (h: Hand) tapped(empty: Hand, cam: camera.Camera, now: i64): (Hand, camera.Camera, Done) {
+  let (x, y) = middle(h.points);
+  let took = now - h.since;
+  if h.most > 1 {
+    return (if took < TAP_NS { empty.zooming(-1.0, x, y, now) } else { empty }, cam, Nothing);
+  }
+  if took >= TAP_NS {
+    return (empty, cam, Nothing);
+  }
+  if let Some(t) = h.tap {
+    if now - t.at < DOUBLE_NS {
+      return (empty.zooming(1.0, x, y, now), cam, Nothing);
+    }
+  }
+  (Hand { ...empty, tap: Some(Sample { x: x, y: y, at: now }) }, cam, Tap(x, y))
+}
+
+// The speed of the last samples in pixels for each ms, or 0 for a slow move and
+// for a finger that stopped before it went up.
+function speed(trail: [Sample], now: i64, d: f64): (f64, f64) {
+  if trail.len() < 2 {
+    return (0.0, 0.0);
+  }
+  let (a, b) = (trail[0], trail[trail.len() - 1]);
+  let ms = (now - a.at) as f64 / 1.0e6;
+  if ms < 1.0 || now - b.at > 50000000i64 {
+    return (0.0, 0.0);
+  }
+  let (x, y) = ((b.x - a.x) / ms, (b.y - a.y) / ms);
+  if x.hypot(y) < 0.08 * d { (0.0, 0.0) } else { (x, y) }
+}
+
+// The hand and the camera at the time `now`, for a map that moves with no
+// finger on it.
+pub function (h: Hand) coasted(cam: camera.Camera, v: camera.View, now: i64): (Hand, camera.Camera) {
+  let ms = ((now - h.last) as f64 / 1.0e6).max(0.0).min(50.0);
+  let (out, seen) = (Hand { ...h, last: now }, cam);
+  if h.zoom != 0.0 {
+    let step = if h.zoom.abs() < 0.004 { h.zoom } else { h.zoom * (1.0 - (-ms / ZOOM_MS).exp()) };
+    out = Hand { ...out, zoom: h.zoom - step };
+    seen = seen.zoomed(v, step, 0.0, h.about.0, h.about.1);
+  }
+  if h.speed.0 != 0.0 || h.speed.1 != 0.0 {
+    let (x, y) = (v.width as f64 / 2.0, v.height as f64 / 2.0);
+    let slower = (-ms / COAST).exp();
+    let way = COAST * (1.0 - slower);
+    seen = seen.moved(v, x, y, x + h.speed.0 * way, y + h.speed.1 * way);
+    let next = (h.speed.0 * slower, h.speed.1 * slower);
+    out = Hand { ...out, speed: if next.0.hypot(next.1) < 0.02 { (0.0, 0.0) } else { next } };
+  }
+  (out, seen)
+}
