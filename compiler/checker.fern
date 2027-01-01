@@ -23042,7 +23042,7 @@ function display_rewrite(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr
   }
   let ln = expr_line(c.args[0]);
   let cl = expr_col(c.args[0]);
-  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: "" });
+  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: checked_spelling(at) });
   [ast.ExprCall(ast.ExprCall { callee: callee, args: [], line: ln, col: cl, type_args: [], ty: "string" })]
 }
 
