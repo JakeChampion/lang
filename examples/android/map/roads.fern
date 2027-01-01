@@ -432,7 +432,8 @@ function (own a: Anchors) with_anchor(x: i32, y: i32): Anchors {
 
 // The lines with one point in place of points that are very near to each
 // other. Without this, a place where three roads meet can be two places that
-// are one metre apart. A point on the edge of the tile does not move.
+// are one metre apart. A point on the edge of the tile does not move. A line can
+// become one point, where the next tile has a road that meets one of this tile.
 function gathered(lines: Line[]): Line[] {
   let anchors = Anchors { known: map_new(1024), points: [], next: [] };
   for edges in [true, false] {
@@ -452,9 +453,7 @@ function gathered(lines: Line[]): Line[] {
       let (x, y) = anchors.find(l.points[2 * i], l.points[2 * i + 1]).unwrap_or((0, 0));
       p = with_point(p, x, y);
     }
-    if p.len() >= 4 {
-      out = out.append(Line { ...l, points: p });
-    }
+    out = out.append(Line { ...l, points: p });
   }
   out
 }
@@ -492,7 +491,9 @@ pub function pieces(l: mvt.Layer): Pieces {
   let counts = counts_of(lines);
   let out = Pieces { points: [], starts: [0], kinds: [], names: [], refs: [], texts: texts };
   for line in lines {
-    out = with_line(out, line, counts);
+    if line.points.len() > 2 {
+      out = with_line(out, line, counts);
+    }
   }
   out
 }

@@ -206,16 +206,19 @@ The roads of a region come from its tiles of the zoom 14 or 15:
 |---|---|---|---|---|---|---|
 | The middle of London | 8 MB | 56 | 76,191 | 0.3 s | 3.9 MB | 6 ms |
 | Amsterdam, Utrecht, Den Haag and Rotterdam | 209 MB | 6992 | 1,227,394 | 9 to 11 s | 68 MB | 75 to 82 ms |
+| From Des Moines to Minneapolis | 108 MB | 43,697 in all zooms | 1,125,701 | 9 to 10 s | 69 MB | 54 to 61 ms |
 
 To make the larger graph needs 240 MB of memory. In this region, 970 searches
 between random places took 0.1 ms on average, and 0.44 ms at most. The full trip
-from Amsterdam to Den Haag, with its line and its steps, takes 3.2 ms.
+from Amsterdam to Den Haag, with its line and its steps, takes 3.2 ms. The trip
+of 392 km from Des Moines to Minneapolis takes 4 to 6 ms.
 
 A download from a daily build of Protomaps, on the network of the cloud server:
 
 | Area | Tiles | Map file | Find the tiles | Get them |
 |---|---|---|---|---|
 | The middle of Utrecht | 98 | 8.0 MB | 2.9 s, 11 requests | 0.9 s, 3 requests |
+| From Des Moines to Minneapolis | 43,697 | 108 MB | 4.3 s, 15 requests | 47 s, 164 requests |
 | The Netherlands | 210,765 | 2.0 GB | 5.3 s, 19 requests | not measured |
 
 All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.

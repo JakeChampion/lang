@@ -1,6 +1,7 @@
 // Tests of the routes: the roads of a tile, the graph of many tiles, a trip
 // with its steps, the file of the roads, the road that a car is on, and the
 // drive along a trip.
+import "core/cmp";
 import "std/array";
 import "std/f64";
 import "std/filesystem";
@@ -125,6 +126,38 @@ function test_tiles(): test.TestOutcome {
   test.assert_true(g.from.len() == 2 && g.to[0] == g.from[1] && p == [8 * 4096, 9 * 4096 + 503, 8 * 4096 + 900, 9 * 4096 + 503] && g.label(1).0 == "Long")
 }
 
+// The pieces and the nodes that they have, for the streets of some tiles.
+function seams(tiles: (i32, i32, town.Street[])[]): string {
+  let b = graph.builder();
+  for (x, y, streets) in tiles {
+    b = b.with_tile(graph.LEVEL, x, y, roads.pieces(town.layer(streets)));
+  }
+  let g = b.finished();
+  f"{g.from.len()}:{cmp.sort(g.from.concat(g.to)).dedup().len()}"
+}
+
+// A road that is almost parallel to the edge has two places that are 20 units
+// apart. It is one road when the name, the kind and the direction are the same.
+function test_flat_edge(): test.TestOutcome {
+  let left = town.street([4036, 500, 4136, 3500], "motorway", "Long");
+  let right = town.street([-60, 520, 40, 3520], "motorway", "Long");
+  let other = town.street([-60, 520, 40, 3520], "motorway", "Other");
+  let level = (y: i32, from: i32): town.Street => town.street([from, y, from + 1000, y], "motorway", "Long");
+  let down = left.having(town.ONEWAY, "yes");
+  let got = [seams([(7, 9, [left]), (8, 9, [right])]), seams([(7, 9, [left]), (8, 9, [other])]), seams([(7, 9, [down]), (8, 9, [right.having(town.ONEWAY, "yes")])]), seams([(7, 9, [down]), (8, 9, [right.having(town.ONEWAY, "-1")])]), seams([(7, 9, [level(500, 3200)]), (8, 9, [level(520, -100)])])];
+  test.assert_eq(got.join(" "), "2:3 2:4 2:3 2:4 2:4")
+}
+
+// A road goes through the corner of four tiles, a road leaves its tile for less
+// than the next tile keeps, and a street meets a road two units after the edge.
+function test_small_parts(): test.TestOutcome {
+  let corner = seams([(7, 9, [town.street([4000, 3996, 4100, 4096], "primary", "A")]), (8, 10, [town.street([-98, -100, 900, 898], "primary", "A")])]);
+  let out = seams([(7, 10, [town.street([500, 50, 1000, 3, 1020, -2, 1040, 3, 1500, 50], "primary", "A")])]);
+  let above = town.street([1000, 3000, 1000, 4098], "residential", "B");
+  let below = [town.street([100, 2, 3000, 2], "primary", "A"), town.street([1000, -96, 1000, 2], "residential", "B")];
+  test.assert_eq(f"{corner} {out} {seams([(7, 9, [above]), (7, 10, below)])}", "2:3 2:3 3:4")
+}
+
 function test_file(): test.TestOutcome {
   let w = ways(town.town());
   let path = roadfile.path_of("/tmp/fern-map-route-test.pmtiles");
@@ -226,6 +259,8 @@ function main(): i32 {
   r = r.it("roads meet where a tile has no common point", test_meeting);
   r = r.it("roads stop at the edge of the tile", test_edges);
   r = r.it("two tiles have one road", test_tiles);
+  r = r.it("two tiles have one road that is almost parallel to their edge", test_flat_edge);
+  r = r.it("two tiles have one road with a part that is too small", test_small_parts);
   r = r.it("a trip has its steps", test_trip);
   r = r.it("a trip goes the right way in a street with one direction", test_one_way);
   r = r.it("a trip does not start on a road with no way out", test_islands);
