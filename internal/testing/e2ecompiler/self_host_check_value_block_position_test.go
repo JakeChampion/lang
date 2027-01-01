@@ -203,6 +203,9 @@ func linesAgreeWithGo(t *testing.T, before, after string, lines []string) {
 			}
 			goOut, _ := exec.Command(oracle, "-check", p).CombinedOutput()
 			shOut, _ := exec.Command(cli, "-check", p, root).CombinedOutput()
+			if strings.Contains(string(goOut), "error[P") {
+				t.Fatalf("the program does not parse, so no check ran\n%s", goOut)
+			}
 			want := lead.FindAllString(string(goOut), -1)
 			got := lead.FindAllString(string(shOut), -1)
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {

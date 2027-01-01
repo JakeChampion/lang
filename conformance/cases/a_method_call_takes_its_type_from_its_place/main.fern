@@ -1,0 +1,98 @@
+import "core/map";
+import "std/number_parse";
+import "std/option";
+import "std/string";
+
+struct Code {
+  text: string,
+}
+
+struct Slot {
+  made: i64,
+}
+
+trait Make {
+  function make(s: string): Self;
+}
+
+impl Make for i64 {
+  function make(s: string): i64 {
+    s.len() as i64
+  }
+}
+
+impl Make for string {
+  function make(s: string): string {
+    s + "!"
+  }
+}
+
+function (c: Code) build[T: Make](): T {
+  T.make(c.text)
+}
+
+function (c: Code) pair[T: Make, W](w: W): (T, W) {
+  (T.make(c.text), w)
+}
+
+function (c: Code) twice(n: i64): i64 {
+  n * 2
+}
+
+function port(r: Result[i64, number_parse.ParseNumberError]): i64 {
+  match r {
+    Ok(n) => n,
+    Err(_) => -1,
+  }
+}
+
+function same[T](a: T): T {
+  a
+}
+
+function or_zero(o: Option[i64]): i64 {
+  o.unwrap_or(0)
+}
+
+function label(s: string): string {
+  s
+}
+
+function main(): i32 {
+  let c = Code { text: "abcd" };
+  let on = c.text.len() > 2;
+
+  print(port("42".parse()).to_string());
+  print(port("x".parse()).to_string());
+  print(port(if on { "7".parse() } else { "8".parse() }).to_string());
+
+  print(label(c.build()));
+  print(c.twice(c.build()).to_string());
+  print(or_zero(Some(c.build())).to_string());
+  print(same[i64](c.build()).to_string());
+
+  let slot = Slot { made: c.build() };
+  print(slot.made.to_string());
+  let made = 1 as i64;
+  made = c.build();
+  print(made.to_string());
+
+  let part: (i64, string) = (c.build(), c.build());
+  print(part.0.to_string() + " " + part.1);
+
+  let list: i64[] = [c.build()];
+  list = list.append(c.build());
+  print(list[0].to_string() + " " + list[1].to_string());
+
+  let m: Map[string, i64] = Map { "k": c.build() };
+  print(m.get("k").unwrap_or(0).to_string());
+
+  let f = (d: Code): string => d.build();
+  print(f(c));
+
+  let inferred: (i64, string) = c.pair("w");
+  print(inferred.0.to_string() + " " + inferred.1);
+  let written = c.pair[string, i32](5);
+  print(written.0 + " " + written.1.to_string());
+  0
+}

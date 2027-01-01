@@ -6497,6 +6497,9 @@ function ctor_payload_diags(e: ast.Expr, to: typeinfo.Type, s: Scope): util.Diag
   if let ast.ExprStructLit(sl) = e {
     return struct_lit_field_diags(sl, to, s);
   }
+  if let ast.ExprCall(c) = e {
+    out = call_dest_bound_diags(c, to, s);
+  }
   let args: typeinfo.Type[] = [];
   let owner = "";
   if let typeinfo.TypeUnion(u) = to {
@@ -6555,10 +6558,21 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
   out
 }
 
-// ctor_payload_parts gives each value that e, a value block, an array or a
-// tuple, holds, with the type of its place in to.
+// ctor_payload_parts gives each value that e, a value block, an array, a map
+// or a tuple, holds, with the type of its place in to.
 function ctor_payload_parts(e: ast.Expr, to: typeinfo.Type): VbStore[] {
   let out: VbStore[] = [];
+  if mlit_is_desugared(e) {
+    if let typeinfo.TypeMap(tm) = to {
+      for key in mlit_column(e, 0) {
+        out = out.append(VbStore { e: key, t: tm.key });
+      }
+      for value in mlit_column(e, 1) {
+        out = out.append(VbStore { e: value, t: tm.value });
+      }
+    }
+    return out;
+  }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
       for value in mx_body_result_exprs(ast.vb_body(c)) {
@@ -9751,27 +9765,51 @@ function dest_bound_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag
     return eout;
   }
   if let ast.ExprCall(c) = e {
-    if let ast.ExprIdent(id) = c.callee {
-      let Some(sig) = s.ident_sig(id) else {
-        return none;
-      };
-      if sig.all_type_params.len() == 0 || sig.ret_type_name.len() == 0 || c.args.len() != sig.param_types.len() {
-        return none;
-      }
-      let (cn, ct) = call_bindings(sig, c, s);
-      if bound_arg_diags(sig, c, cn, ct, s).len() > 0 {
-        return none;
-      }
-      let (bn, bt) = arg_bindings(sig, c, s);
-      let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), bn, bt);
-      if dn.len() == bn.len() {
-        return none;
-      }
-      let (fn_, ft) = bound_bindings(sig, s, dn, dt);
-      return util.append_diags(dest_bound_e021(sig, c, dn, dt, bn.len(), s), bound_arg_diags(sig, c, fn_, ft, s));
-    }
+    return call_dest_bound_diags(c, dest, s);
   }
   none
+}
+
+// call_dest_bound_diags checks the bounds of the type parameters that only the
+// destination dest binds in the call c.
+function call_dest_bound_diags(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  let none: util.Diag[] = [];
+  if let ast.ExprIdent(id) = c.callee {
+    let Some(sig) = s.ident_sig(id) else {
+      return none;
+    };
+    if sig.all_type_params.len() == 0 || sig.ret_type_name.len() == 0 || c.args.len() != sig.param_types.len() {
+      return none;
+    }
+    let (cn, ct) = call_bindings(sig, c, s);
+    if bound_arg_diags(sig, c, cn, ct, s).len() > 0 {
+      return none;
+    }
+    let (bn, bt) = arg_bindings(sig, c, s);
+    let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), bn, bt);
+    if dn.len() == bn.len() {
+      return none;
+    }
+    let (fn_, ft) = bound_bindings(sig, s, dn, dt);
+    return util.append_diags(dest_bound_e021(sig, c, dn, dt, bn.len(), s), bound_arg_diags(sig, c, fn_, ft, s));
+  }
+  if let Some(view) = open_method_call(c, s) {
+    let sig = bounded_method_sig(view);
+    let (dn, dt) = bindings_from_result(sig, dest, s, view.names, view.types);
+    let (fn_, ft) = bound_bindings(sig, s, dn, dt);
+    return util.append_diags(dest_bound_e021(sig, c, dn, dt, view.names.len(), s), bound_arg_diags(sig, c, fn_, ft, s));
+  }
+  none
+}
+
+// bounded_method_sig is the signature of view with the bounds of the method
+// and the name that a diagnostic gives it.
+function bounded_method_sig(view: MethodCallView): FuncSig {
+  let bounds = view.sig.type_params.map((tp: string) => {
+    let at = util.index_of_str(view.method.type_params, tp);
+    if at >= 0 && at < view.method.type_bounds.len() { view.method.type_bounds[at] } else { "" }
+  });
+  FuncSig { ...view.sig, name: method_site(view.recv, view.method.receiver_type, view.method.name), type_bounds: bounds }
 }
 
 function dest_bound_e021(sig: FuncSig, c: ast.ExprCall, dn: string[], dt: typeinfo.Type[], from: i32, s: Scope): util.Diag[] {
@@ -13617,9 +13655,7 @@ function keep_code(diags: util.Diag[], code: string): util.Diag[] {
 function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions: UnionSig[], what: string, line: i32, col: i32): util.Diag[] {
   let t = type_at(value, ty, cur);
   let out = dest_value_diags(value, ty, cur);
-  let bound = dest_bound_diags(value, ty, cur);
-  out = util.append_diags(out, bound);
-  if bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur)) {
+  if dest_bound_diags(value, ty, cur).len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur)) {
     out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + value_label(value, t, ty, cur) + str_copy_hint(t, ty), line, col));
   }
   out
@@ -29198,10 +29234,8 @@ function range_index_assign_msg(name: string): string {
 function assign_value_diags(value: ast.Expr, tt: typeinfo.Type, what: string, report_misfit: bool, line: i32, col: i32, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let vt = type_at(value, tt, cur);
   let out = dest_value_diags(value, tt, cur);
-  let abound = dest_bound_diags(value, tt, cur);
-  out = util.append_diags(out, abound);
   let misfit = !settles_to_dest(value, tt, cur) && !(type_assignable(vt, tt, unions) && dyn_conforms(vt, tt, cur));
-  if report_misfit && abound.len() == 0 && !is_unknown(tt) && !is_unknown(vt) && (misfit || fills_unsettled_argument(vt, tt)) {
+  if report_misfit && dest_bound_diags(value, tt, cur).len() == 0 && !is_unknown(tt) && !is_unknown(vt) && (misfit || fills_unsettled_argument(vt, tt)) {
     out = out.append(dg_at("E003", what + ": expected " + type_label(tt) + ", got " + value_label(value, vt, tt, cur) + str_copy_hint(vt, tt), line, col));
   }
   out
@@ -29326,7 +29360,6 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
           }
           out = util.append_diags(out, dest_value_diags(v.init, declared, cur));
           let vbound = dest_bound_diags(v.init, declared, cur);
-          out = util.append_diags(out, vbound);
           // A let type that names an unknown type has its E064 only.
           let spelling = typeref.fn_tag_spelling(v.type_name, v.sig);
           let unknown_name = util.index_of_str(cur.tparams, spelling) < 0 && e064_unknown_bare(spelling, cur.type_names());
@@ -53918,8 +53951,8 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
 // type_args_with are the type arguments of the call c after fix settles the
 // literal widths in its bindings.
 function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
-  if let ast.ExprFieldAccess(fa) = c.callee {
-    return if c.type_args.len() > 0 { c.type_args } else { method_type_args_with(c, fa, s, fix) };
+  if let ast.ExprFieldAccess(_) = c.callee {
+    return if c.type_args.len() > 0 { c.type_args } else { method_type_args_with(c, s, fix) };
   }
   let Some(sig) = free_generic_sig(c, s) else {
     return c.type_args;
@@ -53935,24 +53968,57 @@ function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], type
   spelled
 }
 
-// method_type_args_with is type_args_with for the method call c. It gives only
-// the type parameters that the method declares. The receiver gives the others.
-function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+// A MethodCallView is a call of a method that declares type parameters of its
+// own. The receiver gives the first `owned` type parameters of sig. The names
+// and types are the bindings that the receiver and the arguments give.
+struct MethodCallView { sig: FuncSig, method: MethodSig, recv: typeinfo.Type, owned: i32, names: string[], types: typeinfo.Type[] }
+
+function method_call_view(c: ast.ExprCall, s: Scope): Option[MethodCallView] {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
   let recv = check_expr(fa.obj, s);
   let Some(msig) = called_method(fa.field, recv, s) else {
-    return [];
+    return None;
   };
   if msig.all_type_params.len() == 0 || c.args.len() != msig.param_types.len() {
-    return [];
+    return None;
   }
   let sig = method_view_sig(msig, s);
   let owned = ref_type_vars(typeref.parse_type_ref(msig.receiver_type), msig.all_type_params, s, []).len();
   if sig.all_type_params.len() == owned {
-    return [];
+    return None;
   }
   let mb = method_binding(c, msig, recv, s);
-  let spelled = spelled_type_args(sig, mb.names, caller_params_named(c, fix(sig, mb.names, mb.types), s));
-  if spelled.len() == 0 { [] } else { spelled.slice(owned, spelled.len()) }
+  Some(MethodCallView { sig: sig, method: msig, recv: recv, owned: owned, names: mb.names, types: mb.types })
+}
+
+// open_method_call is the view of the method call c when c has no type
+// arguments and only a destination can bind a type parameter of the method, as
+// in `s.parse()`.
+function open_method_call(c: ast.ExprCall, s: Scope): Option[MethodCallView] {
+  if c.type_args.len() > 0 && !open_type_argument(c, s) {
+    return None;
+  }
+  let Some(view) = method_call_view(ast.ExprCall { ...c, type_args: [] }, s) else {
+    return None;
+  };
+  let ret = sig_ret_ref(view.sig);
+  let open = view.sig.all_type_params.slice(view.owned, view.sig.all_type_params.len()).any((tp: string) => {
+    let at = util.index_of_str(view.names, tp);
+    type_ref_names_any(ret, [tp]) && (at < 0 || type_contains_unknown(view.types[at]) || holds_unbound_argument(view.types[at]))
+  });
+  if open { Some(view) } else { None }
+}
+
+// method_type_args_with is type_args_with for the method call c. It gives only
+// the type parameters that the method declares. The receiver gives the others.
+function method_type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+  let Some(view) = method_call_view(c, s) else {
+    return [];
+  };
+  let spelled = spelled_type_args(view.sig, view.names, caller_params_named(c, fix(view.sig, view.names, view.types), s));
+  if spelled.len() == 0 { [] } else { spelled.slice(view.owned, spelled.len()) }
 }
 
 // unreturned_widths_fixed gives each literal width in the bindings bt its
@@ -54090,6 +54156,11 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
+    let Some(view) = open_method_call(c, s) else {
+      return e;
+    };
+    let (names, types) = bindings_from_result(view.sig, dest, s, view.names, view.types);
+    return stamped_call(e, c, view.sig, view.owned, names, types, s);
   }
   let Some(sig) = free_generic_sig(c, s) else {
     return e;
@@ -54101,7 +54172,15 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
   let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
-  let spelled = spelled_type_args(sig, names, own_params_named(types, s));
+  stamped_call(e, c, sig, 0, names, types, s)
+}
+
+// stamped_call is the call c of sig with the type arguments that the bindings
+// give, without the first `owned` of them. It is e when one of these bindings
+// is not settled.
+function stamped_call(e: ast.Expr, c: ast.ExprCall, sig: FuncSig, owned: i32, names: string[], types: typeinfo.Type[], s: Scope): ast.Expr {
+  let given = FuncSig { ...sig, all_type_params: sig.all_type_params.slice(owned, sig.all_type_params.len()) };
+  let spelled = spelled_type_args(given, names, own_params_named(types, s));
   if spelled.len() == 0 {
     return e;
   }
@@ -54154,9 +54233,9 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
 
 // generic_call_value is true when e, a part of e or a value that the value
 // block e gives is a call of a generic function with no type arguments, or a
-// method call on an open call, or an open_struct_lit. A part is an element of
-// an array or tuple literal, a field value of a struct literal or a payload of
-// a variant.
+// method call on an open call, or an open_method_call, or an open_struct_lit. A
+// part is an element of an array or tuple literal, a field value of a struct
+// literal or a payload of a variant.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return any_generic_call_value(a.elements, s);
@@ -54176,7 +54255,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprLambda(lm) = c.callee {
     return ast.is_value_block(c) && scoped_leaves(e, s).0.any((v: ScopedLeaf) => any_generic_call_value([v.value], v.scope));
   }
-  if open_call_receiver(c, s) {
+  if open_call_receiver(c, s) || open_method_call(c, s).is_some() {
     return true;
   }
   let ast.ExprIdent(id) = c.callee else {
