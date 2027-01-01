@@ -12248,6 +12248,19 @@ function collect_func_sigs(funcs: ast.FuncDecl[], tn: TypeNames): FuncSig[] {
 
 struct MethodBinding { names: string[], types: typeinfo.Type[], full: string[] }
 
+// open_floats_given is types, where the result of a function argument gives its
+// float type to a type parameter that an open float literal binds.
+function open_floats_given(names: string[], types: typeinfo.Type[], ref: typeref.TypeRef, actual: typeinfo.Type, full: string[], s: Scope): typeinfo.Type[] {
+  let (given, gtypes) = gc_bind_param(ref, actual, full, s.type_names(), [], []);
+  for k in 0..names.len() {
+    let at = util.index_of_str(given, names[k]);
+    if at >= 0 && is_poly_float(types[k]) && is_float(gtypes[at]) && settled_number(gtypes[at]) {
+      types = types.with(k, gtypes[at]);
+    }
+  }
+  types
+}
+
 function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s: Scope): MethodBinding {
   let rb = receiver_binding(msig, c.type_args, recv, s);
   let full = rb.full;
@@ -12268,6 +12281,9 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
       let dest = type_from_ref_subst(ref, w.names, w.types, s.type_names());
       let actual = type_at(c.args[mi], dest, s);
       w = bind_whole_arg(ref, actual, literal_tier(c.args[mi], s), full, s.type_names(), w).0;
+      if typeref.ref_is_fn_value(ref) {
+        w = ArgWalk { ...w, types: open_floats_given(w.names, w.types, ref, actual, full, s) };
+      }
     }
     mi += 1;
   }
@@ -66905,9 +66921,14 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   for k in 0..c.args.len() {
     let at = lit_settled_lambda(c.args[k], check_expr(c.args[k], ts), s, st);
     let result = function_result(at);
-    let floats = is_float(result) && lit_func_group(c.args[k], lit_keyed(s, st)) >= 0;
+    let literal = lit_func_group(c.args[k], lit_keyed(s, st)) >= 0;
+    let floats = is_float(result) && literal;
     let pref = typeref.parse_type_ref(ms.param_type_names[k]);
     let held = if hn.len() == tps.len() { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
+    if literal && is_integer(result) && is_float(function_result(held)) {
+      // An integer literal result takes the float of the receiver.
+      continue;
+    }
     if !given && float_beside_int(held, at) {
       let width = float_leaf_width(c, k, s, st);
       at = settled_literal_parts(parts_mapped(at, (t: typeinfo.Type): typeinfo.Type => if is_poly_float(t) { width } else { t }));
