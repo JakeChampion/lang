@@ -2152,7 +2152,7 @@ function main(): i32 {
 			t.Errorf("no preopen: component exited %d with stdout %q, want 0 and %q", ec, string(noDirOut), "not found")
 		}
 
-		writeBin := build(t, "write", "function main(): i32 { match (write_file(\"out.txt\", \"written\")) { Err(e) => { return 1; }, Ok(_) => {} } return 0; }\n")
+		writeBin := build(t, "write", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.write(\"out.txt\", \"written\")) { Err(e) => { return 1; }, Ok(_) => {} } return 0; }\n")
 		wDir := t.TempDir()
 		if ec := exec.Command(wasmtime, "run", "--dir", wDir+"::/", writeBin).Run(); ec != nil {
 			t.Fatalf("write: wasmtime run failed: %v", ec)
@@ -2161,7 +2161,7 @@ function main(): i32 {
 			t.Errorf("write: out.txt = %q (err %v), want %q", string(got), err, "written")
 		}
 
-		rwBin := build(t, "rw", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (write_file(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, Err(e) => { return 1; } } }\n")
+		rwBin := build(t, "rw", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (filesystem.write(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, Err(e) => { return 1; } } }\n")
 		rwDir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(rwDir, "in.txt"), []byte("copy me"), 0o644); err != nil {
 			t.Fatalf("write in.txt: %v", err)
@@ -2176,7 +2176,7 @@ function main(): i32 {
 		fdBin := build(t, "fdloop", `import "std/filesystem";
 function round(): i32 {
     let s: string = "line\n";
-    match (write_file("f.txt", s)) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write("f.txt", s)) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.read("f.txt")) { Ok(t) => { if (t.len() != s.len()) { return 2; } }, Err(_) => { return 2; } }
     match (filesystem.read_bytes("f.txt")) { Ok(b) => { if (b.len() != s.len()) { return 3; } }, Err(_) => { return 3; } }
     return 0;
@@ -2330,7 +2330,7 @@ function main(): i32 {
 			t.Errorf("read+env: stdout = %q, want %q", string(out), "X-DATA")
 		}
 
-		rwEnv := build(t, "rw_env", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (env(\"P\")) { Some(v) => { match (write_file(\"out.txt\", v)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, None => { return 3; } } }, Err(e) => { return 1; } } }\n")
+		rwEnv := build(t, "rw_env", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (env(\"P\")) { Some(v) => { match (filesystem.write(\"out.txt\", v)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, None => { return 3; } } }, Err(e) => { return 1; } } }\n")
 		d2 := mkdir(t)
 		if ec := exec.Command(wasmtime, "run", "--dir", d2+"::/", "--env", "P=ENV", rwEnv).Run(); ec != nil {
 			t.Fatalf("rw+env: run failed: %v", ec)
@@ -2339,7 +2339,7 @@ function main(): i32 {
 			t.Errorf("rw+env: out.txt = %q, want %q", string(got), "ENV")
 		}
 
-		rndWrite := build(t, "rnd_write", "import \"std/rand\";\nfunction main(): i32 { let x: i32 = rand.next_i32(); if (x != x) { return 9; } match (write_file(\"out.txt\", \"R\")) { Err(e) => { return 1; }, Ok(_) => {} } return 0; }\n")
+		rndWrite := build(t, "rnd_write", "import \"std/filesystem\";\nimport \"std/rand\";\nfunction main(): i32 { let x: i32 = rand.next_i32(); if (x != x) { return 9; } match (filesystem.write(\"out.txt\", \"R\")) { Err(e) => { return 1; }, Ok(_) => {} } return 0; }\n")
 		d3 := t.TempDir()
 		if ec := exec.Command(wasmtime, "run", "--dir", d3+"::/", rndWrite).Run(); ec != nil {
 			t.Fatalf("random+write: run failed: %v", ec)
@@ -2354,7 +2354,7 @@ function main(): i32 {
 			t.Errorf("read+args: stdout = %q, want %q (argv0+1, then DATA)", string(out), "2DATA")
 		}
 
-		rwArgs := build(t, "rw_args", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { let n = args().len(); match (write_file(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return n - n; }, Err(e) => { return 1; } } }\n")
+		rwArgs := build(t, "rw_args", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { let n = args().len(); match (filesystem.write(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return n - n; }, Err(e) => { return 1; } } }\n")
 		d5 := mkdir(t)
 		if ec := exec.Command(wasmtime, "run", "--dir", d5+"::/", rwArgs, "x", "y").Run(); ec != nil {
 			t.Fatalf("rw+args: run failed: %v", ec)

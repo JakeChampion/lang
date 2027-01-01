@@ -1,5 +1,6 @@
 // Runs the engine on the host, with no audio device. With SYNTH_WAV set to
 // a directory, it writes the sound of each preset there as a WAV file.
+import "std/filesystem";
 import "std/f64";
 import "std/hash";
 import "std/test";
@@ -496,7 +497,7 @@ function test_each_preset_keeps_its_sound(): test.TestOutcome {
     let s = chord(p);
     if let Some(dir) = env("SYNTH_WAV") {
       if let Ok(file) = offline.wav_file(s, RATE) {
-        let wrote = write_file_bytes(dir + "/" + file_name(p), file);
+        let wrote = filesystem.write_bytes(dir + "/" + file_name(p), file);
       }
     }
     got = got.append(fingerprint(s));

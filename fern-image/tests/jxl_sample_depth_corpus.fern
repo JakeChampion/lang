@@ -29,7 +29,7 @@ function emit(floating: bool, precision: u32, exponent: u32, budget: i32, prefix
       let size = output.bits;
       let data = hex.encode(output.bytes);
       print(f"{index} pack ok {size} {data}");
-      if let Err(_) = write_file_bytes(path + ".packed", output.bytes) {
+      if let Err(_) = filesystem.write_bytes(path + ".packed", output.bytes) {
         return 4;
       }
     },

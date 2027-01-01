@@ -25,7 +25,7 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		{"write open with", `filesystem.writer_with(p, 0)`},
 		{"read text", `filesystem.read(p)`},
 		{"read bytes", `filesystem.read_bytes(p)`},
-		{"write", `write_file(p, "content")`},
+		{"write", `filesystem.write(p, "content")`},
 		{"stat", `filesystem.metadata(p)`},
 		{"lstat", `filesystem.link_metadata(p)`},
 		{"unlink", `filesystem.remove(p)`},

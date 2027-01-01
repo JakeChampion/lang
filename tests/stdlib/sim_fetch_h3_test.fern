@@ -156,7 +156,7 @@ function test_file_body_over_h3(): test.TestOutcome {
   for i in 0..300000 {
     data = data.append((i % 251) as u8);
   }
-  if let Err(e) = write_file_bytes(path, data) {
+  if let Err(e) = filesystem.write_bytes(path, data) {
     return test.fail("write_file_bytes failed");
   }
   let d = dated(9);

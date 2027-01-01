@@ -42,16 +42,17 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): () {
-  let _ = write_file("/tmp/fern-caps-out.txt", s);
+		"helper/lib.fern": `import "std/filesystem";
+pub function save(s: string): () {
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	var out strings.Builder
 	if err := runCapabilities(filepath.Join(root, "app", "main.fern"), platforms.Host(), &out); err != nil {
 		t.Fatal(err)
 	}
-	want := "app  fs,net  (example: main → lib__save → write_file)\n" +
-		"helper  fs  (example: lib__save → write_file)\n"
+	want := "app  fs,net  (example: main → lib__save → filesystem__write → write_file)\n" +
+		"helper  fs  (example: lib__save → filesystem__write → write_file)\n"
 	if out.String() != want {
 		t.Fatalf("report:\ngot  %q\nwant %q", out.String(), want)
 	}
@@ -86,8 +87,9 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): () {
-  let _ = write_file("/tmp/fern-caps-out.txt", s);
+		"helper/lib.fern": `import "std/filesystem";
+pub function save(s: string): () {
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	err, warns := runEnforce(t, filepath.Join(root, "app", "main.fern"))
@@ -108,9 +110,10 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): () {
+		"helper/lib.fern": `import "std/filesystem";
+pub function save(s: string): () {
   let l = tcp_listen(0);
-  let _ = write_file("/tmp/fern-caps-out.txt", s);
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	entry := filepath.Join(root, "app", "main.fern")
@@ -124,8 +127,8 @@ function main(): i32 {
 	}
 	var ce *checker.Error
 	if errs, ok := err.(diag.Errors); !ok || len(errs) != 1 || !errors.As(errs[0], &ce) ||
-		!strings.HasSuffix(ce.Path, filepath.Join("helper", "lib.fern")) || ce.Pos.Line != 1 || ce.Pos.Col != 5 {
-		t.Errorf("E070 should sit at helper/lib.fern:1:5, got %+v", ce)
+		!strings.HasSuffix(ce.Path, filepath.Join("helper", "lib.fern")) || ce.Pos.Line != 2 || ce.Pos.Col != 5 {
+		t.Errorf("E070 should sit at helper/lib.fern:2:5, got %+v", ce)
 	}
 	if warns != "" {
 		t.Errorf("governed package should error, not warn: %q", warns)
@@ -185,8 +188,9 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): () {
-  let _ = write_file("/tmp/fern-caps-out.txt", s);
+		"helper/lib.fern": `import "std/filesystem";
+pub function save(s: string): () {
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	entry := filepath.Join(root, "app", "main.fern")
@@ -194,7 +198,7 @@ function main(): i32 {
 	if err != nil {
 		t.Fatalf("ungoverned usage must not error (warn-and-allow), got: %v", err)
 	}
-	want := filepath.Join(root, "helper", "lib.fern") + ":1:5: warning[W002]: package \"helper\" reaches 'fs' (write_file) but no capabilities key governs it: save → write_file; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)\n"
+	want := filepath.Join(root, "helper", "lib.fern") + ":2:5: warning[W002]: package \"helper\" reaches 'fs' (write_file) but no capabilities key governs it: save → write → write_file; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)\n"
 	if warns != want {
 		t.Errorf("warnings:\ngot  %q\nwant %q", warns, want)
 	}
@@ -206,9 +210,10 @@ function main(): i32 {
 func TestEnforceCapabilitiesRootSilent(t *testing.T) {
 	root := writeCapsTree(t, map[string]string{
 		"app/fern.toml": "[package]\nname = \"app\"\n",
-		"app/main.fern": `function main(): i32 {
+		"app/main.fern": `import "std/filesystem";
+function main(): i32 {
   let l = tcp_listen(0);
-  let _ = write_file("/tmp/fern-caps-out.txt", "x");
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", "x");
   return 0;
 }`,
 		"bare.fern": `import "std/clock";
@@ -234,9 +239,10 @@ function main(): i32 {
   return 0;
 }`,
 		"a/fern.toml": "[package]\nname = \"a\"\nlib = \"a.fern\"\n[dependencies]\nb = { path = \"../b\" }\n",
-		"a/a.fern": `import "b";
+		"a/a.fern": `import "std/filesystem";
+import "b";
 pub function fetch(s: string): () {
-  let _ = write_file("/tmp/fern-caps-out.txt", s);
+  let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
   b.send(s);
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",

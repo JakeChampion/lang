@@ -1,0 +1,48 @@
+// A local of a struct literal is open until a use gives its type. A generic
+// call of a struct literal beside it takes the same type.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Box[T] { v: T }
+
+function ident[T](a: T): T {
+  a
+}
+
+function same[T: cmp.Eq](a: Box[T], b: Box[T]): bool {
+  a == b
+}
+
+function compared(): () {
+  let a = Box { v: 2 };
+  print(a == ident(Box { v: 3 }));
+  print(a.v + 5000000000);
+  let b = Box { v: 3 };
+  print(ident(Box { v: 3 }) == b);
+  print(b.v + 5000000000);
+}
+
+function arguments(): () {
+  let a = Box { v: 2 };
+  print(same(a, ident(Box { v: 2 })));
+  print(a.v + 5000000000);
+  let b = Box { v: 2 };
+  print(same(ident(ident(Box { v: 3 })), b));
+  print(b.v + 5000000000);
+}
+
+function receivers(half: f32): () {
+  let a = Box { v: 2 };
+  print(a.eq(ident(Box { v: 3 })));
+  print(a.v + 5000000000);
+  let b = Box { v: 2.5 };
+  print(b.eq(ident(Box { v: 2.5 })));
+  print(b.v + half);
+}
+
+function main(): i32 {
+  compared();
+  arguments();
+  receivers(0.5);
+  0
+}

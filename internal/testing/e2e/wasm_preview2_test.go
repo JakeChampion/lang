@@ -238,7 +238,7 @@ func TestWasmPreview2FileReadWriteAdapterFree(t *testing.T) {
 function main(): i32 {
     match (filesystem.read("in.txt")) {
         Ok(content) => {
-            match (write_file("out.txt", content)) { Err(e) => { return 2; }, Ok(_) => {} }
+            match (filesystem.write("out.txt", content)) { Err(e) => { return 2; }, Ok(_) => {} }
             return 0;
         },
         Err(e) => { return 1; }
@@ -377,7 +377,7 @@ function main(): i32 {
         content = content + "hello world\n";
         i = i + 1;
     }
-    match (write_file("rwf.txt", content)) {
+    match (filesystem.write("rwf.txt", content)) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }
@@ -1077,9 +1077,10 @@ func TestWasmPreview2TcpFileWriteAdapterFree(t *testing.T) {
 	probe.Close()
 	p := itoa(port)
 
-	run("wsrv", `function main(): i32 {
+	run("wsrv", `import "std/filesystem";
+function main(): i32 {
     print("write server");
-    match (write_file("access.log", "GET / 200\n")) { Err(e) => { return 3; }, Ok(_) => {} }
+    match (filesystem.write("access.log", "GET / 200\n")) { Err(e) => { return 3; }, Ok(_) => {} }
     let s: Socket = tcp_listen(`+p+`);
     if (s.fd < 0) { return 1; }
     tcp_close(s);

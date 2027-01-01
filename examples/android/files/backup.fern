@@ -79,7 +79,7 @@ pub function write(p: files.Prefs, servers: files.Saved[], password: string, sal
   let Ok(text) = seal(p, servers, password, salt) else {
     return false;
   };
-  write_file(path, text).is_ok()
+  filesystem.write(path, text).is_ok()
 }
 
 // The preferences and the servers of the backup file at `path`.

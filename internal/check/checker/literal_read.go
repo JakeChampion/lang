@@ -413,7 +413,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) {
+				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openLitRead(el) {
 					return nil
 				}
 				out = append(out, el)

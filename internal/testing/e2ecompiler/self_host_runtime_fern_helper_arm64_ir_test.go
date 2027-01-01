@@ -22,7 +22,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
-		"    match (write_file(\"/tmp/fern_lockin.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
+		"    match (filesystem.write(\"/tmp/fern_lockin.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (filesystem.read(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (filesystem.remove(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
@@ -166,7 +166,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
-		"    match (write_file(\"/tmp/fern_lockin_d.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
+		"    match (filesystem.write(\"/tmp/fern_lockin_d.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (filesystem.read(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (filesystem.remove(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +

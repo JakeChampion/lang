@@ -1,6 +1,7 @@
 // The look of the screen, drawn on a frame in memory. Each case checks the
 // colours at points of the buttons, and the dot font has a case of its own. With WALKIE_UI_PNG set to a directory,
 // the test also writes each screen there as a PNG file.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/text";
 import "std/android/ui/sim";
@@ -58,7 +59,7 @@ function save(f: draw.Frame, path: string): () {
     }
   }
   if let Ok(bytes) = png.encode_rgb8(f.width(), f.height(), rgb) {
-    let written = write_file_bytes(path, bytes);
+    let written = filesystem.write_bytes(path, bytes);
   }
 }
 

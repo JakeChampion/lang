@@ -54,7 +54,7 @@ function keep(dir: string, path: string, img: draw.Image): bool {
     return false;
   };
   let made = filesystem.make_directories(dir);
-  if write_file_bytes(path + ".part", file).is_err() {
+  if filesystem.write_bytes(path + ".part", file).is_err() {
     let gone = filesystem.remove(path + ".part");
     return false;
   }

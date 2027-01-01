@@ -68,7 +68,7 @@ function prop(dir: string, name: string): string {
 
 // The GPU calls of the app go to a log of their own.
 function gpu_line(dir: string, line: string): () {
-  let ok = write_file(dir + "/gpu", testkit.read_text(dir + "/gpu") + line + "\n");
+  let ok = filesystem.write(dir + "/gpu", testkit.read_text(dir + "/gpu") + line + "\n");
 }
 
 // The last items for an accessibility service, one "id text actions" line
@@ -78,16 +78,16 @@ function access_line(dir: string, items: android.AccessItem[]): () {
   for it in items {
     lines = lines.append(it.id.to_string() + " " + it.text + " " + it.actions.to_string());
   }
-  let ok = write_file(dir + "/access", lines.join("\n"));
+  let ok = filesystem.write(dir + "/access", lines.join("\n"));
 }
 
 // The calls to the text field of the keyboard go to a log of their own.
 function field_line(dir: string, line: string): () {
-  let ok = write_file(dir + "/field", testkit.read_text(dir + "/field") + line + "\n");
+  let ok = filesystem.write(dir + "/field", testkit.read_text(dir + "/field") + line + "\n");
 }
 
 function log_line(dir: string, line: string): () {
-  let ok = write_file(dir + "/log", testkit.read_text(dir + "/log") + line + "\n");
+  let ok = filesystem.write(dir + "/log", testkit.read_text(dir + "/log") + line + "\n");
 }
 
 // A frame that the fake device presents, as a line of its frame log: the
@@ -117,7 +117,7 @@ function fake(dir: string, now: i64): control.Device {
     is_24h: (): bool => false,
     country: (): string => "US",
     read: (path: string): string => testkit.read_text(path),
-    write: (path: string, text: string): () => { let ok = write_file(path, text); },
+    write: (path: string, text: string): () => { let ok = filesystem.write(path, text); },
     size: (window: usize): (i32, i32) => (W, H),
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => {
       // A test holds the worker with the file "hold" in `dir`.
@@ -137,7 +137,7 @@ function fake(dir: string, now: i64): control.Device {
       true
     },
     translucent: (on: bool): () => log_line(dir, "translucent " + on.to_string()),
-    rotate: (on: bool): () => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
+    rotate: (on: bool): () => { let ok = filesystem.write(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
     stop_ready: (): bool => testkit.read_text(dir + "/service").len() > 0,
     // The file "stopped" holds the packages that are stopped now.
     stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): bool => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
@@ -158,7 +158,7 @@ function fake(dir: string, now: i64): control.Device {
       for i in 0..seq {
         answer += "s";
       }
-      let ok = write_file(dir + "/answer", answer);
+      let ok = filesystem.write(dir + "/answer", answer);
     },
     stop_home: (): () => log_line(dir, "home"),
     notifications: (): () => log_line(dir, "notifications"),
@@ -177,15 +177,15 @@ function fake(dir: string, now: i64): control.Device {
     listener_on: (): bool => false,
     default_allowed: (): string[] => ["com.android.dialer"],
     open_held: (pkg: string, key: string): () => log_line(dir, "held " + key),
-    request_frame: (): () => { let ok = write_file(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
+    request_frame: (): () => { let ok = filesystem.write(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
     property: (name: string): string => prop(dir, name),
     attach_gpu: (p: painter.Painter, window: usize): painter.Painter => {
       gpu_line(dir, "attach");
       p
     },
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => {
-      let ok = write_file(dir + "/frames", testkit.read_text(dir + "/frames") + frame_line(passes) + "\n");
-      let kept = write_file(dir + "/background", background.to_string());
+      let ok = filesystem.write(dir + "/frames", testkit.read_text(dir + "/frames") + frame_line(passes) + "\n");
+      let kept = filesystem.write(dir + "/background", background.to_string());
       p
     },
     detach_gpu: (p: painter.Painter): painter.Painter => {
@@ -230,8 +230,8 @@ function shown_apps(name: string, props: string, extra: string): Run {
 function made_dir(name: string, props: string, extra: string): string {
   let dir = "/tmp/paper-control-" + name + "-" + clock.unix_millis().to_string();
   let made = filesystem.make_directories(dir);
-  let wrote = write_file(dir + "/props", props);
-  let listed = write_file(dir + "/extra", extra);
+  let wrote = filesystem.write(dir + "/props", props);
+  let listed = filesystem.write(dir + "/extra", extra);
   dir
 }
 
@@ -666,7 +666,7 @@ function test_pick_home_apps(): test.TestOutcome {
 function test_held_notifications(): test.TestOutcome {
   let r = shown("held");
   let h = paper.Held { pkg: "com.whatsapp", app: "WhatsApp", title: "Ana", text: "Lunch?", posted: EPOCH, key: "0|com.whatsapp|7" };
-  let ok = write_file(r.dir + "/held", paper.format_held([h]));
+  let ok = filesystem.write(r.dir + "/held", paper.format_held([h]));
   r = at(r, 20, android.Posted(control.KIND_HELD, 0 as usize));
   r = tap(r, "held");
   r = tap(r, "held:0");
@@ -681,10 +681,10 @@ function test_held_notifications(): test.TestOutcome {
 // waits for the next minute.
 function test_wallpaper_from_worker(): test.TestOutcome {
   let dir = made_dir("wallpaper", "", "");
-  let held = write_file(dir + "/hold", "1");
+  let held = filesystem.write(dir + "/hold", "1");
   let r = opened(dir);
   let first = r.s.wall.width().to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
-  let released = write_file(dir + "/hold", "");
+  let released = filesystem.write(dir + "/hold", "");
   let steps = 0;
   while r.s.wall_job.is_some() && steps < 3000 {
     clock.sleep_millis(10i64);
@@ -722,13 +722,13 @@ function test_system_wallpaper_setting(): test.TestOutcome {
   let list = (background(r) == ui.palette().paper.to_string()).to_string();
   let dir = r.dir;
   control.close(r.s);
-  let cleared = write_file(dir + "/log", "");
+  let cleared = filesystem.write(dir + "/log", "");
   let again = opened(dir);
   let restart = logged(again) + " " + again.s.wall_job.is_none().to_string() + " " + (background(again) == ui.scrim().to_string()).to_string();
-  let held = write_file(dir + "/hold", "1");
+  let held = filesystem.write(dir + "/hold", "1");
   again = tap(long_at(again, W / 2, 1300), "background");
   let off = logged(again).replace("\n", "; ") + " " + again.s.wall_job.is_some().to_string();
-  let released = write_file(dir + "/hold", "");
+  let released = filesystem.write(dir + "/hold", "");
   control.close(again.s);
   test.assert_eq(
     [before, on, row, picker, list, restart, off].join(" | "),
@@ -750,7 +750,7 @@ function has(r: Run, act: string): bool {
 // The music setting takes the music button off, with its app row.
 function test_feature_settings(): test.TestOutcome {
   let dir = made_dir("features", "", "");
-  let located = write_file(dir + "/located", "1");
+  let located = filesystem.write(dir + "/located", "1");
   let r = opened(dir);
   let home = has(r, "weather").to_string() + " " + has(r, "music").to_string() + " " + logged(r);
   r = long_at(r, W / 2, 1300);
@@ -761,7 +761,7 @@ function test_feature_settings(): test.TestOutcome {
   r = long_at(r, W / 2, 1300);
   let rows_off = find(r, "weather-on").say + ", " + has(r, "units").to_string() + ", " + find(r, "music-on").say + ", " + has(r, "pick-music").to_string();
   r = at(r, 20, android.Key(4, 1));
-  let cleared = write_file(dir + "/log", "");
+  let cleared = filesystem.write(dir + "/log", "");
   r = at(r, 4000000, android.Resume);
   let quiet = logged(r);
   r = tap(long_at(r, W / 2, 1300), "weather-on");
@@ -782,7 +782,7 @@ function test_rotate_setting(): test.TestOutcome {
   let on = saved(r).rotate.to_string() + " " + testkit.read_text(r.dir + "/rotate").trim();
   let dir = r.dir;
   control.close(r.s);
-  let fresh = write_file(dir + "/rotate", "");
+  let fresh = filesystem.write(dir + "/rotate", "");
   let again = long_at(opened(dir), W / 2, 1300);
   let restart = testkit.read_text(dir + "/rotate").trim() + ", " + find(again, "rotate").say;
   control.close(again.s);
@@ -808,7 +808,7 @@ function test_hidden_app_sleeps(): test.TestOutcome {
   let awake = (control.timeout(r.s, r.now) <= 60050).to_string();
   r = at(r, 16, android.Stop);
   r = at(r, 16, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
-  let cleared = write_file(r.dir + "/asked", "");
+  let cleared = filesystem.write(r.dir + "/asked", "");
   r = at(r, 60000, android.Tick);
   r = at(r, 60000, android.Tick);
   let asleep = testkit.read_text(r.dir + "/asked").len().to_string() + " " + control.timeout(r.s, r.now).to_string();
@@ -829,7 +829,7 @@ function ticks(own r: Run, ms: i64): Run {
     t = at(t, 120, android.Tick);
     let answer = testkit.read_text(t.dir + "/answer");
     if answer.len() > 0 {
-      let cleared = write_file(t.dir + "/answer", "");
+      let cleared = filesystem.write(t.dir + "/answer", "");
       let r = if answer.starts_with("1") { control.PRESS_DONE } else if answer.starts_with("2") { control.PRESS_OFF } else { control.PRESS_NONE };
       t = at(t, 0, android.Posted(control.KIND_PRESS, (answer.len() - 1 << 8 | r) as usize));
     }
@@ -848,11 +848,11 @@ function test_force_stop(): test.TestOutcome {
   let dir = made_dir("stop", "", "");
   let r = tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all");
   let off = logged(r) + ", " + r.s.note;
-  let service = write_file(dir + "/service", "1");
-  let stopped = write_file(dir + "/stopped", "com.whatsapp");
-  let disabled = write_file(dir + "/off", "com.google.android.gm");
-  let absent = write_file(dir + "/absent", "com.instagram.android");
-  let cleared = write_file(dir + "/log", "");
+  let service = filesystem.write(dir + "/service", "1");
+  let stopped = filesystem.write(dir + "/stopped", "com.whatsapp");
+  let disabled = filesystem.write(dir + "/off", "com.google.android.gm");
+  let absent = filesystem.write(dir + "/absent", "com.instagram.android");
+  let cleared = filesystem.write(dir + "/log", "");
   r = tap(long_at(r, W / 2, 1300), "pick-keep");
   r = tap(tap(r, "check:0"), "done");
   let keep = saved(r).keep.join(",");
@@ -873,8 +873,8 @@ function test_force_stop(): test.TestOutcome {
 // at each event.
 function test_force_stop_pace(): test.TestOutcome {
   let dir = made_dir("stop-pace", "", "");
-  let service = write_file(dir + "/service", "1");
-  let absent = write_file(dir + "/absent", "com.android.chrome");
+  let service = filesystem.write(dir + "/service", "1");
+  let absent = filesystem.write(dir + "/absent", "com.android.chrome");
   let r = ticks(tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all"), 120);
   r = at(r, 1, android.Tick);
   let soon = testkit.read_text(dir + "/answer").len();
@@ -887,11 +887,11 @@ function test_force_stop_pace(): test.TestOutcome {
 // A touch on Paper ends a run.
 function test_force_stop_cancel(): test.TestOutcome {
   let dir = made_dir("stop-cancel", "", "");
-  let service = write_file(dir + "/service", "1");
-  let absent = write_file(dir + "/absent", "com.android.chrome");
+  let service = filesystem.write(dir + "/service", "1");
+  let absent = filesystem.write(dir + "/absent", "com.android.chrome");
   let r = tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all");
   let started = logged(r) + " " + control.timeout(r.s, r.now).to_string();
-  let cleared = write_file(dir + "/log", "");
+  let cleared = filesystem.write(dir + "/log", "");
   r = tap_at(r, W / 2, 1300);
   let note = r.s.note;
   r = ticks(r, 6000);

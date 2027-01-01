@@ -1,0 +1,209 @@
+// The way of a car along a trip: where it is, what comes next, when to say it,
+// and when the car is not on the trip any more.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "./graph";
+import "./guide";
+
+// `metres` is how far the car is on the trip, and `step` the index of the next
+// step. `said` is how many times the app spoke of that step. `away` counts the
+// fixes that are not on the trip. `x` and `y` are the place on the trip, and
+// `speed` is in metres each second.
+pub struct Drive { trip: guide.Trip, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
+
+pub function start(t: guide.Trip): Drive {
+  Drive { trip: t, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }
+}
+
+// The distance from the trip that a fix with the error `error` can have.
+function wide(error: f64): f64 {
+  (2.0 * error).max(35.0).min(90.0)
+}
+
+// How many fixes in a row can be away from the trip.
+const AWAY: i32 = 3;
+
+// True when the car needs a new trip.
+pub function (d: Drive) lost(): bool {
+  d.away >= AWAY
+}
+
+// The distance to the end at which the trip is over.
+const THERE: f64 = 25.0;
+
+pub function (d: Drive) done(): bool {
+  d.left() < THERE
+}
+
+// The metres to the end.
+pub function (d: Drive) left(): f64 {
+  d.trip.metres[d.trip.metres.len() - 1] - d.metres
+}
+
+// The seconds to the end.
+pub function (d: Drive) seconds(): i32 {
+  let all = d.trip.metres[d.trip.metres.len() - 1];
+  if all == 0.0 { 0 } else { (d.trip.seconds as f64 * d.left() / all) as i32 }
+}
+
+// The next step, and the metres to it.
+pub function (d: Drive) next(): (guide.Step, f64) {
+  let s = d.trip.steps[d.step.min(d.trip.steps.len() - 1)];
+  (s, (d.trip.metres[s.point] - d.metres).max(0.0))
+}
+
+// The index of the last point of the trip that is not after `metres`.
+function point_at(t: guide.Trip, metres: f64): i32 {
+  let (low, high) = (0, t.metres.len() - 1);
+  while high - low > 1 {
+    let middle = (low + high) / 2;
+    if t.metres[middle] <= metres {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  low
+}
+
+// The place on the trip that is nearest to x, y, between two distances from the
+// start: the distance, the place, and how far it is.
+function nearest(t: guide.Trip, x: f64, y: f64, from: f64, to: f64): (f64, f64, f64, f64) {
+  let unit = graph.metres(y as i32);
+  let (best, at, bx, by) = (1.0e18, from, x, y);
+  let i = point_at(t, from);
+  while i + 1 < t.metres.len() && t.metres[i] <= to {
+    let (ax, ay) = (t.points[2 * i] as f64, t.points[2 * i + 1] as f64);
+    let (dx, dy) = (t.points[2 * i + 2] as f64 - ax, t.points[2 * i + 3] as f64 - ay);
+    let long = dx * dx + dy * dy;
+    let k = if long == 0.0 { 0.0 } else { (((x - ax) * dx + (y - ay) * dy) / long).max(0.0).min(1.0) };
+    let far = (x - ax - k * dx).hypot(y - ay - k * dy) * unit;
+    if far < best {
+      best = far;
+      at = t.metres[i] + k * (t.metres[i + 1] - t.metres[i]);
+      bx = ax + k * dx;
+      by = ay + k * dy;
+    }
+    i += 1;
+  }
+  (at, bx, by, best)
+}
+
+// The direction of the trip at the place of the car, as an angle, 0 for the east
+// and more to the right.
+pub function (d: Drive) heading(): f64 {
+  let t = d.trip;
+  let end = t.metres[t.metres.len() - 1];
+  let (_, x0, y0, _) = nearest(t, d.x, d.y, d.metres - 1.0, d.metres + 1.0);
+  let i = point_at(t, d.metres + 12.0);
+  let j = if d.metres + 12.0 > end { t.metres.len() - 1 } else { (i + 1).min(t.metres.len() - 1) };
+  let (dx, dy) = (t.points[2 * j] as f64 - x0, t.points[2 * j + 1] as f64 - y0);
+  if dx == 0.0 && dy == 0.0 { 0.0 } else { dy.atan2(dx) }
+}
+
+// How far behind the last place the car can be on the trip, and how far after
+// it in one fix.
+const BEHIND: f64 = 40.0;
+
+const AHEAD: f64 = 900.0;
+
+// The drive after a fix at x, y of the world with an error of `error` metres,
+// `seconds` after the last one.
+pub function (d: Drive) moved(x: f64, y: f64, error: f64, seconds: f64): Drive {
+  let (at, px, py, far) = nearest(d.trip, x, y, d.metres - BEHIND, d.metres + AHEAD);
+  if far > wide(error) {
+    return Drive { ...d, away: d.away + 1 };
+  }
+  let speed = if seconds > 0.0 { 0.6 * d.speed + 0.4 * ((at - d.metres) / seconds).max(0.0).min(70.0) } else { d.speed };
+  let step = d.step;
+  // A step is over some metres after its place.
+  while step < d.trip.steps.len() - 1 && d.trip.metres[d.trip.steps[step].point] < at - 5.0 {
+    step += 1;
+  }
+  Drive { ...d, metres: at, x: px, y: py, step: step, said: if step == d.step { d.said } else { 0 }, away: 0, speed: speed }
+}
+
+// The metres before a step at which the app speaks: some time before it, and
+// then just before it.
+function first_call(speed: f64): f64 {
+  (speed * 25.0).max(250.0).min(1200.0)
+}
+
+function last_call(speed: f64): f64 {
+  (speed * 5.0).max(35.0).min(150.0)
+}
+
+// The drive after what the app says now, and the text for the voice, or None
+// when it says nothing.
+pub function (d: Drive) spoken(): (Drive, Option[string]) {
+  let (s, far) = d.next();
+  if d.said < 2 && far <= last_call(d.speed) {
+    return (Drive { ...d, said: 2 }, Some(capital(action(s))));
+  }
+  if d.said < 1 && far <= first_call(d.speed) {
+    return (Drive { ...d, said: 1 }, Some(f"In {distance(far, true)}, {action(s)}."));
+  }
+  (d, None)
+}
+
+function capital(s: string): string {
+  s.take(1).to_ascii_upper() + s.drop(1) + "."
+}
+
+// A distance that is simple to read or to hear. A voice says the long words.
+pub function distance(metres: f64, voice: bool): string {
+  let (m, km) = if voice { (" metres", " kilometres") } else { (" m", " km") };
+  if metres < 95.0 {
+    f"{((metres / 10.0).round() as i32 * 10).max(10)}{m}"
+  } else if metres < 975.0 {
+    f"{(metres / 50.0).round() as i32 * 50}{m}"
+  } else if metres < 9950.0 {
+    f"{(metres / 1000.0).to_string_prec(1)}{km}"
+  } else {
+    f"{(metres / 1000.0).round() as i32}{km}"
+  }
+}
+
+const ORDER: string[] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
+
+// The road of a step: its name, or its number.
+pub function road(s: guide.Step): string {
+  if s.name != "" { s.name } else { s.number }
+}
+
+// What the car does in a step, as a part of a sentence.
+// fern-lint: allow cyclomatic-complexity
+pub function action(s: guide.Step): string {
+  let onto = if road(s) == "" { "" } else { " onto " + road(s) };
+  match s.turn {
+    guide.Leave => "start" + (if road(s) == "" { "" } else { " on " + road(s) }),
+    guide.Left => "turn left" + onto,
+    guide.Right => "turn right" + onto,
+    guide.SlightLeft => "turn slightly left" + onto,
+    guide.SlightRight => "turn slightly right" + onto,
+    guide.SharpLeft => "turn sharp left" + onto,
+    guide.SharpRight => "turn sharp right" + onto,
+    guide.Back => "turn around",
+    guide.KeepLeft => "keep left" + onto,
+    guide.KeepRight => "keep right" + onto,
+    guide.ExitLeft => "take the exit on the left" + onto,
+    guide.ExitRight => "take the exit on the right" + onto,
+    guide.Join => "join " + (if road(s) == "" { "the road" } else { road(s) }),
+    guide.Round(n) => "at the roundabout, take the " + (if n <= ORDER.len() { ORDER[n - 1] } else { f"{n}th" }) + " exit" + onto,
+    guide.Arrive => "you arrive",
+  }
+}
+
+// A time that is simple to read.
+pub function time(seconds: i32): string {
+  let minutes = (seconds + 30) / 60;
+  if minutes < 1 {
+    "1 min"
+  } else if minutes < 60 {
+    f"{minutes} min"
+  } else {
+    f"{minutes / 60} h {minutes % 60} min"
+  }
+}

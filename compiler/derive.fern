@@ -249,7 +249,7 @@ function derived_self_type(sd: ast.StructDecl): string {
   applied_type(sd.name, sd.type_params)
 }
 
-function applied_type(name: string, type_params: string[]): string {
+pub function applied_type(name: string, type_params: string[]): string {
   if type_params.len() == 0 {
     return name;
   }

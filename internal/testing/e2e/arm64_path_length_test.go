@@ -45,7 +45,7 @@ func TestArm64WriteFilePathLengthSweep(t *testing.T) {
 			content := "wrote"
 			src := fmt.Sprintf(`import "std/filesystem";
 function main(): i32 {
-    match (write_file("%s", "%s")) {
+    match (filesystem.write("%s", "%s")) {
         Ok(_) => {
             match (filesystem.read("%s")) {
                 Ok(s) => { return s.len(); },

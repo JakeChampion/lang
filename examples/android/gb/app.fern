@@ -71,7 +71,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 // A file that is not there is not an error.
@@ -80,7 +80,7 @@ function remove(path: string): () {
 }
 
 function write_bytes(path: string, bytes: u8[]): () {
-  let written = write_file_bytes(path, bytes);
+  let written = filesystem.write_bytes(path, bytes);
 }
 
 function window_size(window: usize): (i32, i32) {

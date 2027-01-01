@@ -2716,13 +2716,19 @@ function alias_deps(w: Walk): i32[][] {
   deps
 }
 
-struct Marked { mark: bool[], list: i32[] }
+// A set of slots: slot k is in it when mark[k] is `round`, so a new round is an
+// empty set.
+struct Marked { mark: i32[], round: i32, list: i32[] }
+
+function no_marks(n: i32): Marked {
+  Marked { mark: __alloc_i32(n), round: 1, list: [] }
+}
 
 function add_slot(own m: Marked, k: i32): Marked {
-  if k < 0 || m.mark[k] {
+  if k < 0 || m.mark[k] == m.round {
     return m;
   }
-  Marked { mark: m.mark.with(k, true), list: m.list.append(k) }
+  Marked { mark: m.mark.with(k, m.round), round: m.round, list: m.list.append(k) }
 }
 
 function add_value(own m: Marked, w: Walk, v: i32): Marked {
@@ -2733,10 +2739,7 @@ function add_value(own m: Marked, w: Walk, v: i32): Marked {
 }
 
 function clear_marks(own m: Marked): Marked {
-  for k in m.list {
-    m = Marked { ...m, mark: m.mark.with(k, false) };
-  }
-  Marked { mark: m.mark, list: [] }
+  Marked { mark: m.mark, round: m.round + 1, list: [] }
 }
 
 function in_slots(w: Walk, fl: ssalive.Flow, own m: Marked, bi: i32): Marked {
@@ -2779,26 +2782,23 @@ function push_span(own sp: Spans, list: i32[]): Spans {
 }
 
 function die_slots(lv: Live, own m: Marked, bi: i32, si: i32): Marked {
+  let round = m.round + 1;
+  let mark = m.mark;
   let j = 0;
   while j < lv.in_n[si] {
-    m = Marked { ...m, mark: m.mark.with(lv.slots[lv.in_at[si] + j], true) };
+    mark = mark.with(lv.slots[lv.in_at[si] + j], round);
     j += 1;
   }
   let dies: i32[] = [];
   j = 0;
   while j < lv.row_n[bi] {
     let k = lv.slots[lv.row_at[bi] + j];
-    if !m.mark[k] {
+    if mark[k] != round {
       dies = dies.append(k);
     }
     j += 1;
   }
-  j = 0;
-  while j < lv.in_n[si] {
-    m = Marked { ...m, mark: m.mark.with(lv.slots[lv.in_at[si] + j], false) };
-    j += 1;
-  }
-  Marked { mark: m.mark, list: dies }
+  Marked { mark: mark, round: round, list: dies }
 }
 
 function no_live(why: string): Live {
@@ -2806,7 +2806,7 @@ function no_live(why: string): Live {
 }
 
 function live_rows(w: Walk, fl: ssalive.Flow, takes: Takes): Live {
-  let m = Marked { mark: __alloc_bool(w.tracked), list: [] };
+  let m = no_marks(w.tracked);
   let ins = Spans { slots: [], at: [], n: [] };
   let rows = Spans { slots: [], at: [], n: [] };
   for bi in 0..w.f.blocks.len() {
@@ -2829,7 +2829,7 @@ function live_rows(w: Walk, fl: ssalive.Flow, takes: Takes): Live {
 }
 
 function live_edges(w: Walk, own lv: Live): Live {
-  let m = Marked { mark: __alloc_bool(w.tracked), list: [] };
+  let m = no_marks(w.tracked);
   let dies = Spans { slots: lv.slots, at: [], n: [] };
   let out_at: i32[] = [];
   let nout = 0;

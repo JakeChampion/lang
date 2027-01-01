@@ -26,7 +26,7 @@ function emit(path: string): i32 {
       return 6;
     }
   }
-  if let Err(_) = write_file_bytes(path + ".ycbcr.raw", output) {
+  if let Err(_) = filesystem.write_bytes(path + ".ycbcr.raw", output) {
     return 7;
   }
   print(f"converted {path} {count}");

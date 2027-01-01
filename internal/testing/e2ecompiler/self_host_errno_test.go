@@ -35,10 +35,10 @@ function unit(label: string, r: Result[(), IoError]): () {
 
 function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
-    match (write_file("f.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
+    match (filesystem.write("f.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     report("enoent", filesystem.read("missing.txt"));
     report("enotdir", filesystem.read("f.txt/x"));
-    unit("eisdir", write_file("d", "x"));
+    unit("eisdir", filesystem.write("d", "x"));
     report("einval", filesystem.make_temporary_directory("a/b"));
     unit("enotempty", filesystem.remove_directory("d"));
     print("unknown " + errno.of(Other("", "Unknown error 4095", 0)).to_string());

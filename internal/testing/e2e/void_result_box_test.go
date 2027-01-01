@@ -10,7 +10,7 @@ func voidResultLoopSrc(rounds int) string {
 function main(): i32 {
     let i: i32 = 0;
     while (i < %d) {
-        match (write_file("/tmp/fern_void_result_probe.txt", "x")) { Ok(_) => { }, Err(_) => { return 1; } }
+        match (filesystem.write("/tmp/fern_void_result_probe.txt", "x")) { Ok(_) => { }, Err(_) => { return 1; } }
         match (filesystem.remove("/tmp/fern_void_result_probe.txt")) { Ok(_) => { }, Err(_) => { return 2; } }
         i = i + 1;
     }

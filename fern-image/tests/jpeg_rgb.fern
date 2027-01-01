@@ -33,7 +33,7 @@ function emit(path: string): i32 {
           || plan.row_bytes != layout.width * 6 || plan.planned_bytes != input.len() + plan.planes.bytes + layout.bytes + plan.row_bytes {
           return 5;
         }
-        if let Err(_) = write_file_bytes(f"{path}.rgb-{index}.raw", image.data) {
+        if let Err(_) = filesystem.write_bytes(f"{path}.rgb-{index}.raw", image.data) {
           return 6;
         }
         print(f"rgb {path} {index} {layout.width} {layout.height} {layout.stride} {layout.bytes} {plan.input_bytes} {plan.planes.bytes} {plan.row_bytes} {plan.planned_bytes}");
@@ -50,7 +50,7 @@ function emit(path: string): i32 {
       let plane = raw.planes[index];
       let l = plane.layout;
       print(f"plane {index} {l.component} {l.horizontal} {l.vertical} {l.width} {l.height} {l.stride} {l.bytes}");
-      if let Err(_) = write_file_bytes(f"{path}.plane-{index}.raw", plane.data) {
+      if let Err(_) = filesystem.write_bytes(f"{path}.plane-{index}.raw", plane.data) {
         return 8;
       }
     }

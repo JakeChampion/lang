@@ -10,7 +10,7 @@ func fsHelperBundleSrc(rounds int) string {
 import "std/filesystem";
 function step(): i32 {
   match (filesystem.make_directories("/tmp/fern_fs_scratch_gate/d/sub")) { Ok(_) => {}, Err(_) => { return 10; } }
-  match (write_file("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "hello")) { Ok(_) => {}, Err(_) => { return 11; } }
+  match (filesystem.write("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "hello")) { Ok(_) => {}, Err(_) => { return 11; } }
   match (filesystem.read("/tmp/fern_fs_scratch_gate/d/sub/f.txt")) { Ok(s) => { if (s.len() != 5) { return 12; } }, Err(_) => { return 13; } }
   match (filemode.check_access("/tmp/fern_fs_scratch_gate/d/sub/f.txt", 4)) { Ok(_) => {}, Err(_) => { return 14; } }
   match (filesystem.symlink("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 17; } }

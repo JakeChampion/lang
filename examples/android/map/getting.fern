@@ -1,0 +1,235 @@
+// The download of an area: the question for its size, the download itself, and
+// one that stopped. Two files next to the map files hold a download: `ID.want` says
+// what to get, and `ID.part` has the bytes that are there.
+import "core/cmp";
+import "std/f64";
+import "std/filesystem";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./area";
+import "./server";
+import "./store";
+
+// What to get. Each download has an `id` of its own, so the worker of a download
+// that the person ended cannot write to the next one. `tag` is the version of the
+// file on the server, and `size` the bytes of the map file.
+@derive(cmp.Eq)
+pub struct Want { id: i64, url: string, name: string, area: area.Area, tag: string, size: i64 }
+
+// `Getting` and `Held` have the bytes that are there. The download of `Held` does
+// not run, and its text says why, or is "".
+pub enum Stage {
+  Idle,
+  Asking,
+  Sized(Want, i32),
+  Getting(Want, i64),
+  Held(Want, i64, string),
+  Refused(string),
+}
+
+// `turn` is the number of the last question to a worker, and an answer to an
+// older one has no effect. `fresh` is true when a worker must start now.
+pub struct Get { stage: Stage, turn: i32, fresh: bool }
+
+// The end of a download.
+pub enum Outcome { Whole(string), Stopped, Broken(string) }
+
+const WANT: string = ".want";
+
+const PART: string = ".part";
+
+// The path of the file of a download with the suffix `suffix`.
+function (w: Want) path(dir: string, suffix: string): string {
+  f"{dir}/{w.id}{suffix}"
+}
+
+// The download that the last run of the app did not end. The bytes of a download
+// with no `.want` file go away.
+pub function start(dir: string): Get {
+  let names = filesystem.entries(dir).unwrap_or([]);
+  let out = Get { stage: Idle, turn: 0, fresh: false };
+  for name in names {
+    if let Some(w) = want_in(dir, name) {
+      out = Get { stage: Held(w, there(dir, w), ""), turn: 0, fresh: false };
+    }
+  }
+  for name in names {
+    if name.ends_with(PART) && !out.keeps(dir, dir + "/" + name) {
+      store.remove(dir + "/" + name);
+    }
+  }
+  out
+}
+
+function (g: Get) keeps(dir: string, path: string): bool {
+  match g.stage {
+    Held(w, _, _) => w.path(dir, PART) == path,
+    _ => false,
+  }
+}
+
+// The bytes that are there.
+function there(dir: string, w: Want): i64 {
+  match filesystem.metadata(w.path(dir, PART)) {
+    Ok(m) => m.size,
+    Err(_) => 0i64,
+  }
+}
+
+function want_in(dir: string, file: string): Option[Want] {
+  let id = file.strip_suffix(WANT)?.parse[i64]().ok()?;
+  let f = filesystem.read(dir + "/" + file).ok()?.split("\n");
+  if f.len() != 9 {
+    return None;
+  }
+  let side = (i: i32): Option[f64] => f[i].parse[f64]().ok();
+  Some(Want { id: id, url: f[0], tag: f[1], name: f[2], size: f[3].parse[i64]().ok()?, area: area.Area { west: side(4)?, south: side(5)?, east: side(6)?, north: side(7)? } })
+}
+
+// Writes what to get, and tells whether the file is there.
+function wrote(dir: string, w: Want): bool {
+  let _ = filesystem.make_directories(dir);
+  let a = w.area;
+  write_file(w.path(dir, WANT), f"{w.url}\n{w.tag}\n{w.name}\n{w.size}\n{a.west}\n{a.south}\n{a.east}\n{a.north}\n").is_ok()
+}
+
+pub function (g: Get) asking(): Get {
+  Get { stage: Asking, turn: g.turn + 1, fresh: true }
+}
+
+// The state after the answer to the question for the size.
+pub function (g: Get) answered(turn: i32, a: Result[(Want, i32), string]): Get {
+  if turn != g.turn {
+    return g;
+  }
+  match a {
+    Ok((w, tiles)) => Get { ...g, stage: Sized(w, tiles) },
+    Err(why) => Get { ...g, stage: Refused(why) },
+  }
+}
+
+// What a download must get, when one can start.
+pub function (g: Get) wanted(): Option[Want] {
+  match g.stage {
+    Sized(w, _) | Held(w, _, _) => Some(w),
+    _ => None,
+  }
+}
+
+// Starts the download, or goes on with it.
+pub function (g: Get) started(dir: string): Get {
+  let Some(w) = g.wanted() else {
+    return g;
+  };
+  if !wrote(dir, w) {
+    return Get { ...g, stage: Refused("The app cannot write a file.") };
+  }
+  Get { stage: Getting(w, there(dir, w)), turn: g.turn + 1, fresh: true }
+}
+
+pub function (g: Get) runs(): bool {
+  match g.stage {
+    Getting(_, _) => true,
+    _ => false,
+  }
+}
+
+// Whether a part of a map is on the phone.
+pub function (g: Get) stored(): bool {
+  match g.stage {
+    Getting(_, _) | Held(_, _, _) => true,
+    _ => false,
+  }
+}
+
+// The state with the bytes that are there now.
+pub function (g: Get) looked(dir: string): Get {
+  match g.stage {
+    Getting(w, _) => Get { ...g, stage: Getting(w, there(dir, w)) },
+    _ => g,
+  }
+}
+
+// The download stops, and its files go away. The worker sees that the file of
+// its work is not there.
+pub function (g: Get) ended(dir: string): Get {
+  let w = match g.stage {
+    Getting(w, _) | Held(w, _, _) => Some(w),
+    _ => None,
+  };
+  if let Some(old) = w {
+    store.remove(old.path(dir, WANT));
+    store.remove(old.path(dir, PART));
+  }
+  Get { stage: Idle, turn: g.turn + 1, fresh: false }
+}
+
+// Whether the worker with the number `turn` has the download that runs.
+pub function (g: Get) has(turn: i32): bool {
+  turn == g.turn && g.runs()
+}
+
+// The state after the worker of the download ended.
+pub function (g: Get) done(dir: string, turn: i32, o: Outcome): Get {
+  let Getting(w, _) = g.stage else {
+    return g;
+  };
+  if turn != g.turn {
+    return g;
+  }
+  match o {
+    Whole(_) | Stopped => Get { ...g, stage: Idle },
+    Broken(why) => Get { ...g, stage: Held(w, there(dir, w), why) },
+  }
+}
+
+// The size of the map file of an area and the number of its tiles. This is the
+// work of a worker.
+pub function sized(w: Want, read: (i64, i32) => Result[u8[], IoError], tag: Cell[string]): Result[(Want, i32), string] {
+  let p = area.plan(read, w.area)?;
+  if p.tiles == 0 {
+    return Err("The archive has no map of this area.");
+  }
+  Ok((Want { ...w, tag: tag.get(), size: p.size }, p.tiles))
+}
+
+// Gets the map file of an area. This is the work of a worker.
+pub function got(dir: string, w: Want, read: (i64, i32) => Result[u8[], IoError]): Outcome {
+  let (want, part) = (w.path(dir, WANT), w.path(dir, PART));
+  let p = match area.plan(read, w.area) {
+    Ok(p) => p,
+    Err(why) => {
+      return Broken(why);
+    },
+  };
+  if let Ok(f) = filesystem.info(dir) {
+    if f.blocks_avail * f.frag_size < p.size - there(dir, w) {
+      return Broken("The phone does not have enough free memory.");
+    }
+  }
+  if let Err(e) = area.fetch(p, read, part, (): bool => filesystem.metadata(want).is_ok()) {
+    return Broken(e.message());
+  }
+  if filesystem.metadata(want).is_err() {
+    store.remove(part);
+    return Stopped;
+  }
+  let to = store.path_for(dir, w.name);
+  if there(dir, w) != p.size || filesystem.replace(part, to).is_err() {
+    return Broken("The app cannot write the map file.");
+  }
+  store.remove(want);
+  Whole(to)
+}
+
+// The same two functions with a real server.
+pub function sized_at(w: Want): Result[(Want, i32), string] {
+  let tag = cell_new(w.tag);
+  sized(w, server.connected(w.url, tag), tag)
+}
+
+pub function got_at(dir: string, w: Want): Outcome {
+  got(dir, w, server.connected(w.url, cell_new(w.tag)))
+}

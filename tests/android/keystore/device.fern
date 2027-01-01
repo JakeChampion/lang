@@ -78,7 +78,7 @@ function opened(e: jni.Env, a: Alias, envelope: [u8]): string {
 
 function sealed(e: jni.Env, a: Alias, path: string): string {
   match keystore.seal(e, a.alias, VALUE.as_bytes()) {
-    Ok(envelope) => match write_file_bytes(path, envelope) {
+    Ok(envelope) => match filesystem.write_bytes(path, envelope) {
       Ok(_) => "ok",
       Err(err) => "write " + err.message(),
     },

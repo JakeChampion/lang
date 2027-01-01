@@ -34,7 +34,7 @@ function emit(path: string): i32 {
   if output.len() != grid.width {
     return 6;
   }
-  if let Err(_) = write_file_bytes(path + ".row.raw", output) {
+  if let Err(_) = filesystem.write_bytes(path + ".row.raw", output) {
     return 7;
   }
   print(f"row {path} {grid.width}");

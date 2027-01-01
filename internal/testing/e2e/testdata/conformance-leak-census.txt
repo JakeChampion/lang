@@ -114,7 +114,9 @@ a_lambda_takes_its_result_type_from_its_place        0
 a_lambda_takes_the_open_part_of_its_result_from_its_place 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
+a_literal_appended_to_an_array_of_composites_takes_the_element_type 0
 a_literal_compares_at_the_float_type_of_a_local      0
+a_literal_local_argument_of_a_method_takes_the_type_that_its_receiver_has 0
 a_literal_operand_takes_the_widths_of_the_other_operand 0
 a_local_function_value_hides_a_function_of_its_name  0
 a_local_function_value_hides_a_function_of_the_entry_module 0
@@ -190,6 +192,7 @@ a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
 a_generic_call_of_a_literal_beside_a_float_takes_the_float 0
 a_generic_call_of_a_literal_variant_with_an_unbound_part_runs 0
+a_generic_call_of_a_struct_literal_takes_the_type_of_the_local_beside_it 0
 a_generic_call_of_a_typed_part_and_a_literal_takes_the_compared_type 0
 a_generic_call_of_an_open_method_result_follows_its_use 0
 a_generic_call_of_literals_takes_a_plain_parameter_type 0
@@ -223,6 +226,7 @@ a_lambda_argument_returns_a_lambda_that_reads_its_parameter 0
 a_lambda_argument_returns_a_lambda_that_reads_its_parameter_and_a_local 0
 a_lambda_float_call_result_follows_the_call          0
 a_lambda_follows_the_literal_local_it_reads          0
+a_lambda_in_a_composite_has_its_result_type          0
 a_lambda_keeps_a_written_result_that_its_body_widens_to 0
 a_lambda_literal_result_follows_a_composite_result   0
 a_lambda_literal_result_follows_a_nested_call        0
@@ -235,6 +239,7 @@ a_lambda_value_block_follows_its_generic_call        0
 a_later_argument_binds_an_open_call_in_an_earlier_argument 0
 a_let_function_type_gives_its_result_to_a_lambda     0
 a_literal_argument_of_a_generic_call_takes_a_usize_destination 0
+a_literal_argument_of_a_method_keeps_the_type_that_its_receiver_has 0
 a_literal_array_argument_joins_a_float_array_argument 0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_in_a_closed_part_of_a_generic_field_takes_that_part_type 0
@@ -285,6 +290,7 @@ a_method_receiver_nests_a_type_parameter             0
 a_method_result_takes_no_loan_of_its_owned_argument  0
 a_module_calls_methods_its_imports_reach             0
 a_module_does_not_see_a_sibling_imports_variants     0
+a_module_gives_a_built_in_variant_that_its_own_enum_also_has 0
 a_module_names_variants_its_imports_reach            0
 a_named_field_variant_literal_takes_its_number_types_through_a_generic_call 0
 a_named_open_call_joins_as_the_call_in_place 0
@@ -313,6 +319,7 @@ a_qualified_pattern_of_a_cloned_enum_from_a_module 0
 a_qualified_variant_literal_beside_a_struct_of_the_name 0
 a_question_mark_converts_the_error_before_the_cleanup 0
 a_question_mark_converts_the_error_of_each_instance_through_from 0
+a_question_mark_gives_an_option_that_is_in_a_result 0
 a_range_or_comparison_links_its_open_locals          0
 a_read_of_a_call_of_an_open_struct_stays_open       0
 a_read_of_a_composite_literal_follows_its_destination 0
@@ -320,6 +327,7 @@ a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_composite_literal_in_a_generic_argument_takes_the_destination 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_read_of_a_literal_takes_the_float_beside_it 0
+an_integer_local_in_a_field_takes_the_type_of_the_field_beside_it 0
 wide_and_mixed_literals_beside_a_float_in_a_composite 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
@@ -425,6 +433,7 @@ a_wide_literal_branch_takes_a_float_place            0
 a_wide_literal_in_a_join_of_literals_only_keeps_its_type 0
 a_wide_literal_in_a_receiver_widens_the_method      0
 a_wide_literal_in_a_variant_of_a_generic_call_takes_the_type_of_its_destination 0
+a_wide_literal_receiver_gives_its_type_to_the_argument 0
 a_wide_literal_tree_takes_the_type_of_its_destination 0
 a_wide_use_widens_a_call_of_a_none_element          0
 a_written_tuple_type_argument_names_a_type_parameter 0
@@ -456,6 +465,7 @@ an_address_of_a_string_keeps_its_storage_until_the_copy_ends 0
 an_address_of_bytes_keeps_its_storage_until_the_copy_ends 0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
+an_argument_of_a_derived_method_settles_with_its_receiver 0
 an_array_literal_in_a_struct_literal_takes_its_type_through_two_generic_calls 0
 an_array_literal_return_settles_an_open_call 0
 an_array_of_a_generic_struct_instance_is_a_type_argument 0
