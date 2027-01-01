@@ -11056,9 +11056,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     i += 1;
   }
-  let records = sempair.laid_records(memo.records, laid).unwrap_or(memo.records);
-  let enums = sempair.laid_enums(memo.enums, laid).unwrap_or(memo.enums);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
+  let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
