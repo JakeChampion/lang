@@ -45,3 +45,10 @@ Paste both sets in the same PR. Naming only the first is how
 `utf8_ingest_unchecked` and `utf8_ingest_validated` came to sit in this corpus
 with six self-host entries and no native ones — measured by a lane that
 compared them against nothing, which reports green.
+
+## `compare/` is a different corpus
+
+`compare/` has eight kernels in Fern, C, Rust and Go, with one algorithm in each
+language. `scripts/compare-bench` builds them with each compiler and compares
+the wall time. Those programs print their result, and they do not go in the
+baseline. The snapshots are in `docs/benchmarks/`.

@@ -1,5 +1,6 @@
 import "std/array";
 import "std/builder";
+import "std/io";
 
 function expand_set(s: string): u8[] {
   let n = s.len();
@@ -35,8 +36,8 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
       }
     }
   }
-  let reader = stdin();
-  let writer = stdout();
+  let reader = io.stdin();
+  let writer = io.stdout();
   let out = builder.new(4096);
   let prev = -1;
   loop {

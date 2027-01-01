@@ -11,9 +11,10 @@ downloads a block list from this computer, and the switch turns the VPN on
 with no server, with the consent from appops. A name of the list must have
 no address, and a different name must have the answer of the network.
 
-The check then closes the network for the app of ASK. A connection with the
-number of this app must fail, and one of the shell must work. Both must work
-again after the switches are on.
+A connection with the number of the app of ASK must then work. The check
+closes the network for this app. Its connection must fail, and one of the
+shell must work. The connection of the app must work again after the switches
+are on.
 
 The check then shares the configuration of PEER with the app, which must ask
 before it adds the tunnel. Pings must go through the tunnel, to an address
@@ -184,6 +185,11 @@ def check_firewall(out, port):
         fail("the check cannot open a connection of a different app")
         return
     user = number.group(1)
+    # Android closes the network for an app in the background, except for an
+    # app on this list.
+    adb("shell", "cmd", "deviceidle", "whitelist", "+" + ASK)
+    if not fetched(user, port):
+        fail("the app of the check has no network before it has a rule")
     # The row can be below the end of a small screen.
     if not node(out, "home", "Firewall, ", timeout=3):
         scrolled(True)

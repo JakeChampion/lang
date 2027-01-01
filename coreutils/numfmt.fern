@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/i64";
+import "std/io";
 import "std/number_parse";
 import "std/simd";
 import "std/string";
@@ -1325,7 +1326,7 @@ function line_end(o: Opts): i32 {
 
 function run_stdin(o: Opts, out0: Out): Out {
   let out = out0;
-  let r = stdin();
+  let r = io.stdin();
   let term = line_end(o);
   let carry = builder.new(0);
   let headers_left = o.header;

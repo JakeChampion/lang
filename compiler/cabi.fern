@@ -9,10 +9,9 @@ import "./platforms";
 import "./typeref";
 import "./ast";
 import "./derive";
-import "./dyntraits";
 import "core/cmp";
 
-// A struct with the layout of C: the type and the offset of each field, and
+// A struct with the layout of C: the type and the offset of each scalar, and
 // the size in bytes. `ok` is false for a type that is not such a struct.
 pub struct Agg { ok: bool, types: string[], offs: i32[], size: i32 }
 
@@ -63,34 +62,16 @@ pub function int_result(bits: string, t: string): string {
   "(" + bits + ") as " + t
 }
 
-function derives_clayout(sd: ast.StructDecl): bool {
-  for d in sd.derives {
-    if let Some(dyntraits.CLayoutDerive) = dyntraits.derivable(d) {
-      return true;
-    }
-  }
-  false
-}
-
 // The C layout of the struct `name`, where it derives ffi.CLayout and has a
 // field.
 pub function agg_of(structs: ast.StructDecl[], name: string): Agg {
-  let none: string[] = [];
-  let bad = Agg { ok: false, types: none, offs: [], size: 0 };
-  for sd in structs {
-    if sd.name == name {
-      if !derives_clayout(sd) || !derive.struct_clayout_derivable(sd) || sd.fields.len() == 0 {
-        return bad;
-      }
-      let offs = derive.clayout_offsets(sd);
-      let types: string[] = [];
-      for f in sd.fields {
-        types = types.append(f.type_name);
-      }
-      return Agg { ok: true, types: types, offs: offs, size: offs[sd.fields.len()] };
+  if let Some(sd) = derive.clayout_struct(structs, name) {
+    if derive.clayout_gap(structs, sd, []) == "" {
+      let form = derive.clayout_form(structs, sd);
+      return Agg { ok: form.types.len() > 0, types: form.types, offs: form.offs, size: form.size };
     }
   }
-  bad
+  Agg { ok: false, types: [], offs: [], size: 0 }
 }
 
 function words(a: Agg): i32 {

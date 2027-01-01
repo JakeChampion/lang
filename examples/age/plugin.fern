@@ -4,6 +4,7 @@
 // machines. A port of age's plugin/client.go, plugin/encode.go and
 // plugin/tui.go.
 import "std/filesystem";
+import "std/io";
 import "std/poll";
 import "std/rand";
 import "./bech32";
@@ -200,7 +201,7 @@ pub function send(c: Conn, st: format.Stanza): Option[string] {
       return Some("write |1: " + text.errno_text(e));
     }
     if c.debug {
-      let _ = stderr().write(piece);
+      let _ = io.stderr().write(piece);
     }
   }
   None
@@ -390,7 +391,7 @@ pub struct Wrapped { stanzas: format.Stanza[], labels: Option[string[]] }
 function handled(c: Conn, st: format.Stanza): Result[bool, string] {
   if st.kind == "msg" {
     let line = f"age: {c.name} plugin: {text.ascii(st.body)}";
-    let _ = stderr().write(if line.ends_with("\n") { line } else { line + "\n" });
+    let _ = io.stderr().write(if line.ends_with("\n") { line } else { line + "\n" });
     return written(send_plain(c, "ok", []));
   }
   if st.kind == "request-secret" || st.kind == "request-public" {

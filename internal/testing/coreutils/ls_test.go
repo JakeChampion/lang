@@ -412,6 +412,9 @@ func listingCases(t *testing.T, util string) []invocation {
 	add("link-quote-inside-one", "--hyperlink=always", "--quoting-style=shell-escape", "-1")
 	add("link-quote-unlimited", "--hyperlink=always", "--quoting-style=shell-escape", "-C", "-w", "0")
 	add("link-quote-coloured", "--hyperlink=always", "--quoting-style=shell-escape", "--color=always", "-C", "-w", "80")
+	add("link-heading-recursive", "--hyperlink=always", "-R")
+	add("link-heading-operands", "--hyperlink=always", "-f", ".", "..")
+	add("link-heading-quoted", "--hyperlink=always", "--quoting-style=shell-always", "-lR")
 	add("link-quote-dired", "--hyperlink=always", "--quoting-style=shell-escape", "-l", "--dired")
 	add("link-quote-shell-always", "--hyperlink=always", "--quoting-style=shell-always", "-C", "-w", "80")
 	add("quote-qmark-literal", "-q", "-N")
@@ -748,8 +751,20 @@ func listingCases(t *testing.T, util string) []invocation {
 			{"-iC", "-w", "60"}, {"-ix", "-w", "60"},
 			{"-iC", "-T", "0", "-w", "60"}, {"-iC", "-T", "4", "-w", "60"},
 			{"-sC", "-w", "60"}, {"-siC", "-w", "60"},
+			{"-im", "-w", "60"}, {"-smi", "-w", "60"}, {"-fi"},
 		} {
 			cases = append(cases, invocation{name: "inode-no-search-" + strings.Join(flags, ""), args: append(flags, namesOnly), dir: dir})
+		}
+	}
+
+	// The inodes of these directories have different widths.
+	if _, err := os.Stat("/usr/lib/os-release"); err == nil {
+		mixed := []string{"/usr", "/usr/lib"}
+		for _, flags := range [][]string{
+			{"-fi"}, {"-Ui"}, {"-Ui", "-Q"}, {"-Uid"}, {"-Uis"}, {"-UiC", "-w", "60"},
+			{"-im", "-w", "60"}, {"-ism", "-w", "60"}, {"-im", "-w", "0"},
+		} {
+			cases = append(cases, invocation{name: "inode-widths-" + strings.Join(flags, ""), args: append(flags, mixed...), dir: dir})
 		}
 	}
 

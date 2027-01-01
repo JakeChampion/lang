@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/io";
 import "std/string";
 import "std/errno";
 import "std/filemode";
@@ -178,7 +179,7 @@ function help_text(): string {
 }
 
 function usage(status: i32): () {
-  let w = if status == 0 { stdout() } else { stderr() };
+  let w = if status == 0 { io.stdout() } else { io.stderr() };
   let _ = w.write(help_text());
   exit(status);
 }
@@ -226,7 +227,7 @@ function say(msg: u8[]): () {
   h.push_bytes_range(msg, 0, msg.len());
   h.push_byte(10);
   let b = h.take_bytes();
-  let _ = stderr().write_bytes(b);
+  let _ = io.stderr().write_bytes(b);
 }
 
 function panic(msg: string): () {
@@ -1168,10 +1169,10 @@ function open_wfile(c0: Comp): (Comp, i32) {
   }
   let k = c.wfiles.len();
   if name == "/dev/stdout" {
-    return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: stdout(), kind: KIND_STDOUT }) }, k);
+    return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: io.stdout(), kind: KIND_STDOUT }) }, k);
   }
   if name == "/dev/stderr" {
-    return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: stderr(), kind: KIND_STDERR }) }, k);
+    return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: io.stderr(), kind: KIND_STDERR }) }, k);
   }
   match filesystem.writer(name) {
     Ok(w) => {
@@ -1573,7 +1574,7 @@ function compile_string(c0: Comp, text: u8[]): Comp {
 function compile_file(c0: Comp, name: string): Comp {
   let text: u8[] = [];
   if name == "-" {
-    text = read_all(stdin(), "-");
+    text = read_all(io.stdin(), "-");
   } else {
     match filesystem.read_bytes(name) {
       Ok(b) => {
@@ -1665,7 +1666,7 @@ function make_outs(p: Prog, inputs: i32): Out[] {
   let model = cell_new(Gm { bs: stdio_block(), alloc: false, base: 0i64, gw: 0i64, ends: [], lens: [], checks: [], exact: exact_output(p, inputs) });
   let spare = cell_new(Gm { bs: 0i64, alloc: false, base: 0i64, gw: 0i64, ends: [], lens: [], checks: [], exact: false });
   let none = cell_new(0i64);
-  let outs: Out[] = [Out { name: "stdout", w: stdout(), h: main_h, kind: KIND_STDOUT, limit: limit, model: model }, Out { name: "", w: stdout(), h: main_h, kind: KIND_FILE, limit: none, model: spare }, Out { name: "stderr", w: stderr(), h: err_h, kind: KIND_STDERR, limit: none, model: spare }];
+  let outs: Out[] = [Out { name: "stdout", w: io.stdout(), h: main_h, kind: KIND_STDOUT, limit: limit, model: model }, Out { name: "", w: io.stdout(), h: main_h, kind: KIND_FILE, limit: none, model: spare }, Out { name: "stderr", w: io.stderr(), h: err_h, kind: KIND_STDERR, limit: none, model: spare }];
   for f in p.wfiles {
     if f.kind == KIND_STDOUT {
       outs = outs.append(Out { name: "stdout", w: f.w, h: main_h, kind: KIND_STDOUT, limit: limit, model: model });
@@ -1681,7 +1682,7 @@ function make_outs(p: Prog, inputs: i32): Out[] {
 // The size of the buffer of glibc's stdio for standard output: the block
 // size of the file, when it is less than BUFSIZ.
 function stdio_block(): i64 {
-  if let Ok(st) = stdout().stat() {
+  if let Ok(st) = io.stdout().stat() {
     if st.blksize > 0i64 && st.blksize < 8192i64 {
       return st.blksize;
     }
@@ -1719,7 +1720,7 @@ function make_rfiles(p: Prog): RFile[] {
   let out: RFile[] = [];
   for name in p.rnames {
     if name == "/dev/stdin" {
-      out = out.append(RFile { r: stdin(), ok: true, buf: [], pos: 0, eof: false });
+      out = out.append(RFile { r: io.stdin(), ok: true, buf: [], pos: 0, eof: false });
       continue;
     }
     match filesystem.reader(name) {
@@ -1727,7 +1728,7 @@ function make_rfiles(p: Prog): RFile[] {
         out = out.append(RFile { r: r, ok: true, buf: [], pos: 0, eof: false });
       },
       Err(_) => {
-        out = out.append(RFile { r: stdin(), ok: false, buf: [], pos: 0, eof: true });
+        out = out.append(RFile { r: io.stdin(), ok: false, buf: [], pos: 0, eof: true });
       }
     }
   }
@@ -2117,7 +2118,7 @@ function dump_append(p: Prog, own r0: Run): Run {
 
 function read_appended(name: string): u8[] {
   if target_os() == "wasi" && name == "/dev/stdin" {
-    return read_all(stdin(), "stdin");
+    return read_all(io.stdin(), "stdin");
   }
   match filesystem.read_bytes(name) {
     Ok(b) => {
@@ -2294,7 +2295,7 @@ function open_next(p: Prog, own r: Run): Run {
   let inp = Inp { ...r.inp, next: r.inp.next + 1, name: name, edit: no_edit() };
   let fresh = Run { ...r, ibuf: [], ipos: 0, ieof: false };
   if name == "-" && !p.o.in_place {
-    return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: stdin(), open: true } });
+    return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: io.stdin(), open: true } });
   }
   let path = name;
   if p.o.follow {
@@ -2394,7 +2395,7 @@ function make_temp(r: Run, dir: string): (string, Writer) {
     }
   }
   fail(r, "couldn't open temporary file " + last + ": File exists");
-  (last, stdout())
+  (last, io.stdout())
 }
 
 // backup_name gives the name of the backup of `target`: each * of the
@@ -3907,14 +3908,14 @@ function main(): i32 {
   let p = finish_program(c);
   if p.o.in_place && ops.len() == 0 {
     if p.o.debug {
-      if let Err(_) = stdout().write_bytes(debug_program(p)) {}
+      if let Err(_) = io.stdout().write_bytes(debug_program(p)) {}
     }
     panic("no input files");
   }
   if ops.len() == 0 {
     ops = ["-"];
   }
-  let inp = Inp { files: ops, next: 0, r: stdin(), open: false, name: "-", edit: no_edit() };
+  let inp = Inp { files: ops, next: 0, r: io.stdin(), open: false, name: "-", edit: no_edit() };
   let outs = make_outs(p, ops.len());
   if p.o.debug {
     let prog = debug_program(p);

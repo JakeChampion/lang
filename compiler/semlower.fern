@@ -36,6 +36,7 @@ import "./keyhelpers";
 import "./passing";
 import "./valueclass";
 import "std/string";
+import "std/worker";
 
 struct Rows {
   body: Result[Option[irtables.Lowered], irtables.LowerState][],
@@ -338,16 +339,77 @@ function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: boo
   }
 }
 
-function rows_lowered(mod: ast.Module, structs: irtables.StructTab, built: semsource.Built, planned: Planned): Rows {
+function rows_lowered(mod: ast.Module, structs: irtables.StructTab, built: semsource.Built, planned: Planned, jobs: i32): Rows {
   let r = planned.r;
-  let sw = ssaunits.reuse_switches();
+  let source = LowerSource { mod: mod, structs: structs, built: built, planned: planned, sw: ssaunits.reuse_switches() };
+  let known = lowered_beside(source, jobs);
   for i in 0..r.plans.len() {
-    let p = produced_at(built, mod, i);
-    let body = produced_body(p, r.plans[i], structs, r.grows, r.pure, planned.views[i], r.susp, sw);
+    let body = match known[i] { Some(l) => Ok(Some(l)), None => source.lowered(i) };
     let keep = match body { Ok(_) => true, Err(_) => false };
-    r = Rows { ...r, body: r.body.append(body), keep: r.keep.append(keep), why: r.why.append(refusal(p, body)) };
+    r = Rows { ...r, body: r.body.append(body), keep: r.keep.append(keep), why: r.why.append(refusal(produced_at(built, mod, i), body)) };
   }
   r
+}
+
+// What a process needs to lower the function at an index.
+struct LowerSource { mod: ast.Module, structs: irtables.StructTab, built: semsource.Built, planned: Planned, sw: ssaunits.ReuseSwitches }
+
+function (s: LowerSource) lowered(i: i32): Result[Option[irtables.Lowered], irtables.LowerState] {
+  let r = s.planned.r;
+  produced_body(produced_at(s.built, s.mod, i), r.plans[i], s.structs, r.grows, r.pure, s.planned.views[i], r.susp, s.sw)
+}
+
+struct PlacedBody { at: i32, body: irtables.Lowered }
+
+// The bodies that at most `jobs` processes make. None marks a function that
+// has no body yet: the caller lowers it, and finds the reason of a refusal.
+function lowered_beside(source: LowerSource, jobs: i32): Option[irtables.Lowered][] {
+  let plans = source.planned.r.plans;
+  let out: Option[irtables.Lowered][] = [];
+  let costs: i32[] = [];
+  for p in plans {
+    out = out.append(None);
+    costs = costs.append(if p.ok { p.defs.len() } else { 0 });
+  }
+  if jobs < 2 || !worker.parallel() || suspend.dumps() {
+    return out;
+  }
+  let bounds = util.part_bounds(costs, jobs * 4, lower_part_cost());
+  if bounds.len() < 3 {
+    return out;
+  }
+  for done in worker.divide_outcomes(jobs, bounds.len() - 1, (share: worker.Share): PlacedBody[] => placed_bodies(share, bounds, source)) {
+    match done {
+      Joined(bodies) => {
+        for b in bodies {
+          out = out.with(b.at, Some(b.body));
+        }
+      },
+      Ended(end) => {
+        exit(worker.end_status(end));
+      }
+    }
+  }
+  out
+}
+
+// The least number of values in the functions of one part.
+function lower_part_cost(): i64 {
+  10000i64
+}
+
+function placed_bodies(share: worker.Share, bounds: i32[], source: LowerSource): PlacedBody[] {
+  let out: PlacedBody[] = [];
+  loop {
+    let Some(at) = share.next() else {
+      return out;
+    };
+    for i in bounds[at]..bounds[at + 1] {
+      if let Ok(Some(body)) = source.lowered(i) {
+        out = out.append(PlacedBody { at: i, body: body });
+      }
+    }
+  }
 }
 
 function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
@@ -443,13 +505,13 @@ function plans_ok(plans: ssaunits.Plan[]): bool[] {
 
 // The module lowered with the inferred modes, or None when they do not lower
 // the whole module.
-function inferred_rows(mod: ast.Module, built: semsource.Built, structs: irtables.StructTab, records: ast.StructDecl[], lend: bool): Option[Inference] {
+function inferred_rows(mod: ast.Module, built: semsource.Built, structs: irtables.StructTab, records: ast.StructDecl[], lend: bool, jobs: i32): Option[Inference] {
   let widened = semsource.with_lent_rereads(semsource.with_inferred_modes(built));
   let planned = rows_planned(mod, widened, lend);
   if !lowers_whole_module(widened, plans_ok(planned.r.plans)) {
     return None;
   }
-  let rows = rows_lowered(mod, structs, widened, planned);
+  let rows = rows_lowered(mod, structs, widened, planned, jobs);
   if !lowers_whole_module(widened, rows.keep) {
     return None;
   }
@@ -466,12 +528,12 @@ function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semso
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
   if lowers_whole_module(built, util.append_all(built.decls, built.instances).map((p: semsource.Produced): bool => p.ok)) {
-    if let Some(inf) = inferred_rows(mod, built, structs, records, lend) {
+    if let Some(inf) = inferred_rows(mod, built, structs, records, lend, opts.jobs) {
       util.arr_push_cliff_report("sem:lowered", 0);
       return inf;
     }
   }
-  let rows = rows_lowered(mod, structs, built, rows_planned(mod, built, lend));
+  let rows = rows_lowered(mod, structs, built, rows_planned(mod, built, lend), opts.jobs);
   util.arr_push_cliff_report("sem:lowered", 0);
   Inference { built: built, rows: rows, records: records, structs: structs }
 }
@@ -990,7 +1052,7 @@ pub function body_diags(annotated: ast.Module): util.Diag[] {
 }
 
 pub function build_opts(debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink): semsource.BuildOpts {
-  semsource.BuildOpts { debug_lines: debug_lines, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() }
+  semsource.BuildOpts { jobs: 1, debug_lines: debug_lines, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() }
 }
 
 pub function target_substitution(typed: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): ircore.Sub {

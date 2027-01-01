@@ -101,7 +101,7 @@ pub struct Clip { target: string, data: string }
 // `top` and `bottom` are the first and the last row of the scroll region.
 // `shifted` tells that G1 is the character set in use.
 //
-// `dirty` has a flag for each row that changed since `shown`, and
+// `dirty` has a flag for each row of `cells` that changed since `shown`, and
 // `all_dirty` tells that each row changed.
 //
 // `out` holds the bytes that the terminal sends back to the program.
@@ -330,9 +330,9 @@ function rolled_down(own map: i32[], from: i32, to: i32): i32[] {
   map.with(from, last)
 }
 
-function flagged(own dirty: bool[], from: i32, to: i32, flag: bool): bool[] {
-  for y in from..=to {
-    dirty = dirty.with(y, flag);
+function cleared(own dirty: bool[]): bool[] {
+  for k in 0..dirty.len() {
+    dirty = dirty.with(k, false);
   }
   dirty
 }
@@ -420,14 +420,21 @@ pub function (g: Grid) link_at(y: i32, x: i32): Option[Link] {
   Some(g.links[n - 1])
 }
 
-// The row `y` changed since `shown`.
+// The cells of the row `y` changed since `shown`. A scroll moves a row with
+// its cells, so it does not damage that row. `places` gives the new order.
 pub function (g: Grid) damaged(y: i32): bool {
-  g.all_dirty || g.dirty[y]
+  g.all_dirty || g.dirty[g.map[y]]
+}
+
+// The place of each row. A row keeps its place when a scroll moves it, until
+// the next change of the size or of the screen, which damages each row.
+pub function (g: Grid) places(): i32[] {
+  g.map
 }
 
 // The caller drew the screen.
 pub function (own g: Grid) shown(): Grid {
-  Grid { ...g, dirty: flagged(g.dirty, 0, g.rows - 1, false), all_dirty: false }
+  Grid { ...g, dirty: cleared(g.dirty), all_dirty: false }
 }
 
 // The caller sent `out` to the program.
@@ -438,13 +445,6 @@ pub function (own g: Grid) flushed(): Grid {
 // The caller read `clips`.
 pub function (own g: Grid) answered(): Grid {
   Grid { ...g, clips: [] }
-}
-
-function (own g: Grid) touch(from: i32, to: i32): Grid {
-  if from == 0 && to == g.rows - 1 {
-    return Grid { ...g, all_dirty: true };
-  }
-  Grid { ...g, dirty: flagged(g.dirty, from, to, true) }
 }
 
 function (own g: Grid) reply(text: string): Grid {
@@ -460,9 +460,9 @@ function (own g: Grid) erase(y: i32, from: i32, to: i32): Grid {
   let row = g.row(y);
   let cells = blanks(freed(g.cells, row, g.cols, from, to), row + from * cell.WORDS, to - from, g.bg & cell.COLOR);
   if to == g.cols {
-    return Grid { ...g, cells: cells, wraps: g.wraps.with(g.map[y], false), dirty: g.dirty.with(y, true) };
+    return Grid { ...g, cells: cells, wraps: g.wraps.with(g.map[y], false), dirty: g.dirty.with(g.map[y], true) };
   }
-  Grid { ...g, cells: cells, dirty: g.dirty.with(y, true) }
+  Grid { ...g, cells: cells, dirty: g.dirty.with(g.map[y], true) }
 }
 
 function (own g: Grid) erase_rows(from: i32, to: i32): Grid {
@@ -498,18 +498,18 @@ function (own g: Grid) shift_up(from: i32, to: i32, count: i32, history: bool): 
         stale = width;
       }
     }
-    g = Grid { ...g, cells: blanks(g.cells, row, stale, bg), wraps: g.wraps.with(g.map[from], false), map: rolled_up(g.map, from, to) };
+    g = Grid { ...g, cells: blanks(g.cells, row, stale, bg), wraps: g.wraps.with(g.map[from], false), dirty: g.dirty.with(g.map[from], true), map: rolled_up(g.map, from, to) };
   }
-  g.touch(from, to)
+  g
 }
 
 function (own g: Grid) shift_down(from: i32, to: i32, count: i32): Grid {
   let n = at_most(count, to - from + 1);
   for _ in 0..n {
     let row = g.row(to);
-    g = Grid { ...g, cells: blanks(g.cells, row, g.cols, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[to], false), map: rolled_down(g.map, from, to) };
+    g = Grid { ...g, cells: blanks(g.cells, row, g.cols, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[to], false), dirty: g.dirty.with(g.map[to], true), map: rolled_down(g.map, from, to) };
   }
-  g.touch(from, to)
+  g
 }
 
 // IND: the cursor goes down one row. At the bottom margin the region
@@ -598,7 +598,7 @@ function (own g: Grid) place(ch: i32, w: i32): Grid {
   }
   let x = g.cx;
   let row = g.row(g.cy);
-  g = Grid { ...g, cells: glyphs(freed(g.cells, row, g.cols, x, x + w), row + x * cell.WORDS, ch, w, g.fg, g.bg, g.link), dirty: g.dirty.with(g.cy, true) };
+  g = Grid { ...g, cells: glyphs(freed(g.cells, row, g.cols, x, x + w), row + x * cell.WORDS, ch, w, g.fg, g.bg, g.link), dirty: g.dirty.with(g.map[g.cy], true) };
   if x + w < g.cols {
     return Grid { ...g, cx: x + w };
   }
@@ -662,7 +662,7 @@ function (own g: Grid) combine(cp: i32): Grid {
     g = Grid { ...g, clusters: g.clusters.append(text), cluster_index: g.cluster_index.insert(key, n) };
   }
   let at = g.row(g.cy) + x * cell.WORDS;
-  Grid { ...g, cells: g.cells.with(at, cell.CLUSTER | n | ch & cell.WIDE), dirty: g.dirty.with(g.cy, true) }
+  Grid { ...g, cells: g.cells.with(at, cell.CLUSTER | n | ch & cell.WIDE), dirty: g.dirty.with(g.map[g.cy], true) }
 }
 
 // Prints one character.
@@ -692,7 +692,7 @@ function (own g: Grid) print_run(bytes: [u8], from: i32, to: i32): Grid {
     let x = g.cx;
     let n = at_most(to - at, g.cols - x);
     let row = g.row(g.cy);
-    g = Grid { ...g, cells: run(freed(g.cells, row, g.cols, x, x + n), row + x * cell.WORDS, bytes, at, n, g.fg, g.bg, g.link), dirty: g.dirty.with(g.cy, true) };
+    g = Grid { ...g, cells: run(freed(g.cells, row, g.cols, x, x + n), row + x * cell.WORDS, bytes, at, n, g.fg, g.bg, g.link), dirty: g.dirty.with(g.map[g.cy], true) };
     at += n;
     if x + n < g.cols {
       g = Grid { ...g, cx: x + n };
@@ -1074,7 +1074,7 @@ function (own g: Grid) insert_cells(count: i32): Grid {
   let kept = (g.cols - x - n) * cell.WORDS;
   let at = row + x * cell.WORDS;
   let cells = moved(freed(g.cells, row, g.cols, x, g.cols - n), at, at + n * cell.WORDS, kept);
-  Grid { ...g, cells: blanks(cells, at, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.cy, true), pending: false }
+  Grid { ...g, cells: blanks(cells, at, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.map[g.cy], true), pending: false }
 }
 
 // DCH: `count` cells go away at the cursor, and the cells after them move
@@ -1086,7 +1086,7 @@ function (own g: Grid) delete_cells(count: i32): Grid {
   let kept = (g.cols - x - n) * cell.WORDS;
   let at = row + x * cell.WORDS;
   let cells = moved(freed(g.cells, row, g.cols, x, x + n), at + n * cell.WORDS, at, kept);
-  Grid { ...g, cells: blanks(cells, at + kept, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.cy, true), pending: false }
+  Grid { ...g, cells: blanks(cells, at + kept, n, g.bg & cell.COLOR), wraps: g.wraps.with(g.map[g.cy], false), dirty: g.dirty.with(g.map[g.cy], true), pending: false }
 }
 
 // IL and DL: only with the cursor in the scroll region.

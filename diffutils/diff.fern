@@ -596,7 +596,7 @@ function add_exclude(cfg: Cfg, pattern: string): Cfg {
 
 // -X FILE: each line of FILE is a pattern.
 function exclude_from(cfg: Cfg, name: string): Cfg {
-  let patterns = if name == "-" { io.read_all_bytes(stdin()) } else { filesystem.read_bytes(name) };
+  let patterns = if name == "-" { io.read_all_bytes(io.stdin()) } else { filesystem.read_bytes(name) };
   let bytes = match patterns {
     Ok(b) => b,
     Err(e) => {
@@ -818,7 +818,7 @@ function flush_out(run: Run): () {
     return;
   }
   let bytes = run.out.take_bytes();
-  if let Err(e) = stdout().write_bytes(bytes) {
+  if let Err(e) = io.stdout().write_bytes(bytes) {
     gnu.error("standard output: " + gnu.io_error_text(e));
     exit(EXIT_TROUBLE);
   }
@@ -906,11 +906,11 @@ function error_side(name: string, e: IoError): Side {
 }
 
 function stdin_side(name: string): Side {
-  match stdin().stat() {
+  match io.stdin().stat() {
     Ok(st) => {
       let s = st;
       if filetype.is_reg(st.mode) {
-        match stdin().seek(0i64, 1) {
+        match io.stdin().seek(0i64, 1) {
           Ok(pos) => {
             let left = st.size - pos;
             s = FileStat { ...s, size: if left < 0i64 { 0i64 } else { left } };
@@ -1243,7 +1243,7 @@ function compare_contents(run: Run, nested: bool, sides: Side[]): i32 {
   // GNU diff closes standard input after the comparison that reads it. A
   // captured run is a child process of GNU diff3, and its close is its own.
   if !run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN) {
-    let _ = stdin().close();
+    let _ = io.stdin().close();
   }
   let status = 0;
   for t in [t0, t1] {
@@ -1314,7 +1314,7 @@ function read_side(s: Side): Contents {
     return Contents { bytes: [], blksize: -1i64, err: "", read_failed: false };
   }
   if s.kind == K_STDIN {
-    return read_contents(stdin(), s);
+    return read_contents(io.stdin(), s);
   }
   match filesystem.reader(s.name) {
     Ok(r) => {

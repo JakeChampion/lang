@@ -603,6 +603,30 @@ func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N comparisons of two values of an enum of N variants must
+// grow with N. A comparison does not read each variant.
+func TestSelfHostEnumComparisonsCompileInLinearTime(t *testing.T) {
+	const variants = 1000
+	short, long, over := compileGrowth(t, enumCompareProgram, variants, 7)
+	if over {
+		t.Errorf("%d comparisons take %v and %d comparisons take %v: the time grows faster than the count", variants, short, 4*variants, long)
+	}
+}
+
+// enumCompareProgram gives a program with an enum of `variants` variants that
+// have no field and two more, and a function with a comparison of two values
+// for each of them.
+func enumCompareProgram(variants int) string {
+	var names, tests strings.Builder
+	for i := range variants {
+		fmt.Fprintf(&names, "V%d, ", i)
+		fmt.Fprintf(&tests, "  if a == b {\n    n = n * 3 + %d;\n  }\n", i)
+	}
+	return "import \"core/cmp\";\n@derive(cmp.Eq)\nenum E { " + names.String() + "First, Last }\n" +
+		"@noinline\nfunction count(a: E, b: E): i32 {\n  let n = 0;\n" + tests.String() + "  return n;\n}\n" +
+		"function main(): i32 {\n  return count(if args().len() > 9 { E.Last } else { E.First }, E.Last) % 7;\n}\n"
+}
+
 // The time to check an enum of N variants and a match of N arms must grow with
 // N. The arms of the match each make a scope from the one scope.
 func TestSelfHostEnumVariantsCheckInLinearTime(t *testing.T) {

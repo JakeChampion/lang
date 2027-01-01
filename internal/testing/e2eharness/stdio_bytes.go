@@ -16,7 +16,8 @@ func WriteStdioByteFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
 	CopyCoreutilsLib(t, dir, "gnu")
-	source := `import "std/string";
+	source := `import "std/io";
+import "std/string";
 import "./gnu";
 function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
   let h: usize = buf_new(hi - lo);
@@ -30,7 +31,7 @@ function main(): i32 {
   let mode: string = argv[1];
   let size: i32 = gnu.parse_number(argv[2]).0 as i32;
   if (mode == "closed-empty" || mode == "closed-flush") {
-    let _ = stdout().close();
+    let _ = io.stdout().close();
   }
   let out: gnu.Stdio = gnu.stdio_new();
   if (mode == "unicode") {
@@ -73,7 +74,7 @@ function main(): i32 {
       None => { return 2; }
     }
   }
-  let input: Reader = stdin();
+  let input: Reader = io.stdin();
   let h: usize = buf_new(0);
   while (true) {
     match (input.read_chunk_bytes(65536)) {

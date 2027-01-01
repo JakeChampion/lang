@@ -2,8 +2,10 @@ package e2e
 
 import "testing"
 
-const spliceForeverRefusedSource = `function main(): i32 {
-    match (stdout().splice_forever("y\n")) {
+const spliceForeverRefusedSource = `import "std/io";
+
+function main(): i32 {
+    match (io.stdout().splice_forever("y\n")) {
         Err(e) => {
             match (e) {
                 Unsupported => { return 0; },

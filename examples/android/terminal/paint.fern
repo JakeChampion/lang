@@ -1,6 +1,10 @@
-// Draws the lists of a view on a frame: the backgrounds, the characters,
+// Draws the lists of a view on a picture: the backgrounds, the characters,
 // the lines and the cursor. A painter draws only the rows that changed, so
-// the caller keeps the frame from one call to the next.
+// the caller keeps the picture from one call to the next.
+//
+// The picture has each row at its place in the view, and not at its place on
+// the screen. A scroll thus moves no pixel of the picture. `show` copies the
+// picture to a frame with the rows in the order of the screen.
 //
 // It draws on a frame in memory, so the host tests it.
 import "std/android/draw";
@@ -23,7 +27,8 @@ pub function metrics(fs: text.Fonts, px: i32): Metrics {
 }
 
 // `find` gives the font files to try for a weight and a character that the
-// fonts do not have. `cursor` is the cursor that the last `paint` drew.
+// fonts do not have. `cursor` is the cursor that the last `paint` drew, with
+// the place of its row as its `y`.
 pub struct Painter {
   fonts: text.Fonts,
   find: (i32, i32) => fonts.Found[],
@@ -82,21 +87,20 @@ function (p: Painter) runs(f: draw.Frame, runs: [i32], x0: i32, top: i32, h: i32
   }
 }
 
-// Draws the row `y` of the view, with the top left of the view at `x0`
-// and `y0`.
-function (own p: Painter) row(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, y: i32, x0: i32, y0: i32): Painter {
+// Draws the row at the place `k` of the view on `f`, which is the part of
+// the picture for that row. The left of the row is at `x0`.
+function (own p: Painter) row(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, k: i32, x0: i32): Painter {
   let m = p.m;
-  let top = y0 + y * m.ch;
-  let r = v.rows[y];
-  f.fill(x0, top, v.cols * m.cw, m.ch, pixel(th.bg));
-  p.runs(f, r.fills, x0, top, m.ch);
+  let r = v.rows[k];
+  f.fill(x0, 0, v.cols * m.cw, m.ch, pixel(th.bg));
+  p.runs(f, r.fills, x0, 0, m.ch);
   for i in 0..r.glyphs.len() / 4 {
-    p = p.glyph(f, g, r.glyphs[i * 4 + 1], r.glyphs[i * 4 + 3], x0 + r.glyphs[i * 4] * m.cw, top + m.base, r.glyphs[i * 4 + 2]);
+    p = p.glyph(f, g, r.glyphs[i * 4 + 1], r.glyphs[i * 4 + 3], x0 + r.glyphs[i * 4] * m.cw, m.base, r.glyphs[i * 4 + 2]);
   }
-  let under = top + m.base + p.stroke();
-  let room = top + m.ch - p.stroke();
+  let under = m.base + p.stroke();
+  let room = m.ch - p.stroke();
   p.runs(f, r.under, x0, if under > room { room } else { under }, p.stroke());
-  p.runs(f, r.strike, x0, top + m.base - m.px / 3, p.stroke());
+  p.runs(f, r.strike, x0, m.base - m.px / 3, p.stroke());
   p
 }
 
@@ -111,26 +115,25 @@ function at_column(glyphs: [i32], x: i32): i32 {
   -1
 }
 
-// Draws the cursor on its row. A block has the colour of the cursor, and
+// Draws the cursor on `f`, which is the part of the picture for its row. A block has the colour of the cursor, and
 // the character in it has the background colour of the theme.
-function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32): Painter {
+function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32): Painter {
   let left = x0 + c.x * p.m.cw;
-  let top = y0 + c.y * p.m.ch;
   if c.shape >= 5 {
-    f.fill(left, top, p.stroke(), p.m.ch, pixel(th.cursor));
+    f.fill(left, 0, p.stroke(), p.m.ch, pixel(th.cursor));
     return p;
   }
   if c.shape >= 3 {
-    f.fill(left, top + p.m.ch - p.stroke(), p.m.cw, p.stroke(), pixel(th.cursor));
+    f.fill(left, p.m.ch - p.stroke(), p.m.cw, p.stroke(), pixel(th.cursor));
     return p;
   }
   let at = at_column(v.rows[c.y].glyphs, c.x);
   let wide = at >= 0 && (v.rows[c.y].glyphs[at + 1] & cell.WIDE) != 0;
-  f.fill(left, top, if wide { p.m.cw * 2 } else { p.m.cw }, p.m.ch, pixel(th.cursor));
+  f.fill(left, 0, if wide { p.m.cw * 2 } else { p.m.cw }, p.m.ch, pixel(th.cursor));
   if at < 0 {
     return p;
   }
-  let base = top + p.m.base;
+  let base = p.m.base;
   p.glyph(f, g, v.rows[c.y].glyphs[at + 1], v.rows[c.y].glyphs[at + 3], left, base, th.bg)
 }
 
@@ -138,25 +141,39 @@ function same(a: view.Cursor, b: view.Cursor): bool {
   a.shown == b.shown && a.x == b.x && a.y == b.y && a.shape == b.shape
 }
 
-// The cursor `c` is on the row `y`.
-function on(c: view.Cursor, y: i32): bool {
-  c.shown && c.y == y
+// The cursor `c` is on the row at the place `k`.
+function on(c: view.Cursor, k: i32): bool {
+  c.shown && c.y == k
 }
 
-// Draws the view on `f`, with its top left at `x0` and `y0`. It draws the
+// Draws the view on the picture `f`, with its top left at `x0` and `y0`. It draws the
 // rows that the last update of the view read, and the rows of the cursor
 // when the cursor is not as the last call drew it. With `all`, it draws
 // each row: the caller gives a frame that does not have the last picture.
 pub function (own p: Painter) paint(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32, all: bool): Painter {
-  let moved = !same(c, p.cursor);
+  let now = if c.shown { view.Cursor { ...c, y: v.places[c.y] } } else { c };
+  let moved = !same(now, p.cursor);
   let was = p.cursor;
-  for y in 0..v.rows.len() {
-    if all || v.changed[y] || moved && (on(was, y) || on(c, y)) {
-      p = p.row(f, g, th, v, y, x0, y0);
-      if on(c, y) && c.x < v.cols {
-        p = p.cursor_on(f, g, th, v, c, x0, y0);
+  for k in 0..v.rows.len() {
+    if all || v.changed[k] || moved && (on(was, k) || on(now, k)) {
+      let band = f.rows(y0 + k * p.m.ch, p.m.ch);
+      p = p.row(band, g, th, v, k, x0);
+      if on(now, k) && c.x < v.cols {
+        p = p.cursor_on(band, g, th, v, now, x0);
       }
     }
   }
-  Painter { ...p, cursor: c }
+  Painter { ...p, cursor: now }
+}
+
+// Copies the picture `from`, which `paint` drew with the same `y0`, to `f`
+// with the rows in the order of the screen.
+pub function (p: Painter) show(f: draw.Frame, from: draw.Frame, v: view.View, y0: i32): () {
+  let ch = p.m.ch;
+  let end = y0 + v.places.len() * ch;
+  f.blit(from.rows(0, y0), 0, 0);
+  for y in 0..v.places.len() {
+    f.blit(from.rows(y0 + v.places[y] * ch, ch), 0, y0 + y * ch);
+  }
+  f.blit(from.rows(end, from.height() - end), 0, end);
 }

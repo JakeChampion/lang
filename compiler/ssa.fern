@@ -2107,14 +2107,20 @@ function float_strong(f: SFunc, fl: bool[], derived: bool[]): bool[] {
   strong
 }
 
-// Whether `ins` puts its argument `pos` in an array or a box as a whole word.
-// The word can come from a float register.
+// Whether `ins` puts its argument `pos` in an array or a box as a whole word
+// or as an f32. The value can come from a float register.
 function stores_word(ins: SInst, pos: i32): bool {
   if ins.kind_tag == StIdxIns {
     return pos == 2;
   }
   if ins.kind_tag == StAtIns {
     return pos == 1 && ins.str == "";
+  }
+  if ins.kind_tag == ArrStIns {
+    return pos == 2 && float_mark(ins.str);
+  }
+  if ins.kind_tag == StByteIns && ins.str == "f32" {
+    return pos == 2;
   }
   pos > 0 && word_push(ins)
 }
@@ -2143,11 +2149,11 @@ function float_def(ins: SInst): bool {
 }
 
 function float_load(ins: SInst): bool {
-  ins.kind_tag == LdAtIns || ins.kind_tag == ArrAtIns && mark_bits(ins.str) == 0 || ins.kind_tag == LdIdxIns && ins.str == "array_word"
+  ins.kind_tag == LdAtIns || ins.kind_tag == ArrAtIns && float_mark(ins.str) || ins.kind_tag == LdIdxIns && ins.str == "array_word" || ins.kind_tag == LdScaledIns && ins.str == "f32"
 }
 
 // The bits of an array element that an access marks: "u8" for a byte, "u16"
-// and "i16" for 2 bytes, "u32" and "i32" for 4 bytes, or 0 for a word.
+// and "i16" for 2 bytes, "u32", "i32" and "f32" for 4 bytes, or 0 for a word.
 pub function mark_bits(mark: string): i32 {
   if mark == "u8" {
     return 8;
@@ -2155,7 +2161,12 @@ pub function mark_bits(mark: string): i32 {
   if mark == "u16" || mark == "i16" {
     return 16;
   }
-  if mark == "u32" || mark == "i32" { 32 } else { 0 }
+  if mark == "u32" || mark == "i32" || mark == "f32" { 32 } else { 0 }
+}
+
+// Whether a float register can hold the element of an access with this mark.
+pub function float_mark(mark: string): bool {
+  mark == "f32" || mark_bits(mark) == 0
 }
 
 function float_use(ins: SInst): bool {
@@ -12045,7 +12056,7 @@ pub function shared_lengths(f: SFunc): SFunc {
 // The element marks that a load with a scaled register index takes on arm64:
 // 4-byte and 2-byte integers.
 function scaled_sum_mark(mark: string): bool {
-  mark == "i32" || mark == "u32" || mark == "i16" || mark == "u16"
+  mark == "i32" || mark == "u32" || mark == "f32" || mark == "i16" || mark == "u16"
 }
 
 // A narrow integer or a word read with a register index. With or

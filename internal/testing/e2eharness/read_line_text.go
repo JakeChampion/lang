@@ -21,7 +21,7 @@ function emit(s: string): () {
   write(s);
 }
 function main(): i32 {
-  let r = stdin();
+  let r = io.stdin();
   let held: string = "";
   let count: i32 = 0;
   let done: bool = false;

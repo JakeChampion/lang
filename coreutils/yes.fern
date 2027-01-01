@@ -1,3 +1,4 @@
+import "std/io";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -35,7 +36,7 @@ pub function main(): i32 {
   }
   let block = line.repeat(copies);
 
-  let w = stdout();
+  let w = io.stdout();
   match w.splice_forever(block) {
     Err(Unsupported()) => {},
     Err(e) => {

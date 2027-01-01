@@ -1,6 +1,7 @@
 import "./kernel";
 import "./linear";
 import "std/binary";
+import "std/io";
 
 function reference(view: kernel.View, offset: i64, radius: f64): Option[linear.Reference] {
   let real: f64 = -2.5 + ((view.x + 128 + offset) as f64 + 0.5) * view.step;
@@ -59,7 +60,7 @@ function sample(z: i32, x: i64, y: i64): () {
     bytes = binary.append_u32_be(bytes, count(accelerated, at) as u32);
     bytes = binary.append_u32_be(bytes, count(direct, at) as u32);
     bytes = binary.append_u32_be(bytes, count(shifted, at) as u32);
-    match (stdout().write_bytes(bytes)) { Ok(_) => {}, Err(_) => { exit(1); }, }
+    match (io.stdout().write_bytes(bytes)) { Ok(_) => {}, Err(_) => { exit(1); }, }
     index = index + 1;
   }
 }

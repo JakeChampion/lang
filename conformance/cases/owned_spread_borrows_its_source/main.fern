@@ -2,6 +2,8 @@
 // parameter, even when a field value borrows a part that the literal keeps.
 // The field value runs before the literal takes the parameter. The local can
 // then go to an `own` parameter at its last use.
+import "std/io";
+
 struct State { out: Writer, n: i32, name: string, tags: string[] }
 
 function size(s: State): i32 {
@@ -18,6 +20,6 @@ function step(own s0: State): string {
 }
 
 function main(): i32 {
-  print(step(State { out: stdout(), n: 0, name: "ab", tags: ["x"] }));
+  print(step(State { out: io.stdout(), n: 0, name: "ab", tags: ["x"] }));
   return 0;
 }

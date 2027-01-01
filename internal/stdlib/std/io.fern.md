@@ -22,6 +22,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
+<<3 pub function stdin(): Reader>>
+
 <<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>
 
 <<6 pub function read_all_stdin_bytes(): Result[u8[], IoError]>>
@@ -43,7 +45,30 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/builder";
+import "std/io/standard";
 import "std/utf8" as utf8;
+```
+
+### `3 pub function stdin(): Reader`
+
+Each call gives a new handle on the same stream of the process. A close of the handle closes the stream.
+
+```fern
+<<3 pub function stdin(): Reader>>=
+// stdin is the standard input of the process.
+pub function stdin(): Reader {
+  standard.input()
+}
+
+// stdout is the standard output of the process.
+pub function stdout(): Writer {
+  standard.output()
+}
+
+// stderr is the standard error output of the process.
+pub function stderr(): Writer {
+  standard.error_output()
+}
 ```
 
 ### `4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]`

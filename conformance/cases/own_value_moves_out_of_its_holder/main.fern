@@ -5,6 +5,7 @@
 // part takes that part. A cell goes to an `own` parameter as a whole.
 
 import "std/filesystem";
+import "std/io";
 struct Cup { w: Writer, n: i32 }
 
 function shut(own w: Writer): i32 {
@@ -123,7 +124,7 @@ function opened(path: string): Writer {
       return w;
     },
     Err(_) => {
-      return stdout();
+      return io.stdout();
     }
   }
 }

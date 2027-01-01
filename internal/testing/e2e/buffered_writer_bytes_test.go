@@ -42,11 +42,12 @@ func TestBufferedWriterBytesInterp(t *testing.T) {
 	runBufferedWriterBytesCommand(t, exec.Command(buildLangBinForInterp(t), "-interp", bufferedWriterBytesSource(t)))
 }
 
-const bufferedWriterFreshBytesProgram = `import "std/io_buffered" as io;
+const bufferedWriterFreshBytesProgram = `import "std/io" as stdio;
+import "std/io_buffered" as io;
 function run(): Result[i32, IoError] {
   let seed = buf_new(3);
   for capacity in [1, 64] {
-    let b = io.buf_writer_new(stdout(), capacity);
+    let b = io.buf_writer_new(stdio.stdout(), capacity);
     for iteration in 0..32 {
       buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
       b = b.write_bytes(buf_take_bytes(seed))?;

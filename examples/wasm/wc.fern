@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/i32";
 import "std/io_buffered";
@@ -70,7 +71,7 @@ function main(): i32 {
     }
   }
   if argv.len() <= 1 {
-    match count_reader(stdin()) {
+    match count_reader(io.stdin()) {
       Ok(got) => {
         print(format_counts("-", got));
       },

@@ -67,7 +67,7 @@ func TestSelfHostJobsKeepTheOutput(t *testing.T) {
 	if err := os.WriteFile(src, []byte(jobsProg(400)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin"} {
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin", "wasm32-wasi"} {
 		for _, form := range [][]string{{}, {"-g"}, {"-emit", "asm"}, {"-quick"}} {
 			flags := append([]string{"-target", target}, form...)
 			label := strings.Join(flags, " ")

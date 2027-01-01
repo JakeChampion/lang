@@ -3632,7 +3632,7 @@ a handle:
     r.dup_onto(fd) / w.dup_onto(fd)    dup3(own_fd, fd, 0)
 
 Redirecting fds 0, 1 and 2 is not a detail of `nohup`, it is the whole job, and
-nothing in the language could express it: `stdin()` / `stdout()` / `stderr()`
+nothing in the language could express it: `io.stdin()` / `io.stdout()` / `io.stderr()`
 hand back handles, `open_*` hands back a handle, and a handle surrenders no
 descriptor number to pass to a `dup2`. So the operation goes on the handle,
 which is where `seek`, `flags` and `isatty` already went for the same reason.
@@ -3645,7 +3645,7 @@ can neither read the terminal nor read the replacement (`cat` there fails with
 redirection table that typed fd 0 as a Reader cannot say that; `dup_onto` on a
 Writer can, because the handle's direction and the destination's number are
 independent. The third of nohup's three redirections needs no extra form
-either: fd 1 is nameable, so stderr-follows-stdout is `stdout().dup_onto(2)`.
+either: fd 1 is nameable, so stderr-follows-stdout is `io.stdout().dup_onto(2)`.
 
 dup2 semantics mean the handle keeps its own descriptor, so the caller closes
 it afterwards — the pair GNU makes. The trap worth knowing is when the

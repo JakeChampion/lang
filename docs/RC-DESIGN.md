@@ -141,8 +141,8 @@ After ownership inference, `semsink.sink_past_lent` first merges a repeated
 read into an earlier read of the same slot in a dominant block (`reuse`).
 It merges when a read off the earlier read is spent or is live out of the
 repeat's block. A call spends only the arguments that its callee's inferred
-modes count. A record field read that only its own block uses stays apart
-(`field_kept_apart`), unless its parent is a read. The plan takes such a
+modes count. In each of the two cases, a record field read that only its
+own block uses stays apart (`field_kept_apart`), unless its parent is a read. The plan takes such a
 read past the live reads off its twin only for a parent that it owns
 (`twin_holds`).
 

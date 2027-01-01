@@ -1,0 +1,57 @@
+// The light gun in the first port of the Master System console. It looks at a
+// small part of the picture, and tells when the display draws light there.
+import "../block";
+import "../gun";
+import "./state";
+import "./vdp";
+
+// The lines that the gun sees above and below its point.
+const REACH: i32 = 5;
+
+// The gun is late. The count of pairs of pixels is this much past its point
+// when it tells of the light, and the gun tells of it for `GLOW` pairs.
+const LATE: i32 = 20;
+
+const GLOW: i32 = 48;
+
+// The sum of the three parts of the darkest colour that the gun sees.
+const BRIGHT: i32 = 40;
+
+// The gun can see light in the present line.
+function near(g: block.Block, w: i32): bool {
+  let y = block.get(g, state.LINE);
+  let away = y - gun.y(w);
+  if !gun.on_picture(w) || away < -REACH || away > REACH || y >= vdp.height(g) {
+    return false;
+  }
+  let c = block.half(g, state.BACK + (y * state.LCD_W + gun.x(w)) * 2);
+  (c & 31) + (c >> 5 & 31) + (c >> 10 & 31) >= BRIGHT
+}
+
+// The gun tells of light now. The display keeps the count of the pairs of
+// pixels from the start of the light.
+pub function seen(g: block.Block): bool {
+  let w = block.get(g, state.GUN);
+  let first = gun.x(w) / 2 + LATE;
+  let at = vdp.pairs(g);
+  if at < first || !near(g, w) {
+    return false;
+  }
+  block.set(g, state.GUN_DOT, first);
+  at < first + GLOW
+}
+
+// The count of the pairs of pixels for the program. With a gun, it is the one
+// that the display kept.
+pub function dot_count(g: block.Block): i32 {
+  if block.get(g, state.GUN) == gun.NONE {
+    return vdp.dot_count(g);
+  }
+  let now = seen(g);
+  block.get(g, state.GUN_DOT)
+}
+
+// The trigger is down. It is the button 1 of the pad.
+pub function fires(g: block.Block): bool {
+  gun.fires(block.get(g, state.GUN))
+}

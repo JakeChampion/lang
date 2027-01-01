@@ -720,10 +720,13 @@ function test_damage(): test.TestOutcome {
     test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[K")), "0100"),
     test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[J")), "0111"),
     test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[@")), "0100"),
-    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[L")), "0111"),
-    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;3r\x1b[3;1H\n")), "0110"),
-    // A scroll of the screen changes each row.
-    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\r\n\r\n")), "1111"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[L")), "0100"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;1H\x1b[M")), "0001"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[1;1H\x1bM")), "1000"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "x\x1b[S")), "0101"),
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[2;3r\x1b[3;1H\n")), "0010"),
+    // A scroll changes only the row that comes in.
+    test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\r\n\r\n")), "0001"),
     test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[?1049h")), "1111"),
     // A motion of the cursor and a change of the pen change no row.
     test.assert_eq(damage_of(typed(drawn("a\r\nb\r\nc"), "\x1b[1;1H\x1b[31m\x1b[?25l\r\n\t")), "0000"),

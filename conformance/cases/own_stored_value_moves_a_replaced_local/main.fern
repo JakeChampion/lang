@@ -7,6 +7,7 @@
 
 import "std/filesystem";
 import "core/map";
+import "std/io";
 
 struct Cup { w: Writer }
 
@@ -16,7 +17,7 @@ function opened(path: string): Writer {
       return w;
     },
     Err(_) => {
-      return stdout();
+      return io.stdout();
     }
   }
 }

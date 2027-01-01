@@ -71,8 +71,9 @@ function main(): i32 {
 `
 
 const failedReadSource = `import "std/filesystem";
+import "std/io";
 function main(): i32 {
-    match (stdin().read_chunk(8)) { Ok(_) => { return 1; }, Err(_) => {} }
+    match (io.stdin().read_chunk(8)) { Ok(_) => { return 1; }, Err(_) => {} }
     match (filesystem.write("empty.txt", "")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.reader("empty.txt")) {
         Err(_) => { return 3; },

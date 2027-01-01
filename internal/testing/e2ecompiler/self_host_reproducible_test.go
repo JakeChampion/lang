@@ -99,9 +99,9 @@ func (r reproRoot) remap() []string {
 func TestSelfHostReproducibleAcrossPaths(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	a := newReproRoot(t, cli.stdlib, filepath.Join(t.TempDir(), "first-place"), 0,
-		"HOME=/nonexistent/home-a", "USER=alpha", "LANG=C", "LC_ALL=C", "TZ=UTC", "SOURCE_DATE_EPOCH=0", "FERN_REPRO_PROBE=a")
+		"HOME="+filepath.Join(t.TempDir(), "home-a"), "USER=alpha", "LANG=C", "LC_ALL=C", "TZ=UTC", "SOURCE_DATE_EPOCH=0", "FERN_REPRO_PROBE=a")
 	b := newReproRoot(t, cli.stdlib, filepath.Join(t.TempDir(), "elsewhere", "x"), 2,
-		"HOME=/nonexistent/home-b", "USER=beta", "LANG=tr_TR.UTF-8", "LC_ALL=tr_TR.UTF-8", "TZ=Asia/Tokyo", "SOURCE_DATE_EPOCH=2000000000", "FERN_REPRO_PROBE=b")
+		"HOME="+filepath.Join(t.TempDir(), "home-b"), "USER=beta", "LANG=tr_TR.UTF-8", "LC_ALL=tr_TR.UTF-8", "TZ=Asia/Tokyo", "SOURCE_DATE_EPOCH=2000000000", "FERN_REPRO_PROBE=b")
 	same := func(t *testing.T, what string, x, y []byte) {
 		t.Helper()
 		if !bytes.Equal(x, y) {

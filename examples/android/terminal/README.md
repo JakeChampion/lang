@@ -51,8 +51,10 @@ t = t.feed(chunk);
 ```
 
 `t.screen.word(y, x, k)` is the word `k` of the cell at the row `y` and the
-column `x`. `t.screen.damaged(y)` tells that the row `y` changed, and
-`shown` clears the flags. `t.screen.out` holds the replies for the program,
+column `x`. `t.screen.damaged(y)` tells that the cells of the row `y`
+changed, and `shown` clears the flags. A scroll moves rows and damages only
+the row that comes in. `t.screen.places()` gives the place of each row, which
+a scroll does not change. `t.screen.out` holds the replies for the program,
 and `flushed` clears them. `t.screen.clips` holds the clipboard requests,
 and `answered` clears them.
 
@@ -183,7 +185,7 @@ let v = view.new();
 v = v.update(s.term.screen, theme, 0);
 ```
 
-`v.rows[y]` has four lists for the row `y`:
+`v.row(y)` has four lists for the row `y`:
 
 | List | Contents |
 |---|---|
@@ -196,9 +198,14 @@ A colour is 24 bits of red, green and blue. The view finds it from the
 theme, the palette of 256 colours, and the inverse and faint attributes.
 
 `update` reads only the rows that changed since the screen was last shown.
-`changed` tells for each row that `update` read it. The third argument is the number of lines of
-the scrollback above the screen. With such lines in the view, and after a
-new size, `update` reads each row.
+`v.rows` has the lists at the place of each row, and `v.places[y]` is the
+place of the row `y`. `changed` tells for each place that `update` read the
+row there.
+
+The third argument is the number of lines of the scrollback above
+the screen. When only that number changes, the rows move, and `update` reads
+only the rows that come in. `update` reads each row after a new size. It also
+reads each row when the screen changes with such lines in the view.
 
 `view.cursor` gives the column, the row and the shape of the cursor. The
 cursor is not shown when the program hid it, or when the lines of the
@@ -206,7 +213,7 @@ scrollback moved its row out of the view.
 
 ### The painter
 
-`paint.fern` draws a view on a frame of `std/android/draw`. The fonts come
+`paint.fern` draws a view on a picture, which is a frame of `std/android/draw`. The fonts come
 from `std/android/text`.
 
 ```fern
@@ -214,7 +221,8 @@ import "./paint";
 
 let p = paint.new(fonts, 28, find);
 let (rows, cols) = p.size(frame.width, frame.height);
-p = p.paint(frame, s.term.screen, theme, v, view.cursor(s.term.screen, 0), 0, 0, false);
+p = p.paint(picture, s.term.screen, theme, v, view.cursor(s.term.screen, 0), 0, 0, false);
+p.show(frame, picture, v, 0);
 ```
 
 A cell has the width of a digit of the regular face and the height of a
@@ -223,8 +231,12 @@ for.
 
 `paint` draws only the rows that `update` read. It draws also the row that
 the cursor left and the row that the cursor came to. Thus, the caller
-keeps the frame from one call to the next. With `true` as the last
+keeps the picture from one call to the next. With `true` as the last
 argument, `paint` draws each row.
+
+The picture has each row at its place, and not in the order of the screen. A
+scroll thus draws only the row that comes in. `show` copies the picture to
+the frame of the window with the rows in the order of the screen.
 
 `find` gives the font files for a character that the fonts do not have, as
 `text.system_fallbacks` does on a device. The painter asks one time for

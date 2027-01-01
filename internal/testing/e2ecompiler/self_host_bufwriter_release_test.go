@@ -3,17 +3,18 @@ package e2ecompiler
 import "testing"
 
 const bufWriterReleaseSrc = `import "std/filesystem";
+import "std/io" as stdio;
 import "std/io_buffered" as io;
 
 function more(b: io.BufWriter, s: string): Result[io.BufWriter, IoError] { return b.write_string(s); }
 
 function run(): Result[i32, IoError] {
-    let kept: io.BufWriter = io.buf_writer_new(stdout(), 8);
+    let kept: io.BufWriter = io.buf_writer_new(stdio.stdout(), 8);
     kept = kept.write_string("one two three\n")?;
     kept = kept.write_string("four\n")?;
     kept = kept.flush()?;
 
-    let b: io.BufWriter = io.buf_writer_new(stdout(), 64);
+    let b: io.BufWriter = io.buf_writer_new(stdio.stdout(), 64);
     let c: io.BufWriter = b;
     b = b.write_string("two\n")?;
     if (c.buffered() != 4) { return Ok(1); }

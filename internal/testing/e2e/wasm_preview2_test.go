@@ -99,7 +99,7 @@ func TestWasmPreview2StdinReadLine(t *testing.T) {
 
 function main(): i32 {
     while (true) {
-        match (io.read_line(stdin())) {
+        match (io.read_line(io.stdin())) {
             Ok(Some(line)) => { write(line); },
             Ok(None()) => { return 0; },
             Err(_) => { return 1; }
@@ -1117,9 +1117,9 @@ func TestWasmPreview2TcpStdinAdapterFree(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "stdin.fern")
 	src := `import "std/io";
-
-` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
-    match (io.read_line(stdin())) {
+` + e2eharness.NetImports + e2eharness.NetCalls + `
+function main(): i32 {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { print(line); },
         _ => { print("no-input"); }
     }

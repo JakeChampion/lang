@@ -2,6 +2,7 @@ import "std/filesystem";
 import "std/i64";
 import "std/hash/bsd_sum";
 import "std/hash/sysv_sum";
+import "std/io";
 import "std/io_buffered";
 import "./lib/gnu";
 
@@ -86,7 +87,7 @@ function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
 
 function sum_path(path: string, sysv: bool): Tally {
   if path == "-" {
-    return sum_reader(stdin(), sysv, false);
+    return sum_reader(io.stdin(), sysv, false);
   }
   match filesystem.reader(path) {
     Ok(r) => {

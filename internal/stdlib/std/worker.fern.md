@@ -31,7 +31,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item. `divide_outcomes` is `divide` for work that can exit: each result is an `Outcome`.
-`service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll`, `wait` or `wait_for` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the status of the process, and the program goes on.
+`service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll`, `wait` or `wait_for` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the end of the process, and the program goes on.
 A worker that exits with a signal or without a result stops the program with exit 134. A call of `exit` in a worker body is such a worker. A body on the `Inline` scheduler runs in the process of the program, and the program stops the same way: `exit_status` gives each `exit` the status 134 while such a body runs. A native program takes that path when the kernel refuses the fork.
 A process worker ends when its parent ends: it gets SIGTERM. On Linux and Android the kernel sends it. macOS has no such signal, so a watchdog process sends it. The watchdog waits for the exit of the parent or of the worker, with kqueue.
 
@@ -76,7 +76,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub function (own w: Worker[T: Send]) join(): T>>
 
-<<6 function __join_process[T: Send](own w: Worker[T], status: i32): T>>
+<<6 function __join_process[T: Send](own w: Worker[T], end: Option[child.Exit]): Outcome[T]>>
 
 <<13 pub function (own w: Worker[T: Send]) poll(): Polled[T]>>
 
@@ -92,7 +92,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service>>
 
-<<7 function __wait_worker(pid: child.Pid): i32>>
+<<7 function __wait_worker(pid: child.Pid): Option[child.Exit]>>
 
 <<8 function __adopt_region[T](root: usize): Option[T]>>
 
@@ -314,7 +314,7 @@ pub function (own w: Worker[T: Send]) join(): T {
   }
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     if let Some(pid) = w.pid {
-      return __join_process(w, __wait_worker(pid));
+      return __result(__join_process(w, __wait_worker(pid)));
     }
   }
   eprint("worker: a worker without a scheduler on this target");
@@ -335,38 +335,49 @@ function __join_scheduled[T](s: dyn Scheduler, index: i32): T {
 }
 ```
 
-### `6 function __join_process[T: Send](own w: Worker[T], status: i32): T`
+### `6 function __join_process[T: Send](own w: Worker[T], end: Option[child.Exit]): Outcome[T]`
 
-Copies the result of the process that exited with `status` into the parent heap. The original tree leaves the worker region through bulk reclamation. It never enters the parent's free lists. Only a native Linux, Android or macOS program reaches this function.
+Copies the result of a process that ended into the parent heap. The system can lose the end of a process, and `end` is then `None`. The region tells in that case whether the process wrote its result. The original tree leaves the worker region through bulk reclamation. It never enters the parent's free lists. Only a native Linux, Android or macOS program reaches this function.
 
 ```fern
-<<6 function __join_process[T: Send](own w: Worker[T], status: i32): T>>=
-function __join_process[T: Send](own w: Worker[T], status: i32): T {
+<<6 function __join_process[T: Send](own w: Worker[T], end: Option[child.Exit]): Outcome[T]>>=
+function __join_process[T: Send](own w: Worker[T], end: Option[child.Exit]): Outcome[T] {
   __close_end(w.ended);
-  if status != 0 {
-    __unmap_region(w.region, w.size, false);
-    eprint("worker: the worker exited with status " + status.to_string() + " and no result");
-    exit(134);
+  if let Some(e) = end {
+    if e.code() != 0 {
+      __unmap_region(w.region, w.size, false);
+      return Ended(end);
+    }
   }
   unsafe {
     let root: usize = __worker_reap(w.region);
     if root == 0 {
       __unmap_region(w.region, w.size, false);
-      eprint("worker: the worker wrote no result");
-      exit(134);
+      return Ended(end);
     }
     let v: Option[T] = __adopt_region(root);
     let copied: Option[T] = __send_copy(v);
     __send_root(v);
     __unmap_region(w.region, w.size, true);
     match copied {
-      Some(x) => {
-        return x;
-      },
-      None => {
-        eprint("worker: the worker wrote no result");
-        exit(134);
-      }
+      Some(x) => Joined(x),
+      None => Ended(end),
+    }
+  }
+}
+
+// The result of a worker that must have one.
+function __result[T](o: Outcome[T]): T {
+  match o {
+    Joined(x) => {
+      return x;
+    },
+    Ended(end) => {
+      eprint("worker: the worker " + match end {
+        Some(e) => "exited with status " + e.code().to_string() + " and no result",
+        None => "ended with no result",
+      });
+      exit(134);
     }
   }
 }
@@ -378,21 +389,26 @@ function __join_process[T: Send](own w: Worker[T], status: i32): T {
 
 ```fern
 <<20 pub function (own w: Worker[T: Send]) outcome(): Outcome[T]>>=
-/// How a worker ended: with a result, or with an exit status and no result.
-pub enum Outcome[T] { Joined(T), Ended(i32) }
+/// How a worker ended: with a result, or with no result and the end of its
+/// process. The end is None when the system did not keep it, because the
+/// program ignores the signal of a child or waited for each child.
+pub enum Outcome[T] { Joined(T), Ended(Option[child.Exit]) }
 
-/// Waits for the worker and returns its result, or the exit status of a
-/// worker that ended with no result. The worker is consumed.
+/// The exit status for a program that stops because its worker ended with no
+/// result.
+pub function end_status(end: Option[child.Exit]): i32 {
+  match end {
+    Some(e) => e.code(),
+    None => 134,
+  }
+}
+
+/// Waits for the worker and returns its result, or the end of a worker that
+/// has no result. The worker is consumed.
 pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     if let Some(pid) = w.pid {
-      let status = __wait_worker(pid);
-      if status != 0 {
-        __close_end(w.ended);
-        __unmap_region(w.region, w.size, false);
-        return Ended(status);
-      }
-      return Joined(__join_process(w, status));
+      return __join_process(w, __wait_worker(pid));
     }
   }
   Joined(w.join())
@@ -415,8 +431,8 @@ pub function (own w: Worker[T: Send]) poll(): Polled[T] {
     if let Some(pid) = w.pid {
       return match child.try_wait(pid) {
         Ok(None()) => Running(w),
-        Ok(Some(end)) => Finished(__join_process(w, end.code())),
-        Err(e) => Finished(__join_process(w, -errno.of(e))),
+        Ok(Some(end)) => Finished(__result(__join_process(w, Some(end)))),
+        Err(_) => Finished(__result(__join_process(w, None))),
       };
     }
   }
@@ -460,7 +476,6 @@ pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid]) {
 ```fern
 <<16 dependencies>>=
 import "std/async";
-import "std/errno";
 import "std/process/child";
 import "std/result";
 import "std/signal";
@@ -470,7 +485,7 @@ import "std/signal";
 
 A program that keeps more workers than it joins at one time gets the first one that finishes. Each scan polls the workers in their order and stops at the first one that finished. The others stay as they are, so a later call returns them.
 
-When no worker finished, the call watches the exit signal of a child, scans again, and then waits for the signal. The watch starts before the second scan, so a worker that ends after that scan leaves the signal pending, and the wait returns. A signal of another child only starts one more scan. Where the driver cannot watch the signal, the call joins the first worker. On the `Inline` scheduler each worker has finished at `spawn`, so the first scan finds one.
+When no worker finished, the call watches the exit signal of a child, scans again, and then waits for the signal. The watch starts before the second scan, so a worker that ends after that scan leaves the signal pending, and the wait returns. A signal of another child only starts one more scan. The system sends no signal for a child to a program that ignores it, so the call gives the signal its default action during the wait. Where the driver cannot watch the signal, the call joins the first worker. On the `Inline` scheduler each worker has finished at `spawn`, so the first scan finds one.
 
 ```fern
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>=
@@ -492,13 +507,20 @@ pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     let drv = async.real_driver();
     let sig = signal.sigchld();
+    let ignored = signal.stop_ignoring(sig);
     if drv.watch_signal(sig) >= 0 {
       let (f, v, r) = __wait_signal(drv, rest);
       drv.unwatch_signal(sig);
       drv.close();
+      if ignored {
+        let _ = signal.ignore(sig);
+      }
       return __waited(f, v, r);
     }
     drv.close();
+    if ignored {
+      let _ = signal.ignore(sig);
+    }
   }
   __join_first(rest)
 }
@@ -947,21 +969,13 @@ function (s: Share) __stop_offers(): () {
 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[] {
   let out: T[] = [];
   for o in divide_outcomes(threads, count, body) {
-    match o {
-      Joined(x) => {
-        out = out.append(x);
-      },
-      Ended(status) => {
-        eprint("worker: the worker exited with status " + status.to_string() + " and no result");
-        exit(134);
-      }
-    }
+    out = out.append(__result(o));
   }
   out
 }
 
 /// `divide` for a `body` that can end its process: a worker that exits gives
-/// `Ended` with its status, and the items that it did have no result.
+/// `Ended` with its end, and the items that it did have no result.
 pub function divide_outcomes[T: Send](threads: i32, count: i32, send body: (Share) => T): Outcome[T][] {
   let n = threads.min(count);
   if n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
@@ -1037,7 +1051,7 @@ A message from the parent is a request (the byte 1, then its bytes) or a cancel 
 
 A note comes through a third pipe, so a handler that reads no notes still sees each cancel. A note starts with the number of its request. The worker drops a note of an earlier request, which came after its handler returned.
 
-When the worker ends before the end of a request, the parent reads the end of its pipe. The parent then waits for the process and keeps its status. Each later read gives `Gone` with that status.
+When the worker ends before the end of a request, the parent reads the end of its pipe. The parent then waits for the process and keeps its end. Each later read gives `Gone` with that end.
 
 ```fern
 <<19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service>>=
@@ -1049,8 +1063,8 @@ pub enum Event {
   End,
   /// The service has no event at this time.
   Nothing,
-  /// The worker ended. The value is the status of its process.
-  Gone(i32),
+  /// The worker ended. The value is the end of its process, as in `Outcome`.
+  Gone(Option[child.Exit]),
 }
 
 struct __Link { to: Writer, from: Reader }
@@ -1137,7 +1151,7 @@ pub function (o: Outbox) note_fd(): i32 {
 
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
-pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[i32], inline: Option[__Inline], ready: Event[], notes: Option[Writer], turn: i32 }
+pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[Option[child.Exit]], inline: Option[__Inline], ready: Event[], notes: Option[Writer], turn: i32 }
 
 // The next request on an engine with no processes. The closure owns the
 // state, so the type of a service does not name it.
@@ -1263,7 +1277,7 @@ function __service_inline(own s: Service, input: u8[]): Service {
   Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End), notes: None, turn: 0 }
 }
 
-// The service after its worker ended: no pipes, and the status of the
+// The service after its worker ended: no pipes, and the end of the
 // process.
 function __service_reaped(own s: Service): Service {
   let ready = s.ready;
@@ -1274,7 +1288,7 @@ function __service_reaped(own s: Service): Service {
   }
   // The last use of `s`, so the pipes of the slot are owned here.
   let Some(slot) = s.slot else {
-    return Service { slot: None, busy: false, gone: Some(-1), inline: None, ready: ready, notes: None, turn: 0 };
+    return Service { slot: None, busy: false, gone: Some(None), inline: None, ready: ready, notes: None, turn: 0 };
   };
   let _ = slot.to.close();
   let _ = slot.from.close();
@@ -1341,8 +1355,8 @@ function __service_readable(fd: i32, timeout: i32): bool {
 
 function __service_event(own s: Service, timeout: i32): (Service, Event) {
   match s.gone {
-    Some(status) => {
-      return (s, Gone(status));
+    Some(end) => {
+      return (s, Gone(end));
     },
     None => {}
   }
@@ -1351,7 +1365,7 @@ function __service_event(own s: Service, timeout: i32): (Service, Event) {
     if let Some(slot) = s.slot {
       if __service_readable(slot.from.fd, 0) {
         let after = __service_reaped(s);
-        return (after, Gone(after.gone.unwrap_or(-1)));
+        return (after, Gone(after.gone.unwrap_or(None)));
       }
     }
     return (s, Nothing);
@@ -1365,7 +1379,7 @@ function __service_event(own s: Service, timeout: i32): (Service, Event) {
   }
   let Some(message) = __pool_read(slot.from) else {
     let after = __service_reaped(s);
-    return (after, Gone(after.gone.unwrap_or(-1)));
+    return (after, Gone(after.gone.unwrap_or(None)));
   };
   if message.len() > 0 && message[0] == 1 as u8 {
     return (s, Part(message.drop(1)));
@@ -1374,25 +1388,26 @@ function __service_event(own s: Service, timeout: i32): (Service, Event) {
 }
 
 /// Ends the worker after the request that it has, and waits for it.
-/// Returns the status of its process, or 0 on an engine with no processes.
-pub function (own s: Service) close(): i32 {
+/// Returns the end of its process, as in `Outcome`. On an engine with no
+/// processes, that is `Exited(0)`.
+pub function (own s: Service) close(): Option[child.Exit] {
   __service_end(s, false)
 }
 
 /// Stops the worker at once, and waits for it. Use it for a worker that
-/// does not answer. Returns the status of its process.
-pub function (own s: Service) stop(): i32 {
+/// does not answer. Returns the end of its process.
+pub function (own s: Service) stop(): Option[child.Exit] {
   __service_end(s, true)
 }
 
-function __service_end(own s: Service, kill: bool): i32 {
+function __service_end(own s: Service, kill: bool): Option[child.Exit] {
   if let Some(w) = s.notes {
     unsafe {
       __fd_close(w.fd);
     }
   }
   let Some(slot) = s.slot else {
-    return s.gone.unwrap_or(0);
+    return s.gone.unwrap_or(Some(child.Exited(0)));
   };
   if kill {
     let _ = signal.send(slot.pid, signal.SIGKILL);
@@ -1406,18 +1421,14 @@ function __service_end(own s: Service, kill: bool): i32 {
 }
 ```
 
-### `7 function __wait_worker(pid: child.Pid): i32`
+### `7 function __wait_worker(pid: child.Pid): Option[child.Exit]`
 
-A signal that lands while the parent waits makes `proc_waitpid` return `EINTR`, which is not the worker's exit. The wait starts again.
+The end of the process, or `None` when the system did not keep it.
 
 ```fern
-<<7 function __wait_worker(pid: child.Pid): i32>>=
-function __wait_worker(pid: child.Pid): i32 {
-  let status = proc_waitpid(pid.number());
-  while status == -4 {
-    status = proc_waitpid(pid.number());
-  }
-  status
+<<7 function __wait_worker(pid: child.Pid): Option[child.Exit]>>=
+function __wait_worker(pid: child.Pid): Option[child.Exit] {
+  child.wait_for(pid).ok()
 }
 ```
 

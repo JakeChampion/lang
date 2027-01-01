@@ -2,9 +2,10 @@ package e2e
 
 import "testing"
 
-const bufWriterFlushSrc = `import "std/io_buffered";
+const bufWriterFlushSrc = `import "std/io";
+import "std/io_buffered";
 function run(): Result[i32, IoError] {
-    let b: io_buffered.BufWriter = io_buffered.buf_writer_new(stdout(), 64);
+    let b: io_buffered.BufWriter = io_buffered.buf_writer_new(io.stdout(), 64);
     let i: i32 = 0;
     while (i < 200) {
         b = b.write_string("x")?;

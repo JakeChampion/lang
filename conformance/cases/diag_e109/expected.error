@@ -1,10 +1,10 @@
-main.fern:44:22: error[E109]: cell "c" borrows its content
-main.fern:52:14: error[E109]: cell "c" borrows its content
-main.fern:61:24: error[E109]: cell "c" borrows its content
-main.fern:70:16: error[E109]: cell "c" borrows its content
-main.fern:84:22: error[E109]: cell "c" borrows its content
-main.fern:93:22: error[E109]: cell "d" borrows its content
-main.fern:102:22: error[E109]: cell "c" borrows its content
-main.fern:109:12: error[E109]: cell "c" borrows its content
-main.fern:116:30: error[E109]: a cell that the function does not keep in a local owns its content
-main.fern:123:32: error[E109]: a cell that the function does not keep in a local owns its content
+main.fern:45:22: error[E109]: cell "c" borrows its content
+main.fern:53:14: error[E109]: cell "c" borrows its content
+main.fern:62:24: error[E109]: cell "c" borrows its content
+main.fern:71:16: error[E109]: cell "c" borrows its content
+main.fern:85:22: error[E109]: cell "c" borrows its content
+main.fern:94:22: error[E109]: cell "d" borrows its content
+main.fern:103:22: error[E109]: cell "c" borrows its content
+main.fern:110:12: error[E109]: cell "c" borrows its content
+main.fern:117:30: error[E109]: a cell that the function does not keep in a local owns its content
+main.fern:124:32: error[E109]: a cell that the function does not keep in a local owns its content
