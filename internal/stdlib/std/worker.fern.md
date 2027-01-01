@@ -1030,7 +1030,7 @@ A service is one worker process that keeps a state. `start` makes the state one 
 
 The handler gives parts of its work to the parent with `emit`. The parent reads the events of a request in their order: each part, then `End`. The parent sends a request only when the service has no request at work.
 
-A message from the parent is a request (the byte 1, then its bytes) or a cancel (the byte 0). A message from the worker is a part (the byte 1, then its bytes) or the end of a request (the byte 0). The parent sends a cancel only before it reads the end of the request, and it sends the next request after that. So the worker reads each cancel before the next request, and a cancel that comes after the handler returned does not stop a later request.
+A message from the parent is a request (the byte 1, then its bytes) or a cancel (the byte 0). A message from the worker is a part (the byte 1, then its bytes) or the end of a request (the byte 0). The parent sends a cancel only before it reads the end of the request, and it sends the next request after that. So the worker reads each cancel before the next request, and a cancel that comes after the handler returned does not stop a later request. `cancelled` only looks at the pipe, and the loop of the worker reads the cancel after the handler returned.
 
 A note comes through a third pipe, so a handler that reads no notes still sees each cancel. A note starts with the number of its request. The worker drops a note of an earlier request, which came after its handler returned.
 
@@ -1053,7 +1053,7 @@ pub enum Event {
 struct __Link { to: Writer, from: Reader }
 
 /// What the handler of a service uses to give parts to the parent.
-pub struct Outbox { link: Option[__Link], stop: Cell[bool], last: Cell[bool], kept: Cell[u8[][]], notes: Option[Reader], turn: i32 }
+pub struct Outbox { link: Option[__Link], stop: Cell[bool], kept: Cell[u8[][]], notes: Option[Reader], turn: i32 }
 
 /// Gives `part` to the parent. Returns false when the handler must stop:
 /// the parent asked for a cancel, or the parent is not there.
@@ -1086,16 +1086,16 @@ pub function (o: Outbox) cancelled(): bool {
     return false;
   }
   // The parent sends no request while this one is at work. So the pipe has
-  // a cancel, or it is at its end.
-  // The end message is the last one that the worker reads.
-  o.last.set(__pool_read(l.from).is_none());
+  // a cancel, or it is at its end. The message stays there, so that `stop_fd`
+  // stays readable.
   o.stop.set(true);
   true
 }
 
 /// The descriptor that becomes readable when the handler must stop, for a
-/// handler that waits on other descriptors. `cancelled` then tells it. It is
-/// -1 on an engine with no processes.
+/// handler that waits on other descriptors. It stays readable until the
+/// handler returns, and `cancelled` then tells it. It is -1 on an engine with
+/// no processes.
 pub function (o: Outbox) stop_fd(): i32 {
   match o.link {
     Some(l) => l.from.fd,
@@ -1184,15 +1184,15 @@ function __service_serve[S](from: Reader, to: Writer, notes: Reader, start: () =
     let Some(message) = __pool_read(from) else {
       return;
     };
-    // A cancel that the parent sent after the handler returned.
+    // A cancel of the request before this one.
     if message.len() == 0 || message[0] == 0 as u8 {
       continue;
     }
     let none: u8[][] = [];
     turn += 1;
-    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), last: cell_new(false), kept: cell_new(none), notes: Some(notes), turn: turn };
+    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), kept: cell_new(none), notes: Some(notes), turn: turn };
     state = handle(state, message.drop(1), box);
-    if !__pool_write(to, end) || box.last.get() {
+    if !__pool_write(to, end) {
       return;
     }
   }
@@ -1251,7 +1251,7 @@ function __service_inline(own s: Service, input: u8[]): Service {
     return Service { slot: None, busy: false, gone: gone, inline: None, ready: ready, notes: None, turn: 0 };
   };
   let none: u8[][] = [];
-  let box = Outbox { link: None, stop: cell_new(false), last: cell_new(false), kept: cell_new(none), notes: None, turn: 0 };
+  let box = Outbox { link: None, stop: cell_new(false), kept: cell_new(none), notes: None, turn: 0 };
   let run = inline.run;
   let after = run(input, box);
   for part in box.kept.get() {

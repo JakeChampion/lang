@@ -554,6 +554,44 @@ function test_a_cancel_ends_a_wait(): test.TestOutcome {
   test.assert_true(ended)
 }
 
+// The stop descriptor stays readable after `cancelled` and `emit` tell the
+// cancel, and the next request does not see that cancel.
+function test_the_stop_descriptor_stays_readable(): test.TestOutcome {
+  let s = worker.service((): own i32 => 0, (own n: i32, input: u8[], out: worker.Outbox): own i32 => {
+    if input.len() > 0 {
+      let _ = out.emit([if out.cancelled() { 0 as u8 } else { 7 as u8 }]);
+      return n;
+    }
+    let first = poll.wait([out.stop_fd()], 30000);
+    let told = out.cancelled() && !out.emit([1 as u8]);
+    if first != 0 || !told || poll.wait([out.stop_fd()], 0) != 0 {
+      exit(1);
+    }
+    n
+  });
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let (s1, _) = s.request([]).cancel().wait();
+  let (s2, event) = s1.wait_for(30000);
+  let ended = match event {
+    worker.End => true,
+    _ => false,
+  };
+  if !ended {
+    let _ = s2.stop();
+    return test.fail("the worker did not end the request");
+  }
+  let (s3, next) = s2.request([1 as u8]).wait();
+  let part = told_part(next);
+  let (s4, _) = s3.wait();
+  let status = s4.close();
+  if status != 0 {
+    return test.fail(f"status {status}");
+  }
+  test.assert_eq(part[0], 7 as u8)
+}
+
 // A handler that waits for notes, and gives each one back, until the cancel.
 function echoing(): worker.Service {
   worker.service((): own i32 => 0, (own n: i32, _: u8[], out: worker.Outbox): own i32 => {
@@ -913,6 +951,7 @@ function main(): i32 {
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
   r = r.it("a cancel ends a wait of the handler", test_a_cancel_ends_a_wait);
+  r = r.it("the stop descriptor stays readable", test_the_stop_descriptor_stays_readable);
   r = r.it("a handler gets notes during a request", test_a_handler_gets_notes);
   r = r.it("a service waits for an event for a time", test_a_service_waits_for_a_time);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
