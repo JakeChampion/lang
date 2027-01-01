@@ -3533,7 +3533,9 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
 // The scope after the local that v names, the last binding of s, holds v.
 function (s: Scope) with_lit_value(v: LitValue): Scope {
   let held = Some(v);
-  Scope { ...s, lit_values: s.lit_values.added(v.name, held), id: s.held_step_id(StepLitValue, v.name, v.ty, held) }
+  // Before the last use of s, so that its lists grow in place.
+  let id = s.held_step_id(StepLitValue, v.name, v.ty, held);
+  Scope { ...s, lit_values: s.lit_values.added(v.name, held), id: id }
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
