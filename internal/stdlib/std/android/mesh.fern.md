@@ -202,11 +202,18 @@ pub struct Part { from: i32, count: i32 }
 // colour and then `off` units with none. With `off` 0 there are no dashes.
 pub struct Pen { width: f64, unit: f64, on: f64, off: f64 }
 
-// The programs, or None when the GPU does not compile them.
+// The programs, or None when the GPU does not compile them. The triangles have
+// indexes of 32 bits, which need OpenGL ES 3.
 pub function painter(): Option[Painter] {
+  if gl.version() < 3 {
+    return None;
+  }
   let f = gl.program(FILL_VERTEX, FILL_FRAGMENT, ["a_pos"]);
   let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_along", "a_side"]);
   if f == 0 || l == 0 {
+    // 0 is not a program, and its delete does nothing.
+    gl_delete_program(f);
+    gl_delete_program(l);
     return None;
   }
   let fill = FillPlaces { program: f, matrix: gl.uniform(f, "u_matrix"), color: gl.uniform(f, "u_color"), bounds: gl.uniform(f, "u_bounds") };

@@ -205,6 +205,9 @@ function gl_active_texture(unit: i32): ();
 @import("libGLESv2.so", "glTexParameteri")
 function gl_tex_parameter(target: i32, name: i32, value: i32): ();
 
+@import("libGLESv2.so", "glGetError")
+function gl_get_error(): i32;
+
 @import("libGLESv2.so", "glGetIntegerv")
 function gl_get_integer(name: i32, out: usize): ();
 
@@ -956,17 +959,35 @@ pub function (t: Texture) smooth(): Texture {
   t
 }
 
-// The most pixels of one side of a texture, or 0 with no current context.
-pub function most_side(): i32 {
-  let side = 0;
+// The number with the name `name` in the state of the context. It is 0 for a
+// name that the context does not know, and with no current context.
+function integer(name: i32): i32 {
+  let n = 0;
   unsafe {
     let out: usize = __alloc(8);
     __store_i32(out, 0);
-    gl_get_integer(3379, out);
-    side = __load_i32(out);
+    gl_get_integer(name, out);
+    n = __load_i32(out);
     __free(out, 8);
   }
-  side
+  n
+}
+
+// The most pixels of one side of a texture, or 0 with no current context.
+pub function most_side(): i32 {
+  integer(3379)
+}
+
+// The major version of OpenGL ES of the current context: 3, or 2 on a device
+// that has no OpenGL ES 3.
+pub function version(): i32 {
+  let n = integer(33307);
+  // OpenGL ES 2 does not know the name, and it keeps an error for that.
+  if n == 0 {
+    let _ = gl_get_error();
+    return 2;
+  }
+  n
 }
 
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame

@@ -180,6 +180,28 @@ function test_refused(): test.TestOutcome {
   test.assert_eq(lines.join("\n"), "pmtiles: the file is not a PMTiles archive\npmtiles: the archive has damage\npmtiles: the archive has the version 2, and this module reads the version 3\npmtiles: the archive has damage\npmtiles: the compression is not known\npmtiles: a part is larger than the limit|sea\npmtiles: the archive has damage")
 }
 
+// A part that is too large for its limit gives the error before the read. The
+// limit for compressed data has room for data that did not get smaller.
+function test_limits(): test.TestOutcome {
+  let most = cell_new(0);
+  let counted = (file: u8[]): ((i64, i32) => Result[u8[], IoError]) => {
+    let read = reader(file, cell_new(0));
+    (at: i64, n: i32): Result[u8[], IoError] => {
+      most.set(most.get().max(n));
+      read(at, n)
+    }
+  };
+  let file = archive(1, 1);
+  // The length of the root directory is the 8 bytes from 16.
+  let huge = first_tile(counted(file.with(20, 1u8)), 100, 0);
+  let long = first_tile(counted(file.with(19, 127u8)), 100, 0);
+  let header = most.get();
+  let tile = first_tile(counted(file), 4, 0);
+  let calls = cell_new(0);
+  let packed = first_tile(reader(archive(1, 2), calls), 4, 0);
+  test.assert_eq(f"{huge}|{long}|{header}|{tile}|{most.get()}|{packed}|{calls.get()}", "pmtiles: a part is larger than the limit|pmtiles: a part is larger than the limit|127|pmtiles: a part is larger than the limit|127|pmtiles: a part is larger than the limit|3")
+}
+
 // The search ends in a leaf that points to itself, and in each other archive
 // with damage.
 function test_damage(): test.TestOutcome {
@@ -314,6 +336,7 @@ function main(): i32 {
   r = r.it("the tiles of ids", test_ids_back);
   r = r.it("an archive", test_archive);
   r = r.it("files that the module refuses", test_refused);
+  r = r.it("a part that is too large", test_limits);
   r = r.it("archives with damage", test_damage);
   r = r.it("a new archive gives the tiles that it got", test_head);
   r = r.it("a new archive with leaf directories", test_leaves);

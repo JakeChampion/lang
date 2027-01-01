@@ -30,7 +30,10 @@ func tilesSeeds(tb testing.TB) [][]byte {
 		tb.Fatal(err)
 	}
 	line := []byte{26, 17, 120, 2, 10, 1, 97, 18, 10, 24, 2, 34, 6, 9, 4, 6, 10, 6, 0}
-	seeds := [][]byte{archive, line, {}, archive[:127], line[:10]}
+	// A ring with coordinates of 2^31, and a hole with no point.
+	far := []byte{26, 29, 120, 2, 10, 1, 97, 18, 22, 24, 3, 34, 18, 9, 253, 255, 255, 255, 15, 0, 26, 254, 255, 255, 255, 15, 2, 2, 1, 1, 4, 15}
+	hole := []byte{26, 27, 120, 2, 10, 1, 97, 18, 20, 24, 3, 34, 16, 9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15, 9, 0, 0, 15, 15, 7}
+	seeds := [][]byte{archive, line, far, hole, {}, archive[:127], line[:10]}
 	return append(append(seeds, damaged(archive)...), damaged(line)...)
 }
 

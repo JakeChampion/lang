@@ -278,7 +278,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdJBIG2` | 59921 in 150 s (2026-12-30) | 1 | one, fixed in the change that added the target: a region of 0 by 2147472407 pixels ran for more than 20 seconds |
 | `FuzzSelfHostStdJPEG2000` | 55087 in 150 s (2026-12-30) | 2 | none by the target. Changed copies of test images, made before the target, found two: a header of a very large image stopped the program with an allocation, and a level of no width read outside an array. Both are fixed in the change that added the target |
 | `FuzzSelfHostStdJXL` | 28097 in 111 s of the coverage-guided loop (2026-12-31) | 2 | none by the target. More than 1000000 damaged copies of small files, made before the target, found two: a map of contexts read with codes that were not valid, and a frame with small color channels read past the end of a channel. Both are fixed in the change that added the target |
-| `FuzzSelfHostStdTiles` | 66415 in 150 s (2026-12-31) | 0 | none |
+| `FuzzSelfHostStdTiles` | 66415 in 150 s (2026-12-31) | 0 | none by the target. The review of the change found two inputs that stopped `tessellate.fill`: a hole with no point, and a ring with coordinates near 2^31. Both are seeds now |
 | `FuzzSelfHostStdICC` | 26531 in 150 s (2026-12-30) | 3 | none |
 | `FuzzSelfHostStdXML` | 45756 in 90 s (2026-12-27), and 11099 in 150 s of the coverage-guided loop | 0 | none by the target. The test of the module found a method that read outside the tape for a very large node number, fixed in this change |
 | `FuzzSelfHostStdEPUB` | 29623 in 90 s (2026-12-27), and 7320 in 150 s of the coverage-guided loop | 1 | none |
@@ -361,7 +361,7 @@ It cannot see into the Fern process that reads each input, so it mutates the rea
 It builds the program of each reader with `fern -cover`, and each run writes its counters to stderr at exit.
 The loop keeps each input that reaches a counter that no earlier input reached.
 
-The loop takes sixty readers: the forty-eight of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
+The loop takes sixty-six readers: the fifty-four of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
 The drivers read build manifests, packages, literate documents, op streams and assembly text.
 The image modes of `asm_fuzz_run.fern` write their images beside the input, so the check can read them.
 The counters of a program cover the modules that it imports.
@@ -415,11 +415,11 @@ A hang names the budget, and a budget breach names the resident size.
 
 ## In CI
 
-`fuzz-diff.yml` runs the sixty targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
+`fuzz-diff.yml` runs the sixty-six targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
 The drivers run natively, so the arm64 runner does not run them.
-The `fuzz` job of `nightly-fuzz.yml` runs each of the sixty targets on the x86-64 runner for 20 minutes.
+The `fuzz` job of `nightly-fuzz.yml` runs each of the sixty-six targets on the x86-64 runner for 20 minutes.
 Each target starts from a cached corpus that grows from night to night.
-`fuzz-diff.yml` also runs the coverage-guided loop of the sixty readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
+`fuzz-diff.yml` also runs the coverage-guided loop of the sixty-six readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
 Each nightly row of a reader then runs that loop for 15 minutes from its own cached corpus.
 
 ## Limits

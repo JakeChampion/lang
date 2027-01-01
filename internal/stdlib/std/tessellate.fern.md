@@ -622,12 +622,16 @@ function polygon(own out: i32[], points: [i32], starts: [i32], first: i32, last:
   // The column of the leftmost node of each hole, and the node below it.
   let holes: i64[] = [];
   for k in first + 1..last {
+    let (from, to) = (starts[k], end_of(points, starts, k));
+    if area(points, from, to) == 0i64 {
+      continue;
+    }
     let at = n.len();
-    n = add_ring(n, points, starts[k], end_of(points, starts, k));
+    n = add_ring(n, points, from, to);
     let m = leftmost(n, at);
     holes = holes.append(n[m + X] as i64 << 32 | m as i64);
   }
-  if last > first + 1 {
+  if holes.len() > 0 {
     n = with_holes(n, points, starts[first], end_of(points, starts, first), holes);
   }
   let (marks, count) = marked(n, 0);

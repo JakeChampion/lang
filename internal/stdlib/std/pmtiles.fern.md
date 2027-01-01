@@ -20,7 +20,7 @@ The header has 127 bytes, and the root directory is in the first 16,384 bytes of
 
 A tile is not compressed when `Archive.tile` gives it. The archive keeps the last leaf directories, so tiles that are near need one read each. It keeps no tile.
 
-`DIRECTORY_LIMIT` is the most bytes of a directory, and the caller of `open` gives the most bytes of a tile. Larger data gives `TooLarge`.
+`DIRECTORY_LIMIT` is the most bytes of a directory, and the caller of `open` gives the most bytes of a tile. Larger data gives `TooLarge`. When the length in the file is too large for the limit, the error comes before the read.
 
 A file with damage gives an error and no wrong read: each span that goes to the read function has an offset and a length that are not negative. A span can be after the end of the file, and the read function must then give fewer bytes, or an error.
 
@@ -471,19 +471,34 @@ const KEPT: i32 = 16;
 // The levels of leaf directories below the root.
 const LEVELS: i32 = 3;
 
+// The most bytes in the file for data of `most` bytes. Compressed data that
+// does not get smaller is a little larger.
+function most_in_file(c: Compression, most: i32): i64 {
+  let n = most as i64;
+  match c {
+    Plain => n,
+    _ => (n + n / 64i64 + 1024i64).min(2147483647i64),
+  }
+}
+
 // The bytes of the part `s` of the block `all`, which must have the whole
-// part.
-function part(read: (i64, i32) => Result[u8[], IoError], all: Span, s: Span): Result[u8[], TileError] {
+// part. A part with more than `most` bytes gives an error before the read.
+function part(read: (i64, i32) => Result[u8[], IoError], all: Span, s: Span, most: i64): Result[u8[], TileError] {
   if s.offset + s.len > all.len {
     return Err(Damaged);
   }
-  if s.len > 2147483647i64 {
+  if s.len > most {
     return Err(TooLarge);
   }
   match read(all.offset + s.offset, s.len as i32) {
     Ok(data) => if data.len() as i64 == s.len { Ok(data) } else { Err(Damaged) },
     Err(e) => Err(ReadIo(e)),
   }
+}
+
+// The data of a part, `most` bytes at most without its compression.
+function unpacked(read: (i64, i32) => Result[u8[], IoError], all: Span, s: Span, c: Compression, most: i32): Result[u8[], TileError] {
+  plain(part(read, all, s, most_in_file(c, most))?, c, most)
 }
 
 // The archive that `read` gives. A tile has at most `most` bytes.
@@ -495,7 +510,7 @@ pub function open(read: (i64, i32) => Result[u8[], IoError], most: i32): Result[
     },
   };
   let whole = Span { offset: 0i64, len: head.root.offset + head.root.len };
-  let root = directory(plain(part(read, whole, head.root)?, head.directories, DIRECTORY_LIMIT)?)?;
+  let root = directory(unpacked(read, whole, head.root, head.directories, DIRECTORY_LIMIT)?)?;
   Ok(Archive { header: head, root: root, most: most, kept: [] })
 }
 
@@ -514,11 +529,11 @@ function (a: Archive) leaf(read: (i64, i32) => Result[u8[], IoError], at: Span):
 }
 
 function leaf_of(read: (i64, i32) => Result[u8[], IoError], h: Header, at: Span): Result[Directory, TileError] {
-  directory(plain(part(read, h.leaves, at)?, h.directories, DIRECTORY_LIMIT)?)
+  directory(unpacked(read, h.leaves, at, h.directories, DIRECTORY_LIMIT)?)
 }
 
 function (a: Archive) contents(read: (i64, i32) => Result[u8[], IoError], at: Span): Result[Option[u8[]], TileError] {
-  Ok(Some(plain(part(read, a.header.tiles, at)?, a.header.contents, a.most)?))
+  Ok(Some(unpacked(read, a.header.tiles, at, a.header.contents, a.most)?))
 }
 
 // The place of the tile with the id `id`, from the start of the tiles, or None
@@ -572,7 +587,7 @@ pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32
 // the layers and the text about the owner of the data that an app must show.
 pub function (a: Archive) metadata(read: (i64, i32) => Result[u8[], IoError], most: i32): Result[u8[], TileError] {
   let whole = Span { offset: 0i64, len: a.header.metadata.offset + a.header.metadata.len };
-  plain(part(read, whole, a.header.metadata)?, a.header.directories, most)
+  unpacked(read, whole, a.header.metadata, a.header.directories, most)
 }
 ```
 

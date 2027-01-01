@@ -45,6 +45,11 @@ function test_simple(): test.TestOutcome {
   let turned = tessellate.fill([], square, [0], 0);
   let two = square.concat([20, 0, 30, 0, 30, 10]);
   let back = [0, 0, 0, 10, 10, 10, 10, 0];
+  // A hole with no point, with one point and with no area.
+  let empty = [exact(square, [0, 4]), exact(square.concat([5, 5]), [0, 4]), exact(square.concat([5, 5, 7, 7]), [0, 4]), exact(square.concat([2, 2, 2, 4, 4, 4, 4, 2]), [0, 4, 4])];
+  if !empty.all((e: bool): bool => e) {
+    return test.fail("a hole with no area changes the triangles");
+  }
   let counts = [turned.len(), tessellate.fill([], two, [0, 4], 0).len(), tessellate.fill([], back, [0], 0).len(), tessellate.fill([], [], [], 0).len(), tessellate.fill([], [1, 1, 5, 5], [0], 0).len(), tessellate.fill([7], square, [0], 100).min_max().map((m: (i32, i32)): i32 => m.1).unwrap_or(0)];
   test.assert_eq(counts.map((n: i32): string => n.to_string()).join(" "), "6 9 0 0 0 103")
 }

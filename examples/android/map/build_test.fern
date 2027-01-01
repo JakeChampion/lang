@@ -9,6 +9,7 @@ import "std/filesystem";
 import "std/i32";
 import "std/i64";
 import "std/option";
+import "std/protobuf";
 import "std/result";
 import "std/test";
 import "./archive";
@@ -148,6 +149,14 @@ function main(): i32 {
       }
     }
     test.assert_true(all.len() > 1000)
+  });
+  r = r.it("a tile with points far out of it has its shapes", (): test.TestOutcome => {
+    // A ring of `water` with the corner at 3, in a tile of 2 units.
+    let ring = (x: i32): u8[] => protobuf.varint_field(3, 3i64).concat(protobuf.bytes_field(4, [9, 2, 2, 18, x * 2, 0, 0, x * 2, 15].flat_map((n: i32): u8[] => protobuf.encode_varint(n as i64))));
+    let water = (x: i32): u8[] => protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.string_field(1, "water")).concat(protobuf.varint_field(5, 2i64)).concat(protobuf.bytes_field(2, ring(x))));
+    let near = build.tile(water(2), style.groups(), 5, "en");
+    let far = build.tile(water(536870900), style.groups(), 5, "en");
+    test.assert_true(near.solid.len() == 3 && near.points == [2048, 2048, 6144, 2048, 6144, 6144] && far.solid.len() == 3 && far.points == [2048, 2048, 32767, 2048, 32767, 32767])
   });
   r = r.it("a railway below the streets does not show", (): test.TestOutcome => {
     let t = build.tile(lines(), style.groups(), 14, "en");

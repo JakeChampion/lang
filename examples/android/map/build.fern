@@ -3,6 +3,7 @@
 import "std/array";
 import "std/f64";
 import "std/i32";
+import "std/i64";
 import "std/mvt";
 import "std/tessellate";
 import "./camera";
@@ -57,10 +58,11 @@ function in_tunnel(l: mvt.Layer, f: mvt.Feature): bool {
   }
 }
 
-// The points of a feature in the units of the meshes.
+// The points of a feature in the units of the meshes, which have 16 bits. The
+// shapes of a tile with damage can go far out of it.
 function scaled(f: mvt.Feature, extent: i32): i32[] {
   let most = camera.EXTENT as i32;
-  if extent == most { f.points } else { f.points.map((p: i32): i32 => (p as i64 * (most as i64) / (extent as i64)) as i32) }
+  if extent == most { f.points } else { f.points.map((p: i32): i32 => (p as i64 * (most as i64) / (extent as i64)).max(-32768i64).min(32767i64) as i32) }
 }
 
 // Adds the polygons of `fs` to the tile.

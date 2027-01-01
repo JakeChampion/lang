@@ -16,7 +16,7 @@ A layer keeps each different key and each different value one time. The `tags` o
 
 A ring with a positive `ring_area` is the outside of a polygon. The rings after it with a negative area are its holes. The next positive ring starts a new polygon.
 
-`decode` gives `Damaged` for data that is not a tile. A key or a value that a feature names and that the layer does not have is not an error: `Layer.value` gives `None`. A feature with a shape that is not known has no points.
+`decode` gives `Damaged` for data that is not a tile. A key or a value that a feature names and that the layer does not have is not an error: `Layer.value` gives `None`. A feature with a shape that is not known has no points. Each coordinate is from -536,870,912 up to 536,870,912, and data with a point out of this range is `Damaged`.
 
 `decode_some` reads only the layers that the caller wants, and it goes past the others in constant time.
 
@@ -78,6 +78,7 @@ import "std/array";
 import "std/i32";
 import "std/i64";
 import "std/option";
+import "std/protobuf";
 import "std/utf8";
 ```
 
@@ -183,7 +184,7 @@ function long_varint(data: [u8], at: i32, end: i32): (i64, i32) {
   let out = 0i64;
   let shift = 0;
   let k = at;
-  while k >= 0 && k < end && shift < 70 {
+  while k >= 0 && k < end && shift < 63 {
     let b = data[k] as i64;
     out |= (b & 127i64) << shift;
     k += 1;
@@ -191,6 +192,10 @@ function long_varint(data: [u8], at: i32, end: i32): (i64, i32) {
       return (out, k);
     }
     shift += 7;
+  }
+  // The tenth byte has only the highest of the 64 bits.
+  if k >= 0 && k < end && data[k] < 2u8 {
+    return (out | data[k] as i64 << 63, k + 1);
   }
   (0i64, -1)
 }
@@ -242,6 +247,9 @@ const LINE: i32 = 2;
 
 const CLOSE: i32 = 7;
 
+// A coordinate is from -FAR up to FAR. `std/tessellate` can use all of them.
+const FAR: i32 = 536870912;
+
 // The points and the starts before the byte `at`. `x` and `y` are the last
 // point, and `at` is -1 for damage.
 struct Pen { at: i32, x: i32, y: i32, points: i32[], starts: i32[] }
@@ -258,6 +266,9 @@ function (own p: Pen) moved(data: [u8], end: i32, count: i64, apart: bool): Pen 
     if at >= 0 {
       x += unzigzag(dx);
       y += unzigzag(dy);
+      if (x + FAR | y + FAR) >> 30 != 0 {
+        at = -1;
+      }
       if apart {
         starts = starts.append(points.len() / 2);
       }
@@ -319,13 +330,43 @@ function tags_of(data: [u8], from: i32, end: i32): Option[i32[]] {
   Some(out)
 }
 
-// The shape between `from` and `end` with the kind `shape`.
+// The shape with the kind `shape` and the commands between `from` and `end`.
 function shaped(data: [u8], from: i32, end: i32, shape: Shape): Option[(i32[], i32[])] {
   match shape {
     UnknownShape => Some(([], [])),
     Points => geometry(data, from, end, true),
     Lines | Polygons => geometry(data, from, end, false),
   }
+}
+
+// The same feature with one block for its tags and one for its commands. An
+// encoder can write each of the two in many blocks, or as numbers with the
+// wire type 0.
+function in_one_block(data: [u8], from: i32, end: i32): Option[u8[]] {
+  let (rest, tags, commands) = ([] as u8[], [] as u8[], [] as u8[]);
+  let at = from;
+  while at < end {
+    let start = at;
+    let (key, value) = varint(data, at, end);
+    let wire = key as i32 & 7;
+    at = past(data, value, end, wire);
+    if at < 0 {
+      return None;
+    }
+    let (a, b) = if wire == 2 { block(data, value, end) } else { (value, at) };
+    match key as i32 {
+      16 | 18 => {
+        tags = tags.concat(data[a:b]);
+      },
+      32 | 34 => {
+        commands = commands.concat(data[a:b]);
+      },
+      _ => {
+        rest = rest.concat(data[start:at]);
+      }
+    }
+  }
+  Some(rest.concat(protobuf.bytes_field(2, tags)).concat(protobuf.bytes_field(4, commands)))
 }
 
 // The feature between `from` and `end`. The kind of the shape can come after
@@ -335,6 +376,8 @@ function feature(data: [u8], from: i32, end: i32): Option[Feature] {
   let shape = UnknownShape;
   let (tags, tags_end) = (0, 0);
   let (first, last) = (0, 0);
+  // Not 0 when the tags or the commands are not one block.
+  let more = 0;
   let at = from;
   while at < end {
     let (key, value) = varint(data, at, end);
@@ -347,6 +390,7 @@ function feature(data: [u8], from: i32, end: i32): Option[Feature] {
         id = varint(data, value, end).0;
       },
       18 => {
+        more |= tags_end;
         let (a, b) = block(data, value, end);
         tags = a;
         tags_end = b;
@@ -355,12 +399,20 @@ function feature(data: [u8], from: i32, end: i32): Option[Feature] {
         shape = shape_of(varint(data, value, end).0);
       },
       34 => {
+        more |= last;
         let (a, b) = block(data, value, end);
         first = a;
         last = b;
       },
+      16 | 32 => {
+        more = 1;
+      },
       _ => {}
     }
+  }
+  if more != 0 {
+    let one = in_one_block(data, from, end)?;
+    return feature(one, 0, one.len());
   }
   let (points, starts) = shaped(data, first, last, shape)?;
   Some(Feature { id: id, shape: shape, tags: tags_of(data, tags, tags_end)?, points: points, starts: starts })
