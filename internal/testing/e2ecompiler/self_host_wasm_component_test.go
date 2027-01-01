@@ -802,7 +802,8 @@ func TestSelfHostWasmComponentFullIOFSWrite(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `function main(): i32 { match (write_file("out.txt", "hello from fern\n")) { Err(_) => { return 1; }, Ok(_) => {} } write("wrote it\n"); return 0; }`
+	src := `import "std/filesystem";
+function main(): i32 { match (filesystem.write("out.txt", "hello from fern\n")) { Err(_) => { return 1; }, Ok(_) => {} } write("wrote it\n"); return 0; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -983,7 +984,7 @@ func TestSelfHostWasmComponentFullIOFSRW(t *testing.T) {
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
 	src := `import "std/filesystem";
-function main(): i32 { match (filesystem.read("in.txt")) { Ok(s) => { match (write_file("out.txt", s)) { Err(_) => { return 1; }, Ok(_) => {} } write("done\n"); return 0; }, Err(e) => { return 2; } } return 3; }`
+function main(): i32 { match (filesystem.read("in.txt")) { Ok(s) => { match (filesystem.write("out.txt", s)) { Err(_) => { return 1; }, Ok(_) => {} } write("done\n"); return 0; }, Err(e) => { return 2; } } return 3; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -2026,7 +2027,7 @@ func TestSelfHostWasmComponentFullIOFSRWEnv(t *testing.T) {
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
 	src := `import "std/filesystem";
-function main(): i32 { match (filesystem.read("in.txt")) { Ok(cfg) => { let line: string = cfg; match (env("SUFFIX")) { Some(s) => { line = line + s; }, None => {} } match (write_file("out.txt", line)) { Err(e) => { return 1; }, Ok(_) => {} } write("done\n"); return 0; }, Err(e) => { write("ERR"); return 2; } } return 3; }`
+function main(): i32 { match (filesystem.read("in.txt")) { Ok(cfg) => { let line: string = cfg; match (env("SUFFIX")) { Some(s) => { line = line + s; }, None => {} } match (filesystem.write("out.txt", line)) { Err(e) => { return 1; }, Ok(_) => {} } write("done\n"); return 0; }, Err(e) => { write("ERR"); return 2; } } return 3; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -2181,8 +2182,9 @@ func TestSelfHostWasmComponentFullIORandomWrite(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `import "std/rand";
-function main(): i32 { let id: u8[] = rand.bytes(8); match (write_file("id.bin", unsafe { string_from_bytes_unchecked(id) })) { Err(e) => { return 1; }, Ok(_) => {} } write("saved\n"); return 0; }`
+	src := `import "std/filesystem";
+import "std/rand";
+function main(): i32 { let id: u8[] = rand.bytes(8); match (filesystem.write("id.bin", unsafe { string_from_bytes_unchecked(id) })) { Err(e) => { return 1; }, Ok(_) => {} } write("saved\n"); return 0; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -2802,7 +2804,7 @@ func TestSelfHostWasmComponentFullIOFSRWArgs(t *testing.T) {
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
 	src := `import "std/filesystem";
-function main(): i32 { let a: string[] = args(); if (a.len() < 3) { write("usage: tool IN OUT\n"); return 1; } match (filesystem.read(a[1])) { Ok(s) => { match (write_file(a[2], s)) { Err(e) => { write("write err\n"); return 2; }, Ok(_) => {} } write("ok\n"); return 0; }, Err(e) => { write("read err\n"); return 3; } } return 4; }`
+function main(): i32 { let a: string[] = args(); if (a.len() < 3) { write("usage: tool IN OUT\n"); return 1; } match (filesystem.read(a[1])) { Ok(s) => { match (filesystem.write(a[2], s)) { Err(e) => { write("write err\n"); return 2; }, Ok(_) => {} } write("ok\n"); return 0; }, Err(e) => { write("read err\n"); return 3; } } return 4; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}

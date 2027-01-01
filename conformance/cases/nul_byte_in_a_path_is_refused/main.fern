@@ -11,7 +11,7 @@ function verdict[T](what: string, r: Result[T, IoError]): () {
 
 function main(): i32 {
     let p = "nul_case_file\0.tmp";
-    verdict("write_file", write_file(p, "x"));
+    verdict("write_file", filesystem.write(p, "x"));
     verdict("read_file", filesystem.read(p));
     verdict("read_file_bytes", filesystem.read_bytes(p));
     verdict("create_dir", filesystem.make_directory("nul_case_dir\0x", 493));

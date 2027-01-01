@@ -61,7 +61,7 @@ func TestSelfHostWasmComponentTempDirRemoveFile(t *testing.T) {
 function main(): i32 {
     let d: string = "";
     match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
-    match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.read(d + "/a.txt")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
@@ -144,7 +144,7 @@ func TestSelfHostWasmComponentCreateDirAll(t *testing.T) {
 	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
 function main(): i32 {
     match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (write_file("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.read("vendor/pkg/src/lib.fern")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }

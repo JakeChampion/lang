@@ -326,11 +326,11 @@ function prepare(root: string, destination: string): Result[(), string] {
   let preview_directory = util.dir_of(destination) + "/prism";
   filesystem.make_directories(preview_directory).map_err((e: IoError): string => "Cannot create preview directory.")?;
   let preview = labs.thumbnail().map_err((e: http.HttpError): string => e.detail)?;
-  write_file_bytes(preview_directory + "/preview.png", preview).map_err((e: IoError): string => "Cannot write preview image.")?;
+  filesystem.write_bytes(preview_directory + "/preview.png", preview).map_err((e: IoError): string => "Cannot write preview image.")?;
   for page in pages {
     let path = f"{destination}/{page.name}.html";
     filesystem.make_directories(util.dir_of(path)).map_err((e: IoError): string => "cannot create lesson directory")?;
-    write_file(path, page.html).map_err((e: IoError): string => "cannot write lesson " + page.name)?;
+    filesystem.write(path, page.html).map_err((e: IoError): string => "cannot write lesson " + page.name)?;
   }
   Ok(())
 }

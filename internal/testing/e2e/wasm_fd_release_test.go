@@ -12,7 +12,7 @@ import "std/io";
 
 function round(i: i32): i32 {
     let s: string = "line " + i.to_string() + "\n";
-    let wrote: i32 = match (write_file("f.txt", s)) { Ok(_) => 1, Err(_) => 0 };
+    let wrote: i32 = match (filesystem.write("f.txt", s)) { Ok(_) => 1, Err(_) => 0 };
     if (wrote == 0) { return 1; }
     let got: i32 = match (filesystem.read("f.txt")) { Ok(t) => t.len(), Err(_) => 0 - 1 };
     if (got != s.len()) { return 2; }

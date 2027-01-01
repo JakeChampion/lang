@@ -96,7 +96,7 @@ function inspect(path: string, index: i32): i32 {
     let eager_error = match eager { Err(e) => error_name(e), _ => "unexpected" };
     print(f"{prefix} status=error error={expected_error} eager_error={eager_error}");
   } else {
-    if let Err(_) = write_file_bytes(path + ".raw", expected) {
+    if let Err(_) = filesystem.write_bytes(path + ".raw", expected) {
       return 9;
     }
     print(f"{prefix} status=ok bytes={expected.len()} consumed={consumed}");

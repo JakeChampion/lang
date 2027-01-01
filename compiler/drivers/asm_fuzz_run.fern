@@ -55,7 +55,7 @@ function main(): i32 {
         image = elfimage.arm64_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", false, kind == "pie");
       }
       if image.len() > 0 {
-        match write_file_bytes(av[2] + "." + kind, image) {
+        match filesystem.write_bytes(av[2] + "." + kind, image) {
           Err(_) => {
             eprint("asm_fuzz_run: cannot write " + av[2] + "." + kind);
             return 2;

@@ -83,7 +83,7 @@ function bad_file(): test.TestOutcome {
     return test.fail("temp dir");
   };
   let path = dir + "/settings.kv";
-  let _ = write_file(path, "not a store\n");
+  let _ = filesystem.write(path, "not a store\n");
   let got = kv.open(path);
   let saved = kv.empty(dir + "/no/such/dir/settings.kv").save();
   let _ = filesystem.remove_tree(dir);

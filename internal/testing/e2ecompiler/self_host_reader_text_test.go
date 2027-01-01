@@ -31,9 +31,9 @@ func checkReaderTextComponent(t *testing.T, compiler string, runner []string, st
 	src = filepath.Join(dir, "mixed.fern")
 	mixed := strings.Replace(f.Source, "function main(): i32 {", `import "std/filesystem";
 function main(): i32 {
-  match (write_file("valid.txt", "é🙂")) { Err(_) => { return 230; }, Ok(_) => {} }
+  match (filesystem.write("valid.txt", "é🙂")) { Err(_) => { return 230; }, Ok(_) => {} }
   match (filesystem.read("valid.txt")) { Err(_) => { return 231; }, Ok(s) => { if (s != "é🙂") { return 232; } } }
-  match (write_file_bytes("invalid.bin", [255 as u8])) { Err(_) => { return 233; }, Ok(_) => {} }
+  match (filesystem.write_bytes("invalid.bin", [255 as u8])) { Err(_) => { return 233; }, Ok(_) => {} }
   match (filesystem.read("invalid.bin")) {
     Ok(_) => { return 234; },
     Err(e) => { match (e) { InvalidUtf8(_) => {}, _ => { return 235; } } }
@@ -121,7 +121,7 @@ func TestSelfHostArm64DarwinReaderText(t *testing.T) {
 func TestSelfHostPerModuleReaderText(t *testing.T) {
 	checkSelfHostPerModuleByteSink(t, `import "std/filesystem";
 pub function save(): i32 {
-  match (write_file_bytes("text.bin", [195 as u8, 169 as u8, 255 as u8])) {
+  match (filesystem.write_bytes("text.bin", [195 as u8, 169 as u8, 255 as u8])) {
     Err(_) => { return 1; }, Ok(_) => {}
   }
   match (filesystem.reader("text.bin")) {

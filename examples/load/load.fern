@@ -470,7 +470,7 @@ function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64)
     if o.output.len() == 0 {
       let _ = stdout().write(text);
     } else {
-      match write_file(o.output, text) {
+      match filesystem.write(o.output, text) {
         Ok(_) => {},
         Err(e) => {
           eprint(f"load: -o {o.output}: {e.message()}");
@@ -2367,7 +2367,7 @@ function debug_run(o: options.Options, job: Job): i32 {
   if o.output.len() == 0 {
     let _ = stdout().write(text);
   } else {
-    let _ = write_file(o.output, text);
+    let _ = filesystem.write(o.output, text);
   }
   if status != 0 {
     let why = if r.tally.errors.len() > 0 { r.tally.errors[0] } else { "no response" };

@@ -195,7 +195,7 @@ function names(label: string, r: Result[string[], IoError]): () {
 
 function main(): i32 {
     unit("create_dir_all", filesystem.make_directories("d/b"));
-    unit("write", write_file("d/a.txt", "hello"));
+    unit("write", filesystem.write("d/a.txt", "hello"));
     match (filesystem.metadata("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
     match (filesystem.metadata("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
     match (filesystem.metadata("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
@@ -240,15 +240,15 @@ function main(): i32 {
     unit("create_dir under missing", filesystem.make_directory("x/y", 493));
     unit("create_dir_all", filesystem.make_directories("d/b/c"));
     unit("create_dir_all again", filesystem.make_directories("d/b/c"));
-    unit("write", write_file("d/b/c/f.txt", "x"));
-    unit("write top", write_file("top.txt", "x"));
+    unit("write", filesystem.write("d/b/c/f.txt", "x"));
+    unit("write top", filesystem.write("top.txt", "x"));
     unit("remove_dir not empty", filesystem.remove_directory("d/b"));
     unit("remove_dir file", filesystem.remove_directory("top.txt"));
     unit("remove_file", filesystem.remove("top.txt"));
     unit("remove_file again", filesystem.remove("top.txt"));
     unit("remove_file dir", filesystem.remove("d"));
     unit("remove_dir missing", filesystem.remove_directory("nope"));
-    unit("write top", write_file("top.txt", "x"));
+    unit("write top", filesystem.write("top.txt", "x"));
     unit("remove_dir_all file", filesystem.remove_tree("top.txt"));
     match (filesystem.metadata("top.txt")) { Ok(_) => { print("top.txt still there"); }, Err(e) => { print("top.txt " + kind(e)); } }
     unit("remove_dir_all", filesystem.remove_tree("d"));
@@ -281,7 +281,7 @@ remove_dir ok
 `},
 	{name: "links and rename", src: `import "std/filesystem";
 function main(): i32 {
-    unit("write", write_file("a.txt", "hello"));
+    unit("write", filesystem.write("a.txt", "hello"));
     unit("symlink", filesystem.symlink("a.txt", "s"));
     unit("symlink exists", filesystem.symlink("a.txt", "s"));
     unit("dangling symlink", filesystem.symlink("nowhere", "dangle"));
@@ -296,7 +296,7 @@ function main(): i32 {
     unit("rename", filesystem.replace("h", "moved"));
     match (filesystem.read("moved")) { Ok(s) => { print("moved [" + s + "]"); }, Err(e) => { print("moved " + kind(e)); } }
     unit("rename missing", filesystem.replace("h", "x"));
-    unit("write b", write_file("b.txt", "bye"));
+    unit("write b", filesystem.write("b.txt", "bye"));
     unit("rename over", filesystem.replace("moved", "b.txt"));
     match (filesystem.metadata("moved")) { Ok(_) => { print("moved still there"); }, Err(e) => { print("moved " + kind(e)); } }
     match (filesystem.read("b.txt")) { Ok(s) => { print("b [" + s + "]"); }, Err(e) => { print("b " + kind(e)); } }
@@ -323,7 +323,7 @@ b [hello]
 `},
 	{name: "truncate times and temp_dir", src: `import "std/filesystem";
 function main(): i32 {
-    unit("write", write_file("a.txt", "hello world"));
+    unit("write", filesystem.write("a.txt", "hello world"));
     unit("truncate", filesystem.resize("a.txt", 5 as i64));
     match (filesystem.read("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
     unit("truncate grow", filesystem.resize("a.txt", 7 as i64));
@@ -338,7 +338,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("tmp")) {
         Ok(p) => {
             match (filesystem.metadata(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
-            unit("write in temp", write_file(p + "/f", "x"));
+            unit("write in temp", filesystem.write(p + "/f", "x"));
             unit("remove temp", filesystem.remove_tree(p));
         },
         Err(e) => { print("temp_dir " + kind(e)); }
@@ -444,7 +444,7 @@ temp_dir NotFound
 `},
 	{name: "preopen fetched once", src: `import "std/filesystem";
 function main(): i32 {
-    unit("write", write_file("x.txt", "hello"));
+    unit("write", filesystem.write("x.txt", "hello"));
     let i: i32 = 0;
     while (i < 1100000) {
         match (filesystem.read("x.txt")) { Ok(_) => {}, Err(e) => { print("read " + kind(e)); return 1; } }

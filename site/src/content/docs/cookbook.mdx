@@ -62,8 +62,10 @@ same way whatever the operation is — even when success carries nothing.
 `()` is that nothing.
 
 ```fern
+import "std/filesystem";
+
 function save(path: string, body: string): Result[(), IoError] {
-    write_file(path, body)?;
+    filesystem.write(path, body)?;
     Ok(())
 }
 
@@ -85,7 +87,7 @@ import "std/filesystem";
 
 function save_into(dir: string, name: string, body: string): Result[(), IoError] {
     filesystem.make_directories(dir)?;
-    write_file(dir + "/" + name, body)?;
+    filesystem.write(dir + "/" + name, body)?;
     Ok(())
 }
 ```

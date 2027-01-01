@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 
 function test_i64_lt(): test.TestOutcome {
@@ -59,7 +60,7 @@ function test_stat_workflow(r: test.TestRunner): test.TestRunner {
   }
 
   let path = dir + "/payload.dat";
-  match write_file(path, "0123456789") {
+  match filesystem.write(path, "0123456789") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write fixture", () => test.fail("write_file failed"));

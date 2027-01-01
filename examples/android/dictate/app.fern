@@ -454,7 +454,7 @@ function save_learned(own s: App): App {
   if s.unsaved == 0 {
     return s;
   }
-  let wrote = write_file(learned_path(s.ctx, language.of(s.tongue)), s.mine.text());
+  let wrote = filesystem.write(learned_path(s.ctx, language.of(s.tongue)), s.mine.text());
   App { ...s, unsaved: 0 }
 }
 
@@ -531,7 +531,7 @@ const OPEN_IT: string = "Now open the downloaded file with Fern Dictate";
 
 // Writes the settings `prefs` to their file.
 function keep_prefs(own s: App, prefs: settings.Settings): App {
-  let wrote = write_file(prefs_path(s.ctx), prefs.text());
+  let wrote = filesystem.write(prefs_path(s.ctx), prefs.text());
   App { ...s, prefs: prefs }
 }
 
@@ -994,15 +994,15 @@ function apply(own s: App, e: board.Effect): App {
         // Only the activity can ask for the permission.
         return send(s, board.Noticed(board.NO_CONTACTS));
       }
-      let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).tapped(k).text());
+      let wrote = filesystem.write(prefs_path(s.ctx), read_prefs(s.ctx).tapped(k).text());
       return with_prefs(s);
     },
     board.Hand(n) => {
-      let wrote = write_file(prefs_path(s.ctx), settings.Settings { ...read_prefs(s.ctx), hand: n }.text());
+      let wrote = filesystem.write(prefs_path(s.ctx), settings.Settings { ...read_prefs(s.ctx), hand: n }.text());
       return with_prefs(s);
     },
     board.Turn => {
-      let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).turned().text());
+      let wrote = filesystem.write(prefs_path(s.ctx), read_prefs(s.ctx).turned().text());
       return with_prefs(s);
     },
     board.Act(action) => {
@@ -1020,12 +1020,12 @@ function apply(own s: App, e: board.Effect): App {
       return s;
     },
     board.Keep(kept) => {
-      let wrote = write_file(kept_path(s.ctx), pins.text(kept));
+      let wrote = filesystem.write(kept_path(s.ctx), pins.text(kept));
       // With no other text, a released text starts the hour.
       return App { ...s, clip_ms: if s.clip_ms == 0i64 { now_ms() } else { s.clip_ms } };
     },
     board.Recent(recent) => {
-      let wrote = write_file(recent_path(s.ctx), recent.join(" "));
+      let wrote = filesystem.write(recent_path(s.ctx), recent.join(" "));
       return s;
     },
     board.Edit(ed) => {

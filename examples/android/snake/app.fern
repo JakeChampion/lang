@@ -27,7 +27,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function window_size(window: usize): (i32, i32) {

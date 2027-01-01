@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/hash/crc32";
 import "std/jxl";
 import "std/option";
@@ -30,8 +31,8 @@ function encoded(w: i32, h: i32, bpp: i32): u8[] {
     Err(_) => [],
   };
   if let Some(dir) = env("JXL_TEST_OUT") {
-    let ok = write_file_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".jxl", file);
-    let raw = write_file_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".raw", px);
+    let ok = filesystem.write_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".jxl", file);
+    let raw = filesystem.write_bytes(dir + "/" + w.to_string() + "x" + h.to_string() + "x" + bpp.to_string() + ".raw", px);
   }
   file
 }
@@ -59,8 +60,8 @@ function test_runs(): test.TestOutcome {
   }
   let file = jxl.encode_rgba8(300, 200, px).ok().unwrap_or([]);
   if let Some(dir) = env("JXL_TEST_OUT") {
-    let ok = write_file_bytes(dir + "/300x200x4.jxl", file);
-    let raw = write_file_bytes(dir + "/300x200x4.raw", px);
+    let ok = filesystem.write_bytes(dir + "/300x200x4.jxl", file);
+    let raw = filesystem.write_bytes(dir + "/300x200x4.raw", px);
   }
   test.assert_eq(summary(file), "94 3118128054")
 }

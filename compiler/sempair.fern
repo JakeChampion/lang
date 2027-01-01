@@ -918,9 +918,9 @@ function all_marked(flags: bool[], vs: i32[]): bool {
   true
 }
 
-struct Refs { calls: i32[], other: bool[] }
+pub struct Refs { calls: i32[], other: bool[] }
 
-function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Refs {
+pub function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Refs {
   let calls: i32[] = [];
   let other: bool[] = [];
   for f in funcs {
@@ -2552,7 +2552,7 @@ function anchored_callees(funcs: ssasem.Func[]): string[] {
 // handing it on to a candidate parameter of the same type.
 function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: bool[][], modes: passing.Mode[][]): bool[][] {
   let split = split0;
-  let calls = call_sites(funcs, ix);
+  let calls = Callers { sites: call_sites(funcs, ix), readers: cell_new(ReaderMemo { at: util.minus_ones(funcs.len()), rows: [] }) };
   let changed = true;
   while changed {
     changed = false;
@@ -2613,7 +2613,7 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
 // True when the return of `funcs[j]` carries its parameter `p` as the parts
 // of the result, and each caller takes the result apart. A caller that keeps
 // the result whole gets the box of the parameter back.
-function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, p: i32): bool {
+function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, p: i32): bool {
   let f = funcs[j];
   let t = f.params[p];
   if !returns_apart(f) && !pair_type(f, f.result) || !semtypes.equal(t, f.result) {
@@ -2622,7 +2622,7 @@ function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSit
   callers_take_apart(funcs, ix, calls, split, j, t, [j])
 }
 
-function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, ins: ssa.SInst, pos: i32): bool {
+function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, ins: ssa.SInst, pos: i32): bool {
   let f = funcs[j];
   if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
@@ -2708,13 +2708,29 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][],
 // True when update `ins` in `funcs[j]` can build a fresh record from the
 // parts of its base. Its result goes only into a return that the area takes
 // apart, and each caller of `funcs[j]` takes that record apart.
-function update_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, ins: ssa.SInst): bool {
+function update_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, ins: ssa.SInst): bool {
   let f = funcs[j];
   returns_parts(f) && joined_apart(funcs, ix, split, f, ins.result) && callers_take_apart(funcs, ix, calls, split, j, f.values[ins.result], [j])
 }
 
 // A named call: the function that makes it and the value of its result.
 struct CallSite { at: i32, result: i32 }
+
+// The call sites of each function, and the readers of the functions that a
+// walk has read. at[g] is the row of function g, or -1.
+struct Callers { sites: CallSite[][], readers: Cell[ReaderMemo] }
+
+struct ReaderMemo { at: i32[], rows: Readers[] }
+
+function readers_in(calls: Callers, funcs: ssasem.Func[], g: i32): Readers {
+  let memo = calls.readers.get();
+  if memo.at[g] >= 0 {
+    return memo.rows[memo.at[g]];
+  }
+  let made = readers_of(funcs[g].graph);
+  calls.readers.set(ReaderMemo { at: memo.at.with(g, memo.rows.len()), rows: memo.rows.append(made) });
+  made
+}
 
 // The calls with a result of each function, by callee.
 function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
@@ -2741,8 +2757,8 @@ function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
 // True when each caller of `funcs[j]` takes apart each record of type `t`
 // that it reads from the result of the call. A caller that returns the result
 // hands the test to its own callers. `path` holds the functions under test.
-function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type, path: i32[]): bool {
-  for c in calls[j] {
+function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, t: typeinfo.Type, path: i32[]): bool {
+  for c in calls.sites[j] {
     if !result_apart(funcs, ix, calls, split, c.at, c.result, t, path) {
       return false;
     }
@@ -2752,8 +2768,8 @@ function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Cal
 
 // True when a caller of `funcs[j]` takes apart each record of type `t` that
 // it reads from the result of the call.
-function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type): bool {
-  for c in calls[j] {
+function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, t: typeinfo.Type): bool {
+  for c in calls.sites[j] {
     if result_apart(funcs, ix, calls, split, c.at, c.result, t, [j]) {
       return true;
     }
@@ -2765,12 +2781,12 @@ function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: C
 // `r` is only read apart or handed to split parameters. The walk follows the
 // phis and constructions that take such a record or a value that holds one,
 // and a return gives the test to the callers of `funcs[g]`.
-function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): bool {
+function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): bool {
   let f = funcs[g];
   if !may_hold(f, f.values[r], t, 3) {
     return true;
   }
-  let readers = readers_of(f.graph);
+  let readers = readers_in(calls, funcs, g);
   let seen = __alloc_bool(f.graph.nvals).with(r, true);
   let work = [r];
   while work.len() > 0 {
@@ -3331,8 +3347,9 @@ pub struct Laid { funcs: ssasem.Func[], lay: Layout, changed: bool[] }
 
 // Lays out each field of a record or of a variant that is a record of one to
 // four scalars, or an Option of one or of a scalar, as its parts in the box
-// that holds it. A field is laid out when every read of it takes it apart and
-// no code outside these bodies can see the layout of that box.
+// that holds it. A field is laid out when every read of it takes it apart, also
+// through a phi of such reads, and no code outside these bodies can see the
+// layout of that box.
 pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[]): Laid {
   let ix = util.name_index(names);
   let lay = field_candidates(funcs, rewrite);
@@ -3644,11 +3661,12 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
   let lay = lay0;
   let changed = false;
   let defs = ssa.inst_defs(f.graph);
+  let joined = joined_reads(f, lay, defs);
   for b in f.graph.blocks {
     for ins in b.insts {
       for pos in 0..ins.args.len() {
         let fl = flat_read(f, lay, defs, ins.args[pos]);
-        if fl.r >= 0 && !field_read_apart(f, lay, ins, pos, fl) {
+        if fl.r >= 0 && !is_joined(joined, ins.result) && !field_read_apart(f, lay, ins, pos, fl) {
           lay = without_field(lay, fl);
           changed = true;
         }
@@ -3661,6 +3679,49 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
     }
   }
   Narrowed { lay: lay, changed: changed }
+}
+
+// The phis that can travel as parts: each argument is a read of a laid-out
+// field or such a phi, and each use reads the phi apart or is such a phi.
+function joined_reads(f: ssasem.Func, lay: Layout, defs: ssa.SInst[]): bool[] {
+  let joined = __alloc_bool(defs.len());
+  let changed = false;
+  for d in defs {
+    if d.kind_tag == ssa.PhiIns && !ssasem.is_scalar(f.values[d.result]) && semscalarreturn.laid_parts(f, f.values[d.result]).len() > 0 {
+      joined = joined.with(d.result, true);
+      changed = true;
+    }
+  }
+  while changed {
+    changed = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if is_joined(joined, ins.result) {
+          if !ins.args.all((a: i32): bool => is_joined(joined, a) || flat_read(f, lay, defs, a).r >= 0) {
+            joined = joined.with(ins.result, false);
+            changed = true;
+          }
+        } else if !(reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+          for a in ins.args {
+            if is_joined(joined, a) {
+              joined = joined.with(a, false);
+              changed = true;
+            }
+          }
+        }
+      }
+      let v = ssa.term_operand(b.term);
+      if is_joined(joined, v) {
+        joined = joined.with(v, false);
+        changed = true;
+      }
+    }
+  }
+  joined
+}
+
+function is_joined(joined: bool[], v: i32): bool {
+  v >= 0 && v < joined.len() && joined[v]
 }
 
 function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, fl: FieldRef): bool {
@@ -3742,16 +3803,21 @@ function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
 }
 
 // The reads of laid-out fields, made of their parts: a read of such a field
-// becomes one read per part, and each read taking it apart reads its parts.
+// becomes one read per part, a phi of them becomes one phi per part, and each
+// read taking it apart reads its parts.
 struct Reads { f: ssasem.Func, slot: i32[], parts: i32[][], payloads: typeinfo.Type[][] }
 
 function read_laid(f0: ssasem.Func, lay: Layout): ssasem.Func {
   let rd = Reads { f: f0, slot: __alloc_i32(f0.graph.nvals), parts: [], payloads: [] };
+  let joined = joined_reads(f0, lay, ssa.inst_defs(f0.graph));
   for b in f0.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f0, lay, ins);
       if fl.r >= 0 && lay.list[fl.r].flat[fl.i] {
         rd = part_values(rd, ins.result, lay.list[fl.r].parts[fl.i], lay.list[fl.r].payloads[fl.i]);
+      } else if is_joined(joined, ins.result) {
+        let t = f0.values[ins.result];
+        rd = part_values(rd, ins.result, semscalarreturn.laid_parts(f0, t), semscalarreturn.option_payload(f0, t));
       }
     }
   }
@@ -3783,6 +3849,9 @@ function laid_reads(f: ssasem.Func, lay: Layout, rd: Reads, ins: ssa.SInst): ssa
   if fl.r >= 0 {
     return field_reads(lay.list[fl.r], fl.i, rd, ins);
   }
+  if ins.kind_tag == ssa.PhiIns && ins.result < rd.slot.len() && rd.slot[ins.result] > 0 {
+    return part_phis(rd, ins);
+  }
   if ins.args.len() == 1 && reads_apart(ins.kind_tag) {
     let a = ins.args[0];
     if a >= 0 && a < rd.slot.len() && rd.slot[a] > 0 {
@@ -3790,6 +3859,16 @@ function laid_reads(f: ssasem.Func, lay: Layout, rd: Reads, ins: ssa.SInst): ssa
     }
   }
   [ins]
+}
+
+function part_phis(rd: Reads, phi: ssa.SInst): ssa.SInst[] {
+  let ids = rd.parts[rd.slot[phi.result] - 1];
+  let out: ssa.SInst[] = [];
+  for k in 0..ids.len() {
+    let args = phi.args.map((a: i32): i32 => rd.parts[rd.slot[a] - 1][k]);
+    out = out.append(ssa.SInst { ...phi, result: ids[k], args: args });
+  }
+  out
 }
 
 function field_reads(r: Relay, i: i32, rd: Reads, ins: ssa.SInst): ssa.SInst[] {

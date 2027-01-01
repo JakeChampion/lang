@@ -11,7 +11,7 @@ import "std/i64";
 import "std/io";
 import "std/string";
 function put(path: string, content: string): i32 {
-    match (write_file(path, content)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+    match (filesystem.write(path, content)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
     return 0;
 }
 function chunks(path: string, size: i32): i32 {
@@ -111,7 +111,7 @@ const ownedPayloadEscapeSrc = `import "std/filesystem";
 import "std/i32";
 import "std/string";
 function put(path: string, content: string): i32 {
-    match (write_file(path, content)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+    match (filesystem.write(path, content)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
     return 0;
 }
 function main(): i32 {

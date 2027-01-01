@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 
 function test_contains_all_pass(): test.TestOutcome {
@@ -107,7 +108,7 @@ function test_file_helpers(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/payload.txt";
-  match write_file(path, "hello\nworld\n") {
+  match filesystem.write(path, "hello\nworld\n") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write setup", () => test.fail("write_file failed"));

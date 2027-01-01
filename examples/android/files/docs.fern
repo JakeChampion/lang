@@ -290,7 +290,7 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
     if let Err(text) = fetched(saved.link, path, copy, how.is_some()) {
       return missing(e, text);
     }
-  } else if write_file(copy, "").is_err() {
+  } else if filesystem.write(copy, "").is_err() {
     return missing(e, "Fern Files could not make a file in its cache.");
   }
   let Some(_) = how else {
@@ -310,7 +310,7 @@ function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Re
       Ok(n) => n,
       Err(text) => {
         if new_ok && offset == 0i64 {
-          return write_file(copy, "").map_err((x: IoError): string => "Fern Files could not make a file in its cache.");
+          return filesystem.write(copy, "").map_err((x: IoError): string => "Fern Files could not make a file in its cache.");
         }
         return Err("The server did not give this document.");
       },

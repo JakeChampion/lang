@@ -400,7 +400,7 @@ function test_emoji_sequences(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let plain = text.from_faces([face], [400]);
@@ -434,7 +434,7 @@ function test_hidden_characters(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);

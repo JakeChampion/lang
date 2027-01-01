@@ -1,0 +1,61 @@
+import "./ast";
+import "./util";
+import "std/option";
+
+// The results of a pass for the matches that a tree holds in more than one
+// place. A match that is lowered to other statements keeps its arms as
+// written, and the two forms share the bodies of the arms. A pass that visits
+// both forms of each match must reuse its results, or each level of a nest
+// doubles the work and the memory.
+pub struct SharedNodes { kept: Cell[Kept] }
+
+// `from` keeps each statement alive, so that no other one gets its address.
+struct Kept { addresses: i64[], index: util.LastIndex, from: ast.Stmt[], to: ast.Stmt[] }
+
+function nothing_kept(): Kept {
+  Kept { addresses: [], index: util.no_last_index(), from: [], to: [] }
+}
+
+pub function shared_nodes(): SharedNodes {
+  SharedNodes { kept: cell_new(nothing_kept()) }
+}
+
+// The address of a match that keeps its arms as written, in units of 8 bytes.
+// Another statement has none.
+function shared_address(st: ast.Stmt): Option[i64] {
+  unsafe {
+    if let ast.StmtIf(f) = st {
+      if f.sugar.arms.len() + f.sugar.tup.len() + f.sugar.lits.len() > 0 {
+        return Some((f as usize >> 3) as i64);
+      }
+    }
+    if let ast.StmtMatch(m) = st {
+      if m.sugar.len() > 0 {
+        return Some((m as usize >> 3) as i64);
+      }
+    }
+  }
+  None
+}
+
+// The result that the pass kept for st.
+pub function (s: SharedNodes) result(st: ast.Stmt): Option[ast.Stmt] {
+  let address = shared_address(st)?;
+  let kept = s.kept.get();
+  let k = kept.index.find_position(kept.addresses, address);
+  if k < 0 {
+    return None;
+  }
+  Some(kept.to[k])
+}
+
+// Keeps the result of the pass for st, and returns it.
+pub function (s: SharedNodes) keep(st: ast.Stmt, result: ast.Stmt): ast.Stmt {
+  if let Some(address) = shared_address(st) {
+    let kept = s.kept.get();
+    s.kept.set(nothing_kept());
+    let addresses = kept.addresses.append(address);
+    s.kept.set(Kept { addresses: addresses, index: kept.index.with_last_position(addresses), from: kept.from.append(st), to: kept.to.append(result) });
+  }
+  result
+}

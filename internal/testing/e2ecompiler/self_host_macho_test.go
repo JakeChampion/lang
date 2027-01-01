@@ -169,8 +169,8 @@ function main(): i32 { match (filesystem.read("`+filepath.Join(dir, "no_such_fil
 	runCase("write_file_trunc_roundtrip",
 		`import "std/filesystem";
 function main(): i32 {
-  match (write_file("`+wfPath+`", "longcontent")) { Err(e) => { return 91; }, Ok(_) => {} }
-  match (write_file("`+wfPath+`", "hi")) { Err(e) => { return 92; }, Ok(_) => {} }
+  match (filesystem.write("`+wfPath+`", "longcontent")) { Err(e) => { return 91; }, Ok(_) => {} }
+  match (filesystem.write("`+wfPath+`", "hi")) { Err(e) => { return 92; }, Ok(_) => {} }
   match (filesystem.read("`+wfPath+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 93; } }
 }`,
 		2)
@@ -310,7 +310,7 @@ function main(): i32 {
 	runCase("remove_file_lifecycle",
 		`import "std/filesystem";
 function main(): i32 {
-  match (write_file("`+rmPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
+  match (filesystem.write("`+rmPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (filesystem.remove("`+rmPath+`")) { Err(e) => { return 2; }, Ok(_) => {} }
   match (filesystem.metadata("`+rmPath+`")) { Ok(fs) => { return 3; }, Err(e) => { return 7; } }
 }`,
@@ -327,7 +327,7 @@ function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-t
 		7)
 
 	runCase("fs_builtins_lifecycle",
-		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(", "(remove_dir_all(", "(filesystem.remove_tree(").Replace(fsBuiltinsProgram),
+		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(", "(remove_dir_all(", "(filesystem.remove_tree(", "(write_file(", "(filesystem.write(").Replace(fsBuiltinsProgram),
 		42)
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")
@@ -335,7 +335,7 @@ function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-t
 		`import "std/filesystem";
 import "std/filemode";
 function main(): i32 {
-  match (write_file("`+chmodPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
+  match (filesystem.write("`+chmodPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (filemode.set("`+chmodPath+`", 2541)) { Err(e) => { return 2; }, Ok(_) => {} }
   match (filesystem.metadata("`+chmodPath+`")) { Ok(f) => { if ((f.mode & (4095 as u32)) != (2541 as u32)) { return 3; } }, Err(e) => { return 4; } }
   match (filemode.set("`+filepath.Join(dir, "no_such_chmod_zzz")+`", 420)) { Ok(_) => { return 5; }, Err(e) => {} }
@@ -348,7 +348,7 @@ function main(): i32 {
 		`import "std/filesystem";
 import "std/filetime";
 function main(): i32 {
-  match (write_file("`+sftPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
+  match (filesystem.write("`+sftPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (filetime.set_with("`+sftPath+`", 1111111111, 222333444, 1444555666, 777888999, 0)) { Err(e) => { return 2; }, Ok(_) => {} }
   match (filesystem.metadata("`+sftPath+`")) {
     Ok(f) => {

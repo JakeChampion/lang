@@ -1,0 +1,76 @@
+// The bytes of a file on a web server, a part at a time.
+import "core/map";
+import "std/clock";
+import "std/fetch";
+import "std/http";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+
+// The most bytes of one answer.
+const MOST: i32 = 33554432;
+
+// The seconds before each new try after an answer that did not come.
+const WAITS: i32[] = [1, 2, 4, 8];
+
+// A function that gives the `n` bytes of the file at `url` from `at`. `send` does
+// one request. `tag` gets the version of the file from the first answer. A later
+// answer with a different version is an error, because the parts of two versions
+// do not fit together. `wait` waits for some seconds.
+pub function reader(url: string, tag: Cell[string], send: (fetch.Request) => Result[HttpResponse, fetch.FetchError], wait: (i32) => ()): (i64, i32) => Result[u8[], IoError] {
+  (at: i64, n: i32): Result[u8[], IoError] => {
+    if n <= 0 {
+      return Ok([]);
+    }
+    let req = fetch.get(url).with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_header("Range", f"bytes={at}-{at + n as i64 - 1i64}");
+    let reply = send(req);
+    for seconds in WAITS {
+      if !again(reply) {
+        break;
+      }
+      wait(seconds);
+      reply = send(req);
+    }
+    match reply {
+      Ok(r) => part(r, tag, n),
+      Err(e) => Err(failed("The server does not answer: " + e.message())),
+    }
+  }
+}
+
+function failed(why: string): IoError {
+  Other("the server", why, 5)
+}
+
+// An answer that can be different after some seconds.
+function again(reply: Result[HttpResponse, fetch.FetchError]): bool {
+  match reply {
+    Ok(r) => r.status == 429 || r.status >= 500,
+    Err(fetch.InvalidUrl(_)) | Err(fetch.InvalidRequest(_)) => false,
+    Err(_) => true,
+  }
+}
+
+function part(r: HttpResponse, tag: Cell[string], n: i32): Result[u8[], IoError] {
+  if r.status == 200 {
+    return Err(failed("The server does not give a part of a file."));
+  }
+  if r.status != 206 {
+    return Err(failed(if r.status == 404 { "The server has no such file." } else { f"The server gives the error {r.status}." }));
+  }
+  let version = r.headers.get("ETag").or(r.headers.get("Last-Modified")).unwrap_or("");
+  if tag.get() == "" {
+    tag.set(version);
+  } else if tag.get() != version {
+    return Err(failed("The file on the server is new. Start the download again."));
+  }
+  Ok(r.body.bytes().take(n))
+}
+
+// A reader with connections that stay open from one part to the next.
+pub function connected(url: string, tag: Cell[string]): (i64, i32) => Result[u8[], IoError] {
+  let sockets = fetch.sockets();
+  let policy = fetch.Policy { ...fetch.public_policy(), public_only: false };
+  reader(url, tag, (r: fetch.Request): Result[HttpResponse, fetch.FetchError] => fetch.send_on(sockets, r, policy), (seconds: i32): () => clock.sleep_millis(seconds as i64 * 1000i64))
+}

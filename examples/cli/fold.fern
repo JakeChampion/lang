@@ -17,6 +17,7 @@ import "std/result";
 import "std/string";
 import "std/io";
 import "std/number_parse";
+import "std/utf8";
 
 function slurp(path: string): string {
   io.read_input(path).unwrap_or("")
@@ -29,7 +30,11 @@ function fold_line(line: string, width: i32, at_spaces: bool): () {
   }
   let rest: str = line;
   while rest.len() > width {
-    let brk = width;
+    // A character that is wider than the line has a line of its own.
+    let brk = utf8.floor_char_boundary(rest, width).max(utf8.ceil_char_boundary(rest, 1));
+    if brk == rest.len() {
+      break;
+    }
     if at_spaces {
       let head = rest.take(width);
       if let Some(sp) = head.last_index_of(" ") {

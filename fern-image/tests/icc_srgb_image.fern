@@ -129,7 +129,7 @@ function emit(path: string): i32 {
   if api == 0 {
     match srgb_image.transform_row(tables, pixel_data[:], format, signed(input[:], 52), cancelled) {
       Ok(row) => {
-        if let Err(_) = write_file_bytes(path + ".pixels.raw", row) {
+        if let Err(_) = filesystem.write_bytes(path + ".pixels.raw", row) {
           return 6;
         }
         print(f"image {path} ok {table_polls} {polls.get() - table_polls} {row.len() / channels} 1 {row.len()} {row.len()} 0 0");
@@ -153,7 +153,7 @@ function emit(path: string): i32 {
       if match from_layout { Ok(other) => other.planned_bytes != admitted.planned_bytes || other.output_bytes != admitted.output_bytes, _ => true } {
         return 5;
       }
-      if let Err(_) = write_file_bytes(path + ".pixels.raw", image.data) {
+      if let Err(_) = filesystem.write_bytes(path + ".pixels.raw", image.data) {
         return 6;
       }
       print(f"image {path} ok {table_polls} {polls.get() - table_polls} {image.layout.width} {image.layout.height} {image.layout.stride} {image.layout.bytes} {admitted.input_bytes} {admitted.planned_bytes}");

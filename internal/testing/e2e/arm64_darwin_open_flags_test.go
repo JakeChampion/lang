@@ -47,8 +47,8 @@ func TestArm64DarwinWriteFileTruncates(t *testing.T) {
 	if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	prog := "function main(): i32 {\n" +
-		"  match (write_file(\"" + path + "\", \"" + fresh + "\")) {\n" +
+	prog := "import \"std/filesystem\";\nfunction main(): i32 {\n" +
+		"  match (filesystem.write(\"" + path + "\", \"" + fresh + "\")) {\n" +
 		"    Ok(v) => { return 0; },\n" +
 		"    Err(e) => { return 1; }\n" +
 		"  }\n}\n"

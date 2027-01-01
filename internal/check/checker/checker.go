@@ -11004,6 +11004,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_writer":            "filesystem.writer from \"std/filesystem\"",
 	"read_file":              "filesystem.read from \"std/filesystem\"",
 	"read_file_bytes":        "filesystem.read_bytes from \"std/filesystem\"",
+	"write_file":             "filesystem.write from \"std/filesystem\"",
+	"write_file_bytes":       "filesystem.write_bytes from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":                 "filesystem.replace from \"std/filesystem\"",
@@ -18704,6 +18706,9 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
 	case *ast.BlockExpr:
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
+	case *ast.FieldAccess, *ast.Index:
+		locals, open := c.litTreeLocals(e, nil)
+		return open && len(locals) > 0 && c.readsLiteralPart(e)
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -21311,8 +21316,10 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			}
 		}
 		// An integer literal local does not become a float, so the type
-		// argument that it binds stays an integer.
-		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] }) {
+		// argument that it binds stays an integer. The check of the instance
+		// reports a read of a literal beside a float.
+		beside := isFloat(call.TypeArgs[i])
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && c.readsLiteralPart(a)) }) {
 			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
 			continue
 		}

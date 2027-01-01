@@ -576,8 +576,7 @@ gates that matter.
 
 **CLOSED (the section below is the record of why it was blocked).** `fn_ret` now
 carries scalar returns, and `parse_stmt`'s let binding stamps them onto an
-unannotated lambda init, so the declared type answers before `irt_guess` is ever
-consulted. The audit the note called for found exactly ONE consumer that treated
+unannotated lambda init, so the declared type answers. The audit the note called for found exactly ONE consumer that treated
 a non-empty, non-string, unbracketed `fn_ret` as a struct name
 (`struct_ret_fns_aug`, irlower). It now asks `parser.is_struct_ret_name` — the
 same predicate that decides what `fn_ret` keeps — which rejects brackets,

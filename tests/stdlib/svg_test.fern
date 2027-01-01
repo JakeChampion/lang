@@ -490,6 +490,7 @@ function test_text(): test.TestOutcome {
 }
 
 function test_text_places(): test.TestOutcome {
+  let stray = unsafe { string_from_bytes_unchecked([97u8, 0xBFu8, 98u8, 99u8]) };
   all_of([
     test.assert_eq(text_rows("<text x='10' y='6' text-anchor='middle'>a<tspan>bcd</tspan></text>", 5, 6), "......########......"),
     test.assert_eq(text_rows("<text x='10' y='6' text-anchor='end'>abc</text>", 5, 6), "....######.........."),
@@ -499,6 +500,8 @@ function test_text_places(): test.TestOutcome {
     // A position for each character, and then the text goes on.
     test.assert_eq(text_rows("<text x='1 5 10' y='6'>abcd</text>", 5, 6), ".##..##...####......"),
     test.assert_eq(text_rows("<text x='1' y='6' dx='0 3'>abc</text>", 5, 6), ".##...####.........."),
+    // A byte that is not part of a character has a position too.
+    test.assert_eq(text_rows("<text x='1 10' y='6'>" + stray + "</text>", 5, 6), ".##.......######...."),
     // An inner list wins over an outer list.
     test.assert_eq(text_rows("<text x='1 5 10' y='6'>a<tspan x='15'>b</tspan>c</text>", 5, 6), ".##.......##...##..."),
     // The part after a new position has its own anchor.

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/wavpack";
 import "std/audio/wire";
 import "std/io";
@@ -33,7 +34,7 @@ function main(): i32 {
       break;
     }
   }
-  if let Err(_) = write_file_bytes(argv[2], raw) {
+  if let Err(_) = filesystem.write_bytes(argv[2], raw) {
     return 6;
   }
   print("bits=" + info.format.bits_per_sample.to_string());

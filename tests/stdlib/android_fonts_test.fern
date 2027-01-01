@@ -60,7 +60,7 @@ function test_pick_family(): test.TestOutcome {
 
 function written(dir: string, names: string[]): bool {
   for name in names {
-    if let Err(_) = write_file(dir + "/" + name, "") {
+    if let Err(_) = filesystem.write(dir + "/" + name, "") {
       return false;
     }
   }

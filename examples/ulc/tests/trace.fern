@@ -45,7 +45,7 @@ function run(): Result[i32, string] {
       out = binary.append_u32_le(out, f32_bits(x as f32) as u32);
     }
   }
-  write_file_bytes(argv[2], out).map_err((e: IoError): string => e.message())?;
+  filesystem.write_bytes(argv[2], out).map_err((e: IoError): string => e.message())?;
   Ok(0)
 }
 

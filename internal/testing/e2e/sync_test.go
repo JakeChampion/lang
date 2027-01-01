@@ -77,7 +77,7 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
     // only thing to assert is that the program is still running afterwards —
     // a bad syscall number here is a fault, not a bad answer.
     %[2]s
-    match (write_file(%[5]q, "after\n")) { Ok(_) => {}, Err(_) => { return 40; } }
+    match (filesystem.write(%[5]q, "after\n")) { Ok(_) => {}, Err(_) => { return 40; } }
     return 0;
 }
 `, p("durable.txt"), syncCall(wasm), syncfsOnFile, chardevBlock, p("after.txt"),

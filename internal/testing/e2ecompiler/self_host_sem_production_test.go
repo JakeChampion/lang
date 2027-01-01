@@ -3033,7 +3033,7 @@ import "std/workdir";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let f: string = dir + "/f";
-    match (write_file(f, "x")) {
+    match (filesystem.write(f, "x")) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3212,7 +3212,7 @@ function each(dir: string): i32 {
         Ok(_) => {},
         Err(_) => { n = n + 2; }
     }
-    match (write_file(dir + "/f", "hello")) {
+    match (filesystem.write(dir + "/f", "hello")) {
         Ok(_) => {
             match (filesystem.resize(dir + "/f", 3i64)) {
                 Ok(_) => { n = n + 3; },
@@ -4845,7 +4845,7 @@ function main(): i32 {
     let _ = filesystem.remove_tree(d);
     let n: i32 = 0;
     match (filesystem.make_directories(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
-    match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
+    match (filesystem.write(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (filesystem.read(d + "/x/f.txt")) { Ok(s) => { n = n + s.len(); }, Err(_) => {} }
     match (filesystem.read_bytes(d + "/x/f.txt")) { Ok(b) => { n = n + b.len(); }, Err(_) => {} }
     match (filesystem.metadata(d + "/x/f.txt")) { Ok(st) => { if (st.is_file) { n = n + 100; } }, Err(_) => {} }

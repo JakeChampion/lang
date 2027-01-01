@@ -248,7 +248,7 @@ function load_server(dir: string): string {
 
 function save_server(dir: string, name: string): () {
   if dir.len() > 0 {
-    let written = write_file(dir + "/server", name);
+    let written = filesystem.write(dir + "/server", name);
   }
 }
 
@@ -262,7 +262,7 @@ function server_of(s: App): string {
 
 function save_mode(dir: string, m: modes.Mode): () {
   if dir.len() > 0 {
-    let written = write_file_bytes(dir + "/mode", [modes.to_byte(m)]);
+    let written = filesystem.write_bytes(dir + "/mode", [modes.to_byte(m)]);
   }
 }
 

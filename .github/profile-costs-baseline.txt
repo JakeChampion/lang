@@ -51,7 +51,7 @@ profile/arm64-linux/enum_match.minimal.emit	1251
 profile/arm64-linux/enum_match.safe.bytes	6328
 profile/arm64-linux/enum_match.safe.emit	1332
 profile/arm64-linux/http_hello.diagnostic.bytes	241112
-profile/arm64-linux/http_hello.diagnostic.emit	31172
+profile/arm64-linux/http_hello.diagnostic.emit	31554
 profile/arm64-linux/http_hello.hardened.bytes	96632
 profile/arm64-linux/http_hello.hardened.emit	21848
 profile/arm64-linux/http_hello.minimal.bytes	69848

@@ -446,10 +446,10 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   let stem = dir + "/.git_vtag_tmp" + objects.part(objects.hash_of(objects.SHA1, "blob", signature.concat(payload)), 0, 12);
   let sig_file = stem + "s";
   let payload_file = stem + "p";
-  if let Err(_) = write_file_bytes(sig_file, signature) {
+  if let Err(_) = filesystem.write_bytes(sig_file, signature) {
     return none;
   }
-  if let Err(_) = write_file_bytes(payload_file, payload) {
+  if let Err(_) = filesystem.write_bytes(payload_file, payload) {
     let _ = filesystem.remove(sig_file);
     return none;
   }

@@ -179,15 +179,16 @@ function main(): i32 {
 }
 `
 
-const failedWriteFileSource = `function failed(e: IoError): bool {
+const failedWriteFileSource = `import "std/filesystem";
+function failed(e: IoError): bool {
     match (e) { Other(_, m, _) => { return m == "No space left on device" || m == "Input/output error"; }, _ => { return false; } }
 }
 function main(): i32 {
     let bs: u8[] = [120 as u8];
     let i: i32 = 0;
     while (i < 200) {
-        match (write_file("full", "x")) { Ok(_) => { return 1; }, Err(e) => { if (!failed(e)) { return 2; } } }
-        match (write_file_bytes("full", bs)) { Ok(_) => { return 3; }, Err(e) => { if (!failed(e)) { return 4; } } }
+        match (filesystem.write("full", "x")) { Ok(_) => { return 1; }, Err(e) => { if (!failed(e)) { return 2; } } }
+        match (filesystem.write_bytes("full", bs)) { Ok(_) => { return 3; }, Err(e) => { if (!failed(e)) { return 4; } } }
         i = i + 1;
     }
     return 0;
