@@ -432,7 +432,8 @@ func TestDWARFNestedStructVars(t *testing.T) {
 
 // An Option field held in place reads as a record of its flag and its payload.
 func TestDWARFInPlaceOptionVars(t *testing.T) {
-	src := "struct Gap { nanos: i64 }\n" +
+	// A struct of one integer is that integer, so `Gap` holds a float.
+	src := "struct Gap { nanos: f64 }\n" +
 		"struct Wait { timeout: Option[i64], since: Option[Gap], n: i32 }\n" +
 		"@noinline function total(w: Wait): i64 {\n" +
 		"    let a: i64 = 0;\n" +
@@ -441,13 +442,13 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 		"        None => {}\n" +
 		"    }\n" +
 		"    match (w.since) {\n" +
-		"        Some(s) => { a = a + s.nanos; },\n" +
+		"        Some(s) => { a = a + s.nanos as i64; },\n" +
 		"        None => {}\n" +
 		"    }\n" +
 		"    return a + w.n as i64;\n" +
 		"}\n" +
 		"function main(): i32 {\n" +
-		"    let w: Wait = Wait { timeout: Some(7 as i64), since: Some(Gap { nanos: 30 }), n: 2 };\n" +
+		"    let w: Wait = Wait { timeout: Some(7 as i64), since: Some(Gap { nanos: 30.0 }), n: 2 };\n" +
 		"    return total(w) as i32;\n" +
 		"}\n"
 	bin := buildFernCLI(t)
@@ -465,7 +466,7 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 			}
 			want := []string{
 				"timeout@0:Option[i64]{some@0:bool value@8:i64}",
-				"since@16:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}}",
+				"since@16:Option[Gap]{some@0:bool value@8:Gap{nanos@0:f64}}",
 				"n@32:i32",
 			}
 			if strings.Join(got, " ") != strings.Join(want, " ") {
