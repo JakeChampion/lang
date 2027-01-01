@@ -237,6 +237,41 @@ func TestSelfHostCheckOpenLocalBesideATypedPartAgreesWithGo(t *testing.T) {
 	})
 }
 
+// An open float call in a constructor takes the float type of the destination.
+// At an integer destination, the destination refuses it (#22360).
+func TestSelfHostCheckFloatCallInAConstructorAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"struct Box[T] {\n  v: T\n}\n" +
+		"function opt[T](o: Option[T], d: T): T {\n  return o.unwrap_or(d);\n}\n" +
+		"function (b: Box[T]) or(d: T): T {\n  return d;\n}\n" +
+		"function main(): i32 {\n  let w: f32 = 1.5;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let v: f32 = Some(ident(2.5)).unwrap_or(4.5);",
+		"let v: f32 = Some(-ident(2.5)).unwrap_or(4.5);",
+		"let v: f32 = ident(Some((2.5, 1).0)).unwrap_or(4.5);",
+		"let v: f32 = two(Some(ident(2.5)), None).unwrap_or(4.5);",
+		"let v: f32 = ident(Some([2.5][0])).unwrap_or(4.5);",
+		"let v: f32 = ident(Some((ident(2.5), 1))).unwrap_or((4.5, 2)).0;",
+		"let v: f32 = Some([ident(2.5)]).unwrap_or([4.5])[0];",
+		"let r = Some(ident(2.5)); let v: f32 = r.unwrap_or(4.5);",
+		"let r = Some(ident(2.5)).unwrap_or(4.5); let v: f32 = r;",
+		"let v = [Some(ident(2.5)), Some(w)][0].unwrap_or(w);",
+		"let v: f64 = Some(ident(2.5)).unwrap_or(w);",
+		"let v: u8 = Some(3.5).unwrap_or(4);",
+		"let v: u8 = Some(ident(3.5)).unwrap_or(4);",
+		"let v: u8 = Some((3.5, 1).0).unwrap_or(4);",
+		"let v: u8 = ident([5, 3.5][1]);",
+		"let v: u8 = Box { v: 3.5 }.or(4);",
+		"let v: u8 = opt(Some(3.5), 4);",
+		"let v: f32 = opt(Some(ident(3.5)), 4);",
+		"let v: u8 = ident(ident(3.5));",
+		"let v: Option[u8] = Some(ident(3.5));",
+		"let v: Option[u8] = ident(Some(ident(3.5)));",
+	})
+}
+
 // The type that a use gives to the result of a method sets the width of the
 // wide literals in the receiver.
 func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {

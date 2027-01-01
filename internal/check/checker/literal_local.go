@@ -81,17 +81,26 @@ func (c *checker) openFloatCall(call *ast.Call) bool {
 	if fn == nil || c.shadowedGenericCalls[call] {
 		return false
 	}
-	for k, tp := range fn.TypeParams {
-		if !isFloat(call.TypeArgs[k]) {
-			continue
-		}
-		if parts, ok := typeParamArgParts(fn, call, tp); ok {
-			if _, open := c.litPartLocalsAll(parts, nil, true); open {
-				return true
-			}
+	for k := range fn.TypeParams {
+		if c.openFloatArg(call, fn, k) {
+			return true
 		}
 	}
 	return false
+}
+
+// openFloatArg reports that only open float literals bind type parameter k of
+// fn in call. The call stores that type argument as f64.
+func (c *checker) openFloatArg(call *ast.Call, fn *ast.FuncDecl, k int) bool {
+	if !isFloat(call.TypeArgs[k]) {
+		return false
+	}
+	parts, ok := typeParamArgParts(fn, call, fn.TypeParams[k])
+	if !ok {
+		return false
+	}
+	_, open := c.litPartLocalsAll(parts, nil, true)
+	return open
 }
 
 // argPart is an argument of a call with the path of a type parameter in the

@@ -1,0 +1,29 @@
+import "std/option";
+
+function ident[T](a: T): T {
+  a
+}
+
+function two[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let a: f32 = Some(ident(2.1)).unwrap_or(4.5);
+  let b: f32 = Some(-ident(2.1)).unwrap_or(4.5);
+  let c: f32 = ident(Some((2.1, 1).0)).unwrap_or(4.5);
+  let d: f32 = two(Some(ident(2.1)), None).unwrap_or(4.5);
+  let e: f32 = ident(Some((ident(2.1), 1))).unwrap_or((4.5, 2)).0;
+  let later = Some(ident(2.1));
+  let f: f32 = later.unwrap_or(4.5);
+  let want: f32 = 2.1;
+  print(a == want);
+  print(b == 0.0 - want);
+  print(c == want);
+  print(d == want);
+  print(e == want);
+  print(f == want);
+  let wide: f64 = Some(ident(2.1)).unwrap_or(4.5);
+  print(wide == 2.1);
+  0
+}

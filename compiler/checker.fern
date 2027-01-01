@@ -63528,9 +63528,10 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       // An argument with a float literal at an integer part of the binding takes no part of it.
       let floated: bool[] = [];
       let giver = gcall_binding_giver(c, sig, bn[i], s);
+      let receiver = if let ast.ExprFieldAccess(_) = c.callee { c.args.len() - 1 } else { -1 };
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
-        if giver == ByDest {
+        if giver == ByDest && k != receiver {
           out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], s, out);
           // The destination refuses the float literals of a nested call at that call.
           if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
@@ -63547,6 +63548,13 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       // A literal argument that cannot take w keeps its float parts. So does a
       // float literal that the check does not refuse at its argument.
       let w = bt[i];
+      if giver == ByDest && receiver >= 0 {
+        // The destination refuses a float literal in the receiver of a method.
+        let (rn, rt) = gc_bind_param(sig_param_ref(sig, receiver), check_expr(c.args[receiver], s), [bn[i]], s.type_names(), [], []);
+        if rn.len() > 0 {
+          w = float_parts_kept(rt[0], w).0;
+        }
+      }
       let (lit, refused) = gcall_refused_binding(c, sig, bn[i], w, s);
       if refused {
         let (kept, numbers) = float_parts_kept(lit, w);
