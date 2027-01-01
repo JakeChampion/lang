@@ -178,3 +178,14 @@ aarch64/utf8_validate.dr	31622089
 aarch64/video_qtrle.text	5774
 aarch64/video_qtrle.ir	1035695958
 aarch64/video_qtrle.dr	92126469
+
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	122
+bootstrap/arm64-darwin/stage1.peak_rss_mb	2875
+bootstrap/arm64-darwin/stage1.size_bytes	28377009
+bootstrap/arm64-darwin/stage2.wall_s	89
+bootstrap/arm64-darwin/stage2.peak_rss_mb	3084
+bootstrap/arm64-darwin/stage2.size_bytes	27815569
+bootstrap/arm64-darwin/stage3.wall_s	78
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2975
+bootstrap/arm64-darwin/stage3.size_bytes	27815569
