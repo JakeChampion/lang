@@ -67070,11 +67070,11 @@ function (s: Scope) names_read(e: ast.Expr, own seen: util.NameIndex): util.Name
 // The scope s in which binding i has the type t.
 function (s: Scope) with_bound_type(i: i32, t: typeinfo.Type): Scope {
   if i >= s.start {
-    return Scope { ...s, types: s.types.with(i - s.start, t) };
+    return Scope { ...s, types: s.types.with(i - s.start, t), id: s.next_id() };
   }
   let k = s.frame_of(i);
   let f = s.outer[k];
-  Scope { ...s, outer: s.outer.with(k, ScopeFrame { ...f, types: f.types.with(i - f.start, t) }) }
+  Scope { ...s, outer: s.outer.with(k, ScopeFrame { ...f, types: f.types.with(i - f.start, t) }), id: s.next_id() }
 }
 
 const OPEN_STRUCT_ARGUMENT: string = "open struct argument";
