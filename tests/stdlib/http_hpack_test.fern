@@ -148,7 +148,17 @@ function test_size_updates(): test.TestOutcome {
   }
   let d = hpack.decoder(100, 65536);
   let got = decoded(d, "3fe101") + "|" + decoded(d, "8220") + "|" + decoded(d, "3f0582");
-  test.assert_eq(got, "hpack: dynamic table size update to 256 not allowed here|hpack: dynamic table size update to -1 not allowed here|:method: GET\ntable 0")
+  test.assert_eq(got, "hpack: dynamic table size update to 256 over the limit of this side|hpack: dynamic table size update after a field|:method: GET\ntable 0")
+}
+
+// RFC 7541 section 4.2: the block that follows two changes carries the
+// smallest size, and then the last one.
+function test_size_lowered_and_raised(): test.TestOutcome {
+  let fields = [hpack.field(":method", "GET")];
+  let down_up = hpack.encoder(4096).with_max_table(0).with_max_table(256).encode(fields);
+  let up_down = hpack.encoder(4096).with_max_table(256).with_max_table(0).encode(fields);
+  let after = down_up.encoder.encode(fields);
+  test.assert_eq(hex.encode(down_up.bytes) + " " + hex.encode(up_down.bytes) + " " + hex.encode(after.bytes), "203fe10182 2082 82")
 }
 
 function test_malformed(): test.TestOutcome {
@@ -343,6 +353,7 @@ function main(): i32 {
   r = r.it("three responses under a 256-byte table", test_responses_plain);
   r = r.it("three responses with Huffman coding", test_responses_huffman);
   r = r.it("dynamic table size updates", test_size_updates);
+  r = r.it("a table size lowered and raised", test_size_lowered_and_raised);
   r = r.it("malformed blocks", test_malformed);
   r = r.it("the list and field caps", test_bounds);
   r = r.it("every byte round-trips", test_round_trip);

@@ -1011,7 +1011,11 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
   if c.state != Established || !c.recovery.handshake_confirmed {
     return Err("quic: key update before handshake confirmation");
   }
-  if c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.ApplicationSpace.index()].largest_acked < c.key_first_sent {
+  let acked = match c.recovery.largest_acked(recovery.ApplicationSpace) {
+    Some(largest) => largest >= c.key_first_sent,
+    None => false,
+  };
+  if c.key_awaiting_peer || c.key_unacked || !acked {
     return Err("quic: current key phase is not acknowledged");
   }
   let Some(send) = c.key_next_send else {
@@ -1056,24 +1060,28 @@ function (c: Conn) __key_timers(now: i64): Conn {
   cur
 }
 
-function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, now: i64): (packet.Keys, i32) {
+// The keys that open a packet: of this key phase, of the phase before it, or
+// of the next one. `EarlyKey` is an update that comes before the next keys.
+enum __KeyPhase { CurrentKey, PreviousKey, NextKey, EarlyKey }
+
+function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, now: i64): (packet.Keys, __KeyPhase) {
   if u.key_phase == c.key_phase {
-    return (current, 0);
+    return (current, CurrentKey);
   }
   if let Some(old) = c.key_previous_recv {
     if c.__previous_kept(now) && (c.key_awaiting_peer || u.pn < c.key_first_recv) {
-      return (old, -1);
+      return (old, PreviousKey);
     }
   }
   if let Some(next) = c.key_next_recv {
-    return (next, 1);
+    return (next, NextKey);
   }
   if let Some(old) = c.key_previous_recv {
     if c.__previous_kept(now) {
-      return (old, 2);
+      return (old, EarlyKey);
     }
   }
-  (current, 2)
+  (current, EarlyKey)
 }
 
 // __previous_kept says the previous receive keys are not discarded yet.
@@ -1081,26 +1089,26 @@ function (c: Conn) __previous_kept(now: i64): bool {
   c.key_discard_at == 0 || now < c.key_discard_at
 }
 
-function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i64): Conn {
-  if generation == 2 {
-    return c.__fail(frames.KeyUpdateError, 0 as i64, "key update before next keys are available", now);
+function (c: Conn) __key_authenticated(o: packet.Opened, phase: __KeyPhase, now: i64): Conn {
+  match phase {
+    CurrentKey => c.__key_current(o.pn, now),
+    PreviousKey => Conn { ...c, key_previous_max: __max(c.key_previous_max, o.pn) },
+    NextKey => c.__keys_updated_by_peer(o.pn, now),
+    EarlyKey => c.__fail(frames.KeyUpdateError, 0 as i64, "key update before next keys are available", now),
   }
-  if generation == 1 {
-    if !c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.ApplicationSpace.index()].largest_recv {
-      return c.__fail(frames.KeyUpdateError, 0 as i64, "premature or nonmonotonic key update", now);
-    }
-    let Some(send) = c.key_next_send else {
-      return c.__fail(frames.KeyUpdateError, 0 as i64, "send keys unavailable", now);
-    };
-    let Some(recv) = c.key_next_recv else {
-      return c.__fail(frames.KeyUpdateError, 0 as i64, "receive keys unavailable", now);
-    };
-    return c.__promote_keys(send, recv, o.pn, now, true);
+}
+
+function (c: Conn) __keys_updated_by_peer(pn: i64, now: i64): Conn {
+  if !c.recovery.handshake_confirmed || c.key_unacked || pn <= c.spaces[recovery.ApplicationSpace.index()].largest_recv {
+    return c.__fail(frames.KeyUpdateError, 0 as i64, "premature or nonmonotonic key update", now);
   }
-  if generation < 0 {
-    return Conn { ...c, key_previous_max: __max(c.key_previous_max, o.pn) };
-  }
-  c.__key_current(o.pn, now)
+  let Some(send) = c.key_next_send else {
+    return c.__fail(frames.KeyUpdateError, 0 as i64, "send keys unavailable", now);
+  };
+  let Some(recv) = c.key_next_recv else {
+    return c.__fail(frames.KeyUpdateError, 0 as i64, "receive keys unavailable", now);
+  };
+  c.__promote_keys(send, recv, pn, now, true)
 }
 
 function (c: Conn) __key_current(pn: i64, now: i64): Conn {
@@ -1298,13 +1306,13 @@ function (c: Conn) __protected_application(datagram: [u8], h: packet.Header, key
   let Ok(u) = packet.unprotect(datagram, h, keys, c.spaces[recovery.ApplicationSpace.index()].largest_recv) else {
     return c.__maybe_reset(datagram, h, now);
   };
-  let (selected, generation) = c.__receive_key(u, keys, now);
+  let (selected, phase) = c.__receive_key(u, keys, now);
   match packet.open_unprotected(datagram, h, u, selected) {
     Ok(o) => {
       if !o.reserved_ok {
         return c.__opened(h, o, recovery.ApplicationSpace, frames.OneRttPacket, now);
       }
-      let cur = c.__key_authenticated(o, generation, now);
+      let cur = c.__key_authenticated(o, phase, now);
       if cur.state.ending() {
         return cur;
       }
@@ -1768,7 +1776,11 @@ function (c: Conn) __ack(a: frames.Ack, space: recovery.PacketSpace, now: i64): 
     return Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__fail(frames.ProtocolViolation, frames.ACK, "an ACK of a packet never sent", now);
   }
   let acked = cur.recovery.acked;
-  if a.ranges[0].high > before {
+  let raised = match before {
+    Some(largest) => a.ranges[0].high > largest,
+    None => true,
+  };
+  if raised {
     cur = cur.__ecn_validated(space, a, acked);
   }
   let lost = cur.recovery.lost;
@@ -2701,7 +2713,7 @@ function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
   if extra > 0 {
     payload = frames.put(payload, frames.Padding(extra));
   }
-  let n = packet.pn_len(s.next_pn, -1i64);
+  let n = packet.pn_len(s.next_pn, None);
   if p.space == recovery.ApplicationSpace && !c.zero_rtt {
     return packet.seal_short(c.dcid, s.next_pn, n, c.key_phase, false, payload, keys);
   }

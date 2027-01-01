@@ -253,7 +253,7 @@ struct Stream {
   fin_sent: bool,
   fin_acked: bool,
   reset: __Signal,
-  blocked_at: i64,
+  blocked_at: Option[i64],
   has_recv: bool,
   data: Reassembly,
   highest: i64,
@@ -288,7 +288,7 @@ pub struct Streams {
   opened: i64[],
   limits_dirty: bool[],
   closed: i64[],
-  open_blocked: i64[],
+  open_blocked: Option[i64][],
   recv_max: i64,
   recv_window: i64,
   recv_highest: i64,
@@ -296,7 +296,7 @@ pub struct Streams {
   recv_max_dirty: bool,
   send_max: i64,
   send_sent: i64,
-  blocked_at: i64,
+  blocked_at: Option[i64],
   next: i32,
   events: Event[],
   refused: string,
@@ -319,7 +319,7 @@ pub struct Streams {
 <<7 pub function table(server: bool, local: params.Params): Streams>>=
 pub function table(server: bool, local: params.Params): Streams {
   let none = params.defaults();
-  let s = Streams { server: server, list: [], local: local, peer: none, limits: [0 as i64, 0 as i64, 0 as i64, 0 as i64], opened: [0 as i64, 0 as i64, 0 as i64, 0 as i64], limits_dirty: [false, false, false, false], closed: [0 as i64, 0 as i64, 0 as i64, 0 as i64], open_blocked: [-1i64, -1i64, -1i64, -1i64], recv_max: local.initial_max_data, recv_window: local.initial_max_data, recv_highest: 0 as i64, recv_taken: 0 as i64, recv_max_dirty: false, send_max: 0 as i64, send_sent: 0 as i64, blocked_at: -1i64, next: 0, events: [], refused: "", failed: None, last_opened: None, read_data: [], read_fin: false, filled: [], resend: [], fit: false, retired: 0, index: [], base: 0 as i64 };
+  let s = Streams { server: server, list: [], local: local, peer: none, limits: [0 as i64, 0 as i64, 0 as i64, 0 as i64], opened: [0 as i64, 0 as i64, 0 as i64, 0 as i64], limits_dirty: [false, false, false, false], closed: [0 as i64, 0 as i64, 0 as i64, 0 as i64], open_blocked: [None, None, None, None], recv_max: local.initial_max_data, recv_window: local.initial_max_data, recv_highest: 0 as i64, recv_taken: 0 as i64, recv_max_dirty: false, send_max: 0 as i64, send_sent: 0 as i64, blocked_at: None, next: 0, events: [], refused: "", failed: None, last_opened: None, read_data: [], read_fin: false, filled: [], resend: [], fit: false, retired: 0, index: [], base: 0 as i64 };
   let bidi = s.__peer_type(false);
   Streams { ...s, limits: s.limits.with(bidi, local.initial_max_streams_bidi).with(bidi + 2, local.initial_max_streams_uni) }
 }
@@ -385,7 +385,7 @@ function (s: Streams) __send_window(id: frames.StreamId): i64 {
 function (s: Streams) __new_stream(id: frames.StreamId): Stream {
   let window = s.__recv_window(id);
   let local = s.__is_local(id);
-  Stream { id: id, closed: false, has_send: local || !id.is_uni(), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, reset: NotAsked, blocked_at: -1i64, has_recv: !local || !id.is_uni(), data: reassembly(), highest: 0 as i64, final_size: None, recv_max: window, window: window, max_dirty: false, recv_reset: false, stop: NotAsked, fin_read: false }
+  Stream { id: id, closed: false, has_send: local || !id.is_uni(), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, reset: NotAsked, blocked_at: None, has_recv: !local || !id.is_uni(), data: reassembly(), highest: 0 as i64, final_size: None, recv_max: window, window: window, max_dirty: false, recv_reset: false, stop: NotAsked, fin_read: false }
 }
 
 function (s: Streams) __find(id: frames.StreamId): i32 {
@@ -1023,10 +1023,10 @@ function (s: Streams) __stream_data_blocked(room: i32): Streams {
   let i = 0;
   while i < cur.list.len() {
     let st = cur.list[i];
-    if __held(st) && st.sent >= st.send_max && st.blocked_at != st.send_max {
+    if __held(st) && st.sent >= st.send_max && st.blocked_at != Some(st.send_max) {
       cur = cur.__add(room, frames.StreamDataBlocked(st.id, st.send_max));
       if cur.fit {
-        cur = cur.__put(i, Stream { ...st, blocked_at: st.send_max });
+        cur = cur.__put(i, Stream { ...st, blocked_at: Some(st.send_max) });
       }
     }
     i += 1;
@@ -1035,12 +1035,12 @@ function (s: Streams) __stream_data_blocked(room: i32): Streams {
 }
 
 function (s: Streams) __data_blocked(room: i32): Streams {
-  if s.send_sent < s.send_max || s.blocked_at == s.send_max || !s.list.any(__held) {
+  if s.send_sent < s.send_max || s.blocked_at == Some(s.send_max) || !s.list.any(__held) {
     return s;
   }
   let cur = s.__add(room, frames.DataBlocked(s.send_max));
   if cur.fit {
-    return Streams { ...cur, blocked_at: cur.send_max };
+    return Streams { ...cur, blocked_at: Some(cur.send_max) };
   }
   cur
 }
@@ -1049,10 +1049,10 @@ function (s: Streams) __streams_blocked(room: i32): Streams {
   let cur = s;
   let t = 0;
   while t < 4 {
-    if cur.open_blocked[t] >= 0 && cur.open_blocked[t] == cur.limits[t] {
+    if cur.open_blocked[t] == Some(cur.limits[t]) {
       cur = cur.__add(room, frames.StreamsBlocked((t & 2) == 0, cur.limits[t]));
       if cur.fit {
-        cur = Streams { ...cur, open_blocked: cur.open_blocked.with(t, -1i64) };
+        cur = Streams { ...cur, open_blocked: cur.open_blocked.with(t, None) };
       }
     }
     t += 1;
@@ -1067,7 +1067,7 @@ function (s: Streams) __streams_blocked(room: i32): Streams {
 <<19 pub function (s: Streams) blocked_open(uni: bool): Streams>>=
 pub function (s: Streams) blocked_open(uni: bool): Streams {
   let t = s.__local_type(uni);
-  Streams { ...s, open_blocked: s.open_blocked.with(t, s.limits[t]) }
+  Streams { ...s, open_blocked: s.open_blocked.with(t, Some(s.limits[t])) }
 }
 
 pub function (s: Streams) acked(item: recovery.Resend): Streams {

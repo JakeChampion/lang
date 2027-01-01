@@ -12,11 +12,10 @@ function sid(n: i64): frames.StreamId {
 
 function varint_of(block: string): string {
   let bytes = __codec_bytes(hex.decode(block));
-  let v = frames.varint_at(bytes, 0);
-  if v < 0 {
+  let Some((v, end)) = frames.varint_at(bytes, 0) else {
     return "short";
-  }
-  v.to_string() + " [" + frames.varint_end(bytes, 0).to_string() + "]"
+  };
+  v.to_string() + " [" + end.to_string() + "]"
 }
 
 function test_varints(): test.TestOutcome {

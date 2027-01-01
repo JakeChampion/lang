@@ -202,11 +202,11 @@ pub function (k: Keys) updated(): Keys {
   Keys { ...k, secret: secret, key: key, iv: __protocol_label(h, secret, "quic iv", [], 12), gcm: __gcm(k.suite, key), chacha: __chacha(k.suite, key) }
 }
 
-pub function pn_len(pn: i64, largest_acked: i64): i32 {
-  let unacked = pn - largest_acked;
-  if largest_acked < 0 {
-    unacked = pn + 1;
-  }
+pub function pn_len(pn: i64, largest_acked: Option[i64]): i32 {
+  let unacked = match largest_acked {
+    Some(largest) => pn - largest,
+    None => pn + 1,
+  };
   if unacked < 128 {
     return 1;
   }
@@ -358,11 +358,9 @@ function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, Pac
   let k = Initial;
   let p = at;
   if kind == 0 {
-    let n = frames.varint_at(datagram, p);
-    if n < 0 {
+    let Some((n, token_at)) = frames.varint_at(datagram, p) else {
       return Err(PacketCutShort("token length"));
-    }
-    let token_at = frames.varint_end(datagram, p);
+    };
     if n > (datagram.len() - token_at) as i64 {
       return Err(PacketCutShort("token"));
     }
@@ -373,11 +371,9 @@ function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, Pac
   } else {
     k = Handshake;
   }
-  let len = frames.varint_at(datagram, p);
-  if len < 0 {
+  let Some((len, body)) = frames.varint_at(datagram, p) else {
     return Err(PacketCutShort("length"));
-  }
-  let body = frames.varint_end(datagram, p);
+  };
   if len > (datagram.len() - body) as i64 {
     return Err(PacketPastDatagram(len));
   }
