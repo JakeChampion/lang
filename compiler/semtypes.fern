@@ -129,6 +129,14 @@ pub function equal_struct(t: typeinfo.Type, b: typeinfo.TypeStruct): bool {
   false
 }
 
+// equal(t, b) for the enum type b, without a match on b.
+function equal_union(t: typeinfo.Type, b: typeinfo.TypeUnion): bool {
+  if let typeinfo.TypeUnion(a) = t {
+    return named_args_equal(a.name, a.args, b.name, b.args);
+  }
+  false
+}
+
 function named_args_equal(a: string, aa: typeinfo.Type[], b: string, ba: typeinfo.Type[]): bool {
   a == b && equal_list(aa, ba)
 }
@@ -408,6 +416,10 @@ pub function needs_anchor(t: typeinfo.Type): bool {
   true
 }
 
+function hash_union(u: typeinfo.TypeUnion, seed: i32): i32 {
+  hash_all(u.args, __str_hash(u.name, seed + 1))
+}
+
 // Equal types have equal hashes.
 function hash(t: typeinfo.Type, seed: i32): i32 {
   match t {
@@ -415,7 +427,7 @@ function hash(t: typeinfo.Type, seed: i32): i32 {
       return hash_all(x.args, __str_hash(x.name, seed));
     },
     typeinfo.TypeUnion(x) => {
-      return hash_all(x.args, __str_hash(x.name, seed + 1));
+      return hash_union(x, seed);
     },
     typeinfo.TypeEnv(x) => {
       return hash_all(x.captures, __str_hash(x.body, seed + 2));
@@ -523,6 +535,23 @@ pub function (ix: TypeIndex) find(t: typeinfo.Type): i32 {
   }
   let i = ix.heads[hash(t, 0) & ix.heads.len() - 1];
   while i >= 0 && !equal(ix.types[i], t) {
+    i = ix.next[i];
+  }
+  i
+}
+
+// find for the enum type u, without a match on u.
+pub function (ix: TypeIndex) find_union(u: typeinfo.TypeUnion): i32 {
+  if ix.heads.len() == 0 {
+    for i in 0..ix.types.len() {
+      if equal_union(ix.types[i], u) {
+        return i;
+      }
+    }
+    return -1;
+  }
+  let i = ix.heads[hash_union(u, 0) & ix.heads.len() - 1];
+  while i >= 0 && !equal_union(ix.types[i], u) {
     i = ix.next[i];
   }
   i

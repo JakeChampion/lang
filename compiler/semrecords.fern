@@ -229,8 +229,8 @@ pub function name_of(t: typeinfo.Type): string {
 }
 
 pub function find_enum(enums: Enums, ty: typeinfo.Type): i32 {
-  if let typeinfo.TypeUnion(_) = ty {
-    return enums.types.find(ty);
+  if let typeinfo.TypeUnion(u) = ty {
+    return enums.types.find_union(u);
   }
   -1
 }
