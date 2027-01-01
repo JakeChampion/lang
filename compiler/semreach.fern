@@ -21,6 +21,7 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
   let freaders = util.empty_i32_lists(u.field_owner.len());
   let vtesters = util.empty_i32_lists(u.variant_owner.len());
   let counters = util.empty_i32_lists(u.recs.len());
+  let task_readers: i32[] = [];
   let keys: i32[][] = [];
   let records: i32[][] = [];
   let users: Users[] = [];
@@ -43,11 +44,12 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
     vtesters = testers_in(f, i, u, vtesters);
     counters = counters_in(f, i, u, counters);
     keys = keys.append(keys_of(f, ix, usable, u));
+    task_readers = task_readers_in(f, i, keys[i], task_readers);
     records = records.append(records_of(f, u));
     users = users.append(readers(f.graph));
     called = called.append(function_names(f, ix));
   }
-  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers, freaders: freaders, vtesters: vtesters, keys: keys, records: records, users: users, names: called, counters: counters };
+  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers, freaders: freaders, vtesters: vtesters, keys: keys, records: records, users: users, names: called, counters: counters, task_readers: task_readers };
   let w = start(ctx, roots, op, zeros);
   let walks: Walk[] = [];
   while walks.len() < funcs.len() {
@@ -364,7 +366,7 @@ function zeroed(f: ssasem.Func, own out: typeinfo.Type[]): typeinfo.Type[] {
   out
 }
 
-struct Ctx { funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Universe, callers: i32[][], freaders: i32[][], vtesters: i32[][], keys: i32[][], records: i32[][], users: Users[], names: Names[], counters: i32[][] }
+struct Ctx { funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Universe, callers: i32[][], freaders: i32[][], vtesters: i32[][], keys: i32[][], records: i32[][], users: Users[], names: Names[], counters: i32[][], task_readers: i32[] }
 
 // A list of sites holds a function and the place of a block in it for each
 // site.
@@ -580,6 +582,30 @@ function with_target(own targets: i32[], ix: util.NameIndex, name: string): i32[
 }
 
 // For a call, the function that it can enter, or -1 when its value is unknown.
+// The keys of the call that gives the current task, 0 for none, and of the
+// call that makes the record of a task.
+const CURRENT_TASK: i32 = -2;
+
+const NEW_TASK: i32 = -3;
+
+function task_key(name: string): i32 {
+  if name == "__task_cur" {
+    return CURRENT_TASK;
+  }
+  if name == "__task_new" { NEW_TASK } else { -1 }
+}
+
+function task_readers_in(f: ssasem.Func, i: i32, keys: i32[], own out: i32[]): i32[] {
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if ins.kind_tag == ssa.CallSem && keys[ins.result] == CURRENT_TASK {
+        out = with_site(out, i, pos);
+      }
+    }
+  }
+  out
+}
+
 function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func, ins: ssa.SInst): i32 {
   let k = ins.kind_tag;
   if k == ssa.CallSem {
@@ -587,10 +613,10 @@ function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func,
       return -1;
     }
     let g = ix.find(ins.str);
-    if g < 0 || !usable[g] {
-      return -1;
+    if g < 0 {
+      return task_key(ins.str);
     }
-    return g;
+    return if usable[g] { g } else { -1 };
   }
   if k == ssa.RecordGetSem {
     return u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
@@ -620,10 +646,11 @@ function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func,
 // kinds[k] is the count of the built variants of the enum whose first key is k.
 // sealed is set when each enum with no built variant is known to have none.
 // waiters[r] are the sites of a call cut because no record r is built.
+// tasks is true when a walk reached a call that makes a task.
 // unread[i] are the blocks of function `i` that read a fact that changed since
 // its last walk. The block at pos is there as pos when the walk must start at
 // its first instruction, and as -1 - pos when it can go on from the cut.
-struct World { reach: bool[], fields: i64[], read: bool[], built: bool[], kinds: i32[], sealed: bool, rets: i64[], inhabited: bool[], waiters: i32[][], queue: i32[], next: i32, queued: bool[], unread: i32[][] }
+struct World { reach: bool[], fields: i64[], read: bool[], built: bool[], kinds: i32[], sealed: bool, tasks: bool, rets: i64[], inhabited: bool[], waiters: i32[][], queue: i32[], next: i32, queued: bool[], unread: i32[][] }
 
 function no_blocks(): i32[] {
   []
@@ -644,7 +671,7 @@ function start(ctx: Ctx, roots: bool[], op: util.NameIndex, zeros: typeinfo.Type
   while rets.len() < ctx.funcs.len() {
     rets = rets.append(none());
   }
-  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, kinds: kinds, sealed: false, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), unread: util.empty_i32_lists(ctx.funcs.len()) };
+  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, kinds: kinds, sealed: false, tasks: false, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), unread: util.empty_i32_lists(ctx.funcs.len()) };
   for i in 0..roots.len() {
     if roots[i] {
       w = reached(w, i);
@@ -1108,6 +1135,9 @@ function sealed(ctx: Ctx, w: World): World {
 
 function call_value(wk: Walk, w: World, ins: ssa.SInst): i64 {
   let g = wk.keys[ins.result];
+  if g == CURRENT_TASK && !w.tasks {
+    return konst(0);
+  }
   if g < 0 {
     return any();
   }
@@ -1260,6 +1290,9 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
       w = reached(w, nm.targets[at + k]);
     }
   }
+  if ins.kind_tag == ssa.CallSem && !w.tasks && wk.keys[ins.result] == NEW_TASK {
+    return reread(World { ...w, tasks: true }, ctx.task_readers);
+  }
   if ins.kind_tag == ssa.RecordGetSem {
     return read_field(w, i, wk, pos, ins);
   }
@@ -1343,6 +1376,21 @@ function fresh_block_id(g: ssa.SFunc): i32 {
   dead
 }
 
+// Block `b` with 0 for each read of the current task that the walk decided,
+// and whether it changed.
+function task_free(b: ssa.SBlock, wk: Walk): (ssa.SBlock, bool) {
+  let insts = b.insts;
+  let changed = false;
+  for k in 0..b.insts.len() {
+    let ins = b.insts[k];
+    if ins.kind_tag == ssa.CallSem && wk.keys[ins.result] == CURRENT_TASK && wk.vals[ins.result] == konst(0) {
+      insts = insts.with(k, ssa.SInst { ...ins, kind_tag: ssa.ConstIntIns, str: "", imm: 0, args: [] });
+      changed = true;
+    }
+  }
+  (ssa.SBlock { ...b, insts: insts }, changed)
+}
+
 // Block `pos` cut after a call that cannot continue, or with a branch the
 // walk decided, and whether it changed.
 function block_rewrite(b: ssa.SBlock, wk: Walk, pos: i32, dead: i32): (ssa.SBlock, bool) {
@@ -1369,8 +1417,9 @@ function rewritten(f: ssasem.Func, wk: Walk): Rewritten {
   let changed = false;
   for pos in 0..g.blocks.len() {
     let (b, moved) = block_rewrite(g.blocks[pos], wk, pos, dead);
-    if moved {
-      blocks = blocks.with(pos, b);
+    let (free, no_task) = task_free(b, wk);
+    if moved || no_task {
+      blocks = blocks.with(pos, free);
       changed = true;
     }
   }
