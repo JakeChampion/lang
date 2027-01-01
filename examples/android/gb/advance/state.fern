@@ -62,6 +62,9 @@ pub const PC: i32 = 15;
 
 pub const CPSR: i32 = 16;
 
+// The bit of CPSR that tells that the instructions have 16 bits.
+pub const THUMB: i32 = 0x20;
+
 pub const SPSR: i32 = 17;
 
 pub const BANKS: i32 = 20;
@@ -134,6 +137,15 @@ pub const SENT: i32 = 164;
 
 // spin.fern names the words from 170 to 192, and motion.fern those from 194
 // to 200.
+
+// The word of the ROM of the system that the processor read last.
+pub const SYSTEM_READ: i32 = 201;
+
+// The 32 bits that a copy moved last.
+pub const COPIED: i32 = 202;
+
+// 1 while a copy moves memory.
+pub const COPYING: i32 = 203;
 
 // The byte offset of the cycles of an access to each region of the
 // address space: 16 bytes for an access that follows the one before it,

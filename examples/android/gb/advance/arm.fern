@@ -19,11 +19,8 @@ pub const FLAG_C: i32 = 1 << 29;
 
 pub const FLAG_V: i32 = 1 << 28;
 
-// The bit that stops the interrupts, and the bit of the instructions of
-// 16 bits.
+// The bit that stops the interrupts.
 pub const NO_IRQ: i32 = 0x80;
-
-pub const THUMB: i32 = 0x20;
 
 // The set of the registers 13 and 14 and of the saved flags that each
 // mode has, by the low 4 bits of the mode. The user mode and the system
@@ -105,7 +102,7 @@ pub function set_flags(g: state.Gba, v: i32): () {
 
 // The next instruction is at `a`.
 pub function jump(g: state.Gba, a: i32): () {
-  if (flags(g) & THUMB) != 0 {
+  if (flags(g) & state.THUMB) != 0 {
     state.set(g, 15, a & ~1);
   } else {
     state.set(g, 15, a & ~3);
@@ -465,9 +462,9 @@ function swap(g: state.Gba, op: i32): i32 {
 // BX: a jump that selects the instructions of 16 bits or of 32 bits.
 pub function exchange(g: state.Gba, target: i32): () {
   if (target & 1) != 0 {
-    state.set(g, state.CPSR, flags(g) | THUMB);
+    state.set(g, state.CPSR, flags(g) | state.THUMB);
   } else {
-    state.set(g, state.CPSR, flags(g) & ~THUMB);
+    state.set(g, state.CPSR, flags(g) & ~state.THUMB);
   }
   jump(g, target);
 }
@@ -739,5 +736,5 @@ pub function moved_on(g: state.Gba, next: i32, work: i32): i32 {
     return 0;
   }
   state.set(g, state.AHEAD, 0);
-  waits.jump(g, bus.region(pc), if (state.get(g, state.CPSR) & THUMB) != 0 { 2 } else { 4 })
+  waits.jump(g, bus.region(pc), if (state.get(g, state.CPSR) & state.THUMB) != 0 { 2 } else { 4 })
 }
