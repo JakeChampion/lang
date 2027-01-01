@@ -123,14 +123,18 @@ function said(r: Result[Option[u8[]], pmtiles.TileError]): string {
 
 // The tiles with the ids 0 to 6 of the archive `file`.
 function all(file: u8[]): string {
-  match pmtiles.open(reader(file, cell_new(0)), 100) {
-    Ok(a) => {
+  let read = reader(file, cell_new(0));
+  match pmtiles.open(read, 100) {
+    Ok(opened) => {
+      let a = opened;
       let out: string[] = [];
       for id in 0..7 {
         let (z, x, y) = pmtiles.tile_of(id as i64);
-        out = out.append(said(a.tile(z, x, y)));
+        let (next, got) = a.tile(read, z, x, y);
+        a = next;
+        out = out.append(said(got));
       }
-      out.append(utf8.from_bytes_lossy(a.metadata(100).unwrap_or([]))).join(" ")
+      out.append(utf8.from_bytes_lossy(a.metadata(read, 100).unwrap_or([]))).join(" ")
     },
     Err(e) => e.message(),
   }
@@ -140,27 +144,38 @@ function test_archive(): test.TestOutcome {
   let want = "whole sea sea sea none town none {\"attribution\":\"mine\"}";
   let got = [1, 2, 3, 4].map((k: i32): bool => all(archive(k, 5 - k)) == want);
   let calls = cell_new(0);
-  let Ok(a) = pmtiles.open(reader(archive(2, 2), calls), 100) else {
+  let read = reader(archive(2, 2), calls);
+  let Ok(a) = pmtiles.open(read, 100) else {
     return test.fail("the archive does not open");
   };
   let before = calls.get();
-  let first = said(a.tile(1, 0, 0));
-  let second = said(a.tile(1, 1, 1));
   let h = a.header;
+  let (b, first) = a.tile(read, 1, 0, 0);
+  let (_, second) = b.tile(read, 1, 1, 1);
   let mvt = match h.kind {
     pmtiles.Mvt => true,
     _ => false,
   };
-  test.assert_eq(f"{got.all((g: bool): bool => g)} {before} {calls.get()} {first} {second} {h.min_zoom} {h.max_zoom} {h.west} {h.south} {h.east} {h.north} {h.center_zoom} {h.center_longitude} {h.center_latitude} {mvt}", "true 2 5 sea sea 0 2 -180 -85 180 85 1 2.35 48.85 true")
+  test.assert_eq(f"{got.all((g: bool): bool => g)} {before} {calls.get()} {said(first)} {said(second)} {h.min_zoom} {h.max_zoom} {h.west} {h.south} {h.east} {h.north} {h.center_zoom} {h.center_longitude} {h.center_latitude} {mvt}", "true 2 5 sea sea 0 2 -180 -85 180 85 1 2.35 48.85 true")
+}
+
+// The first tile of the level `z`, with the limit `most` for a tile.
+function first_tile(read: (i64, i32) => Result[u8[], IoError], most: i32, z: i32): string {
+  match pmtiles.open(read, most) {
+    Ok(a) => said(a.tile(read, z, 0, 0).1),
+    Err(e) => e.message(),
+  }
 }
 
 function test_refused(): test.TestOutcome {
   let file = archive(1, 1);
-  let small = pmtiles.open(reader(file, cell_new(0)), 4).map((a: pmtiles.Archive): string => said(a.tile(0, 0, 0)) + "|" + said(a.tile(1, 0, 0))).unwrap_or("");
-  let gone = pmtiles.open((at: i64, n: i32): Result[u8[], IoError] => {
-    let part = reader(file, cell_new(0))(at, n)?;
+  let read = reader(file, cell_new(0));
+  let cut = (at: i64, n: i32): Result[u8[], IoError] => {
+    let part = read(at, n)?;
     if at > 150i64 { Ok([]) } else { Ok(part) }
-  }, 100).map((a: pmtiles.Archive): string => said(a.tile(0, 0, 0))).unwrap_or("");
+  };
+  let small = first_tile(read, 4, 0) + "|" + first_tile(read, 4, 1);
+  let gone = first_tile(cut, 100, 0);
   let lines = [all([]), all(file.take(7)), all("PMTiles".bytes().append(2u8)), all(file.take(100)), all(file.with(97, 9u8)), small, gone];
   test.assert_eq(lines.join("\n"), "pmtiles: the file is not a PMTiles archive\npmtiles: the archive has damage\npmtiles: the archive has the version 2, and this module reads the version 3\npmtiles: the archive has damage\npmtiles: the compression is not known\npmtiles: a part is larger than the limit|sea\npmtiles: the archive has damage")
 }

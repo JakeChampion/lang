@@ -1215,10 +1215,13 @@ function tiles_summary(raw: u8[]): string {
     let from = at.min(raw.len() as i64) as i32;
     Ok(raw.drop(from).take(n))
   };
-  if let Ok(a) = pmtiles.open(read, TILE_LIMIT) {
+  if let Ok(opened) = pmtiles.open(read, TILE_LIMIT) {
+    let a = opened;
     for id in 0..32 {
       let (z, x, y) = pmtiles.tile_of(id as i64);
-      if let Some(data) = a.tile(z, x, y).unwrap_or(None) {
+      let (next, got) = a.tile(read, z, x, y);
+      a = next;
+      if let Some(data) = got.unwrap_or(None) {
         let part = mvt.decode(data).unwrap_or([]);
         count += part.len();
         let (f, p, s) = tile_counts(part, features, points, sound);

@@ -10,7 +10,7 @@ Each tile has one number, its id. The ids go through all the tiles of level 0, t
 
 The header has 127 bytes, and the root directory is in the first 16,384 bytes of the file. An entry of a directory gives the offset and the length of a tile. It can also be for a run of equal tiles, or point to a leaf directory with more entries.
 
-`open` takes a function that reads a part of the file. `Archive.tile` gives the bytes of one tile, and `None` when the archive does not have it.
+`open` takes a function that reads a part of the file, and so does `Archive.tile`. `Archive.tile` gives the bytes of one tile, and `None` when the archive does not have it. It also gives the archive back, with the directories that it read. An archive holds no function, so an app can keep it in a `Cell`.
 
 ## Contracts
 
@@ -453,9 +453,10 @@ pub function (d: Directory) find(id: i64): Entry {
 // leaves.
 struct Leaf { offset: i64, entries: Directory }
 
-// `read` gives the bytes of the file at an offset. `most` is the largest
-// tile.
-pub struct Archive { header: Header, root: Directory, read: (i64, i32) => Result[u8[], IoError], most: i32, kept: Cell[Leaf[]] }
+// `most` is the bytes of the largest tile. An archive is plain data, so an app
+// can keep it in its state. The functions that read the file take `read`, which
+// gives the bytes of the file at an offset.
+pub struct Archive { header: Header, root: Directory, most: i32, kept: Leaf[] }
 
 // The most leaf directories that an archive keeps.
 const KEPT: i32 = 16;
@@ -488,47 +489,68 @@ pub function open(read: (i64, i32) => Result[u8[], IoError], most: i32): Result[
   };
   let whole = Span { offset: 0i64, len: head.root.offset + head.root.len };
   let root = directory(plain(part(read, whole, head.root)?, head.directories, DIRECTORY_LIMIT)?)?;
-  Ok(Archive { header: head, root: root, read: read, most: most, kept: cell_new([]) })
+  Ok(Archive { header: head, root: root, most: most, kept: [] })
 }
 
-function (a: Archive) leaf(at: Span): Result[Directory, TileError] {
-  let kept = a.kept.get();
-  if let Some(l) = kept.find((l: Leaf): bool => l.offset == at.offset) {
-    return Ok(l.entries);
+// The leaf directory at `at`, and the archive that keeps it.
+function (a: Archive) leaf(read: (i64, i32) => Result[u8[], IoError], at: Span): (Archive, Result[Directory, TileError]) {
+  if let Some(l) = a.kept.find((l: Leaf): bool => l.offset == at.offset) {
+    return (a, Ok(l.entries));
   }
-  let entries = directory(plain(part(a.read, a.header.leaves, at)?, a.header.directories, DIRECTORY_LIMIT)?)?;
-  let old = if kept.len() >= KEPT { kept.drop(1) } else { kept };
-  a.kept.set(old.append(Leaf { offset: at.offset, entries: entries }));
-  Ok(entries)
+  match leaf_of(read, a.header, at) {
+    Ok(entries) => {
+      let old = if a.kept.len() >= KEPT { a.kept.drop(1) } else { a.kept };
+      (Archive { ...a, kept: old.append(Leaf { offset: at.offset, entries: entries }) }, Ok(entries))
+    },
+    Err(e) => (a, Err(e)),
+  }
+}
+
+function leaf_of(read: (i64, i32) => Result[u8[], IoError], h: Header, at: Span): Result[Directory, TileError] {
+  directory(plain(part(read, h.leaves, at)?, h.directories, DIRECTORY_LIMIT)?)
+}
+
+function (a: Archive) contents(read: (i64, i32) => Result[u8[], IoError], at: Span): Result[Option[u8[]], TileError] {
+  Ok(Some(plain(part(read, a.header.tiles, at)?, a.header.contents, a.most)?))
 }
 
 // The bytes of a tile without their compression, or None when the archive
-// does not have the tile.
-pub function (a: Archive) tile(z: i32, x: i32, y: i32): Result[Option[u8[]], TileError] {
+// does not have the tile. The archive that comes back keeps the directories
+// that this call read.
+pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32, x: i32, y: i32): (Archive, Result[Option[u8[]], TileError]) {
   let id = tile_id(z, x, y);
   let entries = a.root;
-  for level in 0..LEVELS + 1 {
+  let now = a;
+  for _level in 0..LEVELS + 1 {
     match entries.find(id) {
       NoEntry => {
-        return Ok(None);
+        return (now, Ok(None));
       },
       TileAt(at) => {
-        return Ok(Some(plain(part(a.read, a.header.tiles, at)?, a.header.contents, a.most)?));
+        let data = now.contents(read, at);
+        return (now, data);
       },
       LeafAt(at) => {
-        if level < LEVELS {
-          entries = a.leaf(at)?;
+        let (next, found) = now.leaf(read, at);
+        now = next;
+        match found {
+          Ok(d) => {
+            entries = d;
+          },
+          Err(e) => {
+            return (now, Err(e));
+          }
         }
       }
     }
   }
-  Err(Damaged)
+  (now, Err(Damaged))
 }
 
 // The JSON text about the archive, `most` bytes at most. It has the names of
 // the layers and the text about the owner of the data that an app must show.
-pub function (a: Archive) metadata(most: i32): Result[u8[], TileError] {
+pub function (a: Archive) metadata(read: (i64, i32) => Result[u8[], IoError], most: i32): Result[u8[], TileError] {
   let whole = Span { offset: 0i64, len: a.header.metadata.offset + a.header.metadata.len };
-  plain(part(a.read, whole, a.header.metadata)?, a.header.directories, most)
+  plain(part(read, whole, a.header.metadata)?, a.header.directories, most)
 }
 ```
