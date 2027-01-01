@@ -6390,7 +6390,7 @@ function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32
   for d in 0..dbg_vals.len() {
     let id = ids[resolve(map, dbg_vals[d])];
     if id >= 0 {
-      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(dbg_names[d]) };
+      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id] }) };
     }
   }
   f
@@ -10077,14 +10077,14 @@ struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
 
 // The functions with the integer of each newtype in the place of its box
 // (semnewtype).
-function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[]): Unwrapped {
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug_lines: bool): Unwrapped {
   let bodies: semnewtype.Member[] = [];
   for i in 0..all.len() {
     let p = all[i];
     let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
     bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
   }
-  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers);
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug_lines);
   if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
     for r in plan.refused {
       eprint("newtypes: boxed " + r);
@@ -10985,7 +10985,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
   if verify && opts.passes.newtypes {
-    let plain = without_newtypes(closed, names, mod, memo, finalizers);
+    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug_lines);
     if !semnewtype.is_empty(plain.plan) {
       closed = plain.all;
       memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums) };

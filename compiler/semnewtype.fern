@@ -19,11 +19,12 @@ import "std/array";
 // the closure makes the record, and the body reads the field (`boxed_capture`).
 //
 // `words[i]` is the field of `types.types[i]`. `refused` gives each record that
-// keeps its box, and why.
-pub struct Plan { types: semtypes.TypeIndex, words: semrecords.Field[], refused: string[] }
+// keeps its box, and why. `sources` keeps a schema for each source type, which
+// debug information names.
+pub struct Plan { types: semtypes.TypeIndex, words: semrecords.Field[], refused: string[], sources: bool }
 
 pub function no_plan(): Plan {
-  Plan { types: semtypes.no_types(), words: [], refused: [] }
+  Plan { types: semtypes.no_types(), words: [], refused: [], sources: false }
 }
 
 pub function is_empty(p: Plan): bool {
@@ -273,7 +274,7 @@ function kept_apart(own s: Scan, p: Plan): Scan {
 }
 
 // The newtypes of the module whose schemas are `records` and `enums`.
-pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[]): Plan {
+pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], sources: bool): Plan {
   let s = Scan { types: semtypes.no_types(), words: [], why: [], records: records, enums: enums, dyns: semtypes.no_types() };
   for r in records.list {
     if candidate(r, finalizers) {
@@ -306,7 +307,7 @@ pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecor
     p = plan_of(s);
     settled = p.words.len() == n;
   }
-  p
+  Plan { ...p, sources: sources }
 }
 
 // The type t with the field type of each newtype in the place of the newtype.
@@ -400,7 +401,7 @@ function retype_record(p: Plan, r: semrecords.Record): semrecords.Record {
     let held = if i > 0 && typeinfo.is_env(ty) { captures[i - 1] } else { retype(p, r.fields[i].ty) };
     fields = fields.append(semrecords.Field { ...r.fields[i], ty: held });
   }
-  semrecords.own_checked(semrecords.Record { ...r, ty: ty, fields: fields, declared: r.fields })
+  semrecords.own_checked(semrecords.Record { ...r, ty: ty, fields: fields, declared: if semtypes.equal(ty, r.ty) { r.fields } else { [] } })
 }
 
 // A field that changes gets a `$` in its name (semrecords.Variant.relaid). An
@@ -440,6 +441,26 @@ function with_retyped(p: Plan, own t: Tables, records: semrecords.Record[], enum
     let next = retype_enum(p, e);
     if semrecords.find_enum(t.enums, next.ty) < 0 {
       t = Tables { ...t, enums: semrecords.with_enum(t.enums, next) };
+    }
+  }
+  t
+}
+
+// `t` with a row for each source type that the plan changes. A record has the
+// fields of its new type, and `declared` has the fields as written.
+function with_sources(p: Plan, own t: Tables, records: semrecords.Record[], enums: semrecords.Enum[]): Tables {
+  if !p.sources {
+    return t;
+  }
+  for r in records {
+    if p.types.find(r.ty) < 0 && semrecords.find(t.records, r.ty) < 0 {
+      let row = semrecords.Record { ...retype_record(p, r), ty: r.ty, declared: r.fields };
+      t = Tables { ...t, records: semrecords.with_record(t.records, semrecords.own_checked(row)) };
+    }
+  }
+  for e in enums {
+    if semrecords.find_enum(t.enums, e.ty) < 0 {
+      t = Tables { ...t, enums: semrecords.with_enum(t.enums, e) };
     }
   }
   t
@@ -488,10 +509,10 @@ function tables_of(p: Plan, starts: Starts, f: ssasem.Func): Tables {
     if starts.ids[k] == f.records.start.id {
       let r = f.records.list;
       let e = f.enums.list;
-      return with_retyped(p, Tables { ...starts.tables[k] }, r.slice(f.records.start.len, r.len()), e.slice(f.enums.start.len, e.len()));
+      return with_sources(p, with_retyped(p, Tables { ...starts.tables[k] }, r.slice(f.records.start.len, r.len()), e.slice(f.enums.start.len, e.len())), r, e);
     }
   }
-  with_retyped(p, no_tables(), f.records.list, f.enums.list)
+  with_sources(p, with_retyped(p, no_tables(), f.records.list, f.enums.list), f.records.list, f.enums.list)
 }
 
 function touched(p: Plan, f: ssasem.Func): bool {

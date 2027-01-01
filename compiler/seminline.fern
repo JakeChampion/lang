@@ -2525,7 +2525,7 @@ struct Small {
   dyns: ssasem.DynType[],
   merged: util.NameIndex,
   dbg_vals: i32[],
-  dbg_names: string[],
+  dbg_names: ssasem.DebugName[],
   dbg_pieces: ssasem.DebugPieces[],
   source: sourcepos.SourceInfo,
   count: i32,

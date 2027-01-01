@@ -212,7 +212,7 @@ pub function split(f: ssasem.Func): ssasem.Func {
 
 function unsplit_debug_bindings(f: ssasem.Func, split: bool[]): ssasem.Func {
   let vals: i32[] = [];
-  let names: string[] = [];
+  let names: ssasem.DebugName[] = [];
   for i in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[i];
     if !member(split, v) {
