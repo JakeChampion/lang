@@ -17320,6 +17320,30 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   for i in 0..types.len() {
     out = out.append(mx_struct_arm_target(exprs[i], types[i], targets, join_scope(scopes, i)));
   }
+  mx_literal_call_arms(out, exprs, scopes)
+}
+
+// mx_literal_call_arms is types with the integer type of the first typed arm
+// at each arm that is a generic call that only integer literals bind, such as
+// `id(5)`. The order of the arms has no effect.
+function mx_literal_call_arms(types: typeinfo.Type[], exprs: ast.Expr[], scopes: Scope[]): typeinfo.Type[] {
+  let open: bool[] = [];
+  let typed = t_unknown("no typed arm");
+  for i in 0..types.len() {
+    let s = join_scope(scopes, i);
+    let call = is_integer(types[i]) && !int_literal_tree(exprs[i]) && integer_literal_call(exprs[i], s);
+    open = open.append(call);
+    if is_unknown(typed) && !call && is_integer(types[i]) && !is_poly_int(types[i]) && typed_join_value(exprs[i], s) {
+      typed = types[i];
+    }
+  }
+  if is_unknown(typed) {
+    return types;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..types.len() {
+    out = out.append(if open[i] { typed } else { types[i] });
+  }
   out
 }
 
@@ -52402,10 +52426,32 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// settle_literal_branches is the call c. When c is a value block, a branch
+// that is or reads an integer literal, such as `5` or `[5][0]`, takes the
+// integer type that a typed branch gives the block.
+function settle_literal_branches(c: ast.ExprCall, s: Scope): ast.ExprCall {
+  let e = ast.ExprCall(c);
+  if !ast.is_value_block(c) {
+    return c;
+  }
+  let open = scoped_leaves(e, s).0.map((v: ScopedLeaf): bool => int_literal_side(v.value, v.scope));
+  if !open.any((side: bool): bool => side) || open.all((side: bool): bool => side) {
+    return c;
+  }
+  let t = check_expr(e, s);
+  if is_integer(t) && !is_poly_int(t) {
+    if let ast.ExprCall(settled) = settle_at(e, t, s) {
+      return settled;
+    }
+  }
+  c
+}
+
 // annotate_call is annotate_typed for the call c. When c is an entry of a map
 // literal, joined is the type that the entries of the full literal give to its
 // open calls, or unknown.
-function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+  let c = settle_literal_branches(written, s);
   let e = ast.ExprCall(c);
   let nargs: ast.Expr[] = [];
   for arg in args_before_annotate(c, s) {
@@ -54054,7 +54100,7 @@ function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope
   let ts: typeinfo.Type[] = [];
   let es: ast.Expr[] = [];
   for i in 0..arms.len() {
-    let parts = if is_primitive_type(arm_types[i]) { [] } else { lit_composite_read_parts(arms[i]) };
+    let parts = if !is_primitive_type(arm_types[i]) { lit_composite_read_parts(arms[i]) } else if lit_number_read(arms[i]) { lit_read_parts(arms[i]) } else { [] };
     for part in if parts.len() > 0 { parts } else { [arms[i]] } {
       ts = ts.append(arm_types[i]);
       es = es.append(part);

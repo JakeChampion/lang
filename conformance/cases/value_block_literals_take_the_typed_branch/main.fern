@@ -1,0 +1,44 @@
+// A branch that is a literal, a read of literals or a generic call of literals
+// takes the integer type of the typed branch, in each order of the branches.
+struct Box[T] { v: T }
+
+@noinline
+function id[T](v: T): T { v }
+
+@noinline
+function reads(k: i32, z: usize): () {
+  let field = if k > 1 { z } else { Box { v: 3000000000 }.v };
+  let first = if k > 1 { Box { v: 3000000000 }.v } else { z };
+  let tuple = if k > 1 { (3000000000, 1).0 } else { z };
+  let array = if k > 1 { z } else { [3000000000][0] };
+  let sum = if k > 1 { [5][0] + 1 } else { z };
+  print(f"{field} {first} {tuple} {array} {sum}");
+}
+
+@noinline
+function in_composites(k: i32, z: usize): () {
+  let call = Box { v: if k > 1 { id(3000000000) } else { z } };
+  let literal = Box { v: if k > 1 { 3000000000 } else { z } };
+  let last = Box { v: if k > 1 { z } else { 3000000000 } };
+  let arm = Box { v: match k { 2 => 5, _ => z } };
+  let pair = (if k > 1 { id(5) } else { z }, 1);
+  let list = [if k > 1 { id(5) } else { z }, 3];
+  print(f"{call.v} {literal.v} {last.v} {arm.v} {pair.0} {list[0]}");
+}
+
+@noinline
+function narrow(k: i32, z: u8): () {
+  let read = if k > 1 { [5][0] } else { z };
+  let field = Box { v: if k > 1 { 5 } else { z } };
+  print(f"{read + 250} {field.v + 250}");
+}
+
+function main(): i32 {
+  reads(1, 7);
+  reads(2, 7);
+  in_composites(1, 7);
+  in_composites(2, 7);
+  narrow(1, 4);
+  narrow(2, 4);
+  0
+}
