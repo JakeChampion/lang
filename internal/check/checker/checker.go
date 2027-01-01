@@ -15926,12 +15926,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return nil
 	case *ast.Call:
 		c.keepLitFuncValue(n.Callee)
-		for i, a := range n.Args {
-			if c.funcParamAt(n, s, i) {
-				c.keepLitFuncValue(a)
-				c.noteLitFuncArg(a)
-			}
-		}
+		c.noteLitFuncArgs(n, s)
 		defer c.settleLitFuncArgs(n)
 		c.markAddressArgs(n, s)
 		c.laneIndexArg(n)
@@ -16530,6 +16525,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 					n.Args = append([]ast.Expr{fa.Target}, n.Args...)
 					recvIsArg0 = true
+					c.noteLitFuncArgs(n, s)
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
 					// The arguments of a receiver with an open part, such as
 					// `Box { v: None }`, bind its type parameters.
@@ -16750,9 +16746,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
+		destSub := map[string]ast.Type{}
 		if genericFn != nil && callExpected != nil {
 			fromResult := map[string]ast.Type{}
 			c.unifyType(ft.Result, callExpected, fromResult)
+			c.unifyType(declaredFt.Result, callExpected, destSub)
 			hintSub = maps.Clone(sub)
 			for tp, bound := range fromResult {
 				if _, ok := hintSub[tp]; !ok {
@@ -16851,7 +16849,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
+				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
+				c.giveLambdaResult(n.Args[i], fh, s)
 				at = c.checkExpr(n.Args[i], s)
+				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
 				if openArg {
 					c.openArgDepth--
@@ -16875,13 +16876,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
+				c.defaultLitFuncFloat(n.Args[i])
 				if isCompositeType(at) {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
 						at = w
 					}
 				}
-				if decided := c.decideLitReceiver(n, genericFn, declaredFt, ft, i, at, sub); decided != nil {
+				if decided := c.decideLitReceiver(n, genericFn, declaredFt, ft, i, at, callExpected, sub); decided != nil {
 					ft = decided
 				}
 			}
@@ -16915,6 +16917,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				// default type.
 				litRecv := (recvIsArg0 || n.Method != nil) && i == 0 && holdsPolymorphicNumeric(at)
 				if !(sub != nil && containsParamType(expected)) && !recvWidth {
+					if recvTypeArgs && recvIsArg0 && i > 0 {
+						// A literal argument takes the float literal of its receiver.
+						c.promoteIntLiterals(n.Args[i], expected)
+					}
 					c.litDefaulting = litRecv
 					c.settleNumeric(n.Args[i], expected)
 					c.litDefaulting = false
@@ -21399,9 +21405,13 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			continue
 		}
 		bound, nested, open := c.openTypeArgBinders(call, fn, tp)
+		if !open && isInteger(want) && c.refusedBesideFunc(call, fn, tp, want, refused) {
+			call.TypeArgs[i] = want
+			continue
+		}
 		// A float of the receiver, or one that a read gives, keeps its type at an
 		// integer destination. The destination then refuses the result.
-		ofRecv := call.Method != nil && typeMentionsParam(fn.Params[0].Type, tp)
+		ofRecv := call.Method != nil && typeMentionsParam(fn.Params[0].Type, tp) && !c.integerReceiver(call, fn, tp)
 		if !open || isInteger(want) && isFloat(call.TypeArgs[i]) && (ofRecv || len(c.floatArgs(call, fn, tp, want)) == 0) {
 			continue
 		}
@@ -21855,6 +21865,26 @@ func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[i
 	}
 }
 
+// refusedBesideFunc does refuseFloatArgs for a function call in which a lambda
+// with a literal result also binds tp, such as `pick(Some(3.5), () => 4)`.
+func (c *checker) refusedBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
+	if call.Method != nil {
+		return false
+	}
+	beside := false
+	for j, p := range fn.Params {
+		if j >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
+			continue
+		}
+		if c.literalFuncResult(p.Type, tp, call.Args[j]) {
+			beside = true
+		} else if isBareParam(p.Type) && !c.openNumericArg(call.Args[j]) || !isBareParam(p.Type) && !c.openParamParts(p.Type, tp, call.Args[j]) {
+			return false
+		}
+	}
+	return beside && c.refuseFloatArgs(call, fn, tp, want, refused)
+}
+
 // floatArg is an argument j that gives a float literal where an integer
 // part of a type argument is. label is that type argument with f64 at each
 // such part.
@@ -21895,6 +21925,22 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 // destination of the call refuses it, and the receiver keeps its type.
 func (c *checker) floatReceiver(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
 	return call.Method != nil && slices.ContainsFunc(c.floatArgs(call, fn, tp, want), func(a floatArg) bool { return a.j == 0 })
+}
+
+// integerReceiver reports a method call whose receiver gives the type parameter
+// tp of fn integer literals only, such as `Some(3).unwrap_or(4.5)`.
+func (c *checker) integerReceiver(call *ast.Call, fn *ast.FuncDecl, tp string) bool {
+	paths, ok := paramPaths(fn.Params[0].Type, tp, nil)
+	ok = ok && len(paths) > 0
+	for _, path := range paths {
+		c.walkLitInitParts(call.Args[0], path, func(e ast.Expr, rest []int) {
+			for _, part := range c.litReadPartsOrSelf(signedOperand(e)) {
+				_, isInt := c.litTreeLocals(part, nil)
+				ok = ok && isInt && len(rest) == 0
+			}
+		})
+	}
+	return ok
 }
 
 // floatLitParts is label with f64 at each part at path where want, the type

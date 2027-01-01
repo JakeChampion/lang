@@ -58106,11 +58106,13 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     }
   }
   c = gcall_view(c, s);
-  let (seed, _) = lit_call_tree(c, s, []);
+  // The group of a lambda argument is known only in the scope of st.
+  let ks = if holds_lambda(c.args) { lit_keyed(s, st) } else { s };
+  let (seed, _) = lit_call_tree(c, ks, []);
   let Some(sig) = gcall_sig(c, s) else {
     return st;
   };
-  if !seed && !lit_bound_typevar(sig, c, sig.ret_type_name, s) {
+  if !seed && !lit_bound_typevar(sig, c, sig.ret_type_name, ks) {
     return st;
   }
   let out = st;
@@ -58757,9 +58759,15 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
 }
 
 // call_keeps_float is true for a generic call that only literals bind and
-// that a float literal makes a float, where w is an integer type.
+// that a float literal makes a float, where w is an integer type. So it is for
+// a float call with a lambda argument, whose literal result can bind it too.
 function call_keeps_float(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
-  is_integer(w) && !is_poly_int(w) && open_literal_call(e, s) && is_float(check_expr(e, s))
+  is_integer(w) && !is_poly_int(w) && (open_literal_call(e, s) || lambda_call(signed_operand(e))) && is_float(check_expr(e, s))
+}
+
+// lambda_call is true for a call with a lambda argument.
+function lambda_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e { holds_lambda(c.args) } else { false }
 }
 
 // lit_part_ctor_dests gives each constructor call of literals in the array or
@@ -59437,17 +59445,17 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // each value block that is an argument too.
 function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprUnary(u) = e {
-    return lit_seed_lambda_args(u.operand, s, st);
+    return lit_free_lambda_args(u.operand, s, st);
   }
   if let ast.ExprBinary(b) = e {
-    return lit_seed_lambda_args(b.right, s, lit_seed_lambda_args(b.left, s, st));
+    return lit_free_lambda_args(b.right, s, lit_free_lambda_args(b.left, s, st));
   }
   let ast.ExprCall(c) = e else {
     return st;
   };
   let out = st;
   for a in c.args {
-    out = lit_seed_number_blocks(a, s, lit_seed_lambda_args(a, s, out));
+    out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
@@ -59464,6 +59472,60 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out
+}
+
+// lit_free_lambda_args is lit_seed_lambda_args for the call e that no
+// destination gives a type.
+function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let out = lit_seed_lambda_args(e, s, st);
+  if let ast.ExprCall(c) = e {
+    if holds_lambda(c.args) {
+      return lit_float_lambda_results(gcall_view(c, s), s, out);
+    }
+  }
+  out
+}
+
+// holds_lambda is true when one of es is a lambda.
+function holds_lambda(es: ast.Expr[]): bool {
+  for e in es {
+    if let ast.ExprLambda(_) = e {
+      return true;
+    }
+  }
+  false
+}
+
+// lit_float_lambda_results makes the integer literal result of each lambda
+// argument of c a float literal when a float argument binds its type
+// parameter, such as `() => 4` in `pick(Some(3.5), () => 4)`.
+function lit_float_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  let n = sig.param_type_names.len().min(c.args.len());
+  for k in 0..n {
+    for tp in sig.all_type_params {
+      if lit_func_param(sig, k, tp) {
+        let g = lit_func_group(c.args[k], lit_keyed(s, st));
+        for j in 0..n {
+          if let Some(bound) = typevar_part(sig_param_ref(sig, j), check_expr(c.args[j], s), tp) {
+            let held = lit_id(bound);
+            if g >= 0 && held >= 0 && lit_float_group(st, [held]) {
+              // A local of float literals keeps its width open.
+              st = lit_link(lit_open_as_float(st, [g]), [g, held]);
+            } else if g >= 0 && is_float(bound) {
+              st = lit_open_as_float(st, [g]);
+              if typeinfo.spelling(bound) == "f32" {
+                st = lit_fix(st, [g], bound);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  st
 }
 
 function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
@@ -59599,7 +59661,7 @@ function lit_element_path(e: ast.Expr): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
-  let opened = lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st));
+  let opened = lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
     return (false, ids, opened);
@@ -59782,7 +59844,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
   if gives_composite(e, s) {
     return (false, [], st);
   }
-  let opened = lit_open_call_parts(e, s, lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st)));
+  let opened = lit_open_call_parts(e, s, lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
   if !seed || lit_float_mix(opened, e, ids, s) {
     return (false, ids, st);
@@ -64478,7 +64540,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if join_failed_arg(sig, c, k, s) {
         failed = true;
       } else if !binds_nothing(c.args[k], s) {
-        if !lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
+        if !lit_holds_int_literal(c.args[k]) && lit_func_group(c.args[k], s) < 0 && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
           return ByTyped;
         }
         bound = true;
@@ -64523,11 +64585,24 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
       st = lit_first_demand(c.args[k], w, s, st);
+    } else if lit_func_param(sig, k, tp) && settled_type(w) && lambda_literals_take(c.args[k], w, s) {
+      let want = function_with_result(check_expr(c.args[k], s), w);
+      st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
     } else {
       st = lit_part_demand(c, sig, k, tp, w, names, types, s, st);
     }
   }
   st
+}
+
+// lambda_literals_take is true when e is a lambda with no written result type
+// that returns only composite literals, and each of them can take the type w.
+function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
+  let ast.ExprLambda(lm) = e else {
+    return false;
+  };
+  let values = lit_returned_values(lm.body, []);
+  lm.ret_type.len() == 0 && values.len() > 0 && values.all((v: ast.Expr) => (number_composite_literal(v) || number_variant_literal(v)) && literal_parts_take(v, check_expr(v, s), w, s))
 }
 
 // gcall_arg_types is types, the types that the call c gives the type
@@ -64836,6 +64911,9 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   if lit_func_param(sig, k, tp) {
     let g = lit_func_group(c.args[k], s);
     if g >= 0 {
+      if is_float(w) {
+        out = lit_open_as_float(out, [g]);
+      }
       out = lit_fix(out, [g], w);
     }
     return out;
@@ -65168,6 +65246,31 @@ function literal_arg_type(holes: typeinfo.Type, at: typeinfo.Type, held: typeinf
   if open && !wide { held } else { at }
 }
 
+// lit_settled_lambda is t, the type of the argument e, with the number that the
+// literal result of the lambda e has, when its group is settled.
+function lit_settled_lambda(e: ast.Expr, t: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  let ast.ExprLambda(_) = e else {
+    return t;
+  };
+  let g = lit_func_group(e, lit_keyed(s, st));
+  if g < 0 {
+    return t;
+  }
+  let held = st.width_types[st.width[lit_find(st, g)]];
+  if settled_number(held) { function_with_result(t, held) } else { t }
+}
+
+// function_result is the result type of the function type t. It is unknown for
+// any other type.
+function function_result(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeFunc(ft) = t { ft.ret_type } else { t_unknown("not a function") }
+}
+
+// function_with_result is the function type t with the result type r.
+function function_with_result(t: typeinfo.Type, r: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeFunc(ft) = t { typeinfo.TypeFunc(typeinfo.TypeFunc { ...ft, ret_type: r }) } else { t }
+}
+
 // lit_typed_receiver gives a literal receiver the type that a typed argument
 // gives a type parameter of the receiver, such as `u8[]` for `xs` in
 // `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): bool => a > 3)`.
@@ -65209,14 +65312,19 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
-    let at = check_expr(c.args[k], ts);
+    let at = lit_settled_lambda(c.args[k], check_expr(c.args[k], ts), s, st);
     // An open argument decides nothing, unless a literal in it needs 64 bits.
-    if !type_eq(at, typeinfo.t_i64()) && lit_open_arg(c.args[k], s) {
+    let result = function_result(at);
+    let floats = is_float(result) && lit_func_group(c.args[k], lit_keyed(s, st)) >= 0;
+    if !type_eq(at, typeinfo.t_i64()) && !floats && lit_open_arg(c.args[k], s) {
       continue;
     }
     let pref = typeref.parse_type_ref(ms.param_type_names[k]);
     let held = if hn.len() == tps.len() { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
-    if !type_eq(at, held) {
+    if floats && is_integer(function_result(held)) {
+      // A float literal result makes the integer literals of the receiver floats.
+      at = function_with_result(at, settled_literal(result));
+    } else if !type_eq(at, held) {
       let holes = if literal_parts_take(c.args[k], at, held, ts) { t_unbound("literal") } else { literal_holes(c.args[k], at, ts) };
       at = literal_arg_type(holes, at, held);
       // An argument that takes the type of the receiver decides nothing.
@@ -65362,7 +65470,7 @@ function lit_settled_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope, st:
 
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
-  out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
+  out = lit_free_lambda_args(ast.ExprCall(c), s, out);
   // An argument that reads a literal or holds an open generic call takes the
   // type of its parameter.
   let demand = false;
@@ -69433,7 +69541,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         }
       }
       // Each route below reads the lambda arguments, so they open here.
-      st = lit_seed_lambda_args(v.init, s, st);
+      st = lit_free_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -69750,7 +69858,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
-  st = lit_seed_lambda_args(a.value, s, st);
+  st = lit_free_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if seed {
     let marked = lit_call_literals(a.value, s, seeded, tk);
@@ -70498,6 +70606,11 @@ function lit_settle_part_arg(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if let typeinfo.TypeMap(m) = t {
     if mlit_is_desugared(e) {
       return lit_settle_entries(e, m);
+    }
+  }
+  if let ast.ExprLambda(lm) = e {
+    if let typeinfo.TypeFunc(ft) = t {
+      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(ft.ret_type) });
     }
   }
   lit_settle_yielded(settle_struct_literals(settle_float_literals(settle_wide_literals(e, t), t), t), t)
