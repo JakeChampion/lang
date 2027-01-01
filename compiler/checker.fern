@@ -45728,10 +45728,11 @@ function ow_always(cond: ast.Expr): bool {
   false
 }
 
-// ow_let_tail_borrows tests an arm of `let` statements, assignments and a
-// final statement. The names of a `let` borrow when its initializer borrows,
-// and an assignment of a value that borrows makes its name borrow. An arm of
-// another shape borrows.
+// ow_let_tail_borrows tests an arm of `let` statements, assignments, calls and
+// a final statement. The names of a `let` borrow when its initializer borrows,
+// and an assignment of a value that borrows makes its name borrow. A cell
+// borrows when a call gives it a value that borrows. An arm of another shape
+// borrows.
 function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
   if arm.len() < 2 {
     return true;
@@ -45742,6 +45743,20 @@ function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string
     if let ast.StmtAssign(a) = arm[k] {
       if ow_expr_borrows(a.value, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only) {
         inner = inner.append(a.target);
+      }
+      continue;
+    }
+    if let ast.StmtExpr(x) = arm[k] {
+      let ast.ExprCall(c) = x.value else {
+        return true;
+      };
+      if let ast.ExprLambda(_) = c.callee {
+        return true;
+      }
+      if let Some(set) = ow_cell_set(x.value) {
+        if ow_expr_borrows(set.payload, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only) {
+          inner = inner.append(set.cell);
+        }
       }
       continue;
     }
