@@ -1,0 +1,34 @@
+// Only the place of each call gives its type argument, and that type does not
+// have the trait of the bound. Each place has the error one time.
+
+trait Size {
+  function size(): i32;
+}
+
+impl Size for i32 {
+  function size(): i32 { 4 }
+}
+
+function of[T: Size](): Result[T, string] { Err("none") }
+
+function (text: string) value[T: Size](): Result[T, string] { Err(text) }
+
+struct Held { value: Result[bool, string] }
+
+function take(_: Result[bool, string]): i32 { 1 }
+
+function in_return(): Result[bool, string] { "a".value() }
+
+function in_payload(): Option[Result[bool, string]] { Some(of()) }
+
+function in_operand(): Result[bool, string] { Ok("a".value()?) }
+
+function main(): i32 {
+  let declared: Result[bool, string] = of();
+  declared = "a".value();
+  let pair: (Result[bool, string], i32) = (of(), 1);
+  let all: Result[bool, string][] = ["a".value()];
+  all = all.append(of());
+  let held = Held { value: "a".value() };
+  take(of()) + take("a".value())
+}

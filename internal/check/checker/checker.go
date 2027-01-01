@@ -106,6 +106,35 @@ type Info struct {
 	litDefaults []func()
 }
 
+// constructsFailure is true when e is a constructor call of the failure variant
+// of the `?`-able enum t. Such a call gives no success type.
+func (c *checker) constructsFailure(e ast.Expr, t ast.EnumType) bool {
+	call, ok := e.(*ast.Call)
+	if !ok || !call.IsVariantCall {
+		return false
+	}
+	ed := c.info.Enums[t.Name]
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
+}
+
+// tryOperandWant is the type that `e?` expects of e when want is the type that
+// it expects of `e?`: the result type of the function, with want as its success
+// type. It is nil when there is no such type.
+func (c *checker) tryOperandWant(want ast.Type) ast.Type {
+	if want == nil || c.current == nil || c.inferReturns != nil && c.current.ReturnUnannotated {
+		return nil
+	}
+	ret, ok := c.current.ReturnType.(ast.EnumType)
+	if !ok {
+		return nil
+	}
+	if wrapped, ok := c.tryEnumWithOk(ret, want); ok {
+		return wrapped
+	}
+	return nil
+}
+
 func (c *checker) tryEnumWithOk(t ast.EnumType, ok ast.Type) (ast.EnumType, bool) {
 	shape, isTry := c.info.TryShapes[t.Name]
 	if !isTry {
@@ -8078,23 +8107,33 @@ func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType
 	}
 	c.tryConvN++
 	tmp := fmt.Sprintf("__try_dyn_%d", c.tryConvN)
+	srcBind := fmt.Sprintf("__try_src_%d", c.tryConvN)
 	okBind := fmt.Sprintf("__try_ok_%d", c.tryConvN)
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
 	resultDyn := ast.EnumType{Name: "Result", Args: []ast.Type{srcEnum.Args[0], dt}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: &ast.Ident{P: p, Name: srcBind}, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{
 				&ast.CastExpr{P: p, Inner: &ast.Ident{P: p, Name: errBind}, Target: dt}}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	return c.checkTryLowering(n, srcBind, srcEnum, &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultDyn, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
-	if t := c.checkExpr(block, s); t == nil {
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}, s)
+}
+
+// checkTryLowering checks block, which reads the operand of n as the local
+// srcBind, and then puts that local in front of it. The operand has its check
+// already. A second one would double the work at each level of a nested `?`.
+func (c *checker) checkTryLowering(n *ast.TryOp, srcBind string, srcEnum ast.EnumType, block *ast.BlockExpr, s *scope) (ast.Expr, bool) {
+	inner := newScope(s)
+	inner.set(srcBind, srcEnum)
+	if t := c.checkExpr(block, inner); t == nil {
 		return nil, false
 	}
+	block.Stmts = append([]ast.Stmt{&ast.Var{P: n.P, Name: srcBind, Type: srcEnum, Init: n.Inner}}, block.Stmts...)
 	return block, true
 }
 
@@ -8128,6 +8167,7 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	}
 	c.tryConvN++
 	tmp := fmt.Sprintf("__try_from_%d", c.tryConvN)
+	srcBind := fmt.Sprintf("__try_src_%d", c.tryConvN)
 	okBind := fmt.Sprintf("__try_ok_%d", c.tryConvN)
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
@@ -8135,19 +8175,15 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	fromCall := &ast.Call{P: p,
 		Callee: &ast.FieldAccess{P: p, Target: &ast.Ident{P: p, Name: tn}, Field: "from"},
 		Args:   []ast.Expr{&ast.Ident{P: p, Name: errBind}}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: &ast.Ident{P: p, Name: srcBind}, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{fromCall}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	return c.checkTryLowering(n, srcBind, srcEnum, &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultConv, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
-	if t := c.checkExpr(block, s); t == nil {
-		return nil, false
-	}
-	return block, true
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}, s)
 }
 
 func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, bool) {
@@ -16888,7 +16924,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 						c.intArgCalls[call] = true
 					}
-					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
+					if isCall && !containsParamType(pt) && c.mayLeaveTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
 					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
@@ -18085,7 +18121,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
+		c.expectedType = c.tryOperandWant(c.expectedType)
 		inner := c.checkExpr(n.Inner, s)
+		c.expectedType = nil
 		if inner == nil {
 			return nil
 		}
@@ -18116,7 +18154,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved || unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) || c.constructsFailure(n.Inner, srcEnum) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -18725,6 +18763,9 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 			}
 		}
 	case *ast.TryOp:
+		if want := c.tryOperandWant(dst); want != nil {
+			c.refineCallTypeArgsFromDest(x.Inner, want)
+		}
 	}
 }
 

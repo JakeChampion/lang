@@ -1,0 +1,3 @@
+main.fern:5:24: error[E042]: `?` on Result has no success type: its operand does not give one, so return the operand instead
+main.fern:10:20: error[E042]: `?` on Option has no success type: its operand does not give one, so return the operand instead
+main.fern:15:18: error[E047]: literal 300 does not fit in u8
