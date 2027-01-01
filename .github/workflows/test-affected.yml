@@ -48,6 +48,7 @@ jobs:
         with:
           qemu-package: qemu-user
           cross-gcc: ${{ matrix.host == 'x86_64' }}
+          llvm-mc: ${{ matrix.host == 'x86_64' }}
       - uses: ./.github/actions/gnu-coreutils
         if: fromJSON(inputs.selection).needsGNU
         with:

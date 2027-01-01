@@ -76,7 +76,7 @@ type gnuCase struct {
 	rejected string
 }
 
-var gasErrLine = regexp.MustCompile(`(?m)^[^:\n]*\.s:(\d+): Error: (.*)$`)
+var gasErrLine = regexp.MustCompile(`(?m)^[^:\n]*\.s:(\d+):(?:\d+:)? (?:Error|error): (.*)$`)
 
 func (o gnuAsOracle) assemble(t *testing.T, lines []string) []gnuCase {
 	t.Helper()
