@@ -14,7 +14,7 @@ The process has three kinds of user memory:
 - **The start stack.** It takes the `STACK_BYTES` below `STACK_TOP`. `load` writes the argument and environment strings, and the vectors of the Linux start convention, at its top.
 - **The `mmap` reservations.** An anonymous `mmap` reserves the next free range from `MAP_BASE`, with one free page after it. The kernel ignores the address hint, because the call does not give `MAP_FIXED`. A page of a reservation gets a zeroed frame when the program first touches it. Thus the 16 GiB heap and the 1 GiB stack of the Fern runtime cost only the pages that the program uses.
 
-A region records the access of a range. `mprotect` adds a region that covers the older ones, and changes the pages that are already present with `protect_user`. `munmap` removes a range from the regions and gives back its frames. The addresses of the newest reservation are then free for the next `mmap`. A touch of an address in no region, or an access that the region does not allow, ends the process.
+A region records the access of a range. `mprotect` adds a region that covers the older ones, and changes the pages that are already present with `protect_user`. `munmap` removes a range from the regions and gives back its frames. The next `mmap` starts after the highest reservation that is left, so the addresses above it are free again. A touch of an address in no region, or an access that the region does not allow, ends the process.
 
 ## The system calls
 
@@ -901,14 +901,25 @@ function (p: Process) memory_call(n: u64, a0: usize, a1: usize, a2: u64): (Proce
   p.mprotect(a0, a1, a2)
 }
 
+// The address after the highest reservation of `regions` and its free page.
+function after_reservations(regions: Region[]): usize {
+  let next = MAP_BASE;
+  for r in regions {
+    if r.end > MAP_BASE && r.end + PAGE > next {
+      next = r.end + PAGE;
+    }
+  }
+  next
+}
+
 // A page of the range that is in no region is not of the process, so the call
 // takes only the parts that lie in a region.
 function (p: Process) munmap(va: usize, len: usize): (Process, Option[Stop]) {
   let size = page_up(len);
-  if va % PAGE != ZERO || size == ZERO || va > MAP_END || size > MAP_END - va {
+  let end = va + size;
+  if va % PAGE != ZERO || size == ZERO || end < va {
     return (p, p.fail(EINVAL));
   }
-  let end = va + size;
   let left: Region[] = [];
   for r in p.regions {
     if r.end <= va || r.start >= end {
@@ -925,8 +936,7 @@ function (p: Process) munmap(va: usize, len: usize): (Process, Option[Stop]) {
     let to = if r.end < end { r.end } else { end };
     let removed = p.tables.unmap_user(from, to - from);
   }
-  let newest = va >= MAP_BASE && end + PAGE == p.next_map;
-  let q = Process { ...p, regions: left, next_map: if newest { va } else { p.next_map } };
+  let q = Process { ...p, regions: left, next_map: after_reservations(left) };
   set_reg(q.frame, 0, 0i64);
   (q, None)
 }

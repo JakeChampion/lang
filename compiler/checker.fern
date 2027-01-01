@@ -67994,11 +67994,22 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
       largs = spread_struct_args(sl, sig, struct_lit_args(sl, sig, s), s);
     }
   }
+  // The type parameters that lit_values_link accepted since a field last took a
+  // type. Only that step can change the answer.
+  let linked: string[] = [];
   for i in 0..sl.field_values.len() {
     let want = t_unknown("no field");
     if let Some(sig) = found {
-      if local && lit_field_links(sl, sig, i, s, out) {
-        continue;
+      if local {
+        if let Some(tp) = lit_field_param(sl, sig, i, s) {
+          if util.has_str(linked, tp) {
+            continue;
+          }
+          if lit_values_link(struct_param_exprs(sig, tp, [ast.ExprStructLit(sl)], s), s, out) {
+            linked = linked.append(tp);
+            continue;
+          }
+        }
       }
       if i < sl.field_names.len() {
         for j in 0..sig.field_names.len() {
@@ -68014,6 +68025,7 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
       }
     }
     out = lit_demand(sl.field_values[i], want, s, out);
+    linked = [];
   }
   if let Some(base) = sl.base {
     out = lit_expr(base, s, out);
@@ -68021,20 +68033,26 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
   out
 }
 
-// lit_field_links is true when value i of the struct literal sl reads a part of
-// an open call, and lit_struct_local gives a literal group to its type
-// parameter. The value then takes no type before that group settles.
-function lit_field_links(sl: ast.ExprStructLit, sig: StructSig, i: i32, s: Scope, st: LitInfer): bool {
+// The type parameter that is the type of field i of the struct literal sl, when
+// the value of the field reads a part of an open call.
+function lit_field_param(sl: ast.ExprStructLit, sig: StructSig, i: i32, s: Scope): Option[string] {
   if i >= sl.field_names.len() || !lit_reads_call_part(sl.field_values[i], s) {
-    return false;
+    return None;
   }
   let j = util.index_of_str(sig.field_names, sl.field_names[i]);
   if j < 0 || !util.has_str(sig.type_params, sig.field_type_names[j]) {
-    return false;
+    return None;
   }
+  Some(sig.field_type_names[j])
+}
+
+// lit_values_link is true when lit_struct_local gives a literal group to the
+// type parameter that `values` bind. A value that reads a part of an open call
+// then takes no type before that group settles.
+function lit_values_link(values: ast.Expr[], s: Scope, st: LitInfer): bool {
   let ints = false;
   let floats = false;
-  for e in struct_param_exprs(sig, sig.field_type_names[j], [ast.ExprStructLit(sl)], s) {
+  for e in values {
     if int_literal_tree(e) {
       ints = true;
     } else if float_literal_tree(e) {

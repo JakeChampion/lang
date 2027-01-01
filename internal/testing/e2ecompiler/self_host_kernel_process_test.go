@@ -262,6 +262,7 @@ function main(): i32 {
   spawn(b, "/bin/info", ["/bin/info"]);
   spawn(b, "/bin/writer", ["/bin/writer"]);
   spawn(b, "/bin/workers", ["/bin/workers"]);
+  spawn(b, "/bin/regions", ["/bin/regions"]);
   board.power_off(0);
   return 0;
 }
@@ -288,8 +289,9 @@ function main(): i32 {
 }
 `
 
-// workers starts 200 workers, one after the other. Each reserves 4 GiB, which
-// is more than the addresses of a process hold together. The kernel has no
+// workers starts 200 workers, one after the other. Each reserves 4 GiB. The 200
+// reservations together need 800 GiB, and a process has 448 GiB of addresses
+// for them. The kernel has no
 // fork, so each worker removes its reservation and runs its body in place.
 const processWorkersSrc = `import "std/worker";
 
@@ -302,6 +304,35 @@ function main(): i32 {
   return 0;
 }
 `
+
+// regions reserves ranges and removes them in different orders. A removed tail
+// leaves one free page below the next reservation. When no reservation is left,
+// the next one starts at the first address. A range with no page gives 0. The
+// first print reserves the heap, so it comes after the reservations.
+const processRegionsSrc = `function main(): i32 {
+  let page = 4096i64;
+  unsafe {
+    let first = __worker_region(3i64 * page);
+    let cut = __worker_unmap(first + 2i64 * page, page, false);
+    let second = __worker_region(page);
+    let older = __worker_unmap(first, 2i64 * page, false);
+    let newer = __worker_unmap(second, page, false);
+    let again = __worker_region(page);
+    print("the next region is " + ((second - first) / page).to_string() + " pages up, cut " + cut.to_string());
+    print("the first address is free again " + (again == first).to_string() + ", " + older.to_string() + " " + newer.to_string());
+    print("an empty range gives " + __worker_unmap(0x8000000000i64, page, false).to_string());
+  }
+  return 0;
+}
+`
+
+// processRegionsWant is what each kernel prints for the regions program.
+var processRegionsWant = []string{
+	"/bin/regions fd 1: the next region is 3 pages up, cut 0\n",
+	"/bin/regions fd 1: the first address is free again true, 0 0\n",
+	"/bin/regions fd 1: an empty range gives 0\n",
+	"/bin/regions gave back its frames true\n",
+}
 
 // The /etc of the initrd of every process test.
 var etcFiles = []cpioFile{
@@ -605,7 +636,7 @@ func TestSelfHostKernelProcessOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	archive := processInitrd(t, cli, dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc, "workers": processWorkersSrc}, map[string][]byte{"efault": efaultImage()})
+	archive := processInitrd(t, cli, dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc, "workers": processWorkersSrc, "regions": processRegionsSrc}, map[string][]byte{"efault": efaultImage()})
 	src := writeTickProgram(t, processBoardSrc, processMainSrc)
 	kernel := filepath.Join(dir, "kernel.img")
 	if msg, err := cli.compileCmd("arm64-kernel", kernel, src, "-ram", imageRAM, "-emit", "image").CombinedOutput(); err != nil {
@@ -666,6 +697,7 @@ func TestSelfHostKernelProcessOnQemu(t *testing.T) {
 		"/bin/writer left a large file intact: true\n",
 		"/bin/workers fd 1: 200 workers, sum 19900\n",
 		"/bin/workers gave back its frames true\n",
+		processRegionsWant[0], processRegionsWant[1], processRegionsWant[2], processRegionsWant[3],
 	} {
 		if !strings.Contains(string(console), want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)

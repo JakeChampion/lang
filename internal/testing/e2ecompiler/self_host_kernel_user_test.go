@@ -139,16 +139,19 @@ function main(): i32 {
 }
 ` + removalSrc
 
-// removalSrc removes the page of the program, and removalWant is its report.
+// removalSrc removes the page of the program and a range with no page, and
+// removalWant is its report.
 const removalSrc = `
 function report_removal(f: frames.Frames, tables: pagetable.Tables): () {
   let free = f.free_count();
   let removed = tables.unmap_user(UVA, pagetable.PAGE_BYTES);
   print("the program page is gone " + (removed && tables.leaf(UVA).is_none()).to_string() + ", frames back " + (f.free_count() - free).to_string() + ", the stack stays " + tables.leaf(STACK_VA).is_some().to_string());
+  // The block after this one is address 0, where the walk must not go on.
+  print("the last block has no page " + tables.unmap_user(0xffffffffffe00000 as usize, pagetable.PAGE_BYTES).to_string() + ", the stack stays " + tables.leaf(STACK_VA).is_some().to_string());
 }
 `
 
-const removalWant = "the program page is gone true, frames back 1, the stack stays true\n"
+const removalWant = "the program page is gone true, frames back 1, the stack stays true\nthe last block has no page true, the stack stays true\n"
 
 func TestSelfHostKernelUserModeOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")

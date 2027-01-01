@@ -41,7 +41,7 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		best := make([]time.Duration, len(srcs))
 		for range 5 {
 			for i, path := range paths {
-				if took := cpuTime(t, cli, "-check", path, stdlib); best[i] == 0 || took < best[i] {
+				if took := compilerTime(t, cli, "-check", path, stdlib); best[i] == 0 || took < best[i] {
 					best[i] = took
 				}
 			}
@@ -153,7 +153,7 @@ function main(): i32 { let b = ` + value + `; b.v.len() }
 			if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if took := cpuTime(t, cli, "-check", src, stdlib); took > 5*time.Second {
+			if took := compilerTime(t, cli, "-check", src, stdlib); took > 5*time.Second {
 				t.Errorf("%d calls take %v", calls, took)
 			}
 		})
