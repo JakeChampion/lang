@@ -2540,7 +2540,7 @@ function (s: Scope) next_id(): i32 {
 
 // A change that makes a scope from another one.
 @derive(cmp.Eq)
-enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepBlockReturn, StepLitValue, StepConst, StepRange, StepUnsafe }
+enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepNoLoop, StepLitValue, StepConst, StepRange, StepUnsafe }
 
 // The part of the step in the hash of an entry.
 function scope_step_hash(step: ScopeStep): i32 {
@@ -2549,7 +2549,7 @@ function scope_step_hash(step: ScopeStep): i32 {
     StepUntypedInt => 2,
     StepLoop => 4,
     StepReturn => 5,
-    StepBlockReturn => 6,
+    StepNoLoop => 6,
     StepLitValue => 7,
     StepConst => 8,
     StepRange => 9,
@@ -4055,6 +4055,13 @@ function (s: Scope) enter_loop(): Scope {
   Scope { ...s, loop_depth: s.loop_depth + 1, id: s.step_id(StepLoop, "", t_unknown("")) }
 }
 
+function (s: Scope) leave_loops(): Scope {
+  if s.loop_depth == 0 {
+    return s;
+  }
+  Scope { ...s, loop_depth: 0, id: s.step_id(StepNoLoop, "", t_unknown("")) }
+}
+
 function (s: Scope) with_ret_type(rt: typeinfo.Type): Scope {
   Scope { ...s, ret_type: rt, try_ret: rt, id: s.step_id(StepReturn, "", rt) }
 }
@@ -4063,11 +4070,10 @@ function (s: Scope) for_diagnostics(): Scope {
   Scope { ...s, reporting: true, id: s.next_id() }
 }
 
+// The scope keeps its number. Only a `return` reads the type, and each block in
+// an expression sets its own, so no answer in the memo depends on it.
 function (s: Scope) with_block_ret(rt: typeinfo.Type): Scope {
-  if asteq.same_type(s.ret_type, rt) {
-    return s;
-  }
-  Scope { ...s, ret_type: rt, id: s.step_id(StepBlockReturn, "", rt) }
+  Scope { ...s, ret_type: rt }
 }
 
 // The local an identifier names: none for one that names a builtin.
@@ -54698,11 +54704,8 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
     pts = pts.append(s.resolve_param(param));
   }
   let rt = lambda_ret_type(lm, s);
-  let around = s.inner();
-  let ls = Scope { ...around, loop_depth: 0, ret_type: rt, try_ret: rt, id: s.next_id() };
-  if ast.is_value_block_origin(lm.origin) {
-    ls = Scope { ...around, loop_depth: 0, ret_type: rt, id: s.next_id() };
-  }
+  let around = s.inner().leave_loops();
+  let ls = if ast.is_value_block_origin(lm.origin) { around.with_block_ret(rt) } else { around.with_ret_type(rt) };
   if self_name.len() > 0 {
     ls = ls.bind(self_name, t_func_result(pts, lambda_owns(lm), rt, lm.ret_own));
   }
@@ -54715,7 +54718,7 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
   }
   let body = ls;
   if lm.ret_type.len() == 0 || ast.is_value_block_origin(lm.origin) {
-    body = Scope { ...ls, ret_type: t_unknown(""), id: ls.next_id() };
+    body = ls.with_block_ret(t_unknown(""));
   }
   let stmts = lm.body;
   if is_float(block) && settled_number(block) {
