@@ -1442,7 +1442,7 @@ function f(own s: string, n: i32): string {
 }
 
 function main(): i32 {
-  let t = f("a" + "b", 1);
+  let t = f("a" + "b", args().len());
   return t.len();
 }
 `

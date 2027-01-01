@@ -32,8 +32,10 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
 }
 
 // A source binding. `source` is the type that the program gives it, which can
-// name a newtype that its value no longer does (semnewtype).
-pub struct DebugName { name: string, source: typeinfo.Type }
+// name a newtype that its value no longer does (semnewtype). `param` is set on
+// a parameter that the function lost (semspecial). `known` has the parts that
+// are a constant in the whole function. A value that no pass split is part 0.
+pub struct DebugName { name: string, source: typeinfo.Type, param: bool, known: sourcepos.DebugPart[] }
 
 // A source binding that a pass split into parts: values[k] holds part k of
 // a value of type `ty`.
@@ -57,6 +59,64 @@ pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
     at += row.values.len();
   }
   out
+}
+
+// `f` with the constants of its graph on its debug rows, because a later pass
+// can remove a constant. Such a row holds in the whole function, so a name has
+// one only when each of its rows has the same constants.
+pub function with_constant_rows(f: Func): Func {
+  if f.dbg_vals.len() == 0 && f.dbg_pieces.len() == 0 {
+    return f;
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let names: DebugName[] = [];
+  for i in 0..f.dbg_vals.len() {
+    names = names.append(DebugName { ...f.dbg_names[i], known: constant_parts(f, defs, [f.dbg_vals[i]]) });
+  }
+  let pieces = f.dbg_pieces.map((row: DebugPieces): DebugPieces => DebugPieces { ...row, binding: DebugName { ...row.binding, known: constant_parts(f, defs, row.values) } });
+  let ix = util.name_index([]);
+  let first: DebugName[] = [];
+  let agreed: bool[] = [];
+  for b in names.concat(pieces.map((row: DebugPieces): DebugName => row.binding)) {
+    let at = ix.find(b.name);
+    if at < 0 {
+      ix = ix.added(b.name);
+      first = first.append(b);
+      agreed = agreed.append(true);
+    } else if !same_parts(first[at].known, b.known) {
+      agreed = agreed.with(at, false);
+    }
+  }
+  let kept = (b: DebugName): DebugName => if agreed[ix.find(b.name)] { b } else { DebugName { ...b, known: [] } };
+  Func { ...f, dbg_names: names.map(kept), dbg_pieces: pieces.map((row: DebugPieces): DebugPieces => DebugPieces { ...row, binding: kept(row.binding) }) }
+}
+
+function constant_parts(f: Func, defs: ssa.SInst[], values: i32[]): sourcepos.DebugPart[] {
+  let out: sourcepos.DebugPart[] = [];
+  for k in 0..values.len() {
+    let v = values[k];
+    if v < 0 || !is_integer(f.values[v]) && !is_bool(f.values[v]) {
+      continue;
+    }
+    let d = defs[v];
+    // A wide literal has its value in `str`.
+    if (d.kind_tag == ssa.ConstIntIns || d.kind_tag == ssa.ConstBoolIns) && d.str == "" {
+      out = out.append(sourcepos.DebugPart { part: k, value: d.imm });
+    }
+  }
+  out
+}
+
+function same_parts(a: sourcepos.DebugPart[], b: sourcepos.DebugPart[]): bool {
+  if a.len() != b.len() {
+    return false;
+  }
+  for i in 0..a.len() {
+    if a[i].part != b[i].part || a[i].value != b[i].value {
+      return false;
+    }
+  }
+  true
 }
 
 // The rows of `rows` that hold no value that `gone` marks.

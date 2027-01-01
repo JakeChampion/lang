@@ -443,8 +443,9 @@ that box was free. Pairing `__pv_with_in` regardless took `pvec_with` from
 995 allocations to 1.1 million, every write copying the arrays on its path,
 and five times the instructions. A callee that builds every value it returns
 is the exception (`sempair.always_built`). It takes no parameter of the
-result's type, and no value it returns is made of constants only. Its box is
-never free. A caller that keeps the value whole builds one box from the
+result's type, and no payload it returns is made of constants only. Its box is
+never free. A return of a variant with no payload, such as `None`, builds no
+box in the callee or in the caller, so it does not change the rule. A caller that keeps the value whole builds one box from the
 words, and the callee builds no box. The other callers get the words. One
 `Some(now.add(d))` in `std/fetch` kept `Duration.add` boxed for every caller,
 the reactor's wait among them.

@@ -37,7 +37,7 @@ pub function no_member_paths(): MemberPaths {
   MemberPaths { methods: util.name_index([]), types: util.name_index([]) }
 }
 
-pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], paths: MemberPaths, consts: util.NameIndex, shared: sharednodes.SharedNodes }
+pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], functions: util.NameIndex, paths: MemberPaths, consts: util.NameIndex, shared: sharednodes.SharedNodes }
 
 function imported_enum(name: string, ctx: RewriteCtx): Option[ImportedEnum] {
   for en in ctx.imported_enums {
@@ -691,6 +691,15 @@ function mangle_bare(name: string, ctx: RewriteCtx): string {
   resolve_bare(name, ctx, false)
 }
 
+// A pattern names a variant, so a function of the module does not hide one.
+function mangle_bare_variant(name: string, ctx: RewriteCtx): string {
+  if !ctx.functions.has(name) {
+    return mangle_bare(name, ctx);
+  }
+  let iv = match_ivar(name, ctx);
+  if iv.mangled.len() > 0 { iv.mangled } else { name }
+}
+
 function mangle_bare_value(name: string, ctx: RewriteCtx): string {
   resolve_bare(name, ctx, true)
 }
@@ -857,7 +866,7 @@ function bare_type(tn: string, ctx: RewriteCtx): string {
 
 function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
   if util.index_of_byte(tn, b'.', 0) < 0 && typeref.first_bracket(tn) < 0 {
-    return mangle_bare(tn, ctx);
+    return mangle_bare_variant(tn, ctx);
   }
   rewrite_type_name(tn, ctx)
 }
@@ -1450,17 +1459,25 @@ function mangle_enum_decls(enums: ast.EnumDecl[], ctx: RewriteCtx): ast.EnumDecl
 pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], paths: MemberPaths, consts: util.NameIndex): ast.Module {
   let empty: string[] = [];
   let own = collect_decl_names(mod);
+  let functions = function_names(mod);
+  let shadows = builtin_shadows(mod);
+  let bundled = entry_shadow_names(shadows);
   let ivn: string[] = [];
   let ivm: string[] = [];
   for i in 0..ivars.mangled.len() {
-    if !util.has_str(own, ivars.names.names[i]) {
-      ivn = ivn.append(ivars.names.names[i]);
+    let name = ivars.names.names[i];
+    let hidden = functions.has(name);
+    if hidden && !util.has_str(shadows, name) {
+      shadows = shadows.append(name);
+      bundled = bundled.append(name);
+    }
+    if hidden || !util.has_str(own, name) {
+      ivn = ivn.append(name);
       ivm = ivm.append(ivars.mangled[i]);
     }
   }
-  let shadows = builtin_shadows(mod);
   let (names, prefixes) = rewrite_imports(mod, ids, pfxs);
-  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, paths: paths, consts: consts, shared: sharednodes.shared_nodes() };
+  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: bundled, locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, functions: functions, paths: paths, consts: consts, shared: sharednodes.shared_nodes() };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1474,14 +1491,14 @@ function entry_shadow_names(names: string[]): string[] {
   out
 }
 
-// The free functions of the entry module that have the name of a builtin.
-// Each one shadows the builtin in the module, as a function of an imported
-// module does. The mangled name of a built-in method is not a name that a
-// program can take.
+// The free functions of the entry module that have the name of a builtin or
+// of a constructor of a builtin enum. Each one shadows that name in the
+// module, as a function of an imported module does. The mangled name of a
+// built-in method is not a name that a program can take.
 function builtin_shadows(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
-    if fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name) {
+    if fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name) || builtinenums.builtin_enum_of(fd.name).len() > 0) && !util.has_str(out, fd.name) {
       out = out.append(fd.name);
     }
   }
@@ -1496,7 +1513,7 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
     return mod;
   }
   let empty: string[] = [];
-  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, paths: no_member_paths(), consts: util.name_index(empty), shared: sharednodes.shared_nodes() };
+  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, functions: function_names(mod), paths: no_member_paths(), consts: util.name_index(empty), shared: sharednodes.shared_nodes() };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1555,10 +1572,28 @@ function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string
     reexport_keys: reexport_keys,
     reexport_targets: reexport_targets,
     own_variants: variant_names(mod),
+    functions: function_names(mod),
     paths: paths,
     consts: consts,
     shared: sharednodes.shared_nodes(),
   }
+}
+
+// The free functions of the module whose names no type and no variant of the
+// module has.
+function function_names(mod: ast.Module): util.NameIndex {
+  let types: string[] = [];
+  for sd in mod.structs {
+    types = types.append(sd.name);
+  }
+  let declared = util.name_index(types);
+  let names: string[] = [];
+  for fd in mod.funcs {
+    if fd.receiver_type.len() == 0 && !fd.is_const && !declared.has(fd.name) {
+      names = names.append(fd.name);
+    }
+  }
+  util.name_index(names)
 }
 
 function variant_names(mod: ast.Module): string[] {
