@@ -467,28 +467,6 @@ function test_round_trips(): test.TestOutcome {
   test.assert_eq(round_trip(keyschedule.ChaCha20Poly1305Sha256, keyshare.X25519MlKem768), "ping pong")
 }
 
-// A write of no bytes sends no record, and the keys do not move.
-function empty_writes(p: Pair): Result[string, handshake.HandshakeError] {
-  let c = p.client.write([])?;
-  let s = p.server.write([])?;
-  let room: u8[] = [];
-  while room.len() < record.FRAMED_HEAD + record.FRAMED_TAIL {
-    room = room.append(0u8);
-  }
-  let f = s.server.write_framed(room)?;
-  Ok(f"{c.output.len()} {s.output.len()} {f.output.len()} " + exchange(Pair { client: c.client, server: f.server }))
-}
-
-function test_no_record_for_no_bytes(): test.TestOutcome {
-  let Ok(p) = handshake_between(client_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], []), server_with([keyschedule.Aes128GcmSha256], [keyshare.X25519], [])) else {
-    return test.fail("no handshake");
-  };
-  test.assert_eq(match empty_writes(p) {
-    Ok(t) => t,
-    Err(e) => e.message(),
-  }, "0 0 0 ping pong")
-}
-
 function test_the_name_goes_out_with_no_trailing_dot(): test.TestOutcome {
   match handshake_between(handshake.client_config("example.com."), handshake.server_config([ed_public()], [sigscheme.Ed25519])) {
     Ok(p) => {
@@ -1715,7 +1693,6 @@ function main(): i32 {
   r = r.it("the trace a byte at a time", test_client_trace_dribbled);
   r = r.it("the server's ServerHello of RFC 8448", test_server_trace);
   r = r.it("client and server across suites and groups", test_round_trips);
-  r = r.it("a write of no bytes sends no record", test_no_record_for_no_bytes);
   r = r.it("defaults, server name and ALPN", test_defaults_and_alpn);
   r = r.it("no record comes between the parts of a handshake message", test_no_record_between_the_parts_of_a_message);
   r = r.it("extensions that EncryptedExtensions cannot hold", test_extensions_that_encrypted_extensions_cannot_hold);

@@ -973,15 +973,14 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
 
 // Sends a request on the connection `fd`. None when the connection is gone or
 // takes no more requests.
-// The body of the response has a limit of `max_body` bytes.
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Option[MailId] {
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if at < 0 {
     return None;
   }
   let d = rows[at];
-  let (sent, opened) = d.h2.with_max_body(max_body).request(out);
+  let (sent, opened) = d.h2.request(out);
   let Some(stream) = opened else {
     return None;
   };
@@ -1328,9 +1327,6 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
     match e {
       h2.Answered(sid, resp) => {
         streams -= __mail_deliver(sh, fd, sid, Ok(Answer { status: resp.status, headers: http.end_to_end(resp.headers), body: resp.body_bytes(), trailers: resp.trailers }));
-      },
-      h2.PastLimit(sid) => {
-        streams -= __mail_deliver(sh, fd, sid, Err(BodyLimit));
       },
       h2.Reset(sid, code) => {
         streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
@@ -3065,7 +3061,7 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let Some(id) = sh.submit(fd, __outgoing(req, t), req.limits.body) else {
+  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
     return Err(Io(net.ConnectionReset));
   };
   let a = __shared_wait(tr, req, started, sh, id)?;
@@ -3232,7 +3228,7 @@ function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i
 // after, from __h2_fed.
 function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, h2.StreamId), FetchError] {
   let up = __upload(req)?;
-  let (sent, opened) = __h2_stream(call.h2.with_max_body(req.limits.body), req, t, up);
+  let (sent, opened) = __h2_stream(call.h2, req, t, up);
   let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
   };
@@ -3330,11 +3326,6 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       h2.Answered(sid, resp) => {
         if sid.number == stream.number {
           return Some(Ok(resp));
-        }
-      },
-      h2.PastLimit(sid) => {
-        if sid.number == stream.number {
-          return Some(Err(BodyLimit));
         }
       },
       h2.Reset(sid, code) => {
@@ -3878,12 +3869,8 @@ function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: bool, 
   }
 }
 
-// The bytes that a server can send before the client tells it to go on. A server
-// at 100 ms can fill 300 Mbit/s with this window.
-const H2_WINDOW: i32 = 4194304;
-
 function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchError] {
-  let start = h2.client(h2.Config { ...h2.config(), initial_window: H2_WINDOW });
+  let start = h2.client(h2.config());
   match __send_all(tr, __Conn { ...conn, h2: Some(start.conn) }, start.output) {
     Ok(c) => {
       return Ok(c);

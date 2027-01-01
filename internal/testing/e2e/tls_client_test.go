@@ -32,8 +32,7 @@ import (
 
 func TestTLSClientAgainstGo(t *testing.T) {
 	bin := buildFernCLI(t)
-	// More than the window of a stream, so the client must open it again.
-	w := startTLSWorld(t, 5000000)
+	w := startTLSWorld(t)
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "tls_client.fern")
 	if err := os.WriteFile(srcPath, []byte(w.source(time.Minute)), 0o644); err != nil {
@@ -60,7 +59,7 @@ func TestTLSClientAgainstGo(t *testing.T) {
 }
 
 func TestTLSClientAgainstGoInterp(t *testing.T) {
-	w := startTLSWorld(t, 300000)
+	w := startTLSWorld(t)
 	p := filepath.Join(t.TempDir(), "tls_client.fern")
 	// The interpreter executes cryptographic arithmetic as Fern operations.
 	// Give interop requests a separate budget from the native clients.
@@ -79,7 +78,7 @@ func TestTLSClientAgainstGoInterp(t *testing.T) {
 type tlsWorld struct {
 	caFile, clientCert, clientKey       string
 	main, retry, rsa, ed, bad, echo, px int
-	mtls, h2, big                       int
+	mtls, h2                            int
 	tls12ec, tls12rsa, tls12chacha      int
 	greet, early, cut, sink             int
 	mainConns, h2Conns, sunk            atomic.Int64
@@ -87,9 +86,9 @@ type tlsWorld struct {
 	tunnels                             []string
 }
 
-func startTLSWorld(t *testing.T, big int) *tlsWorld {
+func startTLSWorld(t *testing.T) *tlsWorld {
 	t.Helper()
-	w := &tlsWorld{big: big}
+	w := &tlsWorld{}
 	ca := newTestCA(t, mustKey(t, "p384"), "Fern TLS Interop CA")
 	other := newTestCA(t, mustKey(t, "p256"), "Fern TLS Interop Other CA")
 	w.caFile = filepath.Join(t.TempDir(), "ca.pem")
@@ -104,7 +103,7 @@ func startTLSWorld(t *testing.T, big int) *tlsWorld {
 		}
 	})
 	w.retry = serveTLS(t, ecLeaf, []tls.CurveID{tls.X25519}, nil)
-	w.h2 = serveTLSH2(t, ecLeaf, big, func(c net.Conn, s http.ConnState) {
+	w.h2 = serveTLSH2(t, ecLeaf, func(c net.Conn, s http.ConnState) {
 		if s == http.StateNew {
 			w.h2Conns.Add(1)
 		}
@@ -196,17 +195,6 @@ function show(label: string, r: Result[HttpResponse, fetch.FetchError]): () {
   match (r) {
     Ok(resp) => {
       print(label + ": " + resp.status.to_string() + " " + unsafe { string_from_bytes_unchecked(resp.body_bytes()) });
-    },
-    Err(e) => {
-      print(label + ": error " + e.message());
-    }
-  }
-}
-
-function sized(label: string, r: Result[HttpResponse, fetch.FetchError]): () {
-  match (r) {
-    Ok(resp) => {
-      print(label + ": " + resp.status.to_string() + " bytes=" + resp.body_bytes().len().to_string());
     },
     Err(e) => {
       print(label + ": error " + e.message());
@@ -544,9 +532,6 @@ function main(): i32 {
   opened("open over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/q"), proxies("")));
   counted("open big over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
   opened("open beside h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/s").with_http1(), proxies("")));
-  sized("h2 big", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/big").with_limits(http.HttpLimits { ...http.limits(), body: 8000000 }), proxies("")));
-  sized("h2 kept beside", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/u"), proxies("")));
-  show("h2 past the limit", fetch.send_on(fetch.sockets(), interop_get("https://localhost:@H2@/big").with_limits(http.HttpLimits { ...http.limits(), body: 200000 }), proxies("")));
   show("h2 kept", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/r"), proxies("")));
   left("open left over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
   show("after left", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/t"), proxies("")));
@@ -599,11 +584,8 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 		"h2 again: 200 /l HTTP/2.0 h2 body=10 x-fern=-",
 		"h2 file: 200 /m HTTP/2.0 h2 body=300000 x-fern=-",
 		"open over h2: 200 /q HTTP/2.0 h2 body=0 x-fern=-",
-		fmt.Sprintf("open big over h2: 200 bytes=%d pieces>1=true", w.big),
+		"open big over h2: 200 bytes=300000 pieces>1=true",
 		"open beside h2: 200 /s HTTP/1.1 http/1.1 body=0 x-fern=-",
-		fmt.Sprintf("h2 big: 200 bytes=%d", w.big),
-		"h2 kept beside: 200 bytes=30",
-		"h2 past the limit: error response body past its limit",
 		"h2 kept: 200 /r HTTP/2.0 h2 body=0 x-fern=-",
 		"open left over h2: 200 true true",
 		"after left: 200 /t HTTP/1.1 http/1.1 body=0 x-fern=-",
@@ -629,11 +611,10 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 	if n := w.sunk.Swap(0); n != 262144 {
 		t.Errorf("the sink server read %d bytes, want 262144", n)
 	}
-	// One for HTTP/2, one for the request past its limit, and one for the
-	// request for HTTP/1.1. The request after
+	// One for HTTP/2, and one for the request for HTTP/1.1. The request after
 	// the response that the client closed takes the idle HTTP/1.1 connection.
-	if n := w.h2Conns.Swap(0); n != 3 {
-		t.Errorf("the HTTP/2 server took %d connections, want 3", n)
+	if n := w.h2Conns.Swap(0); n != 2 {
+		t.Errorf("the HTTP/2 server took %d connections, want 2", n)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -668,7 +649,7 @@ func serveTLS12(t *testing.T, cert tls.Certificate, suite uint16, curves []tls.C
 	return s.Listener.Addr().(*net.TCPAddr).Port
 }
 
-func serveTLSH2(t *testing.T, cert tls.Certificate, big int, state func(net.Conn, http.ConnState)) int {
+func serveTLSH2(t *testing.T, cert tls.Certificate, state func(net.Conn, http.ConnState)) int {
 	t.Helper()
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -677,7 +658,8 @@ func serveTLSH2(t *testing.T, cert tls.Certificate, big int, state func(net.Conn
 			fern = "-"
 		}
 		if r.URL.Path == "/big" {
-			rw.Write(bytes.Repeat([]byte{'b'}, big))
+			// More than the window of a stream, so the client must open it again.
+			rw.Write(bytes.Repeat([]byte{'b'}, 300000))
 			return
 		}
 		fmt.Fprintf(rw, "%s %s %s body=%d x-fern=%s", r.URL.Path, r.Proto, r.TLS.NegotiatedProtocol, len(body), fern)
