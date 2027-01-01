@@ -4,6 +4,7 @@
 import "../block";
 import "../drive/port";
 import "./cart";
+import "./light";
 import "./psg";
 import "./state";
 import "./vdp";
@@ -42,10 +43,10 @@ pub function write(g: block.Block, a: i32, v: i32): () {
 function pads(g: block.Block, second: bool): i32 {
   let keys = ~block.get(g, state.KEYS);
   if !second {
-    return keys & 0xFF;
+    return keys & (if light.fires(g) { 0xEF } else { 0xFF });
   }
   let lines = block.get(g, state.LINES);
-  let one = if (lines & 2) == 0 { lines >> 5 & 1 } else { 1 };
+  let one = if (lines & 2) == 0 { lines >> 5 & 1 } else if light.seen(g) { 0 } else { 1 };
   let two = if (lines & 8) == 0 { lines >> 7 & 1 } else { 1 };
   keys >> 8 & 0x0F | 0x30 | one << 6 | two << 7
 }
@@ -69,7 +70,7 @@ pub function input(g: block.Block, port: i32): i32 {
     return if port < 7 && gear(g) { gear_port(g, port) } else { 0xFF };
   }
   if port < 0x80 {
-    return if (port & 1) == 0 { vdp.line_count(g) } else { vdp.dot_count(g) };
+    return if (port & 1) == 0 { vdp.line_count(g) } else { light.dot_count(g) };
   }
   if port < 0xC0 {
     return if (port & 1) == 0 { vdp.data(g) } else { vdp.status(g) };
