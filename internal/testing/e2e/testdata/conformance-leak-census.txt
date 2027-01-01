@@ -27,6 +27,7 @@ a_block_value_reads_the_names_of_its_branch 0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
 a_bounded_type_parameter_compares_through_its_trait  0
+a_branch_field_takes_the_number_beside_it 0
 a_branch_generic_call_of_a_literal_composite_keeps_its_parts_open 0
 a_branch_generic_call_of_a_struct_or_payload_literal_keeps_its_parts_open 0
 a_branch_in_an_argument_or_a_payload_takes_the_type 0
@@ -180,6 +181,7 @@ a_float_call_tree_follows_its_use                    0
 a_float_literal_array_takes_the_width_of_its_first_use 0
 a_float_literal_local_settles_at_its_first_use       0
 a_float_literal_pattern_takes_the_width_of_its_scrutinee 0
+a_float_part_makes_a_local_in_a_field_a_float 0
 a_float_value_beside_an_open_call_in_a_receiver_takes_its_default 0
 a_for_loop_variable_over_literals_follows_its_use    0
 a_function_body_ends_in_its_value                    0

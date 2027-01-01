@@ -18150,6 +18150,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var lends []lentField
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
+		// A field that reads an open literal local settles no later struct literal before the two types join.
+		openBound := false
 		openLet := c.openStructLet == n
 		openArg := c.openArgLit == n
 		c.openArgLit = nil
@@ -18210,7 +18212,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.unifyType(expected, own, ownSub)
 			}
 			openField[f.Name] = c.holdsOpenEnum(vt)
-			if !containsParamType(fieldExpected) {
+			_, nested := f.Value.(*ast.StructLit)
+			if !containsParamType(fieldExpected) && !(nested && openBound) {
 				settled := fieldExpected
 				// The value has the type arguments that an open part of the destination does not have.
 				if c.holdsOpenEnum(settled) {
@@ -18231,6 +18234,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				dynFieldOK = c.assignable(fieldExpected, vt)
 			}
 			if sub != nil {
+				openBound = openBound || c.buildsFromLitLocal(f.Value)
 				c.seededParams = seeded
 				unified := c.unifyType(expected, vt, sub)
 				c.seededParams = nil

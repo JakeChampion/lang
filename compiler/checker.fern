@@ -9893,9 +9893,17 @@ function integer_local_field(e: ast.Expr, s: Scope): bool {
 
 // field_tier is literal_tier for a field of a struct literal that has a later
 // field of the type beside. A composite that holds an integer literal local is
-// an integer literal beside a float.
+// an integer literal beside a float. A value block that yields only such
+// composites and literals is an integer literal beside each type.
 function field_tier(e: ast.Expr, beside: typeinfo.Type, s: Scope): i32 {
-  if holds_float_type(beside) && integer_local_field(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
+  if holds_float_type(beside) && integer_local_field(e, s) || yields_integer_locals(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
+}
+
+// yields_integer_locals is true for a value block when each value that it
+// yields is a local_literal_composite or an integer literal tier.
+function yields_integer_locals(e: ast.Expr, s: Scope): bool {
+  let (leaves, ok) = scoped_leaves(e, s);
+  ok && leaves.len() > 0 && leaves.all((leaf: ScopedLeaf) => local_literal_composite(leaf.value, leaf.scope) || literal_tier(leaf.value, leaf.scope) == INT_LITERAL_TIER)
 }
 
 // composite_fields_join is the type that the tuples or structs in the fields
@@ -9913,7 +9921,7 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
   }
   let mixed = types.any((t: typeinfo.Type) => !type_eq(t, types[0]));
   // An integer literal local in a field does not become a float.
-  if !mixed || values.any((v: ast.Expr) => integer_local_field(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => tuples_in_arrays(t, types[0]) || same_struct(t, types[0])) {
+  if !mixed || values.any((v: ast.Expr) => integer_local_field(v, s) || yields_integer_locals(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => tuples_in_arrays(t, types[0]) || same_struct(t, types[0])) {
     return t_unknown("the fields do not join");
   }
   let ast.ExprArray(fields) = astbuild.e_array_at(values, sl.line, sl.col) else {
@@ -20277,10 +20285,11 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
 
 // local_literal_composite is true for a tuple, array or struct literal whose
 // parts are integer literals and integer literal locals, such as `(x, 1)`.
-// One part or more reads such a local.
+// One part or more reads such a local. During the literal pass, the type of
+// such a local is a literal marker.
 function local_literal_composite(e: ast.Expr, s: Scope): bool {
   let parts = composite_parts(e);
-  let local = (part: ast.Expr): bool => reads_int_local(part, s) || local_literal_value(part, s) || local_literal_composite(part, s);
+  let local = (part: ast.Expr): bool => reads_int_local(part, s) || local_literal_value(part, s) || lit_id(check_expr(part, s)) >= 0 || local_literal_composite(part, s);
   parts.any(local) && parts.all((part: ast.Expr): bool => local(part) || int_literal_side(part, s) || literal_only(part))
 }
 
@@ -24362,11 +24371,13 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
 
 // prior_literals_take is true when each element before index k can take the
 // type want by a change of its number literals only. An open value takes any
-// type here, and the elements before index `from` are open.
+// type here, and the elements before index `from` are open. The integer literal
+// locals of a value block take an integer.
 function prior_literals_take(a: ast.ExprArray, types: typeinfo.Type[], from: i32, k: i32, want: typeinfo.Type, s: Scope): bool {
   for i in from..k {
     let t = types[i];
-    if !holds_fault_or_open_part(t) && !literal_parts_take(a.elements[i], t, want, s) {
+    let locals = !holds_float_type(want) && literal_takes(t, want) && yields_integer_locals(a.elements[i], s);
+    if !holds_fault_or_open_part(t) && !locals && !literal_parts_take(a.elements[i], t, want, s) {
       return false;
     }
   }
@@ -26652,7 +26663,7 @@ function settle_lit_read(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   }
   let settled = settle_lit_read(obj, obj_want, s);
   if !lit_read_composite(obj, obj_want, s) {
-    settled = settle_at(settle_struct_literals(settle_float_literals(settle_wide_literals(obj, obj_want), obj_want), obj_want), obj_want, s);
+    settled = settle_at(settle_before_annotate(settle_struct_literals(settle_float_literals(settle_wide_literals(obj, obj_want), obj_want), obj_want), obj_want, s), obj_want, s);
   }
   if let ast.ExprIndex(ix) = e {
     return ast.ExprIndex(ast.ExprIndex { ...ix, array: settled, ty: type_to_irtag(t) });
@@ -54376,10 +54387,17 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   }
   let reads = is_integer(t) && int_literal_side(e, s) || is_float(t) && number_literal_side(e, s);
   let narrow = int_literal_tree(e) && !wide_int_tree(e) || float_literal_tree(e);
-  if reads && !narrow || block_operand(e) && (float_array_type(t) || yields_wide_part(e, s)) {
+  if reads && !narrow || block_operand(e) && (float_array_type(t) || yields_wide_part(e, s) || yields_narrow_part(e, t, s)) {
     return settle_at(e, t, s);
   }
   e
+}
+
+// yields_narrow_part is true for a value block of composite literals whose type
+// has a number that is not the number at the same place in t.
+function yields_narrow_part(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
+  let have = check_expr(e, s);
+  !type_contains_unknown(t) && !type_eq(have, t) && literal_takes(have, t)
 }
 
 // yields_wide_part is true for a value block that yields a composite literal
@@ -57890,11 +57908,22 @@ function lit_local_read_side(e: ast.Expr, s: Scope): bool {
 
 // lit_read_siblings gives, for the read e of a field of a struct literal, the
 // values of the other fields whose declared type is the same type parameter.
+// For a read of a part of that field, it gives the same part of those values.
 function lit_read_siblings(e: ast.Expr, s: Scope): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  if let ast.ExprIndex(ix) = e {
+    for value in lit_read_siblings(ix.array, s) {
+      out = util.append_all(out, lit_read_parts_or_self(ast.ExprIndex(ast.ExprIndex { ...ix, array: value }), true));
+    }
+    return out;
+  }
   let ast.ExprFieldAccess(fa) = e else {
     return [];
   };
-  let out: ast.Expr[] = [];
+  for value in lit_read_siblings(fa.obj, s) {
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: value });
+    out = util.append_all(util.append_all(out, lit_read_parts_or_self(part, true)), lit_read_siblings(part, s));
+  }
   for base in lit_read_parts_or_self(fa.obj, true) {
     let ast.ExprStructLit(sl) = base else {
       continue;
@@ -59152,8 +59181,9 @@ function joined_leaves(leaves: i32): i32 {
 }
 
 // lit_call_leaves is lit_number_leaves for a generic call that returns its type
-// parameter T, with an array of leaves for a `T[]` parameter. It is OTHER_LEAF
-// when a value that is not a number literal or a float binds T.
+// parameter T, with an array of leaves for a `T[]` parameter. A literal part,
+// such as `2.5` in `get(Box { v: 2.5 })`, binds T as an argument does. It is
+// OTHER_LEAF when a value that is not a number literal or a float binds T.
 function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
   let ast.ExprCall(call) = e else {
     return OTHER_LEAF;
@@ -59173,6 +59203,10 @@ function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
       all |= lit_number_leaves(a, s);
     } else if sig.param_type_names[p] == tp + "[]" {
       all |= lit_array_leaves(a, s);
+    } else {
+      for value in param_exprs(sig_param_ref(sig, p), tp, [a], s) {
+        all |= lit_number_leaves(value, s);
+      }
     }
   }
   if all == 0 || (all & (INT_PLACE_LEAF | OTHER_LEAF)) != 0 {
@@ -60196,6 +60230,26 @@ function lit_walk_block_once(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): 
     }
   }
   st
+}
+
+// lit_walk_field_blocks walks each value block in a field of sl one time,
+// before the routes that read the fields.
+function lit_walk_field_blocks(sl: ast.ExprStructLit, s: Scope, st: LitInfer): LitInfer {
+  for value in sl.field_values {
+    st = lit_walk_block_once(value, true, s, st);
+  }
+  st
+}
+
+// read_origin is the value that the field reads and the indexes of e start from.
+function read_origin(e: ast.Expr): ast.Expr {
+  if let ast.ExprFieldAccess(fa) = e {
+    return read_origin(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return read_origin(ix.array);
+  }
+  e
 }
 
 // lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
@@ -68031,8 +68085,27 @@ function unit_union(t: typeinfo.Type): bool {
 
 // lit_struct_part gives the type of the struct literal sl with each type
 // argument that only literals give as a literal marker. A wide literal part
-// stays open while the fields join, as in an array literal.
+// stays open while the fields join, as in an array literal. The memo keeps a
+// literal with a nested field that gives no marker, as lit_call_local_bound does.
 function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  let keyed = lit_keyed(s, st);
+  if !sl.field_values.any(nests) || any_reads_open(sl.field_values, keyed) {
+    return lit_struct_part_once(sl, s, st);
+  }
+  let key = lit_state_key(st);
+  let call = ast.ExprCall { callee: ast.ExprStructLit(sl), args: [], line: sl.line, col: sl.col, type_args: [], ty: "" };
+  if memo_read(keyed, AskNoLiteral, call, key).0 {
+    return (check_expr(ast.ExprStructLit(sl), s), st, false);
+  }
+  let (t, out, found) = lit_struct_part_once(sl, s, st);
+  if !found {
+    memo_keep(keyed, AskNoLiteral, call, key, key, false, false);
+  }
+  (t, out, found)
+}
+
+// lit_struct_part_once is lit_struct_part with no memo.
+function lit_struct_part_once(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if st.open_wide {
     return lit_struct_part_open(sl, s, st);
   }
@@ -68318,11 +68391,15 @@ function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): bool {
 
 // lit_takes_literals is lit_literal_field that also takes a value with no
 // integer literal, and a composite or a constructor call of such values, such
-// as `(y, 1)`. A read that can yield an open local, such as `[-x, 2][0]`, is
-// not a typed value.
+// as `(y, 1)`, and a value block that yields only such values. A read that can
+// yield an open local, such as `[-x, 2][0]`, is not a typed value.
 function lit_takes_literals(v: ast.Expr, s: Scope): bool {
   if lit_literal_field(v, s) || !lit_holds_int_literal(v) && !(lit_field_or_index(v) && lit_yields_open_local(v, s)) {
     return true;
+  }
+  if block_operand(v) {
+    let (leaves, ok) = scoped_leaves(v, s);
+    return ok && leaves.len() > 0 && leaves.all((leaf: ScopedLeaf) => lit_takes_literals(leaf.value, leaf.scope));
   }
   let parts = composite_or_payloads(v);
   parts.len() > 0 && parts.all((part: ast.Expr) => lit_takes_literals(part, s))
@@ -69016,6 +69093,15 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
       largs = dest;
     } else if sig.type_params.len() > 0 {
       dest = [];
+      if !local && sl.field_values.len() > 1 {
+        // The fields of a literal with no name join here. A local joins them
+        // at its binding.
+        out = lit_walk_field_blocks(sl, s, out);
+        let (_, joined, parts) = lit_struct_part(sl, s, out);
+        if parts {
+          out = joined;
+        }
+      }
       largs = spread_struct_args(sl, sig, struct_lit_args(sl, sig, s), s);
     }
   }
@@ -69566,6 +69652,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       // Each route below reads the lambda arguments, so they open here.
       st = lit_free_lambda_args(v.init, s, st);
+      if let ast.ExprStructLit(sl) = read_origin(v.init) {
+        st = lit_walk_field_blocks(sl, s, st);
+      }
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
