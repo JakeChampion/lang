@@ -50151,7 +50151,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
     return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];
   };
   if kind == dyntraits.CLayoutDerive {
-    return e021_clayout_diags(tr, tname, labels, ftys, tps, ln, cl);
+    return e021_clayout_diags(mod, tr, tname, ln, cl);
   }
   let ctys = ftys;
   if kind == dyntraits.FromJsonDerive {
@@ -50205,17 +50205,16 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
 }
 
 // A struct with a C layout has no type parameters, and each field has a C
-// form.
-function e021_clayout_diags(tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
-  if tps.len() > 0 {
-    return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": a struct with a C layout has no type parameters", ln, cl)];
+// form. An enum is refused where its derives are read.
+function e021_clayout_diags(mod: ast.Module, tr: string, tname: string, ln: i32, cl: i32): util.Diag[] {
+  let Some(sd) = derive.clayout_struct(mod.structs, tname) else {
+    return [];
+  };
+  let gap = derive.clayout_gap(mod.structs, sd, []);
+  if gap.len() == 0 {
+    return [];
   }
-  for i in 0..ftys.len() {
-    if derive.clayout_width(ftys[i]) == 0 {
-      return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[i] + " has type " + ftys[i] + ", which has no C form; a field of a C layout is bool, u8, i16, u16, i32, u32, i64, u64, usize, f32 or f64", ln, cl)];
-    }
-  }
-  []
+  [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + gap, ln, cl)]
 }
 
 function module_imports_path(mod: ast.Module, path: string): bool {
@@ -50245,28 +50244,10 @@ function derive_body_suppressed(fn: ast.FuncDecl, keys: string[]): bool {
 function default_gap(fields: ast.StructFieldDecl[]): (string, string) {
   for field in fields {
     if !derive.dv_default_derivable(field.type_name) {
-      return (field.name, util.show_type_vars(derive_field_text(field)));
+      return (field.name, util.show_type_vars(derive.field_type_text(field)));
     }
   }
   ("", "")
-}
-
-// The type of a field as the source has it. A function type has the name
-// `fn` in the declaration, and an array of functions the name `fn[]`.
-function derive_field_text(field: ast.StructFieldDecl): string {
-  let name = field.type_name;
-  while typeref.type_ends_arr(name) {
-    name = slice_unchecked(name, 0, name.len() - 2).to_owned();
-  }
-  if name != "fn" {
-    return field.type_name;
-  }
-  let depth = (field.type_name.len() - name.len()) / 2;
-  let text = "(" + typeref.sig_params(field.sig).join(", ") + ") => " + typeref.sig_ret(field.sig);
-  if depth == 0 {
-    return text;
-  }
-  "(" + text + ")" + "[]".repeat(depth)
 }
 
 function derived_method(d: Option[dyntraits.Derivable]): Option[string] {
@@ -50286,20 +50267,23 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       let ftys: string[] = [];
       for field in sd.fields {
         labels = labels.append("field " + field.name);
-        ftys = ftys.append(derive_field_text(field));
+        ftys = ftys.append(derive.field_type_text(field));
       }
-      for derive in sd.derives {
-        let kind = dyntraits.derivable(derive);
-        let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
+      for sderive in sd.derives {
+        let kind = dyntraits.derivable(sderive);
+        let sdd = e021_derive_one_diag(mod, recv, sderive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
         if sdd.len() == 0 && kind == Some(dyntraits.DefaultDerive) {
           let (gap_name, gap_type) = default_gap(sd.fields);
           if gap_type.len() > 0 {
-            sdd = [dg_at("E021", "cannot @derive(" + derive + ") for " + sd.name + ": field \"" + gap_name + "\" has type " + gap_type + ", which has no default; implement " + derive + " by hand", sd.line, sd.col)];
+            sdd = [dg_at("E021", "cannot @derive(" + sderive + ") for " + sd.name + ": field \"" + gap_name + "\" has type " + gap_type + ", which has no default; implement " + sderive + " by hand", sd.line, sd.col)];
           }
         }
         if sdd.len() > 0 {
           if let Some(smn) = derived_method(kind) {
             keys = keys.append(sd.name + "." + smn);
+          }
+          if kind == Some(dyntraits.CLayoutDerive) {
+            keys = keys.concat(derive.clayout_function_names(sd).map((n: string): string => sd.name + "." + n));
           }
         }
         out = util.append_diags(out, sdd);
@@ -50318,7 +50302,7 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       }
       for field in vs.fields {
         elabels = elabels.append("variant " + vs.name + " payload");
-        eftys = eftys.append(derive_field_text(field));
+        eftys = eftys.append(derive.field_type_text(field));
       }
     }
     for ederive in ederives {

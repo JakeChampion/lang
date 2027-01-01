@@ -24,14 +24,17 @@ func TestCLayoutOffsets(t *testing.T) {
 		{"a: i64, b: u8", []int{0, 8, 16}},
 		{"a: u8, b: f32", []int{0, 4, 8}},
 		{"a: bool, b: i16, c: u8, d: u16, e: bool", []int{0, 2, 4, 6, 8, 10}},
+		{"a: P, b: u8", []int{0, 8, 12}},
+		{"a: u8, b: P, c: u8, d: Q, e: bool", []int{0, 4, 12, 16, 32, 40}},
+		{"a: u8, b: E, c: u8", []int{0, 1, 1, 2}},
 		{"", []int{0}},
 	}
 	for _, c := range cases {
-		prog, err := parser.Parse("struct S { " + c.fields + " }\nfunction main(): i32 { return 0; }")
+		prog, err := parser.Parse("struct S { " + c.fields + " } @derive(CLayout) struct P { x: i32, y: u8 } @derive(CLayout) struct Q { p: P, z: i64 } @derive(CLayout) struct E {}\nfunction main(): i32 { return 0; }")
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		if got := clayoutOffsets(prog.Structs[0]); !slices.Equal(got, c.want) {
+		if got, _ := newClayouts(prog).form(prog.Structs[0]); !slices.Equal(got, c.want) {
 			t.Errorf("struct S { %s }: offsets and size %v, want %v", c.fields, got, c.want)
 		}
 	}
@@ -68,6 +71,11 @@ function next(p: usize, n: i32): i64 {
 	bad := []struct{ src, want string }{
 		{"@derive(CLayout) struct S { a: string }", "field a has type string, which has no C form"},
 		{"@derive(CLayout) struct S { a: i32[] }", "field a has type i32[], which has no C form"},
+		{"struct P { x: i32 }\n@derive(CLayout) struct S { a: P }", "field a has type P, which has no C form"},
+		{"@derive(CLayout) struct P { x: string }\n@derive(CLayout) struct S { a: P }", "@derive(CLayout) for S: field a has type P, whose field x has type string, which has no C form"},
+		{"@derive(CLayout) struct S { a: i32, next: S }", "field next has type S, which contains itself"},
+		{"@derive(CLayout) struct S { t: T }\n@derive(CLayout) struct T { s: S }", "for S: field t has type T, whose field s has type S, which contains itself"},
+		{"@derive(CLayout) struct P { x: i32 }\n@derive(CLayout) struct S { a: P }\n@norc\nfunction f(p: usize): i32 { unsafe { return S.c_load_a(p).x; } }", "`@norc` function \"f\" may not use"},
 		{"@derive(CLayout) struct S[T] { a: T }", "a struct with a C layout has no type parameters"},
 		{"@derive(CLayout) enum S { A(i32) }", "only a struct has a C layout"},
 		{"@derive(CLayout) struct S { a: i32 }\nfunction f(): i32 { return S.c_load(0 as usize).a; }", `unsafe function "c_load" is called outside an unsafe block`},

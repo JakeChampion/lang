@@ -596,3 +596,34 @@ func TestSelfHostNoRCRefusesNonScalarReads(t *testing.T) {
 		})
 	}
 }
+
+// A field of a C layout that is a struct is a heap value, so a @norc function
+// reads the fields of that struct through its own layout.
+func TestSelfHostNoRCNestedCLayout(t *testing.T) {
+	const head = `import "std/ffi";
+@derive(ffi.CLayout) struct P { x: i32 }
+@derive(ffi.CLayout) struct S { b: i32, a: P }
+`
+	dir := t.TempDir()
+	check := func(name, src string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(head+src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-check", path)
+		cmd.Env = e2eharness.ChildEnv()
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	if out := check("good.fern", `@norc function g(p: usize): i32 { unsafe { return S.c_load_b(p) + P.c_load_x(p + S.c_offset_a()); } }
+function main(): i32 { return g(0 as usize); }
+`); out != "" {
+		t.Errorf("the scalar functions of a nested layout are refused:\n%s", out)
+	}
+	for _, call := range []string{"S.c_load_a(p).x", "S.c_load(p).b"} {
+		out := check("bad.fern", "@norc function f(p: usize): i32 { unsafe { return "+call+"; } }\nfunction main(): i32 { return f(0 as usize); }\n")
+		if !strings.Contains(out, "error[E102]") {
+			t.Errorf("%s in a @norc function: got %q, want E102", call, out)
+		}
+	}
+}

@@ -773,39 +773,187 @@ function clayout_round(n: i32, align: i32): i32 {
   (n + align - 1) / align * align
 }
 
-// The C offset of each field of `sd`, and then the size of the struct. The
-// size rounds up to the largest alignment of a field.
-pub function clayout_offsets(sd: ast.StructDecl): i32[] {
+// A struct with the layout of C: the size and the alignment in bytes, and the
+// type and the offset of each scalar in it. A field that is a struct gives
+// the scalars of that struct.
+pub struct CForm { size: i32, align: i32, types: string[], offs: i32[] }
+
+// The C form of `sd`, for which clayout_gap is "".
+pub function clayout_form(structs: ast.StructDecl[], sd: ast.StructDecl): CForm {
+  let types: string[] = [];
+  let offs: i32[] = [];
+  let size = 0;
+  let align = 1;
+  for f in sd.fields {
+    let w = clayout_width(f.type_name);
+    let part = CForm { size: w, align: w, types: [f.type_name], offs: [0] };
+    if w == 0 {
+      if let Some(inner) = clayout_struct(structs, f.type_name) {
+        part = clayout_form(structs, inner);
+      }
+    }
+    let at = clayout_round(size, part.align);
+    for k in 0..part.types.len() {
+      types = types.append(part.types[k]);
+      offs = offs.append(at + part.offs[k]);
+    }
+    size = at + part.size;
+    align = align.max(part.align);
+  }
+  CForm { size: clayout_round(size, align), align: align, types: types, offs: offs }
+}
+
+pub function derives_clayout(sd: ast.StructDecl): bool {
+  sd.derives.any((d: string): bool => dyntraits.derivable(d) == Some(dyntraits.CLayoutDerive))
+}
+
+// The declaration of the struct `name`, where it derives CLayout.
+pub function clayout_struct(structs: ast.StructDecl[], name: string): Option[ast.StructDecl] {
+  for sd in structs {
+    if sd.name == name && sd.enum_owner.len() == 0 && derives_clayout(sd) {
+      return Some(sd);
+    }
+  }
+  None
+}
+
+// Why `sd` has no C layout, or "". `outer` has the names of the structs that
+// `sd` is in.
+pub function clayout_gap(structs: ast.StructDecl[], sd: ast.StructDecl, outer: string[]): string {
+  if sd.type_params.len() > 0 {
+    return "a struct with a C layout has no type parameters";
+  }
+  let path = outer.append(sd.name);
+  for f in sd.fields {
+    if clayout_width(f.type_name) == 0 {
+      let text = field_type_text(f);
+      let head = "field " + f.name + " has type " + text;
+      let Some(inner) = clayout_struct(structs, f.type_name) else {
+        return head + ", which has no C form; a field of a C layout is bool, u8, i16, u16, i32, u32, i64, u64, usize, f32, f64 or a struct that derives CLayout";
+      };
+      if util.has_str(path, inner.name) {
+        return head + ", which contains itself";
+      }
+      let gap = clayout_gap(structs, inner, path);
+      if gap.len() > 0 {
+        return head + ", whose " + gap;
+      }
+    }
+  }
+  ""
+}
+
+// The type of a field as the source has it. A function type has the name
+// `fn` in the declaration, and an array of functions the name `fn[]`.
+pub function field_type_text(field: ast.StructFieldDecl): string {
+  let name = field.type_name;
+  while typeref.type_ends_arr(name) {
+    name = slice_unchecked(name, 0, name.len() - 2).to_owned();
+  }
+  if name != "fn" {
+    return field.type_name;
+  }
+  let depth = (field.type_name.len() - name.len()) / 2;
+  let text = "(" + typeref.sig_params(field.sig).join(", ") + ") => " + typeref.sig_ret(field.sig);
+  if depth == 0 {
+    return text;
+  }
+  "(" + text + ")" + "[]".repeat(depth)
+}
+
+// The type `t` of a field can be the name of a struct. The derive does not
+// see the declaration, which can be in a later line or in another module.
+function clayout_named(t: string): bool {
+  let r = typeref.parse_type_ref(t);
+  if dv_is_scalar(t) || t == "str" || t == "char" || t == "fn" || t == "()" {
+    return false;
+  }
+  r.array_depth == 0 && r.args.len() == 0 && !r.is_view && !r.is_tuple && !r.is_fn
+}
+
+function struct_clayout_derivable(sd: ast.StructDecl): bool {
+  sd.type_params.len() == 0 && sd.fields.all((f: ast.StructFieldDecl): bool => clayout_width(f.type_name) > 0 || clayout_named(f.type_name))
+}
+
+function cl_usize(n: i32): ast.Expr {
+  astbuild.e_number(util.i32_to_string(n), "usize", false)
+}
+
+// The address of the field `name` at the offset `off`, or at the offset that
+// `c_offset_name` gives when `off` is -1.
+function cl_addr(sd: ast.StructDecl, name: string, off: i32): ast.Expr {
+  if off == 0 {
+    return astbuild.e_ident("p");
+  }
+  let by = cl_usize(off);
+  if off < 0 {
+    by = dv_call0(astbuild.e_ident(sd.name), "c_offset_" + name);
+  }
+  astbuild.e_binary(ast.AddOp, astbuild.e_ident("p"), by)
+}
+
+// The size or the alignment of the type `t`. `f` is c_size or c_align.
+function cl_measure(t: string, f: string): ast.Expr {
+  let w = clayout_width(t);
+  if w > 0 {
+    return cl_usize(w);
+  }
+  dv_call0(astbuild.e_ident(t), f)
+}
+
+// The end of the field `i` of `sd`, which is at the offset `off`, or at -1
+// when the derive does not know it.
+function cl_end(sd: ast.StructDecl, i: i32, off: i32): ast.Expr {
+  let f = sd.fields[i];
+  let start = if off < 0 { dv_call0(astbuild.e_ident(sd.name), "c_offset_" + f.name) } else { cl_usize(off) };
+  astbuild.e_binary(ast.AddOp, start, cl_measure(f.type_name, "c_size"))
+}
+
+// The body that returns the next multiple of `align` from `n`.
+function cl_round_body(n: ast.Expr, align: ast.Expr): ast.Stmt[] {
+  let up = astbuild.e_binary(ast.SubOp, astbuild.e_binary(ast.AddOp, n, astbuild.e_ident("align")), cl_usize(1));
+  let count = astbuild.e_binary(ast.DivOp, up, astbuild.e_ident("align"));
+  [astbuild.s_var("align", "usize", align), astbuild.s_return(astbuild.e_binary(ast.MulOp, count, astbuild.e_ident("align")))]
+}
+
+// The body that returns the largest alignment of a field.
+function cl_align_body(sd: ast.StructDecl): ast.Stmt[] {
+  let known = 1;
+  for f in sd.fields {
+    known = known.max(clayout_width(f.type_name));
+  }
+  let out: ast.Stmt[] = [astbuild.s_var("align", "usize", cl_usize(known))];
+  for f in sd.fields {
+    if clayout_width(f.type_name) == 0 {
+      let inner = cl_measure(f.type_name, "c_align");
+      out = out.append(astbuild.s_if(astbuild.e_binary(ast.GtOp, inner, astbuild.e_ident("align")), [astbuild.s_assign("align", inner)], []));
+    }
+  }
+  out.append(astbuild.s_return(astbuild.e_ident("align")))
+}
+
+// The offset of each field before which no field is a struct, and -1 for
+// each other one. The last element is the size of the struct, or -1.
+function cl_known_offsets(sd: ast.StructDecl): i32[] {
   let out: i32[] = [];
   let off = 0;
   let align = 1;
   for f in sd.fields {
     let w = clayout_width(f.type_name);
-    off = clayout_round(off, w);
-    out = out.append(off);
-    off += w;
-    align = align.max(w);
-  }
-  out.append(clayout_round(off, align))
-}
-
-pub function struct_clayout_derivable(sd: ast.StructDecl): bool {
-  if sd.type_params.len() > 0 {
-    return false;
-  }
-  for f in sd.fields {
-    if clayout_width(f.type_name) == 0 {
-      return false;
+    if w == 0 {
+      // A struct at the start is at 0 for each alignment.
+      out = out.append(if off == 0 && out.len() == 0 { 0 } else { -1 });
+      off = -1;
+    } else if off < 0 {
+      out = out.append(-1);
+    } else {
+      off = clayout_round(off, w);
+      out = out.append(off);
+      off += w;
+      align = align.max(w);
     }
   }
-  true
-}
-
-function cl_addr(off: i32): ast.Expr {
-  if off == 0 {
-    return astbuild.e_ident("p");
-  }
-  astbuild.e_binary(ast.AddOp, astbuild.e_ident("p"), astbuild.e_number(util.i32_to_string(off), "usize", false))
+  out.append(if off < 0 { -1 } else { clayout_round(off, align) })
 }
 
 // The address one byte above `addr`.
@@ -819,6 +967,9 @@ function cl_call(name: string, args: ast.Expr[]): ast.Expr {
 
 // The value of type `t` at the address `addr`.
 function cl_load(t: string, addr: ast.Expr): ast.Expr {
+  if clayout_width(t) == 0 {
+    return dv_call1(astbuild.e_ident(t), "c_load", addr);
+  }
   match t {
     "bool" => astbuild.e_binary(ast.NeOp, cl_call("__load_u8", [addr]), astbuild.e_number("0", "", false)),
     "u8" => astbuild.e_cast("u8", cl_call("__load_u8", [addr])),
@@ -838,6 +989,9 @@ function cl_load(t: string, addr: ast.Expr): ast.Expr {
 
 // The statements that write `v` of type `t` at the address `addr`.
 function cl_stores(t: string, addr: ast.Expr, v: ast.Expr): ast.Stmt[] {
+  if clayout_width(t) == 0 {
+    return [astbuild.s_expr(dv_call1(v, "c_store", addr))];
+  }
   let byte = (at: ast.Expr, b: ast.Expr): ast.Stmt => astbuild.s_expr(cl_call("__store_u8", [at, b]));
   if t == "bool" {
     return [astbuild.s_if(v, [byte(addr, astbuild.e_number("1", "", false))], [byte(addr, astbuild.e_number("0", "", false))])];
@@ -889,24 +1043,47 @@ function cl_func(sd: ast.StructDecl, name: string, receiver: string, params: ast
   ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver, receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: ret, body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: impl_trait, dyn_traits: [], streams: [], is_unsafe: unsafe_body, receiver_line: 0, receiver_col: 0, instance: false }
 }
 
-// fd is a function of @derive(CLayout) that takes and returns scalars only,
-// which is each one but `c_load` and `c_store`. A derived function has no line.
+// fd is a function of @derive(CLayout) that takes and returns scalars only:
+// each one but `c_load`, `c_store`, and the two for a field that is a struct.
+// A derived function has no line.
 pub function clayout_scalar_function(fd: ast.FuncDecl): bool {
   if fd.line != 0 || fd.receiver_name.len() > 0 || fd.receiver_type.len() == 0 {
     return false;
   }
-  fd.name == "c_size" || fd.name == "c_at" || fd.name.starts_with("c_offset_") || fd.name.starts_with("c_load_") || fd.name.starts_with("c_store_")
+  if fd.name.starts_with("c_load_") {
+    return clayout_width(fd.ret_type) > 0;
+  }
+  if fd.name.starts_with("c_store_") {
+    return fd.params.len() == 2 && clayout_width(fd.params[1].type_name) > 0;
+  }
+  fd.name == "c_size" || fd.name == "c_align" || fd.name == "c_at" || fd.name.starts_with("c_offset_")
 }
 
-// The functions of @derive(CLayout): `c_size`, the address `c_at` of an
-// element of an array, the unsafe `c_load` and `c_store` of the whole struct,
+// The name of each function of @derive(CLayout) for `sd`.
+pub function clayout_function_names(sd: ast.StructDecl): string[] {
+  let out = ["c_size", "c_align", "c_at", "c_load", "c_store"];
+  for f in sd.fields {
+    out = out.append("c_offset_" + f.name).append("c_load_" + f.name).append("c_store_" + f.name);
+  }
+  out
+}
+
+// The functions of @derive(CLayout): `c_size` and `c_align`, the address
+// `c_at` of an element of an array, the unsafe `c_load` and `c_store` of the whole struct,
 // and for each field F its `c_offset_F` and an unsafe `c_load_F` and
 // `c_store_F`.
 function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.FuncDecl[] {
-  let offs = clayout_offsets(sd);
+  let n = sd.fields.len();
+  let offs = cl_known_offsets(sd);
   let noparams: ast.ParamDecl[] = [];
-  let size = astbuild.e_number(util.i32_to_string(offs[sd.fields.len()]), "usize", false);
-  funcs = funcs.append(cl_func(sd, "c_size", "", noparams, "usize", [astbuild.s_return(size)], false, "CLayout"));
+  let size = cl_usize(offs[n]);
+  let size_body = [astbuild.s_return(size)];
+  if offs[n] < 0 {
+    size = dv_call0(astbuild.e_ident(sd.name), "c_size");
+    size_body = cl_round_body(cl_end(sd, n - 1, offs[n - 1]), dv_call0(astbuild.e_ident(sd.name), "c_align"));
+  }
+  funcs = funcs.append(cl_func(sd, "c_size", "", noparams, "usize", size_body, false, "CLayout"));
+  funcs = funcs.append(cl_func(sd, "c_align", "", noparams, "usize", cl_align_body(sd), false, ""));
   let element = astbuild.e_binary(ast.AddOp, astbuild.e_ident("p"), astbuild.e_binary(ast.MulOp, astbuild.e_cast("usize", astbuild.e_ident("i")), size));
   funcs = funcs.append(cl_func(sd, "c_at", "", [cl_param("p", "usize"), cl_param("i", "i32")], "usize", [astbuild.s_return(element)], false, ""));
   let fnames: string[] = [];
@@ -915,11 +1092,16 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
   for i in 0..sd.fields.len() {
     let f = sd.fields[i];
     fnames = fnames.append(f.name);
-    fvals = fvals.append(cl_load(f.type_name, cl_addr(offs[i])));
-    stores = stores.concat(cl_stores(f.type_name, cl_addr(offs[i]), dv_self_field(f.name)));
-    funcs = funcs.append(cl_func(sd, "c_offset_" + f.name, "", noparams, "usize", [astbuild.s_return(astbuild.e_number(util.i32_to_string(offs[i]), "usize", false))], false, ""));
-    funcs = funcs.append(cl_func(sd, "c_load_" + f.name, "", [cl_param("p", "usize")], f.type_name, [astbuild.s_return(cl_load(f.type_name, cl_addr(offs[i])))], true, ""));
-    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "()", cl_stores(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v")), true, ""));
+    let at = cl_addr(sd, f.name, offs[i]);
+    let offset_body = [astbuild.s_return(cl_usize(offs[i]))];
+    if offs[i] < 0 {
+      offset_body = cl_round_body(cl_end(sd, i - 1, offs[i - 1]), cl_measure(f.type_name, "c_align"));
+    }
+    fvals = fvals.append(cl_load(f.type_name, at));
+    stores = stores.concat(cl_stores(f.type_name, at, dv_self_field(f.name)));
+    funcs = funcs.append(cl_func(sd, "c_offset_" + f.name, "", noparams, "usize", offset_body, false, ""));
+    funcs = funcs.append(cl_func(sd, "c_load_" + f.name, "", [cl_param("p", "usize")], f.type_name, [astbuild.s_return(cl_load(f.type_name, at))], true, ""));
+    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "()", cl_stores(f.type_name, at, astbuild.e_ident("v")), true, ""));
   }
   let lit = astbuild.e_struct_lit(sd.name, fnames, [], [], fvals, 0, 0);
   funcs = funcs.append(cl_func(sd, "c_load", "", [cl_param("p", "usize")], sd.name, [astbuild.s_return(lit)], true, "CLayout"));
