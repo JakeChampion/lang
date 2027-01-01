@@ -16818,8 +16818,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
-					} else if _, isTuple := pt.(ast.TupleType); isTuple && !containsParamType(pt) {
+					} else if tuple, isTuple := pt.(ast.TupleType); isTuple {
 						c.expectedType = pt
+						if containsParamType(pt) {
+							c.expectedType = c.openPartsHint(n.Args[i], tuple, s)
+						}
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
 					} else if _, isArray := pt.(ast.ArrayType); isArray {

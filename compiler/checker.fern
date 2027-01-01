@@ -53371,14 +53371,14 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
   }
-  if open_type_argument(c, s) {
-    c = ast.ExprCall { ...c, type_args: [] };
-  } else if !held_open_call_type(e, s).1 {
-    return e;
-  }
   let Some(sig) = free_generic_sig(c, s) else {
     return e;
   };
+  if open_type_argument(c, s) {
+    c = ast.ExprCall { ...c, type_args: [] };
+  } else if !held_open_call_type(e, s).1 && (c.type_args.len() > 0 || !any_generic_call_value(c.args, s)) {
+    return e;
+  }
   let (bn, bt) = call_type_bindings(sig, c, s);
   let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
   let spelled = spelled_type_args(sig, names, own_params_named(types, s));
