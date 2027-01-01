@@ -1,0 +1,824 @@
+// The behaviour of the map app: its state, its messages and its screen. The
+// frames of the map are in stage.fern, and app.fern has the device.
+import "core/cmp";
+import "std/android";
+import "std/android/draw";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/kv";
+import "std/math";
+import "std/option";
+import "std/path";
+import "std/result";
+import "std/string";
+import "std/worker";
+import "./archive";
+import "./area";
+import "./buttons";
+import "./camera";
+import "./download";
+import "./drive";
+import "./flight";
+import "./getting";
+import "./graph";
+import "./guide";
+import "./hand";
+import "./journey";
+import "./look";
+import "./panel";
+import "./places";
+import "./roadfile";
+import "./store";
+
+// What the app needs of the phone. `now` is a clock in ns. `dir` is the
+// directory of the map files. `places` gives the text of places.txt. `locate`
+// starts or stops the fixes, and gives false when the app does not have the
+// permission. `ask` shows the question for it. `take` gives the descriptor and
+// the name of a map file that another app sent. `say` speaks. `drive` keeps the
+// app at work with no window while it gets a text, which is for the notification,
+// and None ends that. The functions after `languages` are those of stage.fern.
+pub struct Device {
+  now: () => i64,
+  dir: string,
+  places: () => string,
+  locate: (bool) => bool,
+  ask: () => (),
+  take: () => Option[(i32, string)],
+  say: (string) => (),
+  drive: (Option[string]) => (),
+  languages: string[],
+  show: (look.Look) => (),
+  show_regions: (archive.MapFile[]) => (),
+  show_way: (i32[]) => (),
+  trim: (bool) => (),
+  busy: () => bool,
+}
+
+// The window of the map. `box` is the part that the bars of the system leave
+// free.
+@derive(cmp.Eq)
+pub struct Window { view: camera.View, box: hand.Box, density: f64, dark: bool }
+
+// A map file of the app.
+pub struct Region { path: string, file: archive.MapFile }
+
+// The place that the person chose.
+pub struct Chosen { name: string, note: string, x: f64, y: f64 }
+
+@derive(cmp.Eq)
+pub enum Page { Map, Search, Maps, Steps, Download }
+
+// The fixes of the phone: none, wanted but not yet allowed, or on.
+@derive(cmp.Eq)
+pub enum Fixes { Silent, Asked, Running }
+
+pub struct Model {
+  cam: camera.Camera,
+  window: Option[Window],
+  hand: hand.Hand,
+  flight: Option[flight.Flight],
+  page: Page,
+  query: string,
+  places: places.Place[],
+  found: places.Place[],
+  chosen: Option[Chosen],
+  me: Option[look.Me],
+  fixes: Fixes,
+  follow: bool,
+  regions: Region[],
+  note: string,
+  journey: journey.Journey,
+  address: string,
+  get: getting.Get,
+}
+
+pub enum Msg {
+  Seen(Window),
+  Fingers(ui.Finger[]),
+  Frame(i64),
+  Open(Page),
+  Typed(string),
+  Pick(i32),
+  First,
+  North,
+  Closer(f64),
+  Locate,
+  Moved(journey.Fix),
+  Resumed,
+  Paused,
+  Copy(i32, string),
+  Copied(i32, string, bool),
+  Show(i32),
+  Delete(i32),
+  Unpin,
+  Route,
+  Answered(i32, journey.Answer),
+  Begin,
+  End,
+  Address(string),
+  Ask,
+  Size(i32, Result[(getting.Want, i32), string]),
+  Get,
+  Look,
+  Got(i32, getting.Outcome),
+  Drop,
+  // The system needs memory. True when the window does not show.
+  Trim(bool),
+}
+
+// The most places that a search shows.
+const FOUND: i32 = 30;
+
+// The dp of a tile at a whole zoom.
+const TILE: f64 = 512.0;
+
+const WORLD_CREDIT: string = "Natural Earth";
+
+// The state of a new app, which opens the map files of the phone.
+pub function start(dev: Device): Model {
+  let (x, y) = camera.place_of(10.0, 30.0);
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(), address: "", get: getting.start(dev.dir) }
+}
+
+function regions(dev: Device): Region[] {
+  let out: Region[] = [];
+  for p in store.maps(dev.dir) {
+    if let Some(f) = archive.open(archive.Path(p)) {
+      out = out.append(Region { path: p, file: f });
+    }
+  }
+  out
+}
+
+pub function files(rs: [Region]): archive.MapFile[] {
+  let out: archive.MapFile[] = [];
+  for r in rs {
+    out = out.append(r.file);
+  }
+  out
+}
+
+// The camera goes to `to`, or is there at once before the window is known.
+function (own m: Model) fly(dev: Device, to: camera.Camera): own Model {
+  let still = m.hand.still();
+  match m.window {
+    Some(w) => Model { ...m, hand: still, flight: Some(flight.flight(w.view, m.cam, to, dev.now())) },
+    None => Model { ...m, cam: to },
+  }
+}
+
+// The map shows a place that the person chose.
+function (own m: Model) chose(dev: Device, p: places.Place): own Model {
+  let (x, y) = camera.place_of(p.longitude, p.latitude);
+  let to = camera.Camera { ...m.cam, x: x, y: y, zoom: p.zoom };
+  Model { ...m, page: Map, journey: m.journey.ended(), follow: false, chosen: Some(Chosen { name: p.name, note: p.country, x: x, y: y }) }.fly(dev, to)
+}
+
+// The zoom of a map that follows the phone.
+const STREET: f64 = 15.0;
+
+// The map goes to the phone.
+function (own m: Model) go_home(dev: Device): own Model {
+  if let journey.Driving(d) = m.journey.stage {
+    return Model { ...m, follow: true }.behind(dev, d);
+  }
+  let Some(me) = m.me else {
+    return m;
+  };
+  let to = camera.Camera { ...m.cam, x: me.x, y: me.y, zoom: m.cam.zoom.max(STREET) };
+  Model { ...m, follow: true }.fly(dev, to)
+}
+
+// The place of the car on the window, as parts of its width and its height.
+const CAR_X: f64 = 0.5;
+
+const CAR_Y: f64 = 0.66;
+
+// The time in ms from one fix to the next, and a little more, so that the map
+// does not stop between them.
+const STEP_MS: f64 = 1100.0;
+
+// The map goes with the car, and the way of the car is up.
+function (own m: Model) behind(dev: Device, d: drive.Drive): own Model {
+  let Some(w) = m.window else {
+    return m;
+  };
+  let v = w.view;
+  let car = (d.x / graph.WORLD, d.y / graph.WORLD);
+  let zoom = (17.3 - d.speed * 0.06).max(15.4);
+  let to = camera.Camera { x: car.0, y: car.1, zoom: zoom, turn: camera.wrapped(-d.heading() - math.PI / 2.0), lean: 0.85 };
+  let near = to.with_place(v, car, v.width as f64 * CAR_X, v.height as f64 * CAR_Y);
+  Model { ...m, hand: m.hand.still(), flight: Some(flight.glide(v, m.cam, near, dev.now(), STEP_MS)) }
+}
+
+function (own m: Model) moved(dev: Device, f: journey.Fix): own Model {
+  let (x, y) = camera.place_of(f.longitude, f.latitude);
+  let first = m.me.is_none();
+  let (trip, words) = m.journey.moved(f);
+  if let Some(text) = words {
+    dev.say(text);
+  }
+  let next = Model { ...m, me: Some(look.Me { x: x, y: y, metres: f.metres, heading: None }), journey: trip };
+  if let journey.Driving(d) = next.journey.stage {
+    return if next.follow { next.behind(dev, d) } else { next };
+  }
+  if first {
+    return next.go_home(dev);
+  }
+  if next.follow && next.flight.is_none() {
+    let to = camera.Camera { ...next.cam, x: x, y: y };
+    return next.fly(dev, to);
+  }
+  next
+}
+
+function (own m: Model) touched(dev: Device, fs: ui.Finger[]): own Model {
+  let Some(w) = m.window else {
+    return m;
+  };
+  let (h, cam, _) = m.hand.touched(m.cam, w.view, w.box, w.density, fs, dev.now());
+  let same = cam == m.cam;
+  Model { ...m, hand: h, cam: cam, flight: if h.held() { None } else { m.flight }, follow: m.follow && same && !h.coasting() }
+}
+
+// The place under a long press.
+function pinned_at(cam: camera.Camera, v: camera.View, x: f64, y: f64): Chosen {
+  let (px, py) = cam.place(v, x, y);
+  let (longitude, latitude) = camera.degrees_of(px - px.floor(), py);
+  Chosen { name: "Pin", note: places.written(latitude, longitude), x: px - px.floor(), y: py }
+}
+
+function (own m: Model) framed(ns: i64): own Model {
+  let Some(w) = m.window else {
+    return m;
+  };
+  if let Some((h, x, y)) = m.hand.pressed(w.density, ns) {
+    return Model { ...m, hand: h, chosen: Some(pinned_at(m.cam, w.view, x, y)) };
+  }
+  if let Some(f) = m.flight {
+    let (cam, done) = f.at(w.view, ns);
+    return Model { ...m, cam: cam, flight: if done { None } else { m.flight } };
+  }
+  if m.hand.coasting() {
+    let (h, cam) = m.hand.coasted(m.cam, w.view, ns);
+    return Model { ...m, hand: h, cam: cam };
+  }
+  m
+}
+
+// The places of the search for `text`. The first search reads the file.
+// The places of the search, which the app reads one time.
+function (m: Model) towns(dev: Device): places.Place[] {
+  if m.places.len() == 0 { places.read(dev.places()) } else { m.places }
+}
+
+function (own m: Model) opened(dev: Device, p: Page): own Model {
+  let all = if p == Download { m.towns(dev) } else { m.places };
+  Model { ...m, page: p, note: "", places: all }
+}
+
+function (own m: Model) typed(dev: Device, text: string): own Model {
+  let all = if text.len() > 0 { m.towns(dev) } else { m.places };
+  Model { ...m, query: text, places: all, found: places.search(all, text, FOUND) }
+}
+
+function (own m: Model) resumed(dev: Device): own Model {
+  if m.fixes == Silent {
+    return m;
+  }
+  Model { ...m, fixes: if dev.locate(true) { Running } else { Silent } }
+}
+
+function (own m: Model) locate(dev: Device): own Model {
+  let on = dev.locate(true);
+  if !on {
+    dev.ask();
+  }
+  Model { ...m, fixes: if on { Running } else { Asked }, follow: true }.go_home(dev)
+}
+
+// The copy of the file of another app to `path` ended.
+function (own m: Model) copied(dev: Device, fd: i32, path: string, there: bool): own Model {
+  if worker.parallel() {
+    store.done_with(fd);
+  }
+  if !there {
+    return Model { ...m, note: "The app cannot copy the file." };
+  }
+  let next = m.added(path);
+  let n = next.regions.len() - 1;
+  if next.note == "" { next.shown(dev, n) } else { next }
+}
+
+// The app has a new map file at `path`, which is the last one of its regions. The
+// note is not empty when the file is not a map.
+function (own m: Model) added(path: string): own Model {
+  let Some(f) = archive.open(archive.Path(path)) else {
+    store.remove(path);
+    return Model { ...m, note: "The file is not a map of vector tiles." };
+  };
+  store.remove(roadfile.path_of(path));
+  let rest = m.regions.filter((r: Region): bool => r.path != path);
+  Model { ...m, regions: rest.append(Region { path: path, file: f }), note: "" }
+}
+
+// The app asks the server for the size of the map of the area on the screen.
+function (own m: Model) asked(): own Model {
+  if m.address.trim().len() == 0 {
+    return m;
+  }
+  Model { ...m, get: m.get.asking() }
+}
+
+// What the question for the size asks for.
+function wants(m: Model, dev: Device): getting.Want {
+  let a = on_screen(m);
+  let typed = m.address.trim().to_owned();
+  getting.Want { id: dev.now(), url: if typed.contains("://") { typed } else { "https://" + typed }, name: store.free_name(dev.dir, name_of(m.places, a)), area: a, tag: "", size: 0i64 }
+}
+
+// The area that the window shows with north up.
+function on_screen(m: Model): area.Area {
+  let Some(w) = m.window else {
+    return area.Area { west: 0.0, south: 0.0, east: 0.0, north: 0.0 };
+  };
+  let size = m.cam.size(w.view);
+  let (x, y) = (w.view.width as f64 / 2.0 / size, w.view.height as f64 / 2.0 / size);
+  let (west, north) = camera.degrees_of((m.cam.x - x).max(0.0), (m.cam.y - y).max(0.0));
+  let (east, south) = camera.degrees_of((m.cam.x + x).min(1.0), (m.cam.y + y).min(1.0));
+  area.Area { west: west, south: south, east: east, north: north }
+}
+
+// The name of the map of an area: its largest town, first from the middle of the
+// area, or the numbers of its middle.
+function name_of(all: [places.Place], a: area.Area): string {
+  let (latitude, longitude) = ((a.south + a.north) / 2.0, (a.west + a.east) / 2.0);
+  let (high, wide) = ((a.north - a.south) / 2.0, (a.east - a.west) / 2.0);
+  for part in [0.4, 1.0] {
+    for p in all {
+      if p.country != "" && (p.longitude - longitude).abs() < wide * part && (p.latitude - latitude).abs() < high * part {
+        return p.name.replace("/", "-");
+      }
+    }
+  }
+  latitude.to_string_prec(2) + ", " + longitude.to_string_prec(2)
+}
+
+// The download with the number `turn` ended. A map that the person does not want
+// now goes away.
+function (own m: Model) got(dev: Device, turn: i32, o: getting.Outcome): own Model {
+  let wanted = m.get.has(turn);
+  let next = Model { ...m, get: m.get.done(dev.dir, turn, o) };
+  let getting.Whole(path) = o else {
+    return next;
+  };
+  if !wanted {
+    store.remove(path);
+    return next;
+  }
+  let on = next.page == Download;
+  let done = next.added(path);
+  Model { ...done, page: if on { Maps } else { done.page } }
+}
+
+// The map goes to the region `i`.
+function (own m: Model) shown(dev: Device, i: i32): own Model {
+  if i < 0 || i >= m.regions.len() {
+    return m;
+  }
+  let h = m.regions[i].file.archive.header;
+  let (x0, y0) = camera.place_of(h.west, h.north);
+  let (x1, y1) = camera.place_of(h.east, h.south);
+  m.over(dev, x0, y0, x1, y1, h.max_zoom as f64)
+}
+
+// The map shows the places from x0, y0 to x1, y1.
+function (own m: Model) over(dev: Device, x0: f64, y0: f64, x1: f64, y1: f64, most: f64): own Model {
+  let zoom = match m.window {
+    Some(w) => (w.view.width as f64 / w.view.tile / (x1 - x0).max(1.0e-9)).log2().min((w.view.height as f64 / w.view.tile / (y1 - y0).max(1.0e-9)).log2()),
+    None => 5.0,
+  };
+  let to = camera.Camera { ...m.cam, x: (x0 + x1) / 2.0, y: (y0 + y1) / 2.0, zoom: zoom.min(most) };
+  Model { ...m, page: Map, follow: false }.fly(dev, to)
+}
+
+function (own m: Model) without(i: i32): own Model {
+  if i < 0 || i >= m.regions.len() {
+    return m;
+  }
+  let path = m.regions[i].path;
+  store.remove(path);
+  store.remove(roadfile.path_of(path));
+  Model { ...m, regions: m.regions.filter((r: Region): bool => r.path != path) }
+}
+
+// The map with its new window. The camera keeps its place.
+function (own m: Model) seen(w: Window): own Model {
+  Model { ...m, window: Some(w), cam: m.cam.held(w.view), flight: None }
+}
+
+function (own m: Model) picked(dev: Device, i: i32): own Model {
+  let Some(p) = m.found.get(i) else {
+    return m;
+  };
+  m.chose(dev, p)
+}
+
+// Asks for a way to the chosen place.
+function (own m: Model) route(dev: Device): own Model {
+  let Some(c) = m.chosen else {
+    return m;
+  };
+  let asked = Model { ...m, journey: m.journey.to_place(c.x, c.y) };
+  if asked.fixes == Running { asked } else { asked.locate(dev) }
+}
+
+// The map shows the whole trip that a worker found.
+function (own m: Model) answered(dev: Device, turn: i32, a: journey.Answer): own Model {
+  let trip = m.journey.answered(turn, a);
+  let next = Model { ...m, journey: trip };
+  let journey.Ready(t) = trip.stage else {
+    return next;
+  };
+  let (x0, y0, x1, y1) = (t.points[0], t.points[1], t.points[0], t.points[1]);
+  for i in 1..t.points.len() / 2 {
+    x0 = x0.min(t.points[2 * i]);
+    x1 = x1.max(t.points[2 * i]);
+    y0 = y0.min(t.points[2 * i + 1]);
+    y1 = y1.max(t.points[2 * i + 1]);
+  }
+  // The bar and the card are over the ends of the window.
+  let (dx, dy) = (0.1 * ((x1 - x0) as f64), 0.35 * ((y1 - y0) as f64));
+  Model { ...next, page: Map, follow: false }.over(dev, (x0 as f64 - dx) / graph.WORLD, (y0 as f64 - dy) / graph.WORLD, (x1 as f64 + dx) / graph.WORLD, (y1 as f64 + dy) / graph.WORLD, 16.0)
+}
+
+function (own m: Model) begun(dev: Device): own Model {
+  Model { ...m, page: Map, journey: m.journey.started() }.go_home(dev)
+}
+
+// The app is not on the screen. The fixes go on during a drive.
+function (own m: Model) paused(dev: Device): own Model {
+  if !m.journey.drives() {
+    let _ = dev.locate(false);
+  }
+  m
+}
+
+// The trip ends, and north is up again.
+function (own m: Model) parked(dev: Device): own Model {
+  let to = camera.Camera { ...m.cam, turn: 0.0, lean: 0.0 };
+  Model { ...m, page: Map, journey: m.journey.ended() }.fly(dev, to)
+}
+
+function (own m: Model) north(dev: Device): own Model {
+  let to = camera.Camera { ...m.cam, turn: 0.0, lean: 0.0 };
+  Model { ...m, follow: m.follow && !m.journey.drives() }.fly(dev, to)
+}
+
+// fern-lint: allow cyclomatic-complexity
+function updated(own m: Model, msg: Msg, dev: Device): own Model {
+  match msg {
+    Seen(w) => m.seen(w),
+    Fingers(fs) => m.touched(dev, fs),
+    Frame(ns) => m.framed(ns),
+    Open(p) => m.opened(dev, p),
+    Typed(text) => m.typed(dev, text),
+    Pick(i) => m.picked(dev, i),
+    First => m.picked(dev, 0),
+    North => m.north(dev),
+    Closer(levels) => m.closer(dev, levels),
+    Locate => m.locate(dev),
+    Moved(f) => m.moved(dev, f),
+    Resumed => m.resumed(dev),
+    Paused => m.paused(dev),
+    Trim(_) => m,
+    Copy(_, name) => Model { ...m, page: Maps, note: "The app copies " + name + "." }.resumed(dev),
+    Copied(fd, path, there) => m.copied(dev, fd, path, there),
+    Show(i) => m.shown(dev, i),
+    Delete(i) => m.without(i),
+    Unpin => Model { ...m, chosen: None, journey: m.journey.ended() },
+    Route => m.route(dev),
+    Answered(turn, a) => m.answered(dev, turn, a),
+    Begin => m.begun(dev),
+    End => m.parked(dev),
+    Address(text) => Model { ...m, address: text },
+    Ask => m.asked(),
+    Size(turn, a) => Model { ...m, get: m.get.answered(turn, a) },
+    Get => Model { ...m, get: m.get.started(dev.dir) },
+    Look => Model { ...m, get: m.get.looked(dev.dir) },
+    Got(turn, o) => m.got(dev, turn, o),
+    Drop => Model { ...m, get: m.get.ended(dev.dir) },
+  }
+}
+
+function (own m: Model) closer(dev: Device, levels: f64): own Model {
+  let Some(w) = m.window else {
+    return m;
+  };
+  let h = m.hand.zooming(levels, w.view.width as f64 / 2.0, w.view.height as f64 / 2.0, dev.now());
+  Model { ...m, hand: h, flight: None }
+}
+
+// The copy of a file that another app sent runs on a worker, and the search for
+// a way and the download of a map too.
+function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
+  let dir = dev.dir;
+  if let Copy(fd, name) = msg {
+    let to = store.path_for(dir, name);
+    return [worker.spawn((): Msg => Copied(fd, to, store.keep(fd, to)))];
+  }
+  if m.get.fresh {
+    return [download_job(m, dev)];
+  }
+  let j = m.journey;
+  if !j.ask {
+    return [];
+  }
+  let maps = m.regions.map((r: Region): string => r.path);
+  let (turn, recent, to) = (j.turn, j.recent, j.to);
+  [worker.spawn((): Msg => Answered(turn, journey.way(maps, recent, to)))]
+}
+
+function download_job(m: Model, dev: Device): own worker.Worker[Msg] {
+  let (dir, turn) = (dev.dir, m.get.turn);
+  if let getting.Getting(w, _) = m.get.stage {
+    return worker.spawn((): Msg => Got(turn, getting.got_at(dir, w)));
+  }
+  let w = wants(m, dev);
+  worker.spawn((): Msg => Size(turn, getting.sized_at(w)))
+}
+
+// The language of the names, such as "de".
+function tag(dev: Device): string {
+  match dev.languages.first() {
+    Some(l) => l.split("-")[0].to_ascii_lower(),
+    None => "en",
+  }
+}
+
+// The mark of the phone. During a drive it is on the road, and a map that goes
+// with the car has it always at the same place of the window.
+function (m: Model) car(w: Window): Option[look.Me] {
+  let journey.Driving(d) = m.journey.stage else {
+    return m.me;
+  };
+  if !m.follow {
+    return Some(look.Me { x: d.x / graph.WORLD, y: d.y / graph.WORLD, metres: 0.0, heading: Some(d.heading()) });
+  }
+  let (x, y) = m.cam.place(w.view, w.view.width as f64 * CAR_X, w.view.height as f64 * CAR_Y);
+  Some(look.Me { x: x, y: y, metres: 0.0, heading: Some(-m.cam.turn - math.PI / 2.0) })
+}
+
+// What the map shows now.
+pub function shows(m: Model, dev: Device): Option[look.Look] {
+  let w = m.window?;
+  let pin = match m.chosen {
+    Some(c) => Some((c.x, c.y)),
+    None => None,
+  };
+  Some(look.Look { cam: m.cam, view: w.view, dark: w.dark, density: w.density, tag: tag(dev), marks: look.Marks { me: m.car(w), pin: pin } })
+}
+
+// The names of the makers of the data that the map shows.
+pub function credits(m: Model): string {
+  let out = WORLD_CREDIT;
+  for r in m.regions {
+    if r.file.credit.len() > 0 && !out.contains(r.file.credit) {
+      out = r.file.credit + ", " + out;
+    }
+  }
+  out
+}
+
+// A round button over the map.
+function round(name: string, say: string, paint: (draw.Frame, i32, i32, i32, i32) => (), msg: Msg): ui.El[Msg] {
+  ui.canvas[Msg](name, paint).width(48.0).height(48.0).background(ui.Surface).rounded(24.0).on_tap(msg).described(say)
+}
+
+function tools(m: Model, s: ui.Screen): ui.El[Msg] {
+  let (ink, back) = (s.theme.ink, s.theme.surface);
+  let follow = m.follow && m.me.is_some();
+  let kids: ui.El[Msg][] = [];
+  if m.cam.turn != 0.0 || m.cam.lean != 0.0 {
+    let degrees = (m.cam.turn * 180.0 / math.PI).round() as i32;
+    kids = kids.append(round(f"compass {degrees} {ink}", "North is up", buttons.compass(m.cam.turn, s.theme.outline), North));
+  }
+  kids = kids.append(round(f"more {ink}", "Zoom in", buttons.zoom(ink, true), Closer(1.0)));
+  kids = kids.append(round(f"less {ink}", "Zoom out", buttons.zoom(ink, false), Closer(-1.0)));
+  let blue = if follow { s.theme.primary } else { ink };
+  kids = kids.append(round(f"locate {blue} {follow}", "My place", buttons.locate(blue, back, follow), Locate));
+  ui.column(kids).spaced(12.0)
+}
+
+function acts(): panel.Acts[Msg] {
+  panel.Acts { go: Route, begin: Begin, steps: Open(Steps), end: End }
+}
+
+function card(c: Chosen, j: journey.Journey): ui.El[Msg] {
+  let words = ui.column([ui.text[Msg](c.name).sized(18.0).weighted(500).clamped(1), ui.text[Msg](c.note).colored(ui.Muted).clamped(1)].take(if c.note == "" { 1 } else { 2 })).spaced(2.0).wide();
+  let top = ui.row([words, ui.text_button("Close", Unpin)]).aligned(ui.Center).wide();
+  ui.column([top, panel.trip_row(j, acts())]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+}
+
+// The top and the bottom of the map: the search and the card of a place, or the
+// next step and the time of a drive.
+function bars(m: Model, s: ui.Screen): (ui.El[Msg][], ui.El[Msg][]) {
+  if let journey.Driving(d) = m.journey.stage {
+    return ([panel.next_step(d, s.theme.on_primary)], [panel.drive_bar(d, acts())]);
+  }
+  if m.journey.drives() {
+    return ([], [panel.again_bar(acts())]);
+  }
+  let low: ui.El[Msg][] = match m.chosen {
+    Some(c) => [card(c, m.journey)],
+    None => [],
+  };
+  ([search_bar(s)], low)
+}
+
+function search_bar(s: ui.Screen): ui.El[Msg] {
+  ui.row([
+    ui.row([ui.text[Msg]("Search for a place").colored(ui.Muted)]).aligned(ui.Center).height(48.0).wide().on_tap(Open(Search)).described("Search"),
+    ui.canvas[Msg](f"menu {s.theme.ink}", buttons.menu(s.theme.ink)).width(40.0).height(40.0).on_tap(Open(Maps)).described("Map files"),
+  ]).aligned(ui.Center).padding_xy(20.0, 6.0).background(ui.Surface).rounded(28.0).wide()
+}
+
+function map_page(m: Model, s: ui.Screen): ui.El[Msg] {
+  let (high, cards) = bars(m, s);
+  let low = [ui.row([ui.space[Msg]().grow(1.0), tools(m, s)]).wide()].concat(cards);
+  low = low.append(ui.row([ui.text[Msg](credits(m)).sized(11.0).colored(ui.Muted).padding_xy(6.0, 2.0).background(ui.Surface).rounded(6.0)]));
+  let over = ui.column(high.append(ui.space[Msg]().grow(1.0)).append(ui.column(low).spaced(12.0).wide())).padding(12.0).wide().tall();
+  ui.stack([ui.box[Msg]().wide().tall().on_fingers("map", (fs: ui.Finger[]): Msg => Fingers(fs)), over]).wide().tall()
+}
+
+function found_row(p: places.Place, i: i32): ui.El[Msg] {
+  ui.column([ui.text[Msg](p.name).clamped(1), ui.text[Msg](if p.country.len() > 0 { p.country } else { "Country" }).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(2.0).padding_xy(20.0, 10.0).wide().on_tap(Pick(i)).described(p.name)
+}
+
+function search_page(m: Model): ui.El[Msg] {
+  let field = ui.field[Msg]("search", m.query, "A town, a country, or 51.5, -0.12").on_edit((text: string): Msg => Typed(text)).on_submit(First).wide();
+  let rows: ui.El[Msg][] = [];
+  for i in 0..m.found.len() {
+    rows = rows.append(found_row(m.found[i], i));
+  }
+  if m.query.trim().len() > 0 && rows.len() == 0 {
+    rows = rows.append(ui.text[Msg]("No place has this name.").colored(ui.Muted).padding(20.0));
+  }
+  ui.column([ui.app_bar("Search", Some(Open(Map)), []), field.padding_xy(16.0, 8.0), ui.column(rows).wide().scroll("found").grow(1.0)]).background(ui.Background).wide().tall()
+}
+
+function region_row(r: Region, i: i32): ui.El[Msg] {
+  let h = r.file.archive.header;
+  let name = path.stem(r.path).unwrap_or(r.path);
+  let words = ui.column([ui.text[Msg](name).clamped(1), ui.text[Msg](f"Zooms {h.min_zoom} to {h.max_zoom}").sized(13.0).colored(ui.Muted)]).spaced(2.0).wide().on_tap(Show(i)).described("Show " + name);
+  ui.row([words, ui.text_button("Delete", Delete(i)).described("Delete " + name)]).aligned(ui.Center).padding_xy(20.0, 8.0).wide()
+}
+
+function maps_page(m: Model): ui.El[Msg] {
+  let rows: ui.El[Msg][] = [];
+  if m.note.len() > 0 {
+    rows = rows.append(ui.text[Msg](m.note).wrapped().padding_xy(20.0, 12.0));
+  }
+  for i in 0..m.regions.len() {
+    rows = rows.append(region_row(m.regions[i], i));
+  }
+  rows = rows.append(ui.text[Msg]("The app has a map of the world with few details. To add a region with streets, get it from a web server, or open a .pmtiles file with vector tiles from the files app of your phone and choose Fern Map.").wrapped().colored(ui.Muted).padding(20.0));
+  rows = rows.append(ui.row([ui.button(if m.get.stored() { "Show the download" } else { "Get the area on the map" }, Open(Download))]).padding_xy(20.0, 0.0));
+  ui.column([ui.app_bar("Map files", Some(Open(Map)), []), ui.column(rows).wide().scroll("maps").grow(1.0)]).background(ui.Background).wide().tall()
+}
+
+function download_page(m: Model): ui.El[Msg] {
+  let acts = download.Acts { typed: (text: string): Msg => Address(text), ask: Ask, begin: Get, end: Drop };
+  ui.column([ui.app_bar("Get a map", Some(Open(Maps)), []), ui.column(download.page(m.get, m.address, name_of(m.places, on_screen(m)), acts)).spaced(16.0).padding(20.0).wide().scroll("download").grow(1.0)]).background(ui.Background).wide().tall()
+}
+
+function steps_page(m: Model, s: ui.Screen): ui.El[Msg] {
+  let kids = [ui.app_bar("Steps", Some(Open(Map)), [])];
+  if let Some(t) = m.journey.line() {
+    kids = kids.append(panel.steps[Msg](t, s.theme.ink));
+  }
+  ui.column(kids).background(ui.Background).wide().tall()
+}
+
+pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
+  match m.page {
+    Map => map_page(m, s),
+    Search => search_page(m),
+    Maps => maps_page(m),
+    Steps => steps_page(m, s),
+    Download => download_page(m),
+  }
+}
+
+// The window of the screen `s`.
+function window(s: ui.Screen): Window {
+  let box = hand.Box { left: s.left as f64, top: s.top as f64, width: (s.w - s.left - s.right) as f64, height: (s.h - s.top - s.bottom) as f64 };
+  Window { view: camera.View { width: s.w, height: s.h, tile: TILE * s.d }, box: box, density: s.d, dark: s.dark }
+}
+
+// The keyboard of the search makes the screen smaller, so only the page of the
+// map tells its window.
+function seen(m: Model, s: ui.Screen): Option[Msg] {
+  let now = window(s);
+  if s.w <= 0 || s.h <= 0 || m.page != Map && m.window.is_some() || m.window == Some(now) {
+    return None;
+  }
+  Some(Seen(now))
+}
+
+// The message of an event of the phone.
+function system(e: android.Event, dev: Device): Option[Msg] {
+  match e {
+    android.Resume => match dev.take() {
+      Some(f) => Some(Copy(f.0, f.1)),
+      None => Some(Resumed),
+    },
+    android.Pause => Some(Paused),
+    _ => None,
+  }
+}
+
+function back(m: Model): Option[Msg] {
+  if m.page != Map {
+    return Some(Open(if m.page == Download { Maps } else { Map }));
+  }
+  if m.journey.drives() {
+    return Some(End);
+  }
+  if m.chosen.is_some() { Some(Unpin) } else { None }
+}
+
+function save(m: Model, k: kv.Store): kv.Store {
+  let c = m.cam;
+  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address)
+}
+
+function restore(own m: Model, k: kv.Store): own Model {
+  let ns: f64[] = [];
+  for t in k.text("camera", "").split(" ") {
+    if let Ok(n) = t.parse[f64]() {
+      if n.is_finite() {
+        ns = ns.append(n);
+      }
+    }
+  }
+  let old = Model { ...m, address: k.text("address", "") };
+  if ns.len() != 5 { old } else { Model { ...old, cam: camera.Camera { x: ns[0], y: ns[1], zoom: ns[2], turn: ns[3], lean: ns[4] } } }
+}
+
+// The state after the map got what it must show.
+function effects(own m: Model, dev: Device): own Model {
+  if let Some(l) = shows(m, dev) {
+    dev.show(l);
+  }
+  m
+}
+
+function animating(m: Model, dev: Device): bool {
+  m.page == Map && (m.flight.is_some() || m.hand.coasting() || m.hand.held() || dev.busy())
+}
+
+// The text of the notification during a drive.
+function notice(j: journey.Journey): Option[string] {
+  if let journey.Driving(d) = j.stage {
+    let (s, far) = d.next();
+    return Some(f"In {drive.distance(far, false)}, {drive.action(s)}");
+  }
+  if j.drives() { Some("The app looks for a new way.") } else { None }
+}
+
+// The number of the trip whose line the map shows, or 0.
+function way_of(j: journey.Journey): i32 {
+  if j.line().is_some() { j.turn } else { 0 }
+}
+
+// The update of the app, with the changes of the map files and of the trip on
+// the stage and on the phone.
+function update(own m: Model, msg: Msg, dev: Device): own Model {
+  let old = way_of(m.journey);
+  let next = updated(Model { ...m, journey: m.journey.asked(), get: getting.Get { ...m.get, fresh: false } }, msg, dev);
+  if way_of(next.journey) != old {
+    dev.show_way(next.journey.line().map((t: guide.Trip): i32[] => t.points).unwrap_or([]));
+  }
+  dev.drive(notice(next.journey));
+  match msg {
+    Copied(_, _, _) | Delete(_) | Got(_, _) => {
+      dev.show_regions(files(next.regions));
+    },
+    Trim(all) => {
+      dev.trim(all);
+    },
+    _ => {}
+  }
+  next
+}
+
+// The ms from one look at the bytes of a download to the next.
+const PROGRESS: i32 = 500;
+
+pub function program(dev: Device): ui.Program[Model, Msg] {
+  ui.program(view, (own m: Model, msg: Msg): own Model => update(m, msg, dev)).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => jobs(m, msg, dev)).with_effects((own m: Model): own Model => effects(m, dev)).with_frames((m: Model): bool => animating(m, dev), (ns: i64): Msg => Frame(ns)).with_visible((m: Model, s: ui.Screen, _l: ui.Layout, _i: ui.Input): Option[Msg] => seen(m, s)).with_state(save, restore).with_tick((m: Model): i32 => if m.get.runs() { PROGRESS } else { -1 }, Look).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, dev))
+}

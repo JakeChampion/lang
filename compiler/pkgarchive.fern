@@ -127,7 +127,7 @@ function write_entry(tmp: string, t: u8[], e: Entry): string {
   if err.len() > 0 {
     return err;
   }
-  match write_file_bytes(dst, bytes(t, e.at, e.at + e.size)) {
+  match filesystem.write_bytes(dst, bytes(t, e.at, e.at + e.size)) {
     Ok(_) => {},
     Err(we) => {
       return "cannot write " + dst + ": " + we.message();

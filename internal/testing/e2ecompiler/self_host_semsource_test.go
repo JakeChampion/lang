@@ -657,7 +657,7 @@ function handle_lit(): usize { let p: usize = 16; return p; }
 // no payload, so the arm's binding names nothing and the box is a tag with a
 // zero word behind it.
 function saved(path: string, text: string): i32 {
-    match (write_file(path, text)) {
+    match (filesystem.write(path, text)) {
         Ok(u) => { return 1; },
         Err(e) => { return 0; }
     }
@@ -3398,7 +3398,7 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
     return 0 - 1;
 }
 @noinline function wrote(path: string, text: string): i32 {
-    match (write_file(path, text)) { Ok(u) => { return 1; }, Err(e) => { return 0; } }
+    match (filesystem.write(path, text)) { Ok(u) => { return 1; }, Err(e) => { return 0; } }
     return 0 - 1;
 }
 @noinline function unlinked(path: string): i32 {

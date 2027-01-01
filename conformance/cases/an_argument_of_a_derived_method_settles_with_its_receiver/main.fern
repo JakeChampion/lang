@@ -1,0 +1,60 @@
+// A derived method of a generic type takes an argument of the type of its
+// receiver. The two settle together, in each direction.
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Ord)
+struct Box[T] { v: T }
+
+@derive(cmp.Eq)
+struct Pair[A, B] { a: A, b: B }
+
+@derive(cmp.Eq)
+enum Maybe[T] { Nothing, Just(T) }
+
+function structs(wide: i64): () {
+  let a = Box { v: 2 };
+  let b = Box { v: 3 };
+  print(a.eq(b));
+  print(a.v + 5000000000);
+  print(b.v + 5000000000);
+  let c = Box { v: 2 };
+  print(c.eq(Box { v: wide }));
+  let d = Box { v: 3 };
+  print(Box { v: wide }.eq(d));
+  let e = Box { v: 2 };
+  print(e.eq(Box { v: 5000000002 }));
+  print(Box { v: 7 }.eq(Box { v: wide }));
+  let g = Box { v: 2 };
+  print(g.cmp(Box { v: 5000000000 }) < 0);
+}
+
+function floats(half: f32): () {
+  let a = Box { v: 2.5 };
+  let b = Box { v: 0.5 };
+  print(a.eq(b));
+  print(a.v + half);
+}
+
+function pairs(small: u8, wide: i64): () {
+  let a = Pair { a: 2, b: 3 };
+  let b = Pair { a: 2, b: 3 };
+  print(a.eq(b));
+  print(a.b + 5000000000);
+  let c = Pair { a: 3, b: 7 };
+  print(c.eq(Pair { a: small, b: wide }));
+}
+
+function enums(wide: i64): () {
+  let a = Just(7);
+  print(a.eq(Just(wide)));
+  let b = Nothing;
+  print(b.eq(Just(wide)));
+}
+
+function main(): i32 {
+  structs(7);
+  floats(0.5);
+  pairs(3, 7);
+  enums(7);
+  0
+}

@@ -50,18 +50,18 @@ function main(): i32 {
   if old == "" || keys == "" {
     return r2.finish();
   }
-  let identity = write_file(old + "/identity", SEED);
-  let peers = write_file(old + "/peers", SEED);
+  let identity = filesystem.write(old + "/identity", SEED);
+  let peers = filesystem.write(old + "/peers", SEED);
   r2 = r2.it("failed seal preserves the identity", () => test.assert_true(identity_store.load(keys, old, new_store, unavailable, open).is_err()));
   r2 = r2.it("plaintext available to retry", () => test.assert_file_contents(old + "/identity", SEED));
   r2 = r2.it("old identity migrates without changing", () => same(identity_store.load(keys, old, new_store, seal, open)));
   r2 = r2.it("restart opens the sealed identity", () => same(identity_store.load(keys, old, new_store, unavailable, open)));
-  let duplicate = write_file(keys + "/identity", SEED);
+  let duplicate = filesystem.write(keys + "/identity", SEED);
   r2 = r2.it("unavailable keystore cannot fall back to plaintext", () => test.assert_true(identity_store.load(keys, old, new_store, seal, unavailable).is_err()));
   r2 = r2.it("retry completes interrupted cleanup", () => same(identity_store.load(keys, old, new_store, unavailable, open)));
   r2 = r2.it("no plaintext in no-backup directory", () => test.assert_file_not_exists(keys + "/identity"));
   let removed = filesystem.remove(keys + "/identity.sealed");
-  let prior = write_file(keys + "/identity", SEED);
+  let prior = filesystem.write(keys + "/identity", SEED);
   r2 = r2.it("no-backup identity also migrates", () => same(identity_store.load(keys, old, new_store, seal, open)));
   r2 = r2.it("failed migration preserves the old list", () => test.assert_true(key_files.load(keys, old, new_store, unavailable, open, mark).is_err()));
   r2 = r2.it("legacy list stays available for retry", () => test.assert_file_contents(old + "/peers", SEED));
@@ -69,7 +69,7 @@ function main(): i32 {
   r2 = r2.it("retry opens committed peers", () => same_peer(key_files.load(keys, old, new_store, unavailable, open, mark)));
   r2 = r2.it("old identity removed", () => test.assert_file_not_exists(old + "/identity"));
   r2 = r2.it("old peers removed", () => test.assert_file_not_exists(old + "/peers"));
-  let stale = write_file(old + "/peers", "stale phones");
+  let stale = filesystem.write(old + "/peers", "stale phones");
   r2 = r2.it("stale peer fixture written", () => test.assert_is_ok(stale));
   r2 = r2.it("existing peers preserved", () => same_peer(key_files.load(keys, old, new_store, unavailable, open, mark)));
   r2 = r2.it("stale plain file removed", () => test.assert_file_not_exists(old + "/peers"));
@@ -100,12 +100,12 @@ function main(): i32 {
       return test.fail("read peer list");
     };
     let last = envelope.len() - 1;
-    let changed = write_file_bytes(keys + "/peers.sealed", envelope.with(last, envelope[last] ^ 1u8));
+    let changed = filesystem.write_bytes(keys + "/peers.sealed", envelope.with(last, envelope[last] ^ 1u8));
     test.assert_true(changed.is_ok() && key_files.load(keys, old, new_store, seal, open, mark).is_err())
   });
-  let truncated = write_file(keys + "/peers.sealed", "incomplete");
+  let truncated = filesystem.write(keys + "/peers.sealed", "incomplete");
   r2 = r2.it("an unreadable sealed list is refused", () => test.assert_true(key_files.load(keys, old, new_store, seal, open, mark).is_err()));
-  let corrupted = write_file(keys + "/identity.sealed", "bad envelope");
+  let corrupted = filesystem.write(keys + "/identity.sealed", "bad envelope");
   r2 = r2.it("damaged envelope is refused", () => test.assert_true(identity_store.load(keys, old, new_store, seal, open).is_err()));
   r2 = r2.it("damaged envelope is preserved", () => test.assert_file_contents(keys + "/identity.sealed", "bad envelope"));
   let clear = filesystem.remove(keys + "/identity.sealed");
@@ -114,11 +114,11 @@ function main(): i32 {
   r2 = r2.it("a completed migration requires its sealed list", () => test.assert_true(key_files.load(keys, old, (): Result[bool, string] => Ok(true), seal, open, mark).is_err()));
   let clear_old_peers = filesystem.remove(old + "/peers");
   r2 = r2.it("a provisioned key requires the sealed identity", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Ok(true), seal, open).is_err()));
-  let legacy_copy = write_file(old + "/identity", SEED);
+  let legacy_copy = filesystem.write(old + "/identity", SEED);
   r2 = r2.it("legacy migration requires an unused key alias", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Ok(true), seal, open).is_err()));
   r2 = r2.it("a failed key lookup stops provisioning", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Err("key store unavailable"), seal, open).is_err()));
   r2 = r2.it("a failed recovery preserves the legacy file", () => test.assert_file_contents(old + "/identity", SEED));
-  let malformed = write_file(old + "/identity", "incomplete");
+  let malformed = filesystem.write(old + "/identity", "incomplete");
   r2 = r2.it("fresh install keeps the same seed after restart", () => {
     let Ok(first) = identity_store.load(keys, old, new_store, seal, open) else {
       return test.fail("first install");

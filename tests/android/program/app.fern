@@ -57,7 +57,7 @@ function copied(ctx: usize, program: string): string {
   let Ok(image) = filesystem.read_bytes(program) else {
     return "";
   };
-  if let Err(e) = write_file_bytes(copy, image) {
+  if let Err(e) = filesystem.write_bytes(copy, image) {
     return "";
   }
   if let Err(e) = filemode.set(copy, 493) {

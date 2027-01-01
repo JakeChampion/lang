@@ -1920,18 +1920,19 @@ function spaced(text: string): string {
   text.replace("\r\n", " ").replace("\n", " ").replace("\t", " ")
 }
 
-// `t` with the characters `rest` in a row. Each character with a position
-// is a piece.
-function (own t: Typed) with_letters(s: Source, rest: string, given: Given[], look: Look): Typed {
+// `t` with the characters of `text` in a row. Each character with a position
+// is a piece. A byte that is not part of a character counts as one.
+function (own t: Typed) with_letters(s: Source, text: string, given: Given[], look: Look): Typed {
   let last = given.fold(0, (most: i32, g: Given) => most.max(g.end()));
-  while rest.len() > 0 && t.budget >= 0i64 {
-    let end = if t.count + 1 < last { utf8.decode_at(rest, 0).unwrap_or((0, 1)).1 } else { rest.len() };
+  let at = 0;
+  while at < text.len() && t.budget >= 0i64 {
+    let end = if t.count + 1 < last { at + utf8.decode_at(text, at).unwrap_or((0, 1)).1 } else { text.len() };
     t = t.placed(given, look.letters);
-    let part = rest.take(end);
+    let part = slice_unchecked(text, at, end).to_owned();
     let words = if t.gap { " " + part } else { part };
     t = t.with_words(s, words, look);
     t = Typed { ...t, gap: false, count: t.count + part.codepoint_count() };
-    rest = rest.drop(end);
+    at = end;
   }
   t
 }

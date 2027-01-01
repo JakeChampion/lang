@@ -279,19 +279,19 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     demo: (): string[] => demo(dir),
     now: (): i64 => clock.monotonic_nanos(),
     dirs: (at: string): string[] => dirs(at),
-    keep: (folder: string): () => { let kept = write_file(dir + "/../folder.txt", folder); },
+    keep: (folder: string): () => { let kept = filesystem.write(dir + "/../folder.txt", folder); },
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
-    save: (text: string): () => { let saved = write_file(dir + "/../library.tsv", text); },
-    keep_lists: (text: string): () => { let saved = write_file(dir + "/../playlists.txt", text); },
-    keep_prefs: (text: string): () => { let saved = write_file(dir + "/../settings.txt", text); },
-    keep_place: (text: string): () => { let saved = write_file(dir + "/../place.txt", text); },
-    write_bytes: (path: string, bytes: u8[]): bool => write_file_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
+    save: (text: string): () => { let saved = filesystem.write(dir + "/../library.tsv", text); },
+    keep_lists: (text: string): () => { let saved = filesystem.write(dir + "/../playlists.txt", text); },
+    keep_prefs: (text: string): () => { let saved = filesystem.write(dir + "/../settings.txt", text); },
+    keep_place: (text: string): () => { let saved = filesystem.write(dir + "/../place.txt", text); },
+    write_bytes: (path: string, bytes: u8[]): bool => filesystem.write_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
     ask_write: (path: string): bool => store.ask_write(ctx, path),
     to_back: (): () => android.to_background(ctx),
     asked: (): tune.Msg[] => of_action(intents.take_action(ctx), clock.monotonic_nanos()),
-    write_text: (path: string, text: string): bool => write_file(path, text).is_ok(),
+    write_text: (path: string, text: string): bool => filesystem.write(path, text).is_ok(),
     kept: (name: string): u8[] => read(dir + "/../covers/" + name),
-    put: (name: string, bytes: u8[]): () => { let kept = write_file_bytes(dir + "/../covers/" + name, bytes); },
+    put: (name: string, bytes: u8[]): () => { let kept = filesystem.write_bytes(dir + "/../covers/" + name, bytes); },
     show: (now: tune.Now): () => show(ctx, media, now),
     quit: (title: string): () => quit(ctx, media, title),
     wake: (): tune.Awake => wake(ctx),
@@ -339,7 +339,7 @@ function demo(dir: string): string[] {
     if let Ok(file) = library.demo_file(which) {
       let path = dir + "/" + library.demo_name(which);
       let made = filesystem.make_directories(path.take(path.len() - path.split("/").last().unwrap_or("").len() - 1));
-      if let Ok(_) = write_file_bytes(path, file) {
+      if let Ok(_) = filesystem.write_bytes(path, file) {
         out = out.append(path);
       }
     }

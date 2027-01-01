@@ -1,0 +1,89 @@
+// The line of a trip on the GPU.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/mesh";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/tessellate";
+import "./camera";
+import "./graph";
+
+// A part of the line. Its points start at the corner of the tile `tile`.
+struct Piece { mesh: mesh.Mesh, tile: camera.Tile }
+
+pub struct Line { pieces: Piece[] }
+
+// A point of a mesh is at most this far from the corner of its tile.
+const REACH: i32 = 28000;
+
+// The units of a tile, as a power of two.
+const BITS: i32 = 12;
+
+function corner(points: [i32], i: i32): camera.Tile {
+  camera.Tile { z: graph.LEVEL, x: points[2 * i] >> BITS, y: points[2 * i + 1] >> BITS, copy: 0 }
+}
+
+function piece(t: camera.Tile, p: [i32]): Piece {
+  let shape = tessellate.stroke(tessellate.no_lines(), p, 0, p.len() / 2, false, tessellate.Round, tessellate.RoundEnd);
+  Piece { mesh: mesh.lines(shape), tile: t }
+}
+
+// The points of a side of the line, without its first one, so that no two of
+// them are far apart.
+function side(points: [i32], i: i32): i32[] {
+  let (x, y) = (points[2 * i - 2], points[2 * i - 1]);
+  let (dx, dy) = (points[2 * i] - x, points[2 * i + 1] - y);
+  let n = dx.abs().max(dy.abs()) / (REACH / 2) + 1;
+  let out: i32[] = [];
+  for k in 1..n + 1 {
+    out = out.append(x + (dx as i64 * (k as i64) / (n as i64)) as i32).append(y + (dy as i64 * (k as i64) / (n as i64)) as i32);
+  }
+  out
+}
+
+// The line through `points`, which are an x and a y in the units of the world
+// for each point.
+pub function line(points: [i32]): Line {
+  let out: Piece[] = [];
+  if points.len() < 4 {
+    return Line { pieces: out };
+  }
+  let t = corner(points, 0);
+  let p = [points[0] - (t.x << BITS), points[1] - (t.y << BITS)];
+  for i in 1..points.len() / 2 {
+    let more = side(points, i);
+    for k in 0..more.len() / 2 {
+      let (x, y) = (more[2 * k], more[2 * k + 1]);
+      if (x - (t.x << BITS)).abs() > REACH || (y - (t.y << BITS)).abs() > REACH {
+        out = out.append(piece(t, p));
+        let last = [p[p.len() - 2] + (t.x << BITS), p[p.len() - 1] + (t.y << BITS)];
+        t = corner(last, 0);
+        p = [last[0] - (t.x << BITS), last[1] - (t.y << BITS)];
+      }
+      p = p.append(x - (t.x << BITS)).append(y - (t.y << BITS));
+    }
+  }
+  Line { pieces: out.append(piece(t, p)) }
+}
+
+pub function free(l: Line): () {
+  for p in l.pieces {
+    mesh.free(p.mesh);
+  }
+}
+
+const ALL: mesh.Bounds = mesh.Bounds { x0: -40000.0, y0: -40000.0, x1: 40000.0, y1: 40000.0 };
+
+// Draws the line over the roads. `density` is the pixels of one dp.
+pub function paint(c: gl.Canvas, p: mesh.Painter, l: Line, cam: camera.Camera, v: camera.View, density: f64): () {
+  let unit = cam.unit(v, graph.LEVEL);
+  p.begin(c);
+  for (width, color) in [(10.0, draw.rgb(20, 74, 160)), (7.0, draw.rgb(74, 144, 255))] {
+    for q in l.pieces {
+      let copy = (cam.x - q.tile.x as f64 / ((1 << graph.LEVEL) as f64)).round() as i32;
+      p.line(q.mesh, q.mesh.all(), cam.matrix(v, camera.Tile { ...q.tile, copy: copy }), ALL, mesh.Pen { width: width * density, unit: unit, on: 0.0, off: 0.0 }, color, 1.0);
+    }
+  }
+  p.finish(c);
+}

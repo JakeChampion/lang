@@ -109,7 +109,7 @@ pub function run(index_path: string, key_path: string): i32 {
       return 1;
     },
   };
-  match write_file(index_path + ".sig", signed.sig_hex + "\n") {
+  match filesystem.write(index_path + ".sig", signed.sig_hex + "\n") {
     Ok(_) => {},
     Err(e) => {
       eprint("fern: cannot write " + index_path + ".sig: " + e.message());

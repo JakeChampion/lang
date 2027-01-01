@@ -96,7 +96,7 @@ import "std/io";
 pub function save(): i32 {
   let first: string = "a".repeat(255) + "🙂\n";
   let second: string = "b".repeat(4095) + "€\n";
-  match (write_file("lines.txt", first + second)) { Err(_) => { return 1; }, Ok(_) => {} }
+  match (filesystem.write("lines.txt", first + second)) { Err(_) => { return 1; }, Ok(_) => {} }
   match (filesystem.reader("lines.txt")) {
     Err(_) => { return 2; },
     Ok(r) => {

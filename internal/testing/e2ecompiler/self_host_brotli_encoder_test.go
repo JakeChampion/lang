@@ -52,7 +52,7 @@ import "std/result";
 function main(): i32 {
  let Ok(input) = filesystem.read_bytes(args()[1]) else {return 1;};
  let encoded = brotli.compress(input);
- let Ok(_) = write_file_bytes(args()[2], encoded) else {return 2;};
+ let Ok(_) = filesystem.write_bytes(args()[2], encoded) else {return 2;};
  return 0;
 }`
 	if err := os.WriteFile(entry, []byte(source), 0600); err != nil {

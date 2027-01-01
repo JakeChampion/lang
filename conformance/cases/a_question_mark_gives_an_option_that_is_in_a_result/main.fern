@@ -1,0 +1,64 @@
+// `?` on the result of a generic method, where the value is an Option.
+struct Box[T] { value: T }
+
+function (b: Box[T]) checked(ok: bool): Result[T, string] {
+  if ok { Ok(b.value) } else { Err("bad") }
+}
+
+function (r: Result[T, E]) good(): Option[T] {
+  match r {
+    Ok(v) => Some(v),
+    Err(_) => None,
+  }
+}
+
+function inner(n: i32): Result[Option[i32], string] {
+  if n == 0 { Err("bad") } else if n == 1 { Ok(None) } else { Ok(Some(n)) }
+}
+
+function tail(n: i32): Option[i32] {
+  inner(n).good()?
+}
+
+function named(n: i32): Option[i32] {
+  let x = inner(n).good()?;
+  x
+}
+
+function checked(ok: bool): Result[Option[string], string] {
+  let b = Box { value: Some("box") };
+  Ok(b.checked(ok)?)
+}
+
+function text(x: Option[i32]): string {
+  match x {
+    Some(v) => f"Some({v})",
+    None => "None",
+  }
+}
+
+function main(): i32 {
+  for n in 0..3 {
+    print(f"{text(tail(n))} {text(named(n))}");
+  }
+  match checked(true) {
+    Ok(Some(v)) => {
+      print(v);
+    },
+    Ok(None()) => {
+      print("none");
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  match checked(false) {
+    Ok(_) => {
+      print("ok");
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  0
+}

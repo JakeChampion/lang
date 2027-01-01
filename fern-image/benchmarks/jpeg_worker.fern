@@ -38,7 +38,7 @@ function work(av: string[]): Result[(), i32] {
     return Err(2);
   };
   let first = run(av[1], input, numbers[0], numbers[1], numbers[2])?;
-  if let Err(_) = write_file_bytes(av[3], first) {
+  if let Err(_) = filesystem.write_bytes(av[3], first) {
     return Err(2);
   }
   for i in 0..numbers[3] {

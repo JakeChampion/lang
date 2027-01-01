@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp3/encoder";
 import "std/audio/pcm";
 import "std/audio/wire";
@@ -25,7 +26,7 @@ function main(): i32 {
   let bitrate = a[5].parse[i32]().unwrap_or(0);
   let limits = pcm.Limits { max_input_bytes: 1073741824, max_samples: 1073741824 };
   let bytes = match encoder.encode(samples, rate, channels, encoder.Options { bitrate: bitrate }, limits) { Ok(v) => v, Err(e) => { print(e.message()); return 2; } };
-  let Ok(_) = write_file_bytes(a[2], bytes) else {
+  let Ok(_) = filesystem.write_bytes(a[2], bytes) else {
     return 1;
   };
   0

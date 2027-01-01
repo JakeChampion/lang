@@ -46,7 +46,7 @@ function main(): i32 {
     match (r.seek(0i64, 3)) { Ok(d) => { from = d; }, Err(_) => {} }
     let line: string = show(r.seek(0i64, 3)) + " " + show(r.seek(0i64, 4)) + " " + show(r.seek(from, 4)) + " " + show(r.seek(4194304i64, 3));
     let _ = r.close();
-    match (write_file(%[2]q, line)) { Ok(_) => {}, Err(_) => { return 30; } }
+    match (filesystem.write(%[2]q, line)) { Ok(_) => {}, Err(_) => { return 30; } }
     return 0;
 }
 `, p("sparse.bin"), p("answers.txt"))

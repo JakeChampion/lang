@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 40 40\"><text x=\"2 9\" y=\"9\" dx=\"0 1 2\" font-size=\"5\" text-anchor=\"middle\" letter-spacing=\"1\">a\xbfb<tspan font-weight=\"bolder\" baseline-shift=\"super\" fill=\"red\">c d</tspan><a dominant-baseline=\"middle\" direction=\"rtl\">e</a> f</text><clipPath id=\"t\"><text y=\"1.2em\" style=\"font:italic bold 20px a, b\" xml:space=\"preserve\"> g  h</text></clipPath><rect width=\"40\" height=\"40\" clip-path=\"url(#t)\"/></svg>")

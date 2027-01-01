@@ -78,7 +78,7 @@ function main(): i32 {
     Err(e) => { print("mounts: " + kind(e)); }
   }
   done("mkdir", filesystem.make_directory(d + "/dd", 493));
-  done("touch", write_file(d + "/dd/f", "x"));
+  done("touch", filesystem.write(d + "/dd/f", "x"));
   done("mkdir2", filesystem.make_directory(d + "/dd/sub", 493));
   match (filesystem.directory(d + "/dd")) {
     Ok(dir) => {

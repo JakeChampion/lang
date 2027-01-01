@@ -65,7 +65,7 @@ function show_stat(what: string, r: Result[FileStat, IoError]): () {
 
 function main(): i32 {
   let d: string = args()[1];
-  done("write_file", write_file(d + "/a.txt", "hello\nworld\n"));
+  done("write_file", filesystem.write(d + "/a.txt", "hello\nworld\n"));
   match (filesystem.read(d + "/a.txt")) {
     Ok(s) => { write("read_file: " + s); },
     Err(e) => { print("read_file: " + kind(e)); }
@@ -74,7 +74,7 @@ function main(): i32 {
     Ok(_) => { print("read_file missing: ok"); },
     Err(e) => { print("read_file missing: " + kind(e)); }
   }
-  done("write_file_bytes", write_file_bytes(d + "/b.bin", [104u8, 105u8, 255u8]));
+  done("write_file_bytes", filesystem.write_bytes(d + "/b.bin", [104u8, 105u8, 255u8]));
   match (filesystem.read_bytes(d + "/b.bin")) {
     Ok(b) => { print(f"read_file_bytes: {b.len()} {b[2]}"); },
     Err(e) => { print("read_file_bytes: " + kind(e)); }
@@ -102,7 +102,7 @@ function main(): i32 {
   done("rename_exchange", filesystem.exchange(d + "/b.bin", d + "/hard2"));
   show_stat("stat exchanged", filesystem.metadata(d + "/b.bin"));
   done("clone_file", filesystem.clone(d + "/a.txt", d + "/cloned"));
-  done("write clone", write_file(d + "/clone", "hello world"));
+  done("write clone", filesystem.write(d + "/clone", "hello world"));
   done("truncate", filesystem.resize(d + "/clone", 3i64));
   show_stat("stat truncated", filesystem.metadata(d + "/clone"));
   done("set_file_times", filetime.set_with(d + "/clone", 1000i64, 0i64, 2000i64, 5i64, 0));

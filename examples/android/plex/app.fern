@@ -215,7 +215,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function remove_text(path: string): () {
@@ -276,7 +276,7 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
     } else {
       let reply = send_one(r);
       if made && reply.ok() && reply.body.len() > 0 {
-        let written = write_file_bytes(path, reply.body);
+        let written = filesystem.write_bytes(path, reply.body);
       }
       out = out.append(reply);
     }

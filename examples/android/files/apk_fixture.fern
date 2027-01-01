@@ -97,7 +97,7 @@ pub function signed(apk: u8[], pairs: u8[]): u8[] {
 // when a file does not go to the disk.
 pub function write(dir: string, name: string): bool {
   let parts = dir + "/.apk-parts";
-  let wrote = filesystem.make_directories(parts).is_ok() && write_file_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && write_file(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
+  let wrote = filesystem.make_directories(parts).is_ok() && filesystem.write_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && filesystem.write(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
   let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
   let packed = pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
   let removed = filesystem.remove_tree(parts);
@@ -110,10 +110,10 @@ pub function write(dir: string, name: string): bool {
 pub function write_bundle(dir: string, name: string): bool {
   let parts = dir + "/.bundle-parts";
   let data = parts + "/Android/obb/dev.fern.sample";
-  let wrote = filesystem.make_directories(data).is_ok() && write_file(data + "/main.obb", "data ".repeat(40000)).is_ok() && write(parts, "base.apk");
+  let wrote = filesystem.make_directories(data).is_ok() && filesystem.write(data + "/main.obb", "data ".repeat(40000)).is_ok() && write(parts, "base.apk");
   let names = ["base.apk", "config.arm64_v8a.apk", "config.en.apk", "config.x86_64.apk"];
   for part in names.drop(1) {
-    wrote = wrote && write_file(parts + "/" + part, part.repeat(300)).is_ok();
+    wrote = wrote && filesystem.write(parts + "/" + part, part.repeat(300)).is_ok();
   }
   let items = names.map((n: string): smb.Entry => smb.Entry { name: n, dir: false, size: 0i64, modified: 0i64 }).append(smb.Entry { name: "Android", dir: true, size: 0i64, modified: 0i64 });
   wrote && pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok()

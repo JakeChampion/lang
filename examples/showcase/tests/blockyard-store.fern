@@ -58,7 +58,7 @@ function main(): i32 {
   };
   let digest_prefix = if data[0] == b'0' { "1" } else { "0" };
   let damaged = digest_prefix + data.drop(1);
-  let result = write_file(directory + "/test.snapshot", damaged);
+  let result = filesystem.write(directory + "/test.snapshot", damaged);
   if store.recover(directory, "test").is_ok() {
     return 15;
   }

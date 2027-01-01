@@ -117,7 +117,7 @@ function given(ctx: usize): Option[u8[]] {
 }
 
 function kept(ctx: usize, bytes: u8[]): () {
-  if let Err(_) = write_file_bytes(android.data_dir(ctx) + BOOK, bytes) {
+  if let Err(_) = filesystem.write_bytes(android.data_dir(ctx) + BOOK, bytes) {
     log.warn("read: the app cannot keep the book");
   }
 }
@@ -129,7 +129,7 @@ function browse(ctx: usize, uri: string): () {
 }
 
 function saved(ctx: usize, text: string): () {
-  if let Err(_) = write_file(android.data_dir(ctx) + PLACE, text) {
+  if let Err(_) = filesystem.write(android.data_dir(ctx) + PLACE, text) {
     log.warn("read: the app cannot save the place");
   }
 }
