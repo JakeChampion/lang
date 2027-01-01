@@ -59264,7 +59264,7 @@ function lit_whole_beside(whole: typeinfo.Type, typed: typeinfo.Type, typed_firs
   let (settled, joined) = lit_link_values(whole, typed, before.parent.len(), st);
   let given = lit_typed_type(whole, settled, false);
   if joined && type_eq(given, typed) {
-    return (typed, settled, true);
+    return (whole, settled, true);
   }
   // A float literal does not take an integer type, so the first argument decides.
   if joined && int_part_beside_float(typed, given) {
