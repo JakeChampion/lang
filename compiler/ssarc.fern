@@ -1267,9 +1267,10 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
   }
   let sum = semrecords.find_enum(f.enums, t);
   if sum >= 0 {
+    let chain = !ssasem.niche_option(f, t) && self_tail_enum(t, f);
     for v in f.enums.list[sum].variants {
       for i in 0..v.fields.len() {
-        if !in_chain_loop(v, i, t, f) {
+        if !chain || !in_chain_loop(v, i, t) {
           parts = parts.append(v.fields[i].ty);
         }
       }
@@ -1283,10 +1284,10 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
   out
 }
 
-// Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
+// Whether the loop of a chain drop of `t` takes field `i` of variant `v`:
 // the next node, or a child that waits on the stack of the loop.
-function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssasem.Func): bool {
-  if !semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f) {
+function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type): bool {
+  if !semtypes.equal(v.fields[i].ty, t) {
     return false;
   }
   i == self_tail_field(v, t) || holds(waiting_fields(v, t), i)
@@ -1309,24 +1310,24 @@ function drop_state_stored(own r: irtables.LowerState): irtables.LowerState {
   emit(r, ir.op_drop())
 }
 
-struct Late { bounded: bool, row: irtables.LowerState }
+struct Late { recursive: bool, bounded: bool, row: irtables.LowerState }
 
-// The helper of `t` for a box that is too deep, and whether the drop helper
+// The helper of a recursive `t` for a box that is too deep, and whether the drop helper
 // of `t` counts its depth. It does when that helper has a child to put on the
 // list. A drop that takes each recursive child in its loop calls no helper,
 // so it has no depth.
 function late_of(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): Late {
   if !recursive(t, f) {
-    return Late { bounded: false, row: empty("") };
+    return Late { recursive: false, bounded: false, row: empty("") };
   }
   let row = late_helper(t, f, structs);
   let call = ir.op_call_direct("", 1).kind_tag;
   for op in row.ops {
     if op.kind_tag == call && op.str == rcsigs.late_push_name() || op.kind_tag == ir.ConstStructKind && util.contains(op.str, "$late$env#") {
-      return Late { bounded: true, row: row };
+      return Late { recursive: true, bounded: true, row: row };
     }
   }
-  Late { bounded: false, row: row }
+  Late { recursive: true, bounded: false, row: row }
 }
 
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
@@ -1766,17 +1767,16 @@ function self_tail_enum(t: typeinfo.Type, f: ssasem.Func): bool {
   if e.layout == semrecords.BuiltinSum || ssasem.has_finalizer(f, t) {
     return false;
   }
-  let tail = false;
+  if !e.variants.any((v: semrecords.Variant): bool => semrecords.inhabited(v) && self_tail_field(v, t) >= 0) {
+    return false;
+  }
   for v in e.variants {
     let at = member_record(f, t, v);
     if at >= 0 && ssasem.has_finalizer(f, f.records.list[at].ty) {
       return false;
     }
-    if semrecords.inhabited(v) && self_tail_field(v, t) >= 0 {
-      tail = true;
-    }
   }
-  tail
+  true
 }
 
 // The slots of the chain drop: the node, its last child, a field of the
@@ -4648,7 +4648,7 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
       out = with_row(out, late_push_helper(), done);
     }
   }
-  if recursive(t, f) {
+  if late.recursive {
     out = with_row(out, env_release_helper(t), done);
     out = with_row(out, late_push_helper(), done);
   }
