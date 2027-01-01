@@ -1,0 +1,22 @@
+// An operator does not take a read of a float literal and an integer
+// literal. The place of the operator, such as an argument of a generic call,
+// does not change that.
+function one[T](a: T): T {
+  a
+}
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let a = pick(2.5, [2.5, 3][0] + 1);
+  let b = pick([2.5, 3][0] + 1, 2.5);
+  let c = one(-[2.5, 3][0] + 1);
+  let d = one([[2.5, 3][0]][0] * 2);
+  let e = one([-[2.5, 3][0]][0] + 1);
+  let f = one([2.5, 3][0] + [2, 3][0]);
+  let g = one((2.5, 3).0 - 1);
+  let h = one([[2.5, 3][0] + 1][0]);
+  0
+}
