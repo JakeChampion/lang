@@ -59149,8 +59149,9 @@ function joined_leaves(leaves: i32): i32 {
 }
 
 // lit_call_leaves is lit_number_leaves for a generic call that returns its type
-// parameter T, with an array of leaves for a `T[]` parameter. It is OTHER_LEAF
-// when a value that is not a number literal or a float binds T.
+// parameter T, with an array of leaves for a `T[]` parameter. A literal part,
+// such as `2.5` in `get(Box { v: 2.5 })`, binds T as an argument does. It is
+// OTHER_LEAF when a value that is not a number literal or a float binds T.
 function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
   let ast.ExprCall(call) = e else {
     return OTHER_LEAF;
@@ -59170,6 +59171,10 @@ function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
       all |= lit_number_leaves(a, s);
     } else if sig.param_type_names[p] == tp + "[]" {
       all |= lit_array_leaves(a, s);
+    } else {
+      for value in param_exprs(sig_param_ref(sig, p), tp, [a], s) {
+        all |= lit_number_leaves(value, s);
+      }
     }
   }
   if all == 0 || (all & (INT_PLACE_LEAF | OTHER_LEAF)) != 0 {
@@ -60139,6 +60144,26 @@ function lit_walk_block_once(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): 
     }
   }
   st
+}
+
+// lit_walk_field_blocks walks each value block in a field of sl one time,
+// before the routes that read the fields.
+function lit_walk_field_blocks(sl: ast.ExprStructLit, s: Scope, st: LitInfer): LitInfer {
+  for value in sl.field_values {
+    st = lit_walk_block_once(value, true, s, st);
+  }
+  st
+}
+
+// read_origin is the value that the field reads and the indexes of e start from.
+function read_origin(e: ast.Expr): ast.Expr {
+  if let ast.ExprFieldAccess(fa) = e {
+    return read_origin(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return read_origin(ix.array);
+  }
+  e
 }
 
 // lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
@@ -67928,8 +67953,27 @@ function unit_union(t: typeinfo.Type): bool {
 
 // lit_struct_part gives the type of the struct literal sl with each type
 // argument that only literals give as a literal marker. A wide literal part
-// stays open while the fields join, as in an array literal.
+// stays open while the fields join, as in an array literal. The memo keeps a
+// literal with a nested field that gives no marker, as lit_call_local_bound does.
 function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  let keyed = lit_keyed(s, st);
+  if !sl.field_values.any(nests) || any_reads_open(sl.field_values, keyed) {
+    return lit_struct_part_once(sl, s, st);
+  }
+  let key = lit_state_key(st);
+  let call = ast.ExprCall { callee: ast.ExprStructLit(sl), args: [], line: sl.line, col: sl.col, type_args: [], ty: "" };
+  if memo_read(keyed, AskNoLiteral, call, key).0 {
+    return (check_expr(ast.ExprStructLit(sl), s), st, false);
+  }
+  let (t, out, found) = lit_struct_part_once(sl, s, st);
+  if !found {
+    memo_keep(keyed, AskNoLiteral, call, key, key, false, false);
+  }
+  (t, out, found)
+}
+
+// lit_struct_part_once is lit_struct_part with no memo.
+function lit_struct_part_once(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if st.open_wide {
     return lit_struct_part_open(sl, s, st);
   }
@@ -68917,9 +68961,10 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
       largs = dest;
     } else if sig.type_params.len() > 0 {
       dest = [];
-      if !local {
+      if !local && sl.field_values.len() > 1 {
         // The fields of a literal with no name join here. A local joins them
         // at its binding.
+        out = lit_walk_field_blocks(sl, s, out);
         let (_, joined, parts) = lit_struct_part(sl, s, out);
         if parts {
           out = joined;
@@ -69475,6 +69520,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       // Each route below reads the lambda arguments, so they open here.
       st = lit_seed_lambda_args(v.init, s, st);
+      if let ast.ExprStructLit(sl) = read_origin(v.init) {
+        st = lit_walk_field_blocks(sl, s, st);
+      }
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
