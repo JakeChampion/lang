@@ -2035,7 +2035,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
       }
       if pv.elems.len() > 0 {
         let tuple = print_tuple_elems(pv.elems);
-        return if pv.type_name.len() == 0 { tuple } else { head + "(" + tuple + ")" };
+        return if pv.type_name.len() == 0 { head + tuple } else { head + "(" + tuple + ")" };
       }
       if pv.binding.len() == 0 {
         if always_parens && !pv.type_name.contains(".") {

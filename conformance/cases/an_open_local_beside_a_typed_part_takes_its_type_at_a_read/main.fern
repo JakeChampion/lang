@@ -1,0 +1,28 @@
+struct Box[T] {
+  v: T,
+}
+
+function two[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let wide: i64 = 1;
+  let byte: u8 = 1;
+  let real: f32 = 1.5;
+  let a = 7;
+  print(two((a, 1), (wide, 1)).0);
+  let b = 7;
+  print(two([b], [wide])[0]);
+  let c = 7;
+  print(two(Box { v: c }, Box { v: wide }).v);
+  let d = 7;
+  print([(d, 1), (wide, 1)][0].0);
+  let e = 7;
+  print([Box { v: e }, Box { v: wide }][0].v);
+  let f = 250;
+  print([(f, 1), (byte, 1)][0].0 + 10);
+  let g = 2.5;
+  print([(g, 1), (real, 1)][0].0);
+  0
+}

@@ -9011,14 +9011,15 @@ func namedTypeArity(t ast.Type) (string, int, bool) {
 
 // takeSettledParts is have, where each open number part takes the type that
 // from settles. The two types are equal, and ast.Equal does not see an open
-// part.
+// part. An open float does not take an integer type.
 func takeSettledParts(have, from ast.Type) ast.Type {
 	paths, ok := numberPartPaths(have, from, nil)
 	if !ok {
 		return have
 	}
 	for _, path := range paths {
-		if w := typeAt(from, path); isPolymorphicNumeric(typeAt(have, path)) && !isPolymorphicNumeric(w) {
+		w, h := typeAt(from, path), typeAt(have, path)
+		if isPolymorphicNumeric(h) && !isPolymorphicNumeric(w) && !(isFloat(h) && isInteger(w)) {
 			have = withTypeAt(have, path, w)
 		}
 	}
@@ -14035,6 +14036,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 				st := []ast.Type{ft}
 				c.checkTuplePatElem(arm.P, slot, st, 0, ft, s, armScope, seen)
 				*arm.Payloads[k] = slot[0]
+				c.bindStructLiteralPattern(holder, field, arm.Payloads[k], &arm.BindingTypes[k], armScope)
 				continue
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
@@ -14395,6 +14397,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 				st := []ast.Type{ft}
 				c.checkTuplePatElem(arm.P, slot, st, 0, ft, s, armScope, seen)
 				*arm.Payloads[k] = slot[0]
+				c.bindStructLiteralPattern(holder, field, arm.Payloads[k], &arm.BindingTypes[k], armScope)
 				continue
 			}
 			if en, clash := c.payloadlessVariantNamed(b, ft); clash {
@@ -17814,6 +17817,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
 		}
+		c.linkArmParts([]ast.Expr{n.Then, n.Else}, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -17865,6 +17869,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
 			result = first
 		}
+		c.linkArmParts(bodies, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
 		return result
@@ -18207,6 +18212,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return nil
 				}
 				n.TypeArgs = args
+				if slices.ContainsFunc(args, holdsPolymorphicNumeric) {
+					// A later use can settle a local in a field.
+					c.onLitSettled = append(c.onLitSettled, func() {
+						for _, f := range n.Fields {
+							c.retypeLitStruct(n, f.Name)
+						}
+					})
+				}
 				c.recordOwnLitType(n, sd, ownSub, baseArgs)
 				return ast.StructType{Name: sd.Name, Args: args}
 			}
@@ -19636,7 +19649,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		}
 		joins := c.payloadJoins(construction, join)
 		for i, a := range call.Args {
-			if i < len(construction.Payloads) {
+			if i < len(construction.Payloads) && !(isInteger(construction.Payloads[i]) && c.floatLitTree(a)) {
 				c.settleJoinedPart(a, construction.Payloads[i], branch, joins[i])
 			}
 		}
@@ -21252,7 +21265,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 			// A float literal does not fit an integer literal part of the
 			// destination. The store of the call reports it.
-			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
+			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) || c.floatReceiver(call, fn, tp, whole) {
 				continue
 			}
 			if c.refuseFloatArgs(call, fn, tp, whole, refused) {
@@ -21281,7 +21294,10 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			continue
 		}
 		bound, nested, open := c.openTypeArgBinders(call, fn, tp)
-		if !open {
+		// A float of the receiver, or one that a read gives, keeps its type at an
+		// integer destination. The destination then refuses the result.
+		ofRecv := call.Method != nil && typeMentionsParam(fn.Params[0].Type, tp)
+		if !open || isInteger(want) && isFloat(call.TypeArgs[i]) && (ofRecv || len(c.floatArgs(call, fn, tp, want)) == 0) {
 			continue
 		}
 		if !c.refuseFloatArgs(call, fn, tp, want, refused) {
@@ -21693,11 +21709,12 @@ func numberPaths(t ast.Type, path []int) [][]int {
 	return out
 }
 
-// floatLitTree reports a tree of float literals with no integer literal.
+// floatLitTree reports a tree of float literals with no integer literal. A
+// read of a composite literal is not such a tree.
 func (c *checker) floatLitTree(e ast.Expr) bool {
 	_, isInt := c.litTreeLocals(e, nil)
 	_, isFloat := c.litFloatTreeLocals(e, nil)
-	return isFloat && !isInt
+	return isFloat && !isInt && len(c.litReadParts(signedOperand(e))) == 0
 }
 
 // refuseFloatArgs adds to refused each argument of call that gives a float
@@ -21766,6 +21783,13 @@ func (c *checker) floatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want as
 	return args
 }
 
+// floatReceiver reports a method call with a float literal in its receiver where
+// want, the type of the type parameter tp of fn, has an integer type. The
+// destination of the call refuses it, and the receiver keeps its type.
+func (c *checker) floatReceiver(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+	return call.Method != nil && slices.ContainsFunc(c.floatArgs(call, fn, tp, want), func(a floatArg) bool { return a.j == 0 })
+}
+
 // floatLitParts is label with f64 at each part at path where want, the type
 // of that part, has an integer type and e has a float literal. An array
 // literal that joins an integer literal with a float literal is no float
@@ -21793,10 +21817,10 @@ func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) as
 }
 
 // openNumericArg reports an argument whose type is still open: a literal
-// tree, an open generic call, a branch where each arm is open, or arithmetic
-// over them, such as `-id(2.5)`.
+// tree, an open generic call, a read of a literal with open parts, a branch where
+// each arm is open, or arithmetic over them, such as `-id(2.5)`.
 func (c *checker) openNumericArg(e ast.Expr) bool {
-	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) || c.openLitRead(e) {
+	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) {
 		return true
 	}
 	switch x := e.(type) {
@@ -21805,6 +21829,9 @@ func (c *checker) openNumericArg(e ast.Expr) bool {
 		return len(leaves) > 0 && !slices.ContainsFunc(leaves, func(leaf ast.Expr) bool {
 			return leaf == e || !c.openNumericArg(leaf)
 		})
+	case *ast.FieldAccess, *ast.Index:
+		parts := c.litReadParts(x)
+		return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.openNumericArg(p) })
 	case *ast.Unary:
 		return (x.Op == "-" || x.Op == "+") && c.openNumericArg(x.Operand)
 	case *ast.Binary:
@@ -21935,7 +21962,7 @@ func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
 	}
 	sub := make(map[string]ast.Type, len(fn.TypeParams))
 	for i, tp := range fn.TypeParams {
-		if isPolymorphicNumeric(call.TypeArgs[i]) && typeMentionsParam(declared, tp) {
+		if typeMentionsParam(declared, tp) && (isPolymorphicNumeric(call.TypeArgs[i]) || c.openFloatArg(call, fn, i)) {
 			return nil
 		}
 		sub[tp] = call.TypeArgs[i]
