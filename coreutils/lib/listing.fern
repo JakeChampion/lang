@@ -20,10 +20,12 @@ import "std/tz";
 import "./selinux";
 import "./vercmp";
 import "std/clock";
+import "std/errno";
 import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
+import "std/xattr";
 
 function op_all(): i32 {
   1
@@ -833,14 +835,14 @@ function wrap_seq(p: Palette, code: string): string {
   p.lc + code + p.rc
 }
 
-struct Ent { name: string, dir: string, st: FileStat, stated: bool, followed: bool, target: string, has_target: bool, link_mode: u32, link_ok: bool, owner: string, group: string, context: string, dkind: u32 }
+struct Ent { name: string, dir: string, st: FileStat, stated: bool, followed: bool, target: string, has_target: bool, link_mode: u32, link_ok: bool, owner: string, group: string, context: string, access: string, dkind: u32 }
 
 function blank_stat(): FileStat {
   FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 }
 }
 
 function ent_new(name: string, dir: string): Ent {
-  Ent { name: name, dir: dir, st: blank_stat(), stated: false, followed: false, target: "", has_target: false, link_mode: 0 as u32, link_ok: false, owner: "", group: "", context: "?", dkind: 0 as u32 }
+  Ent { name: name, dir: dir, st: blank_stat(), stated: false, followed: false, target: "", has_target: false, link_mode: 0 as u32, link_ok: false, owner: "", group: "", context: "?", access: "", dkind: 0 as u32 }
 }
 
 function needs_stat(c: Cfg): bool {
@@ -877,10 +879,15 @@ function needs_link_mode(c: Cfg): bool {
 
 function stat_entry(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
   let r: (Ent, bool, string) = stat_record(c, e, cmdline);
-  if !r.1 || !c.show_context {
+  let long = c.format == fmt_long();
+  if !r.1 || !c.show_context && !long {
     return r;
   }
-  (Ent { ...r.0, context: context_of(r.0) }, true, "")
+  let e = Ent { ...r.0, context: context_of(r.0) };
+  if long {
+    e = Ent { ...e, access: access_mark(e) };
+  }
+  (e, true, "")
 }
 
 function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
@@ -1460,10 +1467,10 @@ function canonical(path: string): string {
   }
 }
 
-struct Widths { inode: i32, blocks: i32, nlink: i32, owner: i32, group: i32, author: i32, context: i32, size: i32, major: i32, minor: i32, time: i32, pad: bool }
+struct Widths { inode: i32, blocks: i32, nlink: i32, owner: i32, group: i32, author: i32, context: i32, size: i32, major: i32, minor: i32, time: i32, pad: bool, access: bool }
 
 function widths_new(): Widths {
-  Widths { inode: 0, blocks: 0, nlink: 0, owner: 0, group: 0, author: 0, context: 0, size: 0, major: 0, minor: 0, time: 0, pad: false }
+  Widths { inode: 0, blocks: 0, nlink: 0, owner: 0, group: 0, author: 0, context: 0, size: 0, major: 0, minor: 0, time: 0, pad: false, access: false }
 }
 
 pub function dev_major(dev: u64): u64 {
@@ -1533,6 +1540,29 @@ function context_of(e: Ent): string {
   }
 }
 
+// The character after the mode: `+` for an ACL, `.` for a security context
+// and no ACL, `?` for an ACL that cannot be read, and "" for none of them.
+function access_mark(e: Ent): string {
+  if target_os() == "darwin" {
+    return "";
+  }
+  let acl = if filetype.is_link(e.st.mode) { "" } else { acl_mark(e, "system.posix_acl_access") };
+  if acl == "" && filetype.is_dir(e.st.mode) {
+    acl = acl_mark(e, "system.posix_acl_default");
+  }
+  if acl != "+" && e.context != "?" { "." } else { acl }
+}
+
+function acl_mark(e: Ent, name: string): string {
+  match xattr.get_bytes(ent_path(e), name, e.followed) {
+    Ok(_) => "+",
+    Err(err) => {
+      let n = errno.of(err);
+      if n == errno.EACCES || n == errno.ENOENT { "?" } else { "" }
+    },
+  }
+}
+
 function unit_suffix(u: blocks.Unit): string {
   if !u.show_suffix {
     return "";
@@ -1598,6 +1628,7 @@ function measure(c: Cfg, es: Ent[]): Widths {
       w = Widths { ...w, context: max_i32(w.context, e.context.len()) };
     }
     if c.format == fmt_long() {
+      w = Widths { ...w, access: w.access || e.access != "" };
       let nl = "?";
       if e.stated {
         nl = e.st.nlink.to_string();
@@ -1693,6 +1724,9 @@ function long_prefix(c: Cfg, w: Widths, e: Ent): u8[] {
     h.push(filetype.mode_string(e.st.mode));
   } else {
     h.push(unknown_mode_string(e));
+  }
+  if w.access {
+    h.push(if !e.stated { "?" } else if e.access == "" { " " } else { e.access });
   }
   let nl = "?";
   if e.stated {
