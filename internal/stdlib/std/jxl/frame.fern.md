@@ -476,6 +476,43 @@ function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: head
   finished(canvas.full(drawn.canvas, f), canvas.filters(f.filter, q.edges, q.across), modular.undone(m), p, f, start, before)
 }
 
+// The means of the 8 by 8 blocks of a frame, in its own colors. It reads only
+// the sections that have them. `None` is also for a frame with patches or
+// splines, because the means do not have those.
+pub function decode_small(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[canvas.Canvas] {
+  let z = f.sizes();
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z, before);
+  if entropy.failed(cur) || start.over.patches.len() + start.over.splines.len() > 0 {
+    return None;
+  }
+  if (f.flags & header.LOW_FRAME) != 0 {
+    let below = before.lows[f.level];
+    return if below.w == z.across && below.h == z.down { Some(means_only(below, z)) } else { None };
+  }
+  let q = blocks.squares(f, z);
+  for g in 0..z.low_columns * z.low_rows {
+    let (next, e) = blocks.read_lows(q, part(cur, all, 1 + g), data, f, z, start.numbers, start.quant, g, start.shared);
+    q = next;
+    cur = e;
+    if cur.bad {
+      return None;
+    }
+  }
+  if (f.flags & header.NO_SMOOTHING) == 0 {
+    q = blocks.smoothed(q, start.numbers, start.quant);
+  }
+  let v = canvas.canvas(z.across, z.down, header.over(z.across, 8), header.over(z.down, 8), 3);
+  for c in 0..3 {
+    v = pasted_plane(v, c, q.lows[c].w, q.lows[c].px);
+  }
+  Some(means_only(canvas.full(v, f), z))
+}
+
+// A frame with less detail in the colors has more blocks than its size needs.
+function means_only(own v: canvas.Canvas, z: header.Sizes): canvas.Canvas {
+  canvas.Canvas { ...v, w: header.over(z.w, 8), h: header.over(z.h, 8) }
+}
+
 // The part of the canvas that is in the frame.
 function cut(v: canvas.Canvas, c: i32): f32[] {
   let out = __alloc_f32(v.w * v.h);

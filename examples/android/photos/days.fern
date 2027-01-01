@@ -44,6 +44,15 @@ pub function shelf(days: [i32], cols: i32): Shelf {
   Shelf { rows: rows, heads: heads }
 }
 
+// The rows for `n` photos with no heading.
+pub function plain(n: i32, cols: i32): Shelf {
+  let rows: Row[] = [];
+  for line in 0..(n + cols - 1) / cols {
+    rows = rows.append(Line(line * cols, ((line + 1) * cols).min(n)));
+  }
+  Shelf { rows: rows, heads: [] }
+}
+
 // The words for the day `day` when today is the day `today`.
 pub function words(day: i32, today: i32): string {
   if day == today {

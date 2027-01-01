@@ -127,6 +127,20 @@ pub function access(ctx: usize): Access {
   }
 }
 
+const PLACES: string = "android.permission.ACCESS_MEDIA_LOCATION";
+
+// True when Android gives the EXIF data of a photo with its place. If not, a
+// read of the file gives zeros there.
+pub function places(ctx: usize): bool {
+  android.sdk_version(ctx) < 29 || android.has_permission(ctx, PLACES)
+}
+
+// Shows the dialog of the permission for the places of the photos. The
+// manifest must have ACCESS_MEDIA_LOCATION.
+pub function ask_places(ctx: usize): () {
+  android.request_permissions(ctx, [PLACES]);
+}
+
 // Shows the dialog of the permissions.
 pub function ask(ctx: usize): () {
   let sdk = android.sdk_version(ctx);

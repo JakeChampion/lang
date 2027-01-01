@@ -18,6 +18,8 @@ This module loads the files of a model: the tensors of a safetensors file or of 
 
 `open_viewer` loads a language model that reads pictures, with the encoder of the pictures (`std/ai/picture`), from a directory with the files of an Idefics3 checkpoint. It reads the `lm_head.weight` tensor, because such a model does not take its scores from the embedding matrix.
 
+`open_finder` loads a model that compares pictures with words (`std/ai/clip`), from a directory with the files `config.json`, `tokenizer.json` and `model.safetensors` of a CLIP checkpoint. It maps the weights and makes 8 bits of the matrices of the blocks.
+
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
 ## Contracts
@@ -28,7 +30,7 @@ The other modules of `std/ai` do not open files, so a program with no file syste
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`. `load_blocks` returns `Blocks` with the error of `std/ai/gguf` for a file that is not a correct GGUF file.
 
-`open` returns `CannotOpen` for a file that is not there, and `Config`, `Words` or `Stops` with the error of the module that reads the file. `open_viewer` returns the same errors, and `Eyes` with the error of `std/ai/picture`.
+`open` returns `CannotOpen` for a file that is not there, and `Config`, `Words` or `Stops` with the error of the module that reads the file. `open_viewer` and `open_finder` return the same errors, and `Eyes` with the error of `std/ai/picture`.
 
 A file that becomes shorter during the read gives `Truncated` with the name of the tensor. For a GGUF file it gives `Outside` of `std/ai/gguf` with that name. `load` does not read bytes that a file gets after its last tensor.
 
@@ -73,6 +75,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<start>>
 
 <<viewer>>
+
+<<finder>>
 ```
 
 ### `module introduction`
@@ -91,6 +95,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "std/ai/chat";
+import "std/ai/clip";
 import "std/ai/decoder";
 import "std/ai/gguf";
 import "std/ai/picture";
@@ -123,8 +128,8 @@ pub enum Error {
   Words(tokenizer.Error),
   // The generation configuration does not give the stop tokens.
   Stops(chat.Error),
-  // The configuration or the weights are not an encoder that `picture`
-  // supports.
+  // The configuration or the weights are not an encoder that `picture`,
+  // `scene` or `clip` supports.
   Eyes(picture.Error),
 }
 
@@ -890,5 +895,34 @@ pub function open_viewer(dir: string): Result[Viewer, Error] {
   let stops = stops_of(dir)?;
   let (eyes, model) = weights_of(dir, sizes, config)?;
   viewer_of(words, stops, model, eyes)
+}
+```
+
+### `finder`
+
+```fern
+<<finder>>=
+// A model that compares pictures with words, and the tokenizer of its
+// texts.
+pub struct Finder { model: clip.Model, words: tokenizer.Tokenizer }
+
+// The finder in the directory `dir`, which has the files of a CLIP
+// checkpoint. The function reads the small files first.
+pub function open_finder(dir: string): Result[Finder, Error] {
+  let config = seen(clip.config(text_of(dir + "/config.json")?))?;
+  let words = words_of(dir)?;
+  let model = seen(clip.model(config, map(dir + "/model.safetensors")?))?;
+  Ok(Finder { model: model.in_blocks(), words: words })
+}
+
+// The row of `text`. The product of it with the row of a picture is larger
+// for a picture that agrees with the text.
+pub function (f: Finder) text(text: string): Result[f32[], Error] {
+  seen(f.model.words(seen(f.model.config.tokens(f.words, text))?))
+}
+
+// The row of the PNG or JPEG file `data`.
+pub function (f: Finder) picture(data: [u8]): Result[f32[], Error] {
+  seen(f.model.picture(seen(clip.square(data, f.model.config.image))?))
 }
 ```

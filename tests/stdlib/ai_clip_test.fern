@@ -1,0 +1,286 @@
+// Tests of std/ai/clip against the rows of the transformers library and
+// the pictures of Pillow in ai_clip_vectors.fern, and of the error of each
+// configuration and each input that the module does not run.
+import "core/map";
+import "std/ai/clip";
+import "std/ai/picture";
+import "std/ai/safetensors";
+import "std/ai/tensor";
+import "std/ai/tokenizer";
+import "std/array";
+import "std/f32";
+import "std/hex";
+import "std/i32";
+import "std/png";
+import "std/test";
+import "./ai_clip_vectors";
+
+// The largest difference between `got` and `want`, or -1 when their
+// lengths are different.
+function apart(got: f32[], want: f32[]): f32 {
+  if got.len() != want.len() {
+    return -1.0f32;
+  }
+  let most = 0.0f32;
+  for i in 0..got.len() {
+    most = most.max((got[i] - want[i]).abs());
+  }
+  most
+}
+
+function near(got: f32[], want: f32[]): bool {
+  let off = apart(got, want);
+  off >= 0.0f32 && off < 0.00001f32
+}
+
+function message[T](r: Result[T, picture.Error]): string {
+  match r {
+    Ok(_) => "ok",
+    Err(e) => e.message(),
+  }
+}
+
+function tensors(): Result[safetensors.Tensors, string] {
+  let Ok(bytes) = hex.decode(ai_clip_vectors.weights()) else {
+    return Err("the weights are not hexadecimal");
+  };
+  match safetensors.tensors(bytes) {
+    Ok(all) => {
+      return Ok(all);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function model(): Result[clip.Model, string] {
+  let c = match clip.config(ai_clip_vectors.config()) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match clip.model(c, tensors()?) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function shape_text(s: picture.Shape): string {
+  [s.hidden, s.layers, s.heads, s.mlp].map((n: i32): string => n.to_string()).join(" ") + " " + s.eps.to_string() + " " + s.exact.to_string()
+}
+
+function test_config(): test.TestOutcome {
+  let Ok(c) = clip.config(ai_clip_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let sizes = [c.image, c.patch, c.places, c.vocab, c.out].map((n: i32): string => n.to_string()).join(" ");
+  test.assert_eq(shape_text(c.pictures) + " | " + shape_text(c.texts) + " | " + sizes, "32 2 4 32 1e-5 true | 16 2 2 24 1e-5 true | 16 4 8 40 12")
+}
+
+function changed(from: string, to: string): string {
+  let text = ai_clip_vectors.config();
+  if !text.contains(from) {
+    return "the fixture does not have " + from;
+  }
+  message(clip.config(text.replace(from, to)))
+}
+
+function test_bad_configs(): test.TestOutcome {
+  let got = [
+    message(clip.config("[]")),
+    message(clip.config("{}")),
+    changed("\"model_type\":\"clip\"", "\"model_type\":\"siglip\""),
+    changed("\"vision_config\":{", "\"vision_config\":3,\"other\":{"),
+    changed("\"text_config\":{", "\"other\":{"),
+    changed("\"hidden_act\":\"gelu\"", "\"hidden_act\":\"quick_gelu\""),
+    changed("\"num_channels\":3", "\"num_channels\":1"),
+    changed("\"num_attention_heads\":4", "\"num_attention_heads\":5"),
+    changed("\"patch_size\":4", "\"patch_size\":5"),
+    changed("\"projection_dim\":12", "\"projection_dim\":0"),
+    changed("\"max_position_embeddings\":8,", ""),
+  ];
+  let want = [
+    "picture: the configuration is not a JSON object",
+    "picture: the configuration has no correct model_type",
+    "picture: the configuration has the model_type siglip, which is not supported",
+    "picture: the configuration has no correct vision_config",
+    "picture: the configuration has no correct text_config",
+    "picture: the configuration has the hidden_act quick_gelu, which is not supported",
+    "picture: the configuration has the num_channels that is not 3, which is not supported",
+    "picture: the configuration has no correct num_attention_heads",
+    "picture: the configuration has no correct image_size or patch_size",
+    "picture: the configuration has no correct projection_dim",
+    "picture: the configuration has no correct max_position_embeddings",
+  ];
+  test.assert_eq(got.join("\n"), want.join("\n"))
+}
+
+// The error of a model with no tensor `name`.
+function without(name: string): string {
+  let Ok(all) = tensors() else {
+    return "the weights do not read";
+  };
+  let Ok(c) = clip.config(ai_clip_vectors.config()) else {
+    return "the configuration does not parse";
+  };
+  message(clip.model(c, safetensors.Tensors { places: all.places.remove(name), tensors: all.tensors }))
+}
+
+function test_bad_weights(): test.TestOutcome {
+  let names = [
+    "vision_model.embeddings.patch_embedding.weight",
+    "vision_model.embeddings.class_embedding",
+    "vision_model.pre_layrnorm.bias",
+    "vision_model.encoder.layers.1.mlp.fc1.bias",
+    "visual_projection.weight",
+    "text_model.embeddings.token_embedding.weight",
+    "text_model.embeddings.position_embedding.weight",
+    "text_model.final_layer_norm.weight",
+    "text_projection.weight",
+  ];
+  test.assert_eq(names.map((name: string): string => without(name)).join("\n"), names.map((name: string): string => "picture: the weights have no tensor " + name).join("\n"))
+}
+
+function test_picture(): test.TestOutcome {
+  let m = match model() {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let Ok(rgb) = hex.decode(ai_clip_vectors.picture()) else {
+    return test.fail("the picture is not hexadecimal");
+  };
+  let Ok(row) = m.picture(rgb) else {
+    return test.fail("the encoder of pictures does not run");
+  };
+  test.assert_eq(near(row, ai_clip_vectors.row()).to_string() + " " + message(m.picture(rgb[0:767])), "true picture: the picture does not have the size of the configuration")
+}
+
+function test_words(): test.TestOutcome {
+  let m = match model() {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let got: string[] = [];
+  for t in ai_clip_vectors.texts() {
+    let Ok(row) = m.words(t.ids) else {
+      return test.fail("the encoder of texts does not run");
+    };
+    got = got.append(near(row, t.row).to_string());
+  }
+  let none: i32[] = [];
+  for ids in [none, [38, 40], [-1], [0, 0, 0, 0, 0, 0, 0, 0, 0]] {
+    got = got.append(message(m.words(ids)));
+  }
+  test.assert_eq(got.join("\n"), "true\ntrue\ntrue\npicture: decoder: there are no tokens\npicture: decoder: the token 40 is not in the vocabulary\npicture: decoder: the token -1 is not in the vocabulary\npicture: decoder: there are more tokens than the longest context")
+}
+
+// The rows of the model in 8 bits are near those of the model. The texts
+// have a width that is not a multiple of 32, so they stay the same.
+function test_blocks(): test.TestOutcome {
+  let m = match model() {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let Ok(rgb) = hex.decode(ai_clip_vectors.picture()) else {
+    return test.fail("the picture is not hexadecimal");
+  };
+  let small = m.in_blocks();
+  let Ok(row) = small.picture(rgb) else {
+    return test.fail("the encoder of pictures does not run");
+  };
+  let text = ai_clip_vectors.texts()[2];
+  let Ok(words) = small.words(text.ids) else {
+    return test.fail("the encoder of texts does not run");
+  };
+  let same = tensor.dot(row, 0, ai_clip_vectors.row(), 0, row.len());
+  test.assert_eq(small.pictures.stack.layers[1].up.w.blocks.len().to_string() + " " + (same > 0.999f32).to_string() + " " + near(words, text.row).to_string(), "1088 true true")
+}
+
+// A tokenizer with the pieces a and b, with and without the end of a word.
+function letters(): Result[tokenizer.Tokenizer, tokenizer.Error] {
+  tokenizer.parse("{\"pre_tokenizer\":{\"type\":\"ByteLevel\",\"add_prefix_space\":false},\"decoder\":{\"type\":\"ByteLevel\"},\"model\":{\"type\":\"BPE\",\"end_of_word_suffix\":\"</w>\",\"vocab\":{\"a\":0,\"b\":1,\"a</w>\":2,\"b</w>\":3,\"<|startoftext|>\":38,\"<|endoftext|>\":39},\"merges\":[]}}")
+}
+
+function test_tokens(): test.TestOutcome {
+  let Ok(c) = clip.config(ai_clip_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(t) = letters() else {
+    return test.fail("the tokenizer does not parse");
+  };
+  let got: string[] = [];
+  for text in ["", "ab", "abababab"] {
+    let Ok(ids) = c.tokens(t, text) else {
+      return test.fail("the text has no tokens");
+    };
+    got = got.append(ids.map((id: i32): string => id.to_string()).join(" "));
+  }
+  let Ok(plain) = tokenizer.parse("{\"pre_tokenizer\":{\"type\":\"ByteLevel\",\"add_prefix_space\":false},\"decoder\":{\"type\":\"ByteLevel\"},\"model\":{\"type\":\"BPE\",\"vocab\":{\"a\":0},\"merges\":[]}}") else {
+    return test.fail("the tokenizer does not parse");
+  };
+  test.assert_eq(got.join(" | ") + " | " + message(c.tokens(plain, "a")), "38 39 | 38 0 3 39 | 38 0 1 0 1 0 1 39 | picture: the configuration has no correct <|startoftext|>")
+}
+
+// The largest difference between a byte of `got` and of `want`, or -1
+// when their lengths are different.
+function bytes_apart(got: [u8], want: [u8]): i32 {
+  if got.len() != want.len() {
+    return -1;
+  }
+  let most = 0;
+  for i in 0..got.len() {
+    most = most.max((got[i] as i32 - want[i] as i32).abs());
+  }
+  most
+}
+
+function test_squares(): test.TestOutcome {
+  let lines: string[] = [];
+  for c in ai_clip_vectors.cuts() {
+    let Ok(from) = hex.decode(c.from) else {
+      return test.fail("a picture is not hexadecimal");
+    };
+    let Ok(to) = hex.decode(c.to) else {
+      return test.fail("a picture is not hexadecimal");
+    };
+    let Ok(got) = clip.squared(c.width, c.height, from, c.side) else {
+      return test.fail("a picture gives no square");
+    };
+    let rgba: u8[] = [];
+    for i in 0..c.width * c.height {
+      rgba = rgba.concat([from[3 * i], from[3 * i + 1], from[3 * i + 2], 255u8]);
+    }
+    let Ok(file) = clip.square(png.encode_rgba8(c.width, c.height, rgba).unwrap_or([]), c.side) else {
+      return test.fail("a file gives no square");
+    };
+    lines = lines.append(c.width.to_string() + "x" + c.height.to_string() + " " + bytes_apart(got, to).to_string() + " " + bytes_apart(file, to).to_string());
+  }
+  let bad = "picture: the picture does not have the size of the configuration";
+  lines = lines.append(message(clip.squared(0, 1, [], 4))).append(message(clip.squared(2, 1, [1u8, 2u8], 4)));
+  test.assert_eq(lines.join("\n"), "23x17 0 0\n5x7 0 0\n16x40 0 0\n9x9 0 0\n" + bad + "\n" + bad)
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/clip");
+  r = r.it("the sizes of a configuration", test_config);
+  r = r.it("a configuration that the module does not run is an error", test_bad_configs);
+  r = r.it("a missing tensor is an error", test_bad_weights);
+  r = r.it("the row of a picture of the reference", test_picture);
+  r = r.it("the rows of texts of the reference", test_words);
+  r = r.it("a model in 8 bits gives a row that is near", test_blocks);
+  r = r.it("the tokens of a text with its marks", test_tokens);
+  r = r.it("the square of a picture, as Pillow makes it", test_squares);
+  r.finish()
+}

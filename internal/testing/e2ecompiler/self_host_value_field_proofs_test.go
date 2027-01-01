@@ -55,3 +55,33 @@ function main(): i32 {
 		t.Errorf("want 4 E051, got %d\n%s", got, out)
 	}
 }
+
+// A variant is not a type. One with the name of a built-in type or of a
+// struct must not change the proof of that type, and its payload still counts
+// for its enum.
+func TestSelfHostValueProofsIgnoreVariantNames(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	check := func(source string) (string, error) {
+		path := filepath.Join(t.TempDir(), "main.fern")
+		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runX86_64Bin(cli.runner, cli.bin, "-check", path, cli.stdlib).CombinedOutput()
+		return string(out), err
+	}
+	const source = `import "core/map";
+enum Page { Days, Map, Names(() => i32) }
+struct Names { at: Map[i64, i32], words: string[] }
+struct Shown { page: Page }
+function pick(all: Names[], i: i32): own Names {
+  all[i]
+}
+`
+	if out, err := check(source + "function main(): i32 {\n  0\n}\n"); err != nil {
+		t.Errorf("a variant changed the proof of a type with its name\n%s", out)
+	}
+	out, err := check(source + "function shown(all: Shown[], i: i32): own Shown {\n  all[i]\n}\nfunction main(): i32 {\n  0\n}\n")
+	if err == nil || strings.Count(out, "error[E051]") != 1 {
+		t.Errorf("want one E051 for the enum that holds a function\n%s", out)
+	}
+}

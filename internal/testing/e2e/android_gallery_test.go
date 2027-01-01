@@ -16,7 +16,7 @@ const galleryApp = "examples/android/photos"
 
 // gallery_test.fern runs the photo gallery on the simulator of
 // std/android/ui: the days, the albums, one photo with zoom, the selection,
-// the trash and the levels of access, with real JPEG and PNG files.
+// the trash, the map, the search and the levels of access, with real JPEG and PNG files.
 func TestAndroidGalleryProgram(t *testing.T) {
 	runAppSuite(t, galleryApp, "gallery_test.fern")
 }
@@ -43,10 +43,13 @@ func TestAndroidGalleryApk(t *testing.T) {
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, name := range []string{"AndroidManifest.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "assets/world.bin", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		if !have[name] {
 			t.Errorf("the APK has no %s", name)
 		}
+	}
+	if !bytes.Contains(readZipEntry(t, zr, "classes.dex"), []byte("dev/fern/photos/Main")) {
+		t.Error("classes.dex has no activity class for the picker of files")
 	}
 	manifest := readZipEntry(t, zr, "AndroidManifest.xml")
 	asks := func(name string) bool {
@@ -56,7 +59,7 @@ func TestAndroidGalleryApk(t *testing.T) {
 		}
 		return bytes.Contains(manifest, append(wide, 0, 0))
 	}
-	for _, name := range []string{"READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE"} {
+	for _, name := range []string{"READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "ACCESS_MEDIA_LOCATION"} {
 		if !asks(name) {
 			t.Errorf("the manifest does not ask for %s", name)
 		}

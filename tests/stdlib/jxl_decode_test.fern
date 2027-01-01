@@ -1,5 +1,5 @@
 // Tests of the decoder of std/jxl: the pixels of the files of the vectors,
-// the files of the encoder, the errors, the limits, and damaged files.
+// their small pictures, the files of the encoder, the errors, the limits, and damaged files.
 import "std/base64";
 import "std/i32";
 import "std/jxl";
@@ -11,6 +11,8 @@ import "./jxl_vectors";
 const LIMIT: i64 = 100000i64;
 
 const PLACES: i32 = 96;
+
+const NONE: jxl.Image = jxl.Image { width: 0, height: 0, pixels: [] };
 
 // Compares the pixels at the places of the script. The result is empty when
 // each sample is within `most` of the correct one.
@@ -48,6 +50,53 @@ function test_pixels(): test.TestOutcome {
     }
   }
   test.assert_eq(bad.join("\n"), "")
+}
+
+// The largest difference between a small picture and the means of the blocks
+// of 8 by 8 pixels of the whole one, for the blocks with samples that are
+// close together. In the others, a mean of light is not a mean of samples.
+function apart(small: jxl.Image, all: jxl.Image): i32 {
+  let most = 0;
+  for k in 0..all.width / 8 * (all.height / 8) {
+    let x = k % (all.width / 8);
+    let y = k / (all.width / 8);
+    for c in 0..3 {
+      let (low, high, sum) = (255, 0, 0);
+      for i in 0..64 {
+        let v = all.pixels[4 * ((8 * y + i / 8) * all.width + 8 * x + i % 8) + c] as i32;
+        low = low.min(v);
+        high = high.max(v);
+        sum += v;
+      }
+      if high - low < 16 {
+        most = most.max((small.pixels[4 * (y * small.width + x) + c] as i32 - sum / 64).abs());
+      }
+    }
+  }
+  most
+}
+
+// A small picture is the whole one when the file has no means.
+function test_small(): test.TestOutcome {
+  let bad: string[] = [];
+  let count = 0;
+  for c in jxl_vectors.cases() {
+    let file = base64.decode(c.data).unwrap_or([]);
+    let small = jxl.decode_small(file, LIMIT).ok().unwrap_or(NONE);
+    if small.width == c.width && small.height == c.height {
+      let text = difference(small, c);
+      if text != "" {
+        bad = bad.append(c.name + ": " + text);
+      }
+      continue;
+    }
+    count += 1;
+    let most = apart(small, jxl.decode(file, LIMIT).ok().unwrap_or(NONE));
+    if small.width != (c.width + 7) / 8 || small.height != (c.height + 7) / 8 || most > 2 {
+      bad = bad.append(f"{c.name}: {small.width}x{small.height}, a difference of {most}");
+    }
+  }
+  test.assert_eq(f"{count} {bad.join("\n")}", "13 ")
 }
 
 function vector(name: string): u8[] {
@@ -146,6 +195,7 @@ function test_damage(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/jxl decoder");
   r = r.it("the pixels that libjxl gives", test_pixels);
+  r = r.it("small pictures", test_small);
   r = r.it("the files of the encoder", test_encoder);
   r = r.it("sizes", test_sizes);
   r = r.it("errors", test_errors);

@@ -58,6 +58,7 @@ the first change. Each module is a literate document, as
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
 | `std/ai/picture` | The encoder of a picture and its connector: the rows that a language model reads for a picture. | #21447 |
 | `std/ai/scene` | The encoder of Qwen3-VL, which keeps the shape of a picture. It gives the rows of the picture and the places of the rows for the language model. | #21690 |
+| `std/ai/clip` | The two encoders of a CLIP model: a row of numbers for a picture and for a text, which are near when the text describes the picture. | #20887 |
 
 Only `std/ai/files` and `std/ai/install` open files, and only `std/ai/session` starts a process. The
 other modules reach no part of the host, so a program with no file system can
@@ -951,6 +952,41 @@ make small models with random weights and the values of the reference
 library. With the real weights of 8 bits, Fern and the reference gave equal
 tokens until the reference had two scores that were almost equal. The differences of those scores were 0.01, 0.04 and 0.11.
 [AI-BENCHMARKS.md](AI-BENCHMARKS.md) has the times.
+
+## Pictures and words in one space
+
+A CLIP model finds pictures by words (`std/ai/clip`, #20887). It has an
+encoder for pictures and an encoder for texts. Each gives a row of 512
+values with the length 1, and the product of two rows is their score.
+
+The first model is TinyCLIP-ViT-8M-16-Text-3M-YFCC15M. Its licence is MIT,
+and its weights are 94 MB of F32. Its encoder of pictures has 10 blocks of
+256 values and reads 196 squares of 16 pixels. TinyCLIP has larger models
+of the same form, and the module reads their sizes from `config.json`.
+
+The blocks are those of `std/ai/picture` (`picture.Stack`). Three things
+are different: the exact form of the GELU, a layer norm before the first
+block, and texts whose tokens read only the tokens before them.
+
+`files.open_finder` maps the weights and gives 8 bits to the matrices of
+the blocks (`clip.Model.in_blocks`). On one x86-64 container, on
+2026-12-31, for one picture:
+
+| Matrices | Time for a picture | Time for a text of 7 tokens |
+| --- | --- | --- |
+| F32 in the mapped file | 186 ms | 3 ms |
+| Blocks of 8 bits | 68 ms | 1 ms |
+
+The two rows of a picture had a cosine of 0.9996. The rows of the F32
+matrices are within 0.00001 of the `transformers` library.
+
+The tokenizer has the form of CLIP: small letters, and pieces with `</w>`
+at the end of a word. `std/ai/tokenizer` gives the tokens of the reference
+library for 240 texts with the tokenizer of the model.
+
+`examples/ai/find.fern` is a tool that puts pictures in the order of their
+scores for a text. `scripts/ai-checkpoints check` compares two scores of
+the model with the reference.
 
 ## Tests
 
