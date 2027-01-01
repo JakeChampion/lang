@@ -1,4 +1,5 @@
 import "./ast";
+import "./ir";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
@@ -10,9 +11,14 @@ import "./typeinfo";
 import "./util";
 import "std/string";
 
-pub struct Reached { funcs: ssasem.Func[], live: bool[], rewritten: bool[], ok: bool }
+// The i32 or the bool that each call of a function gives to parameter `param`.
+pub struct Argument { param: i32, value: i32 }
 
-pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocked: bool[], roots: bool[]): Reached {
+pub struct Reached { funcs: ssasem.Func[], live: bool[], rewritten: bool[], arguments: Argument[][], ok: bool }
+
+// `open` marks each function whose parameters have any value. The parameters
+// of the other functions have only the values that the calls give them.
+pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocked: bool[], roots: bool[], open: bool[]): Reached {
   let ix = util.name_index(names);
   let u = universe(funcs, usable);
   let op = util.name_index([]);
@@ -50,7 +56,7 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
     called = called.append(function_names(f, ix));
   }
   let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers, freaders: freaders, vtesters: vtesters, keys: keys, records: records, users: users, names: called, counters: counters, task_readers: task_readers };
-  let w = start(ctx, roots, op, zeros);
+  let w = start(ctx, roots, op, zeros, open);
   let walks: Walk[] = [];
   while walks.len() < funcs.len() {
     walks = walks.append(no_walk());
@@ -78,12 +84,13 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
   let i = 0;
   while i < funcs.len() {
     if w.reach[i] && blocked[i] {
-      return Reached { funcs: funcs, live: w.reach, rewritten: [], ok: false };
+      return Reached { funcs: funcs, live: w.reach, rewritten: [], arguments: [], ok: false };
     }
     i += 1;
   }
   let out: ssasem.Func[] = [];
   let changed: bool[] = [];
+  let arguments: Argument[][] = [];
   for i in 0..funcs.len() {
     let r = Rewritten { f: funcs[i], changed: false };
     if w.reach[i] && usable[i] {
@@ -91,8 +98,19 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
     }
     out = out.append(r.f);
     changed = changed.append(r.changed);
+    arguments = arguments.append(if w.reach[i] { known_arguments(w.params[i]) } else { [] });
   }
-  Reached { funcs: out, live: w.reach, rewritten: changed, ok: true }
+  Reached { funcs: out, live: w.reach, rewritten: changed, arguments: arguments, ok: true }
+}
+
+function known_arguments(params: i64[]): Argument[] {
+  let out: Argument[] = [];
+  for v in 0..params.len() {
+    if known(params[v]) {
+      out = out.append(Argument { param: v, value: params[v] as i32 });
+    }
+  }
+  out
 }
 
 function top(): i64 {
@@ -647,16 +665,18 @@ function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func,
 // sealed is set when each enum with no built variant is known to have none.
 // waiters[r] are the sites of a call cut because no record r is built.
 // tasks is true when a walk reached a call that makes a task.
+// params[i] has the value of each parameter of function `i`, joined over the
+// calls that a walk reached.
 // unread[i] are the blocks of function `i` that read a fact that changed since
 // its last walk. The block at pos is there as pos when the walk must start at
 // its first instruction, and as -1 - pos when it can go on from the cut.
-struct World { reach: bool[], fields: i64[], read: bool[], built: bool[], kinds: i32[], sealed: bool, tasks: bool, rets: i64[], inhabited: bool[], waiters: i32[][], queue: i32[], next: i32, queued: bool[], unread: i32[][] }
+struct World { reach: bool[], fields: i64[], read: bool[], built: bool[], kinds: i32[], sealed: bool, tasks: bool, rets: i64[], params: i64[][], inhabited: bool[], waiters: i32[][], queue: i32[], next: i32, queued: bool[], unread: i32[][] }
 
 function no_blocks(): i32[] {
   []
 }
 
-function start(ctx: Ctx, roots: bool[], op: util.NameIndex, zeros: typeinfo.Type[]): World {
+function start(ctx: Ctx, roots: bool[], op: util.NameIndex, zeros: typeinfo.Type[], open: bool[]): World {
   let built: bool[] = [];
   for owner in ctx.u.variant_owner {
     built = built.append(op.has(owner));
@@ -668,16 +688,26 @@ function start(ctx: Ctx, roots: bool[], op: util.NameIndex, zeros: typeinfo.Type
     }
   }
   let rets: i64[] = [];
-  while rets.len() < ctx.funcs.len() {
+  let params: i64[][] = [];
+  for i in 0..ctx.funcs.len() {
     rets = rets.append(none());
+    params = params.append(if ctx.usable[i] { params_at_start(ctx.funcs[i], open[i]) } else { [] });
   }
-  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, kinds: kinds, sealed: false, tasks: false, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), unread: util.empty_i32_lists(ctx.funcs.len()) };
+  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, kinds: kinds, sealed: false, tasks: false, rets: rets, params: params, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), unread: util.empty_i32_lists(ctx.funcs.len()) };
   for i in 0..roots.len() {
     if roots[i] {
-      w = reached(w, i);
+      w = entered_from_outside(w, i);
     }
   }
   w
+}
+
+function params_at_start(f: ssasem.Func, open: bool): i64[] {
+  let out: i64[] = [];
+  for v in 0..f.graph.nparams {
+    out = out.append(if open || !tracked(f.values[v]) { any() } else { none() });
+  }
+  out
 }
 
 function inhabited_at_start(u: Universe, op: util.NameIndex, zeros: typeinfo.Type[]): bool[] {
@@ -763,6 +793,25 @@ function reached(w: World, i: i32): World {
   queued(World { ...w, reach: w.reach.with(i, true) }, i)
 }
 
+// Function `i` gets arguments that no walk sees: it is a root, or a name that
+// is not the callee of a direct call gives it.
+function entered_from_outside(w: World, i: i32): World {
+  for v in 0..w.params[i].len() {
+    w = given(w, i, v, any());
+  }
+  reached(w, i)
+}
+
+// A call gives `l` to parameter `v` of function `i`.
+function given(w: World, i: i32, v: i32, l: i64): World {
+  let next = join(w.params[i][v], l);
+  if next == w.params[i][v] {
+    return w;
+  }
+  w = World { ...w, params: w.params.with(i, w.params[i].with(v, next)) };
+  if w.reach[i] { queued(w, i) } else { w }
+}
+
 // edges holds one flag per predecessor edge, block by block. The edges into
 // the block at pos start at edge_at[pos], and edge_at[pos + 1] ends them.
 // cut[pos] is how many instructions of the block run, or -1 when all of them do.
@@ -782,7 +831,7 @@ function walk(ctx: Ctx, w: World, i: i32): Walk {
   let g = ctx.funcs[i].graph;
   let entry = ctx.users[i].at[g.entry];
   let edge_at = edge_starts(g);
-  let wk = Walk { ...no_walk(), vals: entry_values(g), exec: __alloc_bool(g.blocks.len()).with(entry, true), edges: __alloc_bool(edge_at[g.blocks.len()]), edge_at: edge_at, stale: __alloc_bool(g.blocks.len()), keys: ctx.keys[i], records: ctx.records[i], cut: util.minus_ones(g.blocks.len()) };
+  let wk = Walk { ...no_walk(), vals: entry_values(g, w.params[i]), exec: __alloc_bool(g.blocks.len()).with(entry, true), edges: __alloc_bool(edge_at[g.blocks.len()]), edge_at: edge_at, stale: __alloc_bool(g.blocks.len()), keys: ctx.keys[i], records: ctx.records[i], cut: util.minus_ones(g.blocks.len()) };
   settled(ctx, w, i, wk, marked(ctx.users[i], clean(ctx.users[i]), entry))
 }
 
@@ -793,7 +842,16 @@ function resumed(ctx: Ctx, w: World, i: i32, before: Walk, unread: i32[]): Walk 
   let f = ctx.funcs[i];
   let users = ctx.users[i];
   let wk = Walk { ...before, waits: [], partial: true, again: [], went_on: [] };
+  for v in 0..w.params[i].len() {
+    if wk.vals[v] != w.params[i][v] {
+      wk = Walk { ...wk, vals: wk.vals.with(v, w.params[i][v]), touched: wk.touched.append(v) };
+    }
+  }
   let d = clean(users);
+  if wk.touched.len() > 0 {
+    d = spread(users, wk, marked(users, d, users.at[f.graph.entry]));
+    wk = spent(wk);
+  }
   for block in unread {
     let pos = if block < 0 { -1 - block } else { block };
     if block >= 0 {
@@ -874,14 +932,10 @@ function settled(ctx: Ctx, w: World, i: i32, wk: Walk, d: Dirty): Walk {
   wk
 }
 
-function entry_values(g: ssa.SFunc): i64[] {
-  let vals: i64[] = [];
+function entry_values(g: ssa.SFunc, params: i64[]): i64[] {
+  let vals = params;
   while vals.len() < g.nvals {
-    if vals.len() < g.nparams {
-      vals = vals.append(any());
-    } else {
-      vals = vals.append(none());
-    }
+    vals = vals.append(none());
   }
   vals
 }
@@ -1021,8 +1075,12 @@ function eval(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.S
 
 function scalar_value(f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
+  // A wide literal has its value in `str`.
   if k == ssa.ConstIntIns || k == ssa.ConstBoolIns {
-    return konst(ins.imm);
+    return if ins.str == "" { konst(ins.imm) } else { any() };
+  }
+  if k == ssa.ParamIns {
+    return wk.vals[ins.result];
   }
   if k == ssa.CopyIns {
     return wk.vals[ins.args[0]];
@@ -1237,7 +1295,7 @@ function absorb(ctx: Ctx, w: World, i: i32, wk: Walk): World {
     }
   }
   for g in ctx.names[i].map_fns {
-    w = reached(w, g);
+    w = entered_from_outside(w, g);
   }
   w
 }
@@ -1286,8 +1344,10 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
   if ins.str.len() > 0 {
     let nm = ctx.names[i];
     let at = nm.first[ins.result];
+    let direct = if ins.kind_tag == ssa.CallSem { wk.keys[ins.result] } else { -1 };
     for k in 0..nm.count[ins.result] {
-      w = reached(w, nm.targets[at + k]);
+      let g = nm.targets[at + k];
+      w = if g == direct { called(w, wk, g, ins.args) } else { entered_from_outside(w, g) };
     }
   }
   if ins.kind_tag == ssa.CallSem && !w.tasks && wk.keys[ins.result] == NEW_TASK {
@@ -1309,6 +1369,18 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
     }
   }
   w
+}
+
+function called(w: World, wk: Walk, g: i32, args: i32[]): World {
+  if args.len() != w.params[g].len() {
+    return entered_from_outside(w, g);
+  }
+  for v in 0..args.len() {
+    if w.params[g][v] != any() {
+      w = given(w, g, v, wk.vals[args[v]]);
+    }
+  }
+  reached(w, g)
 }
 
 // The answer of a test for `vk` changes. So does the answer for a variant that
@@ -1391,6 +1463,43 @@ function task_free(b: ssa.SBlock, wk: Walk): (ssa.SBlock, bool) {
   (ssa.SBlock { ...b, insts: insts }, changed)
 }
 
+// Block `b` with a constant for each pure value that the walk knows, and
+// whether it changed. The test of a variant stays, because later passes read
+// guards off it. The constant of a phi goes after the other phis.
+function known_values(f: ssasem.Func, b: ssa.SBlock, wk: Walk): (ssa.SBlock, bool) {
+  if !b.insts.any((ins: ssa.SInst): bool => is_known_value(f, wk, ins)) {
+    return (b, false);
+  }
+  let insts: ssa.SInst[] = [];
+  let joined: ssa.SInst[] = [];
+  for ins in b.insts {
+    if ins.kind_tag != ssa.PhiIns {
+      insts = util.append_all(insts, joined);
+      joined = [];
+    }
+    if !is_known_value(f, wk, ins) {
+      insts = insts.append(ins);
+      continue;
+    }
+    let kind = if ssasem.is_bool(f.values[ins.result]) { ssa.ConstBoolIns } else { ssa.ConstIntIns };
+    let made = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: ins.result, args: [], imm: wk.vals[ins.result] as i32, str: "", counted: false };
+    if ins.kind_tag == ssa.PhiIns {
+      joined = joined.append(made);
+    } else {
+      insts = insts.append(made);
+    }
+  }
+  (ssa.SBlock { ...b, insts: util.append_all(insts, joined) }, true)
+}
+
+function is_known_value(f: ssasem.Func, wk: Walk, ins: ssa.SInst): bool {
+  let k = ins.kind_tag;
+  if k != ssa.RecordGetSem && k != ssa.LengthSem && k != ssa.BinaryIns && k != ssa.UnaryIns && k != ssa.SelectIns && k != ssa.PhiIns && k != ssa.CopyIns {
+    return false;
+  }
+  known(wk.vals[ins.result]) && tracked(f.values[ins.result])
+}
+
 // Block `pos` cut after a call that cannot continue, or with a branch the
 // walk decided, and whether it changed.
 function block_rewrite(b: ssa.SBlock, wk: Walk, pos: i32, dead: i32): (ssa.SBlock, bool) {
@@ -1418,8 +1527,9 @@ function rewritten(f: ssasem.Func, wk: Walk): Rewritten {
   for pos in 0..g.blocks.len() {
     let (b, moved) = block_rewrite(g.blocks[pos], wk, pos, dead);
     let (free, no_task) = task_free(b, wk);
-    if moved || no_task {
-      blocks = blocks.with(pos, free);
+    let (known, written) = if wk.exec[pos] { known_values(f, free, wk) } else { (free, false) };
+    if moved || no_task || written {
+      blocks = blocks.with(pos, known);
       changed = true;
     }
   }

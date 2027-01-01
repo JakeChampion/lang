@@ -6415,7 +6415,7 @@ function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32
   for d in 0..dbg_vals.len() {
     let id = ids[resolve(map, dbg_vals[d])];
     if id >= 0 {
-      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id] }) };
+      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id], param: false, known: [] }) };
     }
   }
   f
@@ -11106,7 +11106,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   names = anchored.names;
   let laid = sempair.no_layout();
   if verify {
-    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
+    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false, builtins.names), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
     names = sp.names;
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
@@ -11116,7 +11116,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), names, opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true, builtins.names), names, opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    table = split_contracts(table, all, names);
     if opts.passes.range_proofs {
       all = sign_tested_reads(all);
     }
@@ -11682,7 +11683,7 @@ function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod:
   out
 }
 
-function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool): Produced[] {
+function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool, lowered: util.NameIndex): Produced[] {
   if !opts.whole || !opts.passes.reach {
     return all;
   }
@@ -11690,14 +11691,19 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   let usable: bool[] = [];
   let blocked: bool[] = [];
   let entries: bool[] = [];
+  let open: bool[] = [];
+  let sw = optbisect.switches();
+  let keys = decl_keys(mod.funcs);
   for i in 0..all.len() {
     let p = all[i];
+    // A later pass can still add calls before the last run of this pass.
+    open = open.append(!prune || !closed_params(p, names[i], decl_of(p, i, mod.funcs.len(), keys), mod, lowered) || !optbisect.allowed_by(sw, "bind-constants", names[i]));
     funcs = funcs.append(p.func);
     usable = usable.append(p.ok && !p.template && !p.bodyless);
     blocked = blocked.append(!p.ok && !p.template && !p.bodyless && !p.dropped);
     entries = entries.append(i < mod.funcs.len() && entry_decl(mod.funcs[i], mod));
   }
-  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, entries, mod));
+  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, entries, mod), open);
   if !r.ok {
     return all;
   }
@@ -11705,7 +11711,31 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   if !prune {
     return with_reach_facts(all, r);
   }
-  with_reached(all, usable, r)
+  with_constants(with_reached(all, usable, r), names, r.arguments)
+}
+
+// A parameter can have a constant when the body runs and makes no claim about
+// its allocations. A claim is about each call, and not about the calls that
+// this program makes.
+function closed_params(p: Produced, name: string, d: i32, mod: ast.Module, lowered: util.NameIndex): bool {
+  body_runs(p, name, lowered) && !(d >= 0 && (mod.funcs[d].fip || mod.funcs[d].fbip))
+}
+
+function with_constants(all: Produced[], names: string[], arguments: semreach.Argument[][]): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let modes: passing.Mode[][] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    modes = modes.append(p.modes);
+    usable = usable.append(p.ok && !p.template && !p.bodyless);
+  }
+  let bound = semspecial.bind_constants(funcs, names, modes, usable, arguments);
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    out = out.append(if bound.changed[i] { Produced { ...all[i], func: bound.funcs[i], modes: bound.modes[i], analysis: None } } else { all[i] });
+  }
+  out
 }
 
 function with_reach_facts(all: Produced[], r: semreach.Reached): Produced[] {
@@ -12096,6 +12126,7 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
       if fc.folded > 0 && optbisect.allowed_by(sw, "fold-constants", name) {
         p = Produced { ...p, func: fc.f, analysis: None };
       }
+      p = Produced { ...p, func: ssasem.with_constant_rows(p.func) };
       let th = semthread.thread(p.func, stack_phi_joins);
       if th.changed > 0 && optbisect.allowed_by(sw, "thread", name) {
         p = Produced { ...p, func: th.f, analysis: None };

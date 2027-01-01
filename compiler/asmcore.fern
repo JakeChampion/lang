@@ -5950,8 +5950,8 @@ function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): bool {
   slots.len() > 0 || pieces.len() > 0
 }
 
-pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
-  if seen_vals.len() == 0 {
+pub function dbg_vars(on: bool, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
+  if !on || !has_dbg_vars(r.dbg_slots, r.dbg_pieces) {
     return DbgVars { at: [], rows: [] };
   }
   let seen = dbg_seen_by_slot(seen_slots);
@@ -5982,18 +5982,19 @@ pub function dbg_vars(fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl:
   }
   let d = DbgVars { at: at, rows: rows };
   for pieces in r.dbg_pieces {
-    d = dbg_pieces(d, fn_label, a, r, pieces, repl, seen, seen_vals, locs, npos);
+    d = dbg_pieces(d, fn_label, a, pieces, repl, seen, seen_vals, locs, npos);
   }
   d
 }
 
 // The rows of a binding held in parts. A part can move to a different home.
 // Each range between two such moves gets one DW_OP_piece composition. A part
-// with no home in the range is an empty piece.
-function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
+// with no home in the range is an empty piece. A constant part has its value in
+// the whole function, and a row of one part needs no composition.
+function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
   // homes[k] holds the values that hold part k at some point.
   let homes: i32[][] = [];
-  let points: i32[] = [];
+  let points: i32[] = if pieces.known.len() > 0 { [0, npos] } else { [] };
   for slot in pieces.slots {
     let vs: i32[] = [];
     let j = if slot >= 0 && slot < seen.head.len() { seen.head[slot] } else { -1 };
@@ -6007,22 +6008,27 @@ function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, r: irtables.Lowe
     }
     homes = homes.append(vs);
   }
-  let param = if pieces.slots.len() > 0 && pieces.slots[0] < r.n_params { "1" } else { "0" };
+  let param = if pieces.param { "1" } else { "0" };
   for k in 1..points.len() {
     let lo = points[k - 1];
     let hi = points[k];
     let expr = "";
     let available = false;
-    for vs in homes {
+    for i in 0..homes.len() {
       let part = "";
-      for v in vs {
+      for v in homes[i] {
         if a.def_pos[v] + 1 <= lo && a.hi[v] + 1 >= hi {
           part = locs[v];
         }
       }
+      for c in pieces.known {
+        if c.part == i {
+          part = dbg_constant(c.value);
+        }
+      }
       available = available || part != "";
       // DW_OP_piece 8
-      expr = expr + part + "9308";
+      expr = expr + part + (if homes.len() > 1 { "9308" } else { "" });
     }
     if available {
       d = DbgVars {
@@ -6148,6 +6154,17 @@ pub function dbg_register(reg: i32): string {
     value >>= 7;
   }
   dbg_hex(bytes.append(value))
+}
+
+// DW_OP_consts value, DW_OP_stack_value.
+function dbg_constant(value: i32): string {
+  let bytes = [17];
+  let rest = value;
+  while rest < -64 || rest > 63 {
+    bytes = bytes.append(rest & 127 | 128);
+    rest >>= 7;
+  }
+  dbg_hex(bytes.append(rest & 127).append(159))
 }
 
 pub function dbg_hex(bytes: i32[]): string {
