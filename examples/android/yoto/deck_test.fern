@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/android";
+import "std/array";
 import "std/audio/pcm";
 import "std/audio/wav";
 import "./myo_audio";
@@ -16,6 +17,7 @@ import "std/android/ui/sim";
 import "std/android/ui/scene";
 import "std/json";
 import "std/net";
+import "std/result";
 import "std/time";
 import "std/string";
 import "std/test";
@@ -1757,17 +1759,27 @@ function test_trip_sample_and_target(): test.TestOutcome {
 
 function test_artwork_read_cancellation(): test.TestOutcome {
   let address = [127u8, 0u8, 0u8, 1u8];
-  let server = tcp_listen_with(address, 0, 4, false);
-  let port = tcp_local_port(server);
-  let client = tcp_connect_with(address, port, false);
-  let peer = tcp_accept(server);
-  let signal = tcp_connect_with(address, port, false);
-  let ending = tcp_accept(server);
-  let closed = tcp_close(ending);
+  let Ok(server) = net.listen_at(net.socket_addr(net.V4(address), 0), net.listen_options()) else {
+    return test.fail("no listener");
+  };
+  let at = net.socket_addr(net.V4(address), net.local_port(server).unwrap_or(0));
+  let Ok(client) = net.connect(at) else {
+    return test.fail("no client");
+  };
+  let Ok(peer) = net.accept(server) else {
+    return test.fail("no peer");
+  };
+  let Ok(signal) = net.connect(at) else {
+    return test.fail("no signal");
+  };
+  let Ok(ending) = net.accept(server) else {
+    return test.fail("no signal peer");
+  };
+  let closed = net.close(ending).is_ok();
   let result = net.read_watched_until(client, 16, time.duration_seconds(2i64), 1, signal.fd);
-  let remaining = tcp_close(client) + tcp_close(peer) + tcp_close(signal) + tcp_close(server);
+  let remaining = [net.close(client), net.close(peer), net.close(signal), net.close(server)].all((r: Result[(), net.NetError]) => r.is_ok());
   if let Ok(net.Abandoned) = result {
-    return test.assert_eq(closed + remaining, 0);
+    return test.assert_eq(closed && remaining, true);
   }
   test.fail("closing the signal peer must cancel the pending artwork read")
 }

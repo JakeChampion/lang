@@ -1,6 +1,10 @@
 package e2e
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
 
 // closureSocketHoldSrc calls a closure with a socket that the caller closes
 // after the call. A different closure of the program grows its first
@@ -10,7 +14,7 @@ import "testing"
 // third socket have a close count above zero.
 const closureSocketHoldSrc = `import "std/dns";
 import "std/result";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 @noinline
 function grown(f: (u8[], i32) => i32, buf: u8[]): i32 {
   return f(buf, 1) + buf.len();
@@ -21,7 +25,7 @@ function with_socket(port: i32, work: (Socket, i32) => i32): i32 {
   match (dns.dial("127.0.0.1", port, dns.dial_options())) {
     Ok(sock) => {
       let got = work(sock, 2);
-      let closed = tcp_close(sock);
+      let closed = net_close(sock);
       return got + closed;
     },
     Err(e) => {
@@ -31,8 +35,8 @@ function with_socket(port: i32, work: (Socket, i32) => i32): i32 {
 }
 
 function main(): i32 {
-  let l = tcp_listen(0);
-  let port = tcp_local_port(l);
+  let l = net_listen_any(0);
+  let port = net_port(l);
   let n = 0;
   for i in 0..2 {
     n = n + grown(if (i % 2 == 0) {
@@ -53,7 +57,7 @@ function main(): i32 {
     total = total + with_socket(port, if (i % 2 == 0) {
       (s: Socket, k: i32): i32 => { return k + 1; }
     } else {
-      (s: Socket, k: i32): i32 => { return k + (if (tcp_local_port(s) > 0) { 10 } else { 0 }); }
+      (s: Socket, k: i32): i32 => { return k + (if (net_port(s) > 0) { 10 } else { 0 }); }
     });
   }
   if (total != 18) { return 2; }

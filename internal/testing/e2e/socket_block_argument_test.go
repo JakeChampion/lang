@@ -1,20 +1,24 @@
 package e2e
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
 
 // socketBlockArgumentSrc gives `tcp_close` a block whose value is a socket:
 // an `unsafe` block, an `if`, and a `match`. No descriptor is open at these
 // numbers, so each close fails.
-const socketBlockArgumentSrc = `function closed(fd: i32): bool {
-  return tcp_close(unsafe { __socket_from_fd(fd) }) == 0;
+const socketBlockArgumentSrc = e2eharness.NetImports + e2eharness.NetCalls + `function closed(fd: i32): bool {
+  return net_close(unsafe { __socket_from_fd(fd) }) == 0;
 }
 
 function either(first: bool): bool {
-  return tcp_close(if (first) { unsafe { __socket_from_fd(901) } } else { unsafe { __socket_from_fd(902) } }) == 0;
+  return net_close(if (first) { unsafe { __socket_from_fd(901) } } else { unsafe { __socket_from_fd(902) } }) == 0;
 }
 
 function one_of(k: i32): bool {
-  return tcp_close(match (k) {
+  return net_close(match (k) {
     0 => unsafe { __socket_from_fd(903) },
     _ => unsafe { __socket_from_fd(904) },
   }) == 0;

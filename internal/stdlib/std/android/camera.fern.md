@@ -427,12 +427,12 @@ pub function (f: Frame) rgba(): draw.Image {
 
 ```fern
 <<the camera>>=
-pub function allowed(ctx: usize): bool {
+pub function allowed(ctx: android.App): bool {
   android.has_permission(ctx, PERMISSION)
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
-pub function ask(ctx: usize): () {
+pub function ask(ctx: android.App): () {
   if !allowed(ctx) {
     android.request_permissions(ctx, [PERMISSION]);
   }
@@ -680,7 +680,7 @@ function callbacks(block: usize): () {
   }
 }
 
-pub function start(ctx: usize, facing: Facing, width: i32, height: i32): Option[Camera] {
+pub function start(ctx: android.App, facing: Facing, width: i32, height: i32): Option[Camera] {
   if !allowed(ctx) {
     return None;
   }

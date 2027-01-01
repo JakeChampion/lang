@@ -1,0 +1,50 @@
+// A read of an array literal that holds a literal local takes the declared
+// type, and the local takes that type too.
+import "std/option";
+
+function take(a: u64): u64 {
+  a + 1
+}
+
+function main(): i32 {
+  let a = [3];
+  let b: u64 = [a, [18000000000000000000]][1][0];
+  print(b);
+  print(a[0] + 18000000000000000000);
+  let c = (3, 1);
+  let d: u64 = [c, (18000000000000000000, 2)][1].0;
+  print(d + c.0);
+  let e = Some(3);
+  let f: u64 = [e, Some(18000000000000000000)][1].unwrap_or(1);
+  print(f);
+  let g = [7];
+  let h: u64 = ([g, [18000000000000000000]], 1).0[1][0];
+  print(h + g[0]);
+  let k = [[3]];
+  let l: u8 = [k, [[250]]][1][0][0];
+  print(l + k[0][0]);
+  let m = [3];
+  print(take([m, [18000000000000000000]][1][0]));
+  let n = [3];
+  let o: u64 = 1;
+  print(o + [n, [18000000000000000000]][1][0]);
+  let p = [3];
+  let q: (u64, i32) = ([p, [18000000000000000000]][1][0], 1);
+  print(q.0);
+  let r = [3];
+  let s = [4];
+  let t: u64 = [r, s][1][0];
+  print(t + r[0] + 18000000000000000000);
+  let u = [3];
+  print([u, [5000000000]][1][0] + u[0]);
+  let v = [3];
+  let w = (): i64 => v[0] + 5000000001;
+  print(w());
+  let x = [3];
+  let y = () => x[0] + 5000000002;
+  print(y() + x[0]);
+  let z = [3];
+  let za = () => [z, [5000000003]][1][0];
+  print(za() + z[0]);
+  0
+}

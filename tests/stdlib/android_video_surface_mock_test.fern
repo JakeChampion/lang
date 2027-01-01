@@ -1,3 +1,4 @@
+import "std/android/native_window";
 import "std/android/video";
 import "std/android/video/player";
 import "std/android/video/capabilities";
@@ -54,7 +55,7 @@ function opened(): Result[player.Player, frame.VideoError] {
   mode(17);
   jni_mode(0);
   allow_hardware();
-  player.open(env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 })
+  player.open(env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 })
 }
 
 function pending(): Result[player.Player, frame.VideoError] {
@@ -106,7 +107,7 @@ function renders(own p: player.Player, code: i32): i32 {
 }
 
 function switched(result: player.Tick, before: i64[]): bool {
-  idle(result.event) && snapshot(result.player) == before && result.player.window == 456 as usize && current_window() == 456 as usize
+  idle(result.event) && snapshot(result.player) == before && result.player.window.raw() == 456 as usize && current_window() == 456 as usize
 }
 
 function replacement(): i32 {
@@ -115,7 +116,7 @@ function replacement(): i32 {
   };
   let before = snapshot(p);
   let count = queued();
-  let result = p.replace_surface(456 as usize);
+  let result = p.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !switched(result, before) {
     return 102;
   }
@@ -131,7 +132,7 @@ function paused(): i32 {
   };
   let result = p.pause(9876543210i64);
   let before = snapshot(result.player);
-  let changed = result.player.replace_surface(456 as usize);
+  let changed = result.player.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !idle(changed.event) || !changed.player.paused || snapshot(changed.player) != before || calls() != 1 || flushes() != 0 {
     return 202;
   }
@@ -143,21 +144,21 @@ function recovery(): i32 {
   let Ok(p) = pending() else {
     return 301;
   };
-  let changed = p.replace_surface(456 as usize);
+  let changed = p.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !idle(changed.event) {
     return 302;
   }
   expect_window(456 as usize);
   let recovered = changed.player.recover_software(env(), 29);
   let event = match recovered.event { player.Recovered(_) => true, _ => false };
-  if !event || recovered.player.window != 456 as usize || configured_window() != 456 as usize || calls() != 1 || flushes() != 1 {
+  if !event || recovered.player.window.raw() != 456 as usize || configured_window() != 456 as usize || calls() != 1 || flushes() != 1 {
     return 303;
   }
   finish(recovered.player, 304)
 }
 
 function retained_failure(result: player.Tick): bool {
-  failure(result.event, frame.Platform) && result.player.failed && result.player.window == 123 as usize && current_window() == 123 as usize
+  failure(result.event, frame.Platform) && result.player.failed && result.player.window.raw() == 123 as usize && current_window() == 123 as usize
 }
 
 function recover_failed(own p: player.Player, count: i32): i32 {
@@ -168,7 +169,7 @@ function recover_failed(own p: player.Player, count: i32): i32 {
   status(0);
   let recovered = stopped.player.recover_software(env(), 29);
   let event = match recovered.event { player.Recovered(_) => true, _ => false };
-  if !event || configured_window() != 123 as usize || recovered.player.window != 123 as usize {
+  if !event || configured_window() != 123 as usize || recovered.player.window.raw() != 123 as usize {
     return 405;
   }
   finish(recovered.player, 406)
@@ -181,7 +182,7 @@ function platform_error(): i32 {
   let before = snapshot(p);
   let count = queued();
   status(-10000);
-  let result = p.replace_surface(456 as usize);
+  let result = p.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !retained_failure(result) {
     return 402;
   }
@@ -196,11 +197,11 @@ function invalid(): i32 {
     return 501;
   };
   let before = snapshot(p);
-  let result = p.replace_surface(0 as usize);
-  if !failure(result.event, frame.Header) || result.player.failed || snapshot(result.player) != before || calls() != 0 || result.player.window != 123 as usize {
+  let result = p.replace_surface(native_window.none());
+  if !failure(result.event, frame.Header) || result.player.failed || snapshot(result.player) != before || calls() != 0 || result.player.window.raw() != 123 as usize {
     return 502;
   }
-  let changed = result.player.replace_surface(456 as usize);
+  let changed = result.player.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !idle(changed.event) || calls() != 1 {
     return 503;
   }
@@ -212,12 +213,12 @@ function inactive(): i32 {
     return 601;
   };
   let closed = player.Player { ...p, decoder_live: false };
-  let result = closed.replace_surface(456 as usize);
+  let result = closed.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !failure(result.event, frame.State) || calls() != 0 || result.player.decoder_live || result.player.failed {
     return 602;
   }
   let failed = player.Player { ...result.player, decoder_live: true, failed: true };
-  let changed = player.Player { ...failed }.replace_surface(456 as usize);
+  let changed = player.Player { ...failed }.replace_surface(unsafe { native_window.from_raw(456 as usize) });
   if !failure(changed.event, frame.State) || calls() != 0 || !changed.player.failed {
     return 603;
   }
@@ -230,24 +231,24 @@ function repeated(): i32 {
   };
   let before = snapshot(p);
   for i in 0..256 {
-    let result = p.replace_surface(if i % 2 == 0 { 456 as usize } else { 123 as usize });
+    let result = p.replace_surface(unsafe { native_window.from_raw(if i % 2 == 0 { 456 as usize } else { 123 as usize }) });
     if !idle(result.event) {
       return 702;
     }
     p = result.player;
   }
-  if calls() != 256 || flushes() != 0 || released() != 1 || snapshot(p) != before || p.window != 123 as usize {
+  if calls() != 256 || flushes() != 0 || released() != 1 || snapshot(p) != before || p.window.raw() != 123 as usize {
     return 703;
   }
   finish(p, 704)
 }
 
 function invalid_decoder(decoder: video.Decoder): i32 {
-  let Err(invalid) = decoder.set_output_surface(0 as usize) else {
+  let Err(invalid) = decoder.set_output_surface(native_window.none()) else {
     return 804;
   };
   let empty = unsafe { video.decoder_from_raw(0 as usize, decoder.scratch(), decoder.max_packet_bytes(), decoder.max_pixels()) };
-  let Err(closed) = empty.set_output_surface(123 as usize) else {
+  let Err(closed) = empty.set_output_surface(unsafe { native_window.from_raw(123 as usize) }) else {
     return 805;
   };
   if invalid != frame.Header || closed != frame.State || calls() != 1 || flushes() != 0 {
@@ -259,10 +260,10 @@ function invalid_decoder(decoder: video.Decoder): i32 {
 function byte_buffers(): i32 {
   mode(0);
   let config = video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [], []);
-  let Ok(decoder) = video.open_named(config, 0 as usize, "c2.android.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 512 }) else {
+  let Ok(decoder) = video.open_named(config, native_window.none(), "c2.android.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 512 }) else {
     return 801;
   };
-  let Err(error) = decoder.set_output_surface(456 as usize) else {
+  let Err(error) = decoder.set_output_surface(unsafe { native_window.from_raw(456 as usize) }) else {
     return 802;
   };
   if error != frame.Platform || calls() != 1 || current_window() != 0 as usize {

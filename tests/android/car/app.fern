@@ -5,12 +5,12 @@ import "std/android/browse";
 import "std/jni";
 
 @jni("dev.fern.cartest.Browse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
-pub function on_get_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
-  browse.root(env, thiz, 0 as usize)
+pub function on_get_root(env: jni.Env, thiz: jni.Object, client: jni.Object, uid: i32, hints: jni.Object): usize {
+  unsafe { browse.root(env, thiz, 0 as usize) }
 }
 
 @jni("dev.fern.cartest.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function on_load_children(env: jni.Env, thiz: usize, parent: usize, result: usize): () {
+pub function on_load_children(env: jni.Env, thiz: jni.Object, parent: jni.Object, result: jni.Object): () {
   browse.children(env, thiz, parent, result);
 }
 

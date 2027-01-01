@@ -1,0 +1,8 @@
+import "./lib";
+
+const MINE: lib.Level = lib.HIGH;
+
+function main(): i32 {
+  let (one, two) = lib.PAIR;
+  MINE.number() * 10 + lib.HIGH.number() + one.number() + two + lib.ALL[1].number()
+}

@@ -33,7 +33,7 @@ function work(round: i32): i32 {
 }
 
 function main(): i32 {
-    let usr1: i32 = 10;
+    let usr1 = signal.sigusr1();
     if (signal.catch(usr1).is_err()) { return 2; }
     print("ready");
     let sum: i64 = 0;

@@ -7,7 +7,8 @@ import "testing"
 // not above 0.
 func TestAndroidFontScale(t *testing.T) {
 	const src = `import "std/android";
-pub function scale(ctx: usize): i32 {
+pub function scale(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return (android.font_scale(ctx) * 100.0).round() as i32;
 }
 `

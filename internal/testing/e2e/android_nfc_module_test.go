@@ -9,19 +9,21 @@ import "testing"
 // event survives its text form. The reader callback reads what Android
 // keeps for a tag in one frame of local references.
 func TestAndroidNfcModule(t *testing.T) {
-	const src = `import "std/android/nfc";
+	const src = `import "std/android";
+import "std/android/nfc";
 import "std/jni";
 
 // 1 when each step of the reader works, or the number of the step that
 // fails. ` + "`tag`" + ` is the reference of a tag.
-pub function reader(ctx: usize, tag: usize): i32 {
+pub function reader(raw: usize, tag: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(a) = nfc.open(ctx) else { return 0; };
   let done = session(ctx, a, nfc.Tag { held: unsafe { jni.global_from_raw(tag) } });
   nfc.shut(ctx, a);
   return done;
 }
 
-function session(ctx: usize, a: nfc.Adapter, t: nfc.Tag): i32 {
+function session(ctx: android.App, a: nfc.Adapter, t: nfc.Tag): i32 {
   if (!nfc.enabled(ctx, a)) { return 2; }
   if (!nfc.listen(ctx, a, nfc.READ_ALL | nfc.NO_SOUND)) { return 3; }
   let Some(dep) = nfc.link(ctx, t, nfc.IsoDep) else { return 4; };
@@ -80,7 +82,8 @@ function fields(): bool {
 }
 
 // The number of the first check of the text form that fails, or 0.
-pub function codec(ctx: usize): i32 {
+pub function codec(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let l = nfc.Link { held: unsafe { jni.global_from_raw(4096 as usize) }, tech: nfc.IsoDep };
   let n = nfc.Link { held: unsafe { jni.global_from_raw(8192 as usize) }, tech: nfc.Formatable };
   let events = [

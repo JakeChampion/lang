@@ -6,10 +6,6 @@ import "./lib/gnu";
 import "std/signal";
 import "std/terminal";
 
-function sig_hup(): i32 {
-  1
-}
-
 function internal_failure(): i32 {
   if let Some(_) = env("POSIXLY_CORRECT") {
     return 127;
@@ -157,8 +153,8 @@ pub function main(): i32 {
   let tty_out = terminal.is_terminal(1);
   let tty_err = terminal.is_terminal(2);
 
-  if let Err(e) = signal.ignore(sig_hup()) {
-    gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(errno.of(e)));
+  if let Err(e) = signal.ignore(signal.SIGHUP) {
+    gnu.error("failed to set signal action for signal " + signal.SIGHUP.number().to_string() + ": " + errno.text(errno.of(e)));
     exit(internal_failure());
   }
 

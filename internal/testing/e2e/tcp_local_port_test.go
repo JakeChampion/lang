@@ -6,25 +6,27 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const tcpLocalPortRoundTrip = `function main(): i32 {
-    let l: Socket = tcp_listen(0);
+const tcpLocalPortRoundTrip = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let l: Socket = net_listen_any(0);
     if (l.fd < 0) { return 90; }
-    let port: i32 = tcp_local_port(l);
+    let port: i32 = net_port(l);
     if (port <= 0) { return 91; }
     if (port > 65535) { return 92; }
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c.fd < 0) { return 93; }
-    let s: Socket = tcp_accept(l);
+    let s: Socket = net_accept(l);
     if (s.fd < 0) { return 94; }
     // The accepted end is bound to the same listening port.
-    if (tcp_local_port(s) != port) { return 95; }
-    let sent: i32 = tcp_send_bytes(c, [112u8, 105u8, 110u8, 103u8, 33u8]);
+    if (net_port(s) != port) { return 95; }
+    let sent: i32 = net_write(c, [112u8, 105u8, 110u8, 103u8, 33u8]);
     let got: u8[] = __alloc_u8(16);
     if (sent != 5) { return 96; }
-    if (tcp_recv_into(s, got) != 5) { return 97; }
-    if (tcp_close(c) + tcp_close(s) + tcp_close(l) != 0) { return 98; }
+    if (net_read(s, got) != 5) { return 97; }
+    if (net_close(c) + net_close(s) + net_close(l) != 0) { return 98; }
     return 42;
 }`
 
@@ -78,17 +80,17 @@ func TestTcpLocalPortRoundTrip(t *testing.T) {
 func TestTcpLocalPortInterp(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
-	src := `function unopened(): Socket {
+	src := e2eharness.NetImports + e2eharness.NetCalls + `function unopened(): Socket {
     unsafe { return __socket_from_fd(4242); }
 }
 function main(): i32 {
-    let l: Socket = tcp_listen(0);
+    let l: Socket = net_listen_any(0);
     if (l.fd < 0) { return 90; }
-    let port: i32 = tcp_local_port(l);
+    let port: i32 = net_port(l);
     if (port <= 0) { return 91; }
     if (port > 65535) { return 92; }
-    if (tcp_local_port(unopened()) >= 0) { return 93; }
-    tcp_close(l);
+    if (net_port(unopened()) >= 0) { return 93; }
+    net_close(l);
     return 42;
 }`
 	srcPath := filepath.Join(dir, "interp.fern")
@@ -113,11 +115,11 @@ func TestTcpLocalPortErrno(t *testing.T) {
 	qemu := x86QemuOrEmpty(t)
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
-	src := `function stdin_socket(): Socket {
+	src := e2eharness.NetImports + e2eharness.NetCalls + `function stdin_socket(): Socket {
     unsafe { return __socket_from_fd(0); }
 }
 function main(): i32 {
-    let p: i32 = tcp_local_port(stdin_socket());
+    let p: i32 = net_port(stdin_socket());
     if (p >= 0) { return 90; }
     return 42;
 }`

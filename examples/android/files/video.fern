@@ -24,7 +24,7 @@ pub function new(): Video {
 
 // Starts to read the file or the HTTP address `uri`. The Prepared change
 // comes when the player can start.
-pub function open(ctx: usize, v: Video, uri: string): bool {
+pub function open(ctx: android.App, v: Video, uri: string): bool {
   let s = v.show.get();
   let media = match s.media {
     Some(old) => old,
@@ -44,7 +44,7 @@ pub function open(ctx: usize, v: Video, uri: string): bool {
 }
 
 // Stops the player and frees it. The texture stays for the next video.
-pub function close(ctx: usize, v: Video): () {
+pub function close(ctx: android.App, v: Video): () {
   let s = v.show.get();
   if let Some(media) = s.media {
     player.stop(ctx, media);
@@ -57,7 +57,7 @@ pub function close(ctx: usize, v: Video): () {
 }
 
 // Starts the player. Call it only after the Prepared change.
-pub function start(ctx: usize, v: Video): bool {
+pub function start(ctx: android.App, v: Video): bool {
   let s = v.show.get();
   if let Some(media) = s.media {
     v.show.set(Show { ...s, ready: true });
@@ -66,14 +66,14 @@ pub function start(ctx: usize, v: Video): bool {
   false
 }
 
-pub function pause(ctx: usize, v: Video): bool {
+pub function pause(ctx: android.App, v: Video): bool {
   if let Some(media) = v.show.get().media {
     return player.pause(ctx, media);
   }
   false
 }
 
-pub function seek(ctx: usize, v: Video, ms: i64): bool {
+pub function seek(ctx: android.App, v: Video, ms: i64): bool {
   if let Some(media) = v.show.get().media {
     return player.seek(ctx, media, ms.max(0i64), player.Sync);
   }
@@ -86,7 +86,7 @@ pub function fill(v: Video, on: bool): () {
 }
 
 // The position and the length of the video in ms, and true while it plays.
-pub function status(ctx: usize, v: Video): (i64, i64, bool) {
+pub function status(ctx: android.App, v: Video): (i64, i64, bool) {
   let s = v.show.get();
   if !s.ready {
     return (0i64, 0i64, false);
@@ -109,7 +109,7 @@ pub function stage(w: i32, h: i32, top: i32, bottom: i32): gl.Part {
 // drawer of the newest frame of the video. The drawer is None while no
 // video is open, and on a GPU with no external textures. `top` and
 // `bottom` are the pixels of the window that the video stays off.
-pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, bottom: i32): (painter.Painter, Option[(gl.Canvas) => ()]) {
+pub function under(ctx: android.App, v: Video, own p: painter.Painter, top: i32, bottom: i32): (painter.Painter, Option[(gl.Canvas) => ()]) {
   let s = v.show.get();
   let Some(media) = s.media else {
     return (p, None);

@@ -21,7 +21,7 @@ function refused(r: Result[(), IoError], code: i32): bool {
     return match r { Err(Other(_, _, n)) => n == code, _ => false };
 }
 
-function wait_taken(sig: i32): bool {
+function wait_taken(sig: signal.Signal): bool {
     let n: i32 = 0;
     while (n < 5000) {
         if (signal.taken(sig)) { return true; }
@@ -32,8 +32,7 @@ function wait_taken(sig: i32): bool {
 }
 
 function main(): i32 {
-    let usr1: i32 = 10;
-    if (target_os() == "darwin") { usr1 = 30; }
+    let usr1 = signal.sigusr1();
     // Nothing is taken before anything is caught.
     if (signal.taken(usr1)) { return 1; }
     if (signal.catch(usr1).is_err()) { return 2; }
@@ -60,10 +59,8 @@ function main(): i32 {
     if (signal.taken(usr1)) { return 11; }
     // SIGKILL cannot be caught, and numbers outside 1..64 name no signal:
     // the kernel's EINVAL, and nothing to take.
-    if (!refused(signal.catch(9), 22)) { return 12; }
-    if (!refused(signal.catch(0), 22)) { return 13; }
-    if (!refused(signal.catch(65), 22)) { return 14; }
-    if (signal.taken(0) || signal.taken(65) || signal.taken(0 - 1)) { return 15; }
+    if (!refused(signal.catch(signal.SIGKILL), 22)) { return 12; }
+    if (signal.of(0).is_some() || signal.of(65).is_some() || signal.of(-1).is_some()) { return 13; }
     // signal_default takes the catch back off.
     if (signal.default(usr1).is_err()) { return 16; }
     if (signal.disposition(usr1) != Some(signal.Default)) { return 17; }
@@ -122,9 +119,9 @@ func TestWASMSignalCatchTakesNothing(t *testing.T) {
 import "std/signal";
 function main(): i32 {
     let n: i32 = 40;
-    if (signal.catch(10).is_err()) { return 1; }
+    if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
     n = n + 1;
-    if (signal.taken(10)) { return 2; }
+    if (signal.taken(signal.sigusr1())) { return 2; }
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -134,7 +131,7 @@ function main(): i32 {
 
 func TestWASMSignalCatchCapability(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/signal";
-function main(): i32 { let _ = signal.catch(10); if (signal.taken(10)) { return 1; } return 0; }`)
+function main(): i32 { let _ = signal.catch(signal.sigusr1()); if (signal.taken(signal.sigusr1())) { return 1; } return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

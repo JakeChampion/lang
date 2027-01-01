@@ -1,6 +1,7 @@
 import "std/errno";
 import "std/string";
 import "std/array";
+import "std/option";
 import "std/process";
 import "std/signal";
 import "./lib/gnu";
@@ -76,10 +77,6 @@ function help_text(): string {
   out
 }
 
-function sig_kill(): i32 {
-  signals.number("KILL")
-}
-
 function interval(f: ld.Format, s: string): ld.LD {
   match duration.parse(f, s) {
     Some(v) => {
@@ -93,15 +90,13 @@ function interval(f: ld.Format, s: string): ld.LD {
   }
 }
 
-function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
+function fork_timer(f: ld.Format, seconds: ld.LD, fwd: signal.Signal[]): i32 {
   let pid = process.fork();
   if pid != 0 {
     return pid;
   }
-  let i = 0;
-  while i < fwd.len() {
-    let _ = signal.ignore(fwd[i]);
-    i += 1;
+  for sig in fwd {
+    let _ = signal.ignore(sig);
   }
   duration.sleep_seconds(f, seconds);
   exit(0);
@@ -109,10 +104,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
 }
 
 function cancel_timer(pid: i32): () {
-  match signal.send(pid, 9) {
-    Ok(_) => {},
-    Err(_) => {}
-  }
+  let _ = signal.send(pid, signal.SIGKILL);
   let reaped = process.wait_code(pid);
   while reaped == eintr() {
     reaped = process.wait_code(pid);
@@ -123,45 +115,31 @@ function eintr(): i32 {
   -4
 }
 
-function forwarded(term: i32): i32[] {
+function forwarded(term: signals.Operand): signal.Signal[] {
   let names: string[] = ["ALRM", "INT", "QUIT", "HUP", "TERM", "PIPE", "USR1", "USR2", "ILL", "TRAP", "ABRT", "BUS", "FPE", "SEGV", "XCPU", "XFSZ", "SYS", "VTALRM", "PROF", "POLL", "PWR", "STKFLT", "EMT"];
-  let out: i32[] = [];
-  let i = 0;
-  while i < names.len() {
-    out = with_handled(out, signals.number(names[i]), term);
-    i += 1;
-  }
-  let rt = signals.rt_min();
-  while rt > 0 && rt <= signals.rt_max() {
-    out = with_handled(out, rt, term);
-    rt += 1;
-  }
-  with_handled(out, term, term)
-}
-
-function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
-  if n <= 0 || has(sigs, n) {
-    return sigs;
-  }
-  if n != sig_alrm() && n != term && signal.disposition(n) == Some(signal.Ignored) {
-    return sigs;
-  }
-  sigs.append(n)
-}
-
-function has(sigs: i32[], n: i32): bool {
-  let i = 0;
-  while i < sigs.len() {
-    if sigs[i] == n {
-      return true;
+  let out: signal.Signal[] = [];
+  for name in names {
+    if let Some(sig) = signals.named(name) {
+      out = with_handled(out, sig, term);
     }
-    i += 1;
   }
-  false
+  for sig in signals.realtime() {
+    out = with_handled(out, sig, term);
+  }
+  match term {
+    signals.Exit => out,
+    signals.Sent(sig) => with_handled(out, sig, term),
+  }
 }
 
-function sig_alrm(): i32 {
-  signals.number("ALRM")
+function with_handled(sigs: signal.Signal[], sig: signal.Signal, term: signals.Operand): signal.Signal[] {
+  if sigs.contains(sig) {
+    return sigs;
+  }
+  if sig != signal.SIGALRM && signals.Sent(sig) != term && signal.disposition(sig) == Some(signal.Ignored) {
+    return sigs;
+  }
+  sigs.append(sig)
 }
 
 // The raw status word of a process.wait_any result, or its -errno.
@@ -172,33 +150,30 @@ function wait_status(r: i64): i32 {
   (r & 65535) as i32
 }
 
-function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
+function deliver(what: signals.Operand, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
   if verbose {
-    let shown = signals.name(sig);
-    if sig == 0 || shown == "" {
-      shown = sig.to_string();
-    }
+    let shown = match what {
+      signals.Exit => "0",
+      signals.Sent(sig) => signals.name(sig).unwrap_or(sig.number().to_string()),
+    };
     gnu.error("sending signal " + shown + " to command " + diagnostic.quote(cmd));
   }
-  if !foreground && sig != 0 {
-    let _ = signal.ignore(sig);
+  let to = if foreground { [cpid] } else { [cpid, 0] };
+  if let signals.Sent(sig) = what {
+    if !foreground {
+      let _ = signal.ignore(sig);
+    }
+    send_each(to, sig);
   }
-  send(cpid, sig);
-  if foreground {
-    return;
-  }
-  send(0, sig);
-  let cont = signals.number("CONT");
-  if sig != sig_kill() && sig != cont {
-    send(cpid, cont);
-    send(0, cont);
+  let cont = signal.sigcont();
+  if !foreground && what != signals.Sent(signal.SIGKILL) && what != signals.Sent(cont) {
+    send_each(to, cont);
   }
 }
 
-function send(pid: i32, sig: i32): () {
-  match signal.send(pid, sig) {
-    Ok(_) => {},
-    Err(_) => {}
+function send_each(pids: i32[], sig: signal.Signal): () {
+  for pid in pids {
+    let _ = signal.send(pid, sig);
   }
 }
 
@@ -211,7 +186,7 @@ function run_child(cmd: string, argv: string[]): () {
   exit(126);
 }
 
-struct Cfg { sig: i32, kill_after: ld.LD, preserve: bool, foreground: bool, verbose: bool }
+struct Cfg { sig: signals.Operand, kill_after: ld.LD, preserve: bool, foreground: bool, verbose: bool }
 
 function parse_options(f: ld.Format): (Cfg, string[]) {
   let opts: gnu.Opt[] = [];
@@ -221,7 +196,7 @@ function parse_options(f: ld.Format): (Cfg, string[]) {
   opts = opts.append(gnu.valued("s", "signal", opt_signal()));
   opts = opts.append(gnu.flag("v", "verbose", opt_verbose()));
 
-  let cfg = Cfg { sig: signals.number("TERM"), kill_after: f.from_i64(0 as i64), preserve: false, foreground: false, verbose: false };
+  let cfg = Cfg { sig: signals.Sent(signal.SIGTERM), kill_after: f.from_i64(0 as i64), preserve: false, foreground: false, verbose: false };
   let g = gnu.getopt_new(args(), opts, "timeout", help_text(), status_canceled()).in_order();
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
@@ -250,12 +225,12 @@ function apply_option(f: ld.Format, cfg: Cfg, m: gnu.OptMatch): Cfg {
   if m.id == opt_kill_after() {
     return Cfg { ...cfg, kill_after: interval(f, m.value) };
   }
-  let sig = signals.operand2sig(m.value);
-  if sig < 0 {
+  let Some(what) = signals.operand2sig(m.value) else {
     gnu.error(diagnostic.quote(m.value) + ": invalid signal");
     gnu.try_help(status_canceled());
-  }
-  Cfg { ...cfg, sig: sig }
+    return cfg;
+  };
+  Cfg { ...cfg, sig: what }
 }
 
 pub function main(): i32 {
@@ -283,20 +258,16 @@ pub function main(): i32 {
   }
 
   let fwd = forwarded(cfg.sig);
-  let i = 0;
-  while i < fwd.len() {
-    let _ = signal.catch_interrupting(fwd[i]);
-    i += 1;
+  for sig in fwd {
+    let _ = signal.catch_interrupting(sig);
   }
 
   // An inherited SIG_IGN for CHLD lets the kernel discard child exit statuses.
   let chld = signal.sigchld();
   let _ = signal.default(chld);
-  signal.unblock(signal.bit(chld) | signal.bit(sig_alrm()));
-  let ttin = signals.number("TTIN");
-  let ttou = signals.number("TTOU");
-  let _ = signal.ignore(ttin);
-  let _ = signal.ignore(ttou);
+  signal.unblock(signal.set_of([chld, signal.SIGALRM]));
+  let _ = signal.ignore(signal.SIGTTIN);
+  let _ = signal.ignore(signal.SIGTTOU);
 
   let cpid = process.fork();
   if cpid < 0 {
@@ -304,8 +275,8 @@ pub function main(): i32 {
     return status_canceled();
   }
   if cpid == 0 {
-    let _ = signal.default(ttin);
-    let _ = signal.default(ttou);
+    let _ = signal.default(signal.SIGTTIN);
+    let _ = signal.default(signal.SIGTTOU);
     run_child(cmd, argv);
     return 126;
   }
@@ -319,9 +290,9 @@ function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
   seconds.cmp(f.from_i64(100000000 as i64)) > 0
 }
 
-struct Watch { tpid: i32, timer_sig: i32, kill_after: ld.LD, timed_out: bool }
+struct Watch { tpid: i32, timer_sig: signals.Operand, kill_after: ld.LD, timed_out: bool }
 
-function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i32, fwd: i32[]): i32 {
+function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i32, fwd: signal.Signal[]): i32 {
   let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
   if !wait_for.is_zero() {
     if target_os() == "darwin" && over_setitimer_bound(f, wait_for) {
@@ -353,25 +324,22 @@ function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i
   }
 }
 
-function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch): Watch {
+function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: signal.Signal[], w0: Watch): Watch {
   let w = w0;
-  let i = 0;
-  while i < fwd.len() {
-    let n = fwd[i];
-    if signal.taken(n) {
-      if n == sig_alrm() {
+  for sig in fwd {
+    if signal.taken(sig) {
+      if sig == signal.SIGALRM {
         w = act(f, cfg, cmd, cpid, fwd, Watch { ...w, timed_out: true }, w.timer_sig);
       } else {
-        w = act(f, cfg, cmd, cpid, fwd, w, n);
+        w = act(f, cfg, cmd, cpid, fwd, w, signals.Sent(sig));
       }
     }
-    i += 1;
   }
   w
 }
 
-function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch, sig: i32): Watch {
-  deliver(sig, cmd, cpid, cfg.foreground, cfg.verbose);
+function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: signal.Signal[], w0: Watch, what: signals.Operand): Watch {
+  deliver(what, cmd, cpid, cfg.foreground, cfg.verbose);
   let w = w0;
   if w.kill_after.is_zero() {
     return w;
@@ -383,12 +351,12 @@ function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Wat
   if kpid < 0 {
     kpid = 0;
   }
-  Watch { ...w, tpid: kpid, timer_sig: sig_kill(), kill_after: f.from_i64(0 as i64) }
+  Watch { ...w, tpid: kpid, timer_sig: signals.Sent(signal.SIGKILL), kill_after: f.from_i64(0 as i64) }
 }
 
 function finish(cfg: Cfg, w: Watch, status: i32): i32 {
-  let sig = status & 127;
-  if status < 0 || sig == 0 {
+  let died_of = if status < 0 { None } else { signal.of(status & 127) };
+  let Some(sig) = died_of else {
     let code = status;
     if status >= 0 {
       code = status >> 8 & 255;
@@ -397,15 +365,15 @@ function finish(cfg: Cfg, w: Watch, status: i32): i32 {
       return 124;
     }
     return code;
-  }
+  };
   if (status & 128) != 0 {
     gnu.error("the monitored command dumped core");
   }
   if !w.timed_out && process.disable_dumps() {
     signals.die_of(sig);
   }
-  if w.timed_out && !cfg.preserve && sig != sig_kill() {
+  if w.timed_out && !cfg.preserve && sig != signal.SIGKILL {
     return 124;
   }
-  128 + sig
+  128 + sig.number()
 }

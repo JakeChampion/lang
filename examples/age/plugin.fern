@@ -236,10 +236,6 @@ function receive_waiting(own c: Conn): (Conn, Result[format.Stanza, string]) {
 // age's hints.
 pub struct StartFailure { msg: string, missing: bool }
 
-const SIGINT: i32 = 2;
-
-const SIGPIPE: i32 = 13;
-
 // Go's exec.LookPath: the first executable regular file in the directories
 // of PATH. An empty entry is the current directory.
 function look_path(file: string): Result[string, string] {
@@ -280,7 +276,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
     }
   }
   let _ = workdir.change(temp_directory());
-  let _ = signal.default(SIGPIPE);
+  let _ = signal.default(signal.SIGPIPE);
   let rc = process.exec_as(path, argv, process.environment());
   let code = 0 - rc;
   let _ = status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
@@ -317,7 +313,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
   let Ok(status) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
-  let _ = signal.ignore(SIGPIPE);
+  let _ = signal.ignore(signal.SIGPIPE);
   let pid = process.fork();
   if pid == 0 {
     exec_plugin(path, [file, "--age-plugin=" + protocol], to_plugin, from_plugin, status, debug);
@@ -348,9 +344,9 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 pub function close(own c: Conn): () {
   let _ = c.w.close();
   source.close(c.src);
-  let _ = signal.send(c.pid, SIGINT);
+  let _ = signal.send(c.pid, signal.SIGINT);
   process.wait_code(c.pid);
-  let _ = signal.default(SIGPIPE);
+  let _ = signal.default(signal.SIGPIPE);
 }
 
 // age's NotFoundError.

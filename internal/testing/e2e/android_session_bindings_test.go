@@ -12,7 +12,8 @@ func TestAndroidSession(t *testing.T) {
 import "std/android/draw";
 import "std/android/session";
 import "std/jni";
-pub function play(ctx: usize): i32 {
+pub function play(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(s) = session.new(ctx, "dev.fern.tune.Buttons", "tune") else { return 0; };
   let art = draw.Image { width: 2, height: 1, pixels: [1, 2, 3, 4, 5, 6, 7, 8] };
   session.set_track(ctx, s, "Title", "Artist", "Album", 1500i64, Some(art));

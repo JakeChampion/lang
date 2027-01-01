@@ -14,20 +14,20 @@ import (
 	"time"
 )
 
-const WasiTCPCensusProbe = `function main(): i32 {
+const WasiTCPCensusProbe = NetImports + NetCalls + `function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let listener: Socket = tcp_listen(0);
+        let listener: Socket = net_listen_any(0);
         if (listener.fd < 0) { return 1; }
-        let port: i32 = tcp_local_port(listener);
+        let port: i32 = net_port(listener);
         if (port <= 0) { return 2; }
-        let client: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+        let client: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
         if (client.fd < 0) { return 3; }
-        let server: Socket = tcp_accept(listener);
+        let server: Socket = net_accept(listener);
         if (server.fd < 0) { return 4; }
-        if (tcp_close(server) != 0) { return 5; }
-        if (tcp_close(client) != 0) { return 6; }
-        if (tcp_close(listener) != 0) { return 7; }
+        if (net_close(server) != 0) { return 5; }
+        if (net_close(client) != 0) { return 6; }
+        if (net_close(listener) != 0) { return 7; }
         i = i + 1;
     }
     return 0;
@@ -93,7 +93,7 @@ func WasiUDPCensusProbe(t *testing.T, calls, data string) (string, func()) {
         let s: Socket = udp_any();
         if (s.fd < 0) { return 2; }
         if (udp_text(s, [127u8, 0u8, 0u8, 1u8], %d, %q) != %d) { return 1; }
-        if (tcp_close(s) != 0) { return 3; }
+        if (net_close(s) != 0) { return 3; }
         i = i + 1;
     }
     return 0;
@@ -156,21 +156,21 @@ func wasiTCPStreamCensusProbe(t *testing.T, data string, receive bool) (string, 
 		}
 		done <- nil
 	}()
-	src := BytesOf + fmt.Sprintf(`function main(): i32 {
+	src := BytesOf + fmt.Sprintf(NetImports+NetCalls+`function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+        let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
         if (c.fd < 0) { return 1; }
-        if (tcp_send_bytes(c, bytes_of(%q)) != %d) { return 2; }
-        if (tcp_close(c) != 0) { return 3; }
+        if (net_write(c, bytes_of(%q)) != %d) { return 2; }
+        if (net_close(c) != 0) { return 3; }
         i = i + 1;
     }
     return 0;
 }`, listener.Addr().(*net.TCPAddr).Port, data, len(data))
 	if receive {
-		src = fmt.Sprintf(`// read waits for bytes on c, reads them into buf and checks each is an x.
+		src = fmt.Sprintf(NetImports+NetCalls+`// read waits for bytes on c, reads them into buf and checks each is an x.
 function read(c: Socket, buf: u8[]): i32 {
-    let n: i32 = tcp_recv_into(c, buf);
+    let n: i32 = net_read(c, buf);
     let i: i32 = 0;
     while (i < n) {
         if (buf[i] != 120u8) { return 0 - 1000; }
@@ -181,14 +181,14 @@ function read(c: Socket, buf: u8[]): i32 {
 function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+        let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
         if (c.fd < 0) { return 1; }
         let buf: u8[] = __alloc_u8(4096);
         let total: i32 = 0;
         let n: i32 = read(c, buf);
         while (n > 0) { total = total + n; n = read(c, buf); }
         if (n < 0 || total != %d) { return 2; }
-        if (tcp_close(c) != 0) { return 3; }
+        if (net_close(c) != 0) { return 3; }
         i = i + 1;
     }
     return 0;

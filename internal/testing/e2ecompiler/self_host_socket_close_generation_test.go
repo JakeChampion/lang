@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // A task parks on a connection. Its parent closes the connection and opens a
@@ -43,10 +45,9 @@ func TestSelfHostParkedReadSeesAClose(t *testing.T) {
 			}()
 			dir := t.TempDir()
 			src := filepath.Join(dir, "parked.fern")
-			program := fmt.Sprintf(`import "std/net";
-import "std/async";
+			program := fmt.Sprintf(`import "std/async";
 import "std/time";
-
+`+e2eharness.NetImports+e2eharness.NetCalls+`
 function show(r: Result[net.Recv, net.NetError]): string {
   match (r) {
     Ok(net.Chunk(b)) => { return "chunk " + b.len().to_string(); },
@@ -57,13 +58,15 @@ function show(r: Result[net.Recv, net.NetError]): string {
 }
 
 function run(own c1: Socket): string {
+  // The address takes its storage before the close, so the connection can reuse the descriptor.
+  let to = net_address([127u8, 0u8, 0u8, 1u8], %[1]d);
   let fd1 = c1.fd;
   let f = async.spawn((): string => show(net.read_deadline(c1, 16, time.duration_millis(2000i64))));
   // The checker refuses a checked close of a socket that a task holds (E050).
   unsafe {
     __tcp_close_unchecked(c1);
   }
-  let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %[1]d, false);
+  let c2: Socket = net_open(net.connect(to));
   print("same descriptor: " + (c2.fd == fd1).to_string());
   match (async.block_on(f)) {
     Some(v) => { return v; },
@@ -72,7 +75,7 @@ function run(own c1: Socket): string {
 }
 
 function main(): i32 {
-  let c1: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %[1]d, false);
+  let c1: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %[1]d, false);
   print(run(c1));
   return 0;
 }

@@ -8,7 +8,8 @@ import "testing"
 // members that an older device does not have: the startForeground of API
 // level 29 and the setAuthenticationRequired of API level 31.
 func TestAndroidService(t *testing.T) {
-	const src = `import "std/android/service";
+	const src = `import "std/android";
+import "std/android/service";
 import "std/jni";
 
 const CLASS: string = "dev.fern.app.Keep";
@@ -17,7 +18,8 @@ function notice(): service.Notice {
   return service.Notice { channel: "keep", channel_name: "Keep", title: "T", text: "X", action: "Talk", stop: "Stop", unlock: true };
 }
 
-pub function begin(ctx: usize): i32 {
+pub function begin(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if (!service.start_media(ctx, CLASS, unsafe { jni.global_from_raw(77 as usize) })) {
     return 1;
   }
@@ -41,18 +43,20 @@ pub function begin(ctx: usize): i32 {
   return 0;
 }
 
-pub function no_wifi(ctx: usize): i32 {
+pub function no_wifi(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let multicast = service.receive_multicast(ctx, "mdns");
   service.release_multicast(ctx, multicast);
   return if (multicast.lock.is_null()) { 0 } else { 1 };
 }
 
-pub function halt(ctx: usize): () {
+pub function halt(raw: usize): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   service.stop(ctx, CLASS);
 }
 
 pub function on_command(e: usize, svc: usize, intent: usize): i32 {
-  return service.command_media(unsafe { jni.env_from_raw(e) }, svc, intent, notice(), []);
+  return service.command_media(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(svc) }, unsafe { jni.object_from_raw(intent) }, notice(), []);
 }
 `
 	const check = `#include <assert.h>

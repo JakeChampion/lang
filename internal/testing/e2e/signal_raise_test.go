@@ -15,11 +15,7 @@ import (
 const signalRaiseSource = `import "std/result";
 import "std/signal";
 import "std/clock";
-function refused(r: Result[(), IoError], code: i32): bool {
-    return match r { Err(Other(_, _, n)) => n == code, _ => false };
-}
-
-function wait_taken(sig: i32): bool {
+function wait_taken(sig: signal.Signal): bool {
     let n: i32 = 0;
     while (n < 5000) {
         if (signal.taken(sig)) { return true; }
@@ -30,21 +26,16 @@ function wait_taken(sig: i32): bool {
 }
 
 function main(): i32 {
-    let usr1: i32 = 10;
-    if (target_os() == "darwin") { usr1 = 30; }
+    let usr1 = signal.sigusr1();
     if (signal.catch(usr1).is_err()) { return 2; }
     if (signal.raise(usr1).is_err()) { return 3; }
     if (!wait_taken(usr1)) { return 4; }
-    // 0 is kill's existence check; a number past the last signal is EINVAL.
-    if (signal.raise(0).is_err()) { return 5; }
-    if (!refused(signal.raise(65), 22)) { return 6; }
-    if (!refused(signal.raise(0 - 1), 22)) { return 7; }
     if (args().len() > 1) {
         print("census");
         return 0;
     }
     print("raising");
-    let _ = signal.raise(15);
+    let _ = signal.raise(signal.SIGTERM);
     print("survived");
     return 8;
 }
@@ -123,7 +114,7 @@ function refused(r: Result[(), IoError], code: i32): bool {
 
 function main(): i32 {
     let n: i32 = 40;
-    if (!refused(signal.raise(15), 58)) { return 1; }
+    if (!refused(signal.raise(signal.SIGTERM), 58)) { return 1; }
     n = n + 1;
     return n + 1;
 }`

@@ -8,20 +8,25 @@ import "testing"
 // call throws, and leaves no local reference and no exception.
 func TestAndroidSystemReads(t *testing.T) {
 	const src = `import "std/android";
-pub function dpi(ctx: usize): i32 {
+pub function dpi(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return android.density(ctx);
 }
-pub function screen(ctx: usize): i32 {
+pub function screen(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let (wide, high) = android.screen_dp(ctx);
   return wide * 10000 + high;
 }
-pub function dark(ctx: usize): i32 {
+pub function dark(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (android.night_mode(ctx)) { 1 } else { 0 };
 }
-pub function rtl(ctx: usize): i32 {
+pub function rtl(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (android.rtl_layout(ctx)) { 1 } else { 0 };
 }
-pub function saver(ctx: usize): i32 {
+pub function saver(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (android.battery_saver(ctx)) { 1 } else { 0 };
 }
 `

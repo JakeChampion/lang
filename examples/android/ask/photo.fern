@@ -15,12 +15,12 @@ pub const MOST_BYTES: i32 = 67108864;
 
 const NOT_READ: string = "The app cannot read the photo.";
 
-pub function pick(ctx: usize): bool {
+pub function pick(ctx: android.App): bool {
   documents.pick(ctx, "image/*", "", REQUEST)
 }
 
 // Gives the result of the picker to the loop of the app.
-pub function result(env: jni.Env, request: i32, code: i32, data: usize): () {
+pub function result(env: jni.Env, request: i32, code: i32, data: jni.Object): () {
   if request == REQUEST {
     documents.picked(env, PICKED, code, data);
   }
@@ -29,7 +29,7 @@ pub function result(env: jni.Env, request: i32, code: i32, data: usize): () {
 // The bytes of the photo of the event `e`, or the reason that the app has
 // none. None for an event of a different kind, and when the person selected
 // no photo.
-pub function event(ctx: usize, e: android.Event): Option[Result[u8[], string]] {
+pub function event(ctx: android.App, e: android.Event): Option[Result[u8[], string]] {
   let android.Posted(kind, uri) = e else {
     return None;
   };

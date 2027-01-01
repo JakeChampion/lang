@@ -5,8 +5,10 @@ import "testing"
 // registerReceiver returns the last sticky intent, which can be null on success.
 // The JNI exception distinguishes a refused registration from that success.
 func TestAndroidNoisyReceiver(t *testing.T) {
-	const src = `import "std/android/noisy";
-pub function listen(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/noisy";
+pub function listen(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(n) = noisy.start(ctx, "dev.fern.tune.Noisy") else { return 0; };
   noisy.stop(ctx, n);
   return 1;

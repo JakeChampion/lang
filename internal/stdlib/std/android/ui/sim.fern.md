@@ -93,21 +93,21 @@ function said(items: android.AccessItem[]): string {
 function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl: bool, now: i64): ui.Device {
   ui.Device {
     stays: (): bool => notes.get("kept") == "true",
-    size: (window: usize): (i32, i32) => (w, h),
+    size: (window: android.Window): (i32, i32) => (w, h),
     density: (): f64 => d,
     dark: (): bool => dark,
     font_scale: (): f64 => font,
     now: (): i64 => now * 1000000i64,
     request_frame: (): () => notes.put("frames", notes.get("frames") + "f"),
     finish: (): () => notes.add("calls", "finish"),
-    attach: (p: painter.Painter, window: usize): painter.Painter => p,
+    attach: (p: painter.Painter, window: android.Window): painter.Painter => p,
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
     trim: (p: painter.Painter): painter.Painter => {
       notes.put("trims", notes.get("trims") + "t");
       p
     },
-    present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
+    present: (own p: painter.Painter, window: android.Window, nodes: scene.Node[], background: i32): painter.Painter => p,
     publish: (items: android.AccessItem[]): () => {
       notes.put("spoken", said(items));
       notes.put("published", notes.get("published") + "p");

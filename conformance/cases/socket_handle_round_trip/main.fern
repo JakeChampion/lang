@@ -2,20 +2,81 @@
 // other tcp_* builtins borrow it, and tcp_close consumes it. Its fd field
 // reads the descriptor.
 
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
+  let ls: Socket = net_listen(lo, 0, 16, false);
   if (ls.fd < 0) {
     print("listen failed");
     return 1;
   }
-  let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-  let s: Socket = tcp_accept(ls);
-  print("sent " + tcp_send_bytes(c, [104u8, 105u8]).to_string());
+  let c: Socket = net_dial(lo, net_port(ls), false);
+  let s: Socket = net_accept(ls);
+  print("sent " + net_write(c, [104u8, 105u8]).to_string());
   let buf: u8[] = [0u8, 0u8];
-  let got: i32 = tcp_recv_into(s, buf);
+  let got: i32 = net_read(s, buf);
   print("received " + got.to_string() + ": " + buf[0].to_string() + " " + buf[1].to_string());
-  let closed: i32 = tcp_close(s) + tcp_close(c) + tcp_close(ls);
+  let closed: i32 = net_close(s) + net_close(c) + net_close(ls);
   print("closed " + closed.to_string());
   return 0;
 }

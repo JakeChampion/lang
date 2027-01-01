@@ -5,23 +5,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // Each open records the close count of its number in the handle, so a socket
-// program has the table of counts. The table is the only allocation: a socket
-// has none of its own.
+// program has the table of counts. Each listen of std/net makes its options and
+// its result, and frees them. A socket has no allocation of its own.
 func TestSelfHostSocketsAllocateOnlyTheCloseTableX86_64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	const program = `function main(): i32 {
+	const program = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
   unsafe {
     let p = __alloc(8);
     __free(p, 8);
   }
   for i in 0..100 {
-    let s = tcp_listen(0);
+    let s = net_listen_any(0);
     if (s.fd < 0) { return 1; }
-    if (tcp_close(s) != 0) { return 2; }
+    if (net_close(s) != 0) { return 2; }
   }
   return 0;
 }`
@@ -34,13 +36,24 @@ func TestSelfHostSocketsAllocateOnlyTheCloseTableX86_64(t *testing.T) {
 		t.Fatalf("run: %v\n%s", err, out)
 	}
 	events, _ := parseHev(t, string(out))
-	if len(events) != 4 {
-		t.Fatalf("want the allocation control, the close table, and the free of each, got:\n%s", out)
+	// The control, the table, and two blocks for each of the 100 sockets.
+	if want := 2 * (1 + 1 + 2*100); len(events) != want {
+		t.Fatalf("want %d events, got %d:\n%s", want, len(events), out)
 	}
-	for at := 0; at < 4; at += 2 {
-		if events[at].kind != "a" || events[at+1].kind != "f" || events[at].ptr != events[at+1].ptr {
-			t.Fatalf("event %d is not an allocation that the next event frees:\n%s", at, out)
+	live := map[uint64]int{}
+	longLived := 0
+	for at, e := range events {
+		if e.kind == "a" {
+			live[e.ptr] = at
+			continue
 		}
+		if at-live[e.ptr] > 8 {
+			longLived++
+		}
+		delete(live, e.ptr)
+	}
+	if longLived != 1 || len(live) != 0 {
+		t.Fatalf("want the close table to be the only block that outlives a socket, got %d, and %d blocks with no free:\n%s", longLived, len(live), out)
 	}
 }
 
@@ -49,15 +62,15 @@ func TestSelfHostSocketGenerationSurvivesTableGrowth(t *testing.T) {
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {
 			src := filepath.Join(t.TempDir(), "main.fern")
-			const program = `function main(): i32 {
-  let s = tcp_listen(0);
+			const program = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+  let s = net_listen_any(0);
   if (s.fd < 0) { return 1; }
   let fd = s.fd;
   unsafe {
     let before = __task_fd_gen(fd);
     for i in 1..512 { __task_fd_gen(i); }
     if (__task_fd_gen(fd) != before) { return 2; }
-    if (tcp_close(s) != 0) { return 3; }
+    if (net_close(s) != 0) { return 3; }
     if (__task_fd_gen(fd) != before + 1) { return 4; }
     for i in 512..1024 { __task_fd_gen(i); }
     if (__task_fd_gen(fd) != before + 1) { return 5; }

@@ -379,7 +379,7 @@ func evalConstTyped(e ast.Expr, want ast.Type, values map[string]ast.Expr, asset
 			fields[i] = f
 			fields[i].Value = vals[i]
 		}
-		return &ast.StructLit{P: n.P, TypeName: n.TypeName, Fields: fields, TypeArgs: n.TypeArgs}, nil
+		return &ast.StructLit{P: n.P, TypeName: n.TypeName, Fields: fields, TypeArgs: n.TypeArgs, ConstModule: n.ConstModule}, nil
 	case *ast.Call:
 		if isAssetsCall(n) {
 			return resolveAssets(n, assets)
@@ -1212,7 +1212,7 @@ func cloneLit(src ast.Expr, pos ast.Position) ast.Expr {
 			fields[i] = f
 			fields[i].Value = cloneLit(f.Value, pos)
 		}
-		return &ast.StructLit{P: pos, TypeName: v.TypeName, Fields: fields, TypeArgs: v.TypeArgs}
+		return &ast.StructLit{P: pos, TypeName: v.TypeName, Fields: fields, TypeArgs: v.TypeArgs, ConstModule: v.ConstModule}
 	case *ast.Ident:
 		clone := *v
 		clone.P = pos

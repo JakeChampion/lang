@@ -35,7 +35,7 @@ function main(): i32 {
 	let s: Socket = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8], 0)));
 	if (s.fd < 0) { return 3; }
 	let n: i32 = net_count(net.send_to(s, "` + want + `".bytes(), net_address([127u8, 0u8, 0u8, 1u8], ` + strconv.Itoa(udpPort) + `)));
-	tcp_close(s);
+	net_close(s);
 	if (n > 0) { return 0; }
 	return 1;
 }`

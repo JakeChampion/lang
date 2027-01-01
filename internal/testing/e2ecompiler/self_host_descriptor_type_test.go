@@ -1,11 +1,15 @@
 package e2ecompiler
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
 
 // A dyn value is the address of a box. A handle is a number, so its widening
 // to a dyn value makes a box for it.
 const dynHandleSrc = `import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 trait Numbered { function (self: Self) number(): i32; }
 struct Fixed { v: i32 }
 
@@ -17,7 +21,7 @@ impl Numbered for Fixed { function (self: Self) number(): i32 { return self.v; }
 function number_of(d: dyn Numbered): i32 { return d.number(); }
 
 function main(): i32 {
-  let s: Socket = tcp_listen(0);
+  let s: Socket = net_listen_any(0);
   let total: i32 = number_of(stdin()) + number_of(stdout()) + number_of(s) + number_of(Fixed { v: 1000 });
   let held: dyn Numbered[] = [stdin(), Fixed { v: 2000 }, stdout()];
   for d in held {
@@ -25,7 +29,7 @@ function main(): i32 {
   }
   let back: i32 = match (held[2] as? Writer) { Some(w) => w.fd, None => 50000 };
   let other: i32 = match (held[0] as? Writer) { Some(w) => 60000, None => 10000 };
-  tcp_close(s);
+  net_close(s);
   print((total + back + other).to_string());
   return 0;
 }

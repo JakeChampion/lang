@@ -11,7 +11,7 @@ function outcome(r: Result[(), IoError]): string {
   };
 }
 
-function policy(sig: i32): string {
+function policy(sig: signal.Signal): string {
   return match signal.disposition(sig) {
     Some(signal.Default) => "default",
     Some(signal.Ignored) => "ignored",
@@ -21,22 +21,25 @@ function policy(sig: i32): string {
 }
 
 function main(): i32 {
-  print(f"ignore: {outcome(signal.ignore(10))}");
-  print(f"disposition ignored: {policy(10)}");
-  print(f"raise ignored: {outcome(signal.raise(10))}");
-  print(f"default: {outcome(signal.default(10))}");
-  print(f"disposition default: {policy(10)}");
-  print(f"catch: {outcome(signal.catch(12))}");
-  print(f"taken before: {signal.taken(12)}");
-  print(f"raise caught: {outcome(signal.raise(12))}");
+  print(f"ignore: {outcome(signal.ignore(signal.sigusr1()))}");
+  print(f"disposition ignored: {policy(signal.sigusr1())}");
+  print(f"raise ignored: {outcome(signal.raise(signal.sigusr1()))}");
+  print(f"default: {outcome(signal.default(signal.sigusr1()))}");
+  print(f"disposition default: {policy(signal.sigusr1())}");
+  print(f"catch: {outcome(signal.catch(signal.sigusr2()))}");
+  print(f"taken before: {signal.taken(signal.sigusr2())}");
+  print(f"raise caught: {outcome(signal.raise(signal.sigusr2()))}");
   clock.sleep_millis(100i64);
-  print(f"taken after: {signal.taken(12)}");
-  print(f"taken again: {signal.taken(12)}");
-  print(f"catch_interrupting: {outcome(signal.catch_interrupting(12))}");
-  print(f"disposition caught: {policy(12)}");
-  print(f"ignore kill: {outcome(signal.ignore(9))}");
-  print(f"mask query: {signal.block(0i64)}");
-  print(f"disposition none: {policy(65)}");
-  print(f"default 12: {outcome(signal.default(12))}");
+  print(f"taken after: {signal.taken(signal.sigusr2())}");
+  print(f"taken again: {signal.taken(signal.sigusr2())}");
+  print(f"catch_interrupting: {outcome(signal.catch_interrupting(signal.sigusr2()))}");
+  print(f"disposition caught: {policy(signal.sigusr2())}");
+  print(f"ignore kill: {outcome(signal.ignore(signal.SIGKILL))}");
+  print(f"mask query: {signal.blocked().is_empty()}");
+  let before = signal.block(signal.set_of([signal.SIGHUP, signal.SIGTERM]));
+  let during = signal.blocked();
+  signal.set_blocked(before);
+  print(f"mask: {during.has(signal.SIGHUP)} {during.has(signal.SIGINT)} {during.has(signal.SIGTERM)} {signal.blocked() == before}");
+  print(f"default 12: {outcome(signal.default(signal.sigusr2()))}");
   return 0;
 }

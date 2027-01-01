@@ -111,7 +111,7 @@ function main(): i32 {
 
 func tcpBytesProbe() string {
 	return `import "core/int";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -119,19 +119,19 @@ function fail(n: i32): i32 {
 
 function main(): i32 {
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let ln: Socket = tcp_listen_with(any, 0, 4, false);
+    let ln: Socket = net_listen(any, 0, 4, false);
     if (ln.fd < 0) { return fail(1); }
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(ln), false);
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(ln), false);
     if (c.fd < 0) { return fail(2); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(3); }
-    if (tcp_send_bytes(c, [98u8, 121u8, 116u8, 101u8, 115u8]) != 5) { return fail(4); }
+    if (net_write(c, [98u8, 121u8, 116u8, 101u8, 115u8]) != 5) { return fail(4); }
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-    if (tcp_recv_into(a, buf) != 5) { return fail(5); }
+    if (net_read(a, buf) != 5) { return fail(5); }
     if (buf[0] != 98u8 || buf[4] != 115u8) { return fail(6); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     print("ok");
     return 0;
 }
@@ -142,7 +142,7 @@ func reactorGrowProbe() string {
 	return `import "std/clock";
 import "std/reactor";
 import "core/int";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -184,9 +184,9 @@ function all_report(r: reactor.Reactor, events: i32[], fds: i32[], bit: i32): bo
 
 function main(): i32 {
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let ln: Socket = tcp_listen_with(any, 0, 32, false);
+    let ln: Socket = net_listen(any, 0, 32, false);
     if (ln.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     let r = reactor.open();
     if (r.token < 0) { return fail(2); }
     let cs: Socket[] = [];
@@ -195,13 +195,13 @@ function main(): i32 {
     let acc_fds: i32[] = [];
     let i: i32 = 0;
     while (i < 20) {
-        let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+        let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
         if (c.fd < 0) { return fail(3); }
-        let a: Socket = tcp_accept(ln);
+        let a: Socket = net_accept(ln);
         let tries: i32 = 0;
         while (a.fd < 0 && tries < 200) {
             clock.sleep_millis(5 as i64);
-            a = tcp_accept(ln);
+            a = net_accept(ln);
             tries = tries + 1;
         }
         if (a.fd < 0) { return fail(4); }
@@ -224,14 +224,14 @@ function main(): i32 {
     if (after != before) { return fail(8); }
     i = 0;
     while (i < 20) {
-        if (tcp_send_bytes(cs[i], [120u8]) != 1) { return fail(9); }
+        if (net_write(cs[i], [120u8]) != 1) { return fail(9); }
         i = i + 1;
     }
     if (!all_report(r, events, acc_fds, 1)) { return fail(10); }
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
     i = 0;
     while (i < 20) {
-        if (tcp_recv_into(accs[i], buf) != 1 || buf[0] != 120u8) { return fail(11); }
+        if (net_read(accs[i], buf) != 1 || buf[0] != 120u8) { return fail(11); }
         i = i + 1;
     }
     i = 0;
@@ -239,9 +239,9 @@ function main(): i32 {
         if (r.unwatch(cs[i].fd) != 0 || r.unwatch(accs[i].fd) != 0) { return fail(12); }
         i = i + 1;
     }
-    for conn in cs { tcp_close(conn); }
-    for acc in accs { tcp_close(acc); }
-    tcp_close(ln);
+    for conn in cs { net_close(conn); }
+    for acc in accs { net_close(acc); }
+    net_close(ln);
     if (r.close() != 0) { return fail(13); }
     print("ok");
     return 0;

@@ -3,16 +3,17 @@ package e2e
 import "testing"
 
 func TestAndroidMediaBindings(t *testing.T) {
-	const src = `import "std/android/media";
+	const src = `import "std/android";
+import "std/android/media";
 import "std/jni";
-pub function locate(e: usize): usize { return media.audio_uri(unsafe { jni.env_from_raw(e) }, 100 as usize, "/music/test").raw(); }
-pub function write_file(e: usize): bool { return media.write(unsafe { jni.env_from_raw(e) }, 100 as usize, "/music/test", [1 as u8, 2 as u8]); }
-pub function ask(ctx: usize): bool { return media.ask_write(ctx, "/music/test"); }
+pub function locate(e: usize): usize { return media.audio_uri(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(100 as usize) }, "/music/test").raw(); }
+pub function write_file(e: usize): bool { return media.write(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(100 as usize) }, "/music/test", [1 as u8, 2 as u8]); }
+pub function ask(raw: usize): bool { let ctx = unsafe { android.app_from_raw(raw) }; return media.ask_write(ctx, "/music/test"); }
 pub function keep(e: usize, kind: i32): bool {
   let dirs = ["Download/Rides/", "Pictures/Rides/", "Movies/Rides/", "Podcasts/Rides/", "Documents/Rides/"];
-  return media.save(unsafe { jni.env_from_raw(e) }, 100 as usize, "ride.csv", "text/csv", dirs[kind], [1 as u8, 2 as u8]);
+  return media.save(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(100 as usize) }, "ride.csv", "text/csv", dirs[kind], [1 as u8, 2 as u8]);
 }
-pub function give(ctx: usize): bool { return media.share(ctx, "ride.csv", "text/csv", "Download/Rides/", [1 as u8, 2 as u8]); }
+pub function give(raw: usize): bool { let ctx = unsafe { android.app_from_raw(raw) }; return media.share(ctx, "ride.csv", "text/csv", "Download/Rides/", [1 as u8, 2 as u8]); }
 `
 	const check = `#include <assert.h>
 #include <dlfcn.h>

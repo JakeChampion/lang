@@ -77,6 +77,7 @@ The loop thread is attached to the JVM from its start until the function of the 
 import "core/cmp";
 import "std/android/bindings";
 import "std/android/draw";
+import "std/android/native_window";
 import "std/android/trace";
 import "std/clock";
 import "std/ffi";
@@ -299,17 +300,27 @@ An app adds a descriptor of its own with `watch`, such as a socket that does not
 
 ```fern
 <<events>>=
-pub opaque struct Window { ptr: usize }
+pub use "std/android/native_window".{Window};
 
 // A `Window` from the ANativeWindow pointer `ptr`. The caller makes sure
 // that `ptr` is a live ANativeWindow, or 0.
-pub unsafe function window_from_raw(ptr: usize): Window {
-  Window { ptr: ptr }
+pub unsafe function window_from_raw(ptr: usize): native_window.Window {
+  unsafe { native_window.from_raw(ptr) }
 }
 
-// The ANativeWindow pointer, for a call of the system.
-pub function (w: Window) raw(): usize {
-  w.ptr
+// The context of an app: the loop gives it to the function that `start`
+// runs, and it is valid until `run` returns.
+pub opaque struct App { ptr: usize }
+
+// An `App` from the context pointer `ptr` that the loop thread gave to its
+// function. The caller makes sure that `ptr` is that pointer.
+pub unsafe function app_from_raw(ptr: usize): App {
+  App { ptr: ptr }
+}
+
+// The context pointer, for a function of this package.
+pub function (a: App) raw(): usize {
+  a.ptr
 }
 
 pub enum Event {
@@ -319,10 +330,10 @@ pub enum Event {
   Stop,
   Destroy,
   Focus(bool),
-  WindowCreated(Window),
-  WindowResized(Window),
-  WindowRedraw(Window),
-  WindowDestroyed(Window),
+  WindowCreated(native_window.Window),
+  WindowResized(native_window.Window),
+  WindowRedraw(native_window.Window),
+  WindowDestroyed(native_window.Window),
   Insets(i32, i32, i32, i32),
   Vsync(i64),
   Touch(i32, f32, f32),
@@ -423,7 +434,7 @@ function lifecycle_event(kind: i32): Event {
   Destroy
 }
 
-function window_event(kind: i32, w: Window): Event {
+function window_event(kind: i32, w: native_window.Window): Event {
   if kind == WINDOW_CREATED {
     return WindowCreated(w);
   }
@@ -449,7 +460,7 @@ function message_event(kind: i32, arg: usize): Event {
     }
   }
   if kind >= WINDOW_CREATED && kind <= WINDOW_DESTROYED {
-    return window_event(kind, Window { ptr: arg });
+    return window_event(kind, unsafe { native_window.from_raw(arg) });
   }
   if kind == TEXT {
     return Text(taken_text(arg));
@@ -658,7 +669,8 @@ const SENDERS: i32 = 8;
 // Keeps the number `id`, which is not 0, as a sender of events of the loop
 // `ctx`, and gives its slot, or -1 when each slot holds one. Call it on the
 // loop thread.
-pub function add_sender(ctx: usize, id: i64): i32 {
+pub function add_sender(app: App, id: i64): i32 {
+  let ctx = app.ptr;
   if id == 0i64 {
     return -1;
   }
@@ -676,7 +688,8 @@ pub function add_sender(ctx: usize, id: i64): i32 {
 
 // Frees the slot `slot` of the senders of the loop `ctx`. Call it on the
 // loop thread.
-pub function drop_sender(ctx: usize, slot: i32): () {
+pub function drop_sender(app: App, slot: i32): () {
+  let ctx = app.ptr;
   if slot < 0 || slot >= SENDERS {
     return;
   }
@@ -736,7 +749,8 @@ pub(package) function tell_text(e: jni.Env, kind: i32, text: string): bool {
 // true. Then the loop gives its events to the app with no window, and a new
 // activity of the app takes it over. When the loop has no activity and `on`
 // becomes false, `run` returns. Call it on the loop thread.
-pub function keep_alive(ctx: usize, on: bool): () {
+pub function keep_alive(app: App, on: bool): () {
+  let ctx = app.ptr;
   unsafe {
     Context.c_store_kept(ctx, if on { 1 } else { 0 });
   }
@@ -942,7 +956,7 @@ function enter_seat(ctx: usize, block: usize): () {
     if s.window != 0 as usize {
       let b = deliver(ctx, WINDOW_CREATED, s.window);
       if s.insets_class != 0 as usize {
-        ask_insets(ui_env(s.activity), NativeActivity.c_load_clazz(s.activity));
+        ask_insets(ui_env(s.activity), unsafe { jni.object_from_raw(NativeActivity.c_load_clazz(s.activity)) });
       }
     }
   }
@@ -1018,7 +1032,7 @@ pub(package) function start(activity: usize, thread_main: usize): () {
       return;
     }
     Context.c_store_app(ctx, application(e, activity));
-    hook_memory(e, NativeActivity.c_load_clazz(activity), Context.c_load_app(ctx));
+    hook_memory(e, unsafe { jni.object_from_raw(NativeActivity.c_load_clazz(activity)) }, Context.c_load_app(ctx));
     hook_requests(ctx);
     hook(activity, ctx);
     Context.c_store_entry(ctx, thread_main);
@@ -1055,7 +1069,7 @@ pub(package) const HOLDER_VPN: i32 = 128;
 // live loop runs on, and no second loop starts. Either way the service
 // holds the loop with the bit `holder` until `hold_loop` lets it go. Call
 // it on the UI thread, in a callback of the service.
-pub(package) function start_alone(e: jni.Env, service: usize, thread_main: usize, holder: i32): () {
+pub(package) function start_alone(e: jni.Env, service: jni.Object, thread_main: usize, holder: i32): () {
   let lock = made_lock(e);
   unsafe {
     let held: i32 = c_mutex_lock(lock);
@@ -1070,7 +1084,7 @@ pub(package) function start_alone(e: jni.Env, service: usize, thread_main: usize
       let freed: i32 = c_mutex_unlock(lock);
       return;
     }
-    Context.c_store_app(ctx, application_of(e, service));
+    Context.c_store_app(ctx, application_of(e, service.raw()));
     hook_memory(e, service, Context.c_load_app(ctx));
     Context.c_store_held(ctx, holder);
     Context.c_store_entry(ctx, thread_main);
@@ -1085,7 +1099,7 @@ pub(package) function start_alone(e: jni.Env, service: usize, thread_main: usize
 // Registers a `Memory` of `std/android/launch` on the Application `app`,
 // one time for the process. The class loader of the Context `obj` has the
 // class. An APK with no such class gets no MEMORY event.
-function hook_memory(e: jni.Env, obj: usize, app: usize): () {
+function hook_memory(e: jni.Env, obj: jni.Object, app: usize): () {
   if app == 0 as usize || number_property(e, MEMORY_HOOK) != 0 as usize {
     return;
   }
@@ -1097,7 +1111,7 @@ function hook_memory(e: jni.Env, obj: usize, app: usize): () {
   let it = new_plain(e, class.borrow());
   let a: usize = jni.delete_local_class(e, class);
   if let Ok(contexts) = bindings.context_class(e) {
-    if let Ok(_) = contexts.register_component_callbacks(e, unsafe { bindings.context_from_raw(app) }, unsafe { jni.object_from_raw(it.raw()) }) {
+    if let Ok(_) = contexts.register_component_callbacks(e, unsafe { bindings.context_from_raw(app) }, it.object()) {
       set_property(e, MEMORY_HOOK, "1");
     }
     contexts.release(e);
@@ -1161,10 +1175,10 @@ function ended_refs(e: jni.Env): usize[] {
 // Records that Android destroyed the service `service`. It also drops the
 // record of each service that the collector took. Call it on the UI
 // thread, in the onDestroy of the service.
-pub(package) function end_service(e: jni.Env, service: usize): () {
+pub(package) function end_service(e: jni.Env, service: jni.Object): () {
   let text = "";
   for ref in ended_refs(e) {
-    if jni.is_same_object(e, ref, 0 as usize) != 0 {
+    if jni.is_same_object(e, unsafe { jni.object_from_raw(ref) }, jni.null()) != 0 {
       jni.delete_weak_global_ref(e, unsafe { jni.weak_global_from_raw(ref) });
     } else {
       text += (ref as u64).to_string() + ",";
@@ -1181,9 +1195,9 @@ pub(package) function end_service(e: jni.Env, service: usize): () {
 // a service after its onDestroy, when the message of the callback came
 // first. No second onDestroy follows, so such a callback must not hold the
 // loop. Call it on the UI thread.
-pub(package) function service_ended(e: jni.Env, service: usize): bool {
+pub(package) function service_ended(e: jni.Env, service: jni.Object): bool {
   for ref in ended_refs(e) {
-    if jni.is_same_object(e, ref, service) != 0 {
+    if jni.is_same_object(e, unsafe { jni.object_from_raw(ref) }, service) != 0 {
       return true;
     }
   }
@@ -1215,7 +1229,7 @@ pub(package) function hold_loop(e: jni.Env, holder: i32, on: bool): () {
 
 // Ends the local frame of `jni.push_local_frame`.
 function end_frame(e: jni.Env): () {
-  let _ = jni.pop_local_frame(e, 0 as usize);
+  let _ = jni.pop_local_frame(e, jni.null());
 }
 
 // The API level of the device.
@@ -1242,7 +1256,7 @@ function application_of(e: jni.Env, context: usize): usize {
   if app.is_null() {
     return 0 as usize;
   }
-  let global = jni.new_global_ref(e, app.raw());
+  let global = jni.new_global_ref(e, app.object());
   let local: usize = jni.delete_local_ref(e, app.local());
   global.raw()
 }
@@ -1400,7 +1414,7 @@ function on_window_created(activity: usize, window: usize): () {
       Context.c_store_window(own, window);
       Context.c_store_windowed(own, 1);
       if own == NativeActivity.c_load_instance(activity) && Context.c_load_insets_class(own) != 0 as usize {
-        ask_insets(ui_env(activity), NativeActivity.c_load_clazz(activity));
+        ask_insets(ui_env(activity), unsafe { jni.object_from_raw(NativeActivity.c_load_clazz(activity)) });
       }
     }
   }
@@ -1546,7 +1560,8 @@ function on_vsync(nanos: i64, data: usize): () {
 // vsync asks for no other. A call between a vsync and its Vsync event asks
 // for the vsync after it, and the event still comes. Call it on the loop
 // thread.
-pub function request_frame(ctx: usize): () {
+pub function request_frame(app: App): () {
+  let ctx = app.ptr;
   unsafe {
     if (Context.c_load_frame(ctx) & FRAME_REQUESTED) != 0 {
       return;
@@ -1583,7 +1598,8 @@ struct Loop { ctx: usize, looper: usize, queue: usize, done: bool, alone: bool }
 
 // The app keeps the loop alive, or a service of the app holds it.
 // During a Destroy event, it tells that the loop runs on after it.
-pub function kept(ctx: usize): bool {
+pub function kept(app: App): bool {
+  let ctx = app.ptr;
   unsafe {
     return Context.c_load_kept(ctx) != 0 || Context.c_load_held(ctx) != 0;
   }
@@ -1593,17 +1609,17 @@ pub function kept(ctx: usize): bool {
 // it alive. It ends only when it gets the lock, so no new activity takes it
 // over at the same time. Then it is no longer the live loop.
 function ended_alone(lp: Loop): Loop {
-  if !detached(lp.ctx) || kept(lp.ctx) {
+  if !detached(App { ptr: lp.ctx }) || kept(App { ptr: lp.ctx }) {
     return lp;
   }
-  let e = env(lp.ctx);
+  let e = env(App { ptr: lp.ctx });
   let lock = number_property(e, LOCK);
   unsafe {
     if lock == 0 as usize || c_mutex_trylock(lock) != 0 {
       return lp;
     }
     let out = lp;
-    if detached(lp.ctx) && !kept(lp.ctx) {
+    if detached(App { ptr: lp.ctx }) && !kept(App { ptr: lp.ctx }) {
       if live_loop(e) == lp.ctx {
         set_property(e, LIVE, "");
       }
@@ -1634,7 +1650,7 @@ function framed[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
 // or it runs on with no activity when the app keeps it alive.
 function destroyed(lp: Loop): (Loop, i32) {
   unsafe {
-    if kept(lp.ctx) {
+    if kept(App { ptr: lp.ctx }) {
       Context.c_store_activity(lp.ctx, 0 as usize);
       return (lp, KEPT_REPLY);
     }
@@ -1652,7 +1668,7 @@ function free_alone(ctx: usize): () {
     }
     let app: usize = Context.c_load_app(ctx);
     if app != 0 as usize {
-      jni.delete_global_ref(env(ctx), unsafe { jni.global_from_raw(app) });
+      jni.delete_global_ref(env(App { ptr: ctx }), unsafe { jni.global_from_raw(app) });
     }
     free_context(ctx);
   }
@@ -1663,13 +1679,14 @@ function free_alone(ctx: usize): () {
 // state, so the state can hold values that `step` must consume. `timeout`
 // gives the milliseconds to wait for the next event before a Tick. It
 // returns the last state after the Destroy event.
-pub function run[S](ctx: usize, own state: S, step: (own S, Event) => S, timeout: (S) => i32): S {
+pub function run[S](app: App, own state: S, step: (own S, Event) => S, timeout: (S) => i32): S {
+  let ctx = app.ptr;
   let lp = Loop { ctx: ctx, looper: c_looper_prepare(1), queue: 0 as usize, done: false, alone: false };
   unsafe {
     let added: i32 = c_looper_add_fd(lp.looper, Context.c_load_message_read(ctx), IDENT_MESSAGE, 1, 0 as usize, 0 as usize);
   }
   while !lp.done {
-    let ending = detached(ctx) && !kept(ctx);
+    let ending = detached(app) && !kept(app);
     let wait: i32 = if ending { 0 } else { timeout(state) };
     let ident: i32 = c_looper_poll_once(wait, 0 as usize, 0 as usize, 0 as usize);
     if ident == IDENT_MESSAGE {
@@ -1758,14 +1775,14 @@ pub(package) function free_points(at: usize, n: i32): () {
 // index of the pointer of an action 5 or 6, and the pointers. Each pointer
 // has one place, with the time of the event on the monotonic clock. It is
 // None when the event has no pointer or a call throws.
-pub(package) function motion_touch(e: jni.Env, motion: usize): Option[(i32, i32, TouchPointer[])] {
+pub(package) function motion_touch(e: jni.Env, motion: jni.Object): Option[(i32, i32, TouchPointer[])] {
   let class = jni.get_object_class(e, motion);
-  let none: usize = jni.jvalue_alloc(0);
+  let none = jni.jvalue_alloc(0);
   let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionMasked", "()I"), none);
   let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionIndex", "()I"), none);
   let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getPointerCount", "()I"), none);
   let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getEventTime", "()J"), none);
-  jni.free_buffer(none);
+  jni.free_args(none);
   let id_of = jni.get_method_id(e, class.borrow(), "getPointerId", "(I)I");
   let tool_of = jni.get_method_id(e, class.borrow(), "getToolType", "(I)I");
   let x_of = jni.get_method_id(e, class.borrow(), "getX", "(I)F");
@@ -1773,10 +1790,10 @@ pub(package) function motion_touch(e: jni.Env, motion: usize): Option[(i32, i32,
   let pointers: TouchPointer[] = [];
   if jni.check(e).is_ok() {
     for k in 0..count {
-      let which: usize = jni.jvalues([k as usize]);
+      let which = jni.jvalues([k as usize]);
       let sample = TouchSample { ns: ms as i64 * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
       pointers = pointers.append(TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
-      jni.free_buffer(which);
+      jni.free_args(which);
     }
   }
   let dropped: usize = jni.delete_local_class(e, class);
@@ -1788,7 +1805,8 @@ pub(package) function motion_touch(e: jni.Env, motion: usize): Option[(i32, i32,
 
 // The pointers of the `Touch` event of the step that runs now. It is empty
 // outside the step of a `Touch` event. Call it on the loop thread.
-pub function touch_pointers(ctx: usize): TouchPointer[] {
+pub function touch_pointers(app: App): TouchPointer[] {
+  let ctx = app.ptr;
   let out: TouchPointer[] = [];
   unsafe {
     let ev: usize = motion_of(ctx);
@@ -1814,7 +1832,8 @@ pub function touch_pointers(ctx: usize): TouchPointer[] {
 // the step that runs now is about: the pointer that went down for the
 // action 5, or that went up for the action 6. It is 0 for each other
 // action, and outside the step of a `Touch` event.
-pub function touch_index(ctx: usize): i32 {
+pub function touch_index(app: App): i32 {
+  let ctx = app.ptr;
   unsafe {
     let ev: usize = motion_of(ctx);
     if ev == 0 as usize {
@@ -1937,7 +1956,8 @@ pub const META_META: i32 = 65536;
 
 // The source of the `Touch` or `Joystick` event of the step that runs now.
 // It is 0 outside such a step. Call it on the loop thread.
-pub function motion_source(ctx: usize): i32 {
+pub function motion_source(app: App): i32 {
+  let ctx = app.ptr;
   let ev = motion_of(ctx);
   if ev == 0 as usize {
     return 0;
@@ -1949,7 +1969,8 @@ pub function motion_source(ctx: usize): i32 {
 
 // The number of the device of the `Touch` or `Joystick` event of the step
 // that runs now. It is 0 outside such a step.
-pub function motion_device(ctx: usize): i32 {
+pub function motion_device(app: App): i32 {
+  let ctx = app.ptr;
   let ev = motion_of(ctx);
   if ev == 0 as usize {
     return 0;
@@ -1961,7 +1982,8 @@ pub function motion_device(ctx: usize): i32 {
 
 // The BUTTON_ bits of the buttons that are down in the `Touch` event of the
 // step that runs now. It is 0 outside such a step.
-pub function motion_buttons(ctx: usize): i32 {
+pub function motion_buttons(app: App): i32 {
+  let ctx = app.ptr;
   let ev = motion_of(ctx);
   if ev == 0 as usize {
     return 0;
@@ -1973,7 +1995,8 @@ pub function motion_buttons(ctx: usize): i32 {
 
 // The META_ bits of the keys that are down in the `Touch` or `Joystick`
 // event of the step that runs now. It is 0 outside such a step.
-pub function motion_meta(ctx: usize): i32 {
+pub function motion_meta(app: App): i32 {
+  let ctx = app.ptr;
   let ev = motion_of(ctx);
   if ev == 0 as usize {
     return 0;
@@ -1989,7 +2012,8 @@ pub function motion_meta(ctx: usize): i32 {
 // the value of the event. A `Joystick` event has the one pointer 0. It is
 // empty outside such a step and for a pointer that the event does not have.
 // An axis that the device does not have gives 0.
-pub function motion_axis(ctx: usize, pointer: i32, axis: i32): f32[] {
+pub function motion_axis(app: App, pointer: i32, axis: i32): f32[] {
+  let ctx = app.ptr;
   let out: f32[] = [];
   let ev = motion_of(ctx);
   if ev == 0 as usize {
@@ -2011,7 +2035,8 @@ pub function motion_axis(ctx: usize, pointer: i32, axis: i32): f32[] {
 // trigger or the D-pad of a gamepad. Without it, the loop leaves those
 // events to Android, which makes D-pad keys of the left stick and of the
 // D-pad. Call it on the loop thread.
-pub function joystick_events(ctx: usize, on: bool): () {
+pub function joystick_events(app: App, on: bool): () {
+  let ctx = app.ptr;
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx);
     Context.c_store_flags(ctx, if on { flags | FLAG_JOYSTICK } else { flags & ~FLAG_JOYSTICK });
@@ -2022,7 +2047,8 @@ pub function joystick_events(ctx: usize, on: bool): () {
 // (24 and 25): the system does not change the volume after their `Key`
 // events. Without it, the system changes the volume. Call it on the loop
 // thread.
-pub function volume_keys(ctx: usize, on: bool): () {
+pub function volume_keys(app: App, on: bool): () {
+  let ctx = app.ptr;
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx);
     Context.c_store_flags(ctx, if on { flags | FLAG_VOLUME_KEYS } else { flags & ~FLAG_VOLUME_KEYS });
@@ -2031,7 +2057,8 @@ pub function volume_keys(ctx: usize, on: bool): () {
 
 // The META_ bits of the keys that are down in the `Key` event of the step
 // that runs now. It is 0 outside such a step. Call it on the loop thread.
-pub function key_meta(ctx: usize): i32 {
+pub function key_meta(app: App): i32 {
+  let ctx = app.ptr;
   let ev = input_of(ctx, EVENT_KEY);
   if ev == 0 as usize {
     return 0;
@@ -2043,7 +2070,8 @@ pub function key_meta(ctx: usize): i32 {
 
 // The source of the `Key` event of the step that runs now, such as
 // SOURCE_KEYBOARD or SOURCE_GAMEPAD. It is 0 outside such a step.
-pub function key_source(ctx: usize): i32 {
+pub function key_source(app: App): i32 {
+  let ctx = app.ptr;
   let ev = input_of(ctx, EVENT_KEY);
   if ev == 0 as usize {
     return 0;
@@ -2055,7 +2083,8 @@ pub function key_source(ctx: usize): i32 {
 
 // The number of the device of the `Key` event of the step that runs now.
 // It is 0 outside such a step.
-pub function key_device(ctx: usize): i32 {
+pub function key_device(app: App): i32 {
+  let ctx = app.ptr;
   let ev = input_of(ctx, EVENT_KEY);
   if ev == 0 as usize {
     return 0;
@@ -2068,7 +2097,8 @@ pub function key_device(ctx: usize): i32 {
 // The number of times that the key of the `Key` event of the step that
 // runs now repeated: 0 for the first down of a key that a person holds.
 // It is 0 outside such a step.
-pub function key_repeat(ctx: usize): i32 {
+pub function key_repeat(app: App): i32 {
+  let ctx = app.ptr;
   let ev = input_of(ctx, EVENT_KEY);
   if ev == 0 as usize {
     return 0;
@@ -2081,7 +2111,8 @@ pub function key_repeat(ctx: usize): i32 {
 // The character that the key of the `Key` event of the step that runs now
 // types with the META_ bits `meta` on its keyboard. It is 0 for a key that
 // types no character, for a dead key, and outside such a step.
-pub function key_character(ctx: usize, meta: i32): i32 {
+pub function key_character(app: App, meta: i32): i32 {
+  let ctx = app.ptr;
   let ev = input_of(ctx, EVENT_KEY);
   if ev == 0 as usize {
     return 0;
@@ -2250,7 +2281,7 @@ function new_back(ctx: usize, from: i32, now: i64): bool {
 // keyboard `device`, or 0 when it types none. KeyCharacterMap.get sets the
 // top bit for a dead key, which types nothing alone.
 function key_char(ctx: usize, device: i32, code: i32, meta: i32): i32 {
-  let e = env(ctx);
+  let e = env(App { ptr: ctx });
   if !jni.push_local_frame(e, 8) {
     return 0;
   }
@@ -2329,14 +2360,21 @@ function loop_thread(ctx: usize): usize {
 
 // The JNIEnv of the loop thread. It is valid on the loop thread until the
 // function of the app returns.
-pub function env(ctx: usize): jni.Env {
+pub function env(app: App): jni.Env {
+  let ctx = app.ptr;
   unsafe {
     return unsafe { jni.env_from_raw(Context.c_load_env(ctx)) };
   }
 }
 
 // The global reference of the NativeActivity object.
-pub function activity_object(ctx: usize): usize {
+pub function activity_object(app: App): jni.Object {
+  unsafe {
+    return jni.object_from_raw(activity_ref(app.ptr));
+  }
+}
+
+function activity_ref(ctx: usize): usize {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     if activity == 0 as usize {
@@ -2350,45 +2388,48 @@ pub function activity_object(ctx: usize): usize {
 // "android.app.NativeActivity", or "" while the loop has no activity. An
 // app with more than one activity reads it at a `Posted(FRONT, _)` event.
 // Call it on the loop thread.
-pub function activity_name(ctx: usize): string {
-  if detached(ctx) {
+pub function activity_name(app: App): string {
+  let ctx = app.ptr;
+  if detached(app) {
     return "";
   }
-  let e = env(ctx);
+  let e = env(app);
   if !jni.push_local_frame(e, 4) {
     return "";
   }
   defer end_frame(e);
-  let class = jni.get_object_class(e, activity_object(ctx));
-  let name = jni.call_object(e, class.raw(), "getName", "()Ljava/lang/String;", []);
+  let class = jni.get_object_class(e, unsafe { jni.object_from_raw(activity_ref(ctx)) });
+  let name = jni.call_object(e, class.object(), "getName", "()Ljava/lang/String;", []);
   if name.is_null() {
     return "";
   }
-  jni.string_of(e, name.raw())
+  jni.string_of(e, name.object())
 }
 
 // The loop runs now with no activity, after a Destroy that `keep_alive`
 // kept it through. Then `activity_object` gives the Application Context.
-pub function detached(ctx: usize): bool {
+pub function detached(app: App): bool {
+  let ctx = app.ptr;
   unsafe {
     return Context.c_load_activity(ctx) == 0 as usize;
   }
 }
 
 // The action of the Java Intent `intent`.
-pub function intent_action(e: jni.Env, intent: usize): string {
+pub function intent_action(e: jni.Env, intent: jni.Object): string {
   let Ok(intents) = bindings.intent_class(e) else {
     return "";
   };
   defer intents.release(e);
-  match intents.get_action(e, unsafe { bindings.intent_from_raw(intent) }) {
+  match intents.get_action(e, unsafe { bindings.intent_from_raw(intent.raw()) }) {
     Ok(action) => action,
     Err(_) => "",
   }
 }
 
 // The API level of the device.
-pub function sdk_version(ctx: usize): i32 {
+pub function sdk_version(app: App): i32 {
+  let ctx = app.ptr;
   unsafe {
     return Context.c_load_sdk(ctx);
   }
@@ -2398,8 +2439,9 @@ pub function sdk_version(ctx: usize): i32 {
 // gives none. Other apps cannot read the files in it. Android can back up these files
 // or transfer them to a new device. Keep secrets in
 // `no_backup_dir`.
-pub function data_dir(ctx: usize): string {
-  if detached(ctx) {
+pub function data_dir(app: App): string {
+  let ctx = app.ptr;
+  if detached(app) {
     return files_dir(ctx);
   }
   let bytes: u8[] = [];
@@ -2420,14 +2462,16 @@ pub function data_dir(ctx: usize): string {
 // The directory of the private files of the app that Android does not copy
 // to a backup or to a new device, or "" when there is none. Keep keys here.
 // Call it on the loop thread.
-pub function no_backup_dir(ctx: usize): string {
+pub function no_backup_dir(app: App): string {
+  let ctx = app.ptr;
   context_dir(ctx, NoBackup)
 }
 
 // The directory for files that the app can make again, such as images from
 // the network, or "". Android deletes files in it when storage runs low,
 // and does not back it up.
-pub function cache_dir(ctx: usize): string {
+pub function cache_dir(app: App): string {
+  let ctx = app.ptr;
   context_dir(ctx, Cache)
 }
 
@@ -2436,8 +2480,9 @@ pub function cache_dir(ctx: usize): string {
 // Android extracts the program at install, and the app can start that file
 // with `std/process` or `std/pty`. An app cannot start a file that it wrote
 // to its own directories. Call it on the loop thread.
-pub function program_path(ctx: usize, name: string): string {
-  let e = env(ctx);
+pub function program_path(app: App, name: string): string {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return "";
   }
@@ -2450,7 +2495,7 @@ pub function program_path(ctx: usize, name: string): string {
     return "";
   };
   defer infos.release(e);
-  let Ok(info) = contexts.get_application_info(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(info) = contexts.get_application_info(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return "";
   };
   if info.is_null() {
@@ -2468,7 +2513,7 @@ enum AppDir { NoBackup, Cache, Files }
 // The absolute path of the directory `which` of the app, or "" when the
 // Context throws or gives none.
 function context_dir(ctx: usize, which: AppDir): string {
-  let e = env(ctx);
+  let e = env(App { ptr: ctx });
   if !jni.push_local_frame(e, 8) {
     return "";
   }
@@ -2481,7 +2526,7 @@ function context_dir(ctx: usize, which: AppDir): string {
     return "";
   };
   defer files.release(e);
-  let context = unsafe { bindings.context_from_raw(activity_object(ctx)) };
+  let context = unsafe { bindings.context_from_raw(activity_ref(ctx)) };
   let got = match which {
     NoBackup => contexts.get_no_backup_files_dir(e, context),
     Cache => contexts.get_cache_dir(e, context),
@@ -2501,13 +2546,14 @@ function context_dir(ctx: usize, which: AppDir): string {
 
 // The app has permission `name`, such as "android.permission.RECORD_AUDIO".
 // Call it on the loop thread.
-pub function has_permission(ctx: usize, name: string): bool {
-  let e = env(ctx);
+pub function has_permission(app: App, name: string): bool {
+  let ctx = app.ptr;
+  let e = env(app);
   let Ok(contexts) = bindings.context_class(e) else {
     return false;
   };
   defer contexts.release(e);
-  match contexts.check_self_permission(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }, name) {
+  match contexts.check_self_permission(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }, name) {
     Ok(granted) => granted == bindings.PACKAGE_MANAGER_PERMISSION_GRANTED,
     Err(_) => false,
   }
@@ -2516,11 +2562,12 @@ pub function has_permission(ctx: usize, name: string): bool {
 // Asks the user for the permissions `names`. The activity pauses while the
 // dialog shows, so check has_permission again at the next Resume. A loop
 // with no activity shows no dialog. Call it on the loop thread.
-pub function request_permissions(ctx: usize, names: string[]): () {
-  if detached(ctx) {
+pub function request_permissions(app: App, names: string[]): () {
+  let ctx = app.ptr;
+  if detached(app) {
     return;
   }
-  let e = env(ctx);
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return;
   }
@@ -2530,13 +2577,14 @@ pub function request_permissions(ctx: usize, names: string[]): () {
   };
   defer activities.release(e);
   let array = jni.string_array(e, names);
-  let asked = activities.request_permissions(e, unsafe { bindings.activity_from_raw(activity_object(ctx)) }, unsafe { jni.object_from_raw(array.raw()) }, 1);
+  let asked = activities.request_permissions(e, unsafe { bindings.activity_from_raw(activity_ref(ctx)) }, array.object(), 1);
 }
 
 // Asks the activity in front to finish. The Destroy event follows, or a
 // `Posted(FRONT, _)` event when the loop has another activity.
-pub function finish(ctx: usize): () {
-  if detached(ctx) {
+pub function finish(app: App): () {
+  let ctx = app.ptr;
+  if detached(app) {
     return;
   }
   unsafe {
@@ -2550,8 +2598,9 @@ function files_dir(ctx: usize): string {
 }
 
 // Keeps the screen on while the window shows, or stops that.
-pub function keep_screen_on(ctx: usize, on: bool): () {
-  if detached(ctx) {
+pub function keep_screen_on(app: App, on: bool): () {
+  let ctx = app.ptr;
+  if detached(app) {
     return;
   }
   unsafe {
@@ -2575,8 +2624,9 @@ const FORMAT_OPAQUE: i32 = 4;
 // alpha below 1. In an app with `home` set, that thing is the wallpaper of
 // the system. Android makes a new surface for the window, so the
 // WindowDestroyed and WindowCreated events follow.
-pub function translucent(ctx: usize, on: bool): () {
-  if detached(ctx) {
+pub function translucent(app: App, on: bool): () {
+  let ctx = app.ptr;
+  if detached(app) {
     return;
   }
   unsafe {
@@ -2591,7 +2641,8 @@ pub function translucent(ctx: usize, on: bool): () {
 
 // Hides the status bar and the navigation bar, or shows them again. A
 // swipe from the edge shows hidden bars for a short time.
-pub function immersive(ctx: usize, on: bool): () {
+pub function immersive(app: App, on: bool): () {
+  let ctx = app.ptr;
   unsafe {
     let flags: i32 = Context.c_load_flags(ctx) | FLAG_IMMERSIVE_SET;
     if on {
@@ -2607,7 +2658,8 @@ pub function immersive(ctx: usize, on: bool): () {
 // the app at the next frame of the display. With `on`, Android gives each
 // place to the app at once, so a frame has places that are not one frame
 // old. Android 11 and later do this. On Android 10, the call does nothing.
-pub function unbatched_touch(ctx: usize, on: bool): () {
+pub function unbatched_touch(app: App, on: bool): () {
+  let ctx = app.ptr;
   let a = 0;
   if on {
     a = 1;
@@ -2642,7 +2694,8 @@ function dispatch_at_once(e: jni.Env, activity: bindings.Activity, source: i32):
 
 // Makes the phone give the short vibration of a key. The phone gives none
 // when the person has the vibration of touches off. It needs no permission.
-pub function tap(ctx: usize): () {
+pub function tap(app: App): () {
+  let ctx = app.ptr;
   ui_request(ctx, UiRequest { op: TAP, a: 0, b: 0, data: 0 as usize });
 }
 
@@ -2672,7 +2725,8 @@ function haptic(e: jni.Env, activity: bindings.Activity): Result[bool, jni.JavaE
 // Asks Android for the mode of the display with the most refreshes in a
 // second, at the size that the display has now, while the window shows.
 // Without it, a display with more than one rate can stay at its low rate.
-pub function prefer_fast_display(ctx: usize): () {
+pub function prefer_fast_display(app: App): () {
+  let ctx = app.ptr;
   ui_request(ctx, UiRequest { op: FAST_DISPLAY, a: 0, b: 0, data: 0 as usize });
 }
 
@@ -2720,8 +2774,8 @@ function fastest_mode(e: jni.Env, modes: bindings.Display_ModeClass, activity: b
   let all = displays.get_supported_modes(e, display)?;
   let best = now.id;
   let rate = now.rate;
-  for i in 0..jni.get_array_length(e, all.raw()) {
-    let mode = unsafe { bindings.display_mode_from_raw(jni.get_object_array_element(e, all.raw(), i).raw()) };
+  for i in 0..jni.get_array_length(e, all) {
+    let mode = unsafe { bindings.display_mode_from_raw(jni.get_object_array_element(e, all, i).raw()) };
     let facts = mode_facts(e, modes, mode)?;
     if facts.width == now.width && facts.height == now.height && facts.rate > rate + 0.5 as f32 {
       rate = facts.rate;
@@ -2748,18 +2802,20 @@ function prefer_mode(e: jni.Env, activity: bindings.Activity, mode: i32): Result
 
 // The audio stream that the volume keys change while the window shows, as
 // an android.media.AudioManager stream: 3 music, 4 alarm and 5 notification.
-pub function volume_stream(ctx: usize, stream: i32): () {
-  let e = env(ctx);
+pub function volume_stream(app: App, stream: i32): () {
+  let ctx = app.ptr;
+  let e = env(app);
   let Ok(activities) = bindings.activity_class(e) else {
     return;
   };
   defer activities.release(e);
-  let set = activities.set_volume_control_stream(e, unsafe { bindings.activity_from_raw(activity_object(ctx)) }, stream);
+  let set = activities.set_volume_control_stream(e, unsafe { bindings.activity_from_raw(activity_ref(ctx)) }, stream);
 }
 
 // Sets the brightness of the window while it shows, from 0.0 to 1.0. A
 // negative level gives the window the brightness of the system again.
-pub function brightness(ctx: usize, level: f32): () {
+pub function brightness(app: App, level: f32): () {
+  let ctx = app.ptr;
   let permille = -1;
   if level >= 0.0 {
     permille = ((level * 1000.0) as i32).min(1000);
@@ -2772,7 +2828,8 @@ pub function brightness(ctx: usize, level: f32): () {
 // `on` false. Android does so from version 12 (API 31), and the APK needs
 // the `pip` key of its [android] table. Android 8 to 11 keep only the
 // shape.
-pub function pip_auto(ctx: usize, on: bool, w: i32, h: i32): () {
+pub function pip_auto(app: App, on: bool, w: i32, h: i32): () {
+  let ctx = app.ptr;
   let op = PIP_OFF;
   if on {
     op = PIP_ON;
@@ -2783,7 +2840,8 @@ pub function pip_auto(ctx: usize, on: bool, w: i32, h: i32): () {
 // Turns the activity to `which`. ORIENTATION_LANDSCAPE and
 // ORIENTATION_PORTRAIT keep that shape in each direction of the device.
 // ORIENTATION_ANY follows the device and the setting of the user again.
-pub function orientation(ctx: usize, which: i32): () {
+pub function orientation(app: App, which: i32): () {
+  let ctx = app.ptr;
   ui_request(ctx, UiRequest { op: ORIENTATION, a: which, b: 0, data: 0 as usize });
 }
 
@@ -2801,11 +2859,12 @@ function apply_orientation(ctx: usize, which: i32): () {
 }
 
 // True while the activity shows in a picture-in-picture window.
-pub function in_pip(ctx: usize): bool {
-  if sdk_version(ctx) < 26 {
+pub function in_pip(app: App): bool {
+  let ctx = app.ptr;
+  if sdk_version(app) < 26 {
     return false;
   }
-  let e = env(ctx);
+  let e = env(app);
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let Ok(activities) = bindings.activity_class(e) else {
@@ -2825,8 +2884,9 @@ pub function in_pip(ctx: usize): bool {
 // The brightness of the screen that the user set for the system, from 0.0
 // to 1.0: Settings.System.SCREEN_BRIGHTNESS over 255. Call it on the loop
 // thread.
-pub function system_brightness(ctx: usize): f32 {
-  let e = env(ctx);
+pub function system_brightness(app: App): f32 {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return 0.5f32;
   }
@@ -2839,7 +2899,7 @@ pub function system_brightness(ctx: usize): f32 {
     return 0.5f32;
   };
   defer settings.release(e);
-  let Ok(resolver) = contexts.get_content_resolver(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(resolver) = contexts.get_content_resolver(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return 0.5f32;
   };
   if resolver.is_null() {
@@ -2855,8 +2915,9 @@ pub function system_brightness(ctx: usize): f32 {
 
 // The volume of the music stream, and its greatest value. Call it on the
 // loop thread.
-pub function volume(ctx: usize): (i32, i32) {
-  let e = env(ctx);
+pub function volume(app: App): (i32, i32) {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return (0, 0);
   }
@@ -2865,7 +2926,7 @@ pub function volume(ctx: usize): (i32, i32) {
     return (0, 0);
   };
   defer managers.release(e);
-  let Some(am) = audio_manager(e, activity_object(ctx)) else {
+  let Some(am) = audio_manager(e, unsafe { jni.object_from_raw(activity_ref(ctx)) }) else {
     return (0, 0);
   };
   let level = match managers.get_stream_volume(e, am, bindings.AUDIO_MANAGER_STREAM_MUSIC) { Ok(v) => v, Err(_) => 0 };
@@ -2876,8 +2937,9 @@ pub function volume(ctx: usize): (i32, i32) {
 // Sets the volume of the music stream, from 0 to the greatest value that
 // `volume` gives. The system shows no volume panel. Call it on the loop
 // thread.
-pub function set_volume(ctx: usize, level: i32): () {
-  let e = env(ctx);
+pub function set_volume(app: App, level: i32): () {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return;
   }
@@ -2886,19 +2948,19 @@ pub function set_volume(ctx: usize, level: i32): () {
     return;
   };
   defer managers.release(e);
-  let Some(am) = audio_manager(e, activity_object(ctx)) else {
+  let Some(am) = audio_manager(e, unsafe { jni.object_from_raw(activity_ref(ctx)) }) else {
     return;
   };
   let set = managers.set_stream_volume(e, am, bindings.AUDIO_MANAGER_STREAM_MUSIC, level.max(0), 0);
 }
 
 // The AudioManager of the activity `obj` as a local reference, or None.
-function audio_manager(e: jni.Env, obj: usize): Option[bindings.AudioManager] {
+function audio_manager(e: jni.Env, obj: jni.Object): Option[bindings.AudioManager] {
   let Ok(contexts) = bindings.context_class(e) else {
     return None;
   };
   defer contexts.release(e);
-  let Ok(am) = contexts.get_system_service(e, unsafe { bindings.context_from_raw(obj) }, bindings.CONTEXT_AUDIO_SERVICE) else {
+  let Ok(am) = contexts.get_system_service(e, unsafe { bindings.context_from_raw(obj.raw()) }, bindings.CONTEXT_AUDIO_SERVICE) else {
     return None;
   };
   if am.is_null() {
@@ -2910,8 +2972,9 @@ function audio_manager(e: jni.Env, obj: usize): Option[bindings.AudioManager] {
 // The offset of the local time of the device from UTC, in milliseconds, at
 // `unix_ms`. It comes from java.util.TimeZone, so it follows the time zone
 // and the zone data of the device. Call it on the loop thread.
-pub function utc_offset_ms(ctx: usize, unix_ms: i64): i32 {
-  let e = env(ctx);
+pub function utc_offset_ms(app: App, unix_ms: i64): i32 {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return 0;
   }
@@ -2936,16 +2999,16 @@ pub function utc_offset_ms(ctx: usize, unix_ms: i64): i32 {
 // of the Application Context, which lives as long as the process.
 function asset_manager(ctx: usize): usize {
   unsafe {
-    if !detached(ctx) {
+    if !detached(App { ptr: ctx }) {
       return NativeActivity.c_load_asset_manager(Context.c_load_activity(ctx));
     }
-    let app = activity_object(ctx);
-    let e = env(ctx);
+    let app = activity_ref(ctx);
+    let e = env(App { ptr: ctx });
     if app == 0 as usize || !jni.push_local_frame(e, 4) {
       return 0 as usize;
     }
     defer end_frame(e);
-    let assets = jni.call_object(e, app, "getAssets", "()Landroid/content/res/AssetManager;", []);
+    let assets = jni.call_object(e, unsafe { jni.object_from_raw(app) }, "getAssets", "()Landroid/content/res/AssetManager;", []);
     if assets.is_null() {
       return 0 as usize;
     }
@@ -2956,7 +3019,8 @@ function asset_manager(ctx: usize): usize {
 // The file `name` under assets/ in the APK, or None when the APK has no
 // such file. It reads the file with or without an activity. Call it on
 // the loop thread.
-pub function asset(ctx: usize, name: string): Option[u8[]] {
+pub function asset(app: App, name: string): Option[u8[]] {
+  let ctx = app.ptr;
   unsafe {
     let manager: usize = asset_manager(ctx);
     if manager == 0 as usize {
@@ -2999,13 +3063,14 @@ pub function asset(ctx: usize, name: string): Option[u8[]] {
 
 // The density of the screen in dots per inch: 160 is one pixel for each
 // density-independent pixel.
-pub function density(ctx: usize): i32 {
-  let e = env(ctx);
+pub function density(app: App): i32 {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return 160;
   }
   defer end_frame(e);
-  let Ok(dpi) = configured_density(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(dpi) = configured_density(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return 160;
   };
   if dpi <= 0 {
@@ -3016,13 +3081,14 @@ pub function density(ctx: usize): i32 {
 
 // The layout is right to left: the language of the person is written right
 // to left, or the developer options force it.
-pub function rtl_layout(ctx: usize): bool {
-  let e = env(ctx);
+pub function rtl_layout(app: App): bool {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return false;
   }
   defer end_frame(e);
-  let Ok(direction) = configured_direction(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(direction) = configured_direction(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return false;
   };
   direction == bindings.VIEW_LAYOUT_DIRECTION_RTL
@@ -3031,13 +3097,14 @@ pub function rtl_layout(ctx: usize): bool {
 // The scale of the text of the system, which the person sets as the font
 // size: 1 is the default, and 1.3 makes text 30% larger. Multiply a size
 // in sp by the scale and by the pixels of one dp.
-pub function font_scale(ctx: usize): f64 {
-  let e = env(ctx);
+pub function font_scale(app: App): f64 {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return 1.0;
   }
   defer end_frame(e);
-  let Ok(scale) = configured_scale(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(scale) = configured_scale(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return 1.0;
   };
   if scale <= 0.0 as f32 {
@@ -3099,24 +3166,26 @@ function configured_screen(e: jni.Env, context: bindings.Context): Result[(i32, 
 
 // The width and the height in dp of the part of the screen that an app can
 // use, or 0 and 0 when the system gives none.
-pub function screen_dp(ctx: usize): (i32, i32) {
-  let e = env(ctx);
+pub function screen_dp(app: App): (i32, i32) {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return (0, 0);
   }
   defer end_frame(e);
-  configured_screen(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }).unwrap_or((0, 0))
+  configured_screen(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }).unwrap_or((0, 0))
 }
 
 // The system uses the dark theme. Android starts an activity again when the
 // theme changes, unless its manifest handles the change of uiMode itself.
-pub function night_mode(ctx: usize): bool {
-  let e = env(ctx);
+pub function night_mode(app: App): bool {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return false;
   }
   defer end_frame(e);
-  let Ok(mode) = configured_ui_mode(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(mode) = configured_ui_mode(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return false;
   };
   (mode & bindings.CONFIGURATION_UI_MODE_NIGHT_MASK) == bindings.CONFIGURATION_UI_MODE_NIGHT_YES
@@ -3124,13 +3193,14 @@ pub function night_mode(ctx: usize): bool {
 
 // The battery saver of the system is on. An app draws at a low rate, or
 // does less work, while it is on.
-pub function battery_saver(ctx: usize): bool {
-  let e = env(ctx);
+pub function battery_saver(app: App): bool {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return false;
   }
   defer end_frame(e);
-  let Ok(saving) = power_save_mode(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(saving) = power_save_mode(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return false;
   };
   saving
@@ -3150,13 +3220,14 @@ function power_save_mode(e: jni.Env, context: bindings.Context): Result[bool, jn
 
 // The languages of the person, the first one the best, as tags of BCP 47
 // such as "en-US". `std/i18n` chooses the texts of a language from them.
-pub function languages(ctx: usize): string[] {
-  let e = env(ctx);
+pub function languages(app: App): string[] {
+  let ctx = app.ptr;
+  let e = env(app);
   if !jni.push_local_frame(e, 8) {
     return [];
   }
   defer end_frame(e);
-  let Ok(text) = configured_tags(e, unsafe { bindings.context_from_raw(activity_object(ctx)) }) else {
+  let Ok(text) = configured_tags(e, unsafe { bindings.context_from_raw(activity_ref(ctx)) }) else {
     return [];
   };
   if text.len() == 0 {
@@ -3167,16 +3238,17 @@ pub function languages(ctx: usize): string[] {
 
 // Moves the task of the activity behind the other apps, as the home key
 // does. The activity and its foreground service keep running.
-pub function to_background(ctx: usize): () {
-  if detached(ctx) {
+pub function to_background(app: App): () {
+  let ctx = app.ptr;
+  if detached(app) {
     return;
   }
-  let e = env(ctx);
+  let e = env(app);
   let Ok(activities) = bindings.activity_class(e) else {
     return;
   };
   defer activities.release(e);
-  let moved = activities.move_task_to_back(e, unsafe { bindings.activity_from_raw(activity_object(ctx)) }, true);
+  let moved = activities.move_task_to_back(e, unsafe { bindings.activity_from_raw(activity_ref(ctx)) }, true);
 }
 ```
 
@@ -3423,7 +3495,7 @@ function light_window(e: jni.Env, activity: bindings.Activity, level: f32): Resu
 // held to the shapes that Android takes (from 1 by 2.39 to 2.39 by 1), and
 // with setAutoEnterEnabled from API 31.
 function apply_pip(ctx: usize, on: bool, w: i32, h: i32): () {
-  if sdk_version(ctx) < 26 {
+  if sdk_version(App { ptr: ctx }) < 26 {
     return;
   }
   let width = w.max(1);
@@ -3437,7 +3509,7 @@ function apply_pip(ctx: usize, on: bool, w: i32, h: i32): () {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e = unsafe { jni.env_from_raw(NativeActivity.c_load_env(activity)) };
-    let shaped = shape_pip(e, unsafe { bindings.activity_from_raw(NativeActivity.c_load_clazz(activity)) }, on, sdk_version(ctx) >= 31, width, height);
+    let shaped = shape_pip(e, unsafe { bindings.activity_from_raw(NativeActivity.c_load_clazz(activity)) }, on, sdk_version(App { ptr: ctx }) >= 31, width, height);
   }
 }
 
@@ -3473,7 +3545,7 @@ function field_request(ctx: usize, r: UiRequest): () {
     let e = unsafe { jni.env_from_raw(NativeActivity.c_load_env(activity)) };
     let obj: usize = NativeActivity.c_load_clazz(activity);
     if Context.c_load_field(ctx) == 0 as usize {
-      Context.c_store_field(ctx, new_field(ctx, e, obj));
+      Context.c_store_field(ctx, new_field(ctx, e, unsafe { jni.object_from_raw(obj) }));
     }
     let field: usize = Context.c_load_field(ctx);
     if field == 0 as usize {
@@ -3551,12 +3623,12 @@ function input_methods(e: jni.Env, activity: bindings.Activity): Result[bindings
 
 // The hidden EditText of the activity, as a global reference, or 0. It is one
 // pixel, and NativeActivity draws no view, so it shows nothing.
-function new_field(ctx: usize, e: jni.Env, obj: usize): usize {
+function new_field(ctx: usize, e: jni.Env, obj: jni.Object): usize {
   if !jni.push_local_frame(e, 16) {
     return 0 as usize;
   }
   defer end_frame(e);
-  match made_field(ctx, e, unsafe { bindings.activity_from_raw(obj) }) {
+  match made_field(ctx, e, unsafe { bindings.activity_from_raw(obj.raw()) }) {
     Ok(field) => field,
     Err(_) => 0 as usize,
   }
@@ -3575,7 +3647,7 @@ function made_field(ctx: usize, e: jni.Env, activity: bindings.Activity): Result
   let text = unsafe { bindings.text_view_from_raw(edit.raw()) };
   texts.set_single_line(e, text, true)?;
   activities.add_content_view(e, activity, unsafe { bindings.view_from_raw(edit.raw()) }, params.new(e, 1, 1)?)?;
-  let (watcher, class) = context_object(e, activity.raw(), "dev.fern.android.TextField", ctx);
+  let (watcher, class) = context_object(e, activity.object(), "dev.fern.android.TextField", ctx);
   if class.is_null() {
     return Err(jni.JavaError { text: "the APK has no dev.fern.android.TextField" });
   }
@@ -3584,7 +3656,7 @@ function made_field(ctx: usize, e: jni.Env, activity: bindings.Activity): Result
   }
   texts.add_text_changed_listener(e, text, unsafe { bindings.text_watcher_from_raw(watcher.raw()) })?;
   texts.set_on_editor_action_listener(e, text, unsafe { bindings.text_view_on_editor_action_listener_from_raw(watcher.raw()) })?;
-  Ok(jni.new_global_ref(e, edit.raw()).raw())
+  Ok(jni.new_global_ref(e, edit.object()).raw())
 }
 
 // Gives the field the text `text` with the cursor before the UTF-16 code
@@ -3695,7 +3767,7 @@ function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: bool
 
 // The context of the activity, which the class of `thiz` keeps in its static
 // field `fern`.
-function static_context(env: jni.Env, thiz: usize): usize {
+function static_context(env: jni.Env, thiz: jni.Object): usize {
   let class = jni.get_object_class(env, thiz);
   let ctx = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
   let a: usize = jni.delete_local_class(env, class);
@@ -3704,7 +3776,7 @@ function static_context(env: jni.Env, thiz: usize): usize {
 
 // After a change of the text of the field, on the UI thread: the loop thread
 // gets the whole text.
-pub(package) function text_changed(env: jni.Env, thiz: usize, editable: usize): () {
+pub(package) function text_changed(env: jni.Env, thiz: jni.Object, editable: jni.Object): () {
   let ctx = static_context(env, thiz);
   if ctx == 0 as usize {
     return;
@@ -3717,7 +3789,7 @@ pub(package) function text_changed(env: jni.Env, thiz: usize, editable: usize): 
       return;
     };
     defer sequences.release(env);
-    let Ok(text) = sequences.to_string(env, unsafe { bindings.char_sequence_from_raw(editable) }) else {
+    let Ok(text) = sequences.to_string(env, unsafe { bindings.char_sequence_from_raw(editable.raw()) }) else {
       return;
     };
     let got = deliver(ctx, TEXT, text_buffer(text));
@@ -3726,7 +3798,7 @@ pub(package) function text_changed(env: jni.Env, thiz: usize, editable: usize): 
 
 // The action key of the keyboard, on the UI thread. It is true when the loop
 // thread gets the action.
-pub(package) function text_action(env: jni.Env, thiz: usize, action: i32): bool {
+pub(package) function text_action(env: jni.Env, thiz: jni.Object, action: i32): bool {
   let ctx = static_context(env, thiz);
   if ctx == 0 as usize {
     return false;
@@ -3808,10 +3880,10 @@ function hook_views(activity: usize, ctx: usize): () {
     let e = ui_env(activity);
     let obj: usize = NativeActivity.c_load_clazz(activity);
     if sdk >= SDK_BACK_CALLBACK {
-      Context.c_store_back_class(ctx, back_callback(e, obj, ctx));
+      Context.c_store_back_class(ctx, back_callback(e, unsafe { jni.object_from_raw(obj) }, ctx));
     }
     if sdk >= SDK_EDGE_TO_EDGE {
-      Context.c_store_insets_class(ctx, insets_listener(e, obj, ctx));
+      Context.c_store_insets_class(ctx, insets_listener(e, unsafe { jni.object_from_raw(obj) }, ctx));
     }
   }
 }
@@ -3819,7 +3891,7 @@ function hook_views(activity: usize, ctx: usize): () {
 // A new object of the class `name`, whose static field `fern` gets `ctx`,
 // and a global reference to its class. Both are null when the class is not in
 // the APK.
-function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (jni.Local, jni.GlobalClass) {
+function context_object(e: jni.Env, obj: jni.Object, name: string, ctx: usize): (jni.Local, jni.GlobalClass) {
   let class = jni.load_class(e, obj, name);
   if class.is_null() {
     let cleared: usize = jni.exception_clear(e);
@@ -3834,12 +3906,12 @@ function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (jni.
 
 // Registers a `Back` as the back callback of the activity `obj`. It gives
 // the global reference to the class, or 0.
-function back_callback(e: jni.Env, obj: usize, ctx: usize): usize {
+function back_callback(e: jni.Env, obj: jni.Object, ctx: usize): usize {
   let (callback, class) = context_object(e, obj, "dev.fern.android.Back", ctx);
   if class.is_null() {
     return 0 as usize;
   }
-  let registered = register_back(e, unsafe { bindings.activity_from_raw(obj) }, unsafe { bindings.on_back_invoked_callback_from_raw(callback.raw()) });
+  let registered = register_back(e, unsafe { bindings.activity_from_raw(obj.raw()) }, unsafe { bindings.on_back_invoked_callback_from_raw(callback.raw()) });
   let d: usize = jni.delete_local_ref(e, callback);
   let Ok(_) = registered else {
     jni.delete_global_class(e, class);
@@ -3863,12 +3935,12 @@ function register_back(e: jni.Env, activity: bindings.Activity, callback: bindin
 
 // Sets an `Insets` as the insets listener of the decor view of the activity
 // `obj`. It gives the global reference to the class, or 0.
-function insets_listener(e: jni.Env, obj: usize, ctx: usize): usize {
+function insets_listener(e: jni.Env, obj: jni.Object, ctx: usize): usize {
   let (listener, class) = context_object(e, obj, "dev.fern.android.Insets", ctx);
   if class.is_null() {
     return 0 as usize;
   }
-  let set = listen_insets(e, unsafe { bindings.activity_from_raw(obj) }, unsafe { bindings.view_on_apply_window_insets_listener_from_raw(listener.raw()) });
+  let set = listen_insets(e, unsafe { bindings.activity_from_raw(obj.raw()) }, unsafe { bindings.view_on_apply_window_insets_listener_from_raw(listener.raw()) });
   let d: usize = jni.delete_local_ref(e, listener);
   let Ok(_) = set else {
     jni.delete_global_class(e, class);
@@ -3889,7 +3961,7 @@ function listen_insets(e: jni.Env, activity: bindings.Activity, listener: bindin
 }
 
 // The back callback, on the UI thread.
-pub(package) function back_invoked(env: jni.Env, thiz: usize): () {
+pub(package) function back_invoked(env: jni.Env, thiz: jni.Object): () {
   let ctx = static_context(env, thiz);
   if ctx != 0 as usize {
     let got = deliver(ctx, BACK, 0 as usize);
@@ -3898,31 +3970,31 @@ pub(package) function back_invoked(env: jni.Env, thiz: usize): () {
 
 // The insets listener of the decor view `view`, on the UI thread. It gives
 // the insets that the view gives back.
-pub(package) function insets_applied(env: jni.Env, thiz: usize, view: usize, insets: usize): usize {
+pub(package) function insets_applied(env: jni.Env, thiz: jni.Object, view: jni.Object, insets: jni.Object): usize {
   let ctx = static_context(env, thiz);
   if ctx != 0 as usize && front_view(env, ctx, view) {
     send_insets(env, ctx, insets);
   }
-  match view_insets(env, unsafe { bindings.view_from_raw(view) }, unsafe { bindings.window_insets_from_raw(insets) }) {
-    Ok(out) => if out.raw() == 0 as usize { insets } else { out.raw() },
-    Err(_) => insets,
+  match view_insets(env, unsafe { bindings.view_from_raw(view.raw()) }, unsafe { bindings.window_insets_from_raw(insets.raw()) }) {
+    Ok(out) => if out.raw() == 0 as usize { insets.raw() } else { out.raw() },
+    Err(_) => insets.raw(),
   }
 }
 
 // True when `view` is the decor view of the activity in front of the loop
 // `ctx`. The listener of each activity of a loop reads the same context.
-function front_view(e: jni.Env, ctx: usize, view: usize): bool {
+function front_view(e: jni.Env, ctx: usize, view: jni.Object): bool {
   if seat_count(ctx) == 0 {
     return true;
   }
-  if detached(ctx) || !jni.push_local_frame(e, 8) {
+  if detached(App { ptr: ctx }) || !jni.push_local_frame(e, 8) {
     return false;
   }
   defer end_frame(e);
-  let Ok(decor) = decor_of(e, unsafe { bindings.activity_from_raw(activity_object(ctx)) }) else {
+  let Ok(decor) = decor_of(e, unsafe { bindings.activity_from_raw(activity_ref(ctx)) }) else {
     return false;
   };
-  jni.is_same_object(e, view, decor.view.raw()) != 0
+  jni.is_same_object(e, view, decor.view.object()) != 0
 }
 
 // What the method of the view `view` makes of `insets`, as a local reference
@@ -3934,8 +4006,8 @@ function view_insets(e: jni.Env, view: bindings.View, insets: bindings.WindowIns
 }
 
 // Asks the decor view of the activity `obj` for its insets again.
-function ask_insets(e: jni.Env, obj: usize): () {
-  let asked = request_insets(e, unsafe { bindings.activity_from_raw(obj) });
+function ask_insets(e: jni.Env, obj: jni.Object): () {
+  let asked = request_insets(e, unsafe { bindings.activity_from_raw(obj.raw()) });
 }
 
 function request_insets(e: jni.Env, activity: bindings.Activity): Result[(), jni.JavaError] {
@@ -3952,8 +4024,8 @@ function request_insets(e: jni.Env, activity: bindings.Activity): Result[(), jni
 // Keeps whether the keyboard of the system shows in `insets`. Then it sends
 // the insets of the bars, the keyboard and the cutout to the loop thread,
 // while the activity has a window.
-function send_insets(e: jni.Env, ctx: usize, insets: usize): () {
-  let Ok(seen) = seen_insets(e, unsafe { bindings.window_insets_from_raw(insets) }) else {
+function send_insets(e: jni.Env, ctx: usize, insets: jni.Object): () {
+  let Ok(seen) = seen_insets(e, unsafe { bindings.window_insets_from_raw(insets.raw()) }) else {
     return;
   };
   unsafe {
@@ -4210,7 +4282,7 @@ function access_request(ctx: usize, r: UiRequest): bool {
     let activity: usize = Context.c_load_activity(ctx);
     let e = unsafe { jni.env_from_raw(NativeActivity.c_load_env(activity)) };
     if r.op == ACCESS_TREE && Context.c_load_tree(ctx) == 0 as usize {
-      new_access_host(ctx, e, NativeActivity.c_load_clazz(activity));
+      new_access_host(ctx, e, unsafe { jni.object_from_raw(NativeActivity.c_load_clazz(activity)) });
     }
     let at: usize = Context.c_load_tree(ctx);
     if at == 0 as usize {
@@ -4322,12 +4394,12 @@ function hover_item(at: usize, e: jni.Env, id: i32): () {
 }
 
 // Adds the view that holds the tree, with its delegate and its provider.
-function new_access_host(ctx: usize, e: jni.Env, obj: usize): () {
+function new_access_host(ctx: usize, e: jni.Env, obj: jni.Object): () {
   if !jni.push_local_frame(e, 16) {
     return;
   }
   defer end_frame(e);
-  let _ = install_access_host(ctx, e, unsafe { bindings.activity_from_raw(obj) });
+  let _ = install_access_host(ctx, e, unsafe { bindings.activity_from_raw(obj.raw()) });
 }
 
 function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity): Result[(), jni.JavaError] {
@@ -4345,8 +4417,8 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
   let activities = bindings.activity_class(e)?;
   defer activities.release(e);
   activities.add_content_view(e, activity, view, lp)?;
-  let delegate_class = jni.load_class(e, activity.raw(), "dev.fern.android.AccessDelegate");
-  let tree_class = jni.load_class(e, activity.raw(), "dev.fern.android.AccessTree");
+  let delegate_class = jni.load_class(e, activity.object(), "dev.fern.android.AccessDelegate");
+  let tree_class = jni.load_class(e, activity.object(), "dev.fern.android.AccessTree");
   if !delegate_class.is_null() && !tree_class.is_null() {
     let delegate = new_plain(e, delegate_class.borrow());
     let provider = new_plain(e, tree_class.borrow());
@@ -4354,7 +4426,7 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
       let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), ctx);
     }
     views.set_accessibility_delegate(e, view, unsafe { bindings.view_accessibility_delegate_from_raw(delegate.raw()) })?;
-    let at = new_tree(activity.raw(), jni.new_global_ref(e, view.raw()), jni.new_global_ref(e, provider.raw()), false);
+    let at = new_tree(activity.raw(), jni.new_global_ref(e, view.object()), jni.new_global_ref(e, provider.object()), false);
     unsafe {
       Tree.c_store_delegate_class(at, jni.new_global_class(e, delegate_class.borrow()).raw());
       Tree.c_store_tree_class(at, jni.new_global_class(e, tree_class.borrow()).raw());
@@ -4367,9 +4439,9 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
 
 // A new object of `class` from its constructor with no arguments.
 function new_plain(e: jni.Env, class: jni.Class): jni.Local {
-  let none: usize = jni.jvalue_alloc(0);
+  let none = jni.jvalue_alloc(0);
   let obj = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), none);
-  jni.free_buffer(none);
+  jni.free_args(none);
   obj
 }
 
@@ -4438,7 +4510,7 @@ function send_to_parent(e: jni.Env, host: bindings.View, ev: bindings.Accessibil
 }
 
 // The tree of the class of `thiz`, or 0.
-function static_tree(env: jni.Env, thiz: usize): usize {
+function static_tree(env: jni.Env, thiz: jni.Object): usize {
   let ctx = static_context(env, thiz);
   if ctx == 0 as usize {
     return 0 as usize;
@@ -4449,7 +4521,7 @@ function static_tree(env: jni.Env, thiz: usize): usize {
 }
 
 // The provider of the view that holds the tree, for the delegate.
-pub(package) function access_provider(env: jni.Env, thiz: usize): usize {
+pub(package) function access_provider(env: jni.Env, thiz: jni.Object): usize {
   tree_provider(static_tree(env, thiz), env).raw()
 }
 
@@ -4459,15 +4531,15 @@ pub(package) function tree_provider(at: usize, env: jni.Env): jni.Local {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
   unsafe {
-    return jni.new_local_ref(env, Tree.c_load_provider(at));
+    return jni.new_local_ref(env, unsafe { jni.object_from_raw(Tree.c_load_provider(at)) });
   }
 }
 
-pub(package) function access_node(env: jni.Env, thiz: usize, id: i32): usize {
+pub(package) function access_node(env: jni.Env, thiz: jni.Object, id: i32): usize {
   item_node(static_tree(env, thiz), env, id).raw()
 }
 
-pub(package) function access_focus(env: jni.Env, thiz: usize, kind: i32): usize {
+pub(package) function access_focus(env: jni.Env, thiz: jni.Object, kind: i32): usize {
   focused_node(static_tree(env, thiz), env, kind).raw()
 }
 
@@ -4492,7 +4564,7 @@ pub(package) function item_node(at: usize, e: jni.Env, id: i32): jni.Local {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
   let result = build_access_node(at, e, id).unwrap_or(0 as usize);
-  jni.pop_local_frame(e, result)
+  jni.pop_local_frame(e, unsafe { jni.object_from_raw(result) })
 }
 
 function build_access_node(at: usize, e: jni.Env, id: i32): Result[usize, jni.JavaError] {
@@ -4589,12 +4661,12 @@ function set_node_bounds(e: jni.Env, it: Item, inside: bool, views: bindings.Vie
   }
   if !inside {
     views.get_location_in_window(e, host, place)?;
-    let from = jni.int_array_region(e, place.raw(), 0, 2);
+    let from = jni.int_array_region(e, place, 0, 2);
     jni.check(e)?;
     rects.offset(e, rect, -from[0], -from[1])?;
   }
   views.get_location_on_screen(e, host, place)?;
-  let screen = jni.int_array_region(e, place.raw(), 0, 2);
+  let screen = jni.int_array_region(e, place, 0, 2);
   jni.check(e)?;
   nodes.set_bounds_in_parent(e, info, rect)?;
   rects.offset(e, rect, screen[0], screen[1])?;
@@ -4603,7 +4675,7 @@ function set_node_bounds(e: jni.Env, it: Item, inside: bool, views: bindings.Vie
 
 // The action `action` of the service on the item `id`. It is true when the
 // item takes the action. A click comes to the loop thread.
-pub(package) function access_action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): bool {
+pub(package) function access_action(env: jni.Env, thiz: jni.Object, id: i32, action: i32, args: usize): bool {
   let ctx = static_context(env, thiz);
   let at = static_tree(env, thiz);
   if !tree_clicks(at, id, action) {
@@ -4714,26 +4786,26 @@ The NDK has no function for `release_cpu`: it calls the `perform` entry of `stru
 <<windows>>=
 pub use "std/android/draw".{Frame, rgb};
 
-pub function (w: Window) width(): i32 {
-  c_window_width(w.ptr)
+pub function (w: native_window.Window) width(): i32 {
+  c_window_width(w.raw())
 }
 
-pub function (w: Window) height(): i32 {
-  c_window_height(w.ptr)
+pub function (w: native_window.Window) height(): i32 {
+  c_window_height(w.raw())
 }
 
 // Locks the pixels of the window for drawing. The frame has width 0 when
 // the window cannot give its pixels.
-pub function (w: Window) lock(): draw.Frame {
+pub function (w: native_window.Window) lock(): draw.Frame {
   unsafe {
-    let set: i32 = c_window_set_geometry(w.ptr, 0, 0, 1);
+    let set: i32 = c_window_set_geometry(w.raw(), 0, 0, 1);
     let buffer: usize = __alloc(WindowBuffer.c_size() as i32);
-    if c_window_lock(w.ptr, buffer, 0 as usize) != 0 {
+    if c_window_lock(w.raw(), buffer, 0 as usize) != 0 {
       __free(buffer, WindowBuffer.c_size() as i32);
-      return unsafe { draw.frame_from_raw(w.ptr, 0 as usize, 0 as usize, 0, 0, 0) };
+      return unsafe { draw.frame_from_raw(w.raw(), 0 as usize, 0 as usize, 0, 0, 0) };
     }
     let b = WindowBuffer.c_load(buffer);
-    return unsafe { draw.frame_from_raw(w.ptr, buffer, b.bits, b.width, b.height, b.stride) };
+    return unsafe { draw.frame_from_raw(w.raw(), buffer, b.bits, b.width, b.height, b.stride) };
   }
 }
 
@@ -4756,20 +4828,20 @@ const API_CPU: i32 = 2;
 // Gives the window up as the target of `lock`, so that another producer can
 // connect to it. The next `lock` connects again. It is false when the
 // window refuses, for example when no lock connected it.
-pub function (w: Window) release_cpu(): bool {
+pub function (w: native_window.Window) release_cpu(): bool {
   unsafe {
-    if NativeWindow.c_load_magic(w.ptr) != WINDOW_MAGIC {
+    if NativeWindow.c_load_magic(w.raw()) != WINDOW_MAGIC {
       return false;
     }
-    let perform: usize = NativeWindow.c_load_perform(w.ptr);
-    return __c_call3(perform, w.ptr, API_DISCONNECT as usize, API_CPU as usize) as i32 == 0;
+    let perform: usize = NativeWindow.c_load_perform(w.raw());
+    return __c_call3(perform, w.raw(), API_DISCONNECT as usize, API_CPU as usize) as i32 == 0;
   }
 }
 
 // A local reference to the Java Surface of the window, for the JNIEnv `e`
 // of the calling thread. It needs API level 26.
-pub function (w: Window) surface(e: jni.Env): jni.Local {
-  unsafe { jni.local_from_raw(c_window_to_surface(e, w.ptr)) }
+pub function (w: native_window.Window) surface(e: jni.Env): jni.Local {
+  unsafe { jni.local_from_raw(c_window_to_surface(e, w.raw())) }
 }
 
 // Shows the pixels of the frame and unlocks its window.

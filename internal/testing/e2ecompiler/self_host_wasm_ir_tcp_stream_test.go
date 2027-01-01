@@ -66,14 +66,14 @@ func TestSelfHostWasmIRTcpStream(t *testing.T) {
 
 	t.Run("send_recv_roundtrip", func(t *testing.T) {
 		port := serve(t, 5, func(got []byte) string { return "ECHO:" + string(got) })
-		src := fmt.Sprintf(wasmRecvHelper+`function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+		src := fmt.Sprintf(wasmRecvHelper+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { write("connect-failed\n"); return 1; }
-    let n: i32 = tcp_send_bytes(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
+    let n: i32 = net_write(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
     write("sent="); print_int(n);
     let r: string = recv(c, 64);
     write(" got="); write(r); write("\n");
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`, port)
 		if got := run(t, "tcp_roundtrip", src); got != "sent=5 got=ECHO:hello" {
@@ -83,12 +83,12 @@ func TestSelfHostWasmIRTcpStream(t *testing.T) {
 
 	t.Run("send_only_composes_without_recv", func(t *testing.T) {
 		port := serve(t, 4, func(got []byte) string { return "" })
-		src := fmt.Sprintf(`function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+		src := fmt.Sprintf(e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { write("connect-failed\n"); return 1; }
-    let n: i32 = tcp_send_bytes(c, [112u8, 105u8, 110u8, 103u8]);
+    let n: i32 = net_write(c, [112u8, 105u8, 110u8, 103u8]);
     write("sent="); print_int(n); write("\n");
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`, port)
 		if got := runSendOnly(t, "tcp_send_only", src); got != "sent=4" {
@@ -99,17 +99,17 @@ func TestSelfHostWasmIRTcpStream(t *testing.T) {
 	t.Run("send_spans_multiple_4k_chunks", func(t *testing.T) {
 		const payloadLen = 10000
 		port := serve(t, payloadLen, func(got []byte) string { return fmt.Sprintf("%d", len(got)) })
-		src := fmt.Sprintf(wasmRecvHelper+`function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+		src := fmt.Sprintf(wasmRecvHelper+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { write("connect-failed\n"); return 1; }
     let payload: u8[] = [];
     let k: i32 = 0;
     while (k < %d) { payload = payload.append(120u8); k = k + 1; }
-    let n: i32 = tcp_send_bytes(c, payload);
+    let n: i32 = net_write(c, payload);
     write("sent="); print_int(n);
     let r: string = recv(c, 64);
     write(" server-received="); write(r); write("\n");
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`, port, payloadLen)
 		want := fmt.Sprintf("sent=%d server-received=%d", payloadLen, payloadLen)
@@ -121,7 +121,7 @@ func TestSelfHostWasmIRTcpStream(t *testing.T) {
 
 const wasmRecvHelper = `function recv(c: Socket, max: i32): string {
     let buf: u8[] = __alloc_u8(max);
-    let n: i32 = tcp_recv_into(c, buf);
+    let n: i32 = net_read(c, buf);
     let out: u8[] = [];
     let i: i32 = 0;
     while (i < n) { out = out.append(buf[i]); i = i + 1; }
