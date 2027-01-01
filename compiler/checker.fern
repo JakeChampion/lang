@@ -2413,7 +2413,12 @@ function generic_sig_refs(all_type_params: string[], param_type_names: string[],
   out.append(typeref.parse_type_ref(ret_type_name))
 }
 
-pub struct StructSig { name: string, field_names: string[], field_types: typeinfo.Type[], type_params: string[], const_params: string[], field_type_names: string[], variant_field_names: string[], derives: string[], enum_owner: string, opaque: bool, module: string, must_consume: bool, secret: bool }
+pub struct StructSig { name: string, field_names: string[], field_types: typeinfo.Type[], type_params: string[], const_params: string[], field_type_names: string[], variant_field_names: string[], derives: string[], enum_owner: string, opaque: bool, module: string, must_consume: bool, secret: bool, by_field: util.NameIndex }
+
+// The place of the field `name` in the record, or -1.
+pub function (sig: StructSig) field_at(name: string): i32 {
+  sig.by_field.find_in(sig.field_names, name)
+}
 
 pub struct MethodSig { ret_own: bool, name: string, receiver_type: string, receiver_own: bool, param_types: typeinfo.Type[], param_own: bool[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: bool, is_pub: bool, is_package: bool }
 
@@ -3781,7 +3786,7 @@ function struct_destr_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): uti
       }
       out = util.append_diags(out, opaque_access_diags(sig, s, access, v.line, v.col));
       for f in fields {
-        if !util.has_str(sig.field_names, f) {
+        if sig.field_at(f) < 0 {
           let d = dg_at("E043", "struct " + util.demangle(st.name) + " has no field \"" + f + "\"", v.line, v.col);
           out = out.append(with_fix(d, f, v.line, v.col, util.suggest(f, sig.field_names), ""));
         }
@@ -5110,7 +5115,7 @@ function (s: Scope) lookup_struct(name: string): Option[StructSig] {
 
 // A built-in handle has no declaration. Its one field is the descriptor.
 function fd_handle_sig(name: string): StructSig {
-  StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false }
+  StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false, by_field: util.wide_index([]) }
 }
 
 // The type whose declaration gives the fields and the methods of t. A
@@ -6509,7 +6514,7 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
     return out;
   }
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi >= 0 && fi < sig.field_type_names.len() {
       let r = typeref.parse_type_ref(sig.field_type_names[fi]);
       if type_ref_names_any(r, sig.type_params) {
@@ -6613,7 +6618,7 @@ function payload_spelling(s: Scope, us: UnionSig, vname: string, k: i32): string
     return "";
   };
   let want = astbuild.variant_payload_name(k);
-  let fi = util.index_of_str(ss.field_names, want);
+  let fi = ss.field_at(want);
   if fi < 0 || fi >= ss.field_type_names.len() {
     return "";
   }
@@ -7465,7 +7470,7 @@ function untyped_number_value(e: ast.Expr, s: Scope): bool {
       return false;
     }
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let fi = sig.field_at(sl.field_names[i]);
       if fi >= 0 && fi < sig.field_type_names.len() && type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params) && untyped_number_value(sl.field_values[i], s) {
         return true;
       }
@@ -7566,7 +7571,7 @@ function lit_value_field(base: ast.Expr, field: string, s: Scope): Option[ast.Ex
     return None;
   };
   let fi = util.index_of_str(sl.field_names, field);
-  let di = util.index_of_str(sig.field_names, field);
+  let di = sig.field_at(field);
   if sl.written.len() > 0 || fi < 0 || di < 0 || di >= sig.field_type_names.len() || !type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[di]), sig.type_params) {
     return None;
   }
@@ -7629,7 +7634,7 @@ function receiver_int_parts(e: ast.Expr, recv: typeref.TypeRef, tp: string, s: S
         return false;
       }
       for i in 0..sl.field_names.len() {
-        let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+        let di = sig.field_at(sl.field_names[i]);
         if di < 0 || di >= sig.field_type_names.len() || !int_parts_at(typeref.parse_type_ref(sig.field_type_names[di]), sig.type_params[k], sl.field_values[i], s) {
           return false;
         }
@@ -8282,7 +8287,7 @@ function nominal_literal_parts(e: ast.Expr, name: string, count: i32, s: Scope):
     }
     out = LiteralParts { ...out, params: ssig.type_params };
     for k in 0..sl.field_names.len() {
-      let at = util.index_of_str(ssig.field_names, sl.field_names[k]);
+      let at = ssig.field_at(sl.field_names[k]);
       if at >= 0 {
         out = LiteralParts { ...out, values: out.values.append(sl.field_values[k]), refs: out.refs.append(typeref.parse_type_ref(ssig.field_type_names[at])) };
       }
@@ -9967,7 +9972,7 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   let by: i32[] = [];
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+      let fi = ssig.field_at(sl.field_names[i]);
       let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) && !int_leaves_only(sl.field_values[i], s) && !lit_holds_open_call(sl.field_values[i], s) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if empty_array_literal(sl.field_values[i]) {
@@ -10073,7 +10078,7 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
   let values: ast.Expr[] = [];
   let types: typeinfo.Type[] = [];
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+    let fi = ssig.field_at(sl.field_names[i]);
     if fi >= 0 && fi < ssig.field_type_names.len() && ssig.field_type_names[fi] == tp {
       values = values.append(sl.field_values[i]);
       types = types.append(vts[i]);
@@ -10146,12 +10151,12 @@ function result_type_args(e: ast.Expr, s: Scope): ast.Expr[] {
 // that another field of sl binds to a type that is not a number, such as the
 // `T` of `Box { v: true }` for `b: Box[T]`.
 function other_binds_no_number(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[], i: i32, s: Scope): bool {
-  let at = util.index_of_str(ssig.field_names, sl.field_names[i]);
+  let at = ssig.field_at(sl.field_names[i]);
   if at < 0 {
     return false;
   }
   for j in 0..sl.field_names.len() {
-    let fj = util.index_of_str(ssig.field_names, sl.field_names[j]);
+    let fj = ssig.field_at(sl.field_names[j]);
     if j != i && fj >= 0 {
       let (names, types) = gc_bind_param(typeref.parse_type_ref(ssig.field_type_names[fj]), vts[j], ssig.type_params, s.type_names(), [], []);
       let k = util.index_of_str(names, ssig.field_type_names[at]);
@@ -10381,7 +10386,7 @@ function spellings_name(spellings: string[], tp: string): bool {
 function lit_spellings(sl: ast.ExprStructLit, ssig: StructSig): string[] {
   let spellings: string[] = [];
   for fname in sl.field_names {
-    let fi = util.index_of_str(ssig.field_names, fname);
+    let fi = ssig.field_at(fname);
     if fi >= 0 && fi < ssig.field_type_names.len() {
       spellings = spellings.append(ssig.field_type_names[fi]);
     } else {
@@ -10538,7 +10543,7 @@ function lit_fault_unbound(sl: ast.ExprStructLit, ssig: StructSig, args: typeinf
 
 function lit_field_clash(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], vts: typeinfo.Type[], s: Scope): Option[i32] {
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+    let fi = ssig.field_at(sl.field_names[i]);
     if fi >= 0 {
       let ft = lit_field_type(ssig, fi, args, s);
       let vt = vts[i];
@@ -11557,7 +11562,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Sc
       return too_large_part(ft);
     }
     vts = vts.append(ft);
-    let sfi = util.index_of_str(ssig.field_names, sl.field_names[sli]);
+    let sfi = ssig.field_at(sl.field_names[sli]);
     if sfi >= 0
       && !type_contains_unknown(ssig.field_types[sfi])
       && !settles_to(sl.field_values[sli], ssig.field_types[sfi], s)
@@ -11613,7 +11618,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
 }
 
 function variant_field_label(sig: StructSig, payload: string): string {
-  let at = util.index_of_str(sig.field_names, payload);
+  let at = sig.field_at(payload);
   if at >= 0 && at < sig.variant_field_names.len() {
     return sig.variant_field_names[at];
   }
@@ -11641,7 +11646,7 @@ function variant_lit_diags(sl: ast.ExprStructLit, sig: StructSig, dest: typeinfo
   } else {
     let seen: string[] = [];
     for name in sl.field_names {
-      if util.index_of_str(sig.field_names, name) < 0 {
+      if sig.field_at(name) < 0 {
         out = out.append(dg_at("E043", "variant " + shown + " has no field \"" + name + "\"", sl.line, sl.col));
       } else if util.has_str(seen, name) {
         out = out.append(dg_at("E007", "duplicate field \"" + variant_field_label(sig, name) + "\" in variant literal", sl.line, sl.col));
@@ -11708,7 +11713,7 @@ function struct_field_type(sn: typeinfo.TypeStruct, field: string, s: Scope): ty
   let Some(fsig) = s.lookup_struct(sn.name) else {
     return t_unknown("undefined struct: " + sn.name);
   };
-  let fai = util.index_of_str(fsig.field_names, field);
+  let fai = fsig.field_at(field);
   if fai < 0 {
     return t_unknown("struct " + sn.name + " has no field `" + field + "`");
   }
@@ -12499,7 +12504,7 @@ function collect_struct_sigs(structs: ast.StructDecl[], union_names: string[], r
       }
       ftnames = ftnames.append(typeref.fn_tag_spelling(elem.type_name, elem.sig));
     }
-    out = out.append(StructSig { name: sd.name, field_names: fnames, field_types: ftypes, type_params: sd.type_params, const_params: sd.const_params, field_type_names: ftnames, variant_field_names: sd.variant_field_names, derives: sd.derives, enum_owner: sd.enum_owner, opaque: sd.opaque, module: sd.module, must_consume: sd.must_consume, secret: sd.secret });
+    out = out.append(StructSig { name: sd.name, field_names: fnames, field_types: ftypes, type_params: sd.type_params, const_params: sd.const_params, field_type_names: ftnames, variant_field_names: sd.variant_field_names, derives: sd.derives, enum_owner: sd.enum_owner, opaque: sd.opaque, module: sd.module, must_consume: sd.must_consume, secret: sd.secret, by_field: util.wide_index(fnames) });
   }
   out
 }
@@ -14546,7 +14551,7 @@ function struct_view_parts(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): 
   if let Some(ssig) = s.literal_struct(sl) {
     let args = nominal_args(to);
     for i in 0..sl.field_values.len() {
-      let fidx = util.index_of_str(ssig.field_names, sl.field_names[i]);
+      let fidx = ssig.field_at(sl.field_names[i]);
       if fidx >= 0 {
         out = out.append(ViewPart { value: sl.field_values[i], to: lit_field_type(ssig, fidx, args, s) });
       }
@@ -17852,7 +17857,7 @@ function struct_lit_float_clash(sl: ast.ExprStructLit, from: typeinfo.Type, to: 
   }
   let out: util.Diag[] = [];
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return none;
     }
@@ -18659,7 +18664,7 @@ function mx_field_want(sl: ast.ExprStructLit, vi: i32, want: typeinfo.Type, s: S
   if vi >= sl.field_names.len() {
     return none;
   }
-  let fi = util.index_of_str(sig.field_names, sl.field_names[vi]);
+  let fi = sig.field_at(sl.field_names[vi]);
   if fi < 0 {
     return none;
   }
@@ -18883,7 +18888,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   }
   if let Some(usig) = find_struct_sig(s.structs, sl.type_name) {
     for fi in 0..sl.field_names.len() {
-      if !util.has_str(usig.field_names, sl.field_names[fi]) {
+      if usig.field_at(sl.field_names[fi]) < 0 {
         let d = dg_at("E043", "struct " + util.demangle(sl.type_name) + " has no field \"" + sl.field_names[fi] + "\"", sl.line, sl.col);
         out = out.append(literal_field_fix(d, sl, fi, usig.field_names));
       }
@@ -18900,8 +18905,9 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
     out = util.append_diags(out, slit_diags(base, s));
   } else {
     if let Some(ssig) = find_struct_sig(s.structs, sl.type_name) {
+      let given = util.wide_index(sl.field_names);
       for field_name in ssig.field_names {
-        if !util.has_str(sl.field_names, field_name) {
+        if given.find_in(sl.field_names, field_name) < 0 {
           out = out.append(dg_at("E005", "missing field \"" + field_name + "\" in this " + util.demangle(sl.type_name) + " literal", sl.line, sl.col));
         }
       }
@@ -19545,7 +19551,7 @@ function struct_pattern_covers_diags(name: string, fields: string[], rest: bool,
     return [];
   }
   for f in fields {
-    if !util.has_str(sig.field_names, f) {
+    if sig.field_at(f) < 0 {
       return [];
     }
   }
@@ -23588,7 +23594,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           if !is_unknown(bms) {
             out = util.append_diags(out, callable_arg_diags(c, bms, s));
           } else if let Some(fsig) = s.lookup_struct(sn.name) {
-            let fldi = util.index_of_str(fsig.field_names, mfa.field);
+            let fldi = fsig.field_at(mfa.field);
             if fldi < 0 && s.lookup_assoc_sig(sn.name, mfa.field).is_some() {
               out = out.append(dg_at("E043", assoc_on_value_message(sn.name, mfa.field), mfa.line, mfa.col));
             } else if fldi < 0 {
@@ -25259,7 +25265,7 @@ function struct_lit_parts_take(sl: ast.ExprStructLit, from: typeinfo.Type, to: t
     return false;
   }
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || !literal_parts_take(sl.field_values[i], lit_field_type(sig, fi, fs.args, s), lit_field_type(sig, fi, ts.args, s), s) {
       return false;
     }
@@ -25586,7 +25592,7 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   match member_type(ot) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
-        if util.has_str(fsig.field_names, fa.field) {
+        if fsig.field_at(fa.field) >= 0 {
           out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
         } else if !reads_match_subject(fa) {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
@@ -25671,8 +25677,8 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
   for vi in 0..sl.field_values.len() {
     let fdest = t_unknown("no declared field");
     if let Some(fsig) = found {
-      if vi < sl.field_names.len() && util.index_of_str(fsig.field_names, sl.field_names[vi]) >= 0 {
-        let fi = util.index_of_str(fsig.field_names, sl.field_names[vi]);
+      if vi < sl.field_names.len() && fsig.field_at(sl.field_names[vi]) >= 0 {
+        let fi = fsig.field_at(sl.field_names[vi]);
         // A type parameter that the fields infer is no type for the arms of a field.
         if !(inferred && fi < fsig.field_type_names.len() && type_ref_names_any(typeref.parse_type_ref(fsig.field_type_names[fi]), fsig.type_params) && vb_typed_arms_differ(sl.field_values[vi], s)) {
           fdest = lit_field_type(fsig, fi, args, s);
@@ -25692,17 +25698,16 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
       out = out.append(dg_at("E003", "struct-update base must be " + sl.type_name + ", got " + type_label(bt), expr_line(base), expr_col(base)));
     }
   }
-  let seen_fields: string[] = [];
-  for fname in sl.field_names {
-    if util.index_of_str(seen_fields, fname) >= 0 {
+  let given = util.wide_index(sl.field_names);
+  for i in 0..sl.field_names.len() {
+    let fname = sl.field_names[i];
+    if given.find_in(sl.field_names, fname) < i {
       out = out.append(dg_at("E007", "duplicate field \"" + fname + "\" in struct literal", sl.line, sl.col));
-    } else {
-      seen_fields = seen_fields.append(fname);
     }
   }
   if let Some(ssig) = found {
     for fi in 0..sl.field_names.len() {
-      let fidx = util.index_of_str(ssig.field_names, sl.field_names[fi]);
+      let fidx = ssig.field_at(sl.field_names[fi]);
       if fidx >= 0 {
         let ft = lit_field_type(ssig, fidx, args, s);
         let vt = type_at(sl.field_values[fi], ft, s);
@@ -26641,7 +26646,7 @@ function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (bool, ast.E
   }
   if let typeinfo.TypeStruct(ts) = ot {
     if let Some(sig) = s.lookup_struct(ts.name) {
-      let fi = util.index_of_str(sig.field_names, fa.field);
+      let fi = sig.field_at(fa.field);
       if fi >= 0 && fi < sig.field_type_names.len() && sig.type_params.len() == ts.args.len() {
         let (bn, bt) = gc_bind_param(typeref.parse_type_ref(sig.field_type_names[fi]), want, sig.type_params, s.type_names(), [], []);
         let args = ts.args;
@@ -26743,7 +26748,7 @@ function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): b
     return true;
   };
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi >= 0 && i < sl.field_values.len() {
       let ft = lit_field_type(sig, fi, ws.args, s);
       if !settles_or_assignable(sl.field_values[i], ft, s) || !struct_lit_fields_settle(sl.field_values[i], ft, s) {
@@ -27473,7 +27478,7 @@ function (s: Scope) method_missing(recv: typeinfo.Type, field: string): bool {
       let Some(fsig) = s.lookup_struct(sn.name) else {
         return false;
       };
-      let fi = util.index_of_str(fsig.field_names, field);
+      let fi = fsig.field_at(field);
       if fi < 0 {
         return true;
       }
@@ -31330,11 +31335,9 @@ function ocl_struct_parts(sl: ast.ExprStructLit, facts: OclFacts): OclPart[] {
   let parts: OclPart[] = [];
   for i in 0..sl.field_names.len() {
     let group = ocl_binding_group(sl.field_values[i], facts);
-    let ty = ocl_struct_field_type(sl, sl.field_names[i], facts);
-    if ty.len() == 0 {
-      group = "";
-    } else if group.len() > 0 {
-      group = group + ":" + ty;
+    if group.len() > 0 {
+      let ty = ocl_struct_field_type(sl, sl.field_names[i], facts);
+      group = if ty.len() == 0 { "" } else { group + ":" + ty };
     }
     parts = ocl_group_part(parts, OclPart { selector: "f:" + sl.field_names[i], value: sl.field_values[i], group: group });
   }
@@ -31553,8 +31556,9 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, None);
-      let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
+      // The facts hold the rows, and a row changes in place only when no
+      // facts are live.
+      let sources = ocl_factory_sources(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, None), factories.rows[i]);
       if sources.len() > factories.rows[i].len() {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
         for user in users[i] {
@@ -52855,7 +52859,7 @@ function lit_field_dests(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): 
   for i in 0..sl.field_values.len() {
     let fi = -1;
     if i < sl.field_names.len() {
-      fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      fi = sig.field_at(sl.field_names[i]);
     }
     if fi >= 0 && fi < sig.field_type_names.len() {
       out = out.append(Some(type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params, largs, s.type_names())));
@@ -53405,7 +53409,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
         let v = sl.field_values[i];
         let fi: i32 = -1;
         if i < sl.field_names.len() {
-          fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+          fi = sig.field_at(sl.field_names[i]);
         }
         if fi >= 0 && fi < sig.field_type_names.len() {
           let ft = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names());
@@ -57177,8 +57181,8 @@ function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope
   for k in 0..sl.field_values.len() {
     let fdest = none;
     if let Some(fsig) = found {
-      if k < sl.field_names.len() && util.index_of_str(fsig.field_names, sl.field_names[k]) >= 0 {
-        fdest = lit_field_type(fsig, util.index_of_str(fsig.field_names, sl.field_names[k]), args, s);
+      if k < sl.field_names.len() && fsig.field_at(sl.field_names[k]) >= 0 {
+        fdest = lit_field_type(fsig, fsig.field_at(sl.field_names[k]), args, s);
       }
     }
     values = values.append(qualify_expr(sl.field_values[k], fdest, s, coll));
@@ -58468,7 +58472,7 @@ function lit_struct_field_class(fa: ast.ExprFieldAccess, s: Scope): i32 {
     let Some(sig) = s.lookup_struct(name) else {
       return -1;
     };
-    let fi = util.index_of_str(sig.field_names, fa.field);
+    let fi = sig.field_at(fa.field);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return -1;
     }
@@ -58537,12 +58541,12 @@ function lit_read_siblings(e: ast.Expr, s: Scope): ast.Expr[] {
     let Some(sig) = s.literal_struct(sl) else {
       continue;
     };
-    let fi = util.index_of_str(sig.field_names, fa.field);
+    let fi = sig.field_at(fa.field);
     if fi < 0 || fi >= sig.field_type_names.len() || !util.has_str(sig.type_params, sig.field_type_names[fi]) {
       continue;
     }
     for i in 0..sl.field_names.len() {
-      let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let di = sig.field_at(sl.field_names[i]);
       if di != fi && di >= 0 && di < sig.field_type_names.len() && sig.field_type_names[di] == sig.field_type_names[fi] && i < sl.field_values.len() {
         out = out.append(sl.field_values[i]);
       }
@@ -62257,7 +62261,7 @@ function field_type_given(t: typeinfo.Type, field: string, s: Scope): bool {
   let Some(sig) = s.lookup_struct(ts.name) else {
     return false;
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   fi >= 0 && fi < sig.field_type_names.len() && !type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params)
 }
 
@@ -62302,7 +62306,7 @@ function lit_struct_field_type(ts: typeinfo.TypeStruct, field: string, s: Scope)
   let Some(sig) = s.lookup_struct(ts.name) else {
     return none;
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   if sig.type_params.len() != ts.args.len() || sig.type_params.len() == 0 || fi < 0 || fi >= sig.field_type_names.len() {
     return none;
   }
@@ -62354,7 +62358,7 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   let Some(sig) = s.lookup_struct(have.name) else {
     return st;
   };
-  let fi = util.index_of_str(sig.field_names, fa.field);
+  let fi = sig.field_at(fa.field);
   if fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != have.args.len() {
     return st;
   }
@@ -62539,7 +62543,7 @@ function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type
   let Some(sig) = s.lookup_struct(ts.name) else {
     return (-1, none);
   };
-  let fi = util.index_of_str(sig.field_names, fa.field);
+  let fi = sig.field_at(fa.field);
   if k < 0 || fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != ts.args.len() {
     return (-1, none);
   }
@@ -64056,7 +64060,7 @@ function field_want_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, 
     let Some(sig) = s.lookup_struct(sn.name) else {
       return (ot, false);
     };
-    let fi = util.index_of_str(sig.field_names, field);
+    let fi = sig.field_at(field);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return (ot, false);
     }
@@ -64167,7 +64171,7 @@ function field_part_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, 
   let Some(sig) = s.lookup_struct(sn.name) else {
     return (ot, false);
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   if fi < 0 || fi >= sig.field_type_names.len() {
     return (ot, false);
   }
@@ -65120,7 +65124,7 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
       return (false, ids);
     }
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let fi = sig.field_at(sl.field_names[i]);
       if fi < 0 {
         return (false, ids);
       }
@@ -69179,7 +69183,7 @@ function lit_struct_call_ids(sl: ast.ExprStructLit, sig: StructSig, tp: string, 
   let ids: i32[] = [];
   let out = st;
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || fi >= sig.field_type_names.len() || !lit_open_call_value(sl.field_values[i], s) {
       continue;
     }
@@ -70103,14 +70107,13 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
         }
       }
       if i < sl.field_names.len() {
-        for j in 0..sig.field_names.len() {
-          if sig.field_names[j] == sl.field_names[i] && j < sig.field_types.len() {
-            want = sig.field_types[j];
-            if dest.len() > 0 && j < sig.field_type_names.len() {
-              want = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[j]), sig.type_params, dest, s.type_names());
-            } else if sig.type_params.len() > 0 && j < sig.field_type_names.len() {
-              want = lit_field_want(sl.field_values[i], sig, j, largs, local, s);
-            }
+        let j = sig.field_at(sl.field_names[i]);
+        if j >= 0 && j < sig.field_types.len() {
+          want = sig.field_types[j];
+          if dest.len() > 0 && j < sig.field_type_names.len() {
+            want = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[j]), sig.type_params, dest, s.type_names());
+          } else if sig.type_params.len() > 0 && j < sig.field_type_names.len() {
+            want = lit_field_want(sl.field_values[i], sig, j, largs, local, s);
           }
         }
       }
@@ -70130,7 +70133,7 @@ function lit_field_param(sl: ast.ExprStructLit, sig: StructSig, i: i32, s: Scope
   if i >= sl.field_names.len() || !lit_reads_call_part(sl.field_values[i], s) {
     return None;
   }
-  let j = util.index_of_str(sig.field_names, sl.field_names[i]);
+  let j = sig.field_at(sl.field_names[i]);
   if j < 0 || !util.has_str(sig.type_params, sig.field_type_names[j]) {
     return None;
   }
@@ -72145,7 +72148,7 @@ function lit_rewrite_variant(sl: ast.ExprStructLit, rw: LitRewrite): Option[ast.
   let ast.ExprCall(settled) = lit_rewrite_call(c, rw, scalar, composite) else {
     return None;
   };
-  Some(ast.ExprStructLit { ...sl, field_values: sl.field_names.map((name: string): ast.Expr => settled.args[util.index_of_str(sig.field_names, name)]) })
+  Some(ast.ExprStructLit { ...sl, field_values: sl.field_names.map((name: string): ast.Expr => settled.args[sig.field_at(name)]) })
 }
 
 function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
