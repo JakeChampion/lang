@@ -8,6 +8,7 @@ import "std/test";
 import "./block";
 import "./console";
 import "./demo";
+import "./gun";
 import "./sega/bus";
 import "./sega/cpu";
 import "./sega/sega";
@@ -325,6 +326,35 @@ function test_battery(): test.TestOutcome {
   test.assert_eq(got + bus.read(other.g, 0x8001).to_string(), "false false true 8192 32768 false truefalse 9")
 }
 
+// The program keeps the count of the pairs of pixels and the line from C100 for
+// each line where it sees the light of the gun, and then their count and the
+// byte of the first pad. Each colour is `color`.
+function aimed(color: string, aim: gun.Aim): string {
+  let m = machine(
+    "31 F0 DF AF D3 BF 3E C0 D3 BF 06 20 3E "
+      + color
+      + " D3 BE 10 FC 3E 04 D3 BF 3E 80 D3 BF 3E 40 D3 BF 3E 81 D3 BF"
+      + " DB 7E FE C0 20 FA DB 7E B7 20 FB 21 00 C1"
+      + " DB 7E FE C0 28 10 DB DD E6 40 20 F4 DB 7F 77 2C DB 7E 77 2C 18 EA"
+      + " 7D 32 00 C0 DB DC 32 01 C0 18 CF",
+  );
+  defer sega.release(m);
+  sega.point(m, gun.word(aim));
+  sega.run(m, PICTURE * 4.5);
+  let n = sega.peek(m, 0xC000);
+  let last = if n == 0 { "" } else { memory(m, 0xC0FE + n) + memory(m, 0xC0FF + n) };
+  (n / 2).to_string() + " " + (if n == 0 { "" } else { memory(m, 0xC100) + memory(m, 0xC101) + last }) + sega.peek(m, 0xC001).to_hex()
+}
+
+// The gun sees the light of a white picture 5 lines above and below its point,
+// and no light in a dark picture or past the picture.
+function test_gun(): test.TestOutcome {
+  let at = gun.Aim { x: 40, y: 60, fires: true };
+  let got = aimed("3F", at) + ", " + aimed("3F", gun.Aim { x: 100, y: 2, fires: false });
+  got += ", " + aimed("10", at) + ", " + aimed("3F", gun.AWAY);
+  test.assert_eq(got, "11 40 55 40 65 ef, 8 70 0 70 7 ff, 0 ef, 0 ff")
+}
+
 // The program counts at C000. The count goes on from a state, and a machine
 // of a different console refuses it.
 function test_state(): test.TestOutcome {
@@ -374,6 +404,7 @@ function main(): i32 {
   r = r.it("the sound", test_sound);
   r = r.it("the banks of a cartridge", test_banks);
   r = r.it("the memory of a cartridge", test_battery);
+  r = r.it("the light gun", test_gun);
   r = r.it("a state of the machine", test_state);
   r = r.it("the machine in the app", test_console);
   r.finish()
