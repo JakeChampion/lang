@@ -8,11 +8,13 @@ import (
 
 // clayoutWidth is the size in bytes of a field type in a C struct, which is
 // also its alignment, or 0 when the type has no C form.
-// compiler/parser.fern's clayout_width holds the same table.
+// compiler/derive.fern's clayout_width holds the same table.
 func clayoutWidth(t ast.Type) int {
 	switch t.String() {
-	case "u8":
+	case "u8", "bool":
 		return 1
+	case "i16", "u16":
+		return 2
 	case "i32", "u32", "f32":
 		return 4
 	case "i64", "u64", "usize", "f64":
@@ -47,7 +49,7 @@ func clayoutGap(sd *ast.StructDecl) string {
 	}
 	for _, f := range sd.Fields {
 		if clayoutWidth(f.Type) == 0 {
-			return "field " + f.Name + " has type " + f.Type.String() + ", which has no C form; a field of a C layout is u8, i32, u32, i64, u64, usize, f32 or f64"
+			return "field " + f.Name + " has type " + f.Type.String() + ", which has no C form; a field of a C layout is bool, u8, i16, u16, i32, u32, i64, u64, usize, f32 or f64"
 		}
 	}
 	return ""
@@ -85,8 +87,13 @@ var (
 // clayoutLoad is the value of type t at addr.
 func clayoutLoad(t ast.Type, addr ast.Expr) ast.Expr {
 	switch t.String() {
+	case "bool":
+		return &ast.Binary{Op: "!=", Left: clCall("__load_u8", addr), Right: &ast.NumberLit{}}
 	case "u8":
 		return clCast(clCall("__load_u8", addr), clU8)
+	case "i16", "u16":
+		high := &ast.Binary{Op: "<<", Left: clCall("__load_u8", clNext(addr)), Right: &ast.NumberLit{Value: 8}}
+		return clCast(&ast.Binary{Op: "|", Left: clCall("__load_u8", addr), Right: high}, t)
 	case "i32":
 		return clCall("__load_i32", addr)
 	case "u32":
@@ -103,10 +110,24 @@ func clayoutLoad(t ast.Type, addr ast.Expr) ast.Expr {
 	return clCall("__load_ptr", addr)
 }
 
-// clayoutStore is the statement that writes v of type t at addr.
-func clayoutStore(t ast.Type, addr, v ast.Expr) ast.Stmt {
+// clNext is the address one byte above addr.
+func clNext(addr ast.Expr) ast.Expr {
+	return &ast.Binary{Op: "+", Left: addr, Right: usizeLit(1)}
+}
+
+// clayoutStore is the statements that write v of type t at addr.
+func clayoutStore(t ast.Type, addr, v ast.Expr) []ast.Stmt {
+	storeByte := func(at, b ast.Expr) ast.Stmt { return &ast.ExprStmt{Expr: clCall("__store_u8", at, b)} }
 	var call ast.Expr
 	switch t.String() {
+	case "bool":
+		set := func(n int64) ast.Stmt {
+			return &ast.Block{Stmts: []ast.Stmt{storeByte(addr, &ast.NumberLit{Value: n})}}
+		}
+		return []ast.Stmt{&ast.If{Cond: v, Then: set(1), Else: set(0)}}
+	case "i16", "u16":
+		high := &ast.Binary{Op: ">>", Left: clCast(v, clI32), Right: &ast.NumberLit{Value: 8}}
+		return []ast.Stmt{storeByte(addr, clCast(v, clI32)), storeByte(clNext(addr), high)}
 	case "u8":
 		call = clCall("__store_u8", addr, clCast(v, clI32))
 	case "i32":
@@ -124,7 +145,7 @@ func clayoutStore(t ast.Type, addr, v ast.Expr) ast.Stmt {
 	default:
 		call = clCall("__store_ptr", addr, v)
 	}
-	return &ast.ExprStmt{Expr: call}
+	return []ast.Stmt{&ast.ExprStmt{Expr: call}}
 }
 
 func unsafeBody(stmts ...ast.Stmt) *ast.Block {
@@ -156,7 +177,7 @@ func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.
 	stores := make([]ast.Stmt, 0, len(sd.Fields))
 	for i, f := range sd.Fields {
 		fields = append(fields, ast.FieldInit{Name: f.Name, Value: clayoutLoad(f.Type, clayoutAddr(offs[i]))})
-		stores = append(stores, clayoutStore(f.Type, clayoutAddr(offs[i]), selfField(f.Name)))
+		stores = append(stores, clayoutStore(f.Type, clayoutAddr(offs[i]), selfField(f.Name))...)
 		extra = append(extra,
 			&ast.FuncDecl{
 				Name: "c_offset_" + f.Name, AssocType: recv.Name, ReturnType: clPtr,
@@ -170,7 +191,7 @@ func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.
 			&ast.FuncDecl{
 				Name: "c_store_" + f.Name, AssocType: recv.Name, Unsafe: true,
 				Params: []ast.Param{pParam, {Name: "v", Type: f.Type}}, ReturnType: ast.VoidType{},
-				Body: unsafeBody(clayoutStore(f.Type, clayoutAddr(offs[i]), &ast.Ident{Name: "v"})),
+				Body: unsafeBody(clayoutStore(f.Type, clayoutAddr(offs[i]), &ast.Ident{Name: "v"})...),
 			})
 	}
 	lit := &ast.StructLit{TypeName: recv.Name, Fields: fields}

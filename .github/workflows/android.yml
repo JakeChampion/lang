@@ -164,9 +164,10 @@ name: Android
 # accessibility service on, clicks its Quick Settings tile, and requires
 # darker pixels to the last row, a touch that goes through, and the first
 # pixels again after a second click.
-# examples/android/vpn is a blocker of names and a WireGuard client: its check
-# gives it a block list, and then a tunnel to a server on this computer. It
-# requires no address for a blocked name, answers for pings through the
+# examples/android/vpn is a blocker of names, a firewall and a WireGuard client:
+# its check gives it a block list, closes the network for one app, and then
+# adds a tunnel to a server on this computer. It requires no address for a
+# blocked name, no connection for the closed app, answers for pings through the
 # tunnel, and the end of the interface after the switch goes off.
 #
 # examples/android/paper is a home screen: its check makes it the home app,
@@ -242,6 +243,10 @@ jobs:
         run: python3 -B -m unittest discover -s examples/android/gb -p 'test_*.py'
       - name: Check the answers of Fern Scan
         run: python3 -B -m unittest discover -s examples/android/scan -p 'test_*.py'
+      - name: Check the search for a node of Fern Map
+        run: python3 -B -m unittest discover -s examples/android/map -p 'test_*.py'
+      - name: Check the search for the buttons of Fern Dim
+        run: python3 -B -m unittest discover -s examples/android/dim -p 'test_*.py'
       - name: Check the Fluid wallpaper assertions
         run: python3 -B -m unittest discover -s examples/android/fluid -p 'test_*.py'
       - name: Check the Tune provider assertions
@@ -454,6 +459,7 @@ jobs:
             build/android-stopwatch/fern-scan.apk
             build/android-stopwatch/fern-read.apk
             build/android-stopwatch/fern-map.apk
+            build/android-stopwatch/fern-town.pmtiles
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-papertest.apk
             build/android-stopwatch/fern-tune.apk
@@ -590,6 +596,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/folder/bindings.spec | diff -u internal/stdlib/std/android/folder/bindings.fern - || echo "bindings of std/android/folder" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/contacts/bindings.spec | diff -u internal/stdlib/std/android/contacts/bindings.fern - || echo "bindings of std/android/contacts" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/tile/bindings.spec | diff -u internal/stdlib/std/android/tile/bindings.fern - || echo "bindings of std/android/tile" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/network/bindings.spec | diff -u internal/stdlib/std/android/network/bindings.fern - || echo "bindings of std/android/network" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/vpn/bindings.spec | diff -u internal/stdlib/std/android/vpn/bindings.fern - || echo "bindings of std/android/vpn" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/hce/bindings.spec | diff -u internal/stdlib/std/android/hce/bindings.fern - || echo "bindings of std/android/hce" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/nfc/bindings.spec | diff -u internal/stdlib/std/android/nfc/bindings.fern - || echo "bindings of std/android/nfc" >> build/android-stopwatch/emulator/failed
@@ -622,7 +629,7 @@ jobs:
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/dim/emulator_check.py build/android-stopwatch/fern-dim.apk build/android-stopwatch/emulator/dim || echo "examples/android/dim" >> build/android-stopwatch/emulator/failed
             chmod +x build/android-stopwatch/vpn-peer
-            python3 examples/android/vpn/emulator_check.py build/android-stopwatch/fern-vpn.apk build/android-stopwatch/vpn-peer build/android-stopwatch/emulator/vpn || echo "examples/android/vpn" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/vpn/emulator_check.py build/android-stopwatch/fern-vpn.apk build/android-stopwatch/vpn-peer build/android-stopwatch/fern-ask.apk build/android-stopwatch/emulator/vpn || echo "examples/android/vpn" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed
             python3 tests/android/tz/emulator_check.py build/android-stopwatch/zone build/android-stopwatch/emulator/tz || echo "tests/android/tz" >> build/android-stopwatch/emulator/failed
             python3 examples/android/walkie/emulator_check.py build/android-stopwatch/fern-walkie.apk build/android-stopwatch/fern-walkie2.apk build/android-stopwatch/emulator/walkie || echo "examples/android/walkie" >> build/android-stopwatch/emulator/failed

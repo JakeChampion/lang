@@ -1,0 +1,588 @@
+// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
+import "std/jni";
+import "std/option";
+
+// A android.content.Context.
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
+
+pub function (x: Context) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Context) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Context) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_package_manager: jni.MethodId, id_get_system_service: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
+  let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni.check_lookup(e, held)?;
+  let id_get_package_manager = jni.get_method_id(e, class, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+  jni.check_lookup(e, held)?;
+  let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+  jni.check_lookup(e, held)?;
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_package_manager: id_get_package_manager, id_get_system_service: id_get_system_service })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(ClassLoader { ref: got })
+}
+
+// android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
+pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): Result[PackageManager, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_manager, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(PackageManager { ref: got })
+}
+
+// android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(unsafe { jni.object_from_raw(got) })
+}
+
+// A android.net.ConnectivityManager.
+pub opaque struct ConnectivityManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function connectivity_manager_from_raw(ref: usize): ConnectivityManager {
+  ConnectivityManager { ref: ref }
+}
+
+pub function (x: ConnectivityManager) raw(): usize {
+  x.ref
+}
+
+pub function (x: ConnectivityManager) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: ConnectivityManager) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: ConnectivityManager) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.net.ConnectivityManager and the IDs of its members.
+pub struct ConnectivityManagerClass { class: jni.GlobalClass, id_get_connection_owner_uid: Option[jni.MethodId], id_register_default_network_callback: jni.MethodId, id_unregister_network_callback: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function connectivity_manager_class(e: jni.Env): Result[ConnectivityManagerClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/net/ConnectivityManager")?;
+  let class = held.borrow();
+  let id_get_connection_owner_uid = jni.optional_method_id(e, class, "getConnectionOwnerUid", "(ILjava/net/InetSocketAddress;Ljava/net/InetSocketAddress;)I");
+  let id_register_default_network_callback = jni.get_method_id(e, class, "registerDefaultNetworkCallback", "(Landroid/net/ConnectivityManager$NetworkCallback;)V");
+  jni.check_lookup(e, held)?;
+  let id_unregister_network_callback = jni.get_method_id(e, class, "unregisterNetworkCallback", "(Landroid/net/ConnectivityManager$NetworkCallback;)V");
+  jni.check_lookup(e, held)?;
+  Ok(ConnectivityManagerClass { class: held, id_get_connection_owner_uid: id_get_connection_owner_uid, id_register_default_network_callback: id_register_default_network_callback, id_unregister_network_callback: id_unregister_network_callback })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ConnectivityManagerClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// False when the device does not have the member of `get_connection_owner_uid`.
+pub function (c: ConnectivityManagerClass) has_get_connection_owner_uid(): bool {
+  c.id_get_connection_owner_uid.is_some()
+}
+
+// android.net.ConnectivityManager.getConnectionOwnerUid(ILjava/net/InetSocketAddress;Ljava/net/InetSocketAddress;)I
+pub function (c: ConnectivityManagerClass) get_connection_owner_uid(e: jni.Env, self: ConnectivityManager, a0: i32, a1: InetSocketAddress, a2: InetSocketAddress): Result[i32, jni.JavaError] {
+  let Some(id) = c.id_get_connection_owner_uid else {
+    return Err(jni.absent("android.net.ConnectivityManager.getConnectionOwnerUid"));
+  };
+  let args = jni.jvalue_alloc(3);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.jvalue_set_object(args, 1, a1.object());
+  jni.jvalue_set_object(args, 2, a2.object());
+  let got = unsafe { jni.invoke(e, 5, self.object(), id, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(got as i32)
+}
+
+// android.net.ConnectivityManager.registerDefaultNetworkCallback(Landroid/net/ConnectivityManager$NetworkCallback;)V
+pub function (c: ConnectivityManagerClass) register_default_network_callback(e: jni.Env, self: ConnectivityManager, a0: ConnectivityManager_NetworkCallback): Result[(), jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_register_default_network_callback, args);
+  }
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(())
+}
+
+// android.net.ConnectivityManager.unregisterNetworkCallback(Landroid/net/ConnectivityManager$NetworkCallback;)V
+pub function (c: ConnectivityManagerClass) unregister_network_callback(e: jni.Env, self: ConnectivityManager, a0: ConnectivityManager_NetworkCallback): Result[(), jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_unregister_network_callback, args);
+  }
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(())
+}
+
+// A android.net.ConnectivityManager.NetworkCallback.
+pub opaque struct ConnectivityManager_NetworkCallback { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function connectivity_manager_network_callback_from_raw(ref: usize): ConnectivityManager_NetworkCallback {
+  ConnectivityManager_NetworkCallback { ref: ref }
+}
+
+pub function (x: ConnectivityManager_NetworkCallback) raw(): usize {
+  x.ref
+}
+
+pub function (x: ConnectivityManager_NetworkCallback) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: ConnectivityManager_NetworkCallback) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: ConnectivityManager_NetworkCallback) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.net.ConnectivityManager.NetworkCallback and the IDs of its members.
+pub struct ConnectivityManager_NetworkCallbackClass { class: jni.GlobalClass, id_new: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function connectivity_manager_network_callback_class(e: jni.Env): Result[ConnectivityManager_NetworkCallbackClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/net/ConnectivityManager$NetworkCallback")?;
+  let class = held.borrow();
+  let id_new = jni.get_method_id(e, class, "<init>", "()V");
+  jni.check_lookup(e, held)?;
+  Ok(ConnectivityManager_NetworkCallbackClass { class: held, id_new: id_new })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ConnectivityManager_NetworkCallbackClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.net.ConnectivityManager.NetworkCallback.<init>()V
+pub function (c: ConnectivityManager_NetworkCallbackClass) new(e: jni.Env): Result[ConnectivityManager_NetworkCallback, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(ConnectivityManager_NetworkCallback { ref: got })
+}
+
+// A android.net.NetworkCapabilities.
+pub opaque struct NetworkCapabilities { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function network_capabilities_from_raw(ref: usize): NetworkCapabilities {
+  NetworkCapabilities { ref: ref }
+}
+
+pub function (x: NetworkCapabilities) raw(): usize {
+  x.ref
+}
+
+pub function (x: NetworkCapabilities) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: NetworkCapabilities) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: NetworkCapabilities) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.net.NetworkCapabilities and the IDs of its members.
+pub struct NetworkCapabilitiesClass { class: jni.GlobalClass, id_has_transport: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function network_capabilities_class(e: jni.Env): Result[NetworkCapabilitiesClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/net/NetworkCapabilities")?;
+  let class = held.borrow();
+  let id_has_transport = jni.get_method_id(e, class, "hasTransport", "(I)Z");
+  jni.check_lookup(e, held)?;
+  Ok(NetworkCapabilitiesClass { class: held, id_has_transport: id_has_transport })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: NetworkCapabilitiesClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.net.NetworkCapabilities.hasTransport(I)Z
+pub function (c: NetworkCapabilitiesClass) has_transport(e: jni.Env, self: NetworkCapabilities, a0: i32): Result[bool, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_has_transport, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok((got & 255 as usize) != 0 as usize)
+}
+
+// A android.content.pm.PackageManager.
+pub opaque struct PackageManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function package_manager_from_raw(ref: usize): PackageManager {
+  PackageManager { ref: ref }
+}
+
+pub function (x: PackageManager) raw(): usize {
+  x.ref
+}
+
+pub function (x: PackageManager) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: PackageManager) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: PackageManager) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.content.pm.PackageManager and the IDs of its members.
+pub struct PackageManagerClass { class: jni.GlobalClass, id_get_package_uid: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/pm/PackageManager")?;
+  let class = held.borrow();
+  let id_get_package_uid = jni.get_method_id(e, class, "getPackageUid", "(Ljava/lang/String;I)I");
+  jni.check_lookup(e, held)?;
+  Ok(PackageManagerClass { class: held, id_get_package_uid: id_get_package_uid })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.pm.PackageManager.getPackageUid(Ljava/lang/String;I)I
+pub function (c: PackageManagerClass) get_package_uid(e: jni.Env, self: PackageManager, a0: string, a1: i32): Result[i32, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, s0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_package_uid, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(got as i32)
+}
+
+// A java.lang.Class.
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
+
+pub function (x: Class) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Class) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Class) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class java.lang.Class and the IDs of its members.
+pub struct ClassClass { class: jni.GlobalClass, id_new_instance: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
+  let held = jni.global_class(e, "java/lang/Class")?;
+  let class = held.borrow();
+  let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
+  jni.check_lookup(e, held)?;
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClassClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// java.lang.Class.newInstance()Ljava/lang/Object;
+pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(unsafe { jni.object_from_raw(got) })
+}
+
+// A java.lang.ClassLoader.
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
+
+pub function (x: ClassLoader) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: ClassLoader) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: ClassLoader) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class java.lang.ClassLoader and the IDs of its members.
+pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
+  let held = jni.global_class(e, "java/lang/ClassLoader")?;
+  let class = held.borrow();
+  let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni.check_lookup(e, held)?;
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(Class { ref: got })
+}
+
+// A java.net.InetAddress.
+pub opaque struct InetAddress { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function inet_address_from_raw(ref: usize): InetAddress {
+  InetAddress { ref: ref }
+}
+
+pub function (x: InetAddress) raw(): usize {
+  x.ref
+}
+
+pub function (x: InetAddress) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: InetAddress) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: InetAddress) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class java.net.InetAddress and the IDs of its members.
+pub struct InetAddressClass { class: jni.GlobalClass, id_get_by_address: jni.StaticMethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function inet_address_class(e: jni.Env): Result[InetAddressClass, jni.JavaError] {
+  let held = jni.global_class(e, "java/net/InetAddress")?;
+  let class = held.borrow();
+  let id_get_by_address = jni.get_static_method_id(e, class, "getByAddress", "([B)Ljava/net/InetAddress;");
+  jni.check_lookup(e, held)?;
+  Ok(InetAddressClass { class: held, id_get_by_address: id_get_by_address })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: InetAddressClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// java.net.InetAddress.getByAddress([B)Ljava/net/InetAddress;
+pub function (c: InetAddressClass) get_by_address(e: jni.Env, a0: jni.Object): Result[InetAddress, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_by_address, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(InetAddress { ref: got })
+}
+
+// A java.net.InetSocketAddress.
+pub opaque struct InetSocketAddress { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function inet_socket_address_from_raw(ref: usize): InetSocketAddress {
+  InetSocketAddress { ref: ref }
+}
+
+pub function (x: InetSocketAddress) raw(): usize {
+  x.ref
+}
+
+pub function (x: InetSocketAddress) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: InetSocketAddress) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: InetSocketAddress) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class java.net.InetSocketAddress and the IDs of its members.
+pub struct InetSocketAddressClass { class: jni.GlobalClass, id_new: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function inet_socket_address_class(e: jni.Env): Result[InetSocketAddressClass, jni.JavaError] {
+  let held = jni.global_class(e, "java/net/InetSocketAddress")?;
+  let class = held.borrow();
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/net/InetAddress;I)V");
+  jni.check_lookup(e, held)?;
+  Ok(InetSocketAddressClass { class: held, id_new: id_new })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: InetSocketAddressClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// java.net.InetSocketAddress.<init>(Ljava/net/InetAddress;I)V
+pub function (c: InetSocketAddressClass) new(e: jni.Env, a0: InetAddress, a1: i32): Result[InetSocketAddress, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(InetSocketAddress { ref: got })
+}
+
+// The struct of IDs of each class of this module.
+pub struct Classes { context: ContextClass, connectivity_manager: ConnectivityManagerClass, connectivity_manager_network_callback: ConnectivityManager_NetworkCallbackClass, network_capabilities: NetworkCapabilitiesClass, package_manager: PackageManagerClass, class: ClassClass, class_loader: ClassLoaderClass, inet_address: InetAddressClass, inet_socket_address: InetSocketAddressClass }
+
+// `r`, after the deletion of the classes `made` if `r` is an error.
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
+  if let Err(_) = r {
+    for class in made {
+      jni.delete_global_class(e, class);
+    }
+  }
+  r
+}
+
+// Makes the struct of IDs of each class. Call it one time, and call
+// `release` when the app does not call Java again. One lookup for each
+// class, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
+  let made: jni.GlobalClass[] = [];
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let connectivity_manager = deleted_on_error(e, connectivity_manager_class(e), made)?;
+  made = made.append(connectivity_manager.class);
+  let connectivity_manager_network_callback = deleted_on_error(e, connectivity_manager_network_callback_class(e), made)?;
+  made = made.append(connectivity_manager_network_callback.class);
+  let network_capabilities = deleted_on_error(e, network_capabilities_class(e), made)?;
+  made = made.append(network_capabilities.class);
+  let package_manager = deleted_on_error(e, package_manager_class(e), made)?;
+  made = made.append(package_manager.class);
+  let class = deleted_on_error(e, class_class(e), made)?;
+  made = made.append(class.class);
+  let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
+  made = made.append(class_loader.class);
+  let inet_address = deleted_on_error(e, inet_address_class(e), made)?;
+  made = made.append(inet_address.class);
+  let inet_socket_address = deleted_on_error(e, inet_socket_address_class(e), made)?;
+  Ok(Classes { context: context, connectivity_manager: connectivity_manager, connectivity_manager_network_callback: connectivity_manager_network_callback, network_capabilities: network_capabilities, package_manager: package_manager, class: class, class_loader: class_loader, inet_address: inet_address, inet_socket_address: inet_socket_address })
+}
+
+// Deletes the reference to each class. Do not use `c` after this call.
+pub function (c: Classes) release(e: jni.Env): () {
+  c.context.release(e);
+  c.connectivity_manager.release(e);
+  c.connectivity_manager_network_callback.release(e);
+  c.network_capabilities.release(e);
+  c.package_manager.release(e);
+  c.class.release(e);
+  c.class_loader.release(e);
+  c.inet_address.release(e);
+  c.inet_socket_address.release(e);
+}

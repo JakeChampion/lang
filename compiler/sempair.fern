@@ -275,7 +275,7 @@ function valued(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[], unnam
     for b in f.graph.blocks {
       for ins in b.insts {
         let at = -1;
-        if ins.kind_tag != ssa.ClosureNewSem && !names_data(ins.kind_tag) {
+        if ins.str.len() > 0 && ins.kind_tag != ssa.ClosureNewSem && !names_data(ins.kind_tag) {
           at = ix.find(ins.str);
         }
         if at >= 0 && vd.of[at] >= 0 {
@@ -895,7 +895,7 @@ pub function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]):
   for j in 0..funcs.len() {
     for b in funcs[j].graph.blocks {
       for ins in b.insts {
-        if names_data(ins.kind_tag) {
+        if ins.str.len() == 0 || names_data(ins.kind_tag) {
           continue;
         }
         let at = ix.find(ins.str);

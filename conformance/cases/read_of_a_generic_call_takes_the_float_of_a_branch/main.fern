@@ -1,0 +1,115 @@
+function id[T](a: T): T {
+  a
+}
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function form1(on: bool): bool {
+  let t = if on { id([2, 3])[0] } else { 2.5 };
+  t / 4.0 == (if on { 0.5 } else { 0.625 })
+}
+
+function form2(on: bool): bool {
+  let t = if on { 2.5 } else { id([2, 3])[1] };
+  t / 4.0 == (if on { 0.625 } else { 0.75 })
+}
+
+function form3(on: bool): bool {
+  let t = if on { id((2, 3)).0 } else { 2.5 };
+  t / 4.0 == (if on { 0.5 } else { 0.625 })
+}
+
+function form4(on: bool): bool {
+  let t = if on { id([[2, 3]])[0][1] } else { 2.5 };
+  t / 4.0 == (if on { 0.75 } else { 0.625 })
+}
+
+function form5(on: bool): bool {
+  let t = if on { id([2, 3])[0] + 1 } else { 2.5 };
+  t / 4.0 == (if on { 0.75 } else { 0.625 })
+}
+
+function form6(on: bool): bool {
+  let t = if on { 1 - id([2, 3])[0] * 2 } else { 2.5 };
+  t / 4.0 == (if on { -0.75 } else { 0.625 })
+}
+
+function form7(on: bool): bool {
+  let t = if on { -id([2, 3])[0] } else { 2.5 };
+  t / 4.0 == (if on { -0.5 } else { 0.625 })
+}
+
+function form8(on: bool): bool {
+  let t = if on { id(5) + 1 } else { 2.5 };
+  t / 4.0 == (if on { 1.5 } else { 0.625 })
+}
+
+function form9(on: bool): bool {
+  let t = id(if on { id([2, 3])[0] } else { 2.5 });
+  t / 4.0 == (if on { 0.5 } else { 0.625 })
+}
+
+function form10(on: bool): bool {
+  let t = pick(if on { id([2, 3])[0] } else { 1 }, 2.5);
+  t / 4.0 == (if on { 0.5 } else { 0.25 })
+}
+
+function form11(on: bool): bool {
+  let t = (if on { id([2, 3])[0] } else { 2.5 }) + 1.0;
+  t / 4.0 == (if on { 0.75 } else { 0.875 })
+}
+
+function form12(on: bool): bool {
+  let t = match on {
+    true => id([2, 3])[0],
+    false => 2.5,
+  };
+  t / 4.0 == (if on { 0.5 } else { 0.625 })
+}
+
+function form13(on: bool): bool {
+  let t = if on { id(3) / id([2])[0] } else { 2.5 };
+  t / 4.0 == (if on { 0.375 } else { 0.625 })
+}
+
+function form14(on: bool): bool {
+  let t = if on { id([3, 4])[0] / [2, 3][0] } else { 2.5 };
+  t / 4.0 == (if on { 0.375 } else { 0.625 })
+}
+
+function form15(on: bool): bool {
+  let t = if on { pick(-id([2, 3])[0], 2.5) } else { pick(pick(id([2, 3])[0], 1), 2.5) };
+  t / 4.0 == (if on { -0.5 } else { 0.5 })
+}
+
+function narrow(on: bool): bool {
+  let small: u8 = 2;
+  let t = if on { small } else { id([200])[0] };
+  let back: u8 = t;
+  back == (if on { 2 } else { 200 })
+}
+
+function main(): i32 {
+  let right = 0;
+  for on in [true, false] {
+    right += if form1(on) { 1 } else { 0 };
+    right += if form2(on) { 1 } else { 0 };
+    right += if form3(on) { 1 } else { 0 };
+    right += if form4(on) { 1 } else { 0 };
+    right += if form5(on) { 1 } else { 0 };
+    right += if form6(on) { 1 } else { 0 };
+    right += if form7(on) { 1 } else { 0 };
+    right += if form8(on) { 1 } else { 0 };
+    right += if form9(on) { 1 } else { 0 };
+    right += if form10(on) { 1 } else { 0 };
+    right += if form11(on) { 1 } else { 0 };
+    right += if form12(on) { 1 } else { 0 };
+    right += if form13(on) { 1 } else { 0 };
+    right += if form14(on) { 1 } else { 0 };
+    right += if form15(on) { 1 } else { 0 };
+    right += if narrow(on) { 1 } else { 0 };
+  }
+  right
+}

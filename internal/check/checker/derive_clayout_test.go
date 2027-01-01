@@ -23,6 +23,7 @@ func TestCLayoutOffsets(t *testing.T) {
 		{"a: u8, b: u8, c: u8", []int{0, 1, 2, 3}},
 		{"a: i64, b: u8", []int{0, 8, 16}},
 		{"a: u8, b: f32", []int{0, 4, 8}},
+		{"a: bool, b: i16, c: u8, d: u16, e: bool", []int{0, 2, 4, 6, 8, 10}},
 		{"", []int{0}},
 	}
 	for _, c := range cases {
@@ -37,13 +38,14 @@ func TestCLayoutOffsets(t *testing.T) {
 }
 
 func TestDeriveCLayout(t *testing.T) {
-	src := clayoutTrait + `@derive(CLayout) struct M { a: u8, b: i32, d: f64, e: u32, f: usize, g: f32, h: i64, k: u64 }
+	src := clayoutTrait + `@derive(CLayout) struct M { a: u8, b: i32, d: f64, e: u32, f: usize, g: f32, h: i64, k: u64, l: bool, m: i16, n: u16 }
 function main(): i32 {
   let p: usize = M.c_size();
   unsafe {
     let m: M = M.c_load(p);
     m.c_store(p);
     M.c_store_b(p, M.c_load_b(p));
+    M.c_store_l(p, M.c_load_l(p));
     let g: f32 = M.c_load_g(p);
   }
   let off: usize = M.c_offset_g();
@@ -55,6 +57,8 @@ function next(p: usize, n: i32): i64 {
   unsafe {
     let m = M.c_at(p, n) + M.c_offset_a();
     M.c_store_d(m, M.c_load_g(m) as f64);
+    M.c_store_m(m, M.c_load_n(m) as i16);
+    M.c_store_l(m, M.c_load_m(m) < 0);
     return M.c_load_h(m + M.c_size());
   }
 }`
@@ -63,7 +67,7 @@ function next(p: usize, n: i32): i64 {
 	}
 	bad := []struct{ src, want string }{
 		{"@derive(CLayout) struct S { a: string }", "field a has type string, which has no C form"},
-		{"@derive(CLayout) struct S { a: bool }", "field a has type bool, which has no C form"},
+		{"@derive(CLayout) struct S { a: i32[] }", "field a has type i32[], which has no C form"},
 		{"@derive(CLayout) struct S[T] { a: T }", "a struct with a C layout has no type parameters"},
 		{"@derive(CLayout) enum S { A(i32) }", "only a struct has a C layout"},
 		{"@derive(CLayout) struct S { a: i32 }\nfunction f(): i32 { return S.c_load(0 as usize).a; }", `unsafe function "c_load" is called outside an unsafe block`},

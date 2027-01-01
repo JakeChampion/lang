@@ -1,0 +1,253 @@
+// The process for a phone with no tunnel. The block lists answer some of
+// the DNS questions of the phone, and a server answers each other one. With
+// rules for the apps, the interface gets each packet of the phone, and the
+// proxy connects the apps to the network.
+import "std/array";
+import "std/async";
+import "std/clock";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/tcp/conn";
+import "std/time";
+import "std/utf8";
+import "std/worker";
+import "./fence";
+import "./filter";
+import "./proxy";
+import "./pump";
+import "./questions";
+
+// The most questions that wait for a server at one time. The app that asks
+// sends each other one again.
+const SLOTS: i32 = 32;
+
+// The most packets that one turn takes from the phone.
+const TURN: i32 = 64;
+
+// The most sockets that one turn looks at.
+const EVENTS: i32 = 64;
+
+// `resolver` is the address that the phone asks for names. `ask` gives a
+// DNS message to a server.
+pub struct Way { resolver: u8[], ask: (u8[]) => Option[u8[]] }
+
+// The question `q`, and the answer of the server.
+struct Said { q: questions.Question, answer: Option[u8[]] }
+
+struct Desk { filter: filter.Filter, proxy: proxy.Proxy, waiting: async.Future[Said][], events: i32[], told: i64, last: filter.Tally, due: i64 }
+
+// Gives the phone the answer for a question.
+function (own f: filter.Filter) replied(said: Said, phone: pump.Phone): filter.Filter {
+  match said.answer {
+    Some(m) => {
+      let _ = phone.give(questions.replied(said.q, m));
+      return f.learned(m);
+    },
+    None => {
+      let _ = phone.give(questions.failed(said.q));
+      return f;
+    }
+  }
+}
+
+// Sends the packet `p`, which went through the filter.
+function (own d: Desk) passed(p: u8[], way: Way, phone: pump.Phone, now: i64): Desk {
+  if let Some(q) = questions.question(p) {
+    if q.asked.ends.destination == way.resolver {
+      let Desk { filter, proxy, waiting, events, told, last, due } = d;
+      let f = filter;
+      if waiting.len() < SLOTS {
+        let ask = way.ask;
+        let one = async.spawn((): Said => Said { q: q, answer: ask(questions.message(q)) });
+        if let async.Ready(said) = one {
+          f = f.replied(said, phone);
+        } else {
+          waiting = waiting.append(one);
+        }
+      }
+      return Desk { filter: f, proxy: proxy, waiting: waiting, events: events, told: told, last: last, due: due };
+    }
+  }
+  let Desk { filter, proxy, waiting, events, told, last, due } = d;
+  Desk { filter: filter, proxy: proxy.outgoing(p, now), waiting: waiting, events: events, told: told, last: last, due: due }
+}
+
+// The packet `p` of the phone.
+function (own d: Desk) outgoing(p: u8[], way: Way, phone: pump.Phone, now: i64): Desk {
+  let Desk { filter: old, proxy, waiting, events, told, last, due } = d;
+  let (f, fate) = old.outgoing(p, now);
+  let next = Desk { filter: f, proxy: proxy, waiting: waiting, events: events, told: told, last: last, due: due };
+  match fate {
+    filter.Pass => {
+      return next.passed(p, way, phone, now);
+    },
+    filter.Answer(a) => {
+      let _ = phone.give(a);
+      let Desk { filter, proxy, waiting, events, told, last, due } = next;
+      return Desk { filter: filter, proxy: proxy.stopped(p), waiting: waiting, events: events, told: told, last: last, due: due };
+    },
+    filter.Keep => {
+      return next;
+    }
+  }
+}
+
+// Does what the app said.
+function (own d: Desk) noted(text: string, way: Way, phone: pump.Phone, now: i64): Desk {
+  let Some(note) = fence.note(text) else {
+    return d;
+  };
+  let Desk { filter: old, proxy, waiting, events, told, last, due } = d;
+  let (f, held, answers) = old.noted(note);
+  for a in answers {
+    let _ = phone.give(a);
+  }
+  let next = Desk { filter: f, proxy: proxy, waiting: waiting, events: events, told: told, last: last, due: due };
+  for p in held {
+    next = next.passed(p, way, phone, now);
+  }
+  next
+}
+
+// The wait of the questions: their descriptors, and the earliest end.
+function wait_of(waiting: async.Future[Said][], own set: i32[], until: time.Instant): (i32[], time.Instant) {
+  let (all, soon) = (set, until);
+  for f in waiting {
+    if let async.Pending(w, _) = f {
+      all = all.concat(w.set);
+      if let Some(at) = w.until {
+        if at.cmp(soon) < 0 {
+          soon = at;
+        }
+      }
+    }
+  }
+  (all, soon)
+}
+
+// The wake for the question whose descriptors start at the pair `from` of
+// the whole wait, or None when it waits on.
+function wake_of(w: async.Wait, from: i32, wake: async.Wake, now: time.Instant): Option[async.Wake] {
+  if let async.Woke(i) = wake {
+    if i >= from && i < from + w.set.len() / 2 {
+      return Some(async.Woke(i - from));
+    }
+  }
+  let at = w.until?;
+  if at.cmp(now) <= 0 { Some(async.TimedOut) } else { None }
+}
+
+// Goes on with the questions that `wake` is for. `base` is the number of
+// the pairs before theirs.
+function (own d: Desk) woken(base: i32, wake: async.Wake, phone: pump.Phone): Desk {
+  let Desk { filter: old, proxy, waiting, events, told, last, due } = d;
+  let (f, from) = (old, base);
+  let now = clock.instant();
+  let left: async.Future[Said][] = [];
+  for i in 0..waiting.len() {
+    let (one, rest) = waiting.swap_at(i, async.Future.Cancelled);
+    waiting = rest;
+    let async.Pending(w, k) = one else {
+      continue;
+    };
+    let mine = wake_of(w, from, wake, now);
+    from += w.set.len() / 2;
+    let next = match mine {
+      Some(own_wake) => k(own_wake),
+      None => async.Pending(w, k),
+    };
+    if let async.Ready(said) = next {
+      f = f.replied(said, phone);
+    } else if let async.Pending(_, _) = next {
+      left = left.append(next);
+    }
+  }
+  Desk { filter: f, proxy: proxy, waiting: left, events: events, told: told, last: last, due: due }
+}
+
+// Takes the packets that the phone sends now. The numbers tell that more
+// can wait, and that the interface is open.
+function (own d: Desk) taken(way: Way, phone: pump.Phone, now: i64): (Desk, bool, bool) {
+  let next = d;
+  for _ in 0..TURN {
+    match phone.take() {
+      pump.Packet(p) => {
+        next = next.outgoing(p, way, phone, now);
+      },
+      pump.Nothing => {
+        return (next, false, true);
+      },
+      pump.Gone => {
+        return (next, false, false);
+      }
+    }
+  }
+  (next, true, true)
+}
+
+function same(a: filter.Tally, b: filter.Tally): bool {
+  a.asked == b.asked && a.blocked == b.blocked
+}
+
+// Does the work of the sockets, and tells the app what is new. At most one
+// report goes to the app in a second.
+function (own d: Desk) turned(now: i64, box: worker.Outbox): Desk {
+  let Desk { filter: old, proxy, waiting, events: room, told, last, .. } = d;
+  let (ready, events) = proxy.polled(room, now);
+  let (after, due) = ready.turned(now);
+  let (f, asks) = old.asks(now);
+  pump.ask(asks, box);
+  let (at, tally) = (told, f.tally);
+  if same(tally, last) {
+    return Desk { filter: f, proxy: after, waiting: waiting, events: events, told: at, last: last, due: due };
+  }
+  if now - told < pump.REPORT_MS {
+    return Desk { filter: f, proxy: after, waiting: waiting, events: events, told: at, last: last, due: due.min(told + pump.REPORT_MS) };
+  }
+  let _ = box.emit(pump.Report { tally: tally, connected: 0, recent: f.recent }.encode());
+  Desk { filter: f, proxy: after, waiting: waiting, events: events, told: now, last: tally, due: due }
+}
+
+// Waits for the next work, and goes on with the questions.
+function (own d: Desk) rested(base: i32[], phone: pump.Phone): Desk {
+  let ms = (d.due - phone.uptime()).max(0i64).min(3600000i64);
+  let (set, until) = wait_of(d.waiting, base.concat([]), clock.instant().add(time.duration_millis(ms)));
+  let wake = async.wait_any(set, Some(until));
+  if d.waiting.len() == 0 { d } else { d.woken(base.len() / 2, wake, phone) }
+}
+
+// One turn: what the app said, the packets of the phone, and the sockets.
+// It is false after the end of the interface.
+function (own d: Desk) round(base: i32[], way: Way, phone: pump.Phone, box: worker.Outbox): (Desk, bool) {
+  let now = phone.uptime();
+  let heard = d;
+  for note in box.told() {
+    heard = heard.noted(utf8.from_bytes_lossy(note), way, phone, now);
+  }
+  let (next, more, open) = heard.taken(way, phone, now);
+  let after = next.turned(now, box);
+  if !open || more && after.waiting.len() == 0 {
+    return (after, open);
+  }
+  let ready = if more { Desk { ...after, due: now } } else { after };
+  (ready.rested(base, phone), true)
+}
+
+// Moves the packets until the app asks for the end, or the interface ends.
+// `mtu` is the size of the largest packet of the interface.
+pub function run(own f: filter.Filter, phone: pump.Phone, mtu: i32, way: Way, box: worker.Outbox): () {
+  let last = f.tally;
+  let sockets = proxy.proxy(mtu, way.resolver, phone.give);
+  let base = [box.stop_fd(), 1, box.note_fd(), 1, phone.fd, 1, sockets.fd(), 1];
+  let d = Desk { filter: f, proxy: sockets, waiting: [], events: async.event_room(EVENTS), told: 0, last: last, due: 0 };
+  let open = true;
+  while open && !box.cancelled() {
+    let (next, still) = d.round(base, way, phone, box);
+    d = next;
+    open = still;
+  }
+  let Desk { proxy: all, waiting, .. } = d;
+  async.cancel(async.gather(waiting));
+  all.close();
+}

@@ -1,0 +1,141 @@
+// The rules of the firewall, its messages, and its verdicts.
+import "std/array";
+import "std/dns";
+import "std/ip/packet";
+import "std/net";
+import "std/result";
+import "std/test";
+import "std/utf8";
+import "./fence";
+import "./gate";
+
+const PHONE: u8[] = [10u8, 0u8, 0u8, 2u8];
+
+const SERVER: u8[] = [192u8, 0u8, 2u8, 7u8];
+
+const NAMES: u8[] = [10u8, 0u8, 0u8, 1u8];
+
+function datagram(port: i32, to: u8[], to_port: i32): u8[] {
+  packet.append_udp([], packet.Ends { source: PHONE, source_port: port, destination: to, port: to_port }, [1u8, 2u8, 3u8])
+}
+
+function word(v: gate.Verdict): string {
+  match v {
+    gate.Pass => "pass",
+    gate.Refuse => "refuse",
+    gate.Hold => "hold",
+  }
+}
+
+// The app 7 cannot use Wi-Fi, and the app 8 cannot use mobile data.
+function fenced(mobile: bool): fence.Fence {
+  fence.Fence { rules: [fence.Rule { uid: 7, wifi: true, mobile: false }, fence.Rule { uid: 8, wifi: false, mobile: true }], mobile: mobile, log: false }
+}
+
+function test_rules(): test.TestOutcome {
+  let (wifi, mobile) = (fenced(false), fenced(true));
+  let only = fence.Fence { ...wifi, rules: wifi.rules.slice(1, 2) };
+  let said = (f: fence.Fence): string => [7, 8, 9, -1].map((uid: i32): string => if f.allows(uid) { "1" } else { "0" }).join("");
+  test.assert_eq(f"{said(wifi)} {said(mobile)} {said(only)} {said(fence.open())} {fence.open().on()} {only.on()} {fence.Fence { ...fence.open(), log: true }.on()}", "0110 1010 1111 1111 false true true")
+}
+
+function text(b: u8[]): string {
+  utf8.from_bytes_lossy(b)
+}
+
+function again(n: fence.Note): bool {
+  match fence.note(text(n.encode())) {
+    Some(m) => text(m.encode()) == text(n.encode()),
+    None => false,
+  }
+}
+
+function test_messages(): test.TestOutcome {
+  let six = net.socket_addr(net.V6([0x20u8, 1u8, 0xdu8, 0xb8u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 9u8]), 443);
+  let four = net.socket_addr(net.V4(SERVER), 80);
+  let sent = [fence.Ask { id: 3, protocol: 6, local: six, remote: six, name: "a.test" }, fence.Ask { id: 4, protocol: 17, local: four, remote: four, name: "" }];
+  let Some(got) = fence.asks(text(fence.encoded(sent))) else {
+    return test.fail("no questions");
+  };
+  let same = text(fence.encoded(got)) == text(fence.encoded(sent));
+  let all = again(fence.Rules(fenced(true))) && again(fence.Rules(fence.open())) && again(fence.Owners([(3, 10001), (4, -1)])) && again(fence.Owners([]));
+  let none = ["", "rules", "rules 1", "owner 1 2", "5 6 7 8 -1 "].any((t: string): bool => fence.note(t).is_some()) || fence.asks("5 6 7 8 -1 ").is_some();
+  test.assert_eq(f"{got.len()} {got[0].remote.to_string()} {same} {all} {none}", "2 [2001:db8::9]:443 true true false")
+}
+
+// A connection waits for its app, and only its first packets wait. After
+// the answer, the rules count for each packet, also after they change.
+function test_owner(): test.TestOutcome {
+  let out: string[] = [];
+  let g = gate.gate(fenced(false), [NAMES]);
+  for i in 0..6 {
+    let (next, v) = g.judge(datagram(5000, SERVER, 443), i as i64);
+    g = next;
+    out = out.append(word(v));
+  }
+  let (g2, asks) = g.questions();
+  let (g3, held, first) = g2.owned(asks[0].id, 7);
+  let (g4, second) = g3.judge(datagram(5000, SERVER, 443), 10);
+  let (g5, third) = g4.ruled(fence.Rules(fenced(true))).judge(datagram(5000, SERVER, 443), 11);
+  let (g6, late, _) = g5.owned(asks[0].id, 8);
+  let (_, more) = g6.questions();
+  test.assert_eq(f"{out.join(" ")} {asks.len()} {asks[0].protocol} {asks[0].local.to_string()} {asks[0].remote.to_string()} {held.len()} {word(first)} {word(second)} {word(third)} {late.len()} {more.len()}", "hold hold hold hold hold hold 1 17 10.0.0.2:5000 192.0.2.7:443 4 refuse refuse pass 0 0")
+}
+
+// Android asks the names for each app itself, so its questions need no app.
+// A ping has no app that Android can tell.
+function test_others(): test.TestOutcome {
+  let g = gate.gate(fenced(false), [NAMES]);
+  let ping = packet.append_icmp([], packet.Ends { source: PHONE, source_port: 0, destination: SERVER, port: 0 }, [8u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
+  let out: string[] = [];
+  for p in [datagram(5000, NAMES, 53), datagram(5000, NAMES, 54), datagram(5000, SERVER, 53), ping, [1u8, 2u8]] {
+    let (next, v) = g.judge(p, 1);
+    g = next;
+    out = out.append(word(v));
+  }
+  let (_, open) = gate.gate(fence.open(), []).judge(ping, 1);
+  test.assert_eq(f"{out.join(" ")} {word(open)}", "pass hold hold refuse refuse pass")
+}
+
+// The gate asks again for a connection that was quiet for a minute, and for
+// one whose answer did not come.
+function test_time(): test.TestOutcome {
+  let g = gate.gate(fenced(false), []);
+  let (g1, _) = g.judge(datagram(1, SERVER, 1), 0);
+  let (g2, asks) = g1.questions();
+  let (g3, held, _) = g2.owned(asks[0].id, 9);
+  let (g4, _) = g3.judge(datagram(1, SERVER, 1), 50000);
+  let (g5, busy) = g4.swept(70000).judge(datagram(1, SERVER, 1), 70000);
+  let (g6, quiet) = g5.swept(140000).judge(datagram(1, SERVER, 1), 140000);
+  let (g7, _) = g6.questions();
+  let (g8, _) = g7.judge(datagram(1, SERVER, 1), 146000);
+  let (_, more) = g8.questions();
+  test.assert_eq(f"{held.len()} {word(busy)} {word(quiet)} {more.len()}", "1 pass hold 1")
+}
+
+// The log shows the name of an address from the last answer that had it.
+function test_names(): test.TestOutcome {
+  let q = dns.query(1, "www.a.test", dns.TypeA);
+  let records = [dns.Record { name: "www.a.test", rtype: dns.TypeA, rclass: 1, ttl: 60, data: dns.A(net.V4(SERVER)) }];
+  let Ok(reply) = dns.encode(dns.Message { ...q, response: true, answers: records }) else {
+    return test.fail("no message");
+  };
+  let named = (log: bool): string => {
+    let g = gate.gate(fence.Fence { ...fenced(false), log: log }, []);
+    let (g2, _) = g.learned(reply).learned([1u8]).judge(datagram(1, SERVER, 443), 1);
+    let (_, asks) = g2.questions();
+    "[" + asks[0].name + "]"
+  };
+  test.assert_eq(named(true) + named(false), "[www.a.test][]")
+}
+
+function main(): i32 {
+  let r = test.new("the firewall of Fern VPN");
+  r = r.it("the rules", test_rules);
+  r = r.it("the messages", test_messages);
+  r = r.it("the app of a connection", test_owner);
+  r = r.it("packets with no app", test_others);
+  r = r.it("the time of a connection", test_time);
+  r = r.it("the names", test_names);
+  r.finish()
+}

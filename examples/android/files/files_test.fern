@@ -115,9 +115,9 @@ function leaf_of(path: string, at: i32, wide: i32, password: string): files.Pape
 // `.apps`. Notes has a split APK, and Clock is an app of the phone itself.
 function apps_of(dir: string): apps.App[] {
   let all = [
-    apps.App { package: "dev.fern.zebra", label: "Zebra", version: "2.1", path: dir + "/.apps/zebra/base.apk", splits: [], system: false, size: 5i64 },
-    apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64 },
-    apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64 },
+    apps.App { package: "dev.fern.zebra", label: "Zebra", version: "2.1", path: dir + "/.apps/zebra/base.apk", splits: [], system: false, size: 5i64, uid: 0 },
+    apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64, uid: 0 },
+    apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64, uid: 0 },
   ];
   all.filter((a: apps.App): bool => filesystem.metadata(a.path).is_ok())
 }

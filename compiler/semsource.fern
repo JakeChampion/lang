@@ -11643,13 +11643,15 @@ function with_reached(all: Produced[], usable: bool[], r: semreach.Reached): Pro
   out
 }
 
-// The names of the declarations that are roots of the reach pass only because
-// the lowering selects its kernels after that pass. The place of each other
-// declaration has "".
-pub function late_roots(mod: ast.Module, names: string[], opts: BuildOpts): string[] {
+// The names of the declarations that the lowered bodies must name to stay.
+// The lowering selects the kernels and the release glue after the reach pass,
+// which keeps each kernel, each finalizer and the functions that they call.
+// The place of a declaration that the program enters from outside has "".
+pub function late_candidates(mod: ast.Module, names: string[], opts: BuildOpts): string[] {
+  let outside = util.name_index(entry_names(mod));
   let out: string[] = [];
   for i in 0..names.len() {
-    let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && flatten.is_runtime_helper_name(names[i]) && !entry_decl(mod.funcs[i], mod);
+    let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && !entry_decl(mod.funcs[i], mod) && !outside.has(names[i]);
     out = out.append(if late { names[i] } else { "" });
   }
   out
@@ -11703,11 +11705,17 @@ function envs_left(rows: ssasem.EnvRow[], gone: util.NameIndex): ssasem.EnvRow[]
   out
 }
 
-function outside_names(all: Produced[], mod: ast.Module): string[] {
+// The names that the host or another program calls.
+function entry_names(mod: ast.Module): string[] {
   let out = treeshake.entry_roots(mod);
   for x in mod.exports {
     out = out.append(x.func_name);
   }
+  out
+}
+
+function outside_names(all: Produced[], mod: ast.Module): string[] {
+  let out = entry_names(mod);
   for p in all {
     if p.ok {
       for fin in p.func.finalizers {
@@ -11762,7 +11770,7 @@ function unnamed(all: Produced[], names: string[], spliced: bool[], mod: ast.Mod
   for p in all {
     for b in p.func.graph.blocks {
       for ins in b.insts {
-        let k = ix.find(ins.str);
+        let k = if ins.str.len() > 0 { ix.find(ins.str) } else { -1 };
         if k >= 0 {
           out = out.with(at[k], false);
         }

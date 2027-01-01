@@ -49,8 +49,14 @@ def drawn(pixels, colours):
 
 
 def find(out, step, label):
-    """The middle of the first node whose name starts with `label`, or None."""
-    return next(((x, y) for name, x, y in buttons(dump(out, step)) if name.startswith(label)), None)
+    """The middle of the node with the name `label`. Without one, the middle of
+    the first node whose name starts with `label`, or None."""
+    return middle(buttons(dump(out, step)), label)
+
+
+def middle(nodes, label):
+    starts = [node for node in nodes if node[0].startswith(label)]
+    return next((node[1:] for node in starts if node[0] == label), starts[0][1:] if starts else None)
 
 
 def tap(out, step, label):

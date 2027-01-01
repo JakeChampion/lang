@@ -726,8 +726,9 @@ func (c *checker) openPartsHint(e ast.Expr, pt ast.TupleType, s *scope) ast.Type
 	}
 	parts := make([]ast.Type, len(pt.Elems))
 	found := false
+	inScope := c.typeParamsInScope()
 	for i, el := range lit.Elems {
-		if !containsParamType(pt.Elems[i]) && c.givesOpenCall(el, s) {
+		if _, open := paramTypeNotIn(pt.Elems[i], inScope); !open && c.givesOpenCall(el, s) {
 			parts[i] = pt.Elems[i]
 			found = true
 		}

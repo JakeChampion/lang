@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
@@ -19,6 +21,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 	}
 
 	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+		e2eharness.NetImports + e2eharness.NetCalls +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -42,20 +45,20 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    match (filesystem.remove_tree(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (filesystem.writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
-		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +
-		"    if (tcp_accept(bad_socket()).fd >= 0) { return 14; }\n" +
+		"    if (net_close(bad_socket()) == 0) { return 13; }\n" +
+		"    if (net_accept(bad_socket()).fd >= 0) { return 14; }\n" +
 		"    clock.sleep_millis(1);\n" +
 		"    let pfds: i32[] = [];\n" +
 		"    if (poll.wait(pfds, 0) != 0 - 1) { return 15; }\n" +
 		"    if (process.wait_code(0 - 1) == 0) { return 16; }\n" +
 		"    if (poll.timer(1).token < 0) { return 17; }\n" +
-		"    if (tcp_listen(0).fd < 0) { return 18; }\n" +
-		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 19; }\n" +
-		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 20; }\n" +
+		"    if (net_listen_any(0).fd < 0) { return 18; }\n" +
+		"    if (net_dial([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 19; }\n" +
+		"    if (net_read(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 20; }\n" +
 		"    let av: string[] = [];\n" +
 		"    if (process.exec(\"/nonexistent\", av) == 0) { return 21; }\n" +
 		"    if (process.fork() == 123456) { return 22; }\n" +
-		"    if (tcp_send_bytes(bad_socket(), [120u8]) >= 0) { return 23; }\n" +
+		"    if (net_write(bad_socket(), [120u8]) >= 0) { return 23; }\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
 		"    eprint(\"x\");\n" +
@@ -85,7 +88,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"poll",
 		"proc_waitpid",
 		"timer_fd",
-		"tcp_listen",
+		"tcp_listen_with_u8",
 		"tcp_connect_with_u8",
 		"tcp_recv_into_u8",
 		"proc_exec",
@@ -163,6 +166,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_darwin_rb")
 
 	prog := "import \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+		e2eharness.NetImports + e2eharness.NetCalls +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -185,11 +189,11 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    match (filesystem.remove_tree(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (filesystem.writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
-		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +
-		"    if (tcp_accept(bad_socket()).fd >= 0) { return 14; }\n" +
+		"    if (net_close(bad_socket()) == 0) { return 13; }\n" +
+		"    if (net_accept(bad_socket()).fd >= 0) { return 14; }\n" +
 		"    clock.sleep_millis(1);\n" +
-		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 15; }\n" +
-		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 16; }\n" +
+		"    if (net_dial([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 15; }\n" +
+		"    if (net_read(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 16; }\n" +
 		"    if (process.fork() == 123456) { return 17; }\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +

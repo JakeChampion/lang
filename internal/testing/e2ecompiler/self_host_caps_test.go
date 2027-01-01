@@ -257,7 +257,7 @@ func TestSelfHostCapabilitiesReportAgreesWithNative(t *testing.T) {
 
 	proj := t.TempDir()
 	entry := writeCapsProject(t, proj, "helper = { path = \"../helper\" }",
-		"import \"std/filesystem\";\npub function save(s: string): i32 {\n  let _ = filesystem.write(\"/tmp/fern-caps-e2e.txt\", s);\n  tcp_close(tcp_listen(0));\n  return 0;\n}\n")
+		"import \"std/filesystem\";\nimport \"std/net\";\npub function save(s: string): i32 {\n  let _ = filesystem.write(\"/tmp/fern-caps-e2e.txt\", s);\n  if let Ok(l) = net.listen_with(0, net.listen_options()) {\n    let _ = net.close(l);\n  }\n  return 0;\n}\n")
 
 	oracleOut, err := exec.Command(oracleBin, "-capabilities", entry).CombinedOutput()
 	if err != nil {

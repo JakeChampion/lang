@@ -384,8 +384,8 @@ function log_write(prio: i32, tag: usize, msg: usize): i32;
 ```
 
 The object then loads the library at load time. A C import takes up to 14
-integer or `usize` parameters and up to 8 `f32` or `f64` parameters. It
-returns an integer, a `usize`, an `f32`, an `f64` or nothing. A parameter or
+`bool`, integer or `usize` parameters and up to 8 `f32` or `f64` parameters. It
+returns a `bool`, an integer, a `usize`, an `f32`, an `f64` or nothing. A parameter or
 the result can also be a struct by value, as shown below. With `weak`,
 as in `@import("libandroid.so", "ATrace_setCounter", weak)`, the object
 loads also where the library has no such symbol. Do not call the function
@@ -424,8 +424,8 @@ function format_int(buf: usize, size: usize, format: usize, value: i64): i32;
 function format_float(buf: usize, size: usize, format: usize, value: f64): i32;
 ```
 
-A variadic argument is an integer, a `usize`, an `f32` or an `f64`. The call
-promotes an `f32` to a C `double`. On `arm64-darwin`, the Apple ABI puts each
+A variadic argument is a `bool`, an integer, a `usize`, an `f32` or an `f64`. The
+call promotes an `f32` to a C `double`. On `arm64-darwin`, the Apple ABI puts each
 variadic argument on the stack, so a declaration without `variadic(n)` does
 not call the function correctly there.
 
@@ -483,7 +483,7 @@ function on_size(s: Size, context: usize): Size {
 }
 ```
 
-`on_size_entry()` returns the address. The target takes integer, `usize`,
+`on_size_entry()` returns the address. The target takes `bool`, integer, `usize`,
 `f32` and `f64` parameters, and structs by value that derive `ffi.CLayout`.
 It returns one of these types or nothing. A `@norc` target takes and returns
 scalars only.

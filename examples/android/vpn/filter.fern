@@ -1,0 +1,115 @@
+// The work on each packet of the phone before it goes to a network: the
+// block list answers a question for a name that it has, and the firewall
+// refuses the packets of an app that the person closed out.
+import "std/array";
+import "std/i32";
+import "std/ip/packet";
+import "./fence";
+import "./gate";
+import "./names";
+import "./questions";
+
+// What went through. `sent` and `received` are the bytes of the IP packets.
+// `asked` and `blocked` are numbers of DNS questions.
+pub struct Tally { sent: i64, received: i64, asked: i64, blocked: i64 }
+
+// The most blocked names that `recent` holds.
+const RECENT: i32 = 50;
+
+pub struct Filter { block: names.Names, gate: gate.Gate, tally: Tally, recent: string[] }
+
+// The filter with the names of `block` and the rules `f`. The questions to
+// the addresses `servers` come from Android for each app.
+pub function filter(own block: names.Names, f: fence.Fence, servers: u8[][]): Filter {
+  Filter { block: block, gate: gate.gate(f, servers), tally: Tally { sent: 0, received: 0, asked: 0, blocked: 0 }, recent: [] }
+}
+
+// What happens to a packet of the phone. `Answer` has a packet for the
+// phone. A packet with the fate `Keep` goes nowhere now.
+pub enum Fate { Pass, Answer(u8[]), Keep }
+
+// The names of `recent` with `name` at the end.
+function remembered(recent: string[], name: string): string[] {
+  let from = (recent.len() - RECENT + 1).max(0);
+  recent.slice(from, recent.len()).append(name)
+}
+
+// The answer for the DNS question in `p` when the block list has its name.
+function (own f: Filter) listed(p: u8[]): (Filter, Option[u8[]]) {
+  let Some(q) = questions.question(p) else {
+    return (f, None);
+  };
+  let t = f.tally;
+  if !f.block.has(q.name.as_bytes()) {
+    return (Filter { ...f, tally: Tally { ...t, asked: t.asked + 1i64 } }, None);
+  }
+  let recent = remembered(f.recent, q.name);
+  (Filter { ...f, tally: Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 }, recent: recent }, Some(questions.refused(q)))
+}
+
+function refused(p: u8[]): Fate {
+  match packet.refusal(p, 0, p.len()) {
+    Some(a) => Answer(a),
+    None => Keep,
+  }
+}
+
+// The fate of the packet `p` of the phone, at the time `now` in
+// milliseconds.
+pub function (own f: Filter) outgoing(p: u8[], now: i64): (Filter, Fate) {
+  let (next, answer) = f.listed(p);
+  if let Some(a) = answer {
+    return (next, Answer(a));
+  }
+  let Filter { block, gate: g, tally, recent } = next;
+  let (after, verdict) = g.judge(p, now);
+  let fate = match verdict {
+    gate.Pass => Pass,
+    gate.Refuse => refused(p),
+    gate.Hold => Keep,
+  };
+  (Filter { block: block, gate: after, tally: tally, recent: recent }, fate)
+}
+
+// Does what the app said in `note`. It gives the packets that waited for an
+// app which can use the network, and the answers for the others.
+pub function (own f: Filter) noted(note: fence.Note): (Filter, u8[][], u8[][]) {
+  let Filter { block, gate: g, tally, recent } = f;
+  let passed: u8[][] = [];
+  let answers: u8[][] = [];
+  let fence.Owners(all) = note else {
+    return (Filter { block: block, gate: g.ruled(note), tally: tally, recent: recent }, passed, answers);
+  };
+  for (id, uid) in all {
+    let (next, held, verdict) = g.owned(id, uid);
+    g = next;
+    for p in held {
+      if verdict == gate.Pass {
+        passed = passed.append(p);
+      } else if let Answer(a) = refused(p) {
+        answers = answers.append(a);
+      }
+    }
+  }
+  (Filter { block: block, gate: g, tally: tally, recent: recent }, passed, answers)
+}
+
+// The questions for the app since the last call. A call each second or more
+// often also drops what the firewall does not need any more.
+pub function (own f: Filter) asks(now: i64): (Filter, fence.Ask[]) {
+  let Filter { block, gate: g, tally, recent } = f;
+  let (after, all) = g.swept(now).questions();
+  (Filter { block: block, gate: after, tally: tally, recent: recent }, all)
+}
+
+// Counts the bytes of the packets that went out and that came in.
+pub function (own f: Filter) counted(sent: i32, received: i32): Filter {
+  let t = f.tally;
+  Filter { ...f, tally: Tally { ...t, sent: t.sent + sent as i64, received: t.received + received as i64 } }
+}
+
+// Learns the names in the DNS message `m`, for the log.
+pub function (own f: Filter) learned(m: u8[]): Filter {
+  let Filter { block, gate: g, tally, recent } = f;
+  Filter { block: block, gate: g.learned(m), tally: tally, recent: recent }
+}

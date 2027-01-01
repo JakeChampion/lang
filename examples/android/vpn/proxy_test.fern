@@ -1,0 +1,264 @@
+// The proxy between an app of the phone and sockets on this computer. The
+// app is a second end of std/tcp/conn.
+import "std/array";
+import "std/binary";
+import "std/i32";
+import "std/ip/packet";
+import "std/net";
+import "std/option";
+import "std/poll";
+import "std/result";
+import "std/tcp/conn";
+import "std/test";
+import "std/utf8";
+import "./proxy";
+import "./wire";
+
+const PHONE: u8[] = [10u8, 0u8, 0u8, 2u8];
+
+const HERE: u8[] = [127u8, 0u8, 0u8, 1u8];
+
+const MTU: i32 = 1500;
+
+// More bytes than the buffers of two sockets hold.
+const LONG: i32 = 16000000;
+
+// The connection of an app and the proxy. `box` has the packets for the
+// phone.
+struct Side { ends: packet.Ends, c: conn.Connection, p: proxy.Proxy, box: Cell[u8[][]], events: i32[], now: i64 }
+
+function bare(closed: u8[]): (proxy.Proxy, Cell[u8[][]]) {
+  let box: Cell[u8[][]] = cell_new([]);
+  let p = proxy.proxy(MTU, closed, (b: [u8]): bool => {
+    box.set(box.get().append(binary.append_bytes([], b)));
+    true
+  });
+  (p, box)
+}
+
+function taken(box: Cell[u8[][]]): u8[][] {
+  let all = box.get();
+  box.set([]);
+  all
+}
+
+function side(port: i32): Side {
+  let (p, box) = bare([]);
+  let c = conn.connect(1000, conn.Options { ...conn.options(), linger: 10 });
+  Side { ends: packet.Ends { source: PHONE, source_port: 40000, destination: HERE, port: port }, c: c, p: p, box: box, events: wire.numbers(128), now: 0 }
+}
+
+// One turn of both ends. The clock goes on by a millisecond.
+function (own s: Side) turn(): Side {
+  let Side { ends, c, p, box, events, now } = s;
+  let (c2, out) = c.transmit(now);
+  let q = p;
+  for g in out {
+    q = q.outgoing(packet.append_tcp([], ends, g), now);
+  }
+  let (q2, room) = q.polled(events, now);
+  let (q3, _) = q2.turned(now);
+  let app = c2;
+  for bytes in taken(box) {
+    if let Some(packet.Tcp(e, g)) = packet.parse(bytes, 0, bytes.len(), true) {
+      if e.same(ends.back()) {
+        app = app.receive(g, now);
+      }
+    }
+  }
+  Side { ends: ends, c: app, p: q3, box: box, events: room, now: now + 1i64 }
+}
+
+function (own s: Side) turns(n: i32): Side {
+  let next = s;
+  for _ in 0..n {
+    next = next.turn();
+  }
+  next
+}
+
+function (own s: Side) with(c: (own conn.Connection) => own conn.Connection): Side {
+  let Side { ends, c: old, p, box, events, now } = s;
+  Side { ends: ends, c: c(old), p: p, box: box, events: events, now: now }
+}
+
+function (own s: Side) read(): (Side, u8[]) {
+  let Side { ends, c, p, box, events, now } = s;
+  let (next, bytes) = c.read();
+  (Side { ends: ends, c: next, p: p, box: box, events: events, now: now }, bytes)
+}
+
+function listener(): (Socket, i32) {
+  let Ok(l) = net.listen_at(net.socket_addr(net.ipv4_loopback(), 0), net.listen_options()) else {
+    exit(3);
+  };
+  let port = net.local_port(l).unwrap_or(0);
+  (l, port)
+}
+
+function accepted(l: Socket): Socket {
+  let _ = poll.wait([l.fd], 2000);
+  let Ok(s) = net.accept_with(l, true) else {
+    exit(4);
+  };
+  s
+}
+
+// What a socket has now, as text.
+function got(s: Socket): string {
+  let _ = poll.wait([s.fd], 2000);
+  match net.read_up_to(s, 1000) {
+    Ok(b) => "[" + utf8.from_bytes_lossy(b) + "]",
+    Err(e) => e.message(),
+  }
+}
+
+// Bytes in both directions, and then the end of each direction.
+function test_stream(): test.TestOutcome {
+  let (l, port) = listener();
+  let s = side(port).turns(5);
+  let open = s.c.state == conn.Established;
+  let far = accepted(l);
+  s = s.with((own c: conn.Connection): own conn.Connection => c.write("question".as_bytes())).turns(3);
+  let asked = got(far);
+  s = s.with((own c: conn.Connection): own conn.Connection => c.close()).turns(3);
+  let end = got(far);
+  let _ = net.write(far, "answer".bytes());
+  s = s.turns(3);
+  let (s2, answer) = s.read();
+  let early = s2.c.finished();
+  let _ = net.close(far);
+  let done = s2.turns(1100);
+  test.assert_eq(f"{open} {asked} {end} {utf8.from_bytes_lossy(answer)} {early} {done.c.is_closed()} {done.p.len()}", "true [question] [] answer false true 0")
+}
+
+// An app that does not read holds the far place back, and gets each byte
+// later.
+function test_slow(): test.TestOutcome {
+  let (l, port) = listener();
+  let s = side(port).turns(5);
+  let far = accepted(l);
+  let bytes = wire.numbers(LONG).map((n: i32): u8 => (n * 7 + n / 251) as u8);
+  let left = bytes;
+  for _ in 0..200 {
+    left = net.write_rest(far, left).unwrap_or([]);
+    s = s.turn();
+  }
+  let stopped = left.len() > 0;
+  let all: u8[] = [];
+  let turns = 0;
+  while all.len() < bytes.len() && turns < 20000 {
+    if left.len() > 0 {
+      left = net.write_rest(far, left).unwrap_or([]);
+    }
+    let (next, more) = s.turn().read();
+    s = next;
+    all = binary.append_bytes(all, more);
+    turns += 1;
+  }
+  test.assert_eq(f"{stopped} {all.len()} {all == bytes}", f"true {LONG} true")
+}
+
+// A port with no server, and a place that breaks the connection.
+function test_refused(): test.TestOutcome {
+  let (l, port) = listener();
+  let s = side(port).turns(5);
+  let far = accepted(l);
+  let _ = net.write(far, "x".bytes());
+  // A socket that closes with bytes that it did not read sends a reset.
+  s = s.with((own c: conn.Connection): own conn.Connection => c.write("unread".as_bytes())).turns(3);
+  let _ = poll.wait([far.fd], 2000);
+  let _ = net.close(far);
+  s = s.turns(5);
+  let _ = net.close(l);
+  let none = side(port).turns(5);
+  test.assert_eq(f"{s.c.end == conn.Reset} {s.p.len()} {none.c.end == conn.Refused} {none.p.len()}", "true 0 true 0")
+}
+
+// The app breaks the connection, before and after the socket is connected.
+function test_abort(): test.TestOutcome {
+  let (l, port) = listener();
+  let s = side(port).turns(5);
+  let far = accepted(l);
+  let Side { ends, c, p, box, now, .. } = s;
+  let (_, reset) = c.abort();
+  let Some(r) = reset else {
+    return test.fail("no reset");
+  };
+  let (q, _) = p.outgoing(packet.append_tcp([], ends, r), now).turned(now);
+  let end = got(far);
+  test.assert_eq(f"{q.len()} {end} {taken(box).len()}", "0 [] 0")
+}
+
+// The firewall ends a connection that is open, and datagrams.
+function test_stopped(): test.TestOutcome {
+  let (l, port) = listener();
+  let s = side(port).turns(5);
+  let far = accepted(l);
+  let Side { ends, p, .. } = s;
+  let (_, a) = wire.local();
+  let place = packet.Ends { ...ends, port: a.port };
+  let q = p.outgoing(datagram(place, "x"), 0);
+  let open = q.len();
+  let other = packet.append_tcp([], packet.Ends { ...ends, source_port: 1 }, conn.bare(conn.ACK, 1u32, 1u32, 0));
+  let one = q.stopped(datagram(place, "y")).stopped(other).stopped([0u8]);
+  let left = one.len();
+  let none = one.stopped(packet.append_tcp([], ends, conn.bare(conn.ACK, 1u32, 1u32, 0)));
+  test.assert_eq(f"{open} {left} {none.len()} {got(far)}", "2 1 0 []")
+}
+
+function datagram(ends: packet.Ends, text: string): u8[] {
+  packet.append_udp([], ends, text.bytes())
+}
+
+// Datagrams to two places from one port of the app, and their answers. A
+// quiet minute ends nothing, and three do.
+function test_datagrams(): test.TestOutcome {
+  let (p, box) = bare([]);
+  let (one, a) = wire.local();
+  let (two, b) = wire.local();
+  let at = (x: net.SocketAddr): packet.Ends => packet.Ends { source: PHONE, source_port: 5000, destination: HERE, port: x.port };
+  let q = p.outgoing(datagram(at(a), "one"), 0).outgoing(datagram(at(b), "two"), 0).outgoing(datagram(at(a), "three"), 0);
+  let heard: string[] = [];
+  for s in [one, one, two] {
+    if let Some((bytes, from)) = wire.arrived(s) {
+      heard = heard.append(utf8.from_bytes_lossy(bytes));
+      let _ = net.send_to(s, ("re " + utf8.from_bytes_lossy(bytes)).bytes(), from);
+    }
+  }
+  let _ = poll.wait([q.fd()], 2000);
+  let (q2, _) = q.polled(wire.numbers(128), 1);
+  for bytes in taken(box) {
+    if let Some(packet.Udp(d)) = packet.parse(bytes, 0, bytes.len(), true) {
+      let right = d.ends.same(at(a).back()) || d.ends.same(at(b).back());
+      heard = heard.append(f"{utf8.from_bytes_lossy(d.payload())} {right}");
+    }
+  }
+  let (q3, _) = q2.turned(60000);
+  let kept = q3.len();
+  let (q4, _) = q3.turned(200000);
+  test.assert_eq(f"{heard.join(",")} {kept} {q4.len()}", "one,three,two,re one true,re three true,re two true 2 0")
+}
+
+// The address of the questions has nothing else, and a ping has no way
+// through the proxy.
+function test_closed(): test.TestOutcome {
+  let (p, box) = bare(HERE);
+  let (_, a) = wire.local();
+  let ends = packet.Ends { source: PHONE, source_port: 5000, destination: HERE, port: a.port };
+  let ping = packet.append_icmp([], packet.Ends { ...ends, destination: [192u8, 0u8, 2u8, 1u8] }, [8u8, 0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 1u8]);
+  let q = p.outgoing(datagram(ends, "x"), 0).outgoing(ping, 0).outgoing([0x45u8], 0);
+  test.assert_eq(f"{q.len()} {taken(box).len()}", "0 2")
+}
+
+function main(): i32 {
+  let r = test.new("the proxy of Fern VPN");
+  r = r.it("a connection", test_stream);
+  r = r.it("an app that does not read", test_slow);
+  r = r.it("a far place that refuses", test_refused);
+  r = r.it("an app that gives up", test_abort);
+  r = r.it("connections that the firewall ends", test_stopped);
+  r = r.it("datagrams", test_datagrams);
+  r = r.it("packets with no way", test_closed);
+  r.finish()
+}

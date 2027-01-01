@@ -1,0 +1,475 @@
+// The far end of each connection of the phone, for a phone with no tunnel.
+// It ends the TCP connection of an app here, and opens a socket to the
+// place that the app wants. Datagrams go through a socket also. The sockets
+// of this app are outside the VPN.
+import "core/map";
+import "std/array";
+import "std/binary";
+import "std/i32";
+import "std/i64";
+import "std/ip/packet";
+import "std/net";
+import "std/option";
+import "std/rand";
+import "std/reactor";
+import "std/result";
+import "std/tcp/conn";
+import "./gate";
+
+// The first packet of a connection, which gets its answer only after the
+// socket is connected. Thus an app sees a refused connection as it is.
+struct Opening { syn: conn.Segment, packet: u8[] }
+
+// One TCP connection. `ends` goes from the far place to the phone. `rest`
+// has the bytes that the socket did not take yet. `ended` tells that the far
+// place sent its last byte, and `shut` that the phone did. `interest` is
+// what the reactor watches. `at` is the time of the last work.
+struct Line { ends: packet.Ends, sock: Socket, opening: Option[Opening], c: conn.Connection, rest: u8[], ended: bool, shut: bool, interest: i32, work: bool, readable: bool, at: i64 }
+
+// The datagrams between two places.
+struct Talk { ends: packet.Ends, sock: Socket, at: i64 }
+
+enum Slot { Free, Tcp(Line), Udp(Talk) }
+
+// What does not change. `give` gives a packet to the phone, and `buf` has
+// room for the bytes of a socket. `closed` is an address that the proxy
+// does not connect to.
+struct Ground { mtu: i32, buf: u8[], closed: u8[], give: ([u8]) => bool }
+
+// `of_fd` has the slot of each descriptor, or -1.
+pub struct Proxy { slots: Slot[], spare: i32[], at: Map[gate.Key, i32], of_fd: i32[], set: reactor.Reactor, base: Ground, sweep: i64 }
+
+// The most bytes of a connection that wait on one side.
+const QUEUE: i32 = 262144;
+
+const BUFFER: i32 = 65536;
+
+// The phone is at the other end of the interface, so a last segment does not
+// arrive late.
+const LINGER_MS: i64 = 1000;
+
+const UDP_IDLE_MS: i64 = 120000;
+
+// The time that the far place has after the phone closed its side.
+const SHUT_IDLE_MS: i64 = 60000;
+
+const SWEEP_MS: i64 = 10000;
+
+// The most datagrams that one turn takes from a socket.
+const DATAGRAMS: i32 = 32;
+
+// `mtu` is the size of the largest packet of the interface.
+pub function proxy(mtu: i32, closed: u8[], give: ([u8]) => bool): Proxy {
+  Proxy { slots: [], spare: [], at: map_new(64), of_fd: [], set: reactor.open(), base: Ground { mtu: mtu, buf: __alloc_u8(BUFFER), closed: closed, give: give }, sweep: 0i64 }
+}
+
+// The descriptor that is readable when a socket has work.
+pub function (p: Proxy) fd(): i32 {
+  p.set.token
+}
+
+function (own p: Proxy) taken(i: i32): (Proxy, Slot) {
+  let Proxy { slots, spare, at, of_fd, set, base, sweep } = p;
+  let (slot, rest) = slots.swap_at(i, Free);
+  (Proxy { slots: rest, spare: spare, at: at, of_fd: of_fd, set: set, base: base, sweep: sweep }, slot)
+}
+
+function (own p: Proxy) put(i: i32, own slot: Slot): Proxy {
+  let Proxy { slots, spare, at, of_fd, set, base, sweep } = p;
+  Proxy { slots: slots.with(i, slot), spare: spare, at: at, of_fd: of_fd, set: set, base: base, sweep: sweep }
+}
+
+// Puts a new connection in a free slot. `fd` is its socket.
+function (own p: Proxy) added(k: gate.Key, fd: i32, own slot: Slot): Proxy {
+  let Proxy { slots, spare, at, of_fd, set, base, sweep } = p;
+  let (i, all, left) = match spare.last() {
+    Some(free) => (free, slots.with(free, slot), spare.slice(0, spare.len() - 1)),
+    None => (slots.len(), slots.append(slot), spare),
+  };
+  while of_fd.len() <= fd {
+    of_fd = of_fd.append(-1);
+  }
+  Proxy { slots: all, spare: left, at: at.insert(k, i), of_fd: of_fd.with(fd, i), set: set, base: base, sweep: sweep }
+}
+
+// Ends the connection that was in the slot `i`.
+function (own p: Proxy) dropped(i: i32, k: gate.Key, own sock: Socket): Proxy {
+  let Proxy { slots, spare, at, of_fd, set, base, sweep } = p;
+  let fd = sock.fd;
+  let _ = set.unwatch(fd);
+  let _ = net.close(sock);
+  Proxy { slots: slots, spare: spare.append(i), at: at.remove(k), of_fd: of_fd.with(fd, -1), set: set, base: base, sweep: sweep }
+}
+
+function (p: Proxy) refuse(bytes: u8[]): () {
+  if let Some(a) = packet.refusal(bytes, 0, bytes.len()) {
+    let _ = p.base.give(a);
+  }
+}
+
+function place(e: packet.Ends): net.SocketAddr {
+  let ip: net.IpAddr = if e.destination.len() == 4 { net.V4(e.destination) } else { net.V6(e.destination) };
+  net.socket_addr(ip, e.port)
+}
+
+// The bytes of the two headers of a segment.
+function headers(e: packet.Ends): i32 {
+  if e.source.len() == 4 { 40 } else { 60 }
+}
+
+function (own p: Proxy) opened(k: gate.Key, e: packet.Ends, s: conn.Segment, bytes: u8[], now: i64): Proxy {
+  if (s.flags & (conn.SYN | conn.ACK | conn.RST | conn.FIN)) != conn.SYN {
+    p.refuse(bytes);
+    return p;
+  }
+  if e.destination == p.base.closed {
+    p.refuse(bytes);
+    return p;
+  }
+  let Ok(sock) = net.connect_start(place(e)) else {
+    p.refuse(bytes);
+    return p;
+  };
+  let fd = sock.fd;
+  let _ = p.set.watch(fd, 2);
+  p.added(k, fd, Tcp(Line { ends: e.back(), sock: sock, opening: Some(Opening { syn: s, packet: bytes }), c: conn.none(), rest: [], ended: false, shut: false, interest: 2, work: false, readable: false, at: now }))
+}
+
+// A segment of a connection that the proxy has.
+function (own p: Proxy) segment(i: i32, k: gate.Key, s: conn.Segment, now: i64): Proxy {
+  let (q, slot) = p.taken(i);
+  let Tcp(l) = slot else {
+    return q.put(i, slot);
+  };
+  if l.opening.is_none() {
+    return q.put(i, Tcp(l.heard(s, now)));
+  }
+  // The app gave up before the socket was connected.
+  if s.has(conn.RST) {
+    let Line { sock, .. } = l;
+    return q.dropped(i, k, sock);
+  }
+  q.put(i, Tcp(l))
+}
+
+function (own l: Line) heard(s: conn.Segment, now: i64): Line {
+  let Line { ends, sock, opening, c, rest, ended, shut, interest, work, readable, at } = l;
+  Line { ends: ends, sock: sock, opening: opening, c: c.receive(s, now), rest: rest, ended: ended, shut: shut, interest: interest, work: true, readable: readable, at: now }
+}
+
+function talk(e: packet.Ends): Option[Socket] {
+  let any = if e.source.len() == 4 { net.ipv4_unspecified() } else { net.ipv6_unspecified() };
+  let sock = net.udp_socket(net.socket_addr(any, 0)).ok()?;
+  if net.set_nonblocking(sock, true).is_ok() && net.set_peer(sock, place(e)).is_ok() {
+    return Some(sock);
+  }
+  let _ = net.close(sock);
+  None
+}
+
+function (own p: Proxy) datagram(d: packet.Datagram, bytes: u8[], now: i64): Proxy {
+  let k = gate.key(packet.UDP, d.ends);
+  if let Some(i) = p.at.get(k) {
+    let (q, slot) = p.taken(i);
+    let Udp(t) = slot else {
+      return q.put(i, slot);
+    };
+    let _ = net.send(t.sock, d.payload());
+    let Talk { ends, sock, .. } = t;
+    return q.put(i, Udp(Talk { ends: ends, sock: sock, at: now }));
+  }
+  let way = if d.ends.destination == p.base.closed { None } else { talk(d.ends) };
+  let Some(sock) = way else {
+    p.refuse(bytes);
+    return p;
+  };
+  let _ = net.send(sock, d.payload());
+  let fd = sock.fd;
+  let _ = p.set.watch(fd, 1);
+  p.added(k, fd, Udp(Talk { ends: d.ends.back(), sock: sock, at: now }))
+}
+
+// Takes the packet `bytes` of the phone.
+pub function (own p: Proxy) outgoing(bytes: u8[], now: i64): Proxy {
+  match packet.parse(bytes, 0, bytes.len(), false) {
+    Some(packet.Tcp(e, s)) => {
+      let k = gate.key(packet.TCP, e);
+      match p.at.get(k) {
+        Some(i) => {
+          return p.segment(i, k, s, now);
+        },
+        None => {
+          return p.opened(k, e, s, bytes, now);
+        }
+      }
+    },
+    Some(packet.Udp(d)) => {
+      return p.datagram(d, bytes, now);
+    },
+    _ => {
+      p.refuse(bytes);
+      return p;
+    }
+  }
+}
+
+// Ends the connection of the packet `bytes`, which the firewall refused.
+pub function (own p: Proxy) stopped(bytes: u8[]): Proxy {
+  let k = match packet.parse(bytes, 0, bytes.len(), false) {
+    Some(packet.Tcp(e, _)) => gate.key(packet.TCP, e),
+    Some(packet.Udp(d)) => gate.key(packet.UDP, d.ends),
+    _ => {
+      return p;
+    },
+  };
+  let Some(i) = p.at.get(k) else {
+    return p;
+  };
+  let (q, slot) = p.taken(i);
+  match slot {
+    Tcp(l) => {
+      let Line { sock, .. } = l;
+      return q.dropped(i, k, sock);
+    },
+    Udp(t) => {
+      let Talk { sock, .. } = t;
+      return q.dropped(i, k, sock);
+    },
+    Free => {
+      return q;
+    }
+  }
+}
+
+// The socket of a new connection is connected, or the far place refused it.
+function (own p: Proxy) answered(i: i32, own l: Line, o: Opening, now: i64): Proxy {
+  let Line { ends, sock, .. } = l;
+  let seed = binary.u32_le_at(rand.bytes(4), 0);
+  let options = conn.Options { mss: p.base.mtu - headers(ends), buffer: QUEUE, linger: LINGER_MS };
+  let made = if net.connect_result(sock).is_ok() { conn.accept(o.syn, seed, options) } else { None };
+  let Some(c) = made else {
+    p.refuse(o.packet);
+    return p.dropped(i, gate.key(packet.TCP, ends.back()), sock);
+  };
+  let _ = net.set_nodelay(sock, true);
+  p.put(i, Tcp(Line { ends: ends, sock: sock, opening: None, c: c, rest: [], ended: false, shut: false, interest: 2, work: true, readable: false, at: now }))
+}
+
+// Gives the phone the datagrams that arrived on a socket.
+function (own p: Proxy) arrived(i: i32, own t: Talk, now: i64): Proxy {
+  let Talk { ends, sock, .. } = t;
+  let most = p.base.mtu - headers(ends) + 12;
+  for _ in 0..DATAGRAMS {
+    match net.recv(sock, p.base.buf) {
+      Ok(n) => {
+        if n <= most {
+          let _ = p.base.give(packet.append_udp([], ends, p.base.buf[0:n]));
+        }
+      },
+      Err(net.WouldBlock) => {
+        return p.put(i, Udp(Talk { ends: ends, sock: sock, at: now }));
+      },
+      // The far place has no such port. The app sees no answer.
+      Err(_) => {
+        return p.dropped(i, gate.key(packet.UDP, ends.back()), sock);
+      }
+    }
+  }
+  p.put(i, Udp(Talk { ends: ends, sock: sock, at: now }))
+}
+
+// The socket `fd` has work: `bits` is what the reactor told.
+function (own p: Proxy) woken(fd: i32, bits: i32, now: i64): Proxy {
+  let i = if fd < p.of_fd.len() { p.of_fd[fd] } else { -1 };
+  if i < 0 {
+    return p;
+  }
+  let (q, slot) = p.taken(i);
+  match slot {
+    Tcp(l) => {
+      if let Some(o) = l.opening {
+        return q.answered(i, l, o, now);
+      }
+      return q.put(i, Tcp(Line { ...l, work: true, readable: (bits & 5) != 0 }));
+    },
+    Udp(t) => {
+      return q.arrived(i, t, now);
+    },
+    Free => {
+      return q;
+    }
+  }
+}
+
+// Does the work of the sockets that are ready now.
+pub function (own p: Proxy) polled(own events: i32[], now: i64): (Proxy, i32[]) {
+  let n = p.set.wait(events, 0);
+  let q = p;
+  for i in 0..n.max(0) {
+    q = q.woken(events[2 * i], events[2 * i + 1], now);
+  }
+  (q, events)
+}
+
+// The bytes of the phone go to the socket. It is None when the socket is
+// broken.
+function (own l: Line) sent(): (Line, bool) {
+  let Line { ends, sock, opening, c, rest, ended, shut, interest, work, readable, at } = l;
+  let (c2, out) = if rest.len() == 0 { c.read() } else { (c, rest) };
+  let good = true;
+  if out.len() > 0 {
+    match net.write_rest(sock, out) {
+      Ok(left) => {
+        out = left;
+      },
+      Err(_) => {
+        good = false;
+      }
+    }
+  }
+  let last = out.len() == 0 && !shut && c2.finished();
+  if last && good {
+    let _ = net.shutdown(sock, net.Write);
+  }
+  (Line { ends: ends, sock: sock, opening: opening, c: c2, rest: out, ended: ended, shut: shut || last, interest: interest, work: work, readable: readable, at: at }, good)
+}
+
+// The bytes of the socket go to the phone.
+function (own l: Line) received(buf: u8[]): (Line, bool) {
+  if !l.readable || l.ended {
+    return (l, true);
+  }
+  let Line { ends, sock, opening, c, rest, ended, shut, interest, work, at, .. } = l;
+  let good = true;
+  let more = true;
+  while more && good && c.queued() < QUEUE {
+    match net.read(sock, buf) {
+      Ok(n) => {
+        if n == 0 {
+          ended = true;
+          c = c.close();
+        } else {
+          c = c.write(buf[0:n]);
+        }
+        more = n == buf.len();
+      },
+      Err(why) => {
+        more = false;
+        good = why.eq(net.WouldBlock) || why.eq(net.Interrupted);
+      }
+    }
+  }
+  (Line { ends: ends, sock: sock, opening: opening, c: c, rest: rest, ended: ended, shut: shut, interest: interest, work: work, readable: false, at: at }, good)
+}
+
+function wanted(l: Line): i32 {
+  let reads = if !l.ended && l.c.queued() < QUEUE { 1 } else { 0 };
+  if l.rest.len() > 0 { reads | 2 } else { reads }
+}
+
+// Watches what the connection needs now.
+function (own p: Proxy) kept(i: i32, own l: Line): Proxy {
+  let want = wanted(l);
+  if want == l.interest {
+    return p.put(i, Tcp(l));
+  }
+  let _ = if want == 0 { p.set.unwatch(l.sock.fd) } else { p.set.watch(l.sock.fd, want) };
+  p.put(i, Tcp(Line { ...l, interest: want }))
+}
+
+// Does the work of the connection `l` of the slot `i`.
+function (own p: Proxy) settled(i: i32, own l: Line, now: i64): Proxy {
+  let (sent, good) = l.sent();
+  let (done, whole) = sent.received(p.base.buf);
+  let Line { ends, sock, opening, c, rest, ended, shut, interest, at, .. } = done;
+  let (c2, out) = if good && whole { c.transmit(now) } else {
+    let (gone, reset) = c.abort();
+    (gone, match reset {
+      Some(r) => [r],
+      None => [],
+    })
+  };
+  for s in out {
+    let _ = p.base.give(packet.append_tcp([], ends, s));
+  }
+  if c2.is_closed() {
+    return p.dropped(i, gate.key(packet.TCP, ends.back()), sock);
+  }
+  p.kept(i, Line { ends: ends, sock: sock, opening: opening, c: c2, rest: rest, ended: ended, shut: shut, interest: interest, work: false, readable: false, at: at })
+}
+
+// Ends the connection of the slot `i` when nothing came for a long time.
+function (own p: Proxy) expired(i: i32, now: i64): Proxy {
+  let (q, slot) = p.taken(i);
+  match slot {
+    Udp(t) => {
+      let old = now - t.at > UDP_IDLE_MS;
+      let Talk { ends, sock, at } = t;
+      return if old { q.dropped(i, gate.key(packet.UDP, ends.back()), sock) } else { q.put(i, Udp(Talk { ends: ends, sock: sock, at: at })) };
+    },
+    Tcp(l) => {
+      if l.shut && now - l.at > SHUT_IDLE_MS {
+        let Line { ends, sock, .. } = l;
+        return q.dropped(i, gate.key(packet.TCP, ends.back()), sock);
+      }
+      return q.put(i, Tcp(l));
+    },
+    Free => {
+      return q;
+    }
+  }
+}
+
+// Does the work that the packets, the sockets and the timers made. It gives
+// the time of the next timer.
+pub function (own p: Proxy) turned(now: i64): (Proxy, i64) {
+  let q = p;
+  if now >= q.sweep {
+    for i in 0..q.slots.len() {
+      q = q.expired(i, now);
+    }
+    q = Proxy { ...q, sweep: now + SWEEP_MS };
+  }
+  let due = if q.at.len() > 0 { q.sweep } else { conn.NEVER };
+  for i in 0..q.slots.len() {
+    let Tcp(line) = q.slots[i] else {
+      continue;
+    };
+    if line.work || line.c.due() <= now {
+      let (rest, slot) = q.taken(i);
+      q = match slot {
+        Tcp(l) => rest.settled(i, l, now),
+        _ => rest,
+      };
+    }
+    if let Tcp(after) = q.slots[i] {
+      due = due.min(after.c.due());
+    }
+  }
+  (q, due)
+}
+
+// The number of the connections.
+pub function (p: Proxy) len(): i32 {
+  p.at.len()
+}
+
+// Ends each connection.
+pub function (own p: Proxy) close(): () {
+  let q = p;
+  for i in 0..q.slots.len() {
+    let (rest, slot) = q.taken(i);
+    q = match slot {
+      Tcp(l) => {
+        let Line { ends, sock, .. } = l;
+        rest.dropped(i, gate.key(packet.TCP, ends.back()), sock)
+      },
+      Udp(t) => {
+        let Talk { ends, sock, .. } = t;
+        rest.dropped(i, gate.key(packet.UDP, ends.back()), sock)
+      },
+      Free => rest,
+    };
+  }
+  let _ = q.set.close();
+}
