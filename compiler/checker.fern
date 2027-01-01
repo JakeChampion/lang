@@ -16174,6 +16174,15 @@ function stdlib_only_wrapper(name: string): string {
   if name == "open_writer_with" {
     return "filesystem.writer_with from \"std/filesystem\"";
   }
+  if name == "secret_map" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
+  if name == "secret_lock" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
+  if name == "secret_unmap" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
   if name == "open_dir" {
     return "filesystem.directory from \"std/filesystem\"";
   }
