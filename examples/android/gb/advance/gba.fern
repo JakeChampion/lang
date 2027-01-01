@@ -60,6 +60,10 @@ pub function unpatched(m: Machine, at: i32, old: i32): () {
 // cartridge put at 03007FFC.
 const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -390246385, -497094652];
 
+// The registers that are not 0 when the system starts a cartridge, each one
+// with its value.
+const STARTED: i32[] = [0, 0x80, 0x20, 0x100, 0x26, 0x100, 0x30, 0x100, 0x36, 0x100, 0x88, 0x200, 0x134, 0x8000, 0x300, 1];
+
 // The ROM `rom` has the header of a cartridge of this console, or it starts
 // with the jump over an empty header.
 pub function fits(rom: [u8]): bool {
@@ -89,9 +93,10 @@ pub function load(rom: [u8], rate: i32): Machine {
     state.set_word(g, state.BIOS + 0x128 + k * 4, INTERRUPT[k]);
   }
   bios.reset(g);
+  state.set(g, state.SYSTEM_READ, bios.AFTER_START);
   waits.set(g);
-  for a in [0x20, 0x26, 0x30, 0x36] {
-    state.set_io(g, a, 0x100);
+  for k in 0..STARTED.len() / 2 {
+    state.set_io(g, STARTED[k * 2], STARTED[k * 2 + 1]);
   }
   save.start(g);
   rtc.start(g);

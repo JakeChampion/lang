@@ -10,6 +10,12 @@ const CAME: i32 = 0x03007FF8;
 
 const IME: i32 = 0x208;
 
+// The words that the system reads last before the cartridge starts, and
+// before it goes back from a call.
+pub const AFTER_START: i32 = -0x1ED61000;
+
+const AFTER_CALL: i32 = -0x1C5FDFFC;
+
 function r(g: state.Gba, n: i32): i32 {
   state.get(g, n)
 }
@@ -422,6 +428,7 @@ function cost(g: state.Gba, n: i32): i32 {
 // made the call. The time of the call goes in the word OWED.
 pub function call(g: state.Gba, n: i32, size: i32): () {
   state.set(g, state.OWED, state.get(g, state.OWED) + cost(g, n));
+  state.set(g, state.SYSTEM_READ, AFTER_CALL);
   if n == 0 {
     reset(g);
   } else if n == 1 {

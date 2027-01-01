@@ -11,9 +11,9 @@ import "./waits";
 // The offset in the block of each region of 16 MB of the address space,
 // or -1 for a region that is not plain memory, and the mask of its
 // addresses.
-const BASES: i32[] = [state.BIOS, -1, state.EWRAM, state.IWRAM, -1, state.PALETTE, state.VRAM, state.OAM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, -1, -1];
+const BASES: i32[] = [-1, -1, state.EWRAM, state.IWRAM, -1, state.PALETTE, state.VRAM, state.OAM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, -1, -1];
 
-const MASKS: i32[] = [0x3FFF, 0, 0x3FFFF, 0x7FFF, 0, 0x3FF, 0x1FFFF, 0x3FF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0, 0];
+const MASKS: i32[] = [0, 0, 0x3FFFF, 0x7FFF, 0, 0x3FF, 0x1FFFF, 0x3FF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0, 0];
 
 // The region of the address `a`, from 0 to 255.
 pub function region(a: i32): i32 {
@@ -35,11 +35,63 @@ pub function plain(g: state.Gba, a: i32): i32 {
   if r >= 8 && (off >= state.get(g, state.ROM_BYTES) || rtc.shown(g, a)) {
     return -1;
   }
-  if r == 0 && (a & 0x00FFC000) != 0 {
-    return -1;
-  }
   BASES[r] + off
 }
+
+// The 16 bits of the program at `a`, or 0 for a place with no program.
+function printed(g: state.Gba, a: i32): i32 {
+  let at = plain(g, a & ~1);
+  if at >= 0 { state.half(g, at) } else { 0 }
+}
+
+// The 16 bits that a read of the address `a` gives when nothing answers.
+// The bits of the instruction that the processor got last are still on the
+// bus. This is the second one after the instruction that runs. In a copy,
+// they are the bits that a copy moved last. Two short instructions share the
+// 32 bits of a bus in a way that depends on the memory of the program.
+function floating(g: state.Gba, a: i32): i32 {
+  if state.get(g, state.COPYING) != 0 {
+    return state.get(g, state.COPIED) >> (a & 2) * 8 & 0xFFFF;
+  }
+  let next = state.get(g, state.PC);
+  let high = (a & 2) != 0;
+  if (state.get(g, state.CPSR) & state.THUMB) == 0 {
+    return printed(g, next + 4 + (a & 2));
+  }
+  let got = next + 2;
+  let r = region(got);
+  let fits = high == ((got & 2) != 0);
+  if r == 3 && !fits {
+    return printed(g, next);
+  }
+  if r == 7 && !fits {
+    return printed(g, if high { got + 2 } else { next });
+  }
+  printed(g, got)
+}
+
+// The 16 bits at `a` in the ROM of the system. Only the code there can read
+// it. A different program gets the word that the system read last.
+function system(g: state.Gba, a: i32): i32 {
+  if inside(state.get(g, state.PC)) {
+    return state.half(g, state.BIOS + a);
+  }
+  state.get(g, state.SYSTEM_READ) >> (a & 2) * 8 & 0xFFFF
+}
+
+// The address `a` is in the ROM of the system.
+function inside(a: i32): bool {
+  a >= 0 && a < 0x4000
+}
+
+// The words that the system reads last before the program of an interrupt
+// runs, and after it.
+const BEFORE_HANDLER: i32 = -0x1DA10FFC;
+
+const AFTER_HANDLER: i32 = -0x1AA13FFE;
+
+// The address in the system from which the program of an interrupt ended.
+const HANDLED: i32 = 0x138;
 
 // The 16 bits at an address that is not in a plain memory. An address of
 // the ROM after its end gives the low bits of the address of the word.
@@ -48,7 +100,11 @@ pub function plain(g: state.Gba, a: i32): i32 {
 function other16(g: state.Gba, a: i32): i32 {
   let r = region(a);
   if r == 4 {
-    return io.read(g, a & 0x00FFFFFE);
+    let v = io.read(g, a & 0x00FFFFFE);
+    return if v >= 0 { v } else { floating(g, a) };
+  }
+  if inside(a) && state.get(g, state.COPYING) == 0 {
+    return system(g, a);
   }
   if rtc.shown(g, a) {
     spin.changed(g);
@@ -57,7 +113,7 @@ function other16(g: state.Gba, a: i32): i32 {
   if r >= 8 && r <= 13 {
     return a >> 1 & 0xFFFF;
   }
-  0
+  floating(g, a)
 }
 
 // The memory of the cartridge has a bus of 8 bits: each byte of a read
@@ -96,7 +152,13 @@ pub function code16(g: state.Gba, pc: i32): i32 {
 // The instruction of 32 bits at `pc`, with no waits.
 pub function code32(g: state.Gba, pc: i32): i32 {
   let at = code(g, pc & ~3);
-  if at >= 0 { state.word(g, at) } else { read32(g, pc) }
+  if at >= 0 {
+    return state.word(g, at);
+  }
+  if inside(pc) {
+    state.set(g, state.SYSTEM_READ, if pc < HANDLED { BEFORE_HANDLER } else { AFTER_HANDLER });
+  }
+  read32(g, pc)
 }
 
 pub function read16(g: state.Gba, a: i32): i32 {
