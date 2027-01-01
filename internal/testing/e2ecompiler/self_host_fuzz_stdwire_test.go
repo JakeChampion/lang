@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -268,6 +269,7 @@ func jpegSeeds(f testing.TB) [][]byte {
 	seeds = append(seeds, damaged(base)...)
 	seeds = append(seeds,
 		hugeJPEG(base),
+		exifJPEG(base),
 		[]byte{0xff, 0xd8},
 		[]byte{0xff, 0xd8, 0xff, 0xd9},
 		[]byte{0xff, 0xd8, 0xff, 0xc3, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0},
@@ -275,6 +277,34 @@ func jpegSeeds(f testing.TB) [][]byte {
 		[]byte{},
 	)
 	return seeds
+}
+
+// exifJPEG is base with EXIF data: the orientation 6, and a place in the
+// north and the east.
+func exifJPEG(base []byte) []byte {
+	be := binary.BigEndian
+	data := []byte("MM\x00\x2a\x00\x00\x00\x08")
+	entry := func(tag, kind uint16, count uint32, value ...byte) {
+		data = be.AppendUint16(data, tag)
+		data = be.AppendUint16(data, kind)
+		data = be.AppendUint32(data, count)
+		data = append(data, value...)
+	}
+	data = append(data, 0, 2)
+	entry(0x0112, 3, 1, 0, 6, 0, 0)
+	entry(0x8825, 4, 1, 0, 0, 0, 38)
+	data = append(data, 0, 0, 0, 0, 0, 4)
+	entry(1, 2, 2, 'N', 0, 0, 0)
+	entry(2, 5, 3, 0, 0, 0, 92)
+	entry(3, 2, 2, 'E', 0, 0, 0)
+	entry(4, 5, 3, 0, 0, 0, 116)
+	data = append(data, 0, 0, 0, 0)
+	for _, n := range []uint32{48, 1, 51, 1, 30, 1, 2, 1, 17, 1, 40, 1} {
+		data = be.AppendUint32(data, n)
+	}
+	segment := be.AppendUint16([]byte{0xff, 0xe1}, uint16(len(data)+8))
+	segment = append(append(segment, "Exif\x00\x00"...), data...)
+	return slices.Concat(base[:2], segment, base[2:])
 }
 
 func jpegAgreesWithGo(r readerRun) string {

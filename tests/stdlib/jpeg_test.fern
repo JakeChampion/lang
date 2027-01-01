@@ -288,11 +288,11 @@ function exif_file(value: u8, little: bool): u8[] {
 }
 
 // The EXIF orientation in the two byte orders, a value that is not an
-// orientation, a file with no EXIF segment, no file, and a segment that
-// ends early.
+// orientation, a file with no EXIF segment, no file, a segment that ends
+// early, and a segment that is shorter than its name.
 function test_orientation(): test.TestOutcome {
-  let got = [jpeg.orientation(exif_file(6u8, true)), jpeg.orientation(exif_file(8u8, false)), jpeg.orientation(exif_file(9u8, true)), jpeg.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), jpeg.orientation([]), jpeg.orientation(exif_file(3u8, true).take(20))];
-  test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "681111")
+  let got = [jpeg.orientation(exif_file(6u8, true)), jpeg.orientation(exif_file(8u8, false)), jpeg.orientation(exif_file(9u8, true)), jpeg.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), jpeg.orientation([]), jpeg.orientation(exif_file(3u8, true).take(20)), jpeg.orientation(exif_file(3u8, true).with(11, 6u8))];
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "6811111")
 }
 
 // A smooth image of w by h pixels, with `bpp` bytes each.

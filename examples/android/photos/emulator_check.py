@@ -8,7 +8,9 @@ device, and tells the MediaStore to read them. It installs the APK, which
 fern -apk wrote, and starts it. The app must ask for access. The check gives
 the permissions, and the grid must then show the colours of the two photos,
 with the red half of the turned photo above its blue half. Android must give
-the app a small picture of the video.
+the app a small picture of the video. The tab Map must have the city of the
+JPEG photo, which has its place in its EXIF data. The tab Search must ask for the files of
+its model.
 
 A tap on the PNG photo shows it alone. The check turns it on the page Edit
 and saves a copy, which the MediaStore must have. Delete must show the dialog of
@@ -33,18 +35,35 @@ from emulator import adb, buttons, crashes, dump, fail, failures, finish, logcat
 PACKAGE = "dev.fern.photos"
 STORAGE = "/sdcard"
 GREEN = (30, 180, 60)
-PERMISSIONS = ("READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_EXTERNAL_STORAGE")
+PERMISSIONS = ("READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_EXTERNAL_STORAGE", "ACCESS_MEDIA_LOCATION")
 
-# 96 by 64 pixels with EXIF orientation 6. The left half is red and the
+# 96 by 64 pixels, for the EXIF orientation 6. The left half is red and the
 # right half is blue, so the red half is at the top.
 TURNED_JPEG = (
-    "/9j/4QAiRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAAAAAAD/4AAQSkZJRgABAQAAAQABAAD/2wCEAAgG"
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAgG"
     "BgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIB"
     "CQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
     "Mv/AABEIAEAAYAMBIgACEQEDEQH/xABNAAEBAAAAAAAAAAAAAAAAAAAABhABAAAAAAAAAAAAAAAAAAAAAAEB"
     "AQEAAAAAAAAAAAAAAAAAAAcFEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCPAYKsgAAAJoBd0YAA"
     "AAUoCELOAAAAmgF3RgAAABSgIQs4AAACaAXdGAAAAFKAhCzgAAAJoBd0YAAAAf/Z"
 )
+
+
+def exif(turn, latitude, longitude):
+    """The EXIF part of a JPEG file: a turn, and a place in the north and the
+    east."""
+    def entry(tag, kind, count, value):
+        return struct.pack(">HHI", tag, kind, count) + value
+
+    def angle(degrees):
+        parts = round(degrees * 360000)
+        return struct.pack(">6I", parts // 360000, 1, parts // 6000 % 60, 1, parts % 6000, 100)
+    data = (b"MM\0\x2a" + struct.pack(">IH", 8, 2) + entry(0x112, 3, 1, struct.pack(">HH", turn, 0))
+            + entry(0x8825, 4, 1, struct.pack(">I", 38)) + struct.pack(">IH", 0, 4)
+            + entry(1, 2, 2, b"N\0\0\0") + entry(2, 5, 3, struct.pack(">I", 92))
+            + entry(3, 2, 2, b"E\0\0\0") + entry(4, 5, 3, struct.pack(">I", 116)) + struct.pack(">I", 0)
+            + angle(latitude) + angle(longitude))
+    return b"\xff\xe1" + struct.pack(">H", len(data) + 8) + b"Exif\0\0" + data
 
 
 def png(width, height, rgb):
@@ -94,7 +113,8 @@ def names():
 
 
 def put_files(out):
-    Path(out, "turned.jpg").write_bytes(base64.b64decode(TURNED_JPEG))
+    plain = base64.b64decode(TURNED_JPEG)
+    Path(out, "turned.jpg").write_bytes(plain[:2] + exif(6, 48.858, 2.294) + plain[2:])
     Path(out, "green.png").write_bytes(png(200, 120, GREEN))
     # adb push keeps the time of a file, so the PNG photo is the newest one.
     os.utime(Path(out, "turned.jpg"), (time.time() - 60, time.time() - 60))
@@ -138,6 +158,12 @@ def main(apk, out):
         fail("the grid does not show the turned JPEG photo with its top up")
     if "fern-check.mp4" in names() and not wait_for(r"photos: Android gave a picture of fern-check\.mp4"):
         fail("the app has no picture of the video")
+
+    if not tap(out, "map", "Map") or not wait_named(out, "places", "Paris, 1 photo"):
+        fail("the tab Map does not have the city of the JPEG photo")
+    if not tap(out, "search", "Search") or not wait_named(out, "model", "Choose a file"):
+        fail("the tab Search does not ask for the files of its model")
+    tap(out, "photos", "Photos")
 
     remove_photo(out)
     adb("shell", "input", "keyevent", "4")
