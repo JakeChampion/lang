@@ -1,8 +1,10 @@
 # Self-Host Implementation — Code-Quality Audit
 
-Status: [tracker] the open items below are mirrored as a checklist in
-[#2849](https://github.com/JakeChampion/lang/issues/2849).
-This doc stays the detailed reference (file:line, repro, fix sketch).
+Status: [tracker] two findings are open: SH-024 and SH-052. Some closed findings
+carry a "Still open" note for a part that remains. The checklist issue
+[#2849](https://github.com/JakeChampion/lang/issues/2849) is closed, so this
+file is the only list. Line numbers, line counts and the grades in §1 are from
+the date of the audit. Find a function by its name.
 
 Audit of the self-hosted Fern compiler under `compiler/` (189,543 lines
 of Fern across 94 files), compared where useful against the Go reference in
@@ -33,16 +35,15 @@ The quality problems are almost entirely **structural / maintainability**, not
 correctness — with a small number of genuine latent bugs (§2). The dominant
 themes:
 
-1. **Giant functions.** `ssa.fern:524 build_expr` is **790 lines**;
-   `asmcore.fern:2704 infer_expr_type` is **497**; `parser.fern:6033
-   parse_type_name` is **341**. `wasm_ir.fern`'s `emit_function_ir` led this
-   list at 1,257 and is now **84** (SH-058).
+1. **Giant functions.** The four that led this list are split or deleted:
+   `ssa.fern`'s `build_expr`, `asmcore.fern`'s `infer_expr_type`,
+   `parser.fern`'s `parse_type_name` and `wasm_ir.fern`'s `emit_function_ir`.
 2. **String accumulation.** Module emitters use local chunk arrays.
    Local string builders use the owned runtime growth path.
    SH-027 records the current source inventory and generated-code evidence.
 3. **Parallel-maintained twins.** `asm_ir.fern` ↔ `asm_arm64_ir.fern` keep
-   two `emit_runtime` surfaces whose `has_need` key sets have **drifted apart
-   by 7 keys**.
+   two `emit_runtime` surfaces whose `has_need` key sets **differ by 10 keys**
+   (SH-024).
 4. **A stringly-typed type system** carried as raw strings and re-parsed with
    magic ASCII byte constants (`91`=`[`, `44`=`,`, `93`=`]`, `46`=`.`). Largely
    migrated onto `parse_type_ref` (SH-021); the endgame — the parser storing
@@ -699,11 +700,11 @@ findings. Ranked by leverage.
   | `emit_ir_runtime_fern_fn` | `:6370` | `:2138` |
   | `emit_function_via_ir` | `:4303` | `:464` |
 
-  They are gated on `has_need` keys that have **already drifted**: 94 distinct
-  literal keys in `asm_ir.fern` (178 call sites) against 91 in
-  `asm_arm64_ir.fern` (131 call sites). Five keys exist only on x86 —
-  `alloc_u8`, `maps`, `strbuf`, `subprocess`, `tcp_pollable` — and two only on
-  arm64 — `arr_i32_min_max`, `float_transcendentals`. **The drift is itself the
+  They are gated on `has_need` keys that **differ**: 276 distinct literal keys
+  in `asm_ir.fern` against 278 in `asm_arm64_ir.fern`, counted on 2027-01-01.
+  Four keys exist only on x86-64 — `alloc_u8`, `memcpy`, `memset`, `trap_stubs`
+  — and six only on arm64 — `monotonic_ns`, `now_ns`, `now_unix_ms`, `pipe`,
+  `secondary_start`, `vdso`. **The drift is itself the
   finding**: the runtime surface is supposed to be target-independent, so a key
   present on one backend and absent on the other is either a missing arm64
   runtime or dead x86 code. _Fix:_ a thin target interface
@@ -1778,7 +1779,7 @@ appendix §6.)
    walk and is done.
 5. **T2 structured types** (SH-021 endgame — parser stores `TypeRef`).
 6. **T5 backend interfaces** (SH-024/SH-025) — largest effort, do last with CI as
-   backstop. Resolve the 7-key `has_need` drift before lifting anything.
+   backstop. Resolve the `has_need` drift before lifting anything.
 7. **SH-028** — slice 1 (the `append_*` family) done; schedule the rest alongside SH-026.
 
 Keep the engineering bar from `CLAUDE.md`: every change re-runs the relevant

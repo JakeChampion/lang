@@ -69,7 +69,7 @@ import "std/option";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.Mode[], template: bool, key: string, requests: Request[], bodyless: bool, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: bool, idle: bool }
+pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.Mode[], template: bool, key: string, requests: Request[], bodyless: bool, analysis: Option[ssasem.Analysis], view_escape: ssasem.ViewEscape, view_store: sourcepos.SourcePos, dropped: bool, idle: bool }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -6712,7 +6712,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }
+  Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: ssasem.NoEscape, view_store: sourcepos.nowhere(), dropped: false, idle: false }
 }
 
 // What a body takes from the options of the build and from the module.
@@ -8658,7 +8658,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo }
+  Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: ssasem.NoEscape, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo }
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -10331,15 +10331,6 @@ function with_params(held: i32[], more: i32[]): i32[] {
   held
 }
 
-// The `view_escape` of a body that stores a view in a variable that outlives
-// the storage of the view. `view_store` has the position.
-const VIEW_STORED: i32 = 3;
-
-// The `view_escape` of a body that reads a word, such as a handle, from a
-// value with a finalizer, and keeps the word past the block of that value.
-// `view_store` has the position.
-const WORD_STORED: i32 = 4;
-
 function anchor_module(all: Produced[], names: string[], verify: bool): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -10412,7 +10403,7 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
           } else {
             let lent = plan.lent >= 0;
             let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, if lent { plan.lent } else { word }));
-            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { VIEW_STORED } else { WORD_STORED }, view_store: stored };
+            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { ssasem.ViewStored } else { ssasem.WordStored }, view_store: stored };
           }
         }
       }
@@ -11052,7 +11043,7 @@ pub function build_module_with(mod: ast.Module, opts: BuildOpts): Built {
 
 function stores_view(all: Produced[]): bool {
   for p in all {
-    if p.view_escape == VIEW_STORED || p.view_escape == WORD_STORED {
+    if p.view_escape == ssasem.ViewStored || p.view_escape == ssasem.WordStored {
       return true;
     }
   }
@@ -11233,7 +11224,7 @@ function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.C
 }
 
 pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
-  let kinds: i32[] = [];
+  let kinds: ssasem.ViewEscape[] = [];
   let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
   let i = 0;
@@ -11246,18 +11237,15 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   let decl_index = util.name_index(names);
   for p in built.instances {
     let at = decl_index.find(p.key);
-    if p.view_escape > 0 && at >= 0 && kinds[at] == 0 {
+    if p.view_escape != ssasem.NoEscape && at >= 0 && kinds[at] == ssasem.NoEscape {
       kinds = kinds.with(at, p.view_escape);
       stored = stored.with(at, p.view_store);
     }
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if kinds[i] > 0 && kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
-      let code = "E063";
-      if kinds[i] == 2 {
-        code = "E065";
-      }
+    if kinds[i] == ssasem.SliceEscape || kinds[i] == ssasem.TextEscape {
+      let code = if kinds[i] == ssasem.TextEscape { "E065" } else { "E063" };
       let fd = mod.funcs[i];
       let reported = false;
       for d in out {
@@ -11279,7 +11267,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let reported = util.name_index([]);
   for i in 0..kinds.len() {
-    if kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
+    if kinds[i] != ssasem.ViewStored && kinds[i] != ssasem.WordStored {
       continue;
     }
     let fd = mod.funcs[i];
@@ -11292,7 +11280,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       continue;
     }
     reported = reported.added(key);
-    if kinds[i] == WORD_STORED {
+    if kinds[i] == ssasem.WordStored {
       out = out.append(util.Diag {
         length: 0,
         related: [],

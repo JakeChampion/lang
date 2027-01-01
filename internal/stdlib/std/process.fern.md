@@ -18,7 +18,7 @@ A `Pid` is the identifier of a process, and it is 1 or more. Thus a caller canno
 
 A wait fails when the process has no such child. The kernel removes a child without a wait when the caller ignores the signal for the exit of a child.
 
-`spawn` starts a child that runs while the caller writes to its standard input and reads its standard output. The child shares the standard error of the caller. `finish` closes the two pipes and waits for the child, and gives its `Exit`. `wait` waits with the pipes open, and `close` then closes them. A write to a child that has closed its standard input raises SIGPIPE unless the caller ignores that signal.
+`spawn` starts a child that runs while the caller writes to its standard input and reads its standard output. The child shares the standard error of the caller. `spawn_in` also gives the child more environment and a directory. `finish` closes the two pipes and waits for the child, and gives its `Exit`. `wait` waits with the pipes open, and `close` then closes them. A write to a child that has closed its standard input raises SIGPIPE unless the caller ignores that signal.
 
 ## Executable example
 
@@ -154,7 +154,7 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   defer status.r.close();
   let forked = child.fork();
   if let Ok(child.InChild) = forked {
-    __proc_child(paths, [program].concat(args), source, out.w, Some(err.w), status.w);
+    __proc_child(paths, [program].concat(args), environ(), "", source, out.w, Some(err.w), status.w);
   }
   let _ = out.w.close();
   let _ = err.w.close();
@@ -166,27 +166,22 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   Ok(Output { stdout: stdout, stderr: stderr, exit: exit })
 }
 
-// The child: it moves its streams, and runs the program. With no `err`,
-// the child keeps the standard error of the parent. It does not return.
-function __proc_child(paths: string[], argv: string[], source: Reader, out: Writer, err: Option[Writer], status: Writer): () {
+// The child: it moves its streams, and runs the program as `exec_or_fail`
+// does. With no `err`, the child keeps the standard error of the parent. It
+// does not return.
+function __proc_child(paths: string[], argv: string[], envp: string[], dir: string, source: Reader, out: Writer, err: Option[Writer], status: Writer): () {
   let _ = source.dup_onto(0);
   let _ = out.dup_onto(1);
   if let Some(e) = err {
     let _ = e.dup_onto(2);
   }
-  exec_or_fail(paths, argv, status);
+  exec_or_fail(paths, argv, envp, dir, status);
 }
 
-// exec_or_fail runs the program in the child. When no path starts, the
-// child sends the error. It does not return.
-pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writer): () {
-  fail_child(status, "exec", __proc_exec(paths, argv, environ()));
-}
-
-// exec_in_or_fail is exec_or_fail for a child with the environment `envp`
-// that starts in the directory `dir`. An empty `dir` is the directory of
-// the caller.
-pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): () {
+// exec_or_fail runs the program in the child, with the environment `envp`
+// and in the directory `dir`. An empty `dir` is the directory of the caller.
+// When no path starts, the child sends the error. It does not return.
+pub(package) function exec_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): () {
   if dir.len() > 0 {
     if let Err(e) = chdir(dir) {
       fail_child(status, "chdir", errno.of(e));
@@ -340,11 +335,19 @@ pub struct Child { pid: child.Pid, stdin: Writer, stdout: Reader }
 // standard input and its standard output. The argument 0 of the child is
 // `program`.
 pub function spawn(program: string, args: string[]): Result[Child, IoError] {
+  spawn_in(program, args, [], "")
+}
+
+// spawn_in is `spawn` for a child with more environment that starts in the
+// directory `dir`. Each entry of `env` is NAME=value, and it replaces the
+// entry of the caller with the same name. An empty `dir` is the directory
+// of the caller.
+pub function spawn_in(program: string, args: string[], env: string[], dir: string): Result[Child, IoError] {
   let paths = program_paths(program)?;
   let (input, output, status) = __proc_pipes()?;
   let forked = child.fork();
   if let Ok(child.InChild) = forked {
-    __proc_child(paths, [program].concat(args), input.r, output.w, None, status.w);
+    __proc_child(paths, [program].concat(args), environment_with(env), dir, input.r, output.w, None, status.w);
   }
   let _ = input.r.close();
   let _ = output.w.close();

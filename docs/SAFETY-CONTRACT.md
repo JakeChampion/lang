@@ -3,7 +3,8 @@
 Status: [plan] accepted design for [SEC-003](https://github.com/JakeChampion/lang/issues/13505).
 Parent: [security epic](https://github.com/JakeChampion/lang/issues/13502).
 This document separates current behavior from the accepted target requirements.
-It changes no compiler behavior.
+Steps 1 to 5 of the enforcement sequence are done. Step 6, the published guarantee, remains.
+[The verified guarantees](security/GUARANTEES.md) list each claim that a test proves today.
 
 ## Current behavior
 
@@ -192,6 +193,5 @@ Physical hardware tests cannot certify semantic safety.
 
 The selected design preserves Perceus ownership and total integer arithmetic.
 It adds an explicit unsafe boundary through the coordinated migration above.
-The parser bootstrap is the first implementation stage.
-The later language issues supply enforcement and adversarial evidence.
+Both checkers enforce that boundary as `E095`.
 No release must describe this design as an implemented safe-code guarantee.

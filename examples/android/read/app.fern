@@ -82,7 +82,7 @@ function book_fonts(ctx: android.App): page.Fonts {
   for family in FAMILIES {
     let fs = text.system_with_italics(ctx, family, WEIGHTS, WEIGHTS);
     for k in 0..fs.faces.len() {
-      out = out.add(family, fs.weights[k], fs.slanted[k], fs.faces[k]);
+      out = out.add(family, fs.weights[k], fs.styles[k] == text.Italic, fs.faces[k]);
     }
   }
   out

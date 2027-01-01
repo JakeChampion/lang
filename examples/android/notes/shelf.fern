@@ -1,0 +1,67 @@
+// The files of the notes: one file for each note, in the private storage of
+// the app.
+import "core/cmp";
+import "std/filesystem";
+import "std/i64";
+import "std/log";
+import "std/result";
+import "./doc";
+
+// A note in the list.
+@derive(cmp.Eq)
+pub struct Entry { id: string, title: string, changed: i64 }
+
+const END: string = ".ink";
+
+function path(dir: string, id: string): string {
+  dir + "/" + id + END
+}
+
+// The notes in `dir`, the newest first.
+pub function all(dir: string): Entry[] {
+  let out: Entry[] = [];
+  for name in filesystem.entries(dir).unwrap_or([]) {
+    if name.ends_with(END) {
+      let id = name.take(name.len() - END.len());
+      if let Some((title, changed)) = doc.head(filesystem.read_bytes(path(dir, id)).unwrap_or([])) {
+        out = out.append(Entry { id: id, title: title, changed: changed });
+      }
+    }
+  }
+  sorted(out)
+}
+
+pub function sorted(es: Entry[]): Entry[] {
+  cmp.sort_by(es, (a: Entry, b: Entry): i32 => if a.changed > b.changed { -1 } else if a.changed < b.changed { 1 } else { 0 })
+}
+
+pub function read(dir: string, id: string): Option[doc.File] {
+  doc.read(filesystem.read_bytes(path(dir, id)).unwrap_or([]))
+}
+
+// Writes a note. The old file stays whole until the new one is.
+pub function write(dir: string, id: string, f: doc.File): bool {
+  let whole = path(dir, id);
+  let part = whole + ".part";
+  let done = match filesystem.make_directories(dir) {
+    Ok(_) => match filesystem.write_bytes(part, doc.written(f)) {
+      Ok(_) => filesystem.replace(part, whole),
+      Err(e) => Err(e),
+    },
+    Err(e) => Err(e),
+  };
+  match done {
+    Ok(_) => {
+      log.info(f"notes: saved {f.strokes.len()} strokes");
+      true
+    },
+    Err(e) => {
+      log.warn("notes: cannot write a note: " + e.message());
+      false
+    },
+  }
+}
+
+pub function remove(dir: string, id: string): bool {
+  filesystem.remove(path(dir, id)).is_ok()
+}

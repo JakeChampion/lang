@@ -128,7 +128,7 @@ function pointer_lea(s: machine.State, op: isa.Op): machine.State {
 function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let w = s.regs[op.source];
   if op.width == 64 && machine.same_word(w, machine.identity(holding.ObjectWord, 0)) && op.immediate == 65536 {
-    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: -1, less_equal: -1 }, signed: condition.unknown_order(), sign: -1 } };
+    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: condition.Unknown, less_equal: condition.Unknown }, signed: condition.unknown_order(), sign: condition.Unknown } };
   }
   let v = machine.number(r, w, op.width);
   if !value.valid(r, v) || op.immediate < 0 {
@@ -145,7 +145,7 @@ function test(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
     return machine.State { ...s, flags: condition.unknown_flags() };
   }
   let cmp = value.compare(r, v, 0 as i64);
-  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } }
+  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: condition.Fails } }
 }
 
 function words(r: value.Interval, grown: bool): value.Value {

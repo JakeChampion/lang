@@ -542,6 +542,11 @@ pub function gives_integer(op: Operator): bool {
   group == ArithmeticGroup || group == BitGroup || group == SaturatingGroup
 }
 
+// Reports an operator that floats have too: `+`, `-`, `*` and `/`.
+pub function has_float_form(op: Operator): bool {
+  group_of(op) == ArithmeticGroup && op != RemOp
+}
+
 pub function int_literal_tree(e: Expr): bool {
   (lit_class(e) & LIT_INT) != 0
 }

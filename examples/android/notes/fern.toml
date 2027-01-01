@@ -1,0 +1,12 @@
+# The settings of `fern -apk` for the notes. Build it with
+#   fern -apk notes.apk examples/android/notes/app.fern
+[package]
+name = "notes"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.notes"
+label = "Fern Notes"
+icon = "icon.png"
+min_sdk = 26
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]

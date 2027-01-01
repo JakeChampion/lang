@@ -135,6 +135,7 @@ A type is send-safe when every part of it is:
 | `Option[T]` and `Result[T, E]` of send-safe arguments | `Reader`, `Writer`, `Dir`, `Socket`: a built-in handle owns a descriptor |
 | a `Map[K, V]` of a send-safe key and value | a resource handle: it is not copied |
 | a type parameter bounded by `worker.Send` | a `@must_consume` type: a copy would double its obligation. `Worker[T]` is one, so a worker cannot be sent |
+| | a type with a `drop`, such as `Builder`: a copy would be a second owner of what the `drop` releases |
 | | a type parameter without that bound: it is not known to be send-safe |
 
 The check runs once on the generic body, so a type parameter is send-safe
@@ -156,7 +157,8 @@ function twice[T: worker.Send](x: T): (T, T) {
 The rule is `send_guard_call` in `compiler/checker.fern` and `guardSendArg`
 in `internal/check/checker/send.go`. The two checkers give one message. The
 cases are `conformance/cases/diag_e100`,
-`conformance/cases/diag_e100_closure_value`, `worker_send_bound`,
+`conformance/cases/diag_e100_closure_value`,
+`conformance/cases/diag_e100_finalizer`, `worker_send_bound`,
 `worker_send_forward`, `diag_e021_send_bound` and `diag_e021_send_impl`, and
 the rows named `send-`
 in `TestSelfHostCheckerCodesX86_64` pin both checkers to the same codes.

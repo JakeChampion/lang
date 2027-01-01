@@ -1,0 +1,333 @@
+// Runs the editor on the simulator of std/android/ui/sim. The phone has its
+// files in memory, and writes down what the editor asks. With EDIT_UI_PNG set
+// to a directory, the test writes pictures of the screen there.
+import "core/map";
+import "std/android";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/array";
+import "std/filesystem";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/truetype";
+import "std/utf8";
+import "./document";
+import "./page";
+import "./program";
+
+const W: i32 = 720;
+
+const H: i32 = 1280;
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found = ws.map((w: i32): Option[fonts.Found] => fonts.find_in("../paper/testfonts", "Roboto", w));
+  let fs = text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]));
+  // A picture needs letters of one width, which no font of the repository has.
+  match truetype.parse(filesystem.read_bytes(env("EDIT_UI_MONO").unwrap_or("")).unwrap_or([])) {
+    Some(mono) => fs.with_fixed([mono], [400]),
+    None => fs,
+  }
+}
+
+// What the phone has: its files, the calls of the editor since the last
+// look, the text of the keyboard, and the clipboard.
+struct Fake { files: Cell[Map[string, string]], calls: Cell[string[]], keys: Cell[(string, i32)], clip: Cell[string] }
+
+const HELLO: string = "import \"std/string\";\n\n// A greeting.\nfunction main(): i32 {\n  let name = \"Ada\";\n  print(\"Hello, \" + name);\n  0\n}\n";
+
+function fake(): Fake {
+  let files: Map[string, string] = map_new(8);
+  Fake { files: cell_new(files.insert("/p/hello.fern", HELLO).insert("/p/game/main.fern", "function main(): i32 {\n  0\n}\n").insert("/p/game/board.fern", "pub function size(): i32 {\n  8\n}\n")), calls: cell_new([]), keys: cell_new(("", 0)), clip: cell_new("") }
+}
+
+function call(f: Fake, s: string): () {
+  f.calls.set(f.calls.get().append(s));
+}
+
+function taken(f: Fake): string {
+  let out = f.calls.get().join("; ");
+  f.calls.set([]);
+  out
+}
+
+// The name of the method of each message in the bytes for the server.
+function methods(bytes: string): string {
+  let out: string[] = [];
+  let parts = bytes.split("\"method\":\"");
+  for i in 1..parts.len() {
+    out = out.append(parts[i].split("\"")[0].to_owned());
+  }
+  out.join("+")
+}
+
+function phone(f: Fake): program.Phone {
+  program.Phone {
+    root: "/p",
+    files: (): string[] => f.files.get().keys().map((k: string): string => k.drop(3).to_owned()),
+    read: (path: string): Option[string] => f.files.get().get(path),
+    write: (path: string, s: string): bool => {
+      if path.starts_with("/p/full") {
+        return false;
+      }
+      f.files.set(f.files.get().insert(path, s));
+      true
+    },
+    remove: (path: string): () => f.files.set(f.files.get().remove(path)),
+    serve: (): () => call(f, "serve"),
+    tell: (bytes: string): u8[] => {
+      call(f, methods(bytes));
+      []
+    },
+    unserve: (): () => call(f, "unserve"),
+    build: (path: string): string => {
+      call(f, "build " + path);
+      ""
+    },
+    start: (path: string): string => {
+      call(f, "start " + path);
+      ""
+    },
+    feed: (line: string): () => call(f, "feed " + line.trim()),
+    stop: (): () => call(f, "stop"),
+    keys: (s: string, caret: i32, show: bool): () => f.keys.set((s, caret)),
+    copy: (s: string): () => f.clip.set(s),
+    paste: (): string => f.clip.get(),
+    meta: (): i32 => 0,
+    heard: (_: android.Event): Option[page.Msg] => None,
+  }
+}
+
+function opened(f: Fake): sim.Sim[page.Model, page.Msg] {
+  let p = phone(f);
+  sim.start(program.start(p), program.program(p), test_fonts(), W, H, 2.0)
+}
+
+// The editor with the file `name` open and a server that answers.
+function editing(f: Fake, name: string): sim.Sim[page.Model, page.Msg] {
+  let s = answer(sim.tap(opened(f), name), "{\"id\":1,\"result\":{}}");
+  let _ = taken(f);
+  s
+}
+
+function saved(s: sim.Sim[page.Model, page.Msg], name: string): () {
+  if let Some(out) = env("EDIT_UI_PNG") {
+    let fr = sim.picture(s);
+    let _ = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The server sends the message `body`.
+function answer(own s: sim.Sim[page.Model, page.Msg], body: string): own sim.Sim[page.Model, page.Msg] {
+  sim.send(s, page.Heard(f"Content-Length: {body.len()}\r\n\r\n{body}".bytes()))
+}
+
+// The server answers the last question of the editor with `result`.
+function reply(own s: sim.Sim[page.Model, page.Msg], result: string): own sim.Sim[page.Model, page.Msg] {
+  let id = s.shell.app.client.next - 1;
+  answer(s, f"{{\"id\":{id},\"result\":{result}}}")
+}
+
+function range(l0: i32, c0: i32, l1: i32, c1: i32): string {
+  f"{{\"start\":{{\"line\":{l0},\"character\":{c0}}},\"end\":{{\"line\":{l1},\"character\":{c1}}}}}"
+}
+
+function problems(own s: sim.Sim[page.Model, page.Msg], ds: string): own sim.Sim[page.Model, page.Msg] {
+  let uri = s.shell.app.path;
+  answer(s, f"{{\"method\":\"textDocument/publishDiagnostics\",\"params\":{{\"uri\":\"file://{uri}\",\"diagnostics\":[{ds}]}}}}")
+}
+
+// The phone keyboard types `t` at its caret.
+function types(own s: sim.Sim[page.Model, page.Msg], f: Fake, t: string): own sim.Sim[page.Model, page.Msg] {
+  let (all, caret) = f.keys.get();
+  let before = utf8.substring(all, 0, caret);
+  let after = all.drop(before.len());
+  f.keys.set((before + t + after, caret + t.codepoint_count()));
+  sim.event(s, android.Text(before + t + after))
+}
+
+function app_text(s: sim.Sim[page.Model, page.Msg]): string {
+  s.shell.app.doc.text()
+}
+
+// The list of files, a new file, and a file that goes away.
+function test_files(): test.TestOutcome {
+  let f = fake();
+  let s = opened(f);
+  saved(s, "files");
+  let first = sim.shows(s, "game/board.fern") && sim.shows(s, "hello.fern");
+  s = sim.type_in(s, "name", "game/tune");
+  s = sim.tap(s, "Create");
+  let made = f.files.get().get("/p/game/tune.fern").unwrap_or("none").split("\n")[0].to_owned();
+  let title = sim.shows(s, "tune.fern");
+  s = sim.back(s);
+  s = sim.hold(s, "hello.fern");
+  s = sim.tap(s, "Delete");
+  let gone = !f.files.get().contains("/p/hello.fern") && !sim.shows(s, "hello.fern");
+  test.assert_eq(f"{first} {made} {title} {gone}", "true function main(): i32 { true true")
+}
+
+// A tap puts the caret at the letter, and the keyboard gets the line. What
+// the person types goes in the file, and the server gets the text when the
+// person stops.
+function test_typing(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  saved(s, "open");
+  s = sim.send(s, page.Touched(document.Pos { line: 5, col: 24 }));
+  let (line, caret) = f.keys.get();
+  s = types(s, f, "!");
+  let soon = taken(f);
+  s = sim.after(reply(s, "[]"), 400i64);
+  saved(s, "typed");
+  let want = f"\n  print(\"Hello, \" + name);|25|  print(\"Hello, \" + name!);||textDocument/didChange; textDocument/completion; textDocument/documentSymbol|true";
+  test.assert_eq(f"{line}|{caret}|{s.shell.app.doc.lines[5]}|{soon}|{taken(f)}|{f.files.get().get("/p/hello.fern").unwrap_or("") == app_text(s)}", want)
+}
+
+// A finger on the letter of a row puts the caret there.
+function test_touch(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  let Some((_, y)) = sim.place_of(s, "5:   let name = \"Ada\";", 0) else {
+    return test.fail("the row is not there");
+  };
+  s = sim.tap_at(s, W - 20, y);
+  let end = s.shell.app.doc.caret;
+  s = sim.tap_at(s, 4, y);
+  let first = s.shell.app.doc.caret;
+  test.assert_eq(f"{end.line}:{end.col} {first.line}:{first.col}", "4:19 4:0")
+}
+
+// A problem shows its message, and a tap on it goes to the place. The offers
+// of the server complete a word.
+function test_problems_and_offers(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  let at = range(5, 20, 5, 24);
+  s = problems(s, f"{{\"range\":{at},\"severity\":1,\"code\":\"E001\",\"message\":\"undefined name\"}}");
+  saved(s, "problem");
+  let shown = sim.shows(s, "6: undefined name");
+  s = sim.tap(sim.tap(s, "6: undefined name"), "6: undefined name E001");
+  let there = s.shell.app.doc.caret;
+  s = sim.tap(s, "Close");
+  s = sim.send(s, page.Touched(document.Pos { line: 5, col: 2 }));
+  s = types(s, f, "na");
+  s = sim.after(reply(s, "[]"), 400i64);
+  // The question before the last one is the one for the offers.
+  let id = s.shell.app.client.next - 2;
+  s = answer(s, f"{{\"id\":{id},\"result\":{{\"items\":[{{\"label\":\"name\",\"detail\":\"string\"}},{{\"label\":\"other\",\"detail\":\"\"}}]}}}}");
+  saved(s, "offers");
+  let offers = sim.says(s, "Complete name").to_string() + sim.says(s, "Complete other").to_string();
+  s = sim.tap(s, "Complete name");
+  test.assert_eq(f"{shown} {there.line}:{there.col} {offers} {s.shell.app.doc.lines[5]}", "true 5:20 truefalse   nameprint(\"Hello, \" + name);")
+}
+
+// A build with an error shows a place to go to. A build that ends well
+// starts the program, which reads a line of the console.
+function test_run(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  s = sim.tap(s, "Run");
+  let first = taken(f);
+  s = sim.send(s, page.Printed("/p/hello.fern:3:5: error[E001]: no".bytes()));
+  s = sim.send(s, page.Ended(1));
+  saved(s, "failed");
+  s = sim.tap(s, "hello.fern:3:5: error[E001]: no");
+  let at = s.shell.app.doc.caret;
+  s = sim.send(sim.tap(s, "Run"), page.Ended(0));
+  s = sim.send(s, page.Printed("Name? ".bytes()));
+  s = sim.enter(sim.type_in(s, "input", "Ada"));
+  saved(s, "running");
+  let second = taken(f);
+  s = sim.send(s, page.Ended(3));
+  let status = sim.shows(s, "The program ended with the status 3.");
+  test.assert_eq(f"{first}|{at.line}:{at.col}|{second}|{status}", "build /p/hello.fern|2:4|build /p/hello.fern; start /p/hello.fern; feed Ada|true")
+}
+
+// A file with no main runs the main.fern beside it.
+function test_run_beside(): test.TestOutcome {
+  let f = fake();
+  let _ = sim.tap(editing(f, "game/board.fern"), "Run");
+  test.assert_eq(taken(f), "build /p/game/main.fern")
+}
+
+// A long press selects a word. The tools copy it, and a handle moves the end
+// of the selection.
+function test_selection(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  s = sim.send(s, page.Held(document.Pos { line: 4, col: 7 }));
+  saved(s, "selected");
+  let word = s.shell.app.doc.selected();
+  let Some((x, y)) = sim.place_of(s, "the end of the selection", 0) else {
+    return test.fail("no handle");
+  };
+  let down = sim.finger_down(s, 0, x, y);
+  // One row down, and no letter across.
+  s = sim.finger_up(sim.finger_to(down, 0, x, y + 39), 0);
+  let more = s.shell.app.doc.selected();
+  s = sim.tap(s, "Copy");
+  s = sim.send(sim.send(s, page.Goto(document.Pos { line: 2, col: 0 })), page.Tap(page.Paste));
+  test.assert_eq(f"{word}|{more}|{s.shell.app.doc.lines[2]}|{s.shell.app.doc.lines[3]}", "name|name = \"Ada\";\n  print(\"H|name = \"Ada\";|  print(\"H// A greeting.")
+}
+
+function test_find(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(editing(f, "hello.fern"), "Find");
+  s = sim.type_in(s, "find", "name");
+  let a = s.shell.app.doc.selection().0;
+  s = sim.tap(s, "Next");
+  let b = s.shell.app.doc.selection().0;
+  saved(s, "find");
+  s = sim.type_in(s, "with", "who");
+  s = sim.tap(s, "All");
+  test.assert_eq(f"{a.line}:{a.col} {b.line}:{b.col} {s.shell.app.doc.lines[4]} {s.shell.app.doc.lines[5]}", "4:6 5:20   let who = \"Ada\";   print(\"Hello, \" + who);")
+}
+
+// The definition of a name of the standard library opens its file, which the
+// person cannot change.
+function test_define(): test.TestOutcome {
+  let f = fake();
+  f.files.set(f.files.get().insert("/std/string.fern", "pub function len(): i32 {\n}\n"));
+  let s = editing(f, "hello.fern");
+  s = sim.send(s, page.Held(document.Pos { line: 5, col: 3 }));
+  s = sim.tap(s, "Definition");
+  let at = range(1, 0, 1, 1);
+  s = reply(s, f"{{\"uri\":\"file:///std/string.fern\",\"range\":{at}}}");
+  let line = s.shell.app.doc.caret.line;
+  s = sim.tap(s, "Insert {");
+  saved(s, "locked");
+  test.assert_eq(f"{s.shell.app.path} {line} {app_text(s).len()} {sim.shows(s, "Note")}", "/std/string.fern 1 28 true")
+}
+
+// The server goes away when the system needs memory. The next change starts
+// it again with the whole text.
+function test_server_again(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  s = sim.after(sim.send(s, page.Trim), 1000i64);
+  let gone = taken(f);
+  s = sim.after(sim.tap(s, "Insert {"), 1000i64);
+  test.assert_eq(f"{gone}|{taken(f)}", "unserve|serve; initialize+initialized; textDocument/didOpen; textDocument/completion; textDocument/documentSymbol")
+}
+
+function main(): i32 {
+  let r = test.new("the pages of the editor");
+  r = r.it("lists, makes and removes files", test_files);
+  r = r.it("types in a file", test_typing);
+  r = r.it("puts the caret at a finger", test_touch);
+  r = r.it("shows problems and offers", test_problems_and_offers);
+  r = r.it("builds and runs a program", test_run);
+  r = r.it("runs the main file of a module", test_run_beside);
+  r = r.it("selects and copies", test_selection);
+  r = r.it("finds and replaces", test_find);
+  r = r.it("opens a definition", test_define);
+  r = r.it("starts the server again", test_server_again);
+  r.finish()
+}

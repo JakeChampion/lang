@@ -270,6 +270,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-counter.apk -apk-key "$key" examples/android/counter/app.fern
           ./bin/fern -apk dist/apk/fern-todo.apk -apk-key "$key" examples/android/todo/app.fern
           ./bin/fern -apk dist/apk/fern-dim.apk -apk-key "$key" examples/android/dim/app.fern
+          ./bin/fern -apk dist/apk/fern-notes.apk -apk-key "$key" examples/android/notes/app.fern
           ./bin/fern -apk dist/apk/fern-vpn.apk -apk-key "$key" examples/android/vpn/app.fern
           ./bin/fern -apk dist/apk/fern-fluid.apk -apk-key "$key" examples/android/fluid/app.fern
           ./bin/fern -apk dist/apk/fern-native.apk -apk-key "$key" -apk-package dev.fern.native -apk-label "Fern Native" examples/android/native/app.fern
@@ -295,6 +296,8 @@ jobs:
           ./bin/fern -apk dist/apk/fern-read.apk -apk-key "$key" examples/android/read/app.fern
           ./bin/fern -apk dist/apk/fern-map.apk -apk-key "$key" examples/android/map/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
+          scripts/fern-embed-stage build/embed
+          ./bin/fern -O -embed build/embed -apk dist/apk/fern-edit.apk -apk-key "$key" examples/android/edit/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
           ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
           ./bin/fern -apk dist/apk/fern-dictate.apk -apk-key "$key" examples/android/dictate/app.fern
@@ -440,6 +443,7 @@ jobs:
             | Press, an image converter           | `fern-press.apk`       |
             | Photos, a photo gallery             | `fern-photos.apk`      |
             | A terminal emulator                 | `fern-terminal.apk`    |
+            | An editor that runs Fern programs   | `fern-edit.apk`        |
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | Breaker, a game of bricks           | `fern-breaker.apk`     |
@@ -460,6 +464,7 @@ jobs:
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
             | A to-do list with a text field      | `fern-todo.apk`        |
             | A darker screen with a colour       | `fern-dim.apk`         |
+            | Notes with a pen or a finger        | `fern-notes.apk`       |
             | A blocker of ads, and WireGuard     | `fern-vpn.apk`         |
             | A fluid simulation on the GPU       | `fern-fluid.apk`       |
             | The smallest NativeActivity         | `fern-native.apk`      |

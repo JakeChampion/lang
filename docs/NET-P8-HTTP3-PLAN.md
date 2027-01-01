@@ -1,6 +1,6 @@
 # Net P8: QUIC and HTTP/3 — the plan
 
-Status: [plan] in progress. Slices 1 to 9, 4b and 0-RTT landed. Open: the rest of 10 (speed) and the h3spec case of 0-RTT.
+Status: [plan] in progress. Slices 1 to 9, 4b and 0-RTT landed. Open: the rest of 10 (speed), and a test that a TCP and a QUIC server take each other's tickets.
 
 How QUIC (RFC 9000, 9001, 9002) and HTTP/3 (RFC 9114, with QPACK, RFC 9204)
 are built into the standard library, in the order they land. One PR per
@@ -364,5 +364,5 @@ ticket one time. On a resumed connection, it sends a safe method in 0-RTT
 and any other method after the handshake. It sends a request again after the
 handshake when the server answers its 0-RTT copy with 425.
 
-Two items stay open. h3spec's 0-RTT case has not run against the server
-yet. No test makes a TCP and a QUIC server take each other's tickets.
+h3spec's 0-RTT case passes on the nightly run. One item stays open: no test
+makes a TCP and a QUIC server take each other's tickets.

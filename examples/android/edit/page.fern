@@ -1,0 +1,540 @@
+// The editor with no screen and no phone: its state, its messages, and what
+// it asks of the phone. view.fern shows the state, and app.fern does what
+// it asks.
+import "core/cmp";
+import "std/array";
+import "std/string";
+import "std/utf8";
+import "./document";
+import "./server";
+import "./tools";
+
+// What is open below the text.
+pub enum Panel { Closed, Console, Errors, Outline, Find, About(string) }
+
+@derive(cmp.Eq)
+pub enum Work { Idle, Building, Running }
+
+// What the phone must do.
+pub enum Do {
+  // Lists the files of the projects.
+  Scan,
+  // Reads a file and shows the line and the column of the place.
+  Fetch(string, document.Pos),
+  Keep(string, string),
+  Erase(string),
+  // Starts the server, and sends it bytes.
+  Serve,
+  Tell(string),
+  Unserve,
+  // Builds the program of a file, starts the last build of it, sends a line
+  // to it, and stops it.
+  Build(string),
+  Start(string),
+  Feed(string),
+  Stop,
+  // The text that the keyboard edits, and its caret. `Raise` also shows the
+  // keyboard.
+  Keys(string, i32),
+  Raise(string, i32),
+  Clip(string),
+  Unclip,
+}
+
+pub enum Msg {
+  Scanned(string[]),
+  Fetched(string, string, document.Pos),
+  Missing(string),
+  Unsaved(string),
+  Heard(u8[]),
+  Lost,
+  Printed(u8[]),
+  Ended(i32),
+  Slow,
+  Refused(string),
+  Unclipped(string),
+  // The keyboard changed its text, and a key with its modifiers.
+  Typed(string),
+  Key(i32, i32),
+  Char(i32),
+  // A tap and a long press on the text, and a handle that moved: the end of
+  // the selection when the flag is true.
+  Touched(document.Pos),
+  Held(document.Pos),
+  Dragged(bool, document.Pos),
+  Put(string),
+  Take(string),
+  Tap(Act),
+  Goto(document.Pos),
+  Jump(string, document.Pos),
+  Show(Panel),
+  // The fields.
+  Name(string),
+  Create,
+  Seek(string),
+  With(string),
+  Input(string),
+  Enter,
+  Open(string),
+  Mark(string),
+  Remove,
+  Back,
+  Beat,
+  // The system needs memory.
+  Trim,
+}
+
+// The buttons.
+pub enum Act { Run, Halt, Undo, Redo, Copy, Cut, Paste, All, Comment, Deeper, Shallower, Define, Explain, Format, Next, Previous, Change, ChangeAll, Tools }
+
+// `root` is the directory of the projects. `path` is the open file, or "" on
+// the page of the files, and `locked` tells that the person cannot change
+// it. `told` is the count of edits that the server has, or -1. `fresh` tells
+// that the person typed after the last beat. `seek` counts the requests to
+// show the caret. `held` is the text of the keyboard with its caret. `marked`
+// is the file that the person can remove.
+pub struct Model {
+  root: string,
+  files: string[],
+  name: string,
+  marked: string,
+  path: string,
+  locked: bool,
+  doc: document.Document,
+  typing: bool,
+  tools: bool,
+  held: (string, i32),
+  seek: i32,
+  client: server.Client,
+  up: bool,
+  told: i32,
+  version: i32,
+  fresh: bool,
+  problems: server.Problem[],
+  symbols: server.Symbol[],
+  offers: server.Offer[],
+  wanted: bool,
+  panel: Panel,
+  work: Work,
+  target: string,
+  output: string,
+  rest: u8[],
+  input: string,
+  find: string,
+  with: string,
+  todo: Do[],
+}
+
+// The most bytes of output that the console keeps.
+const OUTPUT: i32 = 60000;
+
+// The most milliseconds from a change to the check of the file, when the
+// server is not at work.
+const BEAT: i32 = 150;
+
+pub function start(root: string): Model {
+  Model { root: root, files: [], name: "", marked: "", path: "", locked: false, doc: document.open(""), typing: false, tools: false, held: ("", 0), seek: 0, client: server.client(), up: false, told: -1, version: 1, fresh: false, problems: [], symbols: [], offers: [], wanted: false, panel: Closed, work: Idle, target: "", output: "", rest: [], input: "", find: "", with: "", todo: [Scan] }
+}
+
+function (m: Model) asks(d: Do): Model {
+  Model { ...m, todo: m.todo.append(d) }
+}
+
+// The program sends `Beat` after this many milliseconds, or not when it is
+// -1.
+pub function wait(m: Model): i32 {
+  if m.fresh || m.path != "" && m.told != m.doc.edits && !m.client.waits_for(server.Outline) { BEAT } else { -1 }
+}
+
+// The name of a file for the person: its path in the directory of the
+// projects.
+pub function (m: Model) short(path: string): string {
+  path.remove_prefix(m.root + "/")
+}
+
+// The model after `next` changed the document: the keyboard gets the new
+// line, and the list goes to the caret.
+function edited(m: Model, next: document.Document): Model {
+  let changed = next.edits != m.doc.edits;
+  if changed && m.locked {
+    return Model { ...m, panel: About("This file is a part of the compiler. You cannot change it.") };
+  }
+  let out = Model { ...m, doc: next, seek: m.seek + 1, fresh: m.fresh || changed, offers: if changed { m.offers } else { [] } };
+  let field = next.field();
+  if !m.typing || field.0 == m.held.0 && field.1 == m.held.1 {
+    return out;
+  }
+  Model { ...out, held: field }.asks(Keys(field.0, field.1))
+}
+
+// Shows the text of `path`, which the phone read.
+function fetched(m: Model, path: string, text: string, at: document.Pos): Model {
+  let d = document.open(text);
+  let out = m;
+  if out.up && out.path != "" {
+    out = out.asks(Tell(server.closed(out.path)));
+  }
+  Model { ...out, path: path, locked: !path.starts_with(m.root + "/"), doc: d.go(d.near(at), false), typing: false, tools: false, held: ("", 0), seek: m.seek + 1, told: -1, fresh: false, problems: [], symbols: [], offers: [], wanted: false, panel: Closed }
+}
+
+// Gives the server the last text, and asks for the outline. The server
+// answers in order, so the answer tells that it checked the text.
+function synced(m: Model): Model {
+  if m.path == "" {
+    return m;
+  }
+  let out = m;
+  if !m.locked && m.doc.changed() {
+    out = Model { ...out, doc: m.doc.kept() }.asks(Keep(m.path, m.doc.text()));
+  }
+  if !out.up {
+    let (c, hello) = server.client().start(m.root);
+    out = Model { ...out, client: c, up: true, told: -1 }.asks(Serve).asks(Tell(hello));
+  }
+  if out.told == out.doc.edits {
+    return out;
+  }
+  let text = out.doc.text();
+  let first = out.told < 0;
+  out = Model { ...out, told: out.doc.edits, version: out.version + 1 };
+  out = out.asks(Tell(if first { server.opened(out.path, text) } else { server.changed(out.path, out.version, text) }));
+  if out.wanted {
+    let (c, ask) = out.client.about(server.Complete, out.path, out.doc, out.doc.caret);
+    out = Model { ...out, client: c, wanted: false }.asks(Tell(ask));
+  }
+  let (c, ask) = out.client.outline(out.path);
+  Model { ...out, client: c }.asks(Tell(ask))
+}
+
+function beat(m: Model): Model {
+  if m.fresh {
+    return Model { ...m, fresh: false };
+  }
+  if m.client.waits_for(server.Outline) { m } else { synced(m) }
+}
+
+// The word before the caret that a completion replaces.
+pub function (m: Model) prefix(): string {
+  let line = m.doc.lines[m.doc.caret.line];
+  let from = m.doc.caret.col;
+  while from > 0 && is_word(line[from - 1]) {
+    from -= 1;
+  }
+  line.slice_snap(from, m.doc.caret.col)
+}
+
+function is_word(b: u8): bool {
+  b >= 'a' as u8 && b <= 'z' as u8 || b >= 'A' as u8 && b <= 'Z' as u8 || b >= '0' as u8 && b <= '9' as u8 || b == '_' as u8
+}
+
+// The offers that go on with the word before the caret, at most `n`.
+pub function (m: Model) fitting(n: i32): server.Offer[] {
+  let word = m.prefix();
+  let out: server.Offer[] = [];
+  for o in m.offers {
+    if out.len() < n && o.label.len() > word.len() && o.label.starts_with(word) {
+      out = out.append(o);
+    }
+  }
+  out
+}
+
+function answered(m: Model, a: server.Answer): Model {
+  match a {
+    server.Problems(path, ps) => if path == m.path { Model { ...m, problems: ps.map((p: server.Problem): server.Problem => server.Problem { ...p, from: server.in_document(m.doc, p.from), to: server.in_document(m.doc, p.to) }) } } else { m },
+    // A file with a syntax error has no outline, so the last one stays.
+    server.Symbols(ss) => if ss.len() > 0 || m.problems.len() == 0 { Model { ...m, symbols: ss } } else { m },
+    server.Offers(os) => Model { ...m, offers: os },
+    server.Place(path, p) => if path == m.path { moved(m, server.in_document(m.doc, p)) } else { synced(m).asks(Fetch(path, p)) },
+    server.Note(t) => if t == "" { m } else { Model { ...m, panel: About(signature(t)) } },
+    server.Formatted(t) => if t == "" { m } else { edited(m, m.doc.formatted(t)) },
+    _ => m,
+  }
+}
+
+// The text of a note with no marks of Markdown.
+function signature(t: string): string {
+  t.replace("```fern\n", "").replace("\n```", "").trim().to_owned()
+}
+
+// Puts the caret at `p`.
+function moved(m: Model, p: document.Pos): Model {
+  edited(Model { ...m, tools: false }, m.doc.go(p, false))
+}
+
+// Adds `text` to the console.
+function said(m: Model, text: string): Model {
+  let all = m.output + text;
+  Model { ...m, output: if all.len() > OUTPUT { all.slice_snap(all.len() - OUTPUT, all.len()) } else { all } }
+}
+
+// Adds a line of the editor itself to the console.
+function line(m: Model, text: string): Model {
+  let gap = if m.output == "" || m.output.ends_with("\n") { "" } else { "\n" };
+  said(m, gap + text + "\n")
+}
+
+function printed(m: Model, more: u8[]): Model {
+  let bytes = m.rest.concat(more);
+  let n = tools.whole(bytes);
+  said(Model { ...m, rest: bytes.slice(n, bytes.len()) }, tools.plain(utf8.from_bytes_lossy(bytes[0:n])))
+}
+
+// The build or the program stopped with the status `status`.
+function ended(m: Model, status: i32): Model {
+  let out = Model { ...m, work: Idle, rest: [] };
+  if m.work == Building {
+    if status == 0 {
+      return Model { ...out, work: Running }.asks(Start(m.target));
+    }
+    return line(out, "The build stopped.");
+  }
+  line(out, f"The program ended with the status {status}.")
+}
+
+// The main file of the program of the open file: the file itself when it
+// has a `main`, or else `main.fern` in the same directory.
+function main_file(m: Model): string {
+  for line in m.doc.lines {
+    if line.starts_with("function main(") {
+      return m.path;
+    }
+  }
+  let beside = m.path.slice_snap(0, m.path.last_index_of("/").unwrap_or(0)) + "/main.fern";
+  if m.files.contains(m.short(beside)) { beside } else { m.path }
+}
+
+function run(m: Model): Model {
+  if m.work != Idle || m.locked {
+    return m;
+  }
+  let out = synced(m);
+  let target = main_file(out);
+  Model { ...out, panel: Console, work: Building, target: target, output: "", rest: [], input: "", typing: false }.asks(Build(target))
+}
+
+function about(m: Model, a: server.Ask): Model {
+  let out = synced(m);
+  let (c, ask) = out.client.about(a, out.path, out.doc, out.doc.caret);
+  Model { ...out, client: c, tools: false }.asks(Tell(ask))
+}
+
+function found(m: Model, back: bool): Model {
+  match m.doc.find(m.find, back) {
+    Some((a, b)) => edited(m, m.doc.select(a, b)),
+    None => m,
+  }
+}
+
+function copied(m: Model): Model {
+  if m.doc.selects() { m.asks(Clip(m.doc.selected())) } else { m }
+}
+
+function acted(m: Model, a: Act): Model {
+  match a {
+    Run => run(m),
+    Halt => m.asks(Stop),
+    Undo => edited(m, m.doc.undo()),
+    Redo => edited(m, m.doc.redo()),
+    Copy => Model { ...copied(m), tools: false },
+    Cut => if m.doc.selects() { edited(Model { ...copied(m), tools: false }, m.doc.insert("")) } else { m },
+    Paste => Model { ...m, tools: false }.asks(Unclip),
+    All => edited(Model { ...m, tools: true }, m.doc.select_all()),
+    Tools => Model { ...m, tools: !m.tools },
+    Comment => edited(m, m.doc.comment()),
+    Deeper => edited(m, m.doc.indent(false)),
+    Shallower => edited(m, m.doc.indent(true)),
+    _ => asked(m, a),
+  }
+}
+
+// The buttons that ask the server, and those of the find panel.
+function asked(m: Model, a: Act): Model {
+  match a {
+    Define => about(m, server.Define),
+    Explain => about(m, server.Hover),
+    Format => {
+      let out = synced(m);
+      let (c, ask) = out.client.format(out.path);
+      return Model { ...out, client: c }.asks(Tell(ask));
+    },
+    Next => found(m, false),
+    Previous => found(m, true),
+    Change => if m.find != "" && m.doc.selected() == m.find { found(edited(m, m.doc.insert(m.with)), false) } else { found(m, false) },
+    ChangeAll => if m.find == "" { m } else { edited(m, m.doc.replace_all(m.find, m.with)) },
+    _ => m,
+  }
+}
+
+const SHIFT: i32 = 1;
+
+const CTRL: i32 = 4096;
+
+// A key of a keyboard with the key code `code` of Android.
+function key(m: Model, code: i32, meta: i32): Model {
+  if (meta & CTRL) != 0 {
+    return shortcut(m, code);
+  }
+  let shift = (meta & SHIFT) != 0;
+  match code {
+    19 => edited(m, m.doc.move(document.Up, shift)),
+    20 => edited(m, m.doc.move(document.Down, shift)),
+    21 => edited(m, m.doc.move(document.Left, shift)),
+    22 => edited(m, m.doc.move(document.Right, shift)),
+    122 => edited(m, m.doc.move(document.Home, shift)),
+    123 => edited(m, m.doc.move(document.End, shift)),
+    61 => if m.doc.selects() || shift { edited(m, m.doc.indent(shift)) } else { edited(m, m.doc.insert("  ")) },
+    66 => edited(m, m.doc.newline()),
+    67 => edited(m, m.doc.backspace()),
+    _ => m,
+  }
+}
+
+// The key `code` with Ctrl.
+function shortcut(m: Model, code: i32): Model {
+  match code {
+    29 => acted(m, All),
+    31 => acted(m, Copy),
+    34 => Model { ...m, panel: Find },
+    46 => acted(m, Run),
+    50 => acted(m, Paste),
+    52 => acted(m, Cut),
+    53 => acted(m, Redo),
+    54 => acted(m, Undo),
+    76 => acted(m, Comment),
+    _ => m,
+  }
+}
+
+// A tap at `p` puts the caret there and shows the keyboard.
+function touched(m: Model, p: document.Pos): Model {
+  let out = moved(Model { ...m, typing: false }, p);
+  if m.locked {
+    return out;
+  }
+  let field = out.doc.field();
+  Model { ...out, typing: true, held: field }.asks(Raise(field.0, field.1))
+}
+
+// The keyboard has the new text `next`.
+function typed(m: Model, next: string): Model {
+  let (old, caret) = m.held;
+  if next == old {
+    return m;
+  }
+  let d = m.doc.typed(next);
+  let (_, at) = d.field();
+  let out = edited(Model { ...m, held: (next, at), tools: false }, d);
+  Model { ...out, wanted: true }
+}
+
+// The document with the end or the start of the selection at `p`.
+function dragged(m: Model, end: bool, p: document.Pos): Model {
+  let (a, b) = m.doc.selection();
+  let (from, to) = if end { (a, p) } else { (p, b) };
+  if document.before(from, to) { edited(m, m.doc.select(from, to)) } else { m }
+}
+
+// A new file with the name `m.name`.
+function created(m: Model): Model {
+  let name = m.name.trim();
+  if name == "" || name.starts_with("/") || name.contains("..") {
+    return m;
+  }
+  let file = if name.contains(".") { name.to_owned() } else { name + ".fern" };
+  if m.files.contains(file) {
+    return Model { ...m, name: "" }.asks(Fetch(m.root + "/" + file, document.start()));
+  }
+  let text = if file.ends_with(".fern") { "function main(): i32 {\n  print(\"Hello\");\n  0\n}\n" } else { "" };
+  Model { ...m, name: "", files: m.files.append(file) }.asks(Keep(m.root + "/" + file, text)).asks(Fetch(m.root + "/" + file, document.start()))
+}
+
+// Closes what is on top: the panel, the selection, and then the file.
+function back(m: Model): Model {
+  match m.panel {
+    Closed => {
+      if m.tools {
+        return Model { ...m, tools: false, doc: m.doc.go(m.doc.caret, false) };
+      }
+      let out = synced(m);
+      if out.up {
+        out = out.asks(Tell(server.closed(out.path)));
+      }
+      return Model { ...out, path: "", problems: [], symbols: [], offers: [], typing: false, told: -1, marked: "" }.asks(Scan);
+    },
+    _ => {}
+  }
+  Model { ...m, panel: Closed }
+}
+
+pub function step(m: Model, msg: Msg): Model {
+  match msg {
+    Typed(t) => typed(m, t),
+    Key(code, meta) => key(m, code, meta),
+    Char(c) => if c < 32 || c == 127 { m } else { Model { ...edited(m, m.doc.type_text((c as char).to_string())), wanted: true } },
+    Touched(p) => touched(m, p),
+    Held(p) => {
+      let (a, b) = m.doc.word(p);
+      return edited(Model { ...m, tools: true }, m.doc.select(a, b));
+    },
+    Dragged(end, p) => dragged(m, end, p),
+    Put(s) => Model { ...edited(m, if s == "\t" { m.doc.insert("  ") } else { m.doc.type_text(s) }), wanted: true },
+    Take(label) => Model { ...edited(m, m.doc.replace(document.Pos { ...m.doc.caret, col: m.doc.caret.col - m.prefix().len() }, m.doc.caret, label)), offers: [] },
+    Tap(a) => acted(m, a),
+    Goto(p) => moved(m, p),
+    Jump(path, p) => if path == m.path { moved(m, m.doc.near(p)) } else { synced(m).asks(Fetch(path, p)) },
+    // A field of the panel takes the keyboard.
+    Show(p) => Model { ...m, panel: p, typing: false, tools: false },
+    Beat => beat(m),
+    _ => other(m, msg),
+  }
+}
+
+// The server stopped. The next change starts it again. A change that the
+// beat did not see yet is such a change.
+function unserved(m: Model): Model {
+  Model { ...m, up: false, client: server.client(), told: if m.fresh { -1 } else { m.doc.edits }, symbols: [], offers: [] }
+}
+
+// The messages of the phone.
+function other(m: Model, msg: Msg): Model {
+  match msg {
+    Scanned(files) => Model { ...m, files: files },
+    Fetched(path, text, at) => synced(fetched(m, path, text, at)),
+    Missing(path) => Model { ...m, panel: About("The app cannot read " + m.short(path) + ".") },
+    Unsaved(path) => Model { ...m, doc: m.doc.unkept(), panel: About("The app cannot write " + m.short(path) + ". The phone can be full.") },
+    Heard(bytes) => {
+      let (c, answers) = m.client.take(bytes);
+      let out = Model { ...m, client: c };
+      for a in answers {
+        out = answered(out, a);
+      }
+      return out;
+    },
+    Lost => unserved(m),
+    Trim => unserved(m.asks(Unserve)),
+    Printed(bytes) => printed(m, bytes),
+    Ended(status) => ended(m, status),
+    Slow => line(m, "This phone does not let an app start the program, so the interpreter runs it."),
+    Refused(why) => line(Model { ...m, work: Idle }, why),
+    Unclipped(t) => edited(m, m.doc.insert(t)),
+    _ => field(m, msg),
+  }
+}
+
+// The messages of the fields and of the page of the files.
+function field(m: Model, msg: Msg): Model {
+  match msg {
+    Name(s) => Model { ...m, name: s },
+    Create => created(m),
+    Seek(s) => found(Model { ...m, find: s, typing: false, doc: m.doc.go(m.doc.selection().0, false) }, false),
+    With(s) => Model { ...m, with: s, typing: false },
+    Input(s) => Model { ...m, input: s },
+    Enter => if m.work == Running { Model { ...m, input: "" }.asks(Feed(m.input + "\n")) } else { m },
+    Open(name) => m.asks(Fetch(m.root + "/" + name, document.start())),
+    Mark(name) => Model { ...m, marked: name },
+    Remove => Model { ...m, marked: "" }.asks(Erase(m.root + "/" + m.marked)).asks(Scan),
+    Back => back(m),
+    _ => m,
+  }
+}

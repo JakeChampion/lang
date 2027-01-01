@@ -1,0 +1,368 @@
+// The page on the GPU. Tiles of the page are in the memory of the GPU, and a
+// frame draws them at the place of the camera. The line that a finger draws
+// now changes only the tiles below it, so its cost does not grow with the page.
+import "core/cmp";
+import "core/map";
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/ui/painter";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "./hand";
+import "./ink";
+import "./paper";
+
+// What the window shows. `moving` tells that the zoom can change with the
+// next frame.
+pub struct Scene { strokes: ink.Stroke[], live: Option[ink.Stroke], cam: hand.Cam, d: f64, dark: bool, moving: bool }
+
+// The side of a tile in pixels.
+const SIDE: i32 = 256;
+
+// The time in ns that a frame gives to new tiles.
+const SLICE: i64 = 5000000i64;
+
+// A tile: its pixels with no live line, and its texture. `old` tells that the
+// strokes changed since.
+struct Tile { frame: draw.Frame, tex: gl.Texture, old: bool }
+
+// The tiles of one scale, in pixels for each unit of the page.
+struct Layer { scale: f64, tiles: Map[i64, Tile] }
+
+// The line that the touch draws. `done` is the count of its curves that are on
+// the covers of the tiles. `shown` has the tiles whose texture has a part of
+// the line, and `tip` has those with its end.
+struct Live { done: i32, covers: Map[i64, u8[]], shown: i64[], tip: i64[] }
+
+// `last` is the layer of the scale before, which shows until the layer `now`
+// has each tile of the window.
+struct Show { scene: Option[Scene], now: Option[Layer], last: Option[Layer], live: Live, busy: bool }
+
+pub struct Stage { show: Cell[Show], clock: () => i64 }
+
+function no_live(): Live {
+  Live { done: 0, covers: map_new(8), shown: [], tip: [] }
+}
+
+function empty(): own Show {
+  Show { scene: None, now: None, last: None, live: no_live(), busy: false }
+}
+
+pub function new(clock: () => i64): Stage {
+  Stage { show: cell_new(empty()), clock: clock }
+}
+
+// The window needs one more frame, because a tile is not ready.
+pub function busy(st: Stage): bool {
+  st.show.get().busy
+}
+
+function key(x: i32, y: i32): i64 {
+  y as i64 << 32 | x as i64 & 4294967295i64
+}
+
+function place(k: i64): (i32, i32) {
+  (k as i32, (k >> 32) as i32)
+}
+
+function free(l: Option[Layer]): () {
+  if let Some(it) = l {
+    for e in it.tiles.entries() {
+      gl.free(e.1.tex);
+      draw.release(e.1.frame);
+    }
+  }
+}
+
+function tile_of(px: i32): i32 {
+  (px as f64 / (SIDE as f64)).floor() as i32
+}
+
+// The tiles below the box `b`.
+function below(b: ink.Box, scale: f64): i64[] {
+  let (x, y, w, h) = paper.pixels_of(b, scale);
+  let out: i64[] = [];
+  for row in tile_of(y)..tile_of(y + h) + 1 {
+    for col in tile_of(x)..tile_of(x + w) + 1 {
+      out = out.append(key(col, row));
+    }
+  }
+  out
+}
+
+// The page changed as `news` tells, and the window shows `scene` from the next
+// frame on.
+pub function show(st: Stage, scene: Scene, news: hand.News[]): () {
+  let s = st.show.replace(empty());
+  let now = s.now;
+  let last = s.last;
+  for n in news {
+    match n {
+      hand.All => {
+        free(now);
+        free(last);
+        now = None;
+        last = None;
+      },
+      hand.Drew(one) => {
+        now = changed(now, one.box, Some(one), scene.dark);
+        free(last);
+        last = None;
+      },
+      hand.Part(box) => {
+        now = changed(now, box, None, scene.dark);
+        free(last);
+        last = None;
+      }
+    }
+  }
+  st.show.set(Show { scene: Some(scene), now: now, last: last, live: s.live, busy: true });
+}
+
+// The layer after a change in the box `b`. A new stroke goes over the pixels
+// of its tiles. A tile with another change gets new pixels in a later frame.
+function changed(l: Option[Layer], b: ink.Box, one: Option[ink.Stroke], dark: bool): Option[Layer] {
+  let Some(it) = l else {
+    return None;
+  };
+  let tiles = it.tiles;
+  if b.empty() {
+    return l;
+  }
+  // A box can have more tiles than the layer.
+  let (x, y, w, h) = paper.pixels_of(b, it.scale);
+  for e in it.tiles.entries() {
+    let (tx, ty) = place(e.0);
+    if tx * SIDE < x + w && x < (tx + 1) * SIDE && ty * SIDE < y + h && y < (ty + 1) * SIDE {
+      if let Some(s) = one {
+        paper.stroke(e.1.frame, tx * SIDE, ty * SIDE, it.scale, s, dark);
+        let _ = e.1.tex.update(e.1.frame);
+      } else {
+        tiles = tiles.insert(e.0, Tile { ...e.1, old: true });
+      }
+    }
+  }
+  Some(Layer { scale: it.scale, tiles: tiles })
+}
+
+// The tile k of the layer with the strokes of the page.
+function painted(k: i64, scale: f64, was: Option[Tile], c: Scene): Tile {
+  let (x, y) = place(k);
+  let f = match was {
+    Some(t) => t.frame,
+    None => draw.offscreen(SIDE, SIDE),
+  };
+  paper.page(f, x * SIDE, y * SIDE, scale, c.strokes, c.dark, true);
+  let tex = match was {
+    Some(t) => t.tex,
+    None => gl.texture(f).smooth(),
+  };
+  if was.is_some() {
+    let _ = tex.update(f);
+  }
+  Tile { frame: f, tex: tex, old: false }
+}
+
+// The pixel of the window for the pixel `px` of a layer, when the window starts
+// at `from`. Each half goes up on both sides of 0, so two tiles have no gap
+// between them.
+function across(px: i32, from: f64, layer: f64, scale: f64): i32 {
+  (px as f64 * (scale / layer) + 0.5).floor() as i32 - (from * scale - 0.5).ceil() as i32
+}
+
+// The tiles of a layer that the window shows, the nearest to its middle first.
+function seen(c: Scene, layer: f64, w: i32, h: i32): i64[] {
+  let scale = c.cam.zoom * c.d;
+  let b = ink.Box { x0: c.cam.x, y0: c.cam.y, x1: c.cam.x + w as f64 / scale, y1: c.cam.y + h as f64 / scale };
+  let (mx, my) = ((b.x0 + b.x1) / 2.0 * layer / (SIDE as f64) - 0.5, (b.y0 + b.y1) / 2.0 * layer / (SIDE as f64) - 0.5);
+  let far = (k: i64): f64 => {
+    let (x, y) = place(k);
+    (x as f64 - mx).hypot(y as f64 - my)
+  };
+  cmp.sort_by(below(b, layer), (p: i64, q: i64): i32 => if far(p) < far(q) { -1 } else if far(p) > far(q) { 1 } else { 0 })
+}
+
+// Draws the tiles of `l` on the window.
+function put(canvas: gl.Canvas, l: Layer, c: Scene): () {
+  let scale = c.cam.zoom * c.d;
+  for k in seen(c, l.scale, canvas.width(), canvas.height()) {
+    if let Some(t) = l.tiles.get(k) {
+      let (x, y) = place(k);
+      let (x0, y0) = (across(x * SIDE, c.cam.x, l.scale, scale), across(y * SIDE, c.cam.y, l.scale, scale));
+      let (x1, y1) = (across((x + 1) * SIDE, c.cam.x, l.scale, scale), across((y + 1) * SIDE, c.cam.y, l.scale, scale));
+      canvas.draw_part(t.tex, gl.Part { x: 0, y: 0, w: SIDE, h: SIDE }, gl.Part { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, 1.0, gl.no_fade(), 0, canvas.height());
+    }
+  }
+}
+
+// The layers for the scale of the camera. While two fingers zoom, the tiles
+// keep their scale, and the GPU makes them larger or smaller.
+function layered(s: Show, c: Scene): (Layer, Option[Layer]) {
+  let scale = c.cam.zoom * c.d;
+  let Some(l) = s.now else {
+    return (Layer { scale: scale, tiles: map_new(128) }, s.last);
+  };
+  let times = scale / l.scale;
+  if times == 1.0 || c.moving && times > 0.5 && times < 2.0 {
+    return (l, s.last);
+  }
+  free(s.last);
+  (Layer { scale: scale, tiles: map_new(128) }, Some(l))
+}
+
+// The layer without the tiles that are far from the window.
+function near(l: Layer, c: Scene, w: i32, h: i32): Layer {
+  let scale = c.cam.zoom * c.d;
+  let (x, y) = (c.cam.x * l.scale, c.cam.y * l.scale);
+  let (x1, y1) = (x + w as f64 / scale * l.scale, y + h as f64 / scale * l.scale);
+  let side = SIDE as f64;
+  let tiles = l.tiles;
+  for e in l.tiles.entries() {
+    let (tx, ty) = place(e.0);
+    let (left, top) = (tx as f64 * side, ty as f64 * side);
+    if left + 2.0 * side < x || top + 2.0 * side < y || left - side > x1 || top - side > y1 {
+      gl.free(e.1.tex);
+      draw.release(e.1.frame);
+      tiles = tiles.remove(e.0);
+    }
+  }
+  Layer { scale: l.scale, tiles: tiles }
+}
+
+function with_key(ks: i64[], k: i64): i64[] {
+  if ks.contains(k) { ks } else { ks.append(k) }
+}
+
+// The cover of the tile k.
+function cover_of(k: i64, scale: f64, cov: Option[u8[]]): ink.Cover {
+  let (x, y) = place(k);
+  let m = ink.cover(x * SIDE, y * SIDE, SIDE, SIDE, scale);
+  match cov {
+    Some(c) => ink.Cover { ...m, cov: c },
+    None => m,
+  }
+}
+
+// Puts the live line on the textures of its tiles.
+function inked(l: Layer, was: Live, c: Scene): Live {
+  let none: i64[] = [];
+  let Some(s) = c.live else {
+    for k in was.shown {
+      if let Some(t) = l.tiles.get(k) {
+        let _ = t.tex.update(t.frame);
+      }
+    }
+    return if was.shown.len() == 0 { was } else { no_live() };
+  };
+  let covers = was.covers;
+  let fresh: i64[] = was.tip;
+  for k in was.done..s.settled() {
+    let curve = s.curve(k);
+    for at in below(curve.box(), l.scale) {
+      if l.tiles.get(at).is_some() {
+        let old = covers.get(at);
+        covers = covers.remove(at);
+        covers = covers.insert(at, cover_of(at, l.scale, old).draw(curve).cov);
+        fresh = with_key(fresh, at);
+      }
+    }
+  }
+  let tip = none;
+  for at in below(s.tip().box(), l.scale) {
+    if l.tiles.get(at).is_some() {
+      tip = tip.append(at);
+      fresh = with_key(fresh, at);
+    }
+  }
+  let shown = was.shown;
+  let f = draw.offscreen(SIDE, SIDE);
+  for at in fresh {
+    if let Some(t) = l.tiles.get(at) {
+      f.blit(t.frame, 0, 0);
+      let m = cover_of(at, l.scale, covers.get(at));
+      if tip.contains(at) {
+        m = m.draw(s.tip());
+      }
+      f.mask(0, 0, SIDE, SIDE, m.cov, paper.color(s.ink, s.kind, c.dark));
+      let _ = t.tex.update(f);
+      shown = with_key(shown, at);
+    }
+  }
+  draw.release(f);
+  Live { done: s.settled(), covers: covers, shown: shown, tip: tip }
+}
+
+// Draws one frame. `fresh` is true for a context that the stage did not see
+// yet: it has no texture of the one before.
+pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
+  let s = st.show.replace(empty());
+  let Some(c) = s.scene else {
+    st.show.set(s);
+    return;
+  };
+  if fresh {
+    for l in [s.now, s.last] {
+      if let Some(it) = l {
+        for e in it.tiles.entries() {
+          draw.release(e.1.frame);
+        }
+      }
+    }
+    s = Show { ...empty(), scene: Some(c) };
+  }
+  let (first, last) = layered(s, c);
+  let l = near(first, c, canvas.width(), canvas.height());
+  let live = s.live;
+  let until = st.clock() + SLICE;
+  let left = false;
+  let made = 0;
+  for k in seen(c, l.scale, canvas.width(), canvas.height()) {
+    let was = l.tiles.get(k);
+    let ready = match was {
+      Some(t) => !t.old,
+      None => false,
+    };
+    if !ready {
+      if made > 0 && st.clock() > until {
+        left = true;
+      } else {
+        l = Layer { scale: l.scale, tiles: l.tiles.insert(k, painted(k, l.scale, was, c)) };
+        made += 1;
+      }
+    }
+  }
+  if made > 0 && c.live.is_some() {
+    // The line goes on the new tiles from its start.
+    live = Live { ...no_live(), shown: live.shown };
+  }
+  live = inked(l, live, c);
+  if !left {
+    free(last);
+    last = None;
+  }
+  if let Some(old) = last {
+    put(canvas, old, c);
+  }
+  put(canvas, l, c);
+  st.show.set(Show { scene: Some(c), now: Some(l), last: last, live: live, busy: left });
+}
+
+// The page for one frame of the app: the painter, and the drawer of the page.
+// The drawer is None while no page is open.
+pub function under(st: Stage, own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) {
+  if st.show.get().scene.is_none() {
+    return (p, None);
+  }
+  let fresh = painter.frames(p) == 0i64;
+  (p, Some((c: gl.Canvas): () => paint(st, c, fresh)))
+}
+
+// No page is open.
+pub function close(st: Stage): () {
+  let s = st.show.replace(empty());
+  free(s.now);
+  free(s.last);
+}

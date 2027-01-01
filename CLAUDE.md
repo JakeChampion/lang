@@ -49,10 +49,10 @@ the current priorities. Speed claims require repeatable comparisons.
 
 The reach goes below the OS as well: hosted apps, guest libraries inside someone
 else's firmware, drivers, and kernels are all targets, anchored by the long-term
-goal of an **entire OS written in Fern** — `docs/BARE-METAL-PLAN.md` for what that
-costs and in what order. The binding constraint there is the memory model, not
+goal of an **entire OS written in Fern** — `docs/BARE-METAL-PLAN.md` for the
+design and what is built. The binding constraint there is the memory model, not
 codegen: an interrupt handler is a second context racing non-atomic refcounts.
-Unscheduled; it constrains design choices today, it is not work in flight.
+Epic #14248 is complete: the compiler compiles itself on a Fern kernel in qemu.
 
 ## Targets
 
@@ -65,8 +65,9 @@ Unscheduled; it constrains design choices today, it is not work in flight.
   `wasi:http` proxy component. Tests use wasmtime.
 - **x86-64 Linux ELF**: baseline **x86-64-v3 plus AES-NI and the SHA
   extensions**. There is no Darwin x86-64.
-- **Also shipped:** `arm64-android`, `x86-64-android`, `arm64-freestanding` and
-  `x86-64-freestanding` (`docs/FREESTANDING-CORE.md`).
+- **Also shipped:** `arm64-android`, `x86-64-android`, `arm64-freestanding`,
+  `x86-64-freestanding` (`docs/FREESTANDING-CORE.md`), `arm64-kernel` and
+  `x86-64-kernel` (`docs/BARE-METAL-PLAN.md`).
 
 A selected instruction is a hard requirement: there is no runtime dispatch and
 no CPU check. To raise a baseline is a project decision, not a codegen one. The
@@ -125,7 +126,8 @@ user can provide.
   (`.claude/skills/simplified-technical-english/SKILL.md`): one instruction
   per sentence, about 20 words, active voice, no contractions, no semicolons,
   no metaphor, one name per thing. Code, identifiers, flags and quoted output
-  are exempt. Check a document with its `scripts/ste_check.py --no-vocab`.
+  are exempt. Check a document with
+  `.claude/skills/simplified-technical-english/scripts/ste_check.py --no-vocab`.
 
 `docs/AGENT-PROMPTING.md` has the rest: the model behaviours these four correct
 for, the harness settings no prompt can fix (effort levels, append-only history,

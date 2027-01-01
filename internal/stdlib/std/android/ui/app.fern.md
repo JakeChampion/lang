@@ -85,13 +85,18 @@ function italic_weights(): i32[] {
   [400, 700]
 }
 
-// The sans-serif fonts of the system.
-function system_fonts(ctx: android.App): text.Fonts {
+// The sans-serif fonts of the system, with its fixed-width font when `fixed`
+// is true.
+function system_fonts(ctx: android.App, fixed: bool): text.Fonts {
   let fs = text.system_with_italics(ctx, "sans-serif", weights(), italic_weights());
-  if fs.faces.len() > 0 {
+  if fs.faces.len() == 0 {
+    fs = text.system_with_italics(ctx, "Roboto", weights(), italic_weights());
+  }
+  if !fixed {
     return fs;
   }
-  text.system_with_italics(ctx, "Roboto", weights(), italic_weights())
+  let mono = text.system(ctx, "monospace", [400, 700]);
+  fs.with_fixed(mono.faces, mono.weights)
 }
 
 // `under` gives the picture that an app draws under its screen: the
@@ -117,6 +122,21 @@ function show_keyboard(ctx: android.App, text: string, lines: bool): () {
   }
 }
 
+// The value `i` of `all`, or `other` when there is none.
+function nth(all: f32[], i: i32, other: f64): f64 {
+  if i < all.len() { all[i] as f64 } else { other }
+}
+
+// The tool with the number `n` of `android.TouchPointer`.
+function tool_of(n: i32): ui.Tool {
+  match n {
+    2 => ui.Stylus,
+    3 => ui.Mouse,
+    4 => ui.Rubber,
+    _ => ui.Skin,
+  }
+}
+
 // The pointers of the Touch event of the step that runs, whose action is
 // `action`. The pointer of an action 6 lifts, and each pointer lifts at an
 // action 1 or 3.
@@ -127,7 +147,15 @@ function pointers(ctx: android.App, action: i32): ui.Pointer[] {
   for k in 0..all.len() {
     let p = all[k];
     let at = p.samples[p.samples.len() - 1];
-    out = out.append(ui.Pointer { id: p.id, x: at.x as i32, y: at.y as i32, down: action != 1 && action != 3 && !(action == 6 && k == lifts) });
+    let pressure = android.motion_axis(ctx, k, android.AXIS_PRESSURE);
+    let tilt = android.motion_axis(ctx, k, android.AXIS_TILT);
+    let turn = android.motion_axis(ctx, k, android.AXIS_ORIENTATION);
+    let dots: ui.Dot[] = [];
+    for i in 0..p.samples.len() {
+      let s = p.samples[i];
+      dots = dots.append(ui.Dot { ns: s.ns, x: s.x as f64, y: s.y as f64, pressure: nth(pressure, i, 1.0), tilt: nth(tilt, i, 0.0), turn: nth(turn, i, 0.0) });
+    }
+    out = out.append(ui.Pointer { id: p.id, x: at.x as i32, y: at.y as i32, down: action != 1 && action != 3 && !(action == 6 && k == lifts), tool: tool_of(p.tool), dots: dots });
   }
   out
 }
@@ -179,7 +207,7 @@ pub function run[S, M](ctx: android.App, own state: S, p: ui.Program[S, M]): S {
 // the GPU draws.
 pub function run_over[S, M](ctx: android.App, own state: S, p: ui.Program[S, M], under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): S {
   let dev = device(ctx, under);
-  let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx), dev);
+  let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx, p.fixed), dev);
   let last = android.run(ctx, first, (own s: ui.Shell[S, M], e: android.Event): ui.Shell[S, M] => ui.step(s, p, e), (s: ui.Shell[S, M]): i32 => ui.wait(s, p));
   last.app
 }

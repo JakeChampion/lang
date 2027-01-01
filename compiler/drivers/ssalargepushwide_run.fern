@@ -1,3 +1,4 @@
+import "../ssacondition" as condition;
 import "../ssalargepushwideranges" as ranges;
 import "../ssalargepushwidevalue" as value;
 import "./ssalargepushpartitions" as legacy_ranges;
@@ -170,7 +171,7 @@ function arithmetic(): () {
   r = ranges.Interval { low: 0, high: 17179869184 };
   v = value.original(r);
   let c = value.compare(r, v, 17179869184 as i64);
-  require(c.less == -1 && c.equal == -1 && c.less_equal == 1, "whole-domain comparison");
+  require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Holds, "whole-domain comparison");
   require(!value.valid(r, value.Value { factor: 1, offset: 0 as i64, residue: -1 }), "unsupported byte residue");
   require(!value.valid(r, value.Value { factor: 2, offset: 0 as i64, residue: 0 }), "invalid factor");
   require(!value.valid(r, value.number(r, 34359738368 as i64)), "constant bound");
@@ -237,6 +238,12 @@ function value_operation(op: i32): bool {
   op == 3 || op == 4 || op == 6 || op == 7 || op == 8 || op == 9 || op == 10 || op == 13
 }
 
+// The reference rows have 1 for a condition that holds, 0 for one that fails
+// and -1 for one that is not known.
+function reference_truth(n: i32): condition.Truth {
+  condition.truth(n == 1, n == 0)
+}
+
 function reference_case(row: reference.Case): () {
   let r = ranges.Interval { low: row.low, high: row.high };
   let v = value.Value { factor: row.factor, offset: row.offset, residue: 0 };
@@ -244,7 +251,7 @@ function reference_case(row: reference.Case): () {
   let name = "reference case " + row.id.to_string() + " op " + row.op.to_string();
   if row.op == 14 {
     let c = value.compare(r, v, row.scalar);
-    require(c.less == row.less && c.equal == row.equal && c.less_equal == row.less_equal, name + " comparison");
+    require(c.less == reference_truth(row.less) && c.equal == reference_truth(row.equal) && c.less_equal == reference_truth(row.less_equal), name + " comparison");
   } else if value_operation(row.op) {
     let actual = value_fact(row, r, v, other);
     require(actual.factor == row.expected_factor && actual.offset == row.expected_offset, name + " expected " + row.expected_factor.to_string() + ":" + row.expected_offset.to_string() + " got " + actual.factor.to_string() + ":" + actual.offset.to_string());

@@ -1,3 +1,4 @@
+import "../ssacondition" as condition;
 import "../ssacapacityvalue" as value;
 
 function require(ok: bool, group: string): () {
@@ -20,7 +21,7 @@ function malformed(): () {
     require(!value.valid(r, value.negate(r, v)) && !value.valid(r, value.zero32(r, v)), "invalid unary");
     require(value.bit_scan(r, v) == -1 && !value.valid(r, value.mask(r, v, value.number(r, -(64 as i64)))), "invalid bit operations");
     let c = value.compare(r, v, 1 as i64);
-    require(c.less == -1 && c.equal == -1 && c.less_equal == -1, "invalid comparison");
+    require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "invalid comparison");
   }
 }
 
@@ -69,19 +70,19 @@ function comparisons(): () {
   let r = value.Interval { low: 1, high: 256 };
   let n = value.original(r);
   let c = value.compare(r, n, 256 as i64);
-  require(c.less == -1 && c.equal == -1 && c.less_equal == 1, "correlated upper boundary");
+  require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Holds, "correlated upper boundary");
   c = value.compare(r, n, 1 as i64);
-  require(c.less == 0 && c.equal == -1 && c.less_equal == -1, "correlated lower boundary");
+  require(c.less == condition.Fails && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "correlated lower boundary");
   constant_comparisons(r, n);
 }
 
 function constant_comparisons(r: value.Interval, n: value.Value): () {
   let c = value.compare(r, n, 0 as i64);
-  require(c.less == 0 && c.equal == 0 && c.less_equal == 0, "strict greater");
+  require(c.less == condition.Fails && c.equal == condition.Fails && c.less_equal == condition.Fails, "strict greater");
   c = value.compare(r, n, 257 as i64);
-  require(c.less == 1 && c.equal == 0 && c.less_equal == 1, "strict less");
+  require(c.less == condition.Holds && c.equal == condition.Fails && c.less_equal == condition.Holds, "strict less");
   c = value.compare(r, value.number(r, 256 as i64), 256 as i64);
-  require(c.less == 0 && c.equal == 1 && c.less_equal == 1, "constant equality");
+  require(c.less == condition.Fails && c.equal == condition.Holds && c.less_equal == condition.Holds, "constant equality");
 }
 
 function masks(): () {
@@ -144,8 +145,8 @@ function rounding(r: value.Interval, expected: value.Value): () {
   let rounded = value.mask(r, sum, value.negate(r, step));
   require(value.valid(r, rounded) && rounded.factor == 0, "constant rounding");
   let c = value.compare(r, rounded, 65536 as i64);
-  require(c.less == 0 || c.less == 1, "cap predicate");
-  let actual = if c.less == 1 { rounded } else { value.number(r, 65535 as i64) };
+  require(c.less == condition.Fails || c.less == condition.Holds, "cap predicate");
+  let actual = if c.less == condition.Holds { rounded } else { value.number(r, 65535 as i64) };
   require(actual.factor == expected.factor && actual.offset == expected.offset, "independent specification");
 }
 

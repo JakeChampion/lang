@@ -1,0 +1,49 @@
+name: Newest main run
+
+# Tells a run of main if a newer push to main waits behind it.
+#
+# ci-main.yml and perf-main.yml each run one at a time, and `queue: max` keeps
+# each later push in the queue, so GitHub cancels none of them. A suite takes
+# longer than the time between merges. Thus a run that is not the newest of its
+# workflow ends here, and the newest run tests all the merges.
+#
+# An API error gives `false`, so the run tests its commit.
+
+on:
+  workflow_call:
+    outputs:
+      superseded:
+        description: "'true' when a newer push to main has a run of the same workflow."
+        value: ${{ jobs.check.outputs.superseded }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      superseded: ${{ steps.check.outputs.superseded }}
+    steps:
+      - id: check
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            core.setOutput("superseded", "false");
+            // A person who runs an old commit again wants its result.
+            if (Number(process.env.GITHUB_RUN_ATTEMPT) > 1) return;
+            try {
+              const { data: self } = await github.rest.actions.getWorkflowRun({
+                owner, repo, run_id: context.runId,
+              });
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: self.workflow_id, branch: "main", event: "push", per_page: 10,
+              });
+              const newer = data.workflow_runs.find((r) => r.run_number > self.run_number);
+              if (!newer) return;
+              core.setOutput("superseded", "true");
+              core.notice(`not tested: ${newer.html_url} is newer and covers this commit`);
+            } catch (e) {
+              core.warning(`could not look for a newer run, so this one continues: ${e.message}`);
+            }

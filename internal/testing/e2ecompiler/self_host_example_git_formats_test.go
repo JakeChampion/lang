@@ -477,6 +477,7 @@ func TestSelfHostExampleGitLargePack(t *testing.T) {
 				{"", []string{"cat-file", "-t", "HEAD:d"}},
 				{"", []string{"cat-file", "-s", "HEAD:a.txt"}},
 				{"HEAD\nv1\nHEAD:a.txt\nHEAD:d/e/f.bin\nHEAD^{tree}\nlight\n", []string{"cat-file", "--batch-check"}},
+				{"HEAD a\xffb\n", []string{"cat-file", "--batch-check=%(objecttype) %(rest)"}},
 				{"HEAD\nv1\nHEAD:a.txt\nHEAD:d\n", []string{"cat-file", "--batch"}},
 				{"", []string{"ls-tree", "-r", "-l", "HEAD"}},
 				{"", []string{"log"}},

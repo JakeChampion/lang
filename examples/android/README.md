@@ -30,6 +30,10 @@ decoders of [`tune/`](tune/README.md) play it.
 of the phone. It draws over each app from an accessibility service, and it
 has a Quick Settings tile, a schedule and a pause for bright places.
 
+[Fern Notes](notes/README.md) is for notes and drawings with a pen or a
+finger. It draws each page as tiles on the GPU, and it follows the pressure of
+the pen.
+
 [Fern VPN](vpn/README.md) blocks the names of ads and trackers, with no
 server or in a WireGuard tunnel. Its protocol, its block lists and its packet
 loop are Fern code.

@@ -179,7 +179,7 @@ still check output capacity, integer limits, malformed input and truncation.
 Fixed-format byte processing is not a replacement for general Unicode handling.
 
 Inspect the exact library API before calling it from a strict transition.
-For example, current [`std/string`](../internal/stdlib/std/string.fern)
+For example, current [`std/string`](../internal/stdlib/std/string.fern.md)
 `starts_with`, `find` and `trim` are ordinary functions, so their names alone
 do not establish FIP-call admission. An operation that returns an owned string
 may require allocation even when the parser's byte scan does not. Tests of
@@ -218,7 +218,7 @@ the report instead of treating a requested load percentage as a measurement.
 Use scalar allocation marks around the intended region. Preallocate sample
 storage, initialize input and state, and perform any declared warm-up before
 those marks. Read the final counters before formatting reports or sorting
-samples. The [`std/bench` helpers](../internal/stdlib/std/bench.fern) and the
+samples. The [`std/bench` helpers](../internal/stdlib/std/bench.fern.md) and the
 application drivers show both callback and state-threading approaches.
 
 `__heap_alloc_count()` counts blocks handed out by the allocator, including

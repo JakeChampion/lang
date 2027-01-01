@@ -2,6 +2,7 @@
 // unicode-width.h of git 2.43): 0 for a character that joins the one
 // before it, 2 for a wide character, and -1 for a control character.
 import "std/array";
+import "std/builder";
 
 // The pairs of the first and the last code point of the ranges with no
 // width, and of the ranges with a width of 2, in order.
@@ -208,10 +209,8 @@ pub function width_of(b: u8[], from: i32, to: i32): i32 {
 
 // The bytes of the builder `out`, which is then free: a builder has no
 // drop of its own.
-function taken(out: usize): u8[] {
-  let b = buf_take_bytes(out);
-  buf_free(out);
-  b
+function taken(out: builder.Builder): u8[] {
+  out.take_bytes()
 }
 
 // The width of the terminal: `COLUMNS`, or 80 (`term_columns` of git
@@ -278,14 +277,14 @@ pub function text_width(b: u8[]): i32 {
 // columns from `pos` to `pos + width`, with the color sequences kept, or
 // `b` when it is not sound UTF-8: `strbuf_utf8_replace` of git.
 pub function replaced(b: u8[], pos: i32, width: i32, subst: string): u8[] {
-  let out = buf_new(b.len() + subst.len());
+  let out = builder.new(b.len() + subst.len());
   let pending = true;
   let w = 0;
   let at = 0;
   while at < b.len() {
     let skip = esc_len(b, at);
     while skip > 0 {
-      buf_push_bytes_range(out, b, at, at + skip);
+      out.push_bytes_range(b, at, at + skip);
       at += skip;
       skip = esc_len(b, at);
     }
@@ -294,17 +293,16 @@ pub function replaced(b: u8[], pos: i32, width: i32, subst: string): u8[] {
     }
     let (c, n) = char_at(b, at, b.len());
     if n == 0 {
-      buf_free(out);
       return b;
     }
     let g = wcwidth(c).max(0);
     if g > 0 && w >= pos && w < pos + width {
       if pending {
-        buf_push(out, subst);
+        out.push(subst);
         pending = false;
       }
     } else {
-      buf_push_bytes_range(out, b, at, at + n);
+      out.push_bytes_range(b, at, at + n);
     }
     w += g;
     at += n;
@@ -322,14 +320,14 @@ function is_space(b: u8): bool {
 
 // Each line of `b` after `indent1` spaces for the first line and `indent2`
 // for the others: `strbuf_add_indented_text` of git.
-function indented(out: usize, b: u8[], indent1: i32, indent2: i32): () {
+function indented(out: builder.Builder, b: u8[], indent1: i32, indent2: i32): () {
   let indent = indent1.max(0);
   let at = 0;
   while at < b.len() {
     let nl = __memchr_bytes(b, 10, at);
     let eol = if nl < 0 { b.len() } else { nl + 1 };
-    buf_push(out, " ".repeat(indent));
-    buf_push_bytes_range(out, b, at, eol);
+    out.push(" ".repeat(indent));
+    out.push_bytes_range(b, at, eol);
     at = eol;
     indent = indent2;
   }
@@ -345,8 +343,8 @@ function byte_at(b: u8[], i: i32): u8 {
 struct Wrap { text: i32, bol: i32, space: i32, indent: i32, w: i32 }
 
 // The state after a line end: the next line starts after the last space.
-function wrap_line(out: usize, b: u8[], s: Wrap, indent2: i32): Wrap {
-  buf_push(out, "\n");
+function wrap_line(out: builder.Builder, b: u8[], s: Wrap, indent2: i32): Wrap {
+  out.push("\n");
   let next = s.space + (if is_space(byte_at(b, s.space)) { 1 } else { 0 });
   Wrap { text: next, bol: next, space: -1, indent: indent2, w: indent2 }
 }
@@ -359,7 +357,7 @@ function wrap_line(out: usize, b: u8[], s: Wrap, indent2: i32): Wrap {
 pub function wrapped(b_in: u8[], indent1: i32, indent2: i32, width: i32): u8[] {
   let nul = __memchr_bytes(b_in, 0, 0);
   let b = if nul < 0 { b_in } else { array.slice(b_in, 0, nul) };
-  let out = buf_new(b.len() + 64);
+  let out = builder.new(b.len() + 64);
   if width <= 0 {
     indented(out, b, indent1, indent2);
     return taken(out);
@@ -367,15 +365,14 @@ pub function wrapped(b_in: u8[], indent1: i32, indent2: i32, width: i32): u8[] {
   if wrap_into(out, b, indent1, indent2, width, true) {
     return taken(out);
   }
-  buf_free(out);
-  let again = buf_new(b.len() + 64);
+  let again = builder.new(b.len() + 64);
   let _ = wrap_into(again, b, indent1, indent2, width, false);
   taken(again)
 }
 
 // The loop of `wrapped`. It gives false when it finds bytes that are not
 // sound UTF-8 with `utf8`, and the caller then starts again without it.
-function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, utf8: bool): bool {
+function wrap_into(out: builder.Builder, b: u8[], indent1: i32, indent2: i32, width: i32, utf8: bool): bool {
   let s = Wrap { text: 0, bol: 0, space: -1, indent: indent1, w: indent1 };
   if indent1 < 0 {
     s = Wrap { ...s, w: -indent1, space: 0 };
@@ -410,9 +407,9 @@ function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, 
     if s.space >= 0 {
       start = s.space;
     } else {
-      buf_push(out, " ".repeat(s.indent.max(0)));
+      out.push(" ".repeat(s.indent.max(0)));
     }
-    buf_push_bytes_range(out, b, start, s.text);
+    out.push_bytes_range(b, start, s.text);
     if c == 0 {
       return true;
     }
@@ -423,7 +420,7 @@ function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, 
       s = Wrap { ...s, space: s.space + 1 };
       let after = byte_at(b, s.space);
       if after == b'\n' {
-        buf_push(out, "\n");
+        out.push("\n");
         s = wrap_line(out, b, s, indent2);
         continue;
       }
@@ -431,7 +428,7 @@ function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, 
         s = wrap_line(out, b, s, indent2);
         continue;
       }
-      buf_push(out, " ");
+      out.push(" ");
     }
     s = Wrap { ...s, w: s.w + 1, text: s.text + 1 };
   }

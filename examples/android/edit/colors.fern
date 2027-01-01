@@ -1,0 +1,127 @@
+// The colours of one line of Fern. No token of Fern goes past the end of its
+// line, so a line has its colours from its own text. Thus the editor colours
+// only the lines that it shows.
+import "core/cmp";
+import "std/array";
+
+@derive(cmp.Eq)
+pub enum Ink { Plain, Keyword, Type, Call, Number, Text, Comment, Sign }
+
+// The bytes of the line from `from` to `to` have the colour `ink`.
+pub struct Span { from: i32, to: i32, ink: Ink }
+
+const WORDS: string[] = ["if", "else", "while", "for", "in", "loop", "break", "continue", "return", "match", "defer", "errdefer", "function", "struct", "enum", "type", "trait", "impl", "dyn", "const", "import", "pub", "package", "let", "own", "use", "as", "unsafe", "true", "false"];
+
+const TYPES: string[] = ["bool", "char", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f16", "f32", "f64", "string"];
+
+function is_digit(b: u8): bool {
+  b >= '0' as u8 && b <= '9' as u8
+}
+
+function is_letter(b: u8): bool {
+  b >= 'a' as u8 && b <= 'z' as u8 || b >= 'A' as u8 && b <= 'Z' as u8 || b == '_' as u8 || b >= 128 as u8
+}
+
+// The end of the word at `from`.
+function word_end(line: string, from: i32): i32 {
+  let to = from;
+  while to < line.len() && (is_letter(line[to]) || is_digit(line[to])) {
+    to += 1;
+  }
+  to
+}
+
+// The end of the number at `from`. A range such as `0..n` has two dots, and
+// they are no part of the number.
+function number_end(line: string, from: i32): i32 {
+  let to = word_end(line, from);
+  if to + 1 < line.len() && line[to] == '.' as u8 && is_digit(line[to + 1]) { word_end(line, to + 1) } else { to }
+}
+
+// The end of the text or the character at `from`, after its closing quote.
+function quote_end(line: string, from: i32): i32 {
+  let to = from + 1;
+  while to < line.len() && line[to] != line[from] {
+    to += if line[to] == '\\' as u8 { 2 } else { 1 };
+  }
+  (to + 1).min(line.len())
+}
+
+// The end of the format text whose quote is at `from`. A value in braces can
+// have texts of its own.
+function format_end(line: string, from: i32): i32 {
+  let to = from + 1;
+  let depth = 0;
+  while to < line.len() && (depth > 0 || line[to] != '"' as u8) {
+    if line[to] == '"' as u8 {
+      to = quote_end(line, to);
+      continue;
+    }
+    if line[to] == '{' as u8 {
+      depth += 1;
+    } else if line[to] == '}' as u8 {
+      depth = (depth - 1).max(0);
+    }
+    to += if line[to] == '\\' as u8 { 2 } else { 1 };
+  }
+  (to + 1).min(line.len())
+}
+
+function word_ink(line: string, from: i32, to: i32): Ink {
+  let w = line.slice_snap(from, to);
+  if WORDS.contains(w) {
+    return Keyword;
+  }
+  if TYPES.contains(w) || line[from] >= 'A' as u8 && line[from] <= 'Z' as u8 {
+    return Type;
+  }
+  if to < line.len() && line[to] == '(' as u8 { Call } else { Plain }
+}
+
+// The token that starts at `from`. It is not a blank.
+function token(line: string, from: i32): Span {
+  let b = line[from];
+  let next = if from + 1 < line.len() { line[from + 1] } else { 0 as u8 };
+  if b == '/' as u8 && next == '/' as u8 {
+    return Span { from: from, to: line.len(), ink: Comment };
+  }
+  if b == '"' as u8 || b == '\'' as u8 {
+    return Span { from: from, to: quote_end(line, from), ink: Text };
+  }
+  if b == 'f' as u8 && next == '"' as u8 {
+    return Span { from: from, to: format_end(line, from + 1), ink: Text };
+  }
+  if b == '@' as u8 {
+    return Span { from: from, to: word_end(line, from + 1), ink: Keyword };
+  }
+  if is_digit(b) {
+    return Span { from: from, to: number_end(line, from), ink: Number };
+  }
+  if is_letter(b) {
+    let to = word_end(line, from);
+    return Span { from: from, to: to, ink: word_ink(line, from, to) };
+  }
+  Span { from: from, to: from + 1, ink: Sign }
+}
+
+// The tokens of `line` in their order. A blank is in no token, and tokens of
+// one colour that touch are one span.
+pub function spans(line: string): Span[] {
+  let out: Span[] = [];
+  let at = 0;
+  while at < line.len() {
+    if line[at] == ' ' as u8 || line[at] == '\t' as u8 {
+      at += 1;
+      continue;
+    }
+    let s = token(line, at);
+    let n = out.len();
+    if n > 0 && out[n - 1].to == s.from && out[n - 1].ink == s.ink {
+      out = out.with(n - 1, Span { from: out[n - 1].from, to: s.to, ink: s.ink });
+    } else {
+      out = out.append(s);
+    }
+    at = s.to;
+  }
+  out
+}

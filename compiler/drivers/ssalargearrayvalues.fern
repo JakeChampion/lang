@@ -1,3 +1,4 @@
+import "../ssacondition" as condition;
 import "../ssalargearrayvalue" as value;
 
 function require(ok: bool, group: string): () {
@@ -21,7 +22,7 @@ function invalid(): () {
     require(!value.valid(r, value.join32(r, v, value.number(r, 0 as i64))), "invalid low half");
     require(!value.valid(r, value.join32(r, value.number(r, 0 as i64), v)), "invalid high half");
     let c = value.compare(r, v, 0 as i64);
-    require(c.less == -1 && c.equal == -1 && c.less_equal == -1, "invalid comparison");
+    require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "invalid comparison");
   }
 }
 
@@ -61,21 +62,21 @@ function predicates(): () {
   let r = value.Interval { low: 65533 as i64, high: 65534 as i64 };
   let n = value.capacity(r);
   let c = value.compare(r, n, r.high);
-  require(c.less == -1 && c.equal == -1 && c.less_equal == 1, "correlated upper endpoint");
+  require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Holds, "correlated upper endpoint");
   c = value.compare(r, n, r.low);
-  require(c.less == 0 && c.equal == -1 && c.less_equal == -1, "correlated lower endpoint");
+  require(c.less == condition.Fails && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "correlated lower endpoint");
   constant_predicates(r, n);
 }
 
 function constant_predicates(r: value.Interval, n: value.Value): () {
   let c = value.compare(r, n, r.low - 1 as i64);
-  require(c.less == 0 && c.equal == 0 && c.less_equal == 0, "lower exterior");
+  require(c.less == condition.Fails && c.equal == condition.Fails && c.less_equal == condition.Fails, "lower exterior");
   c = value.compare(r, n, r.high + 1 as i64);
-  require(c.less == 1 && c.equal == 0 && c.less_equal == 1, "upper exterior");
+  require(c.less == condition.Holds && c.equal == condition.Fails && c.less_equal == condition.Holds, "upper exterior");
   c = value.compare(r, value.number(r, 0 as i64), 0 as i64);
-  require(c.less == 0 && c.equal == 1 && c.less_equal == 1, "constant equality");
+  require(c.less == condition.Fails && c.equal == condition.Holds && c.less_equal == condition.Holds, "constant equality");
   c = value.compare(r, n, 9223372036854775807 as i64);
-  require(c.less == -1 && c.equal == -1 && c.less_equal == -1, "extreme comparison");
+  require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "extreme comparison");
 }
 
 function scalar_class(bytes: i64): i32 {
@@ -114,7 +115,7 @@ function row(r: value.Interval): () {
     require(expected == scalar_class((c + 3 as i64) * (8 as i64)), "independent scalar class");
   }
   let order = value.compare(r, bytes, 1073741824 as i64);
-  require(order.less_equal == (if expected == -2 { 0 } else { 1 }), "oversized predicate");
+  require(order.less_equal == (if expected == -2 { condition.Fails } else { condition.Holds }), "oversized predicate");
 }
 
 function wrap_boundaries(): () {

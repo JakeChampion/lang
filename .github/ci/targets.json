@@ -10,10 +10,12 @@
     ".github/workflows/ci.yml",
     ".github/workflows/ci-suite.yml",
     ".github/workflows/ci-main.yml",
+    ".github/workflows/main-newest.yml",
     "internal/ciplan/**",
     "cmd/ci-plan/**",
     "scripts/ci-plan*",
     "scripts/ci-changes-selftest.mjs",
+    "scripts/main-newest-selftest.mjs",
     "scripts/ci-run-affected.mjs",
     "scripts/ci-run-affected-selftest.mjs",
     ".github/actions/setup-ci-planner/**"

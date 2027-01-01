@@ -3811,8 +3811,9 @@ function block_after_head(head: Par, after: Par): Par {
 
 // The else branch and the rest of the block of a let-else. When the block is
 // a value branch, the rest ends in the value, and `value_local` names the
-// local that both arms give the value to. When the block is a lambda body,
-// the rest ends in the return of its tail.
+// local that both arms give the value to. It is empty when both arms end in a
+// jump, because then the let-else gives no value. When the block is a lambda
+// body, the rest ends in the return of its tail.
 struct LetElseTail { else_body: ast.Stmt[], rest: ast.Stmt[], value_local: string, par: Par }
 
 function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
@@ -3825,14 +3826,16 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     NoTail | LambdaTail | VoidLambdaTail => false,
   };
   let else_body: ast.Stmt[] = [];
+  let else_jumps = false;
   let written = p.peek_keyword() == "else";
   let (else_p, else_stop) = p.expect_stops("else");
   p = else_p;
   if !else_stop && (written || p.peek_punct() == "{") {
     let body_errs = p.type_errs.len();
     if value {
-      let (vb, vp) = parse_branch_body(p);
+      let (vb, jumps, vp) = parse_branch_body_written(p);
       else_body = vb;
+      else_jumps = jumps;
       p = vp;
     } else {
       let (eb, ep) = parse_block(p);
@@ -3850,7 +3853,10 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     let (leading, have_tail, tail, rp) = parse_branch_items(p);
     let k = util.index_of_i32(rp.tail_at, rp.pos);
     rp = Par { ...rp, tail_at: rp.tail_at.append(rp.pos), tail_is: rp.tail_is.append(have_tail && (k < 0 || rp.tail_is[k])) };
-    let (rest, _) = finish_branch_body(leading, have_tail, tail, line, col);
+    let (rest, rest_jumps) = finish_branch_body(leading, have_tail, tail, line, col);
+    if else_jumps && rest_jumps {
+      return LetElseTail { else_body: astbuild.without_last(else_body), rest: leading, value_local: "", par: rp };
+    }
     let local = "__il" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_r";
     return LetElseTail { else_body: matchdesugar.value_arm_body(else_body, local), rest: matchdesugar.value_arm_body(rest, local), value_local: local, par: rp };
   }

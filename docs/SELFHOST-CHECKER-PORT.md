@@ -1,7 +1,8 @@
 # Porting the type checker to the self-host (retiring the Go checker)
 
-Status: [tracker] a living progress log — verify the latest dated section before
-picking up an item. The follow-ups it named are closed:
+Status: [record] done: `checker.fern` reports every code that the Go checker
+reports. Each section describes the code on its date, and a later section can
+replace an earlier one. The follow-ups it named are closed:
 [#4363](https://github.com/JakeChampion/lang/issues/4363) (small unported
 codes), [#4346](https://github.com/JakeChampion/lang/issues/4346)
 (silent `all_well_typed` rejections), #4344/#4345, and the E021/E060/E062
