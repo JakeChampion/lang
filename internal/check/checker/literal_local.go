@@ -738,13 +738,26 @@ func (c *checker) intLiteralTree(e ast.Expr) bool {
 	return open && len(locals) == 0
 }
 
+// firstLocal is the first of the groups lls that is a literal local, or nil.
+// The literal result of a lambda is not one: it can become a float.
+func firstLocal(lls []*litLocal) *litLocal {
+	for _, ll := range lls {
+		if ll.openFloat == nil {
+			return ll
+		}
+	}
+	return nil
+}
+
 // intLitLocalIn is the first literal local that e reads as an integer where
 // want has a float, or nil. An integer local does not become a float.
 func (c *checker) intLitLocalIn(e ast.Expr, want ast.Type) *litLocal {
 	switch w := want.(type) {
 	case ast.FloatType:
-		if locals, open := c.litTreeLocals(e, nil); open && len(locals) > 0 {
-			return locals[0]
+		if locals, open := c.litTreeLocals(e, nil); open {
+			if ll := firstLocal(locals); ll != nil {
+				return ll
+			}
 		}
 	case ast.ArrayType:
 		if lit, ok := e.(*ast.ArrayLit); ok {
@@ -4512,6 +4525,12 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 				}
 				decided[k] = true
 				n.TypeArgs[k] = w
+				// The literal `W { v: 3 }` of `W { v: 3 }.or(() => 4)` has no group to follow.
+				for j, p := range fn.Params {
+					if j < len(n.Args) && !slices.Contains(idx, j) && typeMentionsParam(p.Type, tp) && c.openParamParts(p.Type, tp, n.Args[j]) {
+						c.settleParamParts(fn, n, j, tp, w)
+					}
+				}
 				for _, j := range idx {
 					if j != leader && (open[j] == nil || open[j].fixed) {
 						fits(j)
@@ -4598,14 +4617,14 @@ func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLo
 	return nil
 }
 
-// openReceiverBesideFunc is true when the receiver of the method call n is an
-// open literal local or has an open float, and a lambda argument with an open
-// literal result binds the same type parameter, such as
+// openReceiverBesideFunc is true when only literals and open literal locals
+// give the receiver of the method call n its type parameter, or a float does,
+// and a lambda argument with an open literal result binds it too. An example is
 // `m.unwrap_or_else(() => 4)` for `let m = Some(3);`.
 func (c *checker) openReceiverBesideFunc(n *ast.Call, fn *ast.FuncDecl, declared *ast.FuncType, method bool) bool {
 	return method && slices.ContainsFunc(fn.TypeParams, func(tp string) bool {
 		ll := c.openFuncGroup(n, declared, tp)
-		return ll != nil && (ll.float || c.openPartLocal(n.Args[0], paramAt(declared, 0), tp, false) != nil)
+		return ll != nil && (ll.float || c.openParamParts(paramAt(declared, 0), tp, n.Args[0]))
 	})
 }
 
