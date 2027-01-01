@@ -606,7 +606,7 @@ func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
 			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 	}
-	const variants = 1000
+	const variants = 2000
 	short, long, over := compileGrowth(t, program, variants, 7)
 	if over {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
