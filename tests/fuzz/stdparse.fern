@@ -242,7 +242,7 @@ function quic_summary(raw: u8[]): string {
         packets += 1;
         let initial = match h.kind { packet.Initial => true, _ => false };
         if initial {
-          match packet.open(raw, h, packet.initial_keys(h.dcid, true), -1i64) {
+          match packet.open(raw, h, packet.initial_keys(h.dcid, true), None) {
             Ok(_) => {
               opened += 1;
             },

@@ -4,6 +4,8 @@ import "./ast";
 import "./astwalk";
 import "./parser";
 import "./typeinfer";
+import "./assocproj";
+import "./builtinsigs";
 import "./monofns";
 import "./monoplain";
 import "./typesubst";
@@ -530,7 +532,7 @@ function func_param_type_at(funcs: monofns.MFns, name: string, idx: i32): string
 }
 
 function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: typeinfer.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): string[] {
-  let rty = me_scrutinee_type(fa.obj, env, enums, structs, funcs, ins);
+  let rty = me_checked_type(fa.obj_ty, fa.obj, env, enums, structs, funcs, ins);
   if rty.len() == 0 {
     return [];
   }
@@ -1694,6 +1696,8 @@ function struct_receiver_typevars(recv: string): string[] {
   out
 }
 
+// The type variables of the signature of fd that are not in recv_vars. Those
+// that fd declares come first, in the order that a call writes them.
 function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   let all: string[] = [];
   for i in 0..fd.params.len() {
@@ -1702,9 +1706,9 @@ function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   }
   all = typeref.type_str_vars(fd.ret_type, all);
   all = type_list_vars(typeref.sig_spellings(fd.ret_sig), all);
-  let own: string[] = [];
+  let own = fd.all_type_params.filter((tp: string) => util.has_str(all, tp) && !util.has_str(recv_vars, tp));
   for j in 0..all.len() {
-    if !util.has_str(recv_vars, all[j]) {
+    if !util.has_str(recv_vars, all[j]) && !util.has_str(own, all[j]) {
       own = own.append(all[j]);
     }
   }
@@ -2690,7 +2694,7 @@ function ms_expr(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], f
     },
     ast.ExprFieldAccess(fa) => {
       let o = ms_expr(fa.obj, env, gstructs, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr }), rins: on_call_request(fa, env, gstructs, funcs, o.rins) };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr, obj_ty: typeinfer.mg_ty(fa.obj_ty, gstructs, ins).ty }), rins: on_call_request(fa, env, gstructs, funcs, o.rins) };
     },
     ast.ExprIdent(id) => {
       if typeref.first_bracket(id.name) > 0 && typeinfer.gstruct_index(gstructs, typeinfer.strip_struct_base(id.name)) >= 0 {
@@ -2974,7 +2978,7 @@ function ms_callee(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[],
         let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { receiver_type(fa, env, funcs) };
         let read = typeinfer.named_receiver(fa);
         let renv = env.with_receiver(ty);
-        let rexpr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: walked.call.rexpr });
+        let rexpr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: walked.call.rexpr, obj_ty: typeinfer.mg_ty(fa.obj_ty, gstructs, ins).ty });
         return MsCallee { rexpr: rexpr, rins: on_call_request(read, renv, gstructs, funcs, walked.call.rins), receiver: Some(ty), read: ast.ExprFieldAccess(read), renv: renv };
       }
     }
@@ -4415,7 +4419,12 @@ function me_variant_field_expectations(ed: ast.EnumDecl, vname: string, expected
   out
 }
 
-function me_call_arg_types(funcs: monofns.MFns, fname: string, args: ast.Expr[], env: typeinfer.MEnv, expected: string, ins: typeinfer.Insts): string[] {
+// gives_type_args is true when the call c has each type argument of fd.
+function gives_type_args(c: ast.ExprCall, fd: ast.FuncDecl): bool {
+  c.type_args.len() > 0 && c.type_args.len() == fd.all_type_params.len() && !c.type_args.any((t: string) => t.len() == 0)
+}
+
+function me_call_arg_types(funcs: monofns.MFns, fname: string, c: ast.ExprCall, env: typeinfer.MEnv, expected: string, ins: typeinfer.Insts): string[] {
   let at: i32 = -1;
   if fname == "Some" && typeinfer.strip_struct_base(expected) == "Option" || fname == "Ok" && typeinfer.strip_struct_base(expected) == "Result" {
     at = 0;
@@ -4436,8 +4445,10 @@ function me_call_arg_types(funcs: monofns.MFns, fname: string, args: ast.Expr[],
     vars = erased_vars_of(fd);
   }
   let binds = typeinfer.MEnv { mnames: [], mtypes: [] };
-  if vars.len() > 0 {
-    binds = typeinfer.full_ret_binds(fd, args, env, funcs, vars);
+  if gives_type_args(c, fd) {
+    binds = typeinfer.MEnv { mnames: fd.all_type_params, mtypes: c.type_args };
+  } else if vars.len() > 0 {
+    binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, vars);
   }
   let out: string[] = [];
   for p in fd.params {
@@ -4533,7 +4544,7 @@ function me_on_call_request(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, enums:
   if !named {
     return ins;
   }
-  let ty = me_scrutinee_type(fa.obj, env, enums, structs, funcs, ins);
+  let ty = me_checked_type(fa.obj_ty, fa.obj, env, enums, structs, funcs, ins);
   let inst = ge_inst_of(ty, enums);
   if !inst.ok || util.index_of_str(funcs.on_call, inst.base + sfx) < 0 {
     return ins;
@@ -4606,7 +4617,7 @@ function me_expr(e: ast.Expr, expected: string, env: typeinfer.MEnv, enums: ast.
       if owner < 0 {
         if let ast.ExprIdent(cid) = c.callee {
           if !util.has_str(env.mnames, cid.name) {
-            mexps = me_call_arg_types(funcs, cid.name, c.args, env, expected, ins);
+            mexps = me_call_arg_types(funcs, cid.name, c, env, expected, ins);
           }
         }
         if let ast.ExprFieldAccess(cfa) = c.callee {
@@ -4822,7 +4833,13 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
           if fr.len() > 0 {
             return fr;
           }
-          let crt = typeinfer.call_ret_type(funcs, me_called_name(funcs, cid.name, ins), c.args, env);
+          let name = me_called_name(funcs, cid.name, ins);
+          let at = funcs.free_at(name);
+          if at >= 0 && gives_type_args(c, funcs.decls[at]) {
+            let fd = funcs.decls[at];
+            return assocproj.resolve_proj_in_type(typeref.subst_ty(typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), fd.all_type_params, c.type_args), funcs.impls);
+          }
+          let crt = typeinfer.call_ret_type(funcs, name, c.args, env);
           if crt.len() > 0 {
             return crt;
           }
@@ -4832,10 +4849,17 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
           return typeinfer.func_ret_of(funcs, cid.name);
         },
         ast.ExprFieldAccess(cfa) => {
-          let rt = me_scrutinee_type(cfa.obj, env, enums, structs, funcs, ins);
+          let rt = me_checked_type(cfa.obj_ty, cfa.obj, env, enums, structs, funcs, ins);
           let method = if rt.len() > 0 { me_method_ret_type(rt, cfa.field, funcs) } else { "" };
           if method.len() > 0 {
             return method;
+          }
+          if typeref.type_ends_arr(rt) && (cfa.field == "append" || cfa.field == "with") {
+            return rt;
+          }
+          let builtin = builtinsigs.builtin_method_result(rt, cfa.field);
+          if builtin.len() > 0 {
+            return builtin;
           }
           return me_held_call_type(e, c, env, enums, structs, funcs, ins);
         },
@@ -4855,7 +4879,7 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
       return "";
     },
     ast.ExprFieldAccess(fa) => {
-      let ot = me_scrutinee_type(fa.obj, env, enums, structs, funcs, ins);
+      let ot = me_checked_type(fa.obj_ty, fa.obj, env, enums, structs, funcs, ins);
       if ot.len() == 0 {
         return "";
       }

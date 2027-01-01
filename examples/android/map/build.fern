@@ -26,17 +26,18 @@ pub enum Role { Country, Region, City, Village, Water, Street, Spot }
 // triangles of each group of the style.
 pub struct Built { points: i32[], solid: i32[], lines: tessellate.Lines, parts: Part[], labels: Label[] }
 
-// The group of each feature of the layer, for the groups of that layer.
-function members(l: mvt.Layer, g: style.Group): mvt.Feature[] {
-  if g.kinds.len() == 0 {
+// The features of the layer that `from` names.
+function members(l: mvt.Layer, from: style.Source): mvt.Feature[] {
+  if from.kinds.len() == 0 {
     return l.features;
   }
   // Each value is in the layer one time, so the kind is a compare of numbers.
   let wanted = l.values.map((v: mvt.Value): bool => match v {
-    mvt.Text(s) => g.kinds.contains(s),
+    mvt.Text(s) => from.kinds.contains(s),
+    mvt.Whole(n) => from.kinds.contains(f"{n}"),
     _ => false,
   });
-  let Some(key) = l.keys.index_of("kind") else {
+  let Some(key) = l.keys.index_of(from.key) else {
     return [];
   };
   let found = l.features.filter((f: mvt.Feature): bool => {
@@ -47,14 +48,20 @@ function members(l: mvt.Layer, g: style.Group): mvt.Feature[] {
     }
     false
   });
-  if g.kinds.contains("rail") { found.filter((f: mvt.Feature): bool => !in_tunnel(l, f)) } else { found }
+  if from.kinds.contains("rail") {
+    found.filter((f: mvt.Feature): bool => !in_tunnel(l, f))
+  } else if from.layer == "boundary" {
+    found.filter((f: mvt.Feature): bool => number(l, f, "maritime") == 0)
+  } else {
+    found
+  }
 }
 
 // The map has no railway that is below the streets.
 function in_tunnel(l: mvt.Layer, f: mvt.Feature): bool {
   match l.value(f, "is_tunnel") {
     Some(mvt.Flag(b)) => b,
-    Some(_) | None => false,
+    Some(_) | None => l.text(f, "brunnel") == "tunnel",
   }
 }
 
@@ -103,28 +110,32 @@ function (own b: Built) with_lines(fs: mvt.Feature[], extent: i32, edges: bool):
   Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
 }
 
-// Adds the features of a group to the tile.
-function (own b: Built) with_group(shape: style.Shape, fs: mvt.Feature[], extent: i32): Built {
-  let (from, out, to) = match shape {
-    style.Solid => {
-      let from = b.solid.len();
-      let out = b.with_solids(fs, extent);
-      let to = out.solid.len();
-      (from, out, to)
-    },
-    style.Edge | style.Way => {
-      let from = b.lines.indices.len();
-      let edges = match shape {
-        style.Edge => true,
-        _ => false,
-      };
-      let out = b.with_lines(fs, extent, edges);
-      let to = out.lines.indices.len();
-      (from, out, to)
-    },
-  };
+// Adds a group to the tile. A tile of the level `z` can have no feature of it.
+function (own b: Built) with_group(g: style.Group, layers: mvt.Layer[], z: i32): Built {
+  let out = b;
+  let from = out.size_of(g.shape);
+  for s in g.from {
+    if let Some(l) = layers.find((l: mvt.Layer): bool => l.name == s.layer) {
+      if z >= g.low {
+        out = match g.shape {
+          style.Solid => out.with_solids(members(l, s), l.extent),
+          style.Edge => out.with_lines(members(l, s), l.extent, true),
+          style.Way => out.with_lines(members(l, s), l.extent, false),
+        };
+      }
+    }
+  }
+  let to = out.size_of(g.shape);
   let Built { points, solid, lines, parts, labels } = out;
   Built { points: points, solid: solid, lines: lines, parts: parts.append(Part { from: from, count: to - from }), labels: labels }
+}
+
+// The count of the indexes of the triangles with the shape.
+function (b: Built) size_of(shape: style.Shape): i32 {
+  match shape {
+    style.Solid => b.solid.len(),
+    style.Edge | style.Way => b.lines.indices.len(),
+  }
 }
 
 function number(l: mvt.Layer, f: mvt.Feature, key: string): i32 {
@@ -147,6 +158,28 @@ function of_place(l: mvt.Layer, f: mvt.Feature): (Role, i32) {
   }
 }
 
+// The same for a place of OpenMapTiles. Its rank is from 1 for the largest.
+function of_class(l: mvt.Layer, f: mvt.Feature): (Role, i32) {
+  let rank = number(l, f, "rank").max(0);
+  match l.text(f, "class") {
+    "country" => (Country, rank),
+    "state" | "province" => (Region, 60 + rank),
+    "city" => (City, 40 + 3 * rank - (if number(l, f, "capital") == 2 { 30 } else { 0 })),
+    "town" => (City, 80 + 2 * rank),
+    "village" => (Village, 130 + rank),
+    _ => (Village, 150 + rank),
+  }
+}
+
+// The rank of the name of a street.
+function of_street(l: mvt.Layer, f: mvt.Feature): i32 {
+  match l.text(f, "class") {
+    "motorway" => 200,
+    "trunk" | "primary" | "secondary" | "tertiary" => 210,
+    _ => 220,
+  }
+}
+
 // The role and the rank of a name on a layer, or None for a layer whose names
 // the map does not show.
 function of_name(l: mvt.Layer, f: mvt.Feature): Option[(Role, i32)] {
@@ -160,6 +193,12 @@ function of_name(l: mvt.Layer, f: mvt.Feature): Option[(Role, i32)] {
       _ => Some((Street, 220)),
     },
     "pois" => Some((Spot, 300 + number(l, f, "min_zoom"))),
+    "place" => Some(of_class(l, f)),
+    "water_name" | "waterway" => Some((Water, 90)),
+    "transportation_name" => Some((Street, of_street(l, f))),
+    "aerodrome_label" => Some((Spot, 180)),
+    "park" => Some((Spot, 290 + number(l, f, "rank"))),
+    "poi" => Some((Spot, 300 + number(l, f, "rank"))),
     _ => None,
   }
 }
@@ -220,42 +259,47 @@ pub function size(b: Built): i64 {
 
 // A tile that is not complete. Each group of the style is one step, and then
 // the names of each layer are one. So a frame can make a part of a large tile.
-pub struct Job { layers: mvt.Layer[], built: Built, done: i32 }
+pub struct Job { layers: mvt.Layer[], groups: style.Group[], built: Built, done: i32 }
+
+// A tile of OpenMapTiles has the water and no land, so the land is the whole tile
+// below the water.
+function land(): mvt.Layer {
+  let side = camera.EXTENT as i32;
+  let whole = mvt.Feature { id: 0i64, shape: mvt.Polygons, tags: [], points: [0, 0, side, 0, side, side, 0, side], starts: [0] };
+  mvt.Layer { name: "earth", version: 2, extent: side, keys: [], values: [], features: [whole] }
+}
 
 // The job for the bytes of a tile. The tile is empty for bytes that are not a
 // tile.
-pub function start(data: u8[]): own Job {
+pub function start(data: u8[], form: style.Form): own Job {
   let layers = match mvt.decode(data) {
     Ok(ls) => ls,
     Err(mvt.Damaged) => [],
   };
-  Job { layers: layers, built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0 }
+  let all = match form {
+    style.Protomaps => layers,
+    style.OpenMapTiles => layers.append(land()),
+  };
+  Job { layers: all, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0 }
 }
 
-pub function (j: Job) complete(groups: style.Group[]): bool {
-  j.done == groups.len() + j.layers.len()
+pub function (j: Job) complete(): bool {
+  j.done == j.groups.len() + j.layers.len()
 }
 
 // Does one step of a tile of the level `z`. The names are in the language
 // `tag`.
-pub function (own j: Job) step(groups: style.Group[], z: i32, tag: string): own Job {
-  let Job { layers, built, done } = j;
-  if done >= groups.len() {
-    return Job { layers: layers, built: built.with_names(layers[done - groups.len()], tag), done: done + 1 };
-  }
-  let g = groups[done];
-  let out = match layers.find((l: mvt.Layer): bool => l.name == g.layer) {
-    Some(l) => built.with_group(g.shape, if z < g.low { [] } else { members(l, g) }, l.extent),
-    None => built.with_group(g.shape, [], 1),
-  };
-  Job { layers: layers, built: out, done: done + 1 }
+pub function (own j: Job) step(z: i32, tag: string): own Job {
+  let Job { layers, groups, built, done } = j;
+  let out = if done < groups.len() { built.with_group(groups[done], layers, z) } else { built.with_names(layers[done - groups.len()], tag) };
+  Job { layers: layers, groups: groups, built: out, done: done + 1 }
 }
 
 // The complete tile of the level `z` from its bytes.
-pub function tile(data: u8[], groups: style.Group[], z: i32, tag: string): Built {
-  let j = start(data);
-  while !j.complete(groups) {
-    j = j.step(groups, z, tag);
+pub function tile(data: u8[], form: style.Form, z: i32, tag: string): Built {
+  let j = start(data, form);
+  while !j.complete() {
+    j = j.step(z, tag);
   }
   j.built
 }

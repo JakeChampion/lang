@@ -35,7 +35,8 @@ pub function frame(c: gl.Canvas, p: mesh.Painter, cam: camera.Camera, v: camera.
   c.clear(style.sea(dark));
   let boxes = shown.map((s: Shown): mesh.Bounds => bounds(s.tile, s.from.tile));
   let places = shown.map((s: Shown): f64[] => cam.matrix(v, camera.Tile { ...s.from.tile, copy: s.tile.copy }));
-  let groups = style.groups();
+  // The groups of each form have the same shapes.
+  let groups = style.groups(style.Protomaps);
   p.begin(c);
   for pass in style.passes() {
     if cam.zoom >= pass.low {

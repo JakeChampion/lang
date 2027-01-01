@@ -1,5 +1,6 @@
 import "./ast";
 import "./ssa";
+import "./semreach";
 import "./ssasem";
 import "./sourcepos";
 import "./typeinfo";
@@ -7,7 +8,8 @@ import "./util";
 import "./passing";
 import "./ir";
 
-// Callee specialisation. A call that passes capture-free closures to a
+// Callee specialisation, and the removal of constant parameters
+// (`bind_constants`). A call that passes capture-free closures to a
 // function goes to a clone of that function without those parameters: the
 // clone makes the closures itself, so a call through one names its target and
 // the inliner can splice it. The clones of one module are bounded.
@@ -160,7 +162,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
   let made = ssasem.Func { ...g, graph: ssa.SFunc { ...g.graph, name: name } };
   let i = js.len() - 1;
   while i >= 0 {
-    made = bound(ssasem.Func { ...made, calls: made.calls.with_contract(known.list[known.find(targets[i])]) }, js[i], targets[i]);
+    made = bound(ssasem.Func { ...made, calls: made.calls.with_contract(known.list[known.find(targets[i])]) }, js[i], made_in_body(ssa.ClosureNewSem, 0, targets[i]));
     i -= 1;
   }
   let st = Specialized {
@@ -174,12 +176,17 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
   Cloned { r: Round { ...r, st: st, ix: r.ix.added(name), ok: r.ok.append(true) }, at: st.funcs.len() - 1, contract: contract }
 }
 
-// g without parameter j: the value it named is a closure of target, made
-// after the parameters. A parameter's value is its index, so the later
-// parameters move down one and the closure takes the last parameter's value.
-// A loop carries the parameter in a phi of itself, which is pruned so that
-// the calls through it see the closure.
-function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
+// An instruction with no operands, for the value of a parameter that `bound`
+// removes.
+function made_in_body(kind: ssa.InstKind, imm: i32, str: string): ssa.SInst {
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: -1, args: [], imm: imm, str: str, counted: false }
+}
+
+// g without parameter j: `made` gives the value it named, after the
+// parameters. A parameter's value is its index, so the later parameters move
+// down one and `made` takes the last parameter's value. A loop carries the
+// parameter in a phi of itself, and the uses of that phi read `made`.
+function bound(g: ssasem.Func, j: i32, made: ssa.SInst): ssasem.Func {
   let last = g.graph.nparams - 1;
   let map: i32[] = [];
   for v in 0..g.graph.nvals {
@@ -198,7 +205,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     for ins in b.insts {
       let moved = ssasem.mapped_inst(map, ssa.SInst { ...ins, result: ssasem.mapped(map, ins.result) });
       if ins.kind_tag == ssa.ParamIns && ins.imm == j {
-        rest = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ClosureNewSem, result: last, args: [], imm: 0, str: target, counted: false }].concat(rest);
+        rest = [ssa.SInst { ...made, result: last }].concat(rest);
       } else if ins.kind_tag == ssa.ParamIns {
         params = params.append(ssa.SInst { ...moved, imm: moved.result });
       } else {
@@ -214,22 +221,175 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
       values = values.with(map[v], g.values[v]);
     }
   }
-  let dbg_vals = ssasem.mapped_list(map, g.dbg_vals);
-  let pieces = ssasem.mapped_list(map, ssasem.piece_values(g.dbg_pieces));
-  let pruned = ssasem.pruned_phis(ssa.SFunc { ...g.graph, blocks: blocks, nparams: last });
-  if pruned.repl.len() > 0 {
-    dbg_vals = ssasem.mapped_list(pruned.repl, dbg_vals);
-    pieces = ssasem.mapped_list(pruned.repl, pieces);
+  let names: ssasem.DebugName[] = [];
+  for i in 0..g.dbg_vals.len() {
+    names = names.append(ssasem.DebugName { ...g.dbg_names[i], param: g.dbg_names[i].param || g.dbg_vals[i] == j });
   }
-  ssasem.Func {
+  let pieces = g.dbg_pieces.map((row: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...row, binding: ssasem.DebugName { ...row.binding, param: row.binding.param || util.has_i32(row.values, j) } });
+  let f = ssasem.Func {
     ...g,
-    graph: pruned.f,
+    graph: ssa.SFunc { ...g.graph, blocks: blocks, nparams: last },
     values: values,
     params: without(g.params, [j]),
-    dbg_vals: dbg_vals,
-    dbg_pieces: ssasem.repieced(g.dbg_pieces, pieces),
+    dbg_vals: ssasem.mapped_list(map, g.dbg_vals),
+    dbg_names: names,
+    dbg_pieces: ssasem.repieced(pieces, ssasem.mapped_list(map, ssasem.piece_values(pieces))),
     source_positions: sourcepos.renamed(g.source_positions, map),
+  };
+  without_phis_of(f, last)
+}
+
+// `f` with `v` in place of each phi that only `v` can reach. The other trivial
+// phis stay: one of them can be how a loop holds a part of a box that dies.
+function without_phis_of(f: ssasem.Func, v: i32): ssasem.Func {
+  let only = __alloc_bool(f.graph.nvals).with(v, true);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.PhiIns {
+        only = only.with(ins.result, true);
+      }
+    }
   }
+  let settled = false;
+  while !settled {
+    settled = true;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if ins.kind_tag == ssa.PhiIns && only[ins.result] && !ins.args.all((a: i32): bool => only[a]) {
+          only = only.with(ins.result, false);
+          settled = false;
+        }
+      }
+    }
+  }
+  let swap = util.minus_ones(f.graph.nvals);
+  let any = false;
+  let blocks: ssa.SBlock[] = [];
+  for b in f.graph.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if ins.kind_tag == ssa.PhiIns && only[ins.result] {
+        swap = swap.with(ins.result, v);
+        any = true;
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
+  }
+  if !any {
+    return f;
+  }
+  ssasem.renamed_values(ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, swap)
+}
+
+pub struct Bound { funcs: ssasem.Func[], modes: passing.Mode[][], changed: bool[] }
+
+// Each function without the parameters that `arguments` gives a value: the
+// body makes the value, and no call passes it. Each call of such a function
+// names it, and its modes have one entry for each parameter.
+pub function bind_constants(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], usable: bool[], arguments: semreach.Argument[][]): Bound {
+  let gone = Gone { ix: util.name_index([]), params: [] };
+  for i in 0..funcs.len() {
+    if arguments[i].len() > 0 {
+      gone = Gone { ix: gone.ix.added(names[i]), params: gone.params.append(arguments[i].map((a: semreach.Argument): i32 => a.param)) };
+    }
+  }
+  if gone.params.len() == 0 {
+    return Bound { funcs: funcs, modes: modes, changed: __alloc_bool(funcs.len()) };
+  }
+  let out: ssasem.Func[] = [];
+  let out_modes: passing.Mode[][] = [];
+  let changed: bool[] = [];
+  for i in 0..funcs.len() {
+    if !usable[i] {
+      out = out.append(funcs[i]);
+      out_modes = out_modes.append(modes[i]);
+      changed = changed.append(false);
+      continue;
+    }
+    let (f, moved) = with_shorter_calls(funcs[i], gone);
+    let given = arguments[i];
+    let k = given.len() - 1;
+    while k >= 0 {
+      let kind = if ssasem.is_bool(f.params[given[k].param]) { ssa.ConstBoolIns } else { ssa.ConstIntIns };
+      f = bound(f, given[k].param, made_in_body(kind, given[k].value, ""));
+      k -= 1;
+    }
+    out = out.append(f);
+    out_modes = out_modes.append(if given.len() > 0 { without(modes[i], gone.params[gone.ix.find(names[i])]) } else { modes[i] });
+    changed = changed.append(moved || given.len() > 0);
+  }
+  Bound { funcs: out, modes: out_modes, changed: changed }
+}
+
+// params[k] has the parameters that function ix.names[k] loses, in order.
+struct Gone { ix: util.NameIndex, params: i32[][] }
+
+// `f` with no argument for a parameter of `gone`, and whether it changed.
+function with_shorter_calls(f: ssasem.Func, gone: Gone): (ssasem.Func, bool) {
+  let blocks = f.graph.blocks;
+  let calls = f.calls;
+  let moved = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let here = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if ins.str == "" || ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.PhiIns {
+        continue;
+      }
+      let at = gone.ix.find(ins.str);
+      if at < 0 {
+        continue;
+      }
+      here = true;
+      if ins.kind_tag == ssa.PhiIns {
+        insts = insts.with(k, renumbered_slot(ins, gone.params[at]));
+      } else {
+        insts = insts.with(k, ssa.SInst { ...ins, args: without(ins.args, gone.params[at]) });
+      }
+    }
+    if here {
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+      moved = true;
+    }
+  }
+  if !moved {
+    return (f, false);
+  }
+  for k in 0..gone.params.len() {
+    let c = calls.find(gone.ix.names[k]);
+    if c >= 0 {
+      let sig = calls.list[c];
+      calls = calls.replaced(c, ssasem.Contract { ...sig, params: without(sig.params, gone.params[k]), modes: without(sig.modes, gone.params[k]) });
+    }
+  }
+  let anchors: ssasem.Anchor[] = [];
+  for a in f.anchors {
+    let at = gone.ix.find(a.name);
+    anchors = anchors.append(if at < 0 { a } else { ssasem.Anchor { ...a, params: a.params.map((p: i32): i32 => moved_down(p, gone.params[at])) } });
+  }
+  (ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, calls: calls, anchors: anchors }, true)
+}
+
+// The slot phi of a self tail call names a parameter in `imm`. When that
+// parameter is gone, the phi is a plain one.
+function renumbered_slot(phi: ssa.SInst, js: i32[]): ssa.SInst {
+  if util.index_of_i32(js, phi.imm) >= 0 {
+    return ssa.SInst { ...phi, imm: 0, str: "" };
+  }
+  ssa.SInst { ...phi, imm: moved_down(phi.imm, js) }
+}
+
+function moved_down(param: i32, js: i32[]): i32 {
+  let n = param;
+  for j in js {
+    if j < param {
+      n -= 1;
+    }
+  }
+  n
 }
 
 function without[T](xs: T[], js: i32[]): T[] {

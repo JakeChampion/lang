@@ -561,6 +561,9 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	open := c.callNominal(fa.Target, true, s)
 	name := c.callNominal(fa.Target, false, s)
 	if name == "" {
+		name = c.chainNominal(fa.Target, s)
+	}
+	if name == "" {
 		name, _, _ = nominalParts(expected)
 	}
 	ft := c.info.FuncSigs[c.info.Methods[name+"."+fa.Field]]
@@ -610,6 +613,49 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 		return substituteType(ft.Params[0], sub)
 	}
 	return nil
+}
+
+// chainNominal names the struct or enum that a method call e gives, when the
+// chain of its receivers starts at a variant, a struct literal or a local. It
+// is "" for each other expression.
+func (c *checker) chainNominal(e ast.Expr, s *scope) string {
+	call, ok := e.(*ast.Call)
+	if !ok {
+		return ""
+	}
+	fa, ok := call.Callee.(*ast.FieldAccess)
+	if !ok {
+		return ""
+	}
+	owner := c.chainNominal(fa.Target, s)
+	if owner == "" {
+		owner = c.chainStart(fa.Target, s)
+	}
+	ft := c.info.FuncSigs[c.info.Methods[owner+"."+fa.Field]]
+	if owner == "" || ft == nil {
+		return ""
+	}
+	name, _, _ := nominalParts(ft.Result)
+	return name
+}
+
+func (c *checker) chainStart(e ast.Expr, s *scope) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		t, _ := c.identValueBinding(x.Name, s)
+		name, _, _ := nominalParts(t)
+		return name
+	case *ast.StructLit:
+		return x.TypeName
+	case *ast.Call:
+		id, ok := x.Callee.(*ast.Ident)
+		if !ok || id.EnumName == "" && c.isUserFuncOrLocal(id.Name, s) {
+			return ""
+		}
+		vr, _, _ := c.resolveVariant(id.Name, id.EnumName)
+		return vr.enumName
+	}
+	return ""
 }
 
 // bindMapEntry gives each type parameter that sub does not bind the type of
@@ -676,8 +722,10 @@ func (c *checker) callNominal(e ast.Expr, open bool, s *scope) string {
 // the parameter open too.
 func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	if fa, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
-		recv, isCall := fa.Target.(*ast.Call)
-		return isCall && c.leavesTypeParamOpen(recv, s)
+		if recv, isCall := fa.Target.(*ast.Call); isCall && c.leavesTypeParamOpen(recv, s) {
+			return true
+		}
+		return c.methodLeavesParamOpen(call, fa, s)
 	}
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
@@ -689,6 +737,52 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	}
 	for _, tp := range fn.TypeParams {
 		if !boundsMention(fn, tp) && !c.argumentBinds(call, fn, tp, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// methodLeavesParamOpen reports a call of a method whose result names a type
+// parameter of the method that no argument binds, as in `s.parse()`. It reads
+// the type of the receiver only when the methods of that name differ in this.
+func (c *checker) methodLeavesParamOpen(call *ast.Call, fa *ast.FieldAccess, s *scope) bool {
+	if len(call.TypeArgs) > 0 {
+		return false
+	}
+	open := map[string]bool{}
+	total := 0
+	for _, fn := range c.methodDecls[fa.Field] {
+		if len(fn.Params) != len(call.Args)+1 {
+			continue
+		}
+		total++
+		if c.ownParamOpen(call, fn, s) {
+			open[fn.MethodRecv] = true
+		}
+	}
+	if len(open) == 0 || len(open) == total {
+		return len(open) > 0
+	}
+	recv, ok := receiverNamespace(c.checkExpr(fa.Target, s))
+	return ok && open[recv]
+}
+
+// ownParamOpen reports a type parameter of the method fn that its result names
+// and that neither the receiver nor an argument of call binds.
+func (c *checker) ownParamOpen(call *ast.Call, fn *ast.FuncDecl, s *scope) bool {
+	for _, tp := range fn.TypeParams {
+		if typeMentionsParam(fn.Params[0].Type, tp) || !typeMentionsParam(fn.ReturnType, tp) || boundsMention(fn, tp) {
+			continue
+		}
+		bound := false
+		for i, arg := range call.Args {
+			if typeMentionsParam(fn.Params[i+1].Type, tp) && c.bindsTypeParam(arg, s) {
+				bound = true
+				break
+			}
+		}
+		if !bound {
 			return true
 		}
 	}
@@ -1387,4 +1481,20 @@ func (c *checker) untypedStructLit(sl *ast.StructLit) bool {
 		}
 	}
 	return false
+}
+
+// isArrayOrView tells whether an array literal can fill a place of type t.
+func isArrayOrView(t ast.Type) bool {
+	switch t.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
+}
+
+// closedHere tells whether t names no type parameter other than those of the
+// function that holds the call.
+func (c *checker) closedHere(t ast.Type) bool {
+	_, open := paramTypeNotIn(t, c.typeParamsInScope())
+	return !open
 }

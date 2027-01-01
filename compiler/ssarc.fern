@@ -3380,7 +3380,7 @@ function named(t: typeinfo.Type): string {
 }
 
 pub function drop_helper_name(t: typeinfo.Type): string {
-  "__sem_drop_" + ssasem.type_key(t)
+  "__sem_drop_" + ssasem.release_key(t)
 }
 
 pub function release_helper_name(t: typeinfo.Type): string {
@@ -3873,8 +3873,8 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       continue;
     }
     let rec = f.records.list[i];
-    let k = ssasem.type_key(rec.ty);
-    if !seen.has(k) {
+    let k = ssasem.release_key(rec.ty);
+    if !grown.has(k) {
       out = append_helpers(out, rec.ty, f, done, structs);
       grown = util.grown(grown, k);
     }
@@ -3884,8 +3884,8 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       continue;
     }
     let e = f.enums.list[i];
-    let k = ssasem.type_key(e.ty);
-    if !seen.has(k) {
+    let k = ssasem.release_key(e.ty);
+    if !grown.has(k) {
       out = append_helpers(out, e.ty, f, done, structs);
       grown = util.grown(grown, k);
     }
@@ -4865,17 +4865,24 @@ function frame(f: ssasem.Func): irtables.LowerState {
     ...r, source_positions: f.source_positions, ok: true, n_params: f.params.len(), n_locals: f.graph.nvals, scratch_start: f.graph.nvals + 1,
     name: f.graph.name, result_kind: class_of(f.result),
   };
+  let shown = util.name_index([]);
   for di in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[di];
-    let t = dbg_type(f, f.values[v], f.dbg_names[di].source, []);
-    if t != "" {
+    let binding = f.dbg_names[di];
+    let t = dbg_type(f, f.values[v], binding.source, []);
+    if binding.known.len() > 0 {
+      if t != "" && !shown.has(binding.name) {
+        shown = shown.added(binding.name);
+        r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(f, binding, t, [v])) };
+      }
+    } else if t != "" {
       r = irtables.LowerState { ...r, dbg_slots: r.dbg_slots.append(v), dbg_names: r.dbg_names.append(f.dbg_names[di].name), dbg_types: r.dbg_types.append(t) };
     }
   }
   for pieces in f.dbg_pieces {
     let t = dbg_param_parts(f, pieces.ty, pieces.binding.source, pieces.values.len());
     if t != "" {
-      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(irtables.DebugPieces { name: pieces.binding.name, ty: t, slots: pieces.values }) };
+      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(f, pieces.binding, t, pieces.values)) };
     }
   }
   for p in 0..f.params.len() {
@@ -4934,6 +4941,11 @@ function dbg_type(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, op
 }
 
 // The fields of `rec` as the program wrote them.
+function dbg_parts(f: ssasem.Func, b: ssasem.DebugName, ty: string, values: i32[]): irtables.DebugPieces {
+  let param = b.param || values.len() > 0 && values[0] < f.params.len();
+  irtables.DebugPieces { name: b.name, ty: ty, param: param, slots: values, known: b.known }
+}
+
 function dbg_written(rec: semrecords.Record): semrecords.Field[] {
   if rec.declared.len() > 0 { rec.declared } else { rec.fields }
 }
