@@ -224,7 +224,7 @@ function place_unknown(): i32 {
   -1
 }
 
-function place_release(): i32 {
+pub function place_release(): i32 {
   -2
 }
 

@@ -1,0 +1,62 @@
+// A task lends a record with a finalizer and a counted field to a function
+// that parks. The task resumes deeper in the stack than it started, so the
+// frames of the two functions move. The record must not be in a frame.
+import "core/mem";
+import "std/async";
+import "std/clock";
+import "std/time";
+
+struct Gate { id: i32, name: string }
+
+impl mem.Drop for Gate {
+  function (self: Gate) drop(): () {
+    print("drop " + self.name);
+  }
+}
+
+function nap(ms: i64): () {
+  let none: i32[] = [];
+  let wake = async.wait_any(none, Some(clock.instant().add(time.duration_millis(ms))));
+}
+
+@noinline
+function held(g: Gate): i32 {
+  nap(1);
+  print("held " + g.name);
+  g.id
+}
+
+function work(n: i32): i32 {
+  let g = Gate { id: n, name: "gate " + n.to_string() };
+  held(g) + g.id
+}
+
+// Each level keeps `guard` in its frame while the task below it resumes.
+function resume_at(depth: i32, own f: async.Future[i32], guard: i64): i64 {
+  if depth > 0 {
+    let inner = resume_at(depth - 1, f, guard + 1);
+    return inner + guard;
+  }
+  match async.block_on(f) {
+    Some(n) => {
+      return n as i64 + guard;
+    },
+    None => {}
+  }
+  guard - 1
+}
+
+function main(): i32 {
+  let total: i64 = 0;
+  let want: i64 = 0;
+  for depth in 0..6 {
+    let f = async.spawn((): i32 => work(depth + 100));
+    total += resume_at(depth, f, 1000);
+    want += (depth as i64 + 100) * 2;
+    for level in 0..depth + 1 {
+      want += 1000 + level as i64;
+    }
+  }
+  print(total == want);
+  0
+}

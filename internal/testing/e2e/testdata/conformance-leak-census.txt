@@ -153,6 +153,8 @@ a_receiver_passes_a_type_to_the_locals_in_it 0
 a_record_pattern_takes_the_result_of_a_generic_method 0
 a_record_text_grows_only_where_no_other_holder_sees_it 0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
+a_record_lent_to_a_function_that_parks_survives 4
+# The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_record_with_a_finalizer_survives_a_park 4
 a_struct_at_its_last_use_keeps_the_arrays_of_its_other_holders 0
 a_struct_literal_infers_from_an_array_of_open_values 0
@@ -2009,13 +2011,13 @@ target_os_wasi                                       0
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 task_deadline_builtins_answer_at_once_in_the_interpreter 4
 # The program stops through exit(134), which does not unwind. The task is live.
-task_handle_with_a_made_up_id                        5
+task_handle_with_a_made_up_id                        4
 # The program stops through exit(134), which does not unwind. The task handle and its strings are live.
-task_resumed_after_it_ended                          6
+task_resumed_after_it_ended                          5
 # The program stops through exit(134), which does not unwind. The task is live.
-task_resumed_with_another_function                   8
+task_resumed_with_another_function                   7
 # The program stops through exit(134), which does not unwind. The task handle and its strings are live.
-task_started_two_times                               6
+task_started_two_times                               5
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 tasks_agree_without_a_scheduler                      10
 tco_sum                                              0

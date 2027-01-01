@@ -18,9 +18,7 @@ import "std/option";
 // A type whose drop has an effect: a call of its finalizer `symbol`, or for
 // a `@secret` struct with no finalizer an empty symbol and the wipe of its
 // arrays and scalar fields. Such a type keeps its box, so its drop helper runs.
-// `reads_only` says that the drop does nothing with its receiver but read
-// fields, so the receiver can be a record in a frame (mark_cell_writers).
-pub struct Finalizer { receiver: string, symbol: string, writes: bool, reads_only: bool }
+pub struct Finalizer { receiver: string, symbol: string, writes: bool }
 
 pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   for i in 0..rows.len() {
@@ -72,15 +70,6 @@ pub function pieces_kept(rows: DebugPieces[], gone: bool[]): DebugPieces[] {
     }
   }
   out
-}
-
-pub function frame_finalizer(f: Func, t: typeinfo.Type): bool {
-  if let typeinfo.TypeStruct(r) = t {
-    if let Some(i) = finalizer_index(f.finalizers, r.name) {
-      return f.finalizers[i].reads_only;
-    }
-  }
-  false
 }
 
 pub function finalizer_named(rows: Finalizer[], receiver: string): string {
@@ -4911,33 +4900,9 @@ pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: bool[], nam
   let out: Finalizer[] = [];
   for r in rows {
     // The row of a `@secret` struct with no finalizer names no function, and its wipe writes no cell.
-    out = out.append(Finalizer { ...r, writes: r.symbol != "" && row_writes(w, ix.find(r.symbol)), reads_only: r.symbol == "" || reads_receiver_only(funcs, ok, ix.find(r.symbol)) });
+    out = out.append(Finalizer { ...r, writes: r.symbol != "" && row_writes(w, ix.find(r.symbol)) });
   }
   out
-}
-
-function reads_receiver_only(funcs: Func[], ok: bool[], at: i32): bool {
-  if at < 0 || !ok[at] {
-    return false;
-  }
-  let f = funcs[at];
-  let receiver = param_value(f, 0);
-  if receiver < 0 {
-    return false;
-  }
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      for i in 0..ins.args.len() {
-        if ins.args[i] == receiver && !(ins.kind_tag == ssa.RecordGetSem && i == 0) {
-          return false;
-        }
-      }
-    }
-    if b.term.value == receiver {
-      return false;
-    }
-  }
-  true
 }
 
 // The functions that a finalizer drop can reach. Each has the rows that it
