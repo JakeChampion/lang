@@ -1758,6 +1758,11 @@ function paint_new(): Paint {
   Paint { started: false, used: false }
 }
 
+// The sequence that starts a hyperlink to the file at `path`.
+function link_start(path: string): string {
+  "\x1b]8;;file://" + system.host_name() + uri_encode(canonical(path)) + osc_end()
+}
+
 function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, bool), text: string, record: bool, hoist: bool): (Out, Paint) {
   let out = o;
   let paint = p;
@@ -1782,7 +1787,7 @@ function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, bool), te
     body = slice_unchecked(text, 1, text.len() - 1) + "";
   }
   if c.hyperlink {
-    out = put(out, "\x1b]8;;file://" + system.host_name() + uri_encode(canonical(ent_path(e))) + osc_end());
+    out = put(out, link_start(ent_path(e)));
   }
   if record {
     out = put_name(c, out, body);
@@ -2083,9 +2088,11 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
   let pos = 0u64;
   let i = 0;
   while i < es.len() {
+    // The -m form has no columns, so each entry has its own widths.
+    let own = if sep == "," { measure(c, [es[i]]) } else { w };
     let len = 0u64;
     if width != 0u64 {
-      len = display_len(c, w, es[i]);
+      len = display_len(c, own, es[i]);
     }
     if i > 0 {
       out = put(out, sep);
@@ -2105,7 +2112,7 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
       }
     }
     let open: (Out, Paint) = start_entry(c, out, paint);
-    out = put(open.0, frills(c, w, es[i]));
+    out = put(open.0, frills(c, own, es[i]));
     paint = open.1;
     let r: (Out, Paint) = emit_name(c, out, paint, es[i], false, w.pad);
     out = r.0;
@@ -2294,7 +2301,13 @@ function dir_header(c: Cfg, st: State, path: string, header: bool): State {
       state = State { ...state, out: put(state.out, "\n") };
     }
     let h = dired_indent(c, state.out);
+    if c.hyperlink {
+      h = put(h, link_start(path));
+    }
     h = put_subdir(c, h, quoted_header(c, path));
+    if c.hyperlink {
+      h = put(h, "\x1b]8;;" + osc_end());
+    }
     state = State { ...state, out: put(h, ":\n") };
   }
   State { ...state, wrote: true }
@@ -2308,6 +2321,23 @@ function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
     entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
   }
   Ok(entries)
+}
+
+// GNU ls prints an unsorted directory one entry at a time, so no entry aligns
+// with another. Only the inode and the context are columns in this form.
+function prints_as_read(c: Cfg): bool {
+  (c.inode || c.show_context) && c.format == fmt_single() && c.sort_key == sort_none() && !c.show_blocks && !c.recursive
+}
+
+function emit_each(c: Cfg, o: Out, p: Paint, es: Ent[]): (Out, Paint) {
+  let out = o;
+  let paint = p;
+  for e in es {
+    let r: (Out, Paint) = emit_entries(c, out, paint, [e]);
+    out = r.0;
+    paint = r.1;
+  }
+  (out, paint)
 }
 
 function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
@@ -2329,7 +2359,7 @@ function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
   if c.format == fmt_long() || c.show_blocks {
     state = State { ...state, out: emit_total(c, state.out, es) };
   }
-  let e: (Out, Paint) = emit_entries(c, state.out, state.paint, es);
+  let e: (Out, Paint) = if prints_as_read(c) { emit_each(c, state.out, state.paint, es) } else { emit_entries(c, state.out, state.paint, es) };
   state = State { ...state, out: e.0, paint: e.1 };
   if !c.recursive {
     return state;
