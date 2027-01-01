@@ -137,12 +137,13 @@ pub function text_dots(f: draw.Frame, x: i32, y: i32, s: string, pitch: i32, r0:
     r = 1;
   }
   let bytes: [u8] = s.as_bytes();
+  let dot = draw.dot_of(r);
   for k in 0..bytes.len() {
     let left: i32 = x + k * (COLS + 1) * pitch;
     for row in 0..ROWS {
       for col in 0..COLS {
         if lit(bytes[k], col, row) {
-          f.disc(left + col * pitch + pitch / 2, y + row * pitch + pitch / 2, r, color);
+          f.stamp(dot, left + col * pitch + pitch / 2, y + row * pitch + pitch / 2, color);
         }
       }
     }

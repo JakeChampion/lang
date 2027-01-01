@@ -98,9 +98,10 @@ pub function card(f: draw.Frame, r: Rect, edge: i32): () {
 
 // A ring of `n` round dots of radius `d` on the circle of radius `r`.
 pub function dotted_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, d: i32, n: i32, color: i32): () {
+  let dot = draw.dot_of(d);
   for k in 0..n {
     let a: f64 = 6.283185307179586 * (k as f64) / (n as f64);
-    f.disc(cx + (r as f64 * a.sin()) as i32, cy - (r as f64 * a.cos()) as i32, d, color);
+    f.stamp(dot, cx + (r as f64 * a.sin()) as i32, cy - (r as f64 * a.cos()) as i32, color);
   }
 }
 
