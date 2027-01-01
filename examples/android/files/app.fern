@@ -6,6 +6,7 @@ import "std/android";
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/image";
+import "std/android/installer";
 import "std/android/intents";
 import "std/android/shortcuts";
 import "std/i32";
@@ -21,7 +22,6 @@ import "std/rand";
 import "./apps";
 import "./backup";
 import "./files";
-import "./installer";
 import "./open";
 import "./pdf";
 import "./video";
@@ -136,8 +136,7 @@ pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object)
   intents.arrived(env, thiz, intent);
 }
 
-// The receiver that installs the parts of a bundle. Android calls it on
-// the thread that `installer.start` gives it.
+// The receiver that installs the parts of a bundle.
 @jni("dev.fern.files.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
 pub function installer_receive(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
   installer.received(env, context, intent);
@@ -320,7 +319,7 @@ function app_main(raw: usize): usize {
     open: (path: string, choose: bool): bool => open.view(ctx, path, choose),
     install: (path: string): bool => open.install(ctx, path),
     installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64, string)): files.Have => files.Have { version: got.0, code: got.1, signer: got.2 }),
-    install_parts: (): bool => installer.install(ctx),
+    install_parts: (folder: string): bool => installer.install(ctx, "dev.fern.files.Installer", folder),
     incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1, action: got.2 }),
     share: (path: string): bool => open.send(ctx, path),
     play: (address: string, name: string): bool => open.play(ctx, address, name),

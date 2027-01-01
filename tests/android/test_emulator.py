@@ -202,6 +202,17 @@ class NoDeviceTest(unittest.TestCase):
     def test_the_check_sets_the_home_screen_and_the_lock_screen(self):
         self.assertEqual(emulator.picker_button(emulator.buttons(DIALOG)), ("Home screen and lock screen", 540, 1300))
 
+    def test_the_check_taps_the_button_of_the_installer(self):
+        def tree(*rows):
+            return "<hierarchy>" + "".join(f'<node package="{p}" text="{t}" bounds="{b}" />' for p, t, b in rows) + "</hierarchy>"
+        ours, system = "dev.fern.files", "com.google.android.packageinstaller"
+        ask = tree((ours, "Install", "[10,10][90,50]"), (system, "Cancel", "[100,900][300,1000]"), (system, "INSTALL", "[400,900][600,1000]"))
+        self.assertEqual(emulator.installer_point(ask, ours), (500, 950))
+        self.assertEqual(emulator.installer_point(tree((system, " Update ", "[0,0][200,100]")), ours), (100, 50))
+        done = tree((ours, "Install", "[10,10][90,50]"), (system, "Done", "[0,0][200,100]"), (system, "Install", "[0,0][0,0]"))
+        self.assertIsNone(emulator.installer_point(done, ours))
+        self.assertIsNone(emulator.installer_point("not a tree", ours))
+
     def test_a_screen_with_no_button_gives_no_tap(self):
         self.assertIsNone(emulator.picker_button([("Fluid", 1, 1), ("Settings", 2, 2)]))
 

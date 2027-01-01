@@ -115,6 +115,66 @@ func TestApkWriter(t *testing.T) {
 	}
 }
 
+func writeApkFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// -apk-abi builds only the ABIs of its list. The DEX file is the same.
+func TestApkAbi(t *testing.T) {
+	dir := t.TempDir()
+	app := filepath.Join(dir, "app.fern")
+	writeApkFile(t, app, `import "std/jni";
+
+pub function ANativeActivity_onCreate(a: usize, b: usize, c: usize): () {
+}
+
+@jni("dev.fern.app.Alarm extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
+pub function alarm(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
+}
+`)
+	build := func(out string, flags ...string) (*zip.Reader, string) {
+		args := append([]string{"-apk", out, "-apk-key", filepath.Join(dir, "key.pem")}, flags...)
+		cmd := exec.Command(e2eharness.SelfHostCLI(t), append(args, app, e2eharness.SelfHostStdlibRoot(t))...)
+		cmd.Env = e2eharness.ChildEnv()
+		if o, err := cmd.CombinedOutput(); err != nil {
+			return nil, string(o)
+		}
+		raw, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return zr, ""
+	}
+	both, o := build(filepath.Join(dir, "both.apk"), "-apk-abi", "x86_64,arm64-v8a")
+	one, o1 := build(filepath.Join(dir, "one.apk"), "-apk-abi=x86_64")
+	if both == nil || one == nil {
+		t.Fatalf("build: %s%s", o, o1)
+	}
+	if len(both.File) != len(one.File)+1 || !bytes.Equal(readZipEntry(t, both, "classes.dex"), readZipEntry(t, one, "classes.dex")) {
+		t.Errorf("the APK of one ABI has %d entries, and the other one %d", len(one.File), len(both.File))
+	}
+	for _, f := range one.File {
+		if strings.HasPrefix(f.Name, "lib/") && !strings.HasPrefix(f.Name, "lib/x86_64/") {
+			t.Errorf("the APK for x86_64 has %s", f.Name)
+		}
+	}
+	writeApkFile(t, filepath.Join(dir, "fern.toml"), "[package]\nname = \"app\"\n\n[android]\nabi = [\"x86_64\"]\n")
+	manifest, o := build(filepath.Join(dir, "manifest.apk"))
+	if manifest == nil || len(manifest.File) != len(one.File) {
+		t.Errorf("the APK of a manifest with one ABI is not that of -apk-abi: %s", o)
+	}
+	if zr, o := build(filepath.Join(dir, "none.apk"), "-apk-abi", "x86_64,mips"); zr != nil || !strings.Contains(o, `-apk-abi takes arm64-v8a and x86_64 (got "mips")`) {
+		t.Errorf("-apk-abi mips: want a refusal, got %s", o)
+	}
+}
+
 // -apk-compress deflates the libraries, and the manifest tells Android to
 // extract them. The other entries stay stored, and the signature verifies.
 func TestApkCompress(t *testing.T) {

@@ -113,6 +113,7 @@ func androidLibsMockCheck(t *testing.T, src, exports, check, defined string, lib
 		t.Fatal(err)
 	}
 	run := exec.Command(bin, so)
+	run.Dir = dir
 	run.Env = append(os.Environ(), "LD_LIBRARY_PATH="+dir)
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("JNI contract: %v\n%s", err, out)
