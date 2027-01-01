@@ -1,4 +1,4 @@
-watch: 0
+watch: true
 round 0 before: 0 0
 send: 1
 round 0 after: 1 fd true readable true

@@ -58,8 +58,6 @@ func checkReaderTextInterpreter(t *testing.T, compiler string, runner []string, 
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "lexer.fern", "parser.fern", "interp.fern")
 	entry := filepath.Join(dir, "interp_run.fern")
-	// eval_module loads no modules, so the program calls the builtin.
-	program := strings.NewReplacer("import \"std/io\";\n", "", "io.stdin()", "stdin()").Replace(f.Source)
 	source := fmt.Sprintf(`import "./lexer";
 import "./parser"; import "./ast";
 import "./interp";
@@ -70,7 +68,7 @@ function main(): i32 {
     _ => { return 254; }
   }
 }
-`, program)
+`, e2eharness.BuiltinStdio(f.Source))
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

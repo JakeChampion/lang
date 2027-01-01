@@ -1,0 +1,31 @@
+// An arm of a match value can call a function before its value. The value is
+// owned when it is a new one, so it can move into an `own` parameter.
+struct Work { step: i32, names: string[] }
+
+function (own w: Work) finish(): i32 { w.step + w.names.len() }
+
+function note(s: string): () { print(s); }
+
+function plan(step: Option[i32], f: () => i32): own Option[Work] {
+  match step {
+    None => {
+      note("no step");
+      None
+    },
+    Some(n) => {
+      note(f"step {n}");
+      let extra = f();
+      note("extra");
+      Some(Work { step: n + extra, names: ["a"] })
+    },
+  }
+}
+
+function main(): i32 {
+  for step in [Some(2), None] {
+    if let Some(w) = plan(step, (): i32 => 40) {
+      print(f"{w.finish()}");
+    }
+  }
+  0
+}

@@ -8,3 +8,15 @@ package = "dev.fern.twenty48"
 label = "Fern 2048"
 icon = "icon.png"
 min_sdk = 26
+category = "game"
+# A duel of two phones uses NFC. A phone with no NFC has all the other games.
+permissions = ["NFC"]
+features = ["android.hardware.nfc:optional", "android.hardware.nfc.hce:optional"]
+# duel.fern has the same identifier.
+aids = ["F046524E3438"]
+
+# The page site/public/2048/index.html opens the app with a shared game.
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = ["scheme:fern2048", "host:g"]

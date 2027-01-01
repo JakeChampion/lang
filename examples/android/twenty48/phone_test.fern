@@ -1,0 +1,103 @@
+// The parts of Fern 2048 that use the phone: the tilt, the music and the words
+// of a duel.
+import "std/f64";
+import "std/test";
+import "../tone";
+import "./board";
+import "./duel";
+import "./music";
+import "./tilt";
+
+// The directions of the readings `all`.
+function dirs(all: f32[][]): string {
+  let t = tilt.new();
+  let out = "";
+  for v in all {
+    let (next, dir) = tilt.after(t, v[0], v[1]);
+    t = next;
+    if dir >= 0 {
+      out += dir.to_string();
+    }
+  }
+  out
+}
+
+function test_tilt(): test.TestOutcome {
+  let rest = [0.0f32, 6.0f32];
+  // RIGHT 0, DOWN 1, LEFT 2, UP 3.
+  let each = dirs([rest, [-4.0f32, 6.0f32], rest, [0.0f32, 9.8f32], rest, [4.0f32, 6.0f32], rest, [0.0f32, 2.0f32]]);
+  let held = dirs([rest, [-4.0f32, 6.0f32], [-4.5f32, 6.0f32], [-4.0f32, 6.0f32]]);
+  // A slow turn is the new place of rest.
+  let slow: f32[][] = [];
+  for k in 0..400 {
+    slow = slow.append([k as f32 * 0.02f32, 6.0f32]);
+  }
+  test.assert_eq(f"{each} {held} [{dirs(slow)}]", "0123 0 []")
+}
+
+function test_chords(): test.TestOutcome {
+  let few = music.notes([1, 0, 1, 3]);
+  let many = music.notes([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  let octave = music.pitch(6) / music.pitch(1);
+  let s = music.samples([1, 2, 3, 4, 5, 6, 7, 8, 9], 48000);
+  let most = 0;
+  for v in s {
+    if v.abs() > most {
+      most = v.abs();
+    }
+  }
+  let mixed = music.mixed([30000, 5], [30000, 1, 7]);
+  test.assert_eq(f"{few.len()} {many.len()} {many[0]} {(octave - 2.0).abs() < 0.001} {s.len()} {most > 2000 && most < 32767} {s[s.len() - 1].abs() < 50} {mixed[0]} {mixed[1]} {mixed[2]}", "2 6 4 true 13440 true true 32767 6 7")
+}
+
+function test_duel_words(): test.TestOutcome {
+  let host = duel.hosting(1234567);
+  let guest = duel.joining();
+  let (_, no) = duel.asked(duel.none(), duel.select());
+  let (_, offer) = duel.asked(host, duel.select());
+  let (g, join) = duel.answered(guest, offer);
+  let (h, ok) = duel.asked(host, join);
+  let (g2, end) = duel.answered(g, ok);
+  // A phone of a different duel cannot give its score.
+  let (same, refused) = duel.asked(duel.Duel { ...h, state: duel.COMPARE }, join.with(8, 0u8));
+  test.assert_eq(f"{no.len()} {offer.len()} {g2.seed} {g2.state} {h.state} {end.len()} {refused.len()} {same.state}", "2 12 1234567 2 2 0 2 3")
+}
+
+function test_duel_noise(): test.TestOutcome {
+  // A card of a different kind gives other bytes.
+  let n = 0;
+  for b in [[], [0x90u8], [0x6Au8, 0x82u8], [1u8, 2u8, 3u8, 0x90u8, 0x00u8], [9u8, 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0x90u8, 0x00u8]] {
+    let (d, next) = duel.answered(duel.joining(), b);
+    if d.state == duel.MEET && next.len() == 0 {
+      n += 1;
+    }
+  }
+  for b in [[], [0u8], [0x80u8, 0x10u8], [0x00u8, 0xB0u8, 0u8, 0u8, 0u8]] {
+    let (d, out) = duel.asked(duel.hosting(5), b);
+    if d.state == duel.MEET && out.len() == 2 {
+      n += 1;
+    }
+  }
+  test.assert_eq(n, 9)
+}
+
+function test_duel_clock(): test.TestOutcome {
+  let d = duel.Duel { ...duel.hosting(5), state: duel.PLAY };
+  let a = duel.timed(d, 1000, 0, false);
+  let b = duel.timed(a, 1000 + duel.LENGTH_NS / 2, 40, false);
+  let c = duel.timed(b, 1000 + duel.LENGTH_NS, 80, false);
+  let over = duel.timed(b, 2000 + duel.LENGTH_NS / 2, 60, true);
+  let late = duel.timed(c, 5000 + duel.LENGTH_NS, 999, false);
+  let words = [duel.result(c), duel.result(duel.Duel { ...c, other: 80 }), duel.result(duel.Duel { ...c, other: 90 }), duel.result(duel.Duel { ...c, other: 8 })];
+  test.assert_eq(f"{duel.clock(a.left)} {duel.clock(b.left)} {c.state} {c.mine} {over.state} {over.mine} {late.mine} {words[0]} {words[1]} {words[2]} {words[3]}", "2:00 1:00 3 80 3 60 80 TIME DRAW YOU LOSE YOU WIN")
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 phone");
+  r = r.it("the tilt", test_tilt);
+  r = r.it("the chords", test_chords);
+  r = r.it("the words of a duel", test_duel_words);
+  r = r.it("bytes that are not of a duel", test_duel_noise);
+  r = r.it("the clock of a duel", test_duel_clock);
+  r.finish()
+}

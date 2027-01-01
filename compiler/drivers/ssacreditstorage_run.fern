@@ -5,6 +5,7 @@ import "../semlower";
 import "../ircore";
 import "../ast";
 import "../ssa";
+import "../ssaform";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "../ssacredithelper" as helper;
@@ -201,7 +202,7 @@ function target_checks(target: platforms.Target): () {
   expect(check(sub, f, assertion), "replace", "scalar call may exit with unproved caller obligations");
   let safe = semlower.driven(parser.parse_module(lexer.tokenize("@noinline\nfunction require(ok: bool, code: i32): () { return; }\nfunction main(): i32 { require(true,1); return 0; }\n")), target).sub;
   expect(check(sub, f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
-  expect(check(sub, ssa.form(f).f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
+  expect(check(sub, ssaform.form(f).f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
   controls(sub, f, body(safe, "require"));
   expect(check(sub, unsafe_storage("replace", false), body(safe, "require")), "replace", "storage transfer requires unique parent");
   expect(check(sub, unsafe_storage("replace", true), body(safe, "require")), "replace", "storage transfer requires discharged children");

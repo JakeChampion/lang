@@ -1,28 +1,36 @@
 // The behaviour of Fern 2048 on its events. board.fern holds the rules and
-// ui.fern the look. Each input and output goes through a Device: app.fern
+// pages.fern the look. Each input and output goes through a Device: app.fern
 // gives the device of the phone, and control_test.fern gives one that keeps
 // what the app did.
 import "std/android";
 import "std/android/draw";
 import "std/f32";
 import "std/log";
+import "std/qr";
 import "../arcade";
 import "../look";
 import "../scores";
 import "./board";
+import "./duel";
 import "./modes";
+import "./pages";
+import "./puzzle";
+import "./run";
 import "./sound";
 import "./stats";
+import "./tilt";
 import "./ui";
 
 // The input and output of the app. `read` gives "" for a file that does not
 // exist. `size` and `lock` take the pointer of a window. `request_frame`
 // asks for a Vsync event at the next frame of the display. `sound` plays a
-// sound of `board` for the largest power that the move made, and `quiet`
-// closes the audio stream. `buzz` gives the short vibration of a key.
+// sound of `board` for the largest power that the move made, with the chord of
+// the cells when there are cells, and `quiet` closes the audio stream. `buzz` gives the short vibration of a key.
 // `random` gives the seed of a game. `today` gives the local day, counted from
 // 1970-01-01. `access` gives the items of the screen to an accessibility
-// service.
+// service. `tilt` starts or stops the sensor for `tilted`. `share` offers a text
+// to the other apps. `wallpaper` opens the list of the live wallpapers. `nfc`
+// tells that NFC is on, and `listen` starts or stops the NFC reader.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => (),
@@ -32,12 +40,17 @@ pub struct Device {
   immersive: (bool) => (),
   finish: () => (),
   request_frame: () => (),
-  sound: (i32, i32) => (),
+  sound: (i32, i32, i32[]) => (),
   quiet: () => (),
   buzz: () => (),
   random: () => i32,
   today: () => i32,
   access: (android.AccessItem[]) => (),
+  tilt: (bool) => (),
+  share: (string) => (),
+  wallpaper: () => (),
+  nfc: () => bool,
+  listen: (bool) => (),
 }
 
 // The states of the finger on the window. DOWN: it did not move a tile, so
@@ -52,8 +65,13 @@ const MOVED: i32 = 2;
 
 const LIFTED: i32 = 3;
 
-// `mode` is the board that the player chose, and `day` the day of the scores
-// of the board of the day. `time` is the seconds since the last move, and
+// SCRUB: the finger moves the film of a game.
+const SCRUB: i32 = 4;
+
+// The most characters of a link in a code that a camera can read.
+const CODE_MOST: i32 = 1200;
+
+// `day` is the day of the scores of the board of the day. `time` is the seconds since the last move, and
 // `last_ns` the time of the last frame of its picture, or 0 before the first
 // one. `live` tells that the player can continue the game. `sure` tells that
 // the next press of the NEW button starts a new game. `scores` is the table of
@@ -62,13 +80,16 @@ const LIFTED: i32 = 3;
 // the state of the finger, and `from_x` and `from_y` are the start of its
 // swipe. `loaded` tells that the app read its files. `asked` tells that a
 // Vsync event comes. `shown` tells that the window shows. `dirty` tells that
-// the screen is not the picture of the app.
+// the screen is not the picture of the app. `rival` is the game from a link to
+// race against, and `puzzle_day` the day of the puzzle, or -1 for a puzzle from
+// a game of the player. `tilt` has the last readings of the sensor, which is on
+// when `sensing` is true. pages.View tells the other fields.
 pub struct App {
   dev: Device,
   window: usize,
   dir: string,
   page: i32,
-  mode: i32,
+  settings: modes.Settings,
   day: i32,
   game: board.Game,
   time: f64,
@@ -83,7 +104,21 @@ pub struct App {
   last: i32,
   from_x: f32,
   from_y: f32,
-  sound: bool,
+  run: run.Run,
+  ghost: board.Position[],
+  rival: Option[run.Run],
+  puzzle: Option[puzzle.Puzzle],
+  puzzle_day: i32,
+  peeking: bool,
+  power: i32,
+  film: Option[pages.Film],
+  code: Option[qr.Code],
+  shared: Option[pages.Film],
+  stuck: bool,
+  duel: duel.Duel,
+  nfc: bool,
+  tilt: tilt.Tilt,
+  sensing: bool,
   loaded: bool,
   asked: bool,
   shown: bool,
@@ -92,14 +127,15 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
+  let first = board.new_game(1, modes.side(modes.CLASSIC));
   App {
     dev: dev,
     window: 0 as usize,
     dir: dir,
     page: arcade.TITLE,
-    mode: modes.CLASSIC,
+    settings: modes.parse_settings(""),
     day: -1,
-    game: board.new_game(1, modes.side(modes.CLASSIC)),
+    game: first,
     time: 0.0,
     last_ns: 0,
     live: false,
@@ -112,7 +148,21 @@ pub function new(dev: Device, dir: string): App {
     last: -1,
     from_x: 0.0f32,
     from_y: 0.0f32,
-    sound: true,
+    run: run.from(first.now),
+    ghost: [],
+    rival: None,
+    puzzle: None,
+    puzzle_day: -1,
+    peeking: false,
+    power: 1,
+    film: None,
+    code: None,
+    shared: None,
+    stuck: false,
+    duel: duel.none(),
+    nfc: false,
+    tilt: tilt.new(),
+    sensing: false,
     loaded: false,
     asked: false,
     shown: false,
@@ -146,7 +196,13 @@ function fitted(own s: App): App {
 // The state after event `e`: the app handles it, draws the screen when the
 // picture changed, and asks for the next frame while the tiles move.
 pub function step(own s: App, e: android.Event): App {
-  framed(drawn(event(s, e)))
+  settled(event(s, e))
+}
+
+// The state after the effects of a change: the sensor, the picture, and the
+// next frame.
+function settled(own s: App): App {
+  framed(drawn(sensed(s)))
 }
 
 // The app with the values of its files. A game in the file continues.
@@ -154,8 +210,10 @@ function loaded(own s: App): App {
   if s.loaded {
     return today(s);
   }
-  let (sound, mode) = modes.parse_settings(read(s, "settings"));
-  let t = chosen(App { ...s, sound: sound, stats: stats.parse(read(s, "stats")), loaded: true }, mode);
+  let settings = modes.parse_settings(read(s, "settings"));
+  let mode = settings.mode;
+  let rival = run.decode(read(s, RIVAL));
+  let t = chosen(App { ...s, settings: settings, rival: rival, stats: stats.parse(read(s, "stats")), loaded: true }, mode);
   if t.live {
     log.info("2048: continued, score " + t.game.now.score.to_string());
     return App { ...t, page: arcade.PLAYING };
@@ -163,40 +221,135 @@ function loaded(own s: App): App {
   t
 }
 
+// The file of the game to race against, and the file of the best game of the
+// day.
+const RIVAL: string = "rival";
+
+const BEST: string = "best-daily";
+
 function read(s: App, name: string): string {
   s.dev.read(s.dir + "/" + name)
 }
 
-// The app with the board of `mode`, with its game and its scores from their
-// files. At a new day, the game and the scores of the day before end.
-function chosen(own s: App, mode: i32): App {
-  let text = read(s, modes.file("scores", mode));
-  let game = board.parse(read(s, modes.file("game", mode)), modes.side(mode));
-  let t = App { ...s, mode: mode, scores: scores.parse_scores(text), place: -1, live: false, sure: false, dirty: true };
-  if mode == modes.DAILY {
-    let day = t.dev.today();
-    t = App { ...t, day: day };
-    if modes.daily_day(text) != day {
-      if let Some(g) = game {
-        t = counted(t, g);
-        saved(t, modes.file("game", mode), "");
-      }
-      return App { ...t, scores: [] };
+// The cells on a side of the board of the mode now.
+function side(s: App): i32 {
+  if let Some(z) = s.puzzle {
+    return board.side(z.start.cells);
+  }
+  if s.settings.mode == modes.RACE {
+    if let Some(r) = s.rival {
+      return board.side(r.start.cells);
     }
   }
-  if let Some(g) = game {
-    return App { ...t, game: g, live: true };
+  modes.side(s.settings.mode)
+}
+
+// The name of the file of the scores. The games that started from a position
+// of a different game have their own table.
+function table_file(s: App, branch: bool): string {
+  modes.file(if branch { "branches" } else { "scores" }, s.settings.mode)
+}
+
+// The app with the table of scores for the game that it has. The scores of a
+// different day are not in the table.
+function with_table(own s: App): App {
+  let text = read(s, table_file(s, s.run.branch));
+  let old = s.settings.mode == modes.DAILY && !s.run.branch && modes.daily_day(text) != s.day;
+  App { ...s, scores: if old { [] } else { scores.parse_scores(text) }, place: -1 }
+}
+
+// The line of the file of a game that tells that the second player has to put
+// a tile.
+const TURN: string = "turn place";
+
+// The game and its record in the file of the mode.
+function stored(s: App): Option[(board.Game, run.Run)] {
+  let text = read(s, modes.file("game", s.settings.mode));
+  let (g, r) = run.parse_game(text, side(s))?;
+  if s.settings.mode == modes.DUO && text.ends_with(TURN + "\n") {
+    return Some((board.Game { ...g, state: board.PLACE }, r));
+  }
+  Some((g, r))
+}
+
+// The app with the board of `mode`, with its game and its scores from their
+// files. At a new day, the game and the scores of the day before end. Only a
+// game from a link permits a race.
+function chosen(own s: App, mode: i32): App {
+  let to = if mode == modes.RACE && s.rival.is_none() { modes.CLASSIC } else { mode };
+  let t = App { ...s, settings: modes.Settings { ...s.settings, mode: to }, puzzle: None, ghost: [], live: false, sure: false, peeking: false, place: -1, scores: [], dirty: true };
+  if to == modes.DUEL {
+    return t;
+  }
+  if to == modes.PUZZLE {
+    t = puzzled(t);
+  }
+  if to == modes.DAILY {
+    let day = t.dev.today();
+    t = App { ...t, day: day };
+    if modes.daily_day(read(t, modes.file("scores", to))) != day {
+      if let Some((g, r)) = stored(t) {
+        t = counted(t, g, r);
+        saved(t, modes.file("game", to), "");
+      }
+      return t;
+    }
+  }
+  if let Some((g, r)) = stored(t) {
+    t = App { ...t, game: g, run: r, live: to != modes.PUZZLE || g.now.moves > 0 };
+  } else {
+    let now = t.game.now;
+    t = App { ...t, run: run.from(now) };
+  }
+  if modes.ranks(to) {
+    t = raced(with_table(t));
   }
   t
 }
 
+// The app with its puzzle: the one in the file, or the puzzle of a new day.
+function puzzled(own s: App): App {
+  let day = s.dev.today();
+  if let Some((z, of)) = puzzle.parse(read(s, modes.file("game", modes.PUZZLE))) {
+    if of == -1 || of == day {
+      return App { ...s, puzzle: Some(z), puzzle_day: of, day: day };
+    }
+  }
+  with_puzzle(App { ...s, day: day }, puzzle.daily(day), day)
+}
+
+// The app with the puzzle `z` of the day `day`, and the puzzle in its file.
+function with_puzzle(own s: App, z: puzzle.Puzzle, day: i32): App {
+  let g = board.placed(z.start, []);
+  saved(s, modes.file("game", modes.PUZZLE), run.game_text(g, run.from(z.start)) + z.text(day));
+  App { ...s, puzzle: Some(z), puzzle_day: day }
+}
+
+// The app with the other game of a race: the game from a link, or the best
+// game of the day on the board of the day.
+function raced(own s: App): App {
+  let other: Option[run.Run] = None;
+  if s.settings.mode == modes.RACE {
+    other = s.rival;
+  } else if s.settings.mode == modes.DAILY {
+    other = run.decode(read(s, BEST));
+  }
+  if let Some(r) = other {
+    if run.same(r.start, s.run.start) {
+      return App { ...s, ghost: r.positions().unwrap_or([]) };
+    }
+  }
+  App { ...s, ghost: [] }
+}
+
 // The app after the day changed: a page other than the page of the game has
-// the board of the new day.
+// the board or the puzzle of the new day.
 function today(own s: App): App {
-  if s.mode != modes.DAILY || s.page == arcade.PLAYING || s.day == s.dev.today() {
+  let mode = s.settings.mode;
+  let daily = mode == modes.DAILY || mode == modes.PUZZLE && s.puzzle_day != -1;
+  if !daily || s.page == arcade.PLAYING || s.day == s.dev.today() {
     return s;
   }
-  let mode = s.mode;
   chosen(s, mode)
 }
 
@@ -255,84 +408,418 @@ function event(own s: App, e: android.Event): App {
   }
 }
 
-// The app with the game `g`, which goes in its file.
-function changed(own s: App, g: board.Game): App {
-  saved(s, modes.file("game", s.mode), board.text(g));
-  App { ...s, page: arcade.PLAYING, game: g, time: 0.0, last_ns: 0, live: true, sure: false, place: -1, dirty: true }
+// The app with the game `g` and its record `r`, which go in their file.
+function changed(own s: App, g: board.Game, r: run.Run): App {
+  let text = run.game_text(g, r);
+  if let Some(z) = s.puzzle {
+    text += z.text(s.puzzle_day);
+  }
+  if g.state == board.PLACE {
+    text += TURN + "\n";
+  }
+  // A game of two players that ended, or a duel, does not continue.
+  let duo = s.settings.mode == modes.DUO;
+  let live = s.settings.mode != modes.DUEL && !(duo && (g.state == board.WON || g.state == board.OVER));
+  saved(s, modes.file("game", s.settings.mode), if live { text } else { "" });
+  App { ...s, page: arcade.PLAYING, game: g, run: r, time: 0.0, last_ns: 0, live: live, sure: false, place: -1, peeking: false, stuck: false, dirty: true }
 }
 
-// A new game starts. Each game of one day starts with the same board.
+// The first position of a new game. Each game of one day starts with the same
+// board.
+function opening(s: App): board.Game {
+  let mode = s.settings.mode;
+  if let Some(z) = s.puzzle {
+    return board.placed(z.start, []);
+  }
+  if mode == modes.RACE {
+    if let Some(r) = s.rival {
+      return board.placed(r.start, []);
+    }
+  }
+  let seed = s.dev.random() as i64;
+  if mode == modes.DAILY {
+    seed = modes.daily_seed(s.day);
+  } else if mode == modes.DUEL {
+    seed = s.duel.seed;
+  }
+  board.new_game(seed, side(s))
+}
+
+// A new game starts.
 function started(own s: App): App {
   log.info("2048: play");
   let t = today(App { ...s, page: arcade.TITLE });
-  let seed = t.dev.random() as i64;
-  if t.mode == modes.DAILY {
-    seed = modes.daily_seed(t.day);
-    saved(t, modes.file("scores", t.mode), scores_text(t, t.scores));
+  let g = opening(t);
+  let first = run.from(g.now);
+  t = App { ...t, run: first, power: 1 };
+  if modes.ranks(t.settings.mode) {
+    t = raced(with_table(t));
   }
-  let g = board.new_game(seed, modes.side(t.mode));
-  changed(t, g)
+  if t.settings.mode == modes.DAILY {
+    saved(t, modes.file("scores", modes.DAILY), modes.daily_text(t.day, t.scores));
+  }
+  changed(t, g, first)
 }
 
-// The text of the file of the scores `table` of the mode.
+// The text of the file of the scores `table` of the game.
 function scores_text(s: App, table: [i32]): string {
-  if s.mode == modes.DAILY {
+  if s.settings.mode == modes.DAILY && !s.run.branch {
     return modes.daily_text(s.day, table);
   }
   scores.scores_text(table)
 }
 
-// The app with the game `g`, which ended, in its record.
-function counted(own s: App, g: board.Game): App {
+// The app with the game `g`, which ended, in its record. A game that started
+// from a position of a different game does not count.
+function counted(own s: App, g: board.Game, r: run.Run): App {
+  if r.branch {
+    return s;
+  }
   let all = stats.counted(s.stats, g);
   saved(s, "stats", stats.text(all));
   App { ...s, stats: all }
 }
 
 // The score of the game goes in the table and in the record, and the game is
-// not in its file.
+// not in its file. The best game of the day goes in its file for the next
+// race.
 function ranked(own s: App): App {
   let g = s.game;
+  let r = s.run;
   let score = g.now.score;
   let table = scores.ranked(s.scores, score);
-  saved(s, modes.file("scores", s.mode), scores_text(s, table));
-  saved(s, modes.file("game", s.mode), "");
+  saved(s, table_file(s, r.branch), scores_text(s, table));
+  saved(s, modes.file("game", s.settings.mode), "");
   log.info("2048: over, score " + score.to_string());
-  counted(App { ...s, scores: table, place: scores.rank(table, score), live: false }, g)
+  let beaten = s.ghost.len() == 0 || score > s.ghost[s.ghost.len() - 1].score;
+  if s.settings.mode == modes.DAILY && !r.branch && beaten {
+    saved(s, BEST, r.code());
+  }
+  counted(App { ...s, scores: table, place: scores.rank(table, score), live: false }, g, r)
+}
+
+// The game after a move in the direction `dir`, by the rules of the mode.
+function played_to(s: App, dir: i32): board.Game {
+  if s.settings.mode == modes.DUO {
+    return board.pushed_only(s.game, dir);
+  }
+  let g = board.moved(s.game, dir);
+  // Only the goal of a puzzle or the clock of a duel ends the game.
+  if g.state == board.WON && (s.puzzle.is_some() || s.settings.mode == modes.DUEL) {
+    return board.Game { ...g, state: board.gone_on(g).state };
+  }
+  g
+}
+
+// The sounds of the move that made `g`.
+function heard(s: App, g: board.Game): () {
+  let cells: i32[] = if s.settings.music { g.now.cells } else { [] };
+  let sounds = if s.settings.sound { sound.pick(g.sounds) } else { 0 };
+  if sounds != 0 || cells.len() > 0 {
+    s.dev.sound(sounds, board.largest_merge(g), cells);
+  }
 }
 
 // A move in the direction `dir`.
 function swiped(own s: App, dir: i32): App {
-  let g = board.moved(s.game, dir);
+  if !pages.can_swipe(view(s)) {
+    return s;
+  }
+  let g = played_to(s, dir);
   if g.sounds == 0 {
     return App { ...s, sure: false, dirty: s.dirty || s.sure };
   }
   log.info("2048: move " + dir.to_string() + ", score " + g.now.score.to_string());
-  if s.sound {
-    s.dev.sound(sound.pick(g.sounds), board.largest_merge(g));
-  }
+  heard(s, g);
   if g.merged.len() > 0 {
     s.dev.buzz();
   }
-  changed(s, g)
+  let r = if s.settings.mode == modes.DUO { run.from(g.now) } else { s.run.moved(dir) };
+  changed(s, g, r)
 }
 
-// The sound goes on or off, and the setting goes in its file.
+// The second player puts a tile in the cell `c`.
+function put(own s: App, c: i32): App {
+  let g = board.put(s.game, c, s.power);
+  if g.sounds == 0 {
+    return s;
+  }
+  log.info(f"2048: put {1 << s.power} in {c}");
+  heard(s, g);
+  changed(App { ...s, power: 1 }, g, run.from(g.now))
+}
+
+// The marks of the next tile show until the next move.
+function peeked(own s: App): App {
+  log.info("2048: peek");
+  let r = run.Run { ...s.run, peeks: s.run.peeks + 1 };
+  let g = s.game;
+  App { ...changed(s, g, r), time: 9.0, peeking: true }
+}
+
+// The app with the settings `p`, which go in their file.
+function with_settings(own s: App, p: modes.Settings): App {
+  saved(s, "settings", p.text());
+  App { ...s, settings: p, dirty: true }
+}
+
+// The sound goes on or off.
 function toggled(own s: App): App {
-  let on = !s.sound;
+  let on = !s.settings.sound;
   if on {
     log.info("2048: sound on");
   } else {
     log.info("2048: sound off");
     s.dev.quiet();
   }
-  saved(s, "settings", modes.settings_text(on, s.mode));
-  App { ...s, sound: on, dirty: true }
+  let p = s.settings;
+  with_settings(s, modes.Settings { ...p, sound: on })
+}
+
+// A press of the button `id` on the page of the settings.
+function settings_pressed(own s: App, id: i32): App {
+  let p = s.settings;
+  if id == pages.SOUND {
+    return toggled(s);
+  }
+  if id == pages.MUSIC {
+    log.info("2048: music " + (!p.music).to_string());
+    return with_settings(s, modes.Settings { ...p, music: !p.music });
+  }
+  if id == pages.TILT {
+    log.info("2048: tilt " + (!p.tilt).to_string());
+    return with_settings(s, modes.Settings { ...p, tilt: !p.tilt });
+  }
+  if id == pages.OWN {
+    return with_settings(s, modes.Settings { ...p, own: !p.own });
+  }
+  if id == pages.WALLPAPER {
+    s.dev.wallpaper();
+  }
+  if id == pages.DONE {
+    return titled(s);
+  }
+  s
+}
+
+// ---- The film of a game, and the games from links ----
+
+function film_of(r: run.Run, from: i32): Option[pages.Film] {
+  let all = r.positions()?;
+  Some(pages.Film { run: r, all: all, at: all.len() - 1, wrong: run.mistake(all), plays: false, from: from })
+}
+
+// The film of the game that ended starts at the move where it went wrong.
+function rewound(own s: App): App {
+  log.info("2048: rewind");
+  let Some(m) = film_of(s.run, arcade.ENDED) else {
+    return s;
+  };
+  if m.wrong > 0 {
+    m = pages.Film { ...m, at: m.wrong - 1 };
+  }
+  App { ...s, page: pages.FILM, film: Some(m), dirty: true }
+}
+
+// The app with the film at the position `at`.
+function filmed(own s: App, m: pages.Film, at: i32, plays: bool): App {
+  let last = m.all.len() - 1;
+  let to = if at < 0 { 0 } else if at > last { last } else { at };
+  App { ...s, film: Some(pages.Film { ...m, at: to, plays: plays && to < last }), time: 0.0, last_ns: 0, dirty: true }
+}
+
+// A new game starts from the position of the film.
+function branched(own s: App, m: pages.Film): App {
+  log.info("2048: branch at " + m.at.to_string());
+  let t = s;
+  if m.from == pages.SHARED {
+    t = rivaled(t, m.run);
+  }
+  let r = m.run.branched(m.at);
+  let past: board.Position[] = [];
+  for k in 1..board.UNDOS + 1 {
+    if m.at - k >= 0 {
+      past = past.append(m.all[m.at - k]);
+    }
+  }
+  let g = board.placed(m.all[m.at], past);
+  changed(raced(with_table(App { ...t, run: r, film: None })), g, r)
+}
+
+// A press of the button `id` on the page of the film.
+function film_pressed(own s: App, id: i32): App {
+  let Some(m) = s.film else {
+    return titled(s);
+  };
+  if id == pages.BEFORE {
+    return filmed(s, m, m.at - 1, false);
+  }
+  if id == pages.AFTER {
+    return filmed(s, m, m.at + 1, false);
+  }
+  if id == pages.ROLL {
+    // A film at its end starts again.
+    let at = if m.at == m.all.len() - 1 { 0 } else { m.at };
+    return filmed(s, m, at, !m.plays);
+  }
+  if id == pages.HERE {
+    return branched(s, m);
+  }
+  if id == pages.DONE {
+    return App { ...s, page: m.from, film: None, dirty: true };
+  }
+  s
+}
+
+// The app with the record `r` from a link as the game to race against. A race
+// against a different game ends.
+function rivaled(own s: App, r: run.Run): App {
+  let t = s;
+  if t.rival.is_some() {
+    t = chosen(t, modes.RACE);
+    if t.live {
+      let g = t.game;
+      let old = t.run;
+      t = counted(t, g, old);
+    }
+  }
+  for name in ["game", "scores", "branches"] {
+    saved(t, modes.file(name, modes.RACE), "");
+  }
+  saved(t, RIVAL, r.code());
+  let p = modes.Settings { ...t.settings, mode: modes.RACE };
+  chosen(with_settings(App { ...t, rival: Some(r) }, p), modes.RACE)
+}
+
+// The app after Android opened it with the link `link`.
+pub function linked(own s: App, link: string): App {
+  let Some(r) = run.of_link(link) else {
+    log.warn("2048: the link has no game");
+    return s;
+  };
+  log.info(f"2048: a shared game of {r.len()} moves");
+  let m = film_of(r, pages.SHARED);
+  settled(App { ...s, page: pages.SHARED, shared: m, sure: false, dirty: true })
+}
+
+// A press of the button `id` on the page of a game from a link.
+function shared_pressed(own s: App, id: i32): App {
+  let Some(m) = s.shared else {
+    return titled(s);
+  };
+  if id == pages.WATCH {
+    return filmed(App { ...s, page: pages.FILM }, m, 0, true);
+  }
+  if id == pages.START_RACE {
+    log.info("2048: race");
+    return started(rivaled(s, m.run));
+  }
+  if id == pages.DONE {
+    return titled(s);
+  }
+  s
+}
+
+// The page with the code of the game that ended.
+function offered(own s: App): App {
+  log.info("2048: share");
+  let link = s.run.link();
+  let code: Option[qr.Code] = None;
+  if link.len() <= CODE_MOST {
+    if let Ok(c) = qr.encode(link.as_bytes(), qr.Ecc.Low) {
+      code = Some(c);
+    }
+  }
+  App { ...s, page: pages.SHARE, code: code, dirty: true }
+}
+
+// The end of the game that ended becomes a puzzle, when the search finds one.
+function rescued(own s: App): App {
+  let Some(z) = puzzle.rescue(s.run.positions().unwrap_or([])) else {
+    log.info("2048: no puzzle");
+    return App { ...s, stuck: true, dirty: true };
+  };
+  log.info("2048: rescue");
+  let p = modes.Settings { ...s.settings, mode: modes.PUZZLE };
+  let t = with_puzzle(with_settings(s, p), z, -1);
+  started(chosen(t, modes.PUZZLE))
+}
+
+// A press of the button `id` on the page of a game that ended.
+function ended_pressed(own s: App, id: i32): App {
+  if id == pages.PLAY {
+    return played(s);
+  }
+  if id == pages.REWIND {
+    return rewound(s);
+  }
+  if id == pages.OPEN_SHARE {
+    return offered(s);
+  }
+  if id == pages.RESCUE {
+    return rescued(s);
+  }
+  s
+}
+
+// ---- A duel of two phones ----
+
+// The app with the duel `d`. The phone that is not the card reads while the
+// phones must touch. A duel that starts to play starts a game.
+function dueled(own s: App, d: duel.Duel): App {
+  let before = s.duel;
+  let t = App { ...s, duel: d, dirty: true };
+  if d.state == before.state {
+    return t;
+  }
+  log.info("2048: duel " + d.state.to_string());
+  t.dev.listen(!d.host && (d.state == duel.MEET || d.state == duel.COMPARE));
+  if d.state == duel.PLAY {
+    t.dev.buzz();
+    return started(t);
+  }
+  if d.state == duel.IDLE {
+    return t;
+  }
+  if d.state == duel.DONE {
+    t.dev.buzz();
+  }
+  App { ...t, page: pages.DUEL }
+}
+
+// The app after the command `bytes` of the NFC reader of the other phone, and
+// the answer.
+pub function asked(own s: App, bytes: [u8]): (App, u8[]) {
+  let (d, out) = duel.asked(s.duel, bytes);
+  (settled(dueled(s, d)), out)
+}
+
+// The app after the answer `bytes` of the other phone, and the next command,
+// or no bytes at the end.
+pub function answered(own s: App, bytes: [u8]): (App, u8[]) {
+  let (d, out) = duel.answered(s.duel, bytes);
+  (settled(dueled(s, d)), out)
+}
+
+// A press of the button `id` on the page of the duel.
+function duel_pressed(own s: App, id: i32): App {
+  if id == pages.HOST {
+    let seed = s.dev.random() as i64;
+    // The seed 0 tells that the other phone has no board.
+    return dueled(s, duel.hosting(if seed == 0 { 1 } else { seed }));
+  }
+  if id == pages.JOIN {
+    return dueled(s, duel.joining());
+  }
+  if id == pages.DONE {
+    return titled(dueled(s, duel.none()));
+  }
+  s
 }
 
 function titled(own s: App): App {
   log.info("2048: title");
-  today(App { ...s, page: arcade.TITLE, sure: false, dirty: true })
+  today(App { ...s, page: arcade.TITLE, sure: false, film: None, dirty: true })
 }
 
 // The direction of a swipe by (`dx`, `dy`) pixels, or -1 when it is shorter
@@ -355,16 +842,24 @@ function swipe_dir(dx: f32, dy: f32, least: f32): i32 {
   board.UP
 }
 
-// The player chose the board of `mode` on the title.
+// The player chose the game of `mode` on the title. A second press of PUZZLE
+// gives the puzzle of the day in the place of a puzzle from a game.
 function switched(own s: App, mode: i32): App {
   log.info("2048: board " + modes.LABELS[mode]);
-  saved(s, "settings", modes.settings_text(s.sound, mode));
-  chosen(s, mode)
+  let p = modes.Settings { ...s.settings, mode: mode };
+  if mode == modes.PUZZLE && s.puzzle_day == -1 && s.puzzle.is_some() {
+    saved(s, modes.file("game", mode), "");
+  }
+  chosen(with_settings(s, p), mode)
 }
 
 // The PLAY button: the game in the file continues, or a new one starts.
 function played(own s: App): App {
-  if !s.live {
+  if s.settings.mode == modes.DUEL && s.duel.state != duel.PLAY {
+    let on = s.dev.nfc();
+    return App { ...s, page: pages.DUEL, nfc: on, dirty: true };
+  }
+  if !s.live && s.settings.mode != modes.DUEL {
     return started(s);
   }
   log.info("2048: continued, score " + s.game.now.score.to_string());
@@ -374,7 +869,10 @@ function played(own s: App): App {
 // A press of the NEW button. The first one only asks.
 function renewed(own s: App): App {
   if s.sure {
-    return started(ranked(s));
+    if modes.ranks(s.settings.mode) {
+      return started(ranked(s));
+    }
+    return started(s);
   }
   log.info("2048: sure?");
   App { ...s, sure: true, dirty: true }
@@ -385,58 +883,113 @@ function pressed(own s: App, id: i32): App {
   if s.page == arcade.PLAYING {
     return play_pressed(s, id);
   }
-  if id >= ui.MODE && id < ui.MODE + modes.LABELS.len() {
-    return switched(s, id - ui.MODE);
+  if s.page == arcade.ENDED {
+    return ended_pressed(s, id);
   }
-  if id == ui.PLAY {
+  if s.page == arcade.SETTINGS {
+    return settings_pressed(s, id);
+  }
+  if s.page == pages.FILM {
+    return film_pressed(s, id);
+  }
+  if s.page == pages.SHARED {
+    return shared_pressed(s, id);
+  }
+  if s.page == pages.DUEL {
+    return duel_pressed(s, id);
+  }
+  if s.page == pages.SHARE {
+    if id == pages.SEND {
+      s.dev.share(s.run.link());
+    }
+    if id == pages.DONE {
+      return App { ...s, page: arcade.ENDED, dirty: true };
+    }
+    return s;
+  }
+  title_pressed(s, id)
+}
+
+// A press of the button `id` on the title or on the page of the record.
+function title_pressed(own s: App, id: i32): App {
+  if id >= pages.MODE && id < pages.MODE + modes.LABELS.len() {
+    return switched(s, id - pages.MODE);
+  }
+  if id == pages.PLAY {
     return played(s);
   }
-  if id == ui.SOUND {
-    return toggled(s);
-  }
-  if id == ui.DONE {
+  if id == pages.DONE {
     return titled(s);
   }
-  if id == ui.OPEN_SETTINGS {
+  if id == pages.OPEN_SETTINGS {
     log.info("2048: settings");
     return App { ...s, page: arcade.SETTINGS, dirty: true };
   }
-  if id == ui.OPEN_STATS {
+  if id == pages.OPEN_STATS {
     log.info("2048: stats");
-    return App { ...s, page: ui.STATS, dirty: true };
+    return App { ...s, page: pages.STATS, dirty: true };
   }
   s
 }
 
-// A press of the button `id` on the page of the game.
-function play_pressed(own s: App, id: i32): App {
-  if id == ui.NEW {
-    return renewed(s);
+// A press of the button `id` of a game that only some modes have.
+function special_pressed(own s: App, id: i32): App {
+  if id >= pages.CELL {
+    return put(s, id - pages.CELL);
   }
-  if id == ui.UNDO {
-    log.info("2048: undo");
-    let g = board.undone(s.game);
-    return changed(s, g);
+  if id == pages.PEEK {
+    return peeked(s);
   }
-  if id == ui.GO_ON {
-    log.info("2048: gone on");
-    let g = board.gone_on(s.game);
-    return changed(s, g);
+  if id == pages.PUT_TWO {
+    return App { ...s, power: 1, dirty: true };
   }
-  if id == ui.END {
-    return App { ...ranked(s), page: arcade.ENDED, dirty: true };
+  if id == pages.PUT_FOUR {
+    return App { ...s, power: 2, dirty: true };
+  }
+  if id == pages.RETRY {
+    return started(s);
+  }
+  if id == pages.DONE {
+    // A puzzle from a game of the player ends when it is solved.
+    if s.puzzle.is_some() && s.puzzle_day == -1 {
+      return switched(titled(s), modes.PUZZLE);
+    }
+    return titled(s);
   }
   App { ...s, sure: false, dirty: s.dirty || s.sure }
+}
+
+// A press of the button `id` on the page of the game.
+function play_pressed(own s: App, id: i32): App {
+  if id == pages.NEW {
+    return renewed(s);
+  }
+  if id == pages.UNDO {
+    log.info("2048: undo");
+    let g = board.undone(s.game);
+    let r = s.run.undone(g.now);
+    return changed(s, g, r);
+  }
+  if id == pages.GO_ON {
+    log.info("2048: gone on");
+    let g = board.gone_on(s.game);
+    let r = s.run;
+    return changed(s, g, r);
+  }
+  if id == pages.END {
+    return App { ...ranked(s), page: arcade.ENDED, dirty: true };
+  }
+  special_pressed(s, id)
 }
 
 // A press of the item `id` by an accessibility service. The item can be from
 // a screen that is gone, so a button that does not work now does nothing.
 function accessed(own s: App, id: i32): App {
-  if s.page == arcade.PLAYING && id >= ui.MOVE && id < ui.MOVE + 4 {
-    return swiped(s, id - ui.MOVE);
+  if s.page == arcade.PLAYING && id >= pages.MOVE && id < pages.MOVE + 4 {
+    return swiped(s, id - pages.MOVE);
   }
   let (w, h) = size(s);
-  for b in ui.buttons(w, h, view(s)) {
+  for b in pages.buttons(w, h, view(s)) {
     if b.id == id {
       return pressed(s, id);
     }
@@ -479,6 +1032,22 @@ function goes_on(s: App, x: f32, y: f32): bool {
   along > 0.0f32 && along * 2.0f32 >= across
 }
 
+// Tells that (`x`, `y`) is on the line of the film.
+function on_line(s: App, x: f32, y: f32): bool {
+  let (w, h) = size(s);
+  look.contains(pages.film_line(w, h, view(s)), x, y)
+}
+
+// The app with the film at the place `x` of its line.
+function scrubbed(own s: App, x: f32): App {
+  let (w, h) = size(s);
+  let r = pages.film_line(w, h, view(s));
+  let Some(m) = s.film else {
+    return s;
+  };
+  filmed(s, m, pages.film_place(r, m.all.len(), x), false)
+}
+
 // A finger on the window. A swipe on the page of the game is one move, and a
 // turn of the finger is one more. A finger that went down and up on one
 // button, with no swipe, presses it.
@@ -487,10 +1056,17 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     return s;
   }
   if action == 0 {
+    if s.page == pages.FILM && on_line(s, x, y) {
+      return scrubbed(App { ...s, finger: SCRUB }, x);
+    }
     return App { ...s, finger: DOWN, from_x: x, from_y: y };
   }
   if s.finger == UP || action == 5 {
     return s;
+  }
+  if s.finger == SCRUB {
+    let on = action == 2;
+    return scrubbed(App { ...s, finger: if on { SCRUB } else { UP } }, x);
   }
   if action == 6 {
     return App { ...s, finger: LIFTED };
@@ -531,8 +1107,8 @@ function dragged(own s: App, x: f32, y: f32): App {
 function released(own s: App, x: f32, y: f32): App {
   let (w, h) = size(s);
   let v = view(s);
-  let id = ui.button_at(w, h, v, x, y);
-  if id != ui.button_at(w, h, v, s.from_x, s.from_y) {
+  let id = pages.button_at(w, h, v, x, y);
+  if id != pages.button_at(w, h, v, s.from_x, s.from_y) {
     id = 0;
   }
   pressed(s, id)
@@ -563,21 +1139,109 @@ function key(own s: App, code: i32, action: i32): App {
   s
 }
 
-// A frame of the display at `ns` nanoseconds: the tiles move by the time
+// The seconds that the film shows one position, and the most seconds of a
+// whole film.
+const FILM_STEP_S: f64 = 0.12;
+
+const FILM_S: f64 = 40.0;
+
+// The film after `time` seconds at its position.
+function rolled(own s: App, m: pages.Film, time: f64, ns: i64): App {
+  let count = m.all.len() as f64;
+  let step = FILM_STEP_S.min(FILM_S / count);
+  let n = (time / step) as i32;
+  if n == 0 {
+    return App { ...s, time: time, last_ns: ns };
+  }
+  App { ...filmed(s, m, m.at + n, true), last_ns: ns }
+}
+
+// Tells that the picture changes with the time.
+function runs(s: App): bool {
+  if s.page == pages.FILM {
+    if let Some(m) = s.film {
+      return m.plays;
+    }
+  }
+  s.page == arcade.PLAYING && (ui.animates(s.game, s.time) || s.duel.state == duel.PLAY && s.settings.mode == modes.DUEL)
+}
+
+// A frame of the display at `ns` nanoseconds: the picture moves by the time
 // since the last frame.
 function frame(own s: App, ns: i64): App {
-  if s.page != arcade.PLAYING || !ui.animates(s.game, s.time) {
+  if !runs(s) {
     return s;
   }
   let dt = 1.0 / 60.0;
   if s.last_ns != 0 && ns > s.last_ns {
     dt = (ns - s.last_ns) as f64 / 1.0e9;
   }
-  App { ...s, time: s.time + dt, last_ns: ns, dirty: true }
+  let time = s.time + dt;
+  if s.page == pages.FILM {
+    if let Some(m) = s.film {
+      return rolled(s, m, time, ns);
+    }
+  }
+  let moves = ui.animates(s.game, s.time);
+  let t = App { ...s, time: time, last_ns: ns, dirty: s.dirty || moves };
+  if t.settings.mode != modes.DUEL {
+    return t;
+  }
+  let d = duel.timed(t.duel, ns, t.game.now.score, t.game.state == board.OVER);
+  if d.left == t.duel.left && d.state == t.duel.state {
+    return App { ...t, duel: d };
+  }
+  dueled(t, d)
 }
 
-function view(s: App): ui.View {
-  ui.View { page: s.page, mode: s.mode, game: s.game, time: s.time, live: s.live, sure: s.sure, scores: s.scores, place: s.place, stats: s.stats, top: s.top, sound: s.sound }
+// The app after a reading of the accelerometer on the axes of the screen.
+pub function tilted(own s: App, x: f32, y: f32): App {
+  if !s.sensing {
+    return s;
+  }
+  let (now, dir) = tilt.after(s.tilt, x, y);
+  let t = App { ...s, tilt: now };
+  if dir < 0 {
+    return t;
+  }
+  settled(swiped(t, dir))
+}
+
+// The sensor is on only while a tilt can move the tiles.
+function sensed(own s: App): App {
+  let want = s.settings.tilt && s.shown && s.page == arcade.PLAYING;
+  if want == s.sensing {
+    return s;
+  }
+  s.dev.tilt(want);
+  App { ...s, sensing: want, tilt: tilt.new() }
+}
+
+function view(s: App): pages.View {
+  pages.View {
+    page: s.page,
+    game: s.game,
+    time: s.time,
+    live: s.live,
+    sure: s.sure,
+    scores: s.scores,
+    place: s.place,
+    stats: s.stats,
+    top: s.top,
+    settings: s.settings,
+    run: s.run,
+    ghost: s.ghost,
+    puzzle: s.puzzle,
+    peeking: s.peeking,
+    power: s.power,
+    film: s.film,
+    code: s.code,
+    shared: s.shared,
+    race: s.rival.is_some(),
+    stuck: s.stuck,
+    duel: s.duel,
+    nfc: s.nfc,
+  }
 }
 
 function drawn(own s: App): App {
@@ -589,17 +1253,17 @@ function drawn(own s: App): App {
     return s;
   }
   let v = view(s);
-  ui.render(f, v);
+  pages.render(f, v);
   s.dev.post(f);
-  if !ui.moves(s.game, s.time) || s.page != arcade.PLAYING {
-    s.dev.access(ui.items(f.width(), f.height(), v));
+  if s.page == pages.FILM && !runs(s) || s.page != pages.FILM && !(s.page == arcade.PLAYING && ui.moves(s.game, s.time)) {
+    s.dev.access(pages.items(f.width(), f.height(), v));
   }
   App { ...s, dirty: false }
 }
 
-// Tiles that move on a window that shows get each frame of the display.
+// A picture that changes on a window that shows get each frame of the display.
 function framed(own s: App): App {
-  if s.asked || s.page != arcade.PLAYING || !ui.animates(s.game, s.time) || !s.shown || s.window == 0 as usize {
+  if s.asked || !runs(s) || !s.shown || s.window == 0 as usize {
     return s;
   }
   s.dev.request_frame();

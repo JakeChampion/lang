@@ -1,0 +1,49 @@
+// The moves that the player makes with the phone: a fast tilt to one side is
+// one move. Every function is pure.
+import "std/f32";
+import "./board";
+
+// `x` and `y` are the acceleration on the axes of the screen when the phone is
+// at rest in the hand. `known` tells that they have a value. `armed` tells
+// that the phone came back after the last move.
+pub struct Tilt { x: f32, y: f32, known: bool, armed: bool }
+
+// The change of the acceleration, in m/s², that is a move, and the change below
+// which the phone is at rest again.
+const FAR: f32 = 3.2;
+
+const NEAR: f32 = 1.4;
+
+// The part of each reading that goes in the place of rest. The player can
+// thus turn slowly on a chair with no move.
+const FOLLOW: f32 = 0.04;
+
+pub function new(): Tilt {
+  Tilt { x: 0.0f32, y: 0.0f32, known: false, armed: true }
+}
+
+// The tilt after a reading of the accelerometer on the axes of the screen, and
+// the direction of the move, or -1. The accelerometer gives a positive `x`
+// when the left side is down, and a positive `y` when the bottom is down.
+pub function after(t: Tilt, x: f32, y: f32): (Tilt, i32) {
+  if !t.known {
+    return (Tilt { x: x, y: y, known: true, armed: true }, -1);
+  }
+  let dx = x - t.x;
+  let dy = y - t.y;
+  let most = if dx.abs() > dy.abs() { dx.abs() } else { dy.abs() };
+  if !t.armed {
+    return (Tilt { ...t, armed: most < NEAR }, -1);
+  }
+  if most >= FAR {
+    let dir = if dx.abs() > dy.abs() {
+      if dx > 0.0f32 { board.LEFT } else { board.RIGHT }
+    } else if dy > 0.0f32 {
+      board.DOWN
+    } else {
+      board.UP
+    };
+    return (Tilt { ...t, armed: false }, dir);
+  }
+  (Tilt { ...t, x: t.x + dx * FOLLOW, y: t.y + dy * FOLLOW }, -1)
+}

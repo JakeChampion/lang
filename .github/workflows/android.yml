@@ -130,7 +130,9 @@ name: Android
 # title, pauses it with the back key, turns the snake with a swipe, and
 # requires the last page when the snake hits the wall.
 # examples/android/twenty48 is a game: its check moves the tiles, undoes a
-# move, continues the game after a stop, and starts the board of the day.
+# move, continues the game after a stop, and starts the board of the day. It
+# also opens a shared game from a link, starts a puzzle and a game of two
+# players, and sets the live wallpaper of the app.
 # examples/android/blocks is a game: its check starts a game from the
 # title, turns a piece with a tap, puts pieces at rest with a finger that
 # moves down, pauses the game with the back key, and requires the title

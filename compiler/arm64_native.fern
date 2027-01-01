@@ -9157,17 +9157,7 @@ function arm64_gas_literal_value(operand: string): Option[i64] {
     return None;
   }
   let s = arm64_gas_trim(slice_unchecked(operand, 1, operand.len()));
-  let negative = s.starts_with("-");
-  let start = if negative || s.starts_with("+") { 1 } else { 0 };
-  let hex = start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'x' || s[start + 1] == b'X');
-  let digits = if hex { start + 2 } else { start };
-  if digits == s.len() || util.hex_value(s[digits]) < 0 {
-    return None;
-  }
-  let Ok(value) = u64.from_radix(slice_unchecked(s, digits, s.len()), if hex { 16 } else { 10 }) else {
-    return None;
-  };
-  Some((if negative { 0u64 - value } else { value }) as i64)
+  gas.number(s)
 }
 
 function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {

@@ -1,5 +1,5 @@
-// The boards of Fern 2048: 3 by 3, 4 by 4, 5 by 5, and the board of the day,
-// which is the same on each phone. Every function is pure.
+// The games of Fern 2048, the names of their files, and the settings. Every
+// function is pure.
 import "std/number_parse";
 import "std/string";
 import "../scores";
@@ -12,14 +12,32 @@ pub const LARGE: i32 = 2;
 
 pub const DAILY: i32 = 3;
 
-pub const LABELS: string[] = ["3X3", "4X4", "5X5", "DAILY"];
+// A board that is nearly full, with a goal.
+pub const PUZZLE: i32 = 4;
+
+// One player moves the tiles, and the other one puts each new tile.
+pub const DUO: i32 = 5;
+
+// Two phones play the same board for two minutes.
+pub const DUEL: i32 = 6;
+
+// A game on the board of a shared game, against that game.
+pub const RACE: i32 = 7;
+
+pub const LABELS: string[] = ["3X3", "4X4", "5X5", "DAILY", "PUZZLE", "DUO", "DUEL", "RACE"];
 
 // What an accessibility service reads for `mode`.
 pub function spoken(mode: i32): string {
-  ["3 by 3", "4 by 4", "5 by 5", "Board of the day"][mode]
+  ["3 by 3", "4 by 4", "5 by 5", "Board of the day", "Puzzle of the day", "Two players on one phone", "Duel of two phones", "Race against a shared game"][mode]
 }
 
-// The cells on a side of the board of `mode`.
+// Tells that the scores of `mode` go in a table.
+pub function ranks(mode: i32): bool {
+  mode <= DAILY || mode == RACE
+}
+
+// The cells on a side of the board of `mode`. A puzzle and a race can have a
+// board of a different size.
 pub function side(mode: i32): i32 {
   if mode == SMALL {
     return 3;
@@ -36,7 +54,7 @@ pub function file(name: string, mode: i32): string {
   if mode == CLASSIC {
     return name;
   }
-  name + ["-3", "", "-5", "-daily"][mode]
+  name + ["-3", "", "-5", "-daily", "-puzzle", "-duo", "-duel", "-race"][mode]
 }
 
 // The seed of the board of the day `day`, counted from 1970-01-01.
@@ -68,20 +86,34 @@ pub function number_after(text: string, key: string, other: i32): i32 {
   other
 }
 
-// The text of the file of the settings.
-pub function settings_text(sound: bool, mode: i32): string {
-  let out = "sound off\n";
-  if sound {
-    out = "sound on\n";
-  }
-  out + "mode " + mode.to_string() + "\n"
+// `tilt` tells that a tilt of the phone moves the tiles. `own` tells that the
+// live wallpaper shows the board of the player, and not a game of its own.
+pub struct Settings { sound: bool, music: bool, tilt: bool, own: bool, mode: i32 }
+
+function word(on: bool): string {
+  if on { "on" } else { "off" }
 }
 
-// The sound and the mode in the text of the file of the settings.
-pub function parse_settings(text: string): (bool, i32) {
+// The text of the file of the settings.
+pub function (s: Settings) text(): string {
+  f"sound {word(s.sound)}\nmode {s.mode}\nmusic {word(s.music)}\ntilt {word(s.tilt)}\nown {word(s.own)}\n"
+}
+
+// The settings in the text of their file. A file of an old version has only
+// its first lines.
+pub function parse_settings(text: string): Settings {
   let mode = number_after(text, "mode ", CLASSIC);
   if mode < 0 || mode >= LABELS.len() {
     mode = CLASSIC;
   }
-  (!text.starts_with("sound off"), mode)
+  let lines = text.split("\n");
+  let has = (line: string): bool => {
+    for l in lines {
+      if l == line {
+        return true;
+      }
+    }
+    false
+  };
+  Settings { sound: !has("sound off"), music: has("music on"), tilt: has("tilt on"), own: has("own on"), mode: mode }
 }

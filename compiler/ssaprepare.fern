@@ -3,6 +3,8 @@ import "./sourcepos";
 import "./irtables";
 import "./physicalbody";
 import "./ssa";
+import "./passcheck";
+import "./ssaform";
 import "./ssa_lift";
 import "./ssatokenkeep";
 import "./ssawordpush";
@@ -104,7 +106,7 @@ pub struct Output {
 }
 
 pub function finish(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, leaves: ssa.Leaves): Body {
-  finish_formed(lowered, selected, lifted, ssa.form(ssa.inline_leaves(lifted.func, leaves)))
+  finish_formed(lowered, selected, lifted, ssaform.form(ssa.inline_leaves(lifted.func, leaves)))
 }
 
 pub function finish_formed(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, formed: ssa.Formed): Body {
@@ -112,8 +114,18 @@ pub function finish_formed(lowered: irtables.Lowered, selected: physicalbody.Sel
 }
 
 pub function with_selects(b: Body): Body {
-  let picked = ssa.select_branches(ssa.fresh_boxes(ssaholecell.cells(ssaholeaddr.addresses(ssasame.decided(ssatokenkeep.keeps(ssa.split_tokens(ssa.lane_wraps(b.formed.f))))))));
-  let returned = ssa.return_calls(picked.f);
+  let ck = passcheck.passes();
+  let g = ck.after("lane-wraps", ssa.lane_wraps(b.formed.f));
+  g = ck.after("split-tokens", ssa.split_tokens(g));
+  g = ck.after("token-keeps", ssatokenkeep.keeps(g));
+  g = ck.after("decided", ssasame.decided(g));
+  g = ck.after("hole-addresses", ssaholeaddr.addresses(g));
+  g = ck.after("hole-cells", ssaholecell.cells(g));
+  g = ck.after("fresh-boxes", ssa.fresh_boxes(g));
+  let picked = ssa.select_branches(g);
+  g = ck.after("select-branches", picked.f);
+  let returned = ssa.return_calls(g);
+  g = ck.after("return-calls", returned.f);
   let from = util.append_all(picked.from, returned.from);
   let to = util.append_all(picked.to, returned.to);
   let terms = b.source.terms;
@@ -122,7 +134,18 @@ pub function with_selects(b: Body): Body {
       terms = terms.with(to[k], terms[from[k]]);
     }
   }
-  Body { ...b, formed: ssa.Formed { ...b.formed, f: ssasingle.singles(ssa.literal_eqs(ssa.fuse_word_pushes(ssa.fuse_byte_pushes(ssa.fuse_low_bits(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_mask_selects(ssa.unsigned_range_selects(ssa.fuse_carries(ssawordpush.pairs(returned.f))))))))))) }, source: SourceLines { ...b.source, terms: terms } }
+  g = ck.after("word-pairs", ssawordpush.pairs(g));
+  g = ck.after("fuse-carries", ssa.fuse_carries(g));
+  g = ck.after("range-selects", ssa.unsigned_range_selects(g));
+  g = ck.after("mask-selects", ssa.fuse_mask_selects(g));
+  g = ck.after("and-identities", ssa.fold_and_identities(g));
+  g = ck.after("fuse-and-not", ssa.fuse_and_not(g));
+  g = ck.after("fuse-low-bits", ssa.fuse_low_bits(g));
+  g = ck.after("byte-pushes", ssa.fuse_byte_pushes(g));
+  g = ck.after("word-pushes", ssa.fuse_word_pushes(g));
+  g = ck.after("literal-eqs", ssa.literal_eqs(g));
+  g = ck.after("singles", ssasingle.singles(g));
+  Body { ...b, formed: ssa.Formed { ...b.formed, f: g }, source: SourceLines { ...b.source, terms: terms } }
 }
 
 pub struct SourceLines { values: sourcepos.SourcePos[], terms: sourcepos.SourcePos[] }
