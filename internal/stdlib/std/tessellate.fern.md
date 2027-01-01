@@ -18,7 +18,9 @@ Only a point with a turn to the outside can be in an ear, and there are few such
 
 1. The x and the y of the point, with 16 bits each.
 2. The x and the y of the direction, with 16 bits each. The number 4096 is one time half the width.
-3. The distance from the start of the line, with 16 bits, and then the side, with 16 bits. The side is -32767 at one edge, 0 in the middle and 32767 at the other edge. A shader finds from it how near a pixel is to the edge. The distance stops at 32767.
+3. The distance from the start of the line, with 16 bits, and then the side and the tip, with 8 bits each. The distance stops at 32767. The side is -127 at one edge, 0 in the middle and 127 at the other edge. The tip is 0 in the line and 127 at the far end of a round end.
+
+A round end or a round turn is a rectangle that goes past the point by half the width. The shader cuts the circle from it: a pixel is in the line where the length of (side, tip) is less than 127. So a round end needs only two more vertices, and it is a true circle at each width.
 
 ## Contracts
 
@@ -653,7 +655,7 @@ pub function fill(own out: i32[], points: [i32], starts: [i32], base: i32): i32[
 
 ### `lines`
 
-At a turn that is not sharp, the two sides share one pair of vertices. The direction of the pair is the middle of the two sides, and it is longer than one, so the width stays the same. At a sharp turn each side has its own pair, and triangles from the point fill the gap on the outer side.
+At a turn that is not sharp, the two sides share one pair of vertices. The direction of the pair is the middle of the two sides, and it is longer than one, so the width stays the same. At a sharp turn each side has its own pair. Then the first side has a round end, or with `Miter` a triangle fills the gap on the outer side.
 
 ```fern
 <<lines>>=
@@ -677,7 +679,7 @@ const WORDS: i32 = 3;
 
 const UNIT: f64 = 4096.0;
 
-const EDGE: i32 = 32767;
+const EDGE: i32 = 127;
 
 function pair(low: i32, high: i32): i32 {
   low & 65535 | high << 16
@@ -686,17 +688,20 @@ function pair(low: i32, high: i32): i32 {
 // A direction of the length 1 or more.
 struct Way { x: f64, y: f64 }
 
-function (w: Way) back(): Way {
-  Way { x: -w.x, y: -w.y }
-}
-
 // A point of the line and its distance from the start.
 struct Stop { x: i32, y: i32, along: i32 }
 
-function (own l: Lines) vertex(s: Stop, w: Way, side: i32): Lines {
+// Adds the two vertices of `s` in the directions `a` and `b`, one for each
+// edge.
+function (own l: Lines) edges(s: Stop, a: Way, b: Way, tip: i32): Lines {
   let Lines { vertices, indices } = l;
-  let out = vertices.append(pair(s.x, s.y)).append(pair((w.x * UNIT).round() as i32, (w.y * UNIT).round() as i32)).append(pair(s.along, side));
-  Lines { vertices: out, indices: indices }
+  let at = pair(s.x, s.y);
+  let out = vertices.append(at).append(a.word()).append(pair(s.along, EDGE | tip << 8));
+  Lines { vertices: out.append(at).append(b.word()).append(pair(s.along, -EDGE & 255 | tip << 8)), indices: indices }
+}
+
+function (w: Way) word(): i32 {
+  pair((w.x * UNIT).round() as i32, (w.y * UNIT).round() as i32)
 }
 
 function (l: Lines) count(): i32 {
@@ -710,26 +715,12 @@ function (own l: Lines) triangle(a: i32, b: i32, c: i32): Lines {
 
 // The two vertices on the sides of the point `s`.
 function (own l: Lines) sides(s: Stop, w: Way): Lines {
-  l.vertex(s, w, EDGE).vertex(s, w.back(), -EDGE)
+  l.edges(s, w, Way { x: -w.x, y: -w.y }, 0)
 }
 
 // The two triangles from the pair of vertices `a` to the pair `b`.
 function (own l: Lines) quad(a: i32, b: i32): Lines {
   l.triangle(a, a + 1, b).triangle(b, a + 1, b + 1)
-}
-
-// The triangles between the vertex `a` in the direction `from` and the vertex
-// `b` in the direction `to`, around the vertex `middle`. The angle is less
-// than a half turn, and each step of `deep` cuts it in two.
-function (own l: Lines) arc(s: Stop, middle: i32, a: i32, from: Way, b: i32, to: Way, side: i32, deep: i32): Lines {
-  if deep == 0 {
-    return l.triangle(middle, a, b);
-  }
-  let (x, y) = (from.x + to.x, from.y + to.y);
-  let size = (x * x + y * y).sqrt();
-  let half = Way { x: x / size, y: y / size };
-  let m = l.count();
-  l.vertex(s, half, side).arc(s, middle, a, from, m, half, side, deep - 1).arc(s, middle, m, half, b, to, side, deep - 1)
 }
 
 // The least cosine of a turn that shares its vertices. Miter lets a point be
@@ -752,40 +743,34 @@ function (own l: Lines) turned(s: Stop, a: Way, b: Way, join: Join): (Lines, i32
     let k = 1.0 / (1.0 + same);
     return (l.sides(s, Way { x: (a.x + b.x) * k, y: (a.y + b.y) * k }), at, at);
   }
-  let out = l.sides(s, a).sides(s, b).vertex(s, Way { x: 0.0, y: 0.0 }, 0);
-  (out.gap(s, at, a, b, same, join), at, at + 2)
-}
-
-// Fills the gap on the outer side of a sharp turn. The vertices from `at` are
-// the pair of the first side, the pair of the second side, and the middle.
-function (own l: Lines) gap(s: Stop, at: i32, a: Way, b: Way, same: f64, join: Join): Lines {
-  let right = a.x * b.y - a.y * b.x < 0.0;
-  let (from, to, edge) = if right { (a.back(), b.back(), -EDGE) } else { (a, b, EDGE) };
-  let first = if right { at + 1 } else { at };
+  let out = l.sides(s, a).sides(s, b);
   match join {
-    Miter => l.triangle(at + 4, first, first + 2),
-    // A turn that goes back has no middle, so its arc goes through the end.
-    Round => if same < -0.99 { l.cap(s, at + 4, first, from, Way { x: -a.y, y: a.x }, edge) } else { l.arc(s, at + 4, first, from, first + 2, to, edge, if same > 0.0 { 2 } else { 3 }) },
+    Miter => (out.corner(s, at, a, b), at, at + 2),
+    Round => (out.round_end(s, at, a, Way { x: -a.y, y: a.x }), at, at + 2),
   }
 }
 
-// The half circle around the vertex `middle` from the vertex `a` in the
-// direction `from`, through the direction `tip`.
-function (own l: Lines) cap(s: Stop, middle: i32, a: i32, from: Way, tip: Way, side: i32): Lines {
-  let at = l.count();
-  let out = l.vertex(s, tip, side).vertex(s, from.back(), side);
-  out.arc(s, middle, a, from, at, tip, side, 2).arc(s, middle, at, tip, at + 1, from.back(), side, 2)
+// The triangle on the outer side of a sharp turn. The vertices from `at` are
+// the pair of the first side and the pair of the second side.
+function (own l: Lines) corner(s: Stop, at: i32, a: Way, b: Way): Lines {
+  let first = if a.x * b.y - a.y * b.x < 0.0 { at + 1 } else { at };
+  let Lines { vertices, indices } = l;
+  let middle = vertices.len() / WORDS;
+  let out = vertices.append(pair(s.x, s.y)).append(0).append(pair(s.along, 0));
+  Lines { vertices: out, indices: indices }.triangle(middle, first, first + 2)
 }
 
-// The end of a line at `s`. `w` is the direction to the edge, and `tip` goes
-// away from the line.
-function (own l: Lines) end(s: Stop, w: Way, tip: Way, cap: Cap): Lines {
+// The round end of a line at the pair of vertices `at`. `w` is the direction
+// to the edge, and `tip` goes away from the line.
+function (own l: Lines) round_end(s: Stop, at: i32, w: Way, tip: Way): Lines {
+  let next = l.count();
+  l.edges(s, Way { x: tip.x + w.x, y: tip.y + w.y }, Way { x: tip.x - w.x, y: tip.y - w.y }, EDGE).quad(at, next)
+}
+
+function (own l: Lines) end(s: Stop, at: i32, w: Way, tip: Way, cap: Cap): Lines {
   match cap {
     Butt => l,
-    RoundEnd => {
-      let at = l.count();
-      l.vertex(s, Way { x: 0.0, y: 0.0 }, 0).vertex(s, w, EDGE).cap(s, at, at + 1, w, tip, EDGE)
-    },
+    RoundEnd => l.round_end(s, at, w, tip),
   }
 }
 
@@ -829,7 +814,7 @@ pub function stroke(own out: Lines, points: [i32], from: i32, to: i32, closed: b
     out = o;
     start = next;
   } else {
-    out = out.sides(s, w).end(s, w, Way { x: w.y, y: -w.x }, cap);
+    out = out.sides(s, w).end(s, start, w, Way { x: w.y, y: -w.x }, cap);
   }
   let along = size;
   for i in 1..last {
@@ -851,6 +836,6 @@ function finished(own out: Lines, s: Stop, start: i32, w: Way, first: Option[Way
     return o.quad(start, a);
   }
   let at = out.count();
-  out.sides(s, w).quad(start, at).end(s, w, Way { x: -w.y, y: w.x }, cap)
+  out.sides(s, w).quad(start, at).end(s, at, w, Way { x: -w.y, y: w.x }, cap)
 }
 ```

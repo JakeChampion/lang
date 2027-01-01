@@ -112,8 +112,8 @@ function low(word: i32): i32 {
   word << 16 >> 16
 }
 
-// The area of the triangles of a line with half the width `r`, and the
-// distance at its last vertex.
+// The area of the triangles of a line with half the width `r`, where a round
+// end is a rectangle, and the distance at its last vertex.
 function swept(l: tessellate.Lines, r: f64): (f64, i32) {
   let at = (i: i32): (f64, f64) => {
     let (p, w) = (l.vertices[3 * i], l.vertices[3 * i + 1]);
@@ -150,7 +150,7 @@ function test_lines(): test.TestOutcome {
     drawn([5, 5, 5, 5], false, tessellate.Round, tessellate.RoundEnd),
     drawn([-32768, 0, 32767, 0], false, tessellate.Miter, tessellate.Butt),
   ];
-  test.assert_eq(lines.join("\n"), "4 2 2000 100\n24 18 2306 100\n6 4 4000 200\n16 12 4078 200\n10 8 8000 400\n9 5 4015 200\n17 12 4153 200\n0 0 0 0\n4 2 1310700 32767")
+  test.assert_eq(lines.join("\n"), "4 2 2000 100\n8 6 2400 100\n6 4 4000 200\n10 6 4200 200\n10 8 8000 400\n9 5 4015 200\n10 6 4200 200\n0 0 0 0\n4 2 1310700 32767")
 }
 
 function main(): i32 {

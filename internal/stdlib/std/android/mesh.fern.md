@@ -107,9 +107,9 @@ const FILL_VERTEX: string = "attribute vec2 a_pos;\nuniform mat4 u_matrix;\nvary
 
 const FILL_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  gl_FragColor = u_color * (on.x * on.y);\n}\n";
 
-const LINE_VERTEX: string = "attribute vec2 a_pos;\nattribute vec2 a_way;\nattribute vec2 a_tag;\nuniform mat4 u_matrix;\nuniform vec3 u_width;\nvarying vec2 v_at;\nvarying vec2 v_tag;\nvarying float v_px;\nvoid main() {\n  v_at = a_pos + a_way * u_width.x;\n  v_tag = vec2(a_tag.x, a_tag.y / 32767.0);\n  gl_Position = u_matrix * vec4(v_at, 0.0, 1.0);\n  v_px = u_width.y * u_width.z / gl_Position.w;\n}\n";
+const LINE_VERTEX: string = "attribute vec2 a_pos;\nattribute vec2 a_way;\nattribute float a_along;\nattribute vec2 a_side;\nuniform mat4 u_matrix;\nuniform vec3 u_width;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  v_at = a_pos + a_way * u_width.x;\n  v_tag = vec3(a_along, a_side / 127.0);\n  gl_Position = u_matrix * vec4(v_at, 0.0, 1.0);\n  v_px = u_width.y * u_width.z / gl_Position.w;\n}\n";
 
-const LINE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nuniform vec3 u_dash;\nvarying vec2 v_at;\nvarying vec2 v_tag;\nvarying float v_px;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  float a = clamp((1.0 - abs(v_tag.y)) * v_px, 0.0, 1.0);\n  if (u_dash.y > 0.0) {\n    float t = mod(v_tag.x, u_dash.y);\n    a *= clamp(min(t, u_dash.x - t) * u_dash.z + 0.5, 0.0, 1.0);\n  }\n  gl_FragColor = u_color * (a * on.x * on.y);\n}\n";
+const LINE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nuniform vec3 u_dash;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  float a = clamp((1.0 - length(v_tag.yz)) * v_px, 0.0, 1.0);\n  if (u_dash.y > 0.0) {\n    float t = mod(v_tag.x, u_dash.y);\n    a *= clamp(min(t, u_dash.x - t) * u_dash.z + 0.5, 0.0, 1.0);\n  }\n  gl_FragColor = u_color * (a * on.x * on.y);\n}\n";
 ```
 
 ### `meshes`
@@ -205,7 +205,7 @@ pub struct Pen { width: f64, unit: f64, on: f64, off: f64 }
 // The programs, or None when the GPU does not compile them.
 pub function painter(): Option[Painter] {
   let f = gl.program(FILL_VERTEX, FILL_FRAGMENT, ["a_pos"]);
-  let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_tag"]);
+  let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_along", "a_side"]);
   if f == 0 || l == 0 {
     return None;
   }
@@ -230,6 +230,7 @@ pub function (p: Painter) begin(c: gl.Canvas): () {
 pub function (p: Painter) finish(c: gl.Canvas): () {
   gl_disable_attrib(1);
   gl_disable_attrib(2);
+  gl_disable_attrib(3);
   gl_bind_buffer(ARRAY, 0);
   gl_bind_buffer(ELEMENTS, 0);
   c.resume();
@@ -241,6 +242,8 @@ pub function (m: Mesh) all(): Part {
 }
 
 const SHORT: i32 = 5122;
+
+const BYTE: i32 = 5120;
 
 const UNSIGNED_INT: i32 = 5125;
 
@@ -279,6 +282,7 @@ pub function (p: Painter) fill(m: Mesh, at: Part, matrix: [f64], b: Bounds, colo
   set_color(p.fill.color, color, alpha);
   gl_disable_attrib(1);
   gl_disable_attrib(2);
+  gl_disable_attrib(3);
   gl_bind_buffer(ARRAY, m.vertices);
   gl_attrib_pointer(0, 2, SHORT, 0, m.stride, 0 as usize);
   draw(m, at);
@@ -306,9 +310,11 @@ pub function (p: Painter) line(m: Mesh, at: Part, matrix: [f64], b: Bounds, pen:
   gl_bind_buffer(ARRAY, m.vertices);
   gl_attrib_pointer(0, 2, SHORT, 0, m.stride, 0 as usize);
   gl_attrib_pointer(1, 2, SHORT, 0, m.stride, 4 as usize);
-  gl_attrib_pointer(2, 2, SHORT, 0, m.stride, 8 as usize);
+  gl_attrib_pointer(2, 1, SHORT, 0, m.stride, 8 as usize);
+  gl_attrib_pointer(3, 2, BYTE, 0, m.stride, 10 as usize);
   gl_enable_attrib(1);
   gl_enable_attrib(2);
+  gl_enable_attrib(3);
   draw(m, at);
 }
 
