@@ -11762,7 +11762,7 @@ function unnamed(all: Produced[], names: string[], spliced: bool[], mod: ast.Mod
   for p in all {
     for b in p.func.graph.blocks {
       for ins in b.insts {
-        let k = ix.find(ins.str);
+        let k = if ins.str.len() > 0 { ix.find(ins.str) } else { -1 };
         if k >= 0 {
           out = out.with(at[k], false);
         }
