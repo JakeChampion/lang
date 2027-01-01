@@ -8636,6 +8636,7 @@ function walk_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
   let order: i32[] = [];
   let failed: i32[] = [];
   let labels: string[] = [];
+  let locals: i32[] = [];
   for i in 0..count {
     if join_failed_arg(sig, c, i, s) {
       failed = failed.append(i);
@@ -8657,8 +8658,11 @@ function walk_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
       if !skip {
         // A composite that holds a local decides only a parameter that no earlier argument bound.
         let first = gc_bind_param(pref, at, sig.type_params, s.type_names(), [], []).0.all((name: string) => !util.has_str(w.names, name));
-        let tier = if local_literal_value(c.args[i], s) || first && local_literal_composite(c.args[i], s) { INT_LITERAL_TIER } else { literal_tier(c.args[i], s) };
-        let (whole, kept) = bind_whole_arg(pref, at, tier, sig.type_params, s.type_names(), w);
+        let (tier, local) = argument_tier(c.args[i], first, s);
+        let (whole, kept) = bind_beside_locals(sig, c, i, at, tier, locals, w, s);
+        if local && !reads_open_local(c.args[i], s) {
+          locals = locals.append(i);
+        }
         if kept || arg_refused(sig, c, i, at, s, whole.names, whole.types) {
           let (part, matched) = bind_matching_parts(pref, at, tier, sig.type_params, s.type_names(), w);
           if !matched {
@@ -8672,6 +8676,39 @@ function walk_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
     labels = labels.with(i, label);
   }
   ArgWalk { ...w, labels: labels }
+}
+
+// argument_tier is the literal tier of an argument, and true when that tier
+// comes from a literal local that the argument reads. first is true when no
+// earlier argument bound its type parameters.
+function argument_tier(e: ast.Expr, first: bool, s: Scope): (i32, bool) {
+  if local_literal_value(e, s) || first && local_literal_composite(e, s) { (INT_LITERAL_TIER, true) } else { (literal_tier(e, s), false) }
+}
+
+// bind_beside_locals is bind_whole_arg for argument i of c. It keeps the
+// bindings of w when an argument in locals cannot have the new types.
+function bind_beside_locals(sig: FuncSig, c: ast.ExprCall, i: i32, at: typeinfo.Type, tier: i32, locals: i32[], w: ArgWalk, s: Scope): (ArgWalk, bool) {
+  let (whole, kept) = bind_whole_arg(sig_param_ref(sig, i), at, tier, sig.type_params, s.type_names(), w);
+  if settled_local_refuses(sig, c, locals, whole, s) { (w, true) } else { (whole, kept) }
+}
+
+// settled_local_refuses is true when an argument of c in locals, which reads
+// literal locals with settled types, cannot have the type that w binds.
+function settled_local_refuses(sig: FuncSig, c: ast.ExprCall, locals: i32[], w: ArgWalk, s: Scope): bool {
+  locals.any((i: i32): bool => {
+    let want = bound_param_type(sig, i, w.names, w.types, s);
+    !type_contains_unknown(want) && settled_parts_refuse(c.args[i], want, s)
+  })
+}
+
+// settled_parts_refuse is true when a part of e, which reads literal locals
+// with settled types, cannot have its type in want. A float part of want gives
+// its type, so that the error is at the local.
+function settled_parts_refuse(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if holds_float_type(want) {
+    return ctor_payload_parts(e, want).any((part: VbStore): bool => settled_parts_refuse(part.e, part.t, s));
+  }
+  !literal_parts_take(e, check_expr(e, s), want, s)
 }
 
 // open_argument_at is the type that the argument arg of parameter i takes at
@@ -9956,7 +9993,7 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
             open = open.append(fresh_n[k]);
           }
           // A typed value or a float decides before the literals of an earlier field.
-          if bi >= 0 && by[bi] != i && !type_eq(bt[bi], fresh_t[k]) && literal_takes(bt[bi], fresh_t[k]) && field_tier(sl.field_values[by[bi]], fresh_t[k], s) > literal_tier(sl.field_values[i], s) {
+          if bi >= 0 && by[bi] != i && !type_eq(bt[bi], fresh_t[k]) && literal_takes(bt[bi], fresh_t[k]) && later_field_decides(sl, ssig, vts, by[bi], i, fresh_n[k], fresh_t[k], s) {
             bt = bt.with(bi, fresh_t[k]);
             by = by.with(bi, i);
           }
@@ -9981,6 +10018,24 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
     }
   }
   args
+}
+
+// later_field_decides is true when field i of sl gives the type t to the type
+// parameter tp in place of the type that the earlier field by gave.
+function later_field_decides(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[], by: i32, i: i32, tp: string, t: typeinfo.Type, s: Scope): bool {
+  field_tier(sl.field_values[by], t, s) > literal_tier(sl.field_values[i], s) && !settled_field_refuses(sl, ssig, vts, by, tp, t, s)
+}
+
+// settled_field_refuses is true when field i of sl reads literal locals with
+// settled types, and cannot have the type t for the type parameter tp.
+function settled_field_refuses(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[], i: i32, tp: string, t: typeinfo.Type, s: Scope): bool {
+  let e = sl.field_values[i];
+  if reads_open_local(e, s) || !local_literal_value(e, s) && !local_literal_composite(e, s) {
+    return false;
+  }
+  let declared = typeref.parse_type_ref(ssig.field_type_names[util.index_of_str(ssig.field_names, sl.field_names[i])]);
+  let want = type_from_ref_subst(declared, [tp], [t], s.type_names());
+  !type_contains_unknown(want) && settled_parts_refuse(e, want, s)
 }
 
 // integer_local_field is local_literal_composite for a field value, which can
@@ -20469,6 +20524,18 @@ function reads_marked_local(e: ast.Expr, s: Scope): bool {
   lit_id(check_expr(v, s)) >= 0
 }
 
+// reads_open_local is true when e reads a literal local that has no type yet,
+// in arithmetic or in a part of a composite literal. The type of a composite
+// does not show it: `[x, 3]` joins the local with the literal.
+function reads_open_local(e: ast.Expr, s: Scope): bool {
+  let v = signed_operand(e);
+  if let ast.ExprBinary(b) = v {
+    return reads_open_local(b.right, s) || reads_open_local(b.left, s);
+  }
+  let parts = composite_parts(v).concat(lit_read_values(v));
+  parts.any((part: ast.Expr): bool => reads_open_local(part, s)) || lit_id(check_expr(v, s)) >= 0
+}
+
 // local_literal_value is true for a value block, or a read of a composite
 // literal, that yields integer literals and reads of integer literal locals.
 // A local alone, such as `x + 1`, is not one.
@@ -20481,6 +20548,20 @@ function local_literal_value(e: ast.Expr, s: Scope): bool {
   }
   if let ast.ExprCall(c) = v {
     return ast.is_value_block(c) && reads_int_local(v, s);
+  }
+  lit_field_or_index(v) && reads_local_part(v, s)
+}
+
+// local_literal_read is local_literal_value for a value with no block. The
+// right operand comes first: the operands of a long sum are down the left side.
+function local_literal_read(e: ast.Expr, s: Scope): bool {
+  let v = signed_operand(e);
+  if let ast.ExprBinary(b) = v {
+    let right = local_literal_read(b.right, s);
+    if !ast.gives_integer(b.op) || !right && !int_literal_side(b.right, s) {
+      return false;
+    }
+    return local_literal_read(b.left, s) || right && int_literal_side(b.left, s);
   }
   lit_field_or_index(v) && reads_local_part(v, s)
 }
@@ -58995,6 +59076,8 @@ function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInf
   let out = st;
   let plain: typeinfo.Type[] = [];
   let typed = none;
+  // typed_first is true when a typed argument comes before each literal one.
+  let typed_first = false;
   for p in 0..c.args.len() {
     let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p], s);
     if sig.param_type_names[p] == tp || elements {
@@ -59012,6 +59095,7 @@ function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInf
         // A settled argument gives its type to the open parts beside it.
         if !elements && given_part(pt, s) && typed_source(c.args[p], s) {
           typed = pt;
+          typed_first = typed_first || !found;
           continue;
         }
         return (none, st, false);
@@ -59062,8 +59146,24 @@ function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInf
   if is_unknown(typed) {
     return (whole, out, true);
   }
-  let (settled, joined) = lit_link_values(whole, typed, st.parent.len(), out);
-  if joined { (whole, settled, true) } else { (none, st, false) }
+  lit_whole_beside(whole, typed, typed_first, st, out)
+}
+
+// lit_whole_beside is the type that the marked literal type whole and the type
+// typed of a settled argument give one type parameter. typed_first is true
+// when the settled argument comes first. before is the state before the walk of
+// the arguments, and it stays when the two types do not join.
+function lit_whole_beside(whole: typeinfo.Type, typed: typeinfo.Type, typed_first: bool, before: LitInfer, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  let (settled, joined) = lit_link_values(whole, typed, before.parent.len(), st);
+  let given = lit_typed_type(whole, settled, false);
+  if joined && type_eq(given, typed) {
+    return (typed, settled, true);
+  }
+  // A float literal does not take an integer type, so the first argument decides.
+  if joined && int_part_beside_float(typed, given) {
+    return (if typed_first { typed } else { whole }, settled, true);
+  }
+  (t_unknown("the arguments do not join"), before, false)
 }
 
 // whole_literal_elements is true for an array literal whose elements are each
@@ -63287,6 +63387,7 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
       return lit_compared(b.right, both, s, lit_compared(b.left, both, s, st));
     }
   }
+  st = lit_read_beside(b.right, b.left, s, lit_read_beside(b.left, b.right, s, st));
   if b.op != ast.ShlOp && b.op != ast.ShrOp {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
@@ -63540,6 +63641,20 @@ function lit_reads_call(e: ast.Expr): bool {
     return !ast.is_value_block(c);
   }
   false
+}
+
+// lit_read_beside gives the locals that the reads of composite literals in e
+// hold, such as the `x` of `(x + 1, 2).0`, the integer type of the other
+// operand. The type comes before the walk of a long sum.
+function lit_read_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if !lit_operation(e) && !local_literal_read(e, s) || float_open_tree(other, s) {
+    return st;
+  }
+  let t = check_expr(other, s);
+  if !is_integer(t) || holds_poly_literal(t) || holds_lit_marker(t) || holds_open_marker(t) || !local_literal_read(e, s) {
+    return st;
+  }
+  lit_demand(e, t, s, st)
 }
 
 // lit_open_beside gives the open local that e reads the number type of the

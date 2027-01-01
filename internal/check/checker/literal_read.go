@@ -33,7 +33,7 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	}
 	parts = append(parts, c.litReadSiblings(e)...)
 	for _, p := range parts {
-		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) && !c.openPlaceTakes(p, want) || floatLitAtInt(p, want) || isFloat(want) && c.intOnlyLitRead(p) {
+		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !(isFloat(want) && c.openFloatLitRead(p)) && !c.openCallPlace(p) && !c.openPlaceTakes(p, want) || floatLitAtInt(p, want) || isFloat(want) && c.intOnlyLitRead(p) {
 			return
 		}
 	}
@@ -497,7 +497,8 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 
 // openIntLitRead is true when e reads an integer literal local that no use
 // has settled, or is a sign or arithmetic on such a read and on integer
-// literals. A read of a literal part settles that local too.
+// literals, or reads one of these out of a composite literal. A read of a
+// literal part settles that local too.
 func (c *checker) openIntLitRead(e ast.Expr) bool {
 	if u, ok := e.(*ast.Unary); ok {
 		return u.Op == "-" && c.openIntLitRead(u.Operand)
@@ -505,12 +506,50 @@ func (c *checker) openIntLitRead(e ast.Expr) bool {
 	if b, ok := e.(*ast.Binary); ok {
 		return c.openOperands(b, c.openIntLitRead)
 	}
-	id, ok := e.(*ast.Ident)
-	if !ok {
-		return false
+	if id, ok := e.(*ast.Ident); ok {
+		ll := c.litIdents[id]
+		return ll != nil && !ll.fixed && !ll.float
 	}
-	ll := c.litIdents[id]
-	return ll != nil && !ll.fixed && !ll.float
+	parts := c.litReadParts(e)
+	local := false
+	for _, p := range parts {
+		open := c.openIntLitRead(p)
+		if !open && !c.intLiteralTree(p) {
+			return false
+		}
+		local = local || open
+	}
+	return local
+}
+
+// openFloatLitRead is true when e reads a float literal local that no use has
+// settled, or is a sign or arithmetic on such a read and on number literals,
+// or reads one of these out of a composite literal.
+func (c *checker) openFloatLitRead(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return x.Op == "-" && c.openFloatLitRead(x.Operand)
+	case *ast.Binary:
+		switch x.Op {
+		case "+", "-", "*", "/":
+			l, r := c.openFloatLitRead(x.Left), c.openFloatLitRead(x.Right)
+			return (l || r) && (l || unsettledNumericShape(x.Left)) && (r || unsettledNumericShape(x.Right))
+		}
+		return false
+	case *ast.Ident:
+		ll := c.litFloatIdents[x]
+		return ll != nil && !ll.fixed
+	}
+	parts := c.litReadParts(e)
+	local := false
+	for _, p := range parts {
+		open := c.openFloatLitRead(p)
+		if !open && !unsettledNumericShape(p) {
+			return false
+		}
+		local = local || open
+	}
+	return local
 }
 
 // readAsItself is true for a part that a further read keeps as a read: a call,
