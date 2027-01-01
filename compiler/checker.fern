@@ -21910,12 +21910,25 @@ function vb_numeric_recovery(body: ast.Stmt[], want: typeinfo.Type, s: Scope): b
     return false;
   }
   let arms = mx_body_result_exprs(body);
-  let types: typeinfo.Type[] = [];
-  for arm in arms {
-    types = types.append(check_expr(arm, s));
+  let none: typeinfo.Type[] = [];
+  let scopes = with_body_types(BranchValues { types: none, scopes: [] }, body, t_unknown("no destination"), s).scopes;
+  if scopes.len() != arms.len() {
+    return false;
+  }
+  let types = none;
+  for i in 0..arms.len() {
+    types = types.append(check_expr(arms[i], scopes[i]));
   }
   let fold = vb_arms_fold(types, arms, s);
-  !fold.ok && arm_unsettled(fold.acc) && settles_to(fold.acc.e, want, s)
+  if fold.ok || !arm_unsettled(fold.acc) {
+    return false;
+  }
+  for i in 0..fold.bad_index {
+    if !settles_to(arms[i], want, scopes[i]) {
+      return false;
+    }
+  }
+  true
 }
 
 function vb_settles(body: ast.Stmt[], want: typeinfo.Type, s: Scope): bool {
