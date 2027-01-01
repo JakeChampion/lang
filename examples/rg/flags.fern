@@ -2,6 +2,7 @@
 //
 // The flags, their values and their messages are those of ripgrep 14.1.0.
 import "core/cmp";
+import "std/builder";
 import "std/result";
 import "std/number_parse";
 import "std/string";
@@ -531,10 +532,10 @@ pub function unescape(text: string): string {
   if slash < 0 {
     return text;
   }
-  let out = buf_new(text.len());
+  let out = builder.new(text.len());
   let start = 0;
   while slash >= 0 && slash + 1 < text.len() {
-    buf_push_range(out, text, start, slash);
+    out.push_range(text, start, slash);
     let at = slash + 1;
     let c = text[at];
     start = at + 1;
@@ -550,26 +551,24 @@ pub function unescape(text: string): string {
         start += 1;
       }
       if low >= 0 {
-        buf_push_byte(out, high * 16 + low);
+        out.push_byte(high * 16 + low);
       } else {
-        buf_push_range(out, text, slash, start);
+        out.push_range(text, slash, start);
       }
     } else {
       let byte = match c {
         b'n' => 10, b'r' => 13, b't' => 9, b'0' => 0, b'\\' => 92, _ => -1,
       };
       if byte < 0 {
-        buf_push_range(out, text, slash, start);
+        out.push_range(text, slash, start);
       } else {
-        buf_push_byte(out, byte);
+        out.push_byte(byte);
       }
     }
     slash = __memchr(text, 92, start);
   }
-  buf_push_range(out, text, start, text.len());
-  let decoded = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
-  buf_free(out);
-  decoded
+  out.push_range(text, start, text.len());
+  unsafe { string_from_bytes_unchecked(out.take_bytes()) }
 }
 
 // Escape literal dollars in malformed braced references before std/regex
@@ -578,7 +577,7 @@ function replacement_template(text: string): string {
   if !text.contains("${") {
     return text;
   }
-  let out: usize = 0;
+  let out = builder.new(text.len());
   let start = 0;
   let dollar = __memchr(text, 36, 0);
   while dollar >= 0 && dollar + 1 < text.len() {
@@ -592,11 +591,8 @@ function replacement_template(text: string): string {
         at += 1;
       }
       if at == name || at == text.len() || text[at] != b'}' {
-        if start == 0 {
-          out = buf_new(text.len());
-        }
-        buf_push_range(out, text, start, dollar + 1);
-        buf_push_byte(out, 36);
+        out.push_range(text, start, dollar + 1);
+        out.push_byte(36);
         start = dollar + 1;
       }
     }
@@ -605,10 +601,8 @@ function replacement_template(text: string): string {
   if start == 0 {
     return text;
   }
-  buf_push_range(out, text, start, text.len());
-  let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
-  buf_free(out);
-  result
+  out.push_range(text, start, text.len());
+  unsafe { string_from_bytes_unchecked(out.take_bytes()) }
 }
 
 function hex(c: u8): i32 {

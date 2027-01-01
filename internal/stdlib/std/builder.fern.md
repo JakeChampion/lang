@@ -14,7 +14,7 @@ The builder owns its memory and frees it when the last reference goes. A program
 
 A range is a pair of byte offsets, the first inclusive and the second exclusive. A range of text that is not in the text stops the program. A range of bytes gives the part of it that is in the bytes.
 
-`take` gives the bytes as text and does not examine them. A program that appends bytes that are not UTF-8 uses `take_bytes`.
+`take` gives the bytes as text. Text is UTF-8, so U+FFFD replaces a part that is not UTF-8. A program that appends such bytes uses `take_bytes` to keep them.
 
 ## Executable example
 
@@ -200,7 +200,8 @@ pub function (b: Builder) len(): i32 {
   buf_len(b.handle)
 }
 
-// The contents as text. The builder is empty after the call.
+// The contents as text, with U+FFFD for each part that is not UTF-8. The
+// builder is empty after the call.
 pub function (b: Builder) take(): string {
   buf_take(b.handle)
 }

@@ -1,0 +1,24 @@
+pub trait Start {
+  function start(k: i32): Self;
+}
+
+pub enum Mode { Off, On(i32) }
+
+impl Start for Mode {
+  function start(k: i32): Mode {
+    On(k)
+  }
+}
+
+// The name of the associated function, as a function of the module.
+pub function start(k: i32): i32 {
+  k + 100
+}
+
+pub function level(m: Mode): i32 {
+  match m { Off => 0, On(k) => k }
+}
+
+pub function both(): i32 {
+  level(Mode.start(3)) + start(1)
+}

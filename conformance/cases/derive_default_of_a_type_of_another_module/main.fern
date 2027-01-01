@@ -1,0 +1,33 @@
+// A derived default() calls the default() of each field whose type another
+// module declares: a struct, an enum, a generic type, and an argument of one.
+
+import "core/cmp";
+import "./shapes";
+
+@derive(cmp.Default)
+struct Cup[T] { v: T }
+
+@derive(cmp.Default)
+struct Event { at: shapes.Point, mode: shapes.Mode, count: shapes.Box[i32], inner: Cup[shapes.Point], nested: shapes.Box[Cup[i64]] }
+
+@derive(cmp.Default)
+enum Step { Move(shapes.Point, shapes.Mode), Stop }
+
+function idle(m: shapes.Mode): string {
+  match m { shapes.Idle(n) => "idle " + n.to_string(), shapes.Busy => "busy" }
+}
+
+function main(): i32 {
+  let e = Event.default();
+  print(e.at.x.to_string() + " " + e.at.y.to_string() + " " + idle(e.mode));
+  print(e.count.v.to_string() + " " + e.inner.v.y.to_string() + " " + e.nested.v.v.to_string());
+  match Step.default() {
+    Move(p, m) => {
+      print("move " + p.x.to_string() + " " + idle(m));
+    },
+    Stop => {
+      print("stop");
+    }
+  }
+  0
+}

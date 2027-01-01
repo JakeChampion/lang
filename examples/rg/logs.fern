@@ -2,6 +2,7 @@
 // standard error: the level, the module of Rust, the source file and its
 // line, and the message. The paths of the crates are those of the build of
 // Debian, which /usr/bin/rg is.
+import "std/builder";
 import "std/i32";
 import "std/string";
 import "std/utf8";
@@ -45,8 +46,8 @@ function debug_escapes(): Option[regex.Regex] {
 
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
 pub function quoted(s: string, escape_single: bool = false): string {
-  let out = buf_new(s.len());
-  buf_push_byte(out, 34);
+  let out = builder.new(s.len());
+  out.push_byte(34);
   let start = 0;
   let nonprint: Option[regex.Regex] = None;
   let k = 0;
@@ -57,8 +58,8 @@ pub function quoted(s: string, escape_single: bool = false): string {
       continue;
     }
     let Some(cp) = utf8.decode_at(s, k) else {
-      buf_push_range(out, s, start, k);
-      buf_push(out, encoding.escaped(slice_unchecked(s, k, k + 1).to_owned()));
+      out.push_range(s, start, k);
+      out.push(encoding.escaped(slice_unchecked(s, k, k + 1).to_owned()));
       k += 1;
       start = k;
       continue;
@@ -77,8 +78,8 @@ pub function quoted(s: string, escape_single: bool = false): string {
       k += cp.1;
       continue;
     }
-    buf_push_range(out, s, start, k);
-    buf_push(out, match c {
+    out.push_range(s, start, k);
+    out.push(match c {
       34 => "\\\"",
       39 => "\\'",
       92 => "\\\\",
@@ -91,11 +92,9 @@ pub function quoted(s: string, escape_single: bool = false): string {
     k += cp.1;
     start = k;
   }
-  buf_push_range(out, s, start, k);
-  buf_push_byte(out, 34);
-  let value = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
-  buf_free(out);
-  value
+  out.push_range(s, start, k);
+  out.push_byte(34);
+  unsafe { string_from_bytes_unchecked(out.take_bytes()) }
 }
 
 // The count of the characters of UTF-8 in `s`.
