@@ -81,4 +81,4 @@ drivers/wasm_runio_run.fern 15624768
 drivers/asm_pathprobe_run.fern 9921040
 drivers/checker_modload_run.fern 7494464
 drivers/checker_codes_run.fern 7171536
-drivers/interp_run.fern 6123840
+drivers/interp_run.fern 6455888
