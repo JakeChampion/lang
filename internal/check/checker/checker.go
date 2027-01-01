@@ -16470,6 +16470,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 						if !step {
 							c.followLitReceiver(n, fa.Target, tt, s)
+						} else {
+							c.promoteIntLiterals(n.Args[len(n.Args)-1], at.Elem)
 						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {

@@ -61719,13 +61719,28 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
-    if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem)) || empty_array_rooted(recv)) {
+    if step && settled_type(wa.elem) && float_root_at_integer(recv, wa, s) {
+      // The array keeps its floats, and the destination refuses it.
+      return lit_expr(e, s, st);
+    }
+    if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
       let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
       return LitInfer { ...out, pargs: out.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
   lit_other_demand(e, typeinfo.TypeArray(wa), s, st)
+}
+
+// float_root_at_integer is true when the array literal that the steps of e
+// start from has a float at an integer part of want.
+function float_root_at_integer(e: ast.Expr, want: typeinfo.TypeArray, s: Scope): bool {
+  let root = array_step_root(e);
+  let ast.ExprArray(_) = root else {
+    return false;
+  };
+  let dest = typeinfo.TypeArray(want);
+  !type_eq(float_parts_kept(check_expr(root, s), dest).0, dest)
 }
 
 // typed_lead is the join of the typed integer elements of the array literal
