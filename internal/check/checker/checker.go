@@ -21087,7 +21087,11 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	if ec, ok := c.info.EnumConstructions[e]; ok && len(ec.Payloads) == 0 {
 		return nil, true
 	}
-	if leaves := valueLeaves(e); len(leaves) != 1 || leaves[0] != e {
+	leaves := c.litReadParts(e)
+	if len(leaves) == 0 {
+		leaves = valueLeaves(e)
+	}
+	if len(leaves) != 1 || leaves[0] != e {
 		var out []ast.Expr
 		for _, leaf := range leaves {
 			got, ok := c.paramBoundParts(pt, leaf, tp)
