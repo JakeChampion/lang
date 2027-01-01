@@ -5333,6 +5333,61 @@ pub function distinct_successor(t: STerm, table: i32[], which: i32): i32 {
   if id >= 0 && edge_to(t, table, id) == which { id } else { -1 }
 }
 
+// For each block, by id, the blocks with many predecessors that it can jump to,
+// and its index among the predecessors of each. `first` and `next` link the
+// entries of a block. `first` is empty when no block has many.
+pub struct EdgeSlots { first: i32[], next: i32[], to: i32[], slot: i32[] }
+
+// `at` is the block_positions of `f`.
+pub function edge_slots(f: SFunc, at: i32[]): EdgeSlots {
+  let out = no_edge_slots();
+  for b in f.blocks {
+    if b.preds.len() > NARROW_EDGES {
+      out = with_edge_slots(out, b, at.len());
+    }
+  }
+  out
+}
+
+pub function no_edge_slots(): EdgeSlots {
+  EdgeSlots { first: [], next: [], to: [], slot: [] }
+}
+
+function with_edge_slots(own s: EdgeSlots, b: SBlock, ids: i32): EdgeSlots {
+  let first = if s.first.len() == 0 { util.minus_ones(ids) } else { s.first };
+  let next = s.next;
+  let to = s.to;
+  let slot = s.slot;
+  let i = b.preds.len() - 1;
+  while i >= 0 {
+    let p = b.preds[i];
+    if p >= 0 && p < ids {
+      next = next.append(first[p]);
+      first = first.with(p, to.len());
+      to = to.append(b.id);
+      slot = slot.append(i);
+    }
+    i -= 1;
+  }
+  EdgeSlots { first: first, next: next, to: to, slot: slot }
+}
+
+// The first index of block `pred` among the predecessors of `b`, or -1. The
+// predecessors of `b` are those that edge_slots read.
+pub function (s: EdgeSlots) find(b: SBlock, pred: i32): i32 {
+  if b.preds.len() <= NARROW_EDGES {
+    return util.index_of_i32(b.preds, pred);
+  }
+  if pred < 0 || pred >= s.first.len() {
+    return -1;
+  }
+  let e = s.first[pred];
+  while e >= 0 && s.to[e] != b.id {
+    e = s.next[e];
+  }
+  if e < 0 { -1 } else { s.slot[e] }
+}
+
 // The distinct blocks a terminator can jump to.
 pub function successors(t: STerm): i32[] {
   let out: i32[] = [];
@@ -16500,7 +16555,7 @@ pub function block_index(blk_pos: i32[], id: i32): i32 {
 }
 
 // edge_moves is true when the edge from pred into block id needs a phi move.
-pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred: i32, id: i32): bool {
+pub function edge_moves(f: SFunc, blk_pos: i32[], slots: EdgeSlots, imm: Imms, reg_of: i32[], pred: i32, id: i32): bool {
   let ti = block_index(blk_pos, id);
   if ti < 0 {
     return false;
@@ -16509,7 +16564,7 @@ pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred
   if !has_phi(tb) {
     return false;
   }
-  let sl = pred_slot(tb, pred);
+  let sl = slots.find(tb, pred);
   for ins in tb.insts {
     if ins.kind_tag == PhiIns && reg_of[ins.result] != -1 && (imm.is_imm[ins.args[sl]] || reg_of[ins.args[sl]] != reg_of[ins.result]) {
       return true;
@@ -16520,13 +16575,13 @@ pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred
 
 // forward_step is the block that id only passes control on to: id holds only
 // phis and branches there with no edge moves. It is id for any other block.
-function forward_step(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i32): i32 {
+function forward_step(f: SFunc, blk_pos: i32[], slots: EdgeSlots, imm: Imms, reg_of: i32[], id: i32): i32 {
   let bi = block_index(blk_pos, id);
   if bi < 0 {
     return id;
   }
   let b = f.blocks[bi];
-  if !only_phis(b) || b.term.kind_tag != BrTerm || edge_moves(f, blk_pos, imm, reg_of, id, b.term.target) {
+  if !only_phis(b) || b.term.kind_tag != BrTerm || edge_moves(f, blk_pos, slots, imm, reg_of, id, b.term.target) {
     return id;
   }
   b.term.target
@@ -16534,10 +16589,10 @@ function forward_step(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i3
 
 // forward_target follows up to 8 blocks that only pass control on, and
 // returns the block a jump to id reaches.
-pub function forward_target(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i32): i32 {
+pub function forward_target(f: SFunc, blk_pos: i32[], slots: EdgeSlots, imm: Imms, reg_of: i32[], id: i32): i32 {
   let cur = id;
   for step in 0..8 {
-    let on = forward_step(f, blk_pos, imm, reg_of, cur);
+    let on = forward_step(f, blk_pos, slots, imm, reg_of, cur);
     if on == cur {
       return cur;
     }
@@ -16549,14 +16604,14 @@ pub function forward_target(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], 
 // same_fallthrough is true when control that falls into next reaches to, or
 // the block that a jump to to reaches. The walk compares each block it
 // passes: in a chain of more than 8 blocks the two ends differ.
-pub function same_fallthrough(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], to: i32, next: i32): bool {
+pub function same_fallthrough(f: SFunc, blk_pos: i32[], slots: EdgeSlots, imm: Imms, reg_of: i32[], to: i32, next: i32): bool {
   if to == next {
     return true;
   }
-  let goal = forward_target(f, blk_pos, imm, reg_of, to);
+  let goal = forward_target(f, blk_pos, slots, imm, reg_of, to);
   let cur = next;
   for step in 0..8 {
-    let on = forward_step(f, blk_pos, imm, reg_of, cur);
+    let on = forward_step(f, blk_pos, slots, imm, reg_of, cur);
     if cur == goal || on == to {
       return true;
     }

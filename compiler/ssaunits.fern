@@ -1175,7 +1175,7 @@ function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: bool): Supply[] {
   []
 }
 
-function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: bool[]): Supply[] {
+function edge_supplies(f: ssasem.Func, fl: ssalive.Flow, b: ssa.SBlock, si: i32, owned: bool[]): Supply[] {
   let succ = f.graph.blocks[si];
   let pi = -1;
   let out: Supply[] = [];
@@ -1183,7 +1183,7 @@ function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: bool[]): S
   for ins in succ.insts {
     if ins.kind_tag == ssa.PhiIns && owned[ins.result] {
       if pi < 0 {
-        pi = util.index_of_i32(succ.preds, b.id);
+        pi = fl.slots.find(succ, b.id);
       }
       out = out.append(Supply { value: ins.args[pi], slot: i, mode: Undecided });
     }
@@ -2538,7 +2538,7 @@ function hold_along(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned
   for which in 0..ssa.successor_count(b.term) {
     let target = ssa.nth_successor(b.term, which);
     let si = ssalive.position(a.flow, target);
-    let along = edge_supplies(f, b, si, owned);
+    let along = edge_supplies(f, a.flow, b, si, owned);
     for got in along {
       if owned[got.value] || out[got.value] {
         let past = outliving(f, a, defs, owned, out, flows, got.value, bi, 0, si, []);
@@ -3602,7 +3602,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
         let si = ssalive.position(analysis.flow, target);
         entry_kept = entry_kept_of(f, analysis, b, si, entry_kept);
         let dead = ssalive.out_not_in(analysis.flow, bi, si);
-        steps = steps.append(choose_ids(step(b.id, edge_point(), target), edge_supplies(f, b, si, owned), dead, owned, ids, []));
+        steps = steps.append(choose_ids(step(b.id, edge_point(), target), edge_supplies(f, analysis.flow, b, si, owned), dead, owned, ids, []));
       }
     }
   }
@@ -4648,7 +4648,7 @@ function entry_kept_of(f: ssasem.Func, a: ssasem.Analysis, b: ssa.SBlock, si: i3
   if !ssa.has_phi(succ) {
     return out;
   }
-  let pi = util.index_of_i32(succ.preds, b.id);
+  let pi = a.flow.slots.find(succ, b.id);
   for ins in succ.insts {
     if ins.kind_tag != ssa.PhiIns {
       continue;
@@ -5118,7 +5118,7 @@ function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: R
     return rejected("missing or duplicate edge step");
   }
   let si = ssalive.position(analysis.flow, target);
-  let why = replay_error(u.on, p.steps[at], edge_supplies(f, b, si, owned), -1, owned, ids, analysis.dependencies);
+  let why = replay_error(u.on, p.steps[at], edge_supplies(f, analysis.flow, b, si, owned), -1, owned, ids, analysis.dependencies);
   if why != "" {
     return rejected(why);
   }
