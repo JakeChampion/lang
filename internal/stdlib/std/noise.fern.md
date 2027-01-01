@@ -1,14 +1,16 @@
 # The Noise protocol framework
 
-This module implements the Noise Protocol Framework, revision 34, for a secure channel between two peers. It supports the handshake patterns NN, NK, XX, IK and KK, and the modifiers `psk0`, `psk1` and `psk2`. The DH function is 25519, the cipher is ChaChaPoly or AESGCM, and the hash is SHA256.
+This module implements the Noise Protocol Framework, revision 34, for a secure channel between two peers. It supports the handshake patterns NN, NK, XX, IK and KK, and the modifiers `psk0`, `psk1` and `psk2`. The DH function is 25519, the cipher is ChaChaPoly or AESGCM, and the hash is SHA256 or BLAKE2s.
 
 ## Model
 
-A protocol name selects the pattern, the modifiers and the cipher, for example `Noise_XX_25519_ChaChaPoly_SHA256` or `Noise_IKpsk2_25519_AESGCM_SHA256`. Write two modifiers with a `+`, as in `NNpsk0+psk2`.
+A protocol name selects the pattern, the modifiers, the cipher and the hash, for example `Noise_XX_25519_ChaChaPoly_SHA256` or `Noise_IKpsk2_25519_AESGCM_SHA256`. Write two modifiers with a `+`, as in `NNpsk0+psk2`.
 
 `setup` takes the name and the role of the peer, and gives a `Setup`. The `with_` methods of `Setup` add the prologue, the static keys, each PSK, and a fixed ephemeral key. `start` checks the keys against the pattern and gives a `Handshake`.
 
-A `Handshake` writes and reads the messages of the pattern in turn. `write_message` and `read_message` consume the handshake and give the message or the payload and the next handshake. When `finished` is true, `split` gives a `Transport`.
+A `Handshake` writes and reads the messages of the pattern in turn. `write_message` and `read_message` consume the handshake and give the message or the payload and the next handshake. When `finished` is true, `split` gives a `Transport`. `keys` gives the two keys to a protocol that has its own transport messages.
+
+A responder with many peers sets any PSK before it starts. After the first message it finds the peer in `remote_static`, and `with_psk` of the handshake puts the PSK of that peer in place.
 
 A `Transport` holds two `CipherState` values, one to send and one to receive. Each `write_message` and `read_message` consumes the transport and gives the next one, as `hpke.Context` does. Thus a program cannot use a nonce twice.
 
@@ -76,9 +78,10 @@ function main(): i32 {
 ```fern
 <<module introduction>>=
 // This module implements the Noise Protocol Framework (revision 34) with
-// DH 25519, ChaChaPoly or AESGCM, and SHA256.
+// DH 25519, ChaChaPoly or AESGCM, and SHA256 or BLAKE2s.
 import "std/crypto";
 import "std/crypto/aes_gcm";
+import "std/crypto/blake2s";
 import "std/crypto/chacha20poly1305";
 import "std/crypto/x25519";
 import "std/rand";
@@ -214,11 +217,23 @@ function __supported(parts: string[]): bool {
     return false;
   }
   let cipher = parts[3] == "AESGCM" || parts[3] == "ChaChaPoly";
-  parts[0] == "Noise" && parts[2] == "25519" && cipher && parts[4] == "SHA256"
+  let hash = parts[4] == "SHA256" || parts[4] == "BLAKE2s";
+  parts[0] == "Noise" && parts[2] == "25519" && cipher && hash
 }
 
-// The pattern of a name, with its modifiers, and whether the cipher is AESGCM.
-function __protocol(name: string): Result[(Pattern, bool), NoiseError] {
+// The cipher and the hash of a protocol: AESGCM or ChaChaPoly, and BLAKE2s or SHA256.
+struct Suite { aes: bool, blake: bool }
+
+function (s: Suite) hash(data: [u8]): u8[] {
+  if s.blake { blake2s.digest(data) } else { crypto.sha256(data) }
+}
+
+function (s: Suite) hmac(key: [u8], data: [u8]): u8[] {
+  if s.blake { blake2s.hmac(key, data) } else { crypto.hmac_sha256(key, data) }
+}
+
+// The pattern of a name, with its modifiers, and the suite of the name.
+function __protocol(name: string): Result[(Pattern, Suite), NoiseError] {
   let parts = name.split("_");
   if !__supported(parts) {
     return Err(Name(name));
@@ -229,7 +244,7 @@ function __protocol(name: string): Result[(Pattern, bool), NoiseError] {
   let Some(tokens) = __with_modifiers(p.tokens, parts[1].drop(2)) else {
     return Err(Name(name));
   };
-  Ok((Pattern { ...p, tokens: tokens }, parts[3] == "AESGCM"))
+  Ok((Pattern { ...p, tokens: tokens }, Suite { aes: parts[3] == "AESGCM", blake: parts[4] == "BLAKE2s" }))
 }
 ```
 
@@ -242,7 +257,7 @@ function __protocol(name: string): Result[(Pattern, bool), NoiseError] {
 @secret
 pub opaque struct Setup {
   name: string,
-  aes: bool,
+  suite: Suite,
   initiator: bool,
   pattern: Pattern,
   prologue: u8[],
@@ -253,8 +268,8 @@ pub opaque struct Setup {
 }
 
 pub function setup(name: string, initiator: bool): Result[Setup, NoiseError] {
-  let (pattern, aes) = __protocol(name)?;
-  Ok(Setup { name: name, aes: aes, initiator: initiator, pattern: pattern, prologue: [], s: [], rs: [], psks: [], e: [] })
+  let (pattern, suite) = __protocol(name)?;
+  Ok(Setup { name: name, suite: suite, initiator: initiator, pattern: pattern, prologue: [], s: [], rs: [], psks: [], e: [] })
 }
 
 pub function (own c: Setup) with_prologue(prologue: [u8]): Setup {
@@ -348,11 +363,11 @@ function __public(private_key: [u8]): Result[u8[], NoiseError] {
 }
 
 // The first chaining key and hash: the name, padded to 32 bytes or hashed.
-function __initial_hash(name: [u8]): u8[] {
+function __initial_hash(suite: Suite, name: [u8]): u8[] {
   if name.len() <= 32 {
     return __bytes_into(__alloc_u8(32), 0, name, 0, name.len());
   }
-  crypto.sha256(name)
+  suite.hash(name)
 }
 
 pub function (own c: Setup) start(): Result[Handshake, NoiseError] {
@@ -366,9 +381,9 @@ pub function (own c: Setup) start(): Result[Handshake, NoiseError] {
     return Err(PskCount(c.psks.len() / 32, want));
   }
   let s_pub = __public(c.s)?;
-  let h = __initial_hash(c.name.as_bytes());
+  let h = __initial_hash(c.suite, c.name.as_bytes());
   let hs = Handshake {
-    aes: c.aes,
+    suite: c.suite,
     initiator: c.initiator,
     tokens: p.tokens,
     at: 0,
@@ -406,30 +421,30 @@ function __mix_pre_messages(own hs: Handshake, p: Pattern, s_pub: [u8], rs: [u8]
 
 ### `symmetric state`
 
-These are the functions of the SymmetricState object of the specification. HKDF is the HKDF of section 4.3, with HMAC-SHA256. An empty `k` means that the handshake has no key yet. The HKDF temporary key and each DH result are erased after use.
+These are the functions of the SymmetricState object of the specification. HKDF is the HKDF of section 4.3, with HMAC on the hash of the protocol. An empty `k` means that the handshake has no key yet. The HKDF temporary key and each DH result are erased after use.
 
 ```fern
 <<symmetric state>>=
-function __hkdf(ck: [u8], ikm: [u8]): (u8[], u8[], u8[]) {
-  let temp = crypto.hmac_sha256(ck, ikm);
-  let o1 = crypto.hmac_sha256(temp, [1u8]);
-  let o2 = crypto.hmac_sha256(temp, __cat(o1, [2u8]));
-  let o3 = crypto.hmac_sha256(temp, __cat(o2, [3u8]));
+function __hkdf(suite: Suite, ck: [u8], ikm: [u8]): (u8[], u8[], u8[]) {
+  let temp = suite.hmac(ck, ikm);
+  let o1 = suite.hmac(temp, [1u8]);
+  let o2 = suite.hmac(temp, __cat(o1, [2u8]));
+  let o3 = suite.hmac(temp, __cat(o2, [3u8]));
   crypto.erase(temp);
   (o1, o2, o3)
 }
 
 function __mix_hash(own hs: Handshake, data: [u8]): Handshake {
-  Handshake { ...hs, h: crypto.sha256(__cat(hs.h, data)) }
+  Handshake { ...hs, h: hs.suite.hash(__cat(hs.h, data)) }
 }
 
 function __mix_key(own hs: Handshake, ikm: [u8]): Handshake {
-  let (ck, k, _) = __hkdf(hs.ck, ikm);
+  let (ck, k, _) = __hkdf(hs.suite, hs.ck, ikm);
   Handshake { ...hs, ck: ck, k: k, n: 0 as u64 }
 }
 
 function __mix_key_and_hash(own hs: Handshake, ikm: [u8]): Handshake {
-  let (ck, h, k) = __hkdf(hs.ck, ikm);
+  let (ck, h, k) = __hkdf(hs.suite, hs.ck, ikm);
   hs = Handshake { ...hs, ck: ck, k: k, n: 0 as u64 };
   __mix_hash(hs, h)
 }
@@ -437,7 +452,7 @@ function __mix_key_and_hash(own hs: Handshake, ikm: [u8]): Handshake {
 function __encrypt_and_hash(own hs: Handshake, plaintext: [u8]): Result[(u8[], Handshake), NoiseError] {
   let ct = __copy(plaintext);
   if hs.k.len() > 0 {
-    ct = __seal(hs.aes, hs.k, hs.n, hs.h, plaintext)?;
+    ct = __seal(hs.suite.aes, hs.k, hs.n, hs.h, plaintext)?;
     hs = Handshake { ...hs, n: hs.n + 1 as u64 };
   }
   Ok((ct, __mix_hash(hs, ct)))
@@ -446,7 +461,7 @@ function __encrypt_and_hash(own hs: Handshake, plaintext: [u8]): Result[(u8[], H
 function __decrypt_and_hash(own hs: Handshake, ciphertext: [u8]): Result[(u8[], Handshake), NoiseError] {
   let pt = __copy(ciphertext);
   if hs.k.len() > 0 {
-    pt = __open(hs.aes, hs.k, hs.n, hs.h, ciphertext)?;
+    pt = __open(hs.suite.aes, hs.k, hs.n, hs.h, ciphertext)?;
     hs = Handshake { ...hs, n: hs.n + 1 as u64 };
   }
   Ok((pt, __mix_hash(hs, ciphertext)))
@@ -461,7 +476,7 @@ function __decrypt_and_hash(own hs: Handshake, ciphertext: [u8]): Result[(u8[], 
 <<handshake>>=
 @secret
 pub opaque struct Handshake {
-  aes: bool,
+  suite: Suite,
   initiator: bool,
   tokens: __Token[],
   at: i32,
@@ -488,6 +503,36 @@ pub function (hs: Handshake) finished(): bool {
 // The hash of the handshake so far. After the last message, it identifies the session.
 pub function (hs: Handshake) handshake_hash(): u8[] {
   hs.h
+}
+
+// The static public key of this peer, or an empty array when it has none.
+pub function (hs: Handshake) local_static(): u8[] {
+  hs.s_pub
+}
+
+// Puts `psk` in place of PSK `at`. A responder with many peers finds the peer
+// in `remote_static` after the first message, and then gives the PSK of it.
+pub function (own hs: Handshake) with_psk(at: i32, psk: [u8]): Result[Handshake, NoiseError] {
+  if psk.len() != 32 {
+    return Err(KeyLength("PSK", psk.len()));
+  }
+  let count = hs.psks.len() / 32;
+  if at < 0 || at >= count {
+    return Err(PskCount(at + 1, count));
+  }
+  if at < hs.psk_at {
+    return Err(Turn);
+  }
+  let psks = __cat(__cat(hs.psks[0:32 * at], psk), hs.psks[32 * at + 32:hs.psks.len()]);
+  Ok(Handshake { ...hs, psks: psks })
+}
+
+// Sets the ephemeral private key that `write_message` uses, in place of random bytes.
+pub function (own hs: Handshake) with_ephemeral(private_key: [u8]): Result[Handshake, NoiseError] {
+  if private_key.len() != 32 {
+    return Err(KeyLength("ephemeral private key", private_key.len()));
+  }
+  Ok(Handshake { ...hs, e: __copy(private_key) })
 }
 
 // The static public key of the peer, or an empty array before the handshake gives it.
@@ -617,6 +662,12 @@ pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Han
   Ok((out, Handshake { ...next, at: i + 1, msg: next.msg + 1 }))
 }
 
+// Reads a message and keeps `hs`. An error consumes the handshake of
+// `read_message`, so a person who can send a false message could end it.
+pub function (hs: Handshake) peek_message(message: [u8]): Result[(u8[], Handshake), NoiseError] {
+  Handshake { ...hs }.read_message(message)
+}
+
 pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Handshake), NoiseError] {
   if message.len() > MAX_MESSAGE {
     return Err(MessageLength(message.len()));
@@ -640,18 +691,22 @@ pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Hand
   Ok((payload, Handshake { ...next, at: i + 1, msg: next.msg + 1 }))
 }
 
-// The transport of a finished handshake. The initiator sends with the first key of Split.
-pub function (own hs: Handshake) split(): Result[Transport, NoiseError] {
+// The keys of a finished handshake: the key to send with and the key to
+// receive with. They are for a protocol with its own transport messages, as
+// WireGuard has. The initiator sends with the first key of Split.
+pub function (own hs: Handshake) keys(): Result[(u8[], u8[]), NoiseError] {
   if !hs.finished() {
     return Err(Unfinished);
   }
-  let (k1, k2, _) = __hkdf(hs.ck, []);
-  let c1 = CipherState { aes: hs.aes, k: k1, n: 0 as u64 };
-  let c2 = CipherState { aes: hs.aes, k: k2, n: 0 as u64 };
-  if hs.initiator {
-    return Ok(Transport { send: c1, recv: c2, h: hs.h });
-  }
-  Ok(Transport { send: c2, recv: c1, h: hs.h })
+  let (first, second, _) = __hkdf(hs.suite, hs.ck, []);
+  Ok(if hs.initiator { (first, second) } else { (second, first) })
+}
+
+// The transport of a finished handshake.
+pub function (own hs: Handshake) split(): Result[Transport, NoiseError] {
+  let (aes, h) = (hs.suite.aes, hs.h);
+  let (send, receive) = hs.keys()?;
+  Ok(Transport { send: CipherState { aes: aes, k: send, n: 0 as u64 }, recv: CipherState { aes: aes, k: receive, n: 0 as u64 }, h: h })
 }
 ```
 

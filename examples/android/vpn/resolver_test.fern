@@ -1,0 +1,151 @@
+// The process of a phone with no tunnel, with a socket in the place of the
+// interface, and a server of names over HTTP.
+import "std/array";
+import "std/async";
+import "std/clock";
+import "std/http";
+import "std/net";
+import "std/platform";
+import "std/result";
+import "std/serve";
+import "std/string";
+import "std/test";
+import "std/time";
+import "std/utf8";
+import "std/worker";
+import "./names";
+import "./pump";
+import "./resolver";
+import "./upstream";
+import "./wire";
+
+// The process, and the end of the interface that the test has.
+function started(app: net.SocketAddr, link: string): worker.Service {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
+    resolver.run(names.none().with_list("ads.test".as_bytes()), wire.phone(app), upstream.encrypted(link), box);
+    n
+  });
+  s.request([])
+}
+
+// The server answers with the question and one more byte. The name
+// `slow.test` waits, and `none.test` gets the status 503.
+function answered(req: HttpRequest, host: platform.Host): HttpResponse {
+  let q = req.body_bytes();
+  let text = utf8.from_bytes_lossy(q);
+  if text.contains("none") || req.method != "POST" {
+    return http.text(503, "no");
+  }
+  if text.contains("slow") {
+    let _ = async.park_until(host.instant().add(time.duration_millis(500)));
+  }
+  http.bytes(200, q.append(5u8)).with_header("Content-Type", "application/dns-message")
+}
+
+// A port that no program uses.
+function free_port(): i32 {
+  let Ok(s) = net.listen_at(net.socket_addr(net.ipv4_loopback(), 0), net.listen_options()) else {
+    return 0;
+  };
+  let port = net.local_port(s).unwrap_or(0);
+  let _ = net.close(s);
+  port
+}
+
+function server(port: i32): worker.Service {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
+    let _ = serve.run(port, serve.config().with_loopback(), answered);
+    n
+  });
+  s.request([])
+}
+
+// Waits for the server to take connections.
+function waited(port: i32): bool {
+  for _ in 0..100 {
+    if let Ok(c) = net.connect(net.socket_addr(net.ipv4_loopback(), port)) {
+      let _ = net.close(c);
+      return true;
+    }
+    clock.sleep_millis(20);
+  }
+  false
+}
+
+// The name, the code and the last byte of the next answers.
+function answers(app: Socket, n: i32): string {
+  let out: string[] = [];
+  for _ in 0..n {
+    if let Some((p, _)) = wire.arrived(app) {
+      let size = p[40] as i32;
+      out = out.append(f"{utf8.from_bytes_lossy(p.slice(41, 41 + size))} {p[31] as i32 & 15} {p[p.len() - 1]}");
+    }
+  }
+  out.join(",")
+}
+
+function last_report(own s: worker.Service): string {
+  let (service, said) = (s, "");
+  for _ in 0..40 {
+    let (next, event) = service.wait_for(100);
+    service = next;
+    match event {
+      worker.Part(bytes) => {
+        said = utf8.from_bytes_lossy(bytes);
+      },
+      worker.End => {
+        let _ = service.close();
+        return said + " end";
+      },
+      _ => {}
+    }
+  }
+  let _ = service.stop();
+  said
+}
+
+// A slow answer does not hold the next ones. A blocked name has no address,
+// and the server does not see it.
+function test_questions(): test.TestOutcome {
+  let port = free_port();
+  let web = server(port);
+  if !waited(port) {
+    return test.fail("no server of names");
+  }
+  let (app, outside) = wire.local();
+  let s = started(outside, f"http://127.0.0.1:{port}/dns-query");
+  let Some((_, inside)) = wire.arrived(app) else {
+    return test.fail("no process");
+  };
+  let said: string[] = [];
+  let _ = net.send_to(app, wire.question(false, "slow.test"), inside);
+  for name in ["free.test", "x.ads.test", "none.test", "again.test"] {
+    let _ = net.send_to(app, wire.question(false, name), inside);
+    said = said.append(answers(app, 1));
+  }
+  said = said.append(answers(app, 1));
+  clock.sleep_millis(1200);
+  let told = last_report(s.cancel());
+  let _ = web.stop();
+  test.assert_eq(said.join(";") + "|" + told, "free 0 5;x 3 1;none 2 1;again 0 5;slow 0 5|0 0 5 1 0 x.ads.test end")
+}
+
+// The end of the interface ends the process, also while a question waits.
+function test_end(): test.TestOutcome {
+  let (app, outside) = wire.local();
+  let s = started(outside, "http://127.0.0.1:1/");
+  let Some((_, inside)) = wire.arrived(app) else {
+    return test.fail("no process");
+  };
+  let _ = net.send_to(app, wire.question(false, "a.test"), inside);
+  let refused = answers(app, 1);
+  let _ = net.send_to(app, [1u8], inside);
+  test.assert_eq(refused + "|" + last_report(s), "a 2 1|0 0 1 0 0  end")
+}
+
+function main(): i32 {
+  let r = test.new("the resolver of Fern VPN");
+  r = r.it("questions over HTTP", test_questions);
+  r = r.it("the end of the interface", test_end);
+  r.finish()
+}
