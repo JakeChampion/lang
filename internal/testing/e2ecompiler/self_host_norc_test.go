@@ -610,7 +610,7 @@ func TestSelfHostNoRCNestedCLayout(t *testing.T) {
 		if err := os.WriteFile(path, []byte(head+src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-check", path)
+		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-check", path, e2eharness.SelfHostStdlibRoot(t))
 		cmd.Env = e2eharness.ChildEnv()
 		out, _ := cmd.CombinedOutput()
 		return string(out)
