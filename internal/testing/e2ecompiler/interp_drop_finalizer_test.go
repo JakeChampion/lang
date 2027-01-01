@@ -85,6 +85,32 @@ function main(): i32 {
   0
 }
 `, "held"},
+	{"closure-captures", `import "core/mem";
+struct W { f: () => i32, n: i32 }
+impl mem.Drop for W { function (self: Self) drop(): () { let f = self.f; print(f"drop {self.n} {f()}"); } }
+trait Named { function name(): string; }
+impl Named for i32 { function name(): string { "i32" } }
+function named[T: Named](n: i32): W { W { f: () => T.name().len() + n, n: n } }
+function main(): i32 {
+  let ws: W[] = [];
+  for i in 0..3 { let v = i * 10; ws = ws.append(W { f: () => v + i, n: i }); }
+  let a = named[i32](4);
+  print(f"{ws.len()} {a.n}");
+  0
+}
+`, "3 4\ndrop 4 7\ndrop 2 22\ndrop 1 11\ndrop 0 0"},
+	{"gathered-tasks", `import "std/async";
+import "std/option";
+function main(): i32 {
+  let fs: async.Future[i32][] = [];
+  for i in 0..3 {
+    let v = i;
+    fs = fs.append(async.spawn((): i32 => { v }));
+  }
+  print(f"{async.block_on(async.gather(fs)).is_some()}");
+  0
+}
+`, "true"},
 }
 
 func TestInterpretersRunEachFinalizerOnce(t *testing.T) {
