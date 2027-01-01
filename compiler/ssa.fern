@@ -3276,13 +3276,14 @@ function makes_from(r: LiveRanges, shape: SlotShape, v: i32, i: i32, operand: i3
 function cheapest_holders(f: SFunc, reg_of: i32[], holders: i32[][], ranges: LiveRanges, weight: i32[], rules: GapRules, usable: i32, web: i32[], gain: i32): i32 {
   let best: i32 = -1;
   let least = gain;
+  let (from, to) = web_span(ranges, web);
   for r in 0..holders.len() {
     if (usable & 1 << r) == 0 {
       continue;
     }
     let cost = 0;
     for u in holders[r] {
-      if reg_of[u] == r && meets_any(ranges, web, u) {
+      if reg_of[u] == r && reaches(ranges, u, from, to) && meets_any(ranges, web, u) {
         // A parameter keeps its register.
         cost += if u < f.nparams { gain } else { weight[u] };
         if cost >= least {
@@ -3330,6 +3331,26 @@ function ranges_meet(r: LiveRanges, a: i32, b: i32): bool {
     }
   }
   false
+}
+
+// The first and the last position of the ranges of `values` together.
+function web_span(r: LiveRanges, values: i32[]): (i32, i32) {
+  let from: i32 = 2147483647;
+  let to: i32 = -1;
+  for v in values {
+    if r.start[v] < r.start[v + 1] {
+      from = from.min(r.lo[r.start[v]]);
+      to = to.max(r.hi[r.start[v + 1] - 1]);
+    }
+  }
+  (from, to)
+}
+
+// reaches is false when no range of v has a position in from..to.
+function reaches(r: LiveRanges, v: i32, from: i32, to: i32): bool {
+  let first = r.start[v];
+  let end = r.start[v + 1];
+  first < end && r.lo[first] <= to && r.hi[end - 1] >= from
 }
 
 function meets_any(r: LiveRanges, values: i32[], v: i32): bool {
