@@ -208,11 +208,10 @@ The roads of a region come from its tiles of the zoom 14 or 15:
 | Amsterdam, Utrecht, Den Haag and Rotterdam | 209 MB | 6992 | 1,227,394 | 9 to 11 s | 68 MB | 75 to 82 ms |
 
 To make the larger graph needs 240 MB of memory. In this region, 970 searches
-between random places took 0.1 ms on average, and 0.44 ms at most. The full trip from Amsterdam to Den Haag, with its line and its steps,
-takes 3.2 ms.
+between random places took 0.1 ms on average, and 0.44 ms at most. The full trip
+from Amsterdam to Den Haag, with its line and its steps, takes 3.2 ms.
 
-A download from a daily build of Protomaps, on the
-network of the cloud server:
+A download from a daily build of Protomaps, on the network of the cloud server:
 
 | Area | Tiles | Map file | Find the tiles | Get them |
 |---|---|---|---|---|
@@ -220,7 +219,8 @@ network of the cloud server:
 | The Netherlands | 210,765 | 2.0 GB | 5.3 s, 19 requests | not measured |
 
 All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.
-The app makes a large tile in steps, over more than one frame. It frees the
+The app makes a large tile in steps, over more than one frame. `docs/WORKERS.md`
+has the cost of a worker for a tile. The app frees the
 tiles that it did not use when they need more than 128 MB. The APK for arm64
 and x86-64 has 8.6 MB.
 
