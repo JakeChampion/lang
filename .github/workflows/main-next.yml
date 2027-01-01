@@ -1,0 +1,29 @@
+name: Next main run
+
+# The last job of ci-main.yml and perf-main.yml. It starts a new run of the
+# same workflow when main has a newer commit. main-start.yml depends on it.
+
+on:
+  workflow_call:
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { data: main } = await github.rest.repos.getBranch({ owner, repo, branch: "main" });
+            if (main.commit.sha === context.sha) return;
+            const { data: self } = await github.rest.actions.getWorkflowRun({
+              owner, repo, run_id: context.runId,
+            });
+            await github.rest.actions.createWorkflowDispatch({
+              owner, repo, workflow_id: self.workflow_id, ref: "main",
+            });
+            core.notice(`started a run for ${main.commit.sha.slice(0, 9)}`);

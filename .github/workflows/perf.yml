@@ -51,11 +51,6 @@ name: Perf
 # stays so the lane can be run on its own, outside that queue.
 on:
   workflow_call:
-    inputs:
-      record:
-        description: "Record the reports in refs/notes/perf. perf-main.yml measures the same commit as the suite of main, and it sets false."
-        type: boolean
-        default: true
   workflow_dispatch:
     inputs:
       native_baseline:
@@ -118,7 +113,7 @@ jobs:
         run: scripts/ci-check-perf .github/perf-baseline.txt "${{ runner.temp }}/perf-report.txt"
 
       - name: Record the report in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' && inputs.record != false }}
+        if: ${{ !cancelled() && github.workflow == 'CI main' }}
         run: scripts/perf-history record perf-${{ matrix.host }} "${{ runner.temp }}/perf-report.txt"
 
       - name: Upload the report
@@ -303,7 +298,7 @@ jobs:
 
       # One lane label per metric, unchanged: the note blocks are keyed by them.
       - name: Record the reports in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' && inputs.record != false }}
+        if: ${{ !cancelled() && github.workflow == 'CI main' && matrix.host == 'x86_64' }}
         run: |
           scripts/perf-history record \
             append-cliff-x86_64 "${{ runner.temp }}/cliff-report.txt" \
@@ -329,7 +324,7 @@ jobs:
       # job below. A file with no rows says that the lane measured its
       # baseline and nothing moved.
       - name: Upload the corrected rows
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && (github.workflow == 'CI main' || github.workflow == 'Perf main') }}
         uses: actions/upload-artifact@v7
         with:
           name: perf-corrected-${{ matrix.host }}
@@ -350,7 +345,7 @@ jobs:
   rebank:
     name: rebank-main
     needs: [bench]
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && (github.workflow == 'CI main' || github.workflow == 'Perf main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

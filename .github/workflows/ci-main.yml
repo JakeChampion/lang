@@ -1,20 +1,21 @@
 name: CI main
 
-# One validation is active at a time, and no run is cancelled. A push waits in
-# the queue. When its turn comes, main-newest.yml ends it at once if a newer
-# push waits behind it, so the next validation is always of the newest main.
+# One validation is active at a time. main-start.yml starts it for a push to an
+# idle main, and the last job starts the next one if main moved. So one run can
+# test several merges. To test a commit again, run its run again: a second
+# dispatch at the same commit tests nothing.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
-  group: ci-main-latest
+  group: ci-main
   cancel-in-progress: false
   queue: max
 
 jobs:
   newest:
     name: Newest
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/main-newest.yml
     permissions:
       actions: read
@@ -22,7 +23,7 @@ jobs:
   validate:
     name: Validate
     needs: newest
-    if: ${{ !cancelled() && needs.newest.outputs.superseded != 'true' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.newest.outputs.superseded != 'true' }}
     uses: ./.github/workflows/ci.yml
     secrets: inherit
     # GitHub validates nested permissions even for skipped release/reaper jobs.
@@ -31,3 +32,23 @@ jobs:
       contents: write
       actions: write
       pull-requests: read
+
+  report:
+    name: Report
+    needs: [newest, validate]
+    if: ${{ always() && needs.validate.result != 'skipped' }}
+    uses: ./.github/workflows/main-red.yml
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+
+  next:
+    name: Next
+    needs: [newest, validate]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/main-next.yml
+    permissions:
+      actions: write
+      contents: read

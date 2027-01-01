@@ -99,9 +99,8 @@ jobs:
 
               // PRs use their whole diff, and every lane with the `ci-full`
               // label. Main runs every lane, less the ones
-              // proven below: ci-main.yml coalesces pending pushes, so
-              // before..after can omit code from an earlier pending push
-              // followed by a docs-only push.
+              // proven below: one run of ci-main.yml can test several
+              // pushes, so the diff of the last push is not sufficient.
               // An untrusted PR listing also runs everything.
               let files = null;
               let why = "";
@@ -279,18 +278,18 @@ jobs:
               };
               let proven = null;
               let unchanged = [];
-              if (context.eventName === "push" && files === null) {
+              if (context.workflow === "CI main" && files === null) {
                 try {
                   proven = await provenOnIdenticalTree();
                 } catch (e) {
                   core.warning(`every lane runs: could not check the merged PR's run (${e.message})`);
                 }
               }
-              if (proven && proven.reason) why = `a push runs every lane: ${proven.reason}`;
+              if (proven && proven.reason) why = `main runs every lane: ${proven.reason}`;
               const provenBy = `#${proven && proven.pr}`;
               const provenOff = proven && proven.lanes ? proven.lanes.filter((l) => l in out && !alwaysOnMain.includes(l)) : [];
               for (const l of provenOff) out[l] = false;
-              if (context.eventName === "push" && files === null) {
+              if (context.workflow === "CI main" && files === null) {
                 try {
                   unchanged = await unchangedSinceLastPass(Object.keys(out).filter((l) => out[l] && !alwaysOnMain.includes(l)));
                 } catch (e) {

@@ -1,9 +1,8 @@
 name: Main red
 
-# Main's gate lanes run through ci-main.yml, which calls ci.yml at each main
-# tip it selects. Pending pushes coalesce because a rebase-merge replays commits
-# onto a main their PR's CI never saw. So the signal exists and is correct. What
-# was missing is anything that CONSUMES it.
+# ci-main.yml calls this after the lanes of a main run end. It is a job of that
+# run and not a `workflow_run` workflow, because GitHub can start no workflow for
+# an event that GITHUB_TOKEN caused, and that token starts most main runs.
 #
 # 967393aaf is the case that prompted this: `Test units`, `Test e2e self-host`
 # and `Bootstrap` all concluded `failure` on main at 07:12, and nothing said so.
@@ -39,12 +38,7 @@ name: Main red
 # release: a flaky bootstrap would leave a permanent tag behind it.
 
 on:
-  workflow_run:
-    # Retain CI for old runs finishing during the ci-main.yml transition.
-    workflows:
-      - "CI"
-      - "CI main"
-    types: [completed]
+  workflow_call:
 
 permissions:
   actions: read
@@ -52,34 +46,20 @@ permissions:
   contents: read
   issues: write
 
-# One run of this per CI run; consecutive main runs must not race the same
-# lane's issue into two. `queue: max` keeps each waiting report: with one slot,
-# a later run replaces the report of a red one.
-concurrency:
-  group: main-red
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   triage:
-    # Pushes to main only. A pull_request run is the PR author's to fix and
-    # cancel-on-failure.yml already reaps its siblings; a dispatch is someone's
-    # deliberate run and may be red on purpose.
-    if: >-
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      (github.event.workflow_run.conclusion == 'failure' ||
-       github.event.workflow_run.conclusion == 'success' ||
-       github.event.workflow_run.conclusion == 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/github-script@v9
         with:
           script: |
-            const run = context.payload.workflow_run;
             const { owner, repo } = context.repo;
-            const sha = run.head_sha;
+            const run = {
+              id: context.runId,
+              html_url: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+            };
+            const sha = context.sha;
             const short = sha.slice(0, 9);
 
             // Identity is the LABEL plus an exact title, deliberately not a
@@ -103,10 +83,10 @@ jobs:
             // `changes` job) is a lane of its own.
             const lanes = new Map();
             for (const j of jobs) {
-              // Strip orchestration prefixes while preserving lane issue
-              // titles and Bootstrap hints for both old and new CI runs.
-              let name = run.name === "CI main" && j.name.startsWith("Validate / ")
-                ? j.name.slice("Validate / ".length) : j.name;
+              // The other jobs of ci-main.yml start runs and report. They
+              // are not lanes.
+              if (!j.name.startsWith("Validate / ")) continue;
+              let name = j.name.slice("Validate / ".length);
               if (name.startsWith("Full suite / ")) name = name.slice("Full suite / ".length);
               const i = name.lastIndexOf(" / ");
               const lane = i < 0 ? name : name.slice(0, i);

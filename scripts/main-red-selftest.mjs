@@ -10,7 +10,7 @@ assert.ok(script, "main-red.yml must contain the reporter script");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const report = new AsyncFunction("github", "context", "core", script);
 
-async function run({ name = "CI main", jobs, issues = [], annotations = [] }) {
+async function run({ jobs, issues = [], annotations = [] }) {
   const calls = [];
   const github = {
     rest: {
@@ -37,7 +37,8 @@ async function run({ name = "CI main", jobs, issues = [], annotations = [] }) {
   const context = {
     serverUrl: "https://example.test",
     repo: { owner: "o", repo: "r" },
-    payload: { workflow_run: { id: 1, name, head_sha: "a".repeat(40), html_url: "https://example.test/run" } },
+    runId: 1,
+    sha: "a".repeat(40),
   };
   await report(github, context, { notice() {}, warning() {} });
   return calls;
@@ -45,41 +46,41 @@ async function run({ name = "CI main", jobs, issues = [], annotations = [] }) {
 
 const issue = { number: 7, title: "main is red: Test units" };
 let cases = 0;
-for (const [name, prefix] of [["CI", ""], ["CI main", "Validate / "], ["CI main", "Validate / Full suite / "]]) {
+for (const prefix of ["Validate / ", "Validate / Full suite / "]) {
   const job = (lane, conclusion) => ({ name: prefix + lane, conclusion });
-  let calls = await run({ name, jobs: [job("Test units / x86", "failure")] });
+  let calls = await run({ jobs: [job("Test units / x86", "failure")] });
   assert.equal(calls.find(([kind]) => kind === "create")[1].title, issue.title);
   cases++;
 
-  calls = await run({ name, jobs: [job("Test units / x86", "failure")], issues: [issue] });
+  calls = await run({ jobs: [job("Test units / x86", "failure")], issues: [issue] });
   assert.deepEqual(calls.map(([kind]) => kind), ["comment"]);
   assert.equal(calls[0][1].issue_number, issue.number);
   cases++;
 
-  calls = await run({ name, jobs: [job("Test units / x86", "success")], issues: [issue] });
+  calls = await run({ jobs: [job("Test units / x86", "success")], issues: [issue] });
   assert.deepEqual(calls.map(([kind]) => kind), ["comment", "update"]);
   assert.deepEqual([calls[1][1].issue_number, calls[1][1].state], [7, "closed"]);
   cases++;
 
   for (const conclusions of [["skipped"], ["cancelled"], ["success", "cancelled"]]) {
-    calls = await run({ name, jobs: conclusions.map((c, i) => job(`Test units / ${i}`, c)), issues: [issue] });
-    assert.deepEqual(calls, [], `${name}: inconclusive jobs must not close the issue`);
+    calls = await run({ jobs: conclusions.map((c, i) => job(`Test units / ${i}`, c)), issues: [issue] });
+    assert.deepEqual(calls, [], `${prefix}: inconclusive jobs must not close the issue`);
     cases++;
   }
 
-  calls = await run({ name, jobs: [job("Test units / x86", "failure"), job("Test units / arm", "success")], issues: [issue] });
+  calls = await run({ jobs: [job("Test units / x86", "failure"), job("Test units / arm", "success")], issues: [issue] });
   assert.deepEqual(calls.map(([kind]) => kind), ["comment"], "a successful sibling must not hide failure");
   cases++;
 
-  calls = await run({ name, jobs: [job("Bootstrap / stage1", "failure")] });
+  calls = await run({ jobs: [job("Bootstrap / stage1", "failure")] });
   assert.match(calls.find(([kind]) => kind === "create")[1].body, /stage0 pin going stale/);
   cases++;
 
-  calls = await run({ name, jobs: [job("changes", "failure"), job("reap-lint", "skipped")] });
+  calls = await run({ jobs: [job("changes", "failure"), job("reap-lint", "skipped")] });
   assert.deepEqual(calls.filter(([kind]) => kind === "create").map(([, args]) => args.title), ["main is red: changes"]);
   cases++;
 }
-assert.deepEqual(await run({ jobs: [], issues: [issue] }), [], "replaced pending runs have no verdict");
+assert.deepEqual(await run({ jobs: [{ name: "Newest / check", conclusion: "failure" }] }), [], "a job outside Validate is not a lane");
 cases++;
 
 // A lane main skipped because the merged PR's run passed it at the same tree.

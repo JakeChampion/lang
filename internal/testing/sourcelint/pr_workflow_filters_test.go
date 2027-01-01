@@ -91,27 +91,8 @@ func TestGateLanesRunOnMain(t *testing.T) {
 	if _, ok := triggerBlock(on, "workflow_call"); !ok {
 		t.Fatal("ci.yml must be callable from main's entry workflow")
 	}
-	main := workflowSource(t, ciMainFile)
-	mainOn, _ := onBlock(main)
-	push, ok := triggerBlock(mainOn, "push")
-	if !ok {
-		t.Fatalf("%s must trigger on push to validate main", ciMainFile)
-	}
-	if !strings.Contains(push, "branches: [main]") {
-		t.Errorf("%s: push trigger is not scoped to main — every branch would fire it "+
-			"twice, once for the push and once for the PR", ciMainFile)
-	}
-	for name, block := range map[string]string{"pull_request": pr, "push": push} {
-		if strings.Contains(block, "paths") {
-			t.Errorf("the %s trigger must not skip an entire CI run with a path filter", name)
-		}
-	}
-
-	if conc, ok := concurrencyBlock(main); ok && strings.Contains(conc, "github.sha") {
-		t.Errorf("%s: main is keyed on the SHA, so every merge gets its own concurrency "+
-			"group and waits on nothing. A burst of rebase-merges then holds an "+
-			"uncancellable run each, ahead of every open PR (#8124). Key main on the "+
-			"ref so a burst queues", ciFile)
+	if strings.Contains(pr, "paths") {
+		t.Error("the pull_request trigger must not skip an entire CI run with a path filter")
 	}
 }
 
@@ -130,29 +111,6 @@ func triggerBlock(on, name string) (string, bool) {
 	var b strings.Builder
 	for _, l := range lines[start+1:] {
 		if strings.TrimSpace(l) != "" && !strings.HasPrefix(l, "    ") {
-			break
-		}
-		b.WriteString(l)
-		b.WriteString("\n")
-	}
-	return b.String(), true
-}
-
-func concurrencyBlock(src string) (string, bool) {
-	lines := strings.Split(src, "\n")
-	start := -1
-	for i, l := range lines {
-		if l == "concurrency:" {
-			start = i
-			break
-		}
-	}
-	if start < 0 {
-		return "", false
-	}
-	var b strings.Builder
-	for _, l := range lines[start+1:] {
-		if strings.TrimSpace(l) != "" && !strings.HasPrefix(l, " ") {
 			break
 		}
 		b.WriteString(l)
