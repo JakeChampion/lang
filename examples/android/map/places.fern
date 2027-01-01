@@ -4,6 +4,7 @@ import "std/f64";
 import "std/number_parse";
 import "std/option";
 import "std/result";
+import "std/strdist";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -68,7 +69,8 @@ function rank(p: Place, q: string): i32 {
 
 // The first `most` places for what the person typed, the best rank first. The
 // file has the places with the most people first, and the places with one rank
-// keep that order.
+// keep that order. When no place has the text, the answer is the places with a
+// name that is almost the same.
 pub function search(all: [Place], text: string, most: i32): Place[] {
   let q = folded(text.trim().to_owned());
   if q.len() == 0 {
@@ -84,7 +86,38 @@ pub function search(all: [Place], text: string, most: i32): Place[] {
       found = found.with(r, found[r].append(p));
     }
   }
-  found[0].concat(found[1]).concat(found[2]).take(most)
+  let exact = found[0].concat(found[1]).concat(found[2]).take(most);
+  if exact.len() > 0 { exact } else { almost(all, q, most) }
+}
+
+// The places with a name that starts with almost the text `q`, the ones with the
+// most people first. A short text has no errors, and a long one has at most two.
+function almost(all: [Place], q: string, most: i32): Place[] {
+  let t = strdist.typed(q);
+  let limit = if t.len < 4 { 0 } else if t.len < 8 { 1 } else { 2 };
+  let out: Place[] = [];
+  for p in all {
+    if out.len() == most {
+      break;
+    }
+    if close(t, p.keys.bytes(), limit) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+// Whether the text is at the start of a word of the keys, with at most `limit`
+// errors.
+function close(t: strdist.Typed, keys: [u8], limit: i32): bool {
+  let starts = true;
+  for at in 0..keys.len() {
+    if starts && t.errors(keys, at, keys.len(), limit) <= limit {
+      return true;
+    }
+    starts = keys[at] == b';' || keys[at] == b' ' || keys[at] == b'-';
+  }
+  false
 }
 
 // The place of a text such as "51.5, -0.12": a latitude and a longitude in

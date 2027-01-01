@@ -92,6 +92,9 @@ country. It finds a place by its name in each of 25 languages. The accents and
 the case of a letter make no difference. It also takes a latitude and a
 longitude, such as `51.5, -0.12`.
 
+When no name has the text, the search shows the names that are almost the same.
+A text of 4 letters can have one error, and a text of 8 letters can have two.
+
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
 
@@ -195,6 +198,7 @@ are not times of a phone.
 | Give the names their places, with up to 140 names and 5000 to choose from | 0.1 to 2 ms a frame |
 | Read the places, at the first letter of a search | 3 to 5 ms |
 | Search for `p`, `san` and `paris` | 0.7 ms, 0.9 ms and 3.4 ms |
+| Search for `amsterdma`, which no name has | 12 ms |
 
 The roads of a region come from its tiles of the zoom 14 or 15:
 

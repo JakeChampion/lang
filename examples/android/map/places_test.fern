@@ -46,6 +46,14 @@ function main(): i32 {
   r = r.it("the town with the most people", (): test.TestOutcome => first(ps, "london", "London", "United Kingdom"));
   r = r.it("a later word", (): test.TestOutcome => first(ps, "janeiro", "Rio de Janeiro", "Brazil"));
   r = r.it("the whole name is first", (): test.TestOutcome => first(ps, "roma", "Rome", "Italy"));
+  r = r.it("a name with an error", (): test.TestOutcome => {
+    for (text, name, country) in [("amsterdma", "Amsterdam", "Netherlands"), ("londno", "London", "United Kingdom"), ("lisbn", "Lisbon", "Portugal"), ("мосвка", "Moscow", "Russia"), ("sna fransisco", "San Francisco", "United States of America")] {
+      if let test.Fail(why) = first(ps, text, name, country) {
+        return test.fail(why);
+      }
+    }
+    test.assert_eq(places.search(ps, "qxz", 20).len(), 0)
+  });
   r = r.it("a latitude and a longitude", (): test.TestOutcome => {
     let found = places.search(ps, "51.5007, -0.1246", 20);
     if found.len() != 1 || found[0].latitude != 51.5007 || found[0].longitude != -0.1246 {
@@ -57,5 +65,8 @@ function main(): i32 {
   let t = clock.monotonic_nanos();
   let n = places.search(ps, "a", 30).len();
   r = r.log(f"a search took {(clock.monotonic_nanos() - t) / 1000i64} us for {n} places");
+  let t2 = clock.monotonic_nanos();
+  let n2 = places.search(ps, "amsterdma", 30).len();
+  r = r.log(f"a search with an error took {(clock.monotonic_nanos() - t2) / 1000i64} us for {n2} places");
   r.finish()
 }
