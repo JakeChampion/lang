@@ -959,6 +959,24 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 	return short, long, over
 }
 
+// The time to check a struct literal whose N fields each read a part of an open
+// call, and share one type parameter, must grow with N.
+func TestSelfHostOpenPartsInAStructCheckInLinearTime(t *testing.T) {
+	program := func(fields int) string {
+		var decl, lit strings.Builder
+		for i := range fields {
+			fmt.Fprintf(&decl, "a%d: T, ", i)
+			fmt.Fprintf(&lit, "a%d: ident((2, 1)).0, ", i)
+		}
+		return "function ident[T](x: T): T {\n  return x;\n}\nstruct S[T] { " + decl.String() + "z: T }\nfunction main(): i32 {\n  let s = S { " + lit.String() + "z: 1 };\n  return s.z;\n}\n"
+	}
+	const fields = 100
+	short, long, over := compileGrowth(t, program, fields, 10)
+	if over {
+		t.Errorf("%d fields take %v and %d fields take %v: the time grows faster than the count", fields, short, 4*fields, long)
+	}
+}
+
 // The time to compile a function that compares one value N times and steps it
 // below each compare must grow with N. Each step asks which compare is above
 // it, and that must not search the blocks of the function (#21729).
