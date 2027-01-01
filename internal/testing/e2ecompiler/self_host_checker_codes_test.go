@@ -332,6 +332,30 @@ function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handl
 	{"spread-field-update-base-read-later", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
 function eat(own c: Hs): i32 { return c.n; }
 function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; let n = eat(d); return n + c.hs.len(); }`), []string{"E051"}},
+	{"receiver-literal-updates-a-field", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return Hs { ...d, hs: d.hs.append(Handle { fd: 1 }) }.go(1); }`), nil},
+	{"receiver-literal-argument-reads-its-base", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return Hs { ...d, hs: d.hs.append(Handle { fd: 1 }) }.go(d.n); }`), []string{"E051"}},
+	{"receiver-reads-a-part-of-a-moved-argument", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return d.hs.joined(d); }`), []string{"E051"}},
+	{"argument-reads-a-part-of-a-moved-argument", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return joined(d.hs, d); }`), []string{"E051"}},
 }
 
 var tupleProjectionCases = []struct {

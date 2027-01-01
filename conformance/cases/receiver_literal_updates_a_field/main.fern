@@ -1,0 +1,28 @@
+// The receiver of a method is a literal that takes its fields out of a local.
+struct Handle { id: i32 }
+
+struct Queue { handles: Handle[], added: i32 }
+
+struct Link { queue: Queue, name: string }
+
+function (own q: Queue) more(id: i32): Queue {
+  Queue { ...q, handles: q.handles.append(Handle { id: id }), added: q.added + 1 }
+}
+
+function (own l: Link) sent(n: i32): i32 {
+  l.queue.handles.len() * 10 + l.queue.added + n
+}
+
+function opened(): Link {
+  Link { queue: Queue { handles: [Handle { id: 1 }], added: 0 }, name: "a" }
+}
+
+function step(n: i32): i32 {
+  let l = opened();
+  Link { ...l, queue: l.queue.more(2) }.sent(n)
+}
+
+function main(): i32 {
+  print(step(100).to_string());
+  0
+}
