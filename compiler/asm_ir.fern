@@ -32,6 +32,9 @@ function emit_ir_map_hash_seed(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movl __fern_map_seed(%rip), %eax\n");
   s = s.write("    testl %eax, %eax\n");
   s = s.write("    jne .Lmapseed_ret\n");
+  if !asmcore.process_entry(s) {
+    return s.write("    movl $" + asmcore.FIXED_MAP_SEED + ", %eax\n.Lmapseed_ret:\n    ret\n");
+  }
   s = s.write("    pushq %rbp\n");
   s = s.write("    movq %rsp, %rbp\n");
   s = s.write("    call __fn___fern_random_i32\n");
@@ -5447,7 +5450,7 @@ function emit_report(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("__fern_abort_134:\n    movq $134, %rdi\n");
   }
   if !asmcore.process_entry(s) {
-    return s.write("__fern_report:\n" + hostless_trap());
+    return emit_hostless_report(s);
   }
   s = s.write("__fern_report:\n");
   s = s.write("    movq %rdi, %r15\n");
@@ -5510,7 +5513,7 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   }
   s = s.write("__fern_rc_underflow: .quad 0\n");
   s = s.write("    .align 8\n");
-  s = s.write("__fern_map_seed: .quad 0\n");
+  s = s.write(asmcore.map_seed_word(s));
   s = s.write("    .align 8\n");
   s = s.write("    .globl __fern_arr_push_shared\n");
   s = s.write("__fern_arr_push_shared: .quad 0\n");
@@ -9776,10 +9779,10 @@ function ssa_unsupported(f: ssa.SFunc): string {
 }
 
 function ssa_jump_on(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], lp: string, to: i32, next: i32, s: asmcore.EmitState): asmcore.EmitState {
-  if ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, to, next) {
+  if ssa.same_fallthrough(f, fr.blk_pos, fr.slots, fr.imm, reg_of, to, next) {
     return s;
   }
-  ssa_jump(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to), next, s)
+  ssa_jump(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, to), next, s)
 }
 
 function ssa_unary_asm(ins: ssa.SInst, lb: string, d: string): string {
@@ -12458,7 +12461,7 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = s.need("args");
     sym = "__fern_args";
   } else if ins.str == "map_hash_seed" {
-    s = s.need("random_i32").need("map_hash_seed");
+    s = asmcore.need_map_seed(s);
     sym = "__fern_map_hash_seed";
   } else if ins.str.starts_with("arr_push_owned") {
     s = s.need("arr_push_owned");
@@ -12732,7 +12735,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
   ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s))
 }
 
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: bool[], read_next: bool[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], leaf: bool, bare: bool, epilogue: string, imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32 }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], slots: ssa.EdgeSlots, uses: i32[], local_last: bool[], read_next: bool[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], leaf: bool, bare: bool, epilogue: string, imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32 }
 
 // With `test`, `b` is the immediate mask of an `and` whose result the compare tested against zero.
 // load_bits is not 0 when the compare reads one operand from memory, with a
@@ -13646,7 +13649,7 @@ function ssa_phi_moves(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], pred: i32, suc
     return s;
   }
   let tb = f.blocks[ti];
-  let sl = ssa.pred_slot(tb, pred);
+  let sl = fr.slots.find(tb, pred);
   let srcs: i32[] = [];
   let dsts: i32[] = [];
   let imm_dsts: i32[] = [];
@@ -13862,18 +13865,18 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
     s = ssa_phi_moves(f, fr, reg_of, blk.id, t.t, s);
     return ssa_jump_on(f, fr, reg_of, lp, t.t, next, s);
   }
-  let fl = ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.f));
-  let stub = ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, t.f);
+  let fl = ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, t.f));
+  let stub = ssa.edge_moves(f, fr.blk_pos, fr.slots, fr.imm, reg_of, blk.id, t.f);
   if stub {
     let sn = asmcore.lab_new(s, lp + "e" + util.i32_to_string(blk.id) + "_" + util.i32_to_string(t.f));
     s = sn.state;
     fl = sn.lab;
   }
-  let into_t = !ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, t.t);
-  if !stub && ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, t.f, next) && into_t {
-    return ssa_branch_true(s, reg_of, t.cond, fu, tr, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t)));
+  let into_t = !ssa.edge_moves(f, fr.blk_pos, fr.slots, fr.imm, reg_of, blk.id, t.t);
+  if !stub && ssa.same_fallthrough(f, fr.blk_pos, fr.slots, fr.imm, reg_of, t.f, next) && into_t {
+    return ssa_branch_true(s, reg_of, t.cond, fu, tr, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, t.t)));
   }
-  if !stub && into_t && top >= 0 && ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t) == top {
+  if !stub && into_t && top >= 0 && ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, t.t) == top {
     s = ssa_branch_true(s, reg_of, t.cond, fu, tr, ssa_blab(fr, lp, top));
     return ssa_jump_on(f, fr, reg_of, lp, t.f, next, s);
   }
@@ -13886,7 +13889,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   }
   s = ssa_phi_moves(f, fr, reg_of, blk.id, t.t, s);
   if stub {
-    s = ssa_jmp(s, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t)));
+    s = ssa_jmp(s, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, t.t)));
     s = asmcore.ssa_x0_forget(s);
     s = s.lab_def(fl);
     s = ssa_phi_moves(f, fr, reg_of, blk.id, t.f, s);
@@ -13911,13 +13914,13 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
     let first = ssa.edge_to(t, table, to);
     if first < k {
       labs = labs.append(labs[first]);
-    } else if ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, to) {
+    } else if ssa.edge_moves(f, fr.blk_pos, fr.slots, fr.imm, reg_of, blk.id, to) {
       let sn = asmcore.lab_new(s, lp + "w" + util.i32_to_string(blk.id) + "_" + util.i32_to_string(k));
       s = sn.state;
       labs = labs.append(sn.lab);
       stubs = stubs.append(k);
     } else {
-      labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, to)));
+      labs = labs.append(ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, to)));
     }
   }
   s = s.write("    cmpl $" + util.i32_to_string(n) + ", " + r + "\n");
@@ -13929,11 +13932,11 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
     let mask = if src == "%rdx" { "%r11" } else { "%rdx" };
     s = s.write("    movabsq $" + util.i64_to_string(bits) + ", " + mask + "\n    btq " + src + ", " + mask + "\n");
     let hit = ssa.switch_hit(t);
-    if stubs.len() == 0 && ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, ssa.successor_id(t, hit), next) {
+    if stubs.len() == 0 && ssa.same_fallthrough(f, fr.blk_pos, fr.slots, fr.imm, reg_of, ssa.successor_id(t, hit), next) {
       s = ssa_branch(s, IfAe, labs[n]);
     } else {
       s = ssa_branch(s, IfB, labs[hit]);
-      if stubs.len() > 0 || !ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, ssa.successor_id(t, n), next) {
+      if stubs.len() > 0 || !ssa.same_fallthrough(f, fr.blk_pos, fr.slots, fr.imm, reg_of, ssa.successor_id(t, n), next) {
         s = ssa_jmp(s, labs[n]);
       }
     }
@@ -14123,7 +14126,7 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): bool[] {
       succ = t.targets.append(t.f);
     }
     for id in succ {
-      let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id));
+      let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, id));
       if ti >= 0 && ti <= bi {
         out = out.with(ti, true);
       }
@@ -14139,7 +14142,7 @@ function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): bool[] {
   let landed = __alloc_bool(f.blocks.len());
   for b in f.blocks {
     for id in ssa.successors(b.term) {
-      let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id));
+      let ti = ssa.block_index(fr.blk_pos, ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, id));
       if ti >= 0 {
         landed = landed.with(ti, true);
       }
@@ -14148,7 +14151,7 @@ function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): bool[] {
   let out = __alloc_bool(f.blocks.len());
   for bi in 1..f.blocks.len() {
     let id = f.blocks[bi].id;
-    if !landed[bi] && ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, id) != id && !ssa_rotates(f, fr, bi, f.blocks[bi].term.target) {
+    if !landed[bi] && ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, id) != id && !ssa_rotates(f, fr, bi, f.blocks[bi].term.target) {
       out = out.with(bi, true);
     }
   }
@@ -14472,7 +14475,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let lanes = ssa.lane_values(f);
   let uses = ssa.use_counts(f);
   let carry = ssa.carry_roles(f, uses);
-  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
+  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, slots: ssa.edge_slots(f, bp), uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
   if util.verify_on() && util.checks_on(s.switches.quick) {
     ssa_check_allocation(f, imm, floats, alloc, fr.carry, prepared.lowered.ops, label_name, s);
   }
@@ -14715,8 +14718,8 @@ function ssa_frame_split(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: Early
   // chain can depend on the homes, and the split needs one answer.
   let fwd: i32[] = [];
   for blk in f.blocks {
-    let to = ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, blk.id);
-    if to != ssa.forward_target(f, fr.blk_pos, fr.imm, early.homes, blk.id) {
+    let to = ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, reg_of, blk.id);
+    if to != ssa.forward_target(f, fr.blk_pos, fr.slots, fr.imm, early.homes, blk.id) {
       return ssa.FrameSplit { early: [], sites: [] };
     }
     fwd = fwd.append(ssa.block_index(fr.blk_pos, to));
@@ -16191,10 +16194,30 @@ function exit_provider_call(s: asmcore.EmitState, reg: string): string {
 }
 
 // The stop of a target with no process. A handler that steps over the ud2,
-// as a board does to resume after a fault, reaches the trap of
-// __fern_report and not the code after the stop.
+// as a board does to resume after a fault, reaches the trap of __fern_halt
+// and not the code after the stop.
 function hostless_trap(): string {
-  "    ud2\n    jmp __fern_report\n"
+  "    ud2\n    jmp __fern_halt\n"
+}
+
+// __fern_report with no process: %rsi and %rdx go to the `log` provider, and
+// the status in %rdi goes to the `exit` provider. An abort in a provider only
+// traps.
+function emit_hostless_report(s: asmcore.EmitState): asmcore.EmitState {
+  let out = s;
+  if s.log_provider.len() + s.exit_provider.len() > 0 {
+    out = out.write("    .section .bss\n    .align 8\n__fern_reporting: .quad 0\n    .section .text\n__fern_report:\n");
+    out = out.write("    cmpq $0, __fern_reporting(%rip)\n    jne __fern_halt\n    movq $1, __fern_reporting(%rip)\n    andq $-16, %rsp\n    pushq %rdi\n    pushq %rdi\n");
+  } else {
+    out = out.write("__fern_report:\n");
+  }
+  if s.log_provider.len() > 0 {
+    out = out.write("    pushq %rdx\n    pushq %rsi\n    call " + s.log_provider + "\n    addq $16, %rsp\n");
+  }
+  if s.exit_provider.len() > 0 {
+    out = out.write("    call " + s.exit_provider + "\n");
+  }
+  out.write("__fern_halt:\n" + hostless_trap())
 }
 
 // The IDT has 256 interrupt gates in .bss. Each one starts at the park stub,

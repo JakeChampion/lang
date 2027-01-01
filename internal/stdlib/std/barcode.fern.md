@@ -434,11 +434,31 @@ Code set A has the characters U+0000 to U+005F, and code set B has the character
 
 ```fern
 <<code 128 encode>>=
-const SET_A: i32 = 0;
+@derive(cmp.Eq)
+enum CodeSet { SetA, SetB, SetC }
 
-const SET_B: i32 = 1;
+// The start character of a symbol whose data starts in `set`.
+function start_of(set: CodeSet): i32 {
+  match set {
+    SetA => START_A,
+    SetB => START_A + 1,
+    SetC => START_C,
+  }
+}
 
-const SET_C: i32 = 2;
+// The set that a shift character gives for one character.
+function other(set: CodeSet): CodeSet {
+  match set {
+    SetA => SetB,
+    SetB => SetA,
+    SetC => SetC,
+  }
+}
+
+// The set that the start character `c` gives.
+function started(c: i32): CodeSet {
+  if c == START_A { SetA } else if c == START_C { SetC } else { SetB }
+}
 
 const SHIFT: i32 = 98;
 
@@ -455,13 +475,13 @@ function digits_from(b: [u8], i: i32): i32 {
 
 // The set of the first byte from index `i` that only one of set A and set
 // B has, or `otherwise` with no such byte.
-function only_set(b: [u8], i: i32, otherwise: i32): i32 {
+function only_set(b: [u8], i: i32, otherwise: CodeSet): CodeSet {
   for k in i..b.len() {
     if b[k] < 32u8 {
-      return SET_A;
+      return SetA;
     }
     if b[k] >= 96u8 {
-      return SET_B;
+      return SetB;
     }
   }
   otherwise
@@ -472,51 +492,52 @@ function value_in(c: i32): i32 {
   if c < 32 { c + 64 } else { c - 32 }
 }
 
-// The character that changes from the set `from` to the set `to`.
-function to_set(from: i32, to: i32): i32 {
-  if to == SET_C {
-    return TO_C;
+// The character that changes to the set `to`.
+function to_set(to: CodeSet): i32 {
+  match to {
+    SetA => 101,
+    SetB => 100,
+    SetC => TO_C,
   }
-  if to == SET_A { 101 } else { 100 }
 }
 
-struct Coder { codes: i32[], set: i32, at: i32 }
+struct Coder { codes: i32[], set: CodeSet, at: i32 }
 
 // One step of the encoder in set C.
 function step_c(own s: Coder, b: [u8]): Coder {
   if digits_from(b, s.at) >= 2 {
     let pair = (b[s.at] as i32 - 48) * 10 + b[s.at + 1] as i32 - 48;
-    return Coder { codes: s.codes.append(pair), set: SET_C, at: s.at + 2 };
+    return Coder { codes: s.codes.append(pair), set: SetC, at: s.at + 2 };
   }
-  let next = only_set(b, s.at, SET_B);
-  Coder { codes: s.codes.append(to_set(SET_C, next)), set: next, at: s.at }
+  let next = only_set(b, s.at, SetB);
+  Coder { codes: s.codes.append(to_set(next)), set: next, at: s.at }
 }
 
 // One step of the encoder in set A or set B.
 function step_ab(own s: Coder, b: [u8]): Coder {
   let n = digits_from(b, s.at);
   if n >= 4 && n % 2 == 0 {
-    return Coder { codes: s.codes.append(TO_C), set: SET_C, at: s.at };
+    return Coder { codes: s.codes.append(TO_C), set: SetC, at: s.at };
   }
   let c = b[s.at] as i32;
-  let here = if c < 32 { SET_A } else if c >= 96 { SET_B } else { s.set };
+  let here = if c < 32 { SetA } else if c >= 96 { SetB } else { s.set };
   if here == s.set {
     return Coder { codes: s.codes.append(value_in(c)), set: s.set, at: s.at + 1 };
   }
   if only_set(b, s.at + 1, here) == s.set {
     return Coder { codes: s.codes.append(SHIFT).append(value_in(c)), set: s.set, at: s.at + 1 };
   }
-  Coder { codes: s.codes.append(to_set(s.set, here)), set: here, at: s.at }
+  Coder { codes: s.codes.append(to_set(here)), set: here, at: s.at }
 }
 
 // The characters of a symbol for the bytes `b`: the start character, the
 // data and the check character.
 function code128_codes(b: [u8]): i32[] {
   let n = digits_from(b, 0);
-  let first = if n >= 4 || n == 2 && b.len() == 2 { SET_C } else { only_set(b, 0, SET_B) };
-  let s = Coder { codes: [START_A + first], set: first, at: 0 };
+  let first = if n >= 4 || n == 2 && b.len() == 2 { SetC } else { only_set(b, 0, SetB) };
+  let s = Coder { codes: [start_of(first)], set: first, at: 0 };
   while s.at < b.len() {
-    s = if s.set == SET_C { step_c(s, b) } else { step_ab(s, b) };
+    s = if s.set == SetC { step_c(s, b) } else { step_ab(s, b) };
   }
   s.codes.append(code128_check(s.codes))
 }
@@ -1065,7 +1086,7 @@ function upc_e(runs: [f64], at: i32): Option[Span] {
 <<code 128 text>>=
 // The state of the reader of the characters of a Code 128 symbol. `once`
 // is true after one FNC4, and `latch` is true between two pairs of FNC4.
-struct Text128 { out: u8[], set: i32, shift: bool, once: bool, latch: bool }
+struct Text128 { out: u8[], set: CodeSet, shift: bool, once: bool, latch: bool }
 
 // `out` with the character U+0000 to U+00FF `c` in UTF-8.
 function with_latin(own out: u8[], c: i32): u8[] {
@@ -1084,29 +1105,29 @@ function fnc4(own t: Text128): Text128 {
 
 // The state after the function character `c` of set A or set B. `now` is
 // the set of this character.
-function control_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
+function control_ab(own t: Text128, c: i32, now: CodeSet, first: bool): Text128 {
   if c == SHIFT {
     return Text128 { ...t, shift: true };
   }
   if c == TO_C {
-    return Text128 { ...t, set: SET_C };
+    return Text128 { ...t, set: SetC };
   }
   if c == 102 {
     return if first { t } else { Text128 { ...t, out: t.out.append(29u8) } };
   }
   if c == 100 || c == 101 {
-    let to = if c == 101 { SET_A } else { SET_B };
+    let to = if c == 101 { SetA } else { SetB };
     return if to == now { fnc4(t) } else { Text128 { ...t, set: to } };
   }
   t
 }
 
 // The state after the character `c` of set A or set B.
-function text_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
+function text_ab(own t: Text128, c: i32, now: CodeSet, first: bool): Text128 {
   if c >= 96 {
     return control_ab(t, c, now, first);
   }
-  let ch = if now == SET_B || c < 64 { c + 32 } else { c - 64 };
+  let ch = if now == SetB || c < 64 { c + 32 } else { c - 64 };
   let high = if t.once != t.latch { 128 } else { 0 };
   Text128 { ...t, out: with_latin(t.out, ch + high), once: false }
 }
@@ -1119,16 +1140,16 @@ function text_c(own t: Text128, c: i32, first: bool): Text128 {
   if c == 102 {
     return if first { t } else { Text128 { ...t, out: t.out.append(29u8) } };
   }
-  Text128 { ...t, set: if c == 101 { SET_A } else { SET_B } }
+  Text128 { ...t, set: if c == 101 { SetA } else { SetB } }
 }
 
 // The text of the characters `codes`: the start character and the data.
 function code128_text(codes: [i32]): string {
-  let t = Text128 { out: [], set: codes[0] - START_A, shift: false, once: false, latch: false };
+  let t = Text128 { out: [], set: started(codes[0]), shift: false, once: false, latch: false };
   for i in 1..codes.len() {
-    let now = if t.shift && t.set != SET_C { 1 - t.set } else { t.set };
+    let now = if t.shift { other(t.set) } else { t.set };
     t = Text128 { ...t, shift: false };
-    t = if now == SET_C { text_c(t, codes[i], i == 1) } else { text_ab(t, codes[i], now, i == 1) };
+    t = if now == SetC { text_c(t, codes[i], i == 1) } else { text_ab(t, codes[i], now, i == 1) };
   }
   utf8.from_bytes_lossy(t.out)
 }

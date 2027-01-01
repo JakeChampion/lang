@@ -1927,23 +1927,23 @@ function promote_erased_forwarders(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
 
 function promote_value_named(marked: Marked): ast.FuncDecl[] {
   let funcs = marked.mod.funcs;
-  let names: string[] = [];
-  let at: i32[] = [];
   let gnames: string[] = [];
+  // For each name, the function when it has a type parameter that is not
+  // written, or -1.
+  let at: i32[] = [];
   for i in 0..funcs.len() {
     let fd = funcs[i];
     if fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > 0 && signature_vars_complete(fd) {
       gnames = gnames.append(fd.name);
-      if fd.all_type_params.len() > fd.type_params.len() {
-        names = names.append(fd.name);
-        at = at.append(i);
-      }
+      at = at.append(if fd.all_type_params.len() > fd.type_params.len() { i } else { -1 });
     }
   }
   if gnames.len() == 0 {
     return funcs;
   }
-  let scan = ValScan { names: names, refs: __alloc_i32(names.len()), callee_refs: __alloc_i32(names.len()) };
+  let scan = ValScan { names: util.name_index(gnames), net: __alloc_i32(gnames.len()), hit: [] };
+  // For each name, its uses as a value in the whole module.
+  let total = __alloc_i32(gnames.len());
   let enclosers: i32[] = [];
   for fi in 0..funcs.len() {
     if marked.is_plain(fi) {
@@ -1953,13 +1953,20 @@ function promote_value_named(marked: Marked): ast.FuncDecl[] {
     for st in fd.body {
       scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
     }
-    if fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() && body_names_value(fd.body, gnames) {
+    let names_value = false;
+    for k in scan.hit {
+      names_value = names_value || scan.net[k] > 0;
+      total = total.with(k, total[k] + scan.net[k]);
+      scan = ValScan { ...scan, net: scan.net.with(k, 0) };
+    }
+    scan = ValScan { ...scan, hit: [] };
+    if names_value && fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() {
       enclosers = enclosers.append(fi);
     }
   }
   let out = funcs;
-  for k in 0..names.len() {
-    if scan.refs[k] > scan.callee_refs[k] {
+  for k in 0..gnames.len() {
+    if at[k] >= 0 && total[k] > 0 {
       out = out.with(at[k], promote_all_vars(funcs[at[k]]));
     }
   }
@@ -1981,19 +1988,6 @@ function promote_all_vars(fd: ast.FuncDecl): ast.FuncDecl {
   ast.FuncDecl { ...fd, type_params: tps, bound_traits: bts }
 }
 
-function body_names_value(body: ast.Stmt[], gnames: string[]): bool {
-  let scan = ValScan { names: gnames, refs: __alloc_i32(gnames.len()), callee_refs: __alloc_i32(gnames.len()) };
-  for st in body {
-    scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
-  }
-  for k in 0..gnames.len() {
-    if scan.refs[k] > scan.callee_refs[k] {
-      return true;
-    }
-  }
-  false
-}
-
 function signature_vars_complete(fd: ast.FuncDecl): bool {
   let spelled = typeref.type_str_vars(typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), []);
   for p in fd.params {
@@ -2007,7 +2001,17 @@ function signature_vars_complete(fd: ast.FuncDecl): bool {
   true
 }
 
-struct ValScan { names: string[], refs: i32[], callee_refs: i32[] }
+// The uses of each name in one body: `net` has the uses as a value, and `hit`
+// the names with a use. A callee counts up as a name and down as a callee.
+struct ValScan { names: util.NameIndex, net: i32[], hit: i32[] }
+
+function (acc: ValScan) counted(name: string, by: i32): ValScan {
+  let k = acc.names.find(name);
+  if k < 0 {
+    return acc;
+  }
+  ValScan { ...acc, net: acc.net.with(k, acc.net[k] + by), hit: acc.hit.append(k) }
+}
 
 function val_scan_stmt(st: ast.Stmt, own acc: ValScan): ValScan {
   acc
@@ -2016,32 +2020,21 @@ function val_scan_stmt(st: ast.Stmt, own acc: ValScan): ValScan {
 function val_scan_expr(e: ast.Expr, own acc: ValScan): ValScan {
   match e {
     ast.ExprIdent(id) => {
-      let k = util.index_of_str(acc.names, id.name);
-      if k >= 0 {
-        return ValScan { ...acc, refs: acc.refs.with(k, acc.refs[k] + 1) };
-      }
+      return acc.counted(id.name, 1);
     },
     ast.ExprFieldAccess(fa) => {
       if let ast.ExprIdent(m) = fa.obj {
-        let k = util.index_of_str(acc.names, m.name + "." + fa.field);
-        if k >= 0 {
-          return ValScan { ...acc, refs: acc.refs.with(k, acc.refs[k] + 1) };
-        }
+        return acc.counted(m.name + "." + fa.field, 1);
       }
     },
     ast.ExprCall(c) => {
-      let name = "";
       if let ast.ExprIdent(cid) = c.callee {
-        name = cid.name;
+        return acc.counted(cid.name, -1);
       }
       if let ast.ExprFieldAccess(cfa) = c.callee {
         if let ast.ExprIdent(cm) = cfa.obj {
-          name = cm.name + "." + cfa.field;
+          return acc.counted(cm.name + "." + cfa.field, -1);
         }
-      }
-      let k = util.index_of_str(acc.names, name);
-      if k >= 0 {
-        return ValScan { ...acc, callee_refs: acc.callee_refs.with(k, acc.callee_refs[k] + 1) };
       }
     },
     _ => {}
@@ -3373,7 +3366,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: ms_bind_var(env, v, ms_var_ty(v.init_ty, typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs), funcs), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: typeinfer.mg_ty(v.init_ty, gstructs, ins).ty }), renv: ms_bind_var(env, v, ms_var_ty(v.init_ty, typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs), funcs), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -3403,7 +3396,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let it = ms_expr(fr.iter, env, gstructs, funcs, ins);
       let benv = env.ebind(fr.var_name, ms_elem_ty(checked_or_inferred(fr.iter_ty, it.rexpr, env, funcs), gstructs, funcs));
       let fb = ms_stmts(fr.body, benv, gstructs, funcs, it.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty }), renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: typeinfer.mg_ty(fr.iter_ty, gstructs, ins).ty }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = ms_expr(m.scrutinee, env, gstructs, funcs, ins);
@@ -3424,7 +3417,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
         arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, alt_cont: false });
         i += 1;
       }
-      return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
+      return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee_ty: typeinfer.mg_ty(m.scrutinee_ty, gstructs, ins).ty, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
     ast.StmtDefer(d) => {
       let act = ms_stmt(d.action, env, gstructs, funcs, ins, ret_ty);
@@ -4814,6 +4807,15 @@ function me_held_call_type(e: ast.Expr, c: ast.ExprCall, env: typeinfer.MEnv, en
   typeinfer.mono_infer(e, env, funcs)
 }
 
+// The type ty that the checker gave the expression e, or the type that its
+// syntax gives when the checker gave none.
+function me_checked_type(ty: string, e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): string {
+  if ty.len() > 0 {
+    return ty;
+  }
+  me_scrutinee_type(e, env, enums, structs, funcs, ins)
+}
+
 function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): string {
   match e {
     ast.ExprIdent(id) => {
@@ -4983,7 +4985,7 @@ function me_bind_pat_vars(pat: ast.Pattern, ed: ast.EnumDecl, cts: string[], str
 function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): RStmtOne {
   match st {
     ast.StmtVar(v) => {
-      let iv = me_expr(v.init, v.type_name, env, enums, structs, funcs, ins);
+      let iv = me_expr(v.init, if v.type_name.len() > 0 { v.type_name } else { v.init_ty }, env, enums, structs, funcs, ins);
       let cins = me_collect_slot(v.type_name, v.sig, enums, iv.rins);
       let nslot = me_rewrite_slot(v.type_name, v.sig, enums);
       let vty = typeref.fn_tag_spelling(v.type_name, v.sig);
@@ -5018,7 +5020,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
         vty = typeref.fn_tag_spelling(v.type_name, v.sig);
       }
       if vty.len() == 0 {
-        vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
+        vty = me_checked_type(v.init_ty, v.init, env, enums, structs, funcs, ins);
       }
       let ninit = retype_enum_assoc(iv.rexpr, nslot.ty, enums, funcs);
       return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
@@ -5050,8 +5052,8 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
       return RStmtOne { rstmt: ast.StmtWhile(ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }), renv: env, rins2: wb.rins3 };
     },
     ast.StmtFor(fr) => {
-      let it = me_expr(fr.iter, "", env, enums, structs, funcs, ins);
-      let itty = me_scrutinee_type(fr.iter, env, enums, structs, funcs, ins);
+      let it = me_expr(fr.iter, fr.iter_ty, env, enums, structs, funcs, ins);
+      let itty = me_checked_type(fr.iter_ty, fr.iter, env, enums, structs, funcs, ins);
       let elty = "";
       if typeref.type_ends_arr(itty) {
         elty = typeref.elem_spelling(itty);
@@ -5061,9 +5063,9 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
       return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
-      let sv = me_expr(m.scrutinee, "", env, enums, structs, funcs, ins);
+      let sv = me_expr(m.scrutinee, m.scrutinee_ty, env, enums, structs, funcs, ins);
       let cur = sv.rins;
-      let sty = me_scrutinee_type(m.scrutinee, env, enums, structs, funcs, ins);
+      let sty = me_checked_type(m.scrutinee_ty, m.scrutinee, env, enums, structs, funcs, ins);
       let gi = ge_inst_of(sty, enums);
       let arms: ast.MatchArm[] = [];
       for i in 0..m.arms.len() {
@@ -5105,7 +5107,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
 function me_bind_var(env: typeinfer.MEnv, v: ast.StmtVar, vty: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.MEnv {
   let names = v.destr.binds;
   if ast.record_destr(v.destr) {
-    let rty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
+    let rty = me_checked_type(v.init_ty, v.init, env, enums, structs, funcs, ins);
     let rout = env;
     for i in 0..names.len() {
       if names[i].name.len() > 0 && i < v.destr.fields.len() {
@@ -5117,7 +5119,7 @@ function me_bind_var(env: typeinfer.MEnv, v: ast.StmtVar, vty: string, enums: as
   if names.len() < 2 {
     return env.ebind(v.name, vty);
   }
-  let tty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
+  let tty = me_checked_type(v.init_ty, v.init, env, enums, structs, funcs, ins);
   let out = env;
   for i in 0..names.len() {
     if names[i].name.len() > 0 {

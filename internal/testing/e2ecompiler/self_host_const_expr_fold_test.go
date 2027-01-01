@@ -25,6 +25,16 @@ var constExprFoldCases = []struct {
 	{"and-negative-mask", `function main(): i32 { let a: i32 = -2147483647; let b: i32 = -2; if ((a & b) == -2147483648) { return 7; } return 1; }`},
 	{"or-high-bit", `function main(): i32 { let a: i32 = -2147483648; let b: i32 = 1; if ((a | b) == -2147483647) { return 7; } return 1; }`},
 	{"xor-high-bit", `function main(): i32 { let a: i32 = -2147483647; let b: i32 = -2147483648; return (a ^ b) + 6; }`},
+	{"usize-round-up", `function four(): usize { 4 } function up(n: usize, al: usize): usize { (n + al - 1) / al * al } function main(): i32 { return up(four() + 1, 8) as i32 + up(9, four()) as i32; }`},
+	{"usize-compares", `function four(): usize { 4 } function main(): i32 { let x: usize = 1; if four() > x { x = four(); } return x as i32 + 3; }`},
+	{"u32-below-zero", `function main(): i32 { let a: u32 = 3; let b: u32 = 5; let c = a - b; if c > a { return (c / 1000000000) as i32 + 7; } return 1; }`},
+	{"u64-high-bit", `function main(): i32 { let a: u64 = 1; let b: u64 = 2; let c = a - b; if c > b && c / b == 9223372036854775807 && c % 10 == 5 { return 7; } return 1; }`},
+	{"u32-above-i32", `function main(): i32 { let a: u32 = 4000000000; let b: u32 = 2; if a > b && a / b == 2000000000 && a * b == 3705032704 { return 7; } return 1; }`},
+	{"u32-product-past-i32", `function main(): i32 { let a: u32 = 2000000000; let b: u32 = 2; let c = a * b; if c > a && c / b == a { return 7; } return 1; }`},
+	{"i64-negative-division", `function main(): i32 { let a: i64 = -7; let b: i64 = 2; if a / b == -3 && a % b == -1 && a < b && 7i64 / -2i64 == -3i64 { return 7; } return 1; }`},
+	{"i64-past-i32", `function main(): i32 { let a: i64 = 2147483647; let b: i64 = 3; if a + b == 2147483650 && a * b / b == a && a - b - a == -3 { return 7; } return 1; }`},
+	{"i32-division", `function main(): i32 { let a = 17; let b = 5; let c = -17; return a / b * 10 + a % b + c / b + c % b; }`},
+	{"division-by-zero", `function main(): i32 { let a = 7; let z = 0; let w: usize = 7; let y: usize = 0; return a / z + (w / y) as i32 + 9; }`},
 	{"not-boundaries", `function main(): i32 { let a: i32 = -2147483648; let b: i32 = 2147483647; if (~a == b && ~b == a && ~0 == -1 && ~-1 == 0) { return 7; } return 1; }`},
 }
 
@@ -94,6 +104,32 @@ func TestSelfHostConstantMaskBranchShape(t *testing.T) {
 			}
 			if !strings.Contains(asmFuncBody(t, asm, "__fn_dynamic"), conditional) {
 				t.Errorf("dynamic control has no %s, so the shape check proves nothing", conditional)
+			}
+		})
+	}
+}
+
+// A call that the compiler inlines makes each operand known. The offset of a
+// field of a C layout has this form.
+func TestSelfHostInlinedConstantsFoldShape(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	dir := t.TempDir()
+	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
+	driver := buildSelfHostBin(t, gcc, dir, "drivers/asm_ir_run.fern", "driver")
+	src := []byte(`function four(): usize { 4 }
+function larger(a: usize, b: usize): usize { if a > b { a } else { b } }
+function up(n: usize, al: usize): usize { (n + al - 1) / al * al }
+@noinline function offset(p: usize): usize { p + up(four() + 1, larger(1, four())) }
+function main(): i32 { return offset(1) as i32; }
+`)
+	for target, want := range map[string]string{"x86-64-linux": `(addq \$8, %r[a-z0-9]+|leaq 8\(%r[a-z0-9]+\))`, "arm64-linux": `add x[0-9]+, x[0-9]+, #8`} {
+		t.Run(target, func(t *testing.T) {
+			body := asmFuncBody(t, string(runCaptureStrictIR(t, gcc, runner, driver, src, "-target", target)), "__fn_offset")
+			if !matchShape(body, want) {
+				t.Errorf("the offset is not the constant 8:\n%s", body)
+			}
+			if matchShape(body, `(shr|lsr|shl|lsl|div|cmp|cmov|csel)`) {
+				t.Errorf("an operation on constants stays:\n%s", body)
 			}
 		})
 	}

@@ -82,6 +82,35 @@ func writeProviderProgram(t *testing.T, files map[string]string) string {
 	return dir
 }
 
+// buildProviderEmbedder links the library src into the embedder, and gives the
+// program and the command that runs it. The library must make no syscall.
+func buildProviderEmbedder(t *testing.T, cli *selfHostCLI, target, src string) (string, func(string) *exec.Cmd) {
+	t.Helper()
+	gcc, runner := freestandingTooling(t, cli, target)
+	lib := filepath.Join(t.TempDir(), "lib.s")
+	if msg, err := cli.compileCmd(target, lib, src, "-export", "hello", "-emit", "asm").CombinedOutput(); err != nil {
+		t.Fatalf("emit: %v\n%s", err, msg)
+	}
+	asm, err := os.ReadFile(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := freestandingSyscallRe.FindString(string(asm)); m != "" {
+		t.Errorf("the artifact makes a syscall (%q); print must reach the provider", strings.TrimSpace(m))
+	}
+	sys := providerSys3[target]
+	embedder := strings.NewReplacer("SYS3", sys[0], "WRITE", sys[1], "EXIT", sys[2]).Replace(providerEmbedder)
+	cfile := filepath.Join(filepath.Dir(lib), "embed.c")
+	if err := os.WriteFile(cfile, []byte(embedder), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(filepath.Dir(lib), "embed")
+	if out, err := exec.Command(gcc, "-nostdlib", "-static", "-ffreestanding", "-O1", "-Wl,--section-start=.uart=0x10000000", "-o", bin, cfile, lib).CombinedOutput(); err != nil {
+		t.Fatalf("link the embedder: %v\n%s", err, out)
+	}
+	return bin, runner
+}
+
 // A freestanding program that imports a board with a log provider can call
 // print and eprint. Their bytes reach the provider, and the artifact makes no
 // syscall.
@@ -90,28 +119,7 @@ func TestSelfHostProviderSuppliesLog(t *testing.T) {
 	dir := writeProviderProgram(t, map[string]string{"board.fern": providerBoardSrc, "lib.fern": providerLibSrc})
 	for _, target := range []string{"x86-64-freestanding", "arm64-freestanding"} {
 		t.Run(target, func(t *testing.T) {
-			gcc, runner := freestandingTooling(t, cli, target)
-			lib := filepath.Join(t.TempDir(), "lib.s")
-			if msg, err := cli.compileCmd(target, lib, filepath.Join(dir, "lib.fern"), "-export", "hello", "-emit", "asm").CombinedOutput(); err != nil {
-				t.Fatalf("emit: %v\n%s", err, msg)
-			}
-			asm, err := os.ReadFile(lib)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if m := freestandingSyscallRe.FindString(string(asm)); m != "" {
-				t.Errorf("the artifact makes a syscall (%q); print must reach the provider", strings.TrimSpace(m))
-			}
-			sys := providerSys3[target]
-			src := strings.NewReplacer("SYS3", sys[0], "WRITE", sys[1], "EXIT", sys[2]).Replace(providerEmbedder)
-			cfile := filepath.Join(filepath.Dir(lib), "embed.c")
-			if err := os.WriteFile(cfile, []byte(src), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			bin := filepath.Join(filepath.Dir(lib), "embed")
-			if out, err := exec.Command(gcc, "-nostdlib", "-static", "-ffreestanding", "-O1", "-Wl,--section-start=.uart=0x10000000", "-o", bin, cfile, lib).CombinedOutput(); err != nil {
-				t.Fatalf("link the embedder: %v\n%s", err, out)
-			}
+			bin, runner := buildProviderEmbedder(t, cli, target, filepath.Join(dir, "lib.fern"))
 			cmd := runner(bin)
 			out, _ := cmd.Output()
 			status := cmd.ProcessState.Sys().(syscall.WaitStatus)

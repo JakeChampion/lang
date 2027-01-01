@@ -185,11 +185,11 @@ function (ix: LastIndex) with_hash(hash: i32): LastIndex {
 }
 
 // A list of fewer names than this has no index.
-const LAST_INDEX_FROM: i32 = 32;
+const INDEX_FROM: i32 = 32;
 
 // The index of `names`.
 pub function last_index_of(names: string[]): LastIndex {
-  if names.len() < LAST_INDEX_FROM {
+  if names.len() < INDEX_FROM {
     return no_last_index();
   }
   let out = last_index_for(2 * names.len());
@@ -326,6 +326,17 @@ pub function name_index(names: string[]): NameIndex {
     k -= 1;
   }
   NameIndex { names: names, head: head, next: next }
+}
+
+// The index of `names`, or an empty index for a short list. `find_in` uses it.
+pub function wide_index(names: string[]): NameIndex {
+  name_index(if names.len() < INDEX_FROM { [] } else { names })
+}
+
+// The place of `name` in `names`, the list that `wide_index` made `ix` of,
+// or -1.
+pub function (ix: NameIndex) find_in(names: string[], name: string): i32 {
+  if ix.head.len() == 0 { index_of_str(names, name) } else { ix.find(name) }
 }
 
 pub function (ix: NameIndex) chain(name: string): i32 {

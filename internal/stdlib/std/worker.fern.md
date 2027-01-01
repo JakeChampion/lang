@@ -28,6 +28,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
 `end_fd` gives the worker back with a descriptor that an event loop can watch in place of a timed `poll`. The descriptor reports a hangup when the process of the worker ends. The worker owns the descriptor, and the call that takes the result closes it. It is -1 for a worker with no process, and when the kernel refused the pipe. Such a worker needs a timed `poll`.
 `pid` gives the worker back with its process. It is `None` for a worker that ran in the process of the program.
+`stop` ends a worker whose result the program does not need.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item. `divide_outcomes` is `divide` for work that can exit: each result is an `Outcome`.
@@ -83,6 +84,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)>>
 
 <<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid])>>
+
+<<24 pub function (own w: Worker[T: Send]) stop(): ()>>
 
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>
 
@@ -479,6 +482,27 @@ import "std/async";
 import "std/process/child";
 import "std/result";
 import "std/signal";
+```
+
+### `24 pub function (own w: Worker[T: Send]) stop(): ()`
+
+A caller that no longer needs the result of a worker stops it. The workers that this worker started end with it. A worker with no process has its result when `spawn` returns, or is on a scheduler, and `stop` joins it.
+
+```fern
+<<24 pub function (own w: Worker[T: Send]) stop(): ()>>=
+/// Ends the worker, and drops its result. The worker is consumed.
+pub function (own w: Worker[T: Send]) stop(): () {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
+    if let Some(pid) = w.pid {
+      let _ = signal.send(pid, signal.SIGKILL);
+      let _ = __wait_worker(pid);
+      __close_end(w.ended);
+      __unmap_region(w.region, w.size, false);
+      return;
+    }
+  }
+  let _ = w.join();
+}
 ```
 
 ### `17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]`

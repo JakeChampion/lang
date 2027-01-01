@@ -90,15 +90,15 @@ func TestSelfHostFreestandingEmitsNoHost(t *testing.T) {
 					t.Errorf("the artifact has no %q", strings.TrimSpace(want))
 				}
 			}
-			if !strings.Contains(asm, "__fern_report:\n    "+freestandingTrap[target]+"\n") {
+			if !strings.Contains(asm, "__fern_report:\n__fern_halt:\n    "+freestandingTrap[target]+"\n") {
 				t.Errorf("__fern_report is not a %s trap", freestandingTrap[target])
 			}
 			// A board that steps over a trap, to resume after a fault, must
 			// reach a trap again and not the code after the stop.
 			trap := "    " + freestandingTrap[target] + "\n"
-			stop := trap + "    " + map[string]string{"x86-64-freestanding": "jmp", "arm64-freestanding": "b"}[target] + " __fern_report\n"
+			stop := trap + "    " + map[string]string{"x86-64-freestanding": "jmp", "arm64-freestanding": "b"}[target] + " __fern_halt\n"
 			if traps, stops := strings.Count(asm, trap), strings.Count(asm, stop); traps != stops {
-				t.Errorf("%d of %d traps are not followed by a branch to __fern_report", traps-stops, traps)
+				t.Errorf("%d of %d traps are not followed by a branch to __fern_halt", traps-stops, traps)
 			}
 		})
 	}
@@ -232,6 +232,62 @@ func TestSelfHostFreestandingRunsInEmbedder(t *testing.T) {
 					}
 					if status.Signaled() || status.ExitStatus() != c.exit {
 						t.Errorf("status %v, want exit %d\n%s", status, c.exit, out)
+					}
+				})
+			}
+		})
+	}
+}
+
+const freestandingMapSrc = `import "core/map";
+function add(a: i32, b: i32): i32 { return a + b; }
+function env(x: i32): i32 { return x; }
+function total(n: i32): i32 {
+  let m: Map[string, i32] = map_new(4);
+  for i in 0..n { m = m.insert(f"key {i}", i); }
+  let t = 0;
+  for i in 0..n { t += m.get_or(f"key {i}", 1000); }
+  return t;
+}
+`
+
+// A map needs memory and no host. Its seed is the word of the embedder, or a
+// fixed one.
+func TestSelfHostFreestandingMapNeedsNoHost(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-freestanding", "arm64-freestanding"} {
+		t.Run(target, func(t *testing.T) {
+			gcc, runner := freestandingTooling(t, cli, target)
+			asm, msg, err := emitFreestanding(t, cli, target, freestandingMapSrc)
+			if err != nil {
+				t.Fatalf("emit: %v\n%s", err, msg)
+			}
+			if m := freestandingSyscallRe.FindString(asm); m != "" {
+				t.Errorf("the artifact makes a syscall (%q)", strings.TrimSpace(m))
+			}
+			dir := t.TempDir()
+			lib := filepath.Join(dir, "lib.s")
+			if err := os.WriteFile(lib, []byte(asm+"\n.globl __fern_map_hash_seed\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			heap := "__fern_heap_init(heap, sizeof heap);"
+			for _, c := range []struct{ name, seed, result string }{
+				{"fixed_seed", heap, "total(40) == 780 && __fern_map_hash_seed() != 0 ? 42 : 1"},
+				{"seed_of_the_embedder", heap + " __fern_map_seed = 77;", "total(40) == 780 && __fern_map_hash_seed() == 77 ? 42 : 1"},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					src := "extern int __fern_map_seed;\nextern int __fern_map_hash_seed(void);\n" +
+						strings.NewReplacer("EXIT_SYSCALL", freestandingExit[target], "SEED", c.seed, "RESULT", c.result).Replace(freestandingEmbedder)
+					cfile, bin := filepath.Join(dir, c.name+".c"), filepath.Join(dir, c.name)
+					if err := os.WriteFile(cfile, []byte(src), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					if out, err := exec.Command(gcc, "-nostdlib", "-static", "-ffreestanding", "-O1", "-o", bin, cfile, lib).CombinedOutput(); err != nil {
+						t.Fatalf("link the embedder: %v\n%s", err, out)
+					}
+					cmd := runner(bin)
+					if out, _ := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 42 {
+						t.Errorf("exit %d, want 42\n%s", cmd.ProcessState.ExitCode(), out)
 					}
 				})
 			}

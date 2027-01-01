@@ -1034,19 +1034,38 @@ pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
 // function of the program reaches. The module is not typed yet, so a method
 // call keeps each method of its name.
 pub function unreached(mod: ast.Module): bool[] {
-  let roots = entry_roots(mod);
-  for fd in mod.funcs {
-    if fd.stdlib.len() == 0 {
-      roots = roots.append(fd.name);
-    }
-  }
-  let keep = ts_kept_mask(mod, roots);
+  let keep = ts_kept_mask(mod, program_roots(mod));
   let out: bool[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
     out = out.append(!keep[ki] && fd.stdlib.len() > 0 && fd.body.len() > 0);
   }
   out
+}
+
+// Whether the program of a typed module reaches a function of `drop`.
+pub function reaches_any(mod: ast.Module, drop: bool[]): bool {
+  if drop.len() == 0 {
+    return false;
+  }
+  let keep = ts_kept_mask(mod, program_roots(mod));
+  for ki in 0..drop.len() {
+    if drop[ki] && keep[ki] {
+      return true;
+    }
+  }
+  false
+}
+
+// The entry roots and each function that is not of the standard library.
+function program_roots(mod: ast.Module): string[] {
+  let roots = entry_roots(mod);
+  for fd in mod.funcs {
+    if fd.stdlib.len() == 0 {
+      roots = roots.append(fd.name);
+    }
+  }
+  roots
 }
 
 // `mod` with no body in each function of `drop`.

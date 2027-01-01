@@ -11,8 +11,10 @@ import (
 // the number type want, so that the read takes want. A read is an index of an
 // array literal, or a field of a tuple literal or of a generic struct literal.
 // A part that is not an unsettled number literal or an open generic call, or a
-// float literal part at an integer of want, leaves the read as it is.
+// float literal part at an integer of want, leaves the read as it is. An append
+// or a with call that the read goes through gets the type too.
 func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
+	c.settleReadStep(e, want)
 	if parts := c.litCompositeReadParts(e); len(parts) > 0 && isCompositeType(want) {
 		if slices.ContainsFunc(parts, func(p ast.Expr) bool { return floatLitAtInt(p, want) }) {
 			return
@@ -460,11 +462,11 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				out = append(out, &ast.Index{P: x.P, Array: base, Idx: x.Idx})
 				continue
 			}
-			al, ok := base.(*ast.ArrayLit)
-			if !ok {
+			elems := litStepElems(base)
+			if len(elems) == 0 && !emptyArrayLit(base) {
 				return nil
 			}
-			for _, el := range al.Elems {
+			for _, el := range elems {
 				if !emptyArrayLit(el) && !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openFloatLitRead(el) && !c.openLitRead(el) && !c.openCompositeRead(el) {
 					return nil
 				}
@@ -557,6 +559,28 @@ func (c *checker) openFloatLitRead(e ast.Expr) bool {
 func (c *checker) readAsItself(part ast.Expr) bool {
 	_, call := part.(*ast.Call)
 	return call || c.openCompositeRead(part)
+}
+
+// litStepElems gives the elements of the array literal e, or those of the
+// literal that a chain of append and with calls starts from and the stored
+// arguments of the calls. It is empty for another value.
+func litStepElems(e ast.Expr) []ast.Expr {
+	if al, ok := e.(*ast.ArrayLit); ok {
+		return al.Elems
+	}
+	call, ok := e.(*ast.Call)
+	if !ok || litStepRoot(call) == e {
+		return nil
+	}
+	recv := call.Args[:1]
+	if fa, ok := call.Callee.(*ast.FieldAccess); ok {
+		recv = []ast.Expr{fa.Target}
+	}
+	elems := litStepElems(recv[0])
+	if len(elems) == 0 {
+		return nil
+	}
+	return append(slices.Clone(elems), call.Args[len(call.Args)-1])
 }
 
 func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
