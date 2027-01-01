@@ -45,7 +45,7 @@ function text(b: u8[]): string {
 function ran(program: string): string {
   match process.run(program, ["one", "two"], "") {
     Ok(out) => {
-      return "[" + text(out.stdout).trim() + "] status " + out.status.to_string();
+      return "[" + text(out.stdout).trim() + "] status " + out.exit.code().to_string();
     },
     Err(e) => {
       return "refused";

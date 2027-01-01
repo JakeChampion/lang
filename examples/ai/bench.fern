@@ -95,8 +95,8 @@ function measured(command: [string]): Result[Part[], string] {
   let Ok(out) = process.run(command[0], rest, "") else {
     return Err("the program cannot run " + command[0]);
   };
-  if out.status != 0 {
-    return Err("the command ended with the status " + out.status.to_string() + ": " + utf8.from_bytes_lossy(out.stderr).trim());
+  if out.exit != process.Exited(0) {
+    return Err("the command ended with the status " + out.exit.code().to_string() + ": " + utf8.from_bytes_lossy(out.stderr).trim());
   }
   parts(utf8.from_bytes_lossy(out.stdout))
 }

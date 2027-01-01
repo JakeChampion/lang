@@ -1,6 +1,6 @@
 // spec: WK-01
-// A value with a `Drop` owns what its `drop` releases, so a copy in a worker
-// would be a second owner.
+// The handle of a Builder is an address in the heap of one worker. A copy of
+// the builder would name memory of the other process.
 
 import "std/builder";
 import "std/worker";
@@ -8,8 +8,8 @@ import "std/worker";
 function main(): i32 {
     let b = builder.new(64);
     let w = worker.spawn((): i32 => {
-        b.push("from the worker");
-        1
+        b.push("text");
+        return b.len();
     });
     return w.join();
 }

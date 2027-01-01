@@ -21,11 +21,71 @@ function counts(a: i32): bool {
   a >= 0x100 && a < 0x110 && (a & 2) == 0
 }
 
-// The 16 bits of the register at 04000000 + `a`.
-pub function read(g: state.Gba, a: i32): i32 {
-  if a >= 0x400 {
-    return 0;
+// The bits that a read gives of each register before the copies, or -1 for
+// a register that a program can only write and for a place with none.
+const SHOWN: i32[] = [
+  0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xDFFF, 0xDFFF, 0xFFFF, 0xFFFF,
+  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+  0x3F3F, 0x3F3F, -1, -1, 0x3FFF, 0x1F1F, -1, -1, -1, -1, -1, -1,
+  0x007F, 0xFFC0, 0x4000, 0, 0xFFC0, 0, 0x4000, 0,
+  0x00E0, 0xE000, 0x4000, 0, 0xFF00, 0, 0x40FF, 0,
+  0xFF77, 0x770F, 0xFFFF, 0, 0xC3FE, 0, -1, -1,
+  0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+  -1, -1, -1, -1, -1, -1, -1, -1,
+];
+
+// The bits that a read gives of a register of a copy. The addresses and the
+// counts are only for writes, and a read of a count gives 0.
+function shown_copy(a: i32): i32 {
+  let k = (a - 0xB0) % 12;
+  if k == 10 {
+    return if a == 0xDE { 0xFFE0 } else { 0xF7E0 };
   }
+  if k == 8 { 0 } else { -1 }
+}
+
+// The registers after the copies, as the first address and the address after
+// the last one.
+const PLACES: i32[] = [0x100, 0x110, 0x120, 0x12C, 0x130, 0x138, 0x140, 0x144, 0x150, 0x15C, 0x200, 0x20C, 0x300, 0x304];
+
+// The halves of a word with a register that are always 0.
+const EMPTY: i32[] = [0x136, 0x142, 0x15A, 0x206, 0x20A, 0x302];
+
+function shown_late(a: i32): i32 {
+  for e in EMPTY {
+    if a == e {
+      return 0;
+    }
+  }
+  for k in 0..PLACES.len() / 2 {
+    if a >= PLACES[k * 2] && a < PLACES[k * 2 + 1] {
+      return 0xFFFF;
+    }
+  }
+  -1
+}
+
+// The bits of SHOWN for each register.
+function shown(a: i32): i32 {
+  if a < 0xB0 {
+    return SHOWN[a / 2];
+  }
+  if a == KEYINPUT || a == IF {
+    return 0xFFFF;
+  }
+  if a < 0xE0 { shown_copy(a) } else { shown_late(a) }
+}
+
+// The 16 bits that a program reads at 04000000 + `a`, or -1 when nothing
+// answers.
+pub function read(g: state.Gba, a: i32): i32 {
+  let mask = shown(a);
+  if mask < 0 { -1 } else { held(g, a) & mask }
+}
+
+// The 16 bits of the register at 04000000 + `a`.
+function held(g: state.Gba, a: i32): i32 {
   if a == KEYINPUT {
     return ~state.get(g, state.KEYS) & 0x3FF;
   }
@@ -100,8 +160,8 @@ pub function write8(g: state.Gba, a: i32, v: i32): () {
   } else if a == HALTCNT {
     state.set_byte(g, state.IO + a, v);
   } else if (a & 1) == 0 {
-    write(g, a, read(g, a) & 0xFF00 | v);
+    write(g, a, held(g, a) & 0xFF00 | v);
   } else {
-    write(g, a & ~1, read(g, a & ~1) & 0x00FF | v << 8);
+    write(g, a & ~1, held(g, a & ~1) & 0x00FF | v << 8);
   }
 }

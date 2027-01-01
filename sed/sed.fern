@@ -3060,17 +3060,23 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
       return [];
     },
   };
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      fail(r, "error subprocess: " + gnu.io_error_text(e));
+      return [];
+    },
+  };
+  let process.InParent(pid) = forked else {
     let _ = pp.r.close();
     let _ = pp.w.dup_onto(1);
-    process.exec_as("/bin/sh", ["sh", "-c", text], process.environment());
+    let _ = process.exec_as("/bin/sh", ["sh", "-c", text], process.environment());
     exit(127);
-  }
+  };
   let _ = pp.w.close();
   let out = read_all(pp.r, "pipe");
   let _ = pp.r.close();
-  process.wait_status(pid);
+  let _ = process.wait_for(pid);
   out
 }
 

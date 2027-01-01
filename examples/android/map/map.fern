@@ -415,9 +415,9 @@ function (own m: Model) without(i: i32): own Model {
   Model { ...m, regions: m.regions.filter((r: Region): bool => r.path != path) }
 }
 
-// The map with its new window. The camera keeps its place.
+// The map with its new window. The camera keeps its place, and a flight goes on.
 function (own m: Model) seen(w: Window): own Model {
-  Model { ...m, window: Some(w), cam: m.cam.held(w.view), flight: None }
+  Model { ...m, window: Some(w), cam: m.cam.held(w.view) }
 }
 
 function (own m: Model) picked(dev: Device, i: i32): own Model {

@@ -445,7 +445,7 @@ function test_a_service_tells_its_process(): test.TestOutcome {
   let Some(pid) = found else {
     return test.pass();
   };
-  test.assert_eq(pid > 1, true)
+  test.assert_eq(pid.number() > 1, true)
 }
 
 // `start` makes the state one time. Each request sees the state that the
@@ -787,7 +787,9 @@ function test_an_idle_service_whose_worker_ends_is_gone(): test.TestOutcome {
     return test.pass();
   }
   let s = echo_service();
-  let _ = signal.send(s.pid().unwrap_or(0), signal.SIGKILL);
+  if let Some(pid) = s.pid() {
+    let _ = signal.send(pid, signal.SIGKILL);
+  }
   let _ = poll.wait([s.event_fd()], 60000);
   let (s1, event) = s.poll();
   let _ = s1.close();

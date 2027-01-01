@@ -16,10 +16,10 @@ A worker owns its heap. A value crosses a worker boundary only by copy, at
 `spawn`, at `send` and at `join`. Reference counts stay non-atomic. A
 program that spawns nothing pays nothing.
 
-Fern values are immutable. A `Cell`, a closure, a `dyn` value, a view and a
-handle each name something that a copy splits or forges. A value with a `Drop`
-owns something that a copy gives to two owners. The checker keeps those
-values inside one worker. A closure shares each variable that it captures,
+Fern values are immutable. A copy of a `Cell`, a closure, a `dyn` value, a
+view or a handle splits or forges what it names. A copy of a value with a
+`drop`, such as a `Builder`, is a second owner of what the `drop` releases.
+The checker keeps those values inside one worker. A closure shares each variable that it captures,
 so the checker also refuses a write to a captured variable inside a closure
 that crosses the boundary (`E100`). So no accepted program can tell a copied tree
 from a shared tree, and the copy is unobservable. A later release can move
@@ -135,7 +135,7 @@ A type is send-safe when every part of it is:
 | `Option[T]` and `Result[T, E]` of send-safe arguments | `Reader`, `Writer`, `Dir`, `Socket`: a built-in handle owns a descriptor |
 | a `Map[K, V]` of a send-safe key and value | a resource handle: it is not copied |
 | a type parameter bounded by `worker.Send` | a `@must_consume` type: a copy would double its obligation. `Worker[T]` is one, so a worker cannot be sent |
-| | a type with a `Drop`, such as `Builder`: it owns what its `drop` releases, and a copy would make a second owner |
+| | a type with a `drop`, such as `Builder`: a copy would be a second owner of what the `drop` releases |
 | | a type parameter without that bound: it is not known to be send-safe |
 
 The check runs once on the generic body, so a type parameter is send-safe
@@ -158,7 +158,7 @@ The rule is `send_guard_call` in `compiler/checker.fern` and `guardSendArg`
 in `internal/check/checker/send.go`. The two checkers give one message. The
 cases are `conformance/cases/diag_e100`,
 `conformance/cases/diag_e100_closure_value`,
-`conformance/cases/diag_e100_drop`, `worker_send_bound`,
+`conformance/cases/diag_e100_finalizer`, `worker_send_bound`,
 `worker_send_forward`, `diag_e021_send_bound` and `diag_e021_send_impl`, and
 the rows named `send-`
 in `TestSelfHostCheckerCodesX86_64` pin both checkers to the same codes.
@@ -472,7 +472,6 @@ degrade until a thread primitive ships that wasmtime implements (R5).
   `Option` cross the boundary and come back with the same contents, on every
   engine.
 - `conformance/cases/diag_e100`, `conformance/cases/diag_e100_closure_value`,
-  `conformance/cases/diag_e100_drop`,
   `conformance/cases/diag_e067_worker_unjoined`: the refusals.
 - `conformance/cases/send_copy_deep`: `__send_copy` of a record, an array,
   a tuple, strings and both enum layouts prints what the original prints.

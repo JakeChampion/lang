@@ -3612,7 +3612,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
     return bad(why);
   }
   let receivers = receivers_of(f, steps, consts, no_fresh(), view.loans, defs, owned, kept);
-  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), frame_boxes: frame_boxes(f), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
+  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), frame_boxes: frame_boxes(f, view.loans), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
   if view.lent >= 0 && !lends_unowned(f, planned) {
     return bad(lent_refusal());
   }
@@ -3634,17 +3634,17 @@ pub function frame_box(p: Plan, v: i32): bool {
 }
 
 // The records with a finalizer that need no storage on the heap. Each use of
-// such a record reads a field, and its finalizer does no more, so no other
-// value holds its address. No field is counted, so the drop is one call of
-// the finalizer. Empty when the function has none.
-function frame_boxes(f: ssasem.Func): bool[] {
+// such a record reads a field, or lends the record to a function that only
+// reads its fields. Its finalizer does no more, so no other value holds its
+// address. Empty when the function has none.
+function frame_boxes(f: ssasem.Func, loans: LoanRows): bool[] {
   let out: bool[] = [];
   if f.finalizers.len() == 0 {
     return out;
   }
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.RecordNewSem && ssasem.frame_finalizer(f, f.values[ins.result]) && scalar_fields(f, ins) {
+      if ins.kind_tag == ssa.RecordNewSem && ssasem.has_finalizer(f, f.values[ins.result]) && finalizer_reads(f, f.values[ins.result], loans) {
         if out.len() == 0 {
           out = __alloc_bool(f.graph.nvals);
         }
@@ -3659,7 +3659,7 @@ function frame_boxes(f: ssasem.Func): bool[] {
     for ins in b.insts {
       for i in 0..ins.args.len() {
         let a = ins.args[i];
-        if a >= 0 && out[a] && !(ins.kind_tag == ssa.RecordGetSem && i == 0) {
+        if a >= 0 && out[a] && !reads_record(f, ins, i, loans) {
           out = out.with(a, false);
         }
       }
@@ -3671,13 +3671,27 @@ function frame_boxes(f: ssasem.Func): bool[] {
   out
 }
 
-function scalar_fields(f: ssasem.Func, ins: ssa.SInst): bool {
-  for a in ins.args {
-    if a < 0 || ssasem.reference(f.values[a]) {
-      return false;
-    }
+// A `@secret` type with no finalizer has no symbol, and its wipe only reads.
+function finalizer_reads(f: ssasem.Func, t: typeinfo.Type, loans: LoanRows): bool {
+  let symbol = ssasem.finalizer_of(f, t);
+  symbol == "" || reads_param(loans, symbol, 0)
+}
+
+function reads_record(f: ssasem.Func, ins: ssa.SInst, i: i32, loans: LoanRows): bool {
+  if ins.kind_tag == ssa.RecordGetSem {
+    return i == 0;
   }
-  true
+  if ins.kind_tag != ssa.CallSem {
+    return false;
+  }
+  let modes = ssasem.callee_modes(f, ins);
+  i < modes.len() && modes[i] == passing.Borrow && reads_param(loans, ins.str, i)
+}
+
+// Whether the function `name` only reads fields of its record parameter `i`.
+function reads_param(loans: LoanRows, name: string, i: i32): bool {
+  let row = loans.rows.find(name);
+  row >= 0 && i < loans.reads[row].len() && !util.has_i32(loans.reads[row][i], -1)
 }
 
 pub function without_constant_drops(p: Plan): Plan {

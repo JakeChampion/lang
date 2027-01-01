@@ -11,8 +11,8 @@ const procExecReclaimSrc = `import "std/process";
 function main(): i32 {
     let i: i32 = 0;
     while (i < 20) {
-        if (process.exec("/nonexistent/x", ["a", "bb"]) >= 0) { return 99; }
-        if (process.exec_as("/nonexistent/y", ["y", "c"], ["K=V", "L=W"]) >= 0) { return 98; }
+        let NotFound(_) = process.exec("/nonexistent/x", ["a", "bb"]) else { return 99; };
+        let NotFound(_) = process.exec_as("/nonexistent/y", ["y", "c"], ["K=V", "L=W"]) else { return 98; };
         i = i + 1;
     }
     let r = process.run_text("echo", ["hello", "world"], "");

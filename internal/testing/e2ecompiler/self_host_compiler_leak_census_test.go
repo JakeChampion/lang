@@ -78,7 +78,10 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 		{"arm64-android binary", []string{"-target", "arm64-android", "-o", filepath.Join(out, "android")}, prog},
 		{"arm64-darwin binary", []string{"-target", "arm64-darwin", "-o", filepath.Join(out, "darwin")}, prog},
 		{"wasm core module", []string{"-target", "wasm32-wasi", "-emit", "core-module", "-o", filepath.Join(out, "prog.wasm")}, prog},
-		{"x86-64 asm of checker driver", []string{"-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(out, "checker.s")}, filepath.Join(dir, "drivers", "checker_check_run.fern")},
+		{"x86-64 asm of checker driver", []string{"-target", "x86-64-linux", "-jobs", "4", "-emit", "asm", "-o", filepath.Join(out, "checker.s")}, filepath.Join(dir, "drivers", "checker_check_run.fern")},
+		// The emitter divides a large program into parts, and only the parts of
+		// a binary have word buffers.
+		{"x86-64 binary of checker driver", []string{"-target", "x86-64-linux", "-jobs", "4", "-o", filepath.Join(out, "checker")}, filepath.Join(dir, "drivers", "checker_check_run.fern")},
 	} {
 		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
 			compilerCensus(t, runnerCommand(runner, compiler, append(c.args, c.src, stdlib)...), 0)

@@ -3924,7 +3924,11 @@ function main(): i32 {
     let shaken = treeshake.treeshake(checker.annotate_module(merged));
     let v = semlower.verdict_annotated(shaken, target);
     for row in v.rows {
-        if (row.state == "produced" || row.state == "spliced") { eprint(row.state + " " + row.name + "\n"); }
+        match (row.state) {
+            semlower.Produced => { eprint("produced " + row.name + "\n"); },
+            semlower.Spliced => { eprint("spliced " + row.name + "\n"); },
+            semlower.Refused(_) | semlower.Extern | semlower.Template => {}
+        }
     }
     let d = semlower.driven_annotated(shaken, target);
     if (target == platforms.X86LinuxTarget) {
