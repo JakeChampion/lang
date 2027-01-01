@@ -35,7 +35,7 @@ The standard-library doctest test discovers all documents with test fences.
 
 ## Plain sources
 
-Seven modules have generators that own the complete file. They keep plain Fern sources:
+These modules have generators that own the complete file. They keep plain Fern sources:
 
 | Module | Generator |
 | --- | --- |
@@ -53,6 +53,7 @@ Seven modules have generators that own the complete file. They keep plain Fern s
 | `std/hyphen/pt` | `cmd/hyphengen` |
 | `std/hyphen/uk` | `cmd/hyphengen` |
 | `std/linebreak/table` | `scripts/gen-linebreak-table.py` |
+| `std/pdf/cmap/tables` | `scripts/gen-pdf-cmaps.py` |
 | `std/publicsuffix` | `cmd/pslgen` |
 | `std/tls/mozilla` | `cmd/rootsgen` |
 | `std/unicode` | `cmd/unicodegen` |
