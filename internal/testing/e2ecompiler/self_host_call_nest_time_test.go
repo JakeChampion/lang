@@ -210,14 +210,20 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 		}
 	}
 	// keyed_id reads the number of a list of binding sites as the identity of
-	// the list, so a changed list takes a number too.
-	sites := regexp.MustCompile(`\bLitInfer \{ [^\n]*\bkeys: [^\n]*`).FindAllString(string(src), -1)
+	// the list, so a changed list takes a number too. A list with one more key
+	// that has no site keeps its number, because no search finds that key.
+	const keepsNumber = "let id = if key.kind == NoSite { st.keys_id } else { next_scope_id(st.queries) };"
+	sites := regexp.MustCompile(`(?:[^\n]*\n)?[^\n]*\bLitInfer \{ [^\n]*\bkeys: [^\n]*`).FindAllString(string(src), -1)
 	made := 0
-	for _, line := range sites {
-		if strings.HasPrefix(line, "LitInfer { queries: Queries,") {
+	for _, site := range sites {
+		before, line, _ := strings.Cut(site, "\n")
+		if strings.HasPrefix(line, "struct LitInfer {") {
 			continue
 		}
 		made++
+		if strings.TrimSpace(before) == keepsNumber && strings.Contains(line, "keys: st.keys.append(key), keys_id: id,") {
+			continue
+		}
 		if !regexp.MustCompile(`\bkeys_id: (next_scope_id\(|\w+\.next_id\()`).MatchString(line) {
 			t.Errorf("a changed list of binding sites does not take a number of its own (`keys_id: next_scope_id(st.queries)`):\n  %s", line)
 		}
