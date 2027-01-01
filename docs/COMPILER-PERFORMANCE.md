@@ -553,6 +553,21 @@ It copied the inputs of each block in each round and compared them with the memo
 A mark on each block whose inputs change now replaces the copy and the compare.
 The fixed checker compile went from 62,567,352,552 to 62,053,642,023 instructions (-0.82%) at main `8979d4f8cf`.
 
+### Monomorphization and the semantic plan (2027-01-01)
+
+The base is main `dce5b31327`, and the input is `compiler/drivers/checker_run.fern` of that commit for `x86-64-linux`.
+`valgrind --tool=callgrind` counts the instructions of one compile with `-jobs 1` and the certifier memo off.
+Each compiler is built with `-g`. The output bytes are the same in each row.
+
+| Change | Before | After |
+| --- | --: | --: |
+| Monomorphization keeps a function that no generic type reaches, and one analysis verifies each produced graph | 70,856,729,682 | 68,335,620,027 |
+| The plan makes a liveness flow only when it reads it, and one match finds the schemas of a type | 68,335,620,027 | 68,099,966,776 |
+| An id tells a pass that it read a schema before | 68,099,966,776 | 67,123,050,262 |
+| The struct and enum passes also keep a function that only calls a generic function | 67,123,050,262 | 66,826,855,821 |
+
+The four changes remove 5.69% of the instructions.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.
