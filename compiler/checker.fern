@@ -39381,7 +39381,8 @@ function lu_owned_field_payload(fx: LuFn, name: string): bool {
 function lu_reads_before(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent): bool {
   let parts = lu_arg_parts(call, []);
   if let ast.ExprCall(c) = call {
-    parts = lu_call_parts(c.args);
+    // The receiver of a method runs before the arguments.
+    parts = lu_call_parts(if let ast.ExprFieldAccess(fa) = c.callee { [fa.obj].concat(c.args) } else { c.args });
   }
   let before = 0;
   let replaced = lu_replaced_values(fx, call, aid);
@@ -40578,7 +40579,7 @@ function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], s
 function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if lu_dies(fx, e, id, outer, site) {
-      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id));
+      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id) + lu_copy_tag(fx, e, id));
     }
   }
   if let ast.ExprFieldAccess(fa) = a {
