@@ -282,3 +282,62 @@ function main(): i32 {
 		`let q: u8[] = [-id(two(Some(3), () => 4)), 1];`,
 	})
 }
+
+// An integer literal that a lambda returns beside an open float stays open, and
+// so does a literal local that is the receiver of a method with a lambda.
+func TestSelfHostCheckLambdaLiteralBesideOpenFloatAgreesWithGo(t *testing.T) {
+	before := `import "std/option";
+function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function main(): i32 {
+  `
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		`let m = Some(3); let q: u8 = m.unwrap_or_else(() => 4);`,
+		`let m = Some(3.5); let q = two(m, () => 4); let r: f32 = q;`,
+		`let q = two(Some(3.5), () => 4) + 1;`,
+		`let q: f32 = two(Some(3.5), () => 4) / 2.0;`,
+		`let q = Some(3.5).unwrap_or_else(() => 5000000000);`,
+		`let q = two(Some(3.5), () => 4);`,
+		`let q: f32 = two(Some(3.5), () => 4);`,
+		`let m = Some(3.5); let q = two(m, () => 4);`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4);`,
+		`let m = Some(3.5); let q: f32 = two(m, () => 4);`,
+		`let m = Some(3.5); let q: f32 = m.unwrap_or_else(() => 4);`,
+		`let m = Some(3.5); let q = m.unwrap_or_else(() => 4);`,
+		`let m = Some(3.5); let q = m.unwrap_or_else(() => 4); let r: f32 = q;`,
+		`let m = Some(3.5); let q = two(m, () => 4); let r: Option[f32] = m;`,
+		`let q = two(Some(3.5), () => 4); let r: f32 = q;`,
+		`let q = two(Some(3.5), () => 4); let r: f64 = q;`,
+		`let q = two(Some(3.5), () => 4); let r: i32 = q;`,
+		`let q = two(Some(3.5), () => 4) + 1.5;`,
+		`let q = two(Some(3.5), () => 4) * two(Some(3.5), () => 4);`,
+		`let q = Some((3.5, 1)).unwrap_or_else(() => (4, 1));`,
+		`let q = Some(3.5).unwrap_or_else(() => 4);`,
+		`let q: f32 = Some(3.5).unwrap_or_else(() => 4);`,
+		`let m = Some(3); let q: f64 = two(m, () => 4);`,
+		`let q: f64 = two(Some(3.5), () => 4) + 1;`,
+		`let q = 1 + two(Some(3.5), () => 4);`,
+		`let q = -two(Some(3.5), () => 4);`,
+		`let q: f32 = -two(Some(3.5), () => 4);`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4); let r: u8 = q;`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4); let r: Option[u8] = m;`,
+		`let m = Some(3); let q: u8 = m.unwrap_or_else(() => 300);`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4); let a: u8 = q; let b: i64 = q;`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4) + 1;`,
+		`let m = Some(3); let q: u8 = m.unwrap_or_else(() => 4) + 1;`,
+		`let m = Some(3); let q: u8[] = [m.unwrap_or_else(() => 4)];`,
+		`let m = Some(3); let q: u8 = m.unwrap_or_else(() => 5000000000);`,
+		`let m = Some(3); let q: u64 = m.unwrap_or_else(() => 5000000000);`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 4).to_string();`,
+		`let m: Option[i32] = Some(3); let q: u8 = m.unwrap_or_else(() => 4);`,
+		`let m = Some(3.5); let q: f32 = m.unwrap_or_else(() => 5000000000);`,
+		`let q: f32 = Some(3.5).unwrap_or_else(() => 5000000000);`,
+		`let q: u8 = Some(3.5).unwrap_or_else(() => 4);`,
+		`let q: i64 = Some(3.5).unwrap_or_else(() => 5000000000);`,
+		`let q: f32 = Some(3.5).unwrap_or_else(() => 4) / 2.0;`,
+		`let q = [two(Some(3.5), () => 4)]; let r: f32[] = q;`,
+		`let q = (two(Some(3.5), () => 4), 1); let r: (f32, i32) = q;`,
+		`let m = 3.5; let q = two(Some(m), () => 4); let r: f32 = m;`,
+		`let m = 3.5; let q = two(Some(m), () => 4); let r: f32 = q;`,
+		`let m = Some(3.5); let q = two(m, () => 4); let a: f32 = q; let b: f64 = q;`,
+	})
+}
