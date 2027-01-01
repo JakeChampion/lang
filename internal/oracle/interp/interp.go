@@ -693,6 +693,16 @@ type Interp struct {
 	moving []Value
 	raw    rawMemory
 
+	// finalizers has the name of the drop method of each type with an impl of
+	// core/mem.Drop, and unfinalized the values of those types that wait for
+	// it. callers has the scope of each call that is active, and is empty in
+	// a program with no finalizer. results has what each scope that is ending
+	// gives.
+	finalizers  map[string]string
+	unfinalized []finalizable
+	callers     []*env
+	results     []Value
+
 	// assignMoves holds the result of moveOfAssign for each assignment that
 	// ran, and assignWalks counts the assignments in it.
 	assignMoves map[*ast.Assign]assignMove
@@ -733,6 +743,7 @@ func New() *Interp {
 		Funcs:        map[string]*ast.FuncDecl{},
 		arrayCOW:     arrayCOWFromEnv(),
 		traitMethods: map[string]string{},
+		finalizers:   map[string]string{},
 		keyEqs:       map[string]string{},
 		Enums:        map[string]*ast.EnumDecl{},
 		Builtins:     map[string]*Builtin{},
@@ -6467,6 +6478,9 @@ func (i *Interp) Register(fn *ast.FuncDecl) {
 		if fn.MethodSimpleName == "eq" && checker.SimpleTraitName(fn.ImplTrait) == "Eq" {
 			i.keyEqs[fn.MethodRecv] = fn.Name
 		}
+		if fn.MethodSimpleName == "drop" && checker.SimpleTraitName(fn.ImplTrait) == "Drop" {
+			i.finalizers[fn.MethodRecv] = fn.Name
+		}
 	}
 }
 
@@ -6506,7 +6520,13 @@ func (i *Interp) findVariantOn(name, enumName string) (*ast.EnumDecl, int, bool)
 	return nil, 0, false
 }
 
-func (i *Interp) CallByName(name string, args []Value) (Value, error) {
+func (i *Interp) CallByName(name string, args []Value) (out Value, err error) {
+	mark := len(i.unfinalized)
+	defer func() {
+		if end := i.endScope(mark, nil, out, err); end != nil {
+			out, err = nil, end
+		}
+	}()
 	if fn, ok := i.Funcs[name]; ok {
 		return i.callFunc(fn, args)
 	}
@@ -6760,7 +6780,7 @@ func (i *Interp) runBody(e *env, fn *ast.FuncDecl, args []Value) (Value, error) 
 		i.callDepth--
 	}()
 	i.deferStack = append(i.deferStack, nil)
-	r, err := i.execBlock(fn.Body, e)
+	r, err := i.execStmts(fn.Body, e)
 	defers := i.deferStack[len(i.deferStack)-1]
 	i.deferStack = i.deferStack[:len(i.deferStack)-1]
 	if err != nil {
@@ -6845,7 +6865,17 @@ func (i *Interp) leaveScope(e *env) {
 	e.releaseScope()
 }
 
-func (i *Interp) execBlock(b *ast.Block, parent *env) (result, error) {
+func (i *Interp) execBlock(b *ast.Block, parent *env) (out result, err error) {
+	mark := len(i.unfinalized)
+	defer func() {
+		if end := i.endScope(mark, parent, out.val, err); end != nil {
+			out, err = result{}, end
+		}
+	}()
+	return i.execStmts(b, parent)
+}
+
+func (i *Interp) execStmts(b *ast.Block, parent *env) (result, error) {
 	e := newEnv(parent)
 	i.envs = append(i.envs, e)
 	defer i.leaveScope(e)
@@ -7815,7 +7845,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				return nil, fmt.Errorf("interp: variant %s expects %d payload(s); call it instead",
 					x.Name, len(ed.Variants[idx].Payloads))
 			}
-			return &Enum{EnumName: ed.Name, VariantName: x.Name, Index: idx}, nil
+			return i.finalized(ed.Name, &Enum{EnumName: ed.Name, VariantName: x.Name, Index: idx}), nil
 		}
 		if _, ok := i.Builtins[x.Name]; ok {
 			return nil, fmt.Errorf("interp: builtin %q can only be called, not used as a value", x.Name)
@@ -8171,7 +8201,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 			storeArray(v)
 			s.Fields[f.Name] = v
 		}
-		return s, nil
+		return i.finalized(x.TypeName, s), nil
 	case *ast.TupleLit:
 		out := newArray(len(x.Elems))
 		out.b.holdsElems = true
@@ -8192,7 +8222,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 						return nil, fmt.Errorf("interp: variant %s.%s expects %d payload(s); call it instead",
 							tid.Name, x.Field, len(ed.Variants[idx].Payloads))
 					}
-					return &Enum{EnumName: ed.Name, VariantName: x.Field, Index: idx}, nil
+					return i.finalized(ed.Name, &Enum{EnumName: ed.Name, VariantName: x.Field, Index: idx}), nil
 				}
 			}
 		}
@@ -8288,7 +8318,13 @@ func (i *Interp) evalSlice(x *ast.SliceExpr, env *env) (Value, error) {
 	return nil, fmt.Errorf("unreachable: srcV type %T not Array/String after pre-check", srcV)
 }
 
-func (i *Interp) evalBlockExpr(x *ast.BlockExpr, env *env) (Value, error) {
+func (i *Interp) evalBlockExpr(x *ast.BlockExpr, env *env) (out Value, err error) {
+	mark := len(i.unfinalized)
+	defer func() {
+		if end := i.endScope(mark, env, out, err); end != nil {
+			out, err = nil, end
+		}
+	}()
 	blockEnv := newEnv(env)
 	defer blockEnv.releaseScope()
 	for _, s := range x.Stmts {
@@ -8327,10 +8363,16 @@ func (i *Interp) evalVariantLit(x *ast.StructLit, env *env) (Value, error) {
 		storeArray(v)
 		payloads[at] = v
 	}
-	return &Enum{EnumName: ed.Name, VariantName: x.TypeName, Index: idx, Payloads: payloads}, nil
+	return i.finalized(ed.Name, &Enum{EnumName: ed.Name, VariantName: x.TypeName, Index: idx, Payloads: payloads}), nil
 }
 
-func (i *Interp) evalCall(c *ast.Call, env *env) (Value, error) {
+func (i *Interp) evalCall(c *ast.Call, env *env) (out Value, err error) {
+	mark := len(i.unfinalized)
+	defer func() {
+		if end := i.endScope(mark, env, out, err); end != nil {
+			out, err = nil, end
+		}
+	}()
 	fa, ok := c.Callee.(*ast.FieldAccess)
 	if c.DynTrait == "" && !(ok && isBoundCall(c)) {
 		return i.evalCallOn(c, nil, env)
@@ -8447,6 +8489,10 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	}
 	disownAll(args[:held])
 	i.callAt = c.P
+	if len(i.finalizers) > 0 {
+		i.callers = append(i.callers, env)
+		defer func() { i.callers = i.callers[:len(i.callers)-1] }()
+	}
 	if dstView != nil {
 		return builtinRawMemcpyToView(i, args, srcView != nil)
 	}
@@ -8492,7 +8538,7 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 				for _, p := range args {
 					storeArray(p)
 				}
-				return &Enum{EnumName: ed.Name, VariantName: id.Name, Index: idx, Payloads: args}, nil
+				return i.finalized(ed.Name, &Enum{EnumName: ed.Name, VariantName: id.Name, Index: idx, Payloads: args}), nil
 			}
 		}
 		if callee != nil {

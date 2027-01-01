@@ -71,7 +71,11 @@ pub struct NativeHandle { reader: Option[Reader], writer: Option[Writer], direct
 
 pub struct Payload { text: string, words: i64[], edges: Ref[], closure: Option[ClosureCode], handle: Option[NativeHandle] }
 
-struct Node { generation: i64, active: bool, payload: Payload, next_free: i32 }
+// `holder` is not_waiting for a node with no finalizer. For a node that waits
+// for one, it is the last node that got an edge to it, or -1.
+struct Node { generation: i64, active: bool, payload: Payload, next_free: i32, holder: i32 }
+
+const not_waiting: i32 = -2;
 
 struct State { nodes: Node[], first_free: i32, next_collection: i32, collections: i64, scanned: i64 }
 
@@ -81,10 +85,14 @@ struct Counts { generations: i64[], values: i32[] }
 // before it reaches the allocator the interpreter itself runs on.
 pub struct RawBlocks { addrs: i64[], sizes: i32[], live: bool[] }
 
+// The nodes that stand for the values that wait for a finalizer, oldest first.
+// Each one has one count for its place in the list.
+struct Finalizable { refs: Ref[] }
+
 // `depth` is the number of Fern calls that are active, and `call_at` is the
 // line and the column of the call expression that is being dispatched.
 // `workers` is the number of worker bodies that run inline now.
-pub struct Heap { state: Cell[State], counts: Cell[Counts], raw: Cell[RawBlocks], serials: Cell[i64], depth: Cell[i64], call_at: Cell[(i32, i32)], workers: Cell[i64] }
+pub struct Heap { state: Cell[State], counts: Cell[Counts], raw: Cell[RawBlocks], serials: Cell[i64], depth: Cell[i64], call_at: Cell[(i32, i32)], workers: Cell[i64], unfinalized: Cell[Finalizable] }
 
 pub struct Root { heap: Heap, reference: Ref }
 
@@ -110,7 +118,7 @@ function empty_payload(): Payload {
 }
 
 pub function create(): Heap {
-  Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64) }
+  Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64), unfinalized: cell_new(Finalizable { refs: [] }) }
 }
 
 // A number that no earlier call gave. It is never zero.
@@ -180,20 +188,132 @@ impl mem.Drop for Root {
   }
 }
 
-function live(s: State, r: Ref): bool {
-  r.slot >= 0 && r.slot < s.nodes.len() && s.nodes[r.slot].active && s.nodes[r.slot].generation == r.generation
+function set_holder(h: Heap, root: Root, holder: i32): () {
+  let slot = root.reference.slot;
+  let s = h.state.replace(empty_state());
+  h.state.set(State { ...s, nodes: s.nodes.with(slot, Node { ...s.nodes[slot], holder: holder }) });
 }
 
-function reclaimed(own s: State, counts: Counts): State {
-  let marked: bool[] = [];
-  let work: i32[] = [];
-  for i in 0..s.nodes.len() {
-    let root = s.nodes[i].active && counts.values[i] > 0;
-    marked = marked.append(root);
-    if root {
-      require(s.nodes[i].generation == counts.generations[i]);
-      work = work.append(i);
+// A node for a value that has a finalizer. `text` and `edges` are the value.
+// Each copy of the value holds the Root.
+pub function await_finalizer(h: Heap, text: string, edges: Root[]): Root {
+  let root = allocate(h, text, [], edges);
+  change_count(h.counts, root.reference, 1, false);
+  set_holder(h, root, -1);
+  let waiting = h.unfinalized.replace(Finalizable { refs: [] });
+  h.unfinalized.set(Finalizable { refs: waiting.refs.append(root.reference) });
+  root
+}
+
+// Makes `slot` the holder of each edge that waits for a finalizer.
+function held(own s: State, edges: Ref[], slot: i32): State {
+  for edge in edges {
+    if s.nodes[edge.slot].holder != not_waiting {
+      s = State { ...s, nodes: s.nodes.with(edge.slot, Node { ...s.nodes[edge.slot], holder: slot }) };
     }
+  }
+  s
+}
+
+// True when a walk up the holders of the waiting node `slot` finds a count
+// that is not for the list. False does not show that nothing holds the node:
+// a node before the last holder can still hold it.
+function rooted(s: State, counts: Counts, slot: i32): bool {
+  let at = slot;
+  for _ in 0..16 {
+    let up = s.nodes[at].holder;
+    if up < 0 || !s.nodes[up].active {
+      return false;
+    }
+    let found = false;
+    for edge in s.nodes[up].payload.edges {
+      found = found || edge.slot == at;
+    }
+    if !found {
+      return false;
+    }
+    if counts.values[up] > (if s.nodes[up].holder == not_waiting { 0 } else { 1 }) {
+      return true;
+    }
+    at = up;
+  }
+  false
+}
+
+pub function unfinalized(h: Heap): i32 {
+  h.unfinalized.get().refs.len()
+}
+
+// Takes each value out of the list from place `mark` that no Root and no live
+// node holds, oldest first. A value that another dead value holds stays.
+pub function take_dead(h: Heap, mark: i32): Root[] {
+  let refs = h.unfinalized.get().refs;
+  let counts = h.counts.get();
+  let s = h.state.get();
+  let dead: i32[] = [];
+  let search = false;
+  for i in mark..refs.len() {
+    let slot = refs[i].slot;
+    if counts.values[slot] == 1 && !rooted(s, counts, slot) {
+      dead = dead.append(i);
+      search = search || s.nodes[slot].holder >= 0;
+    }
+  }
+  if dead.len() == 0 {
+    return [];
+  }
+  if search {
+    let from: i32[] = [];
+    for i in 0..s.nodes.len() {
+      if s.nodes[i].active && counts.values[i] > (if s.nodes[i].holder == not_waiting { 0 } else { 1 }) {
+        from = from.append(i);
+      }
+    }
+    let found = reached(s, from);
+    dead = dead.filter((i: i32): bool => !found[refs[i].slot]);
+    let inner: i32[] = [];
+    for r in refs {
+      if counts.values[r.slot] == 1 && !found[r.slot] {
+        for edge in s.nodes[r.slot].payload.edges {
+          inner = inner.append(edge.slot);
+        }
+      }
+    }
+    found = reached(s, inner);
+    dead = dead.filter((i: i32): bool => !found[refs[i].slot]);
+  }
+  let out: Root[] = [];
+  let kept: Ref[] = [];
+  for i in 0..refs.len() {
+    if out.len() < dead.len() && dead[out.len()] == i {
+      // The Root takes the count of the list.
+      out = out.append(Root { heap: h, reference: refs[i] });
+    } else {
+      kept = kept.append(refs[i]);
+    }
+  }
+  h.unfinalized.set(Finalizable { refs: kept });
+  for root in out {
+    set_holder(h, root, not_waiting);
+  }
+  out
+}
+
+function unmarked(n: i32): bool[] {
+  let out: bool[] = [];
+  for _ in 0..n {
+    out = out.append(false);
+  }
+  out
+}
+
+// The nodes that a walk from the nodes in `from` finds, with those nodes.
+function reached(s: State, from: i32[]): bool[] {
+  let marked = unmarked(s.nodes.len());
+  let work: i32[] = [];
+  for i in from {
+    marked = marked.with(i, true);
+    work = work.append(i);
   }
   let at = 0;
   while at < work.len() {
@@ -206,12 +326,28 @@ function reclaimed(own s: State, counts: Counts): State {
     }
     at += 1;
   }
+  marked
+}
+
+function live(s: State, r: Ref): bool {
+  r.slot >= 0 && r.slot < s.nodes.len() && s.nodes[r.slot].active && s.nodes[r.slot].generation == r.generation
+}
+
+function reclaimed(own s: State, counts: Counts): State {
+  let roots: i32[] = [];
+  for i in 0..s.nodes.len() {
+    if s.nodes[i].active && counts.values[i] > 0 {
+      require(s.nodes[i].generation == counts.generations[i]);
+      roots = roots.append(i);
+    }
+  }
+  let marked = reached(s, roots);
   let first_free = -1;
   let live_count = 0;
   for i in 0..s.nodes.len() {
     if s.nodes[i].active && !marked[i] {
       require(counts.values[i] == 0);
-      s = State { ...s, nodes: s.nodes.with(i, Node { generation: s.nodes[i].generation, active: false, payload: empty_payload(), next_free: -1 }) };
+      s = State { ...s, nodes: s.nodes.with(i, Node { generation: s.nodes[i].generation, active: false, payload: empty_payload(), next_free: -1, holder: not_waiting }) };
     }
     if s.nodes[i].active {
       live_count += 1;
@@ -277,7 +413,8 @@ function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], cl
     slot = s.nodes.len();
   }
   let payload = Payload { text: text, words: words, edges: references(s, edges), closure: closure, handle: handle };
-  let node = Node { generation: generation, active: true, payload: payload, next_free: -1 };
+  s = held(s, payload.edges, slot);
+  let node = Node { generation: generation, active: true, payload: payload, next_free: -1, holder: not_waiting };
   let r = Ref { slot: slot, generation: generation };
   if slot == s.nodes.len() {
     s = State { ...s, nodes: s.nodes.append(node) };
@@ -315,6 +452,7 @@ pub function replace(root: Root, text: string, words: i64[], edges: Root[]): () 
   let s = h.state.replace(empty_state());
   require(live(s, r));
   let payload = Payload { text: text, words: words, edges: references(s, edges), closure: None, handle: None };
+  s = held(s, payload.edges, r.slot);
   h.state.set(State { ...s, nodes: s.nodes.with(r.slot, Node { ...s.nodes[r.slot], payload: payload }) });
 }
 
