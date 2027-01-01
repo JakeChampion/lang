@@ -1,6 +1,7 @@
 package e2eharness
 
-const BufByteRangeProgram = `function matches(out: u8[], at: i32, lo: i32, n: i32): bool {
+const BufByteRangeProgram = `import "std/builder";
+function matches(out: u8[], at: i32, lo: i32, n: i32): bool {
     let i: i32 = 0;
     while (i < n) {
         if (out[at + i] != (lo + i) as u8) { return false; }
@@ -13,26 +14,25 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < bytes.len()) { bytes = bytes.with(i, i as u8); i = i + 1; }
     let saved: u8[] = bytes;
-    let h: usize = buf_new(1);
-    let other: usize = buf_new(0);
+    let h = builder.new(1);
+    let other = builder.new(0);
     let empty: u8[] = [];
-    buf_push_bytes_range(h, empty, 0 - 2147483647 - 1, 2147483647);
-    buf_push_bytes_range(h, bytes, 2147483647, 0 - 2147483647 - 1);
-    buf_push_bytes_range(h, bytes, -9, -1);
-    buf_push_bytes_range(h, bytes, 9, 4);
-    buf_push_bytes_range(h, bytes, 300, 400);
-    if (buf_len(h) != 0) { return 1; }
-    buf_push_byte(h, 99);
-    buf_push_bytes_range(h, bytes, 0 - 2147483647 - 1, 2147483647);
+    h.push_bytes_range(empty, 0 - 2147483647 - 1, 2147483647);
+    h.push_bytes_range(bytes, 2147483647, 0 - 2147483647 - 1);
+    h.push_bytes_range(bytes, -9, -1);
+    h.push_bytes_range(bytes, 9, 4);
+    h.push_bytes_range(bytes, 300, 400);
+    if (h.len() != 0) { return 1; }
+    h.push_byte(99);
+    h.push_bytes_range(bytes, 0 - 2147483647 - 1, 2147483647);
     let k: i32 = 0;
     while (k <= 40) {
-        buf_push_bytes_range(h, bytes, k % 7, k % 7 + k);
+        h.push_bytes_range(bytes, k % 7, k % 7 + k);
         k = k + 1;
     }
-    buf_push_bytes_range(other, bytes, 254, 300);
-    let out: u8[] = buf_take_bytes(h);
-    let tail: u8[] = buf_take_bytes(other);
-    buf_free(other);
+    other.push_bytes_range(bytes, 254, 300);
+    let out: u8[] = h.take_bytes();
+    let tail: u8[] = other.take_bytes();
     if (out.len() != 1077 || out[0] != 99 || !matches(out, 1, 0, 256)) { return 2; }
     if (tail.len() != 2 || tail[0] != 254 || tail[1] != 255) { return 3; }
     let at: i32 = 257;
@@ -42,14 +42,13 @@ function main(): i32 {
         at = at + k;
         k = k + 1;
     }
-    if (buf_len(h) != 0) { return 5; }
+    if (h.len() != 0) { return 5; }
     k = 0;
-    while (k < 513) { buf_push_bytes_range(h, bytes, 0, 256); k = k + 1; }
+    while (k < 513) { h.push_bytes_range(bytes, 0, 256); k = k + 1; }
     bytes = bytes.with(0, 88 as u8);
-    let big: u8[] = buf_take_bytes(h);
-    buf_push_bytes_range(h, bytes, 0, 1);
-    let changed: u8[] = buf_take_bytes(h);
-    buf_free(h);
+    let big: u8[] = h.take_bytes();
+    h.push_bytes_range(bytes, 0, 1);
+    let changed: u8[] = h.take_bytes();
     if (changed.len() != 1 || changed[0] != 88 || saved[0] != 0 || out[1] != 0) { return 6; }
     if (big.len() != 131328) { return 7; }
     i = 0;

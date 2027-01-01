@@ -2803,9 +2803,9 @@ closed it.
 ### tr's translation and deletion, dd's case tables, 2026-09-23 (GNU coreutils 9.12)
 
 Two kernels join the builder family on every backend and in both
-compilers. `buf_push_mapped(b, s, table)` appends `table[c]` for each byte
+compilers. `b.push_mapped(s, table)` appends `table[c]` for each byte
 `c` of `s`, or `c` unchanged when it is past the table's end.
-`buf_push_filtered(b, s, drop)` appends each byte whose `drop[c]` is zero,
+`b.push_filtered(s, drop)` appends each byte whose `drop[c]` is zero,
 or that is past the table's end. `io_buffered`'s `write_mapped` and
 `write_filtered` wrap them. Before them, `tr SET1 SET2` translated through a
 `.with` loop into a fresh `u8[]`, copied that into a string and copied the
@@ -2847,7 +2847,7 @@ bytes a turn into two counts.
 
 ### cat's spelling as one expansion, 2026-09-23 (GNU coreutils 9.12)
 
-`buf_push_expanded(b, s, table)` joins the builder kernels on every backend
+`b.push_expanded(s, table)` joins the builder kernels on every backend
 and in both compilers. It appends each byte `c` of `s` as the eight-byte
 record at `table[c * 8]`: a length byte (above 7 counts as 7), then the
 bytes. A byte whose record is not wholly inside the table passes through.
@@ -3718,11 +3718,11 @@ its first operand. Measured: the open is `O_RDONLY | O_NONBLOCK`, since
 `stty -F` on a FIFO with no writer answers `Inappropriate ioctl for device` at
 once rather than waiting for a peer.
 
-`buf_push_u64(h, v)` (#9221) is not a syscall wrapper at all — it is eight
+`h.push_u64(v)` (#9221) is not a syscall wrapper at all — it is eight
 bytes into the capacity-carrying builder in one store, little-endian, which is
 how every target holds a u64. It exists because a byte at a time is not fast
 enough to be worth having: a generator whose arithmetic costs 2.5 ms for 4 MiB
-of words spent 23 ms handing the bytes over one `buf_push_byte` call each, and
+of words spent 23 ms handing the bytes over one `push_byte` call each, and
 35 ms through an array append. With it, `std/rand`'s `rng_fill` produces 4 MiB
 in 5.6 ms where `random_bytes` needs 15.3, which is what `shred`'s random
 passes are built on. Its SSA lowering in the self-hosted compiler is

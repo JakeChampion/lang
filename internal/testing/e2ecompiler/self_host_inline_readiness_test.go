@@ -61,21 +61,22 @@ function main(): i32 {
 // count passes a word read out of its parameter to a call, so no caller
 // takes its body. low, mid and top are each called one time, and each must
 // still go into its caller.
-const inlineRefusedCalleeProgram = `@noinline function probe(n: i32): i32 { return n; }
-function count(b: usize[]): i32 { return probe(buf_len(b[0])); }
-function low(b: usize[], set: i32[]): i32 {
+const inlineRefusedCalleeProgram = `import "std/builder";
+@noinline function probe(n: i32): i32 { return n; }
+function count(b: builder.Builder[]): i32 { return probe(b[0].len()); }
+function low(b: builder.Builder[], set: i32[]): i32 {
   if (set[1] > 100) { return 0 - 1; }
   return count(b) + set[0];
 }
-function mid(b: usize[], set: i32[]): i32 {
+function mid(b: builder.Builder[], set: i32[]): i32 {
   if (set[0] < 0) { return 0 - 2; }
   return low(b, set) + set[1];
 }
-function top(b: usize[], set: i32[]): i32 {
+function top(b: builder.Builder[], set: i32[]): i32 {
   if (set[0] > 100000) { return 0 - 3; }
   return mid(b, set) + 1;
 }
-@noinline function round(b: usize[], i: i32): i32 {
+@noinline function round(b: builder.Builder[], i: i32): i32 {
   let set = [i, 2];
   let sum = 0;
   for k in 0..3 {
@@ -83,16 +84,15 @@ function top(b: usize[], set: i32[]): i32 {
   }
   return sum;
 }
-@noinline function make(h: usize): usize[] { return [h]; }
+@noinline function make(h: builder.Builder): builder.Builder[] { return [h]; }
 function main(): i32 {
-  let h: usize = buf_new(8);
-  buf_push_byte(h, 1);
-  let b: usize[] = make(h);
+  let h = builder.new(8);
+  h.push_byte(1);
+  let b = make(h);
   let sum = 0;
   for i in 0..1000 {
     sum += round(b, i);
   }
-  buf_free(h);
   print(sum);
   return 0;
 }
@@ -101,13 +101,14 @@ function main(): i32 {
 // The word that count reads is a field of a record with a finalizer. The
 // plan keeps the record for as long as the word lives, so count goes into
 // its caller.
-const inlineOwnedWordProgram = `import "core/mem";
-struct Blk { h: usize }
+const inlineOwnedWordProgram = `import "std/builder";
+import "core/mem";
+struct Blk { h: builder.Builder }
 impl mem.Drop for Blk {
-  function (self: Blk) drop(): () { buf_push_byte(self.h, 9); }
+  function (self: Blk) drop(): () { self.h.push_byte(9); }
 }
 @noinline function probe(n: i32): i32 { return n; }
-function count(b: Blk): i32 { return probe(buf_len(b.h)); }
+function count(b: Blk): i32 { return probe(b.h.len()); }
 function low(b: Blk, set: i32[]): i32 {
   if (set[1] > 100) { return 0 - 1; }
   return count(b) + set[0];
@@ -128,16 +129,15 @@ function top(b: Blk, set: i32[]): i32 {
   }
   return sum;
 }
-@noinline function make(h: usize): Blk { return Blk { h: h }; }
+@noinline function make(h: builder.Builder): Blk { return Blk { h: h }; }
 function main(): i32 {
-  let h: usize = buf_new(8);
-  buf_push_byte(h, 1);
+  let h = builder.new(8);
+  h.push_byte(1);
   let b: Blk = make(h);
   let sum = 0;
   for i in 0..1000 {
     sum += round(b, i);
   }
-  buf_free(h);
   print(sum);
   return 0;
 }

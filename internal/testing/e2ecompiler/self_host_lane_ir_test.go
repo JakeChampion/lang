@@ -453,7 +453,7 @@ function main(): i32 {
     i = i + 1;
   }
   if (target == platforms.X86LinuxTarget) {
-    print(asm_ir.emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, 0 - 1, cache, g.physical, d.sub.rt_lower, 0 as usize, asmcore.env_switches()));
+    print(asm_ir.emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, 0 - 1, cache, g.physical, d.sub.rt_lower, None, asmcore.env_switches()));
   } else if (target == platforms.Arm64LinuxTarget) {
     let state = asmcore.new_state();
     state = asmcore.EmitState { ...state, struct_decls: g.stab, funcs: g.im.funcs, rt_lower: d.sub.rt_lower };

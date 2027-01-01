@@ -2,6 +2,8 @@
 // A method call takes its loans from the declared method. An argument that
 // moves into an `own` parameter lends nothing to the result. Thus the handle
 // of a declared type in the result is usable after the argument moved.
+import "std/builder";
+
 struct Session { fd: i32 }
 
 function (own s: Session) close(): i32 {
@@ -16,7 +18,7 @@ function (s: Session) write_framed(own buf: u8[]): Result[Step, i32] {
 
 enum Tls { Plain, Secured(Session) }
 
-struct Conns { tls: Tls[], out: usize }
+struct Conns { tls: Tls[], out: builder.Builder }
 
 function send_raw(own c: Conns, payload: u8[]): own (Conns, i32) {
   return (c, payload.len());
@@ -25,8 +27,8 @@ function send_raw(own c: Conns, payload: u8[]): own (Conns, i32) {
 function send_out(own c: Conns, at: i32): own (Conns, i32) {
   match (c.tls[at]) {
     Secured(sess) => {
-      buf_push(c.out, "abc");
-      let framed = buf_take_bytes(c.out);
+      c.out.push("abc");
+      let framed = c.out.take_bytes();
       c = Conns { ...c, tls: c.tls.with(at, Plain) };
       match (sess.write_framed(framed)) {
         Ok(step) => {
@@ -44,7 +46,7 @@ function send_out(own c: Conns, at: i32): own (Conns, i32) {
 }
 
 function main(): i32 {
-  let c = Conns { tls: [Secured(Session { fd: 1 })], out: buf_new(8) };
+  let c = Conns { tls: [Secured(Session { fd: 1 })], out: builder.new(8) };
   let (c2, n) = send_out(c, 0);
   match (c2.tls[0]) {
     Secured(sess) => {
@@ -54,6 +56,5 @@ function main(): i32 {
       print("plain");
     }
   }
-  buf_free(c2.out);
   return 0;
 }

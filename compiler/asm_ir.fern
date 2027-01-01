@@ -24,6 +24,7 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
 import "./platforms";
+import "std/builder";
 import "std/string";
 import "core/cmp";
 
@@ -8317,10 +8318,9 @@ function ssa_kernel_clobbers(f: ssa.SFunc, ops: ir.Op[], s: asmcore.EmitState): 
 
 // 0 when the text of the kernel is not safe to live across.
 function ssa_kernel_mask(o: ir.Op, s: asmcore.EmitState): i32 {
-  let h = buf_new(256);
-  let _ = emit_str_op(o, Flat { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.FlatOpIns, result: -1, args: [], imm: 0, str: "", counted: false }, reg_of: [], probe: true }, asmcore.EmitState { ...s, capture: h });
-  let arm = buf_take(h);
-  buf_free(h);
+  let h = builder.new(256);
+  let _ = emit_str_op(o, Flat { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.FlatOpIns, result: -1, args: [], imm: 0, str: "", counted: false }, reg_of: [], probe: true }, s.captured_in(h));
+  let arm = h.take();
   let mask = ssa_text_clobbers(arm);
   if mask < 0 { 0 } else { mask }
 }
@@ -11115,10 +11115,10 @@ function ssa_rc_prim(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitS
   if !s.retain_sites || ins.str != "__fern_rc_is_unique" {
     return ssa_rc_prim_emit(ins, reg_of, lp, s);
   }
-  let h = buf_new(512);
+  let outer = s.home();
   let site = ssaprepare.UniqueSite { input: ins.args[0], result: ins.result, input_home: reg_of[ins.args[0]], result_home: reg_of[ins.result], cached: s.ssa_x0, flags: false, aligned: ssa.aligned_count(ins), inverted: false, join: lp + "rcuniq" + util.i32_to_string(ins.result), text: "" };
-  let out = ssa_rc_prim_emit(ins, reg_of, lp, asmcore.EmitState { ...s, capture: h });
-  asmcore.finish_unique_site(out, h, s.capture, site)
+  let out = ssa_rc_prim_emit(ins, reg_of, lp, s.captured_in(builder.new(512)));
+  asmcore.finish_unique_site(out, outer, site)
 }
 
 function ssa_rc_prim_emit(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -13984,10 +13984,10 @@ function ssa_fused_test(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: string, 
   if !s.retain_sites || !fu.unique {
     return ssa_fused_test_emit(fr, reg_of, fu, join, s);
   }
-  let h = buf_new(512);
+  let outer = s.home();
   let site = ssaprepare.UniqueSite { input: fu.a, result: -1, input_home: reg_of[fu.a], result_home: -1, cached: s.ssa_x0, flags: true, aligned: fu.aligned, inverted: fu.inverted, join: join, text: "" };
-  let out = ssa_fused_test_emit(fr, reg_of, fu, join, asmcore.EmitState { ...s, capture: h });
-  asmcore.finish_unique_site(out, h, s.capture, site)
+  let out = ssa_fused_test_emit(fr, reg_of, fu, join, s.captured_in(builder.new(512)));
+  asmcore.finish_unique_site(out, outer, site)
 }
 
 function ssa_fused_test_emit(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -14369,9 +14369,9 @@ function emit_ssa_function_x86(prepared: ssaprepare.Body, label_name: string, en
   if !s.retain_prepared || s.records() {
     return emit_ssa_allocated_x86(prepared, label_name, entry, context, s);
   }
-  let h = buf_new(4096);
-  let out = emit_ssa_allocated_x86(prepared, label_name, entry, context, asmcore.EmitState { ...s, capture: h, native_sites: [], retain_sites: true });
-  asmcore.finish_native_text(out, h, s.capture, s.native_sites, s.retain_sites)
+  let outer = s.home();
+  let out = emit_ssa_allocated_x86(prepared, label_name, entry, context, asmcore.EmitState { ...s.captured_in(builder.new(4096)), native_sites: [], retain_sites: true });
+  asmcore.finish_native_text(out, outer, s.native_sites, s.retain_sites)
 }
 
 function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, entry: ssaprepare.ReleaseEntry, context: Option[ssaprepare.Context], s: asmcore.EmitState): asmcore.EmitState {
@@ -14490,11 +14490,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if canary > 0 {
     frame += 8;
   }
-  let outer = s.capture;
-  let body = 0 as usize;
+  let outer = s.home();
   if leaf {
-    body = buf_new(4096);
-    s = asmcore.EmitState { ...s, capture: body };
+    s = s.captured_in(builder.new(4096));
   } else if split.early.len() > 0 {
     s = asmcore.EmitState { ...ssa_cfi(s, cfikind.RememberStateCfi, "", 0), ssa_trap_suffix: leaf_trap(saved.len()) };
   } else if bare {
@@ -14599,9 +14597,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
   }
   if leaf {
-    let text = buf_take(body);
-    buf_free(body);
-    s = asmcore.EmitState { ...s, capture: outer };
+    let text = s.sink.take();
+    s = s.back_to(outer);
     if ssa_needs_frame(text) {
       framed = true;
       s = ssa_frame(s, saved, frame, 0);
@@ -15685,12 +15682,12 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
 }
 
 // The functions of a unit, ready for emission.
-struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: bool }
+struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], rules: irverifygate.Rules, globl_defs: bool }
 
 // Emits the functions between the first bound and the last one.
-function emit_bodies(work: Bodies, bounds: i32[], s: asmcore.EmitState): asmcore.EmitState {
+function emit_bodies(work: Bodies, vgate: irverifygate.Gate, bounds: i32[], s: asmcore.EmitState): asmcore.EmitState {
   if bounds.len() < 3 {
-    return emit_range(work, bounds[0], bounds[1], s);
+    return emit_range(work, vgate, bounds[0], bounds[1], s);
   }
   let source = asmcore.part_source(s);
   asmcore.with_divided(s, bounds, (from: i32, to: i32): asmcore.Part => emit_part(work, source, from, to))
@@ -15698,10 +15695,10 @@ function emit_bodies(work: Bodies, bounds: i32[], s: asmcore.EmitState): asmcore
 
 function emit_part(work: Bodies, source: asmcore.PartSource, from: i32, to: i32): asmcore.Part {
   let s = asmcore.part_state(source);
-  asmcore.part_of(emit_range(Bodies { ...work, vgate: irverifygate.with_memo(work.vgate, s.memo) }, from, to, s))
+  asmcore.part_of(emit_range(work, irverifygate.gate_of(work.rules, s.memo), from, to, s))
 }
 
-function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asmcore.EmitState {
+function emit_range(work: Bodies, vgate: irverifygate.Gate, from: i32, to: i32, s: asmcore.EmitState): asmcore.EmitState {
   for fi in from..to {
     let r = ircore.produced(work.cache, fi, work.funcs[fi]);
     if r.superseded {
@@ -15711,7 +15708,7 @@ function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asm
       let label = "__fn_" + asmcore.sanitize_label(ast.decl_key(work.funcs[fi]));
       s = s.write(".globl " + label + "\n.globl " + label + ".r\n");
     }
-    s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, work.vgate);
+    s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, vgate);
   }
   s
 }
@@ -15726,8 +15723,8 @@ function emit_module_funcs(mod: ast.Module, all_funcs: ast.FuncDecl[], s: asmcor
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, lo, hh, cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, lo, hh, cache, ssa_nargs());
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: globl_defs };
-  s = emit_bodies(work, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
+  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, rules: vgate.rules, globl_defs: globl_defs };
+  s = emit_bodies(work, vgate, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
@@ -15748,11 +15745,10 @@ pub function module_runtime_needs(mod: ast.Module, all_funcs: ast.FuncDecl[], al
   s = asmcore.with_funcs(asmcore.EmitState { ...s, struct_decls: all_structs, retain_prepared: false, memo: irverifygate.open_memo("x86-64") }, all_funcs);
   s = emit_module_funcs(mod, all_funcs, s, false, 0, -1, cache, physical);
   irverifygate.close_memo(s.memo);
-  s.release();
   s.needed
 }
 
-pub function emit_module_or_error_sub(mod: ast.Module, sub: ircore.Sub, recs: usize): string {
+pub function emit_module_or_error_sub(mod: ast.Module, sub: ircore.Sub, recs: Option[builder.Builder]): string {
   if !sub.checked {
     let parse_errs = asmcore.parse_unknown_errors_module(mod);
     if parse_errs.len() > 0 {
@@ -15782,19 +15778,19 @@ pub function emit_module_or_error_sub(mod: ast.Module, sub: ircore.Sub, recs: us
   ""
 }
 
-pub function emit_module_ir_gated_sub(mod: ast.Module, sub: ircore.Sub, recs: usize): string {
+pub function emit_module_ir_gated_sub(mod: ast.Module, sub: ircore.Sub, recs: Option[builder.Builder]): string {
   let g = match ircore.gate_program(mod, sub) { Some(g) => g, None => { return ""; } };
   emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches)
 }
 
-pub function emit_module_ir_unit_flat(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {
+pub function emit_module_ir_unit_flat(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches): string {
   emit_module_ir_unit_prepared(mod, is_entry, globl_defs, str_ns, extra_needs, all_funcs, all_structs, lo, hi, cache, physical, rt, recs, sw, false).text
 }
 
-pub function emit_module_ir_unit_prepared(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches, retain: bool): ssaprepare.Output {
+pub function emit_module_ir_unit_prepared(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches, retain: bool): ssaprepare.Output {
   let s = asmcore.new_state();
   s = asmcore.EmitState { ...s, retain_prepared: retain, memo: irverifygate.open_memo("x86-64") };
-  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs }, sw), mod), all_funcs);
+  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs.unwrap_or(s.recs), recording: recs.is_some() }, sw), mod), all_funcs);
   let derrs = asmcore.display_errs_module(mod);
   if derrs.len() > 0 {
     eprint(util.format_diags(derrs));
@@ -15879,7 +15875,7 @@ function emit_entry_runtime_settled(s0: asmcore.EmitState): asmcore.EmitState {
   let settled = false;
   let out = s0;
   while !settled {
-    let m = buf_new(256);
+    let m = builder.new(256);
     let t = emit_entry_runtime(s.runtime_pass(m));
     settled = asmcore.settles(t, s.needed.len(), m);
     let back = asmcore.runtime_kept(t, s0, settled);

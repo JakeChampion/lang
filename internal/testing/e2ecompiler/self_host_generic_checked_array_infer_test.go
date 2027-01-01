@@ -41,13 +41,13 @@ function main(): i32 {
     match (wrap(grid)) { Packed(g) => { return g.len() * 10 + g[2][1].len(); } }
     return 3;
 }`, 32},
-	{"byte-width", `function last[T](xs: T[]): T { return xs[xs.len() - 1]; }
+	{"byte-width", `import "std/builder";
+function last[T](xs: T[]): T { return xs[xs.len() - 1]; }
 function main(): i32 {
     let argv = args();
-    let h = buf_new(8);
-    buf_push(h, argv[argv.len() - 1]);
-    let bytes = buf_take_bytes(h);
-    buf_free(h);
+    let h = builder.new(8);
+    h.push(argv[argv.len() - 1]);
+    let bytes = h.take_bytes();
     let alias = bytes;
     let b = last(alias);
     if (b != b'e') { return 1; }

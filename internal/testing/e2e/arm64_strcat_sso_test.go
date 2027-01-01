@@ -109,12 +109,12 @@ func TestArm64StrcatSlice(t *testing.T) {
 }
 
 func TestArm64StrcatBufPush(t *testing.T) {
-	_, stderr, code := runLeakCheckArm64(t, `function pick(i: i32): string { if (i == 0) { return "ab"; } return "AB"; }
+	_, stderr, code := runLeakCheckArm64(t, `import "std/builder";
+function pick(i: i32): string { if (i == 0) { return "ab"; } return "AB"; }
 function main(): i32 {
-    let h: usize = buf_new(16);
-    buf_push(h, pick(0) + "cd");
-    let s: string = buf_take(h);
-    buf_free(h);
+    let h = builder.new(16);
+    h.push(pick(0) + "cd");
+    let s: string = h.take();
     if (s != "abcd") { return 1; }
     return s.len() + (s[3] as i32);
 }`)

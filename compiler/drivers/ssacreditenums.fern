@@ -95,7 +95,6 @@ function runtime(target: platforms.Target): () {
   let unrelated = state.rt_lower(parser.parse_module(lexer.tokenize("function scalar(x: i64): i64 { return x; }")));
   require(count(unrelated.enums.list, "Box") == 0 && count(lowered.enums.list, "Box") == 1, 221);
   require(semrecords.verify(m.records, m.enums) == "", 222);
-  state.release();
 }
 
 pub function run(target: platforms.Target): () {

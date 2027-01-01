@@ -40,16 +40,17 @@ func TestSelfHostArm64LinuxBuilds(t *testing.T) {
 		{"print_literal", `function main(): i32 { print("Hello, Fern!"); return 0; }`, 0, "Hello, Fern!\n"},
 		{"print_concat", `function main(): i32 { let s: string = "Hello, " + "Fern!"; print(s); return 0; }`, 0, "Hello, Fern!\n"},
 		{"index_byte", `function main(): i32 { let s: string = "abcdef"; return (s[3] as i32) - 90; }`, 10, ""},
-		{"buf_grow", `function main(): i32 {
-    let h: usize = buf_new(65536);
+		{"buf_grow", `import "std/builder";
+function main(): i32 {
+    let h = builder.new(65536);
     let i: i32 = 0;
-    while (i < 3000) { buf_push(h, "0123456789abcdefghijklmnopqrstuvwxyz"); i = i + 1; }
-    let s: string = buf_take(h);
+    while (i < 3000) { h.push("0123456789abcdefghijklmnopqrstuvwxyz"); i = i + 1; }
+    let s: string = h.take();
     if (s.len() != 108000) { return 1; }
     if ((s[65536] as i32) != (s[16] as i32)) { return 2; }
     if ((s[107999] as i32) != (s[35] as i32)) { return 3; }
-    buf_push(h, "ok");
-    let t: string = buf_take(h);
+    h.push("ok");
+    let t: string = h.take();
     if (t.len() != 2) { return 4; }
     return 42;
 }`, 42, ""},

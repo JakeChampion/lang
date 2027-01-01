@@ -940,15 +940,16 @@ function main(): i32 { return sum(map_inc(build(5))); }
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `@noinline
+	prog := `import "std/builder";
+@noinline
 function probe(b: u8[], c: u8[], set: u8[]): i32 {
   let v: [u8] = b[1:b.len()];
   let w: [u8] = c[0:c.len()];
   let n = __crc32_cksum_array(0, v) + __crc32_ieee_array(1, v) + __mismatch_bytes(v, 0, w, 0, 2);
   n += __sum_bytes_array(v) + __bsd_sum_bytes(v, 3) + __memchr_bytes(v, 7, 0) + __rmemchr_bytes(v, 7, 0);
   n += __scan_set_bytes(v, 0, set) + __scan_masks_bytes(v, 0, set);
-  let out = buf_new(16);
-  buf_push_bytes_expanded(out, v, set);
+  let out = builder.new(16);
+  out.push_bytes_expanded(v, set);
   return n;
 }
 

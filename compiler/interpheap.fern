@@ -1,4 +1,5 @@
 import "core/mem";
+import "std/builder";
 import "./ast";
 import "./deferlower";
 
@@ -89,10 +90,14 @@ pub struct RawBlocks { addrs: i64[], sizes: i32[], live: bool[] }
 // Each one has one count for its place in the list.
 struct Finalizable { refs: Ref[] }
 
+// The builders of the program. Its handle is a position here plus one, so a
+// wrong handle names no memory of the interpreter.
+struct Buffers { all: builder.Builder[], free: i32[] }
+
 // `depth` is the number of Fern calls that are active, and `call_at` is the
 // line and the column of the call expression that is being dispatched.
 // `workers` is the number of worker bodies that run inline now.
-pub struct Heap { state: Cell[State], counts: Cell[Counts], raw: Cell[RawBlocks], serials: Cell[i64], depth: Cell[i64], call_at: Cell[(i32, i32)], workers: Cell[i64], unfinalized: Cell[Finalizable] }
+pub struct Heap { state: Cell[State], counts: Cell[Counts], raw: Cell[RawBlocks], serials: Cell[i64], depth: Cell[i64], call_at: Cell[(i32, i32)], workers: Cell[i64], unfinalized: Cell[Finalizable], buffers: Cell[Buffers] }
 
 pub struct Root { heap: Heap, reference: Ref }
 
@@ -118,7 +123,38 @@ function empty_payload(): Payload {
 }
 
 pub function create(): Heap {
-  Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64), unfinalized: cell_new(Finalizable { refs: [] }) }
+  Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64), unfinalized: cell_new(Finalizable { refs: [] }), buffers: cell_new(no_buffers()) }
+}
+
+function no_buffers(): Buffers {
+  Buffers { all: [], free: [] }
+}
+
+pub function new_buffer(h: Heap, cap: i32): i64 {
+  let b = h.buffers.replace(no_buffers());
+  let spare = b.free.len() - 1;
+  if spare < 0 {
+    h.buffers.set(Buffers { ...b, all: b.all.append(builder.new(cap)) });
+    return h.buffers.get().all.len() as i64;
+  }
+  let at = b.free[spare];
+  h.buffers.set(Buffers { all: b.all.with(at, builder.new(cap)), free: b.free.truncate(spare) });
+  at as i64 + 1i64
+}
+
+pub function buffer(h: Heap, handle: i64): Option[builder.Builder] {
+  let all = h.buffers.get().all;
+  if handle < 1i64 || handle > all.len() as i64 {
+    return None;
+  }
+  Some(all[(handle - 1i64) as i32])
+}
+
+// Gives the place of a live handle to a later builder.
+pub function free_buffer(h: Heap, handle: i64): () {
+  let b = h.buffers.replace(no_buffers());
+  let at = (handle - 1i64) as i32;
+  h.buffers.set(Buffers { all: b.all.with(at, builder.new(0)), free: b.free.append(at) });
 }
 
 // A number that no earlier call gave. It is never zero.
