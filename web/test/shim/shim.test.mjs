@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
-import { runCoreWasm } from "../../wasi-shim.js";
+import { runCoreWasm, trapReport } from "../../wasi-shim.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 let fernBin;
@@ -32,13 +32,13 @@ before(() => {
 }, { timeout: 300000 });
 
 // compile turns Fern source into the preview-1 command module the shim runs.
-function compile(name, src) {
+function compile(name, src, flags = []) {
   const srcPath = join(workDir, `${name}.fern`);
   const outPath = join(workDir, `${name}.wasm`);
   writeFileSync(srcPath, src);
   execFileSync(
     fernBin,
-    ["-target", "wasm32-wasi", "-emit", "command-module", "-o", outPath, srcPath, join(repoRoot, "internal/stdlib")],
+    ["-target", "wasm32-wasi", "-emit", "command-module", ...flags, "-o", outPath, srcPath, join(repoRoot, "internal/stdlib")],
     { cwd: repoRoot },
   );
   return readFileSync(outPath);
@@ -154,6 +154,44 @@ describe("the exit code", () => {
   it("stays 0 for success", async () => {
     const bin = compile("ok", `function main(): i32 { return 0; }`);
     assert.equal((await runCoreWasm(bin)).exit, 0);
+  });
+});
+
+describe("a trap", () => {
+  const src = `import "std/io";
+function pick(xs: i32[], i: i32): i32 { return xs[i] + 1; }
+function outer(n: i32): i32 { return pick([1, 2], n) + 1; }
+function main(): i32 { print("before"); return outer(args().len() + 8) + 1; }`;
+
+  it("keeps the output and names the functions of a -g build", async () => {
+    const r = await runCoreWasm(compile("trap", src, ["-g"]));
+    assert.equal(r.exit, 134);
+    assert.equal(r.stdout, "before\n");
+    assert.match(r.stderr, /trap: unreachable\nbacktrace:\n(  .*\n)*  main\n$/);
+    assert.doesNotMatch(r.stderr, /__fern_/);
+  });
+
+  it("gives only its cause with no -g", async () => {
+    const r = await runCoreWasm(compile("trapbare", src));
+    assert.equal(r.exit, 134);
+    assert.match(r.stderr, /trap: unreachable\n$/);
+  });
+
+  it("reads the frames of each browser", () => {
+    const stacks = {
+      v8: "RuntimeError: unreachable\n    at __fern_abort_arr (wasm://wasm/68:wasm-function[4]:0x267)\n    at pick (wasm://wasm/68:wasm-function[53]:0x12ef)\n    at wasm://wasm/68:wasm-function[54]:0x131a\n    at runCoreWasm (http://localhost/wasm/wasi-shim.js:3:24)",
+      safari: "<?>.wasm-function[__fern_abort_arr]@[wasm code]\n<?>.wasm-function[pick]@[wasm code]\n<?>.wasm-function[54]@[wasm code]\nrunCoreWasm@http://localhost/wasi-shim.js:3:24",
+      firefox: "__fern_abort_arr@http://localhost/wasi-shim.js line 9 > WebAssembly.instantiate:wasm-function[4]:0x267\npick@http://localhost/wasi-shim.js line 9 > WebAssembly.instantiate:wasm-function[53]:0x12ef\nrunCoreWasm@http://localhost/wasi-shim.js:3:24",
+    };
+    for (const [browser, stack] of Object.entries(stacks)) {
+      const e = new WebAssembly.RuntimeError("unreachable");
+      e.stack = stack;
+      assert.equal(trapReport(e), "trap: unreachable\nbacktrace:\n  pick\n", browser);
+    }
+  });
+
+  it("is not every error", () => {
+    assert.equal(trapReport(new Error("unsupported WASI call")), "");
   });
 });
 

@@ -20,6 +20,7 @@ import "./platforms";
 import "./semarrayreport";
 import "./semlower";
 import "./semsource";
+import "./sourcepos";
 import "./treeshake";
 import "./util";
 import "./wasm_ir";
@@ -53,6 +54,9 @@ const LSP_STDLIB_ROOT: string = "/stdlib";
 const CHECK_FLAG: string = "-check";
 
 const INTERP_FLAG: string = "-interp";
+
+// -g gives a WebAssembly module the names of its functions and its lines. A native target ignores it.
+const DEBUG_FLAG: string = "-g";
 
 const TARGET_FLAG: string = "-target";
 
@@ -120,14 +124,14 @@ function interpret(merged: ast.Module, prog_args: string[]): i32 {
 }
 
 // source_bytes is ALL_OF_STDIN, BAD_BYTE_COUNT, or the length of the source.
-struct Argv { check: bool, interp: bool, lsp: bool, target: string, target_given: bool, form: string, source_bytes: i32, prog_args: string[] }
+struct Argv { debug: bool, check: bool, interp: bool, lsp: bool, target: string, target_given: bool, form: string, source_bytes: i32, prog_args: string[] }
 
 const ALL_OF_STDIN: i32 = -1;
 
 const BAD_BYTE_COUNT: i32 = -2;
 
 function parse_argv(av: string[]): Argv {
-  let o = Argv { check: false, interp: false, lsp: false, target: "wasm32-wasi", target_given: false, form: "", source_bytes: ALL_OF_STDIN, prog_args: [] };
+  let o = Argv { debug: false, check: false, interp: false, lsp: false, target: "wasm32-wasi", target_given: false, form: "", source_bytes: ALL_OF_STDIN, prog_args: [] };
   let ai = 1;
   while ai < av.len() {
     let a = av[ai];
@@ -170,6 +174,9 @@ function with_value(o: Argv, flag: string, v: string): Argv {
 function with_switch(o: Argv, flag: string): Argv {
   if flag == CHECK_FLAG {
     return Argv { ...o, check: true };
+  }
+  if flag == DEBUG_FLAG {
+    return Argv { ...o, debug: true };
   }
   if flag == INTERP_FLAG {
     return Argv { ...o, interp: true };
@@ -318,7 +325,7 @@ function run(): i32 {
     }
     return interpret(merged, o.prog_args);
   }
-  emit(merged, files, target, form)
+  emit(merged, files, target, form, fern.debug_rows(target, o.debug && platforms.isa(target) == platforms.Wasm32Isa))
 }
 
 function native_output(full: ast.Module, sub: ircore.Sub, target: platforms.Target): string {
@@ -331,7 +338,7 @@ function native_output(full: ast.Module, sub: ircore.Sub, target: platforms.Targ
   asm_arm64_ir.emit_module_or_error_sub(full, false, sub, None)
 }
 
-function emit(merged: ast.Module, files: string[], target: platforms.Target, form: emitforms.Form): i32 {
+function emit(merged: ast.Module, files: string[], target: platforms.Target, form: emitforms.Form, rows: semsource.DebugRows): i32 {
   if report_diags(asmcore.parse_errors(merged), files) {
     return 1;
   }
@@ -368,7 +375,8 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(semsource.NoRows, false, true, semarrayreport.Off)), switches: asmcore.Switches { ...asmcore.env_switches(), target: Some(target) } };
+  let sources = if rows == semsource.NoRows { sourcepos.no_sources() } else { sourcepos.Sources { files: util.append_all(["stdin"], files), dir: "." } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(rows, false, true, semarrayreport.Off)), sources: sources, switches: asmcore.Switches { ...asmcore.env_switches(), symbols: rows != semsource.NoRows, target: Some(target) } };
   if report_diags(sub.refused, files) {
     return 1;
   }

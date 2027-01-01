@@ -102,7 +102,7 @@ function restart() {
 }
 
 function failed(run) {
-  status.textContent = "the app failed: " + (run.stderr.trim().split("\n").pop() || "exit " + run.exit);
+  status.textContent = "the app failed: " + (run.stderr.match(/^trap: .*$/m)?.[0] || run.stderr.trim().split("\n").pop() || "exit " + run.exit);
 }
 
 function show(pixels) {
@@ -162,7 +162,7 @@ function started() {
   me.write(header());
   runCoreWasm(app, { read, onStdout, onStderr }).then(
     (run) => {
-      if (session === me && run.exit !== 0) failed({ ...run, stderr: notes });
+      if (session === me && run.exit !== 0) failed({ ...run, stderr: run.stderr || notes });
     },
     (e) => {
       if (session === me) status.textContent = "the app failed: " + e.message;

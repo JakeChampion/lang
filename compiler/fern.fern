@@ -2652,7 +2652,7 @@ function sanitize_warning(target: platforms.Target): string {
 }
 
 // What -g keeps of the source for `target`.
-function debug_rows(target: platforms.Target, on: bool): semsource.DebugRows {
+pub function debug_rows(target: platforms.Target, on: bool): semsource.DebugRows {
   if !on {
     return semsource.NoRows;
   }

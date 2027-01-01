@@ -1704,7 +1704,7 @@ function runWasmOnce() {
   metaEl.textContent = "";
   (async () => {
     try {
-      const compiled = await runDriver(getSrc(), driverArgs(["-emit", "core-module"], httpWorld));
+      const compiled = await runDriver(getSrc(), driverArgs(["-g", "-emit", "core-module"], httpWorld));
       if (compiled.exit !== 0) {
         outEl.textContent = "[compile error]\n" + compiled.stderr;
         return;
@@ -1737,7 +1737,7 @@ function runWasmOnce() {
       // hits an unimplemented WASI call, or trips the canonical-ABI
       // bounds checks) lands here — show it rather than failing
       // silently.
-      outEl.textContent = "[handler error]\n" + e;
+      outEl.textContent = "[handler error]\n" + (trapReport(e) || e);
       metaEl.textContent = "";
     } finally {
       runWasmBtn.disabled = false;
@@ -2069,7 +2069,7 @@ import {
 // Local (same-origin) WASI hosts for the "Run (wasm)" button. No
 // CDN — see web/wasi-shim.js (cli/run) and web/wasi-http-shim.js
 // (wasi:http/incoming-handler).
-import {runCoreWasm} from "./wasi-shim.js";
+import {runCoreWasm, trapReport} from "./wasi-shim.js";
 import {runHttpHandler} from "./wasi-http-shim.js";
 
 // editorView is declared earlier in this script (above the
