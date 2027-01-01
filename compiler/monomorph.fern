@@ -1694,6 +1694,8 @@ function struct_receiver_typevars(recv: string): string[] {
   out
 }
 
+// The type variables of the signature of fd that are not in recv_vars. Those
+// that fd declares come first, in the order that a call writes them.
 function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   let all: string[] = [];
   for i in 0..fd.params.len() {
@@ -1702,9 +1704,9 @@ function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   }
   all = typeref.type_str_vars(fd.ret_type, all);
   all = type_list_vars(typeref.sig_spellings(fd.ret_sig), all);
-  let own: string[] = [];
+  let own = fd.all_type_params.filter((tp: string) => util.has_str(all, tp) && !util.has_str(recv_vars, tp));
   for j in 0..all.len() {
-    if !util.has_str(recv_vars, all[j]) {
+    if !util.has_str(recv_vars, all[j]) && !util.has_str(own, all[j]) {
       own = own.append(all[j]);
     }
   }
