@@ -1394,23 +1394,21 @@ function name_section(funcs: string[]): i32[] {
   util.append_all(wname([], "name"), wsection(1, wvec(funcs.len(), map)))
 }
 
-// The entries of the type section. `at` has the first entry of each signature.
-struct FuncTypes { at: Map[string, i32], count: i32, body: i32[] }
+// The entries of the type section, with the signature of each one.
+struct FuncTypes { sigs: util.NameIndex, body: i32[] }
 
 // Adds an entry for the signature of `fn`. A named type always has its own.
 function (own t: FuncTypes) added(fn: SExpr): FuncTypes {
-  let sig = func_sig(fn);
-  let at = if t.at.get(sig).is_some() { t.at } else { t.at.insert(sig, t.count) };
-  FuncTypes { at: at, count: t.count + 1, body: util.append_all(t.body, enc_functype(func_param_types(fn), func_result_types(fn))) }
+  FuncTypes { sigs: util.grown(t.sigs, func_sig(fn)), body: util.append_all(t.body, enc_functype(func_param_types(fn), func_result_types(fn))) }
 }
 
 // Adds an entry only for a signature that has none.
 function (own t: FuncTypes) covering(fn: SExpr): FuncTypes {
-  if t.at.get(func_sig(fn)).is_some() { t } else { t.added(fn) }
+  if t.sigs.has(func_sig(fn)) { t } else { t.added(fn) }
 }
 
 function (t: FuncTypes) index_of(fn: SExpr): i32 {
-  t.at.get(func_sig(fn)).unwrap_or(-1)
+  t.sigs.find(func_sig(fn))
 }
 
 function emit_binary(mod: SExpr, sources: sourcepos.Sources): i32[] {
@@ -1437,7 +1435,7 @@ function emit_binary(mod: SExpr, sources: sourcepos.Sources): i32[] {
   }
 
   let type_names: string[] = [];
-  let types = FuncTypes { at: map_new(8), count: 0, body: [] };
+  let types = FuncTypes { sigs: util.name_index([]), body: [] };
   i = 0;
   while i < mod.items.len() {
     if node_head(mod.items[i]) == "type" {
@@ -1612,7 +1610,7 @@ function emit_binary(mod: SExpr, sources: sourcepos.Sources): i32[] {
   }
 
   let out = wmagic();
-  out = util.append_all(out, wsection(1, wvec(types.count, types.body)));
+  out = util.append_all(out, wsection(1, wvec(types.sigs.names.len(), types.body)));
   out = util.append_all(out, wsection(2, wvec(importNodes.len(), impBody)));
   out = util.append_all(out, wsection(3, wvec(definedNodes.len(), funcBody)));
   if tableCount > 0 {
