@@ -1,20 +1,21 @@
-// The way of a car along a trip: where it is, what comes next, when to say it,
-// and when the car is not on the trip any more.
+// The way of a person along a trip: where the person is, what comes next, when to say it,
+// and when the person is not on the trip any more.
 import "std/array";
 import "std/f64";
 import "std/i32";
 import "std/option";
 import "./graph";
 import "./guide";
+import "./modes";
 
-// `metres` is how far the car is on the trip, and `step` the index of the next
+// `metres` is how far the person is on the trip, and `step` the index of the next
 // step. `said` is how many times the app spoke of that step. `away` counts the
 // fixes that are not on the trip. `x` and `y` are the place on the trip, and
 // `speed` is in metres each second.
-pub struct Drive { trip: guide.Trip, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
+pub struct Drive { trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
 
-pub function start(t: guide.Trip): Drive {
-  Drive { trip: t, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }
+pub function start(t: guide.Trip, m: modes.Mode): Drive {
+  Drive { trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }
 }
 
 // The distance from the trip that a fix with the error `error` can have.
@@ -25,7 +26,7 @@ function wide(error: f64): f64 {
 // How many fixes in a row can be away from the trip.
 const AWAY: i32 = 3;
 
-// True when the car needs a new trip.
+// True when the person needs a new trip.
 pub function (d: Drive) lost(): bool {
   d.away >= AWAY
 }
@@ -91,7 +92,7 @@ function nearest(t: guide.Trip, x: f64, y: f64, from: f64, to: f64): (f64, f64, 
   (at, bx, by, best)
 }
 
-// The direction of the trip at the place of the car, as an angle, 0 for the east
+// The direction of the trip at the place of the person, as an angle, 0 for the east
 // and more to the right.
 pub function (d: Drive) heading(): f64 {
   let t = d.trip;
@@ -103,7 +104,7 @@ pub function (d: Drive) heading(): f64 {
   if dx == 0.0 && dy == 0.0 { 0.0 } else { dy.atan2(dx) }
 }
 
-// How far behind the last place the car can be on the trip, and how far after
+// How far behind the last place the person can be on the trip, and how far after
 // it in one fix.
 const BEHIND: f64 = 40.0;
 
@@ -127,22 +128,26 @@ pub function (d: Drive) moved(x: f64, y: f64, error: f64, seconds: f64): Drive {
 
 // The metres before a step at which the app speaks: some time before it, and
 // then just before it.
-function first_call(speed: f64): f64 {
-  (speed * 25.0).max(250.0).min(1200.0)
+function (d: Drive) first_call(): f64 {
+  (d.speed * 25.0).max(match d.mode {
+    modes.Walk => 60.0,
+    modes.Cycle => 120.0,
+    _ => 250.0,
+  }).min(1200.0)
 }
 
-function last_call(speed: f64): f64 {
-  (speed * 5.0).max(35.0).min(150.0)
+function (d: Drive) last_call(): f64 {
+  (d.speed * 5.0).max(if d.mode == modes.Walk { 15.0 } else { 35.0 }).min(150.0)
 }
 
 // The drive after what the app says now, and the text for the voice, or None
 // when it says nothing.
 pub function (d: Drive) spoken(): (Drive, Option[string]) {
   let (s, far) = d.next();
-  if d.said < 2 && far <= last_call(d.speed) {
+  if d.said < 2 && far <= d.last_call() {
     return (Drive { ...d, said: 2 }, Some(capital(action(s))));
   }
-  if d.said < 1 && far <= first_call(d.speed) {
+  if d.said < 1 && far <= d.first_call() {
     return (Drive { ...d, said: 1 }, Some(f"In {distance(far, true)}, {action(s)}."));
   }
   (d, None)
@@ -173,12 +178,13 @@ pub function road(s: guide.Step): string {
   if s.name != "" { s.name } else { s.number }
 }
 
-// What the car does in a step, as a part of a sentence.
+// What the person does in a step, as a part of a sentence.
 // fern-lint: allow cyclomatic-complexity
 pub function action(s: guide.Step): string {
   let onto = if road(s) == "" { "" } else { " onto " + road(s) };
   match s.turn {
     guide.Leave => "start" + (if road(s) == "" { "" } else { " on " + road(s) }),
+    guide.Straight => "continue" + onto,
     guide.Left => "turn left" + onto,
     guide.Right => "turn right" + onto,
     guide.SlightLeft => "turn slightly left" + onto,
@@ -192,6 +198,10 @@ pub function action(s: guide.Step): string {
     guide.ExitRight => "take the exit on the right" + onto,
     guide.Join => "join " + (if road(s) == "" { "the road" } else { road(s) }),
     guide.Round(n) => "at the roundabout, take the " + (if n <= ORDER.len() { ORDER[n - 1] } else { f"{n}th" }) + " exit" + onto,
+    guide.Ferry => "take the ferry",
+    guide.Foot => "walk to " + (if s.name == "" { "the end" } else { s.name }),
+    guide.Board => "take the " + s.name,
+    guide.Alight => "get off at " + s.name,
     guide.Arrive => "you arrive",
   }
 }

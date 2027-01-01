@@ -1482,3 +1482,19 @@ func (c *checker) untypedStructLit(sl *ast.StructLit) bool {
 	}
 	return false
 }
+
+// isArrayOrView tells whether an array literal can fill a place of type t.
+func isArrayOrView(t ast.Type) bool {
+	switch t.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
+}
+
+// closedHere tells whether t names no type parameter other than those of the
+// function that holds the call.
+func (c *checker) closedHere(t ast.Type) bool {
+	_, open := paramTypeNotIn(t, c.typeParamsInScope())
+	return !open
+}
