@@ -224,9 +224,9 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
   let cr_mark = ends && !f.np;
   if s.pending_cr {
     if chunk[0] as i32 == 10 {
-      buf_push(h, "^M");
+      h.push("^M");
     } else {
-      buf_push_byte(h, 13);
+      h.push_byte(13);
     }
   }
   let pending_cr = false;
@@ -250,8 +250,8 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
           toff = 0;
         }
         let t = toff + (num - base) as i32 * 3;
-        buf_push_range(h, head, 0, head.len());
-        buf_push_range(h, tails, t, t + 3);
+        h.push_range(head, 0, head.len());
+        h.push_range(tails, t, t + 3);
       }
       at_start = false;
       prev_blank = blank;
@@ -259,30 +259,30 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
     if spell {
       let i = __scan_set_bytes(chunk, pos, stop);
       while i < end {
-        buf_push_bytes_range(h, chunk, pos, i);
+        h.push_bytes_range(chunk, pos, i);
         let spelled = f.spell[chunk[i] as i32];
-        buf_push_bytes_range(h, spelled, 0, spelled.len());
+        h.push_bytes_range(spelled, 0, spelled.len());
         pos = i + 1;
         i = __scan_set_bytes(chunk, pos, stop);
       }
     }
     if nl < 0 {
       if cr_mark && chunk[len - 1] as i32 == 13 {
-        buf_push_bytes_range(h, chunk, pos, len - 1);
+        h.push_bytes_range(chunk, pos, len - 1);
         pending_cr = true;
       } else {
-        buf_push_bytes_range(h, chunk, pos, len);
+        h.push_bytes_range(chunk, pos, len);
       }
       pos = len;
     } else {
       if cr_mark && nl > pos && chunk[nl - 1] as i32 == 13 {
-        buf_push_bytes_range(h, chunk, pos, nl - 1);
-        buf_push(h, "^M$\n");
+        h.push_bytes_range(chunk, pos, nl - 1);
+        h.push("^M$\n");
       } else if ends {
-        buf_push_bytes_range(h, chunk, pos, nl);
-        buf_push(h, "$\n");
+        h.push_bytes_range(chunk, pos, nl);
+        h.push("$\n");
       } else {
-        buf_push_bytes_range(h, chunk, pos, nl + 1);
+        h.push_bytes_range(chunk, pos, nl + 1);
       }
       at_start = true;
       pos = nl + 1;
@@ -337,7 +337,7 @@ function squeeze_chunk(st: State, chunk: u8[]): State {
   while pos < len {
     if at_start && chunk[pos] as i32 == 10 {
       if !prev_blank {
-        buf_push_byte(h, 10);
+        h.push_byte(10);
         prev_blank = true;
       }
       pos += 1;
@@ -350,7 +350,7 @@ function squeeze_chunk(st: State, chunk: u8[]): State {
       end = q + 1;
       at_start = true;
     }
-    buf_push_bytes_range(h, chunk, pos, end);
+    h.push_bytes_range(chunk, pos, end);
     prev_blank = false;
     pos = end;
     w = gnu.settle(w);

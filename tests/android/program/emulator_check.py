@@ -6,8 +6,8 @@ Usage: emulator_check.py APK OUT_DIR
 `fern -apk -apk-program` put a Fern program in the APK as an executable.
 The app starts that program at its first focus, and then starts a copy of
 it in the data directory of the app. The check requires the output and the
-exit status of the program, and a refusal for the copy: Android lets an app
-start only the files that the installer extracted. The check also requires
+exit status of both. Android refuses `execve` on the copy, so `std/process`
+starts it with /system/bin/linker64. The check also requires
 that no crash is in logcat. OUT_DIR gets logcat.
 """
 
@@ -24,7 +24,7 @@ WANT = [
     "path true",
     "ran [tool one two] status 2",
     "copy true",
-    "copy ran refused",
+    "copy ran [tool one two] status 2",
     "done",
 ]
 

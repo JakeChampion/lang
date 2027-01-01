@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -103,17 +104,16 @@ pub function (u: User) full_name(): string {
     return if comma < 0 { u.gecos } else { field.to_owned() };
   }
   let name = capitalised(u.name);
-  let out = buf_new(end);
+  let out = builder.new(end);
   let start = 0;
   while amp >= 0 {
-    buf_push_range(out, u.gecos, start, amp);
-    buf_push(out, name);
+    out.push_range(u.gecos, start, amp);
+    out.push(name);
     start = amp + 1;
     amp = __memchr(field, 38, start);
   }
-  buf_push_range(out, u.gecos, start, end);
-  let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
-  buf_free(out);
+  out.push_range(u.gecos, start, end);
+  let result = unsafe { string_from_bytes_unchecked(out.take_bytes()) };
   result
 }
 

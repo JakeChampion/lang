@@ -1,4 +1,5 @@
 import "std/array";
+import "std/builder";
 import "std/string";
 import "std/io_buffered";
 import "./gnu";
@@ -42,7 +43,7 @@ function pad_none(): i32 {
   4
 }
 
-function width_add(h: usize, text: string, width: i32, pad: i32): () {
+function width_add(h: builder.Builder, text: string, width: i32, pad: i32): () {
   let w = width;
   if pad == pad_none() || w < 0 {
     w = 0;
@@ -53,10 +54,10 @@ function width_add(h: usize, text: string, width: i32, pad: i32): () {
   }
   let n = w - text.len();
   while n > 0 {
-    buf_push_byte(h, fill);
+    h.push_byte(fill);
     n -= 1;
   }
-  buf_push(h, text);
+  h.push(text);
 }
 
 function cased(s: string, up: bool, low: bool): string {
@@ -181,7 +182,7 @@ function digits_of(v: i64, mask: i32): string {
   unsafe { string_from_bytes_unchecked(rev) }
 }
 
-function number(h: usize, digits: string, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
+function number(h: builder.Builder, digits: string, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
   let width = number_sign(h, digits.len(), negative, sign_always, width_in, pad_in, d);
   width_add(h, digits, width, pad_or_zero(pad_in));
 }
@@ -193,7 +194,7 @@ function pad_or_zero(pad: i32): i32 {
   pad
 }
 
-function number_sign(h: usize, ndigits: i32, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): i32 {
+function number_sign(h: builder.Builder, ndigits: i32, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): i32 {
   let pad = pad_or_zero(pad_in);
   let width = width_in;
   if width < 0 {
@@ -210,12 +211,12 @@ function number_sign(h: usize, ndigits: i32, negative: bool, sign_always: bool, 
     if pad == pad_space() && shortage > 0 {
       let n = shortage;
       while n > 0 {
-        buf_push_byte(h, 32);
+        h.push_byte(32);
         n -= 1;
       }
       width -= shortage;
     }
-    buf_push_byte(h, sign);
+    h.push_byte(sign);
     width -= 1;
   }
   width
@@ -231,7 +232,7 @@ function digit_count(v: i64): i32 {
   n
 }
 
-function plain_number(h: usize, v: i64, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
+function plain_number(h: builder.Builder, v: i64, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
   let n = digit_count(v);
   let width = number_sign(h, n, negative, sign_always, width_in, pad_in, d);
   let pad = pad_or_zero(pad_in);
@@ -245,10 +246,10 @@ function plain_number(h: usize, v: i64, negative: bool, sign_always: bool, width
   }
   let k = w - n;
   while k > 0 {
-    buf_push_byte(h, fill);
+    h.push_byte(fill);
     k -= 1;
   }
-  buf_push_decimal(h, v as u64);
+  h.push_decimal(v as u64);
 }
 
 struct Spec { pad: i32, width: i32, up: bool, low: bool, change: bool, modifier: i32, c: i32, at: i32, end: i32 }
@@ -305,7 +306,7 @@ function parse_spec(fmt: u8[], i: i32, upcase: bool, width: i32): Spec {
   Spec { pad: pad, width: w, up: up, low: false, change: change, modifier: modifier, c: c, at: i, end: j }
 }
 
-function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32): () {
+function yearish(h: builder.Builder, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32): () {
   let pad = s.pad;
   if pad == pad_zero() {
     pad = yr_spec;
@@ -318,11 +319,11 @@ function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32
   plain_number(h, v, negative, sign_always, s.width, pad, d);
 }
 
-function plain(h: usize, s: Spec, v: i64, d: i32): () {
+function plain(h: builder.Builder, s: Spec, v: i64, d: i32): () {
   plain_number(h, abs64(v), v < 0 as i64, false, s.width, s.pad, d);
 }
 
-function spacepad(h: usize, s: Spec, v: i64, d: i32): () {
+function spacepad(h: builder.Builder, s: Spec, v: i64, d: i32): () {
   let pad = s.pad;
   if pad == pad_zero() {
     pad = pad_space();
@@ -330,7 +331,7 @@ function spacepad(h: usize, s: Spec, v: i64, d: i32): () {
   plain_number(h, abs64(v), v < 0 as i64, false, s.width, pad, d);
 }
 
-function tz_offset(h: usize, s: Spec, tm: Tm, colons: i32): () {
+function tz_offset(h: builder.Builder, s: Spec, tm: Tm, colons: i32): () {
   let diff = tm.offset;
   let negative = diff < 0;
   if diff == 0 {
@@ -372,7 +373,7 @@ function tz_offset(h: usize, s: Spec, tm: Tm, colons: i32): () {
   number(h, digits_of(v as i64, mask), negative, true, s.width, s.pad, d);
 }
 
-function nanoseconds(h: usize, s: Spec, nsec: i64): () {
+function nanoseconds(h: builder.Builder, s: Spec, nsec: i64): () {
   let width = s.width;
   if width <= 0 {
     width = 9;
@@ -391,7 +392,7 @@ function nanoseconds(h: usize, s: Spec, nsec: i64): () {
   if pad == pad_zero() {
     pad = pad_always_zero();
   }
-  buf_push(h, text);
+  h.push(text);
   width_add(h, "", width - ndigs, pad);
 }
 
@@ -475,7 +476,7 @@ function is_o(s: Spec): bool {
   s.modifier == 79
 }
 
-function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr_spec: i32, subwidth: i32): () {
+function subformat(h: builder.Builder, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr_spec: i32, subwidth: i32): () {
   let subpad = s.pad;
   if s.c == 99 || s.c == 120 || s.c == 88 || s.c == 114 {
     subpad = pad_zero();
@@ -484,11 +485,11 @@ function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr
   width_add(h, inner, s.width, s.pad);
 }
 
-function text(h: usize, s: Spec, value: string, up: bool, low: bool): () {
+function text(h: builder.Builder, s: Spec, value: string, up: bool, low: bool): () {
   width_add(h, cased(value, up, low), s.width, s.pad);
 }
 
-function convert(h: usize, s: Spec, tm: Tm, t: i64, nsec: i64, yr_spec: i32): bool {
+function convert(h: builder.Builder, s: Spec, tm: Tm, t: i64, nsec: i64, yr_spec: i32): bool {
   let c = s.c;
   let year = tm.year;
   let e = is_e(s);
@@ -826,7 +827,7 @@ function compile_with(fmt: u8[], upcase: bool, width0: i32): Format {
   Format { source: fmt, pieces: ps }
 }
 
-function literal_add(h: usize, source: u8[], p: Piece): () {
+function literal_add(h: builder.Builder, source: u8[], p: Piece): () {
   let width = p.s.width;
   if p.s.pad == pad_none() || width < 0 {
     width = 0;
@@ -837,11 +838,11 @@ function literal_add(h: usize, source: u8[], p: Piece): () {
   }
   let padding = width - (p.hi - p.lo);
   while padding > 0 {
-    buf_push_byte(h, fill);
+    h.push_byte(fill);
     padding -= 1;
   }
   if !p.s.up && !p.s.low {
-    buf_push_bytes_range(h, source, p.lo, p.hi);
+    h.push_bytes_range(source, p.lo, p.hi);
     return;
   }
   let i = p.lo;
@@ -852,16 +853,16 @@ function literal_add(h: usize, source: u8[], p: Piece): () {
     } else if !p.s.low && p.s.up && b >= 97 && b <= 122 {
       b -= 32;
     }
-    buf_push_byte(h, b);
+    h.push_byte(b);
     i += 1;
   }
 }
 
-function render_builder(f: Format, tm: Tm, t: i64, nsec: i64, yr_spec: i32): usize {
-  let h = buf_new(64);
+function render_builder(f: Format, tm: Tm, t: i64, nsec: i64, yr_spec: i32): builder.Builder {
+  let h = builder.new(64);
   for p in f.pieces {
     if p.kind == 0 {
-      buf_push_bytes_range(h, f.source, p.lo, p.hi);
+      h.push_bytes_range(f.source, p.lo, p.hi);
     } else if p.kind == 1 {
       literal_add(h, f.source, p);
     } else if p.kind == 2 {
@@ -875,8 +876,7 @@ function render_builder(f: Format, tm: Tm, t: i64, nsec: i64, yr_spec: i32): usi
 
 function render(f: Format, tm: Tm, t: i64, nsec: i64, yr_spec: i32): string {
   let h = render_builder(f, tm, t, nsec, yr_spec);
-  let text = buf_take(h);
-  buf_free(h);
+  let text = h.take();
   text
 }
 
@@ -902,8 +902,7 @@ pub function strftime(fmt: string, z: tz.Zone, t: i64, nsec: i64): string {
 
 pub function format_bytes(f: Format, z: tz.Zone, t: i64, nsec: i64): u8[] {
   let h = render_builder(f, break_time(z, t), t, nsec, pad_zero());
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   bytes
 }
 

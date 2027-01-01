@@ -103,22 +103,22 @@ function write_line(out: io_buffered.BufWriter, t: Tally, sysv: bool, name: stri
   let checksum = t.checksum as u64;
   let blocks = t.blocks as u64;
   if !sysv {
-    buf_push_range(h, "00000", 0, 5 - gnu.decimal_len(checksum));
+    h.push_range("00000", 0, 5 - gnu.decimal_len(checksum));
   }
-  buf_push_decimal(h, checksum);
-  buf_push_byte(h, 32);
+  h.push_decimal(checksum);
+  h.push_byte(32);
   if !sysv {
     let n = gnu.decimal_len(blocks);
     if n < 5 {
-      buf_push_range(h, "     ", 0, 5 - n);
+      h.push_range("     ", 0, 5 - n);
     }
   }
-  buf_push_decimal(h, blocks);
+  h.push_decimal(blocks);
   if named {
-    buf_push_byte(h, 32);
-    buf_push(h, name);
+    h.push_byte(32);
+    h.push(name);
   }
-  buf_push_byte(h, 10);
+  h.push_byte(10);
   gnu.flush(out)
 }
 

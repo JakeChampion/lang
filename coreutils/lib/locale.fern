@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "core/cmp";
 import "std/string";
@@ -127,7 +128,7 @@ function is_alpha(c: i32): bool {
 // glibc's _nl_normalize_codeset: the letters in lower case and the digits.
 // A codeset of digits only gets the prefix "iso".
 function normalize(codeset: string): string {
-  let h = buf_new(codeset.len() + 3);
+  let h = builder.new(codeset.len() + 3);
   let letters = false;
   for k in 0..codeset.len() {
     if is_alpha(codeset[k] as i32) {
@@ -135,34 +136,32 @@ function normalize(codeset: string): string {
     }
   }
   if !letters {
-    buf_push(h, "iso");
+    h.push("iso");
   }
   for j in 0..codeset.len() {
     let c = codeset[j] as i32;
     if is_alpha(c) {
-      buf_push_byte(h, if c <= 90 { c + 32 } else { c });
+      h.push_byte(if c <= 90 { c + 32 } else { c });
     } else if is_digit(c) {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 
 // gconv compares upper-case letters, digits and the punctuation "_-.,:".
 function gconv_name(codeset: string): string {
-  let h = buf_new(codeset.len());
+  let h = builder.new(codeset.len());
   for k in 0..codeset.len() {
     let c = codeset[k] as i32;
     if is_alpha(c) {
-      buf_push_byte(h, if c >= 97 { c - 32 } else { c });
+      h.push_byte(if c >= 97 { c - 32 } else { c });
     } else if is_digit(c) || __memchr("_-.,:", c, 0) >= 0 {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
   }
-  let up = buf_take(h);
-  buf_free(h);
+  let up = h.take();
   up
 }
 
@@ -673,18 +672,17 @@ pub function grouped(text: string, n: Numeric): (string, i32) {
   if cuts.len() == 0 || n.separator == "" {
     return (text, cuts.len());
   }
-  let out = buf_new(text.len() + cuts.len() * n.separator.len());
+  let out = builder.new(text.len() + cuts.len() * n.separator.len());
   let prev = 0;
   let k = cuts.len();
   while k > 0 {
     k -= 1;
-    buf_push_range(out, text, prev, cuts[k]);
-    buf_push(out, n.separator);
+    out.push_range(text, prev, cuts[k]);
+    out.push(n.separator);
     prev = cuts[k];
   }
-  buf_push_range(out, text, prev, text.len());
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  out.push_range(text, prev, text.len());
+  let bytes = out.take_bytes();
   (unsafe { string_from_bytes_unchecked(bytes) }, cuts.len())
 }
 
@@ -1098,8 +1096,8 @@ function read_at(rd: Reader, at: i64, n: i64): u8[] {
   if used == 0 || used == n as i32 {
     return first;
   }
-  let h = buf_new(used);
-  buf_push_bytes_range(h, first, 0, used);
+  let h = builder.new(used);
+  h.push_bytes_range(first, 0, used);
   while used < n as i32 {
     let want = n as i32 - used;
     let Ok(chunk) = rd.read_chunk_bytes(if want < 65536 { want } else { 65536 }) else {
@@ -1108,11 +1106,10 @@ function read_at(rd: Reader, at: i64, n: i64): u8[] {
     if chunk.len() == 0 {
       break;
     }
-    buf_push_bytes_range(h, chunk, 0, chunk.len());
+    h.push_bytes_range(chunk, 0, chunk.len());
     used += chunk.len();
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   bytes
 }
 
