@@ -14614,6 +14614,38 @@ func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 	return !bound
 }
 
+// writesTypeArgs reports whether the call n of the builtin constructor name
+// writes its count type arguments. A different number of them is an error.
+func (c *checker) writesTypeArgs(n *ast.Call, name string, count int) bool {
+	if !n.TypeArgsWritten {
+		return false
+	}
+	if len(n.TypeArgs) != count {
+		c.errfCode(n.P, "E040", "%s", arityMsg(name, count, len(n.TypeArgs), "type argument"))
+		return false
+	}
+	return true
+}
+
+// constructorArg checks the one argument of the builtin constructor name,
+// whose parameter has the type want.
+func (c *checker) constructorArg(n *ast.Call, name string, want ast.Type, s *scope) {
+	arg := n.Args[0]
+	c.setElemHintFor(arg, want)
+	c.expectedType = want
+	at := c.checkExpr(arg, s)
+	c.expectedType = nil
+	c.elemHint = nil
+	c.settleNumeric(arg, want)
+	at = c.postSettleType(arg, at)
+	c.stampStructTypeArgs(arg, want)
+	c.refineCallTypeArgsFromDest(arg, want)
+	at = c.maybeCoerceToDyn(want, &n.Args[0], at, s)
+	if at != nil && !c.assignable(want, at) {
+		c.errfCode(arg.Pos(), "E038", "argument 1 to %q: expected %s, got %s", name, want, at)
+	}
+}
+
 func (c *checker) retagIndexAsTypeArgs(n *ast.Call, s *scope) {
 	ix, ok := n.Callee.(*ast.Index)
 	if !ok || len(n.TypeArgs) > 0 {
@@ -15910,6 +15942,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if id, ok := n.Callee.(*ast.Ident); ok && id.Name == "map_new" {
 			c.needCoreMap(n.P)
+			if c.writesTypeArgs(n, id.Name, 2) && len(n.Args) == 1 {
+				c.constructorArg(n, id.Name, ast.NumberType{}, s)
+				return ast.StructType{Name: "Map", Args: n.TypeArgs}
+			}
 		}
 		if id, ok := n.Callee.(*ast.Ident); ok && id.Name == "__send_adopt" {
 			if len(n.Args) != 1 {
@@ -15961,6 +15997,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if len(n.Args) != 1 {
 					c.errfCode(n.P, "E004", "cell_new expects 1 argument, got %d", len(n.Args))
 					return ast.StructType{Name: "Cell"}
+				}
+				if c.writesTypeArgs(n, id.Name, 1) {
+					elem := n.TypeArgs[0]
+					c.constructorArg(n, id.Name, elem, s)
+					c.cellElemError(n.Args[0].Pos(), elem)
+					return ast.StructType{Name: "Cell", Args: []ast.Type{elem}}
 				}
 				var want ast.Type
 				if ct, ok := callExpected.(ast.StructType); ok && ct.Name == "Cell" && len(ct.Args) == 1 {

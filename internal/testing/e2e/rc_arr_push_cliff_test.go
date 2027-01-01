@@ -63,8 +63,9 @@ function main(): i32 {
     return __arr_push_shared_count();
 }`
 
+// A struct of one integer is that integer, so `Item` has two fields.
 const arrPushCliffPtrHealthySrc = `struct Item { v: i32, w: i32 }
-function step(acc: Item[], v: i32): Item[] { return acc.append(Item { v: v, w: 0 }); }
+function step(acc: Item[], v: i32): Item[] { return acc.append(Item { v: v, w: v }); }
 function main(): i32 {
     let acc: Item[] = [];
     let i: i32 = 0;
@@ -76,7 +77,7 @@ function main(): i32 {
 
 const arrPushCliffPtrSharedSrc = `struct Item { v: i32, w: i32 }
 struct Bld { xs: Item[], tag: i32 }
-function step(b: Bld, v: i32): Bld { return Bld { xs: b.xs.append(Item { v: v, w: 0 }), tag: b.tag }; }
+function step(b: Bld, v: i32): Bld { return Bld { xs: b.xs.append(Item { v: v, w: v }), tag: b.tag }; }
 function with_tag(b: Bld, t: i32): Bld { return Bld { xs: b.xs, tag: t }; }
 function main(): i32 {
     let c: Bld = Bld { xs: [], tag: 0 };
