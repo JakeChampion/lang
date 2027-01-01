@@ -2036,7 +2036,7 @@ func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 	}
 	holds := false
 	c.walkLitInitParts(ll.decl.Init, path, func(part ast.Expr, rest []int) {
-		holds = holds || len(rest) == 0 && (c.intLiteralTree(part) || c.readsIntLitLocal(part)) || c.readsIntLitPart(part, rest)
+		holds = holds || len(rest) == 0 && (c.intLiteralTree(part) || c.readsIntLitLocal(part) || c.holdsArmLocal(part)) || c.readsIntLitPart(part, rest)
 	})
 	return holds
 }
@@ -4377,7 +4377,7 @@ func (c *checker) errKeptIntCallArgs(n *ast.Call, ft *ast.FuncType, argTypes []a
 			continue
 		}
 		idx = append(idx, i)
-		if _, ll := c.keptIntCallsType(arg, bound, c.polymorphicIntDefault()); leader == nil {
+		if _, ll := c.keptIntCallsType(arg, bound, c.polymorphicIntDefault(), false); leader == nil {
 			leader = ll
 		}
 	}
@@ -4460,13 +4460,17 @@ func paramAt(ft *ast.FuncType, i int) ast.Type {
 }
 
 // floatArmsType is the type t of a value if or match. A float value that a
-// branch fills with an integer literal local is an f64. A float part of a
-// tuple or an enum value keeps its width open.
-func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
+// branch fills with an integer literal local has the float type want of its
+// place, or f64. A float part of a tuple or an enum value keeps its width open.
+func (c *checker) floatArmsType(want, t ast.Type, arms ...ast.Expr) ast.Type {
 	if tt, ok := t.(ast.FloatType); ok && tt.Polymorphic {
+		wt, placed := want.(ast.FloatType)
+		if !placed || wt.Polymorphic {
+			wt = ast.FloatType{Width: 64}
+		}
 		for _, arm := range arms {
 			if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
-				return ast.FloatType{Width: 64}
+				return wt
 			}
 		}
 	}
@@ -4524,8 +4528,62 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 			c.settleFloatArm(x.Tail, hf)
 		}
 		return
+	case *ast.IfExpr, *ast.MatchExpr:
+		if c.armReadsIntLitLocal(x) {
+			for _, leaf := range valueLeaves(x) {
+				c.settleFloatArm(leaf, hf)
+			}
+			switch v := x.(type) {
+			case *ast.IfExpr:
+				v.IsFloat = true
+			case *ast.MatchExpr:
+				v.IsFloat = true
+			}
+			return
+		}
+	case *ast.Call, *ast.Index, *ast.FieldAccess:
+		if cast := c.numericCasts[x]; cast != nil && isFloat(cast.Target) {
+			cast.Target = ast.FloatType{Width: hf.NormalWidth()}
+			return
+		}
+		c.noteArmLocals(x)
+		if ll := c.armLocals[x]; ll != nil {
+			c.readLitLocalAsFloat(x, ll, hf)
+			return
+		}
 	}
 	c.settleNumeric(e, hf)
+}
+
+// noteArmLocals records the integer literal local that gives each call and
+// read in the branch e its type. The type is settled before the float width of
+// the branch is known.
+func (c *checker) noteArmLocals(e ast.Expr) {
+	switch x := e.(type) {
+	case *ast.Unary:
+		c.noteArmLocals(x.Operand)
+	case *ast.Binary:
+		c.noteArmLocals(x.Left)
+		c.noteArmLocals(x.Right)
+	case *ast.Call, *ast.Index, *ast.FieldAccess:
+		if locals, open := c.litTreeLocals(x, nil); open && len(locals) > 0 {
+			if c.armLocals == nil {
+				c.armLocals = map[ast.Expr]*litLocal{}
+			}
+			c.armLocals[x] = locals[0]
+		}
+	}
+}
+
+// holdsArmLocal is true when noteArmLocals recorded a call or a read in e.
+func (c *checker) holdsArmLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.holdsArmLocal(x.Operand)
+	case *ast.Binary:
+		return c.holdsArmLocal(x.Left) || c.holdsArmLocal(x.Right)
+	}
+	return c.armLocals[e] != nil
 }
 
 // settleArm settles a branch of a value if or match to hint.
@@ -4558,6 +4616,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 			c.floatArms = map[ast.Expr]bool{}
 		}
 		c.floatArms[e] = true
+		c.noteArmLocals(e)
 	}
 	c.branchValue = true
 	c.branchJoin = join
@@ -4727,12 +4786,14 @@ func (c *checker) litPartAsFloat(part ast.Expr, ll *litLocal, hf ast.FloatType) 
 	return cast
 }
 
-func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatType) {
+// readLitLocalAsFloat converts e, a value with the type of the integer literal
+// local ll, to the float type hf.
+func (c *checker) readLitLocalAsFloat(e ast.Expr, ll *litLocal, hf ast.FloatType) {
 	if c.numericCasts == nil {
 		c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 	}
-	cast := &ast.CastExpr{P: id.P, Inner: id, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
-	c.numericCasts[id] = cast
+	cast := &ast.CastExpr{P: e.Pos(), Inner: e, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
+	c.numericCasts[e] = cast
 	if ll.fixed {
 		cast.InnerType = ll.width
 		return
