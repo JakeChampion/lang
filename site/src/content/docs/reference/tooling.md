@@ -565,9 +565,9 @@ Lives at `editors/vscode/`. Install with:
 
 ```bash
 cd editors/vscode
-npm install
+npm ci
 npm run compile
-npx @vscode/vsce package
+npx vsce package
 code --install-extension fern-vscode-0.1.0.vsix
 ```
 

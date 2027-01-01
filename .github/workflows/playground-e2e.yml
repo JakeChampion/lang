@@ -70,7 +70,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: web/test/playwright/package.json
+          cache-dependency-path: web/test/playwright/package-lock.json
 
       # The shim is the page's half of running a compiled program, and the
       # browser suites reach it only through whatever the page happens to do.
@@ -99,7 +99,7 @@ jobs:
 
       - name: Install the Playwright suite
         working-directory: web/test/playwright
-        run: npm install
+        run: npm ci
       - uses: ./.github/actions/playwright-install
         with:
           working-directory: web/test/playwright
