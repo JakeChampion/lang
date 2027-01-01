@@ -101,11 +101,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/async";
+import "std/errno";
 import "std/http";
 import "std/i32";
 import "std/i64";
 import "std/net";
 import "std/number_parse";
+import "std/reactor";
 import "std/string";
 import "std/time";
 ```
@@ -647,10 +649,9 @@ pub struct Exporter { listener: Socket, scrapes: Socket[], heads: string[], unse
 pub function listen[D: async.Driver](drv: D, port: i32): Result[Exporter, net.NetError] {
   let sock: Socket = net.listen_any(port, net.ListenOptions { backlog: 16, reuse_port: false })?;
   tcp_socket_ctl(sock, 3, 1);
-  let watched: i32 = drv.watch(sock.fd, 1);
-  if watched < 0 {
+  if let Err(e) = drv.watch(sock.fd, reactor.READ) {
     tcp_close(sock);
-    return Err(net.error_from_host(watched));
+    return Err(net.error_from_host(-errno.of(e)));
   }
   Ok(Exporter { listener: sock, scrapes: [], heads: [], unsent: [] })
 }
@@ -724,8 +725,8 @@ function (e: Exporter) send_answer[D: async.Driver](drv: D, at: i32, out: u8[]):
   match net.write_rest(e.scrapes[at], out) {
     Ok(rest) => {
       if rest.len() > 0 {
-        if e.unsent[at].len() == 0 {
-          drv.watch(e.scrapes[at].fd, 2);
+        if e.unsent[at].len() == 0 && drv.watch(e.scrapes[at].fd, reactor.WRITE).is_err() {
+          return e.end_scrape(drv, at);
         }
         return Exporter { ...e, unsent: e.unsent.with(at, rest) };
       }
@@ -751,7 +752,7 @@ function (e: Exporter) accept[D: async.Driver](drv: D): Exporter {
   if sock.fd < 0 {
     return e;
   }
-  if drv.watch(sock.fd, 1) < 0 {
+  if drv.watch(sock.fd, reactor.READ).is_err() {
     tcp_close(sock);
     return e;
   }

@@ -167,7 +167,7 @@ the native supervised path and the interp fallback.
 
 - With one worker, on other targets, and for a listener from
   `LISTEN_FDS`, the workers share one listener. Each worker watches it
-  with epoll's `EPOLLEXCLUSIVE` (the driver's interest bit 4), so a
+  with epoll's `EPOLLEXCLUSIVE` (`reactor.EXCLUSIVE`), so a
   connection wakes one worker. The listener does not block, so a worker
   that wakes after another took the connection waits again.
   `serve.Config.reuse_port` asks for a listener per worker on every
