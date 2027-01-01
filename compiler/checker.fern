@@ -70525,6 +70525,10 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
   }
   // Arithmetic over a call or a value block settles each operand. The call has its own site.
   if let ast.ExprBinary(b) = e {
+    // An operator does not take a float literal and an integer literal.
+    if lit_arg_holds_float(b.left) != lit_arg_holds_float(b.right) {
+      return e;
+    }
     if !int_literal_tree(e) && !float_literal_tree(e) {
       return ast.binary(b.op, lit_settle_arg(b.left, tag), lit_settle_arg(b.right, tag), b.line, b.col, b.ty);
     }
@@ -70538,6 +70542,27 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
     return literals.settle_float_expr(e);
   }
   literals.settle_int_tree(e, tag)
+}
+
+// lit_arg_holds_float is true when the argument e holds a float literal.
+function lit_arg_holds_float(e: ast.Expr): bool {
+  if int_literal_tree(e) {
+    return false;
+  }
+  if float_literal_tree(e) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return lit_arg_holds_float(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_arg_holds_float(b.left) || lit_arg_holds_float(b.right);
+  }
+  let values = lit_read_values(e);
+  if values.len() > 0 {
+    return values.any(lit_arg_holds_float);
+  }
+  literals.branch_leaves(e, []).0.any(lit_arg_holds_float)
 }
 
 // lit_number_branch is true for a value block with a branch that yields a
