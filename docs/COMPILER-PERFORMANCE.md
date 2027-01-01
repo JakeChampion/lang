@@ -111,11 +111,19 @@ More than one process checks a large module, and on a native target more than on
 `-jobs N` sets the largest count. The default is the count of the processors, and not more than 4.
 
 The checker divides the functions into parts of almost equal numbers of statements.
-The parent process annotates the module during the checks of the functions, and it computes the ownership facts alone.
+The parent process annotates the module during the checks of the functions.
+
+Then a worker checks the ownership rules and the instances of the generic functions, and it divides the ownership rules between more workers.
+The parent runs the `prepare` phase at the same time, because those steps need the types only.
+It reports nothing before the worker ends, so the diagnostics keep their order.
+In the phase table, the wait for that worker is in `prepare`.
+An instance that the limits refuse can have no end, so the parent then waits before `prepare`.
+
 A worker returns only diagnostics. The parent puts them in the order of the functions, and `TestSelfHostJobsKeepTheDiagnostics` checks this.
 
 The emitter divides the functions into parts of almost equal numbers of IR operations.
-The parent process emits the first part, and `std/worker` processes emit the other parts.
+There are at most four parts for each process, and each process takes the next part that no process has (`worker.divide_outcomes`).
+A part can take more time than its operations predict, so equal parts do not end together.
 Each process has its own heap, so the reference counts stay non-atomic.
 
 A part writes a mark in place of each label number and each table index.

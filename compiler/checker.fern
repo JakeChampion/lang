@@ -28762,6 +28762,45 @@ pub function build_gate(mod: ast.Module, input: GateInput): GateResult {
   GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed }
 }
 
+// The build gate of a module, with the result of `next` for a module that
+// passes it. `next` can run on a module that the gate then refuses: for a large
+// module, a worker checks the ownership rules and the instances beside it. So
+// `next` must accept each module that has its types, and it must not report.
+pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let constants = const_init_diags(mod);
+  if constants.len() > 0 {
+    return (constants, None);
+  }
+  match type_pass(mod, input) {
+    Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
+    Open(o) => {
+      // An instance that the limits refuse can have no end, so `next` waits.
+      if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
+        return after_gate(named_diags(mod, open_diags(o)), o.typed, next);
+      }
+      let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
+      let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+      let made = next(o.typed);
+      let diags: util.Diag[] = [];
+      match rest.outcome() {
+        Joined(more) => {
+          diags = more;
+        },
+        Ended(status) => {
+          exit(status);
+        }
+      }
+      let found = filter_build_gate(named_diags(mod, diags));
+      (found, if found.len() == 0 { Some(made) } else { None })
+    },
+  }
+}
+
+function after_gate[T](diags: util.Diag[], typed: ast.Module, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let found = filter_build_gate(diags);
+  (found, if found.len() == 0 { Some(next(typed)) } else { None })
+}
+
 function filter_build_gate(diags: util.Diag[]): util.Diag[] {
   let out: util.Diag[] = [];
   for diag in diags {
@@ -50883,13 +50922,17 @@ function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
 
 pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let mt = checked_module(raw_mod, input);
-  if mt.diags.len() == 0 {
-    return mt;
+  ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) }
+}
+
+function named_diags(raw_mod: ast.Module, diags: util.Diag[]): util.Diag[] {
+  if diags.len() == 0 {
+    return diags;
   }
   let mangled = util.name_index(imported_decl_names(raw_mod));
   let named: util.Diag[] = [];
   let keys: string[] = [];
-  for d in mt.diags {
+  for d in diags {
     let nd = source_named_diag(d, mangled);
     named = named.append(nd);
     keys = keys.append(f"{nd.line}:{nd.col}:{nd.code}:{nd.message}");
@@ -50903,7 +50946,7 @@ pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTy
       once = once.append(named[i]);
     }
   }
-  ModuleTypes { ...mt, diags: once }
+  once
 }
 
 // source_named_diag spells each name an imported module declares as its
@@ -51008,13 +51051,29 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   pass_diags(parts, ownership)
 }
 
+// A module whose functions have their types, before the ownership rules and
+// the checks of its instances.
+struct OpenCheck { work: PassWork, parts: PassParts, typed: ast.Module, made: Clones, costs: i32[], sigs: FuncSig[] }
+
+enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
+
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
+  match type_pass(raw_mod, input) {
+    Closed(mt) => mt,
+    Open(o) => {
+      let diags = open_diags(o);
+      ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
+    },
+  }
+}
+
+function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
   let mod = prepared_module(filled);
   let reserved = reserved_name_diags(mod);
   if reserved.len() > 0 {
     let no_sigs: FuncSig[] = [];
-    return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
+    return Closed(ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod });
   }
   let env = admission_env(mod, input);
   let valued = with_const_types(mod, env);
@@ -51026,7 +51085,7 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let facts = pass_facts(mod, env, [], const_init(mod));
   if facts.const_inits.diags.len() > 0 {
-    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod };
+    return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod });
   }
   let functions = view_functions(mod, env, 0, mod.funcs.len());
   let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
@@ -51037,46 +51096,35 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
     if parts.owned {
       ownership = own_pass(own_setup(mod, env, typed.funcs), work, no_clones(), costs).functions;
     }
-    return pass_types(parts, ownership, sigs, typed);
+    return Closed(pass_types(parts, ownership, sigs, typed));
   }
+  Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env), costs: costs, sigs: sigs })
+}
+
+// The diagnostics of the ownership rules and of the instances.
+function open_diags(o: OpenCheck): util.Diag[] {
+  let mod = o.work.mod;
+  let made = o.made;
   // One setup has the facts for the ownership rules of the functions and of
   // their instances. No function names an instance, so the instances do not
   // change the facts of the functions.
-  let made = instantiated_clones(mod, filled, env);
-  let cmod = mod;
-  let cenv = env;
   if made.funcs.len() > 0 {
-    let funcs = mod.funcs;
-    for cl in made.funcs {
-      funcs = funcs.append(cl);
+    mod = ast.Module { ...mod, funcs: util.append_all(mod.funcs, made.funcs) };
+  }
+  let own = own_pass(own_setup(mod, admission_env(mod, o.work.input), o.typed.funcs), PassWork { ...o.work, lends: o.parts.lends }, made, o.costs);
+  let diags = pass_diags(o.parts, own.functions);
+  if diags.len() > 0 || made.refused.len() == 0 {
+    return if diags.len() > 0 { diags } else { own.clones };
+  }
+  // Only the type limit diagnostics are true: the calls with no instance are
+  // calls of the generic functions.
+  let limit: util.Diag[] = [];
+  for d in own.clones {
+    if d.code == "E106" {
+      limit = limit.append(d);
     }
-    cmod = ast.Module { ...mod, funcs: funcs };
-    cenv = admission_env(cmod, input);
   }
-  let own = own_pass(own_setup(cmod, cenv, typed.funcs), PassWork { ...work, lends: parts.lends }, made, costs);
-  let mt = pass_types(parts, own.functions, sigs, typed);
-  if mt.diags.len() > 0 {
-    return mt;
-  }
-  let found = own.clones;
-  if made.refused.len() > 0 {
-    // Only the type limit diagnostics are true: the calls with no instance
-    // are calls of the generic functions.
-    let limit: util.Diag[] = [];
-    for d in found {
-      if d.code == "E106" {
-        limit = limit.append(d);
-      }
-    }
-    if limit.len() == 0 {
-      limit = [refused_diag(mod, made.refused)];
-    }
-    return ModuleTypes { ...mt, all_well_typed: false, diags: limit };
-  }
-  if found.len() == 0 {
-    return mt;
-  }
-  ModuleTypes { ...mt, all_well_typed: false, diags: found }
+  if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }
 }
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
