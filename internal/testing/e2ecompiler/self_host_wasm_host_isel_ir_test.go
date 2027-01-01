@@ -9,13 +9,14 @@ import (
 )
 
 const wasmWriteSomeSrc = `import "std/i64";
+import "std/io";
 
 function main(): i32 {
-    match (stderr().write_some("ok\n")) {
+    match (io.stderr().write_some("ok\n")) {
         Err(_) => { return 1; },
         Ok(n) => { if (n != 3 as i64) { return 2; } }
     }
-    match (stderr().write_some("")) {
+    match (io.stderr().write_some("")) {
         Err(_) => { return 3; },
         Ok(n) => { if (n != 0 as i64) { return 4; } }
     }
@@ -23,15 +24,17 @@ function main(): i32 {
 }
 `
 
-const wasmHandleFlagsSrc = `function main(): i32 {
-    match (stdout().flags()) {
+const wasmHandleFlagsSrc = `import "std/io";
+
+function main(): i32 {
+    match (io.stdout().flags()) {
         Err(_) => { return 1; },
         Ok(f) => {
             if ((f & 2 as i64) == 0 as i64) { return 2; }
             if ((f & 4 as i64) != 0 as i64) { return 3; }
         }
     }
-    match (stdin().flags()) {
+    match (io.stdin().flags()) {
         Err(_) => { return 4; },
         Ok(f) => { if ((f & 1 as i64) == 0 as i64) { return 5; } }
     }

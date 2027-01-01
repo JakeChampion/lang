@@ -95,10 +95,12 @@ func TestWriterBytesCensus(t *testing.T) {
 					var controlLive, controlBlocks int64
 					for _, writes := range []int{0, 24} {
 						source := fmt.Sprintf(`
+import "std/io";
+
 @noinline function fresh_array(): u8[] { return [0 as u8, 255 as u8, 128 as u8]; }
 @noinline function fresh_text(a: string, b: string): string { return a + b; }
 function main(): i32 {
- let w = stdout();
+ let w = io.stdout();
  let a: u8[] = fresh_array();
  let s = fresh_text("0123456789", "abcdefghij");
  let v: [u8] = s.as_bytes();

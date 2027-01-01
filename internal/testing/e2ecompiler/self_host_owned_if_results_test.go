@@ -42,7 +42,7 @@ func testOwnedIfResults(t *testing.T, bin string, runner []string) {
 			if len(runner) > 0 {
 				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
 			}
-			command.Stdin = strings.NewReader(tc.source)
+			command.Stdin = strings.NewReader(e2eharness.StubStdio(tc.source))
 			got := strings.Join(driverCodes(runCheckerDriver(t, command, tc.name)), ",")
 			if got != tc.want {
 				t.Fatalf("self-host codes = %q, want %q", got, tc.want)

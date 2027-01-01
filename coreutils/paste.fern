@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/array";
+import "std/io";
 import "std/io_buffered";
 import "std/utf8";
 import "./lib/gnu";
@@ -154,7 +155,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
     let name = files[fi];
     fi += 1;
     let is_stdin = name == "-";
-    let r = stdin();
+    let r = io.stdin();
     let opened = true;
     if !is_stdin {
       opened = false;
@@ -314,7 +315,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
       i += 1;
       continue;
     }
-    let r = stdin();
+    let r = io.stdin();
     if !is_stdin {
       match filesystem.reader(name) {
         Ok(f) => {
@@ -480,7 +481,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
             o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + stdin_error);
           }
           if !stdins[i] {
-            let (done, rest) = rs.swap_at(k, stdin());
+            let (done, rest) = rs.swap_at(k, io.stdin());
             rs = rest;
             let _ = done.close();
           }

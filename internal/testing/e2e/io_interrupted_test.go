@@ -20,7 +20,8 @@ import (
 // A write-all that an interrupting signal ends after its first byte continues
 // to the end, so no byte is lost. One that the signal ends before its first
 // byte answers Interrupted, so a caller that sees it knows nothing was written.
-const interruptedWriteAllSource = `import "std/result";
+const interruptedWriteAllSource = `import "std/io";
+import "std/result";
 import "std/signal";
 import "std/i32";
 function block(n: i32): string {
@@ -32,7 +33,7 @@ function block(n: i32): string {
 function main(): i32 {
     let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     print("ready");
     match (w.write(block(100000))) {
         Ok(_) => { eprint("written"); },
@@ -48,7 +49,8 @@ function main(): i32 {
 }
 `
 
-const interruptedWriteNothingSource = `import "std/result";
+const interruptedWriteNothingSource = `import "std/io";
+import "std/result";
 import "std/signal";
 import "std/i32";
 function block(n: i32): string {
@@ -60,7 +62,7 @@ function block(n: i32): string {
 function main(): i32 {
     let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     match (w.write_some(block(256))) {
         Ok(n) => { if (n != 4096 as i64) { eprint("short fill"); return 11; } },
         Err(e) => { eprint("fill failed"); return 12; }
@@ -105,8 +107,10 @@ function main(): i32 {
 
 // A write that answers zero for a non-empty buffer is an error, never a
 // silent success.
-const zeroWriteSource = `function main(): i32 {
-    let w: Writer = stdout();
+const zeroWriteSource = `import "std/io";
+
+function main(): i32 {
+    let w: Writer = io.stdout();
     match (w.write("hello")) {
         Ok(_) => { return 7; },
         Err(e) => {

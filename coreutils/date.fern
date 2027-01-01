@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -226,7 +227,7 @@ function trace_bytes(r: datetime.ByteResult): () {
   if r.result.dbg.len() == 0 && r.tail.len() == 0 {
     return;
   }
-  let w = stderr();
+  let w = io.stderr();
   let _ = w.write(r.result.dbg);
   let _ = w.write_bytes(r.tail);
 }
@@ -239,7 +240,7 @@ function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {
 function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffered.BufWriter) {
   let w = o;
   let shown = name;
-  let r = stdin();
+  let r = io.stdin();
   if name == "-" {
     shown = "standard input";
   } else {

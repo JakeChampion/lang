@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/io_buffered";
 import "./gnu";
@@ -469,7 +470,7 @@ function read_block(r: Reader, o: io_buffered.BufWriter, cap: i32): u8[] {
 
 function open_input(has_file: bool, file: string): Reader {
   if !has_file || file == "-" {
-    return stdin();
+    return io.stdin();
   }
   match filesystem.reader(file) {
     Ok(f) => {
@@ -480,7 +481,7 @@ function open_input(has_file: bool, file: string): Reader {
       exit(1);
     }
   }
-  stdin()
+  io.stdin()
 }
 
 // Whole groups of three bytes go to the base64 kernel, a line at a time. A

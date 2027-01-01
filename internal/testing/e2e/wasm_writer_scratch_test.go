@@ -6,8 +6,10 @@ import (
 )
 
 func wasmWriterWriteSrc(writes int) string {
-	return fmt.Sprintf(`function main(): i32 {
-    let w = stdout();
+	return fmt.Sprintf(`import "std/io";
+
+function main(): i32 {
+    let w = io.stdout();
     let s: string = "0123456789" + "abcdefghij";
     let i: i32 = 0;
     while (i < %d) {

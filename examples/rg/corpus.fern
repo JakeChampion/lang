@@ -5,6 +5,7 @@
 // The text is lines of words from a fixed list, chosen by a linear
 // congruential generator with a fixed seed. Some words are names in mixed
 // case, and some are Greek, for the benchmarks in README.md.
+import "std/io";
 import "std/io_buffered" as io_buffered;
 import "std/number_parse";
 
@@ -47,7 +48,7 @@ function main(): i32 {
     mib = n;
   }
   let limit = mib as i64 * 1048576i64;
-  let w = io_buffered.buf_writer_new(stdout(), 65536);
+  let w = io_buffered.buf_writer_new(io.stdout(), 65536);
   let x = 42u64;
   let written = 0i64;
   while written < limit {

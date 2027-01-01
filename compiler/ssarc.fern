@@ -1267,9 +1267,10 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
   }
   let sum = semrecords.find_enum(f.enums, t);
   if sum >= 0 {
+    let chain = !ssasem.niche_option(f, t) && self_tail_enum(t, f);
     for v in f.enums.list[sum].variants {
       for i in 0..v.fields.len() {
-        if !in_chain_loop(v, i, t, f) {
+        if !chain || !in_chain_loop(v, i, t) {
           parts = parts.append(v.fields[i].ty);
         }
       }
@@ -1283,10 +1284,10 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
   out
 }
 
-// Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
+// Whether the loop of a chain drop of `t` takes field `i` of variant `v`:
 // the next node, or a child that waits on the stack of the loop.
-function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssasem.Func): bool {
-  if !semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f) {
+function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type): bool {
+  if !semtypes.equal(v.fields[i].ty, t) {
     return false;
   }
   i == self_tail_field(v, t) || holds(waiting_fields(v, t), i)
@@ -1309,24 +1310,24 @@ function drop_state_stored(own r: irtables.LowerState): irtables.LowerState {
   emit(r, ir.op_drop())
 }
 
-struct Late { bounded: bool, row: irtables.LowerState }
+struct Late { recursive: bool, bounded: bool, row: irtables.LowerState }
 
-// The helper of `t` for a box that is too deep, and whether the drop helper
+// The helper of a recursive `t` for a box that is too deep, and whether the drop helper
 // of `t` counts its depth. It does when that helper has a child to put on the
 // list. A drop that takes each recursive child in its loop calls no helper,
 // so it has no depth.
 function late_of(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): Late {
   if !recursive(t, f) {
-    return Late { bounded: false, row: empty("") };
+    return Late { recursive: false, bounded: false, row: empty("") };
   }
   let row = late_helper(t, f, structs);
   let call = ir.op_call_direct("", 1).kind_tag;
   for op in row.ops {
     if op.kind_tag == call && op.str == rcsigs.late_push_name() || op.kind_tag == ir.ConstStructKind && util.contains(op.str, "$late$env#") {
-      return Late { bounded: true, row: row };
+      return Late { recursive: true, bounded: true, row: row };
     }
   }
-  Late { bounded: false, row: row }
+  Late { recursive: true, bounded: false, row: row }
 }
 
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
@@ -1766,17 +1767,16 @@ function self_tail_enum(t: typeinfo.Type, f: ssasem.Func): bool {
   if e.layout == semrecords.BuiltinSum || ssasem.has_finalizer(f, t) {
     return false;
   }
-  let tail = false;
+  if !e.variants.any((v: semrecords.Variant): bool => semrecords.inhabited(v) && self_tail_field(v, t) >= 0) {
+    return false;
+  }
   for v in e.variants {
     let at = member_record(f, t, v);
     if at >= 0 && ssasem.has_finalizer(f, f.records.list[at].ty) {
       return false;
     }
-    if semrecords.inhabited(v) && self_tail_field(v, t) >= 0 {
-      tail = true;
-    }
   }
-  tail
+  true
 }
 
 // The slots of the chain drop: the node, its last child, a field of the
@@ -3332,11 +3332,11 @@ function with_record_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i3
   let facts = step.facts;
   for i in from..to {
     let r = f.records.list[i];
-    let k = semrecords.place_of(seen.rec_at, f.records.ids[i]);
+    let k = semrecords.place_of(seen.rec_at, f.records.list[i].id);
     if k < 0 {
       k = seen.recs.find(r.ty);
       if k >= 0 {
-        seen = SchemaSeen { ...seen, rec_at: semrecords.with_place(seen.rec_at, f.records.ids[i], k) };
+        seen = SchemaSeen { ...seen, rec_at: semrecords.with_place(seen.rec_at, f.records.list[i].id, k) };
       }
     }
     if k < 0 {
@@ -3353,11 +3353,11 @@ function with_enum_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32)
   let facts = step.facts;
   for i in from..to {
     let e = f.enums.list[i];
-    let k = semrecords.place_of(seen.enum_at, f.enums.ids[i]);
+    let k = semrecords.place_of(seen.enum_at, f.enums.list[i].id);
     if k < 0 {
       k = seen.enums.find(e.ty);
       if k >= 0 {
-        seen = SchemaSeen { ...seen, enum_at: semrecords.with_place(seen.enum_at, f.enums.ids[i], k) };
+        seen = SchemaSeen { ...seen, enum_at: semrecords.with_place(seen.enum_at, f.enums.list[i].id, k) };
       }
     }
     if k < 0 {
@@ -3503,7 +3503,7 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
 
 function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
-    let id = f.records.ids[i];
+    let id = f.records.list[i].id;
     if semrecords.place_of(sc.scans.quiet_records, id) >= 0 {
       continue;
     }
@@ -3524,7 +3524,7 @@ function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): S
 
 function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
-    let id = f.enums.ids[i];
+    let id = f.enums.list[i].id;
     if semrecords.place_of(sc.scans.quiet_enums, id) >= 0 {
       continue;
     }
@@ -3869,7 +3869,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
-    if semrecords.place_of(scans.quiet_records, f.records.ids[i]) >= 0 {
+    if semrecords.place_of(scans.quiet_records, f.records.list[i].id) >= 0 {
       continue;
     }
     let rec = f.records.list[i];
@@ -3880,7 +3880,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
-    if semrecords.place_of(scans.quiet_enums, f.enums.ids[i]) >= 0 {
+    if semrecords.place_of(scans.quiet_enums, f.enums.list[i].id) >= 0 {
       continue;
     }
     let e = f.enums.list[i];
@@ -4648,7 +4648,7 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
       out = with_row(out, late_push_helper(), done);
     }
   }
-  if recursive(t, f) {
+  if late.recursive {
     out = with_row(out, env_release_helper(t), done);
     out = with_row(out, late_push_helper(), done);
   }

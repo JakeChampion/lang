@@ -1,0 +1,26 @@
+function main(): i32 {
+  let n = 1000000;
+  let a: i32[] = [];
+  let seed = 12345i64;
+  for _ in 0..n {
+    seed = seed * 1103515245i64 + 12345i64 & 2147483647i64;
+    a = a.append(seed as i32);
+  }
+  let gap = n / 2;
+  while gap > 0 {
+    let i = gap;
+    while i < n {
+      let v = a[i];
+      let j = i;
+      while j >= gap && a[j - gap] > v {
+        a = a.with(j, a[j - gap]);
+        j -= gap;
+      }
+      a = a.with(j, v);
+      i += 1;
+    }
+    gap = gap / 2;
+  }
+  print(f"{a[0]} {a[n / 2]} {a[n - 1]}");
+  0
+}

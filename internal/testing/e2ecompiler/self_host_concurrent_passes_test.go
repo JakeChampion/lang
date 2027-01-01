@@ -125,7 +125,7 @@ var concurrentPrograms = []struct {
 	{"outcome", concurrentSpawn + `function main(): i32 {
   let xs = numbers(100);
   let w = worker.spawn((): Part => Part { name: "ok", sums: sums(xs, 50, 50) });
-  match (w.outcome()) { Joined(p) => { show(p); }, Ended(code) => { print("ended " + code.to_string()); } }
+  match (w.outcome()) { Joined(p) => { show(p); }, Ended(end) => { print("ended " + worker.end_status(end).to_string()); } }
   return 0;
 }`, false, false},
 	{"pool", withText(concurrentPool, "BAD", "99"), false, true},

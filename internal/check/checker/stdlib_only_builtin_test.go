@@ -369,6 +369,25 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
+// A program opens its standard streams through std/io.
+func TestStreamBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, builtin := range []string{"stdin", "stdout", "stderr"} {
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+builtin+"(); return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/io\";\nfunction main(): i32 { let _ = io." + builtin + "(); return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("io.%s: %v", builtin, err)
+			}
+		})
+	}
+}
+
 // A program controls a process through std/process.
 func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{

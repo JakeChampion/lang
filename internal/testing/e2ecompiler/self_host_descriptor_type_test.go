@@ -9,6 +9,7 @@ import (
 // A dyn value is the address of a box. A handle is a number, so its widening
 // to a dyn value makes a box for it.
 const dynHandleSrc = `import "std/i32";
+import "std/io";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
 trait Numbered { function (self: Self) number(): i32; }
 struct Fixed { v: i32 }
@@ -22,8 +23,8 @@ function number_of(d: dyn Numbered): i32 { return d.number(); }
 
 function main(): i32 {
   let s: Socket = net_listen_any(0);
-  let total: i32 = number_of(stdin()) + number_of(stdout()) + number_of(s) + number_of(Fixed { v: 1000 });
-  let held: dyn Numbered[] = [stdin(), Fixed { v: 2000 }, stdout()];
+  let total: i32 = number_of(io.stdin()) + number_of(io.stdout()) + number_of(s) + number_of(Fixed { v: 1000 });
+  let held: dyn Numbered[] = [io.stdin(), Fixed { v: 2000 }, io.stdout()];
   for d in held {
     total += d.number();
   }

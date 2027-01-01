@@ -162,6 +162,24 @@ func TestSelfHostSupervisedServeSurvivesHandlerTrap(t *testing.T) {
 	e2eharness.CheckSurvivesHandlerTrap(t, addr, stderrPath)
 }
 
+// The program that starts a server can hand down an ignored SIGCHLD.
+func TestSelfHostSupervisedServeSurvivesHandlerTrapWithChildSignalIgnored(t *testing.T) {
+	src := e2eharness.TrappingServerSource(0)
+	for _, edit := range [][2]string{
+		{"import \"std/serve\";", "import \"std/serve\";\nimport \"std/signal\";"},
+		{"function main(): i32 {", "function main(): i32 {\n    let _ = signal.ignore(signal.sigchld());"},
+	} {
+		if strings.Count(src, edit[0]) != 1 {
+			t.Fatalf("the server source does not have %q one time", edit[0])
+		}
+		src = strings.Replace(src, edit[0], edit[1], 1)
+	}
+	bin, runner := selfHostServer(t, src)
+	cmd := binCmd(runner, bin)
+	addr, stderrPath := e2eharness.StartInheritedServer(t, cmd)
+	e2eharness.CheckSurvivesHandlerTrap(t, addr, stderrPath)
+}
+
 func TestSelfHostSupervisedServeCrashLoopGivesUp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("crash-loop giveup waits out ~11s of supervisor backoff")

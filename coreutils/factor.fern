@@ -1,6 +1,7 @@
 import "std/bigint";
 import "std/builder";
 import "std/errno";
+import "std/io";
 import "std/terminal";
 import "./lib/gnu";
 import "./lib/diagnostic";
@@ -887,7 +888,7 @@ function pipe_buf(): i32 {
 }
 
 function out_new(): Out {
-  Out { w: stdout(), h: builder.new(pipe_buf() * 2), tty: terminal.is_terminal(1) }
+  Out { w: io.stdout(), h: builder.new(pipe_buf() * 2), tty: terminal.is_terminal(1) }
 }
 
 function line_done(o: Out, start: i32): () {
@@ -952,7 +953,7 @@ function chunk_bytes(): i32 {
 }
 
 function handle_stdin(st: State, exponents: bool): State {
-  let r = stdin();
+  let r = io.stdin();
   let o = st.o;
   let status = st.status;
   let pr = st.pr;

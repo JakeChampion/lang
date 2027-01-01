@@ -5,7 +5,7 @@ import "std/string";
 
 function answer(guess: i32): string {
   print(f"Is it {guess}? (h, l or y)");
-  match io.read_line(stdin()) {
+  match io.read_line(io.stdin()) {
     Ok(Some(line)) => line.trim().to_owned(),
     _ => "y",
   }

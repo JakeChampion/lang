@@ -36,7 +36,7 @@ A `look` at a session that `start` made gives `Failed`, and so does a file that 
 
 `Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`. A prompt with more tokens than the context of the model gives `Failed`, and `too_long` is true for its message.
 
-`Gone` tells that the process of the worker ended, with its status. The system can stop a process for memory. The program then closes the session and can start a new one.
+`Gone` tells that the process of the worker ended, with its end. The system can stop a process for memory. The program then closes the session and can start a new one.
 
 `ask` on a session that is busy stops the program with exit 134.
 
@@ -104,6 +104,7 @@ import "std/binary";
 import "std/crypto";
 import "std/hex";
 import "std/number_parse";
+import "std/process/child";
 import "std/utf8";
 import "std/worker";
 ```
@@ -147,8 +148,8 @@ pub enum Event {
   Loaded,
   // The session has no event at this time.
   Nothing,
-  // The process of the worker ended. The value is its status.
-  Gone(i32),
+  // The process of the worker ended. The value is its end, as in `worker.Outcome`.
+  Gone(Option[child.Exit]),
 }
 ```
 
@@ -924,8 +925,8 @@ function turned(own service: worker.Service, peak: i32, context: i32, event: wor
         }
       }
     },
-    worker.Gone(status) => {
-      return (Session { service: service, peak: peak, context: context }, Gone(status));
+    worker.Gone(end) => {
+      return (Session { service: service, peak: peak, context: context }, Gone(end));
     },
     _ => {
       return (Session { service: service, peak: peak, context: context }, Nothing);
@@ -951,14 +952,14 @@ pub function (own s: Session) wait(): (Session, Event) {
 }
 
 // Ends the worker after the answer that it has, and waits for it. Returns
-// the status of its process.
-pub function (own s: Session) close(): i32 {
+// the end of its process, as in `worker.Outcome`.
+pub function (own s: Session) close(): Option[child.Exit] {
   s.service.close()
 }
 
-// Stops the worker at once, and waits for it. Returns the status of its
-// process.
-pub function (own s: Session) stop(): i32 {
+// Stops the worker at once, and waits for it. Returns the end of its
+// process, as in `worker.Outcome`.
+pub function (own s: Session) stop(): Option[child.Exit] {
   s.service.stop()
 }
 ```

@@ -19,7 +19,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalInterruptReadSource = `import "std/result";
+const signalInterruptReadSource = `import "std/io";
+import "std/result";
 import "std/signal";
 function refused(r: Result[(), IoError], code: i32): bool {
     return match r { Err(Other(_, _, n)) => n == code, _ => false };
@@ -45,7 +46,7 @@ function main(): i32 {
     if (signal.taken(usr1)) { return 12; }
     // The kernel's EINVAL for what cannot be caught, and for no signal.
     if (!refused(signal.catch_interrupting(signal.SIGKILL), 22)) { return 13; }
-    let r: Reader = stdin();
+    let r: Reader = io.stdin();
     print("ready");
     let rc: i32 = interrupted(r);
     if (rc != 0) { return 20 + rc; }

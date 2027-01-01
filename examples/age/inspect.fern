@@ -9,6 +9,7 @@ import "./format";
 import "./goflag";
 import "./source";
 import "./text";
+import "std/io";
 
 const USAGE: string = "Usage:\n    age-inspect [--json] [INPUT]\n\nOptions:\n    --json                      Output machine-readable JSON.\n\nINPUT defaults to standard input. \"-\" may be used as INPUT to explicitly\nread from standard input.";
 
@@ -198,7 +199,7 @@ function run(json: bool, inputs: string[]): i32 {
     return 1;
   }
   let name = if inputs.len() == 1 { inputs[0] } else { "" };
-  let raw = source.open_raw(stdin(), "/dev/stdin");
+  let raw = source.open_raw(io.stdin(), "/dev/stdin");
   let size = -1i64;
   if name != "" && name != "-" {
     let r = match filesystem.reader(name) {
@@ -225,7 +226,7 @@ function run(json: bool, inputs: string[]): i32 {
 }
 
 function print_raw(s: string): () {
-  let _ = stdout().write(s);
+  let _ = io.stdout().write(s);
 }
 
 function main(): i32 {

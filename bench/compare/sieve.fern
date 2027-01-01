@@ -1,0 +1,30 @@
+function main(): i32 {
+  let n = 5000000;
+  let count = 0;
+  for r in 0..8 {
+    let a: u8[] = [];
+    for _ in 0..n + 1 {
+      a = a.append(1u8);
+    }
+    let i = 2;
+    while i * i <= n {
+      if a[i] == 1u8 {
+        let j = i * i;
+        while j <= n {
+          a = a.with(j, 0u8);
+          j += i;
+        }
+      }
+      i += 1;
+    }
+    let k = 2 + r;
+    while k <= n {
+      if a[k] == 1u8 {
+        count += 1;
+      }
+      k += 1;
+    }
+  }
+  print(f"{count}");
+  0
+}

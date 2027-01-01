@@ -95,7 +95,9 @@ function main(): i32 {
 // a variant can have that name. The handle keeps its field, and the variant
 // keeps its payload.
 func TestSelfHostVariantWithTheNameOfAHandle(t *testing.T) {
-	const src = `enum Msg { Reader(i32), Writer { n: i32 }, Dir, Socket(i32, i32) }
+	const src = `import "std/io";
+
+enum Msg { Reader(i32), Writer { n: i32 }, Dir, Socket(i32, i32) }
 
 function fd_of(r: Reader): i32 {
   return r.fd;
@@ -112,7 +114,7 @@ function value(m: Msg): i32 {
 
 function main(): i32 {
   let total = value(Reader(1)) + value(Writer { n: 2 }) + value(Dir) + value(Socket(5, 4));
-  return total - 100 + fd_of(stdin()) + stdout().fd;
+  return total - 100 + fd_of(io.stdin()) + io.stdout().fd;
 }
 `
 	if err := typeChecks(src); err != nil {

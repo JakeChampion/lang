@@ -9,6 +9,7 @@
 import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
+import "std/io";
 import "std/rand";
 import "std/time";
 import "std/tz";
@@ -168,7 +169,7 @@ function generate(out: Writer, out_name: string, pq: bool): Option[string] {
 // The input: the standard input for "" and "-".
 function open_input(name: string): Result[Reader, string] {
   if name == "" || name == "-" {
-    return Ok(stdin());
+    return Ok(io.stdin());
   }
   match filesystem.reader(name) {
     Ok(r) => Ok(r),
@@ -179,7 +180,7 @@ function open_input(name: string): Result[Reader, string] {
 // The output: the standard output, or a new file.
 function output(path: string): Result[Writer, string] {
   if path == "" {
-    return Ok(stdout());
+    return Ok(io.stdout());
   }
   keys.create(path)
 }

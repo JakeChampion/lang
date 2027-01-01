@@ -24,14 +24,14 @@ func TestSelfHostWasiHttpByteWriterCleanup(t *testing.T) {
 		t.Fatal("HTTP adapter is missing its write loop or chunk limit")
 	}
 	end := start + strings.Index(text[start:], "\n}\n") + 3
-	program := "import \"std/builder\";\n" + text[limit:limit+strings.Index(text[limit:], ";")+1] + "\n" + text[start:end] + `
+	program := "import \"std/builder\";\nimport \"std/io\";\n" + text[limit:limit+strings.Index(text[limit:], ";")+1] + "\n" + text[start:end] + `
 function stream_write(stream: i32, data: u8[]): Result[i32, i32] {
     assert(data.len() > 0 && data.len() <= WRITE_CHUNK);
     if (stream == 1 || (stream == 2 && data[0] != 0 as u8)) {
         eprint("rejected");
         return Err(1);
     }
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     match (w.write_bytes(data)) { Err(_) => { assert(false); }, Ok(_) => {} }
     return Ok(0);
 }

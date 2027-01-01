@@ -13,11 +13,11 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // numeric arrays that it holds alone and its scalar fields.
 // `flat` marks a record whose arrays semflat plans to lay out flat.
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
-pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool }
+// Two records of a module with the same `id`, not 0, have the same type. A change to the type must clear it.
+// `needs` is as `needs_of` gives it. A change to the fields must set it to unknown_needs.
+pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool, id: i32, needs: i32[] }
 
-// Two entries with the same id in `ids`, not 0, have the same type. This applies
-// to all the tables of a module.
-pub struct Records { list: Record[], ids: i32[], names: util.NameIndex, start: Start }
+pub struct Records { list: Record[], names: util.NameIndex, start: Start }
 
 // The first `len` entries of a table, which are the same entries in each table
 // whose start has this `id`. A table of its own has the id 0. Two starts with
@@ -53,16 +53,21 @@ pub function records_of(list: Record[]): Records {
   for r in list {
     names = names.append(record_name(r));
   }
-  Records { list: list, ids: __alloc_i32(list.len()), names: util.name_index(names), start: own_start() }
+  Records { list: list, names: util.name_index(names), start: own_start() }
 }
 
 // `records` with `r` at its end.
 pub function with_record(own records: Records, r: Record): Records {
-  with_record_id(records, r, 0)
+  Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start }
 }
 
-pub function with_record_id(own records: Records, r: Record, id: i32): Records {
-  Records { list: records.list.append(r), ids: records.ids.append(id), names: records.names.added(record_name(r)), start: records.start }
+// `records` with each of `more` at its end.
+pub function with_records(own records: Records, more: Record[]): Records {
+  let names: string[] = [];
+  for r in more {
+    names = names.append(record_name(r));
+  }
+  Records { list: util.append_all(records.list, more), names: records.names.added_all(names), start: records.start }
 }
 
 pub function no_records(): Records {
@@ -160,26 +165,23 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 
 // `names` has the names of the variants of an enum that passed own_enum_error,
 // and is empty for all others. A change to its type or variants must clear it.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex }
+// `id` and `needs` are as in Record.
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex, id: i32, needs: i32[] }
 
-// `types` has the type of each enum of `list`. `ids` is as in Records.
-pub struct Enums { list: Enum[], ids: i32[], types: semtypes.TypeIndex, start: Start }
+// `types` has the type of each enum of `list`.
+pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
 
 pub function enums_of(list: Enum[]): Enums {
-  Enums { list: list, ids: __alloc_i32(list.len()), types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
+  Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
 }
 
 pub function no_enums(): Enums {
-  Enums { list: [], ids: [], types: semtypes.no_types(), start: own_start() }
+  Enums { list: [], types: semtypes.no_types(), start: own_start() }
 }
 
 // `enums` with `e` at its end.
 pub function with_enum(own enums: Enums, e: Enum): Enums {
-  with_enum_id(enums, e, 0)
-}
-
-pub function with_enum_id(own enums: Enums, e: Enum, id: i32): Enums {
-  Enums { list: enums.list.append(e), ids: enums.ids.append(id), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
+  Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
 }
 
 // The place that with_place gave to the id, or -1.
@@ -311,6 +313,101 @@ function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
 // A record with more fields than this uses an index to find a repeated name.
 const FEW_FIELDS: i32 = 16;
 
+// The needs of a schema that are not known. No table has the id 0.
+pub function unknown_needs(): i32[] {
+  [0]
+}
+
+pub function needs_known(needs: i32[]): bool {
+  needs.len() == 0 || needs[0] != 0
+}
+
+// The ids of the schemas that `resolved` finds for the types of `fields`, with
+// the sign changed for an enum. A schema with no id gives unknown_needs.
+function needs_of(fields: Field[], records: Records, enums: Enums): i32[] {
+  let out: i32[] = [];
+  let pending: typeinfo.Type[] = [];
+  for field in fields {
+    pending = pending.append(field.ty);
+  }
+  let i = 0;
+  while i < pending.len() {
+    let ty = pending[i];
+    if names_entry(ty) {
+      let id = id_of(ty, records, enums);
+      if id == 0 {
+        return unknown_needs();
+      }
+      if !util.has_i32(out, id) {
+        out = out.append(id);
+      }
+    }
+    for part in typeinfo.children(ty) {
+      pending = pending.append(part);
+    }
+    i += 1;
+  }
+  out
+}
+
+function names_entry(ty: typeinfo.Type): bool {
+  typeinfo.union_name(ty) != "" || typeinfo.has_fields(ty) && !typeinfo.is_cell(ty)
+}
+
+function id_of(ty: typeinfo.Type, records: Records, enums: Enums): i32 {
+  let r = find(records, ty);
+  if r >= 0 {
+    return records.list[r].id;
+  }
+  let e = find_enum(enums, ty);
+  if e >= 0 { -enums.list[e].id } else { 0 }
+}
+
+pub function with_needs(r: Record, records: Records, enums: Enums): Record {
+  Record { ...r, needs: needs_of(r.fields, records, enums) }
+}
+
+pub function with_enum_needs(e: Enum, records: Records, enums: Enums): Enum {
+  let fields: Field[] = [];
+  for v in e.variants {
+    fields = util.append_all(fields, v.fields);
+  }
+  Enum { ...e, needs: needs_of(fields, records, enums) }
+}
+
+// The ids of the entries of a table.
+struct Ids { records: bool[], enums: bool[] }
+
+function ids_of(records: Records, enums: Enums): Ids {
+  let top = 0;
+  for r in records.list {
+    top = cmp.max(top, r.id);
+  }
+  let held = __alloc_bool(top + 1);
+  for r in records.list {
+    held = held.with(r.id, r.id > 0);
+  }
+  top = 0;
+  for e in enums.list {
+    top = cmp.max(top, e.id);
+  }
+  let held_enums = __alloc_bool(top + 1);
+  for e in enums.list {
+    held_enums = held_enums.with(e.id, e.id > 0);
+  }
+  Ids { records: held, enums: held_enums }
+}
+
+function (ids: Ids) meet(needs: i32[]): bool {
+  for id in needs {
+    let held = if id > 0 { id < ids.records.len() && ids.records[id] } else { -id < ids.enums.len() && ids.enums[-id] };
+    if !held {
+      return false;
+    }
+  }
+  true
+}
+
 function own_fields_error(fields: Field[], variant: bool): string {
   for i in 0..fields.len() {
     let field = fields[i];
@@ -398,7 +495,7 @@ pub function record_name(r: Record): string {
   name_of(r.ty)
 }
 
-function records_error(records: Records, enums: Enums, first: i32): string {
+function records_error(records: Records, enums: Enums, ids: Ids, first: i32): string {
   for i in first..records.list.len() {
     let record = records.list[i];
     if !record.checked {
@@ -424,9 +521,11 @@ function records_error(records: Records, enums: Enums, first: i32): string {
         return why;
       }
     }
-    let why = nested_error(record.fields, records, enums);
-    if why != "" {
-      return why;
+    if !ids.meet(record.needs) {
+      let why = nested_error(record.fields, records, enums);
+      if why != "" {
+        return why;
+      }
     }
   }
   ""
@@ -543,7 +642,7 @@ function same_fields(a: Field[], b: Field[]): bool {
   true
 }
 
-function enums_error(records: Records, enums: Enums, first: i32): string {
+function enums_error(records: Records, enums: Enums, ids: Ids, first: i32): string {
   for i in first..enums.list.len() {
     let e = enums.list[i];
     if !indexed(e) {
@@ -562,10 +661,12 @@ function enums_error(records: Records, enums: Enums, first: i32): string {
         return why;
       }
     }
-    for v in e.variants {
-      let why = nested_error(v.fields, records, enums);
-      if why != "" {
-        return why;
+    if !ids.meet(e.needs) {
+      for v in e.variants {
+        let why = nested_error(v.fields, records, enums);
+        if why != "" {
+          return why;
+        }
       }
     }
     let why = layout_error(e, records);
@@ -578,9 +679,10 @@ function enums_error(records: Records, enums: Enums, first: i32): string {
 
 pub function verify(records: Records, enums: Enums): string {
   let both = checked_together(records, enums);
-  let why = records_error(records, enums, if both { records.start.len } else { 0 });
+  let ids = ids_of(records, enums);
+  let why = records_error(records, enums, ids, if both { records.start.len } else { 0 });
   if why != "" {
     return why;
   }
-  enums_error(records, enums, if both { enums.start.len } else { 0 })
+  enums_error(records, enums, ids, if both { enums.start.len } else { 0 })
 }

@@ -17,6 +17,7 @@
 
 import "std/i32";
 import "std/i64";
+import "std/io";
 import "std/string";
 
 function pick(n: i32): Option[i32] { return Some(n); }
@@ -41,7 +42,7 @@ function round(w: Writer, n: i32): i32 {
 }
 
 function rounds(n: i32): i32 {
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     let acc: i32 = 0;
     for i in 0..n {
         acc = acc + round(w, i);

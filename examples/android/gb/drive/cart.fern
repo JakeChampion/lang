@@ -1,7 +1,9 @@
 // The cartridge of the Mega Drive console: the header of a ROM, its banks,
 // and the memory that keeps the saves.
+import "std/option";
 import "std/string";
 import "../block";
+import "./chips";
 import "./serial";
 import "./state";
 
@@ -13,9 +15,6 @@ const NAME: string = "SEGA";
 
 // The page of the memory for the saves.
 const SAVE_PLACE: i32 = 0x20;
-
-// The value of SAVE_ON for a memory with a serial line.
-const SERIAL: i32 = 2;
 
 function byte(rom: [u8], at: i32): i32 {
   if at >= 0 && at < rom.len() { rom[at] as i32 } else { 0 }
@@ -145,25 +144,46 @@ pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   saves(g, rom);
 }
 
+// The header tells about a memory of the cartridge.
+function told(rom: [u8]): bool {
+  reads(rom, 0x1B0, "RA")
+}
+
 // The header asks for a memory with a serial line, and the ROM does not use the
 // address of that line.
-function wired(g: block.Block, rom: [u8]): bool {
-  reads(rom, 0x1B0, "RA") && byte(rom, 0x1B2) == 0xE8 && byte(rom, 0x1B3) == 0x40 && block.get(g, state.ROM_BYTES) <= SAVE_PLACE << 16
+function wired(rom: [u8]): bool {
+  told(rom) && byte(rom, 0x1B2) == 0xE8 && byte(rom, 0x1B3) == 0x40 && rom.len() <= SAVE_PLACE << 16
+}
+
+// The code of the product in the header, without the number of its version.
+function product(rom: [u8]): string {
+  let all = text(rom, 0x182, 0x18E).replace(" ", "");
+  let parts = all.split("-");
+  if parts.len() < 3 { parts[0] } else { parts[0] + "-" + parts[1] }
+}
+
+// The serial memory of the cartridge. Two games with one code came with this
+// memory or with a battery, and their header tells which.
+function chip(rom: [u8]): Option[chips.Chip] {
+  if wired(rom) {
+    return Some(chips.of(product(rom), 0).unwrap_or(chips.small(chips.SEGA)));
+  }
+  let found = chips.of(product(rom), byte(rom, 0x18E) << 8 | byte(rom, 0x18F))?;
+  if found.lines == chips.SEGA && told(rom) { None } else { Some(found) }
 }
 
 // The place of the memory for the saves. A ROM that uses its addresses shows
 // the memory only when the program asks for it.
 function saves(g: block.Block, rom: [u8]): () {
   let from = SAVE_PLACE << 16;
-  if wired(g, rom) {
+  if let Some(c) = chip(rom) {
     block.set(g, state.SAVE_FROM, from);
-    block.set(g, state.SAVE_TO, from + serial.BYTES - 1);
-    block.set(g, state.SAVE_ON, SERIAL);
-    serial.start(g);
+    block.set(g, state.SAVE_TO, from + c.size - 1);
+    serial.start(g, c);
     return;
   }
   let to = from | 0xFFFF;
-  if reads(rom, 0x1B0, "RA") {
+  if told(rom) {
     let a = byte(rom, 0x1B5) << 16 | byte(rom, 0x1B6) << 8 | byte(rom, 0x1B7);
     let b = byte(rom, 0x1B9) << 16 | byte(rom, 0x1BA) << 8 | byte(rom, 0x1BB);
     if a >> 16 == SAVE_PLACE && b >> 16 == SAVE_PLACE && a < b {
@@ -182,7 +202,7 @@ function saves(g: block.Block, rom: [u8]): () {
 function shown(g: block.Block, is: bool): () {
   block.set(g, state.SAVE_ON, if is { 1 } else { 0 });
   if is {
-    block.set(g, state.PAGES + SAVE_PLACE, state.SAVE);
+    block.set(g, state.PAGES + SAVE_PLACE, if wires(g) { -1 } else { state.SAVE });
   } else {
     show(g, 4, 4);
   }
@@ -197,23 +217,33 @@ function show(g: block.Block, slot: i32, bank: i32): () {
   }
 }
 
+// The cartridge has a memory with a serial line.
+function wires(g: block.Block): bool {
+  block.get(g, state.WIRE_LINES) != 0
+}
+
 // The program reads the address `a`, which is not memory of the console.
 pub function read(g: block.Block, a: i32): i32 {
-  if a >> 16 == SAVE_PLACE && block.get(g, state.SAVE_ON) == SERIAL { serial.read(g) } else { 0 }
+  if wires(g) { serial.read(g, a >> 16) } else { 0 }
 }
 
 // The program writes the byte `v` at `a`, which is not memory of the console.
 pub function write(g: block.Block, a: i32, v: i32): () {
-  if a >> 16 != SAVE_PLACE {
-    return;
-  }
-  if block.get(g, state.SAVE_ON) == SERIAL {
-    if (a & 1) != 0 {
-      serial.write(g, v);
-    }
-  } else if block.get(g, state.SAVE_ON) != 0 {
+  if wires(g) {
+    serial.write(g, a >> 16, v << 8 | v, 2 - (a & 1));
+  } else if a >> 16 == SAVE_PLACE && block.get(g, state.SAVE_ON) != 0 {
     block.set_byte(g, state.SAVE + (a & 0xFFFF), v);
     block.set(g, state.RAM_DIRTY, 1);
+  }
+}
+
+// The program writes the two bytes `v` at once.
+pub function write16(g: block.Block, a: i32, v: i32): () {
+  if wires(g) {
+    serial.write(g, a >> 16, v, 3);
+  } else {
+    write(g, a, v >> 8 & 255);
+    write(g, a | 1, v & 255);
   }
 }
 

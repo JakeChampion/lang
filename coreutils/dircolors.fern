@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "./lib/colordb";
 import "./lib/fnmatch";
@@ -165,7 +166,7 @@ function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32
   h.push_bytes_range(text, lo, hi);
   h.push_byte(10);
   let message = h.take_bytes();
-  let _ = stderr().write_bytes(message);
+  let _ = io.stderr().write_bytes(message);
 }
 
 function parse(text: u8[], name: string, term: string, colorterm: string, ls: bool): Parse {
@@ -338,7 +339,7 @@ function read_stream(own r: Reader, name: string): Input {
 function read_input(path: string): Input {
   let name = gnu.quotef(path);
   if path == "-" {
-    return read_stream(stdin(), name);
+    return read_stream(io.stdin(), name);
   }
   match filesystem.reader(path) {
     Ok(r) => {

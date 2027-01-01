@@ -15,9 +15,10 @@ func BufferedWriterBytesOutput() []byte {
 	return out
 }
 
-const BufferedWriterBytesProgram = `import "std/io_buffered" as io;
+const BufferedWriterBytesProgram = `import "std/io" as stdio;
+import "std/io_buffered" as io;
 function run(): Result[i32, IoError] {
-  let b = io.buf_writer_new(stdout(), 4);
+  let b = io.buf_writer_new(stdio.stdout(), 4);
   b = b.write_string("directé")?;
   let i: i32 = 0;
   while (i < 256) { b = b.write_byte(i)?; i = i + 1; }
@@ -49,7 +50,7 @@ function run(): Result[i32, IoError] {
   // Exercise direct writes, buffered writes, ranges, and empty arrays.
   let seed = buf_new(3);
   for capacity in [1, 64] {
-    let fresh = io.buf_writer_new(stdout(), capacity);
+    let fresh = io.buf_writer_new(stdio.stdout(), capacity);
     let alias = fresh;
     for iteration in 0..32 {
       buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
@@ -69,7 +70,7 @@ function run(): Result[i32, IoError] {
     }
   }
   // An existing error is answered by every write that reaches the Writer.
-  let failed = io.buf_writer_new(stdout(), 1);
+  let failed = io.buf_writer_new(stdio.stdout(), 1);
   failed.err.set(Some(Other("first", "failure", 0)));
   if (!first_or_ok(failed.write_byte(255))) { return Ok(9); }
   if (!first_or_ok(failed.write_string("discarded"))) { return Ok(9); }

@@ -4,6 +4,7 @@
 import "std/ai/chat";
 import "std/ai/sample";
 import "std/ai/session";
+import "std/worker";
 import "./talk";
 import "./tools";
 
@@ -33,8 +34,8 @@ function written(own s: session.Session, prompt: string, limit: i32, o: sample.O
       session.Failed(why) => {
         return (s, Err(why));
       },
-      session.Gone(status) => {
-        return (s, Err("the worker of the model ended with the status " + status.to_string()));
+      session.Gone(end) => {
+        return (s, Err("the worker of the model ended with the status " + worker.end_status(end).to_string()));
       },
       _ => {}
     }

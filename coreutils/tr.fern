@@ -1,3 +1,4 @@
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -900,7 +901,7 @@ pub function main(): i32 {
   }
 
   let o = gnu.out_new();
-  let r = stdin();
+  let r = io.stdin();
   let last = -1;
   while true {
     match r.read_chunk_bytes(read_size()) {

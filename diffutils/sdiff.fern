@@ -285,7 +285,7 @@ function flush_out(m: Merge): () {
     return;
   }
   let bytes = m.out.take_bytes();
-  if let Err(e) = stdout().write_bytes(bytes) {
+  if let Err(e) = io.stdout().write_bytes(bytes) {
     die(m, "write failed: " + gnu.io_error_text(e));
   }
 }
@@ -330,7 +330,7 @@ function command_input(m: Merge): bool {
   if m.eof.get() {
     return false;
   }
-  match stdin().read_chunk_bytes(4096) {
+  match io.stdin().read_chunk_bytes(4096) {
     Ok(chunk) => {
       if chunk.len() == 0 {
         m.eof.set(true);
@@ -388,7 +388,7 @@ function give_help(m: Merge): () {
   h += "s:\tSilently include common lines.\n";
   h += "v:\tVerbosely include common lines.\n";
   h += "q:\tQuit.\n";
-  let _ = stderr().write(h);
+  let _ = io.stderr().write(h);
 }
 
 // One command of the user: its letter, and the letter after 'e'.
@@ -498,7 +498,7 @@ function edit_with_editor(m: Merge, c: Change, how: i32): () {
     take_lines(m, c.right, c.rlen, SkipLines);
   }
   // The close takes the stream out of the cell.
-  let s = stream.replace(gnu.stdio_for(stderr())).fflush();
+  let s = stream.replace(gnu.stdio_for(io.stderr())).fflush();
   if let Some(e) = s.err {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
@@ -575,7 +575,7 @@ function temp_file(m: Merge): (string, Writer) {
     }
   }
   die(m, "mkstemp: File exists");
-  ("", stdout())
+  ("", io.stdout())
 }
 
 function run_editor(m: Merge, name: string): () {
@@ -896,7 +896,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   let ok = interact(m, r.lines, left, lname, right, rname);
   flush_out(m);
   // The close takes the stream out of the cell.
-  let s = m.merged.replace(gnu.stdio_for(stderr())).fflush();
+  let s = m.merged.replace(gnu.stdio_for(io.stderr())).fflush();
   if let Some(e) = s.err {
     die(m, "fclose: " + gnu.io_error_text(e));
   }

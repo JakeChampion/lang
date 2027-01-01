@@ -2,6 +2,8 @@
 // call's result. So a value matched out of the result is owned, and it
 // passes to an `own` parameter, although its type holds a handle.
 
+import "std/io";
+
 struct A { items: i32[], w: Writer }
 
 struct B { w: Writer }
@@ -35,7 +37,7 @@ function run(own a: A, name: string): i32 {
 }
 
 function main(): i32 {
-  print(run(A { items: [1], w: stdout() }, "yz").to_string());
-  print(run(A { items: [], w: stdout() }, "x").to_string());
+  print(run(A { items: [1], w: io.stdout() }, "yz").to_string());
+  print(run(A { items: [], w: io.stdout() }, "x").to_string());
   return 0;
 }

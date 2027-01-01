@@ -14,6 +14,7 @@ func WriterBytesOutput() []byte {
 }
 
 const WriterBytesProgram = `import "std/array";
+import "std/io";
 import "std/string";
 @noinline function joined_text(a: string, b: string): string { return a + b; }
 function write_view(w: Writer, data: [u8]): i32 {
@@ -25,7 +26,7 @@ function main(): i32 {
  let i: i32 = 0;
  while (i < 8192) { data = data.append((i % 256) as u8); i = i + 1; }
  let original = data;
- let w = stdout();
+ let w = io.stdout();
  match (w.write("")) { Err(_) => { return 17; }, Ok(_) => { } }
  match (w.write_some("")) { Ok(n) => { if (n != 0) { return 18; } }, Err(_) => { return 19; } }
  match (w.write_bytes(data)) { Err(_) => { return 1; }, Ok(_) => { } }
@@ -60,7 +61,7 @@ function main(): i32 {
  if (held != "A\0€Z" || sub[0] != 17 as u8 || sub[255] != 16 as u8 || view.len() != 6) { return 25; }
  match (w.write_bytes("".as_bytes())) { Err(_) => { return 26; }, Ok(_) => {} }
  match (w.write_some_bytes(view[2:2])) { Ok(n) => { if (n != 0) { return 27; } }, Err(_) => { return 28; } }
- let closed = stderr();
+ let closed = io.stderr();
  unsafe { match (closed.close_unchecked()) { Err(_) => { return 9; }, Ok(_) => { } } }
  match (closed.write_bytes(small)) { Err(_) => { }, Ok(_) => { return 10; } }
  match (closed.write_bytes([])) { Err(_) => { }, Ok(_) => { return 11; } }

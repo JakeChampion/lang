@@ -1,12 +1,14 @@
 // close_unchecked closes a handle through a borrow, so only an unsafe block
 // accepts its obligation.
 
+import "std/io";
+
 function close_shared(w: Writer): Result[(), IoError] {
   return w.close_unchecked();
 }
 
 function main(): i32 {
-  match (close_shared(stdout())) {
+  match (close_shared(io.stdout())) {
     Ok(_) => {
       return 0;
     },

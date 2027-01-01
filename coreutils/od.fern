@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -390,7 +391,7 @@ function byte_error(prefix: string, c: i32, suffix: string): () {
   h.push(suffix);
   h.push_byte(10);
   let bytes = h.take_bytes();
-  let _ = stderr().write_bytes(bytes);
+  let _ = io.stderr().write_bytes(bytes);
 }
 
 function byte_str(c: i32): string {
@@ -1151,7 +1152,7 @@ function other_line(h: builder.Builder, t: Tables, sp: Spec, block: u8[], base: 
 struct Src { files: string[], at: i32, r: Reader, open: bool, is_stdin: bool, buf: u8[], pos: i32, eof: bool, fails: i32, opened: bool, fail_got: i32 }
 
 function src_new(files: string[]): Src {
-  Src { files: files, at: 0, r: stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false, fail_got: -1 }
+  Src { files: files, at: 0, r: io.stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false, fail_got: -1 }
 }
 
 function read_size(): i32 {
@@ -1164,7 +1165,7 @@ function src_ensure(own s0: Src): Src {
     let name = s.files[s.at];
     s = Src { ...s, at: s.at + 1 };
     if name == "-" {
-      s = Src { ...s, r: stdin(), open: true, is_stdin: true, opened: true, buf: [], pos: 0 };
+      s = Src { ...s, r: io.stdin(), open: true, is_stdin: true, opened: true, buf: [], pos: 0 };
     } else {
       match filesystem.reader(name) {
         Ok(f) => {
@@ -1188,7 +1189,7 @@ function input_label(s: Src): string {
 }
 
 function src_close(own s: Src): Src {
-  let closed = Src { ...s, r: stdin(), open: false };
+  let closed = Src { ...s, r: io.stdin(), open: false };
   if s.open && !s.is_stdin {
     let _ = s.r.close();
   }

@@ -474,7 +474,7 @@ function width_for(jobs: Job[], show: Show, total: i32, stdin_names: bool): i32 
 
 function job_stat(path: string): Result[FileStat, IoError] {
   if path == "-" {
-    return stdin().stat();
+    return io.stdin().stat();
   }
   filesystem.metadata(path)
 }
@@ -555,7 +555,7 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
     w = gnu.error_out(w, where + "invalid zero-length file name");
     return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
   }
-  let r = stdin();
+  let r = io.stdin();
   if job.path != "-" {
     match filesystem.reader(job.path) {
       Ok(f) => {
@@ -639,7 +639,7 @@ pub function main(): i32 {
 
   let operands = g.operands();
   let jobs: Job[] = [];
-  let list_reader = stdin();
+  let list_reader = io.stdin();
   if have_files0 {
     if operands.len() > 0 {
       gnu.error("extra operand " + gnu.quote(operands[0]) + "\nfile operands cannot be combined with --files0-from");
