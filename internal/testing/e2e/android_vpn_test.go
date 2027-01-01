@@ -52,7 +52,8 @@ func TestApkVPN(t *testing.T) {
 // events, and onDestroy lets the loop go. establish gives the builder each
 // part of the tunnel, and an unknown package does not end it. It gives no
 // descriptor when Android gives none, or refuses a part. No reference is
-// left.
+// left. The packets of an interface go through with no change, and uptime_ms is
+// the clock that runs while the phone sleeps.
 func TestAndroidVPN(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/vpn";
@@ -81,6 +82,28 @@ pub function open(ctx: usize, service: usize, only: i32): i32 {
   return vpn.establish(ctx, s, t).unwrap_or(-1);
 }
 pub function close(ctx: usize, service: usize): () { vpn.stop(ctx, vpn.Service { held: unsafe { jni.global_from_raw(service) } }); }
+// Takes a packet from the descriptor, adds one to its bytes, and gives it back. It is the
+// length of the packet, 0 for no packet, and -1 after the end.
+pub function echo(fd: i32, mtu: i32): i32 {
+  let Some(l) = vpn.link(fd, mtu) else {
+    return -2;
+  };
+  return match (l.take()) {
+    vpn.Packet(p) => if (l.give(p.map((b: u8): u8 => b + 1u8))) { p.len() } else { -3 },
+    vpn.Nothing => 0,
+    vpn.Gone => -1,
+  };
+}
+pub function too_long(fd: i32): i32 {
+  let Some(l) = vpn.link(fd, 16) else {
+    return -1;
+  };
+  return if (l.give([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8, 17u8])) { 1 } else { 0 };
+}
+pub function shut(fd: i32): () {
+  if let Some(l) = vpn.link(fd, 1) { l.close(); }
+}
+pub function uptime(): i64 { return vpn.uptime_ms(); }
 pub function guard(ctx: usize, service: usize): i32 {
   let s = vpn.Service { held: unsafe { jni.global_from_raw(service) } };
   let set = vpn.setting(ctx, s);
@@ -92,6 +115,8 @@ pub function guard(ctx: usize, service: usize): i32 {
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 #include <dlfcn.h>
 
@@ -237,7 +262,11 @@ int main(int argc, char **argv) {
   int32_t (*open_it)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "open");
   void (*close_it)(uintptr_t, uintptr_t) = dlsym(lib, "close");
   int32_t (*guard)(uintptr_t, uintptr_t) = dlsym(lib, "guard");
-  require(on_start && on_revoke && on_destroy && on_result && ask && named && begin && open_it && close_it && guard, "the entries");
+  int32_t (*echo)(int32_t, int32_t) = dlsym(lib, "echo");
+  int32_t (*too_long)(int32_t) = dlsym(lib, "too_long");
+  void (*shut)(int32_t) = dlsym(lib, "shut");
+  int64_t (*uptime)(void) = dlsym(lib, "uptime");
+  require(echo && too_long && shut && uptime && on_start && on_revoke && on_destroy && on_result && ask && named && begin && open_it && close_it && guard, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -332,6 +361,25 @@ int main(int argc, char **argv) {
   require(*held == 1 && globals == 0 && frames == 0, "onDestroy lets go the bit of the VPN only");
   expect("107;0;", "onDestroy sends Ended, and wakes the loop");
 
+  // A pair of datagram sockets in the place of the interface.
+  int pair[2];
+  require(socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK, 0, pair) == 0, "the interface");
+  require(echo(pair[1], 1420) == 0, "no packet waits");
+  for (int n = 1400; n <= 1420; n++) {
+    uint8_t out[1420], in[1500];
+    for (int k = 0; k < n; k++) out[k] = (uint8_t)(k * 7 + n);
+    require(write(pair[0], out, n) == n && echo(pair[1], 1420) == n, "a packet of the phone");
+    require(read(pair[0], in, sizeof in) == n, "a packet for the phone");
+    for (int k = 0; k < n; k++) require(in[k] == (uint8_t)(out[k] + 1), "the bytes of the packet");
+  }
+  require(too_long(pair[1]) == 0 && read(pair[0], &pair, 1) < 0, "no packet that is too long");
+  shut(pair[1]);
+  require(echo(pair[1], 1420) == -2, "a descriptor that is closed");
+  struct timespec now;
+  clock_gettime(CLOCK_BOOTTIME, &now);
+  int64_t ms = now.tv_sec * 1000LL + now.tv_nsec / 1000000, got = uptime();
+  require(got >= ms - 1000 && got <= ms + 1000, "the time since the start");
+
   live = 0;
   on_revoke(e);
   on_result(e, -1);
@@ -339,5 +387,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_start,on_revoke,on_destroy,on_result,ask,named,begin,open,close,guard", check)
+	androidJNIMockCheck(t, src, "on_start,on_revoke,on_destroy,on_result,ask,named,begin,open,close,guard,echo,too_long,shut,uptime", check)
 }

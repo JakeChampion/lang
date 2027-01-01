@@ -14,11 +14,14 @@ The app declares a @jni class that extends `android.net.VpnService`, and `fern -
 
 `start` starts the service. Android also starts it when the person made the VPN always on, and after Android stopped the process of the app. Thus the callback can be the first call into a new process. It starts a loop with no activity, and the service holds the loop until its `onDestroy`.
 
-`establish` makes the network interface of a `Tunnel`, and gives a descriptor. Each read of it gives one IP packet that an app of the phone sends. Each write of it gives one IP packet to the phone.
+`establish` makes the network interface of a `Tunnel`, and gives a descriptor. `link` gives the packets of the descriptor. `take` gives one IP packet that an app of the phone sends, and `give` gives one IP packet to the phone.
+
+`uptime_ms` is a clock for the protocol in the tunnel. It runs on while the phone sleeps, and the clock of `std/clock` does not. So a key that became too old during the sleep is not used after it.
 
 ## Contracts
 
 - Call `prepare`, `start`, `establish`, `stop`, `release` and the questions on the loop thread. Call `started`, `revoked`, `destroyed` and `answered` in their callbacks.
+- `link`, `take`, `give` and `uptime_ms` call no Java, so a worker process can use them. The packets then need no time of the loop that draws the window.
 - The caller owns the descriptor of `establish`. The VPN ends when the descriptor closes. Close it after `Revoked` and after `Ended`, and call `stop` after `Revoked`.
 - `establish` while the service already has an interface makes a new one, and the old descriptor then gives no more packets. No packet goes past the VPN in the change.
 - A `Started` event can come more than one time. Each has its own reference to the service, which `release` deletes.
@@ -40,6 +43,8 @@ The app declares a @jni class that extends `android.net.VpnService`, and `fern -
 <<the service>>
 
 <<the tunnel>>
+
+<<the packets>>
 ```
 
 ### `module introduction`
@@ -49,6 +54,8 @@ The app declares a @jni class that extends `android.net.VpnService`, and `fern -
 // This module gives an app the IP packets of the phone.
 import "std/android";
 import "std/android/vpn/bindings";
+import "std/binary";
+import "std/errno";
 import "std/jni";
 import "std/log";
 import "std/result";
@@ -331,5 +338,86 @@ function built(e: jni.Env, c: bindings.Classes, s: Service, t: Tunnel): Result[O
 pub function establish(ctx: usize, s: Service, t: Tunnel): Option[i32] {
   let e = android.env(ctx);
   within(e, 48, (c: bindings.Classes): Result[Option[i32], jni.JavaError] => built(e, c, s, t)).unwrap_or(None)
+}
+```
+
+### `the packets`
+
+A read of the interface gives one packet with no copy. A write copies the packet to memory that C can read, eight bytes at a time.
+
+```fern
+<<the packets>>=
+@import("libc.so", "write")
+function c_write(fd: i32, buf: usize, n: usize): i64;
+
+@import("libc.so", "clock_gettime")
+function c_clock_gettime(clock: i32, time: usize): i32;
+
+// CLOCK_BOOTTIME of Linux.
+const BOOTTIME: i32 = 7;
+
+// The milliseconds since the start of the phone, with the time in which it
+// slept.
+pub function uptime_ms(): i64 {
+  unsafe {
+    let at: usize = __alloc(16);
+    let ms = if c_clock_gettime(BOOTTIME, at) == 0 { __load_i64(at) * 1000i64 + __load_i64(at + 8 as usize) / 1000000i64 } else { 0i64 };
+    __free(at, 16);
+    return ms;
+  }
+}
+
+// The interface behind a descriptor of `establish`, and memory for one
+// packet.
+pub opaque struct Link { from: Reader, fd: i32, buf: usize, size: i32 }
+
+// The packets of the descriptor `fd`, each of at most `mtu` bytes. None when
+// `fd` is no open descriptor.
+pub function link(fd: i32, mtu: i32): Option[Link] {
+  let Ok(from) = reader_from_fd(fd) else {
+    return None;
+  };
+  let size = (mtu + 7) / 8 * 8;
+  Some(Link { from: from, fd: fd, buf: unsafe { __alloc(size) }, size: size })
+}
+
+// What a read of the interface gave. `Gone` tells that the interface ended.
+pub enum Taken { Packet(u8[]), Nothing, Gone }
+
+// The next packet of the phone. It does not wait.
+pub function (l: Link) take(): Taken {
+  match l.from.read_chunk_bytes(l.size) {
+    Ok(p) => if p.len() == 0 { Gone } else { Packet(p) },
+    Err(Interrupted()) => Nothing,
+    Err(Other(_, _, number)) => if number == errno.EAGAIN { Nothing } else { Gone },
+    Err(_) => Gone,
+  }
+}
+
+// Gives the phone the IP packet `p`. It is false for a packet that is too
+// long, and when the queue of the interface is full.
+pub function (l: Link) give(p: [u8]): bool {
+  let n = p.len();
+  if n > l.size {
+    return false;
+  }
+  unsafe {
+    let words = n / 8;
+    for k in 0..words {
+      __store_i64(l.buf + (8 * k) as usize, binary.u64_le_at(p, 8 * k) as i64);
+    }
+    for k in 8 * words..n {
+      __store_u8(l.buf + k as usize, p[k] as i32);
+    }
+    return c_write(l.fd, l.buf, n as usize) == n as i64;
+  }
+}
+
+// Ends the interface, and frees the memory.
+pub function (own l: Link) close(): () {
+  let _ = l.from.close();
+  unsafe {
+    __free(l.buf, l.size);
+  }
 }
 ```
