@@ -306,7 +306,7 @@ function main(): i32 {
 		want:   map[string][]string{"x86-64-linux": {`rorq \$51, %r\w+`}, "arm64-linux": {`ror x\d+, x\d+, #51\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bsh[lr]q\b`}, "arm64-linux": {`\bls[lr]\b`}}},
 	{name: "rotate_lookalikes_kept", fn: "notrot", exit: 170, src: rotateShapesSrc,
-		want:   map[string][]string{"x86-64-linux": {`shlq \$24,`, `sarq \$3,`}, "arm64-linux": {`lsl x\d+, x\d+, #24`, `asr x\d+, x\d+, #3`}},
+		want:   map[string][]string{"x86-64-linux": {`shlq \$24,`, `sarq \$3,`}, "arm64-linux": {`ubfiz x\d+, x\d+, #24, #8\b`, `asr x\d+, x\d+, #3`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bror`}, "arm64-linux": {`\bror\b`}}},
 	{name: "le_word_owned_u32", fn: "word32", exit: 5, src: wordLoadSrc,
 		want:   oneCheck,
@@ -395,7 +395,7 @@ function main(): i32 {
 		want:   map[string][]string{"x86-64-linux": {`rorl \$25, %e\w+`}, "arm64-linux": {`ror w\d+, w\d+, #25\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bsh[lr]q\b`, `(?s)\badd[lq]\b.*\badd[lq]\b`}, "arm64-linux": {`\bls[lr]\b`, `(?s)\badd\b.*\badd\b`}}},
 	{name: "rotate_of_different_operands_kept", fn: "notdup", exit: 47, src: mergedRotateSrc,
-		want:   map[string][]string{"x86-64-linux": {`shrq \$25,`, `shlq \$7,`}, "arm64-linux": {`lsr \w+, \w+, #25`, `lsl \w+, \w+, #7`}},
+		want:   map[string][]string{"x86-64-linux": {`shrq \$25,`, `shlq \$7,`}, "arm64-linux": {`ubfx \w+, \w+, #25, #7\b`, `ubfiz \w+, \w+, #7, #25\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bror`}, "arm64-linux": {`\bror\b`}}},
 	{name: "u32_wraps_nothing_reads_dropped", fn: "mix32", exit: 10, src: `
 @noinline function mix32(a: u32, b: u32, c: u32): u32 {
@@ -534,7 +534,7 @@ function main(): i32 { return mix(10); }
 @noinline function times8(x: i32): i32 { return x * 8; }
 function main(): i32 { return times8(5); }
 `,
-		want:   map[string][]string{"x86-64-linux": {`\bshl[lq]? \$3,`}, "arm64-linux": {`\blsl x\d+, x\d+, #3\b`}},
+		want:   map[string][]string{"x86-64-linux": {`\bshl[lq]? \$3,`}, "arm64-linux": {`\bsbfiz x\d+, x\d+, #3, #29\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bimul`}, "arm64-linux": {`\bmul\b`}}},
 	{name: "register_args", fn: "caller", exit: 10, src: `
 @noinline function clamp(v: i32, lo: i32, hi: i32): i32 {
