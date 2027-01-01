@@ -987,6 +987,27 @@ func TestSelfHostIndexesAfterManyLoopsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// A function with N loops that update a record has N reuse tokens, and the
+// certifier walks the blocks below each one, so its time can grow with the
+// square of N. A walk must not also follow the tokens of all the loops before
+// each test.
+func TestSelfHostRecordUpdatesInLoopsCompileInSquareTime(t *testing.T) {
+	program := func(loops int) string {
+		var b strings.Builder
+		b.WriteString("struct P { a: i32, b: string, c: i32[] }\nfunction work(p: P, n: i32): P {\n")
+		for k := range loops {
+			fmt.Fprintf(&b, "  for i in 0..n {\n    p = P { ...p, a: p.a + i * %d };\n  }\n", k+1)
+		}
+		b.WriteString("  p\n}\nfunction main(): i32 {\n  work(P { a: 1, b: \"q\", c: [1] }, 3).a\n}\n")
+		return b.String()
+	}
+	const loops = 80
+	short, long, over := compileGrowth(t, program, loops, 28)
+	if over {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the square of the count", loops, short, 4*loops, long)
+	}
+}
+
 // The time to compile a chain of N calls on a generic receiver must grow with N,
 // also when the chain has more answers than the memo of the checker keeps
 // between two functions.

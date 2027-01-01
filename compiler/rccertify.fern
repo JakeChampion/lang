@@ -519,6 +519,7 @@ struct Walk {
   insts: ssa.SInst[],
   firsts: util.Groups,
   carried: i32[][],
+  unique_joins: UniqueJoins,
   children: bool[],
   takes: Takes,
   params_at_entry: bool,
@@ -776,16 +777,43 @@ function no_unique(): Unique {
   Unique { root: -1, also: [] }
 }
 
-function unique_word(w: Walk, v: i32, path: i32[]): Unique {
+// What each join of uniqueness tests tests. `at[v]` is the index in `words` of
+// the join v, or -1 where it tests no one box.
+struct UniqueJoins { at: i32[], words: Unique[] }
+
+// An input that comes back to the join through a different join never has an
+// answer, so the join has none.
+function unique_joins(w: Walk): UniqueJoins {
+  let out = UniqueJoins { at: util.minus_ones(w.f.nvals), words: [] };
+  let changed = true;
+  while changed {
+    changed = false;
+    for p in w.phis {
+      if out.at[p] >= 0 || w.root[p] != p {
+        continue;
+      }
+      let u = joined_word(w, out, p);
+      if u.root >= 0 {
+        out = UniqueJoins { at: out.at.with(p, out.words.len()), words: out.words.append(u) };
+        changed = true;
+      }
+    }
+  }
+  out
+}
+
+function unique_word(w: Walk, joins: UniqueJoins, v: i32): Unique {
   let root = w.root[v];
   let ins = def_in(w, root);
   if is_call(ins, "__fern_rc_is_unique") && ins.args.len() == 1 {
     return Unique { root: w.root[ins.args[0]], also: [] };
   }
-  if ins.kind_tag != ssa.PhiIns || util.index_of_i32(path, root) >= 0 {
-    return no_unique();
-  }
-  let t = input_tests(w, ins, path.append(root));
+  if root < joins.at.len() && joins.at[root] >= 0 { joins.words[joins.at[root]] } else { no_unique() }
+}
+
+function joined_word(w: Walk, joins: UniqueJoins, p: i32): Unique {
+  let ins = def_in(w, p);
+  let t = input_tests(w, joins, ins);
   if !t.ok {
     return no_unique();
   }
@@ -796,7 +824,7 @@ function unique_word(w: Walk, v: i32, path: i32[]): Unique {
   if box < 0 {
     return no_unique();
   }
-  Unique { root: box, also: aliases(w, root, t.each, box) }
+  Unique { root: box, also: aliases(w, p, t.each, box) }
 }
 
 function aliases(w: Walk, phi: i32, each: Unique[], box: i32): i32[] {
@@ -815,7 +843,7 @@ function aliases(w: Walk, phi: i32, each: Unique[], box: i32): i32[] {
 struct Tests { ok: bool, each: Unique[] }
 
 // What each input of a join tests. A zero and the join itself test nothing.
-function input_tests(w: Walk, phi: ssa.SInst, path: i32[]): Tests {
+function input_tests(w: Walk, joins: UniqueJoins, phi: ssa.SInst): Tests {
   let each: Unique[] = [];
   for a in phi.args {
     let u = no_unique();
@@ -823,7 +851,7 @@ function input_tests(w: Walk, phi: ssa.SInst, path: i32[]): Tests {
       return Tests { ok: false, each: [] };
     }
     if !zero_at(w, a) && w.root[a] != w.root[phi.result] {
-      u = unique_word(w, a, path);
+      u = unique_word(w, joins, a);
       if u.root < 0 {
         return Tests { ok: false, each: [] };
       }
@@ -964,8 +992,7 @@ function cond_of(w: Walk, regions: i32[][], t: Tested, with_tokens: bool): Cond 
   if t.word < 0 {
     return no_cond();
   }
-  let none: i32[] = [];
-  let u = unique_word(w, t.word, none);
+  let u = unique_word(w, w.unique_joins, t.word);
   if u.root >= 0 {
     return Cond { root: u.root, on_true: t.on_true, also: u.also };
   }
@@ -5658,9 +5685,9 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), tables: ssa.edge_tables(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], unique_joins: UniqueJoins { at: [], words: [] }, children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), tables: ssa.edge_tables(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
-  w = Walk { ...w, carried: carried_of(w) };
+  w = Walk { ...w, carried: carried_of(w), unique_joins: unique_joins(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
   let c = Context { regions: rg.roots, openers: rg.openers, children_box: inherited_children(children_boxes(w, rg.roots), local, base), dom: dom, stores: stores_of(w), shells: shells_of(w) };
   Started { w: w, c: c, local: local, hold: hold, base: base }
