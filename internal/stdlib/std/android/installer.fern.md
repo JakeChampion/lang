@@ -14,6 +14,7 @@ Android asks the person, and sends the result to the same object. The loop of th
 
 - Call `install`, `package` and `open` on the loop thread. Call `received` in the callback.
 - The app needs the permission `REQUEST_INSTALL_PACKAGES`. The first time, Android sends the person to the setting that lets this app install apps.
+- `open` needs the query `android.intent.action.MAIN` in the manifest (`queries` in `fern.toml`, or `-apk-query`). Without it, Android 11 and later do not show the new app to this app, and `open` is false.
 - The folder has the APKs of one app, and no other APK. Do not change the folder before the result comes.
 - An update needs the key that signed the app on the phone. The result is `Conflict` for a different key.
 - The module needs API level 26.
@@ -352,7 +353,7 @@ pub function package(ctx: android.App): string {
 }
 
 // Starts the app `name`. It is false when the phone has no such app with a
-// screen.
+// screen, or when the manifest has no query that shows the app.
 pub function open(ctx: android.App, name: string): bool {
   let e = android.env(ctx);
   within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
