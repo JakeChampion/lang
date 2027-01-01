@@ -8762,7 +8762,7 @@ pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.unit_abis(lowered)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if !s.has_named(fns[i].name) {

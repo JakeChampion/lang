@@ -214,12 +214,16 @@ pub function same_contract(a: Contract, b: Contract): bool {
   true
 }
 
+pub function takes_env(c: Contract): bool {
+  c.params.len() > 0 && typeinfo.is_env(c.params[0])
+}
+
 pub function contracts_of(list: Contract[]): Contracts {
   let names: string[] = [];
   let envs: Contract[] = [];
   for c in list {
     names = names.append(c.name);
-    if c.params.len() > 0 && typeinfo.is_env(c.params[0]) {
+    if takes_env(c) {
       envs = envs.append(c);
     }
   }
