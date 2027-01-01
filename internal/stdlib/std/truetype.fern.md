@@ -188,6 +188,9 @@ pub struct Font {
   // The glyph of each code point below its length, from
   // `with_character_table`, or empty.
   mapped: u16[],
+  // For each glyph, a bit for each subtable of `pairs` that names it as the
+  // first glyph of a pair, from `with_kerning_table`, or empty.
+  kerned: u64[],
   // The part of its height that each point moves to the right.
   slant: f64,
 }
@@ -327,7 +330,7 @@ function parsed(data: u8[], index: i32, program: bool): Option[Font] {
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
   let (vmtx, vmetrics) = vertical_metrics(b, base);
-  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), em_top: em_top(b, table(b, base, "OS/2"), hhea, upem), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
+  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), em_top: em_top(b, table(b, base, "OS/2"), hhea, upem), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], kerned: [], slant: 0.0 })
 }
 
 // The top of the em box from the table `OS/2` at `os2`, or from the
@@ -989,10 +992,51 @@ function class_record(b: [u8], st: i32, c1: i32, c2: i32, size: i32): i32 {
   if c1 < u16_at(b, st + 12) && c2 < n2 { st + 16 + (c1 * n2 + c2) * size } else { -1 }
 }
 
+// `f` with a table of the subtables that can kern each glyph, so that
+// `kerning` searches only those. A font with more than 64 subtables, or with
+// a coverage table that is not in order, is unchanged.
+pub function (f: Font) with_kerning_table(): Font {
+  if f.pairs.len() == 0 || f.pairs.len() > 64 {
+    return f;
+  }
+  let b = f.data;
+  let out: u64[] = [];
+  for _ in 0..f.glyphs.max(0) {
+    out = out.append(0u64);
+  }
+  for s in 0..f.pairs.len() {
+    let at = f.pairs[s] + u16_at(b, f.pairs[s] + 2);
+    let single = u16_at(b, at) == 1;
+    let last = -1;
+    for k in 0..u16_at(b, at + 2) {
+      let r = at + 4 + (if single { 2 } else { 6 }) * k;
+      let from = u16_at(b, r);
+      let to = if single { from } else { u16_at(b, r + 2) };
+      if from <= last || to < from {
+        return f;
+      }
+      for g in from..(to + 1).min(out.len()) {
+        out = out.with(g, out[g] | 1u64 << s as u64);
+      }
+      last = to;
+    }
+  }
+  Font { ...f, kerned: out }
+}
+
 // The kerning between glyphs `a` and `b`, in font units.
 pub function (f: Font) kerning(a: i32, g2: i32): i32 {
   let b = f.data;
-  for st in f.pairs {
+  let listed = a >= 0 && a < f.kerned.len();
+  let named = if listed { f.kerned[a] } else { 0u64 };
+  if listed && named == 0u64 {
+    return 0;
+  }
+  for s in 0..f.pairs.len() {
+    if listed && (named >> s as u64 & 1u64) == 0u64 {
+      continue;
+    }
+    let st = f.pairs[s];
     let cov = coverage(b, st + u16_at(b, st + 2), a);
     let vf1 = u16_at(b, st + 4);
     let at = if cov < 0 { -1 } else { pair_record(b, st, cov, a, g2, value_size(vf1) + value_size(u16_at(b, st + 6))) };
@@ -1402,6 +1446,9 @@ function subtable(b: [u8], l: Lookup, i: i32): (i32, i32) {
 // The GDEF class of glyph `g`: 1 base, 2 ligature, 3 mark, 4 component,
 // or 0 when the font gives no class.
 pub function (f: Font) glyph_class(g: i32): i32 {
+  if g >= 0 && g < f.classes.len() && f.classes[g] < 255u8 {
+    return f.classes[g] as i32;
+  }
   gdef_class(f, 4, g)
 }
 
@@ -5738,7 +5785,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if glyphs <= 0 || cff.charstrings < 0 {
     return None;
   }
-  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
+  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], kerned: [], slant: 0.0 })
 }
 
 // Whether the font has a CID-keyed CFF table.
