@@ -74,6 +74,8 @@ function serve(l: tcp.Listener, n: virtio_net.Net, net_line: i32): string {
         Closed(id) => {}
       }
     }
+    let (flushed, _) = l.flush(board.irq_count());
+    l = flushed;
   }
   return "http requests " + answered.to_string() + ", net wakes at least 3 " + (net_wakes >= 3).to_string() + ", timer wakes at least 3 " + (timer_wakes >= 3).to_string();
 }

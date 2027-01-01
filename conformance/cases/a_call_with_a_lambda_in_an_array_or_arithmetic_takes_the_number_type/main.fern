@@ -1,0 +1,18 @@
+// An array and arithmetic give their number type to a call with a lambda
+// argument, as a destination does.
+import "std/option";
+function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function main(): i32 {
+  let ten: u8 = 10;
+  let half: f32 = 0.5;
+  let a: u8[] = [1, two(Some(250), () => 4), two(None, () => 200), Some(9).unwrap_or_else(() => 8)];
+  let b: u8[][] = [[two(None, () => 7)], [two(Some(3), () => 4) + 1]];
+  let c: i64[] = [-two(Some(3), () => 4)];
+  let d: u8 = two(Some(250), () => 4) + ten;
+  let e: u8 = 1 + two(Some(3), () => 4) * 2;
+  let f: f32 = two(Some(3.5), () => 4.5) + half;
+  let g: (u8, i32) = (two(None, () => 255) + 1, 2);
+  print(f"{a[0]} {a[1] + ten} {a[2]} {a[3]}");
+  print(f"{b[0][0]} {b[1][0]} {c[0]} {d} {e} {f} {g.0} {g.1}");
+  0
+}

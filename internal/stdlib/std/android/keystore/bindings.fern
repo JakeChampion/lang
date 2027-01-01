@@ -58,7 +58,9 @@ pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: str
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  jni.invoke(e, 9, self.object(), c.id_delete_entry, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_delete_entry, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -70,7 +72,7 @@ pub function (c: KeyStoreClass) get_certificate_chain(e: jni.Env, self: KeyStore
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_certificate_chain, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_certificate_chain, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -82,7 +84,7 @@ pub function (c: KeyStoreClass) get_instance(e: jni.Env, a0: string): Result[Key
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyStore { ref: got })
@@ -95,7 +97,7 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, a1);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_key, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_key, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -105,7 +107,9 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
 pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_load, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_load, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -160,7 +164,7 @@ pub function (c: KeyGeneratorClass) release(e: jni.Env): () {
 // javax.crypto.KeyGenerator.generateKey()Ljavax/crypto/SecretKey;
 pub function (c: KeyGeneratorClass) generate_key(e: jni.Env, self: KeyGenerator): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_generate_key, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_generate_key, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -175,7 +179,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenerator { ref: got })
@@ -185,7 +189,9 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
 pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_init, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_init, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -240,7 +246,7 @@ pub function (c: KeyPairGeneratorClass) release(e: jni.Env): () {
 // java.security.KeyPairGenerator.generateKeyPair()Ljava/security/KeyPair;
 pub function (c: KeyPairGeneratorClass) generate_key_pair(e: jni.Env, self: KeyPairGenerator): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_generate_key_pair, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_generate_key_pair, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -255,7 +261,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyPairGenerator { ref: got })
@@ -265,7 +271,9 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
 pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_initialize, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_initialize, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -335,7 +343,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: jni.Env, a0: string, a
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -344,7 +352,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: jni.Env, a0: string, a
 // android.security.keystore.KeyGenParameterSpec.Builder.build()Landroid/security/keystore/KeyGenParameterSpec;
 pub function (c: KeyGenParameterSpec_BuilderClass) build(e: jni.Env, self: KeyGenParameterSpec_Builder): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -362,7 +370,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -372,7 +380,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
 pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_block_modes, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_block_modes, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -382,7 +390,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: jni.Env, s
 pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_digests, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_digests, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -392,7 +400,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: jni.Env, self:
 pub function (c: KeyGenParameterSpec_BuilderClass) set_encryption_paddings(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_encryption_paddings, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_encryption_paddings, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -410,7 +418,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_is_strong_box_backed(e: j
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -420,7 +428,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_is_strong_box_backed(e: j
 pub function (c: KeyGenParameterSpec_BuilderClass) set_key_size(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: i32): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_key_size, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_key_size, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -438,7 +446,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_unlocked_device_required(
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -448,7 +456,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_unlocked_device_required(
 pub function (c: KeyGenParameterSpec_BuilderClass) set_user_authentication_required(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: bool): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.object(), c.id_set_user_authentication_required, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_user_authentication_required, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -510,7 +518,7 @@ pub function (c: CipherClass) release(e: jni.Env): () {
 pub function (c: CipherClass) do_final(e: jni.Env, self: Cipher, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_do_final, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_do_final, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -519,7 +527,7 @@ pub function (c: CipherClass) do_final(e: jni.Env, self: Cipher, a0: jni.Object)
 // javax.crypto.Cipher.getIV()[B
 pub function (c: CipherClass) get_iv(e: jni.Env, self: Cipher): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_iv, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_iv, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -531,7 +539,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Cipher { ref: got })
@@ -542,7 +550,9 @@ pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1);
-  jni.invoke(e, 9, self.object(), c.id_init_int_key, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_init_int_key, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -554,7 +564,9 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, 
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1);
   jni.jvalue_set_object(args, 2, a2);
-  jni.invoke(e, 9, self.object(), c.id_init_int_key_algorithm_parameter_spec, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_init_int_key_algorithm_parameter_spec, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -564,7 +576,9 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, 
 pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_update_aad, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_update_aad, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -624,7 +638,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Signature { ref: got })
@@ -634,7 +648,9 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
 pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_init_sign, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_init_sign, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -643,7 +659,7 @@ pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.
 // java.security.Signature.sign()[B
 pub function (c: SignatureClass) sign(e: jni.Env, self: Signature): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_sign, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_sign, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -653,7 +669,9 @@ pub function (c: SignatureClass) sign(e: jni.Env, self: Signature): Result[jni.O
 pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_update, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_update, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -704,7 +722,7 @@ pub function (c: CertificateClass) release(e: jni.Env): () {
 // java.security.cert.Certificate.getEncoded()[B
 pub function (c: CertificateClass) get_encoded(e: jni.Env, self: Certificate): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_encoded, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_encoded, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -757,7 +775,7 @@ pub function (c: GCMParameterSpecClass) new(e: jni.Env, a0: i32, a1: jni.Object)
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(GCMParameterSpec { ref: got })
@@ -810,7 +828,9 @@ pub function (c: ArraysClass) fill(e: jni.Env, a0: jni.Object, a1: i32): Result[
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke_static(e, 9, c.class.borrow(), c.id_fill, args);
+  unsafe {
+    jni.invoke_static(e, 9, c.class.borrow(), c.id_fill, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

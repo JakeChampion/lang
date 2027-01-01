@@ -200,11 +200,43 @@ function test_receiver_types(): test.TestOutcome {
   test.pass()
 }
 
+// The type that the checker writes on the `let` of the local `name` in the
+// function `main` of src.
+function let_type(src: string, name: string): string {
+  let mod = checker.annotate_module(parser.parse_module(lexer.tokenize(src)));
+  for fd in mod.funcs {
+    if fd.name != "main" {
+      continue;
+    }
+    for st in fd.body {
+      if let ast.StmtVar(v) = st {
+        if v.name == name {
+          return v.init_ty;
+        }
+      }
+    }
+  }
+  "no such let"
+}
+
+function test_let_types(): test.TestOutcome {
+  let src = "struct Box[T] { v: T } function main(): i32 { let n = 5; let s = \"ab\"; let b = Box { v: 7 }; let xs = [1.5, 2.5]; return n; }";
+  let wants = [("n", "i32"), ("s", "string"), ("b", "Box[i32]"), ("xs", "f64[]")];
+  for (name, want) in wants {
+    let got = let_type(src, name);
+    if got != want {
+      return test.fail("the let of " + name + " has the type \"" + got + "\", want \"" + want + "\"");
+    }
+  }
+  test.pass()
+}
+
 function main(): i32 {
   let r = test.new("checker");
   r = r.it("statement types", test_statement_types);
   r = r.it("a function signature", test_function_signature);
   r = r.it("module verdicts", test_module_verdicts);
   r = r.it("receiver types", test_receiver_types);
+  r = r.it("let types", test_let_types);
   r.finish()
 }

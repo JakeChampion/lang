@@ -2,6 +2,7 @@
 // interface.
 import "std/binary";
 import "std/clock";
+import "std/ip/packet";
 import "std/net";
 import "std/poll";
 import "std/result";
@@ -24,13 +25,8 @@ pub function question(v6: bool, name: string): u8[] {
     dns = binary.append_bytes(dns.append(label.len() as u8), label.as_bytes());
   }
   dns = dns.concat([0u8, 0u8, 1u8, 0u8, 1u8]);
-  let size = 8 + dns.len();
-  let udp = binary.append_u16_be([0x9cu8, 0x40u8, 0u8, 53u8], size as u16).concat([0u8, 0u8]).concat(dns);
-  if v6 {
-    let head = binary.append_u16_be([0x60u8, 0u8, 0u8, 0u8], size as u16).concat([17u8, 64u8]);
-    return head.concat([0xfdu8]).concat(zeros(14)).concat([2u8, 0xfdu8]).concat(zeros(14)).concat([1u8]).concat(udp);
-  }
-  binary.append_u16_be([0x45u8, 0u8], (20 + size) as u16).concat([0u8, 0u8, 0x40u8, 0u8, 64u8, 17u8, 0u8, 0u8, 10u8, 0u8, 0u8, 2u8, 10u8, 0u8, 0u8, 1u8]).concat(udp)
+  let (phone, server) = if v6 { ([0xfdu8].concat(zeros(14)).append(2u8), [0xfdu8].concat(zeros(14)).append(1u8)) } else { ([10u8, 0u8, 0u8, 2u8], [10u8, 0u8, 0u8, 1u8]) };
+  packet.append_udp([], packet.Ends { source: phone, source_port: 40000, destination: server, port: 53 }, dns)
 }
 
 // A clock in milliseconds.

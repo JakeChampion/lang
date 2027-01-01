@@ -747,7 +747,8 @@ check time, in the same mechanism that enforces the OS boundary today.
   a virtio-net driver. **The driver exists:** `std/virtio` is the virtio-mmio
   version 2 transport with split virtqueues in `std/dma` buffers.
   `std/virtio_net` sends and receives Ethernet frames over it.
-  `std/ip` is Ethernet, ARP, IPv4, UDP and the TCP segments over the driver.
+  `std/ip` is Ethernet, ARP and IPv4 over the driver, and `std/ip/packet`
+  reads and writes the IP packets in memory.
   `std/tcp/conn` is the TCP connection, `std/tcp` binds connections to an
   interface, and `std/tcp/serve` serves HTTP over it with the shape of
   `std/serve`. A user process can also serve (#15096): `std/user_net` holds
@@ -910,10 +911,12 @@ and three `mmap` reservations at start.
 14. **TCP exists** (#14259, third slice). `std/tcp/conn` is the state machine
    of one connection over `Segment` values and a clock the caller supplies,
    in the core partition, so `tests/stdlib/tcp_conn_test.fern` drives it
-   with synthetic segments: the handshake, data in and out of order, the
-   window, retransmission with the doubled timeout, both closes and the
-   reset. `std/tcp` binds up to eight connections to a `std/ip` interface,
-   and `std/ip` parses and builds the segments with their checksums.
+   with synthetic segments and joins two ends by a network that loses,
+   repeats and reorders them. It has window scale, delayed acknowledgements,
+   the timeout of RFC 6298, NewReno, probes of a closed window and the
+   resets of RFC 5961. It has no SACK and no timestamps. `std/tcp` binds up
+   to eight connections to a `std/ip` interface, and `std/ip/packet` parses
+   and builds the packets with their checksums.
    `TestSelfHostKernelHTTPOnQemu` and `TestSelfHostKernelX86HTTPOnQemu`
    answer three requests from Go's HTTP client with `std/http` over it.
 15. **The device's IRQ line drives the stack** (#14259, fourth slice).

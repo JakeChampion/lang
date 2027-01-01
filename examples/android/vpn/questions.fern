@@ -1,0 +1,80 @@
+// The DNS questions in the IP packets of the phone, and the packet with the
+// answer for a name that the block list has.
+import "std/binary";
+import "std/ip/packet";
+import "std/result";
+import "std/utf8";
+
+const DNS_PORT: i32 = 53;
+
+// A DNS question of the phone. `asked` is its datagram, and `end` is the
+// end of the question in the data of the datagram.
+pub struct Question { name: string, asked: packet.Datagram, end: i32 }
+
+// The name that starts at `at` of `p`, with dots between its labels, and the
+// place after it. The name ends before `end`.
+function name_at(p: [u8], at: i32, end: i32): Option[(string, i32)] {
+  let i = at;
+  let labels: u8[] = [];
+  while i < end && p[i] != 0u8 {
+    let n = p[i] as i32;
+    if n > 63 || i + 1 + n >= end {
+      return None;
+    }
+    if labels.len() > 0 {
+      labels = labels.append(46u8);
+    }
+    labels = binary.append_bytes(labels, p[i + 1:i + 1 + n]);
+    i += 1 + n;
+  }
+  Some((utf8.from_bytes(labels).unwrap_or(""), i + 1))
+}
+
+// The DNS question in the packet `p`, or None for each other packet.
+pub function question(p: u8[]): Option[Question] {
+  let packet.Udp(d) = packet.parse(p, 0, p.len(), false)? else {
+    return None;
+  };
+  if d.ends.port != DNS_PORT || d.end - d.start < 17 {
+    return None;
+  }
+  // A query has the flag of an answer clear, and one question.
+  if (p[d.start + 2] as i32 & 128) != 0 || binary.u16_be_at(p, d.start + 4) as i32 != 1 {
+    return None;
+  }
+  let (name, at) = name_at(p, d.start + 12, d.end)?;
+  // The type and the class follow the name.
+  if at + 4 > d.end { None } else { Some(Question { name: name, asked: d, end: at + 4 }) }
+}
+
+// The packet for the phone with the DNS message `message`, which answers
+// `q`.
+pub function replied(q: Question, message: [u8]): u8[] {
+  packet.append_udp([], q.asked.ends.back(), message)
+}
+
+// The DNS message that has `q`.
+pub function message(q: Question): u8[] {
+  q.asked.payload()
+}
+
+// The DNS message with the question `q`, no record and the code `code`.
+pub function answered(q: Question, code: i32): u8[] {
+  let dns = binary.append_bytes([], q.asked.data[q.asked.start:q.end]);
+  // QR, the opcode and RD of the question, and then RA with the code.
+  dns = dns.with(2, (dns[2] as i32 & 121 | 128) as u8).with(3, (128 | code) as u8);
+  for i in 6..12 {
+    dns = dns.with(i, 0u8);
+  }
+  dns
+}
+
+// The answer "no such name".
+pub function refused(q: Question): u8[] {
+  replied(q, answered(q, 3))
+}
+
+// The answer for a question that no server took.
+pub function failed(q: Question): u8[] {
+  replied(q, answered(q, 2))
+}

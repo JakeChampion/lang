@@ -1,5 +1,6 @@
 import "./ast";
 import "./astwalk";
+import "./lexical";
 import "./typeref";
 import "./typeinfer";
 import "./platforms";
@@ -35,10 +36,7 @@ pub function bag_param(fd: ast.FuncDecl): string {
 }
 
 function gated_calls(fd: ast.FuncDecl, wanted: util.NameIndex): string[] {
-  let calls: astwalk.CallSite[] = [];
-  for bi in 0..fd.body.len() {
-    calls = astwalk.collect_calls_stmt(fd.body[bi], wanted, calls);
-  }
+  let calls = lexical.collect_calls(fd, wanted, []);
   let out: string[] = [];
   for ci in 0..calls.len() {
     if !calls[ci].method && !util.has_str(out, calls[ci].name) {
@@ -337,11 +335,7 @@ function at_entry_call(mod: ast.Module, callers: i32[][], v: platforms.Violation
 // `callee` without a call of its name.
 function call_position(fd: ast.FuncDecl, callee: ast.FuncDecl): (i32, i32) {
   let want = util.name_index([method_base_name(callee.name)]);
-  let calls: astwalk.CallSite[] = [];
-  for st in fd.body {
-    calls = astwalk.collect_calls_stmt(st, want, calls);
-  }
-  for c in calls {
+  for c in lexical.collect_calls(fd, want, []) {
     if c.method == callee.receiver_type.len() > 0 {
       return (c.line, c.col);
     }

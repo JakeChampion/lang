@@ -1,4 +1,5 @@
 import "std/async";
+import "std/builder";
 import "std/reactor";
 import "std/poll";
 import "std/i32";
@@ -88,10 +89,9 @@ function main(): i32 {
   print(f"nodelay: {net_done(net.set_nodelay(c, true))}");
   print(f"send: {net_write(c, "hello ".bytes())}");
   print(f"send_bytes: {net_write(c, [119u8, 111u8, 114u8, 108u8, 100u8])}");
-  let h: usize = buf_new(8);
-  buf_push(h, "!!buf");
-  print(f"send_buf: {net_count(net.write_buf(c, h, 2))}");
-  buf_free(h);
+  let h = builder.new(8);
+  h.push("!!buf");
+  print(f"send_buf: {net_count(net.write_builder(c, h, 2))}");
   print(f"poll ready: {poll.wait([s.fd], 1000)}");
   let got: string = "";
   let b: u8[] = __alloc_u8(64);

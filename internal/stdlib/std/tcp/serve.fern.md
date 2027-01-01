@@ -80,7 +80,12 @@ function idle(): Conn {
 <<stepping>>=
 pub function (s: Server) step(now: i64): Server {
   let (polled, events) = s.listener.poll(now);
-  s = Server { ...s, listener: polled };
+  s = Server { ...s, listener: polled }.handle(events);
+  let (flushed, more) = s.listener.flush(now);
+  Server { ...s, listener: flushed }.handle(more)
+}
+
+function (s: Server) handle(events: tcp.Event[]): Server {
   for e in events {
     match e {
       Accepted(id) => {

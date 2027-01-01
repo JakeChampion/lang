@@ -514,7 +514,15 @@ pub function distinct(names: string[]): string[] {
   seen.names
 }
 
-// A name index for each scope around a point, the innermost in `top`.
+// The number of names that fill the layer above `below` other layers. An add
+// copies its layer when another scope shares it, and a lookup reads each
+// layer. So the size of a layer grows with the number of the layers.
+pub function layer_room(below: i32): i32 {
+  32 + 16 * below
+}
+
+// A name index for each scope around a point, the innermost in `top`. A scope
+// with many names has more than one.
 pub struct NameLayers { below: NameIndex[], top: NameIndex }
 
 pub function name_layers(names: string[]): NameLayers {
@@ -554,11 +562,17 @@ pub function (l: NameLayers) entered(names: string[]): NameLayers {
 }
 
 pub function (l: NameLayers) added(name: string): NameLayers {
+  if l.top.names.len() >= layer_room(l.below.len()) {
+    return l.entered([name]);
+  }
   NameLayers { below: l.below, top: l.top.added(name) }
 }
 
 // `l` with `names` in its innermost scope, for a caller that gives up `l`.
 pub function layers_grown(own l: NameLayers, names: string[]): NameLayers {
+  if l.top.names.len() >= layer_room(l.below.len()) {
+    return l.entered(names);
+  }
   let top = l.top;
   for name in names {
     top = grown(top, name);

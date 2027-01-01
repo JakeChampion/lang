@@ -1,0 +1,25 @@
+// The receiver is a part of the value that the argument moves.
+import "core/mem";
+
+struct Handle { id: i32 }
+
+impl mem.Drop for Handle {
+  function (h: Handle) drop(): () {
+    print("drop " + h.id.to_string());
+  }
+}
+
+struct Link { queue: Handle[], count: i32 }
+
+function (q: Handle[]) joined(own l: Link): i32 {
+  q.len() + l.count
+}
+
+function opened(): Link {
+  Link { queue: [Handle { id: 1 }], count: 2 }
+}
+
+function main(): i32 {
+  let l = opened();
+  l.queue.joined(l)
+}

@@ -238,8 +238,7 @@ pub function destroyed(e: jni.Env, service: jni.Object): () {
   if jni.check(e).is_err() {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
-  let checked = jni.check(e).is_ok();
+  let done = jni.call_super(e, service, class.borrow(), "onDestroy", "()V", []);
   let dropped: usize = jni.delete_local_class(e, class);
 }
 ```

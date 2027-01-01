@@ -1125,6 +1125,19 @@ function pick(name: string): Case {
         let b1 = block(1, [0, 1], [fresh_box(0)], br(1));
         return Case { f: func(0, 1, [b0, b1]), modes: [], returns_unit: false };
     }
+    if (name == "kept-before-an-endless-loop") {
+        // Nothing comes after the loop, so nothing has to release v0.
+        let b0 = block(0, [], [fresh_box(0)], br(1));
+        let b1 = block(1, [0, 1], [], br(1));
+        return Case { f: func(0, 1, [b0, b1]), modes: [], returns_unit: false };
+    }
+    if (name == "leak-before-a-loop-in-an-endless-loop") {
+        // Each turn of the outer loop makes a box, and the inner loop ends.
+        let b0 = block(0, [], [param(0)], br(1));
+        let b1 = block(1, [0, 2], [fresh_box(1)], br(2));
+        let b2 = block(2, [1, 2], [], brif(0, 1, 2));
+        return Case { f: func(1, 2, [b0, b1, b2]), modes: [value], returns_unit: false };
+    }
     eprint("rccertify_cases: no case named " + name);
     exit(2);
     return Case { f: one_block(0, 0, [], ret(0 - 1)), modes: [], returns_unit: false };
@@ -1296,6 +1309,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"unit-held-into-an-exit", nil, 0},
 		{"borrow-released-before-an-exit", []string{"spent without a unit of v0"}, 0},
 		{"leak-in-an-endless-loop", []string{"leaked where it dies of v0"}, 0},
+		{"kept-before-an-endless-loop", nil, 0},
+		{"leak-before-a-loop-in-an-endless-loop", []string{"leaked where it dies of v1"}, 0},
 		{"null-tested-against-an-i64-zero", nil, 0},
 		{"concat-result-is-its-operand", nil, 0},
 		{"concat-new-box-keeps-the-operand", []string{"leaked where it dies of v0"}, 0},

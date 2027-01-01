@@ -1,0 +1,246 @@
+// Tests of std/pdf/cmap: the predefined character maps, the lengths of
+// codes, the maps in streams, and the characters of the collections.
+import "std/option";
+import "std/pdf/cmap";
+import "std/string";
+import "std/test";
+
+// Each map with a digest of the identifiers of some of its codes, and each
+// collection with a digest of the characters of some of its identifiers.
+// `scripts/gen-pdf-cmaps.py --sums` writes the rows from the files of the
+// maps.
+const DIGESTS: (string, i64)[] = [
+  ("UniGB-UTF16-H", 869433152i64),
+  ("UniGB-UTF16-V", 869433152i64),
+  ("UniGB-UCS2-H", 187545264i64),
+  ("UniGB-UCS2-V", 187545264i64),
+  ("GBK2K-H", 813948222i64),
+  ("GBK2K-V", 550667990i64),
+  ("GBK-EUC-H", 253291570i64),
+  ("GBK-EUC-V", 990011345i64),
+  ("GBKp-EUC-H", 5477367i64),
+  ("GBKp-EUC-V", 742197142i64),
+  ("GB-EUC-H", 808174099i64),
+  ("GB-EUC-V", 544893867i64),
+  ("GBpc-EUC-H", 521170340i64),
+  ("GBpc-EUC-V", 257890108i64),
+  ("GB1", 278516570i64),
+  ("UniCNS-UTF16-H", 433423537i64),
+  ("UniCNS-UTF16-V", 433423537i64),
+  ("UniCNS-UCS2-H", 971361265i64),
+  ("UniCNS-UCS2-V", 971361265i64),
+  ("B5pc-H", 903440702i64),
+  ("B5pc-V", 916181422i64),
+  ("HKscs-B5-H", 347532658i64),
+  ("HKscs-B5-V", 360273378i64),
+  ("ETen-B5-H", 515027708i64),
+  ("ETen-B5-V", 527768428i64),
+  ("ETenms-B5-H", 272082123i64),
+  ("ETenms-B5-V", 889860530i64),
+  ("CNS-EUC-H", 230664130i64),
+  ("CNS-EUC-V", 555319314i64),
+  ("CNS1", 676813351i64),
+  ("UniJIS-UTF16-H", 284808422i64),
+  ("UniJIS-UTF16-V", 64828480i64),
+  ("UniJIS2004-UTF16-H", 604620559i64),
+  ("UniJIS2004-UTF16-V", 384640617i64),
+  ("UniJIS-UCS2-H", 785787270i64),
+  ("UniJIS-UCS2-V", 565807328i64),
+  ("UniJIS-UCS2-HW-H", 192808732i64),
+  ("UniJIS-UCS2-HW-V", 972828797i64),
+  ("83pv-RKSJ-H", 886686133i64),
+  ("90ms-RKSJ-H", 429253228i64),
+  ("90ms-RKSJ-V", 937021417i64),
+  ("90msp-RKSJ-H", 231342611i64),
+  ("90msp-RKSJ-V", 739110800i64),
+  ("90pv-RKSJ-H", 530704684i64),
+  ("Add-RKSJ-H", 467322903i64),
+  ("Add-RKSJ-V", 319086627i64),
+  ("Ext-RKSJ-H", 587906106i64),
+  ("Ext-RKSJ-V", 406090666i64),
+  ("EUC-H", 933173245i64),
+  ("EUC-V", 933173245i64),
+  ("H", 817285726i64),
+  ("V", 712592688i64),
+  ("Japan1", 452078123i64),
+  ("UniKS-UTF16-H", 272657905i64),
+  ("UniKS-UTF16-V", 855620509i64),
+  ("UniKS-UCS2-H", 116800874i64),
+  ("UniKS-UCS2-V", 699763478i64),
+  ("KSC-EUC-H", 422865303i64),
+  ("KSC-EUC-V", 37446476i64),
+  ("KSCms-UHC-H", 283138556i64),
+  ("KSCms-UHC-V", 897719736i64),
+  ("KSCms-UHC-HW-H", 597368633i64),
+  ("KSCms-UHC-HW-V", 211949806i64),
+  ("KSCpc-EUC-H", 865436298i64),
+  ("Korea1", 940759976i64),
+];
+
+const MODULUS: i64 = 1000000007i64;
+
+// The digest of the identifiers of `m` for the codes that the script asks
+// for.
+function digest(m: cmap.CodeMap): i64 {
+  let total = 0i64;
+  let add = (n: i32, code: i64) => { total = (31i64 * total + m.id(n, code) as i64) % MODULUS; };
+  for k in 0..256 {
+    add(1, k as i64);
+  }
+  for k in 0..1772 {
+    add(2, (37 * k) as i64);
+  }
+  for k in 0..256 {
+    add(4, 0xd840dc00i64 + (k % 42 << 16) as i64 + (37 * k % 1024) as i64);
+    add(4, 0x8ea1a1a1i64 + (k % 3 << 16) as i64 + (31 * k % 94 << 8) as i64 + (97 * k % 94) as i64);
+    add(4, 0x81308130i64 + (k % 4 << 24) as i64 + (k % 10 << 16) as i64 + (37 * k % 126 << 8) as i64 + (7 * k % 10) as i64);
+  }
+  total
+}
+
+// The digest of the characters of the identifiers of `t`.
+function text_digest(t: cmap.Texts): i64 {
+  let total = 0i64;
+  let id = 0;
+  while id < 65536 {
+    let (point, before) = t.value(id);
+    for c in before.chars() {
+      point += c as i32;
+    }
+    total = (31i64 * total + point as i64) % MODULUS;
+    id += 7;
+  }
+  total
+}
+
+function test_predefined(): test.TestOutcome {
+  let wrong: string[] = [];
+  for (name, want) in DIGESTS {
+    let got = if let Some(m) = cmap.named(name) {
+      digest(m)
+    } else if let Some(t) = cmap.texts(name) {
+      text_digest(t)
+    } else {
+      -1i64
+    };
+    if got != want {
+      wrong = wrong.append(name + " " + got.to_string());
+    }
+  }
+  test.assert_eq(wrong.join(", "), "")
+}
+
+// The lengths of the codes of `b` in `m`.
+function lengths(m: Option[cmap.CodeMap], b: [u8]): string {
+  let Some(codes) = m else {
+    return "no map";
+  };
+  let out = "";
+  let at = 0;
+  while at < b.len() {
+    let n = codes.length_at(b, at);
+    out += n.to_string();
+    at += n;
+  }
+  out
+}
+
+// A code has the length of the range that has each of its bytes. A code
+// that no range has takes the length of the range with the most of its
+// bytes, or else the shortest length.
+function test_lengths(): test.TestOutcome {
+  let got = [
+    lengths(cmap.named("90ms-RKSJ-H"), [0x41u8, 0x82u8, 0xa0u8, 0xb1u8, 0xe0u8, 0x40u8]),
+    lengths(cmap.named("90ms-RKSJ-H"), [0x82u8, 0x20u8, 0x41u8, 0xffu8, 0x82u8]),
+    lengths(cmap.named("GBK2K-H"), [0x81u8, 0x30u8, 0x81u8, 0x30u8, 0x81u8, 0x40u8, 0x41u8, 0x81u8, 0x30u8]),
+    lengths(cmap.named("CNS-EUC-H"), [0x8eu8, 0xa2u8, 0xa1u8, 0xa1u8, 0xa1u8, 0xa1u8]),
+    lengths(cmap.named("UniJIS-UTF16-H"), [0xd8u8, 0x40u8, 0xdcu8, 0x0bu8, 0x30u8, 0x42u8]),
+    lengths(cmap.named("H"), [0x30u8, 0x21u8, 0x30u8]),
+    lengths(cmap.known("Identity-V"), [1u8, 2u8, 3u8]),
+  ];
+  test.assert_eq(got.join(" "), "1212 2111 4212 42 42 21 21")
+}
+
+// The identifiers of `codes` of two bytes in `m`.
+function ids(m: cmap.CodeMap, codes: [i64]): string {
+  let out = "";
+  for code in codes {
+    out += m.id(2, code).to_string() + " ";
+  }
+  out + m.vertical.to_string()
+}
+
+const RANGES: string = "1 begincodespacerange <0000> <ffff> endcodespacerange 2 begincidrange <0010> <001f> 100 <0005> <0006> 7 endcidrange 1 begincidchar <0041> 9 endcidchar";
+
+// A stream has ranges and single codes. It can start from a map that its
+// dictionary or the stream names.
+function test_streams(): test.TestOutcome {
+  let base = "/Identity-H usecmap 1 begincidchar <0041> 9 endcidchar /WMode 1 def";
+  let over = "1 begincidchar <82a0> 5 endcidchar";
+  let identity = "1 begincodespacerange <0000> <ffff> endcodespacerange 1 begincidrange <0000> <ffff> 0 endcidrange";
+  let bad = "3 begincidrange <0009> <0001> 4 <> <01> 3 <0001> <0002> -7 endcidrange 1 begincidrange <0001> endcidrange usecmap def";
+  let sjis = cmap.read_map(over.bytes(), cmap.named("90ms-RKSJ-V"));
+  let got = [
+    ids(cmap.read_map(RANGES.bytes(), None), [5i64, 6i64, 7i64, 16i64, 31i64, 32i64, 65i64]),
+    ids(cmap.read_map(base.bytes(), None), [65i64, 66i64, 0xffffi64]),
+    ids(sjis, [0x82a0i64, 0x82a2i64, 0x8141i64]) + " " + sjis.collection + " " + sjis.length_at([0x41u8, 0x41u8], 0).to_string(),
+    ids(cmap.read_map(identity.bytes(), None), [0i64, 1i64, 0x1234i64]),
+    ids(cmap.read_map(bad.bytes(), None), [1i64, 9i64]),
+    ids(cmap.identity(true), [3i64, 65536i64]),
+  ];
+  let want = [
+    "7 8 0 100 115 0 9 false",
+    "9 66 65535 true",
+    "5 845 7887 true Japan1 1",
+    "0 1 4660 false",
+    "-1 -1 false",
+    "3 0 true",
+  ];
+  test.assert_eq(got.join("|"), want.join("|"))
+}
+
+// `code_for` gives a code that has the identifier in the whole map. A map
+// for vertical text has a different identifier for some codes of its
+// parent.
+function test_code_for(): test.TestOutcome {
+  let Some(across) = cmap.named("90ms-RKSJ-H") else {
+    return test.fail("no map");
+  };
+  let Some(down) = cmap.named("90ms-RKSJ-V") else {
+    return test.fail("no map");
+  };
+  let hex = (b: u8[]): string => cmap.code_of(b).to_string() + "/" + b.len().to_string();
+  let got = [
+    hex(across.code_for(843)),
+    hex(across.code_for(264)),
+    hex(across.code_for(634)),
+    hex(down.code_for(634)),
+    hex(down.code_for(7887)),
+    hex(across.code_for(0)),
+    hex(cmap.identity(false).code_for(300)),
+  ];
+  test.assert_eq(got.join(" "), "33440/2 65/1 33089/2 0/0 33089/2 0/0 300/2")
+}
+
+function test_texts(): test.TestOutcome {
+  let Some(t) = cmap.texts("Japan1") else {
+    return test.fail("no collection");
+  };
+  let shown = (id: i32): string => {
+    let (point, before) = t.value(id);
+    before + "+" + point.to_string()
+  };
+  let got = [shown(843), shown(231), shown(0), shown(-4), shown(65535), shown(70000), shown(8038), shown(0x26d0)];
+  let none = cmap.texts("Identity").is_none().to_string() + cmap.named("90ms-RKSJ").is_none().to_string() + cmap.named("").is_none().to_string() + cmap.known("Identity-H").is_some().to_string();
+  test.assert_eq(got.join(" ") + " " + none, "+12354 +32 +65533 +65533 +65533 +65533 +13090 6+51 truetruetruetrue")
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/cmap");
+  r = r.it("the predefined maps and the collections", test_predefined);
+  r = r.it("the lengths of codes", test_lengths);
+  r = r.it("the maps of streams", test_streams);
+  r = r.it("a code for an identifier", test_code_for);
+  r = r.it("the characters of a collection", test_texts);
+  r.finish()
+}

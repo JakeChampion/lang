@@ -71,6 +71,11 @@ impl mem.Drop for Builder {
 pub function new(capacity: i32): Builder {
   Builder { handle: buf_new(capacity) }
 }
+
+// The handle, for a builtin of the standard library that reads a builder.
+pub(package) function (b: Builder) raw(): usize {
+  b.handle
+}
 ```
 
 ### The appends

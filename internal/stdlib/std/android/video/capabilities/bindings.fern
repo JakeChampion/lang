@@ -52,7 +52,7 @@ pub function (c: MediaCodecListClass) release(e: jni.Env): () {
 pub function (c: MediaCodecListClass) new(e: jni.Env, a0: i32): Result[MediaCodecList, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaCodecList { ref: got })
@@ -61,7 +61,7 @@ pub function (c: MediaCodecListClass) new(e: jni.Env, a0: i32): Result[MediaCode
 // android.media.MediaCodecList.getCodecInfos()[Landroid/media/MediaCodecInfo;
 pub function (c: MediaCodecListClass) get_codec_infos(e: jni.Env, self: MediaCodecList): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_codec_infos, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_codec_infos, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -125,7 +125,7 @@ pub function (c: MediaCodecInfoClass) get_capabilities_for_type(e: jni.Env, self
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_capabilities_for_type, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_capabilities_for_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaCodecInfo_CodecCapabilities { ref: got })
@@ -134,7 +134,7 @@ pub function (c: MediaCodecInfoClass) get_capabilities_for_type(e: jni.Env, self
 // android.media.MediaCodecInfo.getName()Ljava/lang/String;
 pub function (c: MediaCodecInfoClass) get_name(e: jni.Env, self: MediaCodecInfo): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -145,7 +145,7 @@ pub function (c: MediaCodecInfoClass) get_name(e: jni.Env, self: MediaCodecInfo)
 // android.media.MediaCodecInfo.getSupportedTypes()[Ljava/lang/String;
 pub function (c: MediaCodecInfoClass) get_supported_types(e: jni.Env, self: MediaCodecInfo): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_supported_types, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_supported_types, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -162,7 +162,7 @@ pub function (c: MediaCodecInfoClass) is_alias(e: jni.Env, self: MediaCodecInfo)
     return Err(jni.absent("android.media.MediaCodecInfo.isAlias"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -171,7 +171,7 @@ pub function (c: MediaCodecInfoClass) is_alias(e: jni.Env, self: MediaCodecInfo)
 // android.media.MediaCodecInfo.isEncoder()Z
 pub function (c: MediaCodecInfoClass) is_encoder(e: jni.Env, self: MediaCodecInfo): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_encoder, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_encoder, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -188,7 +188,7 @@ pub function (c: MediaCodecInfoClass) is_hardware_accelerated(e: jni.Env, self: 
     return Err(jni.absent("android.media.MediaCodecInfo.isHardwareAccelerated"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -205,7 +205,7 @@ pub function (c: MediaCodecInfoClass) is_software_only(e: jni.Env, self: MediaCo
     return Err(jni.absent("android.media.MediaCodecInfo.isSoftwareOnly"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -222,7 +222,7 @@ pub function (c: MediaCodecInfoClass) is_vendor(e: jni.Env, self: MediaCodecInfo
     return Err(jni.absent("android.media.MediaCodecInfo.isVendor"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -282,7 +282,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_feature_supported(e: 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 1, self.object(), c.id_is_feature_supported, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_feature_supported, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -292,7 +292,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_feature_supported(e: 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_format_supported(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, a0: MediaFormat): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 1, self.object(), c.id_is_format_supported, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_format_supported, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -300,25 +300,29 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_format_supported(e: j
 
 // android.media.MediaCodecInfo.CodecCapabilities.colorFormats
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_color_formats);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_color_formats) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_color_formats, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_color_formats, value.raw());
+  }
   jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.profileLevels
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_profile_levels);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_profile_levels) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_profile_levels, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_profile_levels, value.raw());
+  }
   jni.check(e)
 }
 
@@ -368,25 +372,29 @@ pub function (c: MediaCodecInfo_CodecProfileLevelClass) release(e: jni.Env): () 
 
 // android.media.MediaCodecInfo.CodecProfileLevel.level
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_level);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_level) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_level, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_level, value as usize);
+  }
   jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecProfileLevel.profile
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_profile);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_profile) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_profile, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_profile, value as usize);
+  }
   jni.check(e)
 }
 
@@ -444,7 +452,7 @@ pub function (c: MediaFormatClass) create_audio_format(e: jni.Env, a0: string, a
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_audio_format, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_create_audio_format, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaFormat { ref: got })
@@ -458,7 +466,7 @@ pub function (c: MediaFormatClass) create_video_format(e: jni.Env, a0: string, a
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_video_format, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_create_video_format, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaFormat { ref: got })
@@ -471,7 +479,9 @@ pub function (c: MediaFormatClass) set_integer(e: jni.Env, self: MediaFormat, a0
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_integer, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_integer, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

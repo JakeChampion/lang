@@ -384,11 +384,10 @@ const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 // The table of the engine class `class`, which this call makes when
 // `make` is true and the class has none. It is 0 when there is none.
 function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
-  let field = jni.get_static_field_id(e, class, "fern", "J");
+  let table = jni.static_long_field(e, class, "fern") as usize;
   if jni.check(e).is_err() {
     return 0 as usize;
   }
-  let table = jni.get_static_long_field(e, class, field);
   if table != 0 as usize || !make {
     return table;
   }
@@ -398,7 +397,7 @@ function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
       __store_i64(table + (k * 8) as usize, 0i64);
     }
   }
-  let set: usize = jni.set_static_long_field(e, class, field, table);
+  let set = jni.set_static_field(e, class, "fern", "J", jni.Long(table as i64));
   table
 }
 
@@ -502,13 +501,7 @@ pub unsafe function engine(e: jni.Env, service: jni.Object, class_name: string, 
   if jni.check(e).is_err() || class.is_null() {
     return 0 as usize;
   }
-  let Some(ctor) = jni.optional_method_id(e, class.borrow(), "<init>", ENGINE_CTOR) else {
-    let dropped: usize = jni.delete_local_class(e, class);
-    return 0 as usize;
-  };
-  let args = jni.jvalues([service.raw()]);
-  let made = jni.new_object_a(e, class.borrow(), ctor, args);
-  jni.free_args(args);
+  let made = jni.new_object(e, class.borrow(), ENGINE_CTOR, [jni.Ref(service)]);
   if jni.check(e).is_err() || made.is_null() {
     let dropped: usize = jni.delete_local_class(e, class);
     return 0 as usize;
@@ -535,15 +528,9 @@ pub function created(e: jni.Env, engine: jni.Object, holder: jni.Object): () {
   if slot < 0 {
     return;
   }
-  let class = jni.get_object_class(e, engine);
-  let none = jni.jvalue_alloc(0);
-  let preview: i32 = jni.call_boolean_method_a(e, engine, jni.get_method_id(e, class.borrow(), "isPreview", "()Z"), none);
-  jni.free_args(none);
-  let dropped: usize = jni.delete_local_class(e, class);
-  if jni.check(e).is_err() {
-    preview = 0;
-  }
-  let sent = send(e, Created(Engine { slot: slot }, preview != 0));
+  let preview = jni.call_boolean(e, engine, "isPreview", "()Z", []);
+  let known = jni.check(e).is_ok();
+  let sent = send(e, Created(Engine { slot: slot }, known && preview));
 }
 
 // The window of the surface of `holder`, which the caller holds, or 0.
@@ -624,7 +611,7 @@ pub function offsets(e: jni.Env, engine: jni.Object, o: Offsets): () {
 // Asks Android for the touches of the home screen, or for none. Call it in
 // the onCreate of the engine.
 pub function touchable(e: jni.Env, engine: jni.Object, on: bool): () {
-  let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [if on { 1 as usize } else { 0 as usize }]);
+  let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [jni.Bool(on)]);
 }
 
 // The onTouchEvent of the engine, with its MotionEvent. The time of the
@@ -661,8 +648,7 @@ pub function engine_destroyed(e: jni.Env, engine: jni.Object): () {
 pub function service_destroyed(e: jni.Env, service: jni.Object): () {
   let class = jni.find_class(e, "android/service/wallpaper/WallpaperService");
   if jni.check(e).is_ok() {
-    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
-    let checked = jni.check(e).is_ok();
+    let done = jni.call_super(e, service, class.borrow(), "onDestroy", "()V", []);
     let dropped: usize = jni.delete_local_class(e, class);
   }
   android.hold_loop(e, android.HOLDER_WALLPAPER, false);
@@ -683,14 +669,11 @@ const COLORS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;La
 const COLORS_HINTS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;I)V";
 
 // The android.graphics.Color of the pixel word `color`, or null for None.
-function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): jni.Local {
+function java_color(e: jni.Env, class: jni.Class, color: Option[i32]): jni.Local {
   let Some(word) = color else {
     return unsafe { jni.local_from_raw(0 as usize) };
   };
-  let args = jni.jvalues([argb(word) as usize]);
-  let made = jni.call_static_object_method_a(e, class, value_of, args);
-  jni.free_args(args);
-  made
+  jni.call_static_object(e, class, "valueOf", COLOR_OF, [jni.Int(argb(word))])
 }
 
 // The first API level whose WallpaperColors has a public constructor that
@@ -708,20 +691,14 @@ function java_colors(e: jni.Env, c: Colors, hinted: bool): jni.Local {
   if jni.check(e).is_err() || color.is_null() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let value_of = jni.get_static_method_id(e, color.borrow(), "valueOf", COLOR_OF);
-  let ctor = jni.get_method_id(e, class.borrow(), "<init>", if hinted { COLORS_HINTS_CTOR } else { COLORS_CTOR });
-  if jni.check(e).is_err() {
-    return unsafe { jni.local_from_raw(0 as usize) };
-  }
-  let primary = java_color(e, color.borrow(), value_of, Some(c.primary));
-  let secondary = java_color(e, color.borrow(), value_of, c.secondary);
-  let tertiary = java_color(e, color.borrow(), value_of, c.tertiary);
+  let primary = java_color(e, color.borrow(), Some(c.primary));
+  let secondary = java_color(e, color.borrow(), c.secondary);
+  let tertiary = java_color(e, color.borrow(), c.tertiary);
   if jni.check(e).is_err() || primary.is_null() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let args = jni.jvalues([primary.raw(), secondary.raw(), tertiary.raw(), hints(c) as usize]);
-  let made = jni.new_object_a(e, class.borrow(), ctor, args);
-  jni.free_args(args);
+  let colors = [jni.Ref(primary.object()), jni.Ref(secondary.object()), jni.Ref(tertiary.object())];
+  let made = if hinted { jni.new_object(e, class.borrow(), COLORS_HINTS_CTOR, colors.append(jni.Int(hints(c)))) } else { jni.new_object(e, class.borrow(), COLORS_CTOR, colors) };
   if jni.check(e).is_err() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }

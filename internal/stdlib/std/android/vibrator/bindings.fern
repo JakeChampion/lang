@@ -49,7 +49,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -104,7 +104,9 @@ pub function (c: VibratorClass) release(e: jni.Env): () {
 // android.os.Vibrator.cancel()V
 pub function (c: VibratorClass) cancel(e: jni.Env, self: Vibrator): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_cancel, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_cancel, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -113,7 +115,7 @@ pub function (c: VibratorClass) cancel(e: jni.Env, self: Vibrator): Result[(), j
 // android.os.Vibrator.hasVibrator()Z
 pub function (c: VibratorClass) has_vibrator(e: jni.Env, self: Vibrator): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_has_vibrator, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_has_vibrator, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -123,7 +125,9 @@ pub function (c: VibratorClass) has_vibrator(e: jni.Env, self: Vibrator): Result
 pub function (c: VibratorClass) vibrate(e: jni.Env, self: Vibrator, a0: i64): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_vibrate, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_vibrate, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

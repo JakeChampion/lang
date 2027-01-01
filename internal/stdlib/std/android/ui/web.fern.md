@@ -85,6 +85,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/base64";
+import "std/builder";
 import "std/io";
 import "std/number_parse";
 import "std/option";
@@ -125,11 +126,10 @@ function next(own l: Lines): (Option[string], Lines) {
 
 // The bytes of `a` from `from` to `to`, then the bytes of `b`.
 function joined(a: u8[], from: i32, to: i32, b: u8[]): u8[] {
-  let out = buf_new(to - from + b.len());
-  buf_push_bytes_range(out, a, from, to);
-  buf_push_bytes_range(out, b, 0, b.len());
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  let out = builder.new(to - from + b.len());
+  out.push_bytes_range(a, from, to);
+  out.push_bytes_range(b, 0, b.len());
+  let bytes = out.take_bytes();
   bytes
 }
 ```

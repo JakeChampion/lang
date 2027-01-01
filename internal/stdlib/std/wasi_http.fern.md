@@ -70,6 +70,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/headers";
 import "std/time";
 import "std/http";
@@ -519,14 +520,14 @@ function write_all(stream: i32, body: u8[]): bool {
     return true;
   }
   let ok = true;
-  let chunk = buf_new(WRITE_CHUNK);
+  let chunk = builder.new(WRITE_CHUNK);
   while off < n {
     let end = n;
     if n - off > WRITE_CHUNK {
       end = off + WRITE_CHUNK;
     }
-    buf_push_bytes_range(chunk, body, off, end);
-    match stream_write(stream, buf_take_bytes(chunk)) {
+    chunk.push_bytes_range(body, off, end);
+    match stream_write(stream, chunk.take_bytes()) {
       Ok(v) => {
         off = end;
       },
@@ -536,7 +537,6 @@ function write_all(stream: i32, body: u8[]): bool {
       }
     }
   }
-  buf_free(chunk);
   ok
 }
 
