@@ -313,7 +313,7 @@ func TestSelfHostGenericValueBlocksCheckInLinearTime(t *testing.T) {
 				if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				return cpuTime(t, cli, "-check", src, stdlib)
+				return compilerTime(t, cli, "-check", src, stdlib)
 			})
 			t.Logf("no blocks: %v, %d blocks: +%v, %d blocks: +%v", base, blocks, short, 4*blocks, long)
 			if over {
@@ -336,7 +336,7 @@ func TestSelfHostOpenNumberMethodChainChecksFast(t *testing.T) {
 		if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-check", src, stdlib)
+		return compilerTime(t, cli, "-check", src, stdlib)
 	}
 	var typed, open time.Duration
 	for range 3 {
@@ -436,7 +436,7 @@ func TestSelfHostMethodChainCompilesFast(t *testing.T) {
 		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", filepath.Join(dir, "out"), src, stdlib)
+		return compilerTime(t, cli, "-target", "x86-64-linux", "-o", filepath.Join(dir, "out"), src, stdlib)
 	}
 	base, chain := compile(0), compile(calls)
 	for range 4 {
@@ -752,7 +752,7 @@ func TestSelfHostGenericMethodChainChecksFast(t *testing.T) {
 		if err := os.WriteFile(path, []byte(methodChain(decl, receiver, calls)), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-check", path, stdlib)
+		return compilerTime(t, cli, "-check", path, stdlib)
 	}
 	plain, generic := check("Box { v: string }", "Box"), check("Box[T] { v: T }", "Box[T]")
 	for range 4 {
@@ -953,10 +953,48 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 		paths = append(paths, path)
 	}
 	base, short, long, over := growthTimes(limit, func(i int) time.Duration {
-		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+		return compilerTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
 	})
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long, over
+}
+
+// The time to check a struct literal whose N fields each read a part of an open
+// call, and share one type parameter, must grow with N.
+func TestSelfHostOpenPartsInAStructCheckInLinearTime(t *testing.T) {
+	program := func(fields int) string {
+		var decl, lit strings.Builder
+		for i := range fields {
+			fmt.Fprintf(&decl, "a%d: T, ", i)
+			fmt.Fprintf(&lit, "a%d: ident((2, 1)).0, ", i)
+		}
+		return "function ident[T](x: T): T {\n  return x;\n}\nstruct S[T] { " + decl.String() + "z: T }\nfunction main(): i32 {\n  let s = S { " + lit.String() + "z: 1 };\n  return s.z;\n}\n"
+	}
+	const fields = 100
+	short, long, over := compileGrowth(t, program, fields, 10)
+	if over {
+		t.Errorf("%d fields take %v and %d fields take %v: the time grows faster than the count", fields, short, 4*fields, long)
+	}
+}
+
+// The time to compile a function that compares one value N times and steps it
+// below each compare must grow with N. Each step asks which compare is above
+// it, and that must not search the blocks of the function (#21729).
+func TestSelfHostStepsBelowComparesCompileInLinearTime(t *testing.T) {
+	program := func(steps int) string {
+		var b strings.Builder
+		b.WriteString("function f(t: i32, k: i32): i32 {\n")
+		for i := range steps {
+			fmt.Fprintf(&b, "  print(if (t < k + %d) { t + 1 } else { k });\n", i)
+		}
+		b.WriteString("  return 0;\n}\nfunction main(): i32 {\n  return f(args().len() as i32, 3);\n}\n")
+		return b.String()
+	}
+	const steps = 500
+	short, long, over := compileGrowth(t, program, steps, 8)
+	if over {
+		t.Errorf("%d steps take %v and %d steps take %v: the time grows faster than the count", steps, short, 4*steps, long)
+	}
 }
 
 // The time to compile a function that takes N tuples and N records apart must

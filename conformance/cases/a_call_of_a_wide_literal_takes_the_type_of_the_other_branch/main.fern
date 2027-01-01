@@ -1,0 +1,29 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function (self: Box[T]) get(): T {
+  self.v
+}
+
+function id[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  let n = args().len();
+  let z: usize = 5;
+  let a = if n > 9 { z } else { id(3000000000) };
+  let b = if n > 9 { id(3000000000) } else { z };
+  let c = match n { 9 => z, _ => Box { v: 3000000000 }.get() };
+  let d = (if n > 9 { z } else { id(3000000000) }, 1);
+  print(a + z);
+  print(b + z);
+  print(c + z);
+  print(d.0 + z);
+  print((if n > 9 { z } else { Some(3000000000).unwrap_or(1) }) + z);
+  let j: i64 = 5;
+  print((if n > 9 { j } else { id(3000000000) }) + j);
+  print(if n > 9 { id(5) } else { id(3000000000) });
+  0
+}

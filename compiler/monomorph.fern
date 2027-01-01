@@ -2063,7 +2063,7 @@ function carries_erased_var(pd: ast.ParamDecl, evars: string[]): bool {
   if util.has_str(evars, pd.type_name) {
     return true;
   }
-  if !typeref.is_fn_contract_tag(pd.type_name) {
+  if !typeref.is_coarse_fn_tag(pd.type_name) {
     return false;
   }
   for v in evars {
@@ -2078,7 +2078,7 @@ function erased_vars_of(fd: ast.FuncDecl): string[] {
   let vs = typeref.type_str_vars(fd.ret_type, []);
   for pd in fd.params {
     vs = typeref.type_str_vars(pd.type_name, vs);
-    if typeref.is_fn_contract_tag(pd.type_name) {
+    if typeref.is_coarse_fn_tag(pd.type_name) {
       vs = type_list_vars(typeref.sig_spellings(pd.sig), vs);
     }
   }

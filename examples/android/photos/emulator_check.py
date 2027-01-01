@@ -70,15 +70,15 @@ def rows_of(pixels, width, height, like):
     return n, total // max(n, 1)
 
 
-def tap(out, step, name, timeout=30, whole=False):
-    """Taps the element whose name starts with `name`, or is `name` with
-    `whole`. False with none."""
+def tap(out, step, name, timeout=30):
+    """Taps the element with the name `name` in any letter case, or whose name
+    starts with `name` when that ends with a space. False with none."""
     deadline = time.time() + timeout
     found = []
     while time.time() < deadline:
         found = buttons(dump(out, step))
         for said, x, y in found:
-            if said.lower() == name.lower() or (not whole and said.lower().startswith(name.lower())):
+            if said.lower() == name.lower() or (name.endswith(" ") and said.startswith(name)):
                 adb("shell", "input", "tap", str(x), str(y))
                 return True
         time.sleep(1)
@@ -190,8 +190,7 @@ def remove_photo(out):
     if not tap(out, "bar", "Delete"):
         fail("the photo has no Delete")
         return
-    # The title of the dialog starts with "Allow" too.
-    if not tap(out, "dialog", "Allow", whole=True):
+    if not tap(out, "dialog", "Allow"):
         fail("Android did not show its dialog for the trash")
         return
     deadline = time.time() + 20
