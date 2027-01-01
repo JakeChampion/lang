@@ -16411,6 +16411,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if recvHint != nil {
 				c.setElemHintFor(fa.Target, recvHint)
 				c.expectedType = recvHint
+			} else if want := c.stepChainHint(n, fa, callExpected, s); want != nil {
+				c.expectedType = want
 			} else if want := c.receiverExpected(n, fa, callExpected, s); want != nil {
 				c.expectedType = want
 			}
@@ -16420,6 +16422,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 				c.elemHint = nil
 				c.settleNumeric(fa.Target, recvHint)
+				tt = c.postSettleType(fa.Target, tt)
+			} else if want := c.stepReceiverType(n, fa, tt, callExpected, s); want != nil {
+				c.settleNumeric(fa.Target, want)
 				tt = c.postSettleType(fa.Target, tt)
 			}
 			if nt, ok := tt.(ast.NumberType); ok && nt.Polymorphic {
@@ -16605,6 +16610,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if !step {
 							c.followLitReceiver(n, fa.Target, tt, s)
 						} else {
+							if _, known := c.litArraySteps[n]; !known {
+								c.followStepReceiver(n, fa.Target, at)
+							}
 							c.promoteIntLiterals(n.Args[len(n.Args)-1], at.Elem)
 						}
 					}
