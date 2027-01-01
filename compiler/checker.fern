@@ -9525,9 +9525,10 @@ function empty_array_positions(spellings: string[], values: ast.Expr[], tp: stri
   let all_empty = true;
   let k = 0;
   while k < spellings.len() && k < values.len() {
-    if spellings[k].len() > 0 && type_ref_names_any(typeref.parse_type_ref(spellings[k]), [tp]) {
+    let ref = typeref.parse_type_ref(spellings[k]);
+    if spellings[k].len() > 0 && type_ref_names_any(ref, [tp]) {
       named = true;
-      if !binds_nothing(values[k], s) {
+      if !binds_nothing(values[k], s) && !(open_enum_lambda(values[k], s) && leaves_open(values[k], ref, tp, s)) {
         all_empty = false;
       }
     }
@@ -9588,7 +9589,8 @@ function leaves_open(e: ast.Expr, r: typeref.TypeRef, tp: string, s: Scope): boo
   }
   let open_arg = open_call_arg(e, at, s);
   let faulty = holds_pinless_enum(at);
-  if !holds_unbound_argument(at) && !holds_open_enum(at, s) && !open_arg && !faulty {
+  let open_enum = holds_open_enum(at, s) || holds_open_enum(function_result(at), s);
+  if !holds_unbound_argument(at) && !open_enum && !open_arg && !faulty {
     return false;
   }
   let no_types: typeinfo.Type[] = [];
@@ -55301,6 +55303,31 @@ function filled_union(want: typeinfo.TypeUnion, got: typeinfo.TypeUnion, s: Scop
   t_union_g(want.name, args)
 }
 
+// open_enum_lambda is true for a lambda with no written result type whose
+// result leaves an enum type argument open, such as `() => None`.
+function open_enum_lambda(e: ast.Expr, s: Scope): bool {
+  open_result_lambda(e) && holds_open_enum(function_result(check_expr(e, s)), s)
+}
+
+// call_lambdas_at is the call c of the type dest, where each open_enum_lambda
+// argument has the result type that dest gives.
+function call_lambdas_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprCall(c);
+  let view = gcall_view(c, s);
+  let Some(sig) = gcall_sig(view, s) else {
+    return e;
+  };
+  let (bn, bt) = call_type_bindings(sig, view, s);
+  let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
+  let args = c.args;
+  for k in 0..args.len().min(sig.param_type_names.len()) {
+    if open_enum_lambda(args[k], s) {
+      args = args.with(k, settle_before_annotate(args[k], type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names()), s));
+    }
+  }
+  ast.ExprCall(ast.ExprCall { ...c, args: args })
+}
+
 // settle_before_annotate gives six forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
 // place, a read of a literal or a value block of such reads, at a number place,
@@ -55361,6 +55388,11 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
         let callee = ast.ExprFieldAccess { ...fa, obj: settle_lit_read_at(settle_before_annotate(obj, given, s), given, s) };
         return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee) });
       }
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if c.args.any((arg: ast.Expr): bool => open_enum_lambda(arg, s)) {
+      return call_lambdas_at(c, t, s);
     }
   }
   let (read, obj, obj_want) = lit_read_base(e, t, s);

@@ -1,0 +1,20 @@
+// A lambda that returns only `None` takes its result type from the
+// destination of the call.
+import "std/option";
+
+function either[T](make: () => T, value: Option[T]): T {
+  value.unwrap_or_else(make)
+}
+
+function main(): i32 {
+  let number: Option[i32] = Some(3).and_then((x: i32) => None);
+  let text: Option[string] = Some(3).and_then((x: i32) => None);
+  let other: Option[i32] = None.or_else(() => None);
+  print(f"{number.unwrap_or(4)} {text.unwrap_or("none")} {other.unwrap_or(5)}");
+  let nested: Option[Option[i32]] = Some(3).map((x: i32) => None);
+  let called: Option[i32] = either(() => None, None);
+  print(f"{nested.unwrap_or(Some(1)).unwrap_or(7)} {called.unwrap_or(8)}");
+  let items: Option[i32][] = [Some(3).and_then((x: i32) => None)];
+  print(items[0].unwrap_or(9));
+  0
+}
