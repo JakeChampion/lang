@@ -1034,10 +1034,7 @@ pub function elf_with_loader_sections(own img: u8[]): u8[] {
 // An Android executable names its headers and its dynamic section, and has
 // no RELRO header.
 function elf_image_phnum(unwind: bool, note: bool, stack: bool, android: bool): i32 {
-  let n = 4 + elf_note_phs(note);
-  if android {
-    n += 1;
-  }
+  let n = elf_note_phs(note) + (if android { 5 } else { 4 });
   if unwind {
     n += 1;
   }
