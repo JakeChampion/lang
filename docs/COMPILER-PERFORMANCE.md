@@ -576,6 +576,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
 | The search for live helpers reads each constant one time, and the search for an enum does not match on its key | `compiler/drivers/checker_check_run.fern` | 65,723,714,588 | 65,379,828,164 | -0.52% |
 | The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
+| Four functions stop before they make a closure or walk a body when the answer is empty | `compiler/drivers/checker_check_run.fern` | 65,649,134,349 | 65,266,097,590 | -0.58% |
+| The same change | The program that imports `std/fetch` | 44,493,810,934 | 44,378,741,744 | -0.26% |
 
 Negative results:
 
