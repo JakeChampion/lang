@@ -1448,6 +1448,9 @@ function ssa_pair(s: asmcore.EmitState, load: bool, mode: i32, a: string, b: str
   if mode == 3 {
     return s.write(m + a + ", " + b + ", [sp, #" + util.i32_to_string(off) + "]!\n");
   }
+  if mode == 2 {
+    return s.write(m + a + ", " + b + ", [sp, #" + util.i32_to_string(off) + "]\n");
+  }
   s.write(m + a + ", " + b + ", [sp], #" + util.i32_to_string(off) + "\n")
 }
 
@@ -1653,6 +1656,19 @@ function ssa_fr_ldr(s: asmcore.EmitState, reg: string, off: i32, pushed: i32): a
     return ssa_ldst(s, true, reg, "sp", pos);
   }
   fr_ldr(s, reg, off - s.ssa_save)
+}
+
+function ssa_fr_word(s: asmcore.EmitState, load: bool, reg: string, off: i32): asmcore.EmitState {
+  if load { ssa_fr_ldr(s, reg, off, 0) } else { ssa_fr_str(s, reg, off, 0) }
+}
+
+// `first` in the slot at `off`, and `second` in the slot below it.
+function ssa_fr_pair(s: asmcore.EmitState, load: bool, first: string, second: string, off: i32): asmcore.EmitState {
+  let pos = ssa_fr_pos(s, off - 8, 0);
+  if pos < 0 || pos > 504 || ssa_lane_off(off, s) || ssa_lane_off(off - 8, s) {
+    return ssa_fr_word(ssa_fr_word(s, load, first, off), load, second, off - 8);
+  }
+  ssa_pair(s, load, 2, second, first, pos)
 }
 
 function ssa_fr_str(s: asmcore.EmitState, reg: string, off: i32, pushed: i32): asmcore.EmitState {
@@ -1912,20 +1928,19 @@ function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i64 {
 }
 
 function ssa_cold_save(s: asmcore.EmitState, mask: i64, base: i32, load: bool): asmcore.EmitState {
-  let k = 0;
-  let j = 0;
-  while k < ssa_nregs() {
+  let regs: string[] = [];
+  for k in 0..ssa_nregs() {
     if (mask & 1i64 << k as i64) != 0i64 {
-      if load {
-        s = ssa_fr_ldr(s, ssa_caller_reg(k), ssa_slot_off(base + j), 0);
-      } else {
-        s = ssa_fr_str(s, ssa_caller_reg(k), ssa_slot_off(base + j), 0);
-      }
-      j += 1;
+      regs = regs.append(ssa_caller_reg(k));
     }
-    k += 1;
   }
-  j = COLD_SLOTS;
+  for h in 0..regs.len() / 2 {
+    s = ssa_fr_pair(s, load, regs[2 * h], regs[2 * h + 1], ssa_slot_off(base + 2 * h));
+  }
+  if regs.len() % 2 == 1 {
+    s = ssa_fr_word(s, load, regs[regs.len() - 1], ssa_slot_off(base + regs.len() - 1));
+  }
+  let j = COLD_SLOTS;
   for d in ssa_fbase()..ssa_fbase() + ssa_nfregs() + ssa_nfsaved() {
     if (mask & 1i64 << d as i64) != 0i64 {
       s = ssa_fr_q(s, load, ssa_vq(ssa_freg(d)), ssa_slot_off(base + j), 0);

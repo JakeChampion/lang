@@ -301,11 +301,12 @@ function arm64_rec_base(base: string): i32 {
   arm64_rec_gpr(base)
 }
 
+// The `mode` is 1 for a post-index, 2 for an offset, and 3 for a pre-index.
 pub function arm64_rec_pair(load: bool, mode: i32, a: string, b: string, base: string, off: i32): i64 {
   let ra = arm64_rec_gpr(a);
   let rb = arm64_rec_gpr(b);
   let rn = arm64_rec_base(base);
-  if mode != 1 && mode != 3 || ra < 0 || rb < 0 || rn < 0 || a[0] != b'x' || b[0] != b'x' || off % 8 != 0 || off < -512 || off > 504 {
+  if mode < 1 || mode > 3 || ra < 0 || rb < 0 || rn < 0 || a[0] != b'x' || b[0] != b'x' || off % 8 != 0 || off < -512 || off > 504 {
     return -1;
   }
   let w = 0xa8000000 | mode as i64 << 23;
