@@ -32,7 +32,7 @@ function warm(input: [i32], format: pcm.Format, output: string): Result[(), pcm.
   for round in 0..2 {
     let bytes = encoder.encode(input, format, encoder.default_options(), pcm.default_limits())?;
     if round == 0 {
-      if let Err(_) = write_file_bytes(output, bytes) {
+      if let Err(_) = filesystem.write_bytes(output, bytes) {
         return Err(pcm.Header);
       }
     }

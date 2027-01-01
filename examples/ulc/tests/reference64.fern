@@ -38,7 +38,7 @@ function run(): Result[(), string] {
     return Err("usage: reference64 INPUT.ulc OUTPUT.wav");
   }
   let bytes = audio.write_wav(decode(argv[1])?, 32)?;
-  write_file_bytes(argv[2], bytes).map_err((e: IoError): string => e.message())
+  filesystem.write_bytes(argv[2], bytes).map_err((e: IoError): string => e.message())
 }
 
 function main(): i32 {

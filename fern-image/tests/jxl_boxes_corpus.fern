@@ -37,7 +37,7 @@ function inspect(path: string, index: i32): i32 {
     let end = header.next;
     description += f"{kind}:{form}:{start}:{at}:{count}:{end},";
   }
-  if let Err(_) = write_file_bytes(path + ".roundtrip", rewritten) {
+  if let Err(_) = filesystem.write_bytes(path + ".roundtrip", rewritten) {
     return 3;
   }
   let count = headers.len();

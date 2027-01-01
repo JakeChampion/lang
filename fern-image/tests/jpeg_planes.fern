@@ -22,7 +22,7 @@ function emit(path: string): i32 {
       return 4;
     }
     let output = f"{path}.plane-{i}.raw";
-    if let Err(_) = write_file_bytes(output, plane.data) {
+    if let Err(_) = filesystem.write_bytes(output, plane.data) {
       return 5;
     }
     print(f"plane {i} {layout.component} {layout.horizontal} {layout.vertical} {layout.width} {layout.height} {layout.stride} {layout.bytes}");

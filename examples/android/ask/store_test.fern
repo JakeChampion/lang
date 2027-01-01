@@ -56,9 +56,9 @@ function test_load_and_delete(): test.TestOutcome {
 function test_bad_files(): test.TestOutcome {
   let d = dir("bad");
   let id = store.save(d, 0, [turn("Good", "Yes")], "");
-  let bad = write_file(d + "/7.json", "{\"turns\": 4");
-  let other = write_file(d + "/notes.txt", "x");
-  let empty = write_file(d + "/9.json", "{\"turns\": []}");
+  let bad = filesystem.write(d + "/7.json", "{\"turns\": 4");
+  let other = filesystem.write(d + "/notes.txt", "x");
+  let empty = filesystem.write(d + "/9.json", "{\"turns\": []}");
   let got = [shown(store.list(d)), store.load(d, 7).is_none().to_string(), store.save("", 0, [turn("a", "b")], "").to_string(), store.save(d, 0, [], "").to_string(), store.save(d, 0, [turn("Next", "")], "").to_string()];
   let gone = filesystem.remove_tree(d);
   test.assert_eq(got.join(" "), "1:Good true 0 0 10")
@@ -95,7 +95,7 @@ function test_assistants(): test.TestOutcome {
   let guided = [tools.guided(store.person(d), "7").notes, tools.guided(tools.Person { ...first, notes: "Usual." }, "7").notes];
   let none = store.keep_person(d, tools.Person { ...tools.nobody(), assistants: [] });
   let empty = store.person(d).assistants.len().to_string();
-  let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
+  let old = filesystem.write(d + "/person.json", "{\"name\": \"Bo\"}");
   let early = assistants.are_new(store.person(d).assistants);
   let id = store.save(d, 0, [turn("One", "Two")], "7");
   let set = store.retitle(d, id, "T") && store.pin(d, id, true);
@@ -111,10 +111,10 @@ function test_person(): test.TestOutcome {
   let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false, suggests: false, automatic: true, daily: daily.Daily { on: true, at: 405, city: "Leeds" }, assistants: [helper()] });
   let who = store.person(d);
   let id = store.save(d, 0, [turn("One", "Two")], "");
-  let bad = write_file(d + "/person.json", "[1]");
-  let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
+  let bad = filesystem.write(d + "/person.json", "[1]");
+  let old = filesystem.write(d + "/person.json", "{\"name\": \"Bo\"}");
   let early = store.person(d);
-  let spoiled = write_file(d + "/person.json", "[1]");
+  let spoiled = filesystem.write(d + "/person.json", "[1]");
   let got = [none.name + none.notes + none.facts.len().to_string() + none.memory.to_string(), who.facts.join(";") + who.memory.to_string() + who.suggests.to_string(), early.name + early.facts.len().to_string() + early.memory.to_string() + early.suggests.to_string(), kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), filesystem.metadata(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
   test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"falsefalse|Bo0truetrue|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false")
 }

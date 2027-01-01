@@ -67,7 +67,7 @@ function main(): i32 {
       stream = deflate.deflate(input);
       times = times.append(clock.unix_nanos() - t0);
     }
-    if let Err(_) = write_file_bytes(argv[4], stream) {
+    if let Err(_) = filesystem.write_bytes(argv[4], stream) {
       eprint("fbench: cannot write " + argv[4]);
       return 2;
     }

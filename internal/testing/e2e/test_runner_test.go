@@ -410,7 +410,7 @@ function main(): i32 {
         Ok(dir) => {
             print("# tempdir: " + dir);
             r = r.defer_cleanup(dir);
-            match (write_file(dir + "/x.txt", "x")) {
+            match (filesystem.write(dir + "/x.txt", "x")) {
                 Ok(_) => { },
                 Err(_) => { r = r.it("write", () => test.fail("write failed")); return r.finish(); }
             }

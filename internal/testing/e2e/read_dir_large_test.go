@@ -20,7 +20,7 @@ function main(): i32 {
         while (b < 16) {
             let c: i32 = 0;
             while (c < 16) {
-                match (write_file("d/" + pad + al[a] + al[b] + al[c], "")) { Err(_) => { return 2; }, Ok(_) => {} }
+                match (filesystem.write("d/" + pad + al[a] + al[b] + al[c], "")) { Err(_) => { return 2; }, Ok(_) => {} }
                 c = c + 1;
             }
             b = b + 1;

@@ -1,0 +1,1 @@
+pub enum Kind { Other(string), This }

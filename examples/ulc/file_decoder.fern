@@ -1,4 +1,5 @@
 // Parallel file decode with exact noise-seed and overlap reconstruction.
+import "std/filesystem";
 import "std/array";
 import "std/worker";
 import "std/io";
@@ -321,5 +322,5 @@ function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[
 }
 
 function save(path: string, bytes: u8[]): Result[(), string] {
-  write_file_bytes(path, bytes).map_err((e: IoError): string => e.message())
+  filesystem.write_bytes(path, bytes).map_err((e: IoError): string => e.message())
 }

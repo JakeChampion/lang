@@ -13,8 +13,8 @@ func renameFlagsSource(dir string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
 	return fmt.Sprintf(`import "std/filesystem";
 function main(): i32 {
-    match (write_file(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (write_file(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.write(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
     // An occupied destination is EEXIST, and neither name changes.
     match (filesystem.rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
     // The exchange swaps what the two names point at.

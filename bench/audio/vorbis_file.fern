@@ -81,7 +81,7 @@ function main(): i32 {
   let allocations = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   let peak = peak_rss();
-  if capture && write_file_bytes(argv[2], pcm).is_err() {
+  if capture && filesystem.write_bytes(argv[2], pcm).is_err() {
     return 6;
   }
   print("native_peak_rss_kb=" + peak.to_string());

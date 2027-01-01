@@ -100,14 +100,14 @@ function phone(): Phone {
   for k in 0..12 {
     let path = dir + "/IMG_" + k.to_string() + ".jpg";
     let file = jpeg_of(scenery(320, 240, k));
-    let saved = write_file_bytes(path, if k == 1 { with_orientation(file, 6) } else { file });
+    let saved = filesystem.write_bytes(path, if k == 1 { with_orientation(file, 6) } else { file });
     let day = [0, 0, 0, 0, 0, 1, 1, 1, 1, 20, 20, 400][k];
     out = out.append(item(100i64 - k as i64, path, "image/jpeg", start - day as i64 * DAY_MS + 40000000i64 - k as i64 * 1000i64, false));
   }
   let shot = dir + "/shots/Screen.png";
   let made = filesystem.make_directories(dir + "/shots");
   let img = scenery(90, 200, 30);
-  let saved = write_file_bytes(shot, png.encode_rgba8(90, 200, img.pixels).unwrap_or([]));
+  let saved = filesystem.write_bytes(shot, png.encode_rgba8(90, 200, img.pixels).unwrap_or([]));
   out = out.append(item(50i64, shot, "image/png", start - DAY_MS + 30000000i64, false));
   out = out.append(item(51i64, dir + "/VID_1.mp4", "video/mp4", start + 39000000i64, true));
   out = out.append(item(52i64, dir + "/other/a.heic", "image/heic", start - DAY_MS + 20000000i64, false));
@@ -270,12 +270,12 @@ function test_cache_limits(): test.TestOutcome {
   let made = store.small(dir, i, 60, (): u8[] => file).is_some();
   let path = dir + "/" + filesystem.entries(dir).unwrap_or([]).join("");
   let whole = filesystem.read_bytes(path).unwrap_or([]);
-  let cut = write_file_bytes(path, whole.take(whole.len() / 2));
+  let cut = filesystem.write_bytes(path, whole.take(whole.len() / 2));
   let again = store.small(dir, i, 60, (): u8[] => file).is_some();
   let mended = filesystem.read_bytes(path).unwrap_or([]).len() == whole.len();
   let none = store.small(dir, photos.Item { ...i, id: 8i64 }, 60, (): u8[] => []).is_none();
   for k in 0..8 {
-    let saved = write_file_bytes(f"{dir}/{k}", __alloc_u8(1000));
+    let saved = filesystem.write_bytes(f"{dir}/{k}", __alloc_u8(1000));
     clock.sleep_millis(5);
   }
   store.trim(dir, 100000i64);
@@ -601,7 +601,7 @@ function test_search_again(): test.TestOutcome {
 function test_search_of_a_bad_photo(): test.TestOutcome {
   let p = phone();
   let bad = p.items.get()[0].path;
-  let wrote = write_file_bytes(bad, [1u8, 2u8]);
+  let wrote = filesystem.write_bytes(bad, [1u8, 2u8]);
   let none = gallery.Device { ...device(p), small: (_: photos.Item, _: i32): Option[draw.Image] => None };
   let s = settled(sim.start(gallery.start(tiny(p), p.dir + "/places"), gallery.program(none), test_fonts(), 1080, 2400, 2.75));
   for name in ["model.safetensors", "tokenizer.json"] {
@@ -712,11 +712,11 @@ function heic_with(data: u8[]): u8[] {
 function abroad(): Phone {
   let p = phone();
   let made = filesystem.make_directories(p.dir + "/other");
-  let heic = write_file_bytes(p.dir + "/other/a.heic", heic_with(with_place([], 48.858, 2.294).drop(4)));
+  let heic = filesystem.write_bytes(p.dir + "/other/a.heic", heic_with(with_place([], 48.858, 2.294).drop(4)));
   let there: (f64, f64)[] = [(48.858, 2.294), (48.861, 2.336), (48.853, 2.349), (48.887, 2.343), (-33.857, 151.215), (-33.852, 151.211), (0.5, -140.25)];
   for k in 0..there.len() {
     let path = p.items.get()[k + 3].path;
-    let saved = write_file_bytes(path, with_place(filesystem.read_bytes(path).unwrap_or([]), there[k].0, there[k].1));
+    let saved = filesystem.write_bytes(path, with_place(filesystem.read_bytes(path).unwrap_or([]), there[k].0, there[k].1));
   }
   p
 }

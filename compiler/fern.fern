@@ -415,7 +415,7 @@ function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, 
     write(formatted);
     return 0;
   }
-  match write_file(target, formatted) {
+  match filesystem.write(target, formatted) {
     Err(e) => {
       eprint("fern: cannot write " + what + " " + target + ": " + e.message());
       return 1;
@@ -2016,7 +2016,7 @@ function write_jni_java(dir: string, out_path: string, methods: JniMethod[]): st
       },
       Ok(_) => {}
     }
-    match write_file(path, jni_java_class(class, jni_library(out_path), methods)) {
+    match filesystem.write(path, jni_java_class(class, jni_library(out_path), methods)) {
       Err(e) => {
         return "-jni-java: cannot write " + path + ": " + e.message();
       },
@@ -2071,7 +2071,7 @@ function write_jni_dex(path: string, out_path: string, methods: JniMethod[]): st
       return "-jni-dex: " + e;
     },
   };
-  match write_file_bytes(path, bytes) {
+  match filesystem.write_bytes(path, bytes) {
     Err(e) => {
       return "-jni-dex: cannot write " + path + ": " + e.message();
     },
@@ -3352,7 +3352,7 @@ function target_writes_binary(t: platforms.Target, emit: emitforms.Form): bool {
 
 // An image with the mode of an executable file.
 function write_image_exec(out_path: string, image: u8[]): Result[(), IoError] {
-  match write_file_bytes(out_path, image) {
+  match filesystem.write_bytes(out_path, image) {
     Err(e) => {
       return Err(e);
     },
@@ -3386,16 +3386,16 @@ function output_source(out_path: string, files: string[]): string {
 // The output is the image when the build made one, and the text otherwise.
 function write_output(out_path: string, text: string, image: u8[], t: platforms.Target, emit: emitforms.Form): Result[(), IoError] {
   if image.len() == 0 {
-    return write_file(out_path, text);
+    return filesystem.write(out_path, text);
   }
   if !target_writes_binary(t, emit) {
-    return write_file_bytes(out_path, image);
+    return filesystem.write_bytes(out_path, image);
   }
   if let Ok(link) = filesystem.link_metadata(out_path) {
     if !link.is_file {
       if let Ok(st) = filesystem.metadata(out_path) {
         if !st.is_file {
-          return write_file_bytes(out_path, image);
+          return filesystem.write_bytes(out_path, image);
         }
       }
       return write_image_exec(out_path, image);
@@ -3790,7 +3790,7 @@ function run_resolve(start: string, fetcher: Fetcher): i32 {
   }
 
   let sel: mvs.Sel[] = match mvs.selected(st) { Ok(value) => value, Err(message) => { eprint(mode_message("-resolve", message)); return 1; } };
-  match write_file(lock, mvs.lock_text(ix.serial, sel)) {
+  match filesystem.write(lock, mvs.lock_text(ix.serial, sel)) {
     Ok(u) => {},
     Err(e) => {
       eprint(mode_message("-resolve", "cannot write " + lock + ": " + e.message()));
@@ -3858,7 +3858,7 @@ function run_add(pos: string[], grant: string, fetcher: Fetcher): i32 {
     eprint("fern: -add: the edit would produce an invalid manifest (" + edited.err + ") — no change written");
     return 1;
   }
-  match write_file(mpath, updated) {
+  match filesystem.write(mpath, updated) {
     Ok(u) => {},
     Err(e) => {
       eprint("fern: -add: cannot write " + mpath + ": " + e.message());
@@ -4355,7 +4355,7 @@ function copy_package(src: string, dst: string): string {
           return "cannot create " + util.dir_of(out) + ": " + e.message();
         }
       }
-      match write_file(out, body) {
+      match filesystem.write(out, body) {
         Ok(u) => {},
         Err(e) => {
           return "cannot write " + out + ": " + e.message();
@@ -5131,7 +5131,7 @@ function write_generated(code: string, out_path: string): i32 {
       }
     }
   }
-  match write_file(out_path, code) {
+  match filesystem.write(out_path, code) {
     Ok(u) => {
       eprint("fern: wrote " + out_path);
       return 0;
@@ -5181,7 +5181,7 @@ function run_doc(path: string, out_path: string, links: string): i32 {
     write(page);
     return 0;
   }
-  match write_file(out_path, page) {
+  match filesystem.write(out_path, page) {
     Ok(u) => {
       return 0;
     },
@@ -5278,7 +5278,7 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
         continue;
       }
       let dest = out_dir + "/" + flatten_path(stem) + ".md";
-      match write_file(dest, page) {
+      match filesystem.write(dest, page) {
         Ok(u) => {},
         Err(e) => {
           eprint("fern: -doc: cannot write " + dest + ": " + e.message());
@@ -7009,7 +7009,7 @@ function run_dex(out: string, inputs: string[]): i32 {
       return 1;
     },
   };
-  match write_file_bytes(out, dex) {
+  match filesystem.write_bytes(out, dex) {
     Ok(_) => {
       return 0;
     },
@@ -8160,7 +8160,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
   if bundle {
     package = aab.write(app, libs, d);
   }
-  if let Err(e) = write_file_bytes(o.out, package) {
+  if let Err(e) = filesystem.write_bytes(o.out, package) {
     eprint("fern: cannot write " + o.out + ": " + e.message());
     return 1;
   }
@@ -8320,7 +8320,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
     datas = datas.append(r.data);
   }
   for i in 0..paths.len() {
-    if let Err(e) = write_file_bytes(paths[i], datas[i]) {
+    if let Err(e) = filesystem.write_bytes(paths[i], datas[i]) {
       eprint("fern: cannot write " + paths[i] + ": " + e.message());
       return 1;
     }

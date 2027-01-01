@@ -973,8 +973,8 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
 }
 
 // Sends a request on the connection `fd`. None when the connection is gone or
-// takes no more requests.
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
+// takes no more requests. A response body over `max_body` gives `BodyLimit`.
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if at < 0 {
@@ -985,7 +985,7 @@ pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let Some(stream) = opened else {
     return None;
   };
-  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
+  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn.with_body_limit(stream, max_body), out: d.out.concat(sent.output), streams: d.streams + 1 }));
   let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
   Some(id)
@@ -1331,6 +1331,9 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
       },
       h2.Reset(sid, code) => {
         streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
+      },
+      h2.TooLarge(sid) => {
+        streams -= __mail_deliver(sh, fd, sid, Err(BodyLimit));
       },
       _ => {}
     }
@@ -3062,7 +3065,7 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
+  let Some(id) = sh.submit(fd, __outgoing(req, t), req.limits.body) else {
     return Err(Io(net.ConnectionReset));
   };
   let a = __shared_wait(tr, req, started, sh, id)?;
@@ -3233,7 +3236,7 @@ function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call
   let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
   };
-  Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream))
+  Ok((__H2Call { ...call, h2: sent.conn.with_body_limit(stream, req.limits.body), out: sent.output, up: up }, stream))
 }
 
 function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
@@ -3332,6 +3335,11 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       h2.Reset(sid, code) => {
         if sid.number == stream.number {
           return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
+        }
+      },
+      h2.TooLarge(sid) => {
+        if sid.number == stream.number {
+          return Some(Err(BodyLimit));
         }
       },
       h2.Closed(code, reason) => {
@@ -3870,8 +3878,12 @@ function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: bool, 
   }
 }
 
+// The bytes that a server can send before the client gives it more credit. A
+// path of 100 ms can then give 40 MB in a second.
+const H2_WINDOW: i32 = 4194304;
+
 function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchError] {
-  let start = h2.client(h2.config());
+  let start = h2.client(h2.Config { ...h2.config(), initial_window: H2_WINDOW });
   match __send_all(tr, __Conn { ...conn, h2: Some(start.conn) }, start.output) {
     Ok(c) => {
       return Ok(c);

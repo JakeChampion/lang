@@ -330,7 +330,7 @@ function chose(own s: App, prefs: paper.Prefs): App {
   }
   flag("drift", before.drift, prefs.drift);
   flag("thrift", before.thrift, prefs.thrift);
-  if write_file(s.prefs_path, paper.prefs_text(prefs)).is_err() {
+  if filesystem.write(s.prefs_path, paper.prefs_text(prefs)).is_err() {
     log.warn("fluid: the settings are not in " + s.prefs_path);
   }
   if let Some(t) = s.tile {

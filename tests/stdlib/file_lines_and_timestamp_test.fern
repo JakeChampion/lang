@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/time";
 import "std/clock";
@@ -8,7 +9,7 @@ function test_file_lines_pass(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/output.txt";
-  match write_file(path, "alpha\nbeta\ngamma\n") {
+  match filesystem.write(path, "alpha\nbeta\ngamma\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -31,7 +32,7 @@ function test_file_lines_no_trailing_newline(r: test.TestRunner): test.TestRunne
     return rr;
   }
   let path = dir + "/output.txt";
-  match write_file(path, "one\ntwo\nthree") {
+  match filesystem.write(path, "one\ntwo\nthree") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -50,7 +51,7 @@ function test_file_lines_mismatch_reports(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/output.txt";
-  match write_file(path, "alpha\nWRONG\ngamma\n") {
+  match filesystem.write(path, "alpha\nWRONG\ngamma\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -80,7 +81,7 @@ function test_file_line_count_wrong_reports(r: test.TestRunner): test.TestRunner
     return rr;
   }
   let path = dir + "/output.txt";
-  match write_file(path, "a\nb\n") {
+  match filesystem.write(path, "a\nb\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },

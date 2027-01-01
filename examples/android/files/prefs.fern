@@ -118,5 +118,5 @@ pub function load(dir: string): files.Prefs {
 }
 
 pub function save(dir: string, p: files.Prefs): bool {
-  dir.len() > 0 && write_file(dir + FILE, encode(p)).is_ok()
+  dir.len() > 0 && filesystem.write(dir + FILE, encode(p)).is_ok()
 }
