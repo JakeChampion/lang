@@ -93,7 +93,7 @@ func TestSelfHostFunctionsOfOneDynTypeCompileInLinearTime(t *testing.T) {
 					calls.String() + "  return t % 7;\n}\n"
 			}
 			const types = 800
-			short, long, over := compileGrowth(t, program, types, 9)
+			short, long, over := compileGrowth(t, program, types, 7)
 			if over {
 				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 			}
