@@ -4161,8 +4161,8 @@ pub function with_divided(s: EmitState, bounds: i32[], send emit: (i32, i32) => 
           made = made.with(p.at, Some(p.part));
         }
       },
-      Ended(status) => {
-        exit(status);
+      Ended(end) => {
+        exit(worker.end_status(end));
       }
     }
   }

@@ -71,6 +71,19 @@ pub function catch_interrupting(sig: names.Signal): Result[(), IoError] {
   __outcome(signal_catch_interrupting(sig.number()))
 }
 
+// Gives `sig` its default action when the program ignores it, and tells
+// whether the program ignored it. The system sends no `sigchld`, and keeps no
+// end of a child, for a program that ignores that signal.
+pub function stop_ignoring(sig: names.Signal): bool {
+  if disposition(sig) != Some(Ignored) {
+    return false;
+  }
+  match default(sig) {
+    Ok(_) => true,
+    Err(_) => false,
+  }
+}
+
 // The error number for a signal that has no policy to change.
 const EINVAL: i32 = 22;
 

@@ -42,8 +42,8 @@ function text_of(notice: supervisor.Notice): string {
   match notice {
     supervisor.Part(name, bytes) => name + "=" + bytes[0].to_string(),
     supervisor.End(name) => name + " end",
-    supervisor.Ended(name, e) => name + " ended " + e.status.to_string() + (if e.stopped { " stopped" } else { "" }) + (if e.lost.is_some() { " lost " + e.lost.unwrap_or([])[0].to_string() } else { "" }),
-    supervisor.GaveUp(name, status) => "gave up " + name + " " + status.to_string(),
+    supervisor.Ended(name, e) => name + " ended " + worker.end_status(e.end).to_string() + (if e.stopped { " stopped" } else { "" }) + (if e.lost.is_some() { " lost " + e.lost.unwrap_or([])[0].to_string() } else { "" }),
+    supervisor.GaveUp(name, end) => "gave up " + name + " " + worker.end_status(end).to_string(),
     supervisor.Nothing => "nothing",
   }
 }
@@ -152,7 +152,7 @@ function test_an_idle_child_starts_again(): test.TestOutcome {
   let (s2, answer) = events(s1.request("a", [1 as u8]), 2);
   let info = s2.inspect()[0];
   s2.close();
-  let moved = info.pid != Some(first) && info.last_status.unwrap_or(0) == 137 && info.restarts == 1;
+  let moved = info.pid != Some(first) && info.last_end == Some(process.Killed(signal.SIGKILL)) && info.restarts == 1;
   test.assert_eq(text_of(notice) + ", " + answer + ", " + moved.to_string(), "a ended 137, a=1, a end, true")
 }
 
@@ -193,7 +193,7 @@ function test_inspect_reads_a_busy_child(): test.TestOutcome {
     supervisor.Idle => " idle",
     _ => " not idle",
   };
-  let line = supervisor.Info { ...a, pid: process.pid_of(41), memory_kib: Some(2048i64), last_status: Some(3), restarts: 1, uptime_ms: 5i64 }.to_line();
+  let line = supervisor.Info { ...a, pid: process.pid_of(41), memory_kib: Some(2048i64), last_end: Some(process.Exited(3)), restarts: 1, uptime_ms: 5i64 }.to_line();
   test.assert_eq([seen, shape, a.queued.to_string(), line].join(" | "), "a=88 | busy idle | 2 | a: busy, pid 41, 2 queued, 1 restart, 2048 KiB, last status 3, up 5 ms")
 }
 

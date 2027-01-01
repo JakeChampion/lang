@@ -5206,6 +5206,8 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
   }
   let sup = __Supervisor { pids: [], spawned: [], pipes: [], readers: [], partial: [], snaps: [], quic: [], h3_free: __h3_pool(bound_fd, resolved), tcp: [], tcp_free: pool, backoff_ms: 100 as i64, fork_after: 0 as i64, fast_deaths: 0, stopping: false, worst: 0, crashed: 0 };
   let drv = async.real_driver();
+  // The program that started the server can ignore the signal of a child.
+  let _ = signal.stop_ignoring(signal.sigchld());
   let chld = drv.watch_signal(signal.sigchld());
   if chld < 0 {
     drv.close();
