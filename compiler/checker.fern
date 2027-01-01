@@ -71529,6 +71529,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         ids = ids.filter((id: i32): bool => !lit_float_group(sst, [id]));
         sst = lit_fix(sst, ids, typeinfo.t_i32());
       }
+      // The last read of st is here, so that lit_new grows its arrays in place.
+      let wides = st.wides.len();
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
       let (values, _) = scoped_leaves(v.init, s);
@@ -71538,7 +71540,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       nst = lit_call_operands(v.init, s, lit_call_literals(v.init, s, nst, k), k);
       let linked = lit_link(nst, ids.append(k));
-      return (s.bind(v.name, lit_marker(k)), lit_close_wides(lit_marker(k), t_unknown("no joined type"), st.wides.len(), linked));
+      return (s.bind(v.name, lit_marker(k)), lit_close_wides(lit_marker(k), t_unknown("no joined type"), wides, linked));
     },
     ast.StmtAssign(a) => {
       return (s, lit_assign(a, s, st));
