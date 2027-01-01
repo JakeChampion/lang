@@ -58766,6 +58766,11 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
       return (true, ids.append(k));
     },
     ast.ExprFieldAccess(fa) => {
+      // The walk of a block gave a group to a read that is a branch value.
+      let tail = lit_open_tail_id(e, s);
+      if tail >= 0 {
+        return (true, ids.append(tail));
+      }
       if int_literal_side(e, s) || lit_local_read_side(e, s) {
         return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
@@ -58777,23 +58782,22 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
         fk = lit_call_result_key(e, s);
       }
       if fk < 0 {
-        fk = lit_open_tail_id(e, s);
-      }
-      if fk < 0 {
         return (false, ids);
       }
       return (true, ids.append(fk));
     },
     ast.ExprIndex(_) => {
+      // The walk of a block gave a group to a read that is a branch value.
+      let tail = lit_open_tail_id(e, s);
+      if tail >= 0 {
+        return (true, ids.append(tail));
+      }
       if int_literal_side(e, s) || lit_local_read_side(e, s) {
         return lit_parts_tree(lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)), s, ids);
       }
       let ek = lit_element_id(e, s);
       if ek < 0 {
         ek = lit_call_result_key(e, s);
-      }
-      if ek < 0 {
-        ek = lit_open_tail_id(e, s);
       }
       if ek < 0 {
         return (false, ids);
@@ -61171,17 +61175,17 @@ function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   }
   let g = -1;
   let out = st;
+  // A wide literal stays open for a typed sibling branch, with i64 as its default.
+  let was_open = st.open_wide;
   if lit_field_or_index(e) {
-    let (t, next, found) = lit_call_or_field_local(e, s, lit_open_call_parts(e, s, st));
+    let (t, next, found) = lit_call_or_field_local(e, s, lit_open_call_parts(e, s, LitInfer { ...st, open_wide: true }));
     if !found || lit_id(t) < 0 {
       return st;
     }
-    out = next;
+    out = LitInfer { ...next, open_wide: was_open };
     g = lit_id(t);
   } else {
-    // A wide literal stays open for a typed sibling branch, with i64 as its default.
     // A read of st after lit_new makes lit_new copy each group.
-    let was_open = st.open_wide;
     let (seed, ids, next) = lit_seed(e, s, LitInfer { ...st, open_wide: true });
     if !seed {
       return st;
@@ -64190,6 +64194,12 @@ function lit_reads_call(e: ast.Expr): bool {
   false
 }
 
+// block_reads_call is true for a value block that yields a lit_call_part_read,
+// such as `if c { id([5])[0] } else { 1 }`, and for arithmetic on one.
+function block_reads_call(e: ast.Expr): bool {
+  !lit_call_part_read(e) && value_leaf_any(e, lit_call_part_read)
+}
+
 // lit_read_beside gives the locals that the reads of composite literals in e
 // hold, such as the `x` of `(x + 1, 2).0`, the integer type of the other
 // operand. right is true when e is the right operand. The left operand can be
@@ -64209,7 +64219,7 @@ function lit_read_beside(e: ast.Expr, other: ast.Expr, right: bool, s: Scope, st
 // lit_open_beside gives the open local that e reads the number type of the
 // other operand, such as `i64` for `d + x` with `x: i64`.
 function lit_open_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if !lit_open_read(e, s) && !reads_literal_block(e, s) && !reads_rooted_step(e) || float_open_tree(other, s) {
+  if !lit_open_read(e, s) && !reads_literal_block(e, s) && !reads_rooted_step(e) && !block_reads_call(e) || float_open_tree(other, s) {
     return st;
   }
   let t = check_expr(other, s);
@@ -64336,7 +64346,7 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
   }
   let (seed, ids, at) = lit_whole_tree_at(e, s, gcall_linked(e, s, st));
   if seed {
-    return lit_fix(at, ids, want);
+    return lit_block_steps_demand(e, want, s, lit_fix(at, ids, want));
   }
   if let ast.ExprUnary(u) = e {
     return demand_open(u.operand, want, s, at);
@@ -64345,6 +64355,20 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
     return demand_open(b.right, want, s, demand_open(b.left, want, s, at));
   }
   lit_demanded_call(e, e, want, s, at)
+}
+
+// lit_block_steps_demand gives the type want to each reads_rooted_step in a
+// branch of the value block e. The call of such a read has a type of its own.
+function lit_block_steps_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if !block_reads_call(e) {
+    return st;
+  }
+  for leaf in scoped_leaves(e, s).0 {
+    if value_leaf_any(leaf.value, reads_rooted_step) {
+      st = lit_demand(leaf.value, want, leaf.scope, st);
+    }
+  }
+  st
 }
 
 function open_wide(e: ast.Expr, s: Scope): bool {
@@ -66835,7 +66859,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   let demand = false;
   let ks = lit_keyed(s, out);
   for arg in c.args {
-    demand = demand || lit_read_operand(arg) || lit_arg_reads(arg, ks) || lit_read_number_side(arg, s) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s) || lit_holds_open_call(arg, s) || lit_marked_method(arg, s);
+    demand = demand || lit_read_operand(arg) || lit_arg_reads(arg, ks) || lit_read_number_side(arg, s) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s) || lit_holds_open_call(arg, s) || lit_marked_method(arg, s) || block_reads_call(arg);
   }
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
@@ -71218,7 +71242,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_operands(v.init, s, lit_call_literals(v.init, s, nst, k), k);
-      return (s.bind(v.name, lit_marker(k)), lit_link(nst, ids.append(k)));
+      let linked = lit_link(nst, ids.append(k));
+      return (s.bind(v.name, lit_marker(k)), lit_close_wides(lit_marker(k), t_unknown("no joined type"), st.wides.len(), linked));
     },
     ast.StmtAssign(a) => {
       return (s, lit_assign(a, s, st));
