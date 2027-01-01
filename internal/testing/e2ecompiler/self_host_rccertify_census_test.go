@@ -862,6 +862,7 @@ func TestSelfHostRcCertifyZeroJoinedWithAHoleIsNoLeak(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "main.fern")
 	prog := `enum List { Cons(i32, List), Nil }
 
+@noinline
 function map_inc(own xs: List): List {
   match (xs) {
     Cons(h, t) => { return Cons(h + 1, map_inc(t)); },

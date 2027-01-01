@@ -1,8 +1,14 @@
 import "./util";
+import "core/cmp";
+
+// An operation on two guarded values. GuardEq and GuardLess give 0 or 1. The
+// left value of GuardMask is 0 or 1, and the result is the right value for 1.
+@derive(cmp.Eq)
+pub enum GuardOp { GuardAdd, GuardSub, GuardEq, GuardLess, GuardMask }
 
 struct Node { variable: i32, low: i32, high: i32, value: i32 }
 
-struct Memo { op: i32, a: i32, b: i32, result: i32 }
+struct Memo { op: GuardOp, a: i32, b: i32, result: i32 }
 
 pub struct Arena { nodes: Node[], memo: Memo[] }
 
@@ -61,8 +67,8 @@ pub function predicate(a: Arena, variable: i32): Result[Built, BuildError] {
   choice(one.arena, variable, zero.id, one.id)
 }
 
-pub function combine(a: Arena, op: i32, left: i32, right: i32): Result[Built, BuildError] {
-  if op < 0 || op > 4 || !valid(a, left) || !valid(a, right) {
+pub function combine(a: Arena, op: GuardOp, left: i32, right: i32): Result[Built, BuildError] {
+  if !valid(a, left) || !valid(a, right) {
     return failed(a, "invalid guarded operation");
   }
   for m in a.memo {
@@ -73,27 +79,16 @@ pub function combine(a: Arena, op: i32, left: i32, right: i32): Result[Built, Bu
   let l = a.nodes[left];
   let r = a.nodes[right];
   let out: Built = if l.variable < 0 && r.variable < 0 {
-    let value = 0i64;
-    if op == 0 {
-      value = l.value as i64 + r.value as i64;
-    } else if op == 1 {
-      value = l.value as i64 - r.value as i64;
-    } else if op == 2 {
-      if l.value == r.value {
-        value = 1i64;
-      }
-    } else if op == 3 {
-      if l.value < r.value {
-        value = 1i64;
-      }
-    } else {
-      if l.value != 0 && l.value != 1 {
-        return failed(a, "non-Boolean guarded mask");
-      }
-      if l.value == 1 {
-        value = r.value as i64;
-      }
+    if op == GuardMask && l.value != 0 && l.value != 1 {
+      return failed(a, "non-Boolean guarded mask");
     }
+    let value = match op {
+      GuardAdd => l.value as i64 + r.value as i64,
+      GuardSub => l.value as i64 - r.value as i64,
+      GuardEq => if l.value == r.value { 1i64 } else { 0i64 },
+      GuardLess => if l.value < r.value { 1i64 } else { 0i64 },
+      GuardMask => if l.value == 1 { r.value as i64 } else { 0i64 },
+    };
     if value < -2147483648i64 || value > 2147483647i64 {
       return failed(a, "guarded credit overflow");
     }
@@ -124,11 +119,11 @@ pub function combine(a: Arena, op: i32, left: i32, right: i32): Result[Built, Bu
 }
 
 pub function select(a: Arena, condition: i32, when_true: i32, when_false: i32): Result[Built, BuildError] {
-  let yes: Built = match combine(a, 4, condition, when_true) { Ok(value) => value, Err(error) => { return Err(error); } };
+  let yes: Built = match combine(a, GuardMask, condition, when_true) { Ok(value) => value, Err(error) => { return Err(error); } };
   let one = constant(yes.arena, 1);
-  let negated: Built = match combine(one.arena, 1, one.id, condition) { Ok(value) => value, Err(error) => { return Err(error); } };
-  let no: Built = match combine(negated.arena, 4, negated.id, when_false) { Ok(value) => value, Err(error) => { return Err(error); } };
-  combine(no.arena, 0, yes.id, no.id)
+  let negated: Built = match combine(one.arena, GuardSub, one.id, condition) { Ok(value) => value, Err(error) => { return Err(error); } };
+  let no: Built = match combine(negated.arena, GuardMask, negated.id, when_false) { Ok(value) => value, Err(error) => { return Err(error); } };
+  combine(no.arena, GuardAdd, yes.id, no.id)
 }
 
 pub function evaluate(a: Arena, id: i32, variables: i32[], values: bool[]): Option[i32] {

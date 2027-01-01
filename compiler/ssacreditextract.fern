@@ -3,8 +3,15 @@ import "./ssa";
 import "./ssacreditguard" as guard;
 import "./ssacredithelper" as helper;
 import "./util";
+import "core/cmp";
 
-struct Value { kind: i32, number: i32, available: i32 }
+// What a value holds. A TokenHeld joins the parent and null, so a compare with
+// null reads if the parent is unique. The number of a SiblingHeld is its place
+// in `rest`.
+@derive(cmp.Eq)
+enum Held { NothingHeld, ScalarHeld, ParentHeld, ChildHeld, TokenHeld, SiblingHeld }
+
+struct Value { kind: Held, number: i32, available: i32 }
 
 struct State { path: i32, parent: i32, child: i32, slot: i32, rest: i32[] }
 
@@ -19,7 +26,7 @@ function failed(c: Context, why: string): Context {
   Context { ...c, error: why }
 }
 
-function calc(c: Context, op: i32, a: i32, b: i32): Context {
+function calc(c: Context, op: guard.GuardOp, a: i32, b: i32): Context {
   if c.error != "" {
     return c;
   }
@@ -27,9 +34,9 @@ function calc(c: Context, op: i32, a: i32, b: i32): Context {
 }
 
 function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
-  let out = calc(c, 2, a, b);
-  out = calc(out, 1, 1, out.temp);
-  out = calc(out, 4, path, out.temp);
+  let out = calc(c, guard.GuardEq, a, b);
+  out = calc(out, guard.GuardSub, 1, out.temp);
+  out = calc(out, guard.GuardMask, path, out.temp);
   if out.error == "" && !guard.is_constant(out.arena, out.temp, 0) {
     return failed(out, why);
   }
@@ -37,26 +44,26 @@ function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
 }
 
 function positive(c: Context, number: i32, why: string): Context {
-  let out = calc(c, 3, 0, number);
+  let out = calc(c, guard.GuardLess, 0, number);
   equal(out, out.state.path, out.temp, 1, why)
 }
 
 function available(c: Context, id: i32): Context {
-  if id < 0 || id >= c.values.len() || c.values[id].kind < 0 {
+  if id < 0 || id >= c.values.len() || c.values[id].kind == NothingHeld {
     return failed(c, "undefined physical operand");
   }
   equal(c, c.state.path, c.values[id].available, 1, "unavailable physical operand")
 }
 
-function live(c: Context, kind: i32, number: i32): Context {
-  if kind == 1 {
+function live(c: Context, kind: Held, number: i32): Context {
+  if kind == ParentHeld {
     return positive(c, c.state.parent, "parent used after release");
   }
-  if kind == 2 {
-    let out = calc(c, 0, c.state.child, c.state.slot);
+  if kind == ChildHeld {
+    let out = calc(c, guard.GuardAdd, c.state.child, c.state.slot);
     return positive(out, out.temp, "child used after final anchor");
   }
-  if kind == 4 {
+  if kind == SiblingHeld {
     return positive(c, c.state.rest[number], "sibling used after release");
   }
   failed(c, "reference provenance required")
@@ -84,7 +91,7 @@ function phi(c: Context, op: ssa.SInst, preds: i32[], block: i32): Context {
   let i = 0;
   while i < op.args.len() {
     let arg = op.args[i];
-    if arg < 0 || arg >= out.values.len() || out.values[arg].kind < 0 {
+    if arg < 0 || arg >= out.values.len() || out.values[arg].kind == NothingHeld {
       return failed(out, "undefined physical operand");
     }
     let path = edge_path(out, preds[i], block);
@@ -92,9 +99,9 @@ function phi(c: Context, op: ssa.SInst, preds: i32[], block: i32): Context {
       return failed(out, "unsupported containment phi");
     }
     out = equal(out, path, out.values[arg].available, 1, "unavailable physical operand");
-    if out.values[arg].kind == 1 {
+    if out.values[arg].kind == ParentHeld {
       parents += 1;
-    } else if out.values[arg].kind != 0 {
+    } else if out.values[arg].kind != ScalarHeld {
       return failed(out, "unsupported containment phi");
     }
     i += 1;
@@ -108,19 +115,19 @@ function phi(c: Context, op: ssa.SInst, preds: i32[], block: i32): Context {
     let v = out.values[op.args[i]];
     let path = edge_path(out, preds[i], block);
     let part = v.number;
-    if v.kind == 1 {
+    if v.kind == ParentHeld {
       part = 1;
     } else if parents > 0 {
       out = equal(out, path, v.number, 0, "uniqueness token joins a nonzero value");
     }
-    out = calc(out, 4, path, part);
-    out = calc(out, 0, number, out.temp);
+    out = calc(out, guard.GuardMask, path, part);
+    out = calc(out, guard.GuardAdd, number, out.temp);
     number = out.temp;
     i += 1;
   }
-  let kind = 0;
+  let kind = ScalarHeld;
   if parents > 0 {
-    kind = 3;
+    kind = TokenHeld;
   }
   if out.error != "" {
     return out;
@@ -134,9 +141,9 @@ function compare(c: Context, op: ssa.SInst): Context {
   let out = c;
   let left = a.number;
   let right = b.number;
-  if a.kind == 3 && b.kind == 0 || a.kind == 0 && b.kind == 3 {
+  if a.kind == TokenHeld && b.kind == ScalarHeld || a.kind == ScalarHeld && b.kind == TokenHeld {
     let scalar = b.number;
-    if a.kind == 0 {
+    if a.kind == ScalarHeld {
       scalar = a.number;
     }
     out = equal(out, out.state.path, scalar, 0, "uniqueness token compared with a nonzero value");
@@ -144,16 +151,16 @@ function compare(c: Context, op: ssa.SInst): Context {
     out = Context { ...out, arena: zero.arena };
     left = a.number;
     right = zero.id;
-    if a.kind == 0 {
+    if a.kind == ScalarHeld {
       left = zero.id;
       right = b.number;
     }
-  } else if a.kind != 0 || b.kind != 0 {
+  } else if a.kind != ScalarHeld || b.kind != ScalarHeld {
     return failed(out, "unsupported containment operation");
   }
-  out = calc(out, 2, left, right);
+  out = calc(out, guard.GuardEq, left, right);
   if op.ir_kind == ir.NeKind {
-    out = calc(out, 1, 1, out.temp);
+    out = calc(out, guard.GuardSub, 1, out.temp);
   }
   out
 }
@@ -169,10 +176,10 @@ function transfer(c: Context, op: ssa.SInst, offset: i32, release: string, preds
   if out.error != "" {
     return out;
   }
-  let kind = 0;
+  let kind = ScalarHeld;
   let number = 0;
   if op.kind_tag == ssa.ParamIns && op.imm == 0 && op.args.len() == 0 {
-    kind = 1;
+    kind = ParentHeld;
   } else if op.kind_tag == ssa.ConstIntIns && op.args.len() == 0 {
     let constant = guard.constant(out.arena, op.imm);
     out = Context { ...out, arena: constant.arena };
@@ -180,27 +187,27 @@ function transfer(c: Context, op: ssa.SInst, offset: i32, release: string, preds
   } else if op.kind_tag == ssa.CopyIns && op.args.len() == 1 {
     kind = out.values[op.args[0]].kind;
     number = out.values[op.args[0]].number;
-    if kind != 0 && kind != 3 {
+    if kind != ScalarHeld && kind != TokenHeld {
       out = live(out, kind, number);
     }
-  } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && op.imm == offset && out.values[op.args[0]].kind == 1 {
-    out = live(out, 1, 0);
+  } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && op.imm == offset && out.values[op.args[0]].kind == ParentHeld {
+    out = live(out, ParentHeld, 0);
     out = equal(out, out.state.path, out.state.slot, 1, "load from cleared child slot");
-    kind = 2;
-  } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && util.index_of_i32(out.others, op.imm) >= 0 && out.values[op.args[0]].kind == 1 {
+    kind = ChildHeld;
+  } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && util.index_of_i32(out.others, op.imm) >= 0 && out.values[op.args[0]].kind == ParentHeld {
     number = util.index_of_i32(out.others, op.imm);
-    out = live(out, 1, 0);
+    out = live(out, ParentHeld, 0);
     out = equal(out, out.state.path, out.state.rest[number], 1, "load from released sibling slot");
-    kind = 4;
-  } else if op.kind_tag == ssa.StAtIns && op.args.len() == 2 && op.imm == offset && out.values[op.args[0]].kind == 1 && out.values[op.args[1]].kind == 0 {
-    kind = -1;
-    out = live(out, 1, 0);
+    kind = SiblingHeld;
+  } else if op.kind_tag == ssa.StAtIns && op.args.len() == 2 && op.imm == offset && out.values[op.args[0]].kind == ParentHeld && out.values[op.args[1]].kind == ScalarHeld {
+    kind = NothingHeld;
+    out = live(out, ParentHeld, 0);
     out = equal(out, out.state.path, out.values[op.args[1]].number, 0, "only child-slot clearing admitted");
     out = equal(out, out.state.path, out.unique, 1, "clearing a shared parent");
     out = equal(out, out.state.path, out.state.slot, 1, "duplicate child-slot transfer");
-    out = calc(out, 0, out.state.child, out.state.path);
+    out = calc(out, guard.GuardAdd, out.state.child, out.state.path);
     out = Context { ...out, state: State { ...out.state, child: out.temp } };
-    out = calc(out, 1, out.state.slot, out.state.path);
+    out = calc(out, guard.GuardSub, out.state.slot, out.state.path);
     out = Context { ...out, state: State { ...out.state, slot: out.temp } };
   } else if op.kind_tag == ssa.BinaryIns && (op.ir_kind == ir.EqKind || op.ir_kind == ir.NeKind) && op.args.len() == 2 {
     out = compare(out, op);
@@ -209,50 +216,50 @@ function transfer(c: Context, op: ssa.SInst, offset: i32, release: string, preds
     let subject = out.values[op.args[0]].kind;
     let which = out.values[op.args[0]].number;
     out = live(out, subject, which);
-    if op.str == "__fern_rc_is_unique" && subject == 1 {
+    if op.str == "__fern_rc_is_unique" && subject == ParentHeld {
       number = out.unique;
-    } else if op.str == "__fern_rc_inc" && subject == 2 {
-      kind = 2;
-      out = calc(out, 0, out.state.child, out.state.path);
+    } else if op.str == "__fern_rc_inc" && subject == ChildHeld {
+      kind = ChildHeld;
+      out = calc(out, guard.GuardAdd, out.state.child, out.state.path);
       out = Context { ...out, state: State { ...out.state, child: out.temp } };
-    } else if op.str == "__fern_rc_dec" && subject == 2 {
-      kind = 2;
+    } else if op.str == "__fern_rc_dec" && subject == ChildHeld {
+      kind = ChildHeld;
       out = positive(out, out.state.child, "child release without local credit");
-      out = calc(out, 1, out.state.child, out.state.path);
+      out = calc(out, guard.GuardSub, out.state.child, out.state.path);
       out = Context { ...out, state: State { ...out.state, child: out.temp } };
-    } else if op.str == "__fern_rc_dec" && subject == 4 {
-      kind = -1;
+    } else if op.str == "__fern_rc_dec" && subject == SiblingHeld {
+      kind = NothingHeld;
       out = equal(out, out.state.path, out.unique, 1, "releasing a shared parent's child");
-      out = calc(out, 1, out.state.rest[which], out.state.path);
+      out = calc(out, guard.GuardSub, out.state.rest[which], out.state.path);
       out = with_rest(out, which, out.temp);
-    } else if op.str == "__fern_rc_dec" && subject == 1 {
-      kind = -1;
+    } else if op.str == "__fern_rc_dec" && subject == ParentHeld {
+      kind = NothingHeld;
       out = equal(out, out.state.path, out.unique, 1, "freeing a shared parent");
       let k = 0;
       while k < out.state.rest.len() {
         out = equal(out, out.state.path, out.state.rest[k], 0, "sibling slot left in a freed parent");
         k += 1;
       }
-      out = calc(out, 4, out.state.path, out.state.slot);
+      out = calc(out, guard.GuardMask, out.state.path, out.state.slot);
       let moved = out.temp;
-      out = calc(out, 0, out.state.child, moved);
+      out = calc(out, guard.GuardAdd, out.state.child, moved);
       out = Context { ...out, state: State { ...out.state, child: out.temp } };
-      out = calc(out, 1, out.state.slot, moved);
+      out = calc(out, guard.GuardSub, out.state.slot, moved);
       out = Context { ...out, state: State { ...out.state, slot: out.temp } };
-      out = calc(out, 1, out.state.parent, out.state.path);
+      out = calc(out, guard.GuardSub, out.state.parent, out.state.path);
       out = Context { ...out, state: State { ...out.state, parent: out.temp } };
-    } else if op.str == release && subject == 1 {
-      out = calc(out, 1, out.state.parent, out.state.path);
+    } else if op.str == release && subject == ParentHeld {
+      out = calc(out, guard.GuardSub, out.state.parent, out.state.path);
       out = Context { ...out, state: State { ...out.state, parent: out.temp } };
-      out = calc(out, 4, out.state.path, out.unique);
+      out = calc(out, guard.GuardMask, out.state.path, out.unique);
       let dropped = out.temp;
-      out = calc(out, 4, dropped, out.state.slot);
-      out = calc(out, 1, out.state.slot, out.temp);
+      out = calc(out, guard.GuardMask, dropped, out.state.slot);
+      out = calc(out, guard.GuardSub, out.state.slot, out.temp);
       out = Context { ...out, state: State { ...out.state, slot: out.temp } };
       let k = 0;
       while k < out.state.rest.len() {
         out = equal(out, dropped, out.state.rest[k], 1, "sibling released twice");
-        out = calc(out, 1, out.state.rest[k], dropped);
+        out = calc(out, guard.GuardSub, out.state.rest[k], dropped);
         out = with_rest(out, k, out.temp);
         k += 1;
       }
@@ -335,24 +342,24 @@ function input_error(f: ssa.SFunc): string {
 
 function merged(c: Context, old: State, path: i32): Context {
   let s = c.state;
-  let out = calc(c, 4, path, s.parent);
-  out = calc(out, 0, old.parent, out.temp);
+  let out = calc(c, guard.GuardMask, path, s.parent);
+  out = calc(out, guard.GuardAdd, old.parent, out.temp);
   let parent = out.temp;
-  out = calc(out, 4, path, s.child);
-  out = calc(out, 0, old.child, out.temp);
+  out = calc(out, guard.GuardMask, path, s.child);
+  out = calc(out, guard.GuardAdd, old.child, out.temp);
   let child = out.temp;
-  out = calc(out, 4, path, s.slot);
-  out = calc(out, 0, old.slot, out.temp);
+  out = calc(out, guard.GuardMask, path, s.slot);
+  out = calc(out, guard.GuardAdd, old.slot, out.temp);
   let slot = out.temp;
   let rest: i32[] = [];
   for k in 0..s.rest.len() {
-    out = calc(out, 4, path, s.rest[k]);
-    out = calc(out, 0, old.rest[k], out.temp);
+    out = calc(out, guard.GuardMask, path, s.rest[k]);
+    out = calc(out, guard.GuardAdd, old.rest[k], out.temp);
     rest = rest.append(out.temp);
   }
-  out = calc(out, 0, old.path, path);
+  out = calc(out, guard.GuardAdd, old.path, path);
   let joined = out.temp;
-  out = calc(out, 4, joined, 1);
+  out = calc(out, guard.GuardMask, joined, 1);
   Context { ...out, state: State { path: joined, parent: parent, child: child, slot: slot, rest: rest } }
 }
 
@@ -381,7 +388,7 @@ pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, l
   let values: Value[] = [];
   let i = 0;
   while i < f.nvals {
-    values = values.append(Value { kind: -1, number: 0, available: 0 });
+    values = values.append(Value { kind: NothingHeld, number: 0, available: 0 });
     i += 1;
   }
   let others: i32[] = [];
@@ -434,11 +441,11 @@ pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, l
       }
       if c.error == "" && b.term.kind_tag == ssa.RetTerm {
         c = available(c, b.term.value);
-        if c.error == "" && c.values[b.term.value].kind != 2 {
+        if c.error == "" && c.values[b.term.value].kind != ChildHeld {
           c = failed(c, "owned child result required");
         }
         c = positive(c, c.state.child, "return without child credit");
-        c = calc(c, 1, c.state.child, c.state.path);
+        c = calc(c, guard.GuardSub, c.state.child, c.state.path);
         c = Context { ...c, state: State { ...c.state, child: c.temp } };
         c = equal(c, c.state.path, c.state.parent, 0, "parent credit remains");
         c = equal(c, c.state.path, c.state.child, 0, "child credit remains");
@@ -448,15 +455,15 @@ pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, l
         let paths: i32[] = [path];
         if b.term.kind_tag == ssa.BrIfTerm {
           c = available(c, b.term.cond);
-          if c.error == "" && c.values[b.term.cond].kind != 0 {
+          if c.error == "" && c.values[b.term.cond].kind != ScalarHeld {
             c = failed(c, "scalar condition required");
           }
           if c.error == "" {
             let condition = c.values[b.term.cond].number;
-            c = calc(c, 4, condition, path);
+            c = calc(c, guard.GuardMask, condition, path);
             let yes = c.temp;
-            c = calc(c, 1, 1, condition);
-            c = calc(c, 4, c.temp, path);
+            c = calc(c, guard.GuardSub, 1, condition);
+            c = calc(c, guard.GuardMask, c.temp, path);
             targets = [b.term.t, b.term.f];
             paths = [yes, c.temp];
           }

@@ -117,10 +117,24 @@ function env_closure(name: string): bool {
   n > 4 && util.str_range_eq(name, n - 4, n, "$env") && name.starts_with("__sem_")
 }
 
-pub struct Finding { kind: string, value: i32, block: i32, defined: string, message: string }
+@derive(cmp.Eq)
+pub enum FindingKind { SpentWithoutUnit, SpentUncountedWord, RedefinedWhileHeld, LeakedAtReturn, LeakedAtDeath, ReadAfterRelease }
+
+function finding_text(k: FindingKind): string {
+  match k {
+    SpentWithoutUnit => "spent without a unit",
+    SpentUncountedWord => "spent a word nothing counts",
+    RedefinedWhileHeld => "redefined while held",
+    LeakedAtReturn => "leaked at return",
+    LeakedAtDeath => "leaked where it dies",
+    ReadAfterRelease => "read after its last release",
+  }
+}
+
+pub struct Finding { kind: FindingKind, value: i32, block: i32, defined: string, message: string }
 
 pub function render(fn_name: string, x: Finding): string {
-  fn_name + ": " + x.kind + " of v" + util.i32_to_string(x.value) + " (" + x.defined + ") in b"
+  fn_name + ": " + finding_text(x.kind) + " of v" + util.i32_to_string(x.value) + " (" + x.defined + ") in b"
     + util.i32_to_string(x.block) + ": " + x.message
 }
 
@@ -3147,7 +3161,7 @@ function child_why(w: Walk, root: i32): string {
   " of a shell"
 }
 
-function found(own p: Progress, w: Walk, kind: string, root: i32, block: i32, message: string): Progress {
+function found(own p: Progress, w: Walk, kind: FindingKind, root: i32, block: i32, message: string): Progress {
   let x = Finding { kind: kind, value: root, block: block, defined: origin_name(w.origin[root]) + " " + kind_of(w, root) + child_why(w, root), message: message };
   Progress { ...p, findings: p.findings.append(x) }
 }
@@ -3201,13 +3215,13 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
     if in_debt(w, r) || is_null_or(s) {
       return Progress { ...p, state: p.state.with(k, maybe()) };
     }
-    return found(p, w, "spent without a unit", r, block, what + callee);
+    return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
   if s == 0 && in_debt(w, r) {
     return Progress { ...p, state: p.state.with(k, owed()) };
   }
   if s == 0 || s == owed() {
-    return found(p, w, "spent without a unit", r, block, what + callee);
+    return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
   Progress { ...p, state: p.state.with(k, s - 1) }
 }
@@ -3217,7 +3231,7 @@ function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: strin
   if w.idx[r] < 0 && w.origin[r] == NoUnit && r >= w.f.nparams {
     let d = def_in(w, r);
     if is_named_op(d.kind_tag) && !result_word(d) {
-      return found(p, w, "spent a word nothing counts", r, block, what + callee);
+      return found(p, w, SpentUncountedWord, r, block, what + callee);
     }
   }
   drop_unit(p, w, v, block, what, callee)
@@ -4021,7 +4035,7 @@ function held_at_redefinition(own p: Progress, w: Walk, k: i32, v: i32, block: i
     return Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
   }
   if units(held) > 0 {
-    return found(p, w, "redefined while held", v, block, "the previous value's unit was never spent");
+    return found(p, w, RedefinedWhileHeld, v, block, "the previous value's unit was never spent");
   }
   p
 }
@@ -5052,10 +5066,10 @@ function apply_return(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
       p = spend_if_held(p, w, t.value);
     }
   }
-  retire(p, w, lv, lv.row_at[bi], lv.row_n[bi], b.id, "leaked at return")
+  retire(p, w, lv, lv.row_at[bi], lv.row_n[bi], b.id, LeakedAtReturn)
 }
 
-function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32, kind: string): Progress {
+function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32, kind: FindingKind): Progress {
   for j in 0..n {
     let k = lv.slots[at + j];
     let held = flat(p.state[k]);
@@ -5064,7 +5078,7 @@ function retire(own p: Progress, w: Walk, lv: Live, at: i32, n: i32, block: i32,
     } else if units(held) > 0 {
       p = found(p, w, kind, root_at(w, k), block, util.i32_to_string(units(held)) + " unit(s) still held");
     } else if held == owed() {
-      p = found(p, w, "spent without a unit", root_at(w, k), block, "its slot was not emptied on this path");
+      p = found(p, w, SpentWithoutUnit, root_at(w, k), block, "its slot was not emptied on this path");
     } else if held == maybe() {
       p = Progress { ...p, unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) };
     }
@@ -5285,7 +5299,7 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   let sid = ssa.successor_id(w.f.blocks[bi].term, e);
   let si = w.at[sid];
   p = feed(p, w, bi, sid);
-  p = retire(p, w, lv, lv.die_at[w.edge_at[bi] + e], lv.die_n[w.edge_at[bi] + e], w.f.blocks[bi].id, "leaked where it dies");
+  p = retire(p, w, lv, lv.die_at[w.edge_at[bi] + e], lv.die_n[w.edge_at[bi] + e], w.f.blocks[bi].id, LeakedAtDeath);
   let base = lv.out_at[w.edge_at[bi] + e];
   let from = lv.in_at[si];
   let slots = lv.slots;
@@ -5453,7 +5467,7 @@ function read_box(own p: Progress, w: Walk, v: i32, block: i32, what: string, by
   if k < 0 || p.shared[k] || !all_spent(w, r, p.state[k]) {
     return p;
   }
-  found(p, w, read_after_release(), r, block, what + by)
+  found(p, w, ReadAfterRelease, r, block, what + by)
 }
 
 // A release of the last unit of a box, before a read through a phi that lends
@@ -5524,7 +5538,7 @@ function reads_in(w: Walk, v: i32, bi: i32, from: i32): bool {
 function only_released(own p: Progress, w: Walk): Progress {
   let keep: Finding[] = [];
   for x in p.findings {
-    if x.kind != read_after_release() || !p.shared[w.idx[x.value]] {
+    if x.kind != ReadAfterRelease || !p.shared[w.idx[x.value]] {
       keep = keep.append(x);
     }
   }
@@ -5545,10 +5559,6 @@ function all_spent(w: Walk, r: i32, s: i32): bool {
     return twin_same(start) == 1 && twin_same(s) == 0 || twin_apart(start) == 1 && twin_apart(s) == 0;
   }
   s == 0
-}
-
-function read_after_release(): string {
-  "read after its last release"
 }
 
 // The untracked phis that an op reads, and the untracked phis that feed them.

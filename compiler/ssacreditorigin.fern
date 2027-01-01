@@ -1,7 +1,17 @@
 import "./ssa";
 import "./ssacredithelper" as helper;
 import "./util";
+import "core/cmp";
 import "std/string";
+
+// What a value of a caller holds: nothing yet, a number, or a counted root.
+@derive(cmp.Eq)
+pub enum Credit { UnsetCredit, ScalarCredit, RootCredit }
+
+// What a value of an allocation producer is. A store gives a NothingMade, which
+// no later instruction reads.
+@derive(cmp.Eq)
+enum Made { NothingMade, NumberMade, BoxMade, ShapeMade, ParameterMade(i32) }
 
 pub struct Origin { proof: helper.Proof, words: i32 }
 
@@ -17,7 +27,7 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
   if b.id < 0 || b.id != f.entry || b.preds.len() != 0 || b.term.kind_tag != ssa.RetTerm || f.nvals < f.nparams {
     return refused(f, "unsupported allocation producer graph");
   }
-  let values: i32[] = [];
+  let values: Made[] = [];
   let defined: i32[] = [];
   let last = -1;
   let i = 0;
@@ -39,7 +49,7 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
     let args: i32[] = [];
     for arg in original.args {
       let position = util.index_of_i32(defined, arg);
-      if position < 0 || values[position] < 0 {
+      if position < 0 || values[position] == NothingMade {
         return refused(f, "unavailable allocation producer operand");
       }
       args = args.append(position);
@@ -49,15 +59,15 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
       last = original.result;
     }
     let op = ssa.SInst { ...original, args: args };
-    let kind = -1;
+    let kind = NothingMade;
     if op.kind_tag == ssa.ParamIns && op.args.len() == 0 && op.str == "" {
       if op.imm < 0 || op.imm >= params.len() || params[op.imm] {
         return refused(f, "invalid allocation producer parameter");
       }
       params = params.with(op.imm, true);
-      kind = op.imm + 3;
+      kind = ParameterMade(op.imm);
     } else if op.kind_tag == ssa.ConstIntIns && op.args.len() == 0 && op.str == "" {
-      kind = 0;
+      kind = NumberMade;
     } else if op.kind_tag == ssa.CopyIns && op.args.len() == 1 && op.imm == 0 && op.str == "" {
       kind = values[op.args[0]];
     } else if op.kind_tag == ssa.ArrBoxIns && op.args.len() == 0 && op.str == "box" {
@@ -65,19 +75,19 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
         return refused(f, "invalid allocation producer capacity or multiplicity");
       }
       allocated = true;
-      kind = 1;
+      kind = BoxMade;
     } else if op.kind_tag == ssa.ShapeAddrIns && op.args.len() == 0 && op.imm == 0 && op.str == shape {
-      kind = 2;
-    } else if op.kind_tag == ssa.StAtIns && op.args.len() == 2 && values[op.args[0]] == 1 {
+      kind = ShapeMade;
+    } else if op.kind_tag == ssa.StAtIns && op.args.len() == 2 && values[op.args[0]] == BoxMade {
       let source = values[op.args[1]];
-      if op.imm == ssa.tag_offset() && op.str == "u32" && source == 2 && !shaped {
+      if op.imm == ssa.tag_offset() && op.str == "u32" && source == ShapeMade && !shaped {
         shaped = true;
       } else {
         if op.str != "" || op.imm < 0 || op.imm >= references.len() * 8 || op.imm % 8 != 0 {
           return refused(f, "invalid allocation producer initialization");
         }
         let slot = op.imm / 8;
-        if fields[slot] || source != slot + 3 {
+        if fields[slot] || source != ParameterMade(slot) {
           return refused(f, "invalid allocation producer initialization");
         }
         if references[slot] {
@@ -105,7 +115,7 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
     }
   }
   let returned = util.index_of_i32(defined, b.term.value);
-  if returned < 0 || values[returned] != 1 {
+  if returned < 0 || values[returned] != BoxMade {
     return refused(f, "fresh allocation producer return required");
   }
   Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved initialized allocation origin" }, words: words }

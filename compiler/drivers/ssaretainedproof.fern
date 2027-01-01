@@ -1,8 +1,7 @@
+import "./ssacreditboxed" as boxed;
 import "../asmcore";
 import "../asm_ir";
 import "../asm_arm64_ir";
-import "../lexer";
-import "../parser";
 import "../semlower";
 import "../ssaprepare";
 import "../physicalbody";
@@ -30,7 +29,7 @@ function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
   if single {
     src = "struct Parent { left: i32 } @noinline function parent(left: i32): Parent { return Parent { left: left }; } function main(): i32 { return 0; }";
   }
-  let mod = parser.parse_module(lexer.tokenize(src));
+  let mod = boxed.parsed(src, ["parent"]);
   require(!asmcore.refuse_parse_errors([mod]), 51);
   let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
