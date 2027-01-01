@@ -1,0 +1,46 @@
+// A wide literal that a field, an index or a call reads from the receiver of a
+// method gives its type to the small literal beside it.
+import "std/option";
+
+enum Opt[T] { Has(T), Non }
+
+function (self: Opt[T]) or(d: T): T {
+  match self { Has(v) => v, Non => d }
+}
+
+struct Box[T] { v: T }
+
+function (self: Box[T]) alt(d: T): T {
+  if false { d } else { self.v }
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function show(n: u64): () {
+  print(n);
+}
+
+function main(): () {
+  print(Box { v: Has(5000000000) }.v.or(2));
+  print((Has(5000000001), 1).0.or(2));
+  print([Has(5000000002)][0].or(2));
+  print(Box { v: Some(5000000003) }.v.unwrap_or(2));
+  print(Box { v: Has(5000000004) }.alt(Has(1)).or(2));
+  print(Box { v: Has(5000000005) }.alt(Non).or(2));
+  print(Has(ident(Has(5000000006)).or(1)).or(1));
+  print(ident(Has(ident(Has(5000000007)).or(1))).or(1));
+  print(ident(Has(Has(5000000008).or(1))).or(1));
+  print(ident(ident(Has(5000000009)).or(1)));
+  let a = Box { v: Has(5000000010) }.v.or(2);
+  print(a);
+  let b = Box { v: Has(5000000011) }.alt(Has(1));
+  print(b.or(2));
+  let c: u64 = Box { v: Has(5000000012) }.v.or(2);
+  print(c);
+  show(Box { v: Has(5000000013) }.v.or(2));
+  print(Box { v: Has(7) }.v.or(2));
+  let d: u8 = Box { v: Has(8) }.v.or(2);
+  print(d);
+}
