@@ -2488,7 +2488,8 @@ pub struct Scope {
   // the locals whose type the literal pass gave a literal.
   lit_values: LitValues,
   lit_keys: LitBindingSite[],
-  // As in LitInfer.
+  // As in LitInfer, or 0 before lit_keyed gives the sites.
+  lit_keys_id: i32,
   lit_calls: i32[],
   lit_places: LitPlaces,
   in_unsafe: bool,
@@ -2513,19 +2514,13 @@ struct Queries {
   memo: Cell[Option[QueryMemo]],
   // The answers in the memo.
   size: Cell[i32],
-  // The last number that keyed_id gave.
-  keyed: Cell[KeyedScope],
   // None until the first step.
   steps: Cell[Option[ScopeSteps]],
   firsts: Cell[FirstEntries],
 }
 
-// The scope `made` is the scope `from` with the binding sites `keys`, each by
-// its number.
-struct KeyedScope { from: i32, keys: i32, made: i32 }
-
 function new_queries(): Queries {
-  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }), steps: cell_new(None), firsts: cell_new(no_first_entries()) }
+  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), steps: cell_new(None), firsts: cell_new(no_first_entries()) }
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -2540,7 +2535,7 @@ function (s: Scope) next_id(): i32 {
 
 // A change that makes a scope from another one.
 @derive(cmp.Eq)
-enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepBlockReturn, StepLitValue, StepConst, StepRange, StepUnsafe }
+enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepBlockReturn, StepLitValue, StepConst, StepRange, StepUnsafe, StepKeys }
 
 // The part of the step in the hash of an entry.
 function scope_step_hash(step: ScopeStep): i32 {
@@ -2554,6 +2549,7 @@ function scope_step_hash(step: ScopeStep): i32 {
     StepConst => 8,
     StepRange => 9,
     StepUnsafe => 10,
+    StepKeys => 11,
   }
 }
 
@@ -2615,6 +2611,10 @@ function (s: Scope) held_step_id(step: ScopeStep, name: string, t: typeinfo.Type
 function type_name_hash(t: typeinfo.Type, depth: i32): i32 {
   if depth == 0 {
     return 0;
+  }
+  let k = lit_id(t);
+  if k >= 0 {
+    return k;
   }
   if let typeinfo.TypeStruct(st) = t {
     return type_args_hash(st.name, st.args, depth);
@@ -3441,7 +3441,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: ast.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_calls: [], lit_places: no_lit_places(), in_unsafe: false, range_indexes: [], const_locals: [], instance: false, id: next_scope_id(unions.queries) }
+  Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_keys_id: 0, lit_calls: [], lit_places: no_lit_places(), in_unsafe: false, range_indexes: [], const_locals: [], instance: false, id: next_scope_id(unions.queries) }
 }
 
 // A frame with fewer bindings than this costs less to copy than to share.
@@ -25276,7 +25276,12 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
       return vb_parts_take(ast.vb_body(vc), from, to, s);
     }
     let args = returned_args(e, s);
-    return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s) || args.len() > 0 && args.all((arg: ast.Expr): bool => literal_parts_take(arg, from, to, s));
+    if args.len() == 0 {
+      return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
+    }
+    // With open_call_parts_take here, each of these arguments has two tests, and
+    // the time of a nest of calls doubles at each level.
+    return ctor_parts_take(vc, from, to, s) || open_call_shape_takes(e, from, to, s) || args.all((arg: ast.Expr): bool => literal_parts_take(arg, from, to, s));
   }
   // A read takes the type that each part it can yield takes.
   let reads = if is_integer(from) || is_float(from) { open_number_parts(e, s) } else { reads_of_call_args(e, s) };
@@ -25301,11 +25306,17 @@ function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
   let Some(sig) = gcall_view_sig(c, s) else {
     return false;
   };
-  if sig_type_params(sig).len() == 0 {
+  open_call_shape_takes(e, from, to, s) || sig_type_params(sig).len() > 0 && call_args_take(sig, gcall_view(c, s), from, to, s)
+}
+
+// open_call_shape_takes is the part of open_call_parts_take that reads only
+// the result type of the generic call e.
+function open_call_shape_takes(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
+  if !number_change_alone(from, to) {
     return false;
   }
   let (shape, open) = open_call_shape(e, s);
-  open && open_parts_take(shape, from, to) || call_args_take(sig, gcall_view(c, s), from, to, s)
+  open && open_parts_take(shape, from, to)
 }
 
 // call_args_take is true when each argument of the generic call c takes, by a
@@ -60402,22 +60413,13 @@ function lit_place_at(site: LitBindingSite, s: Scope): Option[typeinfo.Type] {
 // lit_keyed is s with the binding sites of st, so that a reader of a lambda
 // argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
-  let id = keyed_id(s, st);
-  Scope { ...s, lit_keys: st.keys, lit_calls: st.calls, lit_places: st.places, id: id }
-}
-
-// keyed_id is the number of the scope s with the binding sites of st. The last
-// pair of a scope and a list of sites keeps its number, so the memo has the
-// answers of one call of a chain for the next call. A scope that already has
-// the binding sites of st also keeps its number.
-function keyed_id(s: Scope, st: LitInfer): i32 {
-  let last = st.queries.keyed.get();
-  if last.keys == st.keys_id && (last.from == s.id || last.made == s.id) {
-    return last.made;
+  if s.lit_keys_id == st.keys_id {
+    return s;
   }
-  let id = s.next_id();
-  st.queries.keyed.set(KeyedScope { from: s.id, keys: st.keys_id, made: id });
-  id
+  // The list of sites has one number, so the memo has the answers of an earlier
+  // walk of a nest for the next walk.
+  let id = s.step_id(StepKeys, "", lit_marker(st.keys_id));
+  Scope { ...s, lit_keys: st.keys, lit_keys_id: st.keys_id, lit_calls: st.calls, lit_places: st.places, id: id }
 }
 
 function lit_call_result_site(e: ast.Expr): LitBindingSite {
@@ -60741,7 +60743,8 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
     return (false, [], st);
   }
   let opened = lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st));
-  let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
+  // A name or a number reads no binding site.
+  let (seed, ids) = lit_tree(e, if nests(e) { lit_keyed(s, opened) } else { s }, []);
   if !seed {
     return (false, ids, opened);
   }
@@ -61367,6 +61370,11 @@ function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   out.with_lit_place(LitPlace { site: lit_call_result_site(e), held: lit_marker(g), settles: false })
 }
 
+// lit_open_tail_in is lit_open_tail_id for a scope with no binding sites of st.
+function lit_open_tail_in(e: ast.Expr, s: Scope, st: LitInfer): i32 {
+  if st.places.list.len() == 0 { -1 } else { lit_open_tail_id(e, lit_keyed(s, st)) }
+}
+
 // lit_open_tail_id is the group that lit_open_tail gave to e, or -1.
 function lit_open_tail_id(e: ast.Expr, s: Scope): i32 {
   if s.lit_places.list.len() == 0 {
@@ -61866,7 +61874,7 @@ function lit_integer_call(e: ast.Expr, s: Scope, st: LitInfer): bool {
     return false;
   }
   let t = check_expr(e, s);
-  is_integer(t) || lit_id(t) >= 0 || lit_open_tail_id(e, lit_keyed(s, st)) >= 0
+  is_integer(t) || lit_id(t) >= 0 || lit_open_tail_in(e, s, st) >= 0
 }
 
 // lit_integer_read is true for an integer that a part of a generic call gives,
@@ -62181,7 +62189,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if lit_call_part_read(e) && (is_float(want) || settled_number(want)) {
     // A read that is a branch value has a group, which the walk of its block gave.
-    let k = lit_open_tail_id(e, lit_keyed(s, st));
+    let k = lit_open_tail_in(e, s, st);
     if k >= 0 {
       let group = if is_float(want) { lit_open_as_float(st, [k]) } else { st };
       return if settled_number(want) { lit_fix(group, [k], want) } else { group };
@@ -62632,7 +62640,7 @@ function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo
     return lit_call_local(c, s, st);
   }
   // A read that is a branch value has a group, which the walk of its block gave.
-  let tail = lit_open_tail_id(e, lit_keyed(s, st));
+  let tail = lit_open_tail_in(e, s, st);
   if tail >= 0 {
     return (lit_marker(tail), st, true);
   }
@@ -68829,11 +68837,11 @@ function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
   }
   if lit_plain_call(e) || lit_operation(e) {
     let (seed, ids, at) = lit_seed(e, s, st);
-    if seed {
+    if seed || gives_composite(e, s) {
       return (seed, ids, at);
     }
   }
-  lit_tree_at(e, s, st)
+  lit_whole_tree_at(e, s, st)
 }
 
 // lit_plain_call is true for a call that is not a value block, such as
