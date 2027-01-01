@@ -1,0 +1,29 @@
+// A receiver with no payload, such as `None`, takes its type from the arguments
+// of the method call. The destination gives the type when they do not.
+import "std/option";
+
+enum Slot[T] { Full(T), Empty }
+
+function (s: Slot[T]) or(other: T): T {
+  match s {
+    Full(v) => v,
+    Empty => other,
+  }
+}
+
+function main(): i32 {
+  let n = None.unwrap_or(4);
+  let word = None.or(Some("one")).unwrap_or("two");
+  let half: f32 = None.unwrap_or(4) / 8;
+  let byte: u8 = None.unwrap_or(None.unwrap_or(200)) + 1;
+  print(f"{n} {word} {half} {byte}");
+  let list: i32[] = None.unwrap_or([]);
+  let words: string[] = Some([]).unwrap_or(["a"]);
+  let inner: Option[i32] = Empty.or(None);
+  print(f"{list.len()} {words.len()} {inner.is_none()}");
+  let text = None.map((x: i32): string => f"{x}").unwrap_or("none");
+  let chain: f32 = Some(3).or(Some(7)).unwrap_or(4) / 2;
+  let slot: f32 = Empty.or(7) / 2;
+  print(f"{text} {chain} {slot}");
+  0
+}

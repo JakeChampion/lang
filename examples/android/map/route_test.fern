@@ -13,6 +13,7 @@ import "std/test";
 import "./drive";
 import "./graph";
 import "./guide";
+import "./modes";
 import "./track";
 import "./roadfile";
 import "./roads";
@@ -49,7 +50,13 @@ function test_edges(): test.TestOutcome {
 }
 
 function ways(streets: town.Street[]): trip.Ways {
-  trip.ready(graph.builder().with_tile(graph.LEVEL, town.MIDDLE, town.MIDDLE, roads.pieces(town.layer(streets))).finished())
+  ways_by(streets, modes.Drive)
+}
+
+function ways_by(streets: town.Street[], m: modes.Mode): trip.Ways {
+  let g = trip.netted(graph.builder().with_tile(graph.LEVEL, town.MIDDLE, town.MIDDLE, roads.pieces(town.layer(streets))).finished());
+  let who = m.profile().unwrap_or(modes.profiles()[0]);
+  trip.Ways { graph: g, net: trip.order(g, who), who: who }
 }
 
 function steps(t: guide.Trip): string {
@@ -82,10 +89,10 @@ function test_one_way(): test.TestOutcome {
 // A street that no other street reaches is not the start of a trip.
 function test_islands(): test.TestOutcome {
   let w = ways(town.town().append(town.street([3950, 100, 3950, 900], "residential", "Island")));
-  let Some(s) = trip.nearest(w.graph, town.at(3949.0), town.at(300.0)) else {
+  let Some(s) = trip.nearest(w.graph, w.who, town.at(3949.0), town.at(300.0)) else {
     return test.fail("no road");
   };
-  test.assert_true(w.graph.label(s.edge).0 == "S23" && trip.nearest(w.graph, town.at(300000.0), town.at(0.0)).is_none())
+  test.assert_true(w.graph.label(s.edge).0 == "S23" && trip.nearest(w.graph, w.who, town.at(300000.0), town.at(0.0)).is_none())
 }
 
 // A roundabout on E5 beside S10, with the cars on the right side: a driver goes
@@ -161,15 +168,37 @@ function test_small_parts(): test.TestOutcome {
 function test_file(): test.TestOutcome {
   let w = ways(town.town());
   let path = roadfile.path_of("/tmp/fern-map-route-test.pmtiles");
-  let wrote = roadfile.write(path, 5000000000i64, w);
-  let same = match roadfile.read(path, 5000000000i64) {
-    Some(r) => r.graph.texts == w.graph.texts && r.graph.points == w.graph.points && r.graph.tiles == w.graph.tiles && r.car.mids == w.car.mids && guide.plan(r, town.corner(1), town.corner(1), town.corner(20), town.corner(7)).is_some(),
-    None => false,
+  let net = roadfile.net_path("/tmp/fern-map-route-test.pmtiles", w.who);
+  let wrote = roadfile.write_graph(path, 5000000000i64, w.graph) && roadfile.write_net(net, 5000000000i64, w.net);
+  let same = match (roadfile.read_graph(path, 5000000000i64), roadfile.read_net(net, 5000000000i64)) {
+    (Some(g), Some(n)) => g.texts == w.graph.texts && g.points == w.graph.points && g.tiles == w.graph.tiles && n.mids == w.net.mids && guide.plan(trip.Ways { graph: g, net: n, who: w.who }, town.corner(1), town.corner(1), town.corner(20), town.corner(7)).is_some(),
+    _ => false,
   };
   // The roads belong to another map file.
-  let other = roadfile.read(path, 5000000001i64).is_none();
-  let _ = filesystem.remove(path);
-  test.assert_true(wrote && same && other && roadfile.read(path, 1i64).is_none())
+  let other = roadfile.read_graph(path, 5000000001i64).is_none() && roadfile.read_net(net, 5000000001i64).is_none();
+  roadfile.forget("/tmp/fern-map-route-test.pmtiles");
+  test.assert_true(wrote && same && other && roadfile.read_graph(path, 5000000000i64).is_none() && roadfile.read_net(net, 5000000000i64).is_none())
+}
+
+// E5 has one direction, which is for cars and bicycles and not for a person on
+// foot. A path goes from the middle of a block to the next street, and steps go
+// in the block S8. A car cannot use them, and a bicycle cannot use the steps.
+function test_modes(): test.TestOutcome {
+  let (x, y) = (town.FIRST + town.BLOCK * 4 + 80, town.FIRST + town.BLOCK * 5);
+  let all = town.town().map((s: town.Street): town.Street => if s.values[1] == "E5" { s.having(town.ONEWAY, "-1") } else { s });
+  let streets = all.append(town.street([x, y, x, y + town.BLOCK], "cycleway", "Path")).append(town.street([x + 4 * town.BLOCK, y, x + 4 * town.BLOCK, y + town.BLOCK], "steps", "Steps"));
+  let out: string[] = [];
+  for m in [modes.Drive, modes.Cycle, modes.Walk] {
+    let w = ways_by(streets, m);
+    let to = (ax: f64, ay: f64, bx: f64, by: f64): string => match guide.plan(w, ax, ay, bx, by) {
+      Some(t) => f"{t.metres[t.metres.len() - 1].round() as i32} m {t.seconds} s",
+      None => "no trip",
+    };
+    let against = to(town.corner(3) + 80.0, town.at(y as f64), town.corner(5) + 80.0, town.at(y as f64));
+    let through = (at: i32): string => to(town.at(at as f64), town.at(y as f64 + 20.0), town.at(at as f64), town.at((y + town.BLOCK) as f64 - 20.0));
+    out = out.append(f"{m.label()}: {against}, {through(x)}, {through(x + 4 * town.BLOCK)}");
+  }
+  test.assert_eq(out.join("\n"), "Drive: 287 m 35 s, 96 m 11 s, 96 m 11 s\nCycle: 287 m 66 s, 36 m 7 s, 96 m 22 s\nWalk: 96 m 72 s, 36 m 26 s, 36 m 52 s")
 }
 
 // A fix each second from a car on the trip. The error of a fix is near to that
@@ -212,7 +241,7 @@ function test_match(): test.TestOutcome {
     car = car.moved(w, f);
     let on = (s: trip.Spot): i32 => if ["S2", "E8"].contains(w.graph.label(s.edge).0) { 1 } else { 0 };
     right += car.place().map(on).unwrap_or(0);
-    nearest += trip.nearest(w.graph, f.x, f.y).map(on).unwrap_or(0);
+    nearest += trip.nearest(w.graph, w.who, f.x, f.y).map(on).unwrap_or(0);
     all += 1;
   }
   r_note(f"{right} of {all} fixes on the right street, {nearest} on the nearest one");
@@ -228,7 +257,7 @@ function test_drive(): test.TestOutcome {
   let Some(t) = guide.plan(w, town.corner(2), town.corner(0) + 80.0, town.corner(12) + 80.0, town.corner(9)) else {
     return test.fail("no trip");
   };
-  let d = drive.start(t);
+  let d = drive.start(t, modes.Drive);
   let said: string[] = [];
   for f in trace(t, 12.0, 15.0) {
     d = d.moved(f.x, f.y, 5.0, 1.0);
@@ -264,6 +293,7 @@ function main(): i32 {
   r = r.it("a trip has its steps", test_trip);
   r = r.it("a trip goes the right way in a street with one direction", test_one_way);
   r = r.it("a trip does not start on a road with no way out", test_islands);
+  r = r.it("each way to travel has its roads and its times", test_modes);
   r = r.it("a roundabout is one step with the number of its exit", test_round);
   r = r.it("the file of the roads gives the same roads", test_file);
   r = r.it("a track finds the road of wrong fixes", test_match);

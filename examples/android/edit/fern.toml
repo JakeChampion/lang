@@ -15,6 +15,9 @@ icon = "icon.png"
 min_sdk = 30
 compress = true
 assets = ["samples/hello.fern", "samples/guess.fern", "samples/life.fern", "samples/taps.fern"]
+# The editor sees each app that has a launcher activity, to open the app
+# that it installed.
+queries = ["android.intent.action.MAIN"]
 # To install the apps that a person makes.
 permissions = ["REQUEST_INSTALL_PACKAGES"]
 # The compiler with its language server and its standard library.
