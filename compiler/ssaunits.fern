@@ -769,9 +769,12 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
 // unit in the join.
 function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: bool[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): bool {
   let held = join_held(f, defs, owned, phi, dom, home);
-  if held.len() == 0 {
-    return false;
-  }
+  held.len() > 0 && outlive_join(f, a, held, phi)
+}
+
+// Each value of held stays alive for each read of the join and of each value
+// that borrows from it, and no operation or return takes one of them.
+function outlive_join(f: ssasem.Func, a: ssasem.Analysis, held: i32[], phi: ssa.SInst): bool {
   let borrowed = __alloc_bool(f.graph.nvals).with(phi.result, true);
   for k in a.anchored.start[phi.result]..a.anchored.start[phi.result + 1] {
     borrowed = borrowed.with(a.anchored.at[k], true);
@@ -929,7 +932,9 @@ function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 
 // The reads between each borrowing join and the values that lend to it. A take
 // of such a read moves the part out of the value that keeps it for the join.
-function joined_reads(f: ssasem.Func, owned: bool[], defs: ssa.SInst[]): bool[] {
+// The reads stop at a part that itself stays alive for the join: a take makes
+// that part the value that lends.
+function joined_reads(f: ssasem.Func, owned: bool[], defs: ssa.SInst[], a: ssasem.Analysis): bool[] {
   let out: bool[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -944,11 +949,20 @@ function joined_reads(f: ssasem.Func, owned: bool[], defs: ssa.SInst[]): bool[] 
           }
           out = out.with(at, true);
           at = defs[at].args[0];
+          if at >= 0 && part_read(defs[at].kind_tag) && part_lends(f, a, at, ins) {
+            break;
+          }
         }
       }
     }
   }
   out
+}
+
+// The part v is read before the join, and it stays alive for the join.
+function part_lends(f: ssasem.Func, a: ssasem.Analysis, v: i32, phi: ssa.SInst): bool {
+  let home = ssa.def_sites_of(f.graph).block;
+  a.ok && ssasem.counted(f, f.values[v]) && home[v] != home[phi.result] && ssadeps.dom_holds(ssasem.dominators(f, a), home[phi.result], home[v]) && outlive_join(f, a, [v], phi)
 }
 
 pub function part_read(kind: ssa.InstKind): bool {
@@ -3456,7 +3470,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
   let defs = ssa.inst_defs(f.graph);
   let consts = constants(f, defs, view);
   let owned = owned_values(f, modes, defs, consts, analysis);
-  analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, owned, defs) };
+  analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, owned, defs, analysis) };
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced, consts);
@@ -5147,7 +5161,7 @@ function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semanti
   let owned = p.owned;
   if whole || modes != p.modes {
     let base = owned_values(f, modes, defs, p.constants, analysis);
-    analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, base, defs) };
+    analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, base, defs, analysis) };
     let units = units_of(f, base, analysis, defs, supply_table(f), forced_of(p, f), p.constants);
     owned = units.owned;
     if !util.same_i32s(units.takes, p.takes) {
