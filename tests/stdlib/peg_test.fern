@@ -252,6 +252,96 @@ function test_pattern_ref_without_grammar(): test.TestOutcome {
   test.assert_false(ok(peg.parse_pattern(PRef("nowhere"), "x")))
 }
 
+function repeat(s: string, n: i32): string {
+  let out = "";
+  for i in 0..n {
+    out += s;
+  }
+  out
+}
+
+// Each level comes back to "s" at the same position. With no kept result, the
+// time doubles at each level.
+function test_shared_prefix_is_not_exponential(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(2);
+  rules = rules.insert("s", PChoice([
+    PSeq([PLit("("), PRef("s"), PLit(")"), PLit("a")]),
+    PSeq([PLit("("), PRef("s"), PLit(")"), PCap("end", PLit("b"))]),
+    PCap("x", PLit("x")),
+  ]));
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar");
+  };
+  let Ok(m) = peg.parse(g, repeat("(", 200) + "x" + repeat(")b", 200)) else {
+    return test.fail("no match");
+  };
+  test.assert_eq(m.pos.to_string() + cap(m, "x") + cap(m, "end"), "601xb")
+}
+
+// The same, with a rule that is also left-recursive.
+function test_left_recursion_is_not_exponential(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(4);
+  rules = rules.insert("s", PChoice([
+    PSeq([PRef("t"), PLit("!")]),
+    PSeq([PLit("("), PRef("s"), PLit(")"), PLit("a")]),
+    PSeq([PLit("("), PRef("s"), PLit(")"), PLit("b")]),
+    PLit("x"),
+  ]));
+  rules = rules.insert("t", PChoice([PRef("s"), PLit("y")]));
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar");
+  };
+  let Ok(m) = peg.parse(g, repeat("(", 200) + "x" + repeat(")b", 200)) else {
+    return test.fail("no match");
+  };
+  test.assert_eq(m.pos, 601)
+}
+
+// The second branch uses the kept result of "pair": its captures come back in
+// order, and the captures of the failed branch do not stay.
+function test_kept_result_has_its_captures(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(4);
+  rules = rules.insert("s", PChoice([
+    PSeq([PCap("bad", PLit("a")), PNot(PAny)]),
+    PSeq([PRef("pair"), PCap("bad", PLit("-")), PLit("!")]),
+    PSeq([PRef("pair"), PLit("-"), PCap("last", PLit("?"))]),
+  ]));
+  rules = rules.insert("pair", PSeq([PCap("n", PRef("one")), PCap("n", PRef("one")), PCap("last", PLit(""))]));
+  rules = rules.insert("one", PAny);
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar");
+  };
+  let Ok(m) = peg.parse(g, "ab-?") else {
+    return test.fail("no match");
+  };
+  if m.caps.contains("bad") {
+    return test.fail("a failed branch left a capture");
+  }
+  test.assert_eq(cap(m, "n") + cap(m, "last"), "b?")
+}
+
+// A failure reports the furthest position that a kept result reached.
+function test_kept_result_has_its_furthest(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(4);
+  rules = rules.insert("s", PSeq([PNot(PRef("w")), PRef("w")]));
+  rules = rules.insert("w", PSeq([PRef("a"), PLit("b"), PLit("c")]));
+  rules = rules.insert("a", PLit("a"));
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar");
+  };
+  let Err(e) = peg.parse(g, "abd") else {
+    return test.fail("match");
+  };
+  test.assert_eq(e.furthest, 2)
+}
+
+function cap(m: peg.PegMatch, name: string): string {
+  if let Some(v) = m.caps.get(name) {
+    return v;
+  }
+  "none"
+}
+
 function main(): i32 {
   let r = test.new("peg");
   r = r.it("literal match", test_lit_match);
@@ -273,6 +363,10 @@ function main(): i32 {
   r = r.it("config line", test_config_line);
   r = r.it("class helpers", test_class_helpers);
   r = r.it("ref without grammar", test_pattern_ref_without_grammar);
+  r = r.it("shared prefix is not exponential", test_shared_prefix_is_not_exponential);
+  r = r.it("left recursion is not exponential", test_left_recursion_is_not_exponential);
+  r = r.it("kept result has its captures", test_kept_result_has_its_captures);
+  r = r.it("kept result has its furthest position", test_kept_result_has_its_furthest);
   r.finish()
 }
 
