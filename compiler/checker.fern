@@ -60517,15 +60517,21 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
+  let sig: Option[FuncSig] = None;
   for a in c.args {
     if let ast.ExprLambda(_) = a {
       pts = s.call_param_types(c);
+      // The type of a literal struct local names no method for call_param_types.
+      if pts.len() == 0 {
+        sig = gcall_view_sig(c, s);
+      }
     }
   }
   for k in 0..c.args.len() {
     if let ast.ExprLambda(lm) = c.args[k] {
       out = lit_lambda_open(lm, s, out);
-      if k < pts.len() && is_func_type(pts[k]) {
+      let declared = if let Some(fs) = sig { k < fs.param_type_names.len() && sig_param_ref(fs, k).is_fn } else { false };
+      if declared || k < pts.len() && is_func_type(pts[k]) {
         out = lit_lambda_literal_result(lm, s, out);
       }
     }
@@ -65303,11 +65309,36 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
     }
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
-  let passed = lit_part_param(sig, k, tp) && lit_plain_call(e) && (gcall_yields_typevar(e, s) || settled_type(want) && (lit_holds_int_literal(e) || lit_holds_open_call(e, s)));
+  let passed = lit_part_param(sig, k, tp) && lit_plain_call(e) && (gcall_yields_typevar(e, s) || settled_type(want) && (lit_holds_int_literal(e) || lit_holds_open_call(e, s) || chain_literal_lambda(e)));
   if !passed && !lit_part_call(sig, k, tp, e, s) && lit_nested_part(sig, k, tp, e, s).is_none() && !lit_part_place(sig, k, tp, e, s) {
     return st;
   }
   lit_first_demand(e, want, s, st)
+}
+
+// chain_literal_lambda is true when a call in the chain of receivers of the
+// call e has a lambda argument that returns only literals.
+function chain_literal_lambda(e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if c.args.any(returns_literals) {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return chain_literal_lambda(fa.obj);
+  }
+  false
+}
+
+// returns_literals is true for a lambda with no written result type that
+// returns only numbers or composite literals of numbers.
+function returns_literals(e: ast.Expr): bool {
+  let ast.ExprLambda(lm) = e else {
+    return false;
+  };
+  let values = lit_returned_values(lm.body, []);
+  lm.ret_type.len() == 0 && values.len() > 0 && values.all((v: ast.Expr) => int_literal_tree(v) || float_literal_tree(v) || number_composite_literal(v) || number_variant_literal(v))
 }
 
 // lit_ctor_elements_demand gives each variant literal of the array literal e,
@@ -73012,7 +73043,7 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
         return LitScan { ...sc, found: true };
       }
     }
-    if lit_array_rooted(e) || empty_array_rooted(e) || lit_any_literal_lambda(c.args, sc.generics) {
+    if lit_array_rooted(e) || empty_array_rooted(e) || lit_any_literal_lambda(c.args, sc.generics) || c.args.any(returns_literals) {
       return LitScan { ...sc, found: true };
     }
   }
