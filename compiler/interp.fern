@@ -1,4 +1,5 @@
 import "std/io";
+import "std/builder";
 import "std/option";
 import "./deferlower";
 import "./ast";
@@ -2536,18 +2537,18 @@ function cell_kind_numeric(kind: string): bool {
 }
 
 // A number of the text is eight bytes, the lowest first.
-function cell_word_text(h: usize, bits: i64): () {
-  buf_push_u64(h, bits as u64);
+function cell_word_text(h: builder.Builder, bits: i64): () {
+  h.push_u64(bits as u64);
 }
 
-function cell_bits_text(h: usize, tag: i32, bits: i64): () {
-  buf_push_byte(h, tag);
+function cell_bits_text(h: builder.Builder, tag: i32, bits: i64): () {
+  h.push_byte(tag);
   cell_word_text(h, bits);
 }
 
-function cell_name_text(h: usize, s: string): () {
+function cell_name_text(h: builder.Builder, s: string): () {
   cell_word_text(h, s.len() as i64);
-  buf_push(h, s);
+  h.push(s);
 }
 
 // Where the text of an array has the elements: in the store of the array, as
@@ -2584,9 +2585,9 @@ function cell_int_tag(n: VInt): i32 {
   }
 }
 
-function cell_scalar_text(h: usize, v: Value): bool {
+function cell_scalar_text(h: builder.Builder, v: Value): bool {
   if let VString(sv) = v {
-    buf_push_byte(h, 115);
+    h.push_byte(115);
     cell_name_text(h, sv.v);
     return true;
   }
@@ -2618,7 +2619,7 @@ function number_words(vs: Value[]): i64[] {
   out
 }
 
-function cell_parts_text(h: usize, vs: Value[], own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
+function cell_parts_text(h: builder.Builder, vs: Value[], own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   cell_word_text(h, vs.len() as i64);
   for v in vs {
     let (ok, next) = cell_any_text(h, v, edges, heap, captures, seen);
@@ -2652,7 +2653,7 @@ function shared_key(v: Value): i64 {
 
 // A value with a key has the tag `K` at its first copy. A later copy is a
 // reference to the count of the keyed values that came before the first one.
-function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
+function cell_any_text(h: builder.Builder, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   let key = shared_key(v);
   if key == 0i64 {
     return cell_tree_text(h, v, edges, heap, captures, seen);
@@ -2667,7 +2668,7 @@ function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: i
     cell_bits_text(h, 82, at as i64);
     return (true, edges);
   }
-  buf_push_byte(h, 75);
+  h.push_byte(75);
   let (ok, next) = cell_tree_text(h, v, edges, heap, captures, seen);
   let known = seen.get();
   seen.set(map_new(0));
@@ -2691,7 +2692,7 @@ function lane_kind_of(code: i64): typeinfo.LaneKind {
   if code == 1i64 { SignedLane } else { UnsignedLane }
 }
 
-function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
+function cell_tree_text(h: builder.Builder, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   if let VHandle(value) = v {
     let handle = interpheap.NativeHandle { reader: value.r, writer: value.w, directory: value.d };
     let root = interpheap.allocate_handle(heap, handle);
@@ -2721,7 +2722,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       },
       // A capture can be a type, or a slot with no value.
       VType(t) => {
-        buf_push_byte(h, 84);
+        h.push_byte(84);
         cell_name_text(h, t.name);
         return (true, edges);
       },
@@ -2750,7 +2751,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       } else if !a.packed && interpheap.words(a.store).len() == 0 {
         interpheap.replace(a.store, "", number_words(a.items), []);
       }
-      buf_push_byte(h, 97);
+      h.push_byte(97);
       cell_word_text(h, edges.len() as i64);
       cell_word_text(h, a.offset as i64);
       cell_word_text(h, if a.view { 1i64 } else { 0i64 });
@@ -2759,25 +2760,25 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       let store = a.store;
       edges = unsafe { share_unchecked(edges.append(store)) };
       if interpheap.words(store).len() > 0 {
-        buf_push_byte(h, IN_STORE);
+        h.push_byte(IN_STORE);
         return (true, edges);
       }
       if a.packed {
         let bytes = if a.text.len() > 0 { a.text.bytes() } else { a.bytes };
-        buf_push_byte(h, IN_BYTES);
+        h.push_byte(IN_BYTES);
         cell_word_text(h, bytes.len() as i64);
-        buf_push_bytes_range(h, bytes, 0, bytes.len());
+        h.push_bytes_range(bytes, 0, bytes.len());
         return (true, edges);
       }
-      buf_push_byte(h, IN_PARTS);
+      h.push_byte(IN_PARTS);
       return cell_parts_text(h, a.items, edges, heap, captures, seen);
     },
     VTuple(t) => {
-      buf_push_byte(h, 116);
+      h.push_byte(116);
       return cell_parts_text(h, t.elements, edges, heap, captures, seen);
     },
     VMap(m) => {
-      buf_push_byte(h, 109);
+      h.push_byte(109);
       let (ok, next) = cell_parts_text(h, m.keys, edges, heap, captures, seen);
       if !ok {
         return (false, next);
@@ -2786,11 +2787,11 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
     },
     VStruct(st) => {
       if let Some(end) = st.end {
-        buf_push_byte(h, 68);
+        h.push_byte(68);
         cell_word_text(h, edges.len() as i64);
         edges = edges.append(end);
       }
-      buf_push_byte(h, 83);
+      h.push_byte(83);
       cell_name_text(h, st.type_name);
       cell_name_text(h, st.owner);
       cell_word_text(h, st.targs.len() as i64);
@@ -2822,28 +2823,26 @@ function encoded_binding(v: Value, heap: interpheap.Heap): EncodedValue {
 }
 
 function encoded_captures(values: Value[], heap: interpheap.Heap): EncodedValue {
-  let h = buf_new(64);
+  let h = builder.new(64);
   let (ok, edges) = cell_parts_text(h, values, [], heap, true, cell_new(map_new(0)));
   encoded_buffer(h, ok, edges)
 }
 
 function encoded_value_mode(v: Value, heap: interpheap.Heap, captures: bool): EncodedValue {
-  let h = buf_new(64);
+  let h = builder.new(64);
   let (ok, edges) = cell_any_text(h, v, [], heap, captures, cell_new(map_new(0)));
   encoded_buffer(h, ok, edges)
 }
 
-function encoded_buffer(h: usize, ok: bool, edges: interpheap.Root[]): EncodedValue {
+function encoded_buffer(h: builder.Builder, ok: bool, edges: interpheap.Root[]): EncodedValue {
   if !ok {
-    buf_free(h);
     return EncodedValue { ok: false, text: "", edges: [] };
   }
   // The payload can contain a byte string that is not UTF-8.
   let text = "";
   unsafe {
-    text = string_from_bytes_unchecked(buf_take_bytes(h));
+    text = string_from_bytes_unchecked(h.take_bytes());
   }
-  buf_free(h);
   EncodedValue { ok: true, text: text, edges: edges }
 }
 
@@ -4943,7 +4942,7 @@ function arg_addr(args: Value[], i: i32): net.SocketAddr {
   net.socket_addr(host_ip(arg_bytes(args, i)), arg_i32(args, i + 1))
 }
 
-function call_host_net(name: string, args: Value[]): Value {
+function call_host_net(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if name == "__socket_from_fd" {
     return socket_word(arg_i32(args, 0));
   }
@@ -4963,7 +4962,7 @@ function call_host_net(name: string, args: Value[]): Value {
     return call_host_tcp_open(name, args);
   }
   if util.has_str(["tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_recv_into", "tcp_addr_into"], name) {
-    return call_host_tcp_io(name, args);
+    return call_host_tcp_io(heap, name, args);
   }
   call_host_tcp_fd(name, args)
 }
@@ -5110,13 +5109,16 @@ function call_host_tcp_open(name: string, args: Value[]): Value {
   opened_socket(net.connect(arg_addr(args, 0)))
 }
 
-function call_host_tcp_io(name: string, args: Value[]): Value {
+function call_host_tcp_io(heap: interpheap.Heap, name: string, args: Value[]): Value {
   let sock = host_socket(args, 0);
   if name == "tcp_send_bytes" {
     return v_int(net_count(net.write(sock, arg_bytes(args, 1))));
   }
   if name == "tcp_send_buf" {
-    return v_int(net_count(net.write_buf(sock, buf_handle_of(arg_at(args, 1)), arg_i32(args, 2))));
+    let Some(b) = buffer_of(heap, arg_at(args, 1)) else {
+      return v_err("tcp_send_buf: the handle names no builder");
+    };
+    return v_int(net_count(net.write_builder(sock, b, arg_i32(args, 2))));
   }
   if name == "tcp_recv_into" {
     let buf = arg_bytes(args, 1);
@@ -5221,7 +5223,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
 
 function call_host_native(heap: interpheap.Heap, name: string, cap: string, args: Value[]): Value {
   if util.has_str(["tcp", "multicast", "mmsg"], cap) {
-    return call_host_net(name, args);
+    return call_host_net(heap, name, args);
   }
   if cap == "reactor" {
     return call_host_reactor(name, args);
@@ -9994,19 +9996,15 @@ function is_buf_builtin(name: string): bool {
   )
 }
 
-function v_buf_handle(h: usize): Value {
-  v_usize(h as i64)
-}
-
-function buf_handle_of(v: Value): usize {
-  vint_as_i64(v) as usize
+function buffer_of(heap: interpheap.Heap, v: Value): Option[builder.Builder] {
+  interpheap.buffer(heap, vint_as_i64(v))
 }
 
 function int_arg_i32(v: Value): i32 {
   vint_as_i64(v) as i32
 }
 
-function call_buf_new(args: Value[]): Value {
+function call_buf_new(heap: interpheap.Heap, args: Value[]): Value {
   if args.len() != 1 || !is_int_like(args[0]) {
     return v_err("buf_new: expected 1 arg (cap)");
   }
@@ -10014,7 +10012,7 @@ function call_buf_new(args: Value[]): Value {
   if reserve < 0 {
     reserve = 0;
   }
-  v_buf_handle(buf_new(reserve))
+  v_usize(interpheap.new_buffer(heap, reserve))
 }
 
 function call_count_byte_bytes(args: Value[]): Value {
@@ -11452,7 +11450,7 @@ function call_rmemchr_bytes(args: Value[]): Value {
   v_err("__rmemchr_bytes: first arg must be a byte array")
 }
 
-function call_buf_push_bytes_range(h: usize, args: Value[]): Value {
+function call_buf_push_bytes_range(h: builder.Builder, args: Value[]): Value {
   if args.len() != 4 {
     return v_err("buf_push_bytes_range: expected 4 args (b, bytes, lo, hi)");
   }
@@ -11470,7 +11468,7 @@ function call_buf_push_bytes_range(h: usize, args: Value[]): Value {
         hi = arr_len(a);
       }
       while lo < hi {
-        buf_push_byte(h, vint_bits(arr_at(a, lo)) & 255);
+        h.push_byte(vint_bits(arr_at(a, lo)) & 255);
         lo += 1;
       }
       return v_void();
@@ -11483,7 +11481,7 @@ function call_buf_push_bytes_range(h: usize, args: Value[]): Value {
 
 // The alphabet characters for each whole group of bytes in a[lo..hi), with
 // `bits` bits a character: groups of 3 bytes for 6 bits, of 5 for 5.
-function call_buf_push_based(name: string, h: usize, args: Value[], bits: i32): Value {
+function call_buf_push_based(name: string, h: builder.Builder, args: Value[], bits: i32): Value {
   if args.len() != 5 {
     return v_err(name + ": expected 5 args (b, bytes, lo, hi, alphabet)");
   }
@@ -11507,7 +11505,7 @@ function call_buf_push_based(name: string, h: usize, args: Value[], bits: i32): 
   }
 }
 
-function push_based_range(h: usize, a: VArr, t: VArr, lo0: i32, hi0: i32, bits: i32): Value {
+function push_based_range(h: builder.Builder, a: VArr, t: VArr, lo0: i32, hi0: i32, bits: i32): Value {
   let lo: i32 = if lo0 < 0 { 0 } else { lo0 };
   let hi: i32 = if hi0 > arr_len(a) { arr_len(a) } else { hi0 };
   let group: i32 = if bits == 6 { 3 } else { 5 };
@@ -11523,7 +11521,7 @@ function push_based_range(h: usize, a: VArr, t: VArr, lo0: i32, hi0: i32, bits: 
 // Five bytes for each whole group of eight characters in a[lo..hi), up to the
 // first group with a character outside both ranges in r: the start and count
 // of the values from 0, then the start and count of the rest.
-function call_buf_decode_base32(h: usize, args: Value[]): Value {
+function call_buf_decode_base32(h: builder.Builder, args: Value[]): Value {
   if args.len() != 5 || !is_int_like(args[2]) || !is_int_like(args[3]) {
     return v_err("buf_decode_base32: expected 5 args (b, bytes, lo, hi, ranges)");
   }
@@ -11544,7 +11542,7 @@ function call_buf_decode_base32(h: usize, args: Value[]): Value {
   }
 }
 
-function decode_base32_range(h: usize, a: VArr, r: VArr, lo0: i32, hi0: i32): Value {
+function decode_base32_range(h: builder.Builder, a: VArr, r: VArr, lo0: i32, hi0: i32): Value {
   let lo: i32 = if lo0 < 0 { 0 } else { lo0 };
   let hi: i32 = if hi0 > arr_len(a) { arr_len(a) } else { hi0 };
   if hi - lo >= 8 && arr_len(r) < 4 {
@@ -11557,7 +11555,7 @@ function decode_base32_range(h: usize, a: VArr, r: VArr, lo0: i32, hi0: i32): Va
   v_int(at)
 }
 
-function decode_base32_group(h: usize, a: VArr, r: VArr, at: i32): bool {
+function decode_base32_group(h: builder.Builder, a: VArr, r: VArr, at: i32): bool {
   let v = 0 as i64;
   for k in 0..8 {
     let c = vint_bits(arr_at(a, at + k)) & 255;
@@ -11573,24 +11571,24 @@ function decode_base32_group(h: usize, a: VArr, r: VArr, at: i32): bool {
     }
   }
   for s in [32, 24, 16, 8, 0] {
-    buf_push_byte(h, (v >> s) as i32 & 255);
+    h.push_byte((v >> s) as i32 & 255);
   }
   true
 }
 
-function push_based_group(h: usize, a: VArr, t: VArr, at: i32, group: i32, bits: i32): () {
+function push_based_group(h: builder.Builder, a: VArr, t: VArr, at: i32, group: i32, bits: i32): () {
   let v = 0 as i64;
   for k in 0..group {
     v = v << 8 | (vint_bits(arr_at(a, at + k)) & 255) as i64;
   }
   let shift = group * 8 - bits;
   while shift >= 0 {
-    buf_push_byte(h, vint_bits(arr_at(t, (v >> shift) as i32 & (1 << bits) - 1)) & 255);
+    h.push_byte(vint_bits(arr_at(t, (v >> shift) as i32 & (1 << bits) - 1)) & 255);
     shift -= bits;
   }
 }
 
-function call_buf_push_range(h: usize, args: Value[]): Value {
+function call_buf_push_range(h: builder.Builder, args: Value[]): Value {
   if args.len() != 4 {
     return v_err("buf_push_range: expected 4 args (b, s, lo, hi)");
   }
@@ -11606,11 +11604,11 @@ function call_buf_push_range(h: usize, args: Value[]): Value {
   if lo < 0 || hi > s.len() || lo > hi {
     return slice_abort(aborts.slice_range(), "buf_push_range", lo, hi, s.len());
   }
-  buf_push_range(h, s, lo, hi);
+  h.push_range(s, lo, hi);
   v_void()
 }
 
-function call_buf_push_table(name: string, h: usize, args: Value[]): Value {
+function call_buf_push_table(name: string, h: builder.Builder, args: Value[]): Value {
   if args.len() != 3 {
     return v_err(name + ": expected 3 args (b, s, table)");
   }
@@ -11641,10 +11639,10 @@ function call_buf_push_table(name: string, h: usize, args: Value[]): Value {
   }
 }
 
-function push_table_byte(name: string, h: usize, c: i32, table: Value[]): () {
+function push_table_byte(name: string, h: builder.Builder, c: i32, table: Value[]): () {
   if name == "buf_push_expanded" || name == "buf_push_bytes_expanded" {
     if c * 8 + 8 > table.len() {
-      buf_push_byte(h, c);
+      h.push_byte(c);
       return;
     }
     let n = vint_bits(table[c * 8]) & 255;
@@ -11652,24 +11650,24 @@ function push_table_byte(name: string, h: usize, c: i32, table: Value[]): () {
       n = 7;
     }
     for k in 1..=n {
-      buf_push_byte(h, vint_bits(table[c * 8 + k]) & 255);
+      h.push_byte(vint_bits(table[c * 8 + k]) & 255);
     }
     return;
   }
   if c >= table.len() {
-    buf_push_byte(h, c);
+    h.push_byte(c);
     return;
   }
   if name == "buf_push_filtered" || name == "buf_push_bytes_filtered" {
     if (vint_bits(table[c]) & 255) == 0 {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
     return;
   }
-  buf_push_byte(h, vint_bits(table[c]) & 255);
+  h.push_byte(vint_bits(table[c]) & 255);
 }
 
-function call_buf_append(name: string, h: usize, args: Value[]): Value {
+function call_buf_append(name: string, h: builder.Builder, args: Value[]): Value {
   if name == "buf_push" {
     if args.len() != 2 {
       return v_err("buf_push: expected 2 args (b, s)");
@@ -11677,7 +11675,7 @@ function call_buf_append(name: string, h: usize, args: Value[]): Value {
     if !is_string_arg(args[1]) {
       return v_err("buf_push: expected string arg");
     }
-    buf_push(h, vstr_of(args[1]));
+    h.push(vstr_of(args[1]));
     return v_void();
   }
   if name == "buf_push_u64" {
@@ -11689,7 +11687,7 @@ function call_buf_append(name: string, h: usize, args: Value[]): Value {
     }
     let w = vint_as_i64(args[1]);
     for k in 0..8 {
-      buf_push_byte(h, (w >> (k * 8) as i64) as i32 & 255);
+      h.push_byte((w >> (k * 8) as i64) as i32 & 255);
     }
     return v_void();
   }
@@ -11700,7 +11698,7 @@ function call_buf_append(name: string, h: usize, args: Value[]): Value {
     if !is_int_like(args[1]) {
       return v_err("buf_push_decimal: expected number");
     }
-    buf_push(h, u64_text(vint_as_i64(args[1]), true));
+    h.push(u64_text(vint_as_i64(args[1]), true));
     return v_void();
   }
   if name != "buf_push_byte" {
@@ -11712,36 +11710,36 @@ function call_buf_append(name: string, h: usize, args: Value[]): Value {
   if !is_int_like(args[1]) {
     return v_err("buf_push_byte: expected number byte");
   }
-  buf_push_byte(h, int_arg_i32(args[1]) & 255);
+  h.push_byte(int_arg_i32(args[1]) & 255);
   v_void()
 }
 
-function call_buf_read(heap: interpheap.Heap, name: string, h: usize, args: Value[]): Value {
+function call_buf_read(heap: interpheap.Heap, name: string, h: builder.Builder, args: Value[]): Value {
   if args.len() != 1 {
     return v_err(name + ": expected 1 arg (b)");
   }
   if name == "buf_len" {
-    return v_int(buf_len(h));
+    return v_int(h.len());
   }
   if name == "buf_take" {
-    return v_string(utf8.from_bytes_lossy(buf_take_bytes(h)));
+    return v_string(utf8.from_bytes_lossy(h.take_bytes()));
   }
   if name == "buf_take_bytes" {
     return call_buf_take_bytes(heap, h);
   }
   if name == "buf_clear" {
-    let dropped = buf_take_bytes(h);
+    let dropped = h.take_bytes();
     return v_void();
   }
   if name != "buf_free" {
     return v_err(name + ": not a builder read");
   }
-  buf_free(h);
+  interpheap.free_buffer(heap, vint_as_i64(args[0]));
   v_void()
 }
 
-function call_buf_take_bytes(heap: interpheap.Heap, h: usize): Value {
-  byte_array_value(heap, buf_take_bytes(h))
+function call_buf_take_bytes(heap: interpheap.Heap, h: builder.Builder): Value {
+  byte_array_value(heap, h.take_bytes())
 }
 
 const IS_RAW_MEM_BUILTIN_SET: string[] = ["__alloc", "__free", "__memcpy", "__memset", "__ptr_width"];
@@ -12043,12 +12041,14 @@ const CALL_BUF_BUILTIN_SET2: string[] = ["buf_push", "buf_push_byte", "buf_push_
 
 function call_buf_builtin(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if name == "buf_new" {
-    return call_buf_new(args);
+    return call_buf_new(heap, args);
   }
   if args.len() == 0 || !is_int_like(args[0]) {
     return v_err(name + ": expected a builder handle");
   }
-  let h = buf_handle_of(args[0]);
+  let Some(h) = buffer_of(heap, args[0]) else {
+    return v_err(name + ": the handle names no builder");
+  };
   if name == "buf_push_range" {
     return call_buf_push_range(h, args);
   }

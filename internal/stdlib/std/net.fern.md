@@ -1497,11 +1497,6 @@ pub function write_builder(sock: Socket, b: builder.Builder, from: i32): Result[
   __socket_count(tcp_send_buf(sock, b.raw(), from))
 }
 
-// write_buf is write_builder for the handle of `buf_new`.
-pub function write_buf(sock: Socket, b: usize, from: i32): Result[i32, NetError] {
-  __socket_count(tcp_send_buf(sock, b, from))
-}
-
 // Sends at most `max` bytes of the open file `fd` from its current position,
 // and gives the number of bytes sent. 0 is the end of the file.
 pub function send_file(sock: Socket, fd: i32, max: i32): Result[i32, NetError] {

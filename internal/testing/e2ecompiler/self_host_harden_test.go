@@ -18,7 +18,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const selfHostHardenSrc = `import "std/i32";
+const selfHostHardenSrc = `import "std/builder";
+import "std/i32";
 
 trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
@@ -37,14 +38,13 @@ function twice(x: i32): i32 {
 }
 
 function check_base64_growth(): bool {
-  let b: usize = buf_new(1);
+  let b = builder.new(1);
   let source: u8[] = [65u8, 65u8, 65u8];
   let alphabet: u8[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".bytes();
   for i in 0..8 {
-    buf_push_base64(b, source, 0, source.len(), alphabet);
+    b.push_base64(source, 0, source.len(), alphabet);
   }
-  let encoded: string = buf_take(b);
-  buf_free(b);
+  let encoded: string = b.take();
   return encoded == "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFB";
 }
 
@@ -65,7 +65,8 @@ function main(): i32 {
 
 const hardenWant = "15 14 17 6"
 
-const hardenFramesSrc = `import "std/process";
+const hardenFramesSrc = `import "std/builder";
+import "std/process";
 import "std/string";
 import "std/crypto";
 import "std/hash/cksum";
@@ -124,31 +125,31 @@ function sealed_len(): u64 {
 
 function main(): i32 {
   let abc: u8[] = "abc".bytes();
-  let b: usize = buf_new(4);
-  buf_push_decimal(b, cksum.of(abc) as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, crc32.of(abc) as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, crypto.sha256(abc)[0] as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, crypto.sha1(abc)[0] as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, (crypto.sha1_new().x8().blocks(__alloc_u8(512)).word(0, 7) & 255 as u32) as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, __sha256x8_hw_blocks(__alloc_u8(256), __alloc_u8(512))[0] as u64);
-  buf_push(b, " ");
-  buf_push_decimal(b, sealed_len());
-  buf_push(b, " ");
-  buf_push_decimal(b, stream_byte());
-  buf_push(b, " ");
-  buf_push_decimal(b, chacha_sealed_len());
-  buf_push(b, " ");
-  buf_push_bytes_range(b, "framed bytes".bytes(), 0, 6);
+  let b = builder.new(4);
+  b.push_decimal(cksum.of(abc) as u64);
+  b.push(" ");
+  b.push_decimal(crc32.of(abc) as u64);
+  b.push(" ");
+  b.push_decimal(crypto.sha256(abc)[0] as u64);
+  b.push(" ");
+  b.push_decimal(crypto.sha1(abc)[0] as u64);
+  b.push(" ");
+  b.push_decimal((crypto.sha1_new().x8().blocks(__alloc_u8(512)).word(0, 7) & 255 as u32) as u64);
+  b.push(" ");
+  b.push_decimal(__sha256x8_hw_blocks(__alloc_u8(256), __alloc_u8(512))[0] as u64);
+  b.push(" ");
+  b.push_decimal(sealed_len());
+  b.push(" ");
+  b.push_decimal(stream_byte());
+  b.push(" ");
+  b.push_decimal(chacha_sealed_len());
+  b.push(" ");
+  b.push_bytes_range("framed bytes".bytes(), 0, 6);
   if (args().len() > 9) {
     let r: ProcessResult = process.run_text("/bin/true", [], "");
-    buf_push_decimal(b, r.exit_code as u64);
+    b.push_decimal(r.exit_code as u64);
   }
-  print(buf_take(b));
+  print(b.take());
   return 0;
 }
 `

@@ -39,7 +39,6 @@ function main(): i32 {
     }
     i = i + 1;
   }
-  empty.release();
   return 0;
 }`
 	if err := os.WriteFile(filepath.Join(dir, "need_registration.fern"), []byte(source), 0o644); err != nil {

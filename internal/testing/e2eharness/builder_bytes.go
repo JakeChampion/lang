@@ -1,6 +1,7 @@
 package e2eharness
 
-const BuilderBytesProgram = `import "std/array";
+const BuilderBytesProgram = `import "std/builder";
+import "std/array";
 function same_bytes(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
@@ -11,26 +12,25 @@ function same_bytes(a: u8[], b: u8[]): bool {
     return true;
 }
 function main(): i32 {
-    let h: usize = buf_new(1);
-    let empty: u8[] = buf_take_bytes(h);
-    if (empty.len() != 0 || buf_len(h) != 0) { return 1; }
+    let h = builder.new(1);
+    let empty: u8[] = h.take_bytes();
+    if (empty.len() != 0 || h.len() != 0) { return 1; }
     let i: i32 = 0;
-    while (i < 256) { buf_push_byte(h, i); i = i + 1; }
-    let first: u8[] = buf_take_bytes(h);
-    if (first.len() != 256 || buf_len(h) != 0) { return 2; }
+    while (i < 256) { h.push_byte(i); i = i + 1; }
+    let first: u8[] = h.take_bytes();
+    if (first.len() != 256 || h.len() != 0) { return 2; }
     i = 0;
     while (i < 256) { if (first[i] != i as u8) { return 3; } i = i + 1; }
-    buf_push(h, "é");
-    buf_push_byte(h, 255);
-    buf_push_u64(h, 578437695752307201 as u64);
-    let second: u8[] = buf_take_bytes(h);
+    h.push("é");
+    h.push_byte(255);
+    h.push_u64(578437695752307201 as u64);
+    let second: u8[] = h.take_bytes();
     if (!same_bytes(second, [195 as u8, 169 as u8, 255 as u8, 1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8, 6 as u8, 7 as u8, 8 as u8])) { return 4; }
-    if (buf_take_bytes(h).len() != 0 || buf_len(h) != 0) { return 5; }
-    buf_push(h, "text");
-    if (buf_take(h) != "text") { return 6; }
-    buf_push_byte(h, 42);
-    let third = buf_take_bytes(h);
-    buf_free(h);
+    if (h.take_bytes().len() != 0 || h.len() != 0) { return 5; }
+    h.push("text");
+    if (h.take() != "text") { return 6; }
+    h.push_byte(42);
+    let third = h.take_bytes();
     // Reuse and free of the builder cannot change extracted snapshots.
     i = 0;
     while (i < 256) { if (first[i] != i as u8) { return 7; } i = i + 1; }
@@ -40,15 +40,14 @@ function main(): i32 {
     if (alias[0] != 0 || changed[0] != 99) { return 9; }
     // Repeated short takes after a large reserve exercise allocation classes
     // and result ownership, not just the initial growth path.
-    let large = buf_new(65536);
+    let large = builder.new(65536);
     i = 0;
     while (i < 200) {
-        buf_push_u64(large, i as u64);
-        let bytes = buf_take_bytes(large);
+        large.push_u64(i as u64);
+        let bytes = large.take_bytes();
         if (bytes.len() != 8 || bytes[0] != i as u8 || bytes[7] != 0) { return 10; }
         i = i + 1;
     }
-    buf_free(large);
     return 0;
 }
 `

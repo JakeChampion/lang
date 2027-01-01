@@ -32,7 +32,7 @@ function main(): i32 {
   let physical = rccertify.abis_of(["external"], [[passing.Value, passing.Value, passing.Value, passing.Value, passing.Value, passing.Value]], [false], [false], [-2], [[-2, -2]], [false]);
   let gate = irverifygate.gate_unreported(declared, physical);
   if (calls(gate, "external", 6).len() != 0) { return 1; }
-  if (irverify.index_params(gate.sigs, "external").unwrap_or(-1) != 6) { return 2; }
+  if (irverify.index_params(gate.rules.sigs, "external").unwrap_or(-1) != 6) { return 2; }
   if (calls(gate, "external", 3).len() != 1) { return 3; }
   if (calls(gate, "external", 8).len() != 1) { return 4; }
   if (calls(gate, "local", 3).len() != 0) { return 5; }

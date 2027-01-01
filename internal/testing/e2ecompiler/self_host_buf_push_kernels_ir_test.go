@@ -5,11 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-const bufPushKernelsIRProg = `function ref(s: string, table: u8[]): u8[] {
+const bufPushKernelsIRProg = `import "std/builder";
+function ref(s: string, table: u8[]): u8[] {
     let out: u8[] = [];
     let i: i32 = 0;
     while (i < s.len()) {
@@ -36,10 +36,10 @@ function alternate_table(): u8[] {
     while (z < 256) { t = t.with(z, (z % 2) as u8); z = z + 1; }
     return t;
 }
-function check_filtered(b: usize, held: string, s: string, drop: u8[]): bool {
-    buf_push(b, held);
-    buf_push_filtered(b, s, drop);
-    return same_bytes(buf_take_bytes(b), held, ref_filtered(s, drop));
+function check_filtered(b: builder.Builder, held: string, s: string, drop: u8[]): bool {
+    b.push(held);
+    b.push_filtered(s, drop);
+    return same_bytes(b.take_bytes(), held, ref_filtered(s, drop));
 }
 function ref_expanded(s: string, t: u8[]): u8[] {
     let out: u8[] = [];
@@ -73,10 +73,10 @@ function expand_table(): u8[] {
     }
     return t;
 }
-function check_expanded(b: usize, held: string, s: string, t: u8[]): bool {
-    buf_push(b, held);
-    buf_push_expanded(b, s, t);
-    return same_bytes(buf_take_bytes(b), held, ref_expanded(s, t));
+function check_expanded(b: builder.Builder, held: string, s: string, t: u8[]): bool {
+    b.push(held);
+    b.push_expanded(s, t);
+    return same_bytes(b.take_bytes(), held, ref_expanded(s, t));
 }
 function rot_table(): u8[] {
     let t: u8[] = __alloc_u8(256);
@@ -84,14 +84,14 @@ function rot_table(): u8[] {
     while (z < 256) { t = t.with(z, ((z + 13) % 256) as u8); z = z + 1; }
     return t;
 }
-function check(b: usize, held: string, s: string, table: u8[]): bool {
-    buf_push(b, held);
-    buf_push_mapped(b, s, table);
-    return same_bytes(buf_take_bytes(b), held, ref(s, table));
+function check(b: builder.Builder, held: string, s: string, table: u8[]): bool {
+    b.push(held);
+    b.push_mapped(s, table);
+    return same_bytes(b.take_bytes(), held, ref(s, table));
 }
-function check_bytes(b: usize, src: u8[], table: u8[]): bool {
-    buf_push_bytes_mapped(b, src, table);
-    let out: u8[] = buf_take_bytes(b);
+function check_bytes(b: builder.Builder, src: u8[], table: u8[]): bool {
+    b.push_bytes_mapped(src, table);
+    let out: u8[] = b.take_bytes();
     if (out.len() != src.len()) { return false; }
     let i: i32 = 0;
     while (i < src.len()) { if (out[i] != table[src[i] as i32]) { return false; } i = i + 1; }
@@ -106,7 +106,7 @@ function same_bytes(actual: u8[], held: string, tail: u8[]): bool {
     return true;
 }
 function main(): i32 {
-    let b: usize = buf_new(4);
+    let b = builder.new(4);
     let rot: u8[] = rot_table();
     let short: u8[] = [120 as u8, 121 as u8, 122 as u8];
     let none: u8[] = [];
@@ -128,7 +128,7 @@ function main(): i32 {
         n = n + 1;
     }
     if (!check(b, "held", "\x00\x01\x02\x03", short)) { return 4; }
-    if (!check(b, "", "\x00\x01\x02\x03", short) || buf_len(b) != 0) { return 5; }
+    if (!check(b, "", "\x00\x01\x02\x03", short) || b.len() != 0) { return 5; }
     let big: string = "";
     let k: i32 = 0;
     while (k < 300) { big = big + "9z"; k = k + 1; }
@@ -155,7 +155,6 @@ function main(): i32 {
         src = src.append(((k * 131 + 7) % 256) as u8);
         k = k + 1;
     }
-    buf_free(b);
     return 42;
 }
 `
@@ -208,35 +207,19 @@ func TestSelfHostBufPushKernelsIRWasm(t *testing.T) {
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH; skipping self-host buf_push kernels wasm IR e2e")
 	}
-	gcc, runner := x86_64Tooling(t)
-	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "drivers/wasm_ir_run.fern")
-	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_ir_run.fern", "driver")
-
-	var cmd *exec.Cmd
-	if len(runner) == 0 {
-		cmd = exec.Command(driverBin)
-	} else {
-		cmd = exec.Command(runner[0], append(append([]string{}, runner[1:]...), driverBin)...)
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(bufPushKernelsIRProg), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	cmd.Stdin = strings.NewReader(bufPushKernelsIRProg)
-	wat, err := cmd.Output()
-	if err != nil || len(wat) == 0 {
-		t.Fatalf("wasm IR driver failed: %v", err)
+	wat, err := os.ReadFile(cli.emit(t, src, "wasm32-wasi"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	if !bytes.Contains(wat, []byte("$__fern_buf_push_mapped")) || !bytes.Contains(wat, []byte("$__fern_buf_push_filtered")) || !bytes.Contains(wat, []byte("$__fern_buf_push_expanded")) {
 		t.Fatal("emitted wat lacks one of the buf_push kernel helpers — the op did not lower")
 	}
-	watFile := filepath.Join(dir, "buf_push_kernels.wat")
-	if err := os.WriteFile(watFile, wat, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	run := exec.Command("wasmtime", "run", watFile)
-	_, _ = run.CombinedOutput()
-	if run.ProcessState == nil || !run.ProcessState.Exited() {
-		t.Fatal("wasmtime did not exit normally")
-	}
-	if got := run.ProcessState.ExitCode(); got != 42 {
-		t.Errorf("buf_push_mapped / buf_push_filtered self-host wasm = %d, want 42 (see bufPushKernelsIRProg for what each code means)", got)
+	if stderr, got := cli.exitOfFile(t, src, "wasm32-wasi", nil); got != 42 {
+		t.Errorf("buf_push_mapped / buf_push_filtered self-host wasm = %d, want 42 (see bufPushKernelsIRProg for what each code means)\n%s", got, stderr)
 	}
 }

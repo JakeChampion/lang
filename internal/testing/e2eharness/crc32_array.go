@@ -96,7 +96,8 @@ func crc32ArraySource(compiled bool, v crcVariant) string {
 		"// Compiled probe", probe, "// Finish check", v.finish, "CRC_BUILTIN", v.builtin, "CRC_STATE", v.state, "CRC_MODULE", v.module).Replace(crc32ArrayProgram)
 }
 
-const crc32ArrayProgram = `import "std/hash/CRC_MODULE";
+const crc32ArrayProgram = `import "std/builder";
+import "std/hash/CRC_MODULE";
 import "std/string";
 // Expected batches
 fip function crc(seed: i32, bytes: u8[]): i32 {
@@ -106,10 +107,9 @@ fip function crc_view(seed: i32, bytes: [u8]): i32 {
     return CRC_BUILTIN(seed, bytes);
 }
 function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
-    let h: usize = buf_new(hi - lo);
-    buf_push_bytes_range(h, bytes, lo, hi);
-    let out: u8[] = buf_take_bytes(h);
-    buf_free(h);
+    let h = builder.new(hi - lo);
+    h.push_bytes_range(bytes, lo, hi);
+    let out: u8[] = h.take_bytes();
     return out;
 }
 function pattern(n: i32): u8[] {

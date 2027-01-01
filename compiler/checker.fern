@@ -16182,7 +16182,7 @@ function stdlib_only_wrapper(name: string): string {
     return "net.addr_into from \"std/net\"";
   }
   if name == "tcp_send_buf" {
-    return "net.write_buf from \"std/net\"";
+    return "net.write_builder from \"std/net\"";
   }
   if name == "tcp_sendfile" {
     return "net.send_file from \"std/net\"";
@@ -16582,6 +16582,69 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "proc_wait_any_nohang" {
     return "process.try_wait_any from \"std/process\"";
+  }
+  if name == "buf_new" {
+    return "builder.new from \"std/builder\"";
+  }
+  if name == "buf_free" {
+    return "builder.new from \"std/builder\"";
+  }
+  if name == "buf_push" {
+    return "Builder.push from \"std/builder\"";
+  }
+  if name == "buf_push_range" {
+    return "Builder.push_range from \"std/builder\"";
+  }
+  if name == "buf_push_byte" {
+    return "Builder.push_byte from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_range" {
+    return "Builder.push_bytes_range from \"std/builder\"";
+  }
+  if name == "buf_push_decimal" {
+    return "Builder.push_decimal from \"std/builder\"";
+  }
+  if name == "buf_push_u64" {
+    return "Builder.push_u64 from \"std/builder\"";
+  }
+  if name == "buf_push_mapped" {
+    return "Builder.push_mapped from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_mapped" {
+    return "Builder.push_bytes_mapped from \"std/builder\"";
+  }
+  if name == "buf_push_filtered" {
+    return "Builder.push_filtered from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_filtered" {
+    return "Builder.push_bytes_filtered from \"std/builder\"";
+  }
+  if name == "buf_push_expanded" {
+    return "Builder.push_expanded from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_expanded" {
+    return "Builder.push_bytes_expanded from \"std/builder\"";
+  }
+  if name == "buf_push_base64" {
+    return "Builder.push_base64 from \"std/builder\"";
+  }
+  if name == "buf_push_base32" {
+    return "Builder.push_base32 from \"std/builder\"";
+  }
+  if name == "buf_decode_base32" {
+    return "Builder.decode_base32 from \"std/builder\"";
+  }
+  if name == "buf_len" {
+    return "Builder.len from \"std/builder\"";
+  }
+  if name == "buf_take" {
+    return "Builder.take from \"std/builder\"";
+  }
+  if name == "buf_take_bytes" {
+    return "Builder.take_bytes from \"std/builder\"";
+  }
+  if name == "buf_clear" {
+    return "Builder.clear from \"std/builder\"";
   }
   ""
 }
