@@ -4,13 +4,21 @@
 // TWENTY48_ICON set to a path, it writes the launcher icon there.
 import "std/android/draw";
 import "std/android/testkit";
+import "std/array";
+import "std/qr";
 import "std/test";
 import "../arcade";
 import "../look";
 import "./board";
+import "./ai";
+import "./duel";
 import "./modes";
+import "./pages";
+import "./puzzle";
+import "./run";
 import "./stats";
 import "./ui";
+import "./wall";
 
 const W: i32 = 1080;
 
@@ -32,16 +40,60 @@ function free_frame(own f: draw.Frame): () {
   }
 }
 
-function view(page: i32, g: board.Game): ui.View {
-  ui.View { page: page, mode: modes.CLASSIC, game: g, time: REST, live: false, sure: false, scores: [18432, 6200, 940], place: -1, stats: stats.Stats { games: 42, wins: 9, moves: 31870, tile: 12 }, top: 0, sound: true }
+function settings(mode: i32): modes.Settings {
+  modes.Settings { sound: true, music: true, tilt: false, own: false, mode: mode }
+}
+
+function view(page: i32, g: board.Game): pages.View {
+  let m = film();
+  pages.View {
+    page: page,
+    game: g,
+    time: REST,
+    live: false,
+    sure: false,
+    scores: [18432, 6200, 940],
+    place: -1,
+    stats: stats.Stats { games: 42, wins: 9, moves: 31870, tile: 12 },
+    top: 0,
+    settings: settings(modes.CLASSIC),
+    run: m.run,
+    ghost: [],
+    puzzle: None,
+    peeking: false,
+    power: 1,
+    film: Some(m),
+    code: None,
+    shared: Some(m),
+    race: true,
+    stuck: false,
+    duel: duel.none(),
+    nfc: true,
+  }
+}
+
+// The film of a game of 120 moves by the player of ai.fern.
+function film(): pages.Film {
+  let now = board.new_game(5, 4).now;
+  let r = run.from(now);
+  let all = [now];
+  for _ in 0..120 {
+    let dir = ai.choose(now.cells);
+    if let Some(p) = board.advanced(now, dir) {
+      now = p;
+      r = r.moved(dir);
+      all = all.append(now);
+    }
+  }
+  pages.Film { run: r, all: all, at: 80, wrong: 95, plays: false, from: arcade.ENDED }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
 // TWENTY48_UI_PNG is set, and gives the colors at the points.
-function colors_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): i32[] {
+function colors_at(name: string, w: i32, h: i32, v: pages.View, points: i32[][]): i32[] {
   let f = frame(w, h);
   defer free_frame(f);
-  ui.render(f, v);
+  pages.render(f, v);
   if let Some(dir) = env("TWENTY48_UI_PNG") {
     let saved = testkit.save_png(f, dir + "/" + name + ".png");
   }
@@ -54,7 +106,7 @@ function colors_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): i
 
 // A point of the cell `c` that no digit covers, near its left side.
 function at(w: i32, h: i32, c: i32): i32[] {
-  let l = ui.layout(w, h, 0, 4);
+  let l = ui.layout(w, h, 0, 4, 1);
   let p = ui.cell_corner(l, 4, c);
   [p.0 + l.cell / 20, p.1 + l.cell / 2]
 }
@@ -72,17 +124,19 @@ function busy(): board.Game {
 // Tells that a board of `n` by `n` and its buttons are below the bar and on a
 // window of `w` by `h`, and that the card is on the board.
 function fits(w: i32, h: i32, n: i32): bool {
-  let l = ui.layout(w, h, 40, n);
+  let l = ui.layout(w, h, 40, n, 1);
   let last = ui.cell_corner(l, n, n * n - 1);
   let filled = last.0 + l.cell + l.gap == l.x0 + l.side && last.1 + l.cell + l.gap == l.y0 + l.side;
   let board_fits = l.cell >= 20 && l.x0 >= 0 && l.bar_y >= 40 && l.y0 >= l.bar_y + arcade.dp(w, h, 70);
-  let below = l.undo.y >= l.y0 + l.side && l.undo.y + l.undo.h <= h;
-  filled && card_fits(l) && board_fits && below && l.undo.x + l.undo.w < l.fresh.x && l.fresh.x + l.fresh.w <= w
+  let first = l.slot(0, 0, 3);
+  let end = l.slot(0, 2, 3);
+  let below = first.y >= l.y0 + l.side && first.y + first.h <= h;
+  filled && card_fits(l) && board_fits && below && first.x + first.w < l.slot(0, 1, 3).x && end.x + end.w <= w
 }
 
 function card_fits(l: ui.Layout): bool {
   let c = l.card;
-  c.x >= l.x0 && c.x + c.w <= l.x0 + l.side && c.y >= l.y0 && c.y + c.h <= l.y0 + l.side && l.card_undo.x + l.card_undo.w < l.card_next.x
+  c.x >= l.x0 && c.x + c.w <= l.x0 + l.side && c.y >= l.y0 && c.y + c.h <= l.y0 + l.side && l.on_card(0).x + l.on_card(0).w < l.on_card(1).x
 }
 
 function test_layout(): test.TestOutcome {
@@ -101,7 +155,7 @@ function test_title(): test.TestOutcome {
   let b = arcade.button(W, H);
   let p = [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]];
   let c = colors_at("title", W, H, view(arcade.TITLE, busy()), p);
-  let d = colors_at("title-live", W, H, ui.View { ...view(arcade.TITLE, busy()), live: true }, p);
+  let d = colors_at("title-live", W, H, pages.View { ...view(arcade.TITLE, busy()), live: true }, p);
   test.assert_eq(f"{c[0] == look.bg()} {c[1] == look.ink()} {d[1] == look.ink()}", "true true true")
 }
 
@@ -147,11 +201,11 @@ function test_move(): test.TestOutcome {
   // them.
   let g = board.moved(game([0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
   let new = g.fresh[0];
-  let l = ui.layout(W, H, 0, 4);
+  let l = ui.layout(W, H, 0, 4, 1);
   let p = [at(W, H, 0), at(W, H, 3), at(W, H, new)];
-  let start = colors_at("move-start", W, H, ui.View { ...view(arcade.PLAYING, g), time: 0.0 }, p);
-  let middle = colors_at("move-middle", W, H, ui.View { ...view(arcade.PLAYING, g), time: ui.SLIDE_S / 2.0 }, p);
-  let grow = colors_at("move-grow", W, H, ui.View { ...view(arcade.PLAYING, g), time: ui.SLIDE_S + ui.GROW_S / 2.0 }, p);
+  let start = colors_at("move-start", W, H, pages.View { ...view(arcade.PLAYING, g), time: 0.0 }, p);
+  let middle = colors_at("move-middle", W, H, pages.View { ...view(arcade.PLAYING, g), time: ui.SLIDE_S / 2.0 }, p);
+  let grow = colors_at("move-grow", W, H, pages.View { ...view(arcade.PLAYING, g), time: ui.SLIDE_S + ui.GROW_S / 2.0 }, p);
   let end = colors_at("move-end", W, H, view(arcade.PLAYING, g), p);
   let empty = ui.empty_color();
   let got = f"{start[0] == empty} {start[1] == ui.tile_color(3)} {middle[1] == empty} {grow[0] == ui.tile_color(4)} {grow[2] == empty} {end[0] == ui.tile_color(4)} {end[2] == ui.tile_color(g.now.cells[new])}";
@@ -160,23 +214,23 @@ function test_move(): test.TestOutcome {
 }
 
 function test_new_button(): test.TestOutcome {
-  let r = ui.layout(W, H, 0, 4).fresh;
-  let p = [[r.x + r.h / 2, r.y + r.h / 2]];
+  let r = ui.layout(W, H, 0, 4, 1).slot(0, 2, 3);
+  let p = [[r.x + r.h / 5, r.y + r.h / 2]];
   let quiet = colors_at("new", W, H, view(arcade.PLAYING, busy()), p);
-  let sure = colors_at("sure", W, H, ui.View { ...view(arcade.PLAYING, busy()), sure: true }, p);
+  let sure = colors_at("sure", W, H, pages.View { ...view(arcade.PLAYING, busy()), sure: true }, p);
   test.assert_eq(f"{quiet[0] == look.bg()} {sure[0] == look.red()}", "true true")
 }
 
 function test_cards(): test.TestOutcome {
   // The card of the tile 2048 and the card of the end show when the tiles
   // are at rest. No card is on a game in play.
-  let r = ui.layout(W, H, 0, 4).card;
+  let r = ui.layout(W, H, 0, 4, 1).card;
   let p = [[r.x + arcade.dp(W, H, 40), r.y + arcade.dp(W, H, 10)]];
   let won = board.Game { ...busy(), state: board.WON };
   let over = board.Game { ...busy(), state: board.OVER };
   let a = colors_at("won", W, H, view(arcade.PLAYING, won), p)[0] == look.surface();
   let b = colors_at("over", W, H, view(arcade.PLAYING, over), p)[0] == look.surface();
-  let c = colors_at("won-moves", W, H, ui.View { ...view(arcade.PLAYING, won), time: 0.0 }, p)[0] == look.surface();
+  let c = colors_at("won-moves", W, H, pages.View { ...view(arcade.PLAYING, won), time: 0.0 }, p)[0] == look.surface();
   test.assert_eq(f"{a} {b} {c}", "true true false")
 }
 
@@ -184,7 +238,7 @@ function test_gain(): test.TestOutcome {
   // The score of a move shows in the place of the label for a time.
   let g = board.moved(game([10, 10, 0, 3, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
   let gone = board.gone_on(g);
-  let l = ui.layout(W, H, 0, 4);
+  let l = ui.layout(W, H, 0, 4, 1);
   let red = (name: string, time: f64): bool => {
     let points: i32[][] = [];
     for x in 0..60 {
@@ -193,7 +247,7 @@ function test_gain(): test.TestOutcome {
       }
     }
     let n = 0;
-    for c in colors_at(name, W, H, ui.View { ...view(arcade.PLAYING, g), time: time }, points) {
+    for c in colors_at(name, W, H, pages.View { ...view(arcade.PLAYING, g), time: time }, points) {
       if c == look.red() {
         n += 1;
       }
@@ -212,9 +266,9 @@ function test_sizes(): test.TestOutcome {
     for c in 0..n * n {
       cells = cells.append(c + 1);
     }
-    let l = ui.layout(W, H, 0, n);
+    let l = ui.layout(W, H, 0, n, 1);
     let at = ui.cell_corner(l, n, n * n - 1);
-    let v = ui.View { ...view(arcade.PLAYING, board.Game { ...g, now: board.Position { ...g.now, cells: cells } }), mode: mode };
+    let v = pages.View { ...view(arcade.PLAYING, board.Game { ...g, now: board.Position { ...g.now, cells: cells } }), settings: settings(mode) };
     if colors_at(f"board-{mode}", W, H, v, [[at.0 + l.cell / 20, at.1 + l.cell / 2]])[0] != ui.tile_color(n * n) {
       bad += 1;
     }
@@ -224,7 +278,7 @@ function test_sizes(): test.TestOutcome {
 
 // Tells that each button of `all` is on a window of `w` by `h`, and that no
 // two of them share a point.
-function apart(w: i32, h: i32, all: ui.Button[]): bool {
+function apart(w: i32, h: i32, all: pages.Button[]): bool {
   for a in 0..all.len() {
     let r = all[a].r;
     if r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h {
@@ -243,9 +297,9 @@ function apart(w: i32, h: i32, all: ui.Button[]): bool {
 function test_buttons_do_not_touch(): test.TestOutcome {
   let bad = "";
   for size in [[1080, 2400], [1080, 1920], [320, 480], [2400, 1080], [720, 3000]] {
-    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, ui.STATS] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, pages.STATS, pages.SHARE, pages.SHARED, pages.DUEL] {
       for state in [board.PLAY, board.WON, board.OVER] {
-        if !apart(size[0], size[1], ui.buttons(size[0], size[1], view(page, board.Game { ...busy(), state: state }))) {
+        if !apart(size[0], size[1], pages.buttons(size[0], size[1], view(page, board.Game { ...busy(), state: state }))) {
           bad += f" {size[0]}-{page}-{state}";
         }
       }
@@ -256,7 +310,7 @@ function test_buttons_do_not_touch(): test.TestOutcome {
 
 function test_ended(): test.TestOutcome {
   let b = arcade.button(W, H);
-  let v = ui.View { ...view(arcade.ENDED, busy()), place: 0 };
+  let v = pages.View { ...view(arcade.ENDED, busy()), place: 0 };
   let c = colors_at("ended", W, H, v, [[b.x + b.h / 2, b.y + b.h / 2], [5, 5]]);
   test.assert_eq(f"{c[0] == look.ink()} {c[1] == look.bg()}", "true true")
 }
@@ -264,14 +318,96 @@ function test_ended(): test.TestOutcome {
 function test_small_and_wide_windows(): test.TestOutcome {
   let n = 0;
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
-    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, ui.STATS] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, pages.STATS, pages.SHARE, pages.SHARED, pages.DUEL] {
       let c = colors_at(f"size-{size[0]}-{page}", size[0], size[1], view(page, busy()), [[0, 0]]);
       if c[0] == look.bg() {
         n += 1;
       }
     }
   }
-  test.assert_eq(n, 15)
+  test.assert_eq(n, 24)
+}
+
+function count(c: i32[], color: i32): i32 {
+  c.filter((v: i32): bool => v == color).len()
+}
+
+// Each point of a grid with a step of 6 pixels.
+function grid(w: i32, h: i32): i32[][] {
+  let out: i32[][] = [];
+  for y in 0..h / 6 {
+    for x in 0..w / 6 {
+      out = out.append([x * 6, y * 6]);
+    }
+  }
+  out
+}
+
+function test_new_pages(): test.TestOutcome {
+  // The film has its red mark. The marks of the next tile and the edge of
+  // the other game are red also, and the code to share is light.
+  let all = grid(W, H);
+  let m = film();
+  let red = (name: string, v: pages.View): bool => count(colors_at(name, W, H, v, all), look.red()) > 3;
+  let play = view(arcade.PLAYING, game([1, 2, 3, 4, 8, 7, 6, 5, 9, 10, 0, 0, 2, 0, 0, 0]));
+  let ahead = m.all.with(120, board.Position { ...m.all[120], score: 999999 });
+  let code = qr.encode(m.run.link().as_bytes(), qr.Ecc.Low).ok();
+  let lit = count(colors_at("share", W, H, pages.View { ...view(pages.SHARE, busy()), code: code }, all), look.ink());
+  let out = f"{red("film", view(pages.FILM, busy()))} {red("peek", pages.View { ...play, peeking: true })} {red("play", play)}";
+  let race = pages.View { ...play, ghost: ahead, settings: settings(modes.RACE) };
+  let front = pages.View { ...race, run: run.from(m.all[0]) };
+  test.assert_eq(f"{out} {red("race", race)} {red("race-front", front)} {lit > 5000}", "true true false true false true")
+}
+
+function test_games_with_no_table(): test.TestOutcome {
+  // Each page of a puzzle, of two players and of a duel has buttons that do
+  // not touch.
+  let z = puzzle.Puzzle { start: busy().now, target: 12, moves: 9 };
+  let g = board.Game { ...busy(), now: board.Position { ...busy().now, moves: 5 }, state: board.PLACE };
+  let d = duel.Duel { ...duel.hosting(7), state: duel.DONE, mine: 900, other: 700 };
+  let all = [
+    ("title-puzzle", pages.View { ...view(arcade.TITLE, busy()), puzzle: Some(z), settings: settings(modes.PUZZLE) }),
+    ("title-duo", pages.View { ...view(arcade.TITLE, busy()), settings: settings(modes.DUO) }),
+    ("puzzle", pages.View { ...view(arcade.PLAYING, busy()), puzzle: Some(z), settings: settings(modes.PUZZLE) }),
+    ("puzzle-open", pages.View { ...view(arcade.PLAYING, board.Game { ...busy(), now: z.start, past: [] }), puzzle: Some(puzzle.Puzzle { ...z, moves: 900 }), settings: settings(modes.PUZZLE) }),
+    ("duo", pages.View { ...view(arcade.PLAYING, g), settings: settings(modes.DUO), power: 2 }),
+    ("duo-won", pages.View { ...view(arcade.PLAYING, board.Game { ...g, state: board.WON }), settings: settings(modes.DUO) }),
+    ("duel", pages.View { ...view(arcade.PLAYING, busy()), duel: duel.Duel { ...d, state: duel.PLAY, left: 74 }, settings: settings(modes.DUEL) }),
+    ("duel-none", view(pages.DUEL, busy())),
+    ("duel-meet", pages.View { ...view(pages.DUEL, busy()), duel: duel.joining() }),
+    ("duel-done", pages.View { ...view(pages.DUEL, busy()), duel: d }),
+    ("duel-off", pages.View { ...view(pages.DUEL, busy()), nfc: false }),
+    ("film-row", view(pages.FILM, busy())),
+    ("ended-stuck", pages.View { ...view(arcade.ENDED, busy()), stuck: true }),
+  ];
+  let bad = "";
+  for p in all {
+    let c = colors_at(p.0, W, H, p.1, [[0, 0]]);
+    if c[0] != look.bg() || !apart(W, H, pages.buttons(W, H, p.1)) || pages.items(W, H, p.1).len() < 2 {
+      bad += " " + p.0;
+    }
+  }
+  test.assert_eq(bad, "")
+}
+
+function test_wallpaper(): test.TestOutcome {
+  // The phone makes one move in each 2 seconds. The board of the player
+  // does not move.
+  let f = frame(W, H);
+  defer free_frame(f);
+  let w = wall.new(5);
+  let second: i64 = 1000000000;
+  for k in 0..600 {
+    w = w.at(second * (k as i64) / 2, 9);
+  }
+  wall.render(f, w);
+  if let Some(dir) = env("TWENTY48_UI_PNG") {
+    let saved = testkit.save_png(f, dir + "/wall.png");
+  }
+  let own = wall.seen(w, Some(busy()), 1);
+  let still = own.at(second * 900, 9);
+  let back = wall.seen(own, None, 3);
+  test.assert_eq(f"{w.game.now.moves} {w.wait_ms(second * 299)} {own.wait_ms(0)} {still.game.now.cells == busy().now.cells} {back.own} {back.game.now.moves}", "150 1001 -1 true false 0")
 }
 
 function test_icon(): test.TestOutcome {
@@ -300,6 +436,9 @@ function main(): i32 {
   r = r.it("the cards", test_cards);
   r = r.it("the last page", test_ended);
   r = r.it("small and wide windows", test_small_and_wide_windows);
+  r = r.it("the film, a race and the code", test_new_pages);
+  r = r.it("the games with no table", test_games_with_no_table);
+  r = r.it("the wallpaper", test_wallpaper);
   r = r.it("the icon", test_icon);
   r.finish()
 }

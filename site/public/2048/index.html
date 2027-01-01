@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>A game of Fern 2048</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 24px; padding: 24px; box-sizing: border-box; background: #000; color: #fff; font: 18px/1.5 ui-monospace, monospace; text-align: center; }
+      h1 { font-size: 40px; margin: 0; }
+      p { margin: 0; color: #bebebe; max-width: 36ch; }
+      a { color: #fff; }
+      #open { background: #fff; color: #000; border-radius: 99px; padding: 14px 28px; text-decoration: none; justify-self: center; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>2048</h1>
+    <p id="text">This link has no game.</p>
+    <a id="open" hidden>Open the game</a>
+    <p>You need the <a href="/android/apps/">Fern 2048 app</a> for Android.</p>
+    <script>
+      // The game is in the part of the link after "#", which the browser does
+      // not send to the server.
+      const code = location.hash.slice(1);
+      if (/^[A-Za-z0-9_-]+={0,2}$/.test(code)) {
+        document.getElementById("text").textContent = "A player sent you a game. Watch it, or race against it on the same board.";
+        const open = document.getElementById("open");
+        open.href = "fern2048://g/" + code;
+        open.hidden = false;
+      }
+    </script>
+  </body>
+</html>

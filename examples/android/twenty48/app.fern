@@ -1,20 +1,33 @@
 // The Fern 2048 app: a NativeActivity with no Java code. control.fern
 // holds its behaviour. This file gives it the device of the phone: the
 // files of the app, the window, the frames of the display, the audio
-// stream and the system calls of the activity.
+// stream, the accelerometer, NFC and the system calls of the activity. It also
+// has the services of the live wallpaper and of the NFC card.
 import "std/clock";
 import "std/filesystem";
 import "std/android";
 import "std/android/access";
 import "std/android/audio";
 import "std/android/draw";
+import "std/android/hce";
+import "std/android/intents";
 import "std/android/launch";
+import "std/android/nfc";
+import "std/android/sensors";
+import "std/android/wallpaper";
+import "std/jni";
 import "std/log";
 import "std/rand";
 import "std/tz";
 import "../save";
+import "./board";
 import "./control";
+import "./duel";
+import "./modes";
+import "./music";
+import "./run";
 import "./sound";
+import "./wall";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   unsafe {
@@ -24,6 +37,71 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @callback("app_main")
 function app_main_entry(): usize;
+
+@jni("dev.fern.twenty48.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
+  intents.arrived(env, thiz, intent);
+}
+
+@jni("dev.fern.twenty48.Card extends android.nfc.cardemulation.HostApduService", "byte[] processCommandApdu(byte[], android.os.Bundle)")
+pub function card_command(env: jni.Env, thiz: jni.Object, apdu: jni.Object, extras: jni.Object): usize {
+  unsafe { hce.command(env, thiz, apdu, app_main_entry()) }
+}
+
+@jni("dev.fern.twenty48.Card", "void onDeactivated(int)")
+pub function card_deactivated(env: jni.Env, thiz: jni.Object, reason: i32): () {
+  hce.deactivated(env, reason);
+}
+
+@jni("dev.fern.twenty48.Card", "void onDestroy()")
+pub function card_destroyed(env: jni.Env, thiz: jni.Object): () {
+  hce.destroyed(env, thiz);
+}
+
+@jni("dev.fern.twenty48.Wallpaper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
+pub function on_create_engine(env: jni.Env, thiz: jni.Object): usize {
+  unsafe { wallpaper.engine(env, thiz, "dev.fern.twenty48.Engine", app_main_entry()) }
+}
+
+@jni("dev.fern.twenty48.Wallpaper", "void onDestroy()")
+pub function on_service_destroy(env: jni.Env, thiz: jni.Object): () {
+  wallpaper.service_destroyed(env, thiz);
+}
+
+@jni("dev.fern.twenty48.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
+pub function on_engine_create(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
+  wallpaper.created(env, thiz, holder);
+}
+
+@jni("dev.fern.twenty48.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
+pub function on_surface_created(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
+  wallpaper.surface_created(env, thiz, holder);
+}
+
+@jni("dev.fern.twenty48.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
+pub function on_surface_changed(env: jni.Env, thiz: jni.Object, holder: jni.Object, format: i32, width: i32, height: i32): () {
+  wallpaper.surface_changed(env, thiz, holder, format, width, height);
+}
+
+@jni("dev.fern.twenty48.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
+pub function on_surface_destroyed(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
+  wallpaper.surface_destroyed(env, thiz, holder);
+}
+
+@jni("dev.fern.twenty48.Engine", "void onVisibilityChanged(boolean)")
+pub function on_visibility_changed(env: jni.Env, thiz: jni.Object, visible: u8): () {
+  wallpaper.visibility(env, thiz, visible);
+}
+
+@jni("dev.fern.twenty48.Engine", "void onDestroy()")
+pub function on_engine_destroy(env: jni.Env, thiz: jni.Object): () {
+  wallpaper.engine_destroyed(env, thiz);
+}
+
+@jni("dev.fern.twenty48.Engine", "boolean handleMessage(android.os.Message)")
+pub function on_engine_message(env: jni.Env, thiz: jni.Object, msg: jni.Object): u8 {
+  wallpaper.message(env, thiz, msg)
+}
 
 function read_text(path: string): string {
   if let Ok(b) = filesystem.read_bytes(path) {
@@ -49,31 +127,82 @@ function lock(window: usize): draw.Frame {
   w.lock()
 }
 
-// Writes the sound `s` to the stream, which opens at the first sound. The
-// write does not wait: a sound that the buffer of the stream has no room
-// for is cut.
-function play(stream: Cell[audio.Stream], s: i32, power: i32): () {
-  if s == 0 {
-    return;
-  }
+// Writes the sound `s` and the chord of `cells` to the stream, which opens at
+// the first sound. There is no chord while the stream has more than a fifth of
+// a second of sound, so a fast player hears each move on time.
+function play(stream: Cell[audio.Buffered], s: i32, power: i32, cells: i32[]): () {
   let now = stream.get();
   if now.raw() == 0 as usize || now.disconnected() {
     now.close();
-    now = audio.playback(48000);
+    now = audio.buffered(48000, 1);
     stream.set(now);
     if now.raw() == 0 as usize || !now.start() {
       return;
     }
   }
-  let wrote = now.write(sound.samples(s, power, now.rate()), 0);
+  let rate = now.rate();
+  let out = sound.samples(s, power, rate);
+  if cells.len() > 0 && now.queued() < rate / 5 {
+    out = music.mixed(out, music.samples(cells, rate));
+  }
+  let wrote = now.write(out);
 }
 
-function quiet(stream: Cell[audio.Stream]): () {
+function quiet(stream: Cell[audio.Buffered]): () {
   stream.get().close();
-  stream.set(audio.no_stream());
+  stream.set(audio.no_buffered());
 }
 
-function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
+// The accelerometer, which runs only while a tilt moves the tiles.
+function sense(ctx: android.App, held: Cell[Option[sensors.Sensors]], on: bool): () {
+  if let Some(q) = held.get() {
+    sensors.stop(q);
+  }
+  held.set(if on { sensors.start(ctx, [sensors.Accelerometer], 20000) } else { None });
+  log.info("2048: sensor " + held.get().is_some().to_string());
+}
+
+// Opens the list of the live wallpapers of the phone.
+function pick_wallpaper(ctx: android.App): () {
+  if !intents.start(ctx, "android.service.wallpaper.LIVE_WALLPAPER_CHOOSER", "", []) {
+    let shown = intents.start(ctx, "android.intent.action.SET_WALLPAPER", "", []);
+    log.info("2048: wallpapers " + shown.to_string());
+  }
+}
+
+// The NFC adapter of the phone. It opens when a duel first needs it.
+function adapter(ctx: android.App, held: Cell[Option[nfc.Adapter]]): Option[nfc.Adapter] {
+  if held.get().is_none() {
+    held.set(nfc.open(ctx));
+  }
+  held.get()
+}
+
+function nfc_on(ctx: android.App, held: Cell[Option[nfc.Adapter]]): bool {
+  if let Some(a) = adapter(ctx, held) {
+    return nfc.enabled(ctx, a);
+  }
+  false
+}
+
+// Starts or stops the reader mode. A phone that reads is not a card.
+function listen(ctx: android.App, held: Cell[Option[nfc.Adapter]], on: bool): () {
+  let Some(a) = held.get() else {
+    return;
+  };
+  if on {
+    log.info("2048: reader " + nfc.listen(ctx, a, nfc.READ_A + nfc.READ_B + nfc.SKIP_NDEF).to_string());
+  } else {
+    nfc.stop(ctx, a);
+  }
+}
+
+// What the app has of the phone. `turn` is the turn of the screen from the
+// natural side of the phone.
+struct Phone { ctx: android.App, stream: Cell[audio.Buffered], sense: Cell[Option[sensors.Sensors]], nfc: Cell[Option[nfc.Adapter]], turn: Cell[i32] }
+
+function device(p: Phone): control.Device {
+  let ctx = p.ctx;
   control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => save.write(path, text),
@@ -83,22 +212,222 @@ function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
     immersive: (on: bool): () => android.immersive(ctx, on),
     finish: (): () => android.finish(ctx),
     request_frame: (): () => android.request_frame(ctx),
-    sound: (s: i32, power: i32): () => play(stream, s, power),
-    quiet: (): () => quiet(stream),
+    sound: (s: i32, power: i32, cells: i32[]): () => play(p.stream, s, power, cells),
+    quiet: (): () => quiet(p.stream),
     buzz: (): () => android.tap(ctx),
-    random: (): i32 => rand.next_i32() & 2147483647,
+    random: (): i32 => random(),
     today: (): i32 => today(),
     access: (items: android.AccessItem[]): () => access.publish(ctx, items),
+    tilt: (on: bool): () => {
+      p.turn.set(sensors.turn(ctx));
+      sense(ctx, p.sense, on);
+    },
+    share: (text: string): () => {
+      let shown = intents.share(ctx, text);
+      log.info("2048: shared " + shown.to_string());
+    },
+    wallpaper: (): () => pick_wallpaper(ctx),
+    nfc: (): bool => nfc_on(ctx, p.nfc),
+    listen: (on: bool): () => listen(ctx, p.nfc, on),
+  }
+}
+
+function random(): i32 {
+  rand.next_i32() & 2147483647
+}
+
+// The app, the live wallpaper and its engines.
+struct State { phone: Phone, app: control.App, dir: string, wall: wall.Wall, engines: wallpaper.Engines }
+
+// The app after an event of the NFC reader. The link to the other phone closes
+// at the end of the exchange.
+function read_card(own s: State, ev: nfc.Event): State {
+  let ctx = s.phone.ctx;
+  let Some(a) = s.phone.nfc.get() else {
+    return s;
+  };
+  match ev {
+    nfc.Found(seen) => {
+      let link = nfc.link(ctx, seen.tag, nfc.IsoDep);
+      nfc.release(ctx, seen.tag);
+      if let Some(l) = link {
+        if !nfc.transceive(ctx, a, l, duel.select()) {
+          nfc.close(ctx, a, l);
+        }
+      }
+      return s;
+    },
+    nfc.Answer(l, bytes) => {
+      let (app, next) = control.answered(s.app, bytes);
+      if next.len() == 0 || !nfc.transceive(ctx, a, l, next) {
+        nfc.close(ctx, a, l);
+      }
+      return State { ...s, app: app };
+    },
+    nfc.Failed(l, _) => {
+      log.info("2048: the phones lost the link");
+      nfc.close(ctx, a, l);
+      return s;
+    },
+    nfc.Done(l, _) => {
+      nfc.close(ctx, a, l);
+      return s;
+    }
+  }
+}
+
+// The game of the player for the wallpaper, or None when the phone plays.
+function own_game(dir: string): Option[board.Game] {
+  let p = modes.parse_settings(read_text(dir + "/settings"));
+  if !p.own || p.mode > modes.DAILY {
+    return None;
+  }
+  let (g, _) = run.parse_game(read_text(dir + "/" + modes.file("game", p.mode)), modes.side(p.mode))?;
+  Some(g)
+}
+
+// The wallpaper after the event `ev` of an engine.
+function walled(own s: State, ev: wallpaper.Event): State {
+  let t = State { ...s, engines: s.engines.after(ev) };
+  match ev {
+    wallpaper.Visible(_, true) => {
+      log.info("2048: wallpaper shows");
+      t = State { ...t, wall: wall.seen(t.wall, own_game(t.dir), random() as i64) };
+    },
+    wallpaper.SurfaceChanged(_, _, w, h) => {
+      log.info(f"2048: wallpaper {w}x{h}");
+    },
+    _ => {}
+  }
+  pictured(t);
+  t
+}
+
+// Draws the wallpaper on each engine that a person can see.
+function pictured(s: State): () {
+  for v in s.engines.drawable() {
+    if let Some(w) = v.window {
+      let f = w.lock();
+      if f.width() > 0 {
+        wall.render(f, s.wall);
+        android.post(f);
+      }
+    }
+  }
+}
+
+// The state after the time moved the wallpaper.
+function ticked(own s: State): State {
+  if s.engines.drawable().len() == 0 {
+    return s;
+  }
+  let ns = clock.monotonic_nanos();
+  let moving = s.wall.animates();
+  let t = State { ...s, wall: s.wall.at(ns, random() as i64) };
+  if moving || t.wall.animates() {
+    pictured(t);
+  }
+  if t.wall.animates() {
+    android.request_frame(t.phone.ctx);
+  }
+  t
+}
+
+// The app with the game of the link that opened it, when there is one.
+function opened(own s: State): State {
+  let ctx = s.phone.ctx;
+  let Some(i) = intents.take(ctx) else {
+    return s;
+  };
+  let link = intents.data(ctx, i);
+  intents.release(ctx, i);
+  if link == "" {
+    return s;
+  }
+  State { ...s, app: control.linked(s.app, link) }
+}
+
+// The app after the readings that came with the event `e`.
+function moved(own s: State, e: android.Event): State {
+  let Some(q) = s.phone.sense.get() else {
+    return s;
+  };
+  let t = s;
+  for reading in sensors.event(q, e) {
+    let v = sensors.turned(reading.values, t.phone.turn.get());
+    if v.len() >= 2 {
+      let app = t.app;
+      t = State { ...t, app: control.tilted(app, v[0], v[1]) };
+    }
+  }
+  t
+}
+
+// Stops what needs the activity.
+function parted(p: Phone): () {
+  if let Some(a) = p.nfc.get() {
+    nfc.shut(p.ctx, a);
+    p.nfc.set(None);
+  }
+  if let Some(q) = p.sense.get() {
+    sensors.stop(q);
+    p.sense.set(None);
+  }
+}
+
+function step(own s: State, e: android.Event): State {
+  if let Some(ev) = wallpaper.event(e) {
+    return ticked(walled(s, ev));
+  }
+  if let Some(ev) = nfc.event(e) {
+    return read_card(s, ev);
+  }
+  match hce.event(e) {
+    Some(hce.Command(to, bytes)) => {
+      let (app, out) = control.asked(s.app, bytes);
+      if !hce.respond(s.phone.ctx, to, out) {
+        log.warn("2048: the other phone got no answer");
+      }
+      return State { ...s, app: app };
+    },
+    Some(hce.Deactivated(_)) => {
+      return s;
+    },
+    None => {}
+  }
+  if intents.event(e) {
+    return opened(s);
+  }
+  let t = moved(s, e);
+  t = State { ...t, app: control.step(t.app, e) };
+  match e {
+    android.Start => {
+      android.orientation(t.phone.ctx, android.ORIENTATION_PORTRAIT);
+      return opened(t);
+    },
+    android.Destroy => {
+      parted(t.phone);
+      return t;
+    },
+    _ => {
+      return ticked(t);
+    }
   }
 }
 
 function app_main(raw: usize): usize {
   let ctx = unsafe { android.app_from_raw(raw) };
-  android.orientation(ctx, android.ORIENTATION_PORTRAIT);
-  let stream = cell_new(audio.no_stream());
-  let first = control.new(device(ctx, stream), android.data_dir(ctx));
-  let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => -1);
-  quiet(stream);
+  let phone = Phone { ctx: ctx, stream: cell_new(audio.no_buffered()), sense: cell_new(None), nfc: cell_new(None), turn: cell_new(0) };
+  let dir = android.data_dir(ctx);
+  let first = State { phone: phone, app: control.new(device(phone), dir), dir: dir, wall: wall.new(random() as i64), engines: wallpaper.no_engines() };
+  let last = android.run(ctx, first, (own s: State, e: android.Event): State => step(s, e), (s: State): i32 => {
+    if s.engines.drawable().len() == 0 {
+      return -1;
+    }
+    s.wall.wait_ms(clock.monotonic_nanos())
+  });
+  parted(phone);
+  quiet(phone.stream);
   log.info("2048: destroyed");
   0 as usize
 }
