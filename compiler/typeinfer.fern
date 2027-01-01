@@ -631,7 +631,7 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns
     if i < args.len() && param_mentions(fd.params[i], vars) && int_literal_arg(args[i], funcs) == literals {
       let ct = mono_infer(args[i], env, funcs);
       let pattern = fd.params[i].type_name;
-      if pattern != "fn" && typeref.is_fn_contract_tag(pattern) && fd.params[i].sig.is_some() {
+      if pattern != "fn" && typeref.is_coarse_fn_tag(pattern) && fd.params[i].sig.is_some() {
         pattern = typeref.fn_tag_spelling(pattern, fd.params[i].sig);
       }
       if ct.len() > 0 {
@@ -1819,7 +1819,7 @@ pub function bind_params(env: MEnv, params: ast.ParamDecl[]): MEnv {
   let e = env;
   for i in 0..params.len() {
     let pt = params[i].type_name;
-    if typeref.is_fn_contract_tag(pt) && params[i].sig.is_some() {
+    if typeref.is_coarse_fn_tag(pt) && params[i].sig.is_some() {
       pt = typeref.fn_tag_spelling(pt, params[i].sig);
     }
     e = e.ebind(params[i].name, pt);

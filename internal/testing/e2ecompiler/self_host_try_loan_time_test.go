@@ -60,7 +60,7 @@ function main(): i32 {
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	took := cpuTime(t, cli, "-check", path, stdlib)
+	took := compilerTime(t, cli, "-check", path, stdlib)
 	t.Logf("check of a record of %d fields: %v", fields, took)
 	if took > 10*time.Second {
 		t.Errorf("the check takes %v: the loans of the `?` payload grow with each pass of the loop", took)
@@ -79,7 +79,7 @@ func TestSelfHostH3ClientLoansStayBounded(t *testing.T) {
 	if err := os.WriteFile(path, []byte(e2eharness.ServeAllocsH3MuxClientSource), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	took := cpuTime(t, cli, "-check", path, stdlib)
+	took := compilerTime(t, cli, "-check", path, stdlib)
 	t.Logf("check of the HTTP/3 client: %v", took)
 	if took > 25*time.Second {
 		t.Errorf("the check takes %v: the source paths of the loans grow past the lender's type", took)
