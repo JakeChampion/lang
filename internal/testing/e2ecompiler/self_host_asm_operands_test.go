@@ -108,6 +108,19 @@ func (a asmOperands) reshape(f asmForm) []asmForm {
 				out = append(out, f.with(i, s))
 			}
 		}
+		// Operands of one class, such as the three of an addition, often
+		// must change together.
+		if slices.ContainsFunc(f.ops[i+1:], func(o string) bool { return a.class(o) == a.class(op) }) {
+			for _, s := range a.samples {
+				g := f
+				for k := i; k < len(f.ops); k++ {
+					if a.class(f.ops[k]) == a.class(op) {
+						g = g.with(k, s)
+					}
+				}
+				out = append(out, g)
+			}
+		}
 		less := f
 		less.ops = slices.Delete(slices.Clone(f.ops), i, i+1)
 		out = append(out, less)
@@ -331,6 +344,8 @@ type asmJudge struct {
 	// split is an instruction that no case has. It goes between the cases
 	// of a disassembly.
 	split []byte
+	// comment starts a comment in the text of llvm-mc.
+	comment string
 }
 
 const asmCrash = "crash: "
@@ -454,7 +469,7 @@ func (j asmJudge) misread(t *testing.T, cases []string, self, gas, llvm []gnuCas
 		return nil
 	}
 	tidy := func(s string) string {
-		s, _, _ = strings.Cut(s, "#")
+		s, _, _ = strings.Cut(s, j.comment)
 		return strings.Join(strings.Fields(s), " ")
 	}
 	parts := func(out, mark string) []string {
@@ -590,11 +605,250 @@ func buildAsmCasesDriver(t *testing.T, gcc string) string {
 	return buildSelfHostBin(t, gcc, dir, "drivers/asm_cases_run.fern", "asm_cases")
 }
 
-func x86AsmJudge(t *testing.T) asmJudge {
+var arm64Conds = []string{"eq", "ne", "cs", "hs", "cc", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv"}
+
+var arm64Barriers = []string{"sy", "st", "ld", "ish", "ishst", "ishld", "nsh", "nshst", "nshld", "osh", "oshst", "oshld"}
+
+var (
+	arm64GPR    = regexp.MustCompile(`^(?:([wx])(?:\d+|zr)|(wsp)|sp|fp|lr)$`)
+	arm64FPR    = regexp.MustCompile(`^([bhsdq])\d+$`)
+	arm64Vec    = regexp.MustCompile(`^v\d+(\.\d*[bhsdq])(\[\d+\])?$`)
+	arm64Number = regexp.MustCompile(`^(#?)[-+]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)$`)
+	arm64FImm   = regexp.MustCompile(`^#-?\d+\.\d+$`)
+	arm64Modify = regexp.MustCompile(`^(lsl|lsr|asr|ror|uxtb|uxth|uxtw|uxtx|sxtb|sxth|sxtw|sxtx)(?:\s*#?[-\w]+)?$`)
+	arm64Mem    = regexp.MustCompile(`^\[([^\]]*)\](!?)$`)
+	arm64List   = regexp.MustCompile(`^\{\s*v(\d+)(\.\w+)(?:\s*-\s*v(\d+)\.\w+)?\s*\}$`)
+)
+
+func arm64Class(op string) string {
+	if m := arm64GPR.FindStringSubmatch(op); m != nil {
+		if m[1] == "w" || m[2] != "" {
+			return "w"
+		}
+		return "x"
+	}
+	if m := arm64FPR.FindStringSubmatch(op); m != nil {
+		return m[1]
+	}
+	if m := arm64Vec.FindStringSubmatch(op); m != nil {
+		if m[2] != "" {
+			return m[1] + "[]"
+		}
+		return m[1]
+	}
+	if m := arm64Modify.FindStringSubmatch(op); m != nil {
+		if op == m[1] {
+			return m[1]
+		}
+		return m[1] + "#"
+	}
+	if m := arm64Mem.FindStringSubmatch(op); m != nil {
+		var parts []string
+		for _, p := range strings.Split(m[1], ",") {
+			c := arm64Class(strings.TrimSpace(p))
+			if c == "" {
+				return ""
+			}
+			parts = append(parts, c)
+		}
+		return "[" + strings.Join(parts, " ") + "]" + m[2]
+	}
+	if m := arm64List.FindStringSubmatch(op); m != nil {
+		n := 1
+		if m[3] != "" {
+			lo, _ := strconv.Atoi(m[1])
+			hi, _ := strconv.Atoi(m[3])
+			n = (hi-lo+32)%32 + 1
+		}
+		return fmt.Sprintf("{%d%s}", n, m[2])
+	}
+	switch {
+	case arm64Number.MatchString(op):
+		return "#"
+	case arm64FImm.MatchString(op):
+		return "#."
+	case slices.Contains(arm64Conds, op):
+		return "cond"
+	case slices.Contains(arm64Barriers, op):
+		return "barrier"
+	}
+	return ""
+}
+
+var arm64Immediates = func() []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(n *big.Int) {
+		if s := n.String(); !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	for n := int64(-20); n <= 66; n++ {
+		add(big.NewInt(n))
+	}
+	for bit := uint(3); bit <= 64; bit++ {
+		for d := int64(-8); d <= 8; d++ {
+			if bit > 16 && (d < -1 || d > 1) {
+				continue
+			}
+			n := new(big.Int).Lsh(big.NewInt(1), bit)
+			n.Add(n, big.NewInt(d))
+			add(n)
+			if bit < 64 {
+				add(new(big.Int).Neg(n))
+			}
+		}
+	}
+	for _, n := range []int64{504, 1008, 1020, 4080, 4092, 8190, 16380, 32760, 65520, 65528, 65536, -1020, 12288, 16773120, 16777216, 16711680,
+		4294901760, 0x5555, 0x55555555, 0x33333333, 0x0f0f0f0f, 0xff00ff, 0x7ffe, 0x1fffe0, 0x12345, 0x12340000, 0x5555555555555555, 0x0ff00ff00ff00ff0, 0x00007ffffffff000} {
+		add(big.NewInt(n))
+	}
+	return out
+}()
+
+func arm64Registers(c string) []string {
+	var out []string
+	switch c {
+	case "w", "x":
+		for i := 0; i < 32; i++ {
+			out = append(out, c+strconv.Itoa(i))
+		}
+		if c == "w" {
+			return append(out, "wzr", "wsp")
+		}
+		return append(out, "xzr", "sp", "fp", "lr")
+	case "b", "h", "s", "d", "q":
+		for i := 0; i < 33; i++ {
+			out = append(out, c+strconv.Itoa(i))
+		}
+	}
+	return out
+}
+
+func arm64All(op string, few bool) []string {
+	pick := func(all []string, at ...int) []string {
+		if !few || len(all) == 0 {
+			return all
+		}
+		var out []string
+		for _, i := range at {
+			out = append(out, all[i])
+		}
+		return out
+	}
+	c := arm64Class(op)
+	if m := arm64Mem.FindStringSubmatch(op); m != nil && c != "" {
+		parts := strings.Split(m[1], ",")
+		var out []string
+		for i := range parts {
+			for _, v := range arm64All(strings.TrimSpace(parts[i]), few) {
+				with := slices.Clone(parts)
+				with[i] = v
+				out = append(out, "["+strings.Join(with, ", ")+"]"+m[2])
+			}
+		}
+		return out
+	}
+	if m := arm64Vec.FindStringSubmatch(op); m != nil {
+		var out []string
+		for i := 0; i < 32; i++ {
+			out = append(out, fmt.Sprintf("v%d%s%s", i, m[1], m[2]))
+		}
+		out = pick(out, 0, 15, 16, 31)
+		if m[2] != "" {
+			for i := 0; i <= 16; i++ {
+				out = append(out, fmt.Sprintf("v3%s[%d]", m[1], i))
+			}
+		}
+		return out
+	}
+	if m := arm64List.FindStringSubmatch(op); m != nil {
+		n := int(c[1] - '0')
+		var out []string
+		for i := 0; i < 32; i++ {
+			if n == 1 {
+				out = append(out, fmt.Sprintf("{v%d%s}", i, m[2]))
+			} else {
+				out = append(out, fmt.Sprintf("{v%d%s-v%d%s}", i, m[2], (i+n-1)%32, m[2]))
+			}
+		}
+		return append(pick(out, 0, 17, 31), fmt.Sprintf("{v3%s-v3%s}", m[2], m[2]))
+	}
+	if m := arm64Modify.FindStringSubmatch(op); m != nil {
+		if op == m[1] {
+			return nil
+		}
+		var out []string
+		for i := -1; i <= 65; i++ {
+			out = append(out, fmt.Sprintf("%s #%d", m[1], i))
+		}
+		return append(pick(out, 1, 2, 4, 32, 33, 64), m[1]+" 1", m[1]+" 03", m[1]+"#1")
+	}
+	if m := arm64Number.FindStringSubmatch(op); m != nil {
+		all := arm64Immediates
+		if few {
+			all = []string{"0", "1", "4", "7", "8", "15", "16", "31", "32", "63", "64", "255", "256", "4095", "-1", "-8", "-256"}
+		}
+		out := make([]string, len(all))
+		for i, n := range all {
+			out[i] = "#" + n
+		}
+		return append(out, "0", "1", "16", "-16", "+8", "010", "0x10", "#010", "#+0x10", "#0b1000")
+	}
+	switch c {
+	case "#.":
+		return []string{"#0.0", "#-0.0", "#0.125", "#0.0625", "#0.5", "#1.0", "#-1.0", "#1.9375", "#1.96875", "#2.0", "#2.5", "#31.0", "#-31.0", "#32.0", "#33.0", "#0.1"}
+	case "cond":
+		return pick(arm64Conds, 0, 1, 11)
+	case "barrier":
+		return arm64Barriers
+	}
+	return pick(arm64Registers(c), 0, 17, 30, 32)
+}
+
+func arm64Operands() asmOperands {
+	samples := []string{"w3", "x3", "wsp", "sp", "b3", "h3", "s3", "d3", "q3", "#1", "#0.0", "#1.0", "eq", "ish",
+		"[x3]", "[x3, #16]", "[x3, #16]!", "[x3, x4]", "[x3, x4, lsl #3]", "[x3, w4, uxtw]", "[x3, w4, uxtw #2]", "[x3, w4, sxtw]", "[x3, w4, sxtw #0]",
+		"[x3, x4, sxtx]", "[x3, x4, sxtx #1]", "[x3, x4, lsl #0]", "[w3]", "[x3, w4]"}
+	for _, t := range []string{".8b", ".16b", ".4h", ".8h", ".2s", ".4s", ".1d", ".2d", ".1q"} {
+		samples = append(samples, "v3"+t, "{v3"+t+"}", "{v3"+t+"-v4"+t+"}", "{v3"+t+"-v5"+t+"}", "{v3"+t+"-v6"+t+"}")
+	}
+	for _, t := range []string{".b", ".h", ".s", ".d"} {
+		samples = append(samples, "v3"+t+"[1]")
+	}
+	for _, m := range []string{"lsl", "lsr", "asr", "ror", "uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx"} {
+		samples = append(samples, m+" #1")
+		if m[1] == 'x' {
+			samples = append(samples, m)
+		}
+	}
+	return asmOperands{
+		arch:    "arm64",
+		samples: samples,
+		class:   arm64Class,
+		all:     func(op string) []string { return arm64All(op, false) },
+		ends:    func(op string) []string { return arm64All(op, true) },
+		wide:    func(asmForm) bool { return false },
+	}
+}
+
+func arm64AsmJudge(t *testing.T) asmJudge {
 	t.Helper()
-	mc, err := exec.LookPath("llvm-mc")
+	return newAsmJudge(t, "arm64", gnuArm64Oracle(t), []byte{0x40, 0x05, 0, 0}, "//",
+		"-triple=aarch64-linux-gnu", "-mattr=+v8.2a,+aes,+sha2,+fullfp16,+dotprod,+mte")
+}
+
+func TestSelfHostArm64OperandsMatchAssemblers(t *testing.T) {
+	scalar, _ := arm64TableCases()
+	arm64AsmJudge(t).run(t, arm64Operands(), slices.Concat(scalar, arm64VecTableCases(t), arm64FormCases()))
+}
+
+func newAsmJudge(t *testing.T, arch string, gas gnuAsOracle, split []byte, comment string, mc ...string) asmJudge {
+	t.Helper()
+	as, err := exec.LookPath("llvm-mc")
 	if err != nil {
-		mc, err = exec.LookPath("llvm-mc-18")
+		as, err = exec.LookPath("llvm-mc-18")
 	}
 	if err != nil {
 		if envflag.On("FERN_REQUIRE_LLVM_MC") {
@@ -603,11 +857,15 @@ func x86AsmJudge(t *testing.T) asmJudge {
 		t.Skip("llvm-mc not on PATH")
 	}
 	gcc, runner := x86_64Tooling(t)
-	j := asmJudge{arch: "x86", bin: buildAsmCasesDriver(t, gcc), runner: runner, gas: gnuX86Oracle(t), split: []byte{0x0f, 0xb9, 0xc0},
-		mc: []string{"-triple=x86_64-linux-gnu", "-mcpu=x86-64-v3", "-mattr=+aes,+pclmul,+sha"}}
-	j.llvm = j.gas
-	j.llvm.as, j.llvm.asArgs = mc, append([]string{"-filetype=obj"}, j.mc...)
+	j := asmJudge{arch: arch, bin: buildAsmCasesDriver(t, gcc), runner: runner, gas: gas, llvm: gas, split: split, comment: comment, mc: mc}
+	j.llvm.as, j.llvm.asArgs = as, append([]string{"-filetype=obj"}, mc...)
 	return j
+}
+
+func x86AsmJudge(t *testing.T) asmJudge {
+	t.Helper()
+	return newAsmJudge(t, "x86", gnuX86Oracle(t), []byte{0x0f, 0xb9, 0xc0}, "#",
+		"-triple=x86_64-linux-gnu", "-mcpu=x86-64-v3", "-mattr=+aes,+pclmul,+sha")
 }
 
 func TestSelfHostX86OperandsMatchAssemblers(t *testing.T) {
@@ -616,39 +874,56 @@ func TestSelfHostX86OperandsMatchAssemblers(t *testing.T) {
 
 // A fault in each part of an encoding must give a finding.
 func TestAsmJudgeFindsPlantedFaults(t *testing.T) {
-	j := x86AsmJudge(t)
-	const line = "addq $5, 8(%rbx)"
-	cases := []string{line}
-	self, gas, llvm := j.ask(t, cases)
-	judge := func(b []byte) (verdict, misread string) {
-		planted := []gnuCase{{bytes: b}}
-		return asmVerdict(planted[0], gas[0], llvm[0], true), j.misread(t, cases, planted, gas, llvm)[0]
-	}
-	if verdict, misread := judge(self[0].bytes); verdict != "" || misread != "" {
-		t.Fatalf("%q has no fault, but the judge finds %q and %q", line, verdict, misread)
-	}
-	for _, c := range []struct {
+	type fault struct {
 		name    string
 		bytes   []byte
 		decodes bool
+	}
+	for _, c := range []struct {
+		name   string
+		judge  func(*testing.T) asmJudge
+		line   string
+		faults []fault
 	}{
-		{"no REX.W prefix", []byte{0x83, 0x43, 0x08, 0x05}, false},
-		{"displacement of 32 bits", []byte{0x48, 0x83, 0x83, 0x08, 0, 0, 0, 0x05}, true},
-		{"other immediate", []byte{0x48, 0x83, 0x43, 0x08, 0x06}, false},
-		{"other base", []byte{0x49, 0x83, 0x43, 0x08, 0x05}, false},
+		{"x86-64", x86AsmJudge, "addq $5, 8(%rbx)", []fault{
+			{"no REX.W prefix", []byte{0x83, 0x43, 0x08, 0x05}, false},
+			{"displacement of 32 bits", []byte{0x48, 0x83, 0x83, 0x08, 0, 0, 0, 0x05}, true},
+			{"other immediate", []byte{0x48, 0x83, 0x43, 0x08, 0x06}, false},
+			{"other base", []byte{0x49, 0x83, 0x43, 0x08, 0x05}, false},
+		}},
+		{"arm64", arm64AsmJudge, "add x1, x2, w3, uxtw #1", []fault{
+			{"32-bit operation", []byte{0x41, 0x44, 0x23, 0x0b}, false},
+			{"flags set", []byte{0x41, 0x44, 0x23, 0xab}, false},
+			{"other amount", []byte{0x41, 0x48, 0x23, 0x8b}, false},
+			{"other base", []byte{0x61, 0x44, 0x23, 0x8b}, false},
+		}},
 	} {
-		verdict, misread := judge(c.bytes)
-		if verdict == "" {
-			t.Errorf("%s: the comparison finds no fault", c.name)
-		}
-		if (misread == "") != c.decodes {
-			t.Errorf("%s: the decoded text gives %q", c.name, misread)
-		}
-	}
-	if asmVerdict(gnuCase{rejected: "unknown"}, gas[0], llvm[0], true) == "" {
-		t.Error("the comparison finds no fault in a refusal")
-	}
-	if asmVerdict(self[0], gnuCase{rejected: "no"}, gnuCase{rejected: "no"}, true) == "" {
-		t.Error("the comparison finds no fault in a line that the two assemblers refuse")
+		t.Run(c.name, func(t *testing.T) {
+			j := c.judge(t)
+			cases := []string{c.line}
+			self, gas, llvm := j.ask(t, cases)
+			judge := func(b []byte) (verdict, misread string) {
+				planted := []gnuCase{{bytes: b}}
+				return asmVerdict(planted[0], gas[0], llvm[0], true), j.misread(t, cases, planted, gas, llvm)[0]
+			}
+			if verdict, misread := judge(self[0].bytes); verdict != "" || misread != "" {
+				t.Fatalf("%q has no fault, but the judge finds %q and %q", c.line, verdict, misread)
+			}
+			for _, f := range c.faults {
+				verdict, misread := judge(f.bytes)
+				if verdict == "" {
+					t.Errorf("%s: the comparison finds no fault", f.name)
+				}
+				if (misread == "") != f.decodes {
+					t.Errorf("%s: the decoded text gives %q", f.name, misread)
+				}
+			}
+			if asmVerdict(gnuCase{rejected: "unknown"}, gas[0], llvm[0], true) == "" {
+				t.Error("the comparison finds no fault in a refusal")
+			}
+			if asmVerdict(self[0], gnuCase{rejected: "no"}, gnuCase{rejected: "no"}, true) == "" {
+				t.Error("the comparison finds no fault in a line that the two assemblers refuse")
+			}
+		})
 	}
 }

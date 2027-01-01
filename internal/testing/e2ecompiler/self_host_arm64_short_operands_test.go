@@ -6,7 +6,7 @@ import (
 )
 
 // A line with fewer operands than its mnemonic takes is refused with one
-// arity fault. The assembler does not emit nothing for it, and does not
+// fault that quotes them. The assembler does not emit nothing for it, and does not
 // abort on an index out of range.
 func TestSelfHostArm64AsmRefusesShortOperandLists(t *testing.T) {
 	short := []string{
@@ -67,8 +67,12 @@ func TestSelfHostArm64AsmRefusesShortOperandLists(t *testing.T) {
 	}
 
 	for _, line := range short {
-		mnem, _, _ := strings.Cut(line, " ")
-		if got, want := run("short.s", "    "+line+"\n"), mnem+":arity\n"; got != want {
+		mnem, ops, _ := strings.Cut(line, " ")
+		want := mnem + ": no form takes the operands " + ops + "\n"
+		if ops == "" {
+			want = mnem + ": the instruction needs operands\n"
+		}
+		if got := run("short.s", "    "+line+"\n"); got != want {
 			t.Errorf("%q: refusals %q, want %q", line, got, want)
 		}
 	}

@@ -79,16 +79,16 @@ func TestSelfHostArm64PageOffsetLoads(t *testing.T) {
 		t.Fatalf("driver: %v\n%s", err, stderr.String())
 	}
 	for _, want := range []string{
-		"add_short [add:arity]\n",
-		"add_mixed [add:page-offset operands]\n",
-		"add_zr [add:page-offset operands]\n",
+		"add_short [add: no form takes the operands x0, :lo12:quad]\n",
+		"add_mixed [add: no form takes the operands w0, x1, quad@PAGEOFF]\n",
+		"add_zr [add: no form takes the operands xzr, x0, :lo12:quad]\n",
 		"add_x 2432705504\n",
 		"add_w 285220929\n",
 		"add_wsp 285220927\n",
-		"adrp_short [adrp:arity]\n",
-		"adrp_w [adrp:operands]\n",
+		"adrp_short [adrp: no form takes the operands x0]\n",
+		"adrp_w [adrp: no form takes the operands w0, quad]\n",
 		"adrp_no_symbol [adrp:operands]\n",
-		"adr_fp [adr:operands]\n",
+		"adr_fp [adr: no form takes the operands d0, quad]\n",
 		// adrp x0 from page 1 to page 32; adr x1 to the following word.
 		"adrp_page 4026532064\n",
 		"adr_near 268435489\n",
@@ -102,11 +102,11 @@ func TestSelfHostArm64PageOffsetLoads(t *testing.T) {
 		"str_x 4177527840\n",
 		// str w1, [x1, #16]: 0xb9001021.
 		"str_w 3103789089\n",
-		"add_pageoff_in_sub [page offset in sub]\n",
-		"ldr_bad_mem [ldr:page-offset operands]\n",
+		"add_pageoff_in_sub [sub: no form takes the operands x0, x1, :lo12:quad]\n",
+		"ldr_bad_mem [ldr: no form takes the operands x0, :lo12:quad]\n",
 		"ldr_empty_mem [",
 		"ldr_missing [",
-		"ldr_fp [ldr:page-offset operands]\n",
+		"ldr_fp [ldr: no form takes the operands d0, [x0, :lo12:quad]]\n",
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("driver output lacks %q:\n%s", want, out)
