@@ -13,12 +13,12 @@ search trigger working.
 cd ../..            # back to site/
 ( cd .. && ./web/build.sh && web/stage.sh site/public/playground )
 scripts/stdlib-docs.sh
-npm install
+npm ci
 npm run build       # → site/dist/
 
 # Run the suite.
 cd test/playwright
-npm install
+npm ci
 npx playwright install --with-deps chromium
 npm test
 ```
