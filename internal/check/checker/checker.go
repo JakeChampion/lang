@@ -18706,6 +18706,9 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
 	case *ast.BlockExpr:
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
+	case *ast.FieldAccess, *ast.Index:
+		locals, open := c.litTreeLocals(e, nil)
+		return open && len(locals) > 0 && c.readsLiteralPart(e)
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -21313,8 +21316,10 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			}
 		}
 		// An integer literal local does not become a float, so the type
-		// argument that it binds stays an integer.
-		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] }) {
+		// argument that it binds stays an integer. The check of the instance
+		// reports a read of a literal beside a float.
+		beside := isFloat(call.TypeArgs[i])
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && c.readsLiteralPart(a)) }) {
 			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
 			continue
 		}

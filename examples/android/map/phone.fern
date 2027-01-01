@@ -1,0 +1,87 @@
+// A simulated phone for the tests of the app.
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/filesystem";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/truetype";
+import "./archive";
+import "./look";
+import "./map";
+
+const MS: i64 = 1000000i64;
+
+function dir(): string {
+  if filesystem.read_bytes("examples/android/map/assets/world.pmtiles").is_ok() { "examples/android/map" } else { "." }
+}
+
+// What the phone has and what the app told it.
+pub struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32] }
+
+pub function phone(): Phone {
+  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0) }
+}
+
+pub function device(p: Phone): map.Device {
+  map.Device {
+    dir: p.dir,
+    now: (): i64 => p.time.get(),
+    places: (): string => filesystem.read(dir() + "/assets/places.txt").unwrap_or(""),
+    locate: (on: bool): bool => {
+      p.fixes.set(on && p.allowed.get());
+      p.allowed.get()
+    },
+    ask: (): () => p.asked.set(p.asked.get() + 1),
+    take: (): Option[(i32, string)] => p.sent.replace(None),
+    say: (text: string): () => p.said.set(p.said.get() + text + "\n"),
+    drive: (text: Option[string]): () => p.notice.set(text.unwrap_or("")),
+    show_way: (points: i32[]): () => p.way.set(points.len()),
+    languages: ["de-CH"],
+    show: (_l: look.Look): () => {},
+    show_regions: (fs: archive.MapFile[]): () => p.shown.set(fs.len()),
+    trim: (_all: bool): () => {},
+    busy: (): bool => false,
+  }
+}
+
+pub function app(p: Phone): sim.Sim[map.Model, map.Msg] {
+  let dev = device(p);
+  let s: sim.Sim[map.Model, map.Msg] = sim.start(map.start(dev), map.program(dev), fonts(), 1080, 2000, 2.625);
+  s
+}
+
+// The fonts of the tests of Paper.
+pub function fonts(): text.Fonts {
+  let faces: truetype.Font[] = [];
+  for n in ["Regular", "Medium", "Bold"] {
+    if let Some(f) = truetype.parse(filesystem.read_bytes(dir() + "/../paper/testfonts/Roboto-" + n + ".ttf").unwrap_or([])) {
+      faces = faces.append(f);
+    }
+  }
+  text.from_faces(faces, [400, 500, 700])
+}
+
+// Another app sends the file `name` of the assets.
+pub function send_file(p: Phone, name: string): () {
+  if let Ok(r) = filesystem.reader(dir() + "/assets/" + name) {
+    p.sent.set(Some((r.fd, name)));
+  }
+}
+
+// One frame later, for the phone and for the simulator.
+pub function tick(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, map.Msg] {
+  p.time.set(p.time.get() + 16i64 * MS);
+  sim.after(s, 16i64)
+}
+
+// The app after the map stopped.
+pub function rest(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, map.Msg] {
+  let t = tick(s, p);
+  let n = 0;
+  while (t.shell.app.flight.is_some() || t.shell.app.hand.coasting()) && n < 400 {
+    t = tick(t, p);
+    n += 1;
+  }
+  t
+}

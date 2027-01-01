@@ -1,0 +1,49 @@
+// The page that gets the map of an area from a server.
+import "std/android/ui";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/string";
+import "./getting";
+
+// What the buttons of the page do.
+pub struct Acts[M] { typed: (string) => M, ask: M, begin: M, end: M }
+
+pub function page[M](g: getting.Get, address: string, name: string, a: Acts[M]): ui.El[M][] {
+  match g.stage {
+    getting.Idle => question(address, name, "", a),
+    getting.Refused(why) => question(address, name, why, a),
+    getting.Asking => [words("The app asks the server for the size of the map of " + name + ".")],
+    getting.Sized(w, tiles) => [words(w.name).sized(18.0), words(f"{bytes(w.size)} with {tiles} tiles"), ui.row([ui.button("Get the map", a.begin), ui.outlined_button("Cancel", a.end)]).spaced(12.0)],
+    getting.Getting(w, have) => [words(w.name).sized(18.0), bar(w, have), words(part(w, have)), ui.outlined_button("Stop and delete", a.end)],
+    getting.Held(w, have, why) => [words(w.name).sized(18.0), bar(w, have), words(part(w, have) + ". " + (if why == "" { "The download stopped." } else { why })), ui.row([ui.button("Go on", a.begin), ui.outlined_button("Delete", a.end)]).spaced(12.0)],
+  }
+}
+
+function words[M](s: string): ui.El[M] {
+  ui.text[M](s).wrapped().wide()
+}
+
+function question[M](address: string, name: string, why: string, a: Acts[M]): ui.El[M][] {
+  let kids: ui.El[M][] = [words("The app can get the map of the area on the screen, " + name + ", from a large .pmtiles file on a web server."), ui.field[M]("address", address, "https://example.com/map.pmtiles").on_edit(a.typed).on_submit(a.ask).wide()];
+  if why != "" {
+    kids = kids.append(words(why));
+  }
+  kids.append(ui.button("Get the size", a.ask))
+}
+
+function bar[M](w: getting.Want, have: i64): ui.El[M] {
+  ui.progress[M](have as f64 / (w.size.max(1i64) as f64)).wide()
+}
+
+function part(w: getting.Want, have: i64): string {
+  f"{bytes(have)} of {bytes(w.size)}"
+}
+
+// A number of bytes, such as "3.4 MB".
+pub function bytes(n: i64): string {
+  if n < 1000000i64 {
+    return f"{(n + 999i64) / 1000i64} kB";
+  }
+  if n < 1000000000i64 { (n as f64 / 1000000.0).to_string_prec(1) + " MB" } else { (n as f64 / 1000000000.0).to_string_prec(1) + " GB" }
+}

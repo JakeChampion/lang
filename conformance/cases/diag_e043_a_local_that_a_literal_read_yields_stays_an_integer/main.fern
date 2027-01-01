@@ -18,6 +18,7 @@ function main(): i32 {
   let d = Two { a: [x, 2][0], b: 2.5 };
   let e = Two { a: (-x, 2).0, b: 2.5 };
   let f = pick([x, 2][0], 2.5);
-  let g = pick(if x > 0 { x } else { 2 }, 2.5);
+  let g = pick(1 - [x, 2][0], 2.5);
+  let h = pick(if x > 0 { x } else { 2 }, 2.5);
   0
 }
