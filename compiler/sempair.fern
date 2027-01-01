@@ -2323,7 +2323,7 @@ function part_copies_forwarded(f: ssasem.Func, first: i32, n: i32): ssasem.Func 
 }
 
 // `f` with each value that `alias` names replaced by its alias.
-function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
+pub function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
@@ -2369,7 +2369,7 @@ function forwarded_term(t: ssa.STerm, alias: i32[]): ssa.STerm {
   if t.kind_tag == ssa.RetTerm && t.value >= 0 {
     return ssa.STerm { ...t, value: forwarded_value(alias, t.value) };
   }
-  if t.kind_tag == ssa.BrIfTerm {
+  if ssa.tests(t) {
     return ssa.STerm { ...t, cond: forwarded_value(alias, t.cond) };
   }
   t
