@@ -279,6 +279,91 @@ function main(): i32 {
 }
 
 var dropOrderCases = []dropCase{
+	{"handle-from-a-branch-a-loop-and-a-call", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+enum Pick { A, B, C }
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+@noinline function same(h: usize): usize { return h; }
+@noinline function either(a: usize, b: usize, first: bool): usize { if (first) { return a; } return b; }
+@noinline function yes(): bool { return args().len() < 5; }
+@noinline function pick(): Pick {
+    let n = args().len();
+    if (n > 7) { return Pick.A; }
+    if (n < 5) { return Pick.B; }
+    return Pick.C;
+}
+function branch(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h: usize = if (yes()) { a.h } else { b.h };
+    buf_push(h, "i");
+    print("branch");
+    print(buf_take(h));
+    return 1;
+}
+function arms(p: Pick): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let c: Blk = make(8);
+    let h: usize = match (p) { A => a.h, B => b.h, C => c.h };
+    buf_push(h, "m");
+    print("arms");
+    print(buf_take(h));
+    return 2;
+}
+function turns(n: i32): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h: usize = a.h;
+    for i in 0..n {
+        h = if (i % 2 == 0) { b.h } else { a.h };
+    }
+    buf_push(h, "l");
+    print("turns");
+    print(buf_take(h));
+    return 3;
+}
+function wide(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let x = a.h as u64;
+    let y = b.h as u64;
+    let h = (if (yes()) { x } else { y }) as usize;
+    buf_push(h, "c");
+    print("wide");
+    print(buf_take(h));
+    return 4;
+}
+function result(): i32 {
+    let b: Blk = make(8);
+    let h = same(b.h);
+    buf_push(h, "r");
+    print("result");
+    print(buf_take(h));
+    return 5;
+}
+function two(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h = either(a.h, b.h, yes());
+    buf_push(h, "t");
+    print("two");
+    print(buf_take(h));
+    return 6;
+}
+function main(): i32 {
+    print("= " + branch().to_string());
+    print("= " + arms(pick()).to_string());
+    print("= " + turns(args().len() + 3).to_string());
+    print("= " + wide().to_string());
+    print("= " + result().to_string());
+    print("= " + two().to_string());
+    return 0;
+}
+`, "branch\ndrop\ndrop\ni\n= 1\narms\ndrop\ndrop\ndrop\nm\n= 2\nturns\ndrop\ndrop\nl\n= 3\nwide\ndrop\ndrop\nc\n= 4\nresult\ndrop\nr\n= 5\ntwo\ndrop\ndrop\nt\n= 6"},
 	{"handle-outlives-call-result-and-payload", `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {
