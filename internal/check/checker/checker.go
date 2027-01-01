@@ -2712,6 +2712,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, methodTraitKey(fn), fn.Name, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, fn.Name)
 		}
+		if fn.MethodRecv != "" {
+			if c.methodDecls == nil {
+				c.methodDecls = map[string][]*ast.FuncDecl{}
+			}
+			c.methodDecls[fn.MethodSimpleName] = append(c.methodDecls[fn.MethodSimpleName], fn)
+		}
 		// A method's receiver is its first parameter once hoisted, as a second
 		// check of the same program sees it.
 		if fn.MethodRecv != "" && strings.HasPrefix(fn.Name, "__method_") && len(fn.Params) > 0 && fn.Params[0].Own {
@@ -6569,6 +6575,8 @@ type checker struct {
 	// typedJoinCalls holds each generic call of an open value that a typed
 	// value of a join settles, when a bad element of the join fails it.
 	typedJoinCalls map[*ast.Call]bool
+	// methodDecls holds the methods of each simple name.
+	methodDecls map[string][]*ast.FuncDecl
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -17006,7 +17014,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, s)
+				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil

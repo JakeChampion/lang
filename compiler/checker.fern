@@ -6567,10 +6567,21 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
   out
 }
 
-// ctor_payload_parts gives each value that e, a value block, an array or a
-// tuple, holds, with the type of its place in to.
+// ctor_payload_parts gives each value that e, a value block, an array, a map
+// or a tuple, holds, with the type of its place in to.
 function ctor_payload_parts(e: ast.Expr, to: typeinfo.Type): VbStore[] {
   let out: VbStore[] = [];
+  if mlit_is_desugared(e) {
+    if let typeinfo.TypeMap(tm) = to {
+      for key in mlit_column(e, 0) {
+        out = out.append(VbStore { e: key, t: tm.key });
+      }
+      for value in mlit_column(e, 1) {
+        out = out.append(VbStore { e: value, t: tm.value });
+      }
+    }
+    return out;
+  }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
       for value in mx_body_result_exprs(ast.vb_body(c)) {
@@ -54071,8 +54082,8 @@ function method_type_args_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typ
   }
   let mb = method_binding(c, msig, recv, s);
   let (names, types) = bindings_from_result(sig, dest, s, mb.names, mb.types);
-  let spelled = spelled_type_args(sig, names, caller_params_named(c, fix(sig, names, types), s));
-  if spelled.len() == 0 { [] } else { spelled.slice(owned, spelled.len()) }
+  let own = FuncSig { ...sig, all_type_params: sig.all_type_params.slice(owned, sig.all_type_params.len()) };
+  spelled_type_args(own, names, caller_params_named(c, fix(sig, names, types), s))
 }
 
 // unreturned_widths_fixed gives each literal width in the bindings bt its
