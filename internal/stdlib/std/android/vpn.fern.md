@@ -115,7 +115,7 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
   if !jni.push_local_frame(e, refs) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
@@ -138,11 +138,11 @@ pub enum Consent { Given, Asked, Missing }
 // Asks the person to allow the VPN of the app, when they did not do it
 // before. The answer comes to onActivityResult of the activity with the
 // request code `request`. With no activity it asks nothing.
-pub function prepare(ctx: usize, request: i32): Consent {
+pub function prepare(ctx: android.App, request: i32): Consent {
   let e = android.env(ctx);
   let asks = !android.detached(ctx);
   within(e, 16, (c: bindings.Classes): Result[Consent, jni.JavaError] => {
-    let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+    let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
     let intent = c.vpn_service.prepare(e, activity.as_context())?;
     if intent.is_null() {
       return Ok(Given);
@@ -176,7 +176,7 @@ const STICKY: i32 = 1;
 
 // The onStartCommand of the service. `thread_main` is the entry of the loop
 // of the app, as `launch.start` takes it.
-pub function started(e: jni.Env, service: usize, thread_main: usize): i32 {
+pub unsafe function started(e: jni.Env, service: jni.Object, thread_main: usize): i32 {
   android.start_alone(e, service, thread_main, android.HOLDER_VPN);
   let held = jni.new_global_ref(e, service);
   if !held.is_null() && !android.tell(e, STARTED, held.raw()) {
@@ -199,10 +199,10 @@ pub function destroyed(e: jni.Env): () {
 // Starts the service `class`, the Java name of the @jni class of the app.
 // It is false when Android refuses, as it does for an app in the
 // background.
-pub function start(ctx: usize, class: string): bool {
+pub function start(ctx: android.App, class: string): bool {
   let e = android.env(ctx);
   within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
-    let context = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+    let context = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
     let loaded = c.class_loader.load_class(e, c.context.get_class_loader(e, context)?, class)?;
     let name = c.context.start_service(e, context, c.intent.new(e, context, loaded)?)?;
     Ok(!name.is_null())
@@ -211,19 +211,19 @@ pub function start(ctx: usize, class: string): bool {
 
 // Stops the service. Close the descriptor of `establish` first: Android
 // keeps a service with an open interface.
-pub function stop(ctx: usize, s: Service): () {
+pub function stop(ctx: android.App, s: Service): () {
   let e = android.env(ctx);
   let done = within(e, 8, (c: bindings.Classes): Result[(), jni.JavaError] => c.service.stop_self(e, unsafe { bindings.service_from_raw(s.held.raw()) }));
 }
 
 // Deletes the reference to the service. Do not use `s` after this call.
-pub function release(ctx: usize, s: Service): () {
+pub function release(ctx: android.App, s: Service): () {
   jni.delete_global_ref(android.env(ctx), s.held);
 }
 
 // Keeps the packets of the socket `fd` out of the VPN. It is false when
 // Android refuses.
-pub function protect(ctx: usize, s: Service, fd: i32): bool {
+pub function protect(ctx: android.App, s: Service, fd: i32): bool {
   let e = android.env(ctx);
   within(e, 8, (c: bindings.Classes): Result[bool, jni.JavaError] => c.vpn_service.protect(e, unsafe { bindings.vpn_service_from_raw(s.held.raw()) }, fd)).unwrap_or(false)
 }
@@ -234,7 +234,7 @@ pub function protect(ctx: usize, s: Service, fd: i32): bool {
 pub struct Setting { always: bool, lockdown: bool }
 
 // The choice of the person for the service `s`.
-pub function setting(ctx: usize, s: Service): Setting {
+pub function setting(ctx: android.App, s: Service): Setting {
   let e = android.env(ctx);
   let none = Setting { always: false, lockdown: false };
   within(e, 8, (c: bindings.Classes): Result[Setting, jni.JavaError] => {
@@ -346,7 +346,7 @@ function built(e: jni.Env, c: bindings.Classes, s: Service, t: Tunnel): Result[O
 // Makes the interface of `t`, and gives its descriptor, which does not
 // block. It is None when the app does not have the consent of the person,
 // and when Android refuses a part of `t`.
-pub function establish(ctx: usize, s: Service, t: Tunnel): Option[i32] {
+pub function establish(ctx: android.App, s: Service, t: Tunnel): Option[i32] {
   let e = android.env(ctx);
   within(e, 48, (c: bindings.Classes): Result[Option[i32], jni.JavaError] => built(e, c, s, t)).unwrap_or(None)
 }

@@ -10,31 +10,34 @@ import "std/android/nfc";
 import "std/jni";
 import "std/log";
 
-struct App { ctx: usize, done: bool }
+struct App { ctx: android.App, done: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
 @jni("dev.fern.nfctest.Echo implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
-pub function echo(env: jni.Env, thiz: usize, msg: usize): u8 {
+pub function echo(env: jni.Env, thiz: jni.Object, msg: jni.Object): u8 {
   if let Ok(cmd) = handler.command(env, msg) {
     log.warn("nfctest: thread got " + cmd.what.to_string() + " " + cmd.arg.to_string());
   }
   1u8
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = App { ctx: ctx, done: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   0 as usize
 }
 
 // Android loads the class `name` of the app.
-function loads(ctx: usize, name: string): bool {
+function loads(ctx: android.App, name: string): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), name);
   if jni.check(e).is_err() || class.is_null() {
@@ -45,25 +48,25 @@ function loads(ctx: usize, name: string): bool {
 }
 
 // Sends one command to a new thread, and ends the thread after it.
-function thread(ctx: usize): bool {
+function thread(ctx: android.App): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.nfctest.Echo");
   if jni.check(e).is_err() || class.is_null() {
     return false;
   }
-  let echo = jni.call_object(e, class.raw(), "newInstance", "()Ljava/lang/Object;", []);
+  let echo = jni.call_object(e, class.object(), "newInstance", "()Ljava/lang/Object;", []);
   if jni.check(e).is_err() {
     return false;
   }
-  let Ok(h) = handler.on_thread(e, "nfctest", echo.raw()) else {
+  let Ok(h) = handler.on_thread(e, "nfctest", echo.object()) else {
     return false;
   };
-  let sent = h.send(e, 7, 9, 0 as usize);
+  let sent = h.send(e, 7, 9, jni.null());
   h.end_thread(e);
   sent
 }
 
-function reader(ctx: usize, a: nfc.Adapter): () {
+function reader(ctx: android.App, a: nfc.Adapter): () {
   let on = nfc.enabled(ctx, a);
   let listens = nfc.listen(ctx, a, nfc.READ_ALL | nfc.NO_SOUND);
   log.warn("nfctest: enabled " + on.to_string() + " listen " + listens.to_string());

@@ -3,15 +3,15 @@ struct Poller { events: i32[][] }
 function main(): i32 {
   unsafe {
     let address: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let listener: Socket = tcp_listen_with(address, 0, 16, false);
+    let listener: Socket = net_listen(address, 0, 16, false);
     assert(listener.fd >= 0);
-    let sender: Socket = tcp_connect_with(address, tcp_local_port(listener), false);
+    let sender: Socket = net_dial(address, net_port(listener), false);
     assert(sender.fd >= 0);
-    let receiver: Socket = tcp_accept(listener);
+    let receiver: Socket = net_accept(listener);
     assert(receiver.fd >= 0);
     let set: i32 = new_set();
     assert(set >= 0 && watch_reads(set, receiver.fd) == 0);
-    assert(tcp_send_bytes(sender, [65u8]) == 1);
+    assert(net_write(sender, [65u8]) == 1);
     let events: i32[] = __alloc_i32(4);
     let slot: Cell[i32[]] = cell_new(events);
     let captured: i32[] = events;
@@ -27,7 +27,7 @@ function main(): i32 {
     assert(wait_set(set, slot.get(), 1000) == 1);
     assert(read() == receiver.fd && captured[1] == 1);
     assert(close_set(set) == 0);
-    assert(tcp_close(sender) == 0 && tcp_close(receiver) == 0 && tcp_close(listener) == 0);
+    assert(net_close(sender) == 0 && net_close(receiver) == 0 && net_close(listener) == 0);
     print("managed interpreter reactor identity pass");
     return 0;
   }

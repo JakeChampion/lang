@@ -51,7 +51,7 @@ function wide_field(t: typeinfo.Type): bool {
   ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t)
 }
 
-function candidate(f: ssasem.Func, r: semrecords.Record): bool {
+function flat_fields(r: semrecords.Record): bool {
   if r.views || r.nests_func || r.secret || r.fields.len() == 0 {
     return false;
   }
@@ -60,7 +60,7 @@ function candidate(f: ssasem.Func, r: semrecords.Record): bool {
       return false;
     }
   }
-  typeinfo.is_record(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty)
+  typeinfo.is_record(r.ty) && !typeinfo.is_cell(r.ty)
 }
 
 function slot_of(r: semrecords.Record): typeinfo.Type {
@@ -73,7 +73,8 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
 }
 
 // `seen` holds the record and enum types whose fields a scan already read. A second read of them marks nothing new.
-struct Scan { keys: string[], recs: semrecords.Record[], bad: bool[], why: string[], index: util.NameIndex, seen: semtypes.TypeIndex }
+// `met_records` and `met_enums` have a place for the ids of those types.
+struct Scan { keys: string[], recs: semrecords.Record[], bad: bool[], why: string[], index: util.NameIndex, seen: semtypes.TypeIndex, met_records: i32[], met_enums: i32[] }
 
 // Only the first refusal for a candidate is recorded.
 function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
@@ -186,6 +187,11 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
     s = nested(s, c.result, true, why);
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+    let id = f.records.ids[i];
+    if semrecords.place_of(s.met_records, id) >= 0 {
+      continue;
+    }
+    s = Scan { ...s, met_records: semrecords.with_place(s.met_records, id, 0) };
     let r = f.records.list[i];
     if s.seen.has(r.ty) {
       continue;
@@ -196,6 +202,11 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+    let id = f.enums.ids[i];
+    if semrecords.place_of(s.met_enums, id) >= 0 {
+      continue;
+    }
+    s = Scan { ...s, met_enums: semrecords.with_place(s.met_enums, id, 0) };
     let e = f.enums.list[i];
     if s.seen.has(e.ty) {
       continue;
@@ -256,14 +267,20 @@ pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: str
   let no_keys: string[] = [];
   let no_recs: semrecords.Record[] = [];
   let no_bad: bool[] = [];
-  let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semtypes.no_types() };
+  let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semtypes.no_types(), met_records: [], met_enums: [] };
   let rewritten: string[] = [];
   let read: i32[] = [];
+  let met: i32[] = [];
   for i in 0..funcs.len() {
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let r = f.records.list[at];
-      if !candidate(f, r) {
+      let id = f.records.ids[at];
+      if semrecords.place_of(met, id) >= 0 || ssasem.has_finalizer(f, r.ty) {
+        continue;
+      }
+      met = semrecords.with_place(met, id, 0);
+      if !flat_fields(r) {
         continue;
       }
       let key = ssasem.type_key(r.ty);

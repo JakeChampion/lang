@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostArm64LinuxBuilds(t *testing.T) {
@@ -69,17 +71,17 @@ func TestSelfHostArm64LinuxBuilds(t *testing.T) {
     if (__clz64(1 as u64) != 63) { return 10; }
     return 42;
 }`, 42, ""},
-		{"tcp_listen_close_no_alloc", `function main(): i32 {
-  let fd: Socket = tcp_listen(0);
+		{"tcp_listen_close_no_alloc", e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+  let fd: Socket = net_listen_any(0);
   if (fd.fd < 0) { return 1; }
-  if (tcp_close(fd) < 0) { return 2; }
+  if (net_close(fd) < 0) { return 2; }
   return 42;
 }`, 42, ""},
-		{"tcp_local_port_no_alloc", `function main(): i32 {
-  let fd: Socket = tcp_listen(0);
+		{"tcp_local_port_no_alloc", e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+  let fd: Socket = net_listen_any(0);
   if (fd.fd < 0) { return 1; }
-  let port: i32 = tcp_local_port(fd);
-  if (tcp_close(fd) < 0) { return 2; }
+  let port: i32 = net_port(fd);
+  if (net_close(fd) < 0) { return 2; }
   if (port <= 0) { return 3; }
   if (port > 65535) { return 4; }
   return 42;
@@ -94,7 +96,7 @@ func TestSelfHostArm64LinuxBuilds(t *testing.T) {
 				t.Fatalf("write src: %v", err)
 			}
 			binPath := filepath.Join(dir, c.name+".bin")
-			if out, err := exec.Command(fernBin, "-target", "arm64-linux", "-o", binPath, srcPath).CombinedOutput(); err != nil {
+			if out, err := exec.Command(fernBin, "-target", "arm64-linux", "-o", binPath, srcPath, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput(); err != nil {
 				t.Fatalf("self-host emit (arm64 ELF) failed: %v\n%s", err, out)
 			}
 			raw, err := os.ReadFile(binPath)

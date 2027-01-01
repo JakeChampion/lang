@@ -53,7 +53,7 @@ const RECEIVER: string = "dev.fern.walkie.Direct";
 const FOCUS: string = "dev.fern.walkie.Focus";
 
 struct App {
-  ctx: usize,
+  ctx: android.App,
   window: usize,
   sock: Option[Socket],
   receive_buf: u8[],
@@ -119,22 +119,22 @@ struct App {
 }
 
 @jni("dev.fern.walkie.Direct extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
-pub function direct_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
+pub function direct_receive(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
   p2p.received(env, thiz, intent);
 }
 
 @jni("dev.fern.walkie.Focus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
+pub function focus_change(env: jni.Env, thiz: jni.Object, change: i32): () {
   focus.changed(env, thiz, change);
 }
 
 @jni("dev.fern.walkie.Talk extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function talk_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function talk_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.walkie.Talk", "int onStartCommand(android.content.Intent, int, int)")
-pub function talk_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function talk_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   service.command(env, thiz, intent, notice(false))
 }
 
@@ -149,7 +149,9 @@ function notice(talking: bool): service.Notice {
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -279,7 +281,8 @@ function save_pins(s: App): App {
   App { ...s, pins: s.node.pins }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let dir = android.data_dir(ctx);
   let keys = android.no_backup_dir(ctx);
   let e = android.env(ctx);
@@ -510,7 +513,7 @@ function grouped(own s: App, g: p2p.Group): App {
   }
 }
 
-function request_missing(ctx: usize, mode: modes.Mode, need_mic: bool): () {
+function request_missing(ctx: android.App, mode: modes.Mode, need_mic: bool): () {
   let missing: string[] = [];
   if need_mic {
     missing = missing.append(MIC);

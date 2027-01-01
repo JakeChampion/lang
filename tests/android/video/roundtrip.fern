@@ -20,7 +20,9 @@ function c_seek(fd: i32, offset: i64, mode: i32): i64;
 pub function open_file(path: string, write: bool): Result[i32, frame.VideoError] {
   let name = jni.cstr(path);
   let fd = c_open(name, if write { 578 } else { 0 }, 384);
-  jni.free_buffer(name);
+  unsafe {
+    jni.free_buffer(name);
+  }
   if fd < 0 {
     return Err(frame.Platform);
   }

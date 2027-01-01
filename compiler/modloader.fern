@@ -1044,5 +1044,10 @@ pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
   for f in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...f, stdlib: path });
   }
-  ast.Module { ...mod, funcs: funcs }
+  // An impl in another module inherits the default methods of a trait.
+  let traits: ast.TraitDecl[] = [];
+  for td in mod.trait_decls {
+    traits = traits.append(ast.TraitDecl { ...td, methods: td.methods.map((m: ast.FuncDecl): ast.FuncDecl => ast.FuncDecl { ...m, stdlib: path }) });
+  }
+  ast.Module { ...mod, funcs: funcs, trait_decls: traits }
 }

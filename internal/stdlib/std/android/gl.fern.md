@@ -67,6 +67,7 @@ The root chunk keeps the order of the declarations.
 <<module introduction>>=
 // This module draws on the window of a NativeActivity app with the GPU,
 // through EGL and OpenGL ES 2.
+import "std/android/native_window";
 import "std/android";
 import "core/cmp";
 import "std/android/draw";
@@ -335,7 +336,9 @@ pub function program(vertex: string, fragment: string, attributes: string[]): i3
   for i in 0..attributes.len() {
     let name = jni.cstr(attributes[i]);
     gl_bind_attrib(id, i, name);
-    jni.free_buffer(name);
+    unsafe {
+      jni.free_buffer(name);
+    }
   }
   gl_link_program(id);
   gl_delete_shader(vs);
@@ -357,7 +360,9 @@ pub function program(vertex: string, fragment: string, attributes: string[]): i3
 pub function uniform(program: i32, name: string): i32 {
   let s = jni.cstr(name);
   let at = gl_uniform_location(program, s);
-  jni.free_buffer(s);
+  unsafe {
+    jni.free_buffer(s);
+  }
   at
 }
 ```
@@ -384,13 +389,13 @@ struct VideoPlaces { program: i32, screen: i32, dst: i32, matrix: i32, tex: i32 
 // `pbuffer` is the surface of one pixel that keeps the context current.
 // `surface` is the surface that the canvas draws on: a window, an image, or
 // `pbuffer` when the canvas is detached. `window` is 0 off a window.
-pub opaque struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: usize, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
+pub opaque struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: android.Window, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
 
 // A copy of `c` that shows on another surface. The caller makes sure that
 // `window` is a live ANativeWindow, that `surface` is an EGL surface of it,
 // and that `frame_id` and `frame_times` are functions of the EGL library, or
 // that each one is 0.
-pub unsafe function (c: Canvas) with_surface(window: usize, surface: usize, frame_id: usize, frame_times: usize): Canvas {
+pub unsafe function (c: Canvas) with_surface(window: android.Window, surface: usize, frame_id: usize, frame_times: usize): Canvas {
   Canvas { ...c, window: window, surface: surface, frame_id: frame_id, frame_times: frame_times }
 }
 
@@ -410,7 +415,7 @@ pub function (c: Canvas) surface(): usize {
 }
 
 // The ANativeWindow pointer of the surface, or 0.
-pub function (c: Canvas) window(): usize {
+pub function (c: Canvas) window(): android.Window {
   c.window
 }
 
@@ -538,7 +543,7 @@ pub function (c: Canvas) attach(w: android.Window): Canvas {
     if on.frame_times != 0 as usize {
       let timed = egl_surface_attrib(on.display, on.surface, EGL_TIMESTAMPS_ANDROID, 1);
     }
-    return Canvas { ...on, window: w.raw() };
+    return Canvas { ...on, window: w };
   }
   on
 }
@@ -565,7 +570,7 @@ pub function (c: Canvas) detach(): Canvas {
 // A canvas with no surface on the context of `c`, to attach to one more
 // window. `c` stays on its surface.
 pub function (c: Canvas) beside(): Canvas {
-  Canvas { ...c, surface: c.pbuffer, window: 0 as usize, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 }
+  Canvas { ...c, surface: c.pbuffer, window: native_window.none(), width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 }
 }
 
 // Sends the draws that follow to the surface of the canvas.
@@ -712,7 +717,7 @@ function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canv
     gl_enable(GL_BLEND);
     gl_blend_func(1, GL_ONE_MINUS_SRC_ALPHA);
     gl_enable(GL_SCISSOR_TEST);
-    return Some(Canvas { display: d, config: config, context: ctx, pbuffer: pbuffer, surface: pbuffer, window: 0 as usize, program: p, places: places, text: text, video: VideoPlaces { program: 0, screen: 0, dst: 0, matrix: 0, tex: 0 }, quad: quad, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0, left: 0, right: 1 << 30, frame_id: proc("eglGetNextFrameIdANDROID"), frame_times: proc("eglGetFrameTimestampsANDROID") });
+    return Some(Canvas { display: d, config: config, context: ctx, pbuffer: pbuffer, surface: pbuffer, window: native_window.none(), program: p, places: places, text: text, video: VideoPlaces { program: 0, screen: 0, dst: 0, matrix: 0, tex: 0 }, quad: quad, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0, left: 0, right: 1 << 30, frame_id: proc("eglGetNextFrameIdANDROID"), frame_times: proc("eglGetFrameTimestampsANDROID") });
   }
 }
 
@@ -797,7 +802,7 @@ pub function (c: Canvas) resume(): () {
 
 // Shows the frame that the canvas drew on its window.
 pub function (c: Canvas) present(): Shown {
-  if c.window == 0 as usize {
+  if c.window.is_none() {
     return NoWindow;
   }
   if egl_swap(c.display, c.surface) != 0 {
@@ -813,7 +818,9 @@ pub function (c: Canvas) present(): Shown {
 function proc(name: string): usize {
   let s = jni.cstr(name);
   let at = egl_proc(s);
-  jni.free_buffer(s);
+  unsafe {
+    jni.free_buffer(s);
+  }
   at
 }
 
@@ -829,7 +836,7 @@ const EGL_DISPLAY_PRESENT_TIME_ANDROID: i32 = 12346;
 // It is -1 when the canvas is not on a window, or the system does not tell
 // the times of frames.
 pub function (c: Canvas) next_frame(): i64 {
-  if c.window == 0 as usize || c.frame_id == 0 as usize {
+  if c.window.is_none() || c.frame_id == 0 as usize {
     return -1i64;
   }
   unsafe {
@@ -868,7 +875,7 @@ function told(ns: i64): i64 {
 // knows the times of a frame some frames after the frame, and keeps them
 // for some more frames.
 pub function (c: Canvas) frame_times(frame: i64): FrameTimes {
-  if frame < 0i64 || c.window == 0 as usize || c.frame_times == 0 as usize {
+  if frame < 0i64 || c.window.is_none() || c.frame_times == 0 as usize {
     return FrameTimes { done_ns: -1i64, taken_ns: -1i64, shown_ns: -1i64 };
   }
   unsafe {

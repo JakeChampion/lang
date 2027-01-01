@@ -977,8 +977,7 @@ func ListenErrorTypedSource(port int) string {
 	return fmt.Sprintf(`import "std/http";
 import "std/serve";
 import "std/platform";
-import "std/net";
-function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
+`+NetImports+NetCalls+`function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     return http.ok("ok");
 }
 function refused(r: Result[i32, serve.ListenError], port: i32): i32 {
@@ -1033,17 +1032,17 @@ function main(): i32 {
     return 0;
 }
 function free_port(): i32 {
-    let fd: Socket = tcp_listen(0);
-    let port: i32 = tcp_local_port(fd);
-    tcp_close(fd);
+    let fd: Socket = net_listen_any(0);
+    let port: i32 = net_port(fd);
+    net_close(fd);
     return port;
 }
 function rebinds(port: i32): bool {
-    let fd: Socket = tcp_listen(port);
+    let fd: Socket = net_listen_any(port);
     if (fd.fd < 0) {
         return false;
     }
-    tcp_close(fd);
+    net_close(fd);
     return true;
 }
 `, port)

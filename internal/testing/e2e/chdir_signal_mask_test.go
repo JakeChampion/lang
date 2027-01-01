@@ -75,23 +75,23 @@ function main(): i32 {
 const signalMaskSource = `import "std/signal";
 
 function main(): i32 {
-    let bit: i64 = 2 as i64;
+    let int = signal.set_of([signal.SIGINT]);
     // Start from a known state rather than assuming one.
-    signal.unblock(bit);
-    if ((signal.block(0 as i64) & bit) != (0 as i64)) { return 61; }
+    signal.unblock(int);
+    if (signal.blocked().has(signal.SIGINT)) { return 61; }
     // Blocking answers the mask as it was: without the bit.
-    let prev: i64 = signal.block(bit);
-    if ((prev & bit) != (0 as i64)) { return 62; }
-    if ((signal.block(0 as i64) & bit) == (0 as i64)) { return 63; }
+    let prev = signal.block(int);
+    if (prev.has(signal.SIGINT)) { return 62; }
+    if (!signal.blocked().has(signal.SIGINT)) { return 63; }
     // Unblocking answers the mask as it was: WITH the bit.
-    let p2: i64 = signal.unblock(bit);
-    if ((p2 & bit) == (0 as i64)) { return 64; }
-    if ((signal.block(0 as i64) & bit) != (0 as i64)) { return 65; }
+    let p2 = signal.unblock(int);
+    if (!p2.has(signal.SIGINT)) { return 64; }
+    if (signal.blocked().has(signal.SIGINT)) { return 65; }
     // Replace outright rather than adding to or removing from.
-    signal.set_blocked(bit);
-    if ((signal.block(0 as i64) & bit) == (0 as i64)) { return 66; }
-    signal.set_blocked(0 as i64);
-    if (signal.block(0 as i64) != (0 as i64)) { return 67; }
+    signal.set_blocked(int);
+    if (!signal.blocked().has(signal.SIGINT)) { return 66; }
+    signal.set_blocked(signal.set_of([]));
+    if (!signal.blocked().is_empty()) { return 67; }
     return 0;
 }`
 
@@ -99,15 +99,15 @@ const signalDispositionSource = `import "std/result";
 import "std/signal";
 
 function main(): i32 {
-    if (signal.default(2).is_err()) { return 61; }
-    if (signal.disposition(2) != Some(signal.Default)) { return 62; }
-    if (signal.ignore(2).is_err()) { return 63; }
-    if (signal.disposition(2) != Some(signal.Ignored)) { return 64; }
-    if (signal.default(2).is_err()) { return 65; }
-    if (signal.disposition(2) != Some(signal.Default)) { return 66; }
+    if (signal.default(signal.SIGINT).is_err()) { return 61; }
+    if (signal.disposition(signal.SIGINT) != Some(signal.Default)) { return 62; }
+    if (signal.ignore(signal.SIGINT).is_err()) { return 63; }
+    if (signal.disposition(signal.SIGINT) != Some(signal.Ignored)) { return 64; }
+    if (signal.default(signal.SIGINT).is_err()) { return 65; }
+    if (signal.disposition(signal.SIGINT) != Some(signal.Default)) { return 66; }
     // SIGKILL cannot be caught or ignored: EINVAL, not a silent success.
-    if (signal.ignore(9).is_ok()) { return 67; }
-    if (signal.default(9).is_ok()) { return 68; }
+    if (signal.ignore(signal.SIGKILL).is_ok()) { return 67; }
+    if (signal.default(signal.SIGKILL).is_ok()) { return 68; }
     return 0;
 }`
 

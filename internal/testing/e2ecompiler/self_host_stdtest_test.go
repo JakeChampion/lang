@@ -730,6 +730,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"android_trace", langSrcAbs(t, "tests/stdlib/android_trace_test.fern"), ""},
 		{"android_sensors", langSrcAbs(t, "tests/stdlib/android_sensors_test.fern"), ""},
 		{"android_thermal", langSrcAbs(t, "tests/stdlib/android_thermal_test.fern"), ""},
+		{"android_handles", langSrcAbs(t, "tests/stdlib/android_handles_test.fern"), ""},
 		{"android_fonts", langSrcAbs(t, "tests/stdlib/android_fonts_test.fern"), ""},
 		{"jni_bind", langSrcAbs(t, "tests/stdlib/jni_bind_test.fern"), ""},
 		{"android_testkit", langSrcAbs(t, "tests/stdlib/android_testkit_test.fern"), ""},

@@ -47,7 +47,7 @@ const udpSendmmsgProgram = e2eharness.NetImports + e2eharness.NetCalls + `functi
     let connected = sent.0.add(empty, [[7u8, 8u8]], 2).send(fd);
     assert(net_count(connected.1) == 1);
     assert(net_count(connected.0.send(fd).1) == 0);
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `

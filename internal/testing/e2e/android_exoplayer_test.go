@@ -18,20 +18,23 @@ import "testing"
 // local frame that it starts, and the player keeps three global references
 // until close.
 func TestAndroidExoplayer(t *testing.T) {
-	const src = `import "std/android/exoplayer";
+	const src = `import "std/android";
+import "std/android/exoplayer";
 import "std/android/handler";
 import "std/android/player";
 import "std/jni";
 function of(l: usize, h: usize, s: usize, slot: i32): exoplayer.Player {
   return exoplayer.Player { listener: unsafe { jni.global_from_raw(l) }, handler: handler.Handler { held: unsafe { jni.global_from_raw(h) } }, state: unsafe { jni.global_from_raw(s) }, slot: slot };
 }
-pub function make(ctx: usize): i32 {
+pub function make(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if let Some(p) = exoplayer.new(ctx, "dev.fern.test.Exo") {
     return p.slot;
   }
   return -1;
 }
-pub function act(ctx: usize, l: usize, h: usize, s: usize, slot: i32, what: i32): i64 {
+pub function act(raw: usize, l: usize, h: usize, s: usize, slot: i32, what: i32): i64 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let p = of(l, h, s, slot);
   if (what == 0) {
     return if (exoplayer.open(ctx, p, "http://x/a.mkv")) { 1i64 } else { 0i64 };
@@ -81,17 +84,18 @@ pub function act(ctx: usize, l: usize, h: usize, s: usize, slot: i32, what: i32)
   return 1i64;
 }
 pub function on_message(e: usize, l: usize, m: usize): u8 {
-  return exoplayer.handle(unsafe { jni.env_from_raw(e) }, l, m);
+  return exoplayer.handle(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(l) }, unsafe { jni.object_from_raw(m) });
 }
 pub function on_events(e: usize, l: usize, x: usize, ev: usize): () {
-  exoplayer.events(unsafe { jni.env_from_raw(e) }, l, x, ev);
+  exoplayer.events(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(l) }, unsafe { jni.object_from_raw(x) }, unsafe { jni.object_from_raw(ev) });
 }
 pub function on_cues(e: usize, l: usize, g: usize): () {
-  exoplayer.cues(unsafe { jni.env_from_raw(e) }, l, g);
+  exoplayer.cues(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(l) }, unsafe { jni.object_from_raw(g) });
 }
 // The size, the red and the alpha of the first pixel, and the box of the
 // one image cue, or the number of cues.
-pub function pictures(ctx: usize, l: usize, h: usize, s: usize, slot: i32): i64 {
+pub function pictures(raw: usize, l: usize, h: usize, s: usize, slot: i32): i64 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let got = exoplayer.image_cues(ctx, of(l, h, s, slot));
   if (got.len() != 1) {
     return got.len() as i64;
@@ -504,13 +508,15 @@ func TestAndroidExoplayerOutput(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/exoplayer";
 import "std/jni";
-pub function types(ctx: usize): i32 {
+pub function types(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let t = exoplayer.passthrough_types(ctx);
   let eac3 = if (t.contains("audio/eac3")) { 10 } else { 0 };
   let truehd = if (t.contains("audio/true-hd")) { 1 } else { 0 };
   return t.len() * 100 + eac3 + truehd;
 }
-pub function rate(ctx: usize, w: usize, milli: i32): i32 {
+pub function rate(raw: usize, w: usize, milli: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (exoplayer.match_frame_rate(ctx, unsafe { android.window_from_raw(w) }, milli as f32 / 1000.0f32)) { 1 } else { 0 };
 }
 `

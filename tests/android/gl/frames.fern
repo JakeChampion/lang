@@ -3,6 +3,7 @@
 // internal/testing/e2e loads it with Mesa's OpenGL ES on the host. Mesa
 // does not tell the times of frames, so two functions of this file stand
 // for the two EGL functions of Android.
+import "std/android/native_window";
 import "std/android/gl";
 
 @callback("frame_id")
@@ -82,8 +83,8 @@ pub function check(): i32 {
   if c.next_frame() == -1i64 && same(c.frame_times(40i64), -1i64, -1i64, -1i64) {
     n += 1;
   }
-  let shown = unsafe { c.with_surface(5 as usize, 7 as usize, frame_id_entry(), frame_times_entry()) };
-  if (shown.next_frame() == 41i64 && unsafe { shown.with_surface(5 as usize, 8 as usize, frame_id_entry(), frame_times_entry()) }.next_frame() == -1i64) {
+  let shown = unsafe { c.with_surface(unsafe { native_window.from_raw(5 as usize) }, 7 as usize, frame_id_entry(), frame_times_entry()) };
+  if (shown.next_frame() == 41i64 && unsafe { shown.with_surface(unsafe { native_window.from_raw(5 as usize) }, 8 as usize, frame_id_entry(), frame_times_entry()) }.next_frame() == -1i64) {
     n += 10;
   }
   if same(shown.frame_times(40i64), 100i64, 200i64, 300i64) && same(shown.frame_times(41i64), 400i64, 0i64, 0i64) && same(shown.frame_times(42i64), 500i64, 501i64, -1i64) && same(shown.frame_times(43i64), -1i64, -1i64, -1i64) && same(shown.frame_times(-1i64), -1i64, -1i64, -1i64) {

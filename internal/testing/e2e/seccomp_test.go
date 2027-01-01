@@ -196,11 +196,11 @@ function main(): i32 {
     if (t > 0) { return 0; }
     return 1;
 }`},
-		{"sockets", `function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+		{"sockets", e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    let port: i32 = tcp_local_port(fd);
-    tcp_close(fd);
+    let port: i32 = net_port(fd);
+    net_close(fd);
     if (port <= 0) { return 2; }
     return 0;
 }`},
@@ -209,18 +209,18 @@ import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    if (signal.catch(10).is_err()) { return 1; }
+    if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
     match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    match (signal.send(0, 10)) {
+    match (signal.send(0, signal.sigusr1())) {
         Ok(_) => {},
         Err(_) => { return 3; }
     }
     let n: i32 = 0;
     while (n < 5000) {
-        if (signal.taken(10)) {
+        if (signal.taken(signal.sigusr1())) {
             print("caught");
             return 0;
         }
@@ -232,18 +232,18 @@ function main(): i32 {
 		{"raised signal", `import "std/result";
 import "std/signal";
 function main(): i32 {
-    if (signal.catch(10).is_err()) { return 1; }
-    if (signal.raise(10).is_err()) { return 2; }
-    if (!signal.taken(10)) { return 3; }
+    if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
+    if (signal.raise(signal.sigusr1()).is_err()) { return 2; }
+    if (!signal.taken(signal.sigusr1())) { return 3; }
     print("raised");
     return 0;
 }`},
 		{"interrupting catch", `import "std/result";
 import "std/signal";
 function main(): i32 {
-    if (signal.catch_interrupting(10).is_err()) { return 1; }
-    if (signal.raise(10).is_err()) { return 2; }
-    if (!signal.taken(10)) { return 3; }
+    if (signal.catch_interrupting(signal.sigusr1()).is_err()) { return 1; }
+    if (signal.raise(signal.sigusr1()).is_err()) { return 2; }
+    if (!signal.taken(signal.sigusr1())) { return 3; }
     print("caught");
     return 0;
 }`},
@@ -358,10 +358,10 @@ func injectSyscall(nr int, args ...uint64) func(string) string {
 const sandboxArgProg = `import "std/filesystem";
 import "std/process";
 import "std/terminal";
-function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    tcp_close(fd);
+    net_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
     if (!process.disable_dumps()) { return 3; }
     let Ok(q) = process.new_pipe() else { return 4; };

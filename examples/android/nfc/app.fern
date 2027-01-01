@@ -18,24 +18,26 @@ import "./tags";
 import "./wallet";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
 @jni("dev.fern.nfc.Card extends android.nfc.cardemulation.HostApduService", "byte[] processCommandApdu(byte[], android.os.Bundle)")
-pub function card_command(env: jni.Env, thiz: usize, apdu: usize, extras: usize): usize {
-  hce.command(env, thiz, apdu, app_main_entry())
+pub function card_command(env: jni.Env, thiz: jni.Object, apdu: jni.Object, extras: jni.Object): usize {
+  unsafe { hce.command(env, thiz, apdu, app_main_entry()) }
 }
 
 @jni("dev.fern.nfc.Card", "void onDeactivated(int)")
-pub function card_deactivated(env: jni.Env, thiz: usize, reason: i32): () {
+pub function card_deactivated(env: jni.Env, thiz: jni.Object, reason: i32): () {
   hce.deactivated(env, reason);
 }
 
 @jni("dev.fern.nfc.Card", "void onDestroy()")
-pub function card_destroyed(env: jni.Env, thiz: usize): () {
+pub function card_destroyed(env: jni.Env, thiz: jni.Object): () {
   hce.destroyed(env, thiz);
 }
 
@@ -43,13 +45,13 @@ pub function card_destroyed(env: jni.Env, thiz: usize): () {
 const NUMBER_SIZE: i32 = 8;
 
 // The file of the card: its number and its points.
-function card_file(ctx: usize): string {
+function card_file(ctx: android.App): string {
   android.data_dir(ctx) + "/card.kv"
 }
 
 // The number and the points of the card of this phone. The first start
 // makes a number at random and keeps it.
-function kept_card(ctx: usize): (u8[], i32) {
+function kept_card(ctx: android.App): (u8[], i32) {
   let path = card_file(ctx);
   let store = kv.open(path).unwrap_or(kv.empty(path));
   if let Ok(number) = hex.decode(store.text("number", "")) {
@@ -64,7 +66,7 @@ function kept_card(ctx: usize): (u8[], i32) {
   (number, 0)
 }
 
-function keep_points(ctx: usize, points: i32): () {
+function keep_points(ctx: android.App, points: i32): () {
   let path = card_file(ctx);
   let Ok(store) = kv.open(path) else {
     return;
@@ -90,7 +92,8 @@ function system(event: android.Event): Option[wallet.Msg] {
   Some(wallet.Heard(tags.input(ev)))
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let (number, points) = kept_card(ctx);
   let adapter = nfc.open(ctx);
   let d = wallet.Device {

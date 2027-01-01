@@ -328,8 +328,7 @@ func StartEchoListener(t *testing.T) int {
 func DnsDialSource(first string, port int) string {
 	return fmt.Sprintf(`import "std/dns";
 import "std/time";
-import "std/net";
-
+`+NetImports+NetCalls+`
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -350,10 +349,10 @@ function main(): i32 {
     let opts: dns.DialOptions = dns.DialOptions { fallback: time.duration_millis(200 as i64), timeout: time.duration_seconds(5 as i64) };
     match (dns.connect_race([first, net.ipv4_loopback()], %d, opts)) {
         Ok(sock) => {
-            tcp_send_bytes(sock, [104u8, 105u8]);
+            net_write(sock, [104u8, 105u8]);
             let got: u8[] = recv(sock, 16);
             print(unsafe { string_from_bytes_unchecked(got) });
-            tcp_close(sock);
+            net_close(sock);
             return 0;
         },
         Err(e) => { print(e.message()); return 2; }

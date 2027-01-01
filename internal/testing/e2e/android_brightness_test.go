@@ -11,19 +11,20 @@ func TestAndroidBrightnessAndVolume(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): () {
+pub function wire(raw: usize, activity: usize, read: i32, write: i32, e: usize): () {
+  let ctx = unsafe { app_from_raw(raw) };
   unsafe {
-    Context.c_store_activity(ctx, activity);
-    Context.c_store_ui_read(ctx, read);
-    Context.c_store_ui_write(ctx, write);
-    Context.c_store_env(ctx, e);
+    Context.c_store_activity(ctx.raw(), activity);
+    Context.c_store_ui_read(ctx.raw(), read);
+    Context.c_store_ui_write(ctx.raw(), write);
+    Context.c_store_env(ctx.raw(), e);
   }
 }
-pub function light(ctx: usize, permille: i32): () { brightness(ctx, permille as f32 / 1000.0f32); }
-pub function requests(ctx: usize, read: i32): i32 { return on_ui_request(read, 0, ctx); }
-pub function level(ctx: usize): i32 { let (v, m) = volume(ctx); return v * 100 + m; }
-pub function set_level(ctx: usize, v: i32): () { set_volume(ctx, v); }
-pub function system_light(ctx: usize): i32 { return (system_brightness(ctx) * 1000.0f32) as i32; }
+pub function light(raw: usize, permille: i32): () { let ctx = unsafe { app_from_raw(raw) }; brightness(ctx, permille as f32 / 1000.0f32); }
+pub function requests(raw: usize, read: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return on_ui_request(read, 0, ctx.raw()); }
+pub function level(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; let (v, m) = volume(ctx); return v * 100 + m; }
+pub function set_level(raw: usize, v: i32): () { let ctx = unsafe { app_from_raw(raw) }; set_volume(ctx, v); }
+pub function system_light(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return (system_brightness(ctx) * 1000.0f32) as i32; }
 `
 	const check = `#include <stdint.h>
 #include <stdio.h>
@@ -170,8 +171,8 @@ int main(int argc, char **argv) {
 func TestJNIFloatFieldSetters(t *testing.T) {
 	const src = `import "std/jni";
 pub function set_all(env: usize): () {
-  jni.set_float_field(unsafe { jni.env_from_raw(env) }, 11 as usize, unsafe { jni.field_id_from_raw(21 as usize) }, 1.5f32);
-  jni.set_double_field(unsafe { jni.env_from_raw(env) }, 12 as usize, unsafe { jni.field_id_from_raw(22 as usize) }, -2.25);
+  jni.set_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(11 as usize) }, unsafe { jni.field_id_from_raw(21 as usize) }, 1.5f32);
+  jni.set_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(12 as usize) }, unsafe { jni.field_id_from_raw(22 as usize) }, -2.25);
   jni.set_static_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(13 as usize) }, unsafe { jni.static_field_id_from_raw(23 as usize) }, 0.125f32);
   jni.set_static_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(14 as usize) }, unsafe { jni.static_field_id_from_raw(24 as usize) }, 1e300);
 }

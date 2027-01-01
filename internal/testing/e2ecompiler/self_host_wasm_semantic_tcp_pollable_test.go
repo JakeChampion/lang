@@ -19,13 +19,13 @@ func TestSelfHostWasmSemanticTCPPollable(t *testing.T) {
 	driver := h.cli
 	src, wat := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.wat")
 	const probe = `import "std/poll";
-function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
     let p = poll.socket(fd.fd);
     if (p.token < 0) { return 2; }
     if (!p.close()) { return 3; }
-    return tcp_close(fd);
+    return net_close(fd);
 }`
 	if err := os.WriteFile(src, []byte(probe), 0o644); err != nil {
 		t.Fatal(err)

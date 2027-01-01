@@ -26,7 +26,7 @@ function count(what: i32): i32;
 function mode(value: i32): ();
 
 function open(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
-  let src = match source.open(env(), context(), "content://mock/native-aac", 2097152i64) { Ok(value) => value, Err(_) => { return Err(91); } };
+  let src = match source.open(env(), unsafe { jni.object_from_raw(context()) }, "content://mock/native-aac", 2097152i64) { Ok(value) => value, Err(_) => { return Err(91); } };
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => {
     reads.set(reads.get() + 1);
     src.read_at(offset, count)
@@ -41,7 +41,7 @@ function open(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
 }
 
 function empty(stage: i32): app.App {
-  app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: stage, resume_ns: 1500000000i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }
+  app.App { ctx: unsafe { android.app_from_raw(0 as usize) }, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: stage, resume_ns: 1500000000i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }
 }
 
 function cleared(s: app.App): bool {

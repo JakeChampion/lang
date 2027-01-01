@@ -73,6 +73,7 @@ struct Pair[A, B] { a: A, b: B }
 }
 @noinline function side(i: i32): Side { if i % 2 == 0 { Left(Left { n: i }) } else { Right(Right { n: i as i64 }) } }
 @noinline function weight(s: Side): i64 { match s { Left(l) => l.n as i64, Right(r) => r.n * 2i64 } }
+@noinline function dense(p: Port): i32 { match p.n { 0 => 11, 1 => 5, 2 => 23, 3 => 7, 4 => 31, 5 => 2, _ => 1 } }
 @noinline function said(x: dyn Speaks): string { x.speak() }
 
 function main(): i32 {
@@ -99,7 +100,7 @@ function main(): i32 {
   let cell = cell_new(big);
   cell.set(next(cell.get()));
   eprint(f"{cell.get()} {Mark { n: 4000000000u32 }.n} {Word { n: 18000000000000000000u64 } == Word { n: 1u64 }}");
-  eprint(f"{weight(side(4))} {weight(side(5))} {said(Named { n: 8 })}");
+  eprint(f"{weight(side(4))} {weight(side(5))} {said(Named { n: 8 })} {dense(h.port)} {dense(Port { n: 4 })}");
   let before = bench.alloc_count();
   let id = Id { n: 0i64 };
   let seen = 0i64;
@@ -122,7 +123,7 @@ Id { n: 5000000000 } false
 Id { n: 5000000000 }/3 7/3
 Id { n: 5000000000 } 1 Id { n: 5000000000 } 1 1 2
 Id { n: 5000000001 } 4000000000 false
-4 10 named 8
+4 10 named 8 23 31
 1001000 1001
 `
 

@@ -1217,10 +1217,6 @@ function fail(so: io_buffered.BufWriter, msg: string, status: i32): () {
 
 struct Piece { w: Writer, pid: i32 }
 
-function sig_pipe(): i32 {
-  13
-}
-
 function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
   if !s.filter {
     return Piece { w: open_out(name), pid: 0 };
@@ -1246,7 +1242,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   if pid == 0 {
     let _ = p.r.dup_onto(0);
     if s.sigpipe_default {
-      let _ = signal.default(sig_pipe());
+      let _ = signal.default(signal.SIGPIPE);
     }
     let rc = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
     let _ = ep.w.write((-rc).to_string());
@@ -1321,16 +1317,15 @@ function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): (
   if st < 0 {
     fail(so, "waiting for child process: " + errno.text(-st), 1);
   }
-  let sig = st & 127;
-  if sig != 0 && sig != sig_pipe() {
-    let signame = signals.name(sig);
-    if signame == "" {
-      signame = sig.to_string();
+  if let Some(sig) = signal.of(st & 127) {
+    if sig != signal.SIGPIPE {
+      let signame = signals.name(sig).unwrap_or(sig.number().to_string());
+      fail(so, "with FILE=" + gnu.quotef(name) + ", signal " + signame + " from command: " + s.command, 128 + sig.number());
     }
-    fail(so, "with FILE=" + gnu.quotef(name) + ", signal " + signame + " from command: " + s.command, 128 + sig);
+    return;
   }
   let code = st >> 8 & 255;
-  if sig == 0 && code != 0 {
+  if code != 0 {
     fail(so, "with FILE=" + gnu.quotef(name) + ", exit " + code.to_string() + " from command: " + s.command, code);
   }
 }
@@ -1488,8 +1483,8 @@ pub function main(): i32 {
   }
   let suffix = suffix_new(s.alpha, shape.0, shape.1, s.start);
   if s.filter {
-    s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == Some(signal.Default) };
-    let _ = signal.ignore(sig_pipe());
+    s = Settings { ...s, sigpipe_default: signal.disposition(signal.SIGPIPE) == Some(signal.Default) };
+    let _ = signal.ignore(signal.SIGPIPE);
   }
 
   let reader = open_input(path);

@@ -7,7 +7,8 @@ import "testing"
 // starts with, WINDOW_FORMAT_RGB_565. A loop with no activity sets no format.
 func TestAndroidTranslucent(t *testing.T) {
 	const src = `import "std/android";
-pub function translucent(ctx: usize, on: i32): () {
+pub function translucent(raw: usize, on: i32): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.translucent(ctx, on != 0);
 }
 `

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostWasmSocketReadDeadline(t *testing.T) {
@@ -30,16 +32,15 @@ func TestSelfHostWasmSocketReadDeadline(t *testing.T) {
 			}()
 			dir := t.TempDir()
 			src, bin := filepath.Join(dir, "deadline.fern"), filepath.Join(dir, "deadline.wasm")
-			program := fmt.Sprintf(`import "std/net";
-import "std/time";
-function main(): i32 {
-    let fd: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+			program := fmt.Sprintf(`import "std/time";
+`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let fd: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     assert(fd.fd >= 0);
     match (net.read_deadline(fd, 1, time.duration_millis(10i64))) {
         Ok(net.Elapsed()) => {},
         _ => { assert(false); }
     }
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `, listener.Addr().(*net.TCPAddr).Port)

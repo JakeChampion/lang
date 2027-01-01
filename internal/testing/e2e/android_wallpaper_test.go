@@ -113,48 +113,50 @@ func TestApkWallpaper(t *testing.T) {
 // Handler of the engine. The main thread keeps it, tells Android to read
 // the colours, and gives it to each onComputeColors.
 func TestAndroidWallpaper(t *testing.T) {
-	const src = `import "std/android/wallpaper";
+	const src = `import "std/android";
+import "std/android/wallpaper";
 import "std/jni";
 pub function make(e: usize, service: usize): usize {
-  return wallpaper.engine(unsafe { jni.env_from_raw(e) }, service, "dev.fern.papertest.Engine", 0 as usize);
+  return unsafe { wallpaper.engine(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, "dev.fern.papertest.Engine", 0 as usize) };
 }
 pub function on_create(e: usize, engine: usize, holder: usize): () {
-  wallpaper.created(unsafe { jni.env_from_raw(e) }, engine, holder);
+  wallpaper.created(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(holder) });
 }
 pub function on_surface(e: usize, engine: usize, holder: usize): () {
-  wallpaper.surface_created(unsafe { jni.env_from_raw(e) }, engine, holder);
+  wallpaper.surface_created(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(holder) });
 }
 pub function on_size(e: usize, engine: usize, holder: usize, width: i32, height: i32): () {
-  wallpaper.surface_changed(unsafe { jni.env_from_raw(e) }, engine, holder, 1, width, height);
+  wallpaper.surface_changed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(holder) }, 1, width, height);
 }
 pub function on_gone(e: usize, engine: usize, holder: usize): () {
-  wallpaper.surface_destroyed(unsafe { jni.env_from_raw(e) }, engine, holder);
+  wallpaper.surface_destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(holder) });
 }
 pub function on_visible(e: usize, engine: usize, visible: i32): () {
-  wallpaper.visibility(unsafe { jni.env_from_raw(e) }, engine, visible as u8);
+  wallpaper.visibility(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, visible as u8);
 }
 pub function on_offsets(e: usize, engine: usize, x_pixels: i32): () {
-  wallpaper.offsets(unsafe { jni.env_from_raw(e) }, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
+  wallpaper.offsets(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
 }
 pub function on_touch(e: usize, engine: usize, motion: usize): () {
-  wallpaper.touchable(unsafe { jni.env_from_raw(e) }, engine, true);
-  wallpaper.touched(unsafe { jni.env_from_raw(e) }, engine, motion);
+  wallpaper.touchable(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, true);
+  wallpaper.touched(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(motion) });
 }
 pub function on_engine_destroy(e: usize, engine: usize): () {
-  wallpaper.engine_destroyed(unsafe { jni.env_from_raw(e) }, engine);
+  wallpaper.engine_destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) });
 }
 pub function on_service_destroy(e: usize, service: usize): () {
-  wallpaper.service_destroyed(unsafe { jni.env_from_raw(e) }, service);
+  wallpaper.service_destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
-pub function paint(ctx: usize, slot: i32, primary: i32, dark_text: i32): i32 {
+pub function paint(raw: usize, slot: i32, primary: i32, dark_text: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let c = wallpaper.Colors { primary: primary, secondary: Some(-2136294452), tertiary: None, dark_text: dark_text != 0, dark_theme: false };
   return if (wallpaper.set_colors(ctx, "dev.fern.papertest.Engine", wallpaper.Engine { slot: slot }, c)) { 1 } else { 0 };
 }
 pub function on_message(e: usize, engine: usize, msg: usize): i32 {
-  return wallpaper.message(unsafe { jni.env_from_raw(e) }, engine, msg) as i32;
+  return wallpaper.message(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) }, unsafe { jni.object_from_raw(msg) }) as i32;
 }
 pub function on_colors(e: usize, engine: usize): usize {
-  return wallpaper.colors(unsafe { jni.env_from_raw(e) }, engine);
+  return wallpaper.colors(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(engine) });
 }
 `
 	const android = `

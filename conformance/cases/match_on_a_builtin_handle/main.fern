@@ -1,6 +1,39 @@
 // A built-in handle is a struct with one field, `fd`. A struct pattern binds
 // the descriptor, and a literal field pattern compares it.
 
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
 function reader_fd(r: Reader): i32 {
   match (r) {
     Reader { fd } => {
@@ -63,8 +96,8 @@ function main(): i32 {
   print(writer_name(stdout()));
   print(writer_name(stderr()));
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
+  let ls: Socket = net_listen(lo, 0, 16, false);
   print(f"listener open: {socket_is_open(ls)}");
-  print(f"close: {tcp_close(ls)}");
+  print(f"close: {net_close(ls)}");
   return 0;
 }

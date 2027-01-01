@@ -882,6 +882,10 @@ function shared_export_refusal(merged: ast.Module, names: string[]): string {
     if jni.len() > 0 {
       return "-export " + n + ": " + jni;
     }
+    let shape = cabi.entry_refusal(merged.funcs[k], merged.structs);
+    if shape.len() > 0 {
+      return "-export " + n + ": " + shape;
+    }
   }
   ""
 }
@@ -1026,6 +1030,44 @@ function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
   None
 }
 
+// The function `name`, which takes a register frame and calls `t`.
+function frame_func(m: ast.Module, t: ast.FuncDecl, target: platforms.Target, name: string): ast.FuncDecl {
+  let gen = parser.parse_module(lexer.tokenize(cabi.frame_body(t, m.structs, target, name)));
+  ast.FuncDecl { ...gen.funcs[0], module: t.module, stdlib: t.stdlib, line: t.line, col: t.col }
+}
+
+// The module with a frame function for each function of `names` that has a
+// struct in its signature. The C entry of such an export calls it.
+function export_frames(m: ast.Module, names: string[], target: platforms.Target): ast.Module {
+  if !is_native_target(target) && !is_freestanding(target) {
+    return m;
+  }
+  let made: ast.FuncDecl[] = [];
+  for n in names {
+    let Some(k) = export_func_index(m, n) else {
+      continue;
+    };
+    let t = m.funcs[k];
+    let name = cabi.FRAME_PREFIX + t.name;
+    if t.all_type_params.len() == 0 && cabi.has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
+      made = made.append(frame_func(m, t, target, name));
+    }
+  }
+  if made.len() == 0 {
+    return m;
+  }
+  ast.Module { ...m, funcs: m.funcs.concat(made) }
+}
+
+// The function that the C entry of `f` calls: the frame function of `f`,
+// where it has one.
+function entry_target(merged: ast.Module, f: ast.FuncDecl): ast.FuncDecl {
+  if let Some(k) = export_func_index(merged, cabi.FRAME_PREFIX + f.name) {
+    return merged.funcs[k];
+  }
+  f
+}
+
 // The module where the callback declaration of a target with a struct in its
 // signature names a function that takes a register frame and calls the target.
 function callback_frames(m: ast.Module, target: platforms.Target): ast.Module {
@@ -1040,8 +1082,7 @@ function callback_frames(m: ast.Module, target: platforms.Target): ast.Module {
       let name = cabi.FRAME_PREFIX + t.name;
       if !util.has_str(names, name) {
         names = names.append(name);
-        let gen = parser.parse_module(lexer.tokenize(cabi.frame_body(t, m.structs, target, name)));
-        made = made.append(ast.FuncDecl { ...gen.funcs[0], module: t.module, stdlib: t.stdlib, line: t.line, col: t.col });
+        made = made.append(frame_func(m, t, target, name));
       }
       funcs = funcs.append(ast.FuncDecl { ...f, import_wit: name });
     } else {
@@ -1666,7 +1707,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
 // or the first refusal of either.
-function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, java_dir: string): (ast.Module, JniMethod[], string) {
+function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, exports: string[], java_dir: string): (ast.Module, JniMethod[], string) {
   let none: JniMethod[] = [];
   let callback_bad = callback_refusal(m);
   if callback_bad.len() > 0 {
@@ -1676,7 +1717,7 @@ function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, 
   if import_bad.len() > 0 {
     return (m, none, import_bad);
   }
-  let imported = native_imports(callback_frames(m, target), target, shared);
+  let imported = native_imports(export_frames(callback_frames(m, target), exports, target), target, shared);
   let (jni, jni_bad) = jni_build_methods(imported, target, shared, java_dir);
   if jni_bad.len() > 0 {
     return (imported, jni, jni_bad);
@@ -2139,7 +2180,9 @@ function shared_exports(merged: ast.Module, shared: bool, export_list: string, j
       continue;
     };
     let f = merged.funcs[k];
-    merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: f.name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    for entry in util.distinct([f.name, entry_target(merged, f).name]) {
+      merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: entry, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    }
   }
   (merged, roots, "")
 }
@@ -2161,7 +2204,7 @@ function export_entries(merged: ast.Module, names: string[], arm64: bool, harden
     let Some(k) = export_func_index(merged, n) else {
       continue;
     };
-    let f = merged.funcs[k];
+    let f = entry_target(merged, merged.funcs[k]);
     let unshared = norc.marked(merged, f);
     if arm64 {
       out += export_entry_arm64(f, n, harden, true, unshared, false);
@@ -2181,7 +2224,7 @@ pub function freestanding_exports(merged: ast.Module, names: string[], arm64: bo
     let Some(k) = export_func_index(merged, n) else {
       continue;
     };
-    let f = merged.funcs[k];
+    let f = entry_target(merged, merged.funcs[k]);
     if arm64 {
       out += "    .globl " + n + "\n    .type " + n + ", %function\n" + n + ":\n" + export_entry_arm64(f, n, false, false, false, false);
     } else {
@@ -9169,7 +9212,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   let pkg_findings = package_findings(merged, pkgs, target);
-  let (bound, jni, bind_bad) = native_bindings(merged, target, shared, apk_opts.jni_java);
+  let export_names: string[] = if shared || is_freestanding(target) { shared_export_names(export_list, []) } else { [] };
+  let (bound, jni, bind_bad) = native_bindings(merged, target, shared, export_names, apk_opts.jni_java);
   if bind_bad.len() > 0 {
     eprint("fern: " + bind_bad);
     return 2;

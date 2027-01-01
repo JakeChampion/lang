@@ -3,13 +3,16 @@ package e2e
 import "testing"
 
 func TestAndroidLocationListener(t *testing.T) {
-	const src = `import "std/android/location";
-pub function listen(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/location";
+pub function listen(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(l) = location.start(ctx, "dev.fern.Where", true, 5000000000i64) else { return 0; };
   location.stop(ctx, l);
   return 1;
 }
-pub function last(ctx: usize): i32 {
+pub function last(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(f) = location.last(ctx, true) else { return 0; };
   return if (f.latitude == 1.25 && f.longitude == -2.5 && f.altitude == 3.75 && f.accuracy == 4.5f32 && f.speed == 5.5f32 && f.bearing == 6.5f32 && f.ms == 5000000000i64) { 1 } else { -1 };
 }`

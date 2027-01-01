@@ -50,11 +50,11 @@ func TestSelfHostWasmIRTcpConnect(t *testing.T) {
 	}
 
 	t.Run("connects_to_open_port", func(t *testing.T) {
-		src := fmt.Sprintf(`function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+		src := fmt.Sprintf(e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { write("refused\n"); return 0; }
     write("connected\n");
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`, openPort)
 		if got := run(t, "tcp_open", src); got != "connected" {
@@ -63,11 +63,11 @@ func TestSelfHostWasmIRTcpConnect(t *testing.T) {
 	})
 
 	t.Run("refused_on_closed_port_returns_negative", func(t *testing.T) {
-		src := fmt.Sprintf(`function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+		src := fmt.Sprintf(e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { write("refused\n"); return 0; }
     write("connected\n");
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`, closedPort)
 		if got := run(t, "tcp_closed", src); got != "refused" {

@@ -83,6 +83,7 @@ func (u *unitVariants) name(slot *ast.Expr, want ast.Type, module string) {
 			u.name(&n.Elems[i], elem, module)
 		}
 	case *ast.StructLit:
+		n.ConstModule = module
 		for i := range n.Fields {
 			u.name(&n.Fields[i].Value, u.fieldType(n.TypeName, n.Fields[i].Name), module)
 		}

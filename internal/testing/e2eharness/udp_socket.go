@@ -34,11 +34,11 @@ function main(): i32 {
     let peer: u8[] = [];
     let a: Socket = net_open(net.udp_socket(net_address(lo, 0)));
     if (a.fd < 0) { return fail(1); }
-    let pa: i32 = tcp_local_port(a);
+    let pa: i32 = net_port(a);
     if (pa <= 0) { return fail(2); }
     let b: Socket = net_open(net.udp_socket(net_address(lo, 0)));
     if (b.fd < 0) { return fail(3); }
-    let pb: i32 = tcp_local_port(b);
+    let pb: i32 = net_port(b);
     if (pb <= 0 || pb == pa) { return fail(4); }
     if (net_count(net.send_to(a, "ping".bytes(), net_address(lo, pb))) != 4) { return fail(5); }
     let buf: u8[] = zeros(16);
@@ -71,7 +71,7 @@ function main(): i32 {
         if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(17); }
         if (net_count(net.recv_into(a, buf, from)) >= 0) { return fail(18); }
     }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0) { return fail(19); }
+    if (net_close(a) != 0 || net_close(b) != 0) { return fail(19); }
     print("ok");
     return 42;
 }
@@ -122,7 +122,7 @@ function main(): i32 {
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
     let a: Socket = net_open(net.udp_socket_with(net_address(lo, 0), true));
     if (a.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(a);
+    let port: i32 = net_port(a);
     if (port <= 0) { return fail(2); }
     if (net_open(net.udp_socket(net_address(lo, port))).fd >= 0) { return fail(3); }
     if (net_open(net.udp_socket_with(net_address(lo, port), false)).fd >= 0) { return fail(4); }
@@ -134,22 +134,22 @@ function main(): i32 {
         if (net_count(net.send_to(s, "ping".bytes(), net_address(lo, port))) != 4) { return fail(7); }
         let buf: u8[] = zeros(16);
         if (net_count(net.recv_into(a, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(8); }
-        if (port_of(from) != tcp_local_port(s)) { return fail(9); }
-        if (tcp_close(a) != 0 || tcp_close(s) != 0) { return fail(10); }
+        if (port_of(from) != net_port(s)) { return fail(9); }
+        if (net_close(a) != 0 || net_close(s) != 0) { return fail(10); }
         print("ok");
         return 42;
     }
     let b: Socket = net_open(net.udp_socket_with(net_address(lo, port), true));
     if (b.fd < 0) { return fail(6); }
-    if (tcp_local_port(b) != port) { return fail(11); }
+    if (net_port(b) != port) { return fail(11); }
     if (net_done(net.set_nonblocking(a, true)) != 0 || net_done(net.set_nonblocking(b, true)) != 0) { return fail(12); }
     if (net_count(net.send_to(s, "ping".bytes(), net_address(lo, port))) != 4) { return fail(7); }
     let first: i32 = arrival(a, b, 4, from);
     if (first != 1 && first != 2) { return fail(13); }
-    if (port_of(from) != tcp_local_port(s)) { return fail(9); }
+    if (port_of(from) != net_port(s)) { return fail(9); }
     if (net_count(net.send_to(s, "again".bytes(), net_address(lo, port))) != 5) { return fail(14); }
     if (arrival(a, b, 5, from) != first) { return fail(15); }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0 || tcp_close(s) != 0) { return fail(10); }
+    if (net_close(a) != 0 || net_close(b) != 0 || net_close(s) != 0) { return fail(10); }
     print("ok");
     return 42;
 }
@@ -315,33 +315,33 @@ function settle(c: Socket): i32 {
 
 function main(): i32 {
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let ln: Socket = tcp_listen_with(lo, 0, 4, false);
+    let ln: Socket = net_listen(lo, 0, 4, false);
     if (ln.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     if (port <= 0) { return fail(2); }
-    let c: Socket = tcp_connect_with(lo, port, true);
+    let c: Socket = net_dial(lo, port, true);
     if (c.fd < 0) { return fail(3); }
     if (settle(c) != 0) { return fail(4); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(5); }
     if (net_done(net.connect_result(c)) != 0) { return fail(6); }
     // Blocking again for the exchange: loopback delivery is not synchronous
     // on every kernel, so a non-blocking read of the reply could find
     // nothing queued yet.
     if (net_done(net.set_nonblocking(c, false)) != 0) { return fail(7); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(8); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(8); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(9); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(10); }
+    if (net_write(a, [121u8, 111u8]) != 2) { return fail(10); }
     let back: u8[] = recv(c, 16);
     if (back.len() != 2 || back[0] != 121u8) { return fail(11); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
-    let c2: Socket = tcp_connect_with(lo, port, true);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
+    let c2: Socket = net_dial(lo, port, true);
     if (c2.fd >= 0) {
         let r: i32 = settle(c2);
-        tcp_close(c2);
+        net_close(c2);
         if (r != 0 - econnrefused()) { return fail(12); }
     } else if (c2.fd != 0 - econnrefused()) {
         return fail(13);
@@ -355,9 +355,7 @@ function main(): i32 {
 func NetConnectProbe() string {
 	return `import "std/clock";
 import "std/time";
-import "std/net";
-import "std/errno";
-
+` + NetImports + NetCalls + `
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -409,18 +407,18 @@ function main(): i32 {
         return fail(3);
     };
     if (settle(c) != 0) { return fail(4); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(5); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(6); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(6); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8) { return fail(7); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     match (net.connect_start(loopback(port))) {
         Ok(sock) => {
             let r: i32 = settle(sock);
-            tcp_close(sock);
+            net_close(sock);
             if (!refused(r)) { return fail(8); }
         },
         Err(e) => { if (!e.eq(net.ConnectionRefused)) { return fail(9); } },

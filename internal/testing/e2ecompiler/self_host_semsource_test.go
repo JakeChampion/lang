@@ -566,11 +566,11 @@ function pick_capture(k: i32, n: i32): i32 {
 }
 // A nested function with an owning parameter is a lambda bound to a name,
 // and the name's type spells the own the way the box's does.
-struct Tally { n: i32 }
-function use_of(n: i32, f: string, a: Tally): Tally { return Tally { n: a.n + f.len() + n }; }
+struct Tally { n: i32, tag: string }
+function use_of(n: i32, f: string, a: Tally): Tally { return Tally { n: a.n + f.len() + n, tag: a.tag }; }
 function scan(x: i32, f: string): Tally {
     function ve(n: i32, own a: Tally): Tally { return use_of(n, f, a); }
-    return fold_own(Tally { n: x }, ve);
+    return fold_own(Tally { n: x, tag: f }, ve);
 }
 // The same with an owning ARRAY parameter, whose own sits on the spelling's
 // base name under the array suffix.
