@@ -3860,7 +3860,7 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     NoTail | ValueTail => None,
   };
   if let Some(void_tail) = void_branches {
-    let (body, bp) = parse_block_body_mode(p, true, false, void_tail);
+    let (body, bp) = parse_block_body_nested(p, true, false, void_tail);
     return LetElseTail { else_body: else_body, rest: body, value_local: "", par: bp };
   }
   let rest: ast.Stmt[] = [];
