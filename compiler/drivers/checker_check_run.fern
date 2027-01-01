@@ -231,6 +231,39 @@ function test_let_types(): test.TestOutcome {
   test.pass()
 }
 
+// The types that the checker writes on the `match` and the `for` statements at
+// the top of the body of the function `name` of src.
+function head_types(src: string, name: string): string[] {
+  let mod = checker.annotate_module(parser.parse_module(lexer.tokenize(src)));
+  let out: string[] = [];
+  for fd in mod.funcs {
+    if fd.name != name {
+      continue;
+    }
+    for st in fd.body {
+      if let ast.StmtMatch(m) = st {
+        out = out.append(m.scrutinee_ty);
+      }
+      if let ast.StmtFor(f) = st {
+        out = out.append(f.iter_ty);
+      }
+    }
+  }
+  out
+}
+
+function test_head_types(): test.TestOutcome {
+  let src = "enum One[T] { Is(T), Not } function (o: One) has(): i32 { match o { Is(v) => { return 1; }, Not => { return 0; } } } function main(): i32 { let o: One[i32] = Is(3); match o { Is(v) => { return v; }, Not => {} } for x in [1.5] { } return 0; }";
+  let wants = [("main", "One[i32] f64[]"), ("has", "One[0_T]")];
+  for (name, want) in wants {
+    let got = head_types(src, name).join(" ");
+    if got != want {
+      return test.fail("the statements of " + name + " have the types \"" + got + "\", want \"" + want + "\"");
+    }
+  }
+  test.pass()
+}
+
 function main(): i32 {
   let r = test.new("checker");
   r = r.it("statement types", test_statement_types);
@@ -238,5 +271,6 @@ function main(): i32 {
   r = r.it("module verdicts", test_module_verdicts);
   r = r.it("receiver types", test_receiver_types);
   r = r.it("let types", test_let_types);
+  r = r.it("match and for types", test_head_types);
   r.finish()
 }

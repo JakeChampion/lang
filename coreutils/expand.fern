@@ -235,7 +235,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
     let ba = bsat;
     let na = nulat;
     if !converting || complete && (ta < 0 || ta >= hi) {
-      buf_push_bytes_range(h, buf, lo, hi);
+      h.push_bytes_range(buf, lo, hi);
     } else {
       if high >= 0 && high < lo {
         high = __scan_set_bytes(chunk, lo, high_set);
@@ -288,7 +288,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
           k = na;
         }
         if k > p {
-          buf_push_bytes_range(h, buf, p, k);
+          h.push_bytes_range(buf, p, k);
           if !has_wide || k <= high {
             column += (k - p) as u64;
             p = k;
@@ -311,7 +311,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
         let c = buf[p] as i32;
         p += 1;
         if c == 0 {
-          buf_push_byte(h, c);
+          h.push_byte(c);
           na = __memchr_bytes(buf, 0, p);
         } else if c == 8 {
           if column > 0 as u64 {
@@ -320,7 +320,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
           if idx > 0 {
             idx -= 1;
           }
-          buf_push_byte(h, c);
+          h.push_byte(c);
           ba = __memchr_bytes(buf, 8, p);
         } else {
           let target = 0 as u64;
@@ -337,7 +337,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
           let need = target - column;
           column = target;
           if need <= 8 as u64 {
-            buf_push_range(h, pad, 0, need as i32);
+            h.push_range(pad, 0, need as i32);
           } else {
             while need > 0 as u64 {
               let take = 4096;
@@ -347,9 +347,9 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
               while pad.len() < take {
                 pad += pad;
               }
-              buf_push_range(h, pad, 0, take);
+              h.push_range(pad, 0, take);
               need = need - take as u64;
-              if buf_len(h) >= block_size() {
+              if h.len() >= block_size() {
                 o = gnu.flush(o);
               }
             }
@@ -358,7 +358,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
         }
       }
       if p < hi {
-        buf_push_bytes_range(h, buf, p, hi);
+        h.push_bytes_range(buf, p, hi);
       }
     }
     if complete {
@@ -378,7 +378,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
     if nulat >= 0 && nulat < pos {
       nulat = __memchr_bytes(chunk, 0, pos);
     }
-    if buf_len(h) >= block_size() {
+    if h.len() >= block_size() {
       o = gnu.flush(o);
     }
   }

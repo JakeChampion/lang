@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -397,54 +398,54 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
   let lo = 0;
   let hi = 0;
   let npos = 0;
-  let carry = 0 as usize;
+  let carry: Option[builder.Builder] = None;
   while true {
     let j = __memchr_bytes(cur.buf, o.eol, cur.pos);
     if j >= 0 {
       npos = j + 1;
-      if carry == 0 as usize {
-        data = cur.buf;
-        lo = cur.pos;
-        hi = j;
-      } else {
-        buf_push_bytes_range(carry, cur.buf, cur.pos, j);
-        data = buf_take_bytes(carry);
-        buf_free(carry);
-        hi = data.len();
+      match carry {
+        None => {
+          data = cur.buf;
+          lo = cur.pos;
+          hi = j;
+        },
+        Some(c) => {
+          c.push_bytes_range(cur.buf, cur.pos, j);
+          data = c.take_bytes();
+          hi = data.len();
+        }
       }
       break;
     }
     if cur.eof {
-      if carry == 0 as usize {
-        if cur.pos >= cur.buf.len() {
-          return In { ...cur, have: false, line: blank_line() };
+      match carry {
+        None => {
+          if cur.pos >= cur.buf.len() {
+            return In { ...cur, have: false, line: blank_line() };
+          }
+          data = cur.buf;
+          lo = cur.pos;
+          hi = cur.buf.len();
+        },
+        Some(c) => {
+          c.push_bytes_range(cur.buf, cur.pos, cur.buf.len());
+          data = c.take_bytes();
+          hi = data.len();
         }
-        data = cur.buf;
-        lo = cur.pos;
-        hi = cur.buf.len();
-      } else {
-        buf_push_bytes_range(carry, cur.buf, cur.pos, cur.buf.len());
-        data = buf_take_bytes(carry);
-        buf_free(carry);
-        hi = data.len();
       }
       npos = cur.buf.len();
       break;
     }
     if cur.pos < cur.buf.len() {
-      if carry == 0 as usize {
-        carry = buf_new(read_size());
-      }
-      buf_push_bytes_range(carry, cur.buf, cur.pos, cur.buf.len());
+      let c = match carry { Some(c) => c, None => builder.new(read_size()) };
+      c.push_bytes_range(cur.buf, cur.pos, cur.buf.len());
+      carry = Some(c);
     }
     match cur.r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
         cur = In { ...cur, buf: chunk, pos: 0, eof: chunk.len() == 0 };
       },
       Err(e) => {
-        if carry != 0 as usize {
-          buf_free(carry);
-        }
         let w2 = gnu.error_out(w, "read error: " + gnu.io_error_text(e));
         exit(1);
       }
@@ -454,26 +455,25 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
   let msg: u8[] = [];
   if cur.hasprev && needs_order_check(cur, o, unpairable) && keycmp(cur.line, l, o.ignore_case) > 0 {
     let prefix = cur.name + ":" + (cur.no + 1 as u64).to_string() + ": is not sorted: ";
-    let h = buf_new(prefix.len() + hi - lo);
-    buf_push(h, prefix);
-    buf_push_bytes_range(h, data, lo, hi);
-    msg = buf_take_bytes(h);
-    buf_free(h);
+    let h = builder.new(prefix.len() + hi - lo);
+    h.push(prefix);
+    h.push_bytes_range(data, lo, hi);
+    msg = h.take_bytes();
   }
   In { ...cur, pos: npos, no: cur.no + 1 as u64, hasprev: true, have: true, line: l, msg: msg }
 }
 
-function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): () {
+function push_range_or_filler(h: builder.Builder, l: Line, f0: i32, f1: i32, o: Opts): () {
   if f1 > f0 {
-    buf_push_bytes_range(h, l.text, f0, f1);
+    h.push_bytes_range(l.text, f0, f1);
     return;
   }
-  buf_push(h, o.filler);
+  h.push(o.filler);
 }
 
-function push_field(h: usize, l: Line, n: u64, o: Opts): () {
+function push_field(h: builder.Builder, l: Line, n: u64, o: Opts): () {
   if n >= nfields(l) {
-    buf_push(h, o.filler);
+    h.push(o.filler);
     return;
   }
   let want = n as i32;
@@ -513,13 +513,13 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): () {
     k += 1;
     i = skip_field_run(l.text, i, hi, o, true);
     if i >= hi {
-      buf_push(h, o.filler);
+      h.push(o.filler);
       return;
     }
   }
 }
 
-function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
+function push_fields(h: builder.Builder, l: Line, jf: u64, count: u64, o: Opts): () {
   let skip = jf as i32;
   if jf > 1000000000 as u64 {
     skip = -1;
@@ -531,7 +531,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
   if l.nf <= inline_fields() {
     while n < stop && n < l.nf {
       if n != skip {
-        buf_push(h, o.output_sep);
+        h.push(o.output_sep);
         push_range_or_filler(h, l, field_start(l, n), field_end(l, n), o);
       }
       n += 1;
@@ -539,7 +539,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
   } else if l.nf > 0 {
     if o.tab == 10 {
       if skip != 0 && stop > 0 {
-        buf_push(h, o.output_sep);
+        h.push(o.output_sep);
         push_range_or_filler(h, l, l.lo, hi, o);
       }
       n = 1;
@@ -550,7 +550,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
           j = hi;
         }
         if n != skip {
-          buf_push(h, o.output_sep);
+          h.push(o.output_sep);
           push_range_or_filler(h, l, i, j, o);
         }
         n += 1;
@@ -565,7 +565,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
         let f = i;
         i = skip_field_run(l.text, i, hi, o, false);
         if n != skip {
-          buf_push(h, o.output_sep);
+          h.push(o.output_sep);
           push_range_or_filler(h, l, f, i, o);
         }
         n += 1;
@@ -575,8 +575,8 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
         i = skip_field_run(l.text, i, hi, o, true);
         if i >= hi {
           if n < stop && n != skip {
-            buf_push(h, o.output_sep);
-            buf_push(h, o.filler);
+            h.push(o.output_sep);
+            h.push(o.filler);
           }
           n += 1;
           break;
@@ -586,19 +586,19 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
   }
   while n < stop {
     if n != skip {
-      buf_push(h, o.output_sep);
-      buf_push(h, o.filler);
+      h.push(o.output_sep);
+      h.push(o.filler);
     }
     n += 1;
   }
 }
 
-function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac2: u64): () {
+function push_join(h: builder.Builder, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac2: u64): () {
   if o.specs.len() > 0 {
     let k = 0;
     while k < o.specs.len() {
       if k > 0 {
-        buf_push(h, o.output_sep);
+        h.push(o.output_sep);
       }
       let sp = o.specs[k];
       if sp.file == 0 {
@@ -614,7 +614,7 @@ function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac
       }
       k += 1;
     }
-    buf_push_byte(h, o.eol);
+    h.push_byte(o.eol);
     return;
   }
   let c1 = nfields(l1);
@@ -630,7 +630,7 @@ function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac
   }
   push_fields(h, l1, o.jf1, c1, o);
   push_fields(h, l2, o.jf2, c2, o);
-  buf_push_byte(h, o.eol);
+  h.push_byte(o.eol);
 }
 
 function add_field_list(specs: Spec[], str: string): Spec[] {

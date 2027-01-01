@@ -1,6 +1,7 @@
 // The CommonMark renderer. Each expected text is the output of cmark 0.31.2
 // with --unsafe. Some cases check the shape of the block tree.
 import "core/map";
+import "std/builder";
 import "std/test";
 import "std/markdown/blocks";
 import "std/markdown/inlines";
@@ -16,10 +17,9 @@ function unsafe_html(): markdown.Options {
 
 // The bytes `b` as text. Each case here gives UTF-8.
 function text(b: [u8]): string {
-  let h = buf_new(b.len());
-  buf_push_bytes_range(h, __bytes_owned(b), 0, b.len());
-  let s = buf_take(h);
-  buf_free(h);
+  let h = builder.new(b.len());
+  h.push_bytes_range(__bytes_owned(b), 0, b.len());
+  let s = h.take();
   s
 }
 
@@ -626,12 +626,11 @@ function test_utf8(): test.TestOutcome {
   if let Fail(_) = cmark {
     return cmark;
   }
-  let h = buf_new(64);
-  buf_push(h, "<p>");
-  buf_push_bytes_range(h, b, 0, b.len() - 1);
-  buf_push(h, "</p>\n");
-  let want = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(64);
+  h.push("<p>");
+  h.push_bytes_range(b, 0, b.len() - 1);
+  h.push("</p>\n");
+  let want = h.take_bytes();
   let html = markdown.to_html(b, markdown.options());
   if html.len() != want.len() || __mismatch_bytes(html, 0, want, 0, want.len()) != want.len() {
     return test.fail("the HTML of invalid UTF-8 does not keep its bytes");

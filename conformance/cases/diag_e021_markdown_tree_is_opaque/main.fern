@@ -1,9 +1,10 @@
-// `nodes.Tree` holds a builder. Only `std/markdown/nodes` can build one.
+// `nodes.Tree` holds the handle of a builder. Only `std/markdown/nodes` can
+// build one.
 
 import "std/builder";
 import "std/markdown/nodes";
 
 function main(): i32 {
-  let forged = nodes.Tree { n: [], count: 0, open: 0, b: builder.new(8), text: [] };
-  forged.count
+  let forged = nodes.Tree { n: [], count: 0, open: 0, b: builder.new(0), text: [] };
+  return forged.count;
 }

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/u64";
@@ -257,7 +258,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
   let saved_column = 0u64;
   let continued = false;
   let suffix: u8[] = [];
-  let carry = buf_new(0);
+  let carry = builder.new(0);
   let tail = false;
   let done = false;
 
@@ -334,8 +335,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
               specat = special_at(chunk, 0, specials);
               tail = true;
               got = true;
-            } else if buf_len(carry) > 0 {
-              chunk = buf_take_bytes(carry);
+            } else if carry.len() > 0 {
+              chunk = carry.take_bytes();
               pos = 0;
               specat = special_at(chunk, 0, specials);
               tail = true;
@@ -354,7 +355,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
     let terminated = j >= 0;
     if !terminated {
       if !tail && break_spaces {
-        buf_push_bytes_range(carry, chunk, pos, chunk.len());
+        carry.push_bytes_range(chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
       }
@@ -364,10 +365,10 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
     let buf = chunk;
     let lo = pos;
     let hi = j + 1;
-    let carried = buf_len(carry) > 0;
+    let carried = carry.len() > 0;
     if carried {
-      buf_push_bytes_range(carry, chunk, pos, j + 1);
-      buf = buf_take_bytes(carry);
+      carry.push_bytes_range(chunk, pos, j + 1);
+      buf = carry.take_bytes();
       lo = 0;
       hi = buf.len();
     }
@@ -411,8 +412,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
         } else {
           lastw = 1;
           let cut = break_before(buf, start, p + room as i32, break_spaces, blanks);
-          buf_push_bytes_range(h, buf, start, cut);
-          buf_push_byte(h, 10);
+          h.push_bytes_range(buf, start, cut);
+          h.push_byte(10);
           continued = false;
           start = cut;
           if cut > p {
@@ -428,7 +429,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
               m += st.2;
             }
           }
-          if buf_len(h) >= block_size() {
+          if h.len() >= block_size() {
             o = gnu.flush(o);
           }
         }
@@ -449,8 +450,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
       } else {
         let cut = break_before(buf, start, p, break_spaces, blanks);
         if cut > start || continued {
-          buf_push_bytes_range(h, buf, start, cut);
-          buf_push_byte(h, 10);
+          h.push_bytes_range(buf, start, cut);
+          h.push_byte(10);
           continued = false;
           start = cut;
           column = 0 as u64;
@@ -461,7 +462,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
             lastw = st2.1;
             m += st2.2;
           }
-          if buf_len(h) >= block_size() {
+          if h.len() >= block_size() {
             o = gnu.flush(o);
           }
         } else {
@@ -477,7 +478,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
         }
       }
     }
-    buf_push_bytes_range(h, buf, start, hi);
+    h.push_bytes_range(buf, start, hi);
     if !break_spaces {
       saved_column = if terminated { 0u64 } else { column };
       continued = !terminated;
@@ -486,12 +487,11 @@ function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
     if specat >= 0 && specat < pos {
       specat = special_at(chunk, pos, specials);
     }
-    if buf_len(h) >= block_size() {
+    if h.len() >= block_size() {
       o = gnu.flush(o);
     }
   }
 
-  buf_free(carry);
   gnu.finish(o);
   if !ok {
     return 1;

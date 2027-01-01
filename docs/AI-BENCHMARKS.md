@@ -691,6 +691,12 @@ such a text. A run with this change on the same day had a longest wait of
 1.28 s, for the first text. The wait from the end of the speech was 0.51 s.
 The full time of that run was 1.5 s, so the phone was also faster then.
 
+In the next run on that day, the first text waited for 0.6 seconds of speech
+and not for one second of sound. The wait started at the speech and not at
+the quiet time before it. The longest wait was 0.98 s, at 3.3 seconds of the
+recording. The wait from the end of the speech was 0.51 s, and the full time
+was 1.6 s.
+
 There is no figure for the battery or for the temperature.
 
 Two runs of the same test with Parakeet TDT 0.6B v3 (Q8_0) on 2026-12-28,

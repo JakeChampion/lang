@@ -246,24 +246,26 @@ function test_sound(): test.TestOutcome {
 }
 
 // A text while the person speaks is due after the time of the last text and
-// a quarter, from 0.3 seconds to one second. The first text needs one second,
-// or a pause.
+// a quarter, from 0.3 seconds to one second. The first text needs 0.6
+// seconds of speech, or a pause.
 function test_live_due(): test.TestOutcome {
   let r = 16000;
   let got = [
-    engine.live(14799, 10000, r, true, 0, 0),
-    engine.live(14800, 10000, r, true, 0, 0),
-    engine.live(15999, 0, r, true, 0, 0),
-    engine.live(8000, 0, r, true, 500, 0),
-    engine.live(17999, 10000, r, true, 0, 400),
-    engine.live(18000, 10000, r, true, 0, 400),
-    engine.live(25999, 10000, r, true, 0, 9000000),
-    engine.live(26000, 10000, r, true, 0, 9000000),
-    engine.live(15999, 0, r, false, 0, 0),
-    engine.live(16000, 0, r, false, 0, 0),
-    engine.live(5, 0, 0, true, 0, 0),
+    engine.live(14799, 10000, r, true, 0, 700, 0),
+    engine.live(14800, 10000, r, true, 0, 700, 0),
+    engine.live(32000, 0, r, true, 0, 580, 0),
+    engine.live(9600, 0, r, true, 0, 600, 400),
+    engine.live(32000, 16000, r, true, 0, 580, 0),
+    engine.live(8000, 0, r, true, 500, 200, 0),
+    engine.live(17999, 10000, r, true, 0, 700, 400),
+    engine.live(18000, 10000, r, true, 0, 700, 400),
+    engine.live(25999, 10000, r, true, 0, 700, 9000000),
+    engine.live(26000, 10000, r, true, 0, 700, 9000000),
+    engine.live(15999, 0, r, false, 0, 0, 0),
+    engine.live(16000, 0, r, false, 0, 0, 0),
+    engine.live(5, 0, 0, true, 0, 700, 0),
   ];
-  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 14800 0 7680 0 18000 0 26000 0 16000 0")
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 14800 0 9600 0 7680 0 18000 0 26000 0 16000 0")
 }
 
 // Speech of one second and then quiet time, which comes in reads that are
@@ -277,7 +279,7 @@ function test_live_pause(): test.TestOutcome {
   while have < 27000 {
     have += 613;
     let quiet_ms = (have - r) / 320 * 20;
-    let read = engine.live(have, passed, r, true, quiet_ms, 800);
+    let read = engine.live(have, passed, r, true, quiet_ms, 1000, 800);
     if read > engine.last(have, r, quiet_ms, 1000) {
       return test.fail("a live text reads quiet time that the last text does not have");
     }

@@ -1049,7 +1049,7 @@ function stmt_match_left(a: ast.StmtMatch, b: ast.StmtMatch, left: i32): i32 {
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.origin != b.origin || a.else_chained != b.else_chained || a.arms_open != b.arms_open {
+  if a.line != b.line || a.col != b.col || a.origin != b.origin || a.else_chained != b.else_chained || a.arms_open != b.arms_open || a.scrutinee_ty != b.scrutinee_ty {
     return -1;
   }
   left = expr_left(a.scrutinee, b.scrutinee, left - 1);
@@ -1108,7 +1108,7 @@ function stmt_for_left(a: ast.StmtFor, b: ast.StmtFor, left: i32): i32 {
       return left;
     }
   }
-  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.var_name != b.var_name || a.label != b.label {
+  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.var_name != b.var_name || a.label != b.label || a.iter_ty != b.iter_ty {
     return -1;
   }
   left = expr_left(a.iter, b.iter, left - 1);

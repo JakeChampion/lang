@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -123,20 +124,18 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i3
   let chunk = chunk0;
   let pos = pos0;
   let eof = eof0;
-  let carry = buf_new(chunk.len() - pos);
+  let carry = builder.new(chunk.len() - pos);
   while true {
     if pos < chunk.len() {
-      buf_push_bytes_range(carry, chunk, pos, chunk.len());
+      carry.push_bytes_range(chunk, pos, chunk.len());
       pos = chunk.len();
     }
     if eof {
-      if buf_len(carry) > 0 {
-        buf_push_byte(carry, term);
-        let line = buf_take_bytes(carry);
-        buf_free(carry);
+      if carry.len() > 0 {
+        carry.push_byte(term);
+        let line = carry.take_bytes();
         return (line, chunk, pos, eof, status_line(), "");
       }
-      buf_free(carry);
       return ([], chunk, pos, eof, status_eof(), "");
     }
     match r.read_chunk_bytes(read_size()) {
@@ -148,15 +147,13 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i3
           pos = 0;
           let j = __memchr_bytes(chunk, term, 0);
           if j >= 0 {
-            buf_push_bytes_range(carry, chunk, 0, j + 1);
-            let line = buf_take_bytes(carry);
-            buf_free(carry);
+            carry.push_bytes_range(chunk, 0, j + 1);
+            let line = carry.take_bytes();
             return (line, chunk, j + 1, eof, status_line(), "");
           }
         }
       },
       Err(e) => {
-        buf_free(carry);
         return ([], chunk, pos, true, status_error(), gnu.io_error_text(e));
       }
     }
@@ -442,24 +439,24 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
     let wrote = false;
     if class == 1 {
       if show1 {
-        buf_push_bytes_range(h, cur1, lo1, hi1);
+        h.push_bytes_range(cur1, lo1, hi1);
         wrote = true;
       }
     } else if class == 2 {
       if show2 {
-        buf_push(h, pre2);
-        buf_push_bytes_range(h, cur2, lo2, hi2);
+        h.push(pre2);
+        h.push_bytes_range(cur2, lo2, hi2);
         wrote = true;
       }
     } else if show3 {
-      buf_push(h, pre3);
-      buf_push_bytes_range(h, cur2, lo2, hi2);
+      h.push(pre3);
+      h.push_bytes_range(cur2, lo2, hi2);
       wrote = true;
     }
     if wrote {
       out = gnu.check_kept(out);
     }
-    if buf_len(h) >= block {
+    if h.len() >= block {
       out = gnu.settle(out);
     }
     if order <= 0 {
@@ -479,14 +476,14 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
     }
   }
   if cfg.total {
-    buf_push_decimal(h, t0);
-    buf_push(h, cfg.sep);
-    buf_push_decimal(h, t1);
-    buf_push(h, cfg.sep);
-    buf_push_decimal(h, t2);
-    buf_push(h, cfg.sep);
-    buf_push(h, "total");
-    buf_push_byte(h, term);
+    h.push_decimal(t0);
+    h.push(cfg.sep);
+    h.push_decimal(t1);
+    h.push(cfg.sep);
+    h.push_decimal(t2);
+    h.push(cfg.sep);
+    h.push("total");
+    h.push_byte(term);
   }
   if issued1 || issued2 {
     out = gnu.error_out(out, "input is not in sorted order");
