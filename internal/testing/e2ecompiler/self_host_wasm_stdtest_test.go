@@ -28,8 +28,9 @@ var wasmUnsupportedStdTests = map[string]string{
 
 // Each std/test program, built as a wasm32-wasi component and run under
 // wasmtime, must print the same TAP stream and exit with the same code as the
-// Go oracle's interpreter. The program gets the environment of the host and
-// one directory, so a temporary file or directory goes there. A test that the
+// Go oracle's interpreter. The program gets the environment and the
+// network of the host and one directory, so a temporary file or directory goes
+// there. A test that the
 // program skips because the host lacks something counts as a pass.
 func TestSelfHostStdTestWasm(t *testing.T) { stdTestWasmAgainstInterp(t, nil, false) }
 
@@ -73,7 +74,7 @@ func stdTestWasmAgainstInterp(t *testing.T, flags []string, sanitize bool) {
 					env = append(env, "FERN_SANITIZE=1")
 				}
 				comp := cli.wasmComponentWith(t, tc.src, flags, env...)
-				run := exec.Command(wasmtime, "run", "-S", "inherit-env", "--dir", t.TempDir(), comp)
+				run := exec.Command(wasmtime, "run", "-S", "inherit-env", "-S", "inherit-network", "--dir", t.TempDir(), comp)
 				var stderr bytes.Buffer
 				run.Stderr = &stderr
 				gotOut, runErr := stdTestOutput(run)

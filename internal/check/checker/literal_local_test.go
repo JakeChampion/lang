@@ -106,6 +106,8 @@ func TestLiteralLocalTakesOneType(t *testing.T) {
 		{"a tuple destructure of a typed array", "let (a, b) = (1, [[], [2]]); let r: (i32, i32[]) = (1, []); let (c, d) = r;", ""},
 		{"an empty array literal beside a typed array", "let p = [[], [1]]; let q = ([1], 2); let r: (i32, i32[]) = (1, []);", ""},
 		{"an empty array column that a later row fills", "let p = [([], []), ([1], []), ([], [2])]; let q = [[[]], [[1]]];", ""},
+		{"an empty array literal beside an element with an error", "let p = [[], missing()]; let q = [([], 0), (missing(), 1)]; let r = [Some([]), missing()][0];", "E001,E001,E001"},
+		{"an empty array literal in a tuple with an error", "let p = ([], missing()); let (a, b) = ([], missing());", "E001,E020,E001,E020"},
 		{"an empty array column that no row fills", "let p = [([], [1]), ([], [2])];", "E020"},
 		{"an element of another shape adds no E020", "let p = [([], 0), ([1], 1, 2)]; let q = [([], 0), (1, 2)];", "E034,E034"},
 		{"an empty array literal in each branch", "let p = if args().len() > 0 { [] } else { [] };", "E020"},

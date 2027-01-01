@@ -145,7 +145,7 @@ func TestSelfHostBoundedRingAllocationContracts(t *testing.T) {
 	for _, claim := range []string{"fip", "fbip"} {
 		for _, tc := range []struct{ name, source, diagnostic string }{
 			{"constructor", `%s function bad():Option[bounded_ring.Ring[i32]] {return bounded_ring.new_ring(3,0);} function main():i32 {match(bad()){Some(q)=>{return q.count;},None=>{return 1;}}}`, "E053"},
-			{"fresh_payload", `struct Item {id:i32} %s function bad(own q:bounded_ring.Ring[Item],id:i32):bounded_ring.Ring[Item] {return bounded_ring.push(q,Item{id:id});} function main():i32 {let empty:Item=Item{id:0};match(bounded_ring.new_ring(3,empty)){Some(q)=>{q=bad(q,7);return q.count;},None=>{return 1;}}}`, "E068"},
+			{"fresh_payload", `struct Item {id:i32,next:i32} %s function bad(own q:bounded_ring.Ring[Item],id:i32):bounded_ring.Ring[Item] {return bounded_ring.push(q,Item{id:id,next:0});} function main():i32 {let empty:Item=Item{id:0,next:0};match(bounded_ring.new_ring(3,empty)){Some(q)=>{q=bad(q,7);return q.count;},None=>{return 1;}}}`, "E068"},
 		} {
 			for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 				t.Run(claim+"/"+tc.name+"/"+target, func(t *testing.T) {
