@@ -29276,8 +29276,8 @@ pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.
         Joined(more) => {
           diags = more;
         },
-        Ended(status) => {
-          exit(status);
+        Ended(end) => {
+          exit(worker.end_status(end));
         }
       }
       let found = filter_build_gate(named_diags(mod, diags));
@@ -51524,8 +51524,8 @@ function own_pass(s: OwnSetup, work: PassWork, made: Clones, costs: i32[]): OwnP
       Joined(diags) => {
         functions = util.append_diags(functions, diags);
       },
-      Ended(status) => {
-        exit(status);
+      Ended(end) => {
+        exit(worker.end_status(end));
       }
     }
   }
@@ -51879,8 +51879,8 @@ function checked_pass(work: PassWork, env: ModuleEnv, functions: SlcFunction[], 
       Joined(part) => {
         parts = parts.append(part);
       },
-      Ended(status) => {
-        exit(status);
+      Ended(end) => {
+        exit(worker.end_status(end));
       }
     }
   }

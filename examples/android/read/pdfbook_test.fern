@@ -5,6 +5,7 @@ import "std/filesystem";
 import "std/android/draw";
 import "std/option";
 import "std/pdf/font";
+import "std/process";
 import "std/result";
 import "std/test";
 import "std/truetype";
@@ -470,7 +471,7 @@ function test_slow(): Result[test.TestOutcome, string] {
 // the worker gave before, and a new worker makes the next page.
 function test_gone(): Result[test.TestOutcome, string] {
   let r = pdfbook.open(fixture.slow(SLOW), [], pdfbook.Room { width: W, height: H, zoom: 100 }, 0)?;
-  let (left, more) = r.heard(worker.Gone(9));
+  let (left, more) = r.heard(worker.Gone(Some(process.Exited(9))));
   let after = f"{place(left)} {left.width}x{left.height} {left.busy()} {more} {middle(left)}";
   let second = left.next().settled(-1);
   let green = f"{place(second)} {second.busy()} {middle(second)} {second.passages.join("|")}";
@@ -543,7 +544,7 @@ function test_search_places(): Result[test.TestOutcome, string] {
 // and a new worker does the next search.
 function test_search_gone(): Result[test.TestOutcome, string] {
   let r = pdfbook.open(fixture.slow(SLOW), [], pdfbook.Room { width: W, height: H, zoom: 100 }, 0)?;
-  let (left, more) = pdfbook.Reading { ...r, seek: 1 }.heard(worker.Gone(9));
+  let (left, more) = pdfbook.Reading { ...r, seek: 1 }.heard(worker.Gone(Some(process.Exited(9))));
   let after = f"{left.page} {left.seek} {left.missed} {more}";
   let second = left.searched("quick", 0).settled(-1);
   let found = f"{hits(second)} {second.busy()} {middle(second)}";
