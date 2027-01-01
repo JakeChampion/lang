@@ -59,6 +59,12 @@ def middle(nodes, label):
     return next((node[1:] for node in starts if node[0] == label), starts[0][1:] if starts else None)
 
 
+def says(nodes, text):
+    """Whether the name of a node has `text` as one of its parts. The name of
+    the map has each text that is over it."""
+    return any(text in name.split(", ") for name, _, _ in nodes)
+
+
 def tap(out, step, label):
     """Taps the node `label`. False when the screen does not show it."""
     found = read_until(lambda: find(out, step, label), bool)
@@ -118,7 +124,8 @@ def check_search(out, width):
         return
     time.sleep(1)
     adb("shell", "input", "text", "Reykjav")
-    if not tap(out, "found", "Reykjav"):
+    # The full name: the system keeps a node with the text that it typed.
+    if not tap(out, "found", "Reykjavík"):
         return
     time.sleep(3)
     # The pin is 48 dp wide, which is a part of a screen of 411 dp.
@@ -211,7 +218,7 @@ def check_drive(out, town):
         print(f"drive: the voice says {m!r}", flush=True)
     if not wait_for(TURN):
         fail("the app did not read the next turn")
-    if not read_until(lambda: find(out, "drive-turn", "Turn left onto E9"), bool):
+    if not read_until(lambda: says(buttons(dump(out, "drive-turn")), "Turn left onto E9"), bool):
         fail("the tree of the screen does not have the next turn")
     service = adb("shell", "dumpsys", "activity", "services", PACKAGE, check=False)
     if "isForeground=true" not in service:

@@ -4026,6 +4026,7 @@ pub function part_of(s: EmitState): Part {
   let words: u8[] = [];
   if s.recs != 0 as usize {
     words = buf_take_bytes(s.recs);
+    buf_free(s.recs);
   }
   Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) }
 }
