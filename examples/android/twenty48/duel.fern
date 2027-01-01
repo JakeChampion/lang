@@ -1,0 +1,163 @@
+// A duel of Fern 2048: two phones play the same board for two minutes, and the
+// larger score wins. The phones touch one time to start and one time to
+// compare the scores. One phone is an NFC card, and the other one is the
+// reader. Every function is pure.
+import "std/string";
+
+// The application identifier of the card, as fern.toml has it.
+pub const AID: u8[] = [0xF0u8, 0x46u8, 0x52u8, 0x4Eu8, 0x34u8, 0x38u8];
+
+pub const LENGTH_NS: i64 = 120000000000;
+
+// The states of a duel.
+pub const IDLE: i32 = 0;
+
+// The phones must touch to start.
+pub const MEET: i32 = 1;
+
+pub const PLAY: i32 = 2;
+
+// The time ended, and the phones must touch to compare the scores.
+pub const COMPARE: i32 = 3;
+
+pub const DONE: i32 = 4;
+
+// `host` tells that this phone is the card. `seed` gives the board, and the
+// host selects it. `end_ns` is the time of the end, or 0 before the first
+// frame. `mine` and `other` are the scores, and `other` is -1 before the
+// phones compare them.
+pub struct Duel { state: i32, host: bool, seed: i64, end_ns: i64, left: i32, mine: i32, other: i32 }
+
+pub function none(): Duel {
+  Duel { state: IDLE, host: false, seed: 0, end_ns: 0, left: 120, mine: 0, other: -1 }
+}
+
+pub function hosting(seed: i64): Duel {
+  Duel { ...none(), state: MEET, host: true, seed: seed }
+}
+
+pub function joining(): Duel {
+  Duel { ...none(), state: MEET }
+}
+
+// The command that selects the card.
+pub function select(): u8[] {
+  [0x00u8, 0xA4u8, 0x04u8, 0x00u8, AID.len() as u8].concat(AID).append(0x00u8)
+}
+
+const OK: u8[] = [0x90u8, 0x00u8];
+
+// The answer of a card that has no duel now.
+const REFUSED: u8[] = [0x69u8, 0x85u8];
+
+const VERSION: u8 = 1;
+
+// Instructions of the second command: the reader has the board, or the reader
+// gives its score.
+const JOIN: u8 = 0x10;
+
+const SCORE: u8 = 0x20;
+
+function put(b: u8[], v: i64): u8[] {
+  let out = b;
+  for k in 0..4 {
+    out = out.append((v >> 24 - 8 * k & 255) as u8);
+  }
+  out
+}
+
+function number(b: [u8], at: i32): i64 {
+  let v: i64 = 0;
+  for k in 0..4 {
+    v = v * 256 + b[at + k] as i64;
+  }
+  v
+}
+
+// The state, the seed and the score of the card, as its answer to `select`.
+function offer(d: Duel): u8[] {
+  put(put([VERSION, d.state as u8], d.seed), d.mine as i64).concat(OK)
+}
+
+// The duel of the card after the command `b` of the reader, and the answer.
+pub function asked(d: Duel, b: [u8]): (Duel, u8[]) {
+  if !d.host || d.state != MEET && d.state != COMPARE && d.state != DONE {
+    return (d, REFUSED);
+  }
+  if b.len() >= 5 && b[1] == 0xA4u8 {
+    return (d, offer(d));
+  }
+  if b.len() < 13 || b[0] != 0x80u8 || number(b, 5) != d.seed {
+    return (d, REFUSED);
+  }
+  if b[1] == JOIN && d.state == MEET {
+    return (Duel { ...d, state: PLAY }, OK);
+  }
+  if b[1] == SCORE && d.state != MEET {
+    return (Duel { ...d, state: DONE, other: number(b, 9) as i32 }, OK);
+  }
+  (d, REFUSED)
+}
+
+function command(what: u8, d: Duel): u8[] {
+  put(put([0x80u8, what, 0x00u8, 0x00u8, 0x08u8], d.seed), d.mine as i64)
+}
+
+// The duel of the reader after the answer `b` of the card, and the next
+// command. An empty command ends the exchange.
+pub function answered(d: Duel, b: [u8]): (Duel, u8[]) {
+  let n = b.len();
+  if d.host || n < 2 || b[n - 2] != 0x90u8 || b[n - 1] != 0x00u8 {
+    return (d, []);
+  }
+  if n == 2 {
+    // The card took the last command.
+    if d.state == MEET && d.seed != 0 {
+      return (Duel { ...d, state: PLAY }, []);
+    }
+    return (d, []);
+  }
+  if n != 12 || b[0] != VERSION || number(b, 2) > 2147483647 || number(b, 6) > 2147483647 {
+    return (d, []);
+  }
+  let theirs = b[1] as i32;
+  if d.state == MEET && theirs == MEET {
+    let t = Duel { ...d, seed: number(b, 2) };
+    return (t, command(JOIN, t));
+  }
+  if (d.state == COMPARE || d.state == DONE) && theirs >= COMPARE && number(b, 2) == d.seed {
+    return (Duel { ...d, state: DONE, other: number(b, 6) as i32 }, command(SCORE, d));
+  }
+  (d, [])
+}
+
+// The duel at the time `ns`, with the score `mine`. `over` tells that no tile
+// can move.
+pub function timed(d: Duel, ns: i64, mine: i32, over: bool): Duel {
+  if d.state != PLAY {
+    return d;
+  }
+  let end = if d.end_ns == 0 { ns + LENGTH_NS } else { d.end_ns };
+  if ns >= end || over {
+    return Duel { ...d, state: COMPARE, end_ns: end, left: 0, mine: mine };
+  }
+  Duel { ...d, end_ns: end, left: ((end - ns + 999999999) / 1000000000) as i32, mine: mine }
+}
+
+// The time that is left, as minutes and seconds.
+pub function clock(left: i32): string {
+  (left / 60).to_string() + ":" + (left % 60).to_string().pad_start_str(2, "0")
+}
+
+pub function result(d: Duel): string {
+  if d.other < 0 {
+    return "TIME";
+  }
+  if d.mine > d.other {
+    return "YOU WIN";
+  }
+  if d.mine < d.other {
+    return "YOU LOSE";
+  }
+  "DRAW"
+}

@@ -80,7 +80,9 @@ import "core/cmp";
 import "core/mem";
 import "std/async/park";
 pub use "std/async/park".{Wake, in_task, task_cancelled, park_until};
+import "std/errno";
 import "std/number_parse";
+import "std/reactor";
 import "std/signal/names";
 import "std/string";
 import "std/time";
@@ -105,8 +107,10 @@ pub enum Future[T] {
 pub struct Wait { set: i32[], until: Option[time.Instant] }
 
 pub trait Driver {
-  function (self: Self) watch(fd: i32, interest: i32): i32;
-  function (self: Self) unwatch(fd: i32): i32;
+  // Watches `fd`. A second call changes the interest.
+  function (self: Self) watch(fd: i32, interest: reactor.Interest): Result[(), IoError];
+  // Stops the watch of `fd`, if it has one.
+  function (self: Self) unwatch(fd: i32): ();
   function (self: Self) oneshot(): bool {
     false
   }
@@ -118,9 +122,11 @@ pub trait Driver {
     let got = self.wait_into(event_room(max), timeout);
     got.take(ready_pairs(got) * 2)
   }
-  function (self: Self) watch_signal(sig: names.Signal): i32;
-  function (self: Self) unwatch_signal(sig: names.Signal): i32;
-  function (self: Self) watch_parent(): i32;
+  function (self: Self) watch_signal(sig: names.Signal): Result[(), IoError];
+  function (self: Self) unwatch_signal(sig: names.Signal): ();
+  // Sends the exit of the parent process to this process as `SIGTERM`. The
+  // error number is `errno.ESRCH` when the parent ended before the call.
+  function (self: Self) watch_parent(): Result[(), IoError];
   function (self: Self) recv_into(sock: Socket, buf: u8[]): i32 {
     tcp_recv_into(sock, buf)
   }
@@ -175,8 +181,6 @@ pub function end_pairs(own events: i32[], n: i32): i32[] {
 ```fern
 <<5 pub struct RealDriver>>=
 pub struct RealDriver { reactor: Cell[i32], signals: Cell[string], ring: Cell[i64] }
-
-pub const ONESHOT: i32 = 16;
 
 pub const KEEP: i32 = 32;
 
@@ -412,8 +416,8 @@ pub function (d: RealDriver) handle(): i32 {
 ```fern
 <<13 impl Driver for RealDriver>>=
 impl Driver for RealDriver {
-  function (self: RealDriver) watch(fd: i32, interest: i32): i32 {
-    __real_ctl(self, 1, fd, interest)
+  function (self: RealDriver) watch(fd: i32, interest: reactor.Interest): Result[(), IoError] {
+    errno.done(__real_ctl(self, 1, fd, interest.bits))
   }
   function (self: RealDriver) oneshot(): bool {
     self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http"
@@ -421,11 +425,10 @@ impl Driver for RealDriver {
   function (self: RealDriver) keeps(): bool {
     self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http"
   }
-  function (self: RealDriver) unwatch(fd: i32): i32 {
-    if self.ring.get() < 0 as i64 && self.reactor.get() < 0 {
-      return 0;
+  function (self: RealDriver) unwatch(fd: i32): () {
+    if self.ring.get() >= 0 as i64 || self.reactor.get() >= 0 {
+      __real_ctl(self, 2, fd, 0);
     }
-    __real_ctl(self, 2, fd, 0)
   }
   function (self: RealDriver) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     if self.ring.get() < 0 as i64 && __real_reactor(self) < 0 || events.len() < 2 {
@@ -450,21 +453,19 @@ impl Driver for RealDriver {
     }
     end_pairs(events, n)
   }
-  function (self: RealDriver) watch_signal(sig: names.Signal): i32 {
+  function (self: RealDriver) watch_signal(sig: names.Signal): Result[(), IoError] {
     if __real_signal_fd(self, sig) >= 0 {
-      return 0;
+      return Ok(());
     }
     let sfd = __real_ctl(self, 4, sig.number(), 0);
-    if sfd < 0 {
-      return sfd;
-    }
+    errno.done(sfd)?;
     self.signals.set(self.signals.get() + sig.number().to_string() + ":" + sfd.to_string() + ";");
-    0
+    Ok(())
   }
-  function (self: RealDriver) unwatch_signal(sig: names.Signal): i32 {
+  function (self: RealDriver) unwatch_signal(sig: names.Signal): () {
     let sfd = __real_signal_fd(self, sig);
     if sfd < 0 {
-      return 0;
+      return;
     }
     let kept = "";
     for row in self.signals.get().split(";") {
@@ -473,14 +474,11 @@ impl Driver for RealDriver {
       }
     }
     self.signals.set(kept);
-    __real_ctl(self, 5, sig.number(), sfd)
+    __real_ctl(self, 5, sig.number(), sfd);
   }
-  function (self: RealDriver) watch_parent(): i32 {
-    let watched = self.watch_signal(names.SIGTERM);
-    if watched < 0 {
-      return watched;
-    }
-    __real_ctl(self, 6, 0, 0)
+  function (self: RealDriver) watch_parent(): Result[(), IoError] {
+    self.watch_signal(names.SIGTERM)?;
+    errno.done(__real_ctl(self, 6, 0, 0))
   }
   function (self: RealDriver) recv_into(sock: Socket, buf: u8[]): i32 {
     let ring = self.ring.get();
@@ -1572,9 +1570,10 @@ function __wait_watched(set: i32[], n: i32, timeout_ms: i32): i32 {
   let hit = -1;
   for i in 0..n {
     if __first_pair(set, i) {
-      let refused = drv.watch(set[i * 2], __all_interest(set, n, set[i * 2]));
-      if refused == -__ebadf() && hit < 0 {
-        hit = i;
+      if let Err(e) = drv.watch(set[i * 2], __all_interest(set, n, set[i * 2])) {
+        if errno.of(e) == __ebadf() && hit < 0 {
+          hit = i;
+        }
       }
     }
   }
@@ -1583,7 +1582,7 @@ function __wait_watched(set: i32[], n: i32, timeout_ms: i32): i32 {
   }
   for i in 0..n {
     if __first_pair(set, i) {
-      let unwatched = drv.unwatch(set[i * 2]);
+      drv.unwatch(set[i * 2]);
     }
   }
   let closed = drv.close();
@@ -1599,14 +1598,14 @@ function __first_pair(set: i32[], i: i32): bool {
   true
 }
 
-function __all_interest(set: i32[], n: i32, fd: i32): i32 {
+function __all_interest(set: i32[], n: i32, fd: i32): reactor.Interest {
   let all = 0;
   for i in 0..n {
     if set[i * 2] == fd {
       all |= interest_bits(set[i * 2 + 1]);
     }
   }
-  all
+  reactor.Interest { bits: all }
 }
 
 // `woke` holds (fd, readiness) pairs: 1 readable, 2 writable, 4 an error or a

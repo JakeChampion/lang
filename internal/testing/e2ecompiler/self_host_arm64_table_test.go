@@ -7,8 +7,9 @@ import (
 	"github.com/jakechampion/lang/internal/tables/arm64tbl"
 )
 
-func TestSelfHostArm64TableRowsMatchGas(t *testing.T) {
-	var cases, layout []string
+// arm64TableCases is the probe of each scalar row. A layout row needs an
+// address, which GNU as leaves to the linker.
+func arm64TableCases() (cases, layout []string) {
 	for _, fam := range arm64tbl.Scalar {
 		for _, o := range fam.Ops {
 			if o.Layout {
@@ -18,6 +19,11 @@ func TestSelfHostArm64TableRowsMatchGas(t *testing.T) {
 			}
 		}
 	}
+	return cases, layout
+}
+
+func TestSelfHostArm64TableRowsMatchGas(t *testing.T) {
+	cases, layout := arm64TableCases()
 	compareArm64Cases(t, cases)
 
 	gcc, runner := x86_64Tooling(t)
@@ -29,7 +35,8 @@ func TestSelfHostArm64TableRowsMatchGas(t *testing.T) {
 	}
 }
 
-func TestSelfHostArm64VecTableRowsMatchGas(t *testing.T) {
+func arm64VecTableCases(t *testing.T) []string {
+	t.Helper()
 	forms := map[string]string{
 		"arm64_v3int_entry":      "%s v0.16b, v1.16b, v2.16b",
 		"arm64_vlogical_entry":   "%s v0.16b, v1.16b, v2.16b",
@@ -62,5 +69,9 @@ func TestSelfHostArm64VecTableRowsMatchGas(t *testing.T) {
 			cases = append(cases, probe)
 		}
 	}
-	compareArm64Cases(t, cases)
+	return cases
+}
+
+func TestSelfHostArm64VecTableRowsMatchGas(t *testing.T) {
+	compareArm64Cases(t, arm64VecTableCases(t))
 }

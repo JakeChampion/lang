@@ -58,6 +58,8 @@ import "./semndarray";
 import "./semndlayout";
 import "./semarrayreport";
 import "./optbisect";
+import "./passcheck";
+import "./ssacheck";
 import "./semreach";
 import "./flatten";
 import "./treeshake";
@@ -9553,15 +9555,15 @@ function byte_copy_contracts(): ssasem.Contract[] {
   ]
 }
 
-// The contracts of the builtins, built once for each module, and an index of
-// their names. The lowering replaces a call to one of these names with the
+// The contracts of the builtins, an index of their names, and their rows for
+// the ownership inference. The modules of one compile share them. The lowering replaces a call to one of these names with the
 // contract's op, such as string.to_ascii_upper with the runtime kernel. Thus
 // a splice of the function's own body must not replace that call first.
-pub struct Builtins { list: ssasem.Contract[], names: util.NameIndex }
+pub struct Builtins { list: ssasem.Contract[], names: util.NameIndex, rows: ownership.Escapes[] }
 
-function module_builtins(): Builtins {
+pub function all_builtins(): Builtins {
   let list = builtin_contracts();
-  Builtins { list: list, names: util.name_index(contract_names(list)) }
+  Builtins { list: list, names: util.name_index(contract_names(list)), rows: list.map(builtin_row) }
 }
 
 function builtin_contracts(): ssasem.Contract[] {
@@ -10547,20 +10549,30 @@ function inferred_contract(c: ssasem.Contract, rows: ownership.Escapes[], ix: ow
     return c;
   }
   let modes = c.modes;
+  let changed = false;
   let i = 0;
   while i < modes.len() && i < c.params.len() {
-    modes = modes.with(i, inferred_mode(modes[i], c.params[i], ownership.consumed_at(rows, row, i)));
+    let mode = inferred_mode(modes[i], c.params[i], ownership.consumed_at(rows, row, i));
+    if mode != modes[i] {
+      modes = modes.with(i, mode);
+      changed = true;
+    }
     i += 1;
   }
-  ssasem.Contract { ...c, modes: modes }
+  if changed { ssasem.Contract { ...c, modes: modes } } else { c }
 }
 
 function inferred_table(table: ssasem.Contracts, rows: ownership.Escapes[], ix: ownership.Index): ssasem.Contracts {
   let out: ssasem.Contract[] = [];
+  let envs: ssasem.Contract[] = [];
   for c in table.list {
-    out = out.append(inferred_contract(c, rows, ix));
+    let inferred = inferred_contract(c, rows, ix);
+    out = out.append(inferred);
+    if ssasem.takes_env(inferred) {
+      envs = envs.append(inferred);
+    }
   }
-  ssasem.contracts_of(out)
+  ssasem.Contracts { ...table, list: out, envs: envs }
 }
 
 function inferred_produced(p: Produced, name: string, rows: ownership.Escapes[], ix: ownership.Index): Produced {
@@ -10789,9 +10801,9 @@ function infer_rows(all: Produced[], names: string[], pinned: string[], builtins
   let produced = ownership.index(rows);
   rows = quiet_cycles(rows, produced, all, names);
   for j in 0..builtins.list.len() {
-    let c = builtins.list[j];
-    if builtins.names.find(c.name) == j && ownership.find(rows, produced, c.name) < 0 {
-      rows = rows.append(builtin_row(c));
+    let name = builtins.list[j].name;
+    if builtins.names.find(name) == j && ownership.find(rows, produced, name) < 0 {
+      rows = rows.append(builtins.rows[j]);
     }
   }
   let ix = ownership.index(rows);
@@ -10977,10 +10989,14 @@ pub enum DebugRows { NoRows, LineRows, VariableRows }
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
 // given has the keys of the functions that are not built.
-pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
+pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
-  BuildOpts { given: util.name_index([]), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  plain_build_with(all_builtins())
+}
+
+pub function plain_build_with(builtins: Builtins): BuildOpts {
+  BuildOpts { given: util.name_index([]), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11023,7 +11039,7 @@ function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
 function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[], boxed: typeinfo.Type[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
-  let builtins = module_builtins();
+  let builtins = opts.builtins;
   let table = contracts(mod, scopes, builtins);
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
@@ -11109,35 +11125,53 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   }
   names = anchored.names;
   let laid = sempair.no_layout();
+  let ck = passcheck.passes();
   if verify {
-    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
+    all = checked_rows(ck, "reach", reach_module(all, names, mod, opts, false));
+    all = checked_rows(ck, "unroll", unroll_loops(all, names, opts.passes.range_proofs));
+    all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.array_report, opts.passes));
+    let sp = specialize_calls(all, names, table, mod, opts.passes, builtins.names);
+    all = checked_rows(ck, "specialize", sp.all);
     names = sp.names;
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
     // array. Prove caller and field bounds while that origin is still visible.
-    let shared = if opts.passes.inline { merge_pure_calls(sp.all, names) } else { sp.all };
-    let ranged = if opts.passes.range_proofs { caller_ranges(shared, names, mod) } else { shared };
-    let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
-    table = split_contracts(table, inlined.all, names);
-    laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), names, opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
-    if opts.passes.range_proofs {
-      all = sign_tested_reads(all);
+    if opts.passes.inline {
+      all = checked_rows(ck, "merge-calls", merge_pure_calls(all, names));
     }
-    all = forwarded_reads(all);
+    if opts.passes.range_proofs {
+      all = checked_rows(ck, "caller-ranges", caller_ranges(all, names, mod));
+    }
+    let inlined = inline_leaves(all, names, mod, opts, sp.roots, builtins.names);
+    all = checked_rows(ck, "inline", inlined.all);
+    table = split_contracts(table, all, names);
+    laid = inlined.laid;
+    all = checked_rows(ck, "unnamed", without_unnamed(all, names, inlined.spliced, mod));
+    all = checked_rows(ck, "fold-concats", folded_concats(all));
+    all = checked_rows(ck, "unroll-bounded", unroll_bounded_loops(all, opts.passes.range_proofs));
+    all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
+    all = checked_rows(ck, "unique-loops", unique_loops(all));
+    all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
+    all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
+    all = prune_dead_constructions(all, names, opts.stack_phi_joins);
+    all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
+    if opts.passes.range_proofs {
+      all = checked_rows(ck, "sign-tests", sign_tested_reads(all));
+    }
+    all = checked_rows(ck, "forward-reads", forwarded_reads(all));
     let flat = flat_arrays(all, names, table, opts.passes);
-    all = flat.all;
+    all = checked_rows(ck, "flat-arrays", flat.all);
     table = flat.table;
     instance_contracts = flat_contracts(flat.plan, instance_contracts);
-    all = without_norc_boxes(all, mod);
+    all = checked_rows(ck, "norc-boxes", without_norc_boxes(all, mod));
   }
   if verify {
     let dispatched = dyn_dispatchers(all, names, instance_contracts);
-    all = dispatched.all;
+    all = checked_rows(ck, "dispatch", dispatched.all);
     names = dispatched.names;
     instance_contracts = dispatched.contracts;
   }
-  all = niche_options(all);
+  all = checked_rows(ck, "niche-options", niche_options(all));
   if opts.shape_slot {
     all = with_shape_slots(all);
   }
@@ -12082,9 +12116,35 @@ function array_writers(all: Produced[], names: string[]): semwrites.Writers {
   semwrites.writers(funcs, names, usable)
 }
 
+// The row p with the graph f that the pass gave, after the check of f.
+function rewritten(ck: passcheck.Passes, pass: string, p: Produced, f: ssasem.Func): Produced {
+  if ck.on {
+    if ck.broke == pass {
+      f = ssasem.Func { ...f, graph: ssacheck.planted(f.graph) };
+    }
+    passcheck.report(pass, f.graph.name, ssasem.fault(f));
+  }
+  Produced { ...p, func: f, analysis: None }
+}
+
+// The rows that the pass gave, after the check of each one that it changed.
+function checked_rows(ck: passcheck.Passes, pass: string, rows: Produced[]): Produced[] {
+  if !ck.on {
+    return rows;
+  }
+  for i in 0..rows.len() {
+    let p = rows[i];
+    if p.ok && !p.template && !p.bodyless && p.analysis.is_none() {
+      rows = rows.with(i, rewritten(ck, pass, p, p.func));
+    }
+  }
+  rows
+}
+
 function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
+  let ck = passcheck.passes();
   let out: Produced[] = [];
   for old in all {
     let p = old;
@@ -12093,55 +12153,55 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
       if optbisect.allowed_by(sw, "option-split", name) {
         let split = semoption.split(p.func);
         if split.graph.nvals != p.func.graph.nvals {
-          p = Produced { ...p, func: split, analysis: None };
+          p = rewritten(ck, "option-split", p, split);
         }
       }
       let fc = semunroll.fold_constants(p.func);
       if fc.folded > 0 && optbisect.allowed_by(sw, "fold-constants", name) {
-        p = Produced { ...p, func: fc.f, analysis: None };
+        p = rewritten(ck, "fold-constants", p, fc.f);
       }
       let th = semthread.thread(p.func, stack_phi_joins);
       if th.changed > 0 && optbisect.allowed_by(sw, "thread", name) {
-        p = Produced { ...p, func: th.f, analysis: None };
+        p = rewritten(ck, "thread", p, th.f);
         // A threaded branch can leave a part read off its construction, not off a phi.
         if optbisect.allowed_by(sw, "split-threaded", name) {
           if let Some(split) = seminline.split_reads(p.func, p.modes) {
-            p = Produced { ...p, func: split, analysis: None };
+            p = rewritten(ck, "split-threaded", p, split);
           }
         }
       }
       let ho = semhoist.hoist(p.func);
       if ho.moved > 0 && optbisect.allowed_by(sw, "hoist", name) {
-        p = Produced { ...p, func: ho.f, analysis: None };
+        p = rewritten(ck, "hoist", p, ho.f);
       }
       let sk = semsink.sink(p.func);
       if sk.reread > 0 && optbisect.allowed_by(sw, "sink", name) {
-        p = Produced { ...p, func: sk.f, analysis: None };
+        p = rewritten(ck, "sink", p, sk.f);
       }
       let cs = semcse.merge(p.func, writers);
       if cs.merged > 0 && optbisect.allowed_by(sw, "cse", name) {
-        p = Produced { ...p, func: cs.f, analysis: None };
+        p = rewritten(ck, "cse", p, cs.f);
         // A merged read can be the value that an earlier write consumed.
         let again = semhoist.hoist(p.func);
         if again.moved > 0 && optbisect.allowed_by(sw, "hoist-merged", name) {
-          p = Produced { ...p, func: again.f, analysis: None };
+          p = rewritten(ck, "hoist-merged", p, again.f);
         }
       }
       let su = semsink.sink_to_uses(p.func);
       if su.reread > 0 && optbisect.allowed_by(sw, "sink-to-uses", name) {
-        p = Produced { ...p, func: su.f, analysis: None };
+        p = rewritten(ck, "sink-to-uses", p, su.f);
       }
       let pr = semdead.prune(p.func);
       if pr.removed > 0 && optbisect.allowed_by(sw, "prune", name) {
-        p = Produced { ...p, func: pr.f, analysis: None };
+        p = rewritten(ck, "prune", p, pr.f);
       }
       let ct = semcell.take_cells(p.func);
       if ct.taken > 0 && optbisect.allowed_by(sw, "cell-take", name) {
-        p = Produced { ...p, func: ct.f, analysis: None };
+        p = rewritten(ck, "cell-take", p, ct.f);
       }
       let owned = own_phi_views(p.func);
       if owned.graph.nvals != p.func.graph.nvals {
-        p = Produced { ...p, func: owned, analysis: None };
+        p = rewritten(ck, "own-views", p, owned);
       }
     }
     out = out.append(p);
@@ -12326,14 +12386,15 @@ pub function with_inferred_modes(b: Built): Built {
 // with_lent_rereads re-reads projections below the calls that, with the
 // inferred modes, only borrow them (semsink.sink_past_lent).
 pub function with_lent_rereads(b: Built): Built {
-  with_analyses(Built { ...b, decls: rereads_of(b.decls), instances: rereads_of(b.instances) })
+  let ck = passcheck.passes();
+  with_analyses(Built { ...b, decls: rereads_of(ck, b.decls), instances: rereads_of(ck, b.instances) })
 }
 
-function rereads_of(rows: Produced[]): Produced[] {
+function rereads_of(ck: passcheck.Passes, rows: Produced[]): Produced[] {
   for i in 0..rows.len() {
     let sk = lent_rereads(rows[i]);
     if sk.reread > 0 {
-      rows = rows.with(i, Produced { ...rows[i], func: sk.f, analysis: None });
+      rows = rows.with(i, rewritten(ck, "lent-rereads", rows[i], sk.f));
     }
   }
   rows

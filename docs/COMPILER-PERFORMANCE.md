@@ -511,6 +511,23 @@ For `compiler/drivers/checker_run.fern` the counts are 69,729,143,386 and 69,009
 The first program has one very large function with many tested tokens, so it gains more.
 The census rows, the mutant verdicts and the output do not change for either program.
 
+The walks that `token_loads` builds now end at the last use of the box of their token (`near_uses`).
+They do so when more than half of the blocks are below that use.
+A function with N conditional updates of a list in a record has 2N tokens.
+For half of them, the blocks up to the last use are 11.
+Callgrind counts cold x86-64 compiles on main `185ec568ab`, with `-jobs 1`:
+
+| Program | Before | After |
+| --- | ---: | ---: |
+| One function with 240 such updates | 18.25 G | 14.14 G |
+| `compiler/drivers/arm64_asm_bench_run.fern` | 9,562,382,491 | 9,498,178,661 |
+| `jxl_decode_test.fern` | 13.248 G | 13.259 G |
+
+The time still grows with the square of N, because the token of the outer record has a use below each update.
+The census rows and the mutant verdicts do not change.
+For 5,121 programs of this repository, the loads that depend on a token are the same as with whole walks.
+A walk that ends at the last test of the token is not correct: a reuse of the box or a join of it with null can come later, and the origin of a load depends on them.
+
 These trials gave the same output, and they are not kept.
 The first four rows compile `arm64_asm_bench_run.fern`.
 Each row compares the trial with the source just before it.
@@ -590,6 +607,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
 | The search for live helpers reads each constant one time, and the search for an enum does not match on its key | `compiler/drivers/checker_check_run.fern` | 65,723,714,588 | 65,379,828,164 | -0.52% |
 | The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
+| Four functions stop before they make a closure or walk a body when the answer is empty | `compiler/drivers/checker_check_run.fern` | 65,649,134,349 | 65,266,097,590 | -0.58% |
+| The same change | The program that imports `std/fetch` | 44,493,810,934 | 44,378,741,744 | -0.26% |
 
 Negative results:
 

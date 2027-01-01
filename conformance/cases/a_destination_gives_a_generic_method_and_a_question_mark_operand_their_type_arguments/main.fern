@@ -1,0 +1,159 @@
+// The place of a generic call can give its type argument. This holds for a
+// function, for a method, and for a call that is the operand of `?`, in each
+// place that has a type.
+
+import "core/convert";
+import "std/option";
+
+enum Fault { Short }
+
+enum Outer { Wrapped }
+
+trait Read {
+  function read(text: string): Option[Self];
+  function zero(): Self;
+}
+
+impl Read for i64 {
+  function read(text: string): Option[i64] {
+    if text.len() > 1 { Some(text.len() as i64 + 5000000000) } else { None }
+  }
+
+  function zero(): i64 { 0 }
+}
+
+impl Read for u8 {
+  function read(text: string): Option[u8] {
+    if text.len() > 1 { Some(200) } else { None }
+  }
+
+  function zero(): u8 { 0 }
+}
+
+impl convert.From[Fault] for Outer {
+  function from(_: Fault): Outer { Wrapped }
+}
+
+function (text: string) value[T: Read](): Result[T, Fault] {
+  match T.read(text) {
+    Some(v) => Ok(v),
+    None => Err(Short)
+  }
+}
+
+function of[T: Read](text: string): Result[T, Fault] { text.value() }
+
+function (text: string) least[T: Read](): T { T.zero() }
+
+struct Held { wide: Result[i64, Fault], small: u8 }
+
+function show(r: Result[i64, Fault]): string {
+  match r {
+    Ok(n) => n.to_string(),
+    Err(_) => "fault"
+  }
+}
+
+function next(n: i64): i64 { n + 1 }
+
+// The operand of `?` in a `let`, an argument, a field, an assignment, an
+// array, a tuple, a branch and a payload.
+function in_let(text: string): Result[i64, Fault] {
+  let n: i64 = text.value()?;
+  let m: i64 = of(text)?;
+  Ok(n + m)
+}
+
+function in_argument(text: string): Result[i64, Fault] { Ok(next(text.value()?) + next(of(text)?)) }
+
+function in_field(text: string): Result[Held, Fault] { Ok(Held { wide: text.value(), small: text.value()? }) }
+
+function in_assignment(text: string): Result[i64, Fault] {
+  let n: i64 = 1;
+  n = text.value()?;
+  Ok(n)
+}
+
+function in_array(text: string): Result[i64, Fault] {
+  let a: i64[] = [text.value()?, 1];
+  a = a.append(of(text)?);
+  Ok(a[0] + a[1] + a[2])
+}
+
+function in_tuple(text: string): Result[i64, Fault] {
+  let t: (i64, u8) = (text.value()?, of(text)?);
+  Ok(t.0 + t.1 as i64)
+}
+
+function in_branch(text: string, read: bool): Result[i64, Fault] {
+  let n: i64 = if read { text.value()? } else { 3 };
+  Ok(n)
+}
+
+function in_payload(text: string): Result[Option[u8], Fault] { Ok(Some(text.value()?)) }
+
+function converted(text: string): Result[u8, Outer] {
+  let n: u8 = text.value()?;
+  Ok(n)
+}
+
+function literal(): Result[u8, string] {
+  let n: u8 = Ok(3)?;
+  Ok(n)
+}
+
+function absent[T](): Option[T] { None }
+
+function in_option(): Option[i32] {
+  let n: i32 = absent()?;
+  Some(n)
+}
+
+function main(): i32 {
+  let text = "ab";
+  print(show(in_let(text)));
+  print(show(in_argument(text)));
+  print(show(in_assignment(text)));
+  print(show(in_array(text)));
+  print(show(in_tuple(text)));
+  print(show(in_branch(text, true)));
+  print(show(in_branch("a", false)));
+  print(show(in_branch("a", true)));
+  match in_field(text) {
+    Ok(h) => print(show(h.wide) + " " + (h.small as i32).to_string()),
+    Err(_) => print("fault")
+  }
+  match in_payload(text) {
+    Ok(Some(n)) => print(n as i32),
+    _ => print("fault")
+  }
+  match converted("a") {
+    Ok(n) => print(n as i32),
+    Err(_) => print("wrapped")
+  }
+  match literal() {
+    Ok(n) => print(n as i32),
+    Err(e) => print(e)
+  }
+  print(in_option().is_none());
+
+  // A method call in each place with no `?`.
+  print(show(text.value()));
+  let pair: (Result[i64, Fault], i32) = (text.value(), 1);
+  print(show(pair.0));
+  let some: Option[Result[i64, Fault]] = Some(text.value());
+  match some {
+    Some(r) => print(show(r)),
+    None => print("none")
+  }
+  let all: Result[i64, Fault][] = [text.value()];
+  all = all.append("a".value());
+  print(show(all[0]) + " " + show(all[1]));
+  let later: Result[i64, Fault] = Ok(1);
+  later = text.value();
+  print(show(later));
+  let call = (t: string): Result[i64, Fault] => t.value();
+  print(show(call(text)));
+  print(next(text.least()));
+  0
+}

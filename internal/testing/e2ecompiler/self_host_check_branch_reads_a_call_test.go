@@ -1,0 +1,72 @@
+package e2ecompiler
+
+import "testing"
+
+// A branch of a value block that reads a call takes its type from the place of
+// the block, also for a literal that does not fit in i32 (#22725).
+func TestSelfHostCheckBranchThatReadsACallAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\nstruct Bx[T] { v: T }\n" +
+		"function ident[T](x: T): T { x }\nfunction take(a: u64): i32 { 0 }\n" +
+		"function main(): i32 {\n  let c = true;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"take(if c { ident([5000000000])[0] } else { 1 });",
+		"take(if c { [3].append(5000000000)[1] } else { 1 });",
+		"take(if c { ident([5000000000])[0] } else { 1 } + 1);",
+		"take((if c { ident([5000000000])[0] } else { 1 }) + 1);",
+		"take(if c { ident(5000000000) } else { 1 });",
+		"take(if c { ident((5000000000, 1)).0 } else { 1 });",
+		"take(if c { ident(Bx { v: 5000000000 }).v } else { 1 });",
+		"take(if c { [5000000000][0] } else { 1 });",
+		"take(if c { 1 } else { ident([5000000000])[0] });",
+		"take(if c { ident([5])[0] } else { 1 });",
+		"take(if c { ident([5])[0] } else { 5000000000 });",
+		"take(match 3 { 3 => ident([5000000000])[0], _ => 1 });",
+		"take({ let q = 1; ident([5000000000])[0] });",
+		"let j: u64 = if c { ident([5000000000])[0] } else { 1 };",
+		"let j: u64 = (if c { ident([5000000000])[0] } else { 1 }) + 1;",
+		"let s: u64 = 1; let j = s + (if c { ident([5000000000])[0] } else { 1 });",
+		"let s: u64 = 1; let j = s + (if c { [3].append(5000000000)[1] } else { 1 });",
+		"let j: Bx[u64] = Bx { v: if c { ident([5000000000])[0] } else { 1 } };",
+		"let j: u64[] = [if c { ident([5000000000])[0] } else { 1 }];",
+		"let j: (u64, i32) = (if c { ident([5000000000])[0] } else { 1 }, 1);",
+		"let j = if c { ident([5000000000])[0] } else { 1 }; take(j);",
+		"take(ident(if c { ident([5000000000])[0] } else { 1 }));",
+		"let x = 5000000000; take(if c { ident([x])[0] } else { 1 });",
+		"let x = [5]; take(if c { ident(x)[0] } else { 1 });",
+		"let j: Option[u64] = Some(if c { ident([5000000000])[0] } else { 1 });",
+		"take(if c { -ident([5000000000])[0] } else { 1 });",
+		"take(if c { ident([5000000000])[0] + 1 } else { 1 });",
+		"take(if c { if !c { ident([5000000000])[0] } else { 2 } } else { 1 });",
+		"let j = if c { 5000000000 } else { 1 }; take(j);",
+		"let j = if c { ident(5000000000) } else { 1 }; take(j);",
+		"let j = if c { [5000000000][0] } else { 1 }; take(j);",
+		"let j = { ident([5000000000])[0] }; take(j);",
+		"let j = if c { [3].append(5000000000)[1] } else { 1 }; take(j);",
+		"let j = ident([5000000000])[0]; take(j);",
+		"let s: u64 = 1; let j = (if c { [3].append(5000000000)[1] } else { 1 }) + s;",
+		"let s: u64 = 1; let j = s + (if c { [3].append(5000000000)[1] } else { s });",
+		"let s: u64 = 1; let j = s + (if c { [3, 5000000000][1] } else { 1 });",
+		"let s: u64 = 1; let j = s + (if c { [3].append(5)[1] } else { 1 });",
+		"let s: u64 = 1; let j = s + { [3].append(5000000000)[1] };",
+		"let s: u64 = 1; let j: u64 = s + (if c { [3].append(5000000000)[1] } else { 1 });",
+		"let s: u64 = 1; take(s + (if c { [3].append(5000000000)[1] } else { 1 }));",
+		"let s: u64 = 1; let j = s + (if c { [(3, 1)].append((5000000000, 1))[1].0 } else { 1 });",
+		"let s: u64 = 1; let j = s == (if c { [3].append(5000000000)[1] } else { 1 });",
+		"let s: i64 = 1; let j = s + (if c { [3].append(5000000000)[1] } else { 1 });",
+		"let s: f64 = 1.0; let j = s + (if c { [3.0].append(5.5)[1] } else { 1.0 });",
+		"let s: u64 = 1; let j = [s, if c { [3].append(5000000000)[1] } else { 1 }];",
+		"let t = [3]; let j = (if c { [3].append(5)[1] } else { 1 }) + t[0]; let q: u64[] = t;",
+		"let t = [3]; let j = t[0] + (if c { [3].append(5)[1] } else { 1 }); let q: u64 = j;",
+		"let j = (if c { [3].append(5)[1] } else { 1 }) + 1; let q: u64 = j;",
+		"let j = if c { [3].append(5)[1] } else { 1 }; let q: u64 = j;",
+		"let j = [if c { [3].append(5)[1] } else { 1 }]; let q: u64[] = j;",
+		"let s: u64 = 1; let j = s + (if c { -[3].append(5)[1] } else { 1 });",
+		"let s: u64 = 1; let j = s + (if c { [3].append(5)[1] + 1 } else { 1 });",
+		"let s: u64 = 1; let j = s + (if c { if !c { [3].append(5)[1] } else { 2 } } else { 1 });",
+		"let s: u64 = 1; let j = s + (match 3 { 3 => [3].append(5)[1], _ => 1 });",
+		"let j: Option[u64] = Some(if c { [3].append(5)[1] } else { 1 });",
+		"let j: Option[u64] = Some(if c { [3].append(5000000000)[1] } else { 1 });",
+		"take(ident(if c { [3].append(5000000000)[1] } else { 1 }));",
+		"take(ident(if c { [3].append(5)[1] } else { 1 }));",
+	})
+}

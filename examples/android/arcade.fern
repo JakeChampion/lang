@@ -167,6 +167,13 @@ pub function settings(f: draw.Frame, top0: i32, sound: bool): () {
 // The page of the end of a game with `score`. `place` is the place of the
 // score in the table `scores`, or -1. `detail` is a line about the game.
 pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string): () {
+  let b = button(f.width(), f.height());
+  outcome(f, top0, score0, scores, place, detail, b.y - dp(f.width(), f.height(), 24));
+  look.pill(f, b, "AGAIN", look.ink(), look.bg());
+}
+
+// The page of `ended` with no button, down to `end` at most.
+pub function outcome(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string, end: i32): () {
   let w = f.width();
   let h = f.height();
   let top = at_least(top0, dp(w, h, 12));
@@ -189,12 +196,10 @@ pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: 
     centred(f, w / 2, y, "NEW BEST SCORE", small, look.red());
   }
   y += matrix.height(small) + dp(w, h, 20);
-  let end = button(w, h).y - dp(w, h, 24);
   if y + matrix.height(small) <= end {
     centred(f, w / 2, y, detail, small, look.muted());
   }
   table(f, y + matrix.height(small) + dp(w, h, 52), end, scores, place);
-  look.pill(f, button(w, h), "AGAIN", look.ink(), look.bg());
 }
 
 // The card of the pause, in the middle of the window.

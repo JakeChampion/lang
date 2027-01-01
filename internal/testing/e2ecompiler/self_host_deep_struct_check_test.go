@@ -166,6 +166,7 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 		{"a block with a field of two numbers", "{ let a = Two { a: ", "n", ", b: 1 }.a; a }"},
 		{"an element of an append result", "[3].append(", "3", ")[1]"},
 		{"an element of an append result of a local", "k.append(", "3", ")[1]"},
+		{"a branch that reads a call", "(if f() > 0 { [3].append(", "3", ")[1] } else { 1 })"},
 		{"a chain of method calls", "", "ident(Box { v: \"a\" })", ".me().me()"},
 	}
 	cli := buildSelfHostCLI(t)
