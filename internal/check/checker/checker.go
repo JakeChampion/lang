@@ -4644,6 +4644,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 		}
 	}
+	cl := newClayouts(prog)
 	for _, sd := range prog.Structs {
 		if len(sd.Derives) == 0 {
 			continue
@@ -4670,7 +4671,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				types[i] = f.Type
 			}
 			if kind == "CLayout" {
-				c.deriveCLayout(prog, sd, dn, recvType)
+				c.deriveCLayout(prog, cl, sd, dn, recvType)
 				continue
 			}
 			if kind == "Arbitrary" && !hasStdProp(prog) {
