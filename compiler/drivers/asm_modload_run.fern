@@ -3,7 +3,6 @@ import "../util";
 import "../lexer";
 import "../parser";
 import "../ast";
-import "../returninfer";
 import "../flatten";
 import "../treeshake";
 import "../checker";
@@ -33,7 +32,7 @@ function verify_provided_module(merged: ast.Module, target: platforms.Target): i
   let names: string[] = [];
   let bodies: ir.Op[][] = [];
   let declared: string[] = [];
-  let im = ircore.with_records(returninfer.infer_ret_types_module(ircore.sub_lifted(d.sub, d.full)), d.sub);
+  let im = ircore.with_records(ircore.sub_lifted(d.sub, d.full), d.sub);
   for i in 0..im.funcs.len() {
     declared = declared.append(ast.decl_key(im.funcs[i]));
     let r = ircore.produced(d.sub.bodies, i, im.funcs[i]);

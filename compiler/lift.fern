@@ -5,7 +5,6 @@ import "./closurenames";
 import "./typeinfer";
 import "./typeref";
 import "./astbuild";
-import "./returninfer";
 import "./defaultargs";
 import "./util";
 import "./astwalk";
@@ -4366,5 +4365,5 @@ pub function lift_lambdas_view_typed(raw_mod: ast.Module, view: ast.FuncDecl[]):
     wi += 1;
   }
   let result = ast.Module { funcs: stamp_fn_local_types(newfuncs), structs: mod.structs, imports: mod.imports, faults: mod.faults, enums: mod.enums, resources: mod.resources, exports: mod.exports, marks: mod.marks, impls: mod.impls, trait_reqs: mod.trait_reqs, trait_decls: mod.trait_decls, substituted_consts: mod.substituted_consts, todo_sites: mod.todo_sites, sights: mod.sights };
-  returninfer.infer_ret_types_module(deferlower.lower_defers_module(result))
+  deferlower.lower_defers_module(result)
 }

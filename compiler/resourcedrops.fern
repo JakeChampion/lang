@@ -202,7 +202,8 @@ function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resource
   res_out
 }
 
-pub function lower_defers_prepass_module(mod: ast.Module, funcs: ast.FuncDecl[]): ast.Module {
+pub function lower_defers_prepass_module(mod: ast.Module): ast.Module {
+  let funcs = mod.funcs;
   let resources = ast.registered_resources(mod);
   let has_res = resources.len() > 0;
   let out_funcs: ast.FuncDecl[] = [];

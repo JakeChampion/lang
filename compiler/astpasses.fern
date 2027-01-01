@@ -9,7 +9,6 @@ import "./labels";
 import "./monomorph";
 import "./localfuncs";
 import "./lift";
-import "./returninfer";
 import "./rangeloops";
 
 pub function desugar_prepass_module(raw: ast.Module): ast.Module {
@@ -41,5 +40,5 @@ pub function module_with_builtins(mod: ast.Module): ast.Module {
 pub function module_with_builtins_typed(mod: ast.Module): ast.Module {
   let declared = ast.Module { ...mod, structs: builtinenums.inject_builtin_enums(mod.structs) };
   let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared), lift.box_recursive_captures);
-  monomorph.monomorphize_all(dynbox.with_methods(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))), hoisted.funcs))
+  monomorph.monomorphize_all(dynbox.with_methods(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted)))), hoisted.funcs))
 }

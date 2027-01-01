@@ -14,7 +14,6 @@ import "./parser";
 import "./builtinenums";
 import "./astbuild";
 import "./ast";
-import "./returninfer";
 import "./astpasses";
 import "./platforms";
 import "./semsource";
@@ -909,14 +908,13 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 }
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
-  let parsed = returninfer.infer_ret_types_module(source);
-  let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...source, structs: builtinenums.inject_builtin_enums(unpositioned(source.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if diags.len() > 0 {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
-  let im = gated_module(checker.annotate_module(mod));
+  let im = checker.annotate_module(mod);
   let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   if inf.built.instances.len() > 0 {
     return runtime_refused(first_name(im), "instantiates a generic");
@@ -980,14 +978,10 @@ function first_name(mod: ast.Module): string {
   mod.funcs[0].name
 }
 
-pub function gated_module(mod: ast.Module): ast.Module {
-  returninfer.infer_ret_types_module(mod)
-}
-
 // `annotated` is the typed module of the checker.
 pub function body_diags(annotated: ast.Module): util.Diag[] {
   let typed = astpasses.module_with_builtins_typed(annotated);
-  let im = gated_module(ircore.lift_lambdas_typed(typed));
+  let im = ircore.lift_lambdas_typed(typed);
   semsource.check_bodies(im)
 }
 
@@ -1000,7 +994,7 @@ pub function target_substitution(typed: ast.Module, target: platforms.Target, op
     return substitution_of(wasm_gated(typed), semsource.BuildOpts { ...opts, debug_lines: false, stack_phi_joins: true, shape_slot: true, pack_fields: false });
   }
   let lifted = ircore.lift_lambdas_typed(typed);
-  ircore.Sub { ...substitution_of(gated_module(lifted), opts), lifted: lifted, has_lifted: true }
+  ircore.Sub { ...substitution_of(lifted, opts), lifted: lifted, has_lifted: true }
 }
 
 function wasm_gated(typed: ast.Module): ast.Module {
@@ -1084,7 +1078,7 @@ function verdict_module(mod: ast.Module, target: platforms.Target): ast.Module {
   if platforms.isa(target) == platforms.Wasm32Isa {
     return wasm_gated(mod);
   }
-  gated_module(ircore.lift_lambdas_typed(mod))
+  ircore.lift_lambdas_typed(mod)
 }
 
 pub function verdict_annotated(annotated: ast.Module, target: platforms.Target): Verdict {
