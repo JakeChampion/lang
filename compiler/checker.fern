@@ -6868,13 +6868,11 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
     if bound {
       break;
     }
-    if tier == 1 {
-      // A typed argument whose type holds the type parameter, such as
-      // `o: Option[u8]`, binds it before a literal does.
-      let ti = util.index_of_str(walk.names, sig.ret_type_name);
-      if ti >= 0 && walk.tiers[ti] == 0 {
-        return (walk.types[ti], true);
-      }
+    // A typed argument whose type holds the type parameter, such as
+    // `o: Option[u8]`, binds it before a literal does. A float literal in a
+    // part, such as `Some(1.5)`, binds it before an integer literal does.
+    if wi0 >= 0 && walk.tiers[wi0] < tier {
+      return (walk.types[wi0], true);
     }
     for k in 0..sig.param_type_names.len() {
       if sig.param_type_names[k] == sig.ret_type_name && k < c.args.len() && literal_tier(c.args[k], s) == tier && !walk.refused(k) && !binds_nothing(c.args[k], s) {
@@ -12088,7 +12086,13 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
   if full.len() == 0 {
     return rb;
   }
-  let w = ArgWalk { names: rb.names, types: rb.types, tiers: rb.names.map((_: string) => 0), labels: [] };
+  let tier = 0;
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if c.type_args.len() == 0 && call_takes_float(ast.ExprCall(c), s) {
+      tier = literal_tier(fa.obj, s);
+    }
+  }
+  let w = ArgWalk { names: rb.names, types: rb.types, tiers: rb.names.map((_: string) => tier), labels: [] };
   let mi = 0;
   while mi < c.args.len() && mi < msig.param_type_names.len() {
     if !binds_nothing(c.args[mi], s) {
@@ -20392,7 +20396,7 @@ const INT_LITERAL_TIER: i32 = 2;
 
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
-  if number_composite_literal(e) && holds_float_part(e) && number_arrays_only(e) {
+  if (number_composite_literal(e) || number_variant_literal(e)) && holds_float_part(e) && number_arrays_only(e) {
     return 1;
   }
   if lit_arg_literal(e) || number_composite_literal(e) || number_variant_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal) {
@@ -20508,8 +20512,11 @@ function open_composite_tier(parts: ast.Expr[], s: Scope): i32 {
 }
 
 // holds_float_part is true when a part of the tuple, array or struct literal
-// e is a float literal.
+// e, or a payload of the variant e, is a float literal.
 function holds_float_part(e: ast.Expr): bool {
+  if variant_value(e) {
+    return composite_or_payloads(e).any(holds_float_part);
+  }
   if let ast.ExprTuple(t) = e {
     return t.elements.any(holds_float_part);
   }
@@ -20554,16 +20561,20 @@ function open_literal_call_tier(e: ast.Expr, s: Scope): i32 {
   };
   let ret = sig_ret_ref(sig);
   let tier = 0;
+  let literal = false;
   for tp in sig_type_params(sig) {
     if type_ref_names_any(ret, [tp]) {
-      let t = if lit_bound_typevar(sig, v, tp, s) { 2 } else { open_calls_tier(sig, v, tp, s) };
+      let whole = lit_bound_typevar(sig, v, tp, s);
+      let t = if whole { 2 } else { open_calls_tier(sig, v, tp, s) };
       if t == 0 {
         return 0;
       }
       tier = if tier == 0 || t < tier { t } else { tier };
+      literal = literal || whole;
     }
   }
-  if c.args.any(float_literal_tree) { tier.min(1) } else { tier }
+  let float = (a: ast.Expr): bool => float_literal_tree(a) || literal && literal_tier(a, s) == 1;
+  if c.args.any(float) { tier.min(1) } else { tier }
 }
 
 // open_calls_tier is the tier of the arguments of c that bind tp, when each
@@ -65814,17 +65825,21 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let (hn, ht) = gc_bind_param(rref, check_expr(fa.obj, ts), tps, s.type_names(), [], []);
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
+  // A receiver that took its type from the destination keeps it.
+  let given = lit_demanded(fa.obj, t_unknown("a type of any kind"), true, st);
   for k in 0..c.args.len() {
     let at = lit_settled_lambda(c.args[k], check_expr(c.args[k], ts), s, st);
-    // An open argument decides nothing, unless a literal in it needs 64 bits.
     let result = function_result(at);
     let floats = is_float(result) && lit_func_group(c.args[k], lit_keyed(s, st)) >= 0;
-    if !type_eq(at, typeinfo.t_i64()) && !floats && lit_open_arg(c.args[k], s) {
-      continue;
-    }
     let pref = typeref.parse_type_ref(ms.param_type_names[k]);
     let held = if hn.len() == tps.len() { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
-    if floats && is_integer(function_result(held)) {
+    if !given && float_beside_int(held, at) {
+      let width = float_leaf_width(c, k, s, st);
+      at = settled_literal_parts(parts_mapped(at, (t: typeinfo.Type): typeinfo.Type => if is_poly_float(t) { width } else { t }));
+    } else if !type_eq(at, typeinfo.t_i64()) && !floats && lit_open_arg(c.args[k], s) {
+      // An open argument decides nothing, unless a literal in it needs 64 bits.
+      continue;
+    } else if floats && is_integer(function_result(held)) {
       // A float literal result makes the integer literals of the receiver floats.
       at = function_with_result(at, settled_literal(result));
     } else if !type_eq(at, held) {
@@ -65875,6 +65890,13 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
     st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, c.args.len())), ptypes: st.ptypes.append(want) };
   }
   lit_first_demand(fa.obj, want, s, st)
+}
+
+// float_beside_int is true when a float part of the argument type at is beside
+// an integer part of held, the type that the receiver gives the argument, such
+// as `1.5` beside `5` in `Some(5).unwrap_or(1.5)`.
+function float_beside_int(held: typeinfo.Type, at: typeinfo.Type): bool {
+  !type_contains_unknown(at) && literal_takes(held, at) && !literal_takes(at, held)
 }
 
 // settled_literal is the type an untyped literal settles to by default.
@@ -66021,12 +66043,35 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       // The call keeps its float, and the destination refuses the constructor call.
       out = lit_arg(c.args[i], s, out);
     } else if i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s)) {
-      out = lit_second_demand(c.args[i], pts[i], s, out);
+      // A literal receiver leaves the float open. A call with a float argument needs its width.
+      let want = pts[i];
+      if holds_call_with_float(c.args[i], s) {
+        let width = float_leaf_width(c, i, s, out);
+        want = parts_mapped(want, (t: typeinfo.Type): typeinfo.Type => if is_poly_float(t) { width } else { t });
+      }
+      if !lit_demanded(c.args[i], want, !settled_type(pts[i]), out) {
+        out = lit_demand(c.args[i], want, s, out);
+      }
     } else if !lit_demanded(c.args[i], t_unknown("a type of any kind"), true, out) {
       out = lit_arg(c.args[i], s, out);
     }
   }
   out
+}
+
+// holds_call_with_float is true when call_takes_float holds for e or for a
+// part of the composite literal e.
+function holds_call_with_float(e: ast.Expr, s: Scope): bool {
+  call_takes_float(e, s) && !variant_value(e) || composite_or_payloads(e).any((part: ast.Expr) => holds_call_with_float(part, s))
+}
+
+// call_takes_float is true for a call with a float literal argument, such as
+// `Some(1).unwrap_or(1.5)`.
+function call_takes_float(e: ast.Expr, s: Scope): bool {
+  let ast.ExprCall(c) = signed_operand(e) else {
+    return false;
+  };
+  c.args.any((a: ast.Expr) => literal_tier(a, s) == 1)
 }
 
 // lit_block_arg links the literal parts of the branches of argument i of c,
@@ -66116,8 +66161,8 @@ function gcall_wide_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, written: str
 
 // gcall_float_arg_want is the type of parameter k of sig for an argument that
 // holds an open generic call and binds no float, when a float argument binds
-// a type parameter that the parameter names, such as `idt(2)` beside `2.5` or
-// `mk(2)` beside `mk(2.5)`. A float literal gives the width that its
+// a type parameter that the parameter names, such as `idt(2)` beside `2.5`,
+// `mk(2)` beside `mk(2.5)` or `2` beside `Some(2.5)`. A float literal gives the width that its
 // destination gave it. Each other float argument gives its default type.
 function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
   let none = t_unknown("no float argument");
@@ -66129,13 +66174,14 @@ function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, s
       continue;
     }
     for j in 0..sig.param_type_names.len().min(c.args.len()) {
-      if j == k || sig.param_type_names[j] != tp || literal_tier(c.args[j], s) != 1 {
+      if j == k || lit_func_param(sig, j, tp) || literal_tier(c.args[j], s) != 1 {
         continue;
       }
       let width = float_leaf_width(c, j, s, st);
       let bound = parts_mapped(check_expr(c.args[j], s), (t: typeinfo.Type): typeinfo.Type => if is_poly_float(t) { width } else { fixed_width(t) });
-      if settled_type(bound) {
-        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [bound], s.type_names());
+      let (names, types) = gc_bind_param(sig_param_ref(sig, j), bound, [tp], s.type_names(), [], []);
+      if names.len() == 1 && settled_type(types[0]) {
+        return type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names());
       }
     }
   }
@@ -66143,16 +66189,26 @@ function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, s
 }
 
 // float_leaf_width is float_arg_width for the float literal that argument j
-// of c is, or that binds the result of the generic call that argument j is.
+// of c is, or that is an argument of a generic call in argument j.
 function float_leaf_width(c: ast.ExprCall, j: i32, s: Scope, st: LitInfer): typeinfo.Type {
-  if let ast.ExprCall(inner) = signed_operand(c.args[j]) {
+  if let Some(width) = inner_float_width(c.args[j], s, st) { width } else { float_arg_width(c, j, st) }
+}
+
+function inner_float_width(e: ast.Expr, s: Scope, st: LitInfer): Option[typeinfo.Type] {
+  if let ast.ExprCall(inner) = signed_operand(e) {
     for m in 0..inner.args.len() {
-      if float_value_leaf(inner.args[m], s) {
-        return float_leaf_width(inner, m, s, st);
+      if literal_tier(inner.args[m], s) == 1 {
+        return Some(float_leaf_width(inner, m, s, st));
       }
     }
   }
-  float_arg_width(c, j, st)
+  for part in composite_parts(e) {
+    let found = inner_float_width(part, s, st);
+    if found.is_some() {
+      return found;
+    }
+  }
+  None
 }
 
 // float_arg_width is f32 when a destination gave that width to the float
