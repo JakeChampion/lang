@@ -1,0 +1,11 @@
+main.fern:20:55: error[E021]: type argument T = bool does not implement trait Size required by string.value
+main.fern:22:62: error[E021]: type argument T = bool does not implement trait Size required by of
+main.fern:24:59: error[E021]: type argument T = bool does not implement trait Size required by string.value
+main.fern:27:42: error[E021]: type argument T = bool does not implement trait Size required by of
+main.fern:28:23: error[E021]: type argument T = bool does not implement trait Size required by string.value
+main.fern:29:46: error[E021]: type argument T = bool does not implement trait Size required by of
+main.fern:30:47: error[E021]: type argument T = bool does not implement trait Size required by string.value
+main.fern:31:22: error[E021]: type argument T = bool does not implement trait Size required by of
+main.fern:32:37: error[E021]: type argument T = bool does not implement trait Size required by string.value
+main.fern:33:10: error[E021]: type argument T = bool does not implement trait Size required by of
+main.fern:33:30: error[E021]: type argument T = bool does not implement trait Size required by string.value

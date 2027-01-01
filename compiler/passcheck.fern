@@ -1,0 +1,42 @@
+// The switch that checks the graph after each pass. FERN_DEBUG_CHECK_PASSES=1
+// turns it on. FERN_DEBUG_BREAK_PASS names a pass, and each graph that this
+// pass gives gets a fault, so that a test can see the report.
+
+import "std/envflag";
+import "std/option";
+import "./ssa";
+import "./ssacheck";
+
+pub struct Passes { on: bool, broke: string }
+
+pub function passes(): Passes {
+  if !envflag.on("FERN_DEBUG_CHECK_PASSES") {
+    return Passes { on: false, broke: "" };
+  }
+  Passes { on: true, broke: env("FERN_DEBUG_BREAK_PASS").unwrap_or("") }
+}
+
+// Ends the compile when why is not "".
+pub function report(pass: string, name: string, why: string): () {
+  if why != "" {
+    eprint("FERN_DEBUG_CHECK_PASSES: the pass `" + pass + "` broke `" + name + "`: " + why);
+    exit(5);
+  }
+}
+
+// The graph f that the pass gave, after the check.
+pub function (p: Passes) after(pass: string, f: ssa.SFunc): ssa.SFunc {
+  if !p.on {
+    return f;
+  }
+  let g = if p.broke == pass { ssacheck.planted(f) } else { f };
+  report(pass, g.name, ssacheck.fault(g));
+  g
+}
+
+pub function (p: Passes) formed(pass: string, r: ssa.Formed): ssa.Formed {
+  if !p.on {
+    return r;
+  }
+  ssa.Formed { ...r, f: p.after(pass, r.f) }
+}

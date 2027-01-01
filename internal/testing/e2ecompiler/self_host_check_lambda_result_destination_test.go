@@ -124,7 +124,8 @@ function main(): i32 {
 // A literal that an i32 cannot hold also follows the type that the call
 // settles, and so does a literal beside a local in the other argument.
 func TestSelfHostCheckWideLambdaResultAgreesWithGo(t *testing.T) {
-	before := `import "std/option";
+	before := `import "std/array";
+import "std/option";
 struct W[T] { v: T }
 function (w: W[T]) or(f: () => T): T { if true { w.v } else { f() } }
 function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
@@ -186,14 +187,17 @@ function main(): i32 {
 		`let g = (f: () => i32): i32 => f(); let q = g(() => 5000000000);`,
 		`let q = (() => 5000000000)();`,
 		`let q: u64 = (() => 5000000000)();`,
-		`let q = Some(3).map((v) => 5000000000);`,
-		`let q: Option[u64] = Some(3).map((v) => 5000000000);`,
-		`let q = Some(3).map((v) => 5000000000).unwrap_or(4);`,
-		`let q: u64 = Some(3).map((v) => 5000000000).unwrap_or(4);`,
-		`let q = [1, 2].map((v) => 5000000000);`,
-		`let q: u64[] = [1, 2].map((v) => 5000000000);`,
-		`let q = [1, 2].fold(0, (a, b) => 5000000000);`,
-		`let q: u64 = [1, 2].fold(0, (a, b) => 5000000000);`,
+		`let q = Some(3).map((v: i32) => 5000000000);`,
+		`let q: Option[u64] = Some(3).map((v: i32) => 5000000000);`,
+		`let q = Some(3).map((v: i32) => 5000000000).unwrap_or(4);`,
+		`let q: Option[u8] = Some(3).map((v: i32) => 5);`,
+		`let q: Option[u8] = Some(3).map((v: i32) => 500);`,
+		`let q: Option[f32] = Some(3).map((v: i32) => 5);`,
+		`let m = Some(3); let q: Option[u64] = m.map((v: i32) => 5000000000);`,
+		`let q = [1, 2].map((v: i32) => 5000000000);`,
+		`let q: u64[] = [1, 2].map((v: i32) => 5000000000);`,
+		`let q = [1, 2].fold(0, (a: i64, b: i32) => 5000000000);`,
+		`let q: u64 = [1, 2].fold(0, (a: u64, b: i32) => 5000000000);`,
 		`let q = two(Some((3, 1)), () => (5000000000, 1));`,
 		`let q: (u64, i32) = two(Some((3, 1)), () => (5000000000, 1));`,
 		`let m = (3, 1); let q = two(Some(m.0), () => 5000000000);`,

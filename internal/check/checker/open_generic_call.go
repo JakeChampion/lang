@@ -743,12 +743,25 @@ func (c *checker) ownParamOpen(call *ast.Call, fn *ast.FuncDecl, s *scope) bool 
 	return false
 }
 
+// mayLeaveTypeParamOpen is leavesTypeParamOpen, and it is also true for a
+// method call with no type arguments. The method is not known before the check
+// of its receiver. The elements settle a step on a literal array.
+func (c *checker) mayLeaveTypeParamOpen(call *ast.Call, s *scope) bool {
+	if _, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
+		return len(call.TypeArgs) == 0 && !litArrayRooted(call) && !c.litStepOnLocal(call, s)
+	}
+	return c.leavesTypeParamOpen(call, s)
+}
+
 // givesOpenCall reports that e is a call that leaves a type parameter open,
-// or an array, a tuple or a value block that gives such a call as a value.
+// or an array, a tuple or a value block that gives such a call as a value. It
+// is true for each operand of `?`, which can be a method call.
 func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *ast.Call:
 		return c.leavesTypeParamOpen(n, s)
+	case *ast.TryOp:
+		return true
 	case *ast.IfExpr:
 		return c.givesOpenCall(n.Then, s) || c.givesOpenCall(n.Else, s)
 	case *ast.MatchExpr:

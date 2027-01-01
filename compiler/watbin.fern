@@ -1399,7 +1399,7 @@ struct FuncTypes { sigs: util.NameIndex, body: i32[] }
 
 // Adds an entry for the signature of `fn`. A named type always has its own.
 function (own t: FuncTypes) added(fn: SExpr): FuncTypes {
-  FuncTypes { sigs: t.sigs.added(func_sig(fn)), body: util.append_all(t.body, enc_functype(func_param_types(fn), func_result_types(fn))) }
+  FuncTypes { sigs: util.grown(t.sigs, func_sig(fn)), body: util.append_all(t.body, enc_functype(func_param_types(fn), func_result_types(fn))) }
 }
 
 // Adds an entry only for a signature that has none.

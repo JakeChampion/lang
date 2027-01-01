@@ -49,6 +49,41 @@ func TestFernFixturesSelfHostWasm(t *testing.T) {
 	})
 }
 
+// V8 is the second engine for the modules. Two engines that agree make a
+// fault in one of them, or in what a module asks of it, visible. The module
+// is the binary that watbin writes, where the wasmtime leg reads the text.
+func TestFernFixturesSelfHostWasmV8(t *testing.T) {
+	requireSelfHostFixtureLeg(t)
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if envflag.On("FERN_REQUIRE_NODE") {
+			t.Fatal("node not on PATH and FERN_REQUIRE_NODE=1")
+		}
+		t.Skip("node not on PATH; skipping the V8 leg")
+	}
+	runSelfHostFixtureLeg(t, selfHostLeg{
+		backend:   "wasm",
+		knownFile: "selfhost-wasm-known-divergences.txt",
+		skipStdin: true,
+		check: func(t *testing.T, fernBin, stdlibRoot string, f *fixtureSpec, failf failFunc) {
+			wasmPath := filepath.Join(t.TempDir(), "prog.wasm")
+			if out, err := fixtureCompile(fernBin, "-target", "wasm32-wasi", "-emit", "core-module", "-o", wasmPath, f.mainPath, stdlibRoot).CombinedOutput(); err != nil {
+				failf("self-host compile failed: %v\n%s", err, out)
+				return
+			}
+			if module, err := os.ReadFile(wasmPath); err == nil && bytes.Contains(module, []byte("wasi:sockets/")) {
+				t.Skip("sockets need a component host")
+			}
+			r := runSelfHostBin(exec.Command(node, "--no-warnings", "testdata/run-wasi-module.mjs", wasmPath), "")
+			if strings.Contains(r.stderr, "RuntimeError") || strings.Contains(r.stderr, "CompileError") || strings.Contains(r.stderr, "LinkError") {
+				failf("V8 did not run the module to its end:\n%s%s", r.stdout, r.stderr)
+				return
+			}
+			checkSelfHostWasmRun(t, f, r, f.wantExit, failf)
+		},
+	})
+}
+
 // The wasm legs of the release-storage differential. Under -sanitize a
 // released block holds the poison word until the quarantine evicts it, and an
 // rc operation on a released box is a finding. Under -harden a released block

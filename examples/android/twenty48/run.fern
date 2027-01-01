@@ -1,0 +1,245 @@
+// The record of one game of Fern 2048: its first position and the direction
+// of each move. The rules give the same new tile for the same move, so the
+// record gives each position of the game again. Every function is pure.
+import "std/base64";
+import "std/result";
+import "std/string";
+import "./board";
+
+// `dirs` has one digit for each move. `peeks` is the count of the looks at the
+// next tile that the player used. `branch` tells that the game started from a
+// position of a different game.
+pub struct Run { start: board.Position, dirs: string, peeks: i32, branch: bool }
+
+// The most moves of a record from a link.
+const MOST_MOVES: i32 = 20000;
+
+// The record of a game that starts at the position `p`.
+pub function from(p: board.Position): Run {
+  Run { start: p, dirs: "", peeks: 0, branch: false }
+}
+
+pub function (r: Run) len(): i32 {
+  r.dirs.len()
+}
+
+pub function (r: Run) moved(dir: i32): Run {
+  Run { ...r, dirs: r.dirs + dir.to_string() }
+}
+
+// The record after an undo that gives the position `now`. The game of an old
+// file has no moves here, and then it starts at `now`.
+pub function (r: Run) undone(now: board.Position): Run {
+  if r.dirs.len() == 0 {
+    return Run { ...r, start: now };
+  }
+  Run { ...r, dirs: r.dirs.take(r.dirs.len() - 1) }
+}
+
+// The direction of the move `k`.
+pub function (r: Run) dir(k: i32): i32 {
+  r.dirs.as_bytes()[k] as i32 - 48
+}
+
+// Each position of the game, the first one first. None when a move is not a
+// move of the rules.
+pub function (r: Run) positions(): Option[board.Position[]] {
+  let now = r.start;
+  let out = [now];
+  for k in 0..r.len() {
+    let dir = r.dir(k);
+    if dir < 0 || dir > 3 {
+      return None;
+    }
+    now = board.advanced(now, dir)?;
+    out = out.append(now);
+  }
+  Some(out)
+}
+
+// The record of a new game from the position after the first `k` moves.
+pub function (r: Run) branched(k: i32): Run {
+  Run { ...r, dirs: r.dirs.take(k), branch: true }
+}
+
+pub function same(a: board.Position, b: board.Position): bool {
+  a.seed == b.seed && a.score == b.score && a.moves == b.moves && a.cells == b.cells
+}
+
+// The lines of the file of a game for its record.
+pub function (r: Run) text(): string {
+  let branch = if r.branch { 1 } else { 0 };
+  f"start {board.position_text(r.start)}\ndirs {r.dirs}\npeeks {r.peeks}\nbranch {branch}\n"
+}
+
+function line_after(text: string, key: string): string {
+  for line in text.split("\n") {
+    if line.starts_with(key) {
+      return line.drop(key.len()).to_owned();
+    }
+  }
+  ""
+}
+
+// The record in the lines of `text`, on a board of `side` by `side`.
+pub function parse(text: string, side: i32): Option[Run] {
+  let start = board.parse_position(line_after(text, "start "), side * side)?;
+  let peeks = line_after(text, "peeks ").parse[i32]().unwrap_or(0);
+  Some(Run { start: start, dirs: line_after(text, "dirs "), peeks: peeks, branch: line_after(text, "branch ") == "1" })
+}
+
+// The text of the file of the game `g` with the record `r`.
+pub function game_text(g: board.Game, r: Run): string {
+  board.text(g) + r.text()
+}
+
+// The game and its record in the text of its file. A record that does not
+// give the position of the game is not used: then the record starts now.
+pub function parse_game(text: string, side: i32): Option[(board.Game, Run)] {
+  let lines = "";
+  for line in text.split("\n") {
+    if line.starts_with("start ") {
+      break;
+    }
+    lines += line + "\n";
+  }
+  let g = board.parse(lines, side)?;
+  if let Some(r) = parse(text, side) {
+    if let Some(all) = r.positions() {
+      if same(all[all.len() - 1], g.now) {
+        return Some((g, r));
+      }
+    }
+  }
+  Some((g, from(g.now)))
+}
+
+// The first move after which the largest tile was not in a corner, when it was
+// in one for a time and the game then ended soon: the move where the game went
+// wrong. -1 for a game with no such move.
+pub function mistake(all: board.Position[]): i32 {
+  let k = all.len() - 1;
+  while k > 0 && !cornered(all[k].cells) {
+    k -= 1;
+  }
+  if k <= 0 || k == all.len() - 1 || board.best(all[k].cells) < 5 {
+    return -1;
+  }
+  k + 1
+}
+
+// Tells that a tile of the largest power is in a corner.
+function cornered(cells: [i32]): bool {
+  let n = board.side(cells);
+  let most = board.best(cells);
+  for c in [0, n - 1, n * n - n, n * n - 1] {
+    if cells[c] == most {
+      return true;
+    }
+  }
+  false
+}
+
+function put(b: u8[], v: i64): u8[] {
+  let out = b;
+  for k in 0..4 {
+    out = out.append((v >> 24 - 8 * k & 255) as u8);
+  }
+  out
+}
+
+function number(b: [u8], at: i32): i64 {
+  let v: i64 = 0;
+  for k in 0..4 {
+    v = v * 256 + b[at + k] as i64;
+  }
+  v
+}
+
+// The bytes before the cells of a code: the version, the side, the score, the
+// moves and the seed.
+const HEAD: i32 = 14;
+
+const VERSION: u8 = 1;
+
+// The record as a text for a link. Each byte after the cells has 4 moves, and
+// the first of those bytes is the count of the moves in the last one.
+pub function (r: Run) code(): string {
+  let b: u8[] = [VERSION, board.side(r.start.cells) as u8];
+  b = put(put(put(b, r.start.score as i64), r.start.moves as i64), r.start.seed);
+  for v in r.start.cells {
+    b = b.append(v as u8);
+  }
+  b = b.append((r.len() % 4) as u8);
+  let four = 0;
+  for k in 0..r.len() {
+    four = four * 4 + r.dir(k);
+    if k % 4 == 3 || k == r.len() - 1 {
+      b = b.append(four as u8);
+      four = 0;
+    }
+  }
+  base64.encode_url(b)
+}
+
+// The start of the record in the bytes `b` of a code.
+function decoded_start(b: [u8]): Option[board.Position] {
+  if b.len() < HEAD || b[0] != VERSION {
+    return None;
+  }
+  let side = b[1] as i32;
+  if side < 3 || side > 5 || b.len() < HEAD + side * side + 1 {
+    return None;
+  }
+  let text = f"{number(b, 2)} {number(b, 6)} {number(b, 10)}";
+  for k in 0..side * side {
+    text += " " + (b[HEAD + k] as i32).to_string();
+  }
+  board.parse_position(text, side * side)
+}
+
+// The record of a code from a link. Each person can write a link, so each
+// move must be a move of the rules.
+pub function decode(code: string): Option[Run] {
+  let Ok(b) = base64.decode_url(code) else {
+    return None;
+  };
+  let start = decoded_start(b)?;
+  let at = HEAD + start.cells.len();
+  let full = b.len() - at - 1;
+  let last = b[at] as i32;
+  if last > 3 || full * 4 > MOST_MOVES || full == 0 && last != 0 {
+    return None;
+  }
+  let dirs = "";
+  for k in 0..full {
+    let n = if k == full - 1 && last > 0 { last } else { 4 };
+    let v = b[at + 1 + k] as i32;
+    for m in 0..n {
+      dirs += (v >> 2 * (n - 1 - m) & 3).to_string();
+    }
+  }
+  let r = Run { ...from(start), dirs: dirs };
+  let all = r.positions()?;
+  Some(r)
+}
+
+// The page that opens the app with the record in a link.
+pub const PAGE: string = "https://fern-lang.netlify.app/2048/#";
+
+// The links that the app takes.
+pub const SCHEME: string = "fern2048://g/";
+
+pub function (r: Run) link(): string {
+  PAGE + r.code()
+}
+
+// The record in a link, or None.
+pub function of_link(link: string): Option[Run] {
+  for head in [PAGE, SCHEME] {
+    if link.starts_with(head) {
+      return decode(link.drop(head.len()).to_owned());
+    }
+  }
+  None
+}

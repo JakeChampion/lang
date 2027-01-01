@@ -1,0 +1,91 @@
+// The music of Fern 2048: each tile value is a note, so the board is a chord
+// that grows with the game. Every function is pure.
+import "std/array";
+import "std/f64";
+import "../tone";
+
+// The semitones of a scale of five notes above its first note. Each two notes
+// of this scale sound good together.
+const SCALE: i32[] = [0, 2, 4, 7, 9];
+
+// The most notes of one chord.
+const NOTES: i32 = 6;
+
+// The time of a chord, and the time from one note to the next, in
+// milliseconds.
+pub const CHORD_MS: i32 = 280;
+
+const STEP_MS: i32 = 20;
+
+// The frequency in hertz of the note of a tile of the power `power`.
+pub function pitch(power: i32): f64 {
+  let k = power - 1;
+  let f = 110.0;
+  for _ in 0..k / SCALE.len() {
+    f *= 2.0;
+  }
+  for _ in 0..SCALE[k % SCALE.len()] {
+    f *= 1.0594630943592953;
+  }
+  f
+}
+
+// The powers of the chord of the board: each value one time, the largest
+// ones, from low to high.
+pub function notes(cells: [i32]): i32[] {
+  let out: i32[] = [];
+  for p in 1..27 {
+    for v in cells {
+      if v == p {
+        out = out.append(p);
+        break;
+      }
+    }
+  }
+  if out.len() > NOTES {
+    return out.slice(out.len() - NOTES, out.len());
+  }
+  out
+}
+
+// The samples of the chord of the board at `rate` samples a second. The notes
+// start one after the other.
+pub function samples(cells: [i32], rate: i32): i32[] {
+  let n = rate * CHORD_MS / 1000;
+  let sums: f64[] = [];
+  for _ in 0..n {
+    sums = sums.append(0.0);
+  }
+  let all = notes(cells);
+  for k in 0..all.len() {
+    let first = rate * STEP_MS / 1000 * k;
+    let step = 6.283185307179586 * pitch(all[k]) / (rate as f64);
+    for i in first..n {
+      let at = (i - first) as f64;
+      let left = (n - i) as f64 / ((n - first) as f64);
+      let rise = if at < 200.0 { at / 200.0 } else { 1.0 };
+      sums = sums.with(i, sums[i] + (at * step).sin() * left * left * rise);
+    }
+  }
+  sums.map((v: f64): i32 => (v * (tone.PEAK as f64) / 3.0) as i32)
+}
+
+// The sum of two sounds.
+pub function mixed(a: i32[], b: i32[]): i32[] {
+  let n = if a.len() > b.len() { a.len() } else { b.len() };
+  let out: i32[] = [];
+  for k in 0..n {
+    let v = if k < a.len() { a[k] } else { 0 };
+    if k < b.len() {
+      v += b[k];
+    }
+    if v > 32767 {
+      v = 32767;
+    }
+    if v < -32768 {
+      v = -32768;
+    }
+    out = out.append(v);
+  }
+  out
+}

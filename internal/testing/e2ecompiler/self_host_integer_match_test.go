@@ -163,3 +163,62 @@ func TestSelfHostIntegerMatchBranchesOnATable(t *testing.T) {
 		}
 	}
 }
+
+const textMatchProg = `@noinline
+function word(s: string, a: i32): i32 {
+  match s {
+    "then" => a + 1, "else" => a * 3, "while" => a ^ 5, "match" => a - 9,
+    "return" => a | 8, "import" => a & 1023, "default" => a * 7, "private" => a - 1,
+    _ => 0
+  }
+}
+
+function main(): i32 {
+  return word("match", 20) + word("private", 3) + word("those", 1) + word("defaulT", 1);
+}
+`
+
+// A match on a string reads the length one time. A path through the search has
+// few compares.
+func TestSelfHostStringMatchSearchesTheLength(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "texts.fern")
+	if err := os.WriteFile(src, []byte(textMatchProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for target, length := range map[string]string{
+		"x86-64-linux": `[ ,]8\(%r([^s]|s[^p])`,
+		"arm64-linux":  `\[x\d+, #8\]`,
+	} {
+		out := filepath.Join(dir, target+".s")
+		cmd := exec.Command(h.cli, "-target", target, "-emit", "asm", "-o", out, src, h.stdlib)
+		if combined, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: emitting: %v\n%s", target, err, combined)
+		}
+		text, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, b, found := strings.Cut(string(text), "\n__fn_word:\n")
+		if !found {
+			t.Fatalf("%s: no function word in the listing", target)
+		}
+		b, _, _ = strings.Cut(b, ".cfi_endproc")
+		if n := len(regexp.MustCompile(length).FindAllString(b, -1)); n != 1 {
+			t.Errorf("%s: word reads the length %d times, want 1:\n%s", target, n, b)
+		}
+		if n := longestCompares(b); n > 6 {
+			t.Errorf("%s: a path of word has %d compares, want at most 6:\n%s", target, n, b)
+		}
+	}
+	// 11 + 2
+	const want = 13
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		h.compileWith(t, tg, src, bin)
+		if _, got := h.runProduced(t, tg, bin); got != want {
+			t.Errorf("%s: exit %d, want %d", tg.target, got, want)
+		}
+	}
+}

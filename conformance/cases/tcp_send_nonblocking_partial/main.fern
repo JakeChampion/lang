@@ -6,6 +6,7 @@
 // peer drains, and every byte arrives in order.
 import "std/builder";
 import "std/reactor";
+import "std/result";
 import "std/errno";
 import "std/net";
 import "std/hash/crc32";
@@ -139,7 +140,7 @@ function main(): i32 {
   print(f"stalled before the end: {tx.sent < total} failed {tx.failed}");
 
   let r = reactor.open();
-  print(f"watch: {r.watch(c.fd, 2)} {r.watch(s.fd, 1)}");
+  print(f"watch: {r.watch(c.fd, reactor.WRITE).is_ok()} {r.watch(s.fd, reactor.READ).is_ok()}");
   let events: i32[] = [0, 0, 0, 0];
   let buf: u8[] = __alloc_u8(65536);
   let rx: Receiver = Receiver { sock: s, got: 0, crc: crc32.new() };
@@ -148,7 +149,7 @@ function main(): i32 {
     if (tx.sent < total) {
       tx = sent(tx, net_count(net.write_builder(c, payload, tx.sent)));
     } else if (watching) {
-      r.unwatch(c.fd);
+      let _ = r.unwatch(c.fd);
       watching = false;
     }
     let before: i32 = rx.got;

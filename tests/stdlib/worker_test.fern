@@ -205,9 +205,6 @@ function test_poll_gives_a_running_worker_back(): test.TestOutcome {
   }
 }
 
-// The end descriptor is quiet while the worker runs, and it reports the end
-// of the worker to a wait with no timer. An engine that runs the body inline
-// has no descriptor.
 function test_pid_names_the_process(): test.TestOutcome {
   let (a, first) = worker.spawn((): i32 => 1).pid();
   let (b, second) = worker.spawn((): i32 => 2).pid();
@@ -227,8 +224,15 @@ function spin_for_ever(fd: i32): i32 {
   n
 }
 
-// A worker that does not end by itself. Its own worker ends with it.
+// A worker that does not end by itself. Its own worker ends with it. An
+// engine that runs the body inline has only workers that ended.
 function test_stop(): test.TestOutcome {
+  worker.spawn_on(worker.inline(), (): i32 => 3).stop();
+  if !worker.parallel() {
+    let (ended, number) = worker.spawn((): i32 => 7).pid();
+    ended.stop();
+    return test.assert_true(number == None);
+  }
   let Ok(p) = process.new_pipe() else {
     return test.fail("pipe");
   };
@@ -244,10 +248,12 @@ function test_stop(): test.TestOutcome {
   let ended = match io.read_all_bytes(r) { Ok(bytes) => bytes.len() == 0, Err(_) => false };
   let _ = r.close();
   let gone = match number { Some(pid) => !child.is_alive(pid), None => true };
-  worker.spawn_on(worker.inline(), (): i32 => 3).stop();
   test.assert_eq(f"{ended} {gone}", "true true")
 }
 
+// The end descriptor is quiet while the worker runs, and it reports the end
+// of the worker to a wait with no timer. An engine that runs the body inline
+// has no descriptor.
 function test_end_fd_reports_the_end(): test.TestOutcome {
   if !worker.parallel() {
     let (inline, none) = worker.spawn((): i32 => 7).end_fd();

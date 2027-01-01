@@ -1,0 +1,963 @@
+// The pages of Fern 2048 and their buttons. One list of buttons gives what a
+// page draws, what a tap presses, and what an accessibility service reads.
+// It draws on a frame and does no other I/O.
+import "std/android";
+import "std/android/draw";
+import "std/array";
+import "std/qr";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./board";
+import "./duel";
+import "./modes";
+import "./puzzle";
+import "./run";
+import "./stats";
+import "./ui";
+
+// The pages of the app after the pages of arcade.fern: the record, the film of
+// a game, the code to share a game, a game from a link, and the duel.
+pub const STATS: i32 = 5;
+
+pub const FILM: i32 = 6;
+
+pub const SHARE: i32 = 7;
+
+pub const SHARED: i32 = 8;
+
+pub const DUEL: i32 = 9;
+
+// The looks at the next tile that a game permits.
+pub const PEEKS: i32 = 3;
+
+// The film of a game: its positions, the one that shows, and the move where
+// the game went wrong, or -1. `plays` tells that the film runs. `from` is the
+// page that opened it.
+pub struct Film { run: run.Run, all: board.Position[], at: i32, wrong: i32, plays: bool, from: i32 }
+
+// `time` is the seconds since the last move. `live` tells that the player can
+// continue the game. `sure` tells that the NEW button asks for a second tap.
+// `scores` is the table of the best scores, and `place` the place in it of the
+// game that ended, or -1. `top` is the height of the part of the window that
+// the system covers. `run` is the record of the game, and `ghost` has the
+// positions of the game that it races against, or none. `peeking` tells that
+// the marks of the next tile show. `power` is the tile of the second player.
+// `code` is the code to share, and `shared` the game from a link. `race` tells
+// that there is a game to race against. `stuck` tells that the search found no
+// puzzle in the end of the game. `nfc` tells that the phone has NFC.
+pub struct View {
+  page: i32,
+  game: board.Game,
+  time: f64,
+  live: bool,
+  sure: bool,
+  scores: i32[],
+  place: i32,
+  stats: stats.Stats,
+  top: i32,
+  settings: modes.Settings,
+  run: run.Run,
+  ghost: board.Position[],
+  puzzle: Option[puzzle.Puzzle],
+  peeking: bool,
+  power: i32,
+  film: Option[Film],
+  code: Option[qr.Code],
+  shared: Option[Film],
+  race: bool,
+  stuck: bool,
+  duel: duel.Duel,
+  nfc: bool,
+}
+
+// The ids of the buttons. The button of the mode `m` is MODE + m, the button
+// that moves the tiles in the direction `d` is MOVE + d, and the cell `c` is
+// CELL + c. Only an accessibility service can press a MOVE button.
+pub const PLAY: i32 = 1;
+
+pub const OPEN_SETTINGS: i32 = 2;
+
+pub const OPEN_STATS: i32 = 3;
+
+pub const DONE: i32 = 4;
+
+pub const SOUND: i32 = 5;
+
+pub const UNDO: i32 = 6;
+
+pub const NEW: i32 = 7;
+
+pub const GO_ON: i32 = 8;
+
+pub const END: i32 = 9;
+
+pub const PEEK: i32 = 10;
+
+pub const RETRY: i32 = 11;
+
+pub const MUSIC: i32 = 12;
+
+pub const TILT: i32 = 13;
+
+pub const OWN: i32 = 14;
+
+pub const WALLPAPER: i32 = 15;
+
+pub const REWIND: i32 = 16;
+
+pub const OPEN_SHARE: i32 = 17;
+
+pub const RESCUE: i32 = 18;
+
+pub const SEND: i32 = 19;
+
+pub const MODE: i32 = 20;
+
+pub const MOVE: i32 = 30;
+
+// The id of the first text that an accessibility service reads.
+const TEXT: i32 = 40;
+
+pub const WATCH: i32 = 60;
+
+pub const START_RACE: i32 = 61;
+
+pub const BEFORE: i32 = 62;
+
+pub const ROLL: i32 = 63;
+
+pub const AFTER: i32 = 64;
+
+pub const HERE: i32 = 65;
+
+pub const HOST: i32 = 66;
+
+pub const JOIN: i32 = 67;
+
+pub const PUT_TWO: i32 = 68;
+
+pub const PUT_FOUR: i32 = 69;
+
+pub const CELL: i32 = 70;
+
+// The looks of a button: a white pill, an outline, a chosen one, one that
+// asks, one that does not work now, a row of the settings that is on or off,
+// and a cell of the board, which the board draws.
+pub const PILL: i32 = 0;
+
+pub const LINE: i32 = 1;
+
+pub const CHOSEN: i32 = 2;
+
+pub const HOT: i32 = 3;
+
+pub const DARK: i32 = 4;
+
+pub const ROW_ON: i32 = 5;
+
+pub const ROW_OFF: i32 = 6;
+
+pub const HIDDEN: i32 = 7;
+
+// `spoken` is the text of the button for an accessibility service.
+pub struct Button { id: i32, r: look.Rect, label: string, style: i32, spoken: string }
+
+function button(id: i32, r: look.Rect, label: string, style: i32, spoken: string): Button {
+  Button { id: id, r: r, label: label, style: style, spoken: spoken }
+}
+
+// The rows of buttons below the board of a page.
+function rows(v: View): i32 {
+  if v.page == FILM { 3 } else { 1 }
+}
+
+pub function layout_of(w: i32, h: i32, v: View): ui.Layout {
+  let cells = v.game.now.cells;
+  if v.page == FILM {
+    if let Some(m) = v.film {
+      cells = m.run.start.cells;
+    }
+  }
+  ui.layout(w, h, v.top, board.side(cells), rows(v))
+}
+
+// The place of the button `k` of a row of `count` buttons above the main
+// button of a page. The row 0 is the lowest one.
+pub function above(w: i32, h: i32, row: i32, k: i32, count: i32): look.Rect {
+  let gap = arcade.dp(w, h, 8);
+  let bh = arcade.dp(w, h, 44);
+  let all = arcade.dp(w, h, 360);
+  let bw = (all - (count - 1) * gap) / count;
+  let y = arcade.button(w, h).y - arcade.dp(w, h, 20) - bh - row * (bh + gap);
+  look.Rect { x: (w - all) / 2 + k * (bw + gap), y: y, w: bw, h: bh }
+}
+
+// The button of the mode `mode` on the title: the boards are in the first row,
+// and the other games in the second one.
+pub function mode_button(w: i32, h: i32, mode: i32): look.Rect {
+  above(w, h, 1 - mode / 4, mode % 4, 4)
+}
+
+// The buttons on the title that open the settings and the record. They
+// share the place of the button for the settings of arcade.fern. In a wide
+// window they are in the two top corners.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let r = arcade.settings_button(w, h);
+  if w > h {
+    return r;
+  }
+  look.Rect { ...r, x: w / 2 + arcade.dp(w, h, 6) }
+}
+
+pub function stats_button(w: i32, h: i32): look.Rect {
+  let r = arcade.settings_button(w, h);
+  if w > h {
+    return look.Rect { ...r, x: w - r.x - r.w };
+  }
+  look.Rect { ...r, x: w / 2 - arcade.dp(w, h, 6) - r.w }
+}
+
+// The place of the row `k` of the settings. A wide window has two columns.
+pub function setting_row(w: i32, h: i32, k: i32): look.Rect {
+  let rw = arcade.dp(w, h, 320);
+  let rh = arcade.dp(w, h, 50);
+  let step = arcade.dp(w, h, 58);
+  if w > h {
+    return look.Rect { x: w / 2 - rw - arcade.dp(w, h, 6) + k % 2 * (rw + arcade.dp(w, h, 12)), y: arcade.dp(w, h, 130) + k / 2 * step, w: rw, h: rh };
+  }
+  look.Rect { x: (w - rw) / 2, y: h * 24 / 100 + k * step, w: rw, h: rh }
+}
+
+function play_label(v: View): string {
+  if v.live {
+    return "CONTINUE";
+  }
+  "PLAY"
+}
+
+function title_buttons(w: i32, h: i32, v: View): Button[] {
+  let out: Button[] = [];
+  for m in 0..modes.LABELS.len() {
+    let style = LINE;
+    let spoken = modes.spoken(m);
+    if m == v.settings.mode {
+      style = CHOSEN;
+      spoken += ", selected";
+    } else if m == modes.RACE && !v.race {
+      style = DARK;
+    }
+    out = out.append(button(MODE + m, mode_button(w, h, m), modes.LABELS[m], style, spoken));
+  }
+  out.concat([
+    button(PLAY, arcade.button(w, h), play_label(v), PILL, play_label(v)),
+    button(OPEN_STATS, stats_button(w, h), "STATS", LINE, "Stats"),
+    button(OPEN_SETTINGS, settings_button(w, h), "SETTINGS", LINE, "Settings"),
+  ])
+}
+
+// Tells that the game that ended has a record that can show as a film.
+function recorded(v: View): bool {
+  modes.ranks(v.settings.mode) && v.run.len() > 0
+}
+
+function ended_buttons(w: i32, h: i32, v: View): Button[] {
+  let again = button(PLAY, arcade.button(w, h), "AGAIN", PILL, "Play again");
+  if !recorded(v) {
+    return [again];
+  }
+  let rescue = if v.stuck { button(RESCUE, above(w, h, 0, 2, 3), "NO PUZZLE", DARK, "No puzzle") } else { button(RESCUE, above(w, h, 0, 2, 3), "RESCUE", LINE, "Make a puzzle of the end") };
+  [
+    button(REWIND, above(w, h, 0, 0, 3), "REWIND", LINE, "Rewind the game"),
+    button(OPEN_SHARE, above(w, h, 0, 1, 3), "SHARE", LINE, "Share the game"),
+    rescue,
+    again,
+  ]
+}
+
+function settings_buttons(w: i32, h: i32, v: View): Button[] {
+  let s = v.settings;
+  let row = (k: i32, id: i32, label: string, on: bool, spoken: string): Button => {
+    if on {
+      return button(id, setting_row(w, h, k), label, ROW_ON, spoken + ", on");
+    }
+    button(id, setting_row(w, h, k), label, ROW_OFF, spoken + ", off")
+  };
+  [
+    row(0, SOUND, "SOUND", s.sound, "Sound"),
+    row(1, MUSIC, "MUSIC", s.music, "Music"),
+    row(2, TILT, "TILT TO MOVE", s.tilt, "Tilt the phone to move"),
+    row(3, OWN, "MY BOARD ON WALL", s.own, "My board on the wallpaper"),
+    button(WALLPAPER, setting_row(w, h, 4), "SET WALLPAPER", LINE, "Set the live wallpaper"),
+    button(DONE, arcade.button(w, h), "DONE", PILL, "Done"),
+  ]
+}
+
+// The words of the card of a game that stopped, and its two buttons as their
+// ids and labels.
+struct Card { head: string, left: (i32, string), right: (i32, string) }
+
+// The number of the tile that wins.
+function goal_text(g: board.Game): string {
+  (1 << board.goal(g.now.cells)).to_string()
+}
+
+function puzzle_card(v: View, z: puzzle.Puzzle): Option[Card] {
+  let status = z.status(v.game.now);
+  if status == puzzle.SOLVED {
+    return Some(Card { head: "SOLVED!", left: (RETRY, "RETRY"), right: (DONE, "DONE") });
+  }
+  if status == puzzle.FAILED {
+    return Some(Card { head: "NO MOVES", left: (UNDO, "UNDO"), right: (RETRY, "RETRY") });
+  }
+  None
+}
+
+// The card that shows when the tiles are at rest.
+function card(v: View): Option[Card] {
+  if v.page != arcade.PLAYING || ui.moves(v.game, v.time) || v.settings.mode == modes.DUEL {
+    return None;
+  }
+  if let Some(z) = v.puzzle {
+    return puzzle_card(v, z);
+  }
+  let duo = v.settings.mode == modes.DUO;
+  if v.game.state == board.WON {
+    if duo {
+      return Some(Card { head: "SWIPES WIN", left: (DONE, "DONE"), right: (RETRY, "AGAIN") });
+    }
+    return Some(Card { head: goal_text(v.game) + "!", left: (UNDO, "UNDO"), right: (GO_ON, "GO ON") });
+  }
+  if v.game.state == board.OVER {
+    if duo {
+      return Some(Card { head: "TILES WIN", left: (DONE, "DONE"), right: (RETRY, "AGAIN") });
+    }
+    return Some(Card { head: "NO MOVES", left: (UNDO, "UNDO"), right: (END, "END") });
+  }
+  None
+}
+
+// Tells that the tiles can move now.
+pub function can_swipe(v: View): bool {
+  if v.page != arcade.PLAYING || v.game.state != board.PLAY {
+    return false;
+  }
+  if let Some(z) = v.puzzle {
+    return z.status(v.game.now) == puzzle.OPEN;
+  }
+  true
+}
+
+// Tells that the second player can put a 4: one tile of 5 can be a 4.
+pub function four(g: board.Game): bool {
+  g.now.moves % 5 == 0
+}
+
+// The buttons of the second player: each empty cell, and the two tiles.
+function put_buttons(l: ui.Layout, v: View): Button[] {
+  let cells = v.game.now.cells;
+  let n = board.side(cells);
+  let out: Button[] = [];
+  for c in 0..cells.len() {
+    if cells[c] == 0 {
+      let at = ui.cell_corner(l, n, c);
+      out = out.append(button(CELL + c, look.Rect { x: at.0, y: at.1, w: l.cell, h: l.cell }, "", HIDDEN, f"Put {1 << v.power} in row {c / n + 1}, column {c % n + 1}"));
+    }
+  }
+  let style = (power: i32): i32 => if v.power == power { CHOSEN } else { LINE };
+  let fours = if four(v.game) { style(2) } else { DARK };
+  out.concat([button(PUT_TWO, l.slot(0, 0, 3), "2", style(1), "Put a 2"), button(PUT_FOUR, l.slot(0, 1, 3), "4", fours, "Put a 4")])
+}
+
+function new_button(r: look.Rect, v: View, on: bool): Button {
+  if v.sure {
+    return button(NEW, r, "SURE?", HOT, "New game: press again to end this game");
+  }
+  button(NEW, r, "NEW", if on { LINE } else { DARK }, "New game")
+}
+
+// The row of buttons below the board.
+function row_buttons(l: ui.Layout, v: View, on: bool): Button[] {
+  let undo = if on && v.game.past.len() > 0 { LINE } else { DARK };
+  let mode = v.settings.mode;
+  if mode == modes.DUEL {
+    return [];
+  }
+  if mode == modes.PUZZLE {
+    return [button(UNDO, l.slot(0, 0, 2), "UNDO", undo, "Undo"), button(RETRY, l.slot(0, 1, 2), "RETRY", if on { LINE } else { DARK }, "Start the puzzle again")];
+  }
+  if mode == modes.DUO {
+    if v.game.state == board.PLACE {
+      return put_buttons(l, v).append(new_button(l.slot(0, 2, 3), v, on));
+    }
+    return [new_button(l.slot(0, 2, 3), v, on)];
+  }
+  let left = PEEKS - v.run.peeks;
+  let peek = if on && left > 0 && !v.peeking { LINE } else { DARK };
+  [
+    button(UNDO, l.slot(0, 0, 3), "UNDO", undo, "Undo"),
+    button(PEEK, l.slot(0, 1, 3), "PEEK " + left.to_string(), peek, f"See the next tile, {left} left"),
+    new_button(l.slot(0, 2, 3), v, on),
+  ]
+}
+
+function spoken_of(label: string): string {
+  if label == "GO ON" {
+    return "Go on";
+  }
+  label.take(1) + label.drop(1).to_ascii_lower()
+}
+
+function play_buttons(w: i32, h: i32, v: View): Button[] {
+  let l = layout_of(w, h, v);
+  let on = v.game.state == board.PLAY || v.game.state == board.PLACE;
+  if let Some(c) = card(v) {
+    let left = if c.left.0 == UNDO && v.game.past.len() == 0 { DARK } else { LINE };
+    return row_buttons(l, v, false).concat([
+      button(c.left.0, l.on_card(0), c.left.1, left, spoken_of(c.left.1)),
+      button(c.right.0, l.on_card(1), c.right.1, PILL, spoken_of(c.right.1)),
+    ]);
+  }
+  row_buttons(l, v, on)
+}
+
+function film_buttons(w: i32, h: i32, v: View): Button[] {
+  let Some(m) = v.film else {
+    return [];
+  };
+  let l = layout_of(w, h, v);
+  let last = m.all.len() - 1;
+  let roll = if m.plays { button(ROLL, l.slot(1, 1, 3), "STOP", LINE, "Stop") } else { button(ROLL, l.slot(1, 1, 3), "ROLL", LINE, "Run the film") };
+  // The game cannot go on from a position with no move.
+  let here = if board.can_move(m.all[m.at].cells) { PILL } else { DARK };
+  [
+    button(BEFORE, l.slot(1, 0, 3), "<", if m.at > 0 { LINE } else { DARK }, "One move back"),
+    roll,
+    button(AFTER, l.slot(1, 2, 3), ">", if m.at < last { LINE } else { DARK }, "One move on"),
+    button(DONE, l.slot(2, 0, 2), "DONE", LINE, "Done"),
+    button(HERE, l.slot(2, 1, 2), "PLAY HERE", here, "Play from this position"),
+  ]
+}
+
+function duel_buttons(w: i32, h: i32, v: View): Button[] {
+  let done = button(DONE, arcade.button(w, h), "DONE", PILL, "Done");
+  if v.duel.state != duel.IDLE {
+    return [done];
+  }
+  let style = if v.nfc { LINE } else { DARK };
+  [button(HOST, above(w, h, 0, 0, 2), "HOST", style, "Host a duel"), button(JOIN, above(w, h, 0, 1, 2), "JOIN", style, "Join a duel"), done]
+}
+
+// All the buttons of the page, also those that do not work now.
+function all_buttons(w: i32, h: i32, v: View): Button[] {
+  let done = button(DONE, arcade.button(w, h), "DONE", PILL, "Done");
+  if v.page == arcade.TITLE {
+    return title_buttons(w, h, v);
+  }
+  if v.page == arcade.PLAYING {
+    return play_buttons(w, h, v);
+  }
+  if v.page == arcade.ENDED {
+    return ended_buttons(w, h, v);
+  }
+  if v.page == arcade.SETTINGS {
+    return settings_buttons(w, h, v);
+  }
+  if v.page == FILM {
+    return film_buttons(w, h, v);
+  }
+  if v.page == SHARE {
+    return [button(SEND, above(w, h, 0, 0, 1), "SEND THE LINK", LINE, "Send the link"), done];
+  }
+  if v.page == SHARED {
+    return [button(WATCH, above(w, h, 0, 0, 2), "WATCH", LINE, "Watch the game"), button(START_RACE, above(w, h, 0, 1, 2), "RACE", LINE, "Race against the game"), done];
+  }
+  if v.page == DUEL {
+    return duel_buttons(w, h, v);
+  }
+  [done]
+}
+
+// The buttons that work now.
+pub function buttons(w: i32, h: i32, v: View): Button[] {
+  all_buttons(w, h, v).filter((b: Button): bool => b.style != DARK)
+}
+
+// The id of the button at (`x`, `y`), or 0.
+pub function button_at(w: i32, h: i32, v: View, x: f32, y: f32): i32 {
+  for b in buttons(w, h, v) {
+    if look.contains(b.r, x, y) {
+      return b.id;
+    }
+  }
+  0
+}
+
+// The place of the line of the film: a tap or a finger on it selects a move.
+pub function film_line(w: i32, h: i32, v: View): look.Rect {
+  layout_of(w, h, v).slot(0, 0, 1)
+}
+
+// The position of the film for the place `x` on its line.
+pub function film_place(r: look.Rect, count: i32, x: f32): i32 {
+  let k = ((x - r.x as f32) * ((count - 1) as f32) / (r.w as f32) + 0.5f32) as i32;
+  if k < 0 {
+    return 0;
+  }
+  if k >= count {
+    return count - 1;
+  }
+  k
+}
+
+// ---- What an accessibility service reads ----
+
+function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
+  android.AccessItem { id: id, x: r.x, y: r.y, w: r.w, h: r.h, text: text, actions: actions }
+}
+
+// The row `row` of the board in words.
+function spoken_row(cells: [i32], row: i32): string {
+  let n = board.side(cells);
+  let out = f"Row {row + 1}: ";
+  for k in 0..n {
+    if k > 0 {
+      out += ", ";
+    }
+    let v = cells[row * n + k];
+    if v == 0 {
+      out += "empty";
+    } else {
+      out += (1 << v).to_string();
+    }
+  }
+  out
+}
+
+function row_items(l: ui.Layout, cells: [i32]): android.AccessItem[] {
+  let n = board.side(cells);
+  let out: android.AccessItem[] = [];
+  for row in 0..n {
+    let at = ui.cell_corner(l, n, row * n);
+    out = out.append(item(TEXT + 1 + row, look.Rect { x: l.x0, y: at.1, w: l.side, h: l.cell }, spoken_row(cells, row), 0));
+  }
+  out
+}
+
+// The buttons that move the tiles. They are below the other buttons, because
+// a service takes the swipes of the finger.
+function move_items(w: i32, h: i32, l: ui.Layout): android.AccessItem[] {
+  let y = l.row_y + l.row_h + l.space / 5;
+  let order = [board.LEFT, board.UP, board.DOWN, board.RIGHT];
+  let words = ["Move left", "Move up", "Move down", "Move right"];
+  let out: android.AccessItem[] = [];
+  for k in 0..order.len() {
+    out = out.append(item(MOVE + order[k], look.Rect { x: w * k / 4, y: y, w: w / 4, h: h - y }, words[k], android.ACCESS_CLICK));
+  }
+  out
+}
+
+// The bar in words.
+function spoken_bar(v: View): string {
+  let b = bar_of(v);
+  let out = f"{b.left.0} {b.left.1}, {b.right.0} {b.right.1}";
+  if v.ghost.len() > 0 {
+    out += f", the other game has {ghost_now(v).score}";
+  }
+  out.to_ascii_lower()
+}
+
+function play_items(w: i32, h: i32, v: View): android.AccessItem[] {
+  let l = layout_of(w, h, v);
+  let out = [item(TEXT, look.Rect { x: l.x0, y: l.bar_y, w: l.side, h: l.y0 - l.bar_y }, spoken_bar(v), 0)];
+  if let Some(c) = card(v) {
+    return out.append(item(TEXT + 1, look.Rect { ...l.card, h: l.on_card(0).y - l.card.y }, c.head.to_ascii_lower(), 0));
+  }
+  out = out.concat(row_items(l, v.game.now.cells));
+  if !can_swipe(v) {
+    return out;
+  }
+  out.concat(move_items(w, h, l))
+}
+
+// The words of a page with no board.
+function spoken_page(v: View): string {
+  if v.page == arcade.ENDED {
+    return f"Game over. Score {v.game.now.score}. Best tile {1 << board.best(v.game.now.cells)}";
+  }
+  if v.page == arcade.TITLE {
+    return f"Fern 2048. Best score {first(v.scores)}";
+  }
+  if v.page == SHARE {
+    return "A code that opens this game on a different phone";
+  }
+  if v.page == SHARED {
+    return "A shared game. " + shared_lines(v).join(". ").to_ascii_lower();
+  }
+  if v.page == DUEL {
+    return duel_lines(v).join(". ").to_ascii_lower();
+  }
+  ""
+}
+
+// The items of the view `v` for an accessibility service.
+pub function items(w: i32, h: i32, v: View): android.AccessItem[] {
+  let out: android.AccessItem[] = [];
+  let y = arcade.at_least(v.top, arcade.dp(w, h, 12));
+  if v.page == arcade.PLAYING {
+    out = play_items(w, h, v);
+  } else if v.page == STATS {
+    let lines = stats_rows(v.stats);
+    for k in 0..lines.len() {
+      out = out.append(item(TEXT + k, stats_row(w, h, k), lines[k].0 + ": " + lines[k].1, 0));
+    }
+  } else if v.page == FILM {
+    if let Some(m) = v.film {
+      let l = layout_of(w, h, v);
+      out = [item(TEXT, look.Rect { x: l.x0, y: l.bar_y, w: l.side, h: l.y0 - l.bar_y }, f"Move {m.at} of {m.all.len() - 1}, score {m.all[m.at].score}", 0)].concat(row_items(l, m.all[m.at].cells));
+    }
+  } else {
+    let text = spoken_page(v);
+    if text != "" {
+      out = [item(TEXT, look.Rect { x: 0, y: y, w: w, h: h / 4 }, text, 0)];
+    }
+  }
+  for b in buttons(w, h, v) {
+    out = out.append(item(b.id, b.r, b.spoken, android.ACCESS_CLICK));
+  }
+  out
+}
+
+// ---- The pictures ----
+
+// The first score of the table, or 0.
+function first(scores: [i32]): i32 {
+  if scores.len() == 0 {
+    return 0;
+  }
+  scores[0]
+}
+
+// The position of the other game after the same count of moves.
+function ghost_now(v: View): board.Position {
+  let k = v.run.len();
+  if k >= v.ghost.len() {
+    k = v.ghost.len() - 1;
+  }
+  v.ghost[k]
+}
+
+// The words on the bar for the game.
+function bar_label(v: View): string {
+  if v.run.branch {
+    return "BRANCH";
+  }
+  if v.settings.mode == modes.DUO {
+    return if v.game.state == board.PLACE { "PUT A TILE" } else { "SWIPE" };
+  }
+  modes.LABELS[v.settings.mode]
+}
+
+function bar_of(v: View): ui.Bar {
+  let score = v.game.now.score;
+  let best = arcade.at_least(score, first(v.scores)).to_string();
+  let b = ui.Bar { left: ("SCORE", score.to_string()), middle: bar_label(v), right: ("BEST", best), gain: v.game.gain, time: v.time, ghost: [], edge: look.outline() };
+  if let Some(z) = v.puzzle {
+    return ui.Bar { ...b, middle: z.goal(), right: ("LEFT", arcade.at_least(z.left(v.game.now), 0).to_string()) };
+  }
+  if v.settings.mode == modes.DUEL {
+    return ui.Bar { ...b, right: ("TIME", duel.clock(v.duel.left)) };
+  }
+  if v.settings.mode == modes.DUO {
+    return ui.Bar { ...b, right: ("MOVES", v.game.now.moves.to_string()) };
+  }
+  if v.ghost.len() > 0 {
+    let g = ghost_now(v);
+    // The edge is red while the other game is in front.
+    let edge = if g.score > score { look.red() } else { look.ink() };
+    return ui.Bar { ...b, ghost: g.cells, edge: edge };
+  }
+  b
+}
+
+function playing(f: draw.Frame, v: View): () {
+  let l = layout_of(f.width(), f.height(), v);
+  ui.grid(f, l, v.game, v.time);
+  ui.bar(f, l, bar_of(v));
+  if v.peeking && !ui.moves(v.game, v.time) {
+    ui.marks(f, l, v.game.now);
+  }
+}
+
+// The name of the game.
+pub const NAME: string = "2048";
+
+// The title: the name, a row of tiles, and the table of scores.
+function title(f: draw.Frame, v: View): () {
+  let w = f.width();
+  let h = f.height();
+  let y = arcade.heading(f, v.top, NAME);
+  let end = mode_button(w, h, 0).y - arcade.dp(w, h, 24);
+  if w <= h {
+    let cell = w * 15 / 100;
+    let gap = w * 3 / 100;
+    let powers = [1, 4, 8, board.GOAL];
+    let x = (w - 4 * cell - 3 * gap) / 2;
+    for k in 0..powers.len() {
+      ui.tile(f, x + k * (cell + gap), y, cell, powers[k], 100);
+    }
+    y += cell + arcade.dp(w, h, 44);
+  }
+  if modes.ranks(v.settings.mode) {
+    arcade.table(f, y, end, v.scores, v.place);
+    return;
+  }
+  lines(f, y, end, mode_lines(v));
+}
+
+// What a game with no table is, in some lines.
+function mode_lines(v: View): string[] {
+  let mode = v.settings.mode;
+  if mode == modes.DUO {
+    return ["TWO PLAYERS, ONE PHONE", "ONE SWIPES TO MAKE 128", "ONE PUTS THE NEW TILES"];
+  }
+  if mode == modes.DUEL {
+    return ["TWO PHONES, TWO MINUTES", "TOUCH THEM TO START"];
+  }
+  if let Some(z) = v.puzzle {
+    return [z.goal(), f"IN {z.moves} MOVES"];
+  }
+  []
+}
+
+// Lines of text in the middle of the window, from `y0` down to `end` at most.
+function lines(f: draw.Frame, y0: i32, end: i32, all: string[]): () {
+  let w = f.width();
+  let h = f.height();
+  let y = y0;
+  for text in all {
+    let p = matrix.fit_pitch(text, arcade.dp(w, h, 360), arcade.at_least(arcade.dp(w, h, 3), 1));
+    if y + matrix.height(p) > end {
+      return;
+    }
+    arcade.centred(f, w / 2, y, text, p, ui.label_color());
+    y += matrix.height(p) + arcade.dp(w, h, 16);
+  }
+}
+
+// The head of a page. It gives the y below the head.
+function heading(f: draw.Frame, v: View, text: string): i32 {
+  let w = f.width();
+  let h = f.height();
+  let top = arcade.at_least(v.top, arcade.dp(w, h, 12)) + h * 8 / 100;
+  let p = matrix.fit_pitch(text, w * 84 / 100, arcade.at_least(arcade.dp(w, h, 6), 1));
+  arcade.centred(f, w / 2, top, text, p, look.ink());
+  top + matrix.height(p) + arcade.dp(w, h, 36)
+}
+
+// The line about the game on the last page.
+function detail(g: board.Game): string {
+  "BEST TILE " + (1 << board.best(g.now.cells)).to_string() + "   MOVES " + g.now.moves.to_string()
+}
+
+// The labels and the values of the page of the record.
+function stats_rows(s: stats.Stats): (string, string)[] {
+  let tile = "-";
+  if s.tile > 0 {
+    tile = (1 << s.tile).to_string();
+  }
+  [("GAMES", s.games.to_string()), ("WON", f"{s.wins} ({stats.win_percent(s)}%)"), ("BEST TILE", tile), ("MOVES", s.moves.to_string())]
+}
+
+// The place of the row `k` of the page of the record.
+function stats_row(w: i32, h: i32, k: i32): look.Rect {
+  let rw = arcade.dp(w, h, 320);
+  look.Rect { x: (w - rw) / 2, y: h * 28 / 100 + k * arcade.dp(w, h, 48), w: rw, h: arcade.dp(w, h, 40) }
+}
+
+function record(f: draw.Frame, v: View): () {
+  let w = f.width();
+  let h = f.height();
+  let p = arcade.at_least(arcade.dp(w, h, 3), 1);
+  let below = heading(f, v, "STATS");
+  let all = stats_rows(v.stats);
+  for k in 0..all.len() {
+    let r = stats_row(w, h, k);
+    matrix.text(f, r.x, r.y, all[k].0, p, look.muted());
+    matrix.text(f, r.x + r.w - matrix.width(all[k].1, p), r.y, all[k].1, p, look.ink());
+  }
+}
+
+// The film: the board at one move, and the line of all the moves. The red
+// mark on the line is the move where the game went wrong.
+function film(f: draw.Frame, v: View): () {
+  let Some(m) = v.film else {
+    return;
+  };
+  let l = layout_of(f.width(), f.height(), v);
+  let now = m.all[m.at];
+  ui.grid(f, l, board.placed(now, []), 9.0);
+  ui.bar(f, l, ui.Bar { left: ("SCORE", now.score.to_string()), middle: "REWIND", right: ("MOVE", m.at.to_string()), gain: 0, time: 0.0, ghost: [], edge: 0 });
+  let r = film_line(f.width(), f.height(), v);
+  let y = r.y + r.h / 2;
+  let t = arcade.at_least(r.h / 14, 1);
+  let count = arcade.at_least(m.all.len() - 1, 1);
+  let place = (k: i32): i32 => r.x + (k as i64 * (r.w as i64) / (count as i64)) as i32;
+  f.round_rect(r.x, y - t, r.w, 2 * t, t, look.outline());
+  f.round_rect(r.x, y - t, arcade.at_least(place(m.at) - r.x, 2 * t), 2 * t, t, ui.label_color());
+  if m.wrong >= 0 {
+    f.round_rect(place(m.wrong) - t, y - r.h / 3, 2 * t, r.h * 2 / 3, t, look.red());
+  }
+  f.disc(place(m.at), y, r.h / 5, look.ink());
+}
+
+function share(f: draw.Frame, v: View): () {
+  let w = f.width();
+  let h = f.height();
+  let y = heading(f, v, "SHARE");
+  let end = above(w, h, 0, 0, 1).y - arcade.dp(w, h, 20);
+  let Some(code) = v.code else {
+    lines(f, y, end, ["THIS GAME IS TOO LONG", "FOR A CODE", "SEND THE LINK"]);
+    return;
+  };
+  let text = arcade.dp(w, h, 44);
+  let room = end - y - text;
+  if room > arcade.dp(w, h, 360) {
+    room = arcade.dp(w, h, 360);
+  }
+  // A scanner needs 4 light modules around the code.
+  let all = code.size + 8;
+  let m = room / all;
+  if m < 1 {
+    return;
+  }
+  let x = (w - m * all) / 2;
+  f.fill(x, y, m * all, m * all, look.ink());
+  for row in 0..code.size {
+    for col in 0..code.size {
+      if code.dark(col, row) {
+        f.fill(x + (col + 4) * m, y + (row + 4) * m, m, m, look.bg());
+      }
+    }
+  }
+  lines(f, y + m * all + arcade.dp(w, h, 16), end, ["SCAN TO RACE THIS GAME"]);
+}
+
+// The lines about the game from a link.
+function shared_lines(v: View): string[] {
+  let Some(m) = v.shared else {
+    return [];
+  };
+  let last = m.all[m.all.len() - 1];
+  let n = board.side(last.cells);
+  [f"SCORE {last.score}", f"BEST TILE {1 << board.best(last.cells)}", f"MOVES {last.moves}", f"BOARD {n}X{n}"]
+}
+
+function duel_lines(v: View): string[] {
+  let d = v.duel;
+  if !v.nfc {
+    return ["THIS PHONE HAS NO NFC", "OR IT IS OFF"];
+  }
+  if d.state == duel.MEET || d.state == duel.COMPARE {
+    let what = if d.state == duel.MEET { "TO START" } else { "TO COMPARE" };
+    let out = ["HOLD THE PHONES", "BACK TO BACK", what];
+    if d.state == duel.COMPARE {
+      return [f"YOUR SCORE {d.mine}"].concat(out);
+    }
+    return out;
+  }
+  if d.state == duel.DONE {
+    return [f"YOUR SCORE {d.mine}", f"OTHER SCORE {d.other}"];
+  }
+  ["ONE PHONE HOSTS", "THE OTHER ONE JOINS", "2 MINUTES, SAME BOARD"]
+}
+
+function duel_head(d: duel.Duel): string {
+  if d.state >= duel.COMPARE {
+    return duel.result(d);
+  }
+  "DUEL"
+}
+
+// Draws the button `b`.
+function press(f: draw.Frame, b: Button, inside: i32): () {
+  if b.style == PILL {
+    look.pill(f, b.r, b.label, look.ink(), look.bg());
+  } else if b.style == CHOSEN {
+    look.pill(f, b.r, b.label, ui.label_color(), look.bg());
+  } else if b.style == HOT {
+    look.pill(f, b.r, b.label, look.red(), look.ink());
+  } else if b.style == LINE {
+    look.outlined_on(f, b.r, b.label, ui.label_color(), inside);
+  } else if b.style == DARK {
+    look.outlined_on(f, b.r, b.label, look.outline(), inside);
+  } else if b.style != HIDDEN {
+    setting(f, b);
+  }
+}
+
+// A row of the settings: its name and its state.
+function setting(f: draw.Frame, b: Button): () {
+  let r = b.r;
+  look.card(f, r, look.outline());
+  let inside = r.h / 3;
+  let sw = r.h * 3 / 2;
+  let state = look.Rect { x: r.x + r.w - sw - r.h / 5, y: r.y + r.h / 5, w: sw, h: r.h * 3 / 5 };
+  let p = matrix.fit_pitch(b.label, r.w - sw - 2 * inside, arcade.at_least(r.h / 17, 1));
+  matrix.text(f, r.x + inside, r.y + (r.h - matrix.height(p)) / 2, b.label, p, look.ink());
+  if b.style == ROW_ON {
+    look.pill(f, state, "ON", look.ink(), look.bg());
+  } else {
+    look.pill(f, state, "OFF", look.outline(), look.muted());
+  }
+}
+
+// Draws what the page has other than its buttons.
+function picture(f: draw.Frame, v: View): () {
+  let w = f.width();
+  let h = f.height();
+  if v.page == arcade.TITLE {
+    title(f, v);
+  } else if v.page == arcade.PLAYING {
+    playing(f, v);
+  } else if v.page == arcade.ENDED {
+    let end = ended_buttons(w, h, v)[0].r.y - arcade.dp(w, h, 24);
+    arcade.outcome(f, v.top, v.game.now.score, v.scores, v.place, detail(v.game), end);
+  } else if v.page == STATS {
+    record(f, v);
+  } else if v.page == FILM {
+    film(f, v);
+  } else if v.page == SHARE {
+    share(f, v);
+  } else if v.page == SHARED {
+    lines(f, heading(f, v, "A GAME FOR YOU"), h, shared_lines(v));
+  } else if v.page == DUEL {
+    lines(f, heading(f, v, duel_head(v.duel)), h, duel_lines(v));
+  } else {
+    let below = heading(f, v, "SETTINGS");
+  }
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): () {
+  let w = f.width();
+  let h = f.height();
+  f.fill(0, 0, w, h, look.bg());
+  picture(f, v);
+  let c = card(v);
+  for b in all_buttons(w, h, v) {
+    if c.is_none() || b.r.y >= layout_of(w, h, v).row_y {
+      press(f, b, look.bg());
+    }
+  }
+  if let Some(c2) = c {
+    let l = layout_of(w, h, v);
+    ui.card(f, l, c2.head);
+    for b in all_buttons(w, h, v) {
+      if b.r.y < l.row_y {
+        press(f, b, look.surface());
+      }
+    }
+  }
+}

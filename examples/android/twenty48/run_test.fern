@@ -1,0 +1,192 @@
+// The record of a game, the puzzles and the player of Fern 2048.
+import "std/array";
+import "std/option";
+import "std/string";
+import "std/test";
+import "./ai";
+import "./board";
+import "./puzzle";
+import "./run";
+
+// A game of `n` moves of the player of ai.fern at most, and its record.
+function played(seed: i64, side: i32, n: i32): (board.Game, run.Run) {
+  let g = board.new_game(seed, side);
+  let r = run.from(g.now);
+  for _ in 0..n {
+    let dir = ai.choose(g.now.cells);
+    if dir < 0 {
+      break;
+    }
+    g = board.gone_on(board.moved(g, dir));
+    r = r.moved(dir);
+  }
+  (g, r)
+}
+
+function last(r: run.Run): Option[board.Position] {
+  let all = r.positions()?;
+  Some(all[all.len() - 1])
+}
+
+function test_replay(): test.TestOutcome {
+  let bad = "";
+  for side in 3..6 {
+    let (g, r) = played(7, side, 150);
+    let same = match last(r) {
+      Some(p) => run.same(p, g.now),
+      None => false,
+    };
+    if !same {
+      bad += " " + side.to_string();
+    }
+  }
+  test.assert_eq(bad, "")
+}
+
+function test_undo(): test.TestOutcome {
+  let (g, r) = played(7, 4, 30);
+  let u = board.undone(board.undone(g));
+  let s = r.undone(board.undone(g).now).undone(u.now);
+  let same = match last(s) {
+    Some(p) => run.same(p, u.now),
+    None => false,
+  };
+  // A file of an old version has earlier positions, but no record of them.
+  let old = run.from(g.now).undone(board.undone(g).now);
+  test.assert_eq(f"{s.len()} {same} {old.len()} {run.same(old.start, board.undone(g).now)}", "28 true 0 true")
+}
+
+function test_file(): test.TestOutcome {
+  let (g, r) = played(7, 4, 30);
+  let text = run.game_text(g, run.Run { ...r, peeks: 2, branch: true });
+  let Some((h, s)) = run.parse_game(text, 4) else {
+    return test.fail("no game");
+  };
+  let Some((_, old)) = run.parse_game(board.text(g), 4) else {
+    return test.fail("no old game");
+  };
+  let Some((_, wrong)) = run.parse_game(text.replace("dirs ", "dirs 9"), 4) else {
+    return test.fail("no game with a wrong record");
+  };
+  test.assert_eq(f"{run.same(g.now, h.now)} {h.past.len()} {s.dirs == r.dirs} {s.peeks} {s.branch} {old.len()} {wrong.len()}", "true 10 true 2 true 0 0")
+}
+
+function test_link(): test.TestOutcome {
+  let bad = "";
+  for n in [0, 1, 2, 3, 4, 5, 200] {
+    let (_, r) = played(11, 4, n);
+    let same = match run.of_link(r.link()) {
+      Some(s) => s.dirs == r.dirs && run.same(s.start, r.start),
+      None => false,
+    };
+    let app = run.of_link(r.link().replace(run.PAGE, run.SCHEME)).is_some();
+    if !same || !app {
+      bad += " " + n.to_string();
+    }
+  }
+  test.assert_eq(bad, "")
+}
+
+function test_check_link(): test.TestOutcome {
+  // emulator_check.py has the same link.
+  let n = match run.decode("AQQAAAAAAAAAAHyFl4EAAQAAAAAAAAEAAAAAAAAAABsbGxsbGxsbGxs") {
+    Some(r) => r.len(),
+    None => -1,
+  };
+  test.assert_eq(n, 40)
+}
+
+function test_bad_links(): test.TestOutcome {
+  // A link can have any text, and the app must not stop.
+  let (_, r) = played(11, 4, 40);
+  let code = r.code();
+  let n = 0;
+  for k in 0..code.len() {
+    if run.decode(code.take(k).to_owned()).is_some() {
+      n += 1;
+    }
+  }
+  // A record that is cut at the end of a byte can have only moves that the
+  // rules permit, so the count is small, and each other text has no game.
+  let words = ["", "A", "!!!!", "AQQ", "AQkAAAAAAAAAAAAA", "AgQAAAAAAAAAAAAA"];
+  let none = words.filter((w: string): bool => run.decode(w).is_none()).len();
+  test.assert_eq(f"{n < 20} {none}", "true 6")
+}
+
+function test_mistake(): test.TestOutcome {
+  let p = board.new_game(1, 4).now;
+  let corner = board.Position { ...p, cells: [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  let out = board.Position { ...p, cells: [1, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  test.assert_eq(f"{run.mistake([out, corner, out, corner, out, out])} {run.mistake([out, corner])} {run.mistake([out, out])} {run.mistake([corner])}", "4 -1 -1 -1")
+}
+
+function test_player(): test.TestOutcome {
+  // The player makes a tile 256 or larger in most games.
+  let good = [1000i64, 2000i64, 3000i64, 4000i64, 5000i64].filter((seed: i64): bool => {
+    let (g, _) = played(seed, 4, 3000);
+    board.best(g.now.cells) >= 8
+  });
+  test.assert_eq(good.len() >= 4, true)
+}
+
+function test_daily_puzzles(): test.TestOutcome {
+  // Each puzzle has an answer that the rules accept, with moves to spare.
+  let bad = "";
+  for day in 20000..20012 {
+    let z = puzzle.daily(day);
+    let now = z.start;
+    let dirs = puzzle.solve(z.start, z.target, z.moves).unwrap_or("");
+    let open = z.status(now) == puzzle.OPEN;
+    for k in 0..dirs.len() {
+      if let Some(p) = board.advanced(now, dirs.as_bytes()[k] as i32 - 48) {
+        now = p;
+      }
+    }
+    if !open || z.status(now) != puzzle.SOLVED || z.left(now) < 1 || puzzle.daily(day).start.cells != z.start.cells {
+      bad += " " + day.to_string();
+    }
+  }
+  test.assert_eq(bad, "")
+}
+
+function test_puzzle_status(): test.TestOutcome {
+  let p = board.Position { ...board.new_game(3, 4).now, moves: 0 };
+  let make = puzzle.Puzzle { start: p, target: 7, moves: 3 };
+  let live = puzzle.Puzzle { start: p, target: 0, moves: 3 };
+  let late = board.Position { ...p, moves: 3 };
+  let full = board.Position { ...p, moves: 2, cells: [1, 2, 1, 2, 2, 1, 2, 1, 1, 2, 1, 2, 2, 1, 2, 1] };
+  test.assert_eq(f"{make.status(p)} {make.status(late)} {live.status(p)} {live.status(late)} {live.status(full)} {make.goal()} {live.goal()}", "0 2 0 1 2 MAKE 128 SURVIVE")
+}
+
+function test_puzzle_file(): test.TestOutcome {
+  let z = puzzle.daily(20000);
+  let Some((y, day)) = puzzle.parse("noise\n" + z.text(20000)) else {
+    return test.fail("no puzzle");
+  };
+  test.assert_eq(f"{run.same(y.start, z.start)} {y.target == z.target} {y.moves == z.moves} {day} {puzzle.parse("goal 5\nlimit 3\n").is_none()}", "true true true 20000 true")
+}
+
+function test_rescue(): test.TestOutcome {
+  let (_, r) = played(3, 3, 3000);
+  let Some(z) = puzzle.rescue(r.positions().unwrap_or([])) else {
+    return test.fail("no puzzle");
+  };
+  test.assert_eq(f"{z.target} {z.moves >= 14} {puzzle.solve(z.start, 0, z.moves).is_some()} {puzzle.rescue([z.start]).is_none()}", "0 true true true")
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 run");
+  r = r.it("the record gives the game again", test_replay);
+  r = r.it("undo", test_undo);
+  r = r.it("the file", test_file);
+  r = r.it("the link", test_link);
+  r = r.it("the link of the emulator check", test_check_link);
+  r = r.it("links that are not valid", test_bad_links);
+  r = r.it("the move where the game went wrong", test_mistake);
+  r = r.it("the player", test_player);
+  r = r.it("the puzzles of the day", test_daily_puzzles);
+  r = r.it("the state of a puzzle", test_puzzle_status);
+  r = r.it("the file of a puzzle", test_puzzle_file);
+  r = r.it("a puzzle from a game", test_rescue);
+  r.finish()
+}
