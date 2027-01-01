@@ -79,7 +79,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/mem";
 import "std/number_parse";
-import "std/signal";
+import "std/signal/names";
 import "std/string";
 import "std/time";
 ```
@@ -119,8 +119,8 @@ pub trait Driver {
     let got = self.wait_into(event_room(max), timeout);
     got.take(ready_pairs(got) * 2)
   }
-  function (self: Self) watch_signal(sig: signal.Signal): i32;
-  function (self: Self) unwatch_signal(sig: signal.Signal): i32;
+  function (self: Self) watch_signal(sig: names.Signal): i32;
+  function (self: Self) unwatch_signal(sig: names.Signal): i32;
   function (self: Self) watch_parent(): i32;
   function (self: Self) recv_into(sock: Socket, buf: u8[]): i32 {
     tcp_recv_into(sock, buf)
@@ -365,7 +365,7 @@ function __real_wait(d: RealDriver, events: i32[], timeout_ms: i32): i32 {
   reactor_wait(__real_reactor(d), events, timeout_ms)
 }
 
-function __real_signal_fd(d: RealDriver, sig: signal.Signal): i32 {
+function __real_signal_fd(d: RealDriver, sig: names.Signal): i32 {
   for row in d.signals.get().split(";") {
     let parts = row.split(":");
     if parts.len() == 2 && parts[0] == sig.number().to_string() {
@@ -451,7 +451,7 @@ impl Driver for RealDriver {
     }
     end_pairs(events, n)
   }
-  function (self: RealDriver) watch_signal(sig: signal.Signal): i32 {
+  function (self: RealDriver) watch_signal(sig: names.Signal): i32 {
     if __real_signal_fd(self, sig) >= 0 {
       return 0;
     }
@@ -462,7 +462,7 @@ impl Driver for RealDriver {
     self.signals.set(self.signals.get() + sig.number().to_string() + ":" + sfd.to_string() + ";");
     0
   }
-  function (self: RealDriver) unwatch_signal(sig: signal.Signal): i32 {
+  function (self: RealDriver) unwatch_signal(sig: names.Signal): i32 {
     let sfd = __real_signal_fd(self, sig);
     if sfd < 0 {
       return 0;
@@ -477,7 +477,7 @@ impl Driver for RealDriver {
     __real_ctl(self, 5, sig.number(), sfd)
   }
   function (self: RealDriver) watch_parent(): i32 {
-    let watched = self.watch_signal(signal.SIGTERM);
+    let watched = self.watch_signal(names.SIGTERM);
     if watched < 0 {
       return watched;
     }
