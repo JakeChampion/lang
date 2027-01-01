@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -381,15 +382,14 @@ function invalid_type_char(c: i32, arg: string): () {
 }
 
 function byte_error(prefix: string, c: i32, suffix: string): () {
-  let h = buf_new(prefix.len() + suffix.len() + 32);
-  buf_push(h, gnu.prog());
-  buf_push(h, ": ");
-  buf_push(h, prefix);
-  buf_push_byte(h, c);
-  buf_push(h, suffix);
-  buf_push_byte(h, 10);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(prefix.len() + suffix.len() + 32);
+  h.push(gnu.prog());
+  h.push(": ");
+  h.push(prefix);
+  h.push_byte(c);
+  h.push(suffix);
+  h.push_byte(10);
+  let bytes = h.take_bytes();
   let _ = stderr().write_bytes(bytes);
 }
 
@@ -500,7 +500,7 @@ function address_width(base: i32): i32 {
   7
 }
 
-function push_address(h: usize, t: Tables, s: Settings, off: u64): () {
+function push_address(h: builder.Builder, t: Tables, s: Settings, off: u64): () {
   if s.base != radix_none() {
     push_num(h, t, false, off, s.base, address_width(s.base), 0);
   }
@@ -508,14 +508,14 @@ function push_address(h: usize, t: Tables, s: Settings, off: u64): () {
     return;
   }
   if s.base == radix_none() {
-    buf_push_byte(h, 40);
+    h.push_byte(40);
     push_num(h, t, false, off, 8, address_width(8), 0);
-    buf_push_byte(h, 41);
+    h.push_byte(41);
     return;
   }
-  buf_push(h, " (");
+  h.push(" (");
   push_num(h, t, false, off - s.skip + s.label, s.base, address_width(s.base), 0);
-  buf_push_byte(h, 41);
+  h.push_byte(41);
 }
 
 function unit_value(block: u8[], at: i32, size: i32, big: bool): u64 {
@@ -819,18 +819,18 @@ function char_name(c: i32): string {
   names[b]
 }
 
-function push_blanks(h: usize, t: Tables, n: i32): () {
+function push_blanks(h: builder.Builder, t: Tables, n: i32): () {
   let k = n;
   while k > blank_run() {
-    buf_push_range(h, t.blanks, 0, blank_run());
+    h.push_range(t.blanks, 0, blank_run());
     k -= blank_run();
   }
   if k > 0 {
-    buf_push_range(h, t.blanks, 0, k);
+    h.push_range(t.blanks, 0, k);
   }
 }
 
-function push_num(h: usize, t: Tables, neg: bool, v: u64, base: i32, least: i32, width: i32): () {
+function push_num(h: builder.Builder, t: Tables, neg: bool, v: u64, base: i32, least: i32, width: i32): () {
   if base == 16 {
     push_hex(h, t, v, least, width);
   } else if base == 8 {
@@ -840,7 +840,7 @@ function push_num(h: usize, t: Tables, neg: bool, v: u64, base: i32, least: i32,
   }
 }
 
-function push_hex(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
+function push_hex(h: builder.Builder, t: Tables, v: u64, least: i32, width: i32): () {
   let digits = least;
   if least < 16 && v >> (least * 4) as u64 != 0 as u64 {
     digits = hex_count(v);
@@ -850,7 +850,7 @@ function push_hex(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
   if digits % 2 == 1 {
     push_blanks(h, t, blanks);
     let d = (v >> ((digits - 1) * 4) as u64 & 15 as u64) as i32;
-    buf_push_range(h, t.hex, d * 3 + 2, d * 3 + 3);
+    h.push_range(t.hex, d * 3 + 2, d * 3 + 3);
     digits -= 1;
   } else if blanks > 0 {
     push_blanks(h, t, blanks - 1);
@@ -859,7 +859,7 @@ function push_hex(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
   let shift: i32 = (digits - 2) * 4;
   while shift >= 0 {
     let b = (v >> shift as u64 & 255 as u64) as i32;
-    buf_push_range(h, t.hex, b * 3 + 1 - lead, b * 3 + 3);
+    h.push_range(t.hex, b * 3 + 1 - lead, b * 3 + 3);
     lead = 0;
     shift -= 8;
   }
@@ -875,7 +875,7 @@ function hex_count(v: u64): i32 {
   count
 }
 
-function push_oct(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
+function push_oct(h: builder.Builder, t: Tables, v: u64, least: i32, width: i32): () {
   let digits = least;
   if least < 22 && v >> (least * 3) as u64 != 0 as u64 {
     digits = oct_count(v);
@@ -893,12 +893,12 @@ function oct_head(size: i32): i32 {
   0
 }
 
-function push_oct_digits(h: usize, t: Tables, v: u64, digits: i32, head: i32, blanks: i32): () {
+function push_oct_digits(h: builder.Builder, t: Tables, v: u64, digits: i32, head: i32, blanks: i32): () {
   let lead = 0;
   if head > 0 {
     push_blanks(h, t, blanks);
     let top = (v >> ((digits - head) * 3) as u64 & 63 as u64) as i32;
-    buf_push_range(h, t.oct, top * 4 + 4 - head, top * 4 + 4);
+    h.push_range(t.oct, top * 4 + 4 - head, top * 4 + 4);
   } else if blanks > 0 {
     lead = 1;
     if blanks > 1 {
@@ -908,7 +908,7 @@ function push_oct_digits(h: usize, t: Tables, v: u64, digits: i32, head: i32, bl
   let shift: i32 = (digits - head - 3) * 3;
   while shift >= 0 {
     let g = (v >> shift as u64 & 511 as u64) as i32;
-    buf_push_range(h, t.oct, g * 4 + 1 - lead, g * 4 + 4);
+    h.push_range(t.oct, g * 4 + 1 - lead, g * 4 + 4);
     lead = 0;
     shift -= 9;
   }
@@ -924,7 +924,7 @@ function oct_count(v: u64): i32 {
   count
 }
 
-function push_dec(h: usize, t: Tables, neg: bool, v: u64, least: i32, width: i32): () {
+function push_dec(h: builder.Builder, t: Tables, neg: bool, v: u64, least: i32, width: i32): () {
   let top = v;
   let p = 1 as u64;
   let count = 1;
@@ -946,41 +946,41 @@ function push_dec(h: usize, t: Tables, neg: bool, v: u64, least: i32, width: i32
   }
   push_blanks(h, t, width - taken);
   if neg {
-    buf_push_byte(h, 45);
+    h.push_byte(45);
   }
   let k = digits - count;
   while k > 0 {
-    buf_push_byte(h, 48);
+    h.push_byte(48);
     k -= 1;
   }
   let q = top as i32;
   if q >= 10 {
-    buf_push_range(h, t.dec, q * 2, q * 2 + 2);
+    h.push_range(t.dec, q * 2, q * 2 + 2);
   } else {
-    buf_push_byte(h, 48 + q);
+    h.push_byte(48 + q);
   }
   let rest = v - top * p;
   while p > 1 as u64 {
     p /= 100 as u64;
     q = (rest / p) as i32;
     rest = rest - q as u64 * p;
-    buf_push_range(h, t.dec, q * 2, q * 2 + 2);
+    h.push_range(t.dec, q * 2, q * 2 + 2);
   }
 }
 
-function push_entry(h: usize, t: Tables, table: string, c: i32, width: i32): () {
+function push_entry(h: builder.Builder, t: Tables, table: string, c: i32, width: i32): () {
   if width > 4 {
     push_blanks(h, t, width - 4);
   }
-  buf_push_range(h, table, c * 4, c * 4 + 4);
+  h.push_range(table, c * 4, c * 4 + 4);
 }
 
-function push_text(h: usize, t: Tables, text: string, width: i32): () {
+function push_text(h: builder.Builder, t: Tables, text: string, width: i32): () {
   push_blanks(h, t, width - text.len());
-  buf_push(h, text);
+  h.push(text);
 }
 
-function push_field(h: usize, t: Tables, sp: Spec, block: u8[], at: i32, width: i32, big: bool): () {
+function push_field(h: builder.Builder, t: Tables, sp: Spec, block: u8[], at: i32, width: i32, big: bool): () {
   if sp.kind == k_char() {
     push_entry(h, t, t.chars, block[at] as i32, width);
   } else if sp.kind == k_unsigned() {
@@ -1005,7 +1005,7 @@ function negated(n: i64): u64 {
 
 struct Settings { specs: Spec[], base: i32, width: u64, block: i32, wpb: i32, skip: u64, limit: u64, limited: bool, dups: bool, big: bool, strings: bool, min_string: u64, label: u64, labelled: bool }
 
-function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n: i32, off: u64): () {
+function write_block(h: builder.Builder, t: Tables, s: Settings, block: u8[], base: i32, n: i32, off: u64): () {
   let i = 0;
   while i < s.specs.len() {
     if i == 0 {
@@ -1014,23 +1014,23 @@ function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n
       push_blanks(h, t, address_width(s.base));
     }
     spec_line(h, t, s.specs[i], s, block, base, n);
-    buf_push_byte(h, 10);
+    h.push_byte(10);
     i += 1;
   }
 }
 
-function spec_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): () {
+function spec_line(h: builder.Builder, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): () {
   let used = numeric_line(h, t, sp, s, block, base, n);
   if !sp.z {
     return;
   }
   push_blanks(h, t, s.wpb - used);
-  buf_push(h, "  >");
+  h.push("  >");
   push_text_bytes(h, block, base, n);
-  buf_push_byte(h, 60);
+  h.push_byte(60);
 }
 
-function numeric_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): i32 {
+function numeric_line(h: builder.Builder, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): i32 {
   let fields = s.block / sp.size;
   let blank = (s.block - n) / sp.size;
   if sp.kind == k_hex() {
@@ -1042,21 +1042,21 @@ function numeric_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], b
   }
 }
 
-function push_text_bytes(h: usize, block: u8[], base: i32, n: i32): () {
+function push_text_bytes(h: builder.Builder, block: u8[], base: i32, n: i32): () {
   let from = base;
   let i = 0;
   while i < n {
     if !is_printable(block[base + i] as i32) {
-      buf_push_bytes_range(h, block, from, base + i);
-      buf_push_byte(h, 46);
+      h.push_bytes_range(block, from, base + i);
+      h.push_byte(46);
       from = base + i + 1;
     }
     i += 1;
   }
-  buf_push_bytes_range(h, block, from, base + n);
+  h.push_bytes_range(block, from, base + n);
 }
 
-function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
+function hex_line(h: builder.Builder, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
   let hex = t.hex;
   let size = sp.size;
   let fw = sp.fw;
@@ -1083,7 +1083,7 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
       let j = at;
       while j < end {
         let b = block[j] as i32;
-        buf_push_range(h, hex, b * 3 + 1 - lead, b * 3 + 3);
+        h.push_range(hex, b * 3 + 1 - lead, b * 3 + 3);
         lead = 0;
         j += 1;
       }
@@ -1091,7 +1091,7 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
       let k = end - 1;
       while k >= at {
         let c = block[k] as i32;
-        buf_push_range(h, hex, c * 3 + 1 - lead, c * 3 + 3);
+        h.push_range(hex, c * 3 + 1 - lead, c * 3 + 3);
         lead = 0;
         k -= 1;
       }
@@ -1103,7 +1103,7 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
   used
 }
 
-function oct_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
+function oct_line(h: builder.Builder, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
   let size = sp.size;
   let fw = sp.fw;
   let pad = sp.pad;
@@ -1126,7 +1126,7 @@ function oct_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
   used
 }
 
-function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
+function other_line(h: builder.Builder, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
   let pad = sp.pad;
   let w = sp.fw + 1;
   let used = 0;
@@ -1209,17 +1209,16 @@ function skip_buffered(own s0: Src, left0: u64): (u64, Src) {
 }
 
 function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(bytes, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
 function src_read(own s0: Src, want: i32): (u8[], Src) {
   let s = s0;
   s = Src { ...s, fail_got: -1 };
-  let held = 0 as usize;
+  let held = builder.new(0);
   let got = 0;
   while true {
     if s.pos < s.buf.len() {
@@ -1234,10 +1233,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
           }
           return (copy_bytes(s.buf, s.pos, s.pos + take), Src { ...s, pos: s.pos + take });
         }
-        if held == 0 as usize {
-          held = buf_new(want);
-        }
-        buf_push_bytes_range(held, s.buf, s.pos, s.pos + take);
+        held.push_bytes_range(s.buf, s.pos, s.pos + take);
         got += take;
         s = Src { ...s, pos: s.pos + take };
       }
@@ -1275,12 +1271,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
       }
     }
   }
-  let out: u8[] = [];
-  if held != 0 as usize {
-    out = buf_take_bytes(held);
-    buf_free(held);
-  }
-  (out, s)
+  (held.take_bytes(), s)
 }
 
 function skip_input(own s0: Src, n: u64): Src {
@@ -1413,7 +1404,7 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
       }
       if repeat {
         if !folded {
-          buf_push(h, "*\n");
+          h.push("*\n");
           folded = true;
         }
       } else {
@@ -1444,7 +1435,7 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
   }
   if (s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64) {
     push_address(h, t, s, off);
-    buf_push_byte(h, 10);
+    h.push_byte(10);
   }
   (gnu.check_kept(w), src)
 }
@@ -1452,7 +1443,7 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
 // GNU od stops after the block that a read error falls in. When that block
 // is full, it then writes its other buffer again: the block before, or
 // zeros at the start.
-function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i32, carry: u8[], folded: bool, off: u64): u64 {
+function write_stale_block(h: builder.Builder, t: Tables, s: Settings, chunk: u8[], at: i32, carry: u8[], folded: bool, off: u64): u64 {
   let last = at - s.block;
   let stale = if last >= s.block {
     copy_bytes(chunk, last - s.block, last)
@@ -1463,7 +1454,7 @@ function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i3
   };
   if !s.dups && __mismatch_bytes(stale, 0, chunk, last, s.block) == s.block {
     if !folded {
-      buf_push(h, "*\n");
+      h.push("*\n");
     }
   } else {
     write_block(h, t, s, stale, 0, s.block, off);
@@ -1530,14 +1521,14 @@ function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: W
         remaining -= n as u64;
         w = gnu.settle(w);
       }
-      buf_push(h, "  >");
+      h.push("  >");
       for piece in row.pieces {
         push_text_bytes(h, piece, 0, piece.len());
         w = gnu.settle(w);
       }
-      buf_push_byte(h, 60);
+      h.push_byte(60);
     }
-    buf_push_byte(h, 10);
+    h.push_byte(10);
   }
   w
 }
@@ -1576,7 +1567,7 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
     }
     if !s.dups && wide_equal(row, previous) {
       if !folded {
-        buf_push(w.handle(), "*\n");
+        w.handle().push("*\n");
       }
       folded = true;
     } else {
@@ -1599,7 +1590,7 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
       if s.dups || !wide_equal(row, previous) {
         w = write_wide(w, t, s, previous, off);
       } else if !folded {
-        buf_push(w.handle(), "*\n");
+        w.handle().push("*\n");
       }
       off += previous.count;
       break;
@@ -1608,7 +1599,7 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
   }
   if (s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64) {
     push_address(w.handle(), t, s, off);
-    buf_push_byte(w.handle(), 10);
+    w.handle().push_byte(10);
   }
   (gnu.check_kept(w), src)
 }
@@ -1630,7 +1621,7 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
   let off = s.skip;
   let left = s.limit;
   let start = off;
-  let held = buf_new(256);
+  let held = builder.new(256);
   while true {
     let want = read_size();
     if s.limited && left < want as u64 {
@@ -1646,7 +1637,7 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
       break;
     }
     left = left - block.len() as u64;
-    if buf_len(held) == 0 {
+    if held.len() == 0 {
       start = off;
     }
     let from = 0;
@@ -1654,8 +1645,8 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
     while i < block.len() {
       let c = block[i] as i32;
       if c == 0 {
-        if (buf_len(held) + (i - from)) as u64 >= s.min_string {
-          buf_push_bytes_range(held, block, from, i);
+        if (held.len() + (i - from)) as u64 >= s.min_string {
+          held.push_bytes_range(block, from, i);
           push_run(h, t, s, start, held);
           w = gnu.settle(w);
         }
@@ -1670,30 +1661,29 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
       i += 1;
     }
     if from < block.len() {
-      buf_push_bytes_range(held, block, from, block.len());
+      held.push_bytes_range(block, from, block.len());
     }
     off = off + block.len() as u64;
   }
-  if s.limited && left == 0 as u64 && buf_len(held) > 0 && buf_len(held) as u64 >= s.min_string {
+  if s.limited && left == 0 as u64 && held.len() > 0 && held.len() as u64 >= s.min_string {
     push_run(h, t, s, start, held);
   }
-  buf_free(held);
   (gnu.check_kept(w), src)
 }
 
-function push_run(h: usize, t: Tables, s: Settings, at: u64, held: usize): () {
+function push_run(h: builder.Builder, t: Tables, s: Settings, at: u64, held: builder.Builder): () {
   if s.base != radix_none() || s.labelled {
     push_address(h, t, s, at);
-    buf_push_byte(h, 32);
+    h.push_byte(32);
   }
-  let bytes = buf_take_bytes(held);
-  buf_push_bytes_range(h, bytes, 0, bytes.len());
-  buf_push_byte(h, 10);
+  let bytes = held.take_bytes();
+  h.push_bytes_range(bytes, 0, bytes.len());
+  h.push_byte(10);
 }
 
-function drop_held(held: usize): () {
-  if buf_len(held) > 0 {
-    let _ = buf_take_bytes(held);
+function drop_held(held: builder.Builder): () {
+  if held.len() > 0 {
+    let _ = held.take_bytes();
   }
 }
 

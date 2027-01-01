@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/errno";
 import "../coreutils/lib/gnu";
@@ -328,18 +329,17 @@ function read_range(t: u8[], at: i32): (i32, i32, i32) {
 
 // diff failed: the rest of the line where the control line goes wrong.
 function diff_failed(t: u8[], at: i32): () {
-  let h = buf_new(64);
-  buf_push(h, gnu.prog() + ": diff failed: ");
+  let h = builder.new(64);
+  h.push(gnu.prog() + ": diff failed: ");
   let i = at;
   while i < t.len() {
-    buf_push_byte(h, t[i] as i32);
+    h.push_byte(t[i] as i32);
     i += 1;
     if t[i - 1] == b'\n' {
       break;
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   let _ = stderr().write_bytes(bytes);
   exit(EXIT_TROUBLE);
 }
@@ -357,11 +357,10 @@ function scan_line(t: u8[], at: i32, base: i32, lead: i32, edscript: bool): (i64
   if i < t.len() && t[i] == b'\\' {
     let end = __memchr_bytes(t, 10, i) + 1;
     if edscript {
-      let h = buf_new(64);
-      buf_push(h, gnu.prog() + ":");
-      buf_push_bytes_range(h, t, i + 1, end);
-      let bytes = buf_take_bytes(h);
-      buf_free(h);
+      let h = builder.new(64);
+      h.push(gnu.prog() + ":");
+      h.push_bytes_range(t, i + 1, end);
+      let bytes = h.take_bytes();
       let _ = stderr().write_bytes(bytes);
     } else {
       len -= 1;
@@ -583,11 +582,11 @@ function make_3way(text: u8[], t0: Block[], t1: Block[]): Block3[] {
 }
 
 // The state of the output: the text of the diffs and the buffer.
-struct Out { text: u8[], buf: usize }
+struct Out { text: u8[], buf: builder.Builder }
 
 function put(o: Out, s: string): () {
-  buf_push(o.buf, s);
-  if buf_len(o.buf) >= 65536 {
+  o.buf.push(s);
+  if o.buf.len() >= 65536 {
     flush(o);
   }
 }
@@ -595,18 +594,18 @@ function put(o: Out, s: string): () {
 function put_line(o: Out, r: i64): () {
   let start = ref_off(r);
   let length = ref_len(r);
-  if length < 65536 - buf_len(o.buf) {
-    buf_push_bytes_range(o.buf, o.text, start, start + length);
+  if length < 65536 - o.buf.len() {
+    o.buf.push_bytes_range(o.text, start, start + length);
   } else {
     put_range(o, o.text, start, start + length);
   }
 }
 
 function flush(o: Out): () {
-  if buf_len(o.buf) == 0 {
+  if o.buf.len() == 0 {
     return;
   }
-  let bytes = buf_take_bytes(o.buf);
+  let bytes = o.buf.take_bytes();
   if let Err(e) = stdout().write_bytes(bytes) {
     // GNU diff3 names standard output only when stdio first writes at the close.
     if bytes.len() > gnu.stdio_new().cap {
@@ -901,9 +900,9 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
 function put_range(o: Out, src: u8[], from: i32, to: i32): () {
   let at = from;
   while at < to {
-    let room = 65536 - buf_len(o.buf);
+    let room = 65536 - o.buf.len();
     let count = if to - at < room { to - at } else { room };
-    buf_push_bytes_range(o.buf, src, at, at + count);
+    o.buf.push_bytes_range(src, at, at + count);
     at += count;
     if count == room {
       flush(o);
@@ -947,7 +946,7 @@ function main(): i32 {
     text = __bytes_into(text, out1.len(), out0, 0, out0.len());
   }
   let blocks = make_3way(text, t0, t1);
-  let o = Out { text: text, buf: buf_new(131072) };
+  let o = Out { text: text, buf: builder.new(131072) };
   let conflicts = false;
   if edscript {
     conflicts = output_ed(o, cfg, blocks, mapping, rev, tags);
@@ -959,6 +958,5 @@ function main(): i32 {
     output_normal(o, cfg, blocks, mapping, rev);
   }
   flush(o);
-  buf_free(o.buf);
   if conflicts { 1 } else { 0 }
 }

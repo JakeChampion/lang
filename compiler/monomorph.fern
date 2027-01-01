@@ -31,13 +31,19 @@ function fn_spelling_params(t: string): string[] {
   typeref.ref_fn_param_spellings(r)
 }
 
+// The type of e: ty, which the checker wrote on the node that holds e, or the
+// inferred type for a node that a later pass made.
+function checked_or_inferred(ty: string, e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): string {
+  if ty.len() > 0 {
+    return ty;
+  }
+  typeinfer.mono_infer(e, env, funcs)
+}
+
 // The type of the receiver of fa. The checker writes it on the node. A node
 // that a later pass made has none, and its type comes from the syntax.
 function receiver_type(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if fa.obj_ty.len() > 0 {
-    return fa.obj_ty;
-  }
-  typeinfer.mono_infer(fa.obj, env, funcs)
+  checked_or_inferred(fa.obj_ty, fa.obj, env, funcs)
 }
 
 function infer_folded_inst(fd: ast.FuncDecl, args: ast.Expr[], type_args: string[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
@@ -1297,7 +1303,7 @@ function mono_stmt(st: ast.Stmt, env: typeinfer.MEnv, funcs: monofns.MFns, ins: 
       let iv = mono_call_expected(v.init, typeref.fn_tag_spelling(v.type_name, v.sig), env, funcs, ins);
       let ty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if ty.len() == 0 {
-        ty = if v.init_ty.len() > 0 { v.init_ty } else { typeinfer.mono_infer(v.init, env, funcs) };
+        ty = checked_or_inferred(v.init_ty, v.init, env, funcs);
       }
       return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: typeinfer.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
     },
@@ -1326,14 +1332,14 @@ function mono_stmt(st: ast.Stmt, env: typeinfer.MEnv, funcs: monofns.MFns, ins: 
     },
     ast.StmtFor(fr) => {
       let it = mono_expr(fr.iter, env, funcs, ins);
-      let ety = for_elem_spelling(typeinfer.mono_infer(fr.iter, env, funcs), fr);
+      let ety = for_elem_spelling(checked_or_inferred(fr.iter_ty, fr.iter, env, funcs), fr);
       let benv = typeinfer.menv_bind_destructure(env.ebind(fr.var_name, ety), fr.destr, ety, funcs);
       let fb = mono_stmts(fr.body, benv, funcs, it.rins, funcs.returns);
-      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = mono_expr(m.scrutinee, env, funcs, ins);
-      let sty = typeinfer.mono_infer(m.scrutinee, env, funcs);
+      let sty = checked_or_inferred(m.scrutinee_ty, m.scrutinee, env, funcs);
       let arms: ast.MatchArm[] = [];
       let cur = sv.rins;
       for i in 0..m.arms.len() {
@@ -3222,7 +3228,7 @@ function ms_var_ty(stamp: string, ann: string, init: ast.Expr, ninit: ast.Expr, 
     },
     _ => {}
   }
-  let t = if stamp.len() > 0 { stamp } else { typeinfer.mono_infer(ninit, env, funcs) };
+  let t = checked_or_inferred(stamp, ninit, env, funcs);
   if t.len() == 0 {
     if let ast.ExprCall(sc) = ninit {
       let scn = "";
@@ -3375,16 +3381,16 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
     },
     ast.StmtFor(fr) => {
       let it = ms_expr(fr.iter, env, gstructs, funcs, ins);
-      let benv = env.ebind(fr.var_name, ms_elem_ty(typeinfer.mono_infer(it.rexpr, env, funcs), gstructs, funcs));
+      let benv = env.ebind(fr.var_name, ms_elem_ty(checked_or_inferred(fr.iter_ty, it.rexpr, env, funcs), gstructs, funcs));
       let fb = ms_stmts(fr.body, benv, gstructs, funcs, it.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = ms_expr(m.scrutinee, env, gstructs, funcs, ins);
       let arms: ast.MatchArm[] = [];
       let cur = sv.rins;
       let i = 0;
-      let sty = typeinfer.mono_infer(sv.rexpr, env, funcs);
+      let sty = checked_or_inferred(m.scrutinee_ty, sv.rexpr, env, funcs);
       while i < m.arms.len() {
         let aenv = typeinfer.mono_arm_env(env, m.arms[i].pattern, sty, funcs);
         let guard = m.arms[i].guard;
@@ -5032,7 +5038,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
       }
       let benv = env.ebind(fr.var_name, elty);
       let fb = me_stmts(fr.body, benv, ret_ty, enums, structs, funcs, it.rins);
-      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = me_expr(m.scrutinee, "", env, enums, structs, funcs, ins);

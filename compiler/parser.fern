@@ -272,7 +272,7 @@ pub function with_loop_label(st: ast.Stmt, label: string): ast.Stmt {
       return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: w.body, label: label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: fr.body, label: label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: fr.body, label: label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty });
     },
     _ => {
       return st;
@@ -340,7 +340,7 @@ function rewrite_builder_stmt(s: ast.Stmt, b: string): ast.Stmt {
       return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: rewrite_builder_stmts(w.body, b), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: rewrite_builder_stmts(fr.body, b), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: rewrite_builder_stmts(fr.body, b), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
@@ -4835,7 +4835,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     let (kvb_body, kvb_p) = parse_block(p);
     p = kvb_p;
     p = Par { ...p, decl_count: p.decl_count + 1 };
-    return (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: "", iter: kvi_expr, body: kvb_body, label: "", line: 0, col: for_col, destr: kvdestr }), p);
+    return (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: "", iter: kvi_expr, body: kvb_body, label: "", line: 0, col: for_col, destr: kvdestr, iter_ty: "" }), p);
   }
   let fpre: ast.Stmt[] = [];
   let fvar = "";
@@ -4907,7 +4907,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     fpre = fpre.append(fb_body[fbi]);
   }
   p = Par { ...p, decl_count: p.decl_count + 1 };
-  (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: fvar, iter: iter_expr, body: fpre, label: "", line: 0, col: for_col, destr: ast.no_destr() }), p)
+  (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: fvar, iter: iter_expr, body: fpre, label: "", line: 0, col: for_col, destr: ast.no_destr(), iter_ty: "" }), p)
 }
 
 // A tuple pattern after `for` that has a fault, or an element that can fail to
@@ -4951,7 +4951,7 @@ function with_stmt_line(st: ast.Stmt, line: i32): ast.Stmt {
       return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: w.body, label: w.label, line: line, is_loop: w.is_loop });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fo.body, label: fo.label, line: line, col: fo.col, destr: fo.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fo.body, label: fo.label, line: line, col: fo.col, destr: fo.destr, iter_ty: fo.iter_ty });
     },
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { action: d.action, on_error: d.on_error, line: line });

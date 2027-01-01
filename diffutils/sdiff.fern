@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/process";
 import "std/signal";
@@ -207,7 +208,7 @@ function exec_program(cfg: Cfg, argv: string[]): i32 {
 // The state of the merge: the buffer of standard output, the merged lines
 // and the file of -o, the commands that stdin gives, whether the common
 // lines show, and the temporary file of the editor.
-struct Merge { child: i32, out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[bool], quiet: Cell[bool], tmp: Cell[string] }
+struct Merge { child: i32, out: builder.Builder, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[bool], quiet: Cell[bool], tmp: Cell[string] }
 
 // A line filter over captured diff output or a lazily read input file.
 struct Lines { source: Option[Reader], eof: Cell[bool], bytes: Cell[u8[]], pos: Cell[i32] }
@@ -266,8 +267,8 @@ function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): () {
     match output {
       SkipLines => {},
       PrintLines => {
-        buf_push_bytes_range(m.out, bytes, start, end);
-        if buf_len(m.out) >= 65536 {
+        m.out.push_bytes_range(bytes, start, end);
+        if m.out.len() >= 65536 {
           flush_out(m);
         }
       },
@@ -280,10 +281,10 @@ function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): () {
 }
 
 function flush_out(m: Merge): () {
-  if buf_len(m.out) == 0 {
+  if m.out.len() == 0 {
     return;
   }
-  let bytes = buf_take_bytes(m.out);
+  let bytes = m.out.take_bytes();
   if let Err(e) = stdout().write_bytes(bytes) {
     die(m, "write failed: " + gnu.io_error_text(e));
   }
@@ -393,7 +394,7 @@ function give_help(m: Merge): () {
 // One command of the user: its letter, and the letter after 'e'.
 function read_command(m: Merge): (i32, i32) {
   while true {
-    buf_push_byte(m.out, 37);
+    m.out.push_byte(37);
     flush_out(m);
     let c0 = skip_white(m);
     if c0 == 49 || c0 == 50 || c0 == 108 || c0 == 114 || c0 == 115 || c0 == 118 || c0 == 113 {
@@ -552,13 +553,12 @@ function temp_file(m: Merge): (string, Writer) {
   }
   let letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
   for _ in 0..100 {
-    let h = buf_new(dir.len() + 13);
-    buf_push(h, dir + "/sdiff");
+    let h = builder.new(dir.len() + 13);
+    h.push(dir + "/sdiff");
     for b in rand.bytes(6) {
-      buf_push_byte(h, letters[b as i32 % 62] as i32);
+      h.push_byte(letters[b as i32 % 62] as i32);
     }
-    let name = buf_take(h);
-    buf_free(h);
+    let name = h.take();
     match filesystem.new_writer(name) {
       Ok(w) => {
         m.tmp.set(name);
@@ -772,9 +772,9 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
       end += 1;
     }
     if start < end && cmds[start] == b' ' {
-      buf_push_bytes_range(m.out, cmds, start + 1, end);
-      buf_push_byte(m.out, 10);
-      if buf_len(m.out) >= 65536 {
+      m.out.push_bytes_range(cmds, start + 1, end);
+      m.out.push_byte(10);
+      if m.out.len() >= 65536 {
         flush_out(m);
       }
       continue;
@@ -807,7 +807,7 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
     }
     lline += a.0;
     rline += b.0;
-    if buf_len(m.out) >= 65536 {
+    if m.out.len() >= 65536 {
       flush_out(m);
     }
   }
@@ -871,7 +871,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   };
   let r = merge_commands(cfg, diff_argv(cfg, ["--sdiff-merge-assist", "--", ops[0], ops[1]]));
   let none: u8[] = [];
-  let m = Merge { child: r.pid, out: buf_new(65536), merged: cell_new(gnu.stdio_for(w)), input: cell_new(none), at: cell_new(0), eof: cell_new(false), quiet: cell_new(cfg.suppress), tmp: cell_new("") };
+  let m = Merge { child: r.pid, out: builder.new(65536), merged: cell_new(gnu.stdio_for(w)), input: cell_new(none), at: cell_new(0), eof: cell_new(false), quiet: cell_new(cfg.suppress), tmp: cell_new("") };
   let ok = interact(m, r.lines, left, lname, right, rname);
   flush_out(m);
   // The close takes the stream out of the cell.
@@ -880,7 +880,6 @@ function merge(cfg: Cfg, ops: string[]): i32 {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   remove_tmp(m);
-  buf_free(m.out);
   if let Err(e) = s.w.close() {
     quit(r.pid, "fclose: " + gnu.io_error_text(e));
   }

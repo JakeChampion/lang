@@ -15858,6 +15858,9 @@ function emit_process_entry(mod: ast.Module, own s: asmcore.EmitState): asmcore.
     s = s.write("    .section .data\n    .align 8\n.Lfern_relanchor:\n    .quad .Lfern_relanchor\n__fern_reloc_list:\n    .quad 0\n__fern_reloc_count:\n    .quad 0\n    .text\n");
   }
   s = s.write("_start:\n");
+  if asmcore.loader_start(s) {
+    s = emit_loader_args(s);
+  }
   if s.pie {
     s = emit_self_relocation(s);
   }
@@ -15892,6 +15895,24 @@ function emit_process_entry(mod: ast.Module, own s: asmcore.EmitState): asmcore.
   s = s.write("    pushq %rbp\n");
   s = s.write("    movq %rsp, %rbp\n");
   emit_process_finish(mod, s)
+}
+
+// `/system/bin/linker64 PROGRAM ARGS` enters the program with the path of the
+// loader still ahead of the arguments. AT_ENTRY is then the entry of the
+// loader. Each word above that path moves down by one, and argc loses one.
+function emit_loader_args(own s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    leaq 8(%rsp), %rsi\n");
+  for list in ["argv", "env"] {
+    s = s.write(".Lfern_loader_" + list + ":\n    movq (%rsi), %rax\n    addq $8, %rsi\n    testq %rax, %rax\n    jnz .Lfern_loader_" + list + "\n");
+  }
+  s = s.write("    leaq _start(%rip), %rdx\n    movq %rdx, %rcx\n");
+  s = s.write(".Lfern_loader_auxv:\n    movq (%rsi), %rax\n    addq $16, %rsi\n");
+  s = s.write("    cmpq $9, %rax\n    jne .Lfern_loader_next\n    movq -8(%rsi), %rcx\n");
+  s = s.write(".Lfern_loader_next:\n    testq %rax, %rax\n    jnz .Lfern_loader_auxv\n");
+  s = s.write("    cmpq %rdx, %rcx\n    je .Lfern_loader_done\n");
+  s = s.write("    movq (%rsp), %rax\n    subq $1, %rax\n    movq %rax, (%rsp)\n    leaq 16(%rsp), %rdi\n");
+  s = s.write(".Lfern_loader_move:\n    movq (%rdi), %rax\n    movq %rax, -8(%rdi)\n    addq $8, %rdi\n    cmpq %rsi, %rdi\n    jb .Lfern_loader_move\n");
+  s.write(".Lfern_loader_done:\n")
 }
 
 // The anchor holds its own link-time address, so the difference from its runtime

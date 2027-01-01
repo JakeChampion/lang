@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -107,18 +108,17 @@ function byte_order(names: Name[]): i32[] {
 }
 
 function put_name(out: io_buffered.BufWriter, name: Name): io_buffered.BufWriter {
-  buf_push_bytes_range(out.handle(), name.data, name.lo, name.hi);
-  buf_push_byte(out.handle(), 10);
+  out.handle().push_bytes_range(name.data, name.lo, name.hi);
+  out.handle().push_byte(10);
   gnu.settle(out)
 }
 
 function error_name(name: Name): () {
-  let b = buf_new(name.hi - name.lo + 32);
-  buf_push(b, gnu.prog() + ": ");
-  buf_push_bytes_range(b, name.data, name.lo, name.hi);
-  buf_push_byte(b, 10);
-  let _ = stderr().write_bytes(buf_take_bytes(b));
-  buf_free(b);
+  let b = builder.new(name.hi - name.lo + 32);
+  b.push(gnu.prog() + ": ");
+  b.push_bytes_range(name.data, name.lo, name.hi);
+  b.push_byte(10);
+  let _ = stderr().write_bytes(b.take_bytes());
 }
 
 function run(text: u8[], fname: string): i32 {

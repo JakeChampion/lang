@@ -322,7 +322,7 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
       return ast.StmtWhile(ast.StmtWhile { cond: settle_expr(w.cond, locals, fns, structs), body: settle_block(w.body, ret_type, locals, fns, structs), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals.untyped(ast.append_for_names([], fr), fns), fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals.untyped(ast.append_for_names([], fr), fns), fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];

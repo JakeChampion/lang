@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/unicode";
 import "std/string";
 import "std/array";
@@ -26,7 +27,7 @@ function emit(own p: Pf, s: string): Pf {
 }
 
 function emit_byte(own p: Pf, b: i32): Pf {
-  buf_push_byte(p.o.handle(), b);
+  p.o.handle().push_byte(b);
   let _ = p.o.settle();
   p
 }
@@ -50,15 +51,14 @@ function diag(own p: Pf, msg: string): Pf {
 
 function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suffix: string): Pf {
   let _ = p.o.flush();
-  let h = buf_new(prefix.len() + hi - lo + suffix.len());
-  buf_push(h, gnu.prog());
-  buf_push(h, ": ");
-  buf_push(h, prefix);
-  buf_push_range(h, s, lo, hi);
-  buf_push(h, suffix);
-  buf_push_byte(h, 10);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(prefix.len() + hi - lo + suffix.len());
+  h.push(gnu.prog());
+  h.push(": ");
+  h.push(prefix);
+  h.push_range(s, lo, hi);
+  h.push(suffix);
+  h.push_byte(10);
+  let bytes = h.take_bytes();
   let w = stderr();
   let _ = w.write_bytes(bytes);
   p
@@ -528,19 +528,18 @@ function zeros_part(own p: Pf, was: bool, spec: Spec, n: i64): Pf {
 }
 
 function localized_digits(s: string, digits: string[]): string {
-  let h = buf_new(s.len());
+  let h = builder.new(s.len());
   for k in 0..s.len() {
     let c = s[k] as i32;
     if is_digit(c) {
       if digits.len() != 0 {
-        buf_push(h, digits[c - 48]);
+        h.push(digits[c - 48]);
       }
     } else {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   unsafe { string_from_bytes_unchecked(bytes) }
 }
 
