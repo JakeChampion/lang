@@ -7419,6 +7419,14 @@ function folded_word(k: ir.OpKind, a: i64, b: i64): Option[i64] {
   if k == ir.XorKind {
     return Some(a ^ b);
   }
+  if a >= 0i64 && b > 0i64 {
+    if k == ir.DivSKind || k == ir.DivUKind {
+      return Some(a / b);
+    }
+    if k == ir.RemSKind || k == ir.RemUKind {
+      return Some(a % b);
+    }
+  }
   if b < 0i64 || b > 63i64 {
     return None;
   }
