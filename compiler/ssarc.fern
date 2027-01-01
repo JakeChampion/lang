@@ -2748,7 +2748,9 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
 // (-1).
 function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, links: i32[], b: ssa.SBlock, to: i32): irtables.LowerState {
   for value in step.drops {
-    if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
+    if ssaunits.frame_box(p, value) {
+      r = helper(r, value, drop_helper_name(f.values[value]));
+    } else if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
       r = static_drop(r, value, f);
     } else if !null_unit(p, value) {
       r = drop_linked(r, value, links, f);
@@ -2763,7 +2765,9 @@ function null_unit(p: ssaunits.Plan, value: i32): bool {
 
 function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
   for value in step.drops {
-    if ssaunits.shell_box(f, p, value, b.id, step.point) {
+    if ssaunits.frame_box(p, value) {
+      r = helper(r, value, drop_helper_name(f.values[value]));
+    } else if ssaunits.shell_box(f, p, value, b.id, step.point) {
       r = shell_release(release(r, value, f.values[value], f));
     } else if value != taken && value != took && value != held && !null_unit(p, value) && static_unit(p, b, links, value) {
       r = static_drop(r, value, f);
@@ -6429,7 +6433,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   } else if p.constants[ins.result] != "" {
     r = static_box(r, f, p, ins);
   } else if container_op(ins.kind_tag) {
-    r = container(r, f, ins, structs);
+    r = if ssaunits.frame_box(p, ins.result) { emit(r, ir.op_struct_make_frame(record_name(f.values[ins.result]), ins.args.len(), decl_of(f, ins, structs))) } else { container(r, f, ins, structs) };
   }
   r = mark_reference_result(r, f, ins, container_op(ins.kind_tag));
   if ins.kind_tag == ssa.CallSem {
@@ -10305,7 +10309,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   }
   p = ssaunits.without_constant_drops(p);
   if susp.on && susp.rows.has(f.graph.name) {
-    p = ssaunits.without_frame_views(p);
+    p = ssaunits.without_frame_boxes(ssaunits.without_frame_views(p));
   }
   let layout = ssalayout.compute(f.graph, dom);
   if !layout.ok {
