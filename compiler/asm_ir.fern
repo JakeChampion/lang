@@ -5147,6 +5147,9 @@ function emit_buf_table_helpers(s: asmcore.EmitState, raw: bool): asmcore.EmitSt
   s
 }
 
+// __fern_memcpy: %rdx bytes from %rsi to %rdi, for ranges that do not overlap.
+// `rep movsb` is the fastest copy of 4096 bytes or more. It keeps %rcx, %r10
+// and %r11.
 function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_memcpy:\n");
   s = s.write("    movq %rdi, %rax\n");
@@ -5158,6 +5161,7 @@ function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    jbe .Lmcp_16_32\n");
   s = s.write("    cmpq $64, %rdx\n");
   s = s.write("    jbe .Lmcp_33_64\n");
+  s = s.write("    cmpq $4096, %rdx\n    jae .Lmcp_large\n");
   s = s.write("    leaq -64(%rdi,%rdx), %r8\n");
   s = s.write("    leaq -64(%rsi,%rdx), %r9\n");
   s = s.write(".Lmcp_bulk:\n");
@@ -5175,6 +5179,7 @@ function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    vmovdqu %ymm1, 32(%r8)\n");
   s = s.write("    vzeroupper\n");
   s = s.write("    ret\n");
+  s = s.write(".Lmcp_large:\n    movq %rcx, %r8\n    movq %rdx, %rcx\n    cld\n    rep movsb\n    movq %r8, %rcx\n    ret\n");
   s = s.write(".Lmcp_33_64:\n");
   s = s.write("    vmovdqu (%rsi), %ymm0\n");
   s = s.write("    vmovdqu -32(%rsi,%rdx), %ymm1\n");
@@ -6310,7 +6315,8 @@ function emit_ir_runtime_part_6(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    addq %rcx, %rdi\n");
     s = s.write("    movq %rsi, %rcx\n");
     s = s.write("    movq %rdx, %rsi\n");
-    s = s.write("    rep movsb\n");
+    s = s.write("    movq %rcx, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
     s = s.write("    movl $1, %eax\n");
     s = s.write(".Lsg_ret:\n");
     s = s.write("    ret\n");
@@ -6376,13 +6382,17 @@ function emit_ir_runtime_part_6(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq %rdi, 16(%rax)\n");
     s = s.write("    leaq (%rcx,%rsi), %r9\n");
     s = s.write("    movq %r9, 24(%rax)\n");
-    s = s.write("    movq %rsi, %r9\n");
+    s = s.write("    movq %rax, %r10\n");
+    s = s.write("    movq %rsi, %r11\n");
     s = s.write("    movq (%r8), %rsi\n");
-    s = s.write("    rep movsb\n");
-    s = s.write("    movq %rdx, %rsi\n");
-    s = s.write("    movq %r9, %rcx\n");
-    s = s.write("    rep movsb\n");
-    s = s.write("    addq $16, %rax\n");
+    s = s.write("    pushq %rdx\n");
+    s = s.write("    movq %rcx, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
+    s = s.write("    popq %rsi\n");
+    s = s.write("    leaq 32(%r10,%rcx), %rdi\n");
+    s = s.write("    movq %r11, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
+    s = s.write("    leaq 16(%r10), %rax\n");
     s = s.write("    ret\n");
   }
   s
@@ -15478,7 +15488,7 @@ function helper_call_needs(name: string, s: asmcore.EmitState): asmcore.EmitStat
     s = s.need("str_borrow");
   }
   if name == "__fern_str_grow" || name == "__fern_str_grow_range" || name == "__fern_str_grow_fresh" || name == "__fern_str_grow_fresh_range" {
-    s = s.need("str_grow");
+    s = s.need("str_grow").need("memcpy");
   }
   if name == "__fern_account_entry" {
     s = s.need("account");
