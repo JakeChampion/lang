@@ -16,7 +16,7 @@ On arm64 a user page has AP 01 (read and write at both levels) or AP 11 (read-on
 
 `leaf` gives the translation of one address: the physical address and the access. A kernel uses it to check a pointer that a process gives it, and to read and write the process's memory through the identity mapping. `protect_user` changes the access of the user pages of a range. A page with no access keeps its frame in its entry with the valid bit clear. The walker then ignores the entry, and a later `protect_user` can give the access back.
 
-`unmap_user` removes the user pages of a range and gives back their frames. It first makes each entry invalid and flushes the TLB. Thus no core can reach a frame that a different owner gets. It keeps the tables.
+`unmap_user` removes the user pages of a range and gives back their frames. It first makes each entry invalid and flushes the TLB. Thus no core can reach a frame that a different owner gets. On arm64 the flush reaches each core. On x86-64 it reaches only the core that runs it, and a kernel there has one core. `unmap_user` keeps the tables.
 
 The three functions walk the tables and allocate no frame. A page that no entry maps is not changed, so a process can reserve a range and get its frames when it first touches them.
 
@@ -446,13 +446,18 @@ function (m: Tables) free_table(table: usize, level: i32): () {
 
 // Makes the entry of each user page of [va, end) invalid, or with drop gives
 // back the frame and clears the entry. A range with no level 3 table has no
-// page, so the walk skips it.
+// page, so the walk skips it. The skip stops at end, because the next block of
+// the last block is address 0.
 function (m: Tables) sweep_user(va: usize, end: usize, drop: bool): () {
   let at = va;
   while at < end {
     let entry = m.slot(at);
     if entry == ZERO {
-      at = (at / BLOCK_BYTES + ONE) * BLOCK_BYTES;
+      let rest = BLOCK_BYTES - at % BLOCK_BYTES;
+      if rest >= end - at {
+        return;
+      }
+      at += rest;
       continue;
     }
     unsafe {
@@ -470,9 +475,10 @@ function (m: Tables) sweep_user(va: usize, end: usize, drop: bool): () {
 }
 
 // Removes the user pages of [va, va + len) and gives their frames back. A page
-// of the kernel stays. False when a bound is not page aligned.
+// of the kernel stays. False when a bound is not page aligned, or when the
+// range goes past the last address.
 pub function (m: Tables) unmap_user(va: usize, len: usize): bool {
-  if va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO {
+  if va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO || va + len < va {
     return false;
   }
   m.sweep_user(va, va + len, false);
