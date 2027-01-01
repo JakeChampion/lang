@@ -84,6 +84,9 @@ function line_started(g: block.Block): () {
     ppu.started(g);
   }
   set(g, state.LINE, line);
+  if get(g, state.GUN) != 0 && (get(g, state.OUT_PORT) & 0x80) != 0 {
+    ppu.pointed(g);
+  }
   set(g, state.IRQ_AT, irq_tick(g));
   if line == 0 {
     line_copies_started(g);

@@ -1207,14 +1207,17 @@ pub function module_uses_frame_window(cache: irtables.LowerResult[]): bool {
 }
 
 function is_frame_window(o: ir.Op): bool {
-  ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.RawStringKind || o.kind_tag == ir.StrSliceKind) || o.kind_tag == ir.AreaKind
+  ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.RawStringKind || o.kind_tag == ir.StrSliceKind) || o.kind_tag == ir.AreaKind || ir.frame_struct(o)
 }
 
 // The words of the shadow-stack frame that a frame op takes: one for a
-// window, and the words of an area.
+// window, the words of an area, and a record with its two header words.
 function frame_words(o: ir.Op): i32 {
   if o.kind_tag == ir.AreaKind {
     return o.i32_imm;
+  }
+  if ir.frame_struct(o) {
+    return o.i32_imm + 2;
   }
   1
 }
@@ -5460,7 +5463,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if ir.buf_arity(o.kind_tag) > 0 {
     parts = emit_wasm_buf_op(o, parts);
   } else if o.kind_tag == ir.StructMakeKind {
-    parts = emit_wasm_struct_make(arrtmp, eltmp, f64tmp, i64tmp, o, structs, parts, cx.san);
+    parts = emit_wasm_struct_make(arrtmp, eltmp, f64tmp, i64tmp, o, structs, parts, cx.san, cx.window);
   } else if o.kind_tag == ir.ConstStructKind {
     parts = emit_wasm_const_struct(caggs, ns, o, parts);
   } else if o.kind_tag == ir.StructGetKind {
@@ -14440,10 +14443,17 @@ function fn_slot_push(cx: WasmOpCtx, name: string): string {
   "    global.get " + fn_base_global(cx.ns) + "\n    i32.const " + util.i32_to_string(cx.fn_table.find(name) - fn_table_base()) + "\n    i32.add\n"
 }
 
-function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: bool): string[] {
+function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: bool, window: i32): string[] {
   let nf = o.i32_imm;
-  parts = parts.append("    i32.const " + util.i32_to_string(8 + nf * 8) + "\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san, arrtmp, o.str));
+  // A record in the frame is below the heap base, so no count sees it.
+  let frame = ir.frame_struct(o);
+  let box = if frame {
+    "    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(window + 8) + "\n    i32.add\n"
+  } else {
+    "    i32.const " + util.i32_to_string(8 + nf * 8) + "\n    call $__fern_str_box\n"
+  };
+  parts = parts.append(box + "    local.set " + util.i32_to_string(arrtmp) + "\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san && !frame, arrtmp, o.str));
   let em = nf - 1;
   while em >= 0 {
     let emoff = 8 + em * 8;

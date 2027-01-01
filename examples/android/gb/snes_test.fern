@@ -5,6 +5,7 @@
 import "std/test";
 import "./block";
 import "./demo";
+import "./gun";
 import "./snes/bus";
 import "./snes/cpu";
 import "./snes/second";
@@ -431,6 +432,42 @@ function test_buttons(): test.TestOutcome {
   test.assert_eq(got, "80 144 16 128 100100000101000011 100000000001000011")
 }
 
+// The place that the display kept, and whether it kept one.
+function kept_place(m: snes.Machine): string {
+  let found = bus.read(m.g, 0x213F) >> 6 & 1;
+  let h = bus.read(m.g, 0x213C);
+  let v = bus.read(m.g, 0x213D);
+  let more = (bus.read(m.g, 0x213C) & 1) << 8 | (bus.read(m.g, 0x213D) & 1) << 9;
+  found.to_string() + "/" + (h + (more & 256)).to_string() + "/" + (v + (more >> 1 & 256)).to_string() + " "
+}
+
+// The light gun keeps its place in each picture, unless it points past the
+// picture. Its buttons are the bits of the second pad, with Select and Start
+// of the first one.
+function test_gun(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  let buttons = (): string => (bus.read(m.g, 0x421B) << 8 | bus.read(m.g, 0x421A)).to_hex() + " ";
+  set(m, [0x2100, 0x0F, 0x4200, 1]);
+  snes.press(m, 0x3000, 0x8010);
+  snes.run(m, 2.0 * PICTURE);
+  let got = buttons();
+  snes.point(m, gun.word(gun.Aim { x: 100, y: 50, fires: true }));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m);
+  snes.press(m, 0, 0);
+  snes.point(m, gun.word(gun.Aim { x: 240, y: 223, fires: false }));
+  let back = snes.resume(m, snes.snapshot(m));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m);
+  snes.point(m, gun.word(gun.AWAY));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m).take(1) + " ";
+  snes.point(m, gun.NONE);
+  snes.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + buttons(), "8010 d0ff 1/140/51 ff 1/280/224 2ff 0 0 ")
+}
+
 // Waits until the port `port` of the sound processor gives `v`.
 function answered(m: snes.Machine, port: i32, v: i32): bool {
   for k in 0..20000 {
@@ -569,6 +606,7 @@ function main(): i32 {
   r = r.it("the copies of memory", test_copies);
   r = r.it("the product and the quotient", test_numbers);
   r = r.it("the buttons", test_buttons);
+  r = r.it("the light gun", test_gun);
   r = r.it("the sound", test_sound);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);

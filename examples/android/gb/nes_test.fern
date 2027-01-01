@@ -5,6 +5,7 @@
 import "std/test";
 import "./block";
 import "./demo";
+import "./gun";
 import "./nes/bus";
 import "./nes/cpu";
 import "./nes/nes";
@@ -193,6 +194,42 @@ function test_buttons(): test.TestOutcome {
     got += (bus.read(m.g, 0x4017) & 1).to_string();
   }
   test.assert_eq(got, "1001000111 0100001011")
+}
+
+// The times in a picture that the light gun of `m` sees light. The program
+// counts them at 10.
+function lights(m: nes.Machine, x: i32, y: i32): i32 {
+  nes.point(m, gun.word(gun.Aim { x: x, y: y, fires: false }));
+  bus.write(m.g, 0x10, 0);
+  nes.run(m, PICTURE);
+  block.byte(m.g, state.RAM + 0x10)
+}
+
+// The colour behind the layers is `color`, and the display shows it.
+function behind(m: nes.Machine, color: i32): () {
+  for pair in [[0x2006, 0x3F], [0x2006, 0], [0x2007, color], [0x2006, 0], [0x2006, 0]] {
+    bus.write(m.g, pair[0], pair[1]);
+  }
+}
+
+// The gun sees a white picture for some lines after its point, and no light
+// past the picture or on a black one. Its trigger and its bit for no light are
+// in the second port, and a console with no gun has none of them.
+function test_gun(): test.TestOutcome {
+  let m = machine(0, "AD1740 2908 D0F9 E610 4C00E0");
+  defer nes.release(m);
+  let port = (): string => (bus.read(m.g, 0x4017) & 0x18).to_string() + " ";
+  behind(m, 0x30);
+  nes.run(m, 2.0 * PICTURE);
+  let got = port();
+  let middle = lights(m, 100, 120);
+  got += (middle > 120 && middle < 200).to_string() + " " + (lights(m, 255, 239) > 0).to_string() + " " + lights(m, -1, 0).to_string() + " " + port();
+  nes.point(m, gun.word(gun.Aim { x: -1, y: 0, fires: true }));
+  let back = nes.resume(m, nes.snapshot(m));
+  got += port();
+  behind(m, 0x0F);
+  nes.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + lights(m, 100, 120).to_string(), "0 true true 0 8 24 0")
 }
 
 // The loudest level of the sound that waits.
@@ -436,6 +473,7 @@ function main(): i32 {
   r = r.it("the first object on the background", test_hit);
   r = r.it("a background that moves", test_scroll);
   r = r.it("the buttons", test_buttons);
+  r = r.it("the light gun", test_gun);
   r = r.it("the sound", test_sound);
   r = r.it("the sound of the chips", test_chip_sound);
   r = r.it("the chip 1", test_chip_1);

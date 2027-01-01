@@ -6,6 +6,7 @@
 // in the middle of a line shows at its place.
 import "std/f64";
 import "../block";
+import "../gun";
 import "./cart";
 import "./state";
 
@@ -452,6 +453,45 @@ pub function sync(g: block.Block): () {
   }
   set(g, state.LAG, 0);
   set(g, state.UNTIL, until(g));
+}
+
+// The lines for which the gun sees the light of a pixel after it shows, and the
+// pixels that it sees on each side of its point.
+const GLOW: i32 = 20;
+
+const REACH: i32 = 3;
+
+// The sum of the three parts of the darkest colour that the gun sees.
+const BRIGHT: i32 = 40;
+
+// The gun sees the pixel at `x` and `y`.
+function lit(g: block.Block, x: i32, y: i32): bool {
+  if x < 0 || x >= state.LCD_W || y < 0 || y >= state.LCD_H {
+    return false;
+  }
+  let old = get(g, state.LINE) - y;
+  if old < 0 || old > GLOW || old == 0 && get(g, state.DOT) <= x + 1 {
+    return false;
+  }
+  let c = block.half(g, state.BACK + (y * state.LCD_W + x) * 2);
+  (c & 31) + (c >> 5 & 31) + (c >> 10 & 31) >= BRIGHT
+}
+
+// The light gun sees light now.
+pub function seen(g: block.Block): bool {
+  let w = get(g, state.GUN);
+  if !gun.on_picture(w) {
+    return false;
+  }
+  sync(g);
+  for dy in -REACH..REACH + 1 {
+    for dx in -REACH..REACH + 1 {
+      if lit(g, gun.x(w) + dx, gun.y(w) + dy) {
+        return true;
+      }
+    }
+  }
+  false
 }
 
 // A read of the status. A read near the start of the time between two

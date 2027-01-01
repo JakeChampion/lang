@@ -211,7 +211,10 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
     s = nested(nested(s, row.fn_ty, false, why), row.env_ty, false, why);
   }
   for d in f.dyns {
-    s = nested(s, d.ty, false, why);
+    if s.seen.has(d.ty) {
+      continue;
+    }
+    s = nested(Scan { ...s, seen: semtypes.with_type(s.seen, d.ty) }, d.ty, false, why);
     for c in d.concretes {
       s = nested(s, c, false, why);
     }
