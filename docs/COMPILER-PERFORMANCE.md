@@ -497,6 +497,23 @@ For `compiler/drivers/checker_run.fern` the counts are 69,729,143,386 and 69,009
 The first program has one very large function with many tested tokens, so it gains more.
 The census rows, the mutant verdicts and the output do not change for either program.
 
+The walks that `token_loads` builds now end at the last use of the box of their token (`near_uses`).
+They do so when more than half of the blocks are below that use.
+A function with N conditional updates of a list in a record has 2N tokens.
+For half of them, the blocks up to the last use are 11.
+Callgrind counts cold x86-64 compiles on main `185ec568ab`, with `-jobs 1`:
+
+| Program | Before | After |
+| --- | ---: | ---: |
+| One function with 240 such updates | 18.25 G | 14.14 G |
+| `compiler/drivers/arm64_asm_bench_run.fern` | 9,562,382,491 | 9,498,178,661 |
+| `jxl_decode_test.fern` | 13.248 G | 13.259 G |
+
+The time still grows with the square of N, because the token of the outer record has a use below each update.
+The census rows and the mutant verdicts do not change.
+For 5,121 programs of this repository, the loads that depend on a token are the same as with whole walks.
+A walk that ends at the last test of the token is not correct: a reuse of the box or a join of it with null can come later, and the origin of a load depends on them.
+
 These trials gave the same output, and they are not kept.
 The first four rows compile `arm64_asm_bench_run.fern`.
 Each row compares the trial with the source just before it.
