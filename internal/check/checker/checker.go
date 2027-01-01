@@ -15858,6 +15858,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.lanesContained(ast.ArrayType{Elem: elemT}, n.P)
 		return ast.ArrayType{Elem: elemT}
 	case *ast.Index:
+		c.markReadJoins(n.Array, s)
 		at := c.checkExpr(n.Array, s)
 		it := c.settleIndexOperand(n.Idx, c.checkExpr(n.Idx, s))
 		if nt, ok := it.(ast.NumberType); ok {
@@ -16510,7 +16511,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							tt = w
 						}
 					}
-					if w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target})); w != nil {
+					w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target}))
+					if w == nil && callExpected == nil {
+						w = c.wideReadJoin(tt, fa.Target)
+					}
+					if w != nil {
 						c.settleNumeric(fa.Target, w)
 						tt = w
 					}
@@ -18439,6 +18444,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		// The type that the field must have is not the type of its object.
 		c.expectedType = nil
+		c.markReadJoins(n.Target, s)
 		ft := c.fieldAccessType(n, s, c.checkExpr(n.Target, s))
 		c.noteLitField(n, ft, s)
 		return ft

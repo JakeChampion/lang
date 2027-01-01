@@ -3075,7 +3075,8 @@ func (c *checker) settleLitReturns(fn *ast.FuncDecl) {
 
 // openLitReturn links the literal locals that the returns of the lambda fn
 // read. When that group is still open, it gives the group and the returned
-// values, and the result of fn waits for the group.
+// values, and the result of fn waits for the group. A wide literal in a
+// returned value makes the group i64.
 func (c *checker) openLitReturn(fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 	nt, isInt := fn.ReturnType.(ast.NumberType)
 	ft, isFloat := fn.ReturnType.(ast.FloatType)
@@ -3109,6 +3110,13 @@ func (c *checker) openLitReturn(fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 	}
 	for _, other := range locals[1:] {
 		c.linkLitLocals(locals[0], other, fn.P)
+	}
+	if def := c.polymorphicIntDefault(vals...); isInt && !locals[0].fixed && def.Width == 64 {
+		c.fixLitLocal(locals[0], def, fn.P)
+		for _, v := range vals {
+			c.settleInt(v, def)
+		}
+		fn.ReturnType = def
 	}
 	if locals[0].fixed {
 		return nil, nil
