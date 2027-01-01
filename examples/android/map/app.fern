@@ -20,6 +20,7 @@ import "std/log";
 import "std/option";
 import "std/utf8";
 import "./archive";
+import "./cloud";
 import "./journey";
 import "./look";
 import "./map";
@@ -255,7 +256,12 @@ function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
   None
 }
 
-function device(ctx: android.App, st: stage.Stage, g: Guide): map.Device {
+// The servers of the app. The README has their rules.
+const TILES: string = "https://tiles.openfreemap.org/planet";
+
+const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan" };
+
+function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): map.Device {
   let listener: Cell[Option[location.Location]] = cell_new(None);
   map.Device {
     now: (): i64 => clock.monotonic_nanos(),
@@ -266,6 +272,8 @@ function device(ctx: android.App, st: stage.Stage, g: Guide): map.Device {
     take: (): Option[(i32, string)] => sent(ctx),
     say: (text: string): () => g.say(ctx, text),
     drive: (text: Option[string]): () => g.drive(ctx, text),
+    cloud: Some(c),
+    servers: SERVERS,
     languages: android.languages(ctx),
     show: (l: look.Look): () => stage.show(st, l),
     show_regions: (fs: archive.MapFile[]): () => {
@@ -273,6 +281,7 @@ function device(ctx: android.App, st: stage.Stage, g: Guide): map.Device {
       log.info(f"map: {fs.len()} map files");
     },
     show_way: (points: i32[]): () => stage.show_way(st, points),
+    again: (): () => stage.again(st),
     trim: (all: bool): () => if all { stage.trim(st) } else { stage.spare(st) },
     busy: (): bool => stage.busy(st),
   }
@@ -285,9 +294,10 @@ function maps_dir(ctx: android.App): string {
 function app_main(raw: usize): usize {
   let ctx = unsafe { android.app_from_raw(raw) };
   let begin = clock.monotonic_nanos();
-  let st = stage.new(stage.Source { world: world(ctx), regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => text.system(ctx, FAMILY, WEIGHTS), text.system_fallbacks(ctx, FAMILY));
+  let c = cloud.new(TILES, android.cache_dir(ctx) + "/tiles", (): i64 => clock.monotonic_nanos());
+  let st = stage.new(stage.Source { world: world(ctx), regions: [] }, Some(c), (): i64 => clock.monotonic_nanos(), (): text.Fonts => text.system(ctx, FAMILY, WEIGHTS), text.system_fallbacks(ctx, FAMILY));
   let g = guide();
-  let dev = device(ctx, st, g);
+  let dev = device(ctx, st, c, g);
   let first = map.start(dev);
   stage.show_regions(st, map.files(first.regions));
   let p = map.program(dev);
