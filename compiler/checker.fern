@@ -58706,9 +58706,15 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
 }
 
 // call_keeps_float is true for a generic call that only literals bind and
-// that a float literal makes a float, where w is an integer type.
+// that a float literal makes a float, where w is an integer type. So it is for
+// a float call with a lambda argument, whose literal result can bind it too.
 function call_keeps_float(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
-  is_integer(w) && !is_poly_int(w) && open_literal_call(e, s) && is_float(check_expr(e, s))
+  is_integer(w) && !is_poly_int(w) && (open_literal_call(e, s) || lambda_call(signed_operand(e))) && is_float(check_expr(e, s))
+}
+
+// lambda_call is true for a call with a lambda argument.
+function lambda_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e { holds_lambda(c.args) } else { false }
 }
 
 // lit_part_ctor_dests gives each constructor call of literals in the array or

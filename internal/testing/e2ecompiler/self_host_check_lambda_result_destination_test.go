@@ -41,5 +41,13 @@ function main(): i32 {
 		`let m = Some(3.5); let q = m.unwrap_or_else(() => 4);`,
 		`let m = Some(3.5); let q = two(m, () => 4);`,
 		`let q: (u8, bool) = two(Some((3, true)), () => (4, false));`,
+		`let q: u8[] = [two(Some(3.5), () => 4.0)];`,
+		`let q: u8[] = [two(Some(3.5), () => 4)];`,
+		`let q: u8[] = [1, two(Some(3.5), () => 4.0)];`,
+		`let q: u8[][] = [[two(Some(3.5), () => 4.0)]];`,
+		`let q: i32[] = [two(Some(3.5), () => 4.0)];`,
+		`let q: u8[] = [Some(3.5).unwrap_or_else(() => 4)];`,
+		`let q: Option[u8] = Some(two(Some(3.5), () => 4.0));`,
+		`let q: f32[] = [two(Some(3.5), () => 4)];`,
 	})
 }
