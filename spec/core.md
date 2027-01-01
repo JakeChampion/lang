@@ -361,13 +361,11 @@ is the number of slots it leaves.
 | `prctl_query` | 1 | 1 |
 | `print_str` | 1 | 1 |
 | `priority` | 0 | 1 |
-| `proc_exec` | 2 | 1 |
 | `proc_exec_as` | 3 | 1 |
 | `proc_fork` | 0 | 1 |
 | `proc_new_session` | 1 | 1 |
 | `proc_wait_any` | 0 | 1 |
 | `proc_wait_any_nohang` | 0 | 1 |
-| `proc_waitpid` | 1 | 1 |
 | `proc_waitpid_nohang` | 1 | 1 |
 | `proc_waitpid_status` | 1 | 1 |
 | `process_alive` | 1 | 1 |

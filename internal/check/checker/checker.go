@@ -1533,10 +1533,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{},
 		Result: ast.NumberType{},
 	}
-	c.info.FuncSigs["proc_waitpid"] = &ast.FuncType{
-		Params: []ast.Type{ast.NumberType{}},
-		Result: ast.NumberType{},
-	}
 	c.info.FuncSigs["proc_waitpid_nohang"] = &ast.FuncType{
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.NumberType{},
@@ -1550,10 +1546,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Result: ast.NumberType{Width: 64, Signed: true},
 	}
 	c.info.FuncSigs["proc_wait_any_nohang"] = c.info.FuncSigs["proc_wait_any"]
-	c.info.FuncSigs["proc_exec"] = &ast.FuncType{
-		Params: []ast.Type{ast.StringType{}, ast.ArrayType{Elem: ast.StringType{}}},
-		Result: ast.NumberType{},
-	}
 	c.info.FuncSigs["proc_exec_as"] = &ast.FuncType{
 		Params: []ast.Type{ast.StringType{}, ast.ArrayType{Elem: ast.StringType{}}, ast.ArrayType{Elem: ast.StringType{}}},
 		Result: ast.NumberType{},
@@ -11114,9 +11106,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"environ":                "process.environment from \"std/process\"",
 	"pipe":                   "process.new_pipe from \"std/process\"",
 	"proc_fork":              "process.fork from \"std/process\"",
-	"proc_exec":              "process.exec from \"std/process\"",
 	"proc_exec_as":           "process.exec_as from \"std/process\"",
-	"proc_waitpid":           "process.wait_for from \"std/process\"",
 	"proc_waitpid_nohang":    "process.try_wait from \"std/process\"",
 	"proc_waitpid_status":    "process.wait_for from \"std/process\"",
 	"proc_wait_any":          "process.wait_any from \"std/process\"",

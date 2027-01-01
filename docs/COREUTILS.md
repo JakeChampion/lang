@@ -3616,9 +3616,9 @@ race to make the same call and the loser gets EACCES once the other has
 exec'd, which is why both halves make it.
 
 `proc_waitpid_nohang` was not in the issue's list, and it is the one that
-decides the shape of the utility. `proc_waitpid(-1)` already reaps whichever
+decides the shape of the utility. `proc_waitpid_status(-1)` already reaps whichever
 child exits first — the pid reaches wait4 as written — but reports only the
-status, so with a command and a deadline timer running there is no way to
+status word, so with a command and a deadline timer running there is no way to
 tell which of the two woke it. One nohang probe per candidate recovers it,
 exactly and without a pid-reuse hazard: a recycled pid is not this process's
 child, so ECHILD means "the one I asked about" and nothing else. -1 rather
@@ -4195,7 +4195,7 @@ there is no `alarm` or `timer_create` builtin — and the forwarding catches do
 not change that: waiting out the deadline in a sleep that a caught SIGCHLD
 interrupts instead would race a command that exits between the look and the
 sleep, where GNU's `sigsuspend` unblocks and waits in one step. So the clock is
-a process, and ONE blocking `proc_waitpid(-1)` wakes on whichever finishes
+a process, and ONE blocking `proc_waitpid_status(-1)` wakes on whichever finishes
 first — the command or the timer. `proc_waitpid_nohang` then says which,
 because a child already reaped answers ECHILD where a live one answers -1.
 The timer ignores the signals timeout forwards, so passing one to the group
@@ -4394,7 +4394,7 @@ the `may be used only on a SELinux kernel` refusal, and the whole non-permuting
 `+r:t:u:l:c` scan including the `multiple roles` family and the `--r` ambiguity
 list. Past the SELinux check nothing is implemented, because three pieces are
 each blocked on a primitive: `execvp(3)` passes the command NAME as the child's
-argv[0] where `proc_exec` forces the resolved path it was handed; `-c` needs
+argv[0] where `proc_exec_as` forces the resolved path it was handed; `-c` needs
 `getfilecon(3)`, an extended-attribute read with no primitive at all; and
 `security_check_context(3)` reads the kernel's verdict back off the descriptor
 it wrote the context to, which `write_file` cannot do. So a build on an SELinux
@@ -4673,7 +4673,7 @@ groups are the order of work. Each sub-issue names its group.
   a move consults)
   `install` (done — the engine's THIRD caller, after cp and mv's EXDEV
   fallback, and it needed no new primitive: chmod, chown_at,
-  set_file_times and proc_fork/proc_exec/proc_waitpid were all already
+  set_file_times and proc_fork/proc_exec_as/proc_waitpid_status were all already
   here. THE UMASK IS NOT CONSULTED, which is the thing cp would mislead
   you about: the default mode is 0755 under `umask 077` and `-m
   u=rw,g=r` is 0640, so `copy.Cfg.forced_mode` sets the mode outright

@@ -31,7 +31,7 @@ const processAliveSelfHostSource = `function main(): i32 {
     if (kid == 0) { exit(0); }
     if (kid < 0) { return 12; }
     if (!process_alive(kid)) { return 3; }
-    let status: i32 = proc_waitpid(kid);
+    let status: i32 = proc_waitpid_status(kid);
     if (process_alive(kid)) { return 4; }
 
     // kill(2) reads these as process GROUPS, not processes, so they answer
