@@ -21,6 +21,10 @@ func TestSelfHostCheckDeclaredI32BesideOpenLocalAgreesWithGo(t *testing.T) {
 		"let t = (3, 1); let u = two(t, (q, 1)); let r = u.0 + 5000000000;",
 		"let r = two((3, 1), (q, 1)).0 + 5000000000;",
 		"let t = [3]; let r = two(t, [q])[0] + 5000000000;",
+		"let t = [3]; let r = 5000000000 + two(t, [q])[0];",
+		"let t = [3]; let r = two(t, [q])[0] == 5000000000;",
+		"let t = [3]; let u = [q]; let r = two(t, u)[0] + 5000000000;",
+		"let t = [3]; let r = two((t, 1), ([q], 2)).0[0] + 5000000000;",
 		"let t = Some(3); let r = two(t, Some(q)).unwrap_or(1) + 5000000000;",
 		"let t = Box { v: 3 }; let r = two(t, Box { v: q }).v + 5000000000;",
 		// The other part stays open, and an i64 part takes the literal.
