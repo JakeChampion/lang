@@ -1,0 +1,24 @@
+// A read of a composite literal gives the type of its place, or of the operand
+// beside it, to the literal locals that it yields.
+struct Two[T] { a: T, b: T }
+
+function pr[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  let n: i64 = 5000000000;
+  let x = 1;
+  let sum = (x + 1, 2).0 + n;
+  let f = 2.5;
+  let half: f32 = ((-f * 2.0, 2).0, 1).0;
+  let y = 250;
+  let m: u8 = 10;
+  let small = m + ([y + 1][0] + 1);
+  let w = 3;
+  let fixed: i32 = w;
+  let wide: i64[] = [n];
+  let last = pr(wide, [w]);
+  let two = Two { a: n, b: [w][0] };
+  if sum == n + 2 && x + n == n + 1 && half == -5.0 && small == 6 && last[0] + two.b == 6 && fixed == 3 { 42 } else { 0 }
+}

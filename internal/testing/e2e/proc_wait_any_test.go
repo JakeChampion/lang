@@ -16,36 +16,40 @@ import (
 )
 
 // Three children exit with 3, 5 and 7 after 800, 0 and 400 ms. Each line is
-// the index of the child that proc_wait_any names and its raw status word.
-// The last line is the result when no child is left: -ECHILD.
+// the index of the child that wait_any names, its exit code, and that no
+// signal stopped it. The last line says that no child is left.
 const procWaitAnySource = `import "std/clock";
 import "std/process";
-function spawn(code: i32, delay: i64): i32 {
-    let pid = process.fork();
-    if (pid == 0) {
+import "std/option";
+import "std/errno";
+function childless[T](waited: Result[T, IoError]): bool {
+    return match (waited) { Err(e) => errno.of(e) == 10, Ok(_) => false };
+}
+function spawn(code: i32, delay: i64): Option[process.Pid] {
+    let Ok(forked) = process.fork() else { return None; };
+    let process.InParent(pid) = forked else {
         clock.sleep_millis(delay);
         exit(code);
-    }
-    return pid;
+    };
+    return Some(pid);
 }
 
 function poll_child(own gate: Pipe): i32 {
-    let pid = process.fork();
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 10; };
+    let process.InParent(pid) = forked else {
         let _ = gate.w.close();
         let _ = gate.r.read_chunk(1);
         exit(143);
-    }
-    if (pid < 0) { return 10; }
+    };
     let _ = gate.r.close();
-    let pending = process.wait_any_now();
+    let pending = process.try_wait_any();
     let _ = gate.w.close();
-    if (pending != 0) { return 11; }
+    let Ok(None()) = pending else { return 11; };
     for n in 0..5000 {
-        let r = process.wait_any_now();
-        if (r != 0) {
-            if ((r >> 32) as i32 != pid || (r & 65535) != 143 * 256) { return 12; }
-            return 0;
+        match (process.try_wait_any()) {
+            Ok(None()) => {},
+            Ok(Some(ended)) => { return if (ended.0 == pid && ended.1 == process.Exited(143)) { 0 } else { 12 }; },
+            Err(_) => { return 12; }
         }
         clock.sleep_millis(1 as i64);
     }
@@ -60,35 +64,32 @@ function main(): i32 {
         },
         Err(_) => { return 14; }
     }
-    if (process.wait_any_now() != -10) { return 15; }
-    let kids: i32[] = [spawn(3, 800 as i64), spawn(5, 0 as i64), spawn(7, 400 as i64)];
+    if (!childless(process.try_wait_any())) { return 15; }
+    let kids: Option[process.Pid][] = [spawn(3, 800 as i64), spawn(5, 0 as i64), spawn(7, 400 as i64)];
     for k in kids {
-        if (k <= 0) {
+        if (k.is_none()) {
             return 2;
         }
     }
     for n in 0..3 {
-        let r = process.wait_any();
-        if (r < 0) {
-            print(f"wait {n}: {r}");
+        let Ok((pid, end)) = process.wait_any() else {
+            print(f"wait {n} failed");
             return 3;
-        }
-        let pid = (r >> 32) as i32;
-        let status = (r & 4294967295) as i32;
+        };
         let found = -1;
         for i in 0..3 {
-            if (kids[i] == pid) {
+            if (kids[i] == Some(pid)) {
                 found = i;
             }
         }
-        print(f"{found} {status}");
+        print(f"{found} {end.code()} {end.signal().is_none()}");
     }
-    print(process.wait_any().to_string());
+    print(f"{childless(process.wait_any())}");
     return 0;
 }
 `
 
-const procWaitAnyWant = "1 1280\n2 1792\n0 768\n-10\n"
+const procWaitAnyWant = "1 5 true\n2 7 true\n0 3 true\ntrue\n"
 
 func checkProcWaitAny(t *testing.T, cmd *exec.Cmd) {
 	t.Helper()
@@ -121,8 +122,12 @@ func TestArm64DarwinProcWaitAny(t *testing.T) {
 func TestInterpProcWaitAny(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "prog.fern")
 	src := `import "std/process";
+import "std/errno";
+function childless[T](waited: Result[T, IoError]): bool {
+    return match (waited) { Err(e) => errno.of(e) == 10, Ok(_) => false };
+}
 function main(): i32 {
-    if (process.wait_any() != -10 || process.wait_any_now() != -10) { return 2; }
+    if (!childless(process.wait_any()) || !childless(process.try_wait_any())) { return 2; }
     return 0;
 }
 `
@@ -134,7 +139,7 @@ function main(): i32 {
 
 func TestWASMProcWaitAnyRefused(t *testing.T) {
 	const src = `import "std/process";
-function main(): i32 { return (process.wait_any() >> 32) as i32; }`
+function main(): i32 { let _ = process.wait_any(); return 0; }`
 	prog, _, err := modload.LoadSource(src)
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -159,7 +164,7 @@ function main(): i32 { return (process.wait_any() >> 32) as i32; }`
 	if err == nil {
 		t.Errorf("the compiler built proc_wait_any for wasm32-wasi, which has no processes")
 	}
-	if !strings.Contains(string(out), "required by `proc_wait_any` (reached via \"wait_any\" from module \"process\")") {
+	if !strings.Contains(string(out), "required by `proc_wait_any` (reached via \"wait_any\" from module \"child\")") {
 		t.Errorf("the wasm32-wasi refusal does not name the builtin:\n%s", out)
 	}
 }

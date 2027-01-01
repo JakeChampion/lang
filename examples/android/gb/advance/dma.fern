@@ -64,15 +64,21 @@ function copy(g: state.Gba, n: i32): i32 {
   if bus.region(to) == 13 {
     save.sized(g, count);
   }
+  state.set(g, state.COPYING, 1);
   for k in 0..count {
     if size == 4 {
-      bus.write32(g, to, bus.read32(g, from));
+      let v = bus.read32(g, from);
+      state.set(g, state.COPIED, v);
+      bus.write32(g, to, v);
     } else {
-      bus.write16(g, to, bus.read16(g, from));
+      let v = bus.read16(g, from);
+      state.set(g, state.COPIED, v * 0x10001);
+      bus.write16(g, to, v);
     }
     from += from_step;
     to += to_step;
   }
+  state.set(g, state.COPYING, 0);
   state.set(g, w + copies.FROM, from);
   ended(g, n, to);
   2 + count * (waits.fetch(g, bus.region(from), size) + waits.fetch(g, bus.region(to), size))

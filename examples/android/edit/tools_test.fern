@@ -27,7 +27,7 @@ function ended(own c: pty.Child, input: string): string {
     }
     all = all.concat(chunk);
   }
-  let (status, _) = pty.wait(c);
+  let status = match pty.wait(c) { Ok(end) => end.code(), Err(_) => -1 };
   pty.close(c);
   tools.plain(utf8.from_bytes_lossy(all)) + "status " + status.to_string()
 }

@@ -123,7 +123,7 @@ function test_compiler(): test.TestOutcome {
   let (c8, format) = c7.format("/p/a.fern");
   let fourth = child.stdin.write(server.changed("/p/a.fern", 3, "function  main( ): i32 {\n0\n}\n") + format);
   let (_, four) = asked(c8, server.Format, child);
-  let (_, _) = process.finish(child);
+  let _ = process.finish(child);
   let want = "ready\nproblems /p/a.fern 3:8-9 P001 false\nsymbols\nproblems /p/a.fern 4:0-1 P001 false\noffers x:i32\nplace /p/a.fern 0:7\nproblems /p/a.fern\nformatted function main(): i32 {\n  0\n}\n";
   test.assert_eq(one + "\n" + two + "\n" + three + "\n" + four, want)
 }

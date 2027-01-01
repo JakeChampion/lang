@@ -40,6 +40,57 @@ function test_thumb(): test.TestOutcome {
   test.assert_eq(state.get(m.g, 2).to_string() + " " + (state.get(m.g, state.CPSR) >> 5 & 1).to_string(), "56 1")
 }
 
+// A read of a place with no memory, and a read of a register that is only for
+// writes, give the second instruction after the one that reads. A read of the
+// system gives the word that the system read last. The program is: mov r1,
+// #0x01000000; ldr r2, [r1]; mov r1, #0; ldr r3, [r1]; mov r4, #0x04000000;
+// ldrh r5, [r4, #16]; b .
+function test_open_bus(): test.TestOutcome {
+  let m = machine("E3A01401 E5912000 E3A01000 E5913000 E3A04404 E1D451B0 " + IDLE + " 12345678");
+  defer gba.release(m);
+  gba.run(m, 200);
+  test.assert_eq(state.get(m.g, 2).to_string() + " " + state.get(m.g, 3).to_string() + " " + state.get(m.g, 5).to_string(), "-443469824 -517345280 22136")
+}
+
+// The short instruction is two times on the bus. The program is: mov r1, #1;
+// lsl r1, r1, #24; ldr r2, [r1]; ldrh r3, [r1, #2]; b .
+function test_open_bus_short(): test.TestOutcome {
+  let m = machine("E28F0001 E12FFF10 06092101 884B680A 1234E7FE");
+  defer gba.release(m);
+  gba.run(m, 200);
+  test.assert_eq(state.get(m.g, 2).to_string() + " " + state.get(m.g, 3).to_string(), "-402724866 4660")
+}
+
+// The copy 3 moves one word from `from` to `to`.
+function copy_word(m: gba.Machine, from: i32, to: i32): () {
+  bus.write32(m.g, 0x040000D4, from);
+  bus.write32(m.g, 0x040000D8, to);
+  bus.write16(m.g, 0x040000DC, 1);
+  bus.write16(m.g, 0x040000DE, 0x8400);
+  gba.run(m, 100);
+}
+
+// A copy from the system or from a place with no memory gives the word that a
+// copy moved last.
+function test_open_bus_copy(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  bus.write32(m.g, 0x02000000, 1234567);
+  copy_word(m, 0x02000000, 0x02000010);
+  copy_word(m, 0, 0x02000020);
+  copy_word(m, 0x04000400, 0x02000030);
+  test.assert_eq(bus.read32(m.g, 0x02000020).to_string() + " " + bus.read32(m.g, 0x02000030).to_string(), "1234567 1234567")
+}
+
+// A read of a register gives only the bits that the register shows.
+function test_register_reads(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  bus.write16(m.g, 0x04000048, 0xFFFF);
+  bus.write16(m.g, 0x040000BA, 0x7FFF);
+  test.assert_eq(bus.read16(m.g, 0x04000048).to_string() + " " + bus.read16(m.g, 0x040000BA).to_string() + " " + bus.read16(m.g, 0x04000136).to_string(), "16191 30688 0")
+}
+
 // The program lets the interrupt of the end of a picture through, and
 // waits for it with the call 5 of the system. Its program for the
 // interrupt counts in the word at 03000000.
@@ -65,6 +116,9 @@ function test_cable(): test.TestOutcome {
   defer gba.release(a);
   let b = machine(talks("17"));
   defer gba.release(b);
+  for m in [a, b] {
+    bus.write16(m.g, 0x04000134, 0);
+  }
   gba.join(a, b);
   gba.run_two(a, b, 4000);
   let got = bus.read32(a.g, 0x03000000).to_string() + " ";
@@ -79,6 +133,7 @@ function test_cable(): test.TestOutcome {
 function test_no_cable(): test.TestOutcome {
   let m = machine("E3A00301 E2800C01 E3A01A01 E3811081 E1C012B8 " + IDLE);
   defer gba.release(m);
+  bus.write16(m.g, 0x04000134, 0);
   gba.run(m, 200);
   test.assert_eq(bus.read32(m.g, 0x04000120).to_string() + " " + (state.io(m.g, 0x128) & 0x80).to_string(), "-1 0")
 }
@@ -632,6 +687,10 @@ function main(): i32 {
   r = r.it("the header of a ROM", test_header);
   r = r.it("the long instructions", test_arm);
   r = r.it("the short instructions", test_thumb);
+  r = r.it("a read with no memory", test_open_bus);
+  r = r.it("a read with no memory in the short instructions", test_open_bus_short);
+  r = r.it("a copy with no memory", test_open_bus_copy);
+  r = r.it("the bits of the registers", test_register_reads);
   r = r.it("the interrupt of the end of a picture", test_interrupt);
   r = r.it("a picture of 15 bits", test_picture_mode);
   r = r.it("tiles and an object", test_tiles_and_object);

@@ -69,7 +69,7 @@ import "std/option";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.Mode[], template: bool, key: string, requests: Request[], bodyless: bool, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: bool, idle: bool }
+pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.Mode[], template: bool, key: string, requests: Request[], bodyless: bool, analysis: Option[ssasem.Analysis], view_escape: ssasem.ViewEscape, view_store: sourcepos.SourcePos, dropped: bool, idle: bool }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -6682,7 +6682,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }
+  Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: ssasem.NoEscape, view_store: sourcepos.nowhere(), dropped: false, idle: false }
 }
 
 // What a body takes from the options of the build and from the module.
@@ -7085,11 +7085,18 @@ function type_holds_view(t: typeinfo.Type, views: string[], impls: Impls): bool 
 
 // The records and enums that the bodies of the module met. `closures[k]` is
 // the closure of the `dyn` types with the key at `k` in `dyn_sets`.
-struct SchemaMemo { records: semrecords.Records, enums: semrecords.Enums, dyn_sets: util.NameIndex, closures: Closed[] }
+// `record_named[k]` is for the record at `k`, and `enum_named[k]` for the enum.
+struct SchemaMemo { records: semrecords.Records, enums: semrecords.Enums, dyn_sets: util.NameIndex, closures: Closed[], record_named: Named[], enum_named: Named[] }
+
+// The schemas that the fields of a record or of an enum name. `steps` has the
+// row of each schema one time, and -1 after each field that gives a row. The
+// row of the record at `k` of the memo is 2k, and of the enum at `k` 2k + 1.
+// `reaches` holds when a field reaches a function type or a `dyn` type.
+struct Named { known: bool, steps: i32[], reaches: bool }
 
 function no_memo(): SchemaMemo {
   let none: string[] = [];
-  SchemaMemo { records: semrecords.no_records(), enums: semrecords.no_enums(), dyn_sets: util.name_index(none), closures: [] }
+  SchemaMemo { records: semrecords.no_records(), enums: semrecords.no_enums(), dyn_sets: util.name_index(none), closures: [], record_named: [], enum_named: [] }
 }
 
 // `seen_r[k]` holds when the table has the record at `k` of the memo, and
@@ -7110,43 +7117,146 @@ function no_schemas(memo: SchemaMemo): Schemas {
 
 // `out` with the schemas of `types` and of each type that they name.
 function schemas(types: typeinfo.Type[], s: State, own out: Schemas): Schemas {
-  let pending = types;
-  let i = 0;
-  while i < pending.len() {
-    let nr = out.records.list.len();
-    let ne = out.enums.list.len();
-    out = schema_of(pending[i], s, out);
+  let nr = out.records.list.len();
+  let ne = out.enums.list.len();
+  let rows: i32[] = [];
+  for t in types {
+    out = schema_of(t, s, out);
     if !out.ok {
       return out;
     }
-    if out.records.list.len() > nr || out.enums.list.len() > ne {
-      pending = named_by_schemas(out, nr, ne, pending);
+    rows = with_new_rows(out, nr, ne, rows);
+    nr = out.records.list.len();
+    ne = out.enums.list.len();
+  }
+  let i = 0;
+  while i < rows.len() {
+    let named = named_by(out.memo, rows[i]);
+    if named.known {
+      for step in named.steps {
+        if step >= 0 {
+          out = with_row(step, s, out);
+          if !out.ok {
+            return out;
+          }
+        } else {
+          rows = with_new_rows(out, nr, ne, rows);
+          nr = out.records.list.len();
+          ne = out.enums.list.len();
+        }
+      }
+    } else {
+      let fields = field_schemas(out.memo, rows[i]);
+      for t in fields {
+        out = schema_of(t, s, out);
+        if !out.ok {
+          return out;
+        }
+        rows = with_new_rows(out, nr, ne, rows);
+        nr = out.records.list.len();
+        ne = out.enums.list.len();
+      }
+      out = Schemas { ...out, memo: with_named(out.memo, rows[i], fields) };
     }
     i += 1;
   }
   out
 }
 
-function named_by_schemas(out: Schemas, nr: i32, ne: i32, pending: typeinfo.Type[]): typeinfo.Type[] {
-  while nr < out.records.list.len() {
-    for field in out.records.list[nr].fields {
+// `rows` with the rows of the records from `nr` and of the enums from `ne`.
+function with_new_rows(out: Schemas, nr: i32, ne: i32, own rows: i32[]): i32[] {
+  for i in nr..out.records.list.len() {
+    rows = rows.append(2 * (out.records.ids[i] - 1));
+  }
+  for i in ne..out.enums.list.len() {
+    rows = rows.append(2 * (out.enums.ids[i] - 1) + 1);
+  }
+  rows
+}
+
+function named_by(memo: SchemaMemo, row: i32): Named {
+  let all = if row % 2 == 0 { memo.record_named } else { memo.enum_named };
+  if row / 2 < all.len() { all[row / 2] } else { Named { known: false, steps: [], reaches: false } }
+}
+
+// The types of the fields of `row` that can name a schema.
+function field_schemas(memo: SchemaMemo, row: i32): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  if row % 2 == 0 {
+    for field in memo.records.list[row / 2].fields {
       if names_schema(field.ty) {
-        pending = pending.append(field.ty);
+        out = out.append(field.ty);
       }
     }
-    nr += 1;
+    return out;
   }
-  while ne < out.enums.list.len() {
-    for v in out.enums.list[ne].variants {
-      for field in v.fields {
-        if names_schema(field.ty) {
-          pending = pending.append(field.ty);
-        }
+  for v in memo.enums.list[row / 2].variants {
+    for field in v.fields {
+      if names_schema(field.ty) {
+        out = out.append(field.ty);
       }
     }
-    ne += 1;
   }
-  pending
+  out
+}
+
+// `memo` with what the field types `fields` of `row` name. The memo has the
+// schema of each of them.
+function with_named(own memo: SchemaMemo, row: i32, fields: typeinfo.Type[]): SchemaMemo {
+  let steps: i32[] = [];
+  let reaches = false;
+  for t in fields {
+    let n = steps.len();
+    steps = with_steps(t, memo, steps);
+    if steps.len() > n {
+      steps = steps.append(-1);
+    }
+    reaches = reaches || reaches_callable(t, true);
+  }
+  let named = Named { known: true, steps: steps, reaches: reaches };
+  if row % 2 == 0 {
+    return SchemaMemo { ...memo, record_named: placed(memo.record_named, row / 2, named) };
+  }
+  SchemaMemo { ...memo, enum_named: placed(memo.enum_named, row / 2, named) }
+}
+
+function placed(own all: Named[], at: i32, named: Named): Named[] {
+  while all.len() <= at {
+    all = all.append(Named { known: false, steps: [], reaches: false });
+  }
+  all.with(at, named)
+}
+
+// `steps` with the row of each record and enum in `t`, in the order of schema_of.
+function with_steps(t: typeinfo.Type, memo: SchemaMemo, own steps: i32[]): i32[] {
+  if let typeinfo.TypeArray(a) = t {
+    return with_steps(a.elem, memo, steps);
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    for elem in tup.elements {
+      steps = with_steps(elem, memo, steps);
+    }
+    return steps;
+  }
+  if typeinfo.is_cell(t) {
+    return with_steps(typeinfo.cell_elem(t), memo, steps);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return with_steps(m.value, memo, with_steps(m.key, memo, steps));
+  }
+  if let typeinfo.TypeFunc(fn) = t {
+    for p in fn.param_types {
+      steps = with_steps(p, memo, steps);
+    }
+    return with_steps(fn.ret_type, memo, steps);
+  }
+  let row: i32 = -1;
+  if typeinfo.has_fields(t) {
+    row = 2 * semrecords.find(memo.records, t);
+  } else if let typeinfo.TypeUnion(_) = t {
+    row = 2 * semrecords.find_enum(memo.enums, t) + 1;
+  }
+  if row < 0 || util.has_i32(steps, row) { steps } else { steps.append(row) }
 }
 
 function with_distinct_root(roots: TypeSet, t: typeinfo.Type): TypeSet {
@@ -7221,10 +7331,7 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   if typeinfo.has_fields(t) {
     let mr = semrecords.find(out.memo.records, t);
     if mr >= 0 {
-      if mr < out.seen_r.len() && out.seen_r[mr] {
-        return out;
-      }
-      return with_known_record(out, mr);
+      return with_row(2 * mr, s, out);
     }
     if typeinfo.is_env(t) {
       return env_entry(t, s.views, s.impls, out);
@@ -7234,14 +7341,23 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   if let typeinfo.TypeUnion(u) = t {
     let me = semrecords.find_enum(out.memo.enums, t);
     if me >= 0 {
-      if me < out.seen_e.len() && out.seen_e[me] {
-        return out;
-      }
-      return enum_members(out.memo.enums.list[me], s, with_known_enum(out, me));
+      return with_row(2 * me + 1, s, out);
     }
     return enum_entry(t, u, s, out);
   }
   out
+}
+
+// `out` with the schema at `row` of the memo.
+function with_row(row: i32, s: State, own out: Schemas): Schemas {
+  let at = row / 2;
+  if row % 2 == 0 {
+    return if at < out.seen_r.len() && out.seen_r[at] { out } else { with_known_record(out, at) };
+  }
+  if at < out.seen_e.len() && out.seen_e[at] {
+    return out;
+  }
+  enum_members(out.memo.enums.list[at], s, with_known_enum(out, at))
 }
 
 function with_known_record(own out: Schemas, at: i32): Schemas {
@@ -8121,23 +8237,37 @@ function table_reach(table: Schemas, nr: i32, ne: i32, named: typeinfo.Type[], o
   for t in named {
     r = reach_in(t, r, true);
   }
-  for i in nr..table.records.list.len() {
-    for field in table.records.list[i].fields {
-      if names_schema(field.ty) {
-        r = reach_in(field.ty, r, true);
-      }
-    }
-  }
-  for i in ne..table.enums.list.len() {
-    for v in table.enums.list[i].variants {
-      for field in v.fields {
-        if names_schema(field.ty) {
-          r = reach_in(field.ty, r, true);
-        }
+  for row in with_new_rows(table, nr, ne, []) {
+    if named_by(table.memo, row).reaches {
+      for t in field_schemas(table.memo, row) {
+        r = reach_in(t, r, true);
       }
     }
   }
   r
+}
+
+// Whether reach_in adds a type for `t`.
+function reaches_callable(t: typeinfo.Type, fns: bool): bool {
+  if fns && ssasem.is_func(t) || typeinfo.is_dyn(t) {
+    return true;
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return reaches_callable(a.elem, fns);
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    return tup.elements.any((e: typeinfo.Type): bool => reaches_callable(e, fns));
+  }
+  if typeinfo.is_cell(t) {
+    return reaches_callable(typeinfo.cell_elem(t), fns);
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return reaches_callable(m.key, fns) || reaches_callable(m.value, fns);
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return u.args.any((a: typeinfo.Type): bool => reaches_callable(a, false));
+  }
+  false
 }
 
 function reach_in(t: typeinfo.Type, own r: Reach, fns: bool): Reach {
@@ -8311,12 +8441,12 @@ function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if derive.drop_provider(fd) && !generic_decl(fd) {
-      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true, reads_only: false });
+      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
     }
   }
   for sd in mod.structs {
     if sd.secret && ssasem.finalizer_index(out, sd.name).is_none() {
-      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false, reads_only: false });
+      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false });
     }
   }
   out
@@ -8498,7 +8628,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo }
+  Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: ssasem.NoEscape, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo }
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -10171,15 +10301,6 @@ function with_params(held: i32[], more: i32[]): i32[] {
   held
 }
 
-// The `view_escape` of a body that stores a view in a variable that outlives
-// the storage of the view. `view_store` has the position.
-const VIEW_STORED: i32 = 3;
-
-// The `view_escape` of a body that reads a word, such as a handle, from a
-// value with a finalizer, and keeps the word past the block of that value.
-// `view_store` has the position.
-const WORD_STORED: i32 = 4;
-
 function anchor_module(all: Produced[], names: string[], verify: bool): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -10252,7 +10373,7 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
           } else {
             let lent = plan.lent >= 0;
             let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, if lent { plan.lent } else { word }));
-            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { VIEW_STORED } else { WORD_STORED }, view_store: stored };
+            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { ssasem.ViewStored } else { ssasem.WordStored }, view_store: stored };
           }
         }
       }
@@ -10893,7 +11014,7 @@ pub function build_module_with(mod: ast.Module, opts: BuildOpts): Built {
 
 function stores_view(all: Produced[]): bool {
   for p in all {
-    if p.view_escape == VIEW_STORED || p.view_escape == WORD_STORED {
+    if p.view_escape == ssasem.ViewStored || p.view_escape == ssasem.WordStored {
       return true;
     }
   }
@@ -10992,7 +11113,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug_lines);
     if !semnewtype.is_empty(plain.plan) {
       closed = plain.all;
-      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums) };
+      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), record_named: [], enum_named: [] };
       table = without_newtype_contracts(plain.plan, table);
       instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
     }
@@ -11073,7 +11194,7 @@ function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.C
 }
 
 pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
-  let kinds: i32[] = [];
+  let kinds: ssasem.ViewEscape[] = [];
   let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
   let i = 0;
@@ -11086,18 +11207,15 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   let decl_index = util.name_index(names);
   for p in built.instances {
     let at = decl_index.find(p.key);
-    if p.view_escape > 0 && at >= 0 && kinds[at] == 0 {
+    if p.view_escape != ssasem.NoEscape && at >= 0 && kinds[at] == ssasem.NoEscape {
       kinds = kinds.with(at, p.view_escape);
       stored = stored.with(at, p.view_store);
     }
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if kinds[i] > 0 && kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
-      let code = "E063";
-      if kinds[i] == 2 {
-        code = "E065";
-      }
+    if kinds[i] == ssasem.SliceEscape || kinds[i] == ssasem.TextEscape {
+      let code = if kinds[i] == ssasem.TextEscape { "E065" } else { "E063" };
       let fd = mod.funcs[i];
       let reported = false;
       for d in out {
@@ -11119,7 +11237,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let reported = util.name_index([]);
   for i in 0..kinds.len() {
-    if kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
+    if kinds[i] != ssasem.ViewStored && kinds[i] != ssasem.WordStored {
       continue;
     }
     let fd = mod.funcs[i];
@@ -11132,7 +11250,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       continue;
     }
     reported = reported.added(key);
-    if kinds[i] == WORD_STORED {
+    if kinds[i] == ssasem.WordStored {
       out = out.append(util.Diag {
         length: 0,
         related: [],

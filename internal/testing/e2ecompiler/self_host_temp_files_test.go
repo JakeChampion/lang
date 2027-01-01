@@ -113,12 +113,13 @@ function main(): i32 {
   let path: string = args()[1];
   match (filesystem.reader(path)) {
     Ok(r) => {
-      let pid: i32 = process.fork();
-      if (pid == 0) {
-        process.exec("/bin/sh", ["-c", "ls -l /proc/self/fd"]);
+      let Ok(forked) = process.fork() else { return 70; };
+      let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/sh", ["-c", "ls -l /proc/self/fd"]);
         return 71;
-      }
-      print("child exit " + process.wait_code(pid).to_string());
+      };
+      let code: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
+      print("child exit " + code.to_string());
       match (r.close()) { Ok(_) => { }, Err(_) => { } }
     },
     Err(_) => { print("open err"); }

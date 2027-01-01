@@ -86,7 +86,7 @@ def ran(out):
     press(out, "run", lambda name: name == "Run")
     if not wait_for(r"edit: the program runs, interpreted false", timeout=120):
         fail("the program did not start, or only the interpreter can run it")
-    if not wait_for(r"edit: the program runs[\s\S]*edit: ended 0 0", timeout=60):
+    if not wait_for(r"edit: the program runs[\s\S]*edit: ended 0\b", timeout=60):
         fail("the program did not end with the status 0")
     for line in ("Hello, world!", "again", "The program ended with the status 0."):
         find(out, "ran", lambda name, line=line: name == line, 20)

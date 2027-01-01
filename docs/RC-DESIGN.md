@@ -760,16 +760,20 @@ locals sit above `nvals`. It emits:
   not own them (`ssaunits.without_lent_bytes`), and the lowering emits the
   tag with no count and no release.
 - **a record with a finalizer in the frame**: a record whose type has
-  `mem.Drop` keeps its construction, because the finalizer must run. When
-  each use of the record reads a field and no field is counted
-  (`ssaunits.frame_boxes`), no other value can hold its address. The
+  `mem.Drop` keeps its construction, because the finalizer must run. The
+  record needs no heap when each use of it reads a field, or lends it to a
+  function that only reads its fields (`ssaunits.frame_boxes`). The finalizer
+  must also only read fields. `LoanRows.reads` has this fact for each
+  parameter. Then no other value can hold the address of the record. The
   lowering builds such a record in the frame (`ir.op_struct_make_frame`).
   On the register backends it is a frame area with an immortal count word
   before the box (`ssa_lift.lift_block_make`). On wasm it is a window of
   the shadow-stack frame, which is below the heap base. The drop is one
-  call of `__sem_drop_T`, with no test of the count and no free. A function
-  that parks builds the record on the heap, because its frame moves. A call
-  that takes the record is not a tail call.
+  call of `__sem_drop_T`, with no test of the count and no free. The
+  certifier counts such a record as a new box, and this call as its release
+  (`rccertify.ends_frame_record`). A function that parks builds the record on
+  the heap, because its frame moves. A call that takes the record is not a
+  tail call.
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the

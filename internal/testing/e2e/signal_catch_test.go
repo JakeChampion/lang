@@ -39,11 +39,11 @@ function main(): i32 {
     if (signal.disposition(usr1) != Some(signal.Caught)) { return 3; }
     // Catching sets nothing by itself.
     if (signal.taken(usr1)) { return 4; }
-    match (process.set_group(0, 0)) {
+    match (process.set_group(None, None)) {
         Ok(_) => {},
         Err(_) => { return 5; }
     }
-    match (signal.send(0, usr1)) {
+    match (signal.send_to(signal.OwnGroup, usr1)) {
         Ok(_) => {},
         Err(_) => { return 6; }
     }
@@ -51,7 +51,7 @@ function main(): i32 {
     // The poll cleared it.
     if (signal.taken(usr1)) { return 8; }
     // And the catch is still installed: a second arrival is taken too.
-    match (signal.send(0, usr1)) {
+    match (signal.send_to(signal.OwnGroup, usr1)) {
         Ok(_) => {},
         Err(_) => { return 9; }
     }

@@ -700,6 +700,73 @@ function test_mask_wide(): test.TestOutcome {
   test.assert_eq(bad.join(" "), "")
 }
 
+// Each width of a mask up to 21 pixels gives the pixels that its channels
+// give, and changes no pixel beside it. The last load of the coverages must
+// not go past their end, so each map has no more bytes than its pixels.
+function test_mask_narrow(): test.TestOutcome {
+  let bad: string[] = [];
+  let color = draw.rgba(12, 250, 77, 200);
+  for w in 1..22 {
+    for h in 1..4 {
+      let cov: u8[] = [];
+      for k in 0..w * h {
+        cov = cov.append((noise(300 + k) >> 5 & 255) as u8);
+      }
+      let f = frame(24, 5);
+      for y in 0..5 {
+        for x in 0..24 {
+          f.store(x, y, 1, 1, noise(1100 + y * 24 + x));
+        }
+      }
+      f.mask(1, 1, w, h, cov, color);
+      for y in 0..5 {
+        for x in 0..24 {
+          let under = noise(1100 + y * 24 + x);
+          let want = under;
+          if y >= 1 && y <= h && x >= 1 && x <= w {
+            let k = cov[(y - 1) * w + x - 1] as i32 * (color >> 24 & 255) * 257 + 32768 >> 16;
+            let part = k + (k >> 7);
+            want = channel(color, under, 0, part) | channel(color, under, 8, part) | channel(color, under, 16, part) | channel(color, under, 24, part);
+          }
+          if f.pixel(x, y) != want {
+            bad = bad.append(f"{w}x{h}: {x},{y}");
+          }
+        }
+      }
+      free_frame(f);
+    }
+  }
+  test.assert_eq(bad.join(" "), "")
+}
+
+// A dot has the pixels of a disc of its radius, with each channel at most 1
+// from it, also where the frame cuts it. A dot of radius 0 has no pixels.
+function test_dot(): test.TestOutcome {
+  let bad: string[] = [];
+  for color in [draw.rgb(255, 120, 9), draw.rgba(40, 250, 77, 100)] {
+    for r in [0, 1, 2, 5, 9, 17] {
+      for place in [(20, 20), (1, 3), (38, 39)] {
+        let (a, b) = (frame(40, 40), frame(40, 40));
+        a.disc(place.0, place.1, r, color);
+        b.stamp(draw.dot_of(r), place.0, place.1, color);
+        for y in 0..40 {
+          for x in 0..40 {
+            for shift in [0, 8, 16] {
+              let apart = (a.pixel(x, y) >> shift & 255) - (b.pixel(x, y) >> shift & 255);
+              if apart < -1 || apart > 1 {
+                bad = bad.append(f"r {r} at {x},{y}");
+              }
+            }
+          }
+        }
+        free_frame(a);
+        free_frame(b);
+      }
+    }
+  }
+  test.assert_eq(bad.join(" "), "")
+}
+
 function test_mask(): test.TestOutcome {
   let f = frame(3, 2);
   let cov: u8[] = [255 as u8, 128 as u8, 0 as u8, 0 as u8, 255 as u8, 64 as u8];
@@ -1041,6 +1108,8 @@ function main(): i32 {
   r = r.it("each pixel of a shape is the pixel of a test for each pixel", test_shapes_every_pixel);
   r = r.it("mask blends a colour by a coverage map", test_mask);
   r = r.it("mask blends a wide coverage map as each channel gives", test_mask_wide);
+  r = r.it("mask blends each narrow coverage map as each channel gives", test_mask_narrow);
+  r = r.it("a dot draws the pixels of a disc", test_dot);
   r = r.it("blend puts premultiplied colors over the frame", test_blend);
   r = r.it("blend_part puts a part of a picture over the frame", test_blend_part);
   r = r.it("a blend over a transparent pixel is premultiplied", test_premultiplied);

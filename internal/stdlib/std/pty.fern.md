@@ -92,7 +92,7 @@ The child moves the slave to its three standard descriptors, and then starts the
 <<the start of the child>>=
 // A child that runs on a pseudo-terminal: the caller writes its keys to
 // `input` and reads its output from `output`.
-pub struct Child { pid: i32, input: Writer, output: Reader }
+pub struct Child { pid: process.Pid, input: Writer, output: Reader }
 
 // spawn opens a pseudo-terminal of `rows` rows and `cols` columns, and
 // starts `program` with the arguments `args` on it.
@@ -149,17 +149,16 @@ function __pty_start(own p: Pty, paths: string[], program: string, args: string[
 }
 
 // The process identifier of a child that runs the program on `slave`.
-function __pty_fork(slave: Reader, paths: string[], program: string, argv: string[], envp: string[], dir: string): Result[i32, IoError] {
+function __pty_fork(slave: Reader, paths: string[], program: string, argv: string[], envp: string[], dir: string): Result[process.Pid, IoError] {
   let status = __pty_status_pipe()?;
-  let pid = proc_fork();
-  if pid == 0 {
+  let forked = process.fork();
+  if let Ok(process.InChild) = forked {
     __pty_child(slave, paths, argv, envp, dir, status.w);
   }
   let _ = status.w.close();
-  let started: Result[(), IoError] = if pid < 0 { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
+  let started = process.started(forked, status.r, program);
   let _ = status.r.close();
-  started?;
-  Ok(pid)
+  started
 }
 
 // A pipe whose write end is not a standard descriptor.
@@ -221,29 +220,26 @@ pub function size(c: Child): Result[WinSize, IoError] {
   c.output.window_size()
 }
 
-// wait waits for `c` with its terminal open, and gives its exit status and
-// the signal that stopped it, or zero.
-pub function wait(c: Child): (i32, i32) {
-  process.wait_pid(c.pid)
+// wait waits for `c` with its terminal open, and gives how it ended.
+pub function wait(c: Child): Result[process.Exit, IoError] {
+  process.wait_for(c.pid)
 }
 
-// try_wait gives the exit status of `c` when it stopped, and None while it
-// runs. The status is the exit code, or 128 and the number of the signal
-// that stopped the child. After a status, `close` the terminal: `wait` and
-// `finish` have no child to wait for.
-pub function try_wait(c: Child): Option[i32] {
-  process.try_wait_pid(c.pid)
+// try_wait gives how `c` ended, and None while it runs. After an end, `close`
+// the terminal: `wait` and `finish` have no child to wait for.
+pub function try_wait(c: Child): Result[Option[process.Exit], IoError] {
+  process.try_wait(c.pid)
 }
 
 // finish closes the terminal of `c`, waits for it, and gives the same
-// values as `wait`.
-pub function finish(own c: Child): (i32, i32) {
+// value as `wait`.
+pub function finish(own c: Child): Result[process.Exit, IoError] {
   let pid = c.pid;
   close(c);
-  process.wait_pid(pid)
+  process.wait_for(pid)
 }
 
-// close closes the terminal of a child that `wait` gave the status of.
+// close closes the terminal of a child that `wait` gave the end of.
 pub function close(own c: Child): () {
   let _ = c.input.close();
   let _ = c.output.close();

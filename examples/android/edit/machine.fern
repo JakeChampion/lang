@@ -4,6 +4,7 @@
 // host tests the editor with its own compiler.
 import "std/log";
 import "std/process";
+import "std/process/child";
 import "std/pty";
 import "std/result";
 import "std/signal";
@@ -91,12 +92,9 @@ pub function (m: Machine) start(path: string): string {
   }
 }
 
-// Closes the terminal and gives the status of its program.
-function (m: Machine) finished(): (i32, i32) {
-  match m.terminal.replace(None) {
-    Some(c) => pty.finish(c),
-    None => (0, 0),
-  }
+// Closes the terminal and gives the end of its program.
+function (m: Machine) finished(): Option[child.Exit] {
+  pty.finish(m.terminal.replace(None)?).ok()
 }
 
 // The next output of the build or of the program. At the end, its status is
@@ -110,10 +108,10 @@ function (m: Machine) printed(): Option[page.Msg] {
     return Some(page.Printed(bytes));
   }
   m.unwatch(c.output.fd);
-  let _ = signal.send(-c.pid, signal.SIGKILL);
-  let (status, sig) = m.finished();
-  log.info(f"edit: ended {status} {sig}");
-  Some(page.Ended(if sig == 0 { status } else { 128 + sig }))
+  let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
+  let status = match m.finished() { Some(end) => end.code(), None => 0 };
+  log.info(f"edit: ended {status}");
+  Some(page.Ended(status))
 }
 
 // The message of the process with the number `which`, whose descriptor has
@@ -132,7 +130,7 @@ pub function (m: Machine) feed(line: string): () {
 // Stops the program and each process that it started.
 pub function (m: Machine) stop(): () {
   if let Some(c) = m.terminal.get() {
-    let _ = signal.send(-c.pid, signal.SIGKILL);
+    let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
   }
 }
 
