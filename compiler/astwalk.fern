@@ -998,7 +998,8 @@ function binding_read_of(e: ast.Expr, own acc: string[]): string[] {
   }
 }
 
-function binding_reads_expr(e: ast.Expr, own acc: string[]): string[] {
+// The names that e reads from bindings around it, one for each read.
+pub function binding_reads_expr(e: ast.Expr, own acc: string[]): string[] {
   fold_expr_pruned(e, acc, binding_read_of, not_lambda)
 }
 

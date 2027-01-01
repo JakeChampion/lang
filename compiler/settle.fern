@@ -134,7 +134,7 @@ function settle_field_type(structs: SettleStructs, type_name: string, field: str
 struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
 
 // The locals of the innermost lambda or function, and in `outer` a frame for
-// each function around it.
+// each function around it. A function with many locals has more than one frame.
 struct SettleLocals { outer: SettleFrame[], names: string[], types: string[], by_name: util.LastIndex }
 
 function no_settle_locals(): SettleLocals {
@@ -151,6 +151,9 @@ function (l: SettleLocals) entered(): SettleLocals {
 }
 
 function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals {
+  if l.names.len() >= util.layer_room(l.outer.len()) {
+    return l.entered().bound(name, type_name);
+  }
   let names = l.names.append(name);
   let by_name = l.by_name.with_last_of(names);
   SettleLocals { ...l, names: names, types: l.types.append(type_name), by_name: by_name }
