@@ -41,4 +41,4 @@ Android 13 and later block this service for an app that came from a file. To all
 
 `internal/testing/e2e/android_dim_test.go` runs `dim_test.fern` and `page_test.fern` on the host, and it checks the APK. With `DIM_UI_PNG` set to a directory, `page_test.fern` writes each page there as a PNG file.
 
-The Android CI lane runs `emulator_check.py`. It turns the service on, clicks the tile, and measures the light of the screen.
+The Android CI lane runs `emulator_check.py`. It turns the service on, clicks the tile, and measures the light of the screen. It also checks the buttons of the notification, the schedule, the light sensor and the start at boot.

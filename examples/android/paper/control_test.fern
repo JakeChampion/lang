@@ -235,7 +235,9 @@ function made_dir(name: string, props: string, extra: string): string {
   dir
 }
 
-// Paper on the fake device of `dir`, after its first events.
+// Paper on the fake device of `dir`, after its first events. Each test ends
+// it with `control.close`: the wallpaper can come at any event, and only
+// the close frees its layer.
 function opened(dir: string): Run {
   let s = control.with_density(control.new(fake(dir, 0), dir, ui_test.fonts()), 440);
   let r = Run { s: s, dir: dir, now: 0 };
@@ -305,7 +307,9 @@ const PAPER_KEY: string = "dev.fern.paper/dev.fern.paper.Home";
 function test_swipe_up_opens_list_with_paper(): test.TestOutcome {
   let r = swipe(shown("swipe"), 2000, 900);
   let listed = find(r, "open:" + PAPER_KEY).y > 0;
-  test.assert_eq(r.s.layer.to_string() + " " + listed.to_string(), "1 true")
+  let got = r.s.layer.to_string() + " " + listed.to_string();
+  control.close(r.s);
+  test.assert_eq(got, "1 true")
 }
 
 // A horizontal swipe on the home screen, left or right, opens the app list.
@@ -322,7 +326,10 @@ function side_swipe(own r: Run, x0: i32, x1: i32): Run {
 function test_side_swipes_open_list(): test.TestOutcome {
   let left = side_swipe(shown("swipe-left"), W - 100, 100);
   let right = side_swipe(shown("swipe-right"), 100, W - 100);
-  test.assert_eq(left.s.layer.to_string() + " " + right.s.layer.to_string(), "1 1")
+  let got = left.s.layer.to_string() + " " + right.s.layer.to_string();
+  control.close(left.s);
+  control.close(right.s);
+  test.assert_eq(got, "1 1")
 }
 
 // A tap on a letter of the index puts its first app at the top of the list.
@@ -343,7 +350,9 @@ function test_letter_index_jumps(): test.TestOutcome {
   let apps = paper.search(t.s.apps, "", t.s.settings);
   let limit = ui.list_scroll_limit(mt, ui_test.fonts(), apps.len());
   let row = ui.list_row(mt, ui_test.fonts());
-  test.assert_eq((w.x == 0 || w.x + w.w == W).to_string() + " " + (limit > 0).to_string() + " " + (at_w == (row * first_of(apps, "W")).min(limit)).to_string() + " " + (at_m == first_of(apps, "M") * row && at_m > 0).to_string() + " " + (t.s.list_scroll == at_m).to_string() + " " + logged(t), "true true true true true ")
+  let got = (w.x == 0 || w.x + w.w == W).to_string() + " " + (limit > 0).to_string() + " " + (at_w == (row * first_of(apps, "W")).min(limit)).to_string() + " " + (at_m == first_of(apps, "M") * row && at_m > 0).to_string() + " " + (t.s.list_scroll == at_m).to_string() + " " + logged(t);
+  control.close(t.s);
+  test.assert_eq(got, "true true true true true ")
 }
 
 // The place in `apps` of the first app of `letter`.
@@ -358,7 +367,9 @@ function first_of(apps: paper.Entry[], letter: string): i32 {
 
 function test_search_opens_single_match(): test.TestOutcome {
   let r = type_text(swipe(shown("search"), 2000, 900), "pap");
-  test.assert_eq(logged(r), "launch " + PAPER_KEY)
+  let got = logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "launch " + PAPER_KEY)
 }
 
 function test_enter_opens_first_match(): test.TestOutcome {
@@ -366,7 +377,9 @@ function test_enter_opens_first_match(): test.TestOutcome {
   r = control_off_auto(r);
   r = type_text(r, "m");
   r = at(r, 20, android.Key(66, 0));
-  test.assert_eq(logged(r), "launch com.google.android.apps.maps/Main")
+  let got = logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "launch com.google.android.apps.maps/Main")
 }
 
 function settings_from_drawer(own r: Run): Run {
@@ -388,26 +401,34 @@ function test_search_hidden_apps_setting(): test.TestOutcome {
   r = tap(long(r, "menu:" + key), "hide");
   r = settings_from_drawer(r);
   if find(r, "search-hidden").say != "Search hidden apps: on" {
+    control.close(r.s);
     return test.fail("the setting must show that search includes hidden apps");
   }
   r = tap(r, "search-hidden");
   let saved = paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE));
   r = at(swipe(r, 2000, 900), 20, android.Text("spot"));
   if saved.search_hidden || find(r, "open:" + key).y != -100 || logged(r) != "" {
+    control.close(r.s);
     return test.fail("a hidden app must stay out of search results when the setting is off");
   }
   r = at(r, 20, android.TextAction(android.ACTION_GO));
   r = settings_from_drawer(r);
   if find(r, "search-hidden").say != "Search hidden apps: off" {
+    control.close(r.s);
     return test.fail("the setting must show that search excludes hidden apps");
   }
   r = tap(r, "search-hidden");
   r = at(swipe(r, 2000, 900), 20, android.Text("spot"));
-  test.assert_eq(logged(r), "open search spot\nlaunch " + key)
+  let got = logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "open search spot\nlaunch " + key)
 }
 
 function test_swipe_down_opens_notifications(): test.TestOutcome {
-  test.assert_eq(logged(swipe(shown("shade"), 800, 1800)), "notifications")
+  let r = swipe(shown("shade"), 800, 1800);
+  let got = logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "notifications")
 }
 
 function add_home(own r: Run, key: string): Run {
@@ -430,12 +451,16 @@ function test_unlimited_home_apps(): test.TestOutcome {
       shown_all = false;
     }
   }
-  test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.layer.to_string() + " " + shown_all.to_string(), "7 0 true")
+  let got = r.s.settings.favourites.len().to_string() + " " + r.s.layer.to_string() + " " + shown_all.to_string();
+  control.close(r.s);
+  test.assert_eq(got, "7 0 true")
 }
 
 function test_home_app_opens(): test.TestOutcome {
   let r = tap(add_home(shown("open"), "com.whatsapp/Main"), "open:com.whatsapp/Main");
-  test.assert_eq(logged(r), "launch com.whatsapp/Main")
+  let got = logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "launch com.whatsapp/Main")
 }
 
 // The keyboard of the system types through the text field: each change
@@ -447,7 +472,9 @@ function test_text_field(): test.TestOutcome {
   let query = r.s.query;
   r = at(r, 20, android.Text("m"));
   r = at(r, 20, android.TextAction(android.ACTION_GO));
-  test.assert_eq(query + " " + logged(r) + " | " + fielded(r), "ma launch com.google.android.apps.maps/Main | show 2 ; hide; hide; show 2 ; hide")
+  let got = query + " " + logged(r) + " | " + fielded(r);
+  control.close(r.s);
+  test.assert_eq(got, "ma launch com.google.android.apps.maps/Main | show 2 ; hide; hide; show 2 ; hide")
 }
 
 // A hardware key edits the text, so the field gets the new text.
@@ -457,7 +484,9 @@ function test_hardware_keys_set_field(): test.TestOutcome {
   r = type_text(r, "zq");
   r = at(r, 20, android.Key(67, 0));
   r = at(r, 20, android.Key(4, 1));
-  test.assert_eq(fielded(r), "show 2 ; hide; hide; show 2 ; set z; set zq; set z; hide")
+  let got = fielded(r);
+  control.close(r.s);
+  test.assert_eq(got, "show 2 ; hide; hide; show 2 ; set z; set zq; set z; hide")
 }
 
 // The number that the digits of `s` write.
@@ -488,7 +517,9 @@ function test_access_opens_an_app(): test.TestOutcome {
   let (id, actions) = access_item(r, "Paper");
   let (search, _) = access_item(r, "Search");
   r = at(r, 20, android.Access(id, android.ACCESS_CLICK));
-  test.assert_eq((id >= 0).to_string() + " " + actions.to_string() + " " + (search >= 0).to_string() + " " + logged(r), "true 48 true launch " + PAPER_KEY)
+  let got = (id >= 0).to_string() + " " + actions.to_string() + " " + (search >= 0).to_string() + " " + logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "true 48 true launch " + PAPER_KEY)
 }
 
 // A long press of the service opens the menu of an app. The service then
@@ -499,7 +530,9 @@ function test_access_long_press_opens_the_menu(): test.TestOutcome {
   r = at(r, 20, android.Access(id, android.ACCESS_LONG_CLICK));
   let (search, _) = access_item(r, "Search");
   let (rename, actions) = access_item(r, "Rename");
-  test.assert_eq(r.s.sheet.is_some().to_string() + " " + search.to_string() + " " + (rename >= 0).to_string() + " " + actions.to_string(), "true -1 true 16")
+  let got = r.s.sheet.is_some().to_string() + " " + search.to_string() + " " + (rename >= 0).to_string() + " " + actions.to_string();
+  control.close(r.s);
+  test.assert_eq(got, "true -1 true 16")
 }
 
 function test_rename(): test.TestOutcome {
@@ -517,7 +550,9 @@ function test_rename(): test.TestOutcome {
   r = control_off_auto(r);
   r = type_text(r, "chrome");
   let found = find(r, "open:com.android.chrome/Main").y > 0;
-  test.assert_eq(name + " " + found.to_string(), "Web browser true")
+  let got = name + " " + found.to_string();
+  control.close(r.s);
+  test.assert_eq(got, "Web browser true")
 }
 
 function test_block(): test.TestOutcome {
@@ -528,7 +563,9 @@ function test_block(): test.TestOutcome {
   r = tap(r, "open:com.instagram.android/Main");
   let blocked = r.s.layer;
   r = tap(r, "pause-cancel");
-  test.assert_eq(blocked.to_string() + " " + r.s.layer.to_string() + " [" + logged(r) + "]", "3 0 []")
+  let got = blocked.to_string() + " " + r.s.layer.to_string() + " [" + logged(r) + "]";
+  control.close(r.s);
+  test.assert_eq(got, "3 0 []")
 }
 
 function test_mindful_pause(): test.TestOutcome {
@@ -541,7 +578,9 @@ function test_mindful_pause(): test.TestOutcome {
   let early = logged(r);
   r = at(r, 5000, android.Tick);
   r = tap(r, "pause-open");
-  test.assert_eq(paused.to_string() + " [" + early + "] " + logged(r), "2 [] launch com.instagram.android/Main")
+  let got = paused.to_string() + " [" + early + "] " + logged(r);
+  control.close(r.s);
+  test.assert_eq(got, "2 [] launch com.instagram.android/Main")
 }
 
 function test_back_and_home_key(): test.TestOutcome {
@@ -553,7 +592,9 @@ function test_back_and_home_key(): test.TestOutcome {
   let after_back = r.s.layer;
   r = swipe(r, 2000, 900);
   r = at(r, 20, android.Posted(control.KIND_HOME, 0 as usize));
-  test.assert_eq(opened.to_string() + after_back.to_string() + r.s.layer.to_string(), "100")
+  let got = opened.to_string() + after_back.to_string() + r.s.layer.to_string();
+  control.close(r.s);
+  test.assert_eq(got, "100")
 }
 
 // The app list slides over home as a second pass, which shows from none of
@@ -564,7 +605,9 @@ function test_slide_passes(): test.TestOutcome {
   r = at(r, 20, android.Key(4, 1));
   r = at(r, 100, android.Tick);
   r = at(r, 200, android.Tick);
-  test.assert_eq(testkit.runs(testkit.read_text(r.dir + "/frames").trim()), "1 2 none 2 mid 1 2 full 2 mid 1")
+  let got = testkit.runs(testkit.read_text(r.dir + "/frames").trim());
+  control.close(r.s);
+  test.assert_eq(got, "1 2 none 2 mid 1 2 full 2 mid 1")
 }
 
 // The painter leaves the window when the window goes, with its images
@@ -592,6 +635,8 @@ function test_frame_overlay(): test.TestOutcome {
   }
   let last = testkit.read_text(r.dir + "/frames").trim().split("\n");
   let got = r.s.overlay.to_string() + " " + (sixty >= 8).to_string() + " " + last[last.len() - 1] + " " + plain.s.overlay.to_string() + " " + plain.s.frames.times.len().to_string();
+  control.close(plain.s);
+  control.close(r.s);
   test.assert_eq(got, "true true 2 full false 0")
 }
 
@@ -613,7 +658,9 @@ function test_pick_home_apps(): test.TestOutcome {
   r = tap(r, "check:0");
   r = tap(r, "check:3");
   r = tap(r, "done");
-  test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.sheet.is_none().to_string(), "2 true")
+  let got = r.s.settings.favourites.len().to_string() + " " + r.s.sheet.is_none().to_string();
+  control.close(r.s);
+  test.assert_eq(got, "2 true")
 }
 
 function test_held_notifications(): test.TestOutcome {
@@ -623,7 +670,9 @@ function test_held_notifications(): test.TestOutcome {
   r = at(r, 20, android.Posted(control.KIND_HELD, 0 as usize));
   r = tap(r, "held");
   r = tap(r, "held:0");
-  test.assert_eq(logged(r) + " " + r.s.held.len().to_string(), "held 0|com.whatsapp|7 0")
+  let got = logged(r) + " " + r.s.held.len().to_string();
+  control.close(r.s);
+  test.assert_eq(got, "held 0|com.whatsapp|7 0")
 }
 
 // The wallpaper comes from a worker: the window shows the paper at once,

@@ -132,3 +132,35 @@ func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {
 		"let x = ident([Some(5000000000)])[0].unwrap_or(1) + 1; let y: i64 = x;",
 	})
 }
+
+// The number that a method, a function or a read takes from a literal has the
+// type of the value beside it.
+func TestSelfHostCheckMethodOfALiteralTakesTheTypeBesideItAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"struct Box[T] {\n  v: T[]\n}\n" +
+		"enum Held[T] {\n  Many(T[]),\n  Nothing,\n}\n" +
+		"function (b: Box[T]) first(): T {\n  return b.v[0];\n}\n" +
+		"function first_of[T](b: Box[T]): T {\n  return b.v[0];\n}\n" +
+		"function (h: Held[T]) first(or: T): T {\n  return match h {\n    Many(xs) => xs[0],\n    Nothing => or,\n  };\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function second[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let u: u64 = 3;\n  let s: u8 = 3;\n  let f: f64 = 0.5;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let x = Box { v: [5000000000] }.first() + u;",
+		"let x = u + first_of(Box { v: [18000000000000000000] });",
+		"let x = u == ident(Box { v: [5000000000] }).first();",
+		"let x = second(ident(ident(Box { v: [5000000000] })).first(), u);",
+		"let x = Many([5000000000]).first(1) + u;",
+		"let x = Some(Some(5000000000)).unwrap_or(None).unwrap_or(2) + u;",
+		"let x: u64 = ident(Box { v: [5000000000] }).first() + 1;",
+		"let x = (5000000000, 1).0 + u;",
+		"let x = u - ([5, 1][0] + 1);",
+		"let x = Box { v: [300] }.first() + s;",
+		"let x = s + (300, 1).0;",
+		"let x = Box { v: [s] }.first() + u;",
+		"let x = Box { v: [5] }.first() + f;",
+		"let x = Box { v: [\"a\"] }.first() + u;",
+		"let x = ident([Some(5000000000)])[0].unwrap_or(1) + u;",
+		"let x: Option[u64] = ident([Some(5000000000)])[0];",
+	})
+}
