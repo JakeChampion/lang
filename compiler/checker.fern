@@ -33788,23 +33788,22 @@ function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
       return lu_tuple_destr_vars(v.destr, tuple, vars);
     }
   }
-  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-  let init: ast.Expr = none;
-  if v.destr.at.len() == 0 {
-    if lu_fresh_expr(v.init) {
-      init = v.init;
-    } else if let Some(_) = lu_match_value(v.init) {
-      init = v.init;
-    } else if let Some(_) = lu_value_if(v.init) {
-      init = v.init;
-    }
+  lu_part_vars(v.destr, v.init, vars)
+}
+
+// Binds each name of a pattern over `value` to its part of that value.
+function lu_part_vars(group: ast.Destr, value: ast.Expr, own vars: LuVar[]): LuVar[] {
+  let init: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+  if group.at.len() == 0 && (lu_fresh_expr(value) || lu_match_value(value).is_some() || lu_value_if(value).is_some()) {
+    init = value;
   }
-  for i in 0..v.destr.binds.len() {
-    let b = v.destr.binds[i];
+  for i in 0..group.binds.len() {
+    let b = group.binds[i];
+    let part = lu_destr_part(group, i);
     if b.nested.len() > 0 {
-      vars = lu_nested_vars(b.nested[0], vars);
+      vars = lu_nested_vars(b.nested[0], init, part, vars);
     } else {
-      vars = vars.append(LuVar { name: b.name, init: init, part: lu_destr_part(v.destr, i) });
+      vars = vars.append(LuVar { name: b.name, init: init, part: part });
     }
   }
   vars
@@ -33851,18 +33850,19 @@ function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: L
         continue;
       }
     }
-    vars = lu_nested_vars(inner, vars);
+    vars = lu_part_vars(inner, tuple.elements[i], vars);
   }
   vars
 }
 
-function lu_nested_vars(group: ast.Destr, own vars: LuVar[]): LuVar[] {
-  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+// Binds each name of a nested pattern to `part` of `init`, the part that the
+// whole pattern takes.
+function lu_nested_vars(group: ast.Destr, init: ast.Expr, part: string, own vars: LuVar[]): LuVar[] {
   for b in group.binds {
     if b.nested.len() > 0 {
-      vars = lu_nested_vars(b.nested[0], vars);
+      vars = lu_nested_vars(b.nested[0], init, part, vars);
     } else {
-      vars = vars.append(LuVar { name: b.name, init: none, part: "" });
+      vars = vars.append(LuVar { name: b.name, init: init, part: part });
     }
   }
   vars
