@@ -61904,7 +61904,7 @@ function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
 // type before the branches join.
 function lit_read_block_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let (joined, found) = lit_block_demand(e, want, s, LitInfer { ...st, open_wide: true });
-  if found { LitInfer { ...joined, open_wide: st.open_wide } } else { lit_demand(e, want, s, st) }
+  if found { LitInfer { ...joined, open_wide: st.open_wide } } else { lit_first_demand(e, want, s, st) }
 }
 
 // receiver_giving is the receiver of the method call e and the type of the
