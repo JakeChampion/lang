@@ -326,6 +326,42 @@ function test_sum(): test.TestOutcome {
   test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 40, 0) + pixel_at(m, 16, 9) + pixel_at(m, 19, 9) + pixel_at(m, 20, 9), "black 0/0/15 white white 15/15/31 ")
 }
 
+// The dots of the last whole picture: their count, and those of the line `y`
+// from the dot 30 to the dot 35. A white dot is `#`.
+function dots(m: snes.Machine, y: i32): string {
+  let (w, h) = snes.dots(m);
+  let out = w.to_string() + "x" + h.to_string() + " ";
+  for x in 30..36 {
+    out += match snes.dot(m, x, y) & 0x7FFF {
+      0 => ".",
+      0x7FFF => "#",
+      _ => "?",
+    };
+  }
+  out + " "
+}
+
+// The mode 5 shows each of its 512 dots, and `pixel` gives the mean of two.
+// With the half pictures, each line of the map shows. The other way to 512
+// dots gives the mean only. A state has no fine picture.
+function test_fine(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  show(m, 0x1010, [0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55]);
+  set(m, [0x2105, 5, 0x212C, 1, 0x212D, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  let got = dots(m, 7) + dots(m, 8) + dots(m, 15) + pixel_at(m, 16, 8);
+  set(m, [0x2133, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  got += dots(m, 5) + dots(m, 6) + dots(m, 7) + dots(m, 14);
+  let back = snes.resume(m, snes.snapshot(m));
+  got += back.to_string() + " " + dots(m, 100);
+  set(m, [0x2133, 8, 0x2105, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  test.assert_eq(got + dots(m, 8), "512x224 #.#.#. 512x224 .#.#.# 512x224 #..... 15/15/15 512x448 .#.... 512x448 #.#.#. 512x448 .#.#.# 512x448 #..... true 256x224 ??.... 256x224 ...... ")
+}
+
 // The turned background of the mode 7 at two times its size.
 function test_turned(): test.TestOutcome {
   let m = machine(IDLE);
@@ -528,6 +564,7 @@ function main(): i32 {
   r = r.it("the background and the objects", test_picture);
   r = r.it("a background that moves", test_scroll);
   r = r.it("the sum of two colours", test_sum);
+  r = r.it("the 512 dots of a line and the two half pictures", test_fine);
   r = r.it("the turned background", test_turned);
   r = r.it("the copies of memory", test_copies);
   r = r.it("the product and the quotient", test_numbers);

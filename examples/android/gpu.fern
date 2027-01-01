@@ -8,11 +8,12 @@ import "std/log";
 import "std/option";
 import "./look";
 
-pub struct Gpu { canvas: gl.Canvas, over: gl.Texture, small: gl.Texture }
+// `soft` tells that the texture of the picture mixes its pixels.
+pub struct Gpu { canvas: gl.Canvas, over: gl.Texture, small: gl.Texture, soft: bool }
 
 pub function on(c: gl.Canvas): Gpu {
   let none = gl.Texture { id: 0, width: 0, height: 0 };
-  Gpu { canvas: c, over: none, small: none }
+  Gpu { canvas: c, over: none, small: none, soft: false }
 }
 
 // The canvas closes, and its textures go with it.
@@ -33,6 +34,13 @@ function filled(t: gl.Texture, f: draw.Frame, changed: bool): gl.Texture {
   gl.texture(f)
 }
 
+// The pixels of the picture `p` get a place of less than two pixels in `to`,
+// and not each one the same. They must mix, or some of them are twice as
+// large as the others.
+function uneven(p: draw.Frame, to: look.Rect): bool {
+  to.w % p.width() != 0 && to.w < 2 * p.width() || to.h % p.height() != 0 && to.h < 2 * p.height()
+}
+
 // Fills the window with the colour `background`. Then draws the picture
 // `small`, made larger to the rectangle `to`, and the frame `over` of the
 // app on it. `changed` tells that the frame is not the one of the last
@@ -41,13 +49,20 @@ pub function (g: Gpu) draw(background: i32, over: draw.Frame, changed: bool, sma
   let c = if g.canvas.width() == over.width() && g.canvas.height() == over.height() { g.canvas } else { g.canvas.sized(over.width(), over.height()) };
   let top = filled(g.over, over, changed);
   let low = g.small;
+  let soft = g.soft;
   c.clear(background);
   if let Some(p) = small {
+    if uneven(p, to) != soft {
+      soft = !soft;
+      gl.free(low);
+      low = gl.Texture { ...low, id: 0 };
+    }
     low = filled(low, p, true);
+    low = if soft { low.smooth() } else { low };
     c.draw_part(low, gl.Part { x: 0, y: 0, w: p.width(), h: p.height() }, gl.Part { x: to.x, y: to.y, w: to.w, h: to.h }, 1.0, gl.no_fade(), 0, c.height());
   }
   c.draw(top, 0, 0, 1.0, 0, c.height());
-  Gpu { canvas: c, over: top, small: low }
+  Gpu { canvas: c, over: top, small: low, soft: soft }
 }
 
 // The GPU that draws on the window `window`. `off` tells that the phone

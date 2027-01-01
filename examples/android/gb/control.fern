@@ -2488,15 +2488,23 @@ function render(f: draw.Frame, s: App): () {
   ui.render(f, v);
 }
 
-// The picture of the machine at its own size, for a GPU to make larger.
-function shot(s: App, m: console.Console, v: ui.View): draw.Frame {
-  let (small, _) = arcade.sized(s.small, console.width(m), console.height(m));
-  if early(s) {
-    console.ahead(m, s.ahead, (): () => ui.picture(small, m, v));
-  } else {
-    ui.picture(small, m, v);
-  }
+// The last picture of the machine at its own size, in the frame `old` or in
+// one of the correct size.
+function copied(old: Option[draw.Frame], m: console.Console, v: ui.View): draw.Frame {
+  let (w, h) = console.dots(m);
+  let (small, _) = arcade.sized(old, w, h);
+  ui.picture(small, m, v);
   small
+}
+
+// The picture of the machine at its own size, for a GPU to make larger.
+function shot(s: App, m: console.Console, v: ui.View): Option[draw.Frame] {
+  if !early(s) {
+    return Some(copied(s.small, m, v));
+  }
+  let small = cell_new(s.small);
+  console.ahead(m, s.ahead, (): () => small.set(Some(copied(small.get(), m, v))));
+  small.get()
 }
 
 // The GPU shows the frame of the app over the picture of the machine. The
@@ -2517,7 +2525,7 @@ function layered(own s: App): App {
   let shown: Option[draw.Frame] = None;
   if to.w > 0 {
     if let Some(m) = s.machine {
-      small = Some(shot(s, m, v));
+      small = shot(s, m, v);
       shown = small;
     }
   }
