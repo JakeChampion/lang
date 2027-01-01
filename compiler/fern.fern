@@ -46,6 +46,7 @@ import "./norc";
 import "./arm64_native";
 import "./x86_native";
 import "./elf";
+import "./sourcepos";
 import "./elfimage";
 import "./imagemanifest";
 import "./indexsign";
@@ -797,7 +798,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
   let end = arm64_native.arm64_code_len(p);
   let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, [], end);
   let dw: elf.DwSections = elf.dw_sections(
-    tv, end,
+    elf.DwText { vaddr: tv, len: end, address: 8 },
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,
@@ -2650,10 +2651,27 @@ function sanitize_warning(target: platforms.Target): string {
   ""
 }
 
-function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): string {
-  let o = "    .file 1 \"" + remap_path(remaps, entry) + "\"\n";
-  for k in 0..files.len() {
-    o = o + "    .file " + util.i32_to_string(k + 2) + " \"" + remap_path(remaps, files[k]) + "\"\n";
+// What -g keeps of the source for `target`.
+function debug_rows(target: platforms.Target, on: bool): semsource.DebugRows {
+  if !on {
+    return semsource.NoRows;
+  }
+  match target {
+    platforms.X86LinuxTarget | platforms.Arm64LinuxTarget | platforms.Arm64AndroidTarget | platforms.Arm64DarwinTarget => semsource.VariableRows,
+    platforms.Wasm32WasiTarget | platforms.Wasm32WasiHttpTarget => semsource.LineRows,
+    platforms.Arm64FreestandingTarget | platforms.Arm64KernelTarget | platforms.X86AndroidTarget | platforms.X86FreestandingTarget | platforms.X86KernelTarget => semsource.NoRows,
+  }
+}
+
+// The source files and the compile directory that debug information names.
+function debug_sources(entry: string, files: string[], remaps: PathRemap[]): sourcepos.Sources {
+  sourcepos.Sources { files: util.append_all([entry], files).map((f: string): string => remap_path(remaps, f)), dir: remap_path(remaps, comp_dir()) }
+}
+
+function dw_file_table(sources: sourcepos.Sources): string {
+  let o = "";
+  for k in 0..sources.files.len() {
+    o += "    .file " + util.i32_to_string(k + 1) + " \"" + sources.files[k] + "\"\n";
   }
   o
 }
@@ -3138,7 +3156,7 @@ function flag_groups(): FlagGroup[] {
       CliFlag { ...cli_flag("-h", "", "print this help"), also: ["-help"] },
     ] },
     FlagGroup { title: "debug, size and sanitizers", flags: [
-      cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers"),
+      cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers; for WebAssembly, the names and the lines"),
       cli_flag("-sections", "", "Linux and Android executables: a section header that gives the range of the code, so that objdump -d reads the image"),
       cli_flag("-remap-path-prefix", "FROM=TO", "with -g: write TO for the FROM prefix of each source path and the compile directory; repeatable, the last match wins"),
       cli_flag("-backtrace", "", "walk the frames under a fatal abort's cause line (default FERN_BACKTRACE)"),
@@ -9387,9 +9405,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let shared_roots = ready.shared_roots;
   let typed = ready.typed;
   let full = viewerase.erase_view_module(typed);
-  let debug_lines = emit_syms && (target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64AndroidTarget || target == platforms.Arm64DarwinTarget);
-  let opts = semsource.BuildOpts { ...semlower.build_opts(debug_lines, size, true, array_report), jobs: jobs };
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
+  let debug = debug_rows(target, emit_syms);
+  let debug_lines = debug != semsource.NoRows;
+  let opts = semsource.BuildOpts { ...semlower.build_opts(debug, size, true, array_report), jobs: jobs };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;
@@ -9409,7 +9428,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
@@ -9476,7 +9495,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
@@ -9510,7 +9529,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if !emit_text {
       let prog = arm64_native.arm64_gas_program(out_asm);
@@ -9558,7 +9577,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   } else if target == platforms.Wasm32WasiTarget && emit == emitforms.CoreModuleForm {
     let wat = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wat), sub.switches));
+    image = util.to_u8(emitforms.core_binary(wat, sub));
   } else if target == platforms.Wasm32WasiTarget {
     let comp = emitforms.wasm_component(full, sub, world);
     pc = phasereport.mark(pc, "emit");
@@ -9578,7 +9597,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     if hwat.len() == 0 {
       return 2;
     }
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(hwat), sub.switches));
+    image = util.to_u8(emitforms.core_binary(hwat, sub));
   } else if target == platforms.Wasm32WasiHttpTarget {
     let hc = emitforms.wasm_http_component(full, sub);
     pc = phasereport.mark(pc, "emit");
@@ -9601,7 +9620,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, recs);
     pc = phasereport.mark(pc, "emit");
     if debug_lines && out_asm.len() > 0 {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared && out_asm.len() > 0 {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, target) + out_asm;

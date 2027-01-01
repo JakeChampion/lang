@@ -931,15 +931,16 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 // A `.loc` row names the document line of a literate module, not its tangled line.
 // `inline` names the inlined call, for the assembler of this compiler only.
 pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
-  let row = "    .loc " + place(s, pos);
+  let row = "    .loc " + place(s.line_maps, pos);
   if s.var_rows && pos.scope > 0 {
     return row + " inline " + number_text(s, "i", s.inlines.base + pos.scope);
   }
   row
 }
 
-function place(s: EmitState, pos: sourcepos.SourcePos): string {
-  let (at, c) = util.doc_pos(s.line_maps, pos.line, util.digits_to_i32(pos.col));
+// The number of the file, the line and the column of a position.
+pub function place(maps: util.LineMap[], pos: sourcepos.SourcePos): string {
+  let (at, c) = util.doc_pos(maps, pos.line, util.digits_to_i32(pos.col));
   util.i32_to_string(util.pos_file_index(pos.line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c)
 }
 
@@ -961,7 +962,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
     let symbol = "__fn_" + sanitize_label(row.name);
     if s.var_rows {
       let above = if parent > 0 { number_text(s, "i", parent) } else { "0" };
-      s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
+      s = s.write("    .fern_inline " + above + " " + place(s.line_maps, row.call) + " " + symbol + "\n");
     }
     if rtprofile.on(s.profile) {
       let names = if s.inlines.names.has(symbol) { s.inlines.names } else { s.inlines.names.added(symbol) };
