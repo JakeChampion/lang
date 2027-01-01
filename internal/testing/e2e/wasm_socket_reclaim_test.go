@@ -17,8 +17,8 @@ func TestWasmTcpLifecycleCensus(t *testing.T) {
 func TestWasmSocketSetupReclaimsOnError(t *testing.T) {
 	fern := e2eharness.BuildLangBinForInterp(t)
 	for _, tc := range []struct{ name, prelude, expr string }{
-		{"listen", "", "tcp_listen(0).fd"},
-		{"connect", "", "tcp_connect_with([0u8, 0u8, 0u8, 0u8], 1, false).fd"},
+		{"listen", e2eharness.NetImports + e2eharness.NetCalls, "net_listen_any(0).fd"},
+		{"connect", e2eharness.NetImports + e2eharness.NetCalls, "net_dial([0u8, 0u8, 0u8, 0u8], 1, false).fd"},
 		{"udp", e2eharness.UdpStdSend + e2eharness.UDPSendOnce, "send_once([127u8, 0u8, 0u8, 1u8], 1, \"x\")"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,9 +38,9 @@ func TestWasmSocketSetupReclaimsOnError(t *testing.T) {
 func TestWasmSocketCloseZeroHandles(t *testing.T) {
 	fern := e2eharness.BuildLangBinForInterp(t)
 	for _, tc := range []struct{ name, expr string }{
-		{"listen", "tcp_listen(0)"},
-		{"connect", "tcp_connect_with([0u8, 0u8, 0u8, 0u8], 1, false)"},
-		{"accept", "tcp_accept(stdin_socket())"},
+		{"listen", "net_listen_any(0)"},
+		{"connect", "net_dial([0u8, 0u8, 0u8, 0u8], 1, false)"},
+		{"accept", "net_accept(stdin_socket())"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -60,15 +60,15 @@ func TestWasmSocketCloseZeroHandles(t *testing.T) {
 func TestWasmSocketGuestStorage(t *testing.T) {
 	fern := e2eharness.BuildLangBinForInterp(t)
 	for _, tc := range []struct{ name, expr string }{
-		{"listen", "tcp_listen(0)"},
-		{"connect", "tcp_connect_with(any, 1, false)"},
-		{"accept", "tcp_accept(stdin_socket())"},
-		{"port", "tcp_local_port(stdin_socket())"},
+		{"listen", "net_listen_any(0)"},
+		{"connect", "net_dial(any, 1, false)"},
+		{"accept", "net_accept(stdin_socket())"},
+		{"port", "net_port(stdin_socket())"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			src, wasm := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.wasm")
-			body := e2eharness.WasiSocketStorageProbe(tc.expr, tc.name != "port")
+			body := e2eharness.WasiSocketStorageProbe(tc.expr, tc.name != "port", 0)
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}

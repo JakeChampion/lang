@@ -6,6 +6,66 @@
 import "std/reactor";
 import "std/i32";
 import "std/string";
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
 
 struct Window { events: [i32] }
 
@@ -15,15 +75,15 @@ function first_two(xs: [i32]): [i32] {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-  let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-  let s: Socket = tcp_accept(ls);
+  let ls: Socket = net_listen(lo, 0, 16, false);
+  let c: Socket = net_dial(lo, net_port(ls), false);
+  let s: Socket = net_accept(ls);
 
   let buf: u8[] = __alloc_u8(4);
   let bytes: [u8] = buf[0:4];
   let tail: [u8] = bytes[1:3];
-  print(f"send: {tcp_send_bytes(c, "ABC".bytes())}");
-  let n: i32 = tcp_recv_into(s, buf);
+  print(f"send: {net_write(c, "ABC".bytes())}");
+  let n: i32 = net_read(s, buf);
   print(f"received {n}: buf {buf[0]} {buf[1]} {buf[2]}");
   print(f"byte view: {bytes[0]} {bytes[1]} {bytes[2]} len {bytes.len()}");
   print(f"view of a view: {tail[0]} {tail[1]} len {tail.len()}");
@@ -34,13 +94,13 @@ function main(): i32 {
   let pair: [i32] = events[0:2];
   let whole: [i32] = events[:];
   let w: Window = Window { events: first_two(whole) };
-  print(f"send: {tcp_send_bytes(c, "D".bytes())}");
+  print(f"send: {net_write(c, "D".bytes())}");
   let got: i32 = r.wait(events, 1000);
   print(f"reactor_wait: {got} fd {events[0] == s.fd} ready {events[1] > 0}");
   print(f"i32 view: fd {pair[0] == s.fd} ready {pair[1] > 0} len {pair.len()}");
   print(f"whole view: fd {whole[0] == s.fd} ready {whole[1] > 0} len {whole.len()}");
   print(f"view in a field: fd {w.events[0] == s.fd} ready {w.events[1] > 0}");
 
-  print(f"close: {tcp_close(c)} {tcp_close(s)} {tcp_close(ls)} {r.close()}");
+  print(f"close: {net_close(c)} {net_close(s)} {net_close(ls)} {r.close()}");
   return 0;
 }

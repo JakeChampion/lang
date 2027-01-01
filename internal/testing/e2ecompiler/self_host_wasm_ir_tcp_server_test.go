@@ -68,18 +68,18 @@ func TestSelfHostWasmIRTcpServer(t *testing.T) {
 	}
 
 	t.Run("listen_accept_echo", func(t *testing.T) {
-		src := wasmRecvHelper + `function main(): i32 {
-    let l: Socket = tcp_listen(0);
+		src := wasmRecvHelper + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let l: Socket = net_listen_any(0);
     if (l.fd < 0) { write("listen-failed\n"); return 1; }
-    write("listening "); print_int(tcp_local_port(l)); write("\n");
-    let c: Socket = tcp_accept(l);
+    write("listening "); print_int(net_port(l)); write("\n");
+    let c: Socket = net_accept(l);
     if (c.fd < 0) { write("accept-failed\n"); return 1; }
     let r: string = recv(c, 64);
     write("recv="); write(r);
-    let n: i32 = tcp_send_bytes(c, [112u8, 111u8, 110u8, 103u8]);
+    let n: i32 = net_write(c, [112u8, 111u8, 110u8, 103u8]);
     write(" sent="); print_int(n); write("\n");
-    tcp_close(c);
-    tcp_close(l);
+    net_close(c);
+    net_close(l);
     return 0;
 }`
 		comp := compile(t, "tcp_server", src,
@@ -94,11 +94,11 @@ func TestSelfHostWasmIRTcpServer(t *testing.T) {
 	})
 
 	t.Run("local_port_of_ephemeral_listener", func(t *testing.T) {
-		src := `function main(): i32 {
-    let l: Socket = tcp_listen(0);
+		src := e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let l: Socket = net_listen_any(0);
     if (l.fd < 0) { write("listen-failed\n"); return 1; }
-    let port: i32 = tcp_local_port(l);
-    tcp_close(l);
+    let port: i32 = net_port(l);
+    net_close(l);
     if (port <= 0) { write("no-port\n"); return 1; }
     if (port > 65535) { write("bad-port\n"); return 1; }
     write("port-in-range\n");
@@ -117,22 +117,22 @@ func TestSelfHostWasmIRTcpServer(t *testing.T) {
 
 	t.Run("pollable_feeds_poll", func(t *testing.T) {
 		src := `import "std/poll";
-function main(): i32 {
-    let l: Socket = tcp_listen(0);
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let l: Socket = net_listen_any(0);
     if (l.fd < 0) { write("listen-failed\n"); return 1; }
-    write("listening "); print_int(tcp_local_port(l)); write("\n");
-    let c: Socket = tcp_accept(l);
+    write("listening "); print_int(net_port(l)); write("\n");
+    let c: Socket = net_accept(l);
     if (c.fd < 0) { write("accept-failed\n"); return 1; }
     let p = poll.socket(c.fd);
     let ps: i32[] = [p.token];
     let i: i32 = poll.wait(ps, -1);
     write("polled="); print_int(i);
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let n: i32 = tcp_recv_into(c, buf);
+    let n: i32 = net_read(c, buf);
     write(" recv="); if (n == 4) { write(unsafe { string_from_bytes_unchecked(buf) }); } write("\n");
     p.close();
-    tcp_close(c);
-    tcp_close(l);
+    net_close(c);
+    net_close(l);
     return 0;
 }`
 		comp := compile(t, "tcp_pollable", src,

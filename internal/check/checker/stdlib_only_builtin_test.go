@@ -90,9 +90,17 @@ func TestLocalSocketBuiltinsAreStdlibOnly(t *testing.T) {
 
 // A program reaches these socket builtins through std/net.
 func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
-	const params = "s: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
+	const params = "s: Socket, own c: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
 	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
 	for _, tc := range []struct{ call, wrapper string }{
+		{"tcp_listen(0).fd", "net.listen_with(0, net.listen_options())"},
+		{"tcp_listen_with(a, 0, 4, false).fd", "net.listen_at(a, net.listen_options())"},
+		{"tcp_connect_with(a, 1, false).fd", "net.connect(a)"},
+		{"tcp_accept(s).fd", "net.accept(s)"},
+		{"tcp_local_port(s)", "net.local_port(s)"},
+		{"tcp_recv_into(s, b)", "net.read(s, b)"},
+		{"tcp_send_bytes(s, b)", "net.write(s, b)"},
+		{"tcp_close(c)", "net.close(c)"},
 		{"tcp_accept_with(s, true).fd", "net.accept_with(s, true)"},
 		{"tcp_addr_into(s, true, b)", "net.addr_into(s, true, b)"},
 		{"tcp_send_buf(s, 0 as usize, 0)", "net.write_buf(s, 0 as usize, 0)"},
@@ -499,8 +507,8 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 		{`ring_new(8)`, `d.io_uring()`},
 		{`ring_ctl(0i64, 1, 0, 0)`, `d.watch(3, 1)`},
 		{`ring_wait(0i64, [0, 0], 0)`, `d.wait_into([0, 0], None)`},
-		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(tcp_listen(0), [0u8])`},
-		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(tcp_listen(0), [0u8], 0)`},
+		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(s, [0u8])`},
+		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(s, [0u8], 0)`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -508,7 +516,7 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
 				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
 			}
-			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction main(): i32 { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; return 0; }")
+			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction f(s: Socket): () { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; }\nfunction main(): i32 { return 0; }")
 			if err == nil {
 				_, err = Check(prog)
 			}

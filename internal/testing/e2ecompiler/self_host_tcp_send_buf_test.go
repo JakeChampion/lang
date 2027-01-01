@@ -21,7 +21,7 @@ function fill(b: usize): () {
     for i in 0..8193 { buf_push_byte(b, i % 256); }
 }
 function main(): i32 {
-    let fd: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
+    let fd: Socket = net_dial([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
     assert(fd.fd >= 0);
     let b: usize = buf_new(16);
     fill(b);
@@ -46,7 +46,7 @@ function main(): i32 {
     let kept: u8[] = buf_take_bytes(b);
     assert(kept.len() == 3 && kept[0] == 255u8 && kept[2] == 128u8);
     buf_free(b);
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `

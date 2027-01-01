@@ -299,9 +299,9 @@ pub function stop(port: i32, token: string): () {
     return;
   }
   if let Ok(sock) = net.connect(net.socket_addr(net.ipv4_loopback(), port)) {
-    let sent = tcp_send_bytes(sock, ("GET /" + token + "/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").bytes());
+    let _ = net.write(sock, ("GET /" + token + "/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").bytes());
     clock.sleep_millis(100i64);
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
   }
 }
 

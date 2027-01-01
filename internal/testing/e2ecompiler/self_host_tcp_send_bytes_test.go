@@ -17,16 +17,16 @@ import (
 )
 
 const tcpSendBytesProgram = `import "std/array";
-function send_all(fd: Socket, data: u8[]): () {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function send_all(fd: Socket, data: u8[]): () {
     let remaining: u8[] = data;
     while (remaining.len() > 0) {
-        let n: i32 = tcp_send_bytes(fd, remaining);
+        let n: i32 = net_write(fd, remaining);
         assert(n > 0 && n <= remaining.len());
         remaining = array.drop(remaining, n);
     }
 }
 function main(): i32 {
-    let fd: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
+    let fd: Socket = net_dial([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
     assert(fd.fd >= 0);
     let data: u8[] = [];
     for i in 0..8193 { data = data.append((i % 256) as u8); }
@@ -35,10 +35,10 @@ function main(): i32 {
     send_all(fd, retained);
     send_all(fd, [255u8, 0u8, 128u8]);
     let empty: u8[] = [];
-    assert(tcp_send_bytes(fd, empty) == 0);
+    assert(net_write(fd, empty) == 0);
     assert(data.len() == 8193 && retained.len() == 8193);
     for i in 0..8193 { assert(data[i] == (i % 256) as u8); }
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `

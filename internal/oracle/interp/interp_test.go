@@ -560,17 +560,14 @@ func TestInterpScalarMatchBindings(t *testing.T) {
 	}
 }
 
-func TestInterpTcpSocketEcho(t *testing.T) {
-	src := `function main(): i32 {
-		let fd: Socket = tcp_listen(0);
-		if (fd.fd < 0) { return 1; }
-		let c: i32 = tcp_close(fd);
-		if (c != 0) { return 2; }
-		return 0;
-	}`
-	v, _ := evalProgram(t, src)
+func TestInterpTcpListenAndClose(t *testing.T) {
+	v := evalImporting(t, `import "std/net";
+	function main(): i32 {
+		let Ok(s) = net.listen_with(0, net.listen_options()) else { return 1; };
+		match (net.close(s)) { Ok(_) => { return 0; }, Err(_) => { return 2; } }
+	}`)
 	if n, ok := v.(Number); !ok || n != 0 {
-		t.Errorf("tcp_listen + tcp_close: got %v, want 0", v)
+		t.Errorf("listen and close: got %v, want 0", v)
 	}
 }
 

@@ -274,7 +274,7 @@ function test_scan(): test.TestOutcome {
   };
   let port = net.local_port(listener).unwrap_or(0);
   let found = scan.open_hosts([127u8, 0u8, 0u8, 9u8], 1, 4, port, 300i64);
-  let closed = tcp_close(listener);
+  let _ = net.close(listener);
   let none = scan.open_hosts([127u8, 0u8, 0u8, 9u8], 1, 4, port, 300i64);
   all([test.assert_eq(found.join(","), "127.0.0.2"), test.assert_eq(none.len(), 0)])
 }

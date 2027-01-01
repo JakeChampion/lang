@@ -54,38 +54,38 @@ function no_v6(rc: i32): bool {
 function main(): i32 {
     let lo6: u8[] = zeros(15).append(1u8);
     let peer: u8[] = [];
-    let ln: Socket = tcp_listen_with(lo6, 0, 4, false);
+    let ln: Socket = net_listen(lo6, 0, 4, false);
     if (no_v6(ln.fd)) {
         print("nov6");
         return 43;
     }
     if (ln.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     if (port <= 0) { return fail(2); }
-    let c: Socket = tcp_connect_with(lo6, port, false);
+    let c: Socket = net_dial(lo6, port, false);
     if (c.fd < 0) { return fail(3); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(4); }
     // Both ends of a ::1 connection are ::1, family 6.
     let rec: u8[] = zeros(19);
     if (net_count(net.addr_into(a, false, rec)) != 19 || !is_lo6(rec) || port_of(rec) != port) { return fail(46); }
-    if (net_count(net.addr_into(a, true, rec)) != 19 || !is_lo6(rec) || port_of(rec) != tcp_local_port(c)) { return fail(47); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(5); }
+    if (net_count(net.addr_into(a, true, rec)) != 19 || !is_lo6(rec) || port_of(rec) != net_port(c)) { return fail(47); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(5); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(6); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(7); }
+    if (net_write(a, [121u8, 111u8]) != 2) { return fail(7); }
     let back: u8[] = recv(c, 16);
     if (back.len() != 2 || back[0] != 121u8) { return fail(8); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     let s: Socket = net_open(net.udp_socket(net_address(lo6, 0)));
     if (s.fd < 0) { return fail(9); }
-    let ps: i32 = tcp_local_port(s);
+    let ps: i32 = net_port(s);
     if (ps <= 0) { return fail(10); }
     let t: Socket = net_open(net.udp_socket(net_address(lo6, 0)));
     if (t.fd < 0) { return fail(11); }
-    let pt: i32 = tcp_local_port(t);
+    let pt: i32 = net_port(t);
     if (pt <= 0 || pt == ps) { return fail(12); }
     if (net_count(net.addr_into(s, false, rec)) != 19 || !is_lo6(rec) || port_of(rec) != ps) { return fail(48); }
     if (net_count(net.send_to(s, "ping".bytes(), net_address(lo6, pt))) != 4) { return fail(13); }
@@ -97,23 +97,23 @@ function main(): i32 {
     if (net_count(net.send_to(t, "pong".bytes(), net_address(peer, 0))) != 4) { return fail(17); }
     if (net_count(net.recv_into(s, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(18); }
     if (!is_lo6(from) || port_of(from) != pt) { return fail(19); }
-    if (tcp_close(s) != 0 || tcp_close(t) != 0) { return fail(20); }
+    if (net_close(s) != 0 || net_close(t) != 0) { return fail(20); }
     // A :: listener takes an IPv4 peer too, which net.addr_into reports
     // as the v4-mapped address ::ffff:127.0.0.1 at the dialler's port. Not
     // on wasi:sockets, whose IPv6 socket stays IPv6-only.
     if (target_os() != "wasi") {
-        let dl: Socket = tcp_listen_with(zeros(16), 0, 4, false);
+        let dl: Socket = net_listen(zeros(16), 0, 4, false);
         if (dl.fd < 0) { return fail(30); }
-        let dc: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(dl), false);
+        let dc: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(dl), false);
         if (dc.fd < 0) { return fail(31); }
-        let da: Socket = tcp_accept(dl);
+        let da: Socket = net_accept(dl);
         if (da.fd < 0) { return fail(32); }
         if (net_count(net.addr_into(da, true, rec)) != 19) { return fail(49); }
         if (rec[0] != 6u8 || rec[10] != 0u8 || rec[11] != 255u8 || rec[12] != 255u8 || rec[13] != 127u8 || rec[16] != 1u8) { return fail(50); }
-        if (port_of(rec) != tcp_local_port(dc)) { return fail(51); }
-        tcp_close(da);
-        tcp_close(dc);
-        tcp_close(dl);
+        if (port_of(rec) != net_port(dc)) { return fail(51); }
+        net_close(da);
+        net_close(dc);
+        net_close(dl);
         // A :: datagram socket from net.udp_socket_with takes an IPv4 sender
         // too, reported v4-mapped: ::ffff:127.0.0.1.
         let du: Socket = net_open(net.udp_socket_with(net_address(zeros(16), 0), false));
@@ -121,11 +121,11 @@ function main(): i32 {
         let lo4: u8[] = [127u8, 0u8, 0u8, 1u8];
         let d4: Socket = net_open(net.udp_socket(net_address(lo4, 0)));
         if (d4.fd < 0) { return fail(40); }
-        if (net_count(net.send_to(d4, "ping".bytes(), net_address(lo4, tcp_local_port(du)))) != 4) { return fail(41); }
+        if (net_count(net.send_to(d4, "ping".bytes(), net_address(lo4, net_port(du)))) != 4) { return fail(41); }
         if (net_count(net.recv_into(du, buf, from)) != 4 || buf[0] != 112u8) { return fail(42); }
         if (from[0] != 6u8 || from[10] != 0u8 || from[11] != 255u8 || from[12] != 255u8 || from[13] != 127u8 || from[16] != 1u8) { return fail(43); }
-        if (port_of(from) != tcp_local_port(d4)) { return fail(44); }
-        if (tcp_close(du) != 0 || tcp_close(d4) != 0) { return fail(45); }
+        if (port_of(from) != net_port(d4)) { return fail(44); }
+        if (net_close(du) != 0 || net_close(d4) != 0) { return fail(45); }
     }
     print("ok");
     return 42;
@@ -135,9 +135,7 @@ function main(): i32 {
 
 func NetV6Probe() string {
 	return `import "std/time";
-import "std/net";
-import "std/errno";
-
+` + NetImports + NetCalls + `
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -189,14 +187,14 @@ function main(): i32 {
         Err(e) => { return fail(2); },
     }
     let Ok(c) = net.connect(lo6(port)) else { return fail(3); };
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(4); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(5); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(5); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8) { return fail(6); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     let Ok(s) = net.udp_socket(lo6(0)) else { return fail(7); };
     let ps: i32 = 0;
     match (net.local_port(s)) {
@@ -236,26 +234,26 @@ function main(): i32 {
         },
         Err(e) => { return fail(21); },
     }
-    tcp_close(s);
-    tcp_close(t);
+    net_close(s);
+    net_close(t);
     // The same :: listener through std/net: peer_addr hands the IPv4
     // peer back as the V4 it is, and peer_key keys it as one.
     if (target_os() != "wasi") {
         let Ok(dl) = net.listen_at(net.socket_addr(net.ipv6_unspecified(), 0), net.listen_options()) else { return fail(30); };
-        let Ok(dc) = net.connect(net.socket_addr(net.ipv4_loopback(), tcp_local_port(dl))) else { return fail(31); };
-        let da: Socket = tcp_accept(dl);
+        let Ok(dc) = net.connect(net.socket_addr(net.ipv4_loopback(), net_port(dl))) else { return fail(31); };
+        let da: Socket = net_accept(dl);
         if (da.fd < 0) { return fail(32); }
         match (net.peer_addr(da)) {
-            Ok(pa) => { if (!pa.ip.eq(net.ipv4_loopback()) || pa.port != tcp_local_port(dc)) { return fail(33); } },
+            Ok(pa) => { if (!pa.ip.eq(net.ipv4_loopback()) || pa.port != net_port(dc)) { return fail(33); } },
             Err(e) => { return fail(34); },
         }
         match (net.peer_key(da)) {
             Some(k) => { if (k != 16777343) { return fail(35); } },
             None => { return fail(36); },
         }
-        tcp_close(da);
-        tcp_close(dc);
-        tcp_close(dl);
+        net_close(da);
+        net_close(dc);
+        net_close(dl);
     }
     print("ok");
     return 42;

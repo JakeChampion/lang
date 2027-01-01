@@ -1,6 +1,66 @@
 import "std/i32";
 import "std/string";
 import "core/cmp";
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
 
 function main(): i32 {
   unsafe {
@@ -12,22 +72,22 @@ function main(): i32 {
     print(f"regrown: {buf.len()} {buf[2]} {buf[3]}");
 
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-    let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-    let s: Socket = tcp_accept(ls);
+    let ls: Socket = net_listen(lo, 0, 16, false);
+    let c: Socket = net_dial(lo, net_port(ls), false);
+    let s: Socket = net_accept(ls);
     let room: u8[] = __alloc_u8(6);
     let seen: [u8] = room[0:6];
-    print(f"send: {tcp_send_bytes(c, "abcdef".bytes())}");
-    let n: i32 = tcp_recv_into(s, room);
+    print(f"send: {net_write(c, "abcdef".bytes())}");
+    let n: i32 = net_read(s, room);
     __arr_set_len(room, 1);
-    print(f"send: {tcp_send_bytes(c, "Z".bytes())}");
-    n = tcp_recv_into(s, room);
+    print(f"send: {net_write(c, "Z".bytes())}");
+    n = net_read(s, room);
     print(f"one byte into a shortened array: {n} len {room.len()} {room[0]} view {seen[0]} {seen[1]}");
     __arr_set_len(room, 6);
     print(f"regrown after the receive: {room[0]} {room[1]} {room[5]}");
     let copy: u8[] = room;
     print(f"a later copy: {copy.len()} {copy[5]}");
-    print(f"close: {tcp_close(c)} {tcp_close(s)} {tcp_close(ls)}");
+    print(f"close: {net_close(c)} {net_close(s)} {net_close(ls)}");
     return 0;
   }
 }
