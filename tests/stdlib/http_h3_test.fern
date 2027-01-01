@@ -5,12 +5,18 @@ import "std/hex";
 import "std/codec";
 import "std/string";
 import "std/option";
+import "std/quic/frames";
+
+// The stream with the number n.
+function sid(n: i64): frames.StreamId {
+  frames.StreamId { number: n }
+}
 
 struct Link { c: h3.Session, s: h3.Session, log: string, trickle: bool }
 
 function linked(): Link {
-  let c = h3.client(h3.config()).start(2 as i64, 6 as i64, 10 as i64);
-  let s = h3.server(h3.config()).start(3 as i64, 7 as i64, 11 as i64);
+  let c = h3.client(h3.config()).start(sid(2), sid(6), sid(10));
+  let s = h3.server(h3.config()).start(sid(3), sid(7), sid(11));
   flow(Link { c: c, s: s, log: "", trickle: false })
 }
 
@@ -67,10 +73,10 @@ function deliver(to: h3.Session, a: h3.Action, trickle: bool): h3.Session {
 function acted(who: string, a: h3.Action): string {
   match a {
     h3.Abort(id, code) => {
-      return who + " aborts " + id.to_string() + " " + code.code().to_string() + "; ";
+      return who + " aborts " + id.number.to_string() + " " + code.code().to_string() + "; ";
     },
     h3.Stop(id, code) => {
-      return who + " stops " + id.to_string() + " " + code.code().to_string() + "; ";
+      return who + " stops " + id.number.to_string() + " " + code.code().to_string() + "; ";
     },
     h3.CloseConnection(code, why) => {
       return who + " closes " + code.code().to_string() + " " + why + "; ";
@@ -92,19 +98,19 @@ function noted(who: string, evs: h3.Event[]): string {
 function event_text(e: h3.Event): string {
   match e {
     h3.HeadersReceived(id, fs) => {
-      return "headers " + id.to_string() + " " + fields_text(fs);
+      return "headers " + id.number.to_string() + " " + fields_text(fs);
     },
     h3.DataReceived(id, data) => {
-      return "data " + id.to_string() + " " + unsafe { string_from_bytes_unchecked(data) };
+      return "data " + id.number.to_string() + " " + unsafe { string_from_bytes_unchecked(data) };
     },
     h3.TrailersReceived(id, fs) => {
-      return "trailers " + id.to_string() + " " + fields_text(fs);
+      return "trailers " + id.number.to_string() + " " + fields_text(fs);
     },
     h3.StreamEnded(id) => {
-      return "end " + id.to_string();
+      return "end " + id.number.to_string();
     },
     h3.StreamAborted(id, code) => {
-      return "aborted " + id.to_string() + " " + code.code().to_string();
+      return "aborted " + id.number.to_string() + " " + code.code().to_string();
     },
     h3.GoawayReceived(id) => {
       return "goaway " + id.to_string();
@@ -132,16 +138,16 @@ function test_reordered_low_stream(): test.TestOutcome {
   let p = linked();
   let k = 1;
   while k <= 32 {
-    let id = k as i64 * 4;
+    let id = sid(k as i64 * 4);
     p = flow(Link { ...p, log: "", c: p.c.send_headers(id, get("/h"), true) });
     p = flow(Link { ...p, log: "", s: p.s.send_headers(id, [qpack.field(":status", "200")], true) });
     k += 1;
   }
-  p = flow(Link { ...p, log: "", c: p.c.send_headers(0 as i64, get("/late"), true) });
+  p = flow(Link { ...p, log: "", c: p.c.send_headers(sid(0), get("/late"), true) });
   if count(p.log, "server headers 0 ") != "1" {
     return test.fail("the late low request stream was dropped: " + p.log);
   }
-  p = flow(Link { ...p, log: "", s: p.s.send_headers(0 as i64, [qpack.field(":status", "200")], true) });
+  p = flow(Link { ...p, log: "", s: p.s.send_headers(sid(0), [qpack.field(":status", "200")], true) });
   test.assert_eq(count(p.log, "client headers 0 [:status=200 "), "1")
 }
 
@@ -151,12 +157,12 @@ function test_request_response(): test.TestOutcome {
   if let Some(ps) = p.c.peer_settings() {
     settings = ps.max_table_capacity.to_string() + "/" + ps.blocked_streams.to_string() + "/" + ps.max_field_section_size.unwrap_or(-1i64).to_string();
   }
-  p = flow(Link { ...p, c: p.c.send_headers(0 as i64, get("/"), true), log: "" });
-  p = flow(Link { ...p, s: p.s.send_headers(0 as i64, [qpack.field(":status", "200"), qpack.field("content-type", "text/plain")], false).send_data(0 as i64, "hello".bytes(), true) });
+  p = flow(Link { ...p, c: p.c.send_headers(sid(0), get("/"), true), log: "" });
+  p = flow(Link { ...p, s: p.s.send_headers(sid(0), [qpack.field(":status", "200"), qpack.field("content-type", "text/plain")], false).send_data(sid(0), "hello".bytes(), true) });
   test.assert_eq(settings + " | " + p.log, "4096/16/65536 | server headers 0 [:method=GET :scheme=https :authority=example.com :path=/ ]; server end 0; client headers 0 [:status=200 content-type=text/plain ]; client data 0 hello; client end 0; ")
 }
 
-function writes_on(s: h3.Session, id: i64): i32 {
+function writes_on(s: h3.Session, id: frames.StreamId): i32 {
   let n = 0;
   for a in s.actions {
     match a {
@@ -173,14 +179,14 @@ function writes_on(s: h3.Session, id: i64): i32 {
 
 function test_send_section(): test.TestOutcome {
   let p = linked();
-  p = flow(Link { ...p, c: p.c.send_headers(0 as i64, get("/"), true).send_headers(4 as i64, get("/t"), true).send_headers(8 as i64, get("/e"), true), log: "" });
+  p = flow(Link { ...p, c: p.c.send_headers(sid(0), get("/"), true).send_headers(sid(4), get("/t"), true).send_headers(sid(8), get("/e"), true), log: "" });
   let enc = p.s.enc;
   let head = enc.put_status(enc.section(16), 200);
   head = enc.put(head, "content-type", "text/plain");
-  let s = p.s.send_section(0 as i64, head, "hello".as_bytes(), true);
-  s = s.send_section(4 as i64, enc.encode([qpack.field(":status", "200")]), "ab".as_bytes(), false).send_trailers(4 as i64, [qpack.field("x-done", "1")]);
-  s = s.send_section(8 as i64, enc.put_status(enc.section(0), 200), [], true);
-  let writes = writes_on(s, 0 as i64).to_string() + "/" + writes_on(s, 4 as i64).to_string() + "/" + writes_on(s, 8 as i64).to_string();
+  let s = p.s.send_section(sid(0), head, "hello".as_bytes(), true);
+  s = s.send_section(sid(4), enc.encode([qpack.field(":status", "200")]), "ab".as_bytes(), false).send_trailers(sid(4), [qpack.field("x-done", "1")]);
+  s = s.send_section(sid(8), enc.put_status(enc.section(0), 200), [], true);
+  let writes = writes_on(s, sid(0)).to_string() + "/" + writes_on(s, sid(4)).to_string() + "/" + writes_on(s, sid(8)).to_string();
   p = flow(Link { ...p, s: s, log: "" });
   test.assert_eq(writes + " | " + p.log, "1/2/1 | client headers 0 [:status=200 content-type=text/plain ]; client data 0 hello; client end 0; client headers 4 [:status=200 ]; client data 4 ab; client trailers 4 [x-done=1 ]; client end 4; client headers 8 [:status=200 ]; client end 8; ")
 }
@@ -188,10 +194,10 @@ function test_send_section(): test.TestOutcome {
 function test_body_trailers_interim(): test.TestOutcome {
   let p = linked();
   p = Link { ...p, trickle: true, log: "" };
-  let c = p.c.send_headers(0 as i64, post("6"), false).send_data(0 as i64, "abc".bytes(), false).send_data(0 as i64, "def".bytes(), false).send_trailers(0 as i64, [qpack.field("x-sum", "ok")]);
+  let c = p.c.send_headers(sid(0), post("6"), false).send_data(sid(0), "abc".bytes(), false).send_data(sid(0), "def".bytes(), false).send_trailers(sid(0), [qpack.field("x-sum", "ok")]);
   p = flow(Link { ...p, c: c });
   let body = count(p.log, "server data 0 ");
-  p = flow(Link { ...p, log: "", s: p.s.send_headers(0 as i64, [qpack.field(":status", "103"), qpack.field("link", "</a>")], false).send_headers(0 as i64, [qpack.field(":status", "204")], true) });
+  p = flow(Link { ...p, log: "", s: p.s.send_headers(sid(0), [qpack.field(":status", "103"), qpack.field("link", "</a>")], false).send_headers(sid(0), [qpack.field(":status", "204")], true) });
   test.assert_eq(body + " | " + p.log, "6 | client headers 0 [:status=103 link=</a> ]; client headers 0 [:status=204 ]; client end 0; ")
 }
 
@@ -211,8 +217,8 @@ function count(s: string, needle: string): string {
 function test_bodiless(): test.TestOutcome {
   let p = linked();
   let head: qpack.Field[] = [qpack.field(":method", "HEAD"), qpack.field(":scheme", "https"), qpack.field(":authority", "example.com"), qpack.field(":path", "/")];
-  p = flow(Link { ...p, c: p.c.send_headers(0 as i64, head, true).send_headers(4 as i64, get("/cached"), true) });
-  p = flow(Link { ...p, log: "", s: p.s.send_headers(0 as i64, [qpack.field(":status", "200"), qpack.field("content-length", "12")], true).send_headers(4 as i64, [qpack.field(":status", "304"), qpack.field("content-length", "40")], true) });
+  p = flow(Link { ...p, c: p.c.send_headers(sid(0), head, true).send_headers(sid(4), get("/cached"), true) });
+  p = flow(Link { ...p, log: "", s: p.s.send_headers(sid(0), [qpack.field(":status", "200"), qpack.field("content-length", "12")], true).send_headers(sid(4), [qpack.field(":status", "304"), qpack.field("content-length", "40")], true) });
   test.assert_eq(p.log, "client headers 0 [:status=200 content-length=12 ]; client end 0; client headers 4 [:status=304 content-length=40 ]; client end 4; ")
 }
 
@@ -232,17 +238,17 @@ function test_malformed(): test.TestOutcome {
     [qpack.field(":method", "GET"), qpack.field(":scheme", "https"), qpack.field(":authority", "example.com"), qpack.field(":path", "/"), qpack.field(":unknown", "1")],
   ];
   let out = "";
-  let id: i64 = 0;
+  let id = sid(0);
   for fs in cases {
     let p = linked();
     p = flow(Link { ...p, log: "", c: p.c.send_headers(id, fs, true) });
     out = out + p.log + "\n";
   }
   let len = linked();
-  len = flow(Link { ...len, log: "", c: len.c.send_headers(0 as i64, post("5"), false).send_data(0 as i64, "abc".bytes(), true) });
+  len = flow(Link { ...len, log: "", c: len.c.send_headers(sid(0), post("5"), false).send_data(sid(0), "abc".bytes(), true) });
   out += len.log;
   let hosted = linked();
-  hosted = flow(Link { ...hosted, log: "", c: hosted.c.send_headers(0 as i64, [qpack.field(":method", "GET"), qpack.field(":scheme", "https"), qpack.field(":path", "/h"), qpack.field("host", "example.com")], true) });
+  hosted = flow(Link { ...hosted, log: "", c: hosted.c.send_headers(sid(0), [qpack.field(":method", "GET"), qpack.field(":scheme", "https"), qpack.field(":path", "/h"), qpack.field("host", "example.com")], true) });
   out += "\n" + hosted.log;
   let want = "";
   let i = 0;
@@ -277,7 +283,7 @@ function test_field_and_target_values(): test.TestOutcome {
     req_with("GET", "a.test", "/", [qpack.field("host", "a.test"), qpack.field("host", "evil.test")]),
   ];
   let i = 0;
-  let id: i64 = 0;
+  let id = sid(0);
   for fs in cases {
     let p = linked();
     p = flow(Link { ...p, log: "", c: p.c.send_headers(id, fs, true) });
@@ -293,30 +299,30 @@ function test_field_and_target_values(): test.TestOutcome {
 
 function test_connection_errors(): test.TestOutcome {
   let p = linked();
-  let out = closes(p.s.on_stream(0 as i64, __codec_bytes(hex.decode("000161")), false));
-  out += closes(h3.server(h3.config()).on_stream(2 as i64, __codec_bytes(hex.decode("00070100")), false));
-  out += closes(p.s.on_stream(14 as i64, __codec_bytes(hex.decode("000400")), false));
-  out += closes(h3.server(h3.config()).on_stream(2 as i64, __codec_bytes(hex.decode("0004020300")), false));
-  out += closes(p.s.on_stream(6 as i64, [], true));
-  out += closes(p.s.on_stream(18 as i64, __codec_bytes(hex.decode("01")), false));
-  out += closes(p.s.on_stream(22 as i64, __codec_bytes(hex.decode("21")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("030100")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("0d01050d0103")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("070100070104")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("0d020500")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("07c000000040000000")), false));
-  out += closes(linked().s.on_stream(2 as i64, __codec_bytes(hex.decode("0d0105030103070104070100")), false));
-  let step3 = p.c.send_headers(4 as i64, get("/g"), true);
+  let out = closes(p.s.on_stream(sid(0), __codec_bytes(hex.decode("000161")), false));
+  out += closes(h3.server(h3.config()).on_stream(sid(2), __codec_bytes(hex.decode("00070100")), false));
+  out += closes(p.s.on_stream(sid(14), __codec_bytes(hex.decode("000400")), false));
+  out += closes(h3.server(h3.config()).on_stream(sid(2), __codec_bytes(hex.decode("0004020300")), false));
+  out += closes(p.s.on_stream(sid(6), [], true));
+  out += closes(p.s.on_stream(sid(18), __codec_bytes(hex.decode("01")), false));
+  out += closes(p.s.on_stream(sid(22), __codec_bytes(hex.decode("21")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("030100")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("0d01050d0103")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("070100070104")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("0d020500")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("07c000000040000000")), false));
+  out += closes(linked().s.on_stream(sid(2), __codec_bytes(hex.decode("0d0105030103070104070100")), false));
+  let step3 = p.c.send_headers(sid(4), get("/g"), true);
   let cacts = step3.actions;
   let request: u8[] = [];
   for a in cacts {
     if let h3.Write(id, bytes, _) = a {
-      if id == 4 {
+      if id == sid(4) {
         request = bytes;
       }
     }
   }
-  let step4 = p.s.read(4 as i64, __codec_bytes(hex.decode("2103abcdef")).concat(request), true);
+  let step4 = p.s.read(sid(4), __codec_bytes(hex.decode("2103abcdef")).concat(request), true);
   if step4.conn.events.len() != 0 || step4.conn.actions.len() != 0 {
     return test.fail("read left pending events or actions on its continuation");
   }
@@ -333,7 +339,7 @@ function closes(s: h3.Session): string {
         return code.code().to_string() + " " + why + "; ";
       },
       h3.Stop(id, code) => {
-        return "stop " + id.to_string() + " " + code.code().to_string() + "; ";
+        return "stop " + id.number.to_string() + " " + code.code().to_string() + "; ";
       },
       _ => {}
     }
@@ -346,32 +352,32 @@ function test_goaway(): test.TestOutcome {
     return test.fail("a session that did not start sends a GOAWAY");
   }
   let p = linked();
-  p = flow(Link { ...p, log: "", c: p.c.send_headers(0 as i64, get("/a"), true).send_headers(4 as i64, get("/b"), true) });
+  p = flow(Link { ...p, log: "", c: p.c.send_headers(sid(0), get("/a"), true).send_headers(sid(4), get("/b"), true) });
   p = flow(Link { ...p, log: "", s: p.s.send_goaway(4 as i64) });
   test.assert_eq(p.log + p.c.goaway_received().unwrap_or(-1i64).to_string(), "client goaway 4; client aborted 4 267; 4")
 }
 
 function test_qpack_blocked(): test.TestOutcome {
-  let s = h3.server(h3.config()).start(3 as i64, 7 as i64, 11 as i64);
+  let s = h3.server(h3.config()).start(sid(3), sid(7), sid(11));
   let step6 = s;
   let s0 = step6.taken();
   let section = "03811011d1d7";
   let headers = "0106" + section;
-  let step7 = s0.on_stream(0 as i64, __codec_bytes(hex.decode(headers)), true);
+  let step7 = s0.on_stream(sid(0), __codec_bytes(hex.decode(headers)), true);
   let acts1 = step7.actions;
   let evs1 = step7.events;
   let s1 = step7.taken();
   let encoder: string = "02" + "3fbd01c00f7777772e6578616d706c652e636f6dc10c2f73616d706c652f70617468";
-  let step8 = s1.on_stream(6 as i64, __codec_bytes(hex.decode(encoder)), false);
+  let step8 = s1.on_stream(sid(6), __codec_bytes(hex.decode(encoder)), false);
   let acts2 = step8.actions;
   let evs2 = step8.events;
   let written = "";
   for a in acts2 {
     if let h3.Write(id, bytes, _) = a {
-      written = written + id.to_string() + ":" + hex.encode(bytes) + " ";
+      written = written + id.number.to_string() + ":" + hex.encode(bytes) + " ";
     }
   }
-  let waits = s0.waiting(0 as i64).to_string() + " " + s1.waiting(0 as i64).to_string() + " " + step8.waiting(0 as i64).to_string();
+  let waits = s0.waiting(sid(0)).to_string() + " " + s1.waiting(sid(0)).to_string() + " " + step8.waiting(sid(0)).to_string();
   test.assert_eq(waits + " | " + int_text(acts1.len()) + " " + int_text(evs1.len()) + " | " + noted("server", evs2) + "| " + written, "false true false | 0 0 | server headers 0 [:authority=www.example.com :path=/sample/path :method=GET :scheme=https ]; server end 0; | 11:02 11:80 ")
 }
 
@@ -394,28 +400,28 @@ function test_each_frame_kind(): test.TestOutcome {
   let out = "";
   for kind in 0..16 {
     let frame = [kind as u8, 0 as u8];
-    out += f"{kind} " + closes(linked().s.on_stream(0i64, frame, false)) + closes(linked().s.on_stream(2i64, frame, false));
+    out += f"{kind} " + closes(linked().s.on_stream(sid(0i64), frame, false)) + closes(linked().s.on_stream(sid(2i64), frame, false));
   }
   test.assert_eq(out, "0 261 DATA outside a message's body; 261 a frame not allowed on the control stream; 1 512 qpack: truncated; 261 a frame not allowed on the control stream; 2 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 3 261 a frame not allowed on a request stream; 262 a truncated CANCEL_PUSH; 4 261 a frame not allowed on a request stream; 261 a second SETTINGS; 5 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 6 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 7 261 a frame not allowed on a request stream; 262 a truncated GOAWAY; 8 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 9 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 10 open; open; 11 open; open; 12 open; open; 13 261 a frame not allowed on a request stream; 262 a truncated MAX_PUSH_ID; 14 open; open; 15 open; open; ")
 }
 
 function test_settings_limit(): test.TestOutcome {
-  let server = h3.server(h3.config()).start(3 as i64, 7 as i64, 11 as i64).taken();
-  let most = server.on_stream(2 as i64, settings_stream(h3.MAX_SETTINGS), false);
-  let over = server.on_stream(2 as i64, settings_stream(h3.MAX_SETTINGS + 1), false);
+  let server = h3.server(h3.config()).start(sid(3), sid(7), sid(11)).taken();
+  let most = server.on_stream(sid(2), settings_stream(h3.MAX_SETTINGS), false);
+  let over = server.on_stream(sid(2), settings_stream(h3.MAX_SETTINGS + 1), false);
   test.assert_eq(closes(most) + closes(over), "open; 263 more settings than this side reads; ")
 }
 
 // A unidirectional stream of a type that this side does not know is
 // stopped. The session holds no record of it after it ends.
 function test_finished_uni_streams_are_forgotten(): test.TestOutcome {
-  let server = h3.server(h3.config()).start(3 as i64, 7 as i64, 11 as i64).taken();
+  let server = h3.server(h3.config()).start(sid(3), sid(7), sid(11)).taken();
   let before = server.unis.len();
   let cur = server;
   let stops = 0;
   let k = 0;
   while k < 50 {
-    cur = cur.on_stream(k as i64 * 4 + 2, [33u8, 1u8, 2u8], true);
+    cur = cur.on_stream(sid(k as i64 * 4 + 2), [33u8, 1u8, 2u8], true);
     for a in cur.actions {
       match a {
         h3.Stop(id, code) => {
@@ -429,16 +435,16 @@ function test_finished_uni_streams_are_forgotten(): test.TestOutcome {
   }
   let ended = cur.unis.len() - before;
   // A stream that stays open has a record until it ends or is reset.
-  let open = cur.on_stream(402 as i64, [33u8], false).on_stream(406 as i64, [33u8], false).on_stream(410 as i64, [], false);
+  let open = cur.on_stream(sid(402), [33u8], false).on_stream(sid(406), [33u8], false).on_stream(sid(410), [], false);
   let held = open.unis.len() - before;
-  let closed = open.on_stream(402 as i64, [9u8], true).on_reset(406 as i64, h3.Unlisted(0)).on_stream(410 as i64, [], true);
+  let closed = open.on_stream(sid(402), [9u8], true).on_reset(sid(406), h3.Unlisted(0)).on_stream(sid(410), [], true);
   test.assert_eq(stops.to_string() + " " + ended.to_string() + " " + held.to_string() + " " + (closed.unis.len() - before).to_string() + " " + closes(closed.taken()), "50 0 3 0 open; ")
 }
 
 // The bytes of a complete request on stream `id`, from a new client.
-function request_bytes(id: i64): u8[] {
+function request_bytes(id: frames.StreamId): u8[] {
   let out: u8[] = [];
-  for a in h3.client(h3.config()).start(2 as i64, 6 as i64, 10 as i64).send_headers(id, get("/again"), true).actions {
+  for a in h3.client(h3.config()).start(sid(2), sid(6), sid(10)).send_headers(id, get("/again"), true).actions {
     match a {
       h3.Write(at, bytes, fin) => {
         if at == id {
@@ -454,36 +460,36 @@ function request_bytes(id: i64): u8[] {
 function test_finished_stream_stays_finished(): test.TestOutcome {
   let bad: qpack.Field[] = [qpack.field(":method", "GET"), qpack.field(":scheme", "https")];
   let p = linked();
-  p = flow(Link { ...p, log: "", c: p.c.send_headers(0 as i64, bad, true) });
-  let late = p.s.on_stream(0 as i64, request_bytes(0 as i64), true);
+  p = flow(Link { ...p, log: "", c: p.c.send_headers(sid(0), bad, true) });
+  let late = p.s.on_stream(sid(0), request_bytes(sid(0)), true);
   let out = noted("server", late.events) + "|";
   // After the sweep of the request table, the streams that it removed are
   // finished also, and a stream that has not started is not.
   let k = 1;
   while k <= 40 {
-    p = flow(Link { ...p, log: "", c: p.c.send_headers(k as i64 * 4, bad, true) });
+    p = flow(Link { ...p, log: "", c: p.c.send_headers(sid(k as i64 * 4), bad, true) });
     k += 1;
   }
-  let swept = p.s.on_stream(0 as i64, request_bytes(0 as i64), true).on_stream(80 as i64, request_bytes(80 as i64), true);
+  let swept = p.s.on_stream(sid(0), request_bytes(sid(0)), true).on_stream(sid(80), request_bytes(sid(80)), true);
   out += noted("server", swept.events) + "|";
-  let next = p.s.on_stream(164 as i64, request_bytes(164 as i64), true);
+  let next = p.s.on_stream(sid(164), request_bytes(sid(164)), true);
   test.assert_eq(out + noted("server", next.events), "||server headers 164 [:method=GET :scheme=https :authority=example.com :path=/again ]; server end 164; ")
 }
 
 function test_slot_sharing(): test.TestOutcome {
   let headers = __codec_bytes(hex.decode("0106" + "03811011d1d7"));
-  let s = h3.server(h3.config()).start(3 as i64, 7 as i64, 11 as i64).taken();
-  s = s.on_stream(0 as i64, headers, true).on_stream(4 as i64, headers, true).taken();
+  let s = h3.server(h3.config()).start(sid(3), sid(7), sid(11)).taken();
+  s = s.on_stream(sid(0), headers, true).on_stream(sid(4), headers, true).taken();
   let waits = "";
   for id in [0 as i64, 1 as i64, 2 as i64, 4 as i64, 5 as i64, 6 as i64, 10 as i64] {
-    waits = waits + id.to_string() + "=" + s.waiting(id).to_string() + " ";
+    waits = waits + id.to_string() + "=" + s.waiting(sid(id)).to_string() + " ";
   }
   let encoder: string = "02" + "3fbd01c00f7777772e6578616d706c652e636f6dc10c2f73616d706c652f70617468";
-  let step = s.on_stream(6 as i64, __codec_bytes(hex.decode(encoder)), false);
+  let step = s.on_stream(sid(6), __codec_bytes(hex.decode(encoder)), false);
   let evs = noted("server", step.events);
-  let unblocked = (evs.contains("headers 0 ") && evs.contains("headers 4 ")).to_string() + " " + step.waiting(0 as i64).to_string() + " " + step.waiting(4 as i64).to_string();
-  let c = h3.client(h3.config()).start(2 as i64, 6 as i64, 10 as i64).send_headers(0 as i64, get("/a"), true).taken();
-  let c2 = c.on_stream(1 as i64, __codec_bytes(hex.decode("01030000d9")), false);
+  let unblocked = (evs.contains("headers 0 ") && evs.contains("headers 4 ")).to_string() + " " + step.waiting(sid(0)).to_string() + " " + step.waiting(sid(4)).to_string();
+  let c = h3.client(h3.config()).start(sid(2), sid(6), sid(10)).send_headers(sid(0), get("/a"), true).taken();
+  let c2 = c.on_stream(sid(1), __codec_bytes(hex.decode("01030000d9")), false);
   test.assert_eq(waits + "| " + unblocked + " | client [" + noted("client", c2.events) + "]", "0=true 1=false 2=false 4=true 5=false 6=false 10=false | true false false | client []")
 }
 

@@ -15,6 +15,11 @@ import "std/option";
 import "std/result";
 import "std/time";
 
+// The stream with the number n.
+function sid(n: i64): frames.StreamId {
+  frames.StreamId { number: n }
+}
+
 const ROOT: string = "3082011c3081cfa00302010202020201300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30243122302006035504030c194665726e20544c5320536572766572205465737420526f6f74302a300506032b6570032100d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737a3233021300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106300506032b65700341007353a91b5ad2e713d51d2fa08f3e800b99afa9e5725cfd746269d03210b1faadccfc942258bb8151da41be07943a4e8a14bd615e96692c8b896872460e827c0a";
 
 const ED_LEAF: string = "3082013e3081f1a00302010202020204300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30163114301206035504030c0b746c732e6578616d706c65302a300506032b6570032100a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0a3533051300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301301c0603551d1104153013820b746c732e6578616d706c658704c0000207300506032b6570034100bdd423797a497344c22bf704b418f31b7b6d0d884b517a57d1421c064fa68de8266518e0ddedfbdf189a71a2bb5bd2ffb7ca885f2a7f9ac0e96cb6d07d83e802";
@@ -73,7 +78,7 @@ function entropy(seed: i32, n: i32): u8[] {
   out
 }
 
-struct Ends { client: h3q.Conn, server: Option[h3q.Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: bool, requests: HttpRequest[], ids: i64[], responses: string, window: i64, raw: bool, tickets: bool, wall: i64 }
+struct Ends { client: h3q.Conn, server: Option[h3q.Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: bool, requests: HttpRequest[], ids: frames.StreamId[], responses: string, window: i64, raw: bool, tickets: bool, wall: i64 }
 
 function begin(): Result[Ends, string] {
   begin_at(client_config(), false, WALL_MS)
@@ -192,7 +197,7 @@ function event_text(ev: h3q.Event): string {
       if let Some(v) = req.headers.get("early-data") {
         early = " early-data=" + v;
       }
-      return "request " + id.to_string() + " " + req.method + " " + req.path + " " + req.body.data.len().to_string() + "b host=" + req.headers.get("host").unwrap_or("-") + early;
+      return "request " + id.number.to_string() + " " + req.method + " " + req.path + " " + req.body.data.len().to_string() + "b host=" + req.headers.get("host").unwrap_or("-") + early;
     },
     h3q.Responded(id, resp) => {
       let trailer = "";
@@ -202,13 +207,13 @@ function event_text(ev: h3q.Event): string {
       if let Some(d) = resp.headers.get("date") {
         trailer = trailer + " date=" + d;
       }
-      return "response " + id.to_string() + " " + resp.status.to_string() + " " + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + trailer;
+      return "response " + id.number.to_string() + " " + resp.status.to_string() + " " + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + trailer;
     },
     h3q.StreamDropped(id, code) => {
-      return "failed " + id.to_string() + " " + code.code().to_string();
+      return "failed " + id.number.to_string() + " " + code.code().to_string();
     },
     h3q.PastLimit(id) => {
-      return "past limit " + id.to_string();
+      return "past limit " + id.number.to_string();
     },
     h3q.Ended(why) => {
       return "ended " + why.code.code().to_string() + " remote " + why.remote.to_string();
@@ -329,7 +334,7 @@ function test_step_output(): test.TestOutcome {
     return test.fail("client did not start");
   };
   let sending = e.client.transmit(START);
-  let with_event = h3q.Conn { ...sending, events: [h3q.StreamDropped(4i64, h3.RequestRejected)] };
+  let with_event = h3q.Conn { ...sending, events: [h3q.StreamDropped(sid(4i64), h3.RequestRejected)] };
   let step = with_event.step();
   if step.conn.events.len() != 0 || step.events.len() != 1 {
     return test.fail("step lost or repeated the pending event");
@@ -337,7 +342,7 @@ function test_step_output(): test.TestOutcome {
   let h3q.StreamDropped(id, code) = step.events[0] else {
     return test.fail("wrong event");
   };
-  if id != 4 || code != h3.RequestRejected {
+  if id != sid(4) || code != h3.RequestRejected {
     return test.fail("changed event payload");
   }
   if step.output.len() == 0 || step.ecn != sending.ecn_codepoint() || step.conn.datagrams().len() != 0 {
@@ -413,11 +418,11 @@ function test_received(): test.TestOutcome {
   while i < 300 && !cur.log.contains("client response") {
     let (next, moved) = round(cur);
     cur = if moved { next } else { ticked(next) };
-    let n = cur.client.received(0);
+    let n = cur.client.received(sid(0));
     partial = partial || n > 0 && n < 30000 && !cur.log.contains("client response");
     i += 1;
   }
-  test.assert_eq(f"{partial} {cur.log.contains("client response 0 200")} {cur.client.received(0)}", "true true 0")
+  test.assert_eq(f"{partial} {cur.log.contains("client response 0 200")} {cur.client.received(sid(0))}", "true true 0")
 }
 
 function big(n: i32): u8[] {
@@ -506,7 +511,7 @@ function test_close(): test.TestOutcome {
   }
 }
 
-function streaming(e: Ends): Result[(Ends, i64), string] {
+function streaming(e: Ends): Result[(Ends, frames.StreamId), string] {
   let (q, id) = e.client.quic().open_stream(false)?;
   let fields: qpack.Field[] = [qpack.field(":method", "POST"), qpack.field(":scheme", "https"), qpack.field(":authority", "tls.example"), qpack.field(":path", "/partial"), qpack.field("content-length", "3")];
   let s = e.client.session.send_headers(id, fields, false);
@@ -532,8 +537,8 @@ function test_shutdown_inflight(): test.TestOutcome {
   };
   e = settled(Ends { ...e, server: Some(s.shutdown()) }, 6);
   let boundary = e.client.session.goaway_received();
-  if boundary != Some(id + 4) {
-    return test.assert_eq(boundary.unwrap_or(-1i64).to_string(), (id + 4).to_string());
+  if boundary != Some(id.number + 4) {
+    return test.assert_eq(boundary.unwrap_or(-1i64).to_string(), (id.number + 4).to_string());
   }
   e = settled(Ends { ...e, client: e.client.write(id, "bc".bytes()).end(id, headers.new()) }, 8);
   if e.requests.len() != 1 {
@@ -680,7 +685,7 @@ function test_blocked_backpressure(): test.TestOutcome {
   let held = e.client.quic.buffered(id);
   let before = e.log;
   let insert = __codec_bytes(hex.decode("3fe11f" + "d4" + "04504f5354"));
-  e = settled(Ends { ...e, client: h3q.Conn { ...e.client, quic: e.client.quic.written(6 as i64, insert, false) } }, 20);
+  e = settled(Ends { ...e, client: h3q.Conn { ...e.client, quic: e.client.quic.written(sid(6), insert, false) } }, 20);
   test.assert_eq(before + e.log + "held " + (held >= 32768 as i64).to_string() + ", then " + e.client.quic.buffered(id).to_string(), "server request 0 POST / 49152b host=tls.example; held true, then 0")
 }
 

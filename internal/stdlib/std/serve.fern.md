@@ -214,6 +214,7 @@ import "std/http/h3";
 import "std/http/h3q";
 import "std/array";
 import "std/quic/conn" as quic;
+import "std/quic/frames";
 import "std/quic/packet";
 import "std/http/h2/frame";
 ```
@@ -3969,7 +3970,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
 <<57 struct __Flight>>=
 // What carries the answer of a request: the connection `fd` itself, a stream
 // of that connection, or a stream of the QUIC connection with this serial.
-enum __Carrier { Alone, OnH2(h2.StreamId), OnH3(i32, i64) }
+enum __Carrier { Alone, OnH2(h2.StreamId), OnH3(i32, frames.StreamId) }
 
 struct __Flight { job: __Job, wait: async.Wait, fd: i32, set: i32[], due: i64, method: string, version: string, kept: bool, behind: __Behind, body: Option[__Body], idle: i64, ends: i64, carrier: __Carrier, since: i64, grpc: bool }
 
@@ -5785,7 +5786,7 @@ function __port_from_env(name: string, fallback: i32): i32 {
 // socket reported it, and peers[i] the same address parsed.
 struct __Quic { sock: Option[Socket], port: i32, cfg: quic.Config, key: u8[], conns: h3q.Conn[], keys: u8[][][], versions: i64[], origs: u8[][], peers: net.SocketAddr[], paths: u8[][], serials: i32[], next: i32, producers: __H3Producer[], stopping: bool, inbox: net.Inbox, out: net.Batch }
 
-struct __H3Producer { serial: i32, stream: i64, producer: ChunkProducer, index: i32, trailers: HeaderMap, running: bool }
+struct __H3Producer { serial: i32, stream: frames.StreamId, producer: ChunkProducer, index: i32, trailers: HeaderMap, running: bool }
 ```
 
 ### `74 function __h3_pending_max(): i64`
@@ -5963,7 +5964,7 @@ function __h3_sent(sock: Socket, out: u8[][], path: [u8]): () {
 
 ```fern
 <<76 struct __H3Req>>=
-struct __H3Req { serial: i32, id: i64, req: HttpRequest, peer: Option[net.SocketAddr] }
+struct __H3Req { serial: i32, id: frames.StreamId, req: HttpRequest, peer: Option[net.SocketAddr] }
 
 struct __H3Burst { reqs: __H3Req[], touched: i32[] }
 ```
@@ -6301,7 +6302,7 @@ function __h3_flush_all(own c: __Conns, serials: i32[]): own __Conns {
   cur
 }
 
-function __h3_request[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, serial: i32, id: i64, req: HttpRequest, started: __Started): (__Conns, __Flights) {
+function __h3_request[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, serial: i32, id: frames.StreamId, req: HttpRequest, started: __Started): (__Conns, __Flights) {
   let now = monotonic_ns();
   match started {
     HandlerDone(resp) => {
@@ -6326,7 +6327,7 @@ function __h3_at(q: __Quic, serial: i32): i32 {
   -1
 }
 
-function __h3_respond[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, serial: i32, id: i64, method: string, resp: HttpResponse): (__Conns, __Flights) {
+function __h3_respond[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, serial: i32, id: frames.StreamId, method: string, resp: HttpResponse): (__Conns, __Flights) {
   let i = __h3_at(c.quic, serial);
   if i < 0 {
     return (c, fls);
@@ -6429,7 +6430,7 @@ function __h3_producers_without(ps: __H3Producer[], pi: i32): __H3Producer[] {
   out
 }
 
-function __h3_producer_dropped(ps: __H3Producer[], serial: i32, id: i64): __H3Producer[] {
+function __h3_producer_dropped(ps: __H3Producer[], serial: i32, id: frames.StreamId): __H3Producer[] {
   let out: __H3Producer[] = [];
   for p in ps {
     if p.serial != serial || p.stream != id {
@@ -6439,7 +6440,7 @@ function __h3_producer_dropped(ps: __H3Producer[], serial: i32, id: i64): __H3Pr
   out
 }
 
-function __h3_producer_at(q: __Quic, serial: i32, id: i64): i32 {
+function __h3_producer_at(q: __Quic, serial: i32, id: frames.StreamId): i32 {
   let k: i32 = 0;
   while k < q.producers.len() {
     if q.producers[k].serial == serial && q.producers[k].stream == id {
@@ -6469,7 +6470,7 @@ function __h3_more[D: async.Driver](drv: D, c: __Conns, fls: __Flights, serial: 
   (cur, fs)
 }
 
-function __h3_producer_wake[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, serial: i32, id: i64, t: async.Task[Option[u8[]]], wake: async.Wake): (__Conns, __Flights) {
+function __h3_producer_wake[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, serial: i32, id: frames.StreamId, t: async.Task[Option[u8[]]], wake: async.Wake): (__Conns, __Flights) {
   let k: i32 = __h3_producer_at(c.quic, serial, id);
   if k < 0 {
     async.task_cancel(t);
@@ -6490,7 +6491,7 @@ function __h3_producer_wake[D: async.Driver](drv: D, own c: __Conns, fls: __Flig
   }
 }
 
-function __h3_answer[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, serial: i32, id: i64, resp: HttpResponse): (__Conns, __Flights) {
+function __h3_answer[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, serial: i32, id: frames.StreamId, resp: HttpResponse): (__Conns, __Flights) {
   let counted = __serve_count_from(c, fl.method, resp.status, fl.since);
   let r = __h3_respond(drv, counted, fls, serial, id, fl.method, resp);
   (__h3_flush(r.0, serial), r.1)
