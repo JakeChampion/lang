@@ -86,6 +86,28 @@ function test_decode_pieces(): test.TestOutcome {
   test.assert_true(true)
 }
 
+// The events of `bs` when the decoder gets one byte at a time.
+function by_bytes(bs: u8[]): string {
+  let d = sse.decoder();
+  let evs: sse.Event[] = [];
+  for b in bs {
+    let (next, more) = d.feed([b]);
+    d = next;
+    evs = evs.concat(more);
+  }
+  shown(evs)
+}
+
+function test_decode_bytes(): test.TestOutcome {
+  let bom: u8[] = [239 as u8, 187 as u8, 191 as u8];
+  let first = by_bytes(bom.concat("\ndata: v\n\n".bytes()));
+  if first != "[||v]" {
+    return test.fail("a break after the mark: " + first);
+  }
+  let long = "x".repeat(20000);
+  test.assert_eq(by_bytes(("data: " + long + "\r\n\r\ndata: y\r\rdata: z\n\n").bytes()), "[||" + long + "][||y][||z]")
+}
+
 function test_decode_ignored_fields(): test.TestOutcome {
   let bs = "id: a".bytes().append(0 as u8).concat("b\nretry: 3x\nretry:\nother: x\ndata: v\n\n".bytes());
   let fed: (sse.Decoder, sse.Event[]) = sse.decoder().feed(bs);
@@ -128,6 +150,7 @@ function main(): i32 {
   r = r.it("decodes the standard's example", test_decode_standard_example);
   r = r.it("decodes blank data", test_decode_blank_data);
   r = r.it("decodes a stream fed in pieces", test_decode_pieces);
+  r = r.it("decodes a stream fed in bytes", test_decode_bytes);
   r = r.it("ignores what the standard ignores", test_decode_ignored_fields);
   r = r.it("responds with the events", test_respond);
   r = r.it("responds under a keep-alive", test_respond_with);
