@@ -6417,7 +6417,7 @@ function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32
   for d in 0..dbg_vals.len() {
     let id = ids[resolve(map, dbg_vals[d])];
     if id >= 0 {
-      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id] }) };
+      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id], param: false, known: [] }) };
     }
   }
   f
@@ -10980,22 +10980,23 @@ pub function quick_passes(): PassSwitches {
   PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false }
 }
 
-// shape_slot says a record of the target keeps its shape in a slot of its box.
-// pack_fields says the narrow fields of a variant share one word of its box.
 // What a build keeps of the source for a debugger: nothing, the position of each
 // statement, or the variables also. A variable keeps its value alive, so some
 // passes do less for the code around it.
 @derive(cmp.Eq)
 pub enum DebugRows { NoRows, LineRows, VariableRows }
 
-pub struct BuildOpts { jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
+// shape_slot says a record of the target keeps its shape in a slot of its box.
+// pack_fields says the narrow fields of a variant share one word of its box.
+// given has the keys of the functions that are not built.
+pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
   plain_build_with(all_builtins())
 }
 
 pub function plain_build_with(builtins: Builtins): BuildOpts {
-  BuildOpts { jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
+  BuildOpts { given: util.name_index([]), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11015,8 +11016,10 @@ function stores_view(all: Produced[]): bool {
   false
 }
 
-pub function check_bodies(mod: ast.Module): util.Diag[] {
-  let opts = plain_build();
+// The diagnostics of the bodies of `mod`, without the functions with a key in
+// `given`.
+pub function check_bodies(mod: ast.Module, given: util.NameIndex): util.Diag[] {
+  let opts = BuildOpts { ...plain_build(), given: given };
   let built = produce_module(mod, false, opts);
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
@@ -11055,7 +11058,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   while i < mod.funcs.len() {
     let fd = mod.funcs[i];
     let p = template_entry(ast.decl_key(fd), false, "uninstantiated generic", true);
-    if !generic_decl(fd) {
+    if !generic_decl(fd) && !opts.given.has(ast.decl_key(fd)) {
       let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout, envs);
       p = if direct.has(fd.name) { unlocked_c_calls(made.p) } else { made.p };
       memo = made.memo;
@@ -11124,7 +11127,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   let laid = sempair.no_layout();
   let ck = passcheck.passes();
   if verify {
-    all = checked_rows(ck, "reach", reach_module(all, names, mod, opts, false));
+    all = checked_rows(ck, "reach", reach_module(all, names, mod, opts, false, builtins.names));
     all = checked_rows(ck, "unroll", unroll_loops(all, names, opts.passes.range_proofs));
     all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.array_report, opts.passes));
     let sp = specialize_calls(all, names, table, mod, opts.passes, builtins.names);
@@ -11149,9 +11152,10 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
     all = checked_rows(ck, "unique-loops", unique_loops(all));
     all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
-    all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
+    all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true, builtins.names));
     all = prune_dead_constructions(all, names, opts.stack_phi_joins);
     all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
+    table = split_contracts(table, all, names);
     if opts.passes.range_proofs {
       all = checked_rows(ck, "sign-tests", sign_tested_reads(all));
     }
@@ -11717,7 +11721,7 @@ function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod:
   out
 }
 
-function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool): Produced[] {
+function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool, lowered: util.NameIndex): Produced[] {
   if !opts.whole || !opts.passes.reach {
     return all;
   }
@@ -11725,14 +11729,19 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   let usable: bool[] = [];
   let blocked: bool[] = [];
   let entries: bool[] = [];
+  let open: bool[] = [];
+  let sw = optbisect.switches();
+  let keys = decl_keys(mod.funcs);
   for i in 0..all.len() {
     let p = all[i];
+    // A later pass can still add calls before the last run of this pass.
+    open = open.append(!prune || !closed_params(p, names[i], decl_of(p, i, mod.funcs.len(), keys), mod, lowered) || !optbisect.allowed_by(sw, "bind-constants", names[i]));
     funcs = funcs.append(p.func);
     usable = usable.append(p.ok && !p.template && !p.bodyless);
     blocked = blocked.append(!p.ok && !p.template && !p.bodyless && !p.dropped);
     entries = entries.append(i < mod.funcs.len() && entry_decl(mod.funcs[i], mod));
   }
-  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, entries, mod));
+  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, entries, mod), open);
   if !r.ok {
     return all;
   }
@@ -11740,7 +11749,31 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   if !prune {
     return with_reach_facts(all, r);
   }
-  with_reached(all, usable, r)
+  with_constants(with_reached(all, usable, r), names, r.arguments)
+}
+
+// A parameter can have a constant when the body runs and makes no claim about
+// its allocations. A claim is about each call, and not about the calls that
+// this program makes.
+function closed_params(p: Produced, name: string, d: i32, mod: ast.Module, lowered: util.NameIndex): bool {
+  body_runs(p, name, lowered) && !(d >= 0 && (mod.funcs[d].fip || mod.funcs[d].fbip))
+}
+
+function with_constants(all: Produced[], names: string[], arguments: semreach.Argument[][]): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let modes: passing.Mode[][] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    modes = modes.append(p.modes);
+    usable = usable.append(p.ok && !p.template && !p.bodyless);
+  }
+  let bound = semspecial.bind_constants(funcs, names, modes, usable, arguments);
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    out = out.append(if bound.changed[i] { Produced { ...all[i], func: bound.funcs[i], modes: bound.modes[i], analysis: None } } else { all[i] });
+  }
+  out
 }
 
 function with_reach_facts(all: Produced[], r: semreach.Reached): Produced[] {
@@ -12157,6 +12190,7 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
       if fc.folded > 0 && optbisect.allowed_by(sw, "fold-constants", name) {
         p = rewritten(ck, "fold-constants", p, fc.f);
       }
+      p = Produced { ...p, func: ssasem.with_constant_rows(p.func) };
       let th = semthread.thread(p.func, stack_phi_joins);
       if th.changed > 0 && optbisect.allowed_by(sw, "thread", name) {
         p = rewritten(ck, "thread", p, th.f);

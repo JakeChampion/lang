@@ -1,0 +1,215 @@
+// The program that TestSelfHostLSPRandomEdits edits. It has one function for
+// each kind of body that the quick check of the language server can get wrong.
+import "core/cmp";
+import "std/array";
+import "std/option";
+import "std/string";
+
+const LIMIT: i32 = 40;
+
+const NAMES: string = "red green blue";
+
+@derive(cmp.Eq)
+enum Shape {
+  Dot,
+  Circle(Circle),
+  Box(Box),
+}
+
+@derive(cmp.Eq)
+struct Circle { radius: i32 }
+
+@derive(cmp.Eq)
+struct Box { width: i32, height: i32, label: string }
+
+struct Shelf { boxes: Box[], names: string[], seen: i32 }
+
+struct Count { value: Cell[i32] }
+
+trait Area {
+  function (self: Self) area(): i32;
+
+  function (self: Self) twice(): i32 {
+    self.area() * 2
+  }
+}
+
+impl Area for Circle {
+  function (self: Circle) area(): i32 {
+    self.radius * self.radius * 3
+  }
+}
+
+impl Area for Box {
+  function (self: Box) area(): i32 {
+    self.width * self.height
+  }
+
+  function (self: Box) twice(): i32 {
+    let whole: Self = self;
+    let taller = Box { ...whole, height: whole.height * 2 };
+    taller.area()
+  }
+}
+
+function area_of(s: Shape): i32 {
+  match s {
+    Dot => 0,
+    Circle(c) => c.area(),
+    Box(b) => {
+      let whole = b.twice();
+      whole / 2
+    },
+  }
+}
+
+function larger[T: Area](a: T, b: T): i32 {
+  let (x, y) = (a.area(), b.area());
+  if x > y { x } else { y }
+}
+
+function no_shelf(): Shelf {
+  Shelf { boxes: [], names: [], seen: 0 }
+}
+
+function (own s: Shelf) with_box(b: Box): Shelf {
+  let Shelf { boxes, names, seen } = s;
+  Shelf { boxes: boxes.append(b), names: names.append(b.label), seen: seen + 1 }
+}
+
+function (s: Shelf) widest(): Option[Box] {
+  let best: Option[Box] = None;
+  for b in s.boxes {
+    if let Some(known) = best {
+      if known.width >= b.width {
+        continue;
+      }
+    }
+    best = Some(b);
+  }
+  best
+}
+
+function (s: Shelf) label_at(i: i32): string {
+  if i < 0 || i >= s.names.len() {
+    return "none";
+  }
+  s.names[i]
+}
+
+// A view of the numbers before the first zero.
+function head(xs: [i32]): [i32] {
+  let end = 0;
+  while end < xs.len() && xs[end] != 0 {
+    end += 1;
+  }
+  xs[:end]
+}
+
+function words(text: string): string[] {
+  let out: string[] = [];
+  for part in text.split(" ") {
+    if part.len() > 0 {
+      out = out.append(part);
+    }
+  }
+  out
+}
+
+function filled(own xs: i32[], n: i32): i32[] {
+  let out = xs;
+  for i in 0..n {
+    out = out.append(i * i);
+  }
+  out
+}
+
+function scaled(xs: i32[], by: i32): i32[] {
+  xs.map((x: i32): i32 => x * by)
+}
+
+function (c: Count) bump(by: i32): i32 {
+  let next = c.value.get() + by;
+  c.value.set(next);
+  next
+}
+
+function counted(limit: i32): i32 {
+  let count = Count { value: cell_new(0) };
+  let step = (by: i32): i32 => count.bump(by);
+  while count.value.get() < limit {
+    let _ = step(7);
+  }
+  count.value.get()
+}
+
+function parsed(text: string): Result[i32, string] {
+  let total = 0;
+  for b in text {
+    if b < b'0' || b > b'9' {
+      return Err(f"not a digit: {b as i32}");
+    }
+    total = total * 10 + (b - b'0') as i32;
+  }
+  Ok(total)
+}
+
+function summed(texts: string[]): Result[i32, string] {
+  let total = 0;
+  for t in texts {
+    total += parsed(t)?;
+  }
+  Ok(total)
+}
+
+function ratio(a: i32, b: i32): f64 {
+  if b == 0 {
+    return 0.0;
+  }
+  a as f64 / (b as f64)
+}
+
+function shelf_of(labels: string[]): Shelf {
+  let shelf = no_shelf();
+  for i in 0..labels.len() {
+    shelf = shelf.with_box(Box { width: i + 1, height: 2, label: labels[i] });
+  }
+  shelf
+}
+
+function report(s: Shelf): string {
+  let out = f"{s.seen} boxes";
+  match s.widest() {
+    Some(b) => {
+      out += f", the widest is {b.label} with {b.area()}";
+    },
+    None => {
+      out += ", none is wide";
+    }
+  }
+  out
+}
+
+function main(): i32 {
+  let shelf = shelf_of(words(NAMES));
+  print(report(shelf));
+  print(shelf.label_at(1));
+  let squares = scaled(filled([], 5), 2);
+  let total = head([3, 4, 0, 5]).len() + squares.fold(0, (sum: i32, x: i32): i32 => sum + x);
+  if larger(Circle { radius: 2 }, Circle { radius: 3 }) > LIMIT {
+    return 1;
+  }
+  let shapes = [Shape.Dot, Shape.Circle(Circle { radius: 1 })];
+  for s in shapes {
+    total += area_of(s);
+  }
+  match summed(["12", "30"]) {
+    Ok(n) => {
+      total += n + counted(LIMIT);
+    },
+    Err(why) => {
+      print(why);
+    }
+  }
+  if ratio(total, 2) > 1.5 && shapes[0] == Shape.Dot { 0 } else { 2 }
+}

@@ -522,7 +522,7 @@ func TestPollBuiltinsAreStdlibOnly(t *testing.T) {
 func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{
 		{`ring_new(8)`, `d.io_uring()`},
-		{`ring_ctl(0i64, 1, 0, 0)`, `d.watch(3, 1)`},
+		{`ring_ctl(0i64, 1, 0, 0)`, `d.watch(3, reactor.READ)`},
 		{`ring_wait(0i64, [0, 0], 0)`, `d.wait_into([0, 0], None)`},
 		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(s, [0u8])`},
 		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(s, [0u8], 0)`},
@@ -533,7 +533,7 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
 				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
 			}
-			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction f(s: Socket): () { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; }\nfunction main(): i32 { return 0; }")
+			prog, _, err := modload.LoadSource("import \"std/async\";\nimport \"std/reactor\";\nfunction f(s: Socket): () { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; }\nfunction main(): i32 { return 0; }")
 			if err == nil {
 				_, err = Check(prog)
 			}
@@ -548,7 +548,7 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 func TestReactorBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{
 		{`reactor_new()`, `reactor.open()`},
-		{`reactor_ctl(3, 1, 4, 1)`, `reactor.open().watch(4, 1)`},
+		{`reactor_ctl(3, 1, 4, 1)`, `reactor.open().watch(4, reactor.READ)`},
 		{`reactor_wait(3, [0, 0], 0)`, `reactor.open().wait([0, 0], 0)`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")

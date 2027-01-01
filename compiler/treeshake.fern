@@ -1043,6 +1043,80 @@ pub function unreached(mod: ast.Module): bool[] {
   out
 }
 
+// The functions of `focus` and each function that their bodies reach.
+pub function reached_from(mod: ast.Module, focus: i32[]): bool[] {
+  let open = ts_open_tags(mod);
+  let free = ts_free_targets(mod);
+  let roots: string[] = [];
+  for fi in focus {
+    roots = util.append_all(roots, ts_widened(ts_func_refs(mod.funcs[fi], free).names, open, mod.funcs[fi]));
+  }
+  let keep = ts_kept_mask(mod, roots);
+  for fi in focus {
+    keep = keep.with(fi, true);
+  }
+  keep
+}
+
+// A part of a module. `unread` marks the functions that lost their body, and
+// `given` these and the other ones that a check of the part does not check.
+pub struct Part { mod: ast.Module, unread: bool[], given: bool[] }
+
+// The part of `mod` that a check of the functions `focus` reads. A method of a
+// trait stays without its body, because its type implements the trait.
+pub function part_of(mod: ast.Module, focus: i32[]): Part {
+  let keep = reached_from(mod, focus);
+  let funcs: ast.FuncDecl[] = [];
+  let unread: bool[] = [];
+  let given: bool[] = [];
+  for ki in 0..mod.funcs.len() {
+    let fd = mod.funcs[ki];
+    if keep[ki] || fd.impl_trait.len() > 0 {
+      funcs = funcs.append(if keep[ki] { fd } else { ast.FuncDecl { ...fd, body: [] } });
+      unread = unread.append(!keep[ki]);
+      given = given.append(!util.has_i32(focus, ki));
+    }
+  }
+  Part { mod: ast.Module { ...mod, funcs: funcs }, unread: unread, given: given }
+}
+
+// The keys of the `given` functions, without a key that a checked function has
+// too.
+pub function given_keys(part: Part): util.NameIndex {
+  let checked: string[] = [];
+  for ki in 0..part.given.len() {
+    if !part.given[ki] {
+      checked = checked.append(ast.decl_key(part.mod.funcs[ki]));
+    }
+  }
+  let keys: string[] = [];
+  for ki in 0..part.given.len() {
+    let key = ast.decl_key(part.mod.funcs[ki]);
+    if part.given[ki] && !util.has_str(checked, key) {
+      keys = keys.append(key);
+    }
+  }
+  util.name_index(keys)
+}
+
+// Whether the bodies of the typed form of a part reach a function that lost
+// its body.
+pub function part_reaches_unread(typed: ast.Module, unread: bool[]): bool {
+  let read: i32[] = [];
+  for ki in 0..unread.len() {
+    if !unread[ki] {
+      read = read.append(ki);
+    }
+  }
+  let keep = reached_from(typed, read);
+  for ki in 0..unread.len() {
+    if unread[ki] && keep[ki] {
+      return true;
+    }
+  }
+  false
+}
+
 // Whether the program of a typed module reaches a function of `drop`.
 pub function reaches_any(mod: ast.Module, drop: bool[]): bool {
   if drop.len() == 0 {

@@ -110,14 +110,14 @@ pub struct Recovery {
   smoothed_rtt: i64,
   rttvar: i64,
   min_rtt: i64,
-  first_rtt_sample: i64,
+  first_rtt_sample: Option[i64],
   pto_count: i32,
   max_ack_delay: i64,
   max_datagram: i64,
   bytes_in_flight: i64,
   cwnd: i64,
   ssthresh: i64,
-  recovery_start: i64,
+  recovery_start: Option[i64],
   handshake_confirmed: bool,
   peer_validated: bool,
   // What the last on_ack or on_timeout found, until outcome_taken: the
@@ -144,7 +144,7 @@ pub function new(max_datagram: i32, server: bool): Recovery {
   if window > 10 * md {
     window = 10 * md;
   }
-  Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: false }
+  Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: None, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: None, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: false }
 }
 
 pub function (r: Recovery) with_max_ack_delay(d: time.Duration): Recovery {
@@ -212,7 +212,7 @@ function (r: Recovery) __on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: 
   }
   let newest = acked[acked.len() - 1];
   if newest.pn == largest && __any_eliciting(acked) {
-    cur = cur.__rtt_sample(now - time.instant_nanos(newest.at), ack_delay, space);
+    cur = cur.__rtt_sample(now, now - time.instant_nanos(newest.at), ack_delay, space);
   }
   cur = cur.__ecn_marks(space, ack, time.instant_nanos(newest.at), now);
   cur = cur.__on_acked(acked).__detect_lost(space, now);
@@ -323,9 +323,9 @@ function __any_eliciting(ps: Sent[]): bool {
   false
 }
 
-function (r: Recovery) __rtt_sample(latest: i64, ack_delay: i64, space: PacketSpace): Recovery {
-  if r.first_rtt_sample == 0 {
-    return Recovery { ...r, latest_rtt: latest, min_rtt: latest, smoothed_rtt: latest, rttvar: latest / 2, first_rtt_sample: 1 as i64 };
+function (r: Recovery) __rtt_sample(now: i64, latest: i64, ack_delay: i64, space: PacketSpace): Recovery {
+  if r.first_rtt_sample.is_none() {
+    return Recovery { ...r, latest_rtt: latest, min_rtt: latest, smoothed_rtt: latest, rttvar: latest / 2, first_rtt_sample: Some(now) };
   }
   let min = r.min_rtt;
   if latest < min {
@@ -357,7 +357,7 @@ function (r: Recovery) __on_acked(acked: Sent[]): Recovery {
       continue;
     }
     flight -= p.size as i64;
-    if time.instant_nanos(p.at) <= r.recovery_start {
+    if r.__in_recovery(time.instant_nanos(p.at)) {
       continue;
     }
     if cwnd < r.ssthresh {
@@ -440,7 +440,7 @@ function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery {
   }
   let cur = Recovery { ...r, bytes_in_flight: flight }.__congestion_event(newest, now);
   if cur.__persistent(lost) {
-    cur = Recovery { ...cur, cwnd: 2 * cur.max_datagram, recovery_start: -1i64 };
+    cur = Recovery { ...cur, cwnd: 2 * cur.max_datagram, recovery_start: None };
   }
   cur
 }
@@ -448,36 +448,50 @@ function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery {
 // __congestion_event halves the window, once per round trip: a packet sent
 // before the current recovery period began starts no new one.
 function (r: Recovery) __congestion_event(sent: i64, now: i64): Recovery {
-  if sent <= r.recovery_start {
+  if r.__in_recovery(sent) {
     return r;
   }
   let half = r.cwnd / 2;
   if half < 2 * r.max_datagram {
     half = 2 * r.max_datagram;
   }
-  Recovery { ...r, recovery_start: now, ssthresh: half, cwnd: half }
+  Recovery { ...r, recovery_start: Some(now), ssthresh: half, cwnd: half }
 }
 
+// A packet sent at `at` is not after the start of the recovery period.
+function (r: Recovery) __in_recovery(at: i64): bool {
+  match r.recovery_start {
+    Some(start) => at <= start,
+    None => false,
+  }
+}
+
+// Persistent congestion (RFC 9002 section 7.6): two lost packets are far
+// apart in time, the two came after the first RTT sample, and each packet
+// between them is lost too. `lost` is in the order of the packet numbers.
 function (r: Recovery) __persistent(lost: Sent[]): bool {
-  if r.first_rtt_sample == 0 {
-    return false;
-  }
-  let span: Option[(i64, i64)] = None;
-  for p in lost {
-    if !p.ack_eliciting {
-      continue;
-    }
-    let at = time.instant_nanos(p.at);
-    span = match span {
-      Some((first, last)) => Some((if at < first { at } else { first }, __max(last, at))),
-      None => Some((at, at)),
-    };
-  }
-  let Some((first, last)) = span else {
+  let Some(sampled) = r.first_rtt_sample else {
     return false;
   };
   let duration = (r.smoothed_rtt + __max(4 * r.rttvar, GRANULARITY.as_nanos()) + r.max_ack_delay) * PERSISTENT_CONGESTION_THRESHOLD;
-  last - first > duration
+  let first: Option[i64] = None;
+  for i in 0..lost.len() {
+    if i > 0 && lost[i].pn != lost[i - 1].pn + 1 {
+      first = None;
+    }
+    let at = time.instant_nanos(lost[i].at);
+    if !lost[i].ack_eliciting || at < sampled {
+      continue;
+    }
+    let Some(start) = first else {
+      first = Some(at);
+      continue;
+    };
+    if at - start > duration {
+      return true;
+    }
+  }
+  false
 }
 
 function __max(a: i64, b: i64): i64 {

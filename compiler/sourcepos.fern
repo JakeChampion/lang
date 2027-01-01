@@ -10,6 +10,9 @@ pub struct Inlined { name: string, call: SourcePos }
 // entry is the position of the declaration. A line of 0 means the function has no positions.
 pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePos, inlined: Inlined[] }
 
+// A part of a source variable that is the constant `value`.
+pub struct DebugPart { part: i32, value: i32 }
+
 // The path of each source file, with the entry file first, and the directory of
 // the compile. With no files, the build has no debug information.
 pub struct Sources { files: string[], dir: string }

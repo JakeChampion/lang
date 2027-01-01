@@ -491,7 +491,7 @@ func TestSelfHostCheckPatternNameFollowsItsOpenPartAgreesWithGo(t *testing.T) {
 		"let b = Bx { v: (Some(7), 1) }; match b { Bx { v: (Some(q), r) } => { let z: u8 = q; print(z); }, _ => {} }",
 		"let b = Bx { v: (3, 7) }; match b { Bx { v: (3, q) } => { let z: u8 = q; print(z); }, _ => {} }",
 		"let b = Bx { v: (3, 7) }; match b { Bx { v: (3, q) } => { print(q); }, _ => {} } print(b.v.0 + 5000000000);",
-		"let b = Bx { v: (3, 7) }; match b { Bx { v: (p, q) } if p == y => { print(q); }, Bx { v: (r, t) } => { print(t); } } let z: i64 = b.v.0; print(z);",
+		"let b = Bx { v: (3, 7) }; match b { Bx { v: (p, q) } when p == y => { print(q); }, Bx { v: (r, t) } => { print(t); } } let z: i64 = b.v.0; print(z);",
 		"let b = Bx { v: (1.5, 7) }; match b { Bx { v: (p, q) } => { let z: f32 = p; print(z); } }",
 		"let b = [Bx { v: (1, 7) }]; match b[0] { Bx { v: (p, q) } => { let z: u8 = q; print(z); } }",
 		"let b = (Bx { v: (1, 7) }, 1); match b.0 { Bx { v: (p, q) } => { let z: u8 = q; print(z); } }",

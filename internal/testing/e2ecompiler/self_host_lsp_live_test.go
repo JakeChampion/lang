@@ -1,0 +1,291 @@
+package e2ecompiler
+
+import (
+	"bufio"
+	"io"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// lspLive is a server with FERN_DEBUG_LSP, which writes to stderr what each
+// check changed.
+type lspLive struct {
+	lspTalk
+	trace chan string
+}
+
+func startLiveLSP(t *testing.T, cmd *exec.Cmd) lspLive {
+	t.Helper()
+	r, w := io.Pipe()
+	cmd.Env = append(os.Environ(), "FERN_DEBUG_LSP=1")
+	cmd.Stderr = w
+	trace := make(chan string, 1024)
+	t.Cleanup(func() { _ = w.Close() })
+	go func() {
+		for lines := bufio.NewScanner(r); lines.Scan(); {
+			trace <- lines.Text()
+		}
+	}()
+	return lspLive{lspTalk: startLSP(t, cmd), trace: trace}
+}
+
+func (l lspLive) traced() string {
+	l.t.Helper()
+	select {
+	case s := <-l.trace:
+		return s
+	case <-time.After(2 * time.Minute):
+		l.t.Fatal("the server wrote no trace for two minutes")
+	}
+	panic("unreachable")
+}
+
+// checks sends a change, and gives what the quick check and the full check of
+// it published. quick is nil when no quick check ran. A check that publishes
+// nothing gives the diagnostics before it.
+func (l lspLive) checks(m lspMsg, before []placed) (quick, full []placed) {
+	l.t.Helper()
+	l.send(m)
+	now := before
+	for {
+		kind := l.traced()
+		if kind == "lsp: loaded" {
+			continue
+		}
+		switch l.traced() {
+		case "lsp: new diagnostics":
+			now = placements([]lspPublish{l.publish()})[0]
+		case "lsp: no change":
+		default:
+			l.t.Fatalf("the trace after %q does not say what changed", kind)
+		}
+		if kind != "lsp: quick check" {
+			return quick, now
+		}
+		quick = now
+	}
+}
+
+// loaded reads the trace of the load that makes a document live.
+func (l lspLive) loaded() {
+	l.t.Helper()
+	if s := l.traced(); s != "lsp: loaded" {
+		l.t.Fatalf("the trace is %q, want a load", s)
+	}
+}
+
+func lspChangeRange(uri string, r lspRange, text string) lspMsg {
+	return lspMsg{"method": "textDocument/didChange", "params": lspMsg{"textDocument": lspMsg{"uri": uri, "version": 2}, "contentChanges": []lspMsg{{"range": r, "text": text}}}}
+}
+
+const liveLib = `pub function shown(n: i32): string {
+  f"<{n}>"
+}
+
+function hidden(): i32 {
+  1
+}
+
+pub function last[T](xs: T[], other: T): T {
+  if xs.len() == 0 { other } else { xs[xs.len() - 1] }
+}
+`
+
+const liveMain = `import "std/array";
+import "./lib";
+
+struct Item { name: string, size: i32 }
+
+function total(items: Item[]): i32 {
+  let n = 0;
+  for it in items {
+    n += it.size;
+  }
+  n
+}
+
+function (own it: Item) renamed(name: string): Item {
+  Item { ...it, name: name }
+}
+
+function names(items: Item[]): string[] {
+  items.map((it: Item): string => it.name)
+}
+
+function main(): i32 {
+  let one = Item { name: "a", size: 1 };
+  let items = [one.renamed("b")];
+  print(lib.shown(total(items)));
+  print(names(items)[0]);
+  lib.last([1, 2], 0) - 2
+}
+`
+
+// An edit in the body of a function gets a quick check, which finds what the
+// full check finds.
+func TestSelfHostLSPQuickCheckX86_64(t *testing.T) {
+	s := buildLSPServers(t)
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{"lib.fern": liveLib, "main.fern": liveMain})
+	uri := fileURI(filepath.Join(dir, "main.fern"))
+	talk := startLiveLSP(t, s.selfHost())
+	if _, got := talk.checks(lspOpen(uri, liveMain), []placed{}); len(got) != 0 {
+		t.Fatalf("the program has findings: %+v", got)
+	}
+	talk.loaded()
+
+	with := func(old, new string) string {
+		if strings.Count(liveMain, old) != 1 {
+			t.Fatalf("%q is not in the program once", old)
+		}
+		return strings.Replace(liveMain, old, new, 1)
+	}
+	at := func(code string, l0, c0, l1, c1 int) placed { return placed{span(l0, c0, l1, c1), 1, "fern", code} }
+	before := []placed{}
+	for _, c := range []struct {
+		name  string
+		msg   lspMsg
+		quick bool
+		load  bool
+		want  []placed
+	}{
+		{"a wrong type", lspChange(uri, with("    n += it.size;\n", "    n += it.name;\n")), true, false, []placed{at("E009", 8, 6, 8, 7)}},
+		{"its repair", lspChange(uri, liveMain), true, false, []placed{}},
+		{"two lines and an unknown name", lspChange(uri, with("  let n = 0;\n", "  let n = 0;\n  let m = 1;\n  n += k;\n")), true, false, []placed{at("E001", 8, 7, 8, 8)}},
+		{"the next function keeps its findings", lspChange(uri, strings.Replace(with("  let n = 0;\n", "  let n = 0;\n  let m = 1;\n  n += k;\n"), "=> it.name", "=> it.nam", 1)), true, false, []placed{at("E001", 8, 7, 8, 8), at("E043", 20, 36, 20, 37)}},
+		{"the repair of the first moves the second", lspChange(uri, with("=> it.name", "=> it.nam")), true, false, []placed{at("E043", 18, 36, 18, 37)}},
+		{"both are good", lspChange(uri, liveMain), true, false, []placed{}},
+		{"a moved value", lspChange(uri, with("  print(lib.shown", "  print(one.name);\n  print(lib.shown")), true, false, []placed{at("E051", 23, 15, 23, 16)}},
+		{"a private name", lspChange(uri, with("lib.last([1, 2], 0)", "lib.hidden()")), true, false, []placed{at("E087", 26, 5, 26, 6)}},
+		{"a parse error", lspChange(uri, with("  let n = 0;\n", "  let n = ;\n")), false, false, []placed{at("P001", 6, 10, 6, 11)}},
+		{"a good text", lspChange(uri, liveMain), true, false, []placed{}},
+		{"a range", lspChangeRange(uri, span(22, 36, 22, 37), "x"), true, false, []placed{at("E001", 22, 36, 22, 37)}},
+		{"its repair as a range", lspChangeRange(uri, span(22, 36, 22, 37), "1"), true, false, []placed{}},
+		{"a brace that is not closed", lspChange(uri, with("  for it in items {\n", "  if n == 0 {\n  for it in items {\n")), false, false, nil},
+		{"the brace closed", lspChange(uri, with("    n += it.size;\n  }\n", "    n += it.siz;\n  }\n")), true, false, []placed{at("E043", 8, 11, 8, 12)}},
+		{"a signature", lspChange(uri, with("function total(items: Item[])", "function total(items: i32[])")), false, true, nil},
+		{"live again", lspChange(uri, with("  let n = 0;\n", "  let n = q;\n")), false, true, []placed{at("E001", 6, 10, 6, 11)}},
+		{"and quick", lspChange(uri, liveMain), true, false, []placed{}},
+	} {
+		quick, full := talk.checks(c.msg, before)
+		if c.load {
+			talk.loaded()
+		}
+		before = full
+		if (quick != nil) != c.quick {
+			t.Errorf("%s: a quick check ran: %v, want %v", c.name, quick != nil, c.quick)
+		}
+		if c.quick && !reflect.DeepEqual(quick, full) {
+			t.Errorf("%s: the quick check published %+v\nthe full check      %+v", c.name, quick, full)
+		}
+		if c.want != nil && !reflect.DeepEqual(full, c.want) {
+			t.Errorf("%s: published %+v\nwant      %+v", c.name, full, c.want)
+		}
+	}
+	if code := talk.end(); code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
+	}
+}
+
+var liveToken = regexp.MustCompile(`[A-Za-z_]\w*|\d+|"[^"]*"|[=!<>]=|&&|\|\||[+\-*/<>]`)
+
+// liveEdit gives a text with one changed line in a body: a word that another
+// word of its kind replaced, or a line that went, came or came twice.
+func liveEdit(r *rand.Rand, text string) string {
+	kind := func(w string) int {
+		switch {
+		case slices.Contains([]string{"let", "if", "for", "while", "in", "return", "else", "match", "function"}, w):
+			return 0
+		case regexp.MustCompile(`^[A-Za-z_]`).MatchString(w):
+			return 1
+		case regexp.MustCompile(`^\d`).MatchString(w):
+			return 2
+		}
+		return 3
+	}
+	lines := strings.Split(text, "\n")
+	for {
+		i := r.Intn(len(lines))
+		if !strings.HasPrefix(lines[i], "  ") || strings.Contains(lines[i], "function") {
+			continue
+		}
+		switch n := r.Intn(8); n {
+		case 0:
+			lines = slices.Delete(lines, i, i+1)
+		case 1:
+			lines = slices.Insert(lines, i, lines[i])
+		case 2:
+			if other := lines[r.Intn(len(lines))]; strings.HasPrefix(other, "  ") {
+				lines = slices.Insert(lines, i, other)
+			}
+		default:
+			words := liveToken.FindAllStringIndex(lines[i], -1)
+			near := liveToken.FindAllString(strings.Join(lines[max(0, i-20):min(len(lines), i+20)], "\n"), -1)
+			if len(words) == 0 {
+				continue
+			}
+			w, by := words[r.Intn(len(words))], near[r.Intn(len(near))]
+			if old := lines[i][w[0]:w[1]]; old == by || kind(old) == 0 || kind(old) != kind(by) {
+				continue
+			}
+			lines[i] = lines[i][:w[0]] + by + lines[i][w[1]:]
+		}
+		return strings.Join(lines, "\n")
+	}
+}
+
+// The quick check of a random edit finds what the full check finds. The edits
+// of a session build on each other until one does not get a quick check.
+func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("testdata", "lsp", "live.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := buildLSPServers(t)
+	uri := fileURI(filepath.Join(t.TempDir(), "live.fern"))
+	talk := startLiveLSP(t, s.selfHost())
+	good := string(src)
+	_, found := talk.checks(lspOpen(uri, good), []placed{})
+	if len(found) != 0 {
+		t.Fatalf("the program has findings: %+v", found)
+	}
+	talk.loaded()
+
+	r := rand.New(rand.NewSource(1))
+	text, quick := good, 0
+	for i := range 250 {
+		next := liveEdit(r, text)
+		if next == text {
+			continue
+		}
+		got, full := talk.checks(lspChange(uri, next), found)
+		found = full
+		if got != nil {
+			quick++
+			if !reflect.DeepEqual(got, full) {
+				t.Errorf("edit %d: the quick check published %+v\nthe full check %+v\nof the text\n%s", i, got, full, next)
+			}
+			text = next
+		}
+		if got == nil || i%12 == 11 {
+			if back, full := talk.checks(lspChange(uri, good), found); len(back)+len(full) > 0 {
+				t.Fatalf("edit %d: the good text has the findings %+v and %+v", i, back, full)
+			}
+			text, found = good, []placed{}
+		}
+	}
+	if quick < 125 {
+		t.Errorf("%d of 250 edits had a quick check, want 125 or more", quick)
+	}
+	if code := talk.end(); code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
+	}
+}

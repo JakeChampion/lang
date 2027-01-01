@@ -95,6 +95,22 @@ function test_access_stops_at_a_barrier(): test.TestOutcome {
   test.assert_eq(items.len().to_string() + " " + items[0].text, "1 ok")
 }
 
+// Two bars over a page, and a dialog with a shade over them.
+function test_access_goes_to_each_bar(): test.TestOutcome {
+  let page = tapped(scene.node(0, 0, 100, 100, scene.Blank), "page", 0);
+  let covered = tapped(scene.node(10, 2, 10, 10, scene.Blank), "covered", 0);
+  let beside = tapped(scene.node(10, 40, 10, 10, scene.Blank), "beside", 0);
+  let bar = (y: i32): scene.Node => scene.Node { ...scene.node(0, y, 100, 20, scene.Fill(red(), 0)), barrier: true };
+  let undo = tapped(scene.node(40, 0, 20, 20, scene.Blank), "undo", 0);
+  let pen = tapped(scene.node(40, 80, 20, 20, scene.Blank), "pen", 0);
+  let bars = [page, covered, beside, bar(0), undo, bar(80), pen];
+  let shade = tapped(scene.node(0, 0, 100, 100, scene.Fill(red(), 0)), "close", 0);
+  let dialog = scene.Node { ...scene.node(20, 20, 60, 60, scene.Fill(red(), 0)), barrier: true };
+  let ok = tapped(scene.node(40, 40, 20, 20, scene.Blank), "ok", 0);
+  let names = (ns: scene.Node[]): string => scene.access_items(ns).map((i: android.AccessItem): string => i.text).join(" ");
+  test.assert_eq(names(bars) + " | " + names(bars.concat([shade, dialog, ok])), "page beside undo pen | ok")
+}
+
 function test_a_description_is_a_text(): test.TestOutcome {
   let dot = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.fill(x, y, w, h, WHITE);
   let title = scene.Node { ...scene.node(10, 10, 30, 10, scene.Custom("title", 0, dot)), say: "Inbox" };
@@ -272,6 +288,7 @@ function main(): i32 {
   r = r.it("each node that acts and each lone text is an item", test_access_items);
   r = r.it("the id of an item follows its action", test_access_ids_are_stable_and_differ);
   r = r.it("a service reaches only the nodes after a barrier", test_access_stops_at_a_barrier);
+  r = r.it("a service reaches each bar of a screen", test_access_goes_to_each_bar);
   r = r.it("a description with no action is a text", test_a_description_is_a_text);
   r = r.it("a custom paint draws in its margin", test_custom_margin);
   r = r.it("render draws a fill between its clip rows", test_render_fill_and_clip);

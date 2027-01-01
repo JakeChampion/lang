@@ -115,6 +115,32 @@ function test_window(): test.TestOutcome {
   test.assert_eq(start + " " + grown + " " + halved + " " + p.window().to_string(), "12000 13200 4800 0")
 }
 
+// Packets 1 and 2 are lost 890 ms apart, with a round trip of 10 ms.
+function far_apart(r: recovery.Recovery, between: bool): recovery.Recovery {
+  let p = r.on_sent(recovery.ApplicationSpace, sent(1, 10 * MS));
+  if between {
+    p = p.on_sent(recovery.ApplicationSpace, sent(2, 300 * MS));
+  }
+  let next = if between { 3 } else { 2 };
+  p = sending(p, next, next + 3, 900 * MS);
+  let ranges = [frames.AckRange { low: next + 3, high: next + 3 }];
+  if between {
+    ranges = ranges.append(frames.AckRange { low: 2, high: 2 });
+  }
+  p.on_ack(recovery.ApplicationSpace, frames.Ack { delay: 0, ranges: ranges, ecn: None }, time.DURATION_ZERO, at_ns(910 * MS), next + 3)
+}
+
+// The window goes to its smallest size only when each packet between the two
+// lost ones is lost too, and the two came after the first RTT sample.
+function test_persistent_congestion(): test.TestOutcome {
+  let fresh = recovery.new(1200, true).confirmed();
+  let sampled = acked(sending(fresh, 0, 0, 0), ack(0, 0), 10 * MS, 0);
+  let proven = far_apart(sampled, false).cwnd.to_string();
+  let broken = far_apart(sampled, true).cwnd.to_string();
+  let unsampled = far_apart(sending(fresh, 0, 0, 0), false).cwnd.to_string();
+  test.assert_eq(proven + " " + broken + " " + unsampled, "2400 7800 6600")
+}
+
 function marked(low: i64, high: i64, ce: i64): frames.Ack {
   frames.Ack { delay: 0 as i64, ranges: [frames.AckRange { low: low, high: high }], ecn: Some(frames.Ecn { ect0: high + 1 - ce, ect1: 0 as i64, ce: ce }) }
 }
@@ -155,6 +181,7 @@ function main(): i32 {
   r = r.it("the probe timeout", test_probe_timeout);
   r = r.it("the space of the probe", test_probe_space);
   r = r.it("the congestion window", test_window);
+  r = r.it("persistent congestion", test_persistent_congestion);
   r = r.it("a bad ACK, and discarding a space", test_refusal_and_discard);
   r = r.it("an ECN-CE count that rises", test_ecn_ce);
   r.finish()

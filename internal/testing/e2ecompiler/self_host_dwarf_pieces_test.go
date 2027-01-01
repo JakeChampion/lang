@@ -197,6 +197,13 @@ func dwarfPieces(t *testing.T, expr []byte) (count, present int) {
 		case op == 0x90, op >= 0x70 && op <= 0x8f, op == 0x91: // DW_OP_regx, DW_OP_breg0..31, DW_OP_fbreg
 			i = leb(i)
 			located = true
+		case op == 0x11: // DW_OP_consts
+			i = leb(i)
+			if i >= len(expr) || expr[i] != 0x9f { // DW_OP_stack_value
+				t.Fatal("constant is not a stack value")
+			}
+			i++
+			located = true
 		default:
 			t.Fatalf("unexpected location opcode %#x", op)
 		}

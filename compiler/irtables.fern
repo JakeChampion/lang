@@ -1066,7 +1066,9 @@ pub struct LowerResult {
 }
 
 // A source binding held in parts: slots[k] holds the part of `ty` at byte 8 * k.
-pub struct DebugPieces { name: string, ty: string, slots: i32[] }
+// `known` has the parts that are constants. A scalar that is a constant is a
+// row of one part.
+pub struct DebugPieces { name: string, ty: string, param: bool, slots: i32[], known: sourcepos.DebugPart[] }
 
 pub struct Lowered {
   ops: ir.Op[],
