@@ -25,7 +25,7 @@ function fixture(row: i32): ssasem.Func {
     semrecords.Variant { name: "None", fields: [] }];
   let layout = semrecords.BuiltinSum;
   if (row == 8) { layout = semrecords.OwnVariants; }
-  let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, names: semrecords.no_names() }];
+  let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() }];
   let constant = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 0, args: [], imm: 7, str: "", counted: false };
   if (row == 6) { constant = ssa.SInst { ...constant, kind_tag: ssa.ConstStrIns, str: "payload" }; }
   let fallback = constant;

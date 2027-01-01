@@ -402,7 +402,7 @@ function retype_record(p: Plan, r: semrecords.Record): semrecords.Record {
     let held = if i > 0 && typeinfo.is_env(ty) { captures[i - 1] } else { retype(p, r.fields[i].ty) };
     fields = fields.append(semrecords.Field { ...r.fields[i], ty: held });
   }
-  semrecords.own_checked(semrecords.Record { ...r, ty: ty, fields: fields, declared: if semtypes.equal(ty, r.ty) { r.fields } else { [] } })
+  semrecords.own_checked(semrecords.Record { ...r, ty: ty, fields: fields, declared: if semtypes.equal(ty, r.ty) { r.fields } else { [] }, id: 0, needs: semrecords.unknown_needs() })
 }
 
 // A field that changes gets a `$` in its name (semrecords.Variant.relaid). An
@@ -425,7 +425,7 @@ function retype_enum(p: Plan, e: semrecords.Enum): semrecords.Enum {
     }
     variants = variants.append(semrecords.Variant { ...v, fields: fields });
   }
-  semrecords.own_checked_enum(semrecords.Enum { ...e, ty: retype(p, e.ty), variants: variants })
+  semrecords.own_checked_enum(semrecords.Enum { ...e, ty: retype(p, e.ty), variants: variants, id: 0, needs: semrecords.unknown_needs() })
 }
 
 // `records` and `enums` with no newtype, and with one entry for each type.
@@ -522,8 +522,8 @@ function tables_of(p: Plan, starts: Starts, f: ssasem.Func): Tables {
 function with_plain(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
   let plain = starts.plain;
   for i in 0..f.records.list.len() {
-    if semrecords.place_of(plain, f.records.ids[i]) < 0 && p.types.find(f.records.list[i].ty) < 0 {
-      plain = semrecords.with_place(plain, f.records.ids[i], 0);
+    if semrecords.place_of(plain, f.records.list[i].id) < 0 && p.types.find(f.records.list[i].ty) < 0 {
+      plain = semrecords.with_place(plain, f.records.list[i].id, 0);
     }
   }
   Starts { ...starts, plain: plain }
@@ -531,7 +531,7 @@ function with_plain(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
 
 function touched(p: Plan, plain: i32[], f: ssasem.Func): bool {
   for i in 0..f.records.list.len() {
-    if semrecords.place_of(plain, f.records.ids[i]) < 0 && p.types.find(f.records.list[i].ty) >= 0 {
+    if semrecords.place_of(plain, f.records.list[i].id) < 0 && p.types.find(f.records.list[i].ty) >= 0 {
       return true;
     }
   }

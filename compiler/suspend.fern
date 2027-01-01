@@ -976,8 +976,17 @@ function open_scope(t: Tx, r: irtables.LowerState, set: Set, ops: ir.Op[], at: i
   Tx { ...t2, carry: t2.carry.append(c.carried) }
 }
 
+function dump_name(): Option[string] {
+  util.debug_env("FERN_DEBUG_SUSPEND_DUMP", "FERN_SUSPEND_DUMP")
+}
+
+// True when the environment asks for the dump of a function.
+pub function dumps(): bool {
+  dump_name().is_some()
+}
+
 pub function dump_state_if_asked(r: irtables.LowerState, stage: string): () {
-  match util.debug_env("FERN_DEBUG_SUSPEND_DUMP", "FERN_SUSPEND_DUMP") {
+  match dump_name() {
     Some(name) => {
       if name != r.name {
         return;
