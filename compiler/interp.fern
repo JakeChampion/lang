@@ -5011,7 +5011,7 @@ function call_host_tcp_io(name: string, args: Value[]): Value {
     return v_int(tcp_send_bytes(sock, arg_bytes(args, 1)));
   }
   if name == "tcp_send_buf" {
-    return v_int(tcp_send_buf(sock, buf_handle_of(arg_at(args, 1)), arg_i32(args, 2)));
+    return v_int(net_count(net.write_buf(sock, buf_handle_of(arg_at(args, 1)), arg_i32(args, 2))));
   }
   if name == "tcp_recv_into" {
     let buf = arg_bytes(args, 1);
@@ -5021,11 +5021,75 @@ function call_host_tcp_io(name: string, args: Value[]): Value {
   }
   if name == "tcp_addr_into" {
     let rec = arg_bytes(args, 2);
-    let n = tcp_addr_into(sock, arg_bool(args, 1), rec);
+    let n = net_count(net.addr_into(sock, arg_bool(args, 1), rec));
     arr_fill(arg_at(args, 2), bytes_as_i64s(rec));
     return v_int(n);
   }
-  v_int(tcp_sendfile(sock, arg_i32(args, 1), arg_i32(args, 2)))
+  v_int(net_count(net.send_file(sock, arg_i32(args, 1), arg_i32(args, 2))))
+}
+
+// The operation numbers are those of tcp_socket_ctl in docs/BACKEND-PARITY.md.
+function call_host_socket_ctl(sock: Socket, op: i32, arg: i32): Value {
+  let on = arg != 0;
+  if op == 1 {
+    return net_status(net.set_nodelay(sock, on));
+  }
+  if op == 2 {
+    return net_status(net.set_keepalive(sock, on));
+  }
+  if op == 3 {
+    return net_status(net.set_nonblocking(sock, on));
+  }
+  if op == 4 {
+    return net_status(net.shutdown(sock, shutdown_of(arg)));
+  }
+  if op == 5 {
+    return net_status(net.connect_result(sock));
+  }
+  if op == 6 {
+    return v_int(net_count(net.send_queue(sock)));
+  }
+  if op == 7 {
+    return v_int(net.peer_key(sock).unwrap_or(0));
+  }
+  if op == 8 {
+    return net_status(net.steer_by_cpu(sock));
+  }
+  call_host_datagram_ctl(sock, op, arg)
+}
+
+// Each of 11 to 18 is one option for one family, and std/net sets the option of both.
+function call_host_datagram_ctl(sock: Socket, op: i32, arg: i32): Value {
+  let on = arg != 0;
+  if op == 9 {
+    return net_status(net.set_broadcast(sock, on));
+  }
+  if op == 10 {
+    return net_status(net.set_udp_gro(sock, on));
+  }
+  if op == 11 || op == 12 {
+    return net_status(net.set_recv_tos(sock, on));
+  }
+  if op == 13 || op == 14 {
+    return net_status(net.set_multicast_ttl(sock, arg));
+  }
+  if op == 15 || op == 16 {
+    return net_status(net.set_multicast_loop(sock, on));
+  }
+  if op == 17 || op == 18 {
+    return net_status(net.set_multicast_interface(sock, arg));
+  }
+  v_int(-errno.to_host(errno.EINVAL))
+}
+
+function shutdown_of(how: i32): net.Shutdown {
+  if how == 0 {
+    return net.Read;
+  }
+  if how == 1 {
+    return net.Write;
+  }
+  net.Both
 }
 
 // A guest close borrows the number its value shares, so the host close is unchecked.
@@ -5035,11 +5099,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
     return socket_number(tcp_accept(sock));
   }
   if name == "tcp_accept_with" {
-    let accepted = tcp_accept(sock);
-    if accepted.fd >= 0 && arg_bool(args, 1) {
-      tcp_socket_ctl(accepted, 3, 1);
-    }
-    return socket_number(accepted);
+    return opened_socket(net.accept_with(sock, arg_bool(args, 1)));
   }
   if util.has_str(["tcp_close", "__tcp_close_unchecked"], name) {
     unsafe {
@@ -5049,7 +5109,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
   match name {
     "tcp_local_port" => v_int(tcp_local_port(sock)),
     "tcp_pollable" => v_int(poll.socket(sock.fd).token),
-    "tcp_socket_ctl" => v_int(tcp_socket_ctl(sock, arg_i32(args, 1), arg_i32(args, 2))),
+    "tcp_socket_ctl" => call_host_socket_ctl(sock, arg_i32(args, 1), arg_i32(args, 2)),
     _ => v_err("undefined function: " + name),
   }
 }
