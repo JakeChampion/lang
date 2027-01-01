@@ -108,6 +108,9 @@ pub const OBJECTS: i32 = 37;
 // The fifths of a dot that wait on the console of 50 pictures a second.
 pub const PART: i32 = 38;
 
+// The light gun in the second port, in the form of gun.fern.
+pub const GUN: i32 = 39;
+
 pub const FOUND: i32 = 40;
 
 // The words of the sound. apu.fern names the words from 64 to 159.

@@ -437,6 +437,19 @@ pub function rewinds(l: Layout, points: [f32]): bool {
   false
 }
 
+// The place in the picture of a finger that is on it and on no button, in
+// parts of 1 of its width and its height, or -1 for no such finger.
+pub function aimed(l: Layout, points: [f32]): (f32, f32) {
+  for k in 0..points.len() / 2 {
+    let x = points[k * 2];
+    let y = points[k * 2 + 1];
+    if look.contains(l.lcd, x, y) && finger_keys(l, x, y) == 0 {
+      return ((x - l.lcd.x as f32) / (l.lcd.w as f32), (y - l.lcd.y as f32) / (l.lcd.h as f32));
+    }
+  }
+  (-1.0f32, 0.0f32)
+}
+
 // The buttons that the fingers hold. `points` has the x and then the y of
 // each finger on the window.
 pub function keys_for(l: Layout, points: [f32]): i32 {
