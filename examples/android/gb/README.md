@@ -213,7 +213,8 @@ Turn the phone on its side to have the display in the middle and the buttons
 on the two sides. SCREEN in the settings can keep one of the two forms.
 
 The phone vibrates when a finger goes down on a button. VIBRATION in the settings
-stops that.
+stops that. The app
+has the permission VIBRATE for this.
 
 The second machine and the fourth machine have the buttons L and R also.
 They are below the display. The fourth machine also has X and Y. On the fifth
