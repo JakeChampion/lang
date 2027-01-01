@@ -1999,6 +1999,14 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			}
 			return
 		}
+		source, whole := c.readSource(e, path)
+		switch source.(type) {
+		case *ast.ArrayLit, *ast.Call, *ast.StructLit, *ast.TupleLit:
+			if len(whole) > 0 {
+				c.walkLitInitParts(source, whole, visit)
+				return
+			}
+		}
 	case *ast.Call:
 		if step := c.litArraySteps[x]; step.recv != nil {
 			c.walkLitInitParts(step.recv, path, visit)
@@ -2168,12 +2176,12 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, c.litTreeLocals)
+		return c.litReadLocals(x, acc, false)
 	case *ast.Index:
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, c.litTreeLocals)
+		return c.litReadLocals(x, acc, false)
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litTreeLocals(x.Operand, acc)
@@ -2223,18 +2231,19 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 	return acc, false
 }
 
-// litReadLocals gives the locals that tree finds in each literal part that e, a
-// read of a composite literal such as `(x, 1).0`, can yield.
-func (c *checker) litReadLocals(e ast.Expr, acc []*litLocal, tree func(ast.Expr, []*litLocal) ([]*litLocal, bool)) ([]*litLocal, bool) {
-	parts := c.litReadParts(e)
-	for _, p := range parts {
-		locals, open := tree(p, acc)
-		if !open {
-			return acc, false
-		}
-		acc = locals
+// litReadLocals is litTreeLocals, or litFloatTreeLocals when float holds, for e,
+// a read of a composite literal such as `(x, 1).0`, or of a generic call of a
+// local such as `id(x).v`.
+func (c *checker) litReadLocals(e ast.Expr, acc []*litLocal, float bool) ([]*litLocal, bool) {
+	source, path := c.readSource(e, nil)
+	if len(path) == 0 {
+		return acc, false
 	}
-	return acc, len(parts) > 0
+	locals, open := c.litPartLocalsAll([]argPart{{arg: source, path: path}}, nil, float)
+	if _, call := source.(*ast.Call); !open || call && len(locals) == 0 {
+		return acc, false
+	}
+	return append(acc, locals...), true
 }
 
 // litFloatTreeLocals is litTreeLocals for a float literal tree.
@@ -2255,7 +2264,7 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		if acc, open := c.litReadLocals(x, acc, c.litFloatTreeLocals); open {
+		if acc, open := c.litReadLocals(x, acc, true); open {
 			return acc, true
 		}
 		return c.litFloatCallLocals(x, acc)
@@ -2263,7 +2272,7 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		if acc, open := c.litReadLocals(x, acc, c.litFloatTreeLocals); open {
+		if acc, open := c.litReadLocals(x, acc, true); open {
 			return acc, true
 		}
 		return c.litFloatCallLocals(x, acc)
@@ -3252,12 +3261,6 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		}
 	case *ast.Binary, *ast.Unary, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 	case *ast.FieldAccess, *ast.Index:
-		if parts := c.wholeReadArgs(x, nil); len(parts) > 0 {
-			if locals, open := c.litPartLocalsAll(parts, nil, isFloat); open && len(locals) > 0 {
-				return locals[0]
-			}
-			return nil
-		}
 	default:
 		return nil
 	}
@@ -3277,32 +3280,74 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 	return locals[0]
 }
 
-// wholeReadArgs gives the argument parts that e, a read at path of a generic call
-// that returns its type parameter, can yield, such as the `x` of `id((x, 1)).0`.
-func (c *checker) wholeReadArgs(e ast.Expr, path []int) []argPart {
+// readSource gives the value that e, the part at path of a chain of reads, reads
+// from, and the path of the part in its type. For `id((x, 1)).0` it is the call
+// and the path 0. The path is nil when a field has no type parameter at path.
+func (c *checker) readSource(e ast.Expr, path []int) (ast.Expr, []int) {
 	switch x := e.(type) {
+	case *ast.Index:
+		if x.IsString || x.IsSlice {
+			return nil, nil
+		}
+		return c.readSource(x.Array, append([]int{0}, path...))
 	case *ast.FieldAccess:
 		if k, err := strconv.Atoi(x.Field); err == nil {
-			return c.wholeReadArgs(x.Target, append([]int{k}, path...))
+			return c.readSource(x.Target, append([]int{k}, path...))
 		}
-	case *ast.Index:
-		if !x.IsString && !x.IsSlice {
-			return c.wholeReadArgs(x.Array, append([]int{0}, path...))
-		}
-	case *ast.Call:
-		call, fn, declared := c.genericCallProjection(x)
-		pt, whole := declared.(ast.ParamType)
-		if call == nil || !whole || len(path) == 0 {
-			return nil
-		}
-		parts, ok := typeParamArgParts(fn, call, pt.Name)
+		st, ok := c.readType(x.Target).(ast.StructType)
 		if !ok {
+			return nil, nil
+		}
+		sd := c.info.Structs[st.Name]
+		f := structField(sd, x.Field)
+		if f == nil {
+			return nil, nil
+		}
+		for k := range len(path) + 1 {
+			if pt, ok := typeAt(f.Type, path[:k]).(ast.ParamType); ok {
+				return c.readSource(x.Target, append([]int{slices.Index(sd.TypeParams, pt.Name)}, path[k:]...))
+			}
+		}
+		return nil, nil
+	}
+	return e, path
+}
+
+// readType is the type of e, a local, a literal, a generic call or a chain of
+// reads of one. It is nil for another value.
+func (c *checker) readType(e ast.Expr) ast.Type {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if decl := c.litCompositeReads[x]; decl != nil {
+			return decl.Type
+		}
+	case *ast.StructLit:
+		return ast.StructType{Name: x.TypeName, Args: x.TypeArgs}
+	case *ast.Call:
+		call, fn, t := c.genericCallProjection(x)
+		if call == nil {
 			return nil
 		}
-		for i := range parts {
-			parts[i].path = append(slices.Clone(parts[i].path), path...)
+		sub := map[string]ast.Type{}
+		for k, tp := range fn.TypeParams {
+			sub[tp] = call.TypeArgs[k]
 		}
-		return parts
+		return substituteType(t, sub)
+	case *ast.Index:
+		if al, ok := x.Array.(*ast.ArrayLit); ok && len(al.Elems) > 0 {
+			return c.readType(al.Elems[0])
+		}
+		if at, ok := c.readType(x.Array).(ast.ArrayType); ok {
+			return at.Elem
+		}
+	case *ast.FieldAccess:
+		if tl, ok := x.Target.(*ast.TupleLit); ok {
+			if k, err := strconv.Atoi(x.Field); err == nil && k < len(tl.Elems) {
+				return c.readType(tl.Elems[k])
+			}
+			return nil
+		}
+		return c.declaredFieldType(c.readType(x.Target), x.Field)
 	}
 	return nil
 }

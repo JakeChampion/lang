@@ -18342,6 +18342,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.expectedType = nil
 		ft := c.fieldAccessType(n, s, c.checkExpr(n.Target, s))
 		c.noteLitField(n, ft, s)
+		switch readRoot(n).(type) {
+		case *ast.ArrayLit, *ast.StructLit, *ast.TupleLit:
+			if holdsPolymorphicNumeric(ft) {
+				// A later use can settle a local in the literal.
+				c.onLitSettled = append(c.onLitSettled, func() { c.retypeLitStructs(n) })
+			}
+		}
 		return ft
 	}
 	return nil

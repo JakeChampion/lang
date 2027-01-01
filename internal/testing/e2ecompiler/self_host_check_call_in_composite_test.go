@@ -324,6 +324,35 @@ func TestSelfHostCheckCompositeFieldBesideATypedPartAgreesWithGo(t *testing.T) {
 	})
 }
 
+// A number read from a value that holds an open struct local stays open with
+// that local (#22347).
+func TestSelfHostCheckReadOfACallOfAnOpenStructAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T\n}\n" +
+		"function (b: Box[T]) me(): Box[T] {\n  return b;\n}\n" +
+		"function (b: Box[T]) sm(o: Box[T]): Box[T] {\n  return o;\n}\n" +
+		"function same[T](b: Box[T], o: Box[T]): Box[T] {\n  return o;\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let c = args().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: 2 };\n  "
+	linesAgreeWithGo(t, before, "\n  let z: i64 = a.v;\n  return 0;\n}\n", []string{
+		"print(a.me().v);",
+		"print(same(a, a).v);",
+		"print(a.me().v + 1);",
+		"print(-a.me().v);",
+		"print(a.me().me().v);",
+		"let c1 = a.me().v;",
+		"let c1 = a.me().v + 1;",
+		"print((a, 1).0.v);",
+		"print([a][0].v);",
+		"print(Box { v: a }.v.v);",
+		"let c1 = Box { v: a }.v.v;",
+		"let c1 = Box { v: a }.v;",
+		"let c1 = ident((a, 1)).0;",
+		"let c1 = (a, 1).0.v;",
+		"print(a.me().v + w);",
+	})
+}
+
 // The type that a use gives to the result of a method sets the width of the
 // wide literals in the receiver.
 func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {
