@@ -193,6 +193,25 @@ pub function height(c: Console): i32 {
   }
 }
 
+// The size of the last whole picture of the machine with all its dots. Some
+// programs show more of them than `width` and `height` tell.
+pub function dots(c: Console): (i32, i32) {
+  match c {
+    Snes(m) => snes.dots(m),
+    Drive(m) => drive.dots(m),
+    _ => (width(c), height(c)),
+  }
+}
+
+// The colour of one of those dots, as `pixel` gives it.
+pub function dot(c: Console, x: i32, y: i32): i32 {
+  match c {
+    Snes(m) => snes.dot(m, x, y),
+    Drive(m) => drive.dot(m, x, y),
+    _ => pixel(c, x, y),
+  }
+}
+
 // The bit of a machine for each of the buttons, in the order of their
 // bits here.
 const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x200, 0x100];

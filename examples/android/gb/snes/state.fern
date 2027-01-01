@@ -161,6 +161,10 @@ pub const IRQ_TO: i32 = 134;
 // A word that is always 0.
 pub const NO_WORD: i32 = 135;
 
+// The bytes of the block with the fine picture at its end. SIZE has those
+// before it.
+pub const WHOLE: i32 = 136;
+
 // The registers of the display that are wider than a byte.
 pub const H_SCROLL: i32 = 48;
 

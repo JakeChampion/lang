@@ -143,6 +143,10 @@ pub const LEVELS: i32 = 457;
 // The scroll to the right and then down of each layer in this line.
 pub const SCROLLS: i32 = 459;
 
+// The bytes of the block with the fine picture at its end. SIZE has those
+// before it.
+pub const WHOLE: i32 = 463;
+
 // The cycle at which a copy inside the display ends.
 pub const BUSY: i32 = 454;
 

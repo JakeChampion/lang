@@ -1,0 +1,130 @@
+// The fine picture of a machine: one with 512 dots in a line, or with the
+// lines of two half pictures. It is at the end of the memory of the machine,
+// after the ROM, so the state of a game does not have it.
+import "./block";
+
+// The dots of a fine line, and the lines of the machine with the most.
+pub const WIDE: i32 = 512;
+
+const LINES: i32 = 240;
+
+// The first words: the size of the fine picture that shows, or 0 for none,
+// the count of the fine lines of the next picture, and 1 after a picture of
+// two halves.
+const SHOWN_W: i32 = 0;
+
+const SHOWN_H: i32 = 1;
+
+const COUNT: i32 = 2;
+
+const WAS_TALL: i32 = 3;
+
+// A byte for each line of the next picture: 1 for a fine line.
+const MARKS: i32 = 16;
+
+const ROW: i32 = WIDE * 2;
+
+const BACK: i32 = 256;
+
+const FRONT: i32 = BACK + LINES * ROW;
+
+const SIZE: i32 = FRONT + 2 * LINES * ROW;
+
+// The bytes that a machine adds to its memory. The fine picture starts at a
+// multiple of 4.
+pub const BYTES: i32 = SIZE + 4;
+
+// The fine picture of the block `g`, at the offset `at`.
+pub struct Fine { g: block.Block, at: i32 }
+
+// The fine picture in a block of `bytes` bytes.
+pub function of(g: block.Block, bytes: i32): Fine {
+  Fine { g: g, at: bytes - SIZE & ~3 }
+}
+
+function (f: Fine) get(word: i32): i32 {
+  block.get(f.g, f.at / 4 + word)
+}
+
+function (f: Fine) set(word: i32, v: i32): () {
+  block.set(f.g, f.at / 4 + word, v);
+}
+
+// The line `y` of the next picture is a fine one. The result is the offset
+// of its 512 dots.
+pub function line(f: Fine, y: i32): i32 {
+  block.set_byte(f.g, f.at + MARKS + y, 1);
+  f.set(COUNT, f.get(COUNT) + 1);
+  f.at + BACK + y * ROW
+}
+
+// The count of the fine lines of the next picture.
+pub function lines(f: Fine): i32 {
+  f.get(COUNT)
+}
+
+// A usual picture of `w` by `h` dots at the offset `from`, with `stride`
+// dots from one line to the next.
+pub struct Plain { from: i32, stride: i32, w: i32, h: i32 }
+
+// The line `y` of a usual picture goes in the line at `to`, with `times` dots
+// for each of its dots.
+function copied(f: Fine, p: Plain, y: i32, to: i32, times: i32): () {
+  let from = p.from + y * p.stride * 2;
+  if times == 1 {
+    block.copy(f.g, to, from, p.w * 2);
+    return;
+  }
+  for x in 0..p.w {
+    let c = block.half(f.g, from + x * 2);
+    block.set(f.g, to / 4 + x, c << 16 | c);
+  }
+}
+
+// The next picture is whole, and it shows. `p` is the same picture with the
+// usual dots. `half` is the half that it is, 0 or 1, or -1 for a picture
+// that is not a half.
+pub function ended(f: Fine, p: Plain, half: i32): () {
+  let fine = f.get(COUNT) > 0;
+  let tall = half >= 0;
+  f.set(SHOWN_W, 0);
+  if !fine && !tall {
+    f.set(WAS_TALL, 0);
+    return;
+  }
+  let first = tall && f.get(WAS_TALL) == 0;
+  for y in 0..p.h {
+    let marked = block.byte(f.g, f.at + MARKS + y) != 0;
+    let to = f.at + FRONT + (if tall { y * 2 + half } else { y }) * ROW;
+    if marked {
+      block.copy(f.g, to, f.at + BACK + y * ROW, ROW);
+      block.set_byte(f.g, f.at + MARKS + y, 0);
+    } else {
+      copied(f, p, y, to, if fine { 2 } else { 1 });
+    }
+    // A usual line beside fine ones is the same in the two halves.
+    if first || tall && fine && !marked {
+      block.copy(f.g, f.at + FRONT + (y * 2 + 1 - half) * ROW, to, ROW);
+    }
+  }
+  f.set(COUNT, 0);
+  f.set(WAS_TALL, if tall { 1 } else { 0 });
+  f.set(SHOWN_W, if fine { WIDE } else { p.w });
+  f.set(SHOWN_H, if tall { p.h * 2 } else { p.h });
+}
+
+// The machine went to a different moment, and the fine picture is not of
+// that moment.
+pub function clear(f: Fine): () {
+  f.set(SHOWN_W, 0);
+}
+
+// The size of the fine picture that shows. The width is 0 if none does.
+pub function size(f: Fine): (i32, i32) {
+  (f.get(SHOWN_W), f.get(SHOWN_H))
+}
+
+// The colour of the dot at `x` and `y` of the fine picture.
+pub function dot(f: Fine, x: i32, y: i32): i32 {
+  block.half(f.g, f.at + FRONT + y * ROW + x * 2)
+}

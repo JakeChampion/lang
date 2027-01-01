@@ -127,9 +127,9 @@ function within(f: draw.Frame, r: look.Rect): bool {
   r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width() && r.y + r.h <= f.height()
 }
 
-// The colour on the window of the pixel at (`x`, `y`) of the machine `m`.
-function pixel_color(m: console.Console, colors: [i32], soft: bool, x: i32, y: i32): i32 {
-  let color = shown(colors, console.pixel(m, x, y));
+// The colour on the window of a pixel `pixel` of the machine.
+function pixel_color(colors: [i32], soft: bool, pixel: i32): i32 {
+  let color = shown(colors, pixel);
   if soft { softened(color) } else { color }
 }
 
@@ -147,7 +147,7 @@ function screen(f: draw.Frame, l: panel.Layout, m: console.Console, v: View): ()
     for y in 0..console.height(m) {
       let row = f.bits() + (((r.y + y * l.scale) * f.stride() + r.x) * 4) as usize;
       for x in 0..console.width(m) {
-        let color = pixel_color(m, colors, soft, x, y);
+        let color = pixel_color(colors, soft, console.pixel(m, x, y));
         for k in 0..l.scale {
           __store_i32(row + ((x * l.scale + k) * 4) as usize, color);
         }
@@ -218,7 +218,7 @@ function opening(f: draw.Frame, l: panel.Layout, v: View): () {
 }
 
 // The last whole picture of the machine `m` on the frame `small`, which
-// has the size of that picture: one pixel for each pixel of the machine.
+// has the size that `console.dots` tells.
 pub function picture(small: draw.Frame, m: console.Console, v: View): () {
   let colors = shades(v.palette);
   let soft = v.soft && console.soft(m);
@@ -226,7 +226,7 @@ pub function picture(small: draw.Frame, m: console.Console, v: View): () {
     for y in 0..small.height() {
       let row = small.bits() + (y * small.stride() * 4) as usize;
       for x in 0..small.width() {
-        __store_i32(row + (x * 4) as usize, pixel_color(m, colors, soft, x, y));
+        __store_i32(row + (x * 4) as usize, pixel_color(colors, soft, console.dot(m, x, y)));
       }
     }
   }
