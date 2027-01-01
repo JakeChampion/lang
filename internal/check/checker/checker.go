@@ -13484,6 +13484,44 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
+// receiverWidensFirst reports whether the wide literals in the receiver recv
+// give its type before the method name takes its type arguments. This is so
+// when the type expected of the result cannot give another width. For a
+// receiver that is a method call, a field or an element, it is also so when
+// that type gives none.
+func (c *checker) receiverWidensFirst(recv ast.Expr, name string, expected ast.Type) bool {
+	fn, sig := c.info.GenericFuncs[name], c.info.FuncSigs[name]
+	if fn == nil || sig == nil {
+		return false
+	}
+	if !containsParamType(sig.Result) {
+		return true
+	}
+	params := map[string]bool{}
+	for _, tp := range fn.TypeParams {
+		params[tp] = true
+	}
+	bound := map[string]ast.Type{}
+	bindOpenParams(sig.Result, expected, params, bound)
+	gives, refuses := false, false
+	for _, t := range bound {
+		mapNumberParts(t, func(part ast.Type) ast.Type {
+			// An i32 can be the default of a literal argument.
+			number := isInteger(part) || isFloat(part)
+			gives = gives || number && !isPolymorphicNumeric(part) && !ast.Equal(part, i32Type)
+			refuses = refuses || !number && !containsParamType(part)
+			return part
+		})
+	}
+	switch x := recv.(type) {
+	case *ast.Call:
+		return refuses || x.Method != nil && !gives
+	case *ast.FieldAccess, *ast.Index:
+		return !gives
+	}
+	return refuses
+}
+
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
 // that an element of a tuple literal e or a branch of e is. It also widens
@@ -16336,8 +16374,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if dt, ok := tt.(ast.DynTraitType); ok {
 				return c.checkDynMethodCall(n, fa, dt, s)
 			}
-			// The widths of the numbers in a receiver decide which method it has.
-			if holdsPolymorphicNumeric(tt) {
+			// The width of a number receiver decides which method it has.
+			if isPolymorphicNumeric(tt) {
 				if w := c.widenGenericValue(fa.Target, tt); w != nil {
 					tt = w
 				}
@@ -16391,7 +16429,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if sig := c.info.FuncSigs[mangled]; sig != nil && !containsParamType(sig.Result) && holdsPolymorphicNumeric(tt) {
+					if holdsPolymorphicNumeric(tt) && c.receiverWidensFirst(fa.Target, mangled, callExpected) {
 						if w := c.widenGenericValue(fa.Target, tt); w != nil {
 							tt = w
 						}
@@ -20989,12 +21027,12 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	if !typeMentionsParam(pt, tp) {
 		return nil, true
 	}
+	if ec, ok := c.info.EnumConstructions[e]; ok && len(ec.Payloads) == 0 {
+		return nil, true
+	}
 	if leaves := valueLeaves(e); len(leaves) != 1 || leaves[0] != e {
 		var out []ast.Expr
 		for _, leaf := range leaves {
-			if ec, ok := c.info.EnumConstructions[leaf]; ok && len(ec.Payloads) == 0 {
-				continue
-			}
 			got, ok := c.paramBoundParts(pt, leaf, tp)
 			if !ok {
 				return nil, false
@@ -22131,8 +22169,9 @@ func (c *checker) wholeBoundReadParts(e ast.Expr) []ast.Expr {
 			return nil
 		}
 		for j, p := range fn.Params {
-			if bare, ok := p.Type.(ast.ParamType); ok && bare.Name == pt.Name && j < len(call.Args) {
-				bases = append(bases, call.Args[j])
+			if j < len(call.Args) {
+				parts, _ := c.paramBoundParts(p.Type, call.Args[j], pt.Name)
+				bases = append(bases, parts...)
 			}
 		}
 	}
