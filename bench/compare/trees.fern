@@ -1,0 +1,21 @@
+enum Tree { Leaf, Node(Tree, Tree) }
+
+function make(d: i32): Tree {
+  if d == 0 {
+    return Leaf;
+  }
+  Node(make(d - 1), make(d - 1))
+}
+
+function check(t: Tree): i32 {
+  match t { Leaf => 1, Node(l, r) => 1 + check(l) + check(r) }
+}
+
+function main(): i32 {
+  let s = 0i64;
+  for _ in 0..40 {
+    s += check(make(18)) as i64;
+  }
+  print(f"{s}");
+  0
+}
