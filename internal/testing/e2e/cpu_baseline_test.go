@@ -175,7 +175,7 @@ func TestSectionsFlagNamesTheCodeAndKeepsTheSegments(t *testing.T) {
 				t.Fatalf("the image with the table has %d bytes, the plain one %d", len(with), len(plain))
 			}
 			// e_shoff at 40, then e_shentsize, e_shnum and e_shstrndx at 58.
-			for i := range plain {
+			for i := range plain[:loadedEnd(t, plain)] {
 				header := (i >= 40 && i < 48) || (i >= 58 && i < 64)
 				if plain[i] != with[i] && !header {
 					t.Fatalf("byte %d of the image changed from %#x to %#x", i, plain[i], with[i])
@@ -192,8 +192,33 @@ func TestSectionsFlagNamesTheCodeAndKeepsTheSegments(t *testing.T) {
 			if f.Entry < code.Addr || f.Entry >= code.Addr+uint64(len(code.Bytes)) {
 				t.Errorf("the entry point %#x is outside .text [%#x, %#x)", f.Entry, code.Addr, code.Addr+uint64(len(code.Bytes)))
 			}
+			// The loader of Android reads these sections.
+			for _, name := range []string{".dynstr", ".dynamic"} {
+				if strings.HasSuffix(target, "-android") && f.Section(name) == nil {
+					t.Errorf("the image has no section %s", name)
+				}
+			}
 		})
 	}
+}
+
+// loadedEnd gives the end of the last load segment in the file of image.
+func loadedEnd(t *testing.T, image []byte) uint64 {
+	t.Helper()
+	f, err := elf.NewFile(bytes.NewReader(image))
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := uint64(0)
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_LOAD {
+			end = max(end, p.Off+p.Filesz)
+		}
+	}
+	if end == 0 {
+		t.Fatal("the image has no load segment")
+	}
+	return end
 }
 
 func writeCensusProgram(t *testing.T) string {
