@@ -226,8 +226,11 @@ function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Typ
 // float literal local. The value is a read of the local, or a call that takes
 // the local, or arithmetic on one. An integer literal beside it takes that type.
 function float_place_value(e: ast.Expr, s: Scope): bool {
-  if ast.float_place_tree(e) {
+  if ast.reads_place(e) {
     return true;
+  }
+  if !ast.has_operand_call(e) {
+    return false;
   }
   let value = signed_operand(e);
   if let ast.ExprBinary(b) = value {
@@ -236,9 +239,6 @@ function float_place_value(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = value else {
     return false;
   };
-  if ast.is_value_block(c) {
-    return false;
-  }
   let from = (a: ast.Expr): bool => float_place_value(a, s) && holds_open_float(check_expr(a, s));
   if let ast.ExprFieldAccess(fa) = c.callee {
     if from(fa.obj) {
@@ -7529,6 +7529,12 @@ function untyped_number_value(e: ast.Expr, s: Scope): bool {
 // untyped_int_tree is unsettled_tree that also takes a number_call_value as
 // a leaf, such as `id(1) + 1`.
 function untyped_int_tree(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprUnary(u) = e {
+    return u.op == ast.NegOp && untyped_int_tree(u.operand, s);
+  }
+  if let ast.ExprBinary(b) = e {
+    return ast.gives_integer(b.op) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
+  }
   if unsettled_tree(e, s.lit_locals) {
     return true;
   }
@@ -7537,12 +7543,6 @@ function untyped_int_tree(e: ast.Expr, s: Scope): bool {
       return false;
     };
     return untyped_int_tree(init, s);
-  }
-  if let ast.ExprUnary(u) = e {
-    return u.op == ast.NegOp && untyped_int_tree(u.operand, s);
-  }
-  if let ast.ExprBinary(b) = e {
-    return ast.gives_integer(b.op) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
   }
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
@@ -17102,7 +17102,7 @@ function lret_stmts(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.Diag[
 }
 
 function arm_int_literal(e: ast.Expr): bool {
-  unsettled_tree(e, util.name_index([]))
+  !ast.reads_place(e) && !ast.has_operand_call(e) && unsettled_tree(e, util.name_index([]))
 }
 
 // literal_read_tree is true for a read of a composite literal whose parts are
@@ -17952,7 +17952,7 @@ function reads_int_local(e: ast.Expr, s: Scope): bool {
       }
     }
   }
-  unsettled_tree(e, util.name_index(names)) && !unsettled_tree(e, util.name_index([]))
+  unsettled_tree(e, util.name_index(names)) && !arm_int_literal(e)
 }
 
 // local_float_clash gives the E043 of each field of a struct literal in e
@@ -20630,6 +20630,9 @@ function int_tree_takes(e: ast.Expr, t: typeinfo.Type): bool {
 // form, such as `7 % 2` or `1 + (x & 3)`, and for a read of it from a literal.
 // It takes no float type.
 function keeps_integer(e: ast.Expr): bool {
+  if !ast.can_keep_integer(e) {
+    return false;
+  }
   if let ast.ExprUnary(u) = e {
     return u.op == ast.NegOp && keeps_integer(u.operand);
   }
@@ -21125,7 +21128,7 @@ function reads_lit_local(e: ast.Expr, s: Scope): bool {
     }
     return false;
   }
-  unsettled_tree(e, s.lit_locals) && !unsettled_tree(e, util.name_index([]))
+  unsettled_tree(e, s.lit_locals) && !arm_int_literal(e)
 }
 
 function float_read_int_tree(e: ast.Expr): bool {
@@ -21276,6 +21279,11 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
 }
 
 function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  // The operands come first. The type of e itself takes a walk of all of e, and
+  // a long sum has as many levels as terms.
+  if is_float(want) && block_arithmetic_settles(e, want, s) {
+    return true;
+  }
   if scalar_value_widens(e, want, s) || lit_read_settles(e, want, s) {
     return true;
   }
@@ -21316,7 +21324,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
       return mlit_is_desugared(e) && mlit_first_entry_fits(e, wm, s);
     },
     typeinfo.TypeFloat(_) => {
-      return ast.is_unsettled_int_literal(e) || is_poly_float(check_expr(e, s)) || block_arithmetic_settles(e, want, s);
+      return ast.is_unsettled_int_literal(e) || is_poly_float(check_expr(e, s));
     },
     typeinfo.TypeI32(wi) => {
       if wi.is_char {
@@ -59065,9 +59073,17 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
 // takes to the group k, so that the argument takes the width of the group. A
 // read of an open call ties the group of that call.
 function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
-  if lit_float_group(st, [k]) && value_keeps_integer(e, s) {
+  let floats = lit_float_group(st, [k]);
+  if floats && value_keeps_integer(e, s) {
     return st;
   }
+  lit_call_literals_in(e, s, st, k, floats)
+}
+
+// lit_call_literals_in is lit_call_literals after the test of e. When floats
+// is true, value_keeps_integer is false for e, and thus for each operand of e.
+function lit_call_literals_in(e: ast.Expr, s: Scope, st: LitInfer, k: i32, floats: bool): LitInfer {
+  let operand = (x: ast.Expr, covered: bool, at: LitInfer): LitInfer => if covered { lit_call_literals_in(x, s, at, k, true) } else { lit_call_literals(x, s, at, k) };
   let (pt, pst, place) = lit_open_place(e, s, st);
   if place {
     return lit_link(pst, [lit_id(pt), k]);
@@ -59077,10 +59093,11 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     return if found && lit_id(rt) >= 0 { lit_link(rst, [k, lit_id(rt)]) } else { st };
   }
   if let ast.ExprBinary(b) = e {
-    return lit_call_literals(b.right, s, lit_call_literals(b.left, s, st, k), k);
+    let covered = floats && ast.gives_integer(b.op);
+    return operand(b.right, covered, operand(b.left, covered, st));
   }
   if let ast.ExprUnary(u) = e {
-    return lit_call_literals(u.operand, s, st, k);
+    return operand(u.operand, floats && u.op == ast.NegOp, st);
   }
   // A read of a composite literal, such as `[id(2), 3][0]`, has the calls of
   // the parts that it can yield.
@@ -63868,12 +63885,15 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 // number_lambda_call is true for a call with a lambda argument, and for
 // arithmetic on such a call.
 function number_lambda_call(e: ast.Expr): bool {
+  if !ast.has_operand_call(e) {
+    return false;
+  }
   let operand = signed_operand(e);
   if let ast.ExprBinary(b) = operand {
     return ast.gives_integer(b.op) && (number_lambda_call(b.left) || number_lambda_call(b.right));
   }
   if let ast.ExprCall(c) = operand {
-    return !ast.is_value_block(c) && (holds_lambda(c.args) || c.args.any(number_lambda_call));
+    return holds_lambda(c.args) || c.args.any(number_lambda_call);
   }
   false
 }
