@@ -3,10 +3,12 @@
 // writes each page there as a PNG file.
 import "std/android/draw";
 import "std/android/fonts";
+import "std/android/network";
 import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/array";
+import "std/net";
 import "std/option";
 import "std/poll";
 import "std/signal";
@@ -17,8 +19,10 @@ import "std/kv";
 import "std/result";
 import "std/string";
 import "std/test";
+import "std/utf8";
 import "files/apps";
-import "./core";
+import "./fence";
+import "./filter";
 import "./names";
 import "./page";
 import "./pump";
@@ -83,7 +87,7 @@ function phone(f: Fake): page.Phone {
         page.Tunnelled(w) => w.conf.peers[0].host,
         page.Direct(link) => "[" + link + "]",
       };
-      call(f, f"open {s.name} {host} only={s.only.join(",")} without={s.without.join(",")} lists={s.lists.len()}");
+      call(f, f"open {s.name} {host} only={s.only.join(",")} without={s.without.join(",")} lists={s.lists.len()}{fence_text(s.fence)}");
       if host == "none.test" { None } else { Some(reporter()) }
     },
     unwatch: (_: i32): () => {},
@@ -96,21 +100,33 @@ function phone(f: Fake): page.Phone {
     apps: (): apps.App[] => [app("dev.fern.zebra", "Zebra"), app("dev.fern.notes", "Notes")],
     tile: (ready: bool, on: bool, about: string): () => call(f, f"tile {ready} {on} {about}"),
     system: (): () => call(f, "system"),
+    uid: (package: string): i32 => if package == "dev.fern.zebra" { 10001 } else if package == "dev.fern.notes" { 10002 } else { -1 },
+    owner: (a: fence.Ask): i32 => a.local.port,
   }
+}
+
+// The rules, or "" when there are none.
+function fence_text(f: fence.Fence): string {
+  if f.on() { " " + utf8.from_bytes_lossy(fence.Rules(f).encode()) } else { "" }
 }
 
 // A pump that gives one report, and then waits for its stop.
 function reporter(): own worker.Service {
   let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
     let _ = box.emit(report().encode());
-    let _ = poll.wait([box.stop_fd()], 60000);
+    // It gives each note back to the program as a list of blocked names.
+    while poll.wait([box.stop_fd(), box.note_fd()], 60000) == 1 {
+      for note in box.told() {
+        let _ = box.emit(pump.Report { ...report(), recent: [utf8.from_bytes_lossy(note).replace(" ", "_")] }.encode());
+      }
+    }
     n
   });
   s.request([])
 }
 
 function report(): pump.Report {
-  pump.Report { tally: core.Tally { sent: 12345678, received: 5600000000, asked: 40, blocked: 3 }, connected: 2, recent: ["a.test", "b.test"] }
+  pump.Report { tally: filter.Tally { sent: 12345678, received: 5600000000, asked: 40, blocked: 3 }, connected: 2, recent: ["a.test", "b.test"] }
 }
 
 // The program after the next event of its pump.
@@ -122,7 +138,7 @@ function after_event(own s: sim.Sim[page.App, page.Msg]): own sim.Sim[page.App, 
 }
 
 function app(package: string, label: string): apps.App {
-  apps.App { package: package, label: label, version: "1", path: "", splits: [], system: false, size: 0 }
+  apps.App { package: package, label: label, version: "1", path: "", splits: [], system: false, size: 0, uid: if label == "Zebra" { 10001 } else { 10002 } }
 }
 
 function opened(f: Fake): sim.Sim[page.App, page.Msg] {
@@ -244,7 +260,7 @@ function test_always_on(): test.TestOutcome {
   let none = sim.send(opened(f), page.Started(page.Rule { always: true, lockdown: true }));
   let first = taken(f);
   let s = sim.send(ready(f), page.Started(page.Rule { always: true, lockdown: true }));
-  test.assert_eq(f"{first}{none.shell.app.m.problem} {taken(f)} {sim.shows(s, "Always on, and nothing goes past it")}", "close;tile false false Open the app;Add a block list or a tunnel, or choose an encrypted DNS server. open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server; true")
+  test.assert_eq(f"{first}{none.shell.app.m.problem} {taken(f)} {sim.shows(s, "Always on, and nothing goes past it")}", "close;tile false false Open the app;Add a block list or a tunnel, choose an encrypted DNS server, or close the network for an app. open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server; true")
 }
 
 // A change of the apps opens the interface again.
@@ -327,14 +343,82 @@ function test_direct(): test.TestOutcome {
   let shown = sim.shows(s, "Quad9, encrypted") && sim.shows(s, "3 of 40 questions") && !sim.shows(s, "Sent");
   let open = taken(f);
   s = sim.send(s, page.Encrypt(""));
-  test.assert_eq(f"{refused}|{plain}|{own} {shown}|{open}|{s.shell.app.m.state == page.Off} {taken(f)}", "Add a block list or a tunnel, or choose an encrypted DNS server.|This link has no encryption. It must start with https.|true true|open Fern VPN [https://dns.quad9.net/dns-query] only= without=dev.fern.vpn lists=0;tile true true On;|true close;tile false false Open the app;")
+  test.assert_eq(f"{refused}|{plain}|{own} {shown}|{open}|{s.shell.app.m.state == page.Off} {taken(f)}", "Add a block list or a tunnel, choose an encrypted DNS server, or close the network for an app.|This link has no encryption. It must start with https.|true true|open Fern VPN [https://dns.quad9.net/dns-query] only= without=dev.fern.vpn lists=0;tile true true On;|true close;tile false false Open the app;")
+}
+
+// The note that the pump of the program got last.
+function note(s: sim.Sim[page.App, page.Msg]): string {
+  match s.shell.app.m.report {
+    Some(r) => r.recent.join(" ").replace("_", " "),
+    None => "none",
+  }
+}
+
+// The person closes a network for an app. Only the first rule needs a new
+// interface. Each later one, and a change of the network, goes to the pump.
+function test_firewall(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(connected(f), "Firewall");
+  s = sim.tap(s, "Mobile for Zebra, on");
+  let first = taken(f);
+  s = sim.send(s, page.Net(network.Mobile));
+  while !note(s).starts_with("rules") {
+    s = after_event(s);
+  }
+  let mobile = note(s);
+  s = after_event(sim.tap(s, "Wi-Fi for Notes, on"));
+  saved(s, "firewall");
+  let second = note(s);
+  let none = taken(f);
+  s = sim.tap(sim.tap(s, "Wi-Fi for Notes, off"), "Mobile for Zebra, off");
+  let gone = s.shell.app.m.set.closed.len();
+  test.assert_eq(f"{first}|{mobile}|{second}|{none}|{gone} {taken(f)}", "open home home.test only= without=dev.fern.vpn lists=0 rules 0 0 10001 1 1;|rules 1 0 10001 0 1|rules 1 0 10001 0 1 10002 1 0|tile true true Connected;|0 open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server;")
+}
+
+// With no other work, only the apps that the firewall stops are in the
+// interface.
+function test_only_firewall(): test.TestOutcome {
+  let f = fake();
+  let s = sim.send(opened(f), page.Net(network.Wifi));
+  s = sim.back(sim.tap(sim.tap(s, "Firewall"), "Wi-Fi for Zebra, on"));
+  s = sim.send(sim.tap(s, "VPN"), page.Started(page.Rule { always: false, lockdown: false }));
+  let _ = taken(f);
+  s = sim.send(s, page.Close("dev.fern.notes", true));
+  let two = taken(f);
+  s = sim.send(s, page.Log);
+  test.assert_eq(f"{two}{taken(f)}", "open Fern VPN [] only=dev.fern.zebra,dev.fern.notes without= lists=0 rules 0 0 10001 1 0 10002 0 1;open Fern VPN [] only= without=dev.fern.vpn lists=0 rules 0 1 10001 1 0 10002 0 1;")
+}
+
+function ask(id: i32, uid: i32, name: string): fence.Ask {
+  let at = (port: i32): net.SocketAddr => net.socket_addr(net.V4([192u8, 0u8, 2u8, 1u8]), port);
+  fence.Ask { id: id, protocol: 6, local: at(uid), remote: at(443), name: name }
+}
+
+// The pump asks for the apps of three connections. The page shows them, the
+// newest first, and a tap shows the switches of the app.
+function test_connections(): test.TestOutcome {
+  let f = fake();
+  let s = sim.send(sim.send(connected(f), page.Net(network.Wifi)), page.Close("dev.fern.notes", false));
+  s = sim.tap(sim.tap(s, "Connections"), "Show the connections");
+  let asks = [ask(7, 10001, "a.test"), ask(8, 10002, ""), ask(9, 10003, "")];
+  s = sim.send(s, page.Asked(asks));
+  while !note(s).starts_with("owners") {
+    s = after_event(s);
+  }
+  saved(s, "connections");
+  let owners = note(s);
+  let shown = s.shell.app.m.seen.map((x: page.Seen): string => f"{x.uid} {x.place} {x.allowed}").join(";");
+  let rows = sim.shows(s, "a.test, port 443") && sim.shows(s, "192.0.2.1, port 443, stopped") && sim.shows(s, "The app 10003");
+  s = sim.tap(s, "Notes, 192.0.2.1, port 443, stopped");
+  let found = sim.shows(s, "Notes") && !sim.shows(s, "Zebra");
+  test.assert_eq(f"{owners}|{shown}|{rows} {found}", "owners 7 10001 8 10002 9 10003|10001 a.test, port 443 true;10002 192.0.2.1, port 443 false;10003 192.0.2.1, port 443 true|true true")
 }
 
 function test_file(): test.TestOutcome {
-  let s = settings.Settings { tunnels: [settings.Tunnel { id: 3, name: "a\tb", text: "x\ny" }], chosen: 3, scope: settings.Without, packages: ["a.b", "c.d"], lists: [settings.List { id: 2, name: "l", source: "https://x", count: 9, on: false }], doh: "https://d/q" };
+  let s = settings.Settings { tunnels: [settings.Tunnel { id: 3, name: "a\tb", text: "x\ny" }], chosen: 3, scope: settings.Without, packages: ["a.b", "c.d"], lists: [settings.List { id: 2, name: "l", source: "https://x", count: 9, on: false }], doh: "https://d/q", closed: [settings.Closed { package: "a.b", wifi: true, mobile: false }, settings.Closed { package: "c.d", wifi: true, mobile: true }], log: true };
   let b = settings.restored(kv.decode("", s.saved().encode()).unwrap_or(kv.empty("")));
   let e = settings.restored(kv.empty(""));
-  test.assert_eq(f"{b.saved().encode() == s.saved().encode()} {b.tunnels[0].text == "x\ny"} {b.lists[0].on} {b.lists[0].count} {e.tunnels.len()} {settings.name_of(" office.conf")} {settings.name_of(".conf")}", "true true false 9 0 office Tunnel")
+  test.assert_eq(f"{b.saved().encode() == s.saved().encode()} {b.tunnels[0].text == "x\ny"} {b.lists[0].on} {b.lists[0].count} {b.closed == s.closed} {b.log} {e.tunnels.len()} {settings.name_of(" office.conf")} {settings.name_of(".conf")}", "true true false 9 true true 0 office Tunnel")
 }
 
 function main(): i32 {
@@ -350,6 +434,9 @@ function main(): i32 {
   r = r.it("a list with no server", test_no_server);
   r = r.it("two tunnels", test_two);
   r = r.it("no tunnel", test_direct);
+  r = r.it("the firewall", test_firewall);
+  r = r.it("only the firewall", test_only_firewall);
+  r = r.it("the connections", test_connections);
   r = r.it("the file", test_file);
   r.finish()
 }

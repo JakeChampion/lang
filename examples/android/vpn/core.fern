@@ -1,22 +1,14 @@
-// The work on each packet, with no I/O: the block list answers a question
-// for a name that it has, and WireGuard takes each other packet.
-import "std/array";
-import "std/i32";
+// The work on each packet of a tunnel, with no I/O: the filter, and then
+// WireGuard.
+import "std/ip/packet";
 import "std/wireguard";
-import "./names";
-import "./questions";
+import "./fence";
+import "./filter";
 
-// What went through the tunnel. `sent` and `received` are the bytes of the
-// IP packets. `asked` and `blocked` are numbers of DNS questions.
-pub struct Tally { sent: i64, received: i64, asked: i64, blocked: i64 }
+pub struct Core { dev: wireguard.Device, filter: filter.Filter }
 
-// The most blocked names that `recent` holds.
-const RECENT: i32 = 50;
-
-pub struct Core { dev: wireguard.Device, block: names.Names, tally: Tally, recent: string[] }
-
-pub function core(own dev: wireguard.Device, own block: names.Names): Core {
-  Core { dev: dev, block: block, tally: Tally { sent: 0, received: 0, asked: 0, blocked: 0 }, recent: [] }
+pub function core(own dev: wireguard.Device, own f: filter.Filter): Core {
+  Core { dev: dev, filter: f }
 }
 
 // What the pump must do: packets for the phone, and messages for the
@@ -27,70 +19,94 @@ function of_device(own o: wireguard.Output): Out {
   Out { answer: None, packet: o.packet, datagrams: o.datagrams, event: o.event }
 }
 
-// The names of `recent` with `name` at the end.
-pub function remembered(recent: string[], name: string): string[] {
-  let from = (recent.len() - RECENT + 1).max(0);
-  recent.slice(from, recent.len()).append(name)
-}
-
-// The answer for the DNS question in `p` when the block list has its name.
-function filtered(own c: Core, p: u8[]): (Core, Option[u8[]]) {
-  if c.block.count == 0 {
-    return (c, None);
-  }
-  let Some(q) = questions.question(p) else {
-    return (c, None);
-  };
-  let t = c.tally;
-  if !c.block.has(q.name.as_bytes()) {
-    return (Core { ...c, tally: Tally { ...t, asked: t.asked + 1i64 } }, None);
-  }
-  let recent = remembered(c.recent, q.name);
-  (Core { ...c, tally: Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 }, recent: recent }, Some(questions.refused(q)))
+function answered(answer: Option[u8[]]): Out {
+  Out { answer: answer, packet: None, datagrams: [], event: wireguard.Quiet }
 }
 
 // The packet `p` of the phone, at the time `now` in milliseconds.
 pub function (own c: Core) outgoing(p: u8[], now: i64): (Core, Out) {
-  let (c2, answer) = filtered(c, p);
-  if answer.is_some() {
-    return (c2, Out { answer: answer, packet: None, datagrams: [], event: wireguard.Quiet });
+  let Core { dev, filter } = c;
+  let (f, fate) = filter.outgoing(p, now);
+  let next = Core { dev: dev, filter: f };
+  match fate {
+    filter.Pass => {
+      return next.passed(p, now);
+    },
+    filter.Answer(a) => {
+      return (next, answered(Some(a)));
+    },
+    filter.Keep => {
+      return (next, answered(None));
+    }
   }
-  let Core { dev, block, tally, recent } = c2;
+}
+
+// Sends the packet `p`, which went through the filter.
+pub function (own c: Core) passed(p: u8[], now: i64): (Core, Out) {
+  let Core { dev, filter } = c;
   let (d, out) = dev.send(p, now);
   let sent = match out.event {
     wireguard.Dropped(_) => 0,
     _ => p.len(),
   };
-  (Core { dev: d, block: block, tally: Tally { ...tally, sent: tally.sent + sent as i64 }, recent: recent }, of_device(out))
+  (Core { dev: d, filter: filter.counted(sent, 0) }, of_device(out))
+}
+
+// The names of the addresses in an answer that a DNS server sent.
+function (own f: filter.Filter) heard(p: wireguard.Packet): filter.Filter {
+  if !f.gate.fence.log {
+    return f;
+  }
+  if let Some(packet.Udp(d)) = packet.parse(p.data, p.start, p.end, false) {
+    if d.ends.source_port == 53 {
+      return f.learned(d.payload());
+    }
+  }
+  f
 }
 
 // The message `data` of the socket, which came from `from`.
 pub function (own c: Core) incoming(from: u8[], own data: u8[], now: i64): (Core, Out) {
-  let Core { dev, block, tally, recent } = c;
+  let Core { dev, filter } = c;
   let (d, out) = dev.receive(from, data, now);
-  let got = match out.packet {
-    Some(p) => p.end - p.start,
-    None => 0,
-  };
-  (Core { dev: d, block: block, tally: Tally { ...tally, received: tally.received + got as i64 }, recent: recent }, of_device(out))
+  let f = filter;
+  if let Some(p) = out.packet {
+    f = f.counted(0, p.end - p.start).heard(p);
+  }
+  (Core { dev: d, filter: f }, of_device(out))
+}
+
+// Does what the app said. It gives the packets that waited and can now go
+// to `passed`, and the answers for the phone.
+pub function (own c: Core) noted(note: fence.Note): (Core, u8[][], u8[][]) {
+  let Core { dev, filter } = c;
+  let (f, passed, answers) = filter.noted(note);
+  (Core { dev: dev, filter: f }, passed, answers)
+}
+
+// The questions for the app since the last call.
+pub function (own c: Core) asks(now: i64): (Core, fence.Ask[]) {
+  let Core { dev, filter } = c;
+  let (f, all) = filter.asks(now);
+  (Core { dev: dev, filter: f }, all)
 }
 
 // The timers that are due.
 pub function (own c: Core) tick(now: i64): (Core, Out) {
-  let Core { dev, block, tally, recent } = c;
+  let Core { dev, filter } = c;
   let (d, out) = dev.tick(now);
-  (Core { dev: d, block: block, tally: tally, recent: recent }, of_device(out))
+  (Core { dev: d, filter: filter }, of_device(out))
 }
 
 // The peer `i` has the address `at` from now.
 pub function (own c: Core) with_server(i: i32, at: u8[]): Core {
-  let Core { dev, block, tally, recent } = c;
-  Core { dev: dev.with_endpoint(i, at), block: block, tally: tally, recent: recent }
+  let Core { dev, filter } = c;
+  Core { dev: dev.with_endpoint(i, at), filter: filter }
 }
 
 // Starts a handshake with the peer `i`.
 pub function (own c: Core) connect(i: i32, now: i64): (Core, Out) {
-  let Core { dev, block, tally, recent } = c;
+  let Core { dev, filter } = c;
   let (d, out) = dev.connect(i, now);
-  (Core { dev: d, block: block, tally: tally, recent: recent }, of_device(out))
+  (Core { dev: d, filter: filter }, of_device(out))
 }

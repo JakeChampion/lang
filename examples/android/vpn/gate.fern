@@ -1,0 +1,196 @@
+// The firewall for the packets of the phone. The first packet of a
+// connection waits until the app tells whose it is. Then the rules of the
+// person let it through or refuse it.
+import "core/cmp";
+import "core/map";
+import "std/array";
+import "std/binary";
+import "std/dns";
+import "std/ip/packet";
+import "std/net";
+import "std/option";
+import "std/result";
+import "./fence";
+
+// The two sides of a connection as numbers. `a` and `b` have the remote
+// address, and `c` has the ports, the protocol and the version of IP. The
+// phone has one address of each version.
+@value
+@derive(cmp.Eq, cmp.Hash)
+pub struct Key { a: i64, b: i64, c: i64 }
+
+pub function key(protocol: i32, e: packet.Ends): Key {
+  let d = e.destination;
+  let six = d.len() == 16;
+  let c = e.source_port as i64 << 32i64 | e.port as i64 << 16i64 | protocol as i64 << 1i64 | (if six { 1i64 } else { 0i64 });
+  if six { Key { a: binary.u64_be_at(d, 0) as i64, b: binary.u64_be_at(d, 8) as i64, c: c } } else { Key { a: binary.u32_be_at(d, 0) as i64, b: 0i64, c: c } }
+}
+
+// `uid` is the app, or WAITING while the app did not tell it. `held` has the
+// packets that wait for it. `at` is the time of the last packet.
+struct Entry { uid: i32, at: i64, held: u8[][] }
+
+const WAITING: i32 = -2;
+
+// The most packets of a connection that wait. The phone sends the others
+// again.
+const HELD: i32 = 4;
+
+// The time with no packet after which the process forgets a connection. The
+// next packet asks for the app again.
+const IDLE_MS: i64 = 60000;
+
+const SWEEP_MS: i64 = 10000;
+
+// The time of a connection is this old at most, so most packets change
+// nothing.
+const FRESH_MS: i64 = 1000;
+
+// The time after which the process asks again. An answer can come late, but
+// it always comes while the app runs.
+const ANSWER_MS: i64 = 5000;
+
+// The most names that the process keeps for the log.
+const NAMES: i32 = 4096;
+
+// `free` has the addresses whose DNS questions need no app: Android asks
+// them for each app itself.
+pub struct Gate { fence: fence.Fence, free: u8[][], known: Map[Key, Entry], waits: Map[i32, Key], asks: fence.Ask[], next: i32, names: Map[string, string], sweep: i64 }
+
+pub function gate(f: fence.Fence, free: u8[][]): Gate {
+  Gate { fence: f, free: free, known: map_new(64), waits: map_new(16), asks: [], next: 1, names: map_new(64), sweep: 0i64 }
+}
+
+// What happens to a packet.
+@derive(cmp.Eq)
+pub enum Verdict { Pass, Refuse, Hold }
+
+const DNS_PORT: i32 = 53;
+
+// The protocol and the ends of the packet `p`, or None for a packet that is
+// neither TCP nor UDP.
+function ends(p: u8[]): Option[(i32, packet.Ends)] {
+  match packet.parse(p, 0, p.len(), false)? {
+    packet.Tcp(e, _) => Some((packet.TCP, e)),
+    packet.Udp(d) => Some((packet.UDP, d.ends)),
+    _ => None,
+  }
+}
+
+function verdict(f: fence.Fence, uid: i32): Verdict {
+  if f.allows(uid) { Pass } else { Refuse }
+}
+
+function address(a: u8[], port: i32): net.SocketAddr {
+  let ip: net.IpAddr = if a.len() == 4 { net.V4(a) } else { net.V6(a) };
+  net.socket_addr(ip, port)
+}
+
+// Asks for the app of a new connection, and holds its packet.
+function (own g: Gate) asked(k: Key, protocol: i32, e: packet.Ends, held: u8[][], now: i64): Gate {
+  let id = g.next;
+  let remote = address(e.destination, e.port);
+  let name = g.names.get_or(remote.ip.to_string(), "");
+  let ask = fence.Ask { id: id, protocol: protocol, local: address(e.source, e.source_port), remote: remote, name: name };
+  let known = g.known.insert(k, Entry { uid: WAITING, at: now, held: held });
+  let waits = g.waits.insert(id, k);
+  Gate { ...g, known: known, waits: waits, asks: g.asks.append(ask), next: id + 1 }
+}
+
+// The verdict for the packet `p` of the phone.
+pub function (own g: Gate) judge(p: u8[], now: i64): (Gate, Verdict) {
+  if !g.fence.on() {
+    return (g, Pass);
+  }
+  let Some((protocol, e)) = ends(p) else {
+    let v = verdict(g.fence, -1);
+    return (g, v);
+  };
+  if protocol == packet.UDP && e.port == DNS_PORT && g.free.contains(e.destination) {
+    return (g, Pass);
+  }
+  let k = key(protocol, e);
+  let Some(entry) = g.known.get(k) else {
+    return (g.asked(k, protocol, e, [p], now), Hold);
+  };
+  if entry.uid != WAITING {
+    let v = verdict(g.fence, entry.uid);
+    if now - entry.at < FRESH_MS {
+      return (g, v);
+    }
+    let known = g.known.insert(k, Entry { ...entry, at: now });
+    return (Gate { ...g, known: known }, v);
+  }
+  if now - entry.at > ANSWER_MS {
+    return (g.asked(k, protocol, e, [p], now), Hold);
+  }
+  if entry.held.len() < HELD {
+    let known = g.known.insert(k, Entry { ...entry, held: entry.held.append(p) });
+    return (Gate { ...g, known: known }, Hold);
+  }
+  (g, Hold)
+}
+
+// Learns that the question `id` is for the app `uid`. It gives the packets
+// that waited, and their verdict.
+pub function (own g: Gate) owned(id: i32, uid: i32): (Gate, u8[][], Verdict) {
+  let none: u8[][] = [];
+  let Some(k) = g.waits.get(id) else {
+    return (g, none, Hold);
+  };
+  let waits = g.waits.remove(id);
+  let Some(entry) = g.known.get(k) else {
+    return (Gate { ...g, waits: waits }, none, Hold);
+  };
+  let v = verdict(g.fence, uid);
+  let known = g.known.insert(k, Entry { uid: uid, at: entry.at, held: none });
+  (Gate { ...g, known: known, waits: waits }, entry.held, v)
+}
+
+// The questions for the app since the last call.
+pub function (own g: Gate) questions(): (Gate, fence.Ask[]) {
+  let asks = g.asks;
+  (Gate { ...g, asks: [] }, asks)
+}
+
+// Takes the rules of `note`. They also count for the connections that it
+// knows.
+pub function (own g: Gate) ruled(note: fence.Note): Gate {
+  match note {
+    fence.Rules(f) => Gate { ...g, fence: f },
+    fence.Owners(_) => g,
+  }
+}
+
+// Learns the names of the addresses in the DNS message `m`, for the log.
+pub function (own g: Gate) learned(m: u8[]): Gate {
+  if !g.fence.log {
+    return g;
+  }
+  let Ok(reply) = dns.decode(m) else {
+    return g;
+  };
+  if reply.questions.len() != 1 {
+    return g;
+  }
+  // A message for the app has one line for each connection.
+  let name = reply.questions[0].name;
+  if name.bytes().any((c: u8): bool => c <= 32u8 || c > 126u8) {
+    return g;
+  }
+  let names = if g.names.len() > NAMES { map_new(64) } else { g.names };
+  for ip in dns.addresses_of(reply.answers) {
+    names = names.insert(ip.to_string(), name);
+  }
+  Gate { ...g, names: names }
+}
+
+// Forgets the connections with no packet for a minute.
+pub function (own g: Gate) swept(now: i64): Gate {
+  if now < g.sweep {
+    return g;
+  }
+  let known = g.known.filter((_: Key, e: Entry): bool => now - e.at < IDLE_MS);
+  let waits = g.waits.filter((_: i32, k: Key): bool => known.contains(k));
+  Gate { ...g, known: known, waits: waits, sweep: now + SWEEP_MS }
+}

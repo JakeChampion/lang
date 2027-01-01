@@ -17,6 +17,15 @@ pub function zeros(n: i32): u8[] {
   out
 }
 
+// The numbers from 0 to `n` - 1.
+pub function numbers(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n {
+    out = out.append(i);
+  }
+  out
+}
+
 // The IP packet with the DNS question for the address of `name`, from port
 // 40000, with the number 0xabcd.
 pub function question(v6: bool, name: string): u8[] {
