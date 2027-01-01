@@ -38,7 +38,7 @@ func TestSelfHostCheckPassesNamesTheBrokenPass(t *testing.T) {
 	if err := os.WriteFile(src, []byte(checkPassesSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	folded := e2eharness.RepoPath("conformance", "cases", "match_arm_tuple", "main.fern")
+	folded := e2eharness.RepoPath("conformance", "cases", "format_placeholders", "main.fern")
 	for _, c := range []struct{ target, pass, src string }{
 		{e2eharness.TargetX86_64Linux, "inline", src},
 		{e2eharness.TargetX86_64Linux, "fold-constants", folded},
