@@ -6528,11 +6528,8 @@ function fn_sig_of(name: string, written: string): Option[typeref.FnSig] {
     return None;
   }
   let ref = typeref.ref_ungroup(typeref.parse_type_ref(written));
-  while ref.array_depth > 0 {
-    ref = typeref.ref_ungroup(typeref.elem_type_ref(ref));
-  }
-  if ref.is_view {
-    ref = typeref.ref_ungroup(ref.args[0]);
+  while ref.array_depth > 0 || ref.is_view {
+    ref = typeref.ref_ungroup(if ref.array_depth > 0 { typeref.elem_type_ref(ref) } else { ref.args[0] });
   }
   if !typeref.ref_is_fn_value(ref) {
     return None;
@@ -8997,7 +8994,7 @@ pub function feeds_specialized_type(ty: string, name: string): bool {
 
 pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): bool {
   for pd in params {
-    if typeref.is_fn_contract_tag(pd.type_name)
+    if typeref.is_coarse_fn_tag(pd.type_name)
       && typeref.sig_any(pd.sig, (t: string): bool => feeds_specialized_type(t, name)) {
       return true;
     }
@@ -9007,7 +9004,7 @@ pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): bool
 
 pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
-    if typeref.is_fn_contract_tag(params[i].type_name) && type_mentions_var(typeref.sig_ret(params[i].sig), name) {
+    if typeref.is_coarse_fn_tag(params[i].type_name) && type_mentions_var(typeref.sig_ret(params[i].sig), name) {
       return true;
     }
   }
@@ -9016,7 +9013,7 @@ pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): bool {
 
 pub function has_fn_param_arg_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
-    if typeref.is_fn_contract_tag(params[i].type_name) {
+    if typeref.is_coarse_fn_tag(params[i].type_name) {
       for seg in typeref.sig_params(params[i].sig) {
         if token_at_paren_depth0(seg.trim(), name) {
           return true;

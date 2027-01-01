@@ -168,3 +168,25 @@ pub function snes(high: bool, chip: i32, ram: i32, banks: i32, code: string, han
   out = patched(out, base + 0x7FEA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
   patched(out, base + 0x7FFA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81])
 }
+
+// A ROM for the machine of the Mega Drive console, of `size` bytes. Its
+// program is `code` at 0200, and the interrupts of the display run `line` at
+// 0300 and `frame` at 0380. `country` is a letter: J, U or E.
+pub function drive(size: i32, country: i32, code: string, line: string, frame: string): u8[] {
+  let out: u8[] = [];
+  for k in 0..size {
+    out = out.append(0u8);
+  }
+  out = patched(out, 0, [0, 0xFF, 0xFE, 0, 0, 0, 2, 0]);
+  for k in 2..64 {
+    out = patched(out, k * 4 + 2, [3, 0xF8]);
+  }
+  out = patched(out, 0x70, [0, 0, 3, 0, 0, 0, 3, 0x80, 0, 0, 3, 0x80]);
+  out = patched(out, 0x100, [83, 69, 71, 65, 32, 77, 69, 71, 65, 32, 68, 82, 73, 86, 69, 32]);
+  out = patched(out, 0x150, [70, 69, 82, 78, 32, 32, 32, 84, 69, 83, 84]);
+  out = patched(out, 0x1F0, [country]);
+  out = patched(out, 0x200, bytes_of(code));
+  out = patched(out, 0x300, bytes_of(line));
+  out = patched(out, 0x380, bytes_of(frame));
+  patched(out, 0x3F8, [0x4E, 0x73])
+}
