@@ -30,6 +30,7 @@ import "std/jni";
 import "std/log";
 import "std/rand";
 import "std/worker";
+import "../save";
 import "./control";
 import "./plex";
 import "./ui";
@@ -215,10 +216,6 @@ function read_text(path: string): string {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
-}
-
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
 }
 
 function remove_text(path: string): () {
@@ -500,7 +497,7 @@ function device(rec: Option[speech.Recognizer], ctx: android.App, ps: Players, g
   control.Device {
     mono_ms: (): i64 => mono_ms(),
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     remove: (path: string): () => remove_text(path),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
@@ -684,7 +681,7 @@ function fill_channel(ctx: android.App, path: string, cards: control.Card[]): ()
   if made < 0i64 {
     return;
   }
-  write_text(path, made.to_string());
+  save.write(path, made.to_string());
   if watchnext.show_channel(ctx, made, programs) {
     log.info("plex: published preview channel");
   }
