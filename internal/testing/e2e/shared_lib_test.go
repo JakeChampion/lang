@@ -540,6 +540,100 @@ int main(int c, char**v){
 	}
 }
 
+func TestSharedLibX86ExportScalars(t *testing.T) {
+	gcc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc not on PATH")
+	}
+	if runtime.GOARCH != "amd64" {
+		t.Skip("host is not amd64")
+	}
+	sharedExportScalarsCheck(t, "x86-64-linux", gcc, "", nil)
+}
+
+func TestArm64SharedLibExportScalars(t *testing.T) {
+	gcc, qemu := e2eharness.Arm64Tooling(t)
+	var env []string
+	if qemu != "" {
+		env = []string{"QEMU_LD_PREFIX=/usr/aarch64-linux-gnu"}
+	}
+	sharedExportScalarsCheck(t, "arm64-linux", gcc, qemu, env)
+}
+
+// An exported function gets each scalar of C with its full value: a narrow
+// integer with its sign, a bool, and the parameters that C puts on the stack.
+// A callback target gets a bool also.
+func sharedExportScalarsCheck(t *testing.T, target, cc, runner string, env []string) {
+	t.Helper()
+	src := `import "std/ffi";
+@derive(ffi.CLayout)
+struct Pair { a: i32, b: i64 }
+function ints(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64): i64 { return a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h + 9 * i + 10 * j; }
+function floats(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64, j: f64): f64 { return a + 2.0 * b + 3.0 * c + 4.0 * d + 5.0 * e + 6.0 * f + 7.0 * g + 8.0 * h + 9.0 * i + 10.0 * j; }
+function mixed(a: i32, x: f64, b: i64, y: f32, c: u8, z: f64, d: i16): f64 { return a as f64 + x + b as f64 + y as f64 + c as f64 + z + d as f64; }
+function narrow(a: i16, b: i16, c: u8, d: u16, e: i32, f: u32): i64 { return a as i64 + b as i64 + c as i64 + d as i64 + e as i64 + f as i64; }
+function low(): i16 { return -5; }
+function big(): u64 { return 18446744073709551615; }
+function half(x: f32): f32 { return x / 2.0; }
+function flip(b: bool): bool { return !b; }
+function pick(b: bool, p: Pair, c: bool): bool { return if b { p.a > 0 } else { c }; }
+function wide(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, s: i16, t: u16, u: bool): i64 { return s as i64 + t as i64 + (if u { 1000000 } else { 0 }); }
+@callback("flip")
+function flip_entry(): usize;
+function flipper(): usize { return flip_entry(); }
+function main(): i32 { return 0; }`
+	so := selfHostShared(t, target, src, "ints", "floats", "mixed", "narrow", "low", "big", "half", "flip", "pick", "wide", "flipper")
+	dir := t.TempDir()
+	soPath := filepath.Join(dir, "libfern.so")
+	if err := os.WriteFile(soPath, so, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loader := `#include <dlfcn.h>
+#include <stdio.h>
+#include <stdint.h>
+struct Pair { int a; long b; };
+int main(int c, char**v){
+  void*h=dlopen(v[1],RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
+  long(*ints)(long,long,long,long,long,long,long,long,long,long)=dlsym(h,"ints");
+  double(*floats)(double,double,double,double,double,double,double,double,double,double)=dlsym(h,"floats");
+  double(*mixed)(int,double,long,float,unsigned char,double,short)=dlsym(h,"mixed");
+  long(*narrow)(short,short,unsigned char,unsigned short,int,unsigned)=dlsym(h,"narrow");
+  short(*low)(void)=dlsym(h,"low");
+  uint64_t(*big)(void)=dlsym(h,"big");
+  float(*half)(float)=dlsym(h,"half");
+  _Bool(*flip)(_Bool)=dlsym(h,"flip");
+  _Bool(*pick)(_Bool,struct Pair,_Bool)=dlsym(h,"pick");
+  long(*wide)(long,long,long,long,long,long,long,long,short,unsigned short,_Bool)=dlsym(h,"wide");
+  void*(*flipper)(void)=dlsym(h,"flipper");
+  if(!ints||!floats||!mixed||!narrow||!low||!big||!half||!flip||!pick||!wide||!flipper)return 101;
+  _Bool(*called)(_Bool)=(_Bool(*)(_Bool))flipper();
+  struct Pair p={-1,2};
+  printf("%ld %g %g %ld\n", ints(1,2,3,4,5,6,7,8,9,10), floats(1,2,3,4,5,6,7,8,9,10), mixed(1,2.5,3,4.5f,5,6.5,-7), narrow(-1,-2,255,65535,-3,4294967295u));
+  printf("%d %lu %g\n", (int)low(), (unsigned long)big(), (double)half(5.0f));
+  printf("%d %d %d %d %d %d %d\n", flip(1), flip(0), pick(1,p,1), pick(0,p,1), pick(0,p,0), called(1), called(0));
+  printf("%ld\n", wide(0,0,0,0,0,0,0,0,-7,65535,1));
+  return 0;
+}`
+	cPath := filepath.Join(dir, "loader.c")
+	if err := os.WriteFile(cPath, []byte(loader), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ld := filepath.Join(dir, "loader")
+	if out, err := exec.Command(cc, cPath, "-ldl", "-o", ld).CombinedOutput(); err != nil {
+		t.Fatalf("%s loader: %v\n%s", cc, err, out)
+	}
+	cmd := exec.Command(ld, soPath)
+	if runner != "" {
+		cmd = exec.Command(runner, ld, soPath)
+	}
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	const want = "385 385 15.5 4295033079\n-5 18446744073709551615 2.5\n0 1 0 1 0 0 1\n1065528\n"
+	if got := string(out); err != nil || got != want {
+		t.Fatalf("exports with scalars on %s gave %q (%v), want %q", target, got, err, want)
+	}
+}
+
 func TestStdJNIDispatch(t *testing.T) {
 	gcc, err := exec.LookPath("gcc")
 	if err != nil {
@@ -1746,10 +1840,10 @@ func TestSelfHostSharedRefusals(t *testing.T) {
 		{"wasm", []string{"-shared", "-target", "wasm32-wasi", "-o", so}, `fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got "wasm32-wasi")`},
 		{"missing", []string{"-shared", "-export", "answer,nope", "-o", so}, "fern: -export nope: the program has no top-level function nope"},
 		{"generic", []string{"-shared", "-export=id", "-o", so}, "fern: -export id: a generic function has no single body to export"},
-		{"string", []string{"-shared", "-export", "named", "-o", so}, "fern: -export named: parameter s is string; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
-		{"struct", []string{"-shared", "-export", "bare", "-o", so}, "fern: -export bare: parameter b is Bare; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
-		{"handle", []string{"-shared", "-export", "object", "-o", so}, "fern: -export object: parameter o is jni.Object; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
-		{"result", []string{"-shared", "-export", "made", "-o", so}, "fern: -export made: the result is Bare; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function"},
+		{"string", []string{"-shared", "-export", "named", "-o", so}, "fern: -export named: parameter s is string; C code calls a function with bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"struct", []string{"-shared", "-export", "bare", "-o", so}, "fern: -export bare: parameter b is Bare; C code calls a function with bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"handle", []string{"-shared", "-export", "object", "-o", so}, "fern: -export object: parameter o is jni.Object; C code calls a function with bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"result", []string{"-shared", "-export", "made", "-o", so}, "fern: -export made: the result is Bare; C code takes a bool, an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
