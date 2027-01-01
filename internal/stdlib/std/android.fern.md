@@ -2479,8 +2479,7 @@ pub function cache_dir(app: App): string {
 // The path of the executable of the program `name` that `fern -apk` put in
 // the APK with `-apk-program`, or "" when the Context gives no directory.
 // Android extracts the program at install, and the app can start that file
-// with `std/process` or `std/pty`. An app cannot start a file that it wrote
-// to its own directories. Call it on the loop thread.
+// with `std/process` or `std/pty`. Call it on the loop thread.
 pub function program_path(app: App, name: string): string {
   let ctx = app.ptr;
   let e = env(app);

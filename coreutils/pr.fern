@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/string";
@@ -201,20 +202,14 @@ function clump_width(b: i32, c: Cfg): i32 {
   0
 }
 
-struct Line { buf: usize, pos: i32, pend: i32 }
+struct Line { buf: builder.Builder, pos: i32, pend: i32 }
 
-function line_on(h: usize): Line {
+function line_on(h: builder.Builder): Line {
   Line { buf: h, pos: 0, pend: 0 }
 }
 
-function append_bytes(h: usize, bytes: u8[]): () {
-  buf_push_bytes_range(h, bytes, 0, bytes.len());
-}
-
-function take_bytes(h: usize): u8[] {
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
-  bytes
+function append_bytes(h: builder.Builder, bytes: u8[]): () {
+  h.push_bytes_range(bytes, 0, bytes.len());
 }
 
 function (l: Line) ws(n: i32, c: Cfg): Line {
@@ -228,14 +223,14 @@ function (l: Line) ws(n: i32, c: Cfg): Line {
   Line { ...l, pos: l.pos + n }
 }
 
-function push_spaces(h: usize, n: i32): () {
+function push_spaces(h: builder.Builder, n: i32): () {
   let left = n;
   while left > 0 {
     let k = left;
     if k > 64 {
       k = 64;
     }
-    buf_push_range(h, "                                                                ", 0, k);
+    h.push_range("                                                                ", 0, k);
     left -= k;
   }
 }
@@ -255,7 +250,7 @@ function (l: Line) flush(c: Cfg): Line {
     // Each stop after the first is a whole tab width on.
     let h = tw - p % tw;
     while rem > 1 && rem >= h {
-      buf_push_byte(l.buf, c.out_tab);
+      l.buf.push_byte(c.out_tab);
       rem -= h;
       h = tw;
     }
@@ -266,34 +261,34 @@ function (l: Line) flush(c: Cfg): Line {
 
 function (l: Line) put(s: string, width: i32, c: Cfg): Line {
   let f = l.flush(c);
-  buf_push(f.buf, s);
+  f.buf.push(s);
   Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_byte(b: i32, width: i32, c: Cfg): Line {
   let f = l.flush(c);
-  buf_push_byte(f.buf, b);
+  f.buf.push_byte(b);
   Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_range(bytes: u8[], from: i32, to: i32, width: i32, c: Cfg): Line {
   let f = l.flush(c);
-  buf_push_bytes_range(f.buf, bytes, from, to);
+  f.buf.push_bytes_range(bytes, from, to);
   Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_clump(b: i32, c: Cfg): Line {
   let f = l.flush(c);
   if is_print(b) || !c.nonprint && !c.ctrl {
-    buf_push_byte(f.buf, b);
+    f.buf.push_byte(b);
   } else if !c.nonprint && c.ctrl && (b < 32 || b == 127) {
-    buf_push_byte(f.buf, 94);
-    buf_push_byte(f.buf, b ^ 64);
+    f.buf.push_byte(94);
+    f.buf.push_byte(b ^ 64);
   } else {
-    buf_push_byte(f.buf, 92);
-    buf_push_byte(f.buf, 48 + b / 64 % 8);
-    buf_push_byte(f.buf, 48 + b / 8 % 8);
-    buf_push_byte(f.buf, 48 + b % 8);
+    f.buf.push_byte(92);
+    f.buf.push_byte(48 + b / 64 % 8);
+    f.buf.push_byte(48 + b / 8 % 8);
+    f.buf.push_byte(48 + b % 8);
   }
   Line { ...f, pos: f.pos + clump_width(b, c) }
 }
@@ -302,7 +297,7 @@ function (l: Line) space(c: Cfg): Line {
   if c.tabify {
     return Line { ...l, pos: l.pos + 1, pend: l.pend + 1 };
   }
-  buf_push_byte(l.buf, 32);
+  l.buf.push_byte(32);
   Line { ...l, pos: l.pos + 1 }
 }
 
@@ -352,15 +347,14 @@ function own_text(bytes: u8[]): Text {
   Text { bytes: bytes, from: 0, to: bytes.len() }
 }
 
-function finish_record(carry: usize, chunk: u8[], from: i32, to: i32): Text {
-  if carry == 0 as usize && from == to {
-    return empty_text();
+function finish_record(carry: Option[builder.Builder], chunk: u8[], from: i32, to: i32): Text {
+  match carry {
+    Some(c) => {
+      c.push_bytes_range(chunk, from, to);
+      own_text(c.take_bytes())
+    },
+    None => if from == to { empty_text() } else { Text { bytes: chunk, from: from, to: to } },
   }
-  if carry == 0 as usize {
-    return Text { bytes: chunk, from: from, to: to };
-  }
-  buf_push_bytes_range(carry, chunk, from, to);
-  own_text(take_bytes(carry))
 }
 
 struct Record { src: Src, line: bool, ff: bool, text: Text }
@@ -376,12 +370,12 @@ function src_line_after_ff(own s: Src, full: bool): Record {
 
 function src_line(own s0: Src): Record {
   let s = s0;
-  let carry = 0 as usize;
+  let carry: Option[builder.Builder] = None;
   while true {
     if s.pos >= s.buf.len() {
       if s.eof {
-        if carry != 0 as usize {
-          return Record { src: s, line: true, ff: false, text: own_text(take_bytes(carry)) };
+        if let Some(c) = carry {
+          return Record { src: s, line: true, ff: false, text: own_text(c.take_bytes()) };
         }
         return Record { src: s, line: false, ff: false, text: empty_text() };
       }
@@ -401,10 +395,9 @@ function src_line(own s0: Src): Record {
       is_ff = true;
     }
     if end < 0 {
-      if carry == 0 as usize {
-        carry = buf_new(s.buf.len() - s.pos);
-      }
-      buf_push_bytes_range(carry, s.buf, s.pos, s.buf.len());
+      let c = match carry { Some(c) => c, None => builder.new(s.buf.len() - s.pos) };
+      c.push_bytes_range(s.buf, s.pos, s.buf.len());
+      carry = Some(c);
       s = Src { ...s, pos: s.buf.len() };
       continue;
     }
@@ -597,13 +590,13 @@ function header_text(c: Cfg, name: string, t: i64, nsec: i64, page: u64): u8[] {
   if rhs < 1 {
     rhs = 1;
   }
-  let h = buf_new(date.len() + nm.len() + tail.len() + lhs + rhs);
+  let h = builder.new(date.len() + nm.len() + tail.len() + lhs + rhs);
   append_bytes(h, date);
   push_spaces(h, lhs);
-  buf_push(h, nm);
+  h.push(nm);
   push_spaces(h, rhs);
-  buf_push(h, tail);
-  take_bytes(h)
+  h.push(tail);
+  h.take_bytes()
 }
 
 function col_start(c: Cfg, i: i32): i32 {
@@ -654,7 +647,7 @@ function put_tab(l0: Line, c: Cfg, cs: i32, span: i32, b: i32): (Line, i32) {
     return (l.to(target, c), target);
   }
   let f = l.flush(c);
-  buf_push_byte(f.buf, b);
+  f.buf.push_byte(b);
   (Line { ...f, pos: target }, target)
 }
 
@@ -678,10 +671,10 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
     }
     let f = l.to(cs + d - len, c).flush(c);
     while zeros > 0 {
-      buf_push_byte(f.buf, 48);
+      f.buf.push_byte(48);
       zeros -= 1;
     }
-    buf_push_decimal(f.buf, v);
+    f.buf.push_decimal(v);
     l = Line { ...f, pos: f.pos + len };
   } else {
     let s = n.to_string();
@@ -700,7 +693,7 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
       return l.to(target, c);
     }
     let f = l.flush(c);
-    buf_push_byte(f.buf, 9);
+    f.buf.push_byte(9);
     return Line { ...f, pos: target };
   }
   l = l.put_clump(c.num_sep, c);
@@ -804,7 +797,7 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
   l
 }
 
-function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool): () {
+function row_into(out: builder.Builder, c: Cfg, texts: Text[], nums: i64[], numbered: bool): () {
   let l = line_on(out);
   if c.num_prefix > 0 && nums.len() > 0 {
     l = l.to(c.offset, c);
@@ -820,7 +813,7 @@ function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool
     l = put_column(l, c, i, texts[i], num, want);
     i += 1;
   }
-  buf_push_byte(out, 10);
+  out.push_byte(10);
 }
 
 function wrap32(n: i64): i64 {
@@ -878,7 +871,7 @@ function text_backspace(text: Text): bool {
   false
 }
 
-function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_terminated: bool): i32 {
+function body_into(out: builder.Builder, c: Cfg, lines: Text[], first_no: i64, last_terminated: bool): i32 {
   let count = 0;
   let n = lines.len();
   if c.columns == 1 && !c.merge {
@@ -889,15 +882,15 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
     while i < n {
       let text = lines[i];
       if verbatim && !text_backspace(text) || displayed && printable_ascii(text) {
-        buf_push_bytes_range(out, text.bytes, text.from, text.to);
-        buf_push_byte(out, 10);
+        out.push_bytes_range(text.bytes, text.from, text.to);
+        out.push_byte(10);
       } else {
         put_column(line_on(out), c, 0, lines[i], wrap32(first_no + i as i64), c.numbering);
-        buf_push_byte(out, 10);
+        out.push_byte(10);
       }
       count += 1;
       if c.double_space && (i + 1 < n || last_terminated || !c.omit_header) {
-        buf_push_byte(out, 10);
+        out.push_byte(10);
         count += 1;
       }
       i += 1;
@@ -940,7 +933,7 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
     row_into(out, c, texts, nums, c.numbering);
     count += 1;
     if c.double_space && (r + 1 < rows || !c.omit_header || c.across) {
-      buf_push_byte(out, 10);
+      out.push_byte(10);
       count += 1;
     }
     r += 1;
@@ -962,12 +955,12 @@ function merge_eof_number(l: Line, c: Cfg, number: i64, count: i32): Line {
   put_number(l, c, l.pos - c.offset, number, c.num_sep != 9 || count > 1)
 }
 
-function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
+function merge_row_into(out: builder.Builder, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
   merge_cells_into(out, c, rows, from, count, number, extra_number, number_tab);
-  buf_push_byte(out, 10);
+  out.push_byte(10);
 }
 
-function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
+function merge_cells_into(out: builder.Builder, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
   let l = line_on(out);
   if c.num_prefix > 0 && count > 0 {
     l = l.to(c.offset, c);
@@ -981,7 +974,7 @@ function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i3
   }
 }
 
-function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_widths: i32[], terminated: bool[], extra_numbers: bool[], number_tabs: bool[], first_no: i64): i32 {
+function merge_body_into(out: builder.Builder, c: Cfg, rows: Text[], width: i32, row_widths: i32[], terminated: bool[], extra_numbers: bool[], number_tabs: bool[], first_no: i64): i32 {
   let count = 0;
   let nrows = 0;
   if width > 0 {
@@ -999,7 +992,7 @@ function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_width
     }
     count += 1;
     if c.double_space && (terminated[r] || !c.omit_header) {
-      buf_push_byte(out, 10);
+      out.push_byte(10);
       count += 1;
     }
     r += 1;
@@ -1007,25 +1000,25 @@ function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_width
   count
 }
 
-function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i64): () {
+function page_head(out: builder.Builder, c: Cfg, page: u64, name: string, t: i64, nsec: i64): () {
   if c.omit_header {
     return;
   }
   let lead = line_on(out).to(c.offset, c);
   lead = lead.flush(c);
-  buf_push(out, "\n\n");
+  out.push("\n\n");
   let head = line_on(out).to(c.offset, c);
   let header = header_text(c, name, t, nsec, page);
   head = head.put_range(header, 0, header.len(), 0, c);
-  buf_push(out, "\n\n\n");
+  out.push("\n\n\n");
 }
 
-function page_tail(out: usize, c: Cfg, lines: i32): () {
+function page_tail(out: builder.Builder, c: Cfg, lines: i32): () {
   if c.omit_header {
     return;
   }
   if c.form_feed {
-    buf_push_byte(out, 12);
+    out.push_byte(12);
     return;
   }
   let body_lines = c.page_length - 10;
@@ -1034,9 +1027,9 @@ function page_tail(out: usize, c: Cfg, lines: i32): () {
   }
   let pad = body_lines - lines;
   if pad > 0 {
-    buf_push(out, "\n".repeat(pad));
+    out.push("\n".repeat(pad));
   }
-  buf_push(out, "\n\n\n\n\n");
+  out.push("\n\n\n\n\n");
 }
 
 struct Job { o: io_buffered.BufWriter, ok: bool, fatal: bool }

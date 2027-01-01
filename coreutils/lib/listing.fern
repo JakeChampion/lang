@@ -1,4 +1,5 @@
 import "core/cmp";
+import "std/builder";
 import "std/string";
 import "std/array";
 import "std/i64";
@@ -1686,65 +1687,64 @@ function frills(c: Cfg, w: Widths, e: Ent): string {
 }
 
 function long_prefix(c: Cfg, w: Widths, e: Ent): u8[] {
-  let h = buf_new(96);
-  buf_push(h, frills(c, w, e));
+  let h = builder.new(96);
+  h.push(frills(c, w, e));
   if e.stated {
-    buf_push(h, filetype.mode_string(e.st.mode));
+    h.push(filetype.mode_string(e.st.mode));
   } else {
-    buf_push(h, unknown_mode_string(e));
+    h.push(unknown_mode_string(e));
   }
   let nl = "?";
   if e.stated {
     nl = e.st.nlink.to_string();
   }
-  buf_push(h, " ");
+  h.push(" ");
   push_left(h, nl, w.nlink);
   if c.show_owner {
-    buf_push(h, " ");
+    h.push(" ");
     push_field(c, h, field_or_query(e.stated, e.owner), w.owner);
   }
   if c.show_group {
-    buf_push(h, " ");
+    h.push(" ");
     push_field(c, h, field_or_query(e.stated, e.group), w.group);
   }
   if c.show_author {
-    buf_push(h, " ");
+    h.push(" ");
     push_field(c, h, field_or_query(e.stated, e.owner), w.author);
   }
   if c.show_context {
-    buf_push(h, " ");
+    h.push(" ");
     push_right(h, e.context, w.context);
   }
-  buf_push(h, " ");
-  buf_push(h, size_field(c, w, e));
-  buf_push(h, " ");
+  h.push(" ");
+  h.push(size_field(c, w, e));
+  h.push(" ");
   let stamp = time_bytes(c, e);
-  buf_push_bytes_range(h, stamp, 0, stamp.len());
-  buf_push(h, " ");
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  h.push_bytes_range(stamp, 0, stamp.len());
+  h.push(" ");
+  let bytes = h.take_bytes();
   bytes
 }
 
-function push_pad(h: usize, n: i32): () {
+function push_pad(h: builder.Builder, n: i32): () {
   let i = 0;
   while i < n {
-    buf_push_byte(h, 32);
+    h.push_byte(32);
     i += 1;
   }
 }
 
-function push_left(h: usize, s: string, w: i32): () {
+function push_left(h: builder.Builder, s: string, w: i32): () {
   push_pad(h, w - s.len());
-  buf_push(h, s);
+  h.push(s);
 }
 
-function push_right(h: usize, s: string, w: i32): () {
-  buf_push(h, s);
+function push_right(h: builder.Builder, s: string, w: i32): () {
+  h.push(s);
   push_pad(h, w - s.len());
 }
 
-function push_field(c: Cfg, h: usize, s: string, w: i32): () {
+function push_field(c: Cfg, h: builder.Builder, s: string, w: i32): () {
   if c.numeric_ids {
     push_left(h, s, w);
   } else {

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/errno";
 import "std/string";
@@ -515,10 +516,9 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   if lo == 0 && hi == bytes.len() {
     return bytes;
   }
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(bytes, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
@@ -529,11 +529,10 @@ function join_bytes(left: u8[], right: u8[]): u8[] {
   if right.len() == 0 {
     return left;
   }
-  let h = buf_new(left.len() + right.len());
-  buf_push_bytes_range(h, left, 0, left.len());
-  buf_push_bytes_range(h, right, 0, right.len());
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(left.len() + right.len());
+  h.push_bytes_range(left, 0, left.len());
+  h.push_bytes_range(right, 0, right.len());
+  let out = h.take_bytes();
   out
 }
 
@@ -691,18 +690,17 @@ function drop_spool(path: string): () {
 function sized(s: Src, r: Reader): (Src, i64) {
   let (first, rest) = src_read(s, read_size());
   if first.len() > 0 && first.len() < read_size() {
-    let h = buf_new(first.len());
-    buf_push_bytes_range(h, first, 0, first.len());
-    while buf_len(h) < read_size() {
-      let (chunk, next) = src_read(rest, read_size() - buf_len(h));
+    let h = builder.new(first.len());
+    h.push_bytes_range(first, 0, first.len());
+    while h.len() < read_size() {
+      let (chunk, next) = src_read(rest, read_size() - h.len());
       rest = next;
       if chunk.len() == 0 {
         break;
       }
-      buf_push_bytes_range(h, chunk, 0, chunk.len());
+      h.push_bytes_range(chunk, 0, chunk.len());
     }
-    first = buf_take_bytes(h);
-    buf_free(h);
+    first = h.take_bytes();
   }
   if rest.eof {
     return (src_mem(r, s.name, first), first.len() as i64);
@@ -877,11 +875,11 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
 
 function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, bool) {
   let input = src;
-  let h = buf_new(prefix.len());
-  buf_push_bytes_range(h, prefix, 0, prefix.len());
+  let h = builder.new(prefix.len());
+  h.push_bytes_range(prefix, 0, prefix.len());
   let eof = false;
-  while buf_len(h) as u64 < budget {
-    let left = budget - buf_len(h) as u64;
+  while h.len() as u64 < budget {
+    let left = budget - h.len() as u64;
     let want = read_size();
     if left < want as u64 {
       want = left as i32;
@@ -892,13 +890,12 @@ function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Sr
       eof = true;
       break;
     }
-    buf_push_bytes_range(h, r.0, 0, r.0.len());
+    h.push_bytes_range(r.0, 0, r.0.len());
     if __memchr_bytes(r.0, sep, 0) >= 0 {
       break;
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   (bytes, input, eof)
 }
 
@@ -1065,7 +1062,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   }
   let n = names.len();
   let slot = 0;
-  let share_buf = buf_new(round_block());
+  let share_buf = builder.new(round_block());
   while true {
     let rd: (u8[], Src) = src_read(input, round_block());
     input = rd.1;
@@ -1095,10 +1092,10 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
         if e > 0 {
           from = ends[e - 1];
         }
-        buf_push_bytes_range(share_buf, buf, from, ends[e]);
+        share_buf.push_bytes_range(buf, from, ends[e]);
         e += n;
       }
-      let share = buf_take_bytes(share_buf);
+      let share = share_buf.take_bytes();
       let target = (slot + k) % n;
       if !live[target] {
         out = out_verbose(out, names[target]);
@@ -1112,7 +1109,6 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     }
     slot = (slot + completed) % n;
   }
-  buf_free(share_buf);
   let c = 0;
   while c < n {
     if live[c] {

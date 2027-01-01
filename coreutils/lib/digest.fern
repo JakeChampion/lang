@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -283,10 +284,9 @@ function byte_range(data: u8[], lo: i32, hi: i32): u8[] {
   if lo == 0 && hi == data.len() {
     return data;
   }
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, data, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(data, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
@@ -362,27 +362,25 @@ function unescape(name: u8[]): (bool, u8[]) {
   if escape < 0 {
     return (true, name);
   }
-  let h = buf_new(name.len());
+  let h = builder.new(name.len());
   let start = 0;
   while escape >= 0 {
-    buf_push_bytes_range(h, name, start, escape);
+    h.push_bytes_range(name, start, escape);
     let code = at(name, escape + 1);
     if code == 92 {
-      buf_push_byte(h, 92);
+      h.push_byte(92);
     } else if code == 110 {
-      buf_push_byte(h, 10);
+      h.push_byte(10);
     } else if code == 114 {
-      buf_push_byte(h, 13);
+      h.push_byte(13);
     } else {
-      buf_free(h);
       return (false, []);
     }
     start = escape + 2;
     escape = __memchr_bytes(name, 92, start);
   }
-  buf_push_bytes_range(h, name, start, name.len());
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  h.push_bytes_range(name, start, name.len());
+  let bytes = h.take_bytes();
   (true, bytes)
 }
 

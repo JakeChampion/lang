@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/i64";
 import "std/number_parse";
 import "std/simd";
@@ -580,27 +581,25 @@ struct Digits { end: i32, count: i32, value: ld.LD }
 function read_digits(o: Opts, s: u8[], from: i32, limit: i32): Digits {
   let end = digit_end(s, from, limit);
   let sep = o.numeric.separator;
-  let buf = 0 as usize;
+  let held: Option[builder.Builder] = None;
   let part = from;
   while end > part && sep.len() > 0 && starts_at(s, end, limit, sep) {
     let next = end + sep.len();
     if next >= limit || s[next] < b'0' || s[next] > b'9' {
       break;
     }
-    if buf == 0 as usize {
-      buf = buf_new(end - from);
-    }
-    buf_push_bytes_range(buf, s, part, end);
+    let b = match held { Some(b) => b, None => builder.new(end - from) };
+    b.push_bytes_range(s, part, end);
+    held = Some(b);
     part = next;
     end = digit_end(s, part, limit);
   }
   let digits = s;
   let first = from;
   let stop = end;
-  if buf != 0 as usize {
-    buf_push_bytes_range(buf, s, part, end);
-    digits = buf_take_bytes(buf);
-    buf_free(buf);
+  if let Some(b) = held {
+    b.push_bytes_range(s, part, end);
+    digits = b.take_bytes();
     first = 0;
     stop = digits.len();
   }
@@ -1055,9 +1054,9 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
     }
     if field > 1 {
       if o.delim.len() == 0 {
-        buf_push_byte(h, 32);
+        h.push_byte(32);
       } else {
-        buf_push(h, o.delim);
+        h.push(o.delim);
       }
     }
     let converted = false;
@@ -1082,7 +1081,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       }
     }
     if !converted {
-      buf_push_bytes_range(h, line, start, raw_end);
+      h.push_bytes_range(line, start, raw_end);
     }
     if i >= n {
       break;
@@ -1094,32 +1093,32 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
     }
   }
   if term >= 0 {
-    buf_push_byte(h, term);
+    h.push_byte(term);
   }
   Out { w: gnu.settle(w), status: status, failed: failed, stopped: false }
 }
 
-function push_number(w: io_buffered.BufWriter, h: usize, hm: Human, o: Opts): io_buffered.BufWriter {
+function push_number(w: io_buffered.BufWriter, h: builder.Builder, hm: Human, o: Opts): io_buffered.BufWriter {
   let ww = w;
   let from = 0;
-  buf_push(h, o.fmt.prefix);
+  h.push(o.fmt.prefix);
   ww = push_fill(ww, h, " ", hm.pad);
   if hm.leading_zeros > 0 {
     if hm.text.len() > 0 && hm.text[0] as i32 == 45 {
-      buf_push_byte(h, 45);
+      h.push_byte(45);
       from = 1;
     }
     ww = push_fill(ww, h, "0", hm.leading_zeros);
   }
-  buf_push_range(h, hm.text, from, hm.text.len());
+  h.push_range(hm.text, from, hm.text.len());
   ww = push_fill(ww, h, "0", hm.zeros);
-  buf_push(h, hm.unit);
+  h.push(hm.unit);
   ww = push_fill(ww, h, " ", 0 as i64 - hm.pad);
-  buf_push(h, o.fmt.suffix);
+  h.push(o.fmt.suffix);
   ww
 }
 
-function push_fill(w: io_buffered.BufWriter, h: usize, ch: string, n: i64): io_buffered.BufWriter {
+function push_fill(w: io_buffered.BufWriter, h: builder.Builder, ch: string, n: i64): io_buffered.BufWriter {
   if n <= 0 as i64 {
     return w;
   }
@@ -1128,13 +1127,13 @@ function push_fill(w: io_buffered.BufWriter, h: usize, ch: string, n: i64): io_b
   if left >= fill_block() as i64 {
     let block = ch.repeat(fill_block());
     while left >= fill_block() as i64 {
-      buf_push(h, block);
+      h.push(block);
       ww = gnu.settle(ww);
       left = left - fill_block() as i64;
     }
   }
   if left > 0 as i64 {
-    buf_push(h, ch.repeat(left as i32));
+    h.push(ch.repeat(left as i32));
   }
   ww
 }
@@ -1328,7 +1327,7 @@ function run_stdin(o: Opts, out0: Out): Out {
   let out = out0;
   let r = stdin();
   let term = line_end(o);
-  let carry = 0 as usize;
+  let carry = builder.new(0);
   let headers_left = o.header;
   while true {
     match r.read_chunk_bytes(read_size()) {
@@ -1347,13 +1346,11 @@ function run_stdin(o: Opts, out0: Out): Out {
           if header {
             headers_left -= 1 as u64;
           }
-          if carry == 0 as usize {
+          if carry.len() == 0 {
             out = one_line(chunk, i, end, true, term, header, o, out);
           } else {
-            buf_push_bytes_range(carry, chunk, i, end);
-            let record = buf_take_bytes(carry);
-            buf_free(carry);
-            carry = 0 as usize;
+            carry.push_bytes_range(chunk, i, end);
+            let record = carry.take_bytes();
             out = one_line(record, 0, record.len(), true, term, header, o, out);
           }
           if out.stopped {
@@ -1363,10 +1360,7 @@ function run_stdin(o: Opts, out0: Out): Out {
           i = end + 1;
         }
         if i < chunk.len() {
-          if carry == 0 as usize {
-            carry = buf_new(chunk.len() - i);
-          }
-          buf_push_bytes_range(carry, chunk, i, chunk.len());
+          carry.push_bytes_range(chunk, i, chunk.len());
         }
       },
       Err(e) => {
@@ -1378,12 +1372,11 @@ function run_stdin(o: Opts, out0: Out): Out {
   }
 }
 
-function finish_stdin(carry: usize, term: i32, header: bool, o: Opts, out: Out): Out {
-  if carry == 0 as usize {
+function finish_stdin(carry: builder.Builder, term: i32, header: bool, o: Opts, out: Out): Out {
+  if carry.len() == 0 {
     return out;
   }
-  let record = buf_take_bytes(carry);
-  buf_free(carry);
+  let record = carry.take_bytes();
   one_line(record, 0, record.len(), false, term, header, o, out)
 }
 

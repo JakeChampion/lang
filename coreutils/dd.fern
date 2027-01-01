@@ -1,10 +1,10 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/i32";
 import "std/i64";
 import "std/u64";
 import "std/f64";
-import "core/mem";
 import "std/option";
 import "std/signal";
 import "std/errno";
@@ -455,10 +455,9 @@ function apply_translation(piece: u8[], tab: u8[], conv: i32): u8[] {
   if !translates(conv) {
     return piece;
   }
-  let b = buf_new(piece.len());
-  buf_push_bytes_mapped(b, piece, tab);
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  let b = builder.new(piece.len());
+  b.push_bytes_mapped(piece, tab);
+  let out = b.take_bytes();
   out
 }
 
@@ -530,12 +529,12 @@ function swab_new(): Swab {
 
 function apply_swab(sw: Swab, data: u8[], last: bool): (Swab, u8[]) {
   let n = data.len();
-  let b = buf_new(n + 1);
+  let b = builder.new(n + 1);
   let out = sw;
   let i = 0;
   if out.held && n > 0 {
-    buf_push_byte(b, data[0] as i32);
-    buf_push_byte(b, out.byte as i32);
+    b.push_byte(data[0] as i32);
+    b.push_byte(out.byte as i32);
     out = Swab { held: false, byte: 0 as u8 };
     i = 1;
   }
@@ -543,23 +542,22 @@ function apply_swab(sw: Swab, data: u8[], last: bool): (Swab, u8[]) {
   while i + 8 <= n {
     let w: u64 = data[i] as u64 | data[i + 1] as u64 << 8 | data[i + 2] as u64 << 16 | data[i + 3] as u64 << 24
       | data[i + 4] as u64 << 32 | data[i + 5] as u64 << 40 | data[i + 6] as u64 << 48 | data[i + 7] as u64 << 56;
-    buf_push_u64(b, w >> 8 & lanes | (w & lanes) << 8);
+    b.push_u64(w >> 8 & lanes | (w & lanes) << 8);
     i += 8;
   }
   while i + 1 < n {
-    buf_push_byte(b, data[i + 1] as i32);
-    buf_push_byte(b, data[i] as i32);
+    b.push_byte(data[i + 1] as i32);
+    b.push_byte(data[i] as i32);
     i += 2;
   }
   if i < n {
     out = Swab { held: true, byte: data[i] };
   }
   if last && out.held {
-    buf_push_byte(b, out.byte as i32);
+    b.push_byte(out.byte as i32);
     out = Swab { held: false, byte: 0 as u8 };
   }
-  let bytes = buf_take_bytes(b);
-  buf_free(b);
+  let bytes = b.take_bytes();
   (out, bytes)
 }
 
@@ -572,30 +570,21 @@ function apply_sync(piece: u8[], s: Settings): u8[] {
   if records_wanted(s) {
     fill = 32 as u8;
   }
-  let h = buf_new(piece.len() + pad);
-  buf_push_bytes_range(h, piece, 0, piece.len());
+  let h = builder.new(piece.len() + pad);
+  h.push_bytes_range(piece, 0, piece.len());
   let i = 0;
   while i < pad {
-    buf_push_byte(h, fill as i32);
+    h.push_byte(fill as i32);
     i += 1;
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   bytes
 }
 
-struct BufBlock { h: usize }
-
-impl mem.Drop for BufBlock {
-  function (self: BufBlock) drop(): () {
-    buf_free(self.h);
-  }
-}
-
-struct Sink { w: Writer, buf: BufBlock, held: i32, obs: i32, name: string, c: Counts, ok: bool, sparse: bool, seeked: bool, intr: Option[signal.Signal], stopped: bool }
+struct Sink { w: Writer, buf: builder.Builder, held: i32, obs: i32, name: string, c: Counts, ok: bool, sparse: bool, seeked: bool, intr: Option[signal.Signal], stopped: bool }
 
 function sink_new(w: Writer, name: string, obs: i32, c: Counts, sparse: bool, intr: Option[signal.Signal]): Sink {
-  Sink { w: w, buf: BufBlock { h: buf_new(obs * 2) }, held: 0, obs: obs, name: name, c: c, ok: true, sparse: sparse, seeked: false, intr: intr, stopped: false }
+  Sink { w: w, buf: builder.new(obs * 2), held: 0, obs: obs, name: name, c: c, ok: true, sparse: sparse, seeked: false, intr: intr, stopped: false }
 }
 
 function all_nul(data: u8[]): bool {
@@ -631,10 +620,9 @@ function write_full(k0: Sink, data: u8[], partial: bool): Sink {
     }
     let piece = data;
     if off > 0 {
-      let h = buf_new(data.len() - off);
-      buf_push_bytes_range(h, data, off, data.len());
-      piece = buf_take_bytes(h);
-      buf_free(h);
+      let h = builder.new(data.len() - off);
+      h.push_bytes_range(data, off, data.len());
+      piece = h.take_bytes();
     }
     match k.w.write_some_bytes(piece) {
       Err(e) => {
@@ -705,11 +693,11 @@ function sink_push(k: Sink, data: u8[]): Sink {
     if take > room {
       take = room;
     }
-    buf_push_bytes_range(out.buf.h, data, off, off + take);
+    out.buf.push_bytes_range(data, off, off + take);
     out = Sink { ...out, held: out.held + take };
     off += take;
     if out.held == out.obs {
-      let block = buf_take_bytes(out.buf.h);
+      let block = out.buf.take_bytes();
       out = write_full(out, block, false);
       out = Sink { ...out, held: 0 };
       if !out.ok {
@@ -724,7 +712,7 @@ function sink_flush(k: Sink): Sink {
   if k.held == 0 {
     return k;
   }
-  let block = buf_take_bytes(k.buf.h);
+  let block = k.buf.take_bytes();
   let out = write_full(k, block, true);
   Sink { ...out, held: 0 }
 }
@@ -773,18 +761,16 @@ function read_record(r: Reader, s: Settings, want: i32, name: string, intr: Opti
 }
 
 function fill_block(r: Reader, s: Settings, want: i32, name: string, first: u8[], intr: Option[signal.Signal]): Take {
-  let h = buf_new(want);
-  buf_push_bytes_range(h, first, 0, first.len());
+  let h = builder.new(want);
+  h.push_bytes_range(first, 0, first.len());
   let have = first.len();
   while have < want {
     let (got, stopped) = read_some(r, want - have, intr);
     if stopped {
-      buf_free(h);
       return Take { data: [], ok: true, eof: false, stopped: true };
     }
     match got {
       Err(e) => {
-        buf_free(h);
         gnu.error("error reading " + gnu.quote(name) + ": " + gnu.io_error_text(e));
         return Take { data: [], ok: false, eof: true, stopped: false };
       },
@@ -792,14 +778,13 @@ function fill_block(r: Reader, s: Settings, want: i32, name: string, first: u8[]
         if more.len() == 0 {
           have = want;
         } else {
-          buf_push_bytes_range(h, more, 0, more.len());
+          h.push_bytes_range(more, 0, more.len());
           have += more.len();
         }
       }
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   Take { data: bytes, ok: true, eof: false, stopped: false }
 }
 
@@ -1023,7 +1008,7 @@ function convert_record(sw: Swab, tab: u8[], data: u8[], s: Settings, last: bool
   (state, out)
 }
 
-struct Rec { pend: BufBlock, len: i32, drop: bool, cbs: i32, trunc: i64, nl: u8, sp: u8, pad: u8[] }
+struct Rec { pend: builder.Builder, len: i32, drop: bool, cbs: i32, trunc: i64, nl: u8, sp: u8, pad: u8[] }
 
 function rec_new(cbs: i32, conv: i32): Rec {
   let nl = b'\n';
@@ -1042,18 +1027,18 @@ function rec_new(cbs: i32, conv: i32): Rec {
     pad = pad.with(i, sp);
     i += 1;
   }
-  Rec { pend: BufBlock { h: buf_new(cbs + 1) }, len: 0, drop: false, cbs: cbs, trunc: 0 as i64, nl: nl, sp: sp, pad: pad }
+  Rec { pend: builder.new(cbs + 1), len: 0, drop: false, cbs: cbs, trunc: 0 as i64, nl: nl, sp: sp, pad: pad }
 }
 
-function rec_emit_block(st: Rec, out: usize): Rec {
-  let line = buf_take_bytes(st.pend.h);
-  buf_push_bytes_range(out, line, 0, line.len());
-  buf_push_bytes_range(out, st.pad, 0, st.cbs - line.len());
+function rec_emit_block(st: Rec, out: builder.Builder): Rec {
+  let line = st.pend.take_bytes();
+  out.push_bytes_range(line, 0, line.len());
+  out.push_bytes_range(st.pad, 0, st.cbs - line.len());
   Rec { ...st, len: 0, drop: false }
 }
 
 function conv_block_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
-  let out = buf_new(data.len() + rc.cbs + 1);
+  let out = builder.new(data.len() + rc.cbs + 1);
   let st = rc;
   let n = data.len();
   let i = 0;
@@ -1064,8 +1049,8 @@ function conv_block_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
       end = nl;
     }
     if st.len == 0 && !st.drop && nl >= 0 && end - i <= st.cbs {
-      buf_push_bytes_range(out, data, i, end);
-      buf_push_bytes_range(out, st.pad, 0, st.cbs - (end - i));
+      out.push_bytes_range(data, i, end);
+      out.push_bytes_range(st.pad, 0, st.cbs - (end - i));
     } else {
       if !st.drop {
         let take = end - i;
@@ -1073,7 +1058,7 @@ function conv_block_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
           take = st.cbs - st.len;
           st = Rec { ...st, drop: true, trunc: st.trunc + 1 as i64 };
         }
-        buf_push_bytes_range(st.pend.h, data, i, i + take);
+        st.pend.push_bytes_range(data, i, i + take);
         st = Rec { ...st, len: st.len + take };
       }
       if nl >= 0 {
@@ -1085,24 +1070,23 @@ function conv_block_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
   if last && (st.len > 0 || st.drop) {
     st = rec_emit_block(st, out);
   }
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  let bytes = out.take_bytes();
   (st, bytes)
 }
 
-function rec_emit_unblock(st: Rec, out: usize): Rec {
-  let record = buf_take_bytes(st.pend.h);
+function rec_emit_unblock(st: Rec, out: builder.Builder): Rec {
+  let record = st.pend.take_bytes();
   let end = record.len();
   while end > 0 && record[end - 1] == st.sp {
     end -= 1;
   }
-  buf_push_bytes_range(out, record, 0, end);
-  buf_push_byte(out, st.nl as i32);
+  out.push_bytes_range(record, 0, end);
+  out.push_byte(st.nl as i32);
   Rec { ...st, len: 0 }
 }
 
 function conv_unblock_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
-  let out = buf_new(data.len() + data.len() / rc.cbs + rc.cbs + 1);
+  let out = builder.new(data.len() + data.len() / rc.cbs + rc.cbs + 1);
   let st = rc;
   let n = data.len();
   let i = 0;
@@ -1116,10 +1100,10 @@ function conv_unblock_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
       while end > i && data[end - 1] == st.sp {
         end -= 1;
       }
-      buf_push_bytes_range(out, data, i, end);
-      buf_push_byte(out, st.nl as i32);
+      out.push_bytes_range(data, i, end);
+      out.push_byte(st.nl as i32);
     } else {
-      buf_push_bytes_range(st.pend.h, data, i, i + take);
+      st.pend.push_bytes_range(data, i, i + take);
       st = Rec { ...st, len: st.len + take };
       if st.len == st.cbs {
         st = rec_emit_unblock(st, out);
@@ -1130,8 +1114,7 @@ function conv_unblock_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
   if last && st.len > 0 {
     st = rec_emit_unblock(st, out);
   }
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  let bytes = out.take_bytes();
   (st, bytes)
 }
 

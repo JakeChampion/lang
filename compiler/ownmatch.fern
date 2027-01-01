@@ -59,7 +59,7 @@ function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32
   for arm in arms {
     normalized = normalized.append(ast.MatchArm { ...arm, body: source(arm.body), guard: arm.guard.map((e: ast.Expr): ast.Expr => expression(e)) });
   }
-  ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 })
+  ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0, scrutinee_ty: "" })
 }
 
 function expression(value: ast.Expr): ast.Expr {

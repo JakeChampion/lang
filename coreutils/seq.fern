@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/unicode";
 import "std/string";
 import "std/array";
@@ -648,10 +649,10 @@ function digit_col(i: i32, digits: i32, prec: i32): i32 {
   i
 }
 
-function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
+function emit_fixed(h: builder.Builder, mag: u8[], neg: bool, prec: i32, width: i32): () {
   let w = width;
   if neg {
-    buf_push_byte(h, 45);
+    h.push_byte(45);
     w -= 1;
   }
   let digits = fixed_digits(mag.len(), prec, w);
@@ -662,28 +663,28 @@ function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
     push_zeros(h, head);
   } else {
     push_zeros(h, zeros);
-    buf_push_range(h, s, 0, head - zeros);
+    h.push_range(s, 0, head - zeros);
   }
   if prec == 0 {
     return;
   }
-  buf_push_byte(h, 46);
+  h.push_byte(46);
   let from = head - zeros;
   if from < 0 {
     push_zeros(h, -from);
     from = 0;
   }
-  buf_push_range(h, s, from, s.len());
+  h.push_range(s, from, s.len());
 }
 
-function push_zeros(h: usize, n: i32): () {
+function push_zeros(h: builder.Builder, n: i32): () {
   let left = n;
   while left > 0 {
     let c = left;
     if c > zeros().len() {
       c = zeros().len();
     }
-    buf_push_range(h, zeros(), 0, c);
+    h.push_range(zeros(), 0, c);
     left -= c;
   }
 }
@@ -726,7 +727,7 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
   }
   while !bounded || cur.len() < hi.len() || cmp_digits(cur, hi) <= 0 {
     if sep_first {
-      buf_push(h, sep);
+      h.push(sep);
     }
     if blocked && block_ok(cur, r, qmax, prec, width) {
       w = gnu.flush(w);
@@ -738,7 +739,7 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
     }
     sep_first = true;
     emit_fixed(h, cur, false, prec, width);
-    if buf_len(h) >= block_bytes() {
+    if h.len() >= block_bytes() {
       w = gnu.flush(w);
     }
     cur = add_digits(cur, step);
@@ -1250,11 +1251,11 @@ function dec_terms(own o: io_buffered.BufWriter, first: i64, last: i64, step: i6
   let i = 0 as i64;
   while i < count {
     if sep_first {
-      buf_push(h, sep);
+      h.push(sep);
     }
     sep_first = true;
     emit_fixed(h, mag, x < 0 as i64 || zero_neg && x == 0 as i64, prec, width);
-    if buf_len(h) >= block_bytes() {
+    if h.len() >= block_bytes() {
       w = gnu.flush(w);
     }
     i = i + 1 as i64;

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -461,10 +462,9 @@ function run_is_zero(data: u8[], from: i32, bs: i32, zeros: u8[]): bool {
 function write_all(w: Writer, data: u8[], from: i32, to: i32): string {
   let piece = data;
   if from != 0 || to != data.len() {
-    let h = buf_new(to - from);
-    buf_push_bytes_range(h, data, from, to);
-    piece = buf_take_bytes(h);
-    buf_free(h);
+    let h = builder.new(to - from);
+    h.push_bytes_range(data, from, to);
+    piece = h.take_bytes();
   }
   if let Err(e) = w.write_bytes(piece) {
     return gnu.io_error_text(e);
