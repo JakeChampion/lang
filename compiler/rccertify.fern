@@ -2005,22 +2005,29 @@ function carried_of(w: Walk): i32[][] {
   while out.len() < w.f.nvals {
     out = out.append([]);
   }
+  let boxes = load_boxes(w);
   for p in w.phis {
-    out = carried_into(out, w, p);
+    out = carried_into(out, w, p, boxes);
   }
-  if w.outer.on {
-    for p in w.outer.phis {
-      if p < w.f.nvals && outside(w.f, w.defs, p) {
-        out = carried_into(out, w, p);
+  out
+}
+
+// The roots that a load reads from. A lookup in `carried` is for one of them.
+function load_boxes(w: Walk): bool[] {
+  let out = __alloc_bool(w.f.nvals);
+  for b in w.f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.LdAtIns || ins.kind_tag == ssa.ArrAtIns) && ins.args.len() > 0 && ins.args[0] >= 0 {
+        out = out.with(w.root[ins.args[0]], true);
       }
     }
   }
   out
 }
 
-function carried_into(own out: i32[][], w: Walk, p: i32): i32[][] {
+function carried_into(own out: i32[][], w: Walk, p: i32, boxes: bool[]): i32[][] {
   for c in carry_candidates(w, p) {
-    if c < out.len() && util.index_of_i32(out[c], p) < 0 && carries(w, p, c) {
+    if c < out.len() && boxes[c] && util.index_of_i32(out[c], p) < 0 && carries(w, p, c) {
       out = out.with(c, out[c].append(p));
     }
   }
@@ -5734,20 +5741,20 @@ function walk_finished(s: Started): Walk {
   Walk { ...w, tracked: tracked }
 }
 
-struct Base { on: bool, at: i32[], root: i32[], derived: bool[], origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: bool[], regions: i32[][], openers: i32[][], uses: i32[], paired: bool, three: bool, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
+struct Base { on: bool, at: i32[], root: i32[], derived: bool[], origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: bool[], regions: i32[][], openers: i32[][], uses: i32[], paired: bool, three: bool, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc }
 
 function no_base(): Base {
-  Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [], pos: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] }
+  Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [], pos: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false } }
 }
 
 function base_of(w: Walk): Base {
-  Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f, phis: w.phis }
+  Base { on: true, at: w.at, root: w.root, derived: w.derived, origin: w.origin, why: w.why, opened: w.opened, pair_tag: w.pair_tag, pair_mask: w.pair_mask, pair_words: w.pair_words, children: w.children, regions: w.regions, openers: w.openers, uses: w.uses, paired: w.paired, three: w.three, takes: w.takes, defs: w.defs, f: w.f }
 }
 
-struct Outer { on: bool, f: ssa.SFunc, defs: ssa.DefSites, root: i32[], derived: bool[], phis: i32[] }
+struct Outer { on: bool, f: ssa.SFunc, defs: ssa.DefSites, root: i32[], derived: bool[] }
 
 function outer_of(base: Base): Outer {
-  Outer { on: base.on, f: base.f, defs: base.defs, root: base.root, derived: base.derived, phis: base.phis }
+  Outer { on: base.on, f: base.f, defs: base.defs, root: base.root, derived: base.derived }
 }
 
 function phis_of(f: ssa.SFunc): i32[] {
@@ -6063,7 +6070,12 @@ function tested_tokens(w: Walk, reach: bool[]): i32[] {
 
 struct Pruned { dropped: i32[], terms: ssa.STerm[], phis: i32[] }
 
-struct PrunedFunc { f: ssa.SFunc, phis: i32[], hold: Hold }
+// The edges that stay when `tok` has one value. `reach` has the blocks that the
+// entry still reaches, and fixed[v] is 1 where the join v is then the box, 0
+// where it is null and -1 where it is not known.
+struct Cut { tok: i32, hold: bool, box: i32, pr: Pruned, reach: bool[], fixed: i32[] }
+
+struct PrunedFunc { f: ssa.SFunc, hold: Hold }
 
 struct Hold { box: i32, from: i32, reused: bool[], rejoined: bool[] }
 
@@ -6071,7 +6083,7 @@ function no_hold(): Hold {
   Hold { box: -1, from: -1, reused: [], rejoined: [] }
 }
 
-function prune_token(w: Walk, tok: i32, hold: bool): PrunedFunc {
+function token_cut(w: Walk, tok: i32, hold: bool): Cut {
   let f = w.f;
   let pr = Pruned { dropped: util.minus_ones(f.blocks.len()), terms: [], phis: [] };
   for b in f.blocks {
@@ -6109,31 +6121,39 @@ function prune_token(w: Walk, tok: i32, hold: bool): PrunedFunc {
       fixed = fixed_phis(w, pr, reach, box);
     }
   }
+  Cut { tok: tok, hold: hold, box: box, pr: pr, reach: reach, fixed: fixed }
+}
+
+// The function with only the edges of `cut`.
+function pruned_func(w: Walk, cut: Cut): PrunedFunc {
+  let f = w.f;
+  let pr = cut.pr;
+  let hold = cut.hold;
   let rew = pr.phis;
   let want = 0;
   if hold {
     want = 1;
   }
-  for v in 0..fixed.len() {
-    if fixed[v] == want && util.index_of_i32(rew, v) < 0 {
+  for v in 0..cut.fixed.len() {
+    if cut.fixed[v] == want && util.index_of_i32(rew, v) < 0 {
       rew = rew.append(v);
     }
   }
   let out: ssa.SBlock[] = [];
   for bi in 0..f.blocks.len() {
     let term = pr.terms[bi];
-    if !reach[bi] {
+    if !cut.reach[bi] {
       term = ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
     }
     let b = ssa.SBlock { ...f.blocks[bi], term: term };
-    out = out.append(token_phis(without_dropped_preds(w, b, pr.dropped, reach), rew, box, hold));
+    out = out.append(token_phis(without_dropped_preds(w, b, pr.dropped, cut.reach), rew, cut.box, hold));
   }
   let fa = ssa.SFunc { ...f, blocks: out };
   if !hold {
-    return PrunedFunc { f: fa, phis: pr.phis, hold: no_hold() };
+    return PrunedFunc { f: fa, hold: no_hold() };
   }
-  let ops = box_ops(w, fa, box);
-  PrunedFunc { f: ops.f, phis: pr.phis, hold: Hold { box: box, from: f.blocks[w.defs.block[tok]].id, reused: ops.reused, rejoined: rejoined(w, ops) } }
+  let ops = box_ops(w, fa, cut.box);
+  PrunedFunc { f: ops.f, hold: Hold { box: cut.box, from: f.blocks[w.defs.block[cut.tok]].id, reused: ops.reused, rejoined: rejoined(w, ops) } }
 }
 
 function fixed_phis(w: Walk, pr: Pruned, reach: bool[], box: i32): i32[] {
@@ -6412,12 +6432,12 @@ struct Assumed { ok: bool, w: Walk, p: Progress, rounds: i32 }
 // has only the roots of the region, and walk_finished gives the other parts.
 struct TokenRegion { on: bool, w: Walk, at: i32[], reach: bool[], rest: Option[Started] }
 
-function pruned_walk(w: Walk, tok: i32, hold: bool): TokenRegion {
-  let pf = prune_token(w, tok, hold);
-  let from = w.defs.block[tok];
-  if !ssadeps.reachable_blocks(pf.f)[from] {
+function pruned_walk(w: Walk, cut: Cut): TokenRegion {
+  let from = w.defs.block[cut.tok];
+  if !cut.reach[from] {
     return TokenRegion { on: false, w: w, at: [], reach: [], rest: None };
   }
+  let pf = pruned_func(w, cut);
   let sub = extracted(pf.f, w.at, from);
   let at = ssa.block_positions(sub);
   let dom = ssadeps.dominates_at(sub, at);
@@ -6433,26 +6453,34 @@ function finished_region(pr: TokenRegion): TokenRegion {
   }
 }
 
-// The pruned walks of the tested tokens under each value. at[tok] is the
-// index of the walks of tok, or -1 where they are not built yet.
-struct TokenWalks { at: i32[], held: TokenRegion[], apart: TokenRegion[] }
+// The pruned walks of the tested tokens. held[tok] is the index of the walk
+// where tok is the box, and apart[tok] of the walk where it is null. Each is -1
+// where that walk is not built yet.
+struct TokenWalks { held: i32[], apart: i32[], built: TokenRegion[] }
 
 function no_token_walks(n: i32): TokenWalks {
-  TokenWalks { at: util.minus_ones(n), held: [], apart: [] }
+  TokenWalks { held: util.minus_ones(n), apart: util.minus_ones(n), built: [] }
 }
 
-function with_token_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
-  if c.at[tok] >= 0 {
-    return c;
-  }
-  TokenWalks { at: c.at.with(tok, c.held.len()), held: c.held.append(pruned_walk(w, tok, true)), apart: c.apart.append(pruned_walk(w, tok, false)) }
+function with_held(own c: TokenWalks, tok: i32, pr: TokenRegion): TokenWalks {
+  TokenWalks { ...c, held: c.held.with(tok, c.built.len()), built: c.built.append(pr) }
+}
+
+function with_apart(own c: TokenWalks, tok: i32, pr: TokenRegion): TokenWalks {
+  TokenWalks { ...c, apart: c.apart.with(tok, c.built.len()), built: c.built.append(pr) }
 }
 
 // The walks of `tok` with their takes, debts and tracked roots.
 function with_finished_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
-  c = with_token_walks(c, w, tok);
-  let k = c.at[tok];
-  TokenWalks { ...c, held: c.held.with(k, finished_region(c.held[k])), apart: c.apart.with(k, finished_region(c.apart[k])) }
+  if c.held[tok] < 0 {
+    c = with_held(c, tok, pruned_walk(w, token_cut(w, tok, true)));
+  }
+  if c.apart[tok] < 0 {
+    c = with_apart(c, tok, pruned_walk(w, token_cut(w, tok, false)));
+  }
+  let h = c.held[tok];
+  let a = c.apart[tok];
+  TokenWalks { ...c, built: c.built.with(h, finished_region(c.built[h])).with(a, finished_region(c.built[a])) }
 }
 
 function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assumed {
@@ -6474,6 +6502,9 @@ function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assume
 // keyed on the token, with the count of its origin under each value. Where
 // a value does not reach the load, that side is absent. The token's block
 // dominates the load, so the token has the value of the current pass.
+//
+// Only the value that is the box can make a borrowed load the frame's. A load
+// with no twin can stay unproved, and the walks that assume the token decide it.
 struct TokenLoads { loads: i32[], walks: TokenWalks }
 
 function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bool[], maybe_at: i32[]): TokenLoads {
@@ -6487,30 +6518,32 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
     if from < 0 || count_true(decided_by(w, tok, unproved, maybe_at)) == 0 {
       continue;
     }
-    walks = with_token_walks(walks, w, tok);
-    let held = walks.held[walks.at[tok]];
-    let null_tok = walks.apart[walks.at[tok]];
-    for bi in 0..w.f.blocks.len() {
-      if !reach[bi] || !ssadeps.dom_holds(w.dom, bi, from) {
+    let borrowed = borrowed_loads(w, reach, from, null_arms(w, tok));
+    if borrowed.len() == 0 {
+      continue;
+    }
+    let cut = token_cut(w, tok, true);
+    if !borrowed.any((v: i32): bool => cut.reach[w.defs.block[v]]) {
+      continue;
+    }
+    let held = pruned_walk(w, cut);
+    let owned = borrowed.filter((v: i32): bool => count_under(held, v) == 1);
+    walks = with_held(walks, tok, held);
+    if owned.len() == 0 {
+      continue;
+    }
+    walks = with_apart(walks, tok, pruned_walk(w, token_cut(w, tok, false)));
+    let null_tok = walks.built[walks.apart[tok]];
+    for v in owned {
+      let apart = count_under(null_tok, v);
+      if apart < 0 {
         continue;
       }
-      for ins in w.f.blocks[bi].insts {
-        let v = ins.result;
-        if !is_load(ins) || v < 0 || w.root[v] != v || w.idx[v] < 0 {
-          continue;
-        }
-        let base = initial_count(w.origin[v]);
-        let same = count_under(held, v);
-        let apart = count_under(null_tok, v);
-        if same < 0 || apart < 0 || (same == base || same == no_side()) && (apart == base || apart == no_side()) {
-          continue;
-        }
-        let s = twin(tok, same, apart);
-        if out[v] != absent() && out[v] != s {
-          clash = clash.with(v, true);
-        }
-        out = out.with(v, s);
+      let s = twin(tok, 1, apart);
+      if out[v] != absent() && out[v] != s {
+        clash = clash.with(v, true);
       }
+      out = out.with(v, s);
     }
   }
   for v in 0..clash.len() {
@@ -6519,6 +6552,40 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
     }
   }
   TokenLoads { loads: out, walks: walks }
+}
+
+// The blocks that only the null side of a test of `tok` enters.
+function null_arms(w: Walk, tok: i32): i32[] {
+  let out: i32[] = [];
+  for bi in 0..w.f.blocks.len() {
+    let word = w.splits.word[bi];
+    if word >= 0 && w.root[word] == w.root[tok] {
+      let t = w.f.blocks[bi].term;
+      let arm = w.at[if w.splits.on_true[bi] { t.f } else { t.t }];
+      if arm >= 0 && w.f.blocks[arm].preds.len() == 1 {
+        out = out.append(arm);
+      }
+    }
+  }
+  out
+}
+
+// The tracked loads below the block `from` that give the frame no unit and
+// are not below a block of `arms`.
+function borrowed_loads(w: Walk, reach: bool[], from: i32, arms: i32[]): i32[] {
+  let out: i32[] = [];
+  for bi in 0..w.f.blocks.len() {
+    if !reach[bi] || !ssadeps.dom_holds(w.dom, bi, from) || arms.any((a: i32): bool => ssadeps.dom_holds(w.dom, bi, a)) {
+      continue;
+    }
+    for ins in w.f.blocks[bi].insts {
+      let v = ins.result;
+      if is_load(ins) && v >= 0 && w.root[v] == v && w.idx[v] >= 0 && initial_count(w.origin[v]) == 0 {
+        out = out.append(v);
+      }
+    }
+  }
+  out
 }
 
 // The units the origin of `v` gives it under one value of a token:
@@ -6955,8 +7022,8 @@ function certify_graph(f0: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis,
           continue;
         }
         walks = with_finished_walks(walks, w, tok);
-        let held = walk_assuming(w, lv, seed, walks.held[walks.at[tok]]);
-        let null_tok = walk_assuming(w, lv, seed, walks.apart[walks.at[tok]]);
+        let held = walk_assuming(w, lv, seed, walks.built[walks.held[tok]]);
+        let null_tok = walk_assuming(w, lv, seed, walks.built[walks.apart[tok]]);
         rounds = most(rounds, most(held.rounds, null_tok.rounds));
         if held.ok && null_tok.ok {
           findings = with_findings(findings, held.p.findings);
