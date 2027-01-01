@@ -27774,27 +27774,8 @@ function (s: Scope) call_arg_dests(c: ast.ExprCall, want: typeinfo.Type): typein
 }
 
 function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: typeinfo.Type): typeinfo.Type[] {
-  if let typeinfo.TypeMap(mt) = rt {
-    if field == "insert" {
-      return [mt.key, mt.value];
-    }
-  }
-  if let typeinfo.TypeArray(at) = rt {
-    match field {
-      "append" => {
-        return [at.elem];
-      },
-      "with" => {
-        return [typeinfo.t_i32(), at.elem];
-      },
-      "truncate" => {
-        return [typeinfo.t_i32()];
-      },
-      "swap" => {
-        return [typeinfo.t_i32(), typeinfo.t_i32()];
-      },
-      _ => {}
-    }
+  if let Some(built_in) = builtin_method_params(field, rt) {
+    return built_in;
   }
   if let Some(msig) = called_method(field, rt, s) {
     return s.bound_method_param_types(c, msig, rt);
@@ -27807,6 +27788,30 @@ function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: t
     }
   }
   []
+}
+
+// builtin_method_params is the parameter types of a method that Map, Cell or
+// an array has with no declaration.
+function builtin_method_params(method: string, recv: typeinfo.Type): Option[typeinfo.Type[]] {
+  if let typeinfo.TypeMap(mt) = recv {
+    return if map_method_takes_key(method) { Some(map_arg_slots(method, mt)) } else { None };
+  }
+  if typeinfo.is_cell(recv) {
+    return if method == "set" || method == "replace" { Some([typeinfo.cell_elem(recv)]) } else { None };
+  }
+  let typeinfo.TypeArray(at) = recv else {
+    return None;
+  };
+  if method == "append" {
+    return Some([at.elem]);
+  }
+  if method == "with" {
+    return Some([typeinfo.t_i32(), at.elem]);
+  }
+  if method == "truncate" {
+    return Some([typeinfo.t_i32()]);
+  }
+  if method == "swap" { Some([typeinfo.t_i32(), typeinfo.t_i32()]) } else { None }
 }
 
 function (s: Scope) bound_method_param_types(c: ast.ExprCall, asig: MethodSig, recv: typeinfo.Type): typeinfo.Type[] {
@@ -57441,21 +57446,10 @@ function generic_arg_dests(sig: FuncSig, c: ast.ExprCall, want: typeinfo.Type, s
   out
 }
 
-// method_arg_dests is the types a method call's arguments are expected to
-// have: a declared method's parameters, or what an array's builtin `append`,
-// `with` and `swap` take.
+// method_arg_dests is the types a method call's arguments are expected to have.
 function method_arg_dests(method: string, recv: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  if let typeinfo.TypeArray(ar) = recv {
-    if !ar.view && method == "append" {
-      return [ar.elem];
-    }
-    if !ar.view && method == "with" {
-      return [typeinfo.t_i32(), ar.elem];
-    }
-    if !ar.view && method == "swap" {
-      return [typeinfo.t_i32(), typeinfo.t_i32()];
-    }
-    return [];
+  if let Some(built_in) = builtin_method_params(method, recv) {
+    return built_in;
   }
   if let Some(ms) = s.lookup_method(method, cmp_method_receiver(recv)) {
     return ms.param_types;
@@ -67593,7 +67587,7 @@ function lit_nested_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: Lit
   }
   for v in leaves {
     if ast.is_unsettled_int_literal(v.value) {
-      st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(v.value)), xexprs: st.xexprs.append(settle_float_part(v.value, lit_float_want(want, st))) };
+      st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(v.value)), xexprs: st.xexprs.append(settle_float_part(v.value, lit_float_want(want, typeinfo.t_f64(), st))) };
     }
   }
   st
@@ -67918,7 +67912,7 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   let have = mx_arm_result_type(e, t_unknown("no destination"), lit_typed_scope(e, s, st));
   if lit_float_needed(have, want) && !int_literal_tree(e) {
-    if lit_float_enum(e, have, lit_float_want(want, st), s).is_some() {
+    if lit_float_enum(e, have, lit_float_want(want, typeinfo.t_f64(), st), s).is_some() {
       return LitInfer { ...st, rkeys: st.rkeys.append(lit_float_site(e)), rexprs: st.rexprs.append(e), rhaves: st.rhaves.append(have), rwants: st.rwants.append(want), rscopes: st.rscopes.append(s) };
     }
     return LitInfer { ...st, fkeys: st.fkeys.append(lit_float_site(e)), fwants: st.fwants.append(want) };
@@ -67926,27 +67920,22 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   st
 }
 
-// lit_float_want is t with each float group at the width that the group
-// settles to. A group that stays open is an f64.
-function lit_float_want(t: typeinfo.Type, st: LitInfer): typeinfo.Type {
+// lit_float_want is t with each literal group at the type that the group
+// settles to. A group that is still open has the type open.
+function lit_float_want(t: typeinfo.Type, open: typeinfo.Type, st: LitInfer): typeinfo.Type {
   let k = lit_id(t);
   if k >= 0 {
     let w = st.width_types[st.width[lit_find(st, k)]];
-    return if is_float(w) && settled_number(w) { w } else { typeinfo.t_f64() };
+    if is_poly_float(w) {
+      return typeinfo.t_f64();
+    }
+    return if is_unknown(w) { open } else { w };
   }
   if let typeinfo.TypeTuple(tt) = t {
-    let elems: typeinfo.Type[] = [];
-    for el in tt.elements {
-      elems = elems.append(lit_float_want(el, st));
-    }
-    return t_tuple(elems);
+    return t_tuple(tt.elements.map((el: typeinfo.Type): typeinfo.Type => lit_float_want(el, open, st)));
   }
   if let typeinfo.TypeUnion(u) = t {
-    let args: typeinfo.Type[] = [];
-    for arg in u.args {
-      args = args.append(lit_float_want(arg, st));
-    }
-    return t_union_g(u.name, args);
+    return t_union_g(u.name, u.args.map((arg: typeinfo.Type): typeinfo.Type => lit_float_want(arg, open, st)));
   }
   t
 }
@@ -72319,11 +72308,17 @@ function lit_rewrites(st: LitInfer, s: Scope): LitRewrite {
     }
   }
   let (ck, ct) = agreed_tags(call_keys, call_tags);
+  // A value that a literal group takes is not a float when the group stays an integer.
+  let float_keys: LitExprSite[] = [];
   let ftags: string[] = [];
-  for want in st.fwants {
-    ftags = ftags.append(typeinfo.spelling(lit_float_want(want, st)));
+  for fi in 0..st.fkeys.len() {
+    let want = lit_float_want(st.fwants[fi], typeinfo.t_i32(), st);
+    if holds_float_type(want) {
+      float_keys = float_keys.append(st.fkeys[fi]);
+      ftags = ftags.append(typeinfo.spelling(want));
+    }
   }
-  let (fk, ft) = agreed_tags(st.fkeys, ftags);
+  let (fk, ft) = agreed_tags(float_keys, ftags);
   let xkeys = st.xkeys;
   let xexprs = st.xexprs;
   for oi in 0..st.operands.len() {
@@ -72334,7 +72329,11 @@ function lit_rewrites(st: LitInfer, s: Scope): LitRewrite {
     }
   }
   for ri in 0..st.rkeys.len() {
-    if let Some(rebuilt) = lit_float_enum(st.rexprs[ri], st.rhaves[ri], lit_float_want(st.rwants[ri], st), st.rscopes[ri]) {
+    let want = lit_float_want(st.rwants[ri], typeinfo.t_i32(), st);
+    if !holds_float_type(want) {
+      continue;
+    }
+    if let Some(rebuilt) = lit_float_enum(st.rexprs[ri], st.rhaves[ri], want, st.rscopes[ri]) {
       xkeys = xkeys.append(st.rkeys[ri]);
       xexprs = xexprs.append(rebuilt);
     }
