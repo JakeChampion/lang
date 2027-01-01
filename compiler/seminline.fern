@@ -2777,6 +2777,9 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
   }
   let done = 0;
   let swap: i32[] = [];
+  // The whole values of f after `whole_done` splices. Only a splice changes them.
+  let whole: bool[] = [];
+  let whole_done = -1;
   let bi = 0;
   while bi < f.graph.blocks.len() && done < max_splices() {
     let k = 0;
@@ -2794,7 +2797,12 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
         f = ssasem.renamed_values(f, swap);
         swap = [];
         let r = f.graph.blocks[bi].insts[k].result;
-        if !shared_call_saves_box(f, funcs[at], r, small[at], ix, shared) {
+        if small[at] && whole_done != done {
+          whole = sempair.whole_values(f, ix, shared, false);
+          whole_done = done;
+        }
+        let apart = small[at] && !whole_at(whole, r);
+        if !apart && !shared_call_saves_box(f, funcs[at], r) {
           at = -1;
         }
       }
@@ -2827,10 +2835,8 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
   Rewrite { f: ssasem.renamed_values(f, swap), changed: first_changed || done > 0 }
 }
 
-function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: bool, ix: util.NameIndex, shared: bool[]): bool {
-  let apart = small && !whole_at(sempair.whole_values(f, ix, shared, false), r);
-  let projected = record_leaf(callee) && reads_parts_of(f, r);
-  apart || projected || returned_only(f, r) && takes_apart(f, r)
+function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32): bool {
+  record_leaf(callee) && reads_parts_of(f, r) || returned_only(f, r) && takes_apart(f, r)
 }
 
 function returned_only(f: ssasem.Func, v: i32): bool {
