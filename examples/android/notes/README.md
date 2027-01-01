@@ -1,0 +1,52 @@
+# Fern Notes
+
+This app is for notes and drawings, with a pen or a finger. A page has no end: two fingers move it and make it larger or smaller. The app has no permission, and a note does not go out of the phone.
+
+## What it does
+
+- A pen draws a line that follows its pressure. A finger draws a line of one width.
+- A marker has a colour that shows the ink below it.
+- The eraser takes away each line that it touches. The eraser end of a pen does the same.
+- Undo and redo go through the last 200 changes of a page.
+- The palm of the hand draws nothing while a pen is in use. After the first touch of a pen, a finger only moves the page. The switch "A finger draws" changes this.
+- The app saves a note 1.5 seconds after the last line, and when the app goes away. After a new start, the same note is open.
+- The list shows a picture of each note. Hold a note to rename it or to delete it.
+- The page and its inks follow the dark theme of the phone. Black ink is white on a dark page.
+
+## How it draws
+
+The lines of a page are curves, not pixels. `stage.fern` draws them on tiles of 256 by 256 pixels. The tiles are textures of the GPU, and a frame puts the tiles at the place of the page. A line that the finger draws now changes only the tiles below it. Thus a page with many lines costs the same as an empty one while a person writes.
+
+Android gives all samples of a pen between two frames, and the app uses each one. So a fast line stays round.
+
+While two fingers zoom, the GPU makes the tiles larger or smaller. When the fingers lift, the app draws new tiles for the new size, the middle of the window first.
+
+## Limits
+
+- The app does not use the angle of the pen.
+- The app cannot export a note as a picture or a PDF file.
+- The line can be some milliseconds behind the pen. The app does not guess the next place of the pen.
+
+## The files
+
+| File | What it has |
+|---|---|
+| `ink.fern` | A line: its curves, its edge, and the pixels that it covers. |
+| `doc.fern` | A page: its lines, undo and redo, and the format of its file. |
+| `hand.fern` | The fingers and the pen: what draws, what erases and what moves the page. |
+| `paper.fern` | The colours of a page, and the pixels of a part of it. |
+| `stage.fern` | The tiles of the page on the GPU. |
+| `shelf.fern` | The files of the notes. |
+| `notes.fern` | The program of `std/android/ui`: its state and its pages. |
+| `icons.fern` | The pictures of the buttons. |
+| `app.fern` | The phone. |
+
+## Tests
+
+`ink_test.fern`, `hand_test.fern` and `notes_test.fern` run on a computer:
+
+```
+fern -run examples/android/notes/notes_test.fern
+```
+
+`gpu_test.fern` compares the tiles with the same page in one piece, with the OpenGL ES of Mesa. `emulator_check.py` draws a line on an Android emulator.

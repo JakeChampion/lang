@@ -1,0 +1,281 @@
+// Runs the program on the simulator of std/android/ui/sim with the files in a
+// directory of the test. With NOTES_PNG set to a directory, it writes each page
+// there as a PNG file.
+import "core/map";
+import "std/android";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui";
+import "std/android/ui/sim";
+import "std/f64";
+import "std/filesystem";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./doc";
+import "./hand";
+import "./ink";
+import "./notes";
+import "./paper";
+import "./shelf";
+import "./stage";
+
+function font_dir(): string {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  "../paper/testfonts"
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
+}
+
+// 1 January 2027, 12:00 UTC.
+const NOON: i64 = 1798804800000i64;
+
+const D: f64 = 2.5;
+
+// The phone: its clock, the page that it draws, and the count of its changes.
+struct Fake { dir: string, now: Cell[i64], page: Cell[Option[stage.Scene]], news: Cell[i32] }
+
+function fake(): Fake {
+  Fake { dir: filesystem.make_temporary_directory("fern-notes-").unwrap_or("/tmp/fern-notes") + "/notes", now: cell_new(NOON), page: cell_new(None), news: cell_new(0) }
+}
+
+function device(f: Fake): notes.Device {
+  notes.Device {
+    now: (): i64 => f.now.get(),
+    offset: (at: i64): i32 => 3600000,
+    dir: f.dir,
+    show: (s: stage.Scene, news: hand.News[]): () => {
+      f.page.set(Some(s));
+      f.news.set(f.news.get() + news.len());
+    },
+    close: (): () => f.page.set(None),
+    busy: (): bool => false,
+  }
+}
+
+// The screen after the frames of the pictures of the list.
+function still(own s: sim.Sim[notes.Model, notes.Msg]): sim.Sim[notes.Model, notes.Msg] {
+  for _ in 0..8 {
+    s = sim.after(s, 16i64);
+  }
+  s
+}
+
+function opened(f: Fake, w: i32): sim.Sim[notes.Model, notes.Msg] {
+  let dev = device(f);
+  still(sim.start(notes.start(dev), notes.program(dev), test_fonts(), w, 2000, D))
+}
+
+// Writes the screen as a PNG file, over the page that the GPU draws below it.
+function saved(s: sim.Sim[notes.Model, notes.Msg], f: Fake, name: string): () {
+  let Some(dir) = env("NOTES_PNG") else {
+    return;
+  };
+  let _ = testkit.save_png(sim.picture(s), dir + "/" + name + ".png");
+}
+
+function line(own s: sim.Sim[notes.Model, notes.Msg], x0: i32, y0: i32, x1: i32, y1: i32): sim.Sim[notes.Model, notes.Msg] {
+  s = sim.finger_down(s, 1, x0, y0);
+  for k in 1..11 {
+    s = sim.finger_to(s, 1, x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10);
+  }
+  sim.finger_up(s, 1)
+}
+
+function strokes(f: Fake): i32 {
+  match f.page.get() {
+    Some(p) => p.strokes.len(),
+    None => -1,
+  }
+}
+
+// The count of the strokes in each file, the newest first.
+function files(f: Fake): string {
+  shelf.all(f.dir).map((e: shelf.Entry): string => e.title + ":" + shelf.read(f.dir, e.id).map_or("bad", (n: doc.File): string => n.strokes.len().to_string())).join(" ")
+}
+
+function test_first(): test.TestOutcome {
+  let f = fake();
+  let s = opened(f, 1000);
+  saved(s, f, "ui-empty");
+  let empty = sim.shows(s, "No notes yet");
+  s = sim.tap(s, "New note");
+  let before = strokes(f);
+  s = line(s, 200, 600, 700, 900);
+  s = line(s, 200, 900, 700, 600);
+  let drawn = strokes(f);
+  // The note goes to its file a short time after the last line.
+  let none = files(f);
+  s = sim.after(s, 2000i64);
+  let kept = files(f);
+  saved(s, f, "ui-page");
+  s = still(sim.back(s));
+  saved(s, f, "ui-list");
+  test.assert_eq(f"{empty} {before} {drawn} |{none}|{kept}| {strokes(f)} {sim.shows(s, "Today 13:00")}", "true 0 2 ||:2| -1 true")
+}
+
+// A new note with nothing on it makes no file.
+function test_empty_note(): test.TestOutcome {
+  let f = fake();
+  let s = sim.after(sim.tap(opened(f, 1000), "New note"), 3000i64);
+  s = still(sim.tap(s, "Back"));
+  test.assert_eq(files(f) + sim.shows(s, "No notes yet").to_string(), "true")
+}
+
+function test_undo(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f, 1000), "New note");
+  let first = sim.says(s, "Undo, not available");
+  s = line(line(s, 200, 600, 700, 900), 200, 900, 700, 600);
+  s = sim.tap(s, "Undo");
+  let one = strokes(f);
+  s = sim.tap(sim.tap(s, "Redo"), "Eraser");
+  let two = strokes(f);
+  s = line(s, 450, 500, 450, 1000);
+  let none = strokes(f);
+  s = sim.tap(s, "Undo");
+  test.assert_eq(f"{first} {one} {two} {none} {strokes(f)}", "true 1 2 0 2")
+}
+
+// A tap on the pen that is in use opens its colors. The page closes them.
+function test_brush(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f, 1000), "New note");
+  s = sim.tap(s, "Pen");
+  saved(s, f, "ui-panel");
+  s = sim.tap(sim.tap(s, "Green"), "Thick");
+  let open = sim.says(s, "Green, selected") && sim.says(s, "Thick, selected");
+  s = line(s, 200, 600, 700, 900);
+  let closed = !sim.says(s, "Green, selected");
+  s = line(sim.tap(s, "Marker"), 200, 900, 700, 600);
+  let p = f.page.get().unwrap_or(stage.Scene { strokes: [], live: None, cam: hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 }, d: 1.0, dark: false, moving: false }).strokes;
+  let told = p.map((k: ink.Stroke): string => f"{k.ink} {k.dots[0].r} {k.kind == ink.Marker}").join("|");
+  test.assert_eq(f"{open} {closed} {told}", "true true 3 2.25 false|3 13 true")
+}
+
+function test_finger_moves(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f, 1000), "New note");
+  s = sim.tap(sim.tap(s, "Color and size"), "A finger draws, on");
+  s = line(s, 200, 600, 700, 900);
+  let n = strokes(f);
+  let cam = f.page.get().map_or(0.0, (p: stage.Scene): f64 => p.cam.x);
+  // A pen draws all the same.
+  s = sim.pen(s, 4, ui.Stylus, [ui.dot(200.0, 600.0), ui.dot(300.0, 700.0)]);
+  s = sim.finger_up(s, 4);
+  test.assert_eq(f"{n} {cam} {strokes(f)}", "0 -200 1")
+}
+
+function two_notes(f: Fake): sim.Sim[notes.Model, notes.Msg] {
+  let s = opened(f, 1000);
+  s = sim.tap(line(sim.tap(s, "New note"), 200, 600, 700, 900), "Back");
+  f.now.set(f.now.get() + 1000i64);
+  s = sim.tap(line(line(sim.tap(s, "New note"), 200, 600, 700, 900), 200, 900, 700, 600), "Back");
+  still(s)
+}
+
+function test_rename_and_delete(): test.TestOutcome {
+  let f = fake();
+  let s = two_notes(f);
+  let both = files(f);
+  s = sim.hold(s, "Note, Today 13:00");
+  saved(s, f, "ui-options");
+  s = still(sim.tap(s, "Rename"));
+  s = sim.type_in(s, "name", "Shopping");
+  saved(s, f, "ui-rename");
+  s = still(sim.tap(s, "Save"));
+  let named = files(f);
+  s = sim.tap(sim.hold(s, "Shopping, Today 13:00"), "Delete");
+  saved(s, f, "ui-delete");
+  // Cancel keeps the note.
+  s = sim.tap(s, "Cancel");
+  let kept = files(f);
+  s = sim.tap(sim.tap(sim.hold(s, "Shopping, Today 13:00"), "Delete"), "Delete");
+  test.assert_eq([both, named, kept, files(f)].join("|"), ":2 :1|Shopping:2 :1|Shopping:2 :1|:1")
+}
+
+// The name of the open note, and the same note after the app starts again.
+function test_open_again(): test.TestOutcome {
+  let f = fake();
+  let s = line(sim.tap(opened(f, 1000), "New note"), 200, 600, 700, 900);
+  s = still(sim.tap(s, "Name of the note: Note"));
+  s = sim.tap(sim.type_in(s, "name", "Plan"), "Save");
+  s = line(s, 200, 900, 700, 600);
+  // Android stops the app with no other event.
+  s = sim.event(s, android.Pause);
+  let paused = files(f);
+  s = still(sim.relaunch(s, notes.start(device(f))));
+  test.assert_eq(f"{paused}|{strokes(f)} {sim.shows(s, "Plan")}", "Plan:2|2 true")
+}
+
+// A disk that takes no file: the page stays open and tells why.
+function test_full(): test.TestOutcome {
+  let f = fake();
+  let s = line(sim.tap(opened(f, 1000), "New note"), 200, 600, 700, 900);
+  let _ = filesystem.write(f.dir, "a file, not a directory");
+  s = still(sim.tap(s, "Back"));
+  saved(s, f, "ui-full");
+  let told = sim.shows(s, "Not saved. Is the storage full?");
+  let n = strokes(f);
+  let _ = filesystem.remove(f.dir);
+  s = sim.tap(sim.tap(s, "Try again"), "Back");
+  test.assert_eq(f"{told} {n} {files(f)}", "true 1 :1")
+}
+
+function test_wide(): test.TestOutcome {
+  let f = fake();
+  let s = still(sim.themed(still(sim.resized(two_notes(f), 2200, 2000)), true));
+  saved(s, f, "ui-wide");
+  let side = sim.place_of(s, "Note, Today 13:00", 1).map_or(0, (p: (i32, i32)): i32 => p.1) == sim.place_of(s, "Note, Today 13:00", 0).map_or(1, (p: (i32, i32)): i32 => p.1);
+  s = sim.tap(sim.tap(s, "Note, Today 13:00"), "Pen");
+  saved(s, f, "ui-wide-page");
+  test.assert_eq(f"{side} {strokes(f)} {sim.says(s, "White, selected")}", "true 2 true")
+}
+
+// The picture of a note is new after a change of the theme.
+function test_theme(): test.TestOutcome {
+  let f = fake();
+  let corner = (s: sim.Sim[notes.Model, notes.Msg]): i32 => {
+    let p = sim.picture(s);
+    let c = p.pixel(60, 300);
+    draw.release(p);
+    c
+  };
+  let s = two_notes(f);
+  let light = corner(s);
+  s = still(sim.themed(s, true));
+  test.assert_eq(f"{light == paper.sheet(false)} {corner(s) == paper.sheet(true)}", "true true")
+}
+
+function test_day(): test.TestOutcome {
+  let none = (at: i64): i32 => 0;
+  let hour = 3600000i64;
+  test.assert_eq([notes.day_of(NOON - 3i64 * hour, NOON, none), notes.day_of(NOON - 13i64 * hour, NOON, none), notes.day_of(NOON + 48i64 * hour, NOON, none)].join("|"), "Today 09:00|31 Dec 2026|3 Jan")
+}
+
+function main(): i32 {
+  let r = test.new("notes");
+  r = r.it("a first note", test_first);
+  r = r.it("an empty note makes no file", test_empty_note);
+  r = r.it("undo and redo", test_undo);
+  r = r.it("colors and sizes", test_brush);
+  r = r.it("a finger moves the page", test_finger_moves);
+  r = r.it("rename and delete", test_rename_and_delete);
+  r = r.it("the same note after a new start", test_open_again);
+  r = r.it("a full disk", test_full);
+  r = r.it("a wide dark screen", test_wide);
+  r = r.it("pictures in the other theme", test_theme);
+  r = r.it("the day of a note", test_day);
+  r.finish()
+}

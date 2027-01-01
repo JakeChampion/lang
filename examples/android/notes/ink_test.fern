@@ -1,0 +1,184 @@
+// Checks the ink, the steps of a page and its file. With NOTES_PNG set to a
+// directory, it writes a picture of some strokes there.
+import "core/cmp";
+import "std/android/draw";
+import "std/android/testkit";
+import "std/f64";
+import "std/i32";
+import "std/test";
+import "./doc";
+import "./ink";
+
+function line(x0: f64, y0: f64, x1: f64, y1: f64, r: f64): ink.Stroke {
+  ink.begin(ink.Pen, 0).to(ink.Dot { x: x0, y: y0, r: r }).to(ink.Dot { x: x1, y: y1, r: r })
+}
+
+// A wave whose width changes, as a pen with a pressure gives.
+function wave(y: f64, kind: ink.Kind, n: i32): ink.Stroke {
+  let s = ink.begin(kind, 0);
+  for k in 0..n {
+    let t = k as f64 / (n as f64);
+    s = s.to(ink.Dot { x: 10.0 + t * 180.0, y: y + 16.0 * (t * 25.0).sin(), r: if kind == ink.Marker { 7.0 } else { 0.4 + 2.5 * t } });
+  }
+  s
+}
+
+function at(m: ink.Cover, x: i32, y: i32): i32 {
+  m.cov[y * m.w + x] as i32
+}
+
+function sum(m: ink.Cover): i32 {
+  let out = 0;
+  for c in m.cov {
+    out += c as i32;
+  }
+  out
+}
+
+function test_cover(): test.TestOutcome {
+  // A level line with the half width 2, from x 10 to x 30 about y 10.
+  let m = ink.cover(0, 0, 40, 20, 1.0).stroke(line(10.0, 10.0, 30.0, 10.0, 2.0));
+  let level = at(m, 20, 7).to_string() + " " + at(m, 20, 8).to_string() + " " + at(m, 20, 11).to_string() + " " + at(m, 20, 12).to_string() + " " + at(m, 5, 10).to_string();
+  // The sum is the area: 20 by 4, and the two halves of a disc.
+  let area = sum(m) as f64 / 255.0;
+  let near = (area - 92.57).abs() < 1.5;
+  test.assert_eq(level + " " + near.to_string(), "0 255 255 0 0 true")
+}
+
+// The parts of a page that two tiles draw are the same as one larger part.
+function test_tiles_join(): test.TestOutcome {
+  let s = wave(30.0, ink.Pen, 60);
+  let whole = ink.cover(-10, -4, 300, 100, 1.5).stroke(s);
+  let left = ink.cover(-10, -4, 140, 100, 1.5).stroke(s);
+  let right = ink.cover(130, -4, 160, 100, 1.5).stroke(s);
+  let same = true;
+  for row in 0..100 {
+    for col in 0..300 {
+      let part = if col < 140 { at(left, col, row) } else { at(right, col - 140, row) };
+      same = same && part == at(whole, col, row);
+    }
+  }
+  test.assert_true(same && sum(whole) > 100000)
+}
+
+// A stroke that grows with each place gives the same pixels as the whole one.
+function test_growth(): test.TestOutcome {
+  let s = wave(30.0, ink.Pen, 40);
+  let live = ink.begin(ink.Pen, 0);
+  let m = ink.cover(0, 0, 200, 60, 1.0);
+  let done = 0;
+  for d in s.dots {
+    live = live.to(d);
+    for k in done..live.settled() {
+      m = m.draw(live.curve(k));
+    }
+    done = live.settled();
+  }
+  test.assert_true(m.draw(live.tip()).cov == ink.cover(0, 0, 200, 60, 1.0).stroke(s).cov)
+}
+
+function test_dot(): test.TestOutcome {
+  // One touch is a disc, and a line thinner than a pixel is faint.
+  let disc = ink.cover(0, 0, 20, 20, 1.0).stroke(ink.begin(ink.Pen, 0).to(ink.Dot { x: 10.0, y: 10.0, r: 4.0 }));
+  let round = (sum(disc) as f64 / 255.0 - 50.27).abs() < 1.0;
+  let thin = ink.cover(0, 0, 20, 20, 1.0).stroke(line(2.0, 10.5, 18.0, 10.5, 0.1));
+  test.assert_eq(round.to_string() + " " + (at(thin, 10, 10) > 20 && at(thin, 10, 10) < 80).to_string() + " " + sum(ink.cover(0, 0, 9, 9, 1.0).stroke(ink.begin(ink.Pen, 0))).to_string(), "true true 0")
+}
+
+function test_eraser(): test.TestOutcome {
+  let s = line(10.0, 10.0, 110.0, 10.0, 1.0);
+  let d = (x: f64, y: f64): ink.Dot => ink.Dot { x: x, y: y, r: 4.0 };
+  // A tap near the line, a tap away from it, a fast move across it, and a
+  // move beside it.
+  let got = [s.touched(d(50.0, 14.0), d(50.0, 14.0)), s.touched(d(50.0, 16.0), d(50.0, 16.0)), s.touched(d(50.0, -40.0), d(60.0, 60.0)), s.touched(d(0.0, 30.0), d(120.0, 30.0))];
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true false")
+}
+
+function count(d: doc.Doc): string {
+  d.strokes.len().to_string() + d.can_undo().to_string() + d.can_redo().to_string()
+}
+
+function test_steps(): test.TestOutcome {
+  let (a, b) = (line(0.0, 0.0, 10.0, 0.0, 1.0), line(0.0, 50.0, 10.0, 50.0, 1.0));
+  let d = doc.empty().drew(a).drew(b);
+  let (rest, gone) = doc.wiped(d.strokes, ink.Dot { x: 5.0, y: 0.0, r: 1.0 }, ink.Dot { x: 5.0, y: 1.0, r: 1.0 });
+  d = d.swapped(d.strokes, rest, gone);
+  let one = count(d) + " " + (gone == a.box).to_string();
+  let (e, box) = d.undo();
+  let two = count(e) + " " + (e.strokes == [a, b] && box == a.box).to_string();
+  let (f, second) = e.undo();
+  let three = count(f) + " " + (second == b.box).to_string();
+  let (g, _) = f.redo();
+  let (h, _) = g.redo();
+  let four = count(h) + " " + (h.strokes == [b]).to_string();
+  // A new stroke after a step back ends the steps forward.
+  let (back, _) = h.undo();
+  let five = count(back.drew(a));
+  let (none, nothing) = doc.empty().undo();
+  test.assert_eq([one, two, three, four, five, count(none) + nothing.empty().to_string()].join("|"), "1truefalse true|2truetrue true|1truetrue true|1truefalse true|3truefalse|0falsefalsetrue")
+}
+
+function test_step_limit(): test.TestOutcome {
+  let d = doc.empty();
+  for k in 0..260 {
+    d = d.drew(line(k as f64, 0.0, k as f64, 9.0, 1.0));
+  }
+  let n = 0;
+  while d.can_undo() {
+    let (before, _) = d.undo();
+    d = before;
+    n += 1;
+  }
+  test.assert_eq(n.to_string() + " " + d.strokes.len().to_string(), "200 60")
+}
+
+function test_file(): test.TestOutcome {
+  let f = doc.File { title: "Café ☕", changed: 1798819200000i64, strokes: [line(0.5, -2.25, 10.0, 4.0, 1.5), ink.Stroke { ...line(3.0, 4.0, 5.0, 6.0, 7.0), kind: ink.Marker, ink: 5 }, ink.begin(ink.Pen, 2)] };
+  let b = doc.written(f);
+  let same = match doc.read(b) {
+    Some(g) => g == f,
+    None => false,
+  };
+  // No part of a file is a note.
+  let parts = 0;
+  for n in 0..b.len() {
+    if doc.read(b[0:n]).is_some() {
+      parts += 1;
+    }
+  }
+  // A count that is larger than the file.
+  let wrong = b.with(b.len() - 4, 255u8).with(b.len() - 2, 255u8);
+  test.assert_eq(same.to_string() + " " + parts.to_string() + " " + doc.read(wrong).is_none().to_string(), "true 0 true")
+}
+
+function picture(dir: string): () {
+  let f = draw.offscreen(600, 540);
+  f.fill(0, 0, 600, 540, draw.rgb(252, 252, 250));
+  let paint = (s: ink.Stroke, color: i32): () => {
+    let m = ink.cover(0, 0, 600, 540, 3.0).stroke(s);
+    f.mask(0, 0, 600, 540, m.cov, color);
+  };
+  paint(wave(30.0, ink.Pen, 200), draw.rgb(20, 20, 30));
+  // A fast pen gives few places.
+  paint(wave(80.0, ink.Pen, 26), draw.rgb(20, 60, 200));
+  paint(wave(130.0, ink.Marker, 60), draw.rgba(255, 210, 0, 120));
+  paint(line(20.0, 160.0, 180.0, 170.0, 0.15), draw.rgb(20, 20, 30));
+  let _ = testkit.save_png(f, dir + "/ink.png");
+  draw.release(f);
+}
+
+function main(): i32 {
+  if let Some(dir) = env("NOTES_PNG") {
+    picture(dir);
+  }
+  let r = test.new("notes");
+  r = r.it("a line covers its pixels", test_cover);
+  r = r.it("two tiles join with no seam", test_tiles_join);
+  r = r.it("a stroke that grows has the pixels of the whole one", test_growth);
+  r = r.it("a touch is a disc, and a thin line is faint", test_dot);
+  r = r.it("an eraser touches a stroke", test_eraser);
+  r = r.it("a page steps back and forward", test_steps);
+  r = r.it("a page keeps the last steps", test_step_limit);
+  r = r.it("a note goes to a file and back", test_file);
+  r.finish()
+}

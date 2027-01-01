@@ -163,6 +163,8 @@ name: Android
 # accessibility service on, clicks its Quick Settings tile, and requires
 # darker pixels to the last row, a touch that goes through, and the first
 # pixels again after a second click.
+# examples/android/notes is a page to write on: its check draws a line,
+# requires its pixels on the page, and the same note after a restart.
 # examples/android/vpn is a blocker of names, a firewall and a WireGuard client:
 # its check gives it a block list, closes the network for one app, and then
 # adds a tunnel to a server on this computer. It requires no address for a
@@ -317,6 +319,7 @@ jobs:
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/jnibind tools/jnibind/jnibind.fern
           ./bin/fern -apk build/android-stopwatch/fern-counter.apk examples/android/counter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dim.apk examples/android/dim/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-notes.apk examples/android/notes/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-vpn.apk examples/android/vpn/app.fern
           ./bin/fern -O -target x86-64-linux -o build/android-stopwatch/vpn-peer examples/android/vpn/peer.fern
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
@@ -437,6 +440,7 @@ jobs:
             build/android-stopwatch/jnibind
             build/android-stopwatch/fern-counter.apk
             build/android-stopwatch/fern-dim.apk
+            build/android-stopwatch/fern-notes.apk
             build/android-stopwatch/fern-vpn.apk
             build/android-stopwatch/vpn-peer
             build/android-stopwatch/fern-counter-bundle.apk
@@ -627,6 +631,7 @@ jobs:
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/dim/emulator_check.py build/android-stopwatch/fern-dim.apk build/android-stopwatch/emulator/dim || echo "examples/android/dim" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/notes/emulator_check.py build/android-stopwatch/fern-notes.apk build/android-stopwatch/emulator/notes || echo "examples/android/notes" >> build/android-stopwatch/emulator/failed
             chmod +x build/android-stopwatch/vpn-peer
             python3 examples/android/vpn/emulator_check.py build/android-stopwatch/fern-vpn.apk build/android-stopwatch/vpn-peer build/android-stopwatch/fern-ask.apk build/android-stopwatch/emulator/vpn || echo "examples/android/vpn" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed

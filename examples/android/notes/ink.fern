@@ -1,0 +1,205 @@
+// The ink of a page: the strokes of a pen, and the pixels that they cover.
+// A place is in units of the page, and a unit is one dp at the zoom 1. This
+// module does no I/O.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+
+// A marker lets the ink below it show.
+@derive(cmp.Eq)
+pub enum Kind { Pen, Marker }
+
+// A place of a stroke, with half the width of the stroke there.
+@derive(cmp.Eq)
+pub struct Dot { x: f64, y: f64, r: f64 }
+
+@derive(cmp.Eq)
+pub struct Box { x0: f64, y0: f64, x1: f64, y1: f64 }
+
+// `ink` is the index of its colour in the palette of the page. `box` has each
+// pixel of the stroke in it.
+@derive(cmp.Eq)
+pub struct Stroke { kind: Kind, ink: i32, dots: Dot[], box: Box }
+
+pub function no_box(): Box {
+  Box { x0: 1.0e18, y0: 1.0e18, x1: -1.0e18, y1: -1.0e18 }
+}
+
+pub function (b: Box) empty(): bool {
+  b.x1 < b.x0 || b.y1 < b.y0
+}
+
+pub function (b: Box) join(c: Box): Box {
+  Box { x0: b.x0.min(c.x0), y0: b.y0.min(c.y0), x1: b.x1.max(c.x1), y1: b.y1.max(c.y1) }
+}
+
+pub function (b: Box) meets(c: Box): bool {
+  b.x0 <= c.x1 && c.x0 <= b.x1 && b.y0 <= c.y1 && c.y0 <= b.y1
+}
+
+pub function (d: Dot) box(): Box {
+  Box { x0: d.x - d.r, y0: d.y - d.r, x1: d.x + d.r, y1: d.y + d.r }
+}
+
+pub function begin(kind: Kind, ink: i32): Stroke {
+  Stroke { kind: kind, ink: ink, dots: [], box: no_box() }
+}
+
+// The stroke with one more place. The curve stays in the box of its places.
+pub function (own s: Stroke) to(d: Dot): Stroke {
+  let Stroke { kind, ink, dots, box } = s;
+  Stroke { kind: kind, ink: ink, dots: dots.append(d), box: box.join(d.box()) }
+}
+
+// The stroke with the places `more` at its end.
+pub function (s: Stroke) and(more: Dot[]): Stroke {
+  let box = s.box;
+  for d in more {
+    box = box.join(d.box());
+  }
+  Stroke { ...s, dots: s.dots.concat(more), box: box }
+}
+
+function between(a: Dot, b: Dot): Dot {
+  Dot { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, r: (a.r + b.r) / 2.0 }
+}
+
+// A part of a stroke: a curve from `a` to `b` that `c` pulls.
+pub struct Curve { a: Dot, c: Dot, b: Dot }
+
+// The count of the curves that do not change when the stroke gets one more
+// place.
+pub function (s: Stroke) settled(): i32 {
+  (s.dots.len() - 1).max(0)
+}
+
+// The curve `k` of the stroke. Each goes from the middle of two places to the
+// middle of the next two, so the stroke has no corner. The first starts at the
+// first place.
+pub function (s: Stroke) curve(k: i32): Curve {
+  let b = between(s.dots[k], s.dots[k + 1]);
+  if k == 0 { Curve { a: s.dots[0], c: between(s.dots[0], b), b: b } } else { Curve { a: between(s.dots[k - 1], s.dots[k]), c: s.dots[k], b: b } }
+}
+
+// The end of the stroke, from its last curve to its last place. It changes
+// with each new place.
+pub function (s: Stroke) tip(): Curve {
+  let n = s.dots.len();
+  let last = s.dots[n - 1];
+  let from = if n > 1 { between(s.dots[n - 2], last) } else { last };
+  Curve { a: from, c: between(from, last), b: last }
+}
+
+pub function (c: Curve) box(): Box {
+  c.a.box().join(c.c.box()).join(c.b.box())
+}
+
+// The coverage of a rectangle of pixels, from 0 to 255, row by row. `scale`
+// is the count of the pixels in a unit of the page, and x and y are the pixel
+// of the top left corner, from the corner of the page.
+pub struct Cover { x: i32, y: i32, w: i32, h: i32, scale: f64, cov: u8[] }
+
+pub function cover(x: i32, y: i32, w: i32, h: i32, scale: f64): Cover {
+  Cover { x: x, y: y, w: w, h: h, scale: scale, cov: __alloc_u8(w * h) }
+}
+
+// The largest distance in pixels from a curve to the lines that draw it.
+const FLAT: f64 = 0.1;
+
+// The cover with the curve `c` over it. A pixel keeps the larger of its two
+// coverages, so a stroke that crosses itself is not darker there.
+pub function (own m: Cover) draw(c: Curve): Cover {
+  let Cover { x, y, w, h, scale, cov } = m;
+  let px = (d: Dot): Dot => Dot { x: d.x * scale - x as f64, y: d.y * scale - y as f64, r: d.r * scale };
+  let (a, pull, b) = (px(c.a), px(c.c), px(c.b));
+  let bend = (a.x - 2.0 * pull.x + b.x).hypot(a.y - 2.0 * pull.y + b.y);
+  let steps = ((bend / (4.0 * FLAT)).sqrt().ceil() as i32).max(1).min(64);
+  let from = a;
+  for i in 1..steps + 1 {
+    let t = i as f64 / (steps as f64);
+    let u = 1.0 - t;
+    let at = (p: f64, q: f64, r: f64): f64 => u * u * p + 2.0 * u * t * q + t * t * r;
+    let to = Dot { x: at(a.x, pull.x, b.x), y: at(a.y, pull.y, b.y), r: at(a.r, pull.r, b.r) };
+    cov = capsule(cov, w, h, from, to);
+    from = to;
+  }
+  Cover { x: x, y: y, w: w, h: h, scale: scale, cov: cov }
+}
+
+// Puts the coverage of a line from `a` to `b` with round ends on `cov`. The
+// half width goes from that of `a` to that of `b`.
+function capsule(own cov: u8[], w: i32, h: i32, a: Dot, b: Dot): u8[] {
+  let most = a.r.max(b.r) + 1.0;
+  let x0 = ((a.x.min(b.x) - most).floor() as i32).max(0);
+  let x1 = ((a.x.max(b.x) + most).ceil() as i32).min(w);
+  let y0 = ((a.y.min(b.y) - most).floor() as i32).max(0);
+  let y1 = ((a.y.max(b.y) + most).ceil() as i32).min(h);
+  let (dx, dy, dr) = (b.x - a.x, b.y - a.y, b.r - a.r);
+  let long = dx * dx + dy * dy;
+  let part = if long > 0.0 { 1.0 / long } else { 0.0 };
+  for row in y0..y1 {
+    let qy = row as f64 + 0.5 - a.y;
+    for col in x0..x1 {
+      let qx = col as f64 + 0.5 - a.x;
+      let t = ((qx * dx + qy * dy) * part).max(0.0).min(1.0);
+      let (ex, ey) = (qx - t * dx, qy - t * dy);
+      let far = ex * ex + ey * ey;
+      let out = a.r + t * dr + 0.5;
+      if far < out * out {
+        // A line that is thinner than a pixel covers a part of it.
+        let c = ((out - far.sqrt()).min(1.0) * (2.0 * out - 1.0).min(1.0) * 255.0 + 0.5) as i32;
+        let i = row * w + col;
+        if c > cov[i] as i32 {
+          cov = cov.with(i, c as u8);
+        }
+      }
+    }
+  }
+  cov
+}
+
+// The cover of a whole stroke.
+pub function (own m: Cover) stroke(s: Stroke): Cover {
+  let seen = Box { x0: m.x as f64 / m.scale, y0: m.y as f64 / m.scale, x1: (m.x + m.w) as f64 / m.scale, y1: (m.y + m.h) as f64 / m.scale };
+  let out = m;
+  for k in 0..s.settled() {
+    let c = s.curve(k);
+    if c.box().meets(seen) {
+      out = out.draw(c);
+    }
+  }
+  if s.dots.len() > 0 { out.draw(s.tip()) } else { out }
+}
+
+// The distance from the place x, y to the line from `a` to `b`.
+function distance(x: f64, y: f64, a: Dot, b: Dot): f64 {
+  let (dx, dy) = (b.x - a.x, b.y - a.y);
+  let long = dx * dx + dy * dy;
+  let t = if long > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / long).max(0.0).min(1.0) } else { 0.0 };
+  (x - a.x - t * dx).hypot(y - a.y - t * dy)
+}
+
+function side(a: Dot, b: Dot, c: Dot): f64 {
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+// An eraser that moves from `a` to `b`, with the half width of `b`, touches
+// the stroke.
+pub function (s: Stroke) touched(a: Dot, b: Dot): bool {
+  if s.dots.len() == 0 || !s.box.meets(Dot { ...a, r: b.r }.box().join(b.box())) {
+    return false;
+  }
+  for k in 0..s.dots.len() {
+    let p = s.dots[k];
+    let q = s.dots[(k + 1).min(s.dots.len() - 1)];
+    let near = b.r + p.r.max(q.r);
+    if distance(p.x, p.y, a, b) < near || distance(a.x, a.y, p, q) < near || distance(b.x, b.y, p, q) < near {
+      return true;
+    }
+    if side(a, b, p) * side(a, b, q) < 0.0 && side(p, q, a) * side(p, q, b) < 0.0 {
+      return true;
+    }
+  }
+  false
+}
