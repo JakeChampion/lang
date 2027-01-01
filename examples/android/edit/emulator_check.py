@@ -13,12 +13,13 @@ app must open and count a tap. It fails on a crash in logcat. OUT_DIR gets the f
 """
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, buttons, crashes, dump, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, buttons, crashes, dump, fail, failures, finish, installer_point, logcat, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.edit"
 # The package of samples/taps.fern.
@@ -99,14 +100,24 @@ def ran(out):
 def made(out):
     """Runs the sample app, accepts the question of Android, and taps the
     button of the new app."""
-    adb("shell", "input", "keyevent", "BACK")
-    adb("shell", "input", "keyevent", "BACK")
-    if not press(out, "app-files", lambda name: name == "taps.fern"):
+    # The keyboard, the console and the file close before the list shows.
+    for _ in range(4):
+        if any(name == "taps.fern" for name, _, _ in buttons(dump(out, "app-files"))):
+            break
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(2)
+    if not press(out, "app-files", lambda name: name == "taps.fern", 5):
         return
     press(out, "app-run", lambda name: name == "Run")
-    if not press(out, "app-install", lambda name: name.lower() == "install", 300):
-        return
-    if not wait_for(rf"edit: the app {MADE} starts true", timeout=120):
+    opened = rf"edit: the app {MADE} starts"
+    deadline = time.monotonic() + 420
+    while time.monotonic() < deadline and not re.search(opened, logcat()):
+        point = installer_point(dump(out, "app-install"), PACKAGE)
+        if point:
+            tap(*point)
+        time.sleep(2)
+    screen(out, "app-made")
+    if not re.search(opened + " true", logcat()):
         fail("the editor did not open the app that it made")
         return
     press(out, "app-open", lambda name: name == "Tap")
