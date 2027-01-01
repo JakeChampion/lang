@@ -3656,6 +3656,16 @@ function ssa_release_entry(entry: ssaprepare.ReleaseEntry, lp: string, s: asmcor
   s.lab_def(slow)
 }
 
+// The register that holds the element that a store writes, or `scratch`. A
+// whole word can come from a float register.
+function ssa_stored_src(ins: ssa.SInst, reg_of: i32[], scratch: string): string {
+  let v = ins.args[2];
+  if ssa.mark_bits(ins.str) == 0 && ssa_fhome(reg_of, v) != "" {
+    return ssa_fhome(reg_of, v);
+  }
+  ssa_src(reg_of, v, scratch)
+}
+
 function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
   let a = ssa_src(reg_of, ins.args[0], "x4");
@@ -3745,7 +3755,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = ssa_ldrb_reg(s, ssa_wreg(d), "x6", b);
     return ssa_store(reg_of, ins.result, d, s);
   }
-  let c = ssa_src(reg_of, ins.args[2], "x6");
+  let c = ssa_stored_src(ins, reg_of, "x6");
   s = ssa_load(reg_of, ins.args[2], c, s);
   s = s.need("heap");
   if ins.imm != 1 {
@@ -3868,7 +3878,7 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     s = san_read(s, a, "", 0, at);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
-  let v = ssa_src(reg_of, ins.args[2], "x6");
+  let v = ssa_stored_src(ins, reg_of, "x6");
   s = san_write(ssa_load(reg_of, ins.args[2], v, s), a, "", 0, at);
   ssa_elem_write_at(s, ins.str, v, a, c)
 }

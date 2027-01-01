@@ -2116,6 +2116,9 @@ function stores_word(ins: SInst, pos: i32): bool {
   if ins.kind_tag == StAtIns {
     return pos == 1 && ins.str == "";
   }
+  if ins.kind_tag == ArrStIns {
+    return pos == 2 && mark_bits(ins.str) == 0;
+  }
   pos > 0 && word_push(ins)
 }
 

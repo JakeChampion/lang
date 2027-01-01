@@ -11452,6 +11452,15 @@ function ssa_narrow_load(ins: ssa.SInst, a: string, d: string, s: asmcore.EmitSt
   s.write("    movslq " + ssa_mem(a, ins.imm, false) + ", " + d + "\n")
 }
 
+// The float register that a load or a store of a whole word uses for the
+// value `v`, or "".
+function ssa_word_fhome(ins: ssa.SInst, reg_of: i32[], v: i32): string {
+  if v < 0 || ssa.mark_bits(ins.str) != 0 {
+    return "";
+  }
+  ssa_fhome(reg_of, v)
+}
+
 function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
   let a = ssa_src(reg_of, ins.args[0], "%r11");
@@ -11459,6 +11468,10 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   let d = ssa_dst(reg_of, ins.result);
   if k == ssa.LdAtIns {
     s = san_read(s, ssa_mem(a, ins.imm, false));
+    let fd = ssa_word_fhome(ins, reg_of, ins.result);
+    if fd != "" {
+      return s.write("    movsd " + ssa_mem(a, ins.imm, false) + ", " + fd + "\n");
+    }
     return ssa_store(reg_of, ins.result, d, ssa_load_at(ins, a, d, s));
   }
   if k != ssa.StAtIns && imm.is_imm[ins.args[1]] {
@@ -11493,6 +11506,10 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
       return s;
     }
     s = san_read(s, ssa_mem_i(a, b, ssa_elem_bits(ins.str) / 8, 8));
+    let fd = ssa_word_fhome(ins, reg_of, ins.result);
+    if fd != "" {
+      return s.write("    movsd " + ssa_mem_i(a, b, 8, 8) + ", " + fd + "\n");
+    }
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
   if k == ssa.StrAtIns {
@@ -11506,14 +11523,20 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = ssa_movzb_mi(ssa_mov_rm0(s, 64, true, "%rdx", a), 0, d, "%rdx", b, 0);
     return ssa_store(reg_of, ins.result, d, s);
   }
+  let fv = ssa_word_fhome(ins, reg_of, ins.args[2]);
   let c = ssa_src(reg_of, ins.args[2], "%rdx");
-  s = ssa_load(reg_of, ins.args[2], c, s);
+  if fv == "" {
+    s = ssa_load(reg_of, ins.args[2], c, s);
+  }
   s = s.need("heap");
   if ins.imm != 1 {
     s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, b, a), IfB, a), IfAe, "__fern_oob_abort");
   }
   let bits = ssa_elem_bits(ins.str);
   s = san_write(s, ssa_mem_i(a, b, bits / 8, 8));
+  if fv != "" {
+    return s.write("    movsd " + fv + ", " + ssa_mem_i(a, b, 8, 8) + "\n");
+  }
   ssa_mov_rmi(s, bits, false, c, a, b, bits / 8, 8)
 }
 
@@ -11595,7 +11618,15 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
   let at = 8 + bits / 8 * c;
   if k == ssa.ArrAtIns {
     s = san_read(s, ssa_mem(a, at, false));
+    let fd = ssa_word_fhome(ins, reg_of, ins.result);
+    if fd != "" {
+      return s.write("    movsd " + ssa_mem(a, at, false) + ", " + fd + "\n");
+    }
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
+  }
+  let fv = ssa_word_fhome(ins, reg_of, ins.args[2]);
+  if fv != "" {
+    return san_write(s, ssa_mem(a, at, false)).write("    movsd " + fv + ", " + ssa_mem(a, at, false) + "\n");
   }
   let v = ssa_src(reg_of, ins.args[2], "%rdx");
   s = ssa_load(reg_of, ins.args[2], v, s);

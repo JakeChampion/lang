@@ -602,6 +602,12 @@ function main(): i32 { return area(Line(7)) + area(Tri(4)); }
 	{name: "or_chain_past_64_entries_keeps_its_tests", fn: "too_wide", exit: 0, src: orChainSource,
 		want:   map[string][]string{"x86-64-linux": {`cmpq \$63,`}, "arm64-linux": {`cmp x\d+, #63\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`btq`}, "arm64-linux": {`lsr x17`}}},
+	{name: "float_element_at_an_index_stays_in_a_float_register", fn: "axpy", exit: 31, src: floatElementSrc,
+		want:   map[string][]string{"x86-64-linux": {`movsd \d+\(%r\w+,%r\w+,8\), %xmm\d+`, `movsd %xmm\d+, \d+\(%r\w+,%r\w+,8\)`}, "arm64-linux": {`ldr d\d+, \[x\d+, x\d+`, `str d\d+, \[x\d+, x\d+`}},
+		forbid: map[string][]string{"x86-64-linux": {floatCrossing["x86-64-linux"]}, "arm64-linux": {floatCrossing["arm64-linux"]}}},
+	{name: "float_element_at_a_constant_stays_in_a_float_register", fn: "fold_two", exit: 31, src: floatElementSrc,
+		want:   map[string][]string{"x86-64-linux": {`movsd \d+\(%r\w+\), %xmm\d+`, `movsd %xmm\d+, \d+\(%r\w+\)`}, "arm64-linux": {`ldr d\d+, \[x\d+, #\d+\]`, `str d\d+, \[x\d+, #\d+\]`}},
+		forbid: map[string][]string{"x86-64-linux": {floatCrossing["x86-64-linux"]}, "arm64-linux": {floatCrossing["arm64-linux"]}}},
 	{name: "float_select_reads_flags", fn: "pick_le", exit: 16, src: floatCompareSrc,
 		want:   map[string][]string{"x86-64-linux": {`ucomisd %xmm\d+, %xmm\d+\n(\s+movq .*\n)?\s+cmov(ae|b)q`}, "arm64-linux": {`fcmp d\d+, d\d+\n\s+csel`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bset[a-z]+ %`}, "arm64-linux": {`\bcset\b`}}},
@@ -716,6 +722,30 @@ func TestSelfHostOptimisationShapes(t *testing.T) {
 		})
 	}
 }
+
+// A move between an integer register and a float register, other than the move
+// of a float parameter at the entry.
+var floatCrossing = map[string]string{
+	"x86-64-linux": `movq %xmm\d+, %r\w+|movq %r(?:8|9|1\d), %xmm\d+`,
+	"arm64-linux":  `fmov x\d+, d\d+`,
+}
+
+const floatElementSrc = `
+@noinline function axpy(own ys: f64[], xs: f64[], k: f64, at: i32): f64[] {
+    for i in 0..xs.len() {
+        ys = ys.with(at + i, ys[at + i] + k * xs[i]);
+    }
+    return ys;
+}
+@noinline function fold_two(own ys: f64[]): f64[] {
+    let zs = ys.with(3, 10.0);
+    return zs.with(1, zs[0] + zs[1]);
+}
+function main(): i32 {
+    let ys = fold_two(axpy([1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0], 2.0, 1));
+    return (ys[0] * 2.0 + ys[1] + ys[2] + ys[3] + 7.0) as i32;
+}
+`
 
 // When the hit or the miss of a bit test comes next, one branch is enough.
 var bitTestOverJump = map[string]string{
