@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Drives the Fern VPN APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK PEER OUT_DIR
+Usage: emulator_check.py APK PEER ASK OUT_DIR
 
 PEER is the program of peer.fern: a WireGuard server on this computer, which
 the emulator reaches at 10.0.2.2. It answers each ping and each DNS question
-by itself. The check installs the APK, which fern -apk wrote. The app
+by itself. ASK is the APK of examples/android/ask, an app that has the
+permission for the network. The check installs the APK, which fern -apk wrote. The app
 downloads a block list from this computer, and the switch turns the VPN on
 with no server, with the consent from appops. A name of the list must have
 no address, and a different name must have the answer of the network.
+
+The check then closes the network for the app of ASK. A connection with the
+number of this app must fail, and one of the shell must work. Both must work
+again after the switches are on.
 
 The check then shares the configuration of PEER with the app, which must ask
 before it adds the tunnel. Pings must go through the tunnel, to an address
@@ -28,10 +33,11 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, buttons, crashes, dump, fail, finish, logcat, save_log, screen, wait_for  # noqa: E402
+from emulator import adb, buttons, crashes, dump, fail, finish, logcat, root, save_log, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.vpn"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
+ASK = "dev.fern.ask"
 LIST = b"# a block list\n0.0.0.0 ads.test\n0.0.0.0 example.org\n"
 
 
@@ -83,6 +89,15 @@ def tap(out, step, name):
     adb("shell", "input", "tap", str(found[1]), str(found[2]))
     time.sleep(1)
     return True
+
+
+def scrolled(down):
+    """Scrolls the list by less than one screen."""
+    wide, high = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    low, top = high * 7 // 10, high * 3 // 10
+    start, end = (low, top) if down else (top, low)
+    adb("shell", "input", "swipe", str(wide // 2), str(start), str(wide // 2), str(end), "400")
+    time.sleep(1)
 
 
 def back():
@@ -141,6 +156,60 @@ def check_direct(out):
     screen(out, "direct")
 
 
+def fetched(user, port):
+    """Whether a connection of `user` to the web server of this computer
+    gets the block list."""
+    ask = f"(printf 'GET /list HTTP/1.0\\r\\n\\r\\n'; sleep 3) | su {user} nc -w 5 10.0.2.2 {port}"
+    return "ads.test" in adb("shell", ask, check=False)
+
+
+def set_networks(out, was, now):
+    """Turns the two switches of the app of ASK, which are `was`."""
+    for name in ("Wi-Fi", "Mobile"):
+        found = node(out, "firewall", name + " for ")
+        if not found or not found[0].endswith(", " + was):
+            fail(f"the switch {name} is not {was}: {found}")
+            return
+        adb("shell", "input", "tap", str(found[1]), str(found[2]))
+        time.sleep(1)
+        found = node(out, "firewall", name + " for ")
+        if not found or not found[0].endswith(", " + now):
+            fail(f"the switch {name} did not go {now}: {found}")
+
+
+def check_firewall(out, port):
+    """The network closes for the app of ASK, and stays open for the shell."""
+    number = re.search(r"package:" + ASK + r" uid:(\d+)", adb("shell", "pm", "list", "packages", "-U", ASK))
+    if not number or not root():
+        fail("the check cannot open a connection of a different app")
+        return
+    user = number.group(1)
+    # The row can be below the end of a small screen.
+    if not node(out, "home", "Firewall, ", timeout=3):
+        scrolled(True)
+    if not tap(out, "home", "Firewall, ") or not tap(out, "firewall", "Search the apps"):
+        return
+    adb("shell", "input", "text", ASK)
+    time.sleep(1)
+    set_networks(out, "on", "off")
+    time.sleep(3)
+    screen(out, "firewall")
+    if not fetched("shell", port):
+        fail("the firewall stops an app with no rule")
+    if fetched(user, port):
+        fail("the firewall does not stop an app")
+    set_networks(out, "off", "on")
+    time.sleep(3)
+    if not fetched(user, port):
+        fail("the firewall stops an app after its switches are on")
+    # One back closes the keyboard, when it is open.
+    for _ in range(3):
+        if node(out, "after-firewall", "Firewall, ", timeout=2):
+            break
+        back()
+    scrolled(False)
+
+
 def check_tunnel(out, said):
     got, text = ping("10.9.0.1", 5)
     if got < 4:
@@ -163,7 +232,7 @@ def check_tunnel(out, said):
     screen(out, "on")
 
 
-def main(apk, peer, out):
+def main(apk, peer, ask, out):
     Path(out).mkdir(parents=True, exist_ok=True)
     said = Path(out) / "peer.txt"
     with said.open("w") as f:
@@ -175,13 +244,15 @@ def main(apk, peer, out):
             time.sleep(0.2)
         conf = said.read_text().splitlines()[0].replace("|", "\n")
         adb("install", "-r", apk)
+        adb("install", "-r", ask)
         adb("logcat", "-c")
         adb("shell", "appops", "set", PACKAGE, "ACTIVATE_VPN", "allow")
         # Encrypted DNS of Android goes past each block list.
         adb("shell", "settings", "put", "global", "private_dns_mode", "off")
 
         adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-        add_list(out, serve_list())
+        port = serve_list()
+        add_list(out, port)
         tap(out, "off", "VPN, ")
         if not wait_for("vpn: the interface is open"):
             fail("the interface did not open")
@@ -189,6 +260,7 @@ def main(apk, peer, out):
             fail("the phone has no interface for the questions")
         else:
             check_direct(out)
+            check_firewall(out, port)
         add_tunnel(out, conf)
         time.sleep(2)
         if not interface("10.9.0.2"):
@@ -216,6 +288,6 @@ def main(apk, peer, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])

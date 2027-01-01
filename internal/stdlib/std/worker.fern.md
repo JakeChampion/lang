@@ -781,17 +781,18 @@ function __pool_drain(r: Reader): () {
 // A message of the pipe `fd`: its length in 8 bytes, then its bytes. None
 // at the end message and at the end of the pipe.
 function __pool_read(r: Reader): Option[u8[]] {
-  let Some(head) = __pool_read_n(r, 8) else {
-    return None;
-  };
+  let n = __pool_number(r)?;
+  if n < 0i64 { None } else { __pool_read_n(r, n as i32) }
+}
+
+// The number that `__pool_head` wrote.
+function __pool_number(r: Reader): Option[i64] {
+  let head = __pool_read_n(r, 8)?;
   let n = 0i64;
   for k in 0..8 {
     n |= head[k] as i64 << (8 * k) as i64;
   }
-  if n < 0i64 {
-    return None;
-  }
-  __pool_read_n(r, n as i32)
+  Some(n)
 }
 
 // A read asks for at most the 64 KiB of a pipe. A read allocates a box of the
@@ -1031,6 +1032,8 @@ The handler gives parts of its work to the parent with `emit`. The parent reads 
 
 A message from the parent is a request (the byte 1, then its bytes) or a cancel (the byte 0). A message from the worker is a part (the byte 1, then its bytes) or the end of a request (the byte 0). The parent sends a cancel only before it reads the end of the request, and it sends the next request after that. So the worker reads each cancel before the next request, and a cancel that comes after the handler returned does not stop a later request.
 
+A note comes through a third pipe, so a handler that reads no notes still sees each cancel. A note starts with the number of its request. The worker drops a note of an earlier request, which came after its handler returned.
+
 When the worker ends before the end of a request, the parent reads the end of its pipe. The parent then waits for the process and keeps its status. Each later read gives `Gone` with that status.
 
 ```fern
@@ -1050,7 +1053,7 @@ pub enum Event {
 struct __Link { to: Writer, from: Reader }
 
 /// What the handler of a service uses to give parts to the parent.
-pub struct Outbox { link: Option[__Link], stop: Cell[bool], last: Cell[bool], kept: Cell[u8[][]] }
+pub struct Outbox { link: Option[__Link], stop: Cell[bool], last: Cell[bool], kept: Cell[u8[][]], notes: Option[Reader], turn: i32 }
 
 /// Gives `part` to the parent. Returns false when the handler must stop:
 /// the parent asked for a cancel, or the parent is not there.
@@ -1100,9 +1103,38 @@ pub function (o: Outbox) stop_fd(): i32 {
   }
 }
 
+/// The notes that the parent gave with `tell` and that the handler did not
+/// read yet, in their order. The call does not wait.
+pub function (o: Outbox) told(): u8[][] {
+  let out: u8[][] = [];
+  let Some(r) = o.notes else {
+    return out;
+  };
+  while poll([r.fd], 0) >= 0 {
+    let turn = __pool_number(r);
+    let Some(note) = __pool_read(r) else {
+      return out;
+    };
+    if turn.unwrap_or(-1i64) == o.turn as i64 {
+      out = out.append(note);
+    }
+  }
+  out
+}
+
+/// The descriptor that becomes readable when the handler has a note, for a
+/// handler that waits on other descriptors. `told` then gives it. It is -1
+/// on an engine with no processes.
+pub function (o: Outbox) note_fd(): i32 {
+  match o.notes {
+    Some(r) => r.fd,
+    None => -1,
+  }
+}
+
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
-pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[i32], inline: Option[__Inline], ready: Event[] }
+pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[i32], inline: Option[__Inline], ready: Event[], notes: Option[Writer], turn: i32 }
 
 // The next request on an engine with no processes. The closure owns the
 // state, so the type of a service does not name it.
@@ -1116,13 +1148,27 @@ struct __ServiceBody[S] { start: () => own S, handle: (own S, u8[], Outbox) => o
 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service {
   let fns = __ServiceBody { start: start, handle: handle };
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    let slot = __pool_spawn((from: Reader, to: Writer): () => __service_serve(from, to, fns.start, fns.handle));
-    if slot.is_some() {
-      return Service { slot: slot, busy: false, gone: None, inline: None, ready: [] };
+    if let Ok(notes) = pipe() {
+      let (r, w) = (notes.r, notes.w);
+      let slot = __pool_spawn((from: Reader, to: Writer): () => {
+        unsafe {
+          __fd_close(w.fd);
+        }
+        __service_serve(from, to, r, fns.start, fns.handle)
+      });
+      unsafe {
+        __fd_close(r.fd);
+      }
+      if slot.is_some() {
+        return Service { slot: slot, busy: false, gone: None, inline: None, ready: [], notes: Some(w), turn: 0 };
+      }
+      unsafe {
+        __fd_close(w.fd);
+      }
     }
   }
   let first = fns.start;
-  Service { slot: None, busy: false, gone: None, inline: Some(__inline_of(first(), fns.handle)), ready: [] }
+  Service { slot: None, busy: false, gone: None, inline: Some(__inline_of(first(), fns.handle)), ready: [], notes: None, turn: 0 }
 }
 
 function __inline_of[S](own state: S, handle: (own S, u8[], Outbox) => own S): __Inline {
@@ -1130,9 +1176,10 @@ function __inline_of[S](own state: S, handle: (own S, u8[], Outbox) => own S): _
 }
 
 // The loop of the worker of a service, until the end message.
-function __service_serve[S](from: Reader, to: Writer, start: () => own S, handle: (own S, u8[], Outbox) => own S): () {
+function __service_serve[S](from: Reader, to: Writer, notes: Reader, start: () => own S, handle: (own S, u8[], Outbox) => own S): () {
   let state = start();
   let end: u8[] = [0 as u8];
+  let turn = 0;
   while true {
     let Some(message) = __pool_read(from) else {
       return;
@@ -1142,7 +1189,8 @@ function __service_serve[S](from: Reader, to: Writer, start: () => own S, handle
       continue;
     }
     let none: u8[][] = [];
-    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), last: cell_new(false), kept: cell_new(none) };
+    turn += 1;
+    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), last: cell_new(false), kept: cell_new(none), notes: Some(notes), turn: turn };
     state = handle(state, message.drop(1), box);
     if !__pool_write(to, end) || box.last.get() {
       return;
@@ -1191,7 +1239,7 @@ pub function (own s: Service) request(input: u8[]): Service {
   if !__pool_write(slot.to, one.concat(input)) {
     return __service_reaped(s);
   }
-  Service { ...s, busy: true }
+  Service { ...s, busy: true, turn: s.turn + 1 }
 }
 
 // A request on an engine with no processes: the handler runs here, and
@@ -1200,29 +1248,34 @@ function __service_inline(own s: Service, input: u8[]): Service {
   let gone = s.gone;
   let ready = s.ready;
   let Some(inline) = s.inline else {
-    return Service { slot: None, busy: false, gone: gone, inline: None, ready: ready };
+    return Service { slot: None, busy: false, gone: gone, inline: None, ready: ready, notes: None, turn: 0 };
   };
   let none: u8[][] = [];
-  let box = Outbox { link: None, stop: cell_new(false), last: cell_new(false), kept: cell_new(none) };
+  let box = Outbox { link: None, stop: cell_new(false), last: cell_new(false), kept: cell_new(none), notes: None, turn: 0 };
   let run = inline.run;
   let after = run(input, box);
   for part in box.kept.get() {
     ready = ready.append(Part(part));
   }
-  Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End) }
+  Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End), notes: None, turn: 0 }
 }
 
 // The service after its worker ended: no pipes, and the status of the
 // process.
 function __service_reaped(own s: Service): Service {
   let ready = s.ready;
+  if let Some(w) = s.notes {
+    unsafe {
+      __fd_close(w.fd);
+    }
+  }
   // The last use of `s`, so the pipes of the slot are owned here.
   let Some(slot) = s.slot else {
-    return Service { slot: None, busy: false, gone: Some(-1), inline: None, ready: ready };
+    return Service { slot: None, busy: false, gone: Some(-1), inline: None, ready: ready, notes: None, turn: 0 };
   };
   let _ = slot.to.close();
   let _ = slot.from.close();
-  Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), inline: None, ready: ready }
+  Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), inline: None, ready: ready, notes: None, turn: 0 }
 }
 
 /// Asks the handler to stop the request. The handler sees it at its next
@@ -1240,6 +1293,18 @@ pub function (own s: Service) cancel(): Service {
     return __service_reaped(s);
   }
   s
+}
+
+/// Gives `note` to the handler at work, which reads it with `told`. It does
+/// nothing when the service is not busy, and on an engine with no
+/// processes. The call waits while the handler leaves 64 KB of notes unread.
+pub function (s: Service) tell(note: u8[]): () {
+  if s.busy {
+    if let Some(w) = s.notes {
+      // The next event tells that the worker ended.
+      let _ = __pool_head(w, s.turn as i64) && __pool_write(w, note);
+    }
+  }
 }
 
 /// The next event of the service. The call does not wait: with no event to
@@ -1318,6 +1383,11 @@ pub function (own s: Service) stop(): i32 {
 }
 
 function __service_end(own s: Service, kill: bool): i32 {
+  if let Some(w) = s.notes {
+    unsafe {
+      __fd_close(w.fd);
+    }
+  }
   let Some(slot) = s.slot else {
     return s.gone.unwrap_or(0);
   };

@@ -128,10 +128,11 @@ function counted_modes(m: Metadata, k: ssasem.Contract): passing.Mode[] {
 }
 
 // The variants whose pair word `slot` holds a unit when the variant returns
-// in three words, a two-word payload split across both pair words.
+// in three words, a two-word payload split across both pair words. A tuple
+// of three references has its second and its third part in them.
 function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
   if semscalarreturn.three_reference_tuple(t) {
-    return -1;
+    return if ssasem.counted_in(m.enums, m.finalizers, pair_parts(m, t)[slot + 1]) { -1 } else { 0 };
   }
   let at = semrecords.find_enum(m.enums, t);
   if at < 0 || semscalarreturn.variant_in_lanes(m.enums.list[at]) {

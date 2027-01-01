@@ -3,6 +3,7 @@
 // it a phone of its own.
 import "core/cmp";
 import "std/android/draw";
+import "std/android/network";
 import "std/android/ui";
 import "std/array";
 import "std/fetch";
@@ -19,12 +20,13 @@ import "std/wireguard/config";
 import "std/worker";
 import "files/apps";
 import "./disk";
+import "./fence";
 import "./names";
 import "./pump";
 import "./settings";
 
 @derive(cmp.Eq)
-pub enum Page { Home, One(i32), Apps, Lists, Recent, Add, Offer, Dns }
+pub enum Page { Home, One(i32), Apps, Lists, Recent, Add, Offer, Dns, Firewall, Connections }
 
 // The VPN is off, Android asks the person, Android starts the service, or
 // the interface of the phone is open.
@@ -35,13 +37,17 @@ pub enum State { Off, Asking, Starting, On }
 pub struct Rule { always: bool, lockdown: bool }
 
 @secret
-pub struct Model { set: settings.Settings, state: State, rule: Rule, report: Option[pump.Report], page: Page, problem: string, link: string, server: string, loading: bool, needle: string, apps: apps.App[], dir: string, tile: string, file: string, offer: string, due: Due }
+pub struct Model { set: settings.Settings, state: State, rule: Rule, report: Option[pump.Report], page: Page, problem: string, link: string, server: string, loading: bool, needle: string, apps: apps.App[], dir: string, tile: string, file: string, offer: string, due: Due, kind: network.Kind, shape: string, seen: Seen[] }
+
+// A connection that an app opened. `uid` is the number of the app.
+pub struct Seen { uid: i32, place: string, allowed: bool }
 
 // The program: the model, and the process that moves the packets.
 pub struct App { m: Model, work: Option[worker.Service] }
 
 // What the next step does with the interface.
-enum Due { Nothing, Shut, Interface(Setup) }
+// `Rules` are new rules for the interface that is open.
+enum Due { Nothing, Shut, Interface(Setup), Rules(fence.Fence) }
 
 pub enum Kind { Tunnel, List }
 
@@ -79,6 +85,11 @@ pub enum Msg {
   Encrypt(string),
   Drop(i32),
   System,
+  Net(network.Kind),
+  Asked(fence.Ask[]),
+  Close(string, bool),
+  Log,
+  Show(string),
 }
 
 // The configuration of a WireGuard server, and its text.
@@ -92,14 +103,16 @@ pub enum Way { Tunnelled(Wire), Direct(string) }
 // What the interface needs: the way, the apps with the VPN and without it,
 // and the files of the block lists.
 @secret
-pub struct Setup { name: string, way: Way, only: string[], without: string[], lists: string[] }
+pub struct Setup { name: string, way: Way, only: string[], without: string[], lists: string[], fence: fence.Fence }
 
 // The phone. `consent` asks the person to allow the VPN. `start` starts the
 // service, and `Started` tells that it runs. `open` makes the interface in
 // the place of an earlier one, and starts the pump, whose events come as
 // `Heard`. `unwatch` ends those of the descriptor of a pump. `close` ends
 // the interface and the service. `tile` shows the
-// state in the Quick Settings tile.
+// state in the Quick Settings tile. `uid` gives the number of an app, and
+// `owner` the number of the app that has a connection. Both give -1 for an
+// app that Android does not know.
 pub struct Phone {
   me: string,
   dir: string,
@@ -115,10 +128,12 @@ pub struct Phone {
   apps: () => apps.App[],
   tile: (bool, bool, string) => (),
   system: () => (),
+  uid: (string) => i32,
+  owner: (fence.Ask) => i32,
 }
 
 pub function start(phone: Phone): App {
-  let m = Model { set: settings.restored(phone.load()), state: Off, rule: Rule { always: false, lockdown: false }, report: None, page: Home, problem: "", link: "", server: "", loading: false, needle: "", apps: [], dir: phone.dir, tile: "?", file: "", offer: "", due: Nothing };
+  let m = Model { set: settings.restored(phone.load()), state: Off, rule: Rule { always: false, lockdown: false }, report: None, page: Home, problem: "", link: "", server: "", loading: false, needle: "", apps: [], dir: phone.dir, tile: "?", file: "", offer: "", due: Nothing, kind: network.Offline, shape: "", seen: [] };
   App { m: m, work: None }
 }
 
@@ -145,8 +160,28 @@ function chosen(s: settings.Settings): Option[(string, Way)] {
   Some((t.name, Tunnelled(Wire { conf: conf, text: t.text })))
 }
 
-// Opens the interface for the settings.
-function opened(own m: Model, phone: Phone): own Model {
+// The rules for the process of the packets. Before Android tells the kind
+// of the network, an app gets nothing when one of its networks is closed.
+function rules(m: Model, phone: Phone): fence.Fence {
+  let known = m.kind != network.Offline;
+  let out: fence.Rule[] = [];
+  for c in m.set.closed {
+    let uid = phone.uid(c.package);
+    if uid >= 0 {
+      out = out.append(if known { fence.Rule { uid: uid, wifi: c.wifi, mobile: c.mobile } } else { fence.Rule { uid: uid, wifi: true, mobile: true } });
+    }
+  }
+  fence.Fence { rules: out, mobile: m.kind == network.Mobile, log: m.set.log }
+}
+
+// What needs a new interface when it changes, next to the tunnel.
+function shape_of(s: Setup): string {
+  f"{s.fence.on()} {s.only.join(",")} {s.without.join(",")}"
+}
+
+// Opens the interface for the settings. With `same`, only the rules of the
+// firewall changed, and an interface that fits them stays.
+function opened(own m: Model, phone: Phone, same: bool): own Model {
   let missing = m.set.missing();
   if missing != "" {
     return stopped(m, missing);
@@ -156,14 +191,63 @@ function opened(own m: Model, phone: Phone): own Model {
   };
   let (only, without) = m.set.apps(phone.me);
   let lists = m.set.lists.filter((l: settings.List): bool => l.on).map((l: settings.List): string => list_file(m.dir, l.id));
-  let setup = Setup { name: name, way: way, only: only, without: without, lists: lists };
-  Model { ...m, state: On, report: None, problem: "", due: Interface(setup) }
+  let setup = Setup { name: name, way: way, only: only, without: without, lists: lists, fence: rules(m, phone) };
+  let shape = shape_of(setup);
+  if same && shape == m.shape {
+    return Model { ...m, due: Rules(setup.fence) };
+  }
+  Model { ...m, state: On, report: None, problem: "", due: Interface(setup), shape: shape }
 }
 
 // A change of what the interface uses opens it again.
 function changed(own m: Model, phone: Phone, set: settings.Settings): own Model {
   let next = Model { ...m, set: set };
-  if next.state == On { opened(next, phone) } else { next }
+  if next.state == On { opened(next, phone, false) } else { next }
+}
+
+// A change of the firewall.
+function guarded(own m: Model, phone: Phone): own Model {
+  if m.state == On { opened(m, phone, true) } else { m }
+}
+
+// The most connections that the app shows.
+const SEEN: i32 = 500;
+
+// The connections of `asks` are at the end of those that the app shows.
+function connected(own m: Model, asks: fence.Ask[], owners: (i32, i32)[], f: fence.Fence): own Model {
+  if !m.set.log {
+    return m;
+  }
+  let seen = m.seen;
+  for i in 0..asks.len() {
+    let a = asks[i];
+    let host = if a.name == "" { a.remote.ip.to_string() } else { a.name };
+    seen = seen.append(Seen { uid: owners[i].1, place: f"{host}, port {a.remote.port}", allowed: f.allows(owners[i].1) });
+  }
+  Model { ...m, seen: seen.slice((seen.len() - SEEN).max(0), seen.len()) }
+}
+
+// The state after a message about the firewall.
+function fenced(own m: Model, msg: Msg, phone: Phone): own Model {
+  match msg {
+    Net(kind) => {
+      return if kind == m.kind { m } else { guarded(Model { ...m, kind: kind }, phone) };
+    },
+    Close(package, mobile) => {
+      let set = m.set.with_closed_turned(package, mobile);
+      return guarded(Model { ...m, set: set, problem: "" }, phone);
+    },
+    Log => {
+      let set = settings.Settings { ...m.set, log: !m.set.log };
+      return guarded(Model { ...m, set: set, seen: [], problem: "" }, phone);
+    },
+    Show(label) => {
+      return opens(Model { ...m, needle: label }, Firewall, phone);
+    },
+    _ => {
+      return m;
+    }
+  }
 }
 
 function began(own m: Model, phone: Phone): own Model {
@@ -222,7 +306,7 @@ function heard(own m: Model, msg: Msg, phone: Phone): own Model {
       return Model { ...m, state: Off, problem: "Android needs your consent for the VPN." };
     },
     Started(rule) => {
-      return opened(Model { ...m, rule: rule }, phone);
+      return opened(Model { ...m, rule: rule }, phone, false);
     },
     Revoked => {
       return stopped(m, "A different VPN app took the place of this one.");
@@ -285,7 +369,8 @@ function encrypted(own m: Model, phone: Phone, text: string): own Model {
 }
 
 function opens(own m: Model, page: Page, phone: Phone): own Model {
-  let found = if page == Apps && m.apps.len() == 0 { phone.apps() } else { m.apps };
+  let listed = page == Apps || page == Firewall || page == Connections;
+  let found = if listed && m.apps.len() == 0 { phone.apps() } else { m.apps };
   Model { ...m, page: page, apps: found, problem: "" }
 }
 
@@ -372,6 +457,9 @@ function update(own m: Model, msg: Msg, phone: Phone): own Model {
     Link(_) | Download | Again(_) | Listed(_, _) | Listen(_) | Drop(_) => {
       return listed(m, msg, phone);
     },
+    Net(_) | Close(_, _) | Log | Show(_) => {
+      return fenced(m, msg, phone);
+    },
     _ => {
       return heard(m, msg, phone);
     }
@@ -407,18 +495,42 @@ function settled(own a: App, phone: Phone): own App {
         return App { m: Model { ...stopped(m, "Android did not accept the settings of this VPN."), due: Nothing }, work: None };
       }
       return App { m: Model { ...m, due: Nothing }, work: next };
+    },
+    Rules(f) => {
+      if let Some(s) = work {
+        s.tell(fence.Rules(f).encode());
+      }
+      return App { m: Model { ...m, due: Nothing }, work: work };
     }
   }
+}
+
+function part_message(text: string): Option[Msg] {
+  if let Some(asks) = fence.asks(text) {
+    return Some(Asked(asks));
+  }
+  match pump.decoded(text) {
+    Some(r) => Some(Told(r)),
+    None => None,
+  }
+}
+
+// Tells the pump whose the connections are.
+function told(own a: App, asks: fence.Ask[], phone: Phone): own App {
+  let App { m, work } = a;
+  let owners = asks.map((q: fence.Ask): (i32, i32) => (q.id, phone.owner(q)));
+  if let Some(s) = work {
+    s.tell(fence.Owners(owners).encode());
+  }
+  let f = rules(m, phone);
+  App { m: connected(m, asks, owners, f), work: work }
 }
 
 // The message of an event of the pump. Its end is an error, because the
 // program stops the pump in a different way.
 function event_message(e: worker.Event): Option[Msg] {
   match e {
-    worker.Part(bytes) => match pump.decoded(utf8.from_bytes_lossy(bytes)) {
-      Some(r) => Some(Told(r)),
-      None => None,
-    },
+    worker.Part(bytes) => part_message(utf8.from_bytes_lossy(bytes)),
     worker.Nothing => None,
     worker.End | worker.Gone(_) => Some(Broken),
   }
@@ -432,7 +544,7 @@ function heard_pump(own a: App, phone: Phone): own App {
   let (next, event) = s.poll();
   match event_message(event) {
     Some(msg) => {
-      return settled(App { m: update(m, msg, phone), work: Some(next) }, phone);
+      return step(App { m: m, work: Some(next) }, msg, phone);
     },
     None => {
       return App { m: m, work: Some(next) };
@@ -443,6 +555,9 @@ function heard_pump(own a: App, phone: Phone): own App {
 pub function step(own a: App, msg: Msg, phone: Phone): own App {
   if let Heard = msg {
     return heard_pump(a, phone);
+  }
+  if let Asked(asks) = msg {
+    return told(a, asks, phone);
   }
   let App { m, work } = a;
   settled(App { m: update(m, msg, phone), work: work }, phone)
@@ -557,7 +672,7 @@ function words(title: string, about: string): ui.El[Msg] {
   if about != "" {
     lines = lines.append(ui.text(about).sized(14.0).colored(ui.Muted));
   }
-  ui.column(lines).spaced(2.0).grow(1.0)
+  ui.column(lines).spaced(2.0).wide()
 }
 
 function switch_row(title: string, about: string, on: bool, m: Msg): ui.El[Msg] {
@@ -595,6 +710,10 @@ function apps_text(s: settings.Settings): string {
   }
 }
 
+function firewall_text(s: settings.Settings): string {
+  if s.closed.len() == 0 { "Each app can use the network" } else { "Stops " + counted(s.closed.len(), "app", "apps") }
+}
+
 // What went through the tunnel, and what the lists blocked.
 function traffic(r: pump.Report, tunnel: bool): ui.El[Msg][] {
   let t = r.tally;
@@ -625,6 +744,8 @@ function home(m: Model): ui.El[Msg][] {
   if s.chosen == 0 {
     rows = rows.append(link_row("DNS server", server_name(s.doh), Dns)).append(ui.divider());
   }
+  rows = rows.append(link_row("Firewall", firewall_text(s), Firewall)).append(ui.divider());
+  rows = rows.append(link_row("Connections", if s.log { "The app shows them" } else { "Off" }, Connections)).append(ui.divider());
   rows = rows.append(link_row("Apps", apps_text(s), Apps)).append(ui.divider());
   kids.append(tunnels(s)).append(ui.card(rows.append(ui.row([words("Always-on VPN", about)]).padding_xy(0.0, 12.0).wide().on_tap(System).described("Always-on VPN, " + about))).wide())
 }
@@ -733,6 +854,46 @@ function dns_page(m: Model): ui.El[Msg][] {
   ]
 }
 
+// A switch for one network of an app. It is on when the app can use it.
+function net_switch(a: apps.App, name: string, closed: bool, mobile: bool): ui.El[Msg] {
+  ui.column([ui.toggle(!closed, f"{name} for {a.label}", Close(a.package, mobile)), muted(name)]).aligned(ui.Center).spaced(2.0)
+}
+
+function firewall_page(m: Model, me: string): ui.El[Msg][] {
+  let head: ui.El[Msg][] = [
+    muted("Turn off a network for an app, and the VPN stops its connections there. The switch of the VPN must be on. An app that you stop here always uses the VPN."),
+    ui.field("needle", m.needle, "Search the apps").on_edit((text: string): Msg => Needle(text)),
+  ];
+  let rows = apps.shown(m.apps, m.needle, true).filter((a: apps.App): bool => a.package != me).map((a: apps.App): ui.El[Msg] => {
+    let c = m.set.closed_for(a.package);
+    ui.row([words(a.label, ""), net_switch(a, "Wi-Fi", c.wifi, false), net_switch(a, "Mobile", c.mobile, true)]).aligned(ui.Center).spaced(16.0).padding_xy(0.0, 8.0).wide()
+  });
+  head.concat(rows)
+}
+
+function app_name(all: apps.App[], uid: i32): string {
+  for a in all {
+    if a.uid == uid {
+      return a.label;
+    }
+  }
+  if uid < 0 { "An app that Android does not know" } else if uid < 10000 { "Android" } else { f"The app {uid}" }
+}
+
+function connections_page(m: Model): ui.El[Msg][] {
+  let about = "The list shows each new connection of the apps that use the VPN. The app does not save it.";
+  let rows: ui.El[Msg][] = [ui.card([switch_row("Show the connections", "", m.set.log, Log)]).wide(), muted(about)];
+  let i = m.seen.len() - 1;
+  while i >= 0 {
+    let s = m.seen[i];
+    let name = app_name(m.apps, s.uid);
+    let place = if s.allowed { s.place } else { s.place + ", stopped" };
+    rows = rows.append(ui.row([words(name, place)]).padding_xy(0.0, 8.0).wide().on_tap(Show(name)).described(name + ", " + place));
+    i -= 1;
+  }
+  rows
+}
+
 function recent_page(m: Model): ui.El[Msg][] {
   let Some(r) = m.report else {
     return [muted("The VPN is off.")];
@@ -752,7 +913,7 @@ function framed(m: Model, title: string, name: string, kids: ui.El[Msg][]): ui.E
   ui.column([ui.app_bar(title, back, []), ui.column(all).stretched().spaced(12.0).padding(16.0).scroll(name).wide().tall()]).wide().tall()
 }
 
-pub function view(a: App, _: ui.Screen): ui.El[Msg] {
+pub function view(a: App, me: string): ui.El[Msg] {
   let m = a.m;
   match m.page {
     Home => framed(m, "Fern VPN", "home", home(m)),
@@ -763,11 +924,13 @@ pub function view(a: App, _: ui.Screen): ui.El[Msg] {
     Add => framed(m, "Add a tunnel", "add", add_page()),
     Offer => framed(m, "A shared tunnel", "offer", offer(m)),
     Dns => framed(m, "DNS server", "dns", dns_page(m)),
+    Firewall => framed(m, "Firewall", "firewall", firewall_page(m, me)),
+    Connections => framed(m, "Connections", "connections", connections_page(m)),
   }
 }
 
 pub function program(phone: Phone): ui.Program[App, Msg] {
-  let base = ui.program(view, (own a: App, msg: Msg): own App => step(a, msg, phone)).with_jobs((a: App, msg: Msg): own worker.Worker[Msg][] => jobs(a.m, msg));
+  let base = ui.program((a: App, _: ui.Screen): ui.El[Msg] => view(a, phone.me), (own a: App, msg: Msg): own App => step(a, msg, phone)).with_jobs((a: App, msg: Msg): own worker.Worker[Msg][] => jobs(a.m, msg));
   base.with_effects((own a: App): own App => {
     let App { m, work } = a;
     App { m: effects(m, phone), work: work }

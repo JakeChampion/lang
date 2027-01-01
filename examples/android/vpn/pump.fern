@@ -9,11 +9,13 @@ import "std/net";
 import "std/poll";
 import "std/result";
 import "std/string";
+import "std/utf8";
 import "std/wireguard";
 import "std/wireguard/config";
 import "std/worker";
 import "./core";
-import "./names";
+import "./fence";
+import "./filter";
 
 // What a read of the interface gave.
 pub enum Taken { Packet(u8[]), Nothing, Gone }
@@ -25,7 +27,7 @@ pub struct Phone { fd: i32, take: () => Taken, give: ([u8]) => bool, uptime: () 
 // What the pump tells the app. `connected` is the number of seconds since
 // the last handshake, or -1 for none. `recent` has the last names that the
 // block list answered.
-pub struct Report { tally: core.Tally, connected: i64, recent: string[] }
+pub struct Report { tally: filter.Tally, connected: i64, recent: string[] }
 
 pub function (r: Report) encode(): u8[] {
   let t = r.tally;
@@ -38,8 +40,15 @@ pub function decoded(text: string): Option[Report] {
     return None;
   }
   let n = (i: i32): i64 => w[i].parse[i64]().unwrap_or(0i64);
-  let tally = core.Tally { sent: n(0), received: n(1), asked: n(2), blocked: n(3) };
+  let tally = filter.Tally { sent: n(0), received: n(1), asked: n(2), blocked: n(3) };
   Some(Report { tally: tally, connected: n(4), recent: w.slice(5, w.len()).filter((s: string): bool => s.len() > 0) })
+}
+
+// Asks the app whose the new connections are.
+pub function ask(asks: fence.Ask[], box: worker.Outbox): () {
+  if asks.len() > 0 {
+    let _ = box.emit(fence.encoded(asks));
+  }
 }
 
 // The most packets that one turn of the pump takes from one side, so the
@@ -171,6 +180,25 @@ function from_phone(own c: core.Core, own l: Lines, phone: Phone): (core.Core, L
   (work, to.flushed(), true)
 }
 
+// Does what the app said about the connections.
+function noted(own c: core.Core, own l: Lines, text: string, phone: Phone): (core.Core, Lines) {
+  let Some(note) = fence.note(text) else {
+    return (c, l);
+  };
+  let now = phone.uptime();
+  let (work, held, answers) = c.noted(note);
+  for a in answers {
+    let _ = phone.give(a);
+  }
+  let to = l;
+  for p in held {
+    let (next, out) = work.passed(p, now);
+    work = next;
+    to = to.moved(out, phone);
+  }
+  (work, to.flushed())
+}
+
 // Moves the messages that the socket of `inbox` has now.
 function from_network(own c: core.Core, own l: Lines, inbox: net.Inbox, phone: Phone): (core.Core, Lines) {
   let now = phone.uptime();
@@ -266,7 +294,7 @@ function report(c: core.Core, hosts: i32, now: i64): Report {
       }
     }
   }
-  Report { tally: c.tally, connected: if last < 0 { -1 } else { (now - last) / 1000 }, recent: c.recent }
+  Report { tally: c.filter.tally, connected: if last < 0 { -1 } else { (now - last) / 1000 }, recent: c.filter.recent }
 }
 
 // The reports to the app: the last one, and its time.
@@ -312,7 +340,7 @@ pub function run(own c: core.Core, conf: config.Config, phone: Phone, find: (str
   let lines = Lines { v4: line(net.ipv4_unspecified(), conf.port), v6: line(net.ipv6_unspecified(), conf.port) };
   let told = Told { last: report(c, hosts.len(), phone.uptime()), at: 0 };
   let work = c;
-  let tokens = [box.stop_fd(), phone.fd, lines.v4.fd(), lines.v6.fd()].filter((fd: i32): bool => fd >= 0);
+  let tokens = [box.stop_fd(), box.note_fd(), phone.fd, lines.v4.fd(), lines.v6.fd()].filter((fd: i32): bool => fd >= 0);
   while !box.cancelled() {
     let now = phone.uptime();
     if servers.missing.len() > 0 && servers.at <= now {
@@ -336,7 +364,14 @@ pub function run(own c: core.Core, conf: config.Config, phone: Phone, find: (str
     }
     let (c4, l4) = received(c3, l3, false, phone);
     let (c5, l5) = received(c4, l4, true, phone);
-    work = c5;
+    let (c6, asks) = c5.asks(now);
+    ask(asks, box);
+    work = c6;
     lines = l5;
+    for note in box.told() {
+      let (c7, l7) = noted(work, lines, utf8.from_bytes_lossy(note), phone);
+      work = c7;
+      lines = l7;
+    }
   }
 }

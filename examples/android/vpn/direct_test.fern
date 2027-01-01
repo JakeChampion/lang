@@ -4,6 +4,7 @@ import "std/array";
 import "std/async";
 import "std/clock";
 import "std/http";
+import "std/ip/packet";
 import "std/net";
 import "std/platform";
 import "std/result";
@@ -13,16 +14,21 @@ import "std/test";
 import "std/time";
 import "std/utf8";
 import "std/worker";
+import "./direct";
+import "./fence";
+import "./filter";
 import "./names";
-import "./pump";
-import "./resolver";
 import "./upstream";
 import "./wire";
 
+// The address that the phone of wire.fern asks for names.
+const RESOLVER: u8[] = [10u8, 0u8, 0u8, 1u8];
+
 // The process, and the end of the interface that the test has.
-function started(app: net.SocketAddr, link: string): worker.Service {
+function started(app: net.SocketAddr, link: string, rules: fence.Fence): worker.Service {
   let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
-    resolver.run(names.none().with_list("ads.test".as_bytes()), wire.phone(app), upstream.encrypted(link), box);
+    let f = filter.filter(names.none().with_list("ads.test".as_bytes()), rules, [RESOLVER]);
+    direct.run(f, wire.phone(app), 1500, direct.Way { resolver: RESOLVER, ask: upstream.encrypted(link) }, box);
     n
   });
   s.request([])
@@ -113,7 +119,7 @@ function test_questions(): test.TestOutcome {
     return test.fail("no server of names");
   }
   let (app, outside) = wire.local();
-  let s = started(outside, f"http://127.0.0.1:{port}/dns-query");
+  let s = started(outside, f"http://127.0.0.1:{port}/dns-query", fence.open());
   let Some((_, inside)) = wire.arrived(app) else {
     return test.fail("no process");
   };
@@ -133,7 +139,7 @@ function test_questions(): test.TestOutcome {
 // The end of the interface ends the process, also while a question waits.
 function test_end(): test.TestOutcome {
   let (app, outside) = wire.local();
-  let s = started(outside, "http://127.0.0.1:1/");
+  let s = started(outside, "http://127.0.0.1:1/", fence.open());
   let Some((_, inside)) = wire.arrived(app) else {
     return test.fail("no process");
   };
@@ -143,9 +149,77 @@ function test_end(): test.TestOutcome {
   test.assert_eq(refused + "|" + last_report(s), "a 2 1|0 0 1 0 0  end")
 }
 
+// The next questions of the process about the apps.
+function asked(own s: worker.Service): (worker.Service, fence.Ask[]) {
+  let service = s;
+  for _ in 0..40 {
+    let (next, event) = service.wait_for(100);
+    service = next;
+    if let worker.Part(bytes) = event {
+      if let Some(all) = fence.asks(utf8.from_bytes_lossy(bytes)) {
+        return (service, all);
+      }
+    }
+  }
+  (service, [])
+}
+
+// What the next packet for the phone is.
+function packet_text(app: Socket): string {
+  let Some((p, _)) = wire.arrived(app) else {
+    return "nothing";
+  };
+  match packet.parse(p, 0, p.len(), true) {
+    Some(packet.Udp(d)) => utf8.from_bytes_lossy(d.payload()),
+    Some(packet.Icmp(_)) => "refused",
+    _ => "other",
+  }
+}
+
+// A datagram waits until the test tells its app. The app 7 cannot use
+// Wi-Fi, and the app 8 can. New rules count at once.
+function test_firewall(): test.TestOutcome {
+  let (app, outside) = wire.local();
+  let (far, place) = wire.local();
+  let rules = fence.Fence { rules: [fence.Rule { uid: 7, wifi: true, mobile: false }], mobile: false, log: false };
+  let s = started(outside, "http://127.0.0.1:1/", rules);
+  let Some((_, inside)) = wire.arrived(app) else {
+    return test.fail("no process");
+  };
+  let send = (port: i32, text: string): () => {
+    let ends = packet.Ends { source: [10u8, 0u8, 0u8, 2u8], source_port: port, destination: place.ip.bytes(), port: place.port };
+    let _ = net.send_to(app, packet.append_udp([], ends, text.bytes()), inside);
+  };
+  let out: string[] = [];
+  for (port, uid) in [(5007, 7), (5008, 8)] {
+    send(port, f"from {uid}");
+    let (next, all) = asked(s);
+    s = next;
+    out = out.append(f"{all.len()} {all[0].local.port} {all[0].remote.port == place.port}");
+    s.tell(fence.Owners([(all[0].id, uid)]).encode());
+    if uid == 7 {
+      out = out.append(packet_text(app));
+    }
+  }
+  let Some((bytes, from)) = wire.arrived(far) else {
+    return test.fail("nothing went to the network");
+  };
+  let _ = net.send_to(far, "an answer".bytes(), from);
+  out = out.append(utf8.from_bytes_lossy(bytes)).append(packet_text(app));
+  s.tell(fence.Rules(fence.Fence { ...rules, mobile: true }).encode());
+  clock.sleep_millis(50);
+  send(5007, "mobile");
+  if let Some((later, _)) = wire.arrived(far) {
+    out = out.append(utf8.from_bytes_lossy(later));
+  }
+  let _ = s.stop();
+  test.assert_eq(out.join(";"), "1 5007 true;refused;1 5008 true;from 8;an answer;mobile")
+}
+
 function main(): i32 {
-  let r = test.new("the resolver of Fern VPN");
+  let r = test.new("the VPN with no tunnel");
   r = r.it("questions over HTTP", test_questions);
   r = r.it("the end of the interface", test_end);
+  r = r.it("the firewall", test_firewall);
   r.finish()
 }

@@ -24,14 +24,19 @@ pub enum Scope { Every, Only, Without }
 // is the number of its names.
 pub struct List { id: i32, name: string, source: string, count: i32, on: bool }
 
+// The networks that the app `package` cannot use.
+@derive(cmp.Eq)
+pub struct Closed { package: string, wifi: bool, mobile: bool }
+
 // `chosen` is the id of the tunnel that the switch turns on, or 0 for none:
 // then the VPN takes only the DNS questions. They go to the server of the
-// link `doh`, or for "" to the servers of the network.
+// link `doh`, or for "" to the servers of the network. `closed` has the apps
+// that the firewall stops. With `log`, the app shows the connections.
 @secret
-pub struct Settings { tunnels: Tunnel[], chosen: i32, scope: Scope, packages: string[], lists: List[], doh: string }
+pub struct Settings { tunnels: Tunnel[], chosen: i32, scope: Scope, packages: string[], lists: List[], doh: string, closed: Closed[], log: bool }
 
 pub function empty(): Settings {
-  Settings { tunnels: [], chosen: 0, scope: Every, packages: [], lists: [], doh: "" }
+  Settings { tunnels: [], chosen: 0, scope: Every, packages: [], lists: [], doh: "", closed: [], log: false }
 }
 
 pub function (s: Settings) tunnel(id: i32): Option[Tunnel] {
@@ -82,9 +87,37 @@ pub function (s: Settings) renamed(id: i32, name: string): Settings {
   Settings { ...s, tunnels: s.tunnels.map((t: Tunnel): Tunnel => if t.id == id { Tunnel { ...t, name: name } } else { t }) }
 }
 
+// Whether the lists or a server of the person answer the DNS questions.
+pub function (s: Settings) answers(): bool {
+  s.doh != "" || s.lists.any((l: List): bool => l.on)
+}
+
+// Whether the firewall has work.
+pub function (s: Settings) guards(): bool {
+  s.log || s.closed.len() > 0
+}
+
+// The networks that the app `package` cannot use.
+pub function (s: Settings) closed_for(package: string): Closed {
+  for c in s.closed {
+    if c.package == package {
+      return c;
+    }
+  }
+  Closed { package: package, wifi: false, mobile: false }
+}
+
+// Opens Wi-Fi to an app or closes it, or the same for `mobile` data.
+pub function (s: Settings) with_closed_turned(package: string, mobile: bool): Settings {
+  let c = s.closed_for(package);
+  let next = if mobile { Closed { ...c, mobile: !c.mobile } } else { Closed { ...c, wifi: !c.wifi } };
+  let others = s.closed.filter((x: Closed): bool => x.package != package);
+  Settings { ...s, closed: if next.wifi || next.mobile { others.append(next) } else { others } }
+}
+
 // What the person must do before the VPN has an effect, or "".
 pub function (s: Settings) missing(): string {
-  if s.chosen > 0 || s.doh != "" || s.lists.any((l: List): bool => l.on) { "" } else { "Add a block list or a tunnel, or choose an encrypted DNS server." }
+  if s.chosen > 0 || s.answers() || s.guards() { "" } else { "Add a block list or a tunnel, choose an encrypted DNS server, or close the network for an app." }
 }
 
 // The id that the next list gets.
@@ -114,12 +147,18 @@ pub function (s: Settings) with_app_turned(package: string): Settings {
 
 // The apps for the interface: the only ones, and those without it. The app
 // itself, `me`, is always without it. Its messages to the server would
-// else go into the tunnel that they carry.
+// else go into the tunnel that they carry. An app that the firewall stops
+// is always in the interface. When only the firewall has work, no other app
+// is.
 pub function (s: Settings) apps(me: string): (string[], string[]) {
-  let others = s.packages.filter((p: string): bool => p != me);
+  let closed = s.closed.map((c: Closed): string => c.package).filter((p: string): bool => p != me);
+  if s.chosen == 0 && !s.answers() && !s.log && closed.len() > 0 {
+    return (closed, []);
+  }
+  let others = s.packages.filter((p: string): bool => p != me && !closed.contains(p));
   match s.scope {
     Every => ([], [me]),
-    Only => if others.len() == 0 { ([], [me]) } else { (others, []) },
+    Only => if others.len() == 0 { ([], [me]) } else { (others.concat(closed), []) },
     Without => ([], others.append(me)),
   }
 }
@@ -133,8 +172,10 @@ function scope_number(s: Scope): i64 {
 }
 
 pub function (s: Settings) saved(): kv.Store {
-  let k = kv.empty("").set_int("chosen", s.chosen as i64).set_int("scope", scope_number(s.scope)).set("apps", s.packages.join(" ")).set("doh", s.doh);
+  let k = kv.empty("").set_int("chosen", s.chosen as i64).set_int("scope", scope_number(s.scope)).set("apps", s.packages.join(" ")).set("doh", s.doh).set_flag("log", s.log);
   k = k.set("tunnels", s.tunnels.map((t: Tunnel): string => t.id.to_string()).join(" ")).set("lists", s.lists.map((l: List): string => l.id.to_string()).join(" "));
+  let bits = (c: Closed): i32 => (if c.wifi { 1 } else { 0 }) + (if c.mobile { 2 } else { 0 });
+  k = k.set("closed", s.closed.map((c: Closed): string => f"{c.package}:{bits(c)}").join(" "));
   for t in s.tunnels {
     k = k.set(f"tunnel.{t.id}.name", t.name).set(f"tunnel.{t.id}.text", t.text);
   }
@@ -148,6 +189,12 @@ function words(text: string): string[] {
   text.split(" ").filter((w: string): bool => w.len() > 0)
 }
 
+function closed(word: string): Closed {
+  let parts = word.split(":");
+  let bits = parts.last().unwrap_or("").parse[i32]().unwrap_or(0);
+  Closed { package: parts[0], wifi: bits % 2 == 1, mobile: bits >= 2 }
+}
+
 pub function restored(k: kv.Store): Settings {
   let ids = (key: string): i32[] => words(k.text(key, "")).map((w: string): i32 => w.parse[i32]().unwrap_or(0));
   let tunnels = ids("tunnels").map((id: i32): Tunnel => Tunnel { id: id, name: k.text(f"tunnel.{id}.name", ""), text: k.text(f"tunnel.{id}.text", "") });
@@ -157,5 +204,5 @@ pub function restored(k: kv.Store): Settings {
     2 => Without,
     _ => Every,
   };
-  Settings { tunnels: tunnels, chosen: k.int("chosen", 0) as i32, scope: scope, packages: words(k.text("apps", "")), lists: lists, doh: k.text("doh", "") }
+  Settings { tunnels: tunnels, chosen: k.int("chosen", 0) as i32, scope: scope, packages: words(k.text("apps", "")), lists: lists, doh: k.text("doh", ""), closed: words(k.text("closed", "")).map(closed), log: k.flag("log", false) }
 }

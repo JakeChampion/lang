@@ -554,6 +554,59 @@ function test_a_cancel_ends_a_wait(): test.TestOutcome {
   test.assert_true(ended)
 }
 
+// A handler that waits for notes, and gives each one back, until the cancel.
+function echoing(): worker.Service {
+  worker.service((): own i32 => 0, (own n: i32, _: u8[], out: worker.Outbox): own i32 => {
+    let count = n;
+    while !out.cancelled() {
+      let _ = poll.wait([out.stop_fd(), out.note_fd()], 60000);
+      for note in out.told() {
+        count = count + note.len();
+        let _ = out.emit(note);
+      }
+    }
+    let _ = out.emit([count as u8]);
+    count
+  })
+}
+
+function told_part(e: worker.Event): u8[] {
+  match e {
+    worker.Part(bytes) => bytes,
+    _ => [255 as u8],
+  }
+}
+
+function test_a_handler_gets_notes(): test.TestOutcome {
+  let s = echoing();
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let long: u8[] = [];
+  for i in 0..200 {
+    long = long.append(i as u8);
+  }
+  // The service is not busy, so this note has no effect.
+  s.tell([9 as u8]);
+  let s0 = s.request([]);
+  for note in [[1 as u8, 2 as u8], [], long] {
+    s0.tell(note);
+  }
+  let (s1, a) = s0.wait_for(60000);
+  let (s2, b) = s1.wait_for(60000);
+  let (s3, c) = s2.wait_for(60000);
+  // The next request does not get a note of this one.
+  let ended = s3.cancel();
+  let _ = poll.wait([ended.event_fd()], 60000);
+  ended.tell([7 as u8]);
+  let (s4, sum) = ended.wait_for(60000);
+  let (s5, _) = s4.wait_for(60000);
+  let (s6, next) = s5.request([]).cancel().wait_for(60000);
+  let _ = s6.stop();
+  let good = told_part(a) == [1 as u8, 2 as u8] && told_part(b).len() == 0 && told_part(c) == long;
+  test.assert_true(good && told_part(sum) == [202 as u8] && told_part(next) == [202 as u8])
+}
+
 // The parent reads a part while the handler still works. A cancel ends the
 // request, and the same worker serves the next one. An engine with no
 // processes runs the handler at the request, so it has no work to cancel.
@@ -860,6 +913,7 @@ function main(): i32 {
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
   r = r.it("a cancel ends a wait of the handler", test_a_cancel_ends_a_wait);
+  r = r.it("a handler gets notes during a request", test_a_handler_gets_notes);
   r = r.it("a service waits for an event for a time", test_a_service_waits_for_a_time);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
