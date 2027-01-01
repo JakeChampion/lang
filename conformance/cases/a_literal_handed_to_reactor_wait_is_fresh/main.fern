@@ -3,6 +3,7 @@
 // fresh array, so a second evaluation reads zeros after reactor_wait wrote
 // into the first, directly and through a callee's parameter.
 import "std/reactor";
+import "std/result";
 import "std/string";
 import "std/net";
 import "std/errno";
@@ -75,7 +76,7 @@ function main(): i32 {
   let c: Socket = net_dial(lo, net_port(ls), false);
   let s: Socket = net_accept(ls);
   let r = reactor.open();
-  print(f"watch: {r.watch(s.fd, 1)}");
+  print(f"watch: {r.watch(s.fd, reactor.READ).is_ok()}");
   let buf: u8[] = __alloc_u8(4);
   for round in 0..2 {
     let events: i32[] = [0, 0, 0, 0];

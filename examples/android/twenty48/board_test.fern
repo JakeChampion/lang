@@ -300,6 +300,47 @@ function total(g: board.Game): i32 {
   sum
 }
 
+function test_next_tile(): test.TestOutcome {
+  // `landing` and `advanced` agree with the move.
+  let g = board.new_game(31, SIDE);
+  let bad = 0;
+  for k in 0..60 {
+    let dir = k % 4;
+    let t = board.moved(g, dir);
+    let seen = board.landing(g.now, dir);
+    let next = board.advanced(g.now, dir);
+    if let Some(p) = next {
+      if p.cells != t.now.cells || p.score != t.now.score || p.seed != t.now.seed || p.moves != t.now.moves {
+        bad += 1;
+      }
+    }
+    if let Some(at) = seen {
+      if t.fresh[0] != at.0 || t.now.cells[at.0] != at.1 {
+        bad += 1;
+      }
+    }
+    if seen.is_none() != (t.sounds == 0) || next.is_none() != (t.sounds == 0) {
+      bad += 1;
+    }
+    g = t;
+  }
+  test.assert_eq(f"{bad} {g.now.moves > 20}", "0 true")
+}
+
+function test_two_players(): test.TestOutcome {
+  let g = board.pushed_only(game([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let early = board.moved(g, board.RIGHT);
+  let full = board.put(g, 0, 1);
+  let out = board.put(g, 5, 2);
+  let won = board.pushed_only(game([6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let still = board.pushed_only(game([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  // The last tile can end the game.
+  let near = board.pushed_only(game([0, 5, 6, 7, 6, 7, 8, 9, 5, 6, 7, 8, 6, 7, 8, 9]), board.LEFT);
+  let end = board.put(near, 3, 1);
+  let first = f"{shown(g.now.cells)} {g.state} {early.sounds} {full.sounds} {shown(out.now.cells)} {out.state}";
+  test.assert_eq(f"{first} {won.state} {still.state} {near.state} {end.state}", "2000 0000 0000 0000 3 0 0 2000 0200 0000 0000 0 1 0 3 2")
+}
+
 function main(): i32 {
   let r = test.new("android 2048 rules");
   r = r.it("a new game", test_new_game);
@@ -323,5 +364,7 @@ function main(): i32 {
   r = r.it("the goal of a small board", test_goal_of_a_small_board);
   r = r.it("the file of a size", test_file_of_a_size);
   r = r.it("long games", test_long_games);
+  r = r.it("the next tile", test_next_tile);
+  r = r.it("two players", test_two_players);
   r.finish()
 }

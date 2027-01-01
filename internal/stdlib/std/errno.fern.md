@@ -238,6 +238,12 @@ pub function of(e: IoError): i32 {
   }
 }
 
+// The result of a call to the kernel that gave `n`: an error number that is
+// negative, or a number that is not negative, which has no meaning.
+pub function done(n: i32): Result[(), IoError] {
+  if n < 0 { Err(Other("", text(-n), -n)) } else { Ok(()) }
+}
+
 pub function from_host(n: i32): i32 {
   let e = n;
   if e == -2147483647 - 1 {

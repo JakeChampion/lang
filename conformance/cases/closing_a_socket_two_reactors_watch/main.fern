@@ -5,6 +5,7 @@
 // is closed; and each reactor left open then reports nothing for the closed
 // socket while it still reports a socket watched afterwards.
 import "std/reactor";
+import "std/result";
 import "std/string";
 import "std/net";
 import "std/errno";
@@ -72,7 +73,7 @@ function main(): i32 {
   let s1: Socket = net_accept(ls);
   let a = reactor.open();
   let b = reactor.open();
-  print(f"watch on both: {a.watch(s1.fd, 1)} {b.watch(s1.fd, 1)}");
+  print(f"watch on both: {a.watch(s1.fd, reactor.READ).is_ok()} {b.watch(s1.fd, reactor.READ).is_ok()}");
   print(f"send: {net_write(c1, "AB".bytes())}");
   print(f"close the older reactor: {a.close()}");
   print(f"close the socket: {net_close(s1)}");
@@ -81,7 +82,7 @@ function main(): i32 {
 
   let older = reactor.open();
   let newer = reactor.open();
-  print(f"watch on both: {older.watch(c1.fd, 1)} {newer.watch(c1.fd, 1)}");
+  print(f"watch on both: {older.watch(c1.fd, reactor.READ).is_ok()} {newer.watch(c1.fd, reactor.READ).is_ok()}");
   print(f"close the newer reactor: {newer.close()}");
   print(f"close the socket: {net_close(c1)}");
   print(f"older reactor idle: {older.wait(events, 10)}");
@@ -92,7 +93,7 @@ function main(): i32 {
   let x = reactor.open();
   let y = reactor.open();
   let z = reactor.open();
-  print(f"watch on the outer two: {x.watch(s2.fd, 1)} {z.watch(s2.fd, 1)}");
+  print(f"watch on the outer two: {x.watch(s2.fd, reactor.READ).is_ok()} {z.watch(s2.fd, reactor.READ).is_ok()}");
   print(f"send: {net_write(c2, "C".bytes())}");
   print(f"close the middle reactor: {y.close()}");
   print(f"close the socket: {net_close(s2)}");
@@ -100,7 +101,7 @@ function main(): i32 {
 
   let c3: Socket = net_dial(lo, net_port(ls), false);
   let s3: Socket = net_accept(ls);
-  print(f"watch a new socket: {x.watch(s3.fd, 1)}");
+  print(f"watch a new socket: {x.watch(s3.fd, reactor.READ).is_ok()}");
   print(f"send: {net_write(c3, "D".bytes())}");
   let got: i32 = x.wait(events, 1000);
   print(f"reactor_wait: {got} fd {events[0] == s3.fd} readable {(events[1] & 1) == 1}");

@@ -1394,7 +1394,7 @@ function name_section(funcs: string[]): i32[] {
   util.append_all(wname([], "name"), wsection(1, wvec(funcs.len(), map)))
 }
 
-// The entries of the type section, with the signature of each one.
+// The entries of the type section. `sigs` has the signature of each entry.
 struct FuncTypes { sigs: util.NameIndex, body: i32[] }
 
 // Adds an entry for the signature of `fn`. A named type always has its own.

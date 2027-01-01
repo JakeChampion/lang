@@ -28,11 +28,11 @@ function test_file(): test.TestOutcome {
 
 function test_settings(): test.TestOutcome {
   let out = "";
-  for text in ["", "sound off\n", "sound on\n", modes.settings_text(false, modes.LARGE), "sound on\nmode 9\n"] {
-    let (sound, mode) = modes.parse_settings(text);
-    out += f"{sound} {mode}, ";
+  for text in ["", "sound off\n", "sound on\n", modes.Settings { sound: false, music: true, tilt: true, own: true, mode: modes.LARGE }.text(), "sound on\nmode 9\n"] {
+    let s = modes.parse_settings(text);
+    out += f"{s.sound} {s.mode} {s.music && s.tilt && s.own}, ";
   }
-  test.assert_eq(out, "true 1, false 1, true 1, false 2, true 1, ")
+  test.assert_eq(out, "true 1 false, false 1 false, true 1 false, false 2 true, true 1 false, ")
 }
 
 function test_days(): test.TestOutcome {

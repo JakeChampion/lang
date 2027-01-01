@@ -155,6 +155,7 @@ var compilerRefusals = []string{
 	"FERN_SEM_IR: the typed lowering refused",
 	" emits unbalanced reference counting",
 	" lowered to malformed IR",
+	"FERN_DEBUG_CHECK_PASSES: the pass `",
 }
 
 func compilerRefused(out string) bool {

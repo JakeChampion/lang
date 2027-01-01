@@ -112,3 +112,40 @@ func TestSelfHostSSALiftNamesAnOpWithNoKind(t *testing.T) {
 		t.Fatalf("driver exit %d: %s", code, output)
 	}
 }
+
+const ssaLiftArmOperandProg = `import "./ir";
+import "./ssa_lift";
+import "./ssacheck";
+
+// if 1 { 5; 0; return } end; return. The arm leaves the 5 on the stack.
+function main(): i32 {
+    let ops: ir.Op[] = [
+        ir.op_const_i32(7),
+        ir.op_const_i32(1),
+        ir.op_if(0),
+        ir.op_const_i32(5),
+        ir.op_const_i32(0),
+        ir.op_return(),
+        ir.op_end(),
+        ir.op_return()
+    ];
+    match (ssa_lift.lift_from_ir_prod("arm_operand", 0, 0, ops, false)) {
+      Ok(l) => { if (ssacheck.fault(l.func) != "") { return 3; } },
+      Err(_) => { return 2; }
+    }
+    return 0;
+}
+`
+
+func TestSelfHostSSALiftDropsTheOperandsOfAnArmThatReturns(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	dir := copySelfHostTree(t)
+	if err := os.WriteFile(filepath.Join(dir, "ssa_lift_arm_operand.fern"), []byte(ssaLiftArmOperandProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildSelfHostBin(t, gcc, dir, "ssa_lift_arm_operand.fern", "ssa-lift-arm-operand")
+	cmd := runX86_64Bin(runner, bin)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("driver: %v (2: the lift refused the ops, 3: a read of a value of the arm)\n%s", err, output)
+	}
+}
