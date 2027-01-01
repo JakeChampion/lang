@@ -66,7 +66,7 @@ pub function glide(v: camera.View, from: camera.Camera, to: camera.Camera, now: 
 pub function (f: Flight) at(v: camera.View, now: i64): (camera.Camera, bool) {
   let t = (now - f.since) as f64 / 1.0e6 / f.ms;
   if t >= 1.0 {
-    return (f.to, true);
+    return (f.to.held(v), true);
   }
   let part = t.max(0.0);
   let eased = if f.even { part } else { part * part * (3.0 - 2.0 * part) };

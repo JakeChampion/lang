@@ -324,7 +324,7 @@ struct Ran { started: bool, status: i32, out: string, err: string }
 
 function run_program(program: string, args: string[], input: string): Ran {
   match process.run(program, args, input) {
-    Ok(o) => Ran { started: true, status: o.status, out: unsafe { string_from_bytes_unchecked(o.stdout) }, err: unsafe { string_from_bytes_unchecked(o.stderr) } },
+    Ok(o) => Ran { started: true, status: o.exit.code(), out: unsafe { string_from_bytes_unchecked(o.stdout) }, err: unsafe { string_from_bytes_unchecked(o.stderr) } },
     Err(e) => {
       let why = match e {
         PermissionDenied(_) => "Permission denied",

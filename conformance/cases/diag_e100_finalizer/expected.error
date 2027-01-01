@@ -1,0 +1,1 @@
+closure passed to `send` parameter "body" captures "b" of type builder.Builder, which cannot cross a worker boundary: its `drop` releases what the value owns, and a copy would own it too

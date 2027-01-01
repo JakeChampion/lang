@@ -210,11 +210,11 @@ import "std/clock";
 import "std/process";
 function main(): i32 {
     if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
-    match (process.set_group(0, 0)) {
+    match (process.set_group(None, None)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    match (signal.send(0, signal.sigusr1())) {
+    match (signal.send_to(signal.OwnGroup, signal.sigusr1())) {
         Ok(_) => {},
         Err(_) => { return 3; }
     }
@@ -253,13 +253,12 @@ function main(): i32 {
     let _ = stdin().close();
     let Ok(p) = pty.open() else { return 1; };
     if (!p.slave.isatty()) { return 2; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 3; }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 3; };
+    let process.InParent(pid) = forked else {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(4); } }
         exit(0 - pty.new_session(0));
-    }
-    let code: i32 = process.wait_code(pid);
+    };
+    let code: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     let _ = p.r.close();
     let _ = p.w.close();
     let _ = p.slave.close();
@@ -368,8 +367,7 @@ import "std/terminal";
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     let _ = q.r.close();
     let _ = q.w.close();
-    let pid: i32 = process.fork();
-    if (pid == 0) { exit(0); }
+    if let Ok(process.InChild()) = process.fork() { exit(0); }
     match (filesystem.read("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
     return 0;
 }`

@@ -74,6 +74,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/clock";
 import "std/number_parse";
 import "std/poll";
+import "std/process/child";
 import "std/string";
 import "std/worker";
 ```
@@ -417,7 +418,7 @@ pub enum Condition {
 /// The condition of one child. `queued` is the number of requests that
 /// wait. `memory_kib` is the resident memory of the worker. `uptime_ms` is
 /// the time since the last start.
-pub struct Info { name: string, condition: Condition, pid: Option[i32], queued: i32, restarts: i32, last_status: Option[i32], memory_kib: Option[i64], uptime_ms: i64 }
+pub struct Info { name: string, condition: Condition, pid: Option[child.Pid], queued: i32, restarts: i32, last_status: Option[i32], memory_kib: Option[i64], uptime_ms: i64 }
 
 /// The condition of each child, in the order of the group.
 pub function (s: Supervisor) inspect(): Info[] {
@@ -430,7 +431,7 @@ pub function (s: Supervisor) inspect(): Info[] {
 }
 
 function __info(c: __Child, held: Option[worker.Service], now: i64): Info {
-  let pid: Option[i32] = None;
+  let pid: Option[child.Pid] = None;
   let condition = Down;
   let uptime = 0i64;
   if let Some(service) = held {
@@ -445,8 +446,8 @@ function __info(c: __Child, held: Option[worker.Service], now: i64): Info {
   Info { name: c.name, condition: condition, pid: pid, queued: c.queue.len(), restarts: c.restarts, last_status: c.last_status, memory_kib: memory, uptime_ms: uptime }
 }
 
-function __resident_kib(pid: i32): Option[i64] {
-  let Ok(text) = read_file("/proc/" + pid.to_string() + "/status") else {
+function __resident_kib(pid: child.Pid): Option[i64] {
+  let Ok(text) = read_file("/proc/" + pid.number().to_string() + "/status") else {
     return None;
   };
   for line in text.split("\n") {
@@ -467,7 +468,7 @@ pub function (i: Info) to_line(): string {
     Down => "down",
   };
   if let Some(pid) = i.pid {
-    out += ", pid " + pid.to_string();
+    out += ", pid " + pid.number().to_string();
   }
   out += ", " + i.queued.to_string() + " queued, " + i.restarts.to_string() + (if i.restarts == 1 { " restart" } else { " restarts" });
   if let Some(kib) = i.memory_kib {

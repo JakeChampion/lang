@@ -21,11 +21,8 @@ func ptySource(forks bool) string {
 	child := ""
 	if forks {
 		child = `
-    let pid: i32 = process.fork();
-    if (pid < 0) {
-        return 20;
-    }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 20; };
+    let process.InParent(pid) = forked else {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(21); } }
         if (pty.new_session(0) != 0) {
             exit(22);
@@ -33,10 +30,10 @@ func ptySource(forks bool) string {
         if (pty.new_session(0) >= 0) {
             exit(23);
         }
-        process.exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
+        let _ = process.exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
         exit(24);
-    }
-    let code: i32 = process.wait_code(pid);
+    };
+    let code: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     if (code != 7) {
         return 30 + code;
     }`
@@ -169,8 +166,8 @@ func TestStdPtyRefused(t *testing.T) {
 function main(): i32 {
     match (pty.spawn("sh", [], 24, 80)) {
         Ok(c) => {
-            let (status, _) = pty.finish(c);
-            return status;
+            let _ = pty.finish(c);
+            return 0;
         },
         Err(_) => {
             return 1;

@@ -275,7 +275,11 @@ pub function branch_of(m: Memo): Branch {
   if !m.on {
     return Branch { adds: [], hits: 0, misses: 0 };
   }
-  Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) }
+  let out = Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
+  buf_free(m.adds);
+  buf_free(m.hits);
+  buf_free(m.misses);
+  out
 }
 
 pub function join_branch(m: Memo, b: Branch): () {

@@ -1,0 +1,26 @@
+// A literal local beside a call with a lambda argument, and a minus before
+// such a call, take the number type of the destination.
+import "std/option";
+
+function two[T](a: Option[T], f: () => T): T {
+  a.unwrap_or_else(f)
+}
+
+function id[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  let k = 250;
+  let h = 2.5;
+  let t = (7, 1);
+  let ten: u8 = 10;
+  let a: u8 = two(None, () => 4) + k;
+  let b: u8[] = [two(Some(3), () => 4) * k, two(None, () => 250) + t.0];
+  let c: i64 = -two(None, () => 5000000000);
+  let d: f32 = two(Some(3.5), () => 4.5) + h;
+  let e: u8 = id(two(None, () => 250)) + 7;
+  let f: i16 = -two(Some(300), () => 4);
+  print(f"{a} {b[0]} {b[1]} {c} {d} {e} {f} {k + ten}");
+  0
+}

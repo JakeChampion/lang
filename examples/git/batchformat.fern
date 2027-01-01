@@ -1,7 +1,7 @@
 // The local header format of git cat-file. Literal bytes pass through unchanged.
-import "std/builder";
 import "./objects";
 import "../../coreutils/lib/gnu";
+import "std/builder";
 
 pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
 

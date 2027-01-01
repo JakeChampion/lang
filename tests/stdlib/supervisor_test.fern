@@ -1,4 +1,5 @@
 import "std/clock";
+import "std/process";
 import "std/signal";
 import "std/supervisor";
 import "std/test";
@@ -142,13 +143,16 @@ function test_an_idle_child_starts_again(): test.TestOutcome {
     return test.pass();
   }
   let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter);
-  let first = s.inspect()[0].pid.unwrap_or(0);
+  let Some(first) = s.inspect()[0].pid else {
+    s.close();
+    return test.fail("no process");
+  };
   let _ = signal.send(first, signal.SIGKILL);
   let (s1, notice) = s.wait_for(60000);
   let (s2, answer) = events(s1.request("a", [1 as u8]), 2);
   let info = s2.inspect()[0];
   s2.close();
-  let moved = info.pid.unwrap_or(0) != first && info.last_status.unwrap_or(0) == 137 && info.restarts == 1;
+  let moved = info.pid != Some(first) && info.last_status.unwrap_or(0) == 137 && info.restarts == 1;
   test.assert_eq(text_of(notice) + ", " + answer + ", " + moved.to_string(), "a ended 137, a=1, a end, true")
 }
 
@@ -177,7 +181,9 @@ function test_inspect_reads_a_busy_child(): test.TestOutcome {
   let (s1, seen) = events(s.request("a", [8 as u8]).request("a", [1 as u8]).request("a", [1 as u8]), 1);
   let a = s1.inspect()[0];
   let b = s1.inspect()[1];
-  let _ = signal.send(a.pid.unwrap_or(0), signal.SIGKILL);
+  if let Some(pid) = a.pid {
+    let _ = signal.send(pid, signal.SIGKILL);
+  }
   let (s2, _) = events(s1, 5);
   s2.close();
   let shape = match a.condition {
@@ -187,7 +193,7 @@ function test_inspect_reads_a_busy_child(): test.TestOutcome {
     supervisor.Idle => " idle",
     _ => " not idle",
   };
-  let line = supervisor.Info { ...a, pid: Some(41), memory_kib: Some(2048i64), last_status: Some(3), restarts: 1, uptime_ms: 5i64 }.to_line();
+  let line = supervisor.Info { ...a, pid: process.pid_of(41), memory_kib: Some(2048i64), last_status: Some(3), restarts: 1, uptime_ms: 5i64 }.to_line();
   test.assert_eq([seen, shape, a.queued.to_string(), line].join(" | "), "a=88 | busy idle | 2 | a: busy, pid 41, 2 queued, 1 restart, 2048 KiB, last status 3, up 5 ms")
 }
 

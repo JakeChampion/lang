@@ -17,8 +17,9 @@ A worker owns its heap. A value crosses a worker boundary only by copy, at
 program that spawns nothing pays nothing.
 
 Fern values are immutable. A copy of a `Cell`, a closure, a `dyn` value, a
-view or a handle splits or forges what it names. The checker keeps those
-values inside one worker. A closure shares each variable that it captures,
+view or a handle splits or forges what it names. A copy of a value with a
+`drop`, such as a `Builder`, is a second owner of what the `drop` releases.
+The checker keeps those values inside one worker. A closure shares each variable that it captures,
 so the checker also refuses a write to a captured variable inside a closure
 that crosses the boundary (`E100`). So no accepted program can tell a copied tree
 from a shared tree, and the copy is unobservable. A later release can move

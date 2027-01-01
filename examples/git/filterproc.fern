@@ -87,8 +87,7 @@ pub function stop_all(p: Processes): string[] {
   let errors: string[] = [];
   for l in p.live.replace([]) {
     let cmd = l.cmd;
-    let (_, sig) = process.finish(l.child);
-    errors = errors.concat(died(cmd, sig));
+    errors = errors.concat(died(cmd, process.finish(l.child)));
   }
   for c in p.stopped.replace([]) {
     process.close(c);
@@ -115,12 +114,17 @@ function caps_of(p: Processes, cmd: string): i32 {
 }
 
 // The line of `wait_or_whine` of git for a child that a signal stopped.
-function died(cmd: string, sig: i32): string[] {
-  let by = signal.of(sig);
-  if by.is_none() || by == Some(signal.SIGINT) || by == Some(signal.SIGQUIT) || by == Some(signal.SIGPIPE) {
+pub function died(cmd: string, end: Result[process.Exit, IoError]): string[] {
+  let Ok(how) = end else {
+    return [];
+  };
+  let Some(sig) = how.signal() else {
+    return [];
+  };
+  if [signal.SIGINT, signal.SIGQUIT, signal.SIGPIPE].contains(sig) {
     return [];
   }
-  ["error: " + cmd + " died of signal " + sig.to_string() + "\n"]
+  ["error: " + cmd + " died of signal " + sig.number().to_string() + "\n"]
 }
 
 // `subprocess_stop` of git: SIGTERM, then the wait with the pipes open.
@@ -130,8 +134,7 @@ function stop(p: Processes, cmd: string): string[] {
   for l in p.live.replace([]) {
     if l.cmd == cmd {
       let _ = signal.send(l.child.pid, signal.SIGTERM);
-      let (_, sig) = process.wait(l.child);
-      errors = errors.concat(died(cmd, sig));
+      errors = errors.concat(died(cmd, process.wait(l.child)));
       p.stopped.set(p.stopped.replace([]).append(l.child));
     } else {
       kept = kept.append(l);

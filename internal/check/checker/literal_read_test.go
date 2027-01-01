@@ -90,3 +90,23 @@ func TestReadOfALiteralUnderAnOperatorTakesTheDeclaredType(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiverBesideALiteralLocalTakesTheDeclaredType(t *testing.T) {
+	const head = `struct Box[T] { v: T }
+function (b: Box[T]) got(): T { return b.v; }
+function main(): i32 { `
+	for _, c := range []struct{ let, code string }{
+		{`let t = Box { v: 3 }; let z: u64 = [t, Box { v: 5000000000 }][1].got(); let q: u64 = t.v;`, ""},
+		{`let t = Box { v: 3 }; let z: u64 = 1 + [t, Box { v: 18000000000000000000 }][1].got();`, ""},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 5000000000 }][1].got(); let q: i64 = t.v; let r: i64 = z;`, ""},
+		{`let t = [3]; let z = [t, [5000000000]][1].len(); let q: i64[] = t;`, ""},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 18000000000000000000 }][1].got();`, "E047"},
+		{`let t = Box { v: 3 }; let z: u8 = [t, Box { v: 300 }][1].got();`, "E047"},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 5000000000 }][1].got(); let q: u64 = z;`, "E003"},
+	} {
+		err := checkSource(t, head+c.let+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.let, got, c.code, err)
+		}
+	}
+}

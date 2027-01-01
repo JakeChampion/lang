@@ -4671,12 +4671,22 @@ function mask_of(set: signal.Set): i64 {
   mask
 }
 
+function set_group(pid: i32, group: i32): Value {
+  if pid < 0 || group < 0 {
+    return void_result_value(Err(IoError.Other("", "Invalid argument", errno.EINVAL)));
+  }
+  void_result_value(process.set_group(process.pid_of(pid), process.pid_of(group)))
+}
+
 function send_signal(pid: i32, number: i32): Value {
+  let Some(to) = signal.target_of(pid) else {
+    return void_result_value(Err(IoError.Other("", "No such process", errno.ESRCH)));
+  };
   if number == 0 {
-    return void_result_value(signal.probe(pid));
+    return void_result_value(signal.probe(to));
   }
   match signal.of(number) {
-    Some(sig) => void_result_value(signal.send(pid, sig)),
+    Some(sig) => void_result_value(signal.send_to(to, sig)),
     None => void_result_value(Err(IoError.Other("", "Invalid argument", errno.EINVAL))),
   }
 }
@@ -5286,13 +5296,13 @@ function call_host_proc(name: string, args: Value[]): Value {
     return enosys_error("");
   }
   if name == "process_alive" {
-    return v_bool(process.is_alive(arg_i32(args, 0)));
+    return v_bool(process.pid_of(arg_i32(args, 0)).map_or(false, (pid: process.Pid): bool => process.is_alive(pid)));
   }
   if name == "signal_send" {
     return send_signal(arg_i32(args, 0), arg_i32(args, 1));
   }
   if name == "set_process_group" {
-    return void_result_value(process.set_group(arg_i32(args, 0), arg_i32(args, 1)));
+    return set_group(arg_i32(args, 0), arg_i32(args, 1));
   }
   call_host_limits(name, args)
 }

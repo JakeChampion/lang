@@ -228,7 +228,9 @@ function test_broken(): test.TestOutcome {
   let s = after_event(connected(f));
   let _ = taken(f);
   if let Some(w) = s.shell.app.work {
-    let _ = signal.send(w.pid().unwrap_or(0), signal.SIGKILL);
+    if let Some(pid) = w.pid() {
+      let _ = signal.send(pid, signal.SIGKILL);
+    }
   }
   s = after_event(s);
   let dead = f"{s.shell.app.m.problem} {s.shell.app.work.is_none()} {taken(f)}";

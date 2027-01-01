@@ -10,13 +10,13 @@ function deliver(): i32 {
 	if mode == "native" {
 		deliver = `import "std/clock";
 function deliver(): i32 {
-    let child: i32 = process.fork();
-    if (child == 0) {
-        process.exec("/bin/sh", ["-c", "kill -USR1 $PPID"]);
+    let Ok(forked) = process.fork() else { return 1; };
+    let process.InParent(child) = forked else {
+        let _ = process.exec("/bin/sh", ["-c", "kill -USR1 $PPID"]);
         exit(1);
-    }
-    if (child < 0) { return child; }
-    return process.wait_code(child);
+    };
+    let Ok(process.Exited(0)) = process.wait_for(child) else { return 2; };
+    return 0;
 }
 
 function watcher(port: i32): i32 {
@@ -31,13 +31,13 @@ function watcher(port: i32): i32 {
 function parent_exit(drv: async.RealDriver): i32 {
     let ln: Socket = match (net.listen_with(0, net.listen_options())) { Ok(fd) => fd, Err(e) => { return 1; } };
     let port: i32 = net_port(ln);
-    let child: i32 = process.fork();
-    if (child == 0) {
-        if (process.fork() == 0) { exit(watcher(port)); }
+    let Ok(forked) = process.fork() else { return 2; };
+    let process.InParent(child) = forked else {
+        if let Ok(process.InChild()) = process.fork() { exit(watcher(port)); }
         clock.sleep_millis(1000 as i64);
         exit(0);
-    }
-    if (child < 0 || process.wait_code(child) != 0) { return 2; }
+    };
+    let Ok(process.Exited(0)) = process.wait_for(child) else { return 2; };
     if (drv.watch(ln.fd, 1) != 0) { return 3; }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(15000)));
     if (got.len() < 2 || got[0] != ln.fd) { return 4; }

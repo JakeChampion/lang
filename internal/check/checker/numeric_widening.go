@@ -373,12 +373,34 @@ func (c *checker) wideLiteralTypeArgs(fn *ast.FuncDecl, callArgs []ast.Expr, arg
 	return out, outSub
 }
 
-// wideReadJoin is wideBesideLitLocal for the values that the read e of a
-// composite literal can yield.
-func (c *checker) wideReadJoin(t ast.Type, e ast.Expr) ast.Type {
+// wideRecv is the receiver e of a method call, of the open type t. It takes
+// the type wide when no use gives it one.
+type wideRecv struct {
+	e       ast.Expr
+	t, wide ast.Type
+}
+
+// wideReceiver is the type t of the receiver e with i64 at each open part
+// that a wide literal binds, when e joins that literal and an open composite
+// local. Otherwise it is nil.
+func (c *checker) wideReceiver(t ast.Type, e ast.Expr) ast.Type {
 	parts := c.litReadParts(e)
+	if len(parts) == 0 {
+		parts = valueExprs([]ast.Expr{e})
+	}
 	if !slices.ContainsFunc(parts, c.openCompositeRead) {
 		return nil
 	}
 	return c.widenCompositeByLiterals(t, parts...)
+}
+
+// settleWideReceivers gives its wide type to each receiver from index from that
+// is still open.
+func (c *checker) settleWideReceivers(from int) {
+	for _, r := range c.wideRecvs[from:] {
+		if holdsPolymorphicNumeric(c.postSettleType(r.e, r.t)) {
+			c.settleNumeric(r.e, r.wide)
+		}
+	}
+	c.wideRecvs = c.wideRecvs[:from]
 }

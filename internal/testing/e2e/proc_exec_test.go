@@ -5,41 +5,36 @@ import "testing"
 const procExecSpawnSrc = `
 import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 70; }
-    if (pid == 0) {
-        let rc: i32 = process.exec("/bin/sh", ["-c", "exit 23"]);
+    let Ok(forked) = process.fork() else { return 70; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/sh", ["-c", "exit 23"]);
         return 71;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 const procExecFailAndArgvSrc = `
 import "std/process";
 function main(): i32 {
-    let rc: i32 = process.exec("/nonexistent/binary", ["x"]);
-    if (rc >= 0) { return 70; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 71; }
-    if (pid == 0) {
-        let r2: i32 = process.exec("/bin/sh", ["-c", "test \"$0\" = zeroname && test \"$1\" = one && exit 17", "zeroname", "one"]);
+    let NotFound(_) = process.exec("/nonexistent/binary", ["x"]) else { return 70; };
+    let Ok(forked) = process.fork() else { return 71; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/sh", ["-c", "test \"$0\" = zeroname && test \"$1\" = one && exit 17", "zeroname", "one"]);
         return 72;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 const procExecEmptyArgsSrc = `
 import "std/process";
 function main(): i32 {
-    let rc: i32 = process.exec("/nonexistent/binary", []);
-    if (rc >= 0) { return 70; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 71; }
-    if (pid == 0) {
-        let r2: i32 = process.exec("/bin/true", []);
+    let NotFound(_) = process.exec("/nonexistent/binary", []) else { return 70; };
+    let Ok(forked) = process.fork() else { return 71; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/true", []);
         return 72;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 func runProcExecChecks(t *testing.T, run func(*testing.T, string) int) {
@@ -57,7 +52,7 @@ func runProcExecChecks(t *testing.T, run func(*testing.T, string) int) {
 			switch got := run(t, c.src); got {
 			case c.want:
 			case 70:
-				t.Fatalf("exit 70: proc_exec did not report failure as a negative errno (or fork failed)")
+				t.Fatalf("exit 70: proc_exec did not report the failure (or fork failed)")
 			case 71, 72:
 				t.Fatalf("exit %d: proc_exec returned instead of replacing the process — exec failed", got)
 			default:
@@ -84,9 +79,10 @@ func TestArm64ProcExec(t *testing.T) {
 func TestInterpProcExecENOSYS(t *testing.T) {
 	src := `
 import "std/process";
+import "std/errno";
 function main(): i32 {
-    let rc: i32 = process.exec("/bin/true", []);
-    if (rc == 0 - 38) { return 9; }
+    let why = process.exec("/bin/true", []);
+    if (errno.of(why) == 38) { return 9; }
     return 8;
 }`
 	if got := runInterpExit(t, src); got != 9 {

@@ -1,0 +1,57 @@
+// A later use gives its type to the struct literals that an array literal or a
+// value block joins with a literal local.
+import "std/option";
+
+struct Bx[T] {
+  v: T,
+}
+
+struct P2[A, B] {
+  a: A,
+  b: B,
+}
+
+function (b: Bx[T]) got(): T {
+  b.v
+}
+
+function take(b: Bx[u64]): u64 {
+  b.v
+}
+
+function arrays(big: u64): () {
+  let t = Bx { v: 3 };
+  let a = [t, Bx { v: 50 }][1].v;
+  print(a + big);
+  let b = [Bx { v: 51 }, t][0].got();
+  print(b + big);
+  let d = [t, Bx { v: 52 }][1];
+  print(take(d) + t.v);
+  let p = P2 { a: 3, b: 1.5 };
+  let e = [P2 { a: 5, b: 2.5 }, p][0];
+  let f: f32 = e.b;
+  print(e.a + big);
+  print(f);
+  let n = Bx { v: 4 };
+  let g = [[n], [Bx { v: 53 }]][1][0].v;
+  print(g + big);
+}
+
+function blocks(c: bool, big: u64): () {
+  let t = Bx { v: 3 };
+  let a = (if c { t } else { Bx { v: 50 } }).got();
+  print(a + big);
+  let b = {
+    print("block");
+    t
+  }.got();
+  print(b + big);
+}
+
+function main(): i32 {
+  let big: u64 = 18000000000000000000;
+  arrays(big);
+  blocks(true, big);
+  blocks(false, big);
+  0
+}
