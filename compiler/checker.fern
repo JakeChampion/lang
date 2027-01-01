@@ -7353,6 +7353,9 @@ function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
       return false;
     };
   }
+  if let ast.ExprUnary(u) = e {
+    return u.op == ast.TryOp && open_join_value(u.operand, check_expr(u.operand, s), s);
+  }
   holds_open_call(t) || open_call_type(e, s).1 || type_contains_unknown(t) && direct_open_call(e, s)
 }
 
@@ -9420,7 +9423,27 @@ function uninferred_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: 
       out = out.append(dg_at("E040", "could not infer type parameter " + tp + " for " + recv + "." + method + " — supply it explicitly at the call site (e.g. ." + method + "[i32](...)) or annotate the binding", c.line, c.col));
     }
   }
-  out
+  util.append_diags(out, dest_bound_method_diags(c, recv_ty, method, msig, mb, s, dest))
+}
+
+// dest_bound_method_diags are the bounds that fail for a type argument that
+// only the destination type dest gives the method call c.
+function dest_bound_method_diags(c: ast.ExprCall, recv: typeinfo.Type, method: string, msig: MethodSig, mb: MethodBinding, s: Scope, dest: typeinfo.Type): util.Diag[] {
+  let open = open_method_params(c, msig, mb, s);
+  if is_unknown(dest) || open.len() == 0 {
+    return [];
+  }
+  let no_types: typeinfo.Type[] = [];
+  let (dn, dt) = gc_bind_param(typeref.parse_type_ref(msig.ret_type_name), dest, mb.full, s.type_names(), [], no_types);
+  let names: string[] = [];
+  let types: typeinfo.Type[] = [];
+  for i in 0..dn.len() {
+    if util.has_str(open, dn[i]) {
+      names = names.append(dn[i]);
+      types = types.append(dt[i]);
+    }
+  }
+  call_bound_diags(msig.type_params, msig.type_bounds, msig.module, method_site(recv, msig.receiver_type, method), names, types, s, c.line, c.col)
 }
 
 function declared_method_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, recv: string, method: string, s: Scope, dest: typeinfo.Type): util.Diag[] {
@@ -9731,6 +9754,12 @@ function trait_args_label(args: typeinfo.Type[]): string {
 
 function dest_bound_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
+  let want = operand_dest(e, dest, s);
+  if !is_unknown(want) {
+    if let ast.ExprUnary(u) = e {
+      return dest_bound_diags(u.operand, want, s);
+    }
+  }
   let arms = value_if_results(e);
   if arms.len() > 0 {
     let out: util.Diag[] = [];
@@ -26061,12 +26090,65 @@ function fn_value_settles(e: ast.Expr, want: typeinfo.TypeFunc, s: Scope): bool 
   false
 }
 
+// open_operand is true when the operand e, of the type t, has a part that its
+// place can settle. A failure constructor has no success payload to settle.
+function open_operand(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
+  if let ast.ExprCall(c) = e {
+    if ctor_variant_name(c) == "Err" && !ctor_name_taken(c, s) {
+      return false;
+    }
+  }
+  type_contains_unknown(t) || holds_unbound_argument(t) && generic_call_value(e, s)
+}
+
+// operand_dest is the type that the operand of the unary expression e takes
+// from dest, the type of the place of e. Only the success payload of a `?`
+// comes from dest. Its other type arguments stay open, because the `?` can
+// convert the residual. It is unknown for each other expression, and when the
+// operand has a complete type with no destination.
+function operand_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  let none = t_unknown("no destination of an operand");
+  let ast.ExprUnary(u) = e else {
+    return none;
+  };
+  if is_unknown(dest) || !open_operand(u.operand, check_expr(u.operand, s), s) {
+    return none;
+  }
+  if u.op == ast.NegOp || u.op == ast.ComplementOp || u.op == ast.NotOp {
+    return dest;
+  }
+  if u.op != ast.TryOp {
+    return none;
+  }
+  let typeinfo.TypeUnion(ret) = s.try_ret else {
+    return none;
+  };
+  if ret.name == "Option" {
+    return t_union_g(ret.name, [dest]);
+  }
+  if ret.name == "Result" {
+    return t_union_g(ret.name, [dest, t_unknown("an open residual")]);
+  }
+  none
+}
+
+// operand_type_at is the type of the operand of the unary expression u at a
+// place of type dest.
+function operand_type_at(u: ast.ExprUnary, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  type_at(u.operand, operand_dest(ast.ExprUnary(u), dest, s), s)
+}
+
 // type_at is the type of e where the destination has the type dest. The
 // destination gives a generic function value its instance, and it gives a
 // generic call the type parameters that the call leaves open.
 function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if is_unknown(dest) {
     return check_expr(e, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    if !is_unknown(operand_dest(e, dest, s)) {
+      return unary_result_type(u, operand_type_at(u, dest, s), s);
+    }
   }
   if let ast.ExprCall(c) = e {
     if is_float(dest) && value_keeps_integer(e, s) {
@@ -27449,7 +27531,11 @@ function receiver_type_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typein
 
 function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[] {
   // A sign on a nested call with a refused float literal gives the call the destination.
-  if let ast.ExprUnary(_) = e {
+  if let ast.ExprUnary(u) = e {
+    let want = operand_dest(e, dest, s);
+    if !is_unknown(want) {
+      return unary_operator_diags(u, operand_type_at(u, dest, s), s, dest_call_diags(u.operand, want, s));
+    }
     if marked_float_call(e, dest, s) {
       return dest_call_diags(signed_operand(e), dest, s);
     }
@@ -53279,7 +53365,7 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if is_integer(t) && int_literal_side(e, s) {
     return settle_int_side(e, t, s);
   }
-  if is_float(t) && block_arithmetic_settles(e, t, s) {
+  if is_float(t) && is_unknown(operand_dest(e, t, s)) && block_arithmetic_settles(e, t, s) {
     return settle_float_side(e, t, s);
   }
   if let ast.ExprCall(c) = e {
@@ -53919,7 +54005,7 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
 // literal widths in its bindings.
 function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
-    return if c.type_args.len() > 0 { c.type_args } else { method_type_args_with(c, fa, s, fix) };
+    return if c.type_args.len() > 0 { c.type_args } else { method_type_args_with(c, fa, s, (sig: FuncSig, bn: string[], bt: typeinfo.Type[]) => (bn, fix(sig, bn, bt))) };
   }
   let Some(sig) = free_generic_sig(c, s) else {
     return c.type_args;
@@ -53937,7 +54023,7 @@ function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], type
 
 // method_type_args_with is type_args_with for the method call c. It gives only
 // the type parameters that the method declares. The receiver gives the others.
-function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => (string[], typeinfo.Type[])): string[] {
   let recv = check_expr(fa.obj, s);
   let Some(msig) = called_method(fa.field, recv, s) else {
     return [];
@@ -53951,7 +54037,8 @@ function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scop
     return [];
   }
   let mb = method_binding(c, msig, recv, s);
-  let spelled = spelled_type_args(sig, mb.names, caller_params_named(c, fix(sig, mb.names, mb.types), s));
+  let (names, types) = fix(sig, mb.names, mb.types);
+  let spelled = spelled_type_args(sig, names, caller_params_named(c, types, s));
   if spelled.len() == 0 { [] } else { spelled.slice(owned, spelled.len()) }
 }
 
@@ -54066,6 +54153,13 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     let written = if open_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
+  if let ast.ExprUnary(u) = e {
+    if is_unknown(operand_dest(e, dest, s)) {
+      return e;
+    }
+    let operand = stamped_at_dest(u.operand, operand_type_at(u, dest, s.for_diagnostics()), s);
+    return ast.ExprUnary(ast.rebuild_unary(u, operand, u.line, u.col, u.ty));
+  }
   let ast.ExprCall(c) = e else {
     return e;
   };
@@ -54089,6 +54183,13 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     if open_call_receiver(c, s) {
       let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
+    }
+    if open_method_call(c, fa, s) {
+      let from_dest = (sig: FuncSig, bn: string[], bt: typeinfo.Type[]) => {
+        let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
+        (names, own_params_named(types, s))
+      };
+      return ast.ExprCall(ast.ExprCall { ...c, type_args: method_type_args_with(c, fa, s, from_dest) });
     }
   }
   let Some(sig) = free_generic_sig(c, s) else {
@@ -54152,11 +54253,24 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
   open_call(at) || holds_open_enum(at, s) || open_call_type(fa.obj, s).1 || direct_open_call(fa.obj, s)
 }
 
+// open_method_call is true when the method call c has no type arguments and its
+// receiver and its arguments leave a type parameter of the method open.
+function open_method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): bool {
+  if c.type_args.len() > 0 || !type_contains_unknown(check_expr(ast.ExprCall(c), s)) {
+    return false;
+  }
+  let recv = check_expr(fa.obj, s);
+  let Some(msig) = called_method(fa.field, recv, s) else {
+    return false;
+  };
+  c.args.len() == msig.param_types.len() && open_method_params(c, msig, method_binding(c, msig, recv, s), s).len() > 0
+}
+
 // generic_call_value is true when e, a part of e or a value that the value
 // block e gives is a call of a generic function with no type arguments, or a
-// method call on an open call, or an open_struct_lit. A part is an element of
-// an array or tuple literal, a field value of a struct literal or a payload of
-// a variant.
+// method call on an open call, or an open_method_call, or an open_struct_lit.
+// A part is an element of an array or tuple literal, a field value of a struct
+// literal, a payload of a variant or the operand of an operator that is no cast.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return any_generic_call_value(a.elements, s);
@@ -54166,6 +54280,9 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
   }
   if let ast.ExprStructLit(sl) = e {
     return open_struct_lit(sl, s) || any_generic_call_value(sl.field_values, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return u.op != ast.CastOp && u.op != ast.CheckedCastOp && generic_call_value(u.operand, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
@@ -54178,6 +54295,9 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
   }
   if open_call_receiver(c, s) {
     return true;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return open_method_call(c, fa, s);
   }
   let ast.ExprIdent(id) = c.callee else {
     return false;

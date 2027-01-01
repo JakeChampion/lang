@@ -696,7 +696,8 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 }
 
 // givesOpenCall reports that e is a call that leaves a type parameter open,
-// or an array, a tuple or a value block that gives such a call as a value.
+// or an array, a tuple, a value block or an operator with one operand that
+// gives such a call as a value. A `?` can have such a call as its operand.
 func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *ast.Call:
@@ -711,6 +712,10 @@ func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
 	case *ast.TupleLit:
 		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
+	case *ast.Unary:
+		return c.givesOpenCall(n.Operand, s)
+	case *ast.TryOp:
+		return true
 	}
 	return false
 }
@@ -1195,6 +1200,10 @@ func (c *checker) defaultJoinedFloatParts(n *ast.Var, s *scope) {
 func (c *checker) joinExpects(want ast.Type) bool {
 	if want == nil {
 		return false
+	}
+	if et, ok := want.(ast.EnumType); ok && slices.ContainsFunc(et.Args, isOpenResidual) {
+		et.Args = slices.DeleteFunc(slices.Clone(et.Args), isOpenResidual)
+		want = et
 	}
 	_, open := paramTypeNotIn(want, c.typeParamsInScope())
 	return !open

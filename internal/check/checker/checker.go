@@ -8068,6 +8068,84 @@ func (c *checker) buildCheckedCharCast(n *ast.DowncastExpr, src ast.NumberType, 
 	return block
 }
 
+// openResidual names the residual of the expected type of the operand of a `?`.
+const openResidual = "?residual"
+
+func isOpenResidual(t ast.Type) bool {
+	pt, ok := t.(ast.ParamType)
+	return ok && pt.Name == openResidual
+}
+
+// failsAlways reports that e is a failure constructor, or a value block with
+// one in each branch.
+func failsAlways(e ast.Expr) bool {
+	switch n := e.(type) {
+	case *ast.IfExpr:
+		return failsAlways(n.Then) && failsAlways(n.Else)
+	case *ast.MatchExpr:
+		return !slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return !failsAlways(arm.Body) })
+	case *ast.BlockExpr:
+		return n.Tail != nil && failsAlways(n.Tail)
+	case *ast.Call:
+		switch callee := n.Callee.(type) {
+		case *ast.Ident:
+			return callee.Name == "Err"
+		case *ast.FieldAccess:
+			enum, ok := callee.Target.(*ast.Ident)
+			return ok && enum.Name == "Result" && callee.Field == "Err"
+		}
+	}
+	return false
+}
+
+// tryOperandWant is the type that the operand e of a `?` takes from want, the
+// type of the place of the `?`. Only the success payload comes from want. The
+// other type arguments stay open, because the `?` can convert the residual.
+//
+// An operand that always fails takes nothing: it has no success payload.
+func (c *checker) tryOperandWant(e ast.Expr, want ast.Type) ast.Type {
+	switch e.(type) {
+	case *ast.Call, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+	default:
+		return nil
+	}
+	if failsAlways(e) {
+		return nil
+	}
+	if want == nil || c.current == nil {
+		return nil
+	}
+	ret, ok := c.current.ReturnType.(ast.EnumType)
+	if !ok {
+		return nil
+	}
+	shape, ok := c.info.TryShapes[ret.Name]
+	payload, generic := shape.Ok.(ast.ParamType)
+	decl := c.info.Enums[ret.Name]
+	if !ok || !generic || decl == nil {
+		return nil
+	}
+	args := make([]ast.Type, len(decl.TypeParams))
+	for i, tp := range decl.TypeParams {
+		args[i] = ast.ParamType{Name: openResidual}
+		if tp == payload.Name {
+			args[i] = want
+		}
+	}
+	return ast.EnumType{Name: ret.Name, Args: args}
+}
+
+// tryOperandLocal binds the operand of n to a local of its type src. The block
+// that converts the error has a check of its own, and the place of the `?` can
+// be the only source of src. An open literal width stays open in the operand.
+func (c *checker) tryOperandLocal(n *ast.TryOp, src ast.EnumType) ([]ast.Stmt, ast.Expr) {
+	if holdsPolymorphicNumeric(src) {
+		return nil, n.Inner
+	}
+	name := fmt.Sprintf("__try_src_%d", c.tryConvN)
+	return []ast.Stmt{&ast.Var{P: n.P, Name: name, Type: src, Init: n.Inner}}, &ast.Ident{P: n.P, Name: name}
+}
+
 func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType, s *scope) (ast.Expr, bool) {
 	dt, ok := retEnum.Args[1].(ast.DynTraitType)
 	if !ok {
@@ -8082,16 +8160,17 @@ func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
 	resultDyn := ast.EnumType{Name: "Result", Args: []ast.Type{srcEnum.Args[0], dt}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
+	stmts, operand := c.tryOperandLocal(n, srcEnum)
+	mapMatch := &ast.MatchExpr{P: p, Tag: operand, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{
 				&ast.CastExpr{P: p, Inner: &ast.Ident{P: p, Name: errBind}, Target: dt}}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	block := &ast.BlockExpr{P: p, Stmts: append(stmts,
 		&ast.Var{P: p, Name: tmp, Type: resultDyn, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	), Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
 	if t := c.checkExpr(block, s); t == nil {
 		return nil, false
 	}
@@ -8135,15 +8214,16 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	fromCall := &ast.Call{P: p,
 		Callee: &ast.FieldAccess{P: p, Target: &ast.Ident{P: p, Name: tn}, Field: "from"},
 		Args:   []ast.Expr{&ast.Ident{P: p, Name: errBind}}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
+	stmts, operand := c.tryOperandLocal(n, srcEnum)
+	mapMatch := &ast.MatchExpr{P: p, Tag: operand, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{fromCall}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	block := &ast.BlockExpr{P: p, Stmts: append(stmts,
 		&ast.Var{P: p, Name: tmp, Type: resultConv, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	), Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
 	if t := c.checkExpr(block, s); t == nil {
 		return nil, false
 	}
@@ -18085,7 +18165,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
-		inner := c.checkExpr(n.Inner, s)
+		inner := c.checkExprAt(n.Inner, s, c.tryOperandWant(n.Inner, c.expectedType))
 		if inner == nil {
 			return nil
 		}

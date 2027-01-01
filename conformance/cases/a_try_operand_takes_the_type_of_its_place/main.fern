@@ -1,0 +1,150 @@
+// An operand of `?` takes the type of the place of the `?` (#22701). The place
+// gives the success payload. The `?` can convert the error, so the error comes
+// from the operand.
+import "core/convert";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/number_parse";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/u8";
+
+struct Port { number: u8 }
+
+struct AppError { text: string }
+
+impl convert.From[number_parse.ParseNumberError] for AppError {
+  function from(e: number_parse.ParseNumberError): AppError {
+    AppError { text: "bad number" }
+  }
+}
+
+trait Blank {
+  function blank(): Self;
+}
+
+impl Blank for i32 {
+  function blank(): i32 {
+    41
+  }
+}
+
+impl Blank for string {
+  function blank(): string {
+    "blank"
+  }
+}
+
+function first[T: Blank](present: bool): Option[T] {
+  if present { Some(T.blank()) } else { None }
+}
+
+function twice(n: i32): i32 {
+  n * 2
+}
+
+function took(r: Result[i64, number_parse.ParseNumberError]): bool {
+  r.is_ok()
+}
+
+function port(text: string): Result[i32, number_parse.ParseNumberError] {
+  let n: i32 = text.trim().parse()?;
+  Ok(n)
+}
+
+function generic[T: number_parse.Number](text: string): Result[(T, T[]), number_parse.ParseNumberError] {
+  let a: T = text.parse()?;
+  Ok((a, [text.parse()?, a]))
+}
+
+function converted(text: string): Result[string, AppError] {
+  let p = Port { number: text.parse()? };
+  Ok(p.number.to_string())
+}
+
+function places(text: string, on: bool): Result[string, number_parse.ParseNumberError] {
+  let wide: i64 = text.parse()?;
+  let half: f64 = -text.parse()?;
+  let n = 0;
+  n = text.parse()?;
+  let pair: (i32, u8) = (text.parse()?, text.parse()?);
+  let list: i32[] = [text.parse()?, 4];
+  let branch: i32 = if on { text.parse()? } else { 3 };
+  let whole: i32 = (if on { text.parse() } else { text.trim().parse() })?;
+  let arg = twice(-text.parse()?);
+  let held: Option[i32] = Some(text.parse()?);
+  print(wide.to_string() + " " + half.to_string() + " " + n.to_string() + " " + (pair.0 + list[0] + branch).to_string());
+  print(whole.to_string() + " " + arg.to_string() + " " + held.unwrap_or(0).to_string() + " " + took(text.parse()).to_string());
+  let last: i32 = Ok(text.parse()?)?;
+  Ok(last.to_string() + pair.1.to_string())
+}
+
+function option(present: bool): Option[string] {
+  let n: i32 = first(present)?;
+  let s: string = first(present)?;
+  Some(s + n.to_string())
+}
+
+function main(): i32 {
+  match port(" 8080 ") {
+    Ok(n) => {
+      print("port " + n.to_string());
+    },
+    Err(_) => {
+      print("bad port");
+    }
+  }
+  match port("x") {
+    Ok(n) => {
+      print("port " + n.to_string());
+    },
+    Err(_) => {
+      print("bad port");
+    }
+  }
+  match generic[u8]("9") {
+    Ok(p) => {
+      print(p.0.to_string() + " " + p.1.len().to_string());
+    },
+    Err(_) => {
+      print("bad");
+    }
+  }
+  match converted("80") {
+    Ok(s) => {
+      print(s);
+    },
+    Err(e) => {
+      print(e.text);
+    }
+  }
+  match converted("300") {
+    Ok(s) => {
+      print(s);
+    },
+    Err(e) => {
+      print(e.text);
+    }
+  }
+  match places("7", true) {
+    Ok(s) => {
+      print(s);
+    },
+    Err(_) => {
+      print("bad");
+    }
+  }
+  match places("-", true) {
+    Ok(s) => {
+      print(s);
+    },
+    Err(_) => {
+      print("bad");
+    }
+  }
+  print(option(true).unwrap_or("none"));
+  print(option(false).unwrap_or("none"));
+  0
+}
