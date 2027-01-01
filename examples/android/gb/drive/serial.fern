@@ -41,14 +41,15 @@ function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
-// The new memory is full of ones, and its line is high.
+// The line of the new memory is high.
 pub function start(g: block.Block, c: chips.Chip): () {
   set(g, state.WIRE_LINES, c.lines);
   set(g, state.WIRE_SIZE, c.size);
   set(g, state.WIRE_GROUP, c.group);
   set(g, state.WIRE_ADDRESS, c.address);
+  let text = c.text.as_bytes();
   for k in 0..c.size {
-    block.set_byte(g, state.SAVE + k, 0xFF);
+    block.set_byte(g, state.SAVE + k, if text.len() == 0 { 0xFF } else { text[k % text.len()] as i32 });
   }
   set(g, state.WIRES, DATA | CLOCK | OUT);
 }

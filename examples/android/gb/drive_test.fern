@@ -581,11 +581,13 @@ function test_products(): test.TestOutcome {
   out = out.append(carried(club, ACCLAIM, [0xA0, 0x84], [0xA0, 0x84], 0xA1));
   let turbo = started(product(0x10000, "GM T-120096-50"));
   defer drive.release(turbo);
+  let fresh = drive.saved(turbo);
+  out = out.append(fresh[0x3F0].to_string() + " " + fresh[0x3FF].to_string());
   out = out.append(carried(turbo, CODEMASTERS, [0xA6, 0x84], [0xA6, 0x84], 0xA7));
   out = out.append(drive.saved(turbo)[0x384].to_string());
   test.assert_eq(
     out.join(", "),
-    "128 000 0 5a c3, 256 0000 000 5a c3, 256 0000 000 5a c3, 1024 0000 000 5a c3, 90",
+    "128 000 0 5a c3, 256 0000 000 5a c3, 256 0000 000 5a c3, 80 55, 1024 0000 000 5a c3, 90",
   )
 }
 

@@ -1,8 +1,13 @@
 // The cartridges of the Mega Drive console with a serial memory. The header of
 // most of them does not tell the chip, so the code of the product does.
 // A serial memory: its bytes, the bytes that one write can keep, and the bytes
-// of its address. `lines` has the place of its lines.
-pub struct Chip { lines: i32, size: i32, group: i32, address: i32 }
+// of its address. `lines` has the place of its lines. The new memory has `text`
+// again and again, or only ones for an empty text.
+pub struct Chip { lines: i32, size: i32, group: i32, address: i32, text: string }
+
+// The text of the test in the factory. The game starts its memory correctly
+// only from this text.
+const FACTORY: string = "PETETEST01234567";
 
 // The lines of a board: the page of the address space, and then the bit of the
 // bus for a read of the data, for the clock, and for a write of the data. The
@@ -19,15 +24,15 @@ const CODEMASTERS: i32 = 0x300710;
 
 // The chip with 128 bytes, whose address is in its first byte.
 pub function small(lines: i32): Chip {
-  Chip { lines: lines, size: 128, group: 4, address: 0 }
+  Chip { lines: lines, size: 128, group: 4, address: 0, text: "" }
 }
 
 function one(lines: i32, size: i32, group: i32): Chip {
-  Chip { lines: lines, size: size, group: group, address: 1 }
+  Chip { lines: lines, size: size, group: group, address: 1, text: "" }
 }
 
 function two(lines: i32): Chip {
-  Chip { lines: lines, size: 0x2000, group: 64, address: 2 }
+  Chip { lines: lines, size: 0x2000, group: 64, address: 2, text: "" }
 }
 
 // The chip of the product `code`. `sum` is the checksum of the header, for the
@@ -41,7 +46,8 @@ pub function of(code: string, sum: i32): Option[Chip] {
     "T-081276" | "T-81406" => Some(one(ACCLAIM, 256, 8)),
     "T-081586" => Some(one(ACCLAIM, 0x800, 16)),
     "T-81576" | "T-81476" => Some(two(ACCLAIM)),
-    "T-120106" | "T-120096" => Some(one(CODEMASTERS, 0x400, 16)),
+    "T-120106" => Some(one(CODEMASTERS, 0x400, 16)),
+    "T-120096" => Some(Chip { ...one(CODEMASTERS, 0x400, 16), text: FACTORY }),
     "T-120146" => Some(two(CODEMASTERS)),
     "00000000" => match sum {
       0x168B | 0xCEE0 => Some(one(CODEMASTERS, 0x400, 16)),
