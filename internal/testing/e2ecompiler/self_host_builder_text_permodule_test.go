@@ -17,14 +17,14 @@ func TestSelfHostBuilderTextPerModule(t *testing.T) {
 	entry := filepath.Join(project, "main.fern")
 	for name, source := range map[string]string{
 		"main.fern": "import \"./builders\"; function main(): i32 { return builders.run(); }",
-		"builders.fern": `import "std/builder";
-pub function run(): i32 {
-  let h = builder.new(1);
-  h.push_byte(226); h.push_byte(130);
-  let text: string = h.take();
-  if (h.len() != 0) { return 1; }
-  h.push("again");
-  let next: string = h.take();
+		"builders.fern": `pub function run(): i32 {
+  let h: usize = buf_new(1);
+  buf_push_byte(h, 226); buf_push_byte(h, 130);
+  let text: string = buf_take(h);
+  if (buf_len(h) != 0) { buf_free(h); return 1; }
+  buf_push(h, "again");
+  let next: string = buf_take(h);
+  buf_free(h);
   if (text != "�" || next != "again") { return 2; }
   return 0;
 }`,

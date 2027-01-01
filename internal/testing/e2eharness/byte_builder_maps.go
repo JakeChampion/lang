@@ -14,8 +14,7 @@ func ByteBuilderMapsSource(allocations bool) string {
         push(reserved, 2, alias, held);
         repeat = repeat + 1;
     }
-    if (__heap_alloc_count() != before || reserved.len() != 8000) { return 5; }
-   `
+    if (__heap_alloc_count() != before || reserved.len() != 8000) { return 5; }`
 	}
 	return strings.Replace(byteBuilderMapsProgram, "// Allocation probe", probe, 1)
 }

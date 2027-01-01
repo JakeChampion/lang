@@ -9,21 +9,21 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// count passes a buffer handle read out of its parameter to buf_len. Spliced
-// into main, it would let main release w, and run Blk's drop, before buf_len
-// reads the buffer. The drop pushes a marker byte, so the count would be 2.
-const inlineReadWordProgram = `import "std/builder";
-import "core/mem";
-struct Blk { h: builder.Builder }
+// count passes an address read out of its parameter to byte_at. Spliced
+// into main, it would let main release w, and run Blk's drop, before byte_at
+// reads the byte. The drop writes 9 there, so the count would be 9.
+const inlineReadWordProgram = `import "core/mem";
+@noinline function byte_at(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
+struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function (self: Blk) drop(): () { self.h.push_byte(9); }
+  function (self: Blk) drop(): () { unsafe { __store_u8(self.h, 9); } }
 }
 struct W { blk: Blk, tag: i32 }
-function (w: W) count(): i32 { return w.blk.h.len(); }
-@noinline function make(h: builder.Builder): W { return W { blk: Blk { h: h }, tag: 1 }; }
+function (w: W) count(): i32 { return byte_at(w.blk.h); }
+@noinline function make(h: usize): W { return W { blk: Blk { h: h }, tag: 1 }; }
 function main(): i32 {
-  let h = builder.new(8);
-  h.push_byte(1);
+  let h: usize = unsafe { __alloc(8) };
+  unsafe { __store_u8(h, 1); }
   let w: W = make(h);
   let n: i32 = w.count();
   if (n != 1) { return n; }
@@ -34,17 +34,17 @@ function main(): i32 {
 
 // A tiny body that passes a word read out of memory to a call stays out of
 // line, so its parameter lives until the call returns.
-const inlineReadDirectWordProgram = `import "std/builder";
-import "core/mem";
-struct Blk { h: builder.Builder }
+const inlineReadDirectWordProgram = `import "core/mem";
+@noinline function byte_at(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
+struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function (self: Blk) drop(): () { self.h.push_byte(9); }
+  function (self: Blk) drop(): () { unsafe { __store_u8(self.h, 9); } }
 }
-function count(b: Blk): i32 { return b.h.len(); }
-@noinline function make(h: builder.Builder): Blk { return Blk { h: h }; }
+function count(b: Blk): i32 { return byte_at(b.h); }
+@noinline function make(h: usize): Blk { return Blk { h: h }; }
 function main(): i32 {
-  let h = builder.new(8);
-  h.push_byte(1);
+  let h: usize = unsafe { __alloc(8) };
+  unsafe { __store_u8(h, 1); }
   let b: Blk = make(h);
   let n: i32 = count(b);
   if (n != 1) { return n; }
@@ -244,16 +244,16 @@ func TestSelfHostInlineKeepsReadWordOwner(t *testing.T) {
 	}
 }
 
-const inlineParentOwnerProgram = `import "std/builder";
-import "core/mem";
-struct Blk { h: builder.Builder }
-impl mem.Drop for Blk { function (self: Blk) drop(): () { self.h.push_byte(9); } }
-struct Owner { h: builder.Builder, keep: Blk }
-function count(o: Owner): i32 { return o.h.len(); }
-@noinline function make(h: builder.Builder): Owner { return Owner { h: h, keep: Blk { h: h } }; }
+const inlineParentOwnerProgram = `import "core/mem";
+@noinline function byte_at(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
+struct Blk { h: usize }
+impl mem.Drop for Blk { function (self: Blk) drop(): () { unsafe { __store_u8(self.h, 9); } } }
+struct Owner { h: usize, keep: Blk }
+function count(o: Owner): i32 { return byte_at(o.h); }
+@noinline function make(h: usize): Owner { return Owner { h: h, keep: Blk { h: h } }; }
 function main(): i32 {
- let h = builder.new(8);
- h.push_byte(1);
+ let h: usize = unsafe { __alloc(8) };
+ unsafe { __store_u8(h, 1); }
  let o: Owner = make(h);
  let n: i32 = count(o);
  if (n != 1) { return n; }
