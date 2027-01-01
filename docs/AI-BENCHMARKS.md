@@ -685,11 +685,11 @@ One more run on 2027-01-01, at the commit `d2008dd2`, had a full time of
 was 0.88 s. The text with the longest wait needed 1.36 s, and 1.01 s of that
 was for its tokens.
 
-The probable cause of the longest wait is a text of 82 tokens that the
-model makes after 8.3 seconds of this recording. That text repeats the same
-words. On the x86-64 container, it needed 3.2 s for its tokens. The
-decoder now stops such a text, which then needs 0.75 s there. No run on the
-phone has this change.
+The cause was a text of 82 tokens that the model makes after 8.3 seconds of
+this recording. That text repeats the same words, and the decoder now stops
+such a text. A run with this change on the same day had a longest wait of
+1.28 s, for the first text. The wait from the end of the speech was 0.51 s.
+The full time of that run was 1.5 s, so the phone was also faster then.
 
 There is no figure for the battery or for the temperature.
 
