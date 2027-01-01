@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "../util";
 import "../lexer";
@@ -154,7 +155,7 @@ function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[
   if target == platforms.Arm64LinuxTarget {
     return asm_arm64_ir.emit_module_ir_unit_arm64_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, asmcore.env_switches());
   }
-  asm_ir.emit_module_ir_unit_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, 0 as usize, asmcore.env_switches())
+  asm_ir.emit_module_ir_unit_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, None, asmcore.env_switches())
 }
 
 function unit_cache_file(cache_dir: string, parts: flatten.PerModule[], v: View, keys: ircore.UnitKeys, src_hash: string, midx: i32, extra: string[], wlo: i32, whi: i32): string {
@@ -310,10 +311,9 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     let read_ok = false;
     match filesystem.read(rpath) {
       Ok(text) => {
-        let h = buf_new(text.len());
+        let h = builder.new(text.len());
         seen = asmcore.dedupe_weak_into(text, seen, h);
-        write(buf_take(h));
-        buf_free(h);
+        write(h.take());
         read_ok = true;
       },
       Err(e_ru) => {}
@@ -688,11 +688,11 @@ function main(): i32 {
       }
       if target == platforms.Arm64LinuxTarget {
         let d64 = semlower.driven_shaken(merged_emitted(merged), target);
-        write(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, 0 as usize));
+        write(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, None));
         return 0;
       }
       let d = semlower.driven_shaken(merged_emitted(merged), target);
-      write(asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize));
+      write(asm_ir.emit_module_or_error_sub(d.full, d.sub, None));
       return 0;
     },
     Err(e) => {

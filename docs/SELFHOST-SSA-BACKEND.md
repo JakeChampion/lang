@@ -1212,6 +1212,14 @@ The count of a lane shift goes to a lane register. `ssa.hoisted_lane_counts`
 makes that register one time in front of a loop with no call, when the count
 does not change in the loop.
 
+### Arm64 bitfields
+
+`ssabitfield.fields` joins a chain of shifts by a constant, masks of adjacent
+bits and integer casts into one `bitfield` unary. The unary becomes `ubfx`,
+`sbfx`, `ubfiz`, `sbfiz` or `and`. An operation joins the chain only when the
+next operation is its only reader. The pass runs after
+`ssaprepare.with_selects`, and only for arm64.
+
 ### Single-precision chains
 
 The lift gives an f32 value as the f64 of the same value. Each f32 result is

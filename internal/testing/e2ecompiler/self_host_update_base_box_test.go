@@ -12,16 +12,17 @@ import (
 // receiver. The receiver is the base of a record update, so it keeps its
 // box, the inference counts it, and the update reuses the box in place: the
 // loop allocates nothing.
-const updateBaseBoxProgram = `import "std/bench";
+const updateBaseBoxProgram = `import "std/builder";
+import "std/bench";
 
 struct Cfg { tabify: bool, sep: u8[] }
-struct Line { buf: usize, pos: i32, pend: i32 }
+struct Line { buf: builder.Builder, pos: i32, pend: i32 }
 
 @noinline function (l: Line) space(c: Cfg): Line {
     if (c.tabify) {
         return Line { ...l, pos: l.pos + 1, pend: l.pend + 1 };
     }
-    buf_push_byte(l.buf, 32);
+    l.buf.push_byte(32);
     return Line { ...l, pos: l.pos + 1 };
 }
 
@@ -34,7 +35,7 @@ struct Line { buf: usize, pos: i32, pend: i32 }
 }
 
 function main(): i32 {
-    let b: usize = buf_new(64);
+    let b = builder.new(64);
     let c: Cfg = Cfg { tabify: false, sep: [32 as u8, 32 as u8] };
     let t: Cfg = Cfg { tabify: true, sep: [32 as u8] };
     let l: Line = Line { buf: b, pos: 0, pend: 0 };
@@ -42,10 +43,9 @@ function main(): i32 {
     for _ in 0..1000 {
         l = put_sep(l, c);
         l = put_sep(l, t);
-        buf_clear(b);
+        b.clear();
     }
     let allocated: i64 = bench.alloc_count() - a0;
-    buf_free(b);
     print(l.pos.to_string() + " " + l.pend.to_string() + " " + allocated.to_string());
     if (l.pos != 3000 || l.pend != 1000) {
         return 1;

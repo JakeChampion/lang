@@ -8,11 +8,8 @@ import (
 )
 
 func TestSelfHostBufGrowsPastOldCeilingX86_64(t *testing.T) {
-	gcc, runner := x86_64Tooling(t)
-	dir := writeSelfHostAsmProject(t)
-	copySelfHostDriver(t, dir, "drivers/asm_run.fern")
-	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_run.fern", "driver")
-	asm := string(runCapture(t, gcc, runner, driverBin, []byte(e2eharness.BufCeilingProbe)))
+	gcc, runner, driverBin := buildModloadDriverX86(t)
+	asm, dir := compileSourceModload(t, runner, driverBin, e2eharness.BufCeilingProbe)
 	if !strings.Contains(asm, "call __fern_buf_reserve") {
 		t.Fatal("the emitted builder never calls __fern_buf_reserve; the buffer is still fixed")
 	}
@@ -26,11 +23,8 @@ func TestSelfHostBufGrowsPastOldCeilingX86_64(t *testing.T) {
 
 func TestSelfHostBufGrowsPastOldCeilingArm64(t *testing.T) {
 	arm64gcc, qemu := arm64Tooling(t)
-	x86gcc, x86runner := x86_64Tooling(t)
-	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
-	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
-	asm := string(runCapture(t, x86gcc, x86runner, driverBin, []byte(e2eharness.BufCeilingProbe), "-target", "arm64-linux"))
+	_, x86runner, driverBin := buildModloadArm64DriverX86(t)
+	asm, dir := compileSourceModload(t, x86runner, driverBin, e2eharness.BufCeilingProbe, "-target", "arm64-linux")
 	if !strings.Contains(asm, "bl __fern_buf_reserve") {
 		t.Fatal("the emitted builder never calls __fern_buf_reserve; the buffer is still fixed")
 	}

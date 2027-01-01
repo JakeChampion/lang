@@ -22,6 +22,7 @@ import "./ssaprepare";
 import "./cfikind";
 import "./rcmemo";
 import "./valueclass";
+import "std/builder";
 import "std/envflag";
 import "std/string";
 import "std/option";
@@ -60,7 +61,10 @@ pub function lambda_captures(lm: ast.ExprLambda, outer: EmitState): string[] {
 }
 
 pub struct EmitState {
-  out: usize,
+  // Takes each write. `depth` is the number of open captures, and `sink` is
+  // the output when it is 0.
+  sink: builder.Builder,
+  depth: i32,
   label_n: i32,
   builtin_i32: util.NameIndex,
   builtin_string: util.NameIndex,
@@ -133,14 +137,15 @@ pub struct EmitState {
   memo: rcmemo.Memo,
   retain_sites: bool,
   native_sites: ssaprepare.UniqueSite[],
-  capture: usize,
-  missed: usize,
-  recs: usize,
+  missed: Option[builder.Builder],
+  recs: builder.Builder,
+  recording: bool,
   // The slow paths of the function in emission. They go after its body, so
-  // the fast paths fall through. cold_home is the sink of the body.
-  cold_out: usize,
-  cold_recs: usize,
-  cold_home: usize,
+  // the fast paths fall through. cold_depth is the depth of the body.
+  cold_on: bool,
+  cold_out: builder.Builder,
+  cold_recs: builder.Builder,
+  cold_depth: i32,
   cold_in: bool,
   cold_dw: i64,
   nlab: i32,
@@ -204,20 +209,33 @@ pub function retain_body(s: EmitState, body: ssaprepare.Body, label_name: string
   }
 }
 
-pub function finish_unique_site(s: EmitState, h: usize, outer: usize, site: ssaprepare.UniqueSite): EmitState {
-  let text = buf_take(h);
-  buf_free(h);
+// Where the writes went before a capture.
+pub struct Home { sink: builder.Builder, depth: i32 }
+
+pub function (s: EmitState) home(): Home {
+  Home { sink: s.sink, depth: s.depth }
+}
+
+pub function (s: EmitState) captured_in(sink: builder.Builder): EmitState {
+  EmitState { ...s, sink: sink, depth: s.depth + 1 }
+}
+
+pub function (s: EmitState) back_to(home: Home): EmitState {
+  EmitState { ...s, sink: home.sink, depth: home.depth }
+}
+
+pub function finish_unique_site(s: EmitState, outer: Home, site: ssaprepare.UniqueSite): EmitState {
+  let text = s.sink.take();
   let captured = ssaprepare.UniqueSite { ...site, text: text };
-  s = EmitState { ...s, capture: outer, native_sites: s.native_sites.append(captured) };
+  s = EmitState { ...s.back_to(outer), native_sites: s.native_sites.append(captured) };
   s.write(text)
 }
 
-pub function finish_native_text(s: EmitState, h: usize, outer: usize, sites: ssaprepare.UniqueSite[], retaining: bool): EmitState {
-  let text = buf_take(h);
-  buf_free(h);
+pub function finish_native_text(s: EmitState, outer: Home, sites: ssaprepare.UniqueSite[], retaining: bool): EmitState {
+  let text = s.sink.take();
   let at = s.prepared.len() - 1;
   let row = ssaprepare.Emitted { ...s.prepared[at], assembly: text, sites: s.native_sites };
-  s = EmitState { ...s, prepared: s.prepared.with(at, row), capture: outer, native_sites: sites, retain_sites: retaining };
+  s = EmitState { ...s.back_to(outer), prepared: s.prepared.with(at, row), native_sites: sites, retain_sites: retaining };
   s.write(text)
 }
 
@@ -672,7 +690,8 @@ pub function new_state(): EmitState {
   let lts: Ty[] = [];
   let nd: string[] = [];
   let s = EmitState {
-    out: buf_new(65536),
+    sink: builder.new(65536),
+    depth: 0,
     label_n: 0,
     builtin_i32: util.name_index(builtin_i32_names()),
     builtin_string: util.name_index(builtin_string_names()),
@@ -730,13 +749,14 @@ pub function new_state(): EmitState {
     memo: rcmemo.off(),
     retain_sites: false,
     native_sites: [],
-    capture: 0 as usize,
-    missed: 0 as usize,
+    missed: None,
     nlab: 0,
-    recs: 0 as usize,
-    cold_out: 0 as usize,
-    cold_recs: 0 as usize,
-    cold_home: 0 as usize,
+    recs: builder.new(0),
+    recording: false,
+    cold_on: false,
+    cold_out: builder.new(0),
+    cold_recs: builder.new(0),
+    cold_depth: 0,
     cold_in: false,
     cold_dw: 0,
     rt_lower: no_rt_lower,
@@ -1079,7 +1099,7 @@ function method_on(name: string, rt: Ty, s: EmitState): i32 {
 // that follows it on arm64.
 // The static box of a record with no field starts with a `.weak` line too. A
 // box seen before is dropped whole.
-pub function dedupe_weak_into(asm_text: string, seen_in: string[], h: usize): string[] {
+pub function dedupe_weak_into(asm_text: string, seen_in: string[], h: builder.Builder): string[] {
   let seen = seen_in;
   let i = 0;
   let n = asm_text.len();
@@ -1102,8 +1122,8 @@ pub function dedupe_weak_into(asm_text: string, seen_in: string[], h: usize): st
         box_left = static_box_lines() - 1;
       } else {
         seen = seen.append(line);
-        buf_push(h, line);
-        buf_push(h, "\n");
+        h.push(line);
+        h.push("\n");
       }
       i = j + 1;
       continue;
@@ -1128,8 +1148,8 @@ pub function dedupe_weak_into(asm_text: string, seen_in: string[], h: usize): st
       }
     }
     if !drop {
-      buf_push(h, line);
-      buf_push(h, "\n");
+      h.push(line);
+      h.push("\n");
     }
     i = j + 1;
   }
@@ -1194,46 +1214,36 @@ pub function decimal_pairs(): string {
 }
 
 pub function (s: EmitState) write(text: string): EmitState {
-  if s.capture != 0 as usize {
-    buf_push(s.capture, text);
-    return s;
-  }
-  buf_push(s.out, text);
+  s.sink.push(text);
   s
 }
 
 // The position of the next write in the output, or -1 while a capture
 // takes the writes.
 pub function (s: EmitState) out_pos(): i32 {
-  if s.capture != 0 as usize {
+  if s.depth > 0 {
     return -1;
   }
-  buf_len(s.out)
+  s.sink.len()
 }
 
 // Opens the slow-path section of a function. The body writes to the sink
 // that is current now.
 pub function (s: EmitState) cold_open(): EmitState {
-  let recs = 0 as usize;
-  if s.records() {
-    recs = buf_new(256);
-  }
-  EmitState { ...s, cold_out: buf_new(1024), cold_recs: recs, cold_home: s.capture, cold_in: false }
+  EmitState { ...s, cold_on: true, cold_depth: s.depth, cold_in: false }
 }
 
 // Writes the slow paths after the body and closes the section.
 pub function (s: EmitState) cold_flush(): EmitState {
-  if s.cold_out == 0 as usize {
+  if !s.cold_on {
     return s;
   }
-  let text = buf_take(s.cold_out);
-  buf_free(s.cold_out);
-  if s.cold_recs != 0 as usize {
-    let recs = buf_take_bytes(s.cold_recs);
-    buf_free(s.cold_recs);
-    buf_push_bytes_range(s.recs, recs, 0, recs.len());
+  let text = s.cold_out.take();
+  if s.cold_recs.len() > 0 {
+    let recs = s.cold_recs.take_bytes();
+    s.recs.push_bytes_range(recs, 0, recs.len());
   }
-  s = EmitState { ...s, cold_out: 0 as usize, cold_recs: 0 as usize, slot_load_at: -1 };
+  s = EmitState { ...s, cold_on: false, slot_load_at: -1 };
   s.write(text)
 }
 
@@ -1242,20 +1252,20 @@ pub struct ColdStart { state: EmitState, moved: bool }
 // Sends the writes to the slow-path section when the function has one and
 // the body sink is current. moved is false when the writes stay in line.
 pub function (s: EmitState) cold_begin(): ColdStart {
-  if s.cold_out == 0 as usize || s.cold_in || s.capture != s.cold_home {
+  if !s.cold_on || s.cold_in || s.depth != s.cold_depth {
     return ColdStart { state: s, moved: false };
   }
   let main = s.dw_pos;
-  if s.capture != 0 as usize {
-    s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
-  } else {
-    s = EmitState { ...s, out: s.cold_out, cold_out: s.out, recs: s.cold_recs, cold_recs: s.recs };
-  }
+  s = s.cold_swap();
   s = EmitState { ...s, cold_in: true, cold_dw: main, slot_load_at: -1 };
   if main != 0 {
     s = mark_inline(s.write(loc_row(s, sourcepos.unpack(main)) + "\n"), 0i64, main);
   }
   ColdStart { state: s, moved: true }
+}
+
+function (s: EmitState) cold_swap(): EmitState {
+  EmitState { ...s, sink: s.cold_out, cold_out: s.sink, recs: s.cold_recs, cold_recs: s.recs }
 }
 
 // Ends the writes that cold_begin moved.
@@ -1264,99 +1274,85 @@ pub function (s: EmitState) cold_end(moved: bool): EmitState {
     return s;
   }
   s = mark_inline(s, s.dw_pos, 0i64);
-  if s.cold_home != 0 as usize {
-    s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
-  } else {
-    s = EmitState { ...s, out: s.cold_out, cold_out: s.out, recs: s.cold_recs, cold_recs: s.recs };
-  }
+  s = s.cold_swap();
   EmitState { ...s, cold_in: false, dw_pos: s.cold_dw, slot_load_at: -1 }
 }
 
 // A pass of the runtime writes its text and its records to buffers of its
 // own. Only the pass that settles keeps them (runtime_kept).
-pub function (s: EmitState) runtime_pass(missed: usize): EmitState {
-  if s.capture != 0 as usize {
-    return EmitState { ...s, capture: buf_new(65536), missed: missed };
+pub function (s: EmitState) runtime_pass(missed: builder.Builder): EmitState {
+  if s.depth > 0 {
+    return EmitState { ...s, sink: builder.new(65536), missed: Some(missed) };
   }
-  let recs = if s.recs != 0 as usize { buf_new(4096) } else { 0 as usize };
-  EmitState { ...s, out: buf_new(65536), recs: recs, missed: missed, slot_load_at: -1 }
+  EmitState { ...s, sink: builder.new(65536), recs: builder.new(if s.recording { 4096 } else { 0 }), missed: Some(missed), slot_load_at: -1 }
 }
 
 // Ends the runtime pass `t` that started from `home`. When `keep` is true,
 // the text and the records of the pass go to the sinks of `home`.
 pub function runtime_kept(t: EmitState, home: EmitState, keep: bool): EmitState {
-  let sink = if home.capture != 0 as usize { t.capture } else { t.out };
-  let text = buf_take(sink);
-  buf_free(sink);
+  let text = t.sink.take();
   let recs: u8[] = [];
-  if home.capture == 0 as usize && t.recs != 0 as usize {
-    recs = buf_take_bytes(t.recs);
-    buf_free(t.recs);
+  if home.records() {
+    recs = t.recs.take_bytes();
   }
-  let back = EmitState { ...t, out: home.out, recs: home.recs, capture: home.capture, missed: home.missed, slot_load_at: -1 };
+  let back = EmitState { ...t, sink: home.sink, depth: home.depth, recs: home.recs, missed: home.missed, slot_load_at: -1 };
   if !keep {
     return back;
   }
   if recs.len() > 0 {
-    buf_push_bytes_range(home.recs, recs, 0, recs.len());
+    home.recs.push_bytes_range(recs, 0, recs.len());
   }
   back.write(text)
 }
 
 pub function (s: EmitState) take_text(): string {
-  let text = buf_take(s.out);
-  buf_free(s.out);
-  text
-}
-
-pub function (s: EmitState) release(): () {
-  buf_free(s.out);
+  s.sink.take()
 }
 
 pub function (s: EmitState) records(): bool {
-  s.recs != 0 as usize && s.capture == 0 as usize
+  s.recording && s.depth == 0
 }
 
 pub function (s: EmitState) word(w: i64): EmitState {
-  buf_push_u64(s.recs, w as u64);
-  buf_push(s.out, "\x01\n");
+  s.recs.push_u64(w as u64);
+  s.sink.push("\x01\n");
   s
 }
 
 pub function (s: EmitState) mark(m: string, text: string): EmitState {
-  buf_push(s.out, m);
-  buf_push(s.out, text);
-  buf_push(s.out, "\n");
+  s.sink.push(m);
+  s.sink.push(text);
+  s.sink.push("\n");
   s
 }
 
 pub function (s: EmitState) bytes(b: i32[]): EmitState {
-  buf_push_byte(s.recs, b.len());
+  s.recs.push_byte(b.len());
   for x in b {
-    buf_push_byte(s.recs, x);
+    s.recs.push_byte(x);
   }
-  buf_push(s.out, "\x01\n");
+  s.sink.push("\x01\n");
   s
 }
 
 pub function (s: EmitState) named(b: i32[], name: string): EmitState {
-  buf_push_byte(s.recs, b.len());
+  s.recs.push_byte(b.len());
   for x in b {
-    buf_push_byte(s.recs, x);
+    s.recs.push_byte(x);
   }
   s.mark("\x07", name)
 }
 
 pub function (s: EmitState) named_abs(b: i32[], name: string): EmitState {
-  buf_push_byte(s.recs, b.len());
+  s.recs.push_byte(b.len());
   for x in b {
-    buf_push_byte(s.recs, x);
+    s.recs.push_byte(x);
   }
   s.mark("\x08", name)
 }
 
 pub function (s: EmitState) branch(w: i64, label: string): EmitState {
-  buf_push_u64(s.recs, w as u64);
+  s.recs.push_u64(w as u64);
   s.mark("\x02", label)
 }
 
@@ -3370,13 +3366,11 @@ function builtin_i32_names(): string[] {
     "signal_mask",
     "signal_disposition",
     "proc_fork",
-    "proc_waitpid",
     "proc_waitpid_nohang",
     "proc_waitpid_status",
     "proc_new_session",
     "proc_wait_any",
     "proc_wait_any_nohang",
-    "proc_exec",
     "proc_exec_as",
     "f64_bits", "f32_bits",
     "__raw_alloc",
@@ -4021,28 +4015,22 @@ pub function fresh_label(s: EmitState): LabelOut {
 
 // What another process needs to emit a part of the functions of `s`. The state
 // itself holds a function value, which cannot go to a worker.
-pub struct PartSource { switches: Switches, kernel: Kernel, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: bool, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: bool, memo: rcmemo.Memo }
+pub struct PartSource { switches: Switches, kernel: Kernel, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: bool, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: bool, memo: rcmemo.Source }
 
 pub function part_source(s: EmitState): PartSource {
-  PartSource { switches: s.switches, kernel: s.kernel, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo }
+  PartSource { switches: s.switches, kernel: s.kernel, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recording, memo: s.memo.source }
 }
 
 pub function part_state(p: PartSource): EmitState {
   let s = with_funcs(with_switches(new_state(), p.switches), p.funcs);
-  let recs = if p.words { buf_new(65536) } else { 0 as usize };
-  EmitState { ...s, part: true, kernel: p.kernel, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) }
+  EmitState { ...s, part: true, kernel: p.kernel, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: builder.new(if p.words { 65536 } else { 0 }), recording: p.words, memo: rcmemo.memo_of(p.memo) }
 }
 
 // The text, the words and the tables of a part of the output.
 pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: bool, debug_rows: string[], syscalls: i32[], raw_syscall: string, inlines: InlineTab, memo: rcmemo.Branch }
 
 pub function part_of(s: EmitState): Part {
-  let words: u8[] = [];
-  if s.recs != 0 as usize {
-    words = buf_take_bytes(s.recs);
-    buf_free(s.recs);
-  }
-  Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) }
+  Part { text: s.take_text(), words: s.recs.take_bytes(), label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) }
 }
 
 // Adds a part that another process emitted. The result is the state that
@@ -4087,12 +4075,12 @@ pub function with_part(own s: EmitState, p: Part): EmitState {
     rows = rows.append(final_text(row, numbers));
   }
   rcmemo.join_branch(s.memo, p.memo);
-  if s.recs != 0 as usize {
+  if s.recording {
     s = s.lab_base(s.nlab);
-    buf_push_bytes_range(s.recs, p.words, 0, p.words.len());
+    s.recs.push_bytes_range(p.words, 0, p.words.len());
   }
   s = s.write(final_text(p.text, numbers));
-  if s.recs != 0 as usize {
+  if s.recording {
     s = s.lab_base(0);
   }
   EmitState { ...s, debug_rows: rows, inlines: joined_inlines(s.inlines, p.inlines), lane_consts: s.lane_consts || p.lane_consts, label_n: s.label_n + p.label_n, nlab: s.nlab + p.nlab, slot_load_at: -1, ssa_x0: -1 }
@@ -4126,10 +4114,10 @@ function final_text(text: string, numbers: PartNumbers): string {
   if at < 0 {
     return text;
   }
-  let h = buf_new(text.len());
+  let h = builder.new(text.len());
   let from = 0;
   while at >= 0 {
-    buf_push(h, slice_unchecked(text, from, at));
+    h.push(slice_unchecked(text, from, at));
     let end = __memchr(text, 15, at);
     let n = util.digits_to_i32(slice_unchecked(text, at + 2, end));
     let kind = text[at + 1];
@@ -4146,13 +4134,12 @@ function final_text(text: string, numbers: PartNumbers): string {
     } else {
       n += numbers.labels;
     }
-    buf_push(h, util.i32_to_string(n));
+    h.push(util.i32_to_string(n));
     from = end + 1;
     at = __memchr(text, 14, from);
   }
-  buf_push(h, slice_unchecked(text, from, text.len()));
-  let out = buf_take(h);
-  buf_free(h);
+  h.push(slice_unchecked(text, from, text.len()));
+  let out = h.take();
   out
 }
 
@@ -4203,7 +4190,7 @@ function placed_parts(share: worker.Share, bounds: i32[], emit: (i32, i32) => Pa
 // all of them when a report on each function needs one process, as
 // `reported` tells for the report of the verifiers.
 pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, hi: i32, reported: bool): i32[] {
-  if s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.capture != 0 as usize || reported || !worker.parallel() {
+  if s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.depth > 0 || reported || !worker.parallel() {
     return [lo, hi];
   }
   let costs: i32[] = [];
@@ -4247,19 +4234,19 @@ function (s: EmitState) lab_base(n: i32): EmitState {
 
 pub function (s: EmitState) lab_def(l: Lab): EmitState {
   if s.records() {
-    buf_push_u64(s.recs, l.id as u64);
+    s.recs.push_u64(l.id as u64);
     return s.mark("\x04", "");
   }
   s.write(l.text() + ":\n")
 }
 
 pub function (s: EmitState) lab_ref(payload: i64, l: Lab): EmitState {
-  buf_push_u64(s.recs, (l.id as i64 << 32 | payload & 4294967295i64) as u64);
+  s.recs.push_u64((l.id as i64 << 32 | payload & 4294967295i64) as u64);
   s.mark("\x05", "")
 }
 
 pub function (s: EmitState) cfi(kind: cfikind.CfiKind, reg: i32, off: i32): EmitState {
-  buf_push_u64(s.recs, ((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | cfikind.to_byte(kind) as i64) as u64);
+  s.recs.push_u64(((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | cfikind.to_byte(kind) as i64) as u64);
   s.mark("\x06", "")
 }
 
@@ -4471,9 +4458,6 @@ function direct_need_deps(name: string): string[] {
     || name == "poll" || name == "proc_exec_as" || name == "task" || name == "set_args" {
     return heap;
   }
-  if name == "proc_exec" {
-    return ["heap", "env"];
-  }
   if name == "termios_get" {
     return ["heap", "arr_push_owned"];
   }
@@ -4557,17 +4541,16 @@ pub function (s: EmitState) has_need(name: string): bool {
   if s.holds(name) {
     return true;
   }
-  if s.missed != 0 as usize {
-    buf_push(s.missed, name);
-    buf_push(s.missed, "\n");
+  if let Some(missed) = s.missed {
+    missed.push(name);
+    missed.push("\n");
   }
   false
 }
 
 // A pass settles unless a need it added was asked for before it was added.
-pub function settles(t: EmitState, before: i32, missed: usize): bool {
-  let names = "\n" + buf_take(missed);
-  buf_free(missed);
+pub function settles(t: EmitState, before: i32, missed: builder.Builder): bool {
+  let names = "\n" + missed.take();
   for i in before..t.needed.len() {
     if util.contains(names, "\n" + t.needed[i] + "\n") {
       return false;
@@ -5237,7 +5220,6 @@ pub function parsed_entry_errors(tm: ast.Module): util.Diag[] {
   let s = new_state();
   s = with_funcs(EmitState { ...s, struct_decls: irtables.struct_tab(tm.structs, tm.enums) }, tm.funcs);
   let errs = check_module(tm, s);
-  s.release();
   errs
 }
 
@@ -6350,7 +6332,7 @@ pub function ssa_host_need(op: string): string {
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
-    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
+    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec_as",
   ];
   for x in fs {
     if x == op {

@@ -41,16 +41,17 @@ func TestSelfHostArm64DarwinBuilds(t *testing.T) {
 		{"arith", `function main(): i32 { let x = 6; let y = 7; return x * y; }`, 42},
 		{"fib", `function fib(n: i32): i32 { if (n < 2) { return n; } return fib(n - 1) + fib(n - 2); } function main(): i32 { return fib(10); }`, 55},
 		{"concat", `function main(): i32 { let s: string = "hello, " + "world!"; return s.len(); }`, 13},
-		{"buf_grow", `function main(): i32 {
-    let h: usize = buf_new(65536);
+		{"buf_grow", `import "std/builder";
+function main(): i32 {
+    let h = builder.new(65536);
     let i: i32 = 0;
-    while (i < 3000) { buf_push(h, "0123456789abcdefghijklmnopqrstuvwxyz"); i = i + 1; }
-    let s: string = buf_take(h);
+    while (i < 3000) { h.push("0123456789abcdefghijklmnopqrstuvwxyz"); i = i + 1; }
+    let s: string = h.take();
     if (s.len() != 108000) { return 1; }
     if ((s[65536] as i32) != (s[16] as i32)) { return 2; }
     if ((s[107999] as i32) != (s[35] as i32)) { return 3; }
-    buf_push(h, "ok");
-    let t: string = buf_take(h);
+    h.push("ok");
+    let t: string = h.take();
     if (t.len() != 2) { return 4; }
     return 42;
 }`, 42},

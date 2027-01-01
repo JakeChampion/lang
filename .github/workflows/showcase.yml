@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
-          cache-dependency-path: examples/showcase/tests/package.json
+          cache-dependency-path: examples/showcase/tests/package-lock.json
 
       # Ahead of the browser download, so a broken build fails first.
       - name: Build the compiler
@@ -54,7 +54,7 @@ jobs:
 
       - name: Install the Playwright suite
         working-directory: examples/showcase/tests
-        run: npm install
+        run: npm ci
       - uses: ./.github/actions/playwright-install
         with:
           working-directory: examples/showcase/tests

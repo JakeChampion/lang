@@ -15,20 +15,21 @@ func runBufPushRangeCorpus(t *testing.T, run func(t *testing.T, src string) stri
 		s := alphabet[:n]
 		for lo := 0; lo <= n; lo++ {
 			for hi := lo; hi <= n; hi++ {
-				body.WriteString(fmt.Sprintf("    buf_push_range(b, %s, %d, %d);\n", fernQuote(s), lo, hi))
+				body.WriteString(fmt.Sprintf("    b.push_range(%s, %d, %d);\n", fernQuote(s), lo, hi))
 				want.WriteString(s[lo:hi])
 			}
 		}
-		body.WriteString(fmt.Sprintf("    buf_push(b, %s);\n    buf_push_byte(b, 124);\n", fernQuote(s)))
+		body.WriteString(fmt.Sprintf("    b.push(%s);\n    b.push_byte(124);\n", fernQuote(s)))
 		want.WriteString(s + "|")
-		body.WriteString("    buf_push_u64(b, 4703805599123718721 as u64);\n")
+		body.WriteString("    b.push_u64(4703805599123718721 as u64);\n")
 		want.WriteString("ABCDEFGA")
-		body.WriteString("    write(buf_take(b)); write(\"\\n\");\n")
+		body.WriteString("    write(b.take()); write(\"\\n\");\n")
 		want.WriteString("\n")
 	}
-	out := run(t, `function main(): i32 {
-    let b: usize = buf_new(1);
-`+body.String()+`    buf_free(b);
+	out := run(t, `import "std/builder";
+function main(): i32 {
+    let b = builder.new(1);
+`+body.String()+`   
     return 0;
 }
 `)

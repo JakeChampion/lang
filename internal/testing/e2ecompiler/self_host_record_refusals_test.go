@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-const recordRefusalsDriver = `import "./x86_native"; import "./arm64_native"; import "./util";
+const recordRefusalsDriver = `import "std/builder";
+import "./x86_native"; import "./arm64_native"; import "./util";
 function first_diff(a: i32[], b: i32[]): i32 {
     let n: i32 = a.len();
     if (b.len() < n) { n = b.len(); }
@@ -33,37 +34,37 @@ function first_diff_u8(a: u8[], b: u8[]): i32 {
     return 0 - 1;
 }
 function pack(id: i32, payload: i64): u8[] {
-    let recs: usize = buf_new(16);
-    buf_push_u64(recs, (id as i64 << 32 | payload & 4294967295i64) as u64);
-    return buf_take_bytes(recs);
+    let recs = builder.new(16);
+    recs.push_u64((id as i64 << 32 | payload & 4294967295i64) as u64);
+    return recs.take_bytes();
 }
 function words_of(b: i32[]): u8[] {
-    let w: usize = buf_new(32);
-    buf_push_byte(w, b.len());
-    for x in b { buf_push_byte(w, x); }
-    return buf_take_bytes(w);
+    let w = builder.new(32);
+    w.push_byte(b.len());
+    for x in b { w.push_byte(x); }
+    return w.take_bytes();
 }
 // rec_vs_text assembles one x86 instruction as a bytes record and as text and
 // prints the first byte they differ at, -1 when they agree, then the count of
 // lines either assembly refused.
 function rec_vs_text(name: string, b: i32[], text: string): i32 {
     let r = x86_native.x86_gas_assemble_words(".text\n\x01\n", words_of(b));
-    let t = x86_native.x86_gas_assemble_words(".text\n    " + text + "\n", buf_take_bytes(buf_new(1)));
+    let t = x86_native.x86_gas_assemble_words(".text\n    " + text + "\n", []);
     print(name + " " + util.i32_to_string(first_diff_u8(r.text, t.text)) + " " + util.i32_to_string(r.unknown.len() + t.unknown.len()));
     return 0;
 }
 // cfi_word packs a .cfi_* record as asmcore's cfi does: the kind and the DWARF
 // register in the low word, the offset in the high one.
-function cfi_word(w: usize, kind: i32, r: i32, n: i32): () {
-    buf_push_u64(w, ((n as i64 & 4294967295i64) << 32 | r as i64 << 8 | kind as i64) as u64);
+function cfi_word(w: builder.Builder, kind: i32, r: i32, n: i32): () {
+    w.push_u64(((n as i64 & 4294967295i64) << 32 | r as i64 << 8 | kind as i64) as u64);
 }
-function bytes_into(w: usize, b: i32[]): () {
-    for x in words_of(b) { buf_push_byte(w, x as i32); }
+function bytes_into(w: builder.Builder, b: i32[]): () {
+    for x in words_of(b) { w.push_byte(x as i32); }
 }
 function main(): i32 {
     // Both targets: a frame's .cfi_* directives as records render the unwind
     // image their text renders, around the same instructions.
-    let cx: usize = buf_new(128);
+    let cx = builder.new(128);
     cfi_word(cx, 1, 0, 0);
     bytes_into(cx, x86_native.x86_rec_push_r(5));
     cfi_word(cx, 3, 0, 16);
@@ -76,30 +77,30 @@ function main(): i32 {
     bytes_into(cx, x86_native.x86_rec_ret());
     cfi_word(cx, 8, 0, 0);
     cfi_word(cx, 2, 0, 0);
-    let xr = x86_native.x86_gas_assemble_words(".text\nf:\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x01\n\x06\n\x06\n", buf_take_bytes(cx));
-    let xt = x86_native.x86_gas_assemble_words(".text\nf:\n    .cfi_startproc\n    pushq %rbp\n    .cfi_def_cfa_offset 16\n    .cfi_offset %rbp, -16\n    movq %rsp, %rbp\n    .cfi_def_cfa_register %rbp\n    .cfi_remember_state\n    popq %rbp\n    .cfi_def_cfa %rsp, 8\n    ret\n    .cfi_restore_state\n    .cfi_endproc\n", buf_take_bytes(buf_new(1)));
+    let xr = x86_native.x86_gas_assemble_words(".text\nf:\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x01\n\x06\n\x06\n", cx.take_bytes());
+    let xt = x86_native.x86_gas_assemble_words(".text\nf:\n    .cfi_startproc\n    pushq %rbp\n    .cfi_def_cfa_offset 16\n    .cfi_offset %rbp, -16\n    movq %rsp, %rbp\n    .cfi_def_cfa_register %rbp\n    .cfi_remember_state\n    popq %rbp\n    .cfi_def_cfa %rsp, 8\n    ret\n    .cfi_restore_state\n    .cfi_endproc\n", []);
     let xeh: i32[] = x86_native.x86_eh_frame(xr, 0 as i64, 0 as i64);
     print("x86_cfi " + util.i32_to_string(first_diff(xeh, x86_native.x86_eh_frame(xt, 0 as i64, 0 as i64))) + " " + util.i32_to_string(first_diff_u8(xr.text, xt.text)) + " " + util.i32_to_string(xr.unknown.len() + xt.unknown.len()));
     print("x86_cfi_eh " + util.i32_to_string(xeh.len()));
-    let cbad: usize = buf_new(16);
+    let cbad = builder.new(16);
     cfi_word(cbad, 9, 0, 0);
-    let xb = x86_native.x86_gas_assemble_words(".text\n\x06\n", buf_take_bytes(cbad));
+    let xb = x86_native.x86_gas_assemble_words(".text\n\x06\n", cbad.take_bytes());
     print("x86_cfi_bad " + util.i32_to_string(xb.unknown.len()));
-    let ca: usize = buf_new(128);
+    let ca = builder.new(128);
     cfi_word(ca, 1, 0, 0);
-    buf_push_u64(ca, arm64_native.arm64_rec_pair(false, 3, "x29", "x30", "sp", 0 - 16) as u64);
+    ca.push_u64(arm64_native.arm64_rec_pair(false, 3, "x29", "x30", "sp", 0 - 16) as u64);
     cfi_word(ca, 3, 0, 16);
     cfi_word(ca, 6, 29, 0 - 16);
     cfi_word(ca, 6, 30, 0 - 8);
-    buf_push_u64(ca, arm64_native.arm64_rec_mov("x29", "sp") as u64);
+    ca.push_u64(arm64_native.arm64_rec_mov("x29", "sp") as u64);
     cfi_word(ca, 4, 29, 0);
     cfi_word(ca, 7, 0, 0);
-    buf_push_u64(ca, arm64_native.arm64_rec_pair(true, 1, "x29", "x30", "sp", 16) as u64);
+    ca.push_u64(arm64_native.arm64_rec_pair(true, 1, "x29", "x30", "sp", 16) as u64);
     cfi_word(ca, 5, 31, 0);
-    buf_push_u64(ca, arm64_native.arm64_rec_ret() as u64);
+    ca.push_u64(arm64_native.arm64_rec_ret() as u64);
     cfi_word(ca, 8, 0, 0);
     cfi_word(ca, 2, 0, 0);
-    let ar = arm64_native.arm64_gas_program_words(".text\nf:\n\x06\n\x01\n\x06\n\x06\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x01\n\x06\n\x06\n", buf_take_bytes(ca), 0);
+    let ar = arm64_native.arm64_gas_program_words(".text\nf:\n\x06\n\x01\n\x06\n\x06\n\x06\n\x01\n\x06\n\x06\n\x01\n\x06\n\x01\n\x06\n\x06\n", ca.take_bytes(), 0);
     let at = arm64_native.arm64_gas_program(".text\nf:\n    .cfi_startproc\n    stp x29, x30, [sp, #-16]!\n    .cfi_def_cfa_offset 16\n    .cfi_offset x29, -16\n    .cfi_offset x30, -8\n    mov x29, sp\n    .cfi_def_cfa_register x29\n    .cfi_remember_state\n    ldp x29, x30, [sp], #16\n    .cfi_def_cfa sp, 0\n    ret\n    .cfi_restore_state\n    .cfi_endproc\n");
     let aeh: i32[] = arm64_native.arm64_eh_frame(ar, 0 as i64, 0 as i64);
     print("arm64_cfi " + util.i32_to_string(first_diff(aeh, arm64_native.arm64_eh_frame(at, 0 as i64, 0 as i64))) + " " + util.i32_to_string(first_diff_u8(ar.asm.text, at.asm.text)) + " " + util.i32_to_string(ar.unknown.len() + at.unknown.len()));
@@ -107,20 +108,20 @@ function main(): i32 {
     // x86: a named record is the call or the rip-relative address its text
     // assembles to, forward and backward; one without its record, and one
     // naming a symbol nothing defines, are refused as the text is.
-    let nw: usize = buf_new(64);
+    let nw = builder.new(64);
     bytes_into(nw, x86_native.x86_rec_call());
     bytes_into(nw, x86_native.x86_rec_lea_rip(7));
     bytes_into(nw, x86_native.x86_rec_movslq_rr(0, 0));
     bytes_into(nw, x86_native.x86_rec_ret());
     bytes_into(nw, x86_native.x86_rec_call());
     bytes_into(nw, x86_native.x86_rec_ret());
-    let nr = x86_native.x86_gas_assemble_words(".text\nf:\n\x07g\n\x07g\n\x01\n\x01\ng:\n\x07f\n\x01\n", buf_take_bytes(nw));
-    let nt = x86_native.x86_gas_assemble_words(".text\nf:\n    call g\n    leaq g(%rip), %rdi\n    movslq %eax, %rax\n    ret\ng:\n    call f\n    ret\n", buf_take_bytes(buf_new(1)));
+    let nr = x86_native.x86_gas_assemble_words(".text\nf:\n\x07g\n\x07g\n\x01\n\x01\ng:\n\x07f\n\x01\n", nw.take_bytes());
+    let nt = x86_native.x86_gas_assemble_words(".text\nf:\n    call g\n    leaq g(%rip), %rdi\n    movslq %eax, %rax\n    ret\ng:\n    call f\n    ret\n", []);
     print("x86_named " + util.i32_to_string(first_diff_u8(nr.text, nt.text)) + " " + util.i32_to_string(nr.unknown.len() + nt.unknown.len()) + " " + util.i32_to_string(nr.text.len()));
-    let nm = x86_native.x86_gas_assemble_words(".text\n\x07g\n", buf_take_bytes(buf_new(1)));
+    let nm = x86_native.x86_gas_assemble_words(".text\n\x07g\n", []);
     print("x86_named_missing " + util.i32_to_string(nm.unknown.len()));
     let nu = x86_native.x86_gas_assemble_words(".text\n\x07nowhere\n", words_of(x86_native.x86_rec_call()));
-    let tu = x86_native.x86_gas_assemble_words(".text\n    call nowhere\n", buf_take_bytes(buf_new(1)));
+    let tu = x86_native.x86_gas_assemble_words(".text\n    call nowhere\n", []);
     print("x86_named_undefined " + util.i32_to_string(nu.unknown.len() - tu.unknown.len()) + " " + util.i32_to_string(tu.unknown.len()));
     // x86: each record encoder of the frame, the stack and the memory forms
     // assembles to the bytes its text assembles to.
@@ -158,51 +159,51 @@ function main(): i32 {
     rec_vs_text("x86_alu_rsp", x86_native.x86_rec_alu_ir(0, 64, 8, 4), "addq $8, %rsp");
     // x86: consecutive records are one run, laid down as their text would be,
     // and a label id between two records closes one run and starts another.
-    let run: usize = buf_new(64);
-    for x in words_of(x86_native.x86_rec_push_r(12)) { buf_push_byte(run, x as i32); }
-    for x in words_of(x86_native.x86_rec_mov_rr(64, 5, 4)) { buf_push_byte(run, x as i32); }
-    buf_push_u64(run, 3 as u64);
-    for x in words_of(x86_native.x86_rec_pop_r(12)) { buf_push_byte(run, x as i32); }
-    let rr = x86_native.x86_gas_assemble_words(".text\n\x01\n\x01\n\x04\n\x01\n", buf_take_bytes(run));
-    let rt = x86_native.x86_gas_assemble_words(".text\n    pushq %r12\n    movq %rsp, %rbp\nl:\n    popq %r12\n", buf_take_bytes(buf_new(1)));
+    let run = builder.new(64);
+    for x in words_of(x86_native.x86_rec_push_r(12)) { run.push_byte(x as i32); }
+    for x in words_of(x86_native.x86_rec_mov_rr(64, 5, 4)) { run.push_byte(x as i32); }
+    run.push_u64(3 as u64);
+    for x in words_of(x86_native.x86_rec_pop_r(12)) { run.push_byte(x as i32); }
+    let rr = x86_native.x86_gas_assemble_words(".text\n\x01\n\x01\n\x04\n\x01\n", run.take_bytes());
+    let rt = x86_native.x86_gas_assemble_words(".text\n    pushq %r12\n    movq %rsp, %rbp\nl:\n    popq %r12\n", []);
     print("x86_run " + util.i32_to_string(first_diff_u8(rr.text, rt.text)) + " " + util.i32_to_string(rr.unknown.len() + rt.unknown.len()) + " " + util.i32_to_string(rr.text.len()));
     // x86: a run the source ends in, its last marker without a newline, is
     // still laid down.
-    let trun: usize = buf_new(64);
-    for x in words_of(x86_native.x86_rec_push_r(12)) { buf_push_byte(trun, x as i32); }
-    for x in words_of(x86_native.x86_rec_mov_rr(64, 5, 4)) { buf_push_byte(trun, x as i32); }
-    let tail_run = x86_native.x86_gas_assemble_words(".text\n\x01\n\x01", buf_take_bytes(trun));
+    let trun = builder.new(64);
+    for x in words_of(x86_native.x86_rec_push_r(12)) { trun.push_byte(x as i32); }
+    for x in words_of(x86_native.x86_rec_mov_rr(64, 5, 4)) { trun.push_byte(x as i32); }
+    let tail_run = x86_native.x86_gas_assemble_words(".text\n\x01\n\x01", trun.take_bytes());
     print("x86_run_tail " + util.i32_to_string(tail_run.unknown.len()) + " " + util.i32_to_string(tail_run.text.len()));
     // x86: jmp (kind 16) to label id 7 with no definition, then with one.
     let bad = x86_native.x86_gas_assemble_words(".text\n\x05\n", pack(7, 16));
     print("x86_undefined_unknown " + util.i32_to_string(bad.unknown.len()));
     for u in bad.unknown { print("  " + u); }
-    let defs: usize = buf_new(16);
-    buf_push_u64(defs, (7i64 << 32 | 16) as u64);
-    buf_push_u64(defs, 7 as u64);
-    let good = x86_native.x86_gas_assemble_words(".text\n\x05\n\x04\n", buf_take_bytes(defs));
+    let defs = builder.new(16);
+    defs.push_u64((7i64 << 32 | 16) as u64);
+    defs.push_u64(7 as u64);
+    let good = x86_native.x86_gas_assemble_words(".text\n\x05\n\x04\n", defs.take_bytes());
     print("x86_defined_unknown " + util.i32_to_string(good.unknown.len()));
     print("x86_defined_code " + util.i32_to_string(good.text.len()));
     // arm64: a \x03 line is text, refused as text, and leaves its word unread.
-    let nop: usize = buf_new(16);
-    buf_push_u64(nop, 3573751839 as u64);
-    let a3 = arm64_native.arm64_gas_program_words("\x03nop\n", buf_take_bytes(nop), 0);
+    let nop = builder.new(16);
+    nop.push_u64(3573751839 as u64);
+    let a3 = arm64_native.arm64_gas_program_words("\x03nop\n", nop.take_bytes(), 0);
     print("arm64_mark3_unknown " + util.i32_to_string(a3.unknown.len()));
     for u in a3.unknown { print("  " + u); }
     print("arm64_mark3_code " + util.i32_to_string(a3.asm.text.len()));
-    let nop1: usize = buf_new(16);
-    buf_push_u64(nop1, 3573751839 as u64);
-    let a1 = arm64_native.arm64_gas_program_words("\x01\n", buf_take_bytes(nop1), 0);
+    let nop1 = builder.new(16);
+    nop1.push_u64(3573751839 as u64);
+    let a1 = arm64_native.arm64_gas_program_words("\x01\n", nop1.take_bytes(), 0);
     print("arm64_mark1_unknown " + util.i32_to_string(a1.unknown.len()));
     print("arm64_mark1_code " + util.i32_to_string(a1.asm.text.len()));
     // arm64: a named record carrying adrp or the :lo12: add is the symbol's
     // page fixup, queued as the text arms queue theirs.
-    let addr: usize = buf_new(16);
-    buf_push_u64(addr, arm64_native.arm64_rec_adrp("x3") as u64);
-    buf_push_u64(addr, arm64_native.arm64_rec_add_lo12("x3", "x3") as u64);
+    let addr = builder.new(16);
+    addr.push_u64(arm64_native.arm64_rec_adrp("x3") as u64);
+    addr.push_u64(arm64_native.arm64_rec_add_lo12("x3", "x3") as u64);
     let tail: string = ".data\nsym:\n    .quad 7\n";
     let pt = arm64_native.arm64_gas_program("    adrp x3, sym\n    add x3, x3, :lo12:sym\n" + tail);
-    let pr = arm64_native.arm64_gas_program_words("\x02sym\n\x02sym\n" + tail, buf_take_bytes(addr), 0);
+    let pr = arm64_native.arm64_gas_program_words("\x02sym\n\x02sym\n" + tail, addr.take_bytes(), 0);
     print("arm64_named_unknown " + util.i32_to_string(pr.unknown.len()));
     print("arm64_named_code_diff " + util.i32_to_string(first_diff_u8(pt.asm.text, pr.asm.text)));
     print("arm64_named_fixups " + util.i32_to_string(pr.pf_sites.len()));
@@ -216,9 +217,9 @@ function main(): i32 {
     print("arm64_named_fixups_text " + util.i32_to_string(pt.pf_sites.len()));
     // arm64: the sxtw record is the word its text assembles to, and refuses
     // a w destination or an x source.
-    let sxw: usize = buf_new(16);
-    buf_push_u64(sxw, arm64_native.arm64_rec_sxtw("x9", "w11") as u64);
-    let sxr = arm64_native.arm64_gas_program_words(".text\n\x01\n", buf_take_bytes(sxw), 0);
+    let sxw = builder.new(16);
+    sxw.push_u64(arm64_native.arm64_rec_sxtw("x9", "w11") as u64);
+    let sxr = arm64_native.arm64_gas_program_words(".text\n\x01\n", sxw.take_bytes(), 0);
     let sxt = arm64_native.arm64_gas_program(".text\n    sxtw x9, w11\n");
     print("arm64_sxtw " + util.i32_to_string(first_diff_u8(sxr.asm.text, sxt.asm.text)) + " " + util.i32_to_string(sxr.unknown.len() + sxt.unknown.len()) + " " + util.i32_to_string(sxr.asm.text.len()));
     print("arm64_sxtw_bad " + util.i64_to_string(arm64_native.arm64_rec_sxtw("w9", "w11")) + " " + util.i64_to_string(arm64_native.arm64_rec_sxtw("x9", "x11")) + " " + util.i64_to_string(arm64_native.arm64_rec_sxtw("sp", "w0")));

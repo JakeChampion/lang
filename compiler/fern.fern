@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "core/cmp";
 import "./viewerase";
@@ -764,17 +765,12 @@ function finding_after(a: Finding, b: Finding, maps: util.LineMap[]): bool {
   util.diag_after(util.doc_diag(maps, a.diag), util.doc_diag(maps, b.diag))
 }
 
-function word_buf(emit_text: bool): usize {
-  if emit_text {
-    return 0 as usize;
-  }
-  buf_new(1048576)
+function word_buf(emit_text: bool): Option[builder.Builder] {
+  if emit_text { None } else { Some(builder.new(1048576)) }
 }
 
-function words_of(recs: usize): u8[] {
-  let words = buf_take_bytes(recs);
-  buf_free(recs);
-  words
+function words_of(recs: Option[builder.Builder]): u8[] {
+  match recs { Some(b) => b.take_bytes(), None => [] }
 }
 
 function comp_dir(): string {
@@ -9448,7 +9444,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       }
     }
   } else if target == platforms.Arm64FreestandingTarget {
-    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
+    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, None);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
       return 2;
@@ -9482,7 +9478,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       }
     }
   } else if target == platforms.Arm64DarwinTarget {
-    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
+    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, None);
     util.arr_push_cliff_report("darwin:emitted", 0);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() > 0 {
@@ -9576,7 +9572,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
     image = util.to_u8(hc.bytes);
   } else if target == platforms.X86FreestandingTarget {
-    out_asm = asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
+    out_asm = asm_ir.emit_module_or_error_sub(full, sub, None);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
       return 2;

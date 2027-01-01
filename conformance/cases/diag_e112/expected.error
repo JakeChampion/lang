@@ -1,2 +1,2 @@
-main.fern:25:5: error[E112]: a `usize` read from a value with `mem.Drop` outlives the block of that value
-main.fern:39:7: error[E112]: a `usize` read from a value with `mem.Drop` outlives the block of that value
+main.fern:71:5: error[E112]: a `usize` read from a value with `mem.Drop` outlives the block of that value
+main.fern:85:7: error[E112]: a `usize` read from a value with `mem.Drop` outlives the block of that value

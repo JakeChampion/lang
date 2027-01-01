@@ -19,7 +19,7 @@ func TestSelfHostByteBuilderMapsPerModule(t *testing.T) {
 	entry := filepath.Join(project, "main.fern")
 	for name, source := range map[string]string{
 		"main.fern":     "import \"./builders\"; function main(): i32 { return builders.run(); }",
-		"builders.fern": strings.Replace(e2eharness.ByteBuilderMapsSource(false), "function main()", "pub function run()", 1),
+		"builders.fern": strings.Replace(withBareBuilder(e2eharness.ByteBuilderMapsSource(false)), "function main()", "pub function run()", 1),
 	} {
 		if err := os.WriteFile(filepath.Join(project, name), []byte(source), 0o644); err != nil {
 			t.Fatal(err)

@@ -105,8 +105,8 @@ function main(): i32 {
 }
 `
 
-// The same probe through proc_fork and proc_exec, which subprocess does not
-// use. The child writes its listing to the stdout it shares with the parent.
+// The same probe through std/process, which does not go through subprocess.
+// The child writes its listing to the stdout it shares with the parent.
 const cloexecForkSrc = `import "std/filesystem";
 import "std/process";
 function main(): i32 {

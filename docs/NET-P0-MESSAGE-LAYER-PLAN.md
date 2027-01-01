@@ -322,7 +322,7 @@ on #4451, as slice 2 was.
    per loop rather than per connection for the reason the donor is, and
    `http.serialize_response_into` writes each reply into it. Two builtins
    carry it: `tcp_send_buf(fd, b, from)` sends the builder's bytes in
-   place, and `buf_clear(b)` empties it and keeps its storage. A short
+   place, and `b.clear()` empties it and keeps its storage. A short
    write still copies what the kernel did not take into the connection's
    pending bytes. The burst's corked replies are what the builder holds,
    so corking no longer concatenates arrays. The loop's `Date` is a field

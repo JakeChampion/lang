@@ -2,22 +2,22 @@ package e2e
 
 import "testing"
 
-const builderByteTemporaryProgram = `function inspect(bytes: u8[]): i32 {
+const builderByteTemporaryProgram = `import "std/builder";
+function inspect(bytes: u8[]): i32 {
   if (bytes.len() != 3) { return 1; }
   if (bytes[0] != 255 as u8 || bytes[1] != 0 as u8 || bytes[2] != 128 as u8) { return 2; }
   return 0;
 }
 function length(bytes: u8[]): i32 { return bytes.len(); }
 function main(): i32 {
-  let b = buf_new(3);
+  let b = builder.new(3);
   for iteration in 0..64 {
-    buf_push_byte(b, 255); buf_push_byte(b, 0); buf_push_byte(b, 128);
-    if (inspect(buf_take_bytes(b)) != 0) { return 1; }
-    buf_push_byte(b, 128);
-    buf_take_bytes(b);
-    if (length(buf_take_bytes(b)) != 0) { return 2; }
+    b.push_byte(255); b.push_byte(0); b.push_byte(128);
+    if (inspect(b.take_bytes()) != 0) { return 1; }
+    b.push_byte(128);
+    b.take_bytes();
+    if (length(b.take_bytes()) != 0) { return 2; }
   }
-  buf_free(b);
   return 0;
 }`
 

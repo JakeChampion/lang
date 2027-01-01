@@ -91,12 +91,12 @@ function run(): i32 {
   }
   if target == platforms.Arm64LinuxTarget {
     let d64 = semlower.driven(mod, target);
-    print(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, 0 as usize));
+    print(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, None));
     return 0;
   }
   if target == platforms.Arm64DarwinTarget {
     let dd = semlower.driven(mod, target);
-    print(asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(dd.full, true, dd.sub, 0 as usize)));
+    print(asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(dd.full, true, dd.sub, None)));
     return 0;
   }
   if unit == "entry" || unit == "lib" {
@@ -104,7 +104,7 @@ function run(): i32 {
     return 0;
   }
   let d = semlower.driven(mod, target);
-  print(asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize));
+  print(asm_ir.emit_module_or_error_sub(d.full, d.sub, None));
   0
 }
 
@@ -115,7 +115,7 @@ function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns:
   if is_entry {
     needs = extra;
   }
-  asm_ir.emit_module_ir_unit_flat(t.u.mods[0], is_entry, true, ns, needs, t.g.im.funcs, t.g.stab, 0, -1, t.u.caches[0], t.u.physical[0], t.d.sub.rt_lower, 0 as usize, asmcore.env_switches())
+  asm_ir.emit_module_ir_unit_flat(t.u.mods[0], is_entry, true, ns, needs, t.g.im.funcs, t.g.stab, 0, -1, t.u.caches[0], t.u.physical[0], t.d.sub.rt_lower, None, asmcore.env_switches())
 }
 
 struct TypedUnits { d: semlower.Driven, g: ircore.Gated, u: ircore.Units }

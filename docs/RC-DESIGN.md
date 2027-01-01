@@ -792,7 +792,8 @@ nothing of the plan. A branch on a comparison of two constants, or of a
 value with itself, goes only to the side it takes (`irverifygate.decided`). A call of `exit` ends its path. A
 path that reaches no return, because it ends at an `exit` or stays in a loop,
 releases nothing. No value dies on an edge into such a part, unless a loop
-there runs the edge again (`live_edges`). It accounts per path the units the frame holds: an
+there runs the edge again (`live_edges`). Thus the release itself is unproved
+where the value can lack the unit (`undecided`). It accounts per path the units the frame holds: an
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one.

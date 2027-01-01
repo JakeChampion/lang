@@ -5,12 +5,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
+
+// withBareBuilder writes the calls of the Builder h as calls of the buf_*
+// builtins, for a driver that has no standard library and no E097.
+func withBareBuilder(source string) string {
+	source = strings.Replace(source, "import \"std/builder\";\n", "", 1)
+	source = strings.ReplaceAll(source, "builder.Builder", "usize")
+	source = strings.ReplaceAll(source, "builder.new(", "buf_new(")
+	source = regexp.MustCompile(`\bh\.(\w+)\(`).ReplaceAllString(source, "buf_$1(h, ")
+	return strings.ReplaceAll(source, "(h, )", "(h)")
+}
 
 func runBuilderTextInterpreter(t *testing.T, compiler string, runner []string, target, stdlib string) {
 	t.Helper()
@@ -27,6 +38,7 @@ func runBuilderTextInterpreter(t *testing.T, compiler string, runner []string, t
 	}
 	source := strings.Replace(string(data), "import \"std/utf8\";\n", "", 1)
 	source = strings.Replace(source, "  if (!utf8.is_valid(first) || !utf8.is_valid(second)) { return false; }\n", "", 1)
+	source = withBareBuilder(source)
 	cmd = runX86_64Bin(runner, bin)
 	cmd.Stdin = bytes.NewBufferString(source)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -60,9 +72,10 @@ func TestSelfHostBuilderText(t *testing.T) {
 	})
 	t.Run("raw-runtime", func(t *testing.T) {
 		src := filepath.Join(t.TempDir(), "raw.fern")
-		if err := os.WriteFile(src, []byte(`function main(): i32 {
-  let h: usize = buf_new(1); buf_push_byte(h, 255);
-  let raw: u8[] = buf_take_bytes(h); buf_free(h);
+		if err := os.WriteFile(src, []byte(`import "std/builder";
+function main(): i32 {
+  let h = builder.new(1); h.push_byte(255);
+  let raw: u8[] = h.take_bytes();
   if (raw.len() != 1 || raw[0] != 255 as u8) { return 1; }
   return 0;
 }`), 0o644); err != nil {

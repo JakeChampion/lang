@@ -222,7 +222,7 @@ reference; this also advances `PLATFORM-RESEARCH.md` Phase 2.
 **D2. Crash-only native serve.** [status: SHIPPED — design +
 D2' implementation]
 D2' landed per the design's chosen shape: `proc_fork` /
-`proc_waitpid` native builtins (x86-64 fork/wait4; arm64
+`proc_waitpid_status` native builtins (x86-64 fork/wait4; arm64
 clone(SIGCHLD)/wait4 — no fork syscall on arm64; arm64-darwin BSD
 fork/wait4 with the XNU child-flag normalisation,
 runtime-verified by CI's macos lane), gated under the new `proc`
@@ -241,7 +241,7 @@ Decision: supervisor shape (parent owns the listener, forks the
 accept-loop worker, waitpid + bounded-backoff refork, crash-loop
 give-up); in-process trap recovery permanently rejected as
 RC-unsound; fork-per-request deferred as an opt-in for untrusted
-inputs. D2' needs new native-only `proc_fork`/`proc_waitpid`
+inputs. D2' needs new native-only `proc_fork`/`proc_waitpid_status`
 builtins gated under a new `proc` capability (E066 machinery from
 D1). wasi-http needs nothing — wasmtime already isolates.
 wasi-http already has per-request isolation (wasmtime); native

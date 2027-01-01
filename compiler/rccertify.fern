@@ -3122,18 +3122,18 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
   }
   p = settled(p, k);
   let s = p.state[k];
-  if s == maybe() || s == free() || s == null_word() {
+  if s == free() || s == null_word() {
     return p;
   }
-  if s == absent() {
-    return Progress { ...p, state: p.state.with(k, maybe()) };
+  if s == maybe() || s == absent() {
+    return undecided(p, k);
   }
   if s >= free_or(0) {
     if s > freed_base(s) {
       return Progress { ...p, state: p.state.with(k, s - 1) };
     }
     if in_debt(w, r) || is_null_or(s) {
-      return Progress { ...p, state: p.state.with(k, maybe()) };
+      return undecided(p, k);
     }
     return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
@@ -3144,6 +3144,12 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
     return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
   Progress { ...p, state: p.state.with(k, s - 1) }
+}
+
+// A spend of a unit that the value can lack. It is unproved here, and not where
+// the value dies: a path to exit has no death.
+function undecided(own p: Progress, k: i32): Progress {
+  Progress { ...p, state: p.state.with(k, maybe()), unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) }
 }
 
 function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
