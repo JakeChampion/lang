@@ -46,7 +46,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
@@ -186,7 +186,9 @@ pub function (c: NfcAdapterClass) release(e: jni.Env): () {
 pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_disable_reader_mode, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_disable_reader_mode, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -199,7 +201,9 @@ pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapte
   jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_object(args, 3, a3.object());
-  jni.invoke(e, 9, self.object(), c.id_enable_reader_mode, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_enable_reader_mode, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -209,7 +213,7 @@ pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapte
 pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): Result[NfcAdapter, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default_adapter, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default_adapter, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NfcAdapter { ref: got })
@@ -218,7 +222,7 @@ pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): 
 // android.nfc.NfcAdapter.isEnabled()Z
 pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_enabled, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_enabled, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -310,7 +314,7 @@ pub function (c: TagClass) release(e: jni.Env): () {
 // android.nfc.Tag.getId()[B
 pub function (c: TagClass) get_id(e: jni.Env, self: Tag): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -319,7 +323,7 @@ pub function (c: TagClass) get_id(e: jni.Env, self: Tag): Result[jni.Object, jni
 // android.nfc.Tag.getTechList()[Ljava/lang/String;
 pub function (c: TagClass) get_tech_list(e: jni.Env, self: Tag): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_tech_list, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_tech_list, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -374,7 +378,9 @@ pub function (c: TagTechnologyClass) release(e: jni.Env): () {
 // android.nfc.tech.TagTechnology.close()V
 pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_close, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_close, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -383,7 +389,9 @@ pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Res
 // android.nfc.tech.TagTechnology.connect()V
 pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_connect, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_connect, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -392,7 +400,7 @@ pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): R
 // android.nfc.tech.TagTechnology.isConnected()Z
 pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnology): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_connected, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_connected, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -456,7 +464,7 @@ pub function (c: IsoDepClass) release(e: jni.Env): () {
 pub function (c: IsoDepClass) get(e: jni.Env, a0: Tag): Result[IsoDep, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(IsoDep { ref: got })
@@ -465,7 +473,7 @@ pub function (c: IsoDepClass) get(e: jni.Env, a0: Tag): Result[IsoDep, jni.JavaE
 // android.nfc.tech.IsoDep.getHiLayerResponse()[B
 pub function (c: IsoDepClass) get_hi_layer_response(e: jni.Env, self: IsoDep): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_hi_layer_response, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_hi_layer_response, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -474,7 +482,7 @@ pub function (c: IsoDepClass) get_hi_layer_response(e: jni.Env, self: IsoDep): R
 // android.nfc.tech.IsoDep.getHistoricalBytes()[B
 pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_historical_bytes, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_historical_bytes, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -484,7 +492,9 @@ pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Re
 pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_timeout, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_timeout, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -494,7 +504,7 @@ pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Re
 pub function (c: IsoDepClass) transceive(e: jni.Env, self: IsoDep, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -556,7 +566,7 @@ pub function (c: NfcAClass) release(e: jni.Env): () {
 pub function (c: NfcAClass) get(e: jni.Env, a0: Tag): Result[NfcA, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NfcA { ref: got })
@@ -565,7 +575,7 @@ pub function (c: NfcAClass) get(e: jni.Env, a0: Tag): Result[NfcA, jni.JavaError
 // android.nfc.tech.NfcA.getAtqa()[B
 pub function (c: NfcAClass) get_atqa(e: jni.Env, self: NfcA): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_atqa, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_atqa, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -574,7 +584,7 @@ pub function (c: NfcAClass) get_atqa(e: jni.Env, self: NfcA): Result[jni.Object,
 // android.nfc.tech.NfcA.getSak()S
 pub function (c: NfcAClass) get_sak(e: jni.Env, self: NfcA): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 4, self.object(), c.id_get_sak, args);
+  let got = unsafe { jni.invoke(e, 4, self.object(), c.id_get_sak, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32 << 16 >> 16)
@@ -584,7 +594,7 @@ pub function (c: NfcAClass) get_sak(e: jni.Env, self: NfcA): Result[i32, jni.Jav
 pub function (c: NfcAClass) transceive(e: jni.Env, self: NfcA, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -646,7 +656,7 @@ pub function (c: NfcBClass) release(e: jni.Env): () {
 pub function (c: NfcBClass) get(e: jni.Env, a0: Tag): Result[NfcB, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NfcB { ref: got })
@@ -655,7 +665,7 @@ pub function (c: NfcBClass) get(e: jni.Env, a0: Tag): Result[NfcB, jni.JavaError
 // android.nfc.tech.NfcB.getApplicationData()[B
 pub function (c: NfcBClass) get_application_data(e: jni.Env, self: NfcB): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_application_data, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_application_data, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -664,7 +674,7 @@ pub function (c: NfcBClass) get_application_data(e: jni.Env, self: NfcB): Result
 // android.nfc.tech.NfcB.getProtocolInfo()[B
 pub function (c: NfcBClass) get_protocol_info(e: jni.Env, self: NfcB): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_protocol_info, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_protocol_info, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -674,7 +684,7 @@ pub function (c: NfcBClass) get_protocol_info(e: jni.Env, self: NfcB): Result[jn
 pub function (c: NfcBClass) transceive(e: jni.Env, self: NfcB, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -736,7 +746,7 @@ pub function (c: NfcFClass) release(e: jni.Env): () {
 pub function (c: NfcFClass) get(e: jni.Env, a0: Tag): Result[NfcF, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NfcF { ref: got })
@@ -745,7 +755,7 @@ pub function (c: NfcFClass) get(e: jni.Env, a0: Tag): Result[NfcF, jni.JavaError
 // android.nfc.tech.NfcF.getManufacturer()[B
 pub function (c: NfcFClass) get_manufacturer(e: jni.Env, self: NfcF): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_manufacturer, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_manufacturer, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -754,7 +764,7 @@ pub function (c: NfcFClass) get_manufacturer(e: jni.Env, self: NfcF): Result[jni
 // android.nfc.tech.NfcF.getSystemCode()[B
 pub function (c: NfcFClass) get_system_code(e: jni.Env, self: NfcF): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_code, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_code, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -764,7 +774,7 @@ pub function (c: NfcFClass) get_system_code(e: jni.Env, self: NfcF): Result[jni.
 pub function (c: NfcFClass) transceive(e: jni.Env, self: NfcF, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -826,7 +836,7 @@ pub function (c: NfcVClass) release(e: jni.Env): () {
 pub function (c: NfcVClass) get(e: jni.Env, a0: Tag): Result[NfcV, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NfcV { ref: got })
@@ -835,7 +845,7 @@ pub function (c: NfcVClass) get(e: jni.Env, a0: Tag): Result[NfcV, jni.JavaError
 // android.nfc.tech.NfcV.getDsfId()B
 pub function (c: NfcVClass) get_dsf_id(e: jni.Env, self: NfcV): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 2, self.object(), c.id_get_dsf_id, args);
+  let got = unsafe { jni.invoke(e, 2, self.object(), c.id_get_dsf_id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32 << 24 >> 24)
@@ -844,7 +854,7 @@ pub function (c: NfcVClass) get_dsf_id(e: jni.Env, self: NfcV): Result[i32, jni.
 // android.nfc.tech.NfcV.getResponseFlags()B
 pub function (c: NfcVClass) get_response_flags(e: jni.Env, self: NfcV): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 2, self.object(), c.id_get_response_flags, args);
+  let got = unsafe { jni.invoke(e, 2, self.object(), c.id_get_response_flags, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32 << 24 >> 24)
@@ -854,7 +864,7 @@ pub function (c: NfcVClass) get_response_flags(e: jni.Env, self: NfcV): Result[i
 pub function (c: NfcVClass) transceive(e: jni.Env, self: NfcV, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -914,7 +924,7 @@ pub function (c: MifareUltralightClass) release(e: jni.Env): () {
 pub function (c: MifareUltralightClass) get(e: jni.Env, a0: Tag): Result[MifareUltralight, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MifareUltralight { ref: got })
@@ -923,7 +933,7 @@ pub function (c: MifareUltralightClass) get(e: jni.Env, a0: Tag): Result[MifareU
 // android.nfc.tech.MifareUltralight.getType()I
 pub function (c: MifareUltralightClass) get_type(e: jni.Env, self: MifareUltralight): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_type, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -933,7 +943,7 @@ pub function (c: MifareUltralightClass) get_type(e: jni.Env, self: MifareUltrali
 pub function (c: MifareUltralightClass) transceive(e: jni.Env, self: MifareUltralight, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_transceive, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_transceive, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -1002,7 +1012,7 @@ pub function (c: NdefClass) release(e: jni.Env): () {
 // android.nfc.tech.Ndef.canMakeReadOnly()Z
 pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_can_make_read_only, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_can_make_read_only, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1012,7 +1022,7 @@ pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[b
 pub function (c: NdefClass) get(e: jni.Env, a0: Tag): Result[Ndef, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Ndef { ref: got })
@@ -1021,7 +1031,7 @@ pub function (c: NdefClass) get(e: jni.Env, a0: Tag): Result[Ndef, jni.JavaError
 // android.nfc.tech.Ndef.getCachedNdefMessage()Landroid/nfc/NdefMessage;
 pub function (c: NdefClass) get_cached_ndef_message(e: jni.Env, self: Ndef): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_cached_ndef_message, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_cached_ndef_message, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NdefMessage { ref: got })
@@ -1030,7 +1040,7 @@ pub function (c: NdefClass) get_cached_ndef_message(e: jni.Env, self: Ndef): Res
 // android.nfc.tech.Ndef.getMaxSize()I
 pub function (c: NdefClass) get_max_size(e: jni.Env, self: Ndef): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_max_size, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_max_size, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1039,7 +1049,7 @@ pub function (c: NdefClass) get_max_size(e: jni.Env, self: Ndef): Result[i32, jn
 // android.nfc.tech.Ndef.getType()Ljava/lang/String;
 pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_type, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -1050,7 +1060,7 @@ pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni
 // android.nfc.tech.Ndef.isWritable()Z
 pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_writable, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_writable, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1059,7 +1069,7 @@ pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[bool, jn
 // android.nfc.tech.Ndef.makeReadOnly()Z
 pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_make_read_only, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_make_read_only, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1069,7 +1079,9 @@ pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool,
 pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_write_ndef_message, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_write_ndef_message, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1127,7 +1139,9 @@ pub function (c: NdefFormatableClass) release(e: jni.Env): () {
 pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_format, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_format, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1137,7 +1151,7 @@ pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a
 pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefFormatable, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(NdefFormatable { ref: got })
@@ -1191,7 +1205,7 @@ pub function (c: NdefMessageClass) release(e: jni.Env): () {
 pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(NdefMessage { ref: got })
@@ -1200,7 +1214,7 @@ pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefM
 // android.nfc.NdefMessage.toByteArray()[B
 pub function (c: NdefMessageClass) to_byte_array(e: jni.Env, self: NdefMessage): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_to_byte_array, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_to_byte_array, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -1251,7 +1265,7 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -1305,7 +1319,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })

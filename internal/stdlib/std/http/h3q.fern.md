@@ -45,6 +45,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module connects HTTP/3 protocol state to a QUIC connection.
 
+import "std/builder";
 import "std/number_parse";
 import "std/unicode";
 // This module connects HTTP/3 protocol state to a QUIC connection.
@@ -511,12 +512,11 @@ function __partial_body(p: Partial): u8[] {
   if p.size == 0 {
     return [];
   }
-  let out = buf_new(p.size);
+  let out = builder.new(p.size);
   for chunk in p.chunks {
-    buf_push_bytes_range(out, chunk, 0, chunk.len());
+    out.push_bytes_range(chunk, 0, chunk.len());
   }
-  let body = buf_take_bytes(out);
-  buf_free(out);
+  let body = out.take_bytes();
   body
 }
 

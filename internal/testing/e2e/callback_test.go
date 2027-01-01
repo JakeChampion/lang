@@ -114,9 +114,9 @@ func TestCallbackRefusals(t *testing.T) {
 		{"wasm", "wasm32-wasi", "@callback(\"cmp\")\nfunction entry(): usize;" + tail,
 			"@callback entry: a callback needs a native target"},
 		{"parameter", "x86-64-linux", "@callback(\"named\")\nfunction entry(): usize;\nfunction named(s: string): i32 { return s.len(); }" + tail,
-			"@callback entry: named: parameter s is string; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+			"@callback entry: named: parameter s is string; C code calls a function with bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
 		{"target result", "x86-64-linux", "@callback(\"named\")\nfunction entry(): usize;\nfunction named(): string { return \"\"; }" + tail,
-			"@callback entry: named: the result is string; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function"},
+			"@callback entry: named: the result is string; C code takes a bool, an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function"},
 		{"signature", "x86-64-linux", "@callback(\"cmp\")\nfunction entry(n: i32): usize;" + tail,
 			"@callback entry: the declaration takes no parameters and returns usize"},
 		{"result", "x86-64-linux", "@callback(\"cmp\")\nfunction entry(): i32;" + tail,
@@ -297,7 +297,8 @@ func TestCallbackExecutable(t *testing.T) {
 
 // callbackDarwinMain adds the cases that need Darwin. qsort of libSystem
 // calls the Fern comparator. The entry `packed` takes two i32 arguments on
-// the stack, which the Apple ABI puts in one 8-byte word.
+// the stack, which the Apple ABI puts in one 8-byte word. The entry `halves`
+// takes two 16-bit arguments and a bool in one word, below undefined bytes.
 const callbackDarwinMain = `
 @import("/usr/lib/libSystem.B.dylib", "qsort")
 function c_qsort(base: usize, n: usize, size: usize, cmp: usize): ();
@@ -318,6 +319,13 @@ function packed(a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a
   return a7 + (s0 as i64) * 10 + (s1 as i64) * 100 + s2 * 1000;
 }
 
+@callback("halves")
+function halves_entry(): usize;
+
+function halves(a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a7: i64, s0: i16, s1: u16, s2: bool, s3: i32): i64 {
+  return a7 + (s0 as i64) * 10 + (s1 as i64) * 100 + (if s2 { 10000000 } else { 0 }) + (s3 as i64) * 100000000;
+}
+
 function main(): i32 {
   let none: f64[] = [];
   print(callv(add3_entry(), [-5, 40, 7], none, 0).to_string());
@@ -326,6 +334,7 @@ function main(): i32 {
   print(f64_from_bits(callv(mix_entry(), [4], [1.5, 0.25], 2)).to_string());
   let r = callv(note_entry(), [12], none, 0);
   print(callv(packed_entry(), [0, 0, 0, 0, 0, 0, 0, 1, 0x300000002, 4], none, 0).to_string());
+  print(callv(halves_entry(), [0, 0, 0, 0, 0, 0, 0, 1, 0x123456018001fffe, 5], none, 0).to_string());
   unsafe {
     let buf: usize = __alloc(16);
     __store_i32(buf, 3);
@@ -349,7 +358,7 @@ func TestArm64DarwinCallbacks(t *testing.T) {
 		return
 	}
 	out, err := exec.Command(bin).CombinedOutput()
-	want := callbackExecutableWant + "4321\n9531\n"
+	want := callbackExecutableWant + "4321\n513276881\n9531\n"
 	if err != nil || string(out) != want {
 		t.Fatalf("run: %v, output %q, want %q", err, out, want)
 	}

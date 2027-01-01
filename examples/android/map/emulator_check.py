@@ -40,7 +40,7 @@ LONGITUDE, LATITUDE = "-0.1276", "51.5072"
 # The units of the town around the earth, and the places of its streets. See
 # town.fern.
 AROUND = 1 << 27
-FIRST, BLOCK = 100, 160
+STREET, BLOCK = 100, 160
 TURN = r"map: says .*[Tt]urn left onto E9"
 
 
@@ -167,7 +167,7 @@ def check_file(out):
 def degrees(across, down):
     """The longitude and the latitude of a place between the streets of the
     town. It is on the equator, where the two have the same scale."""
-    return tuple(f"{(FIRST + BLOCK * street) / AROUND * 360 * sign:.7f}" for street, sign in ((across, 1), (down, -1)))
+    return tuple(f"{(STREET + BLOCK * street) / AROUND * 360 * sign:.7f}" for street, sign in ((across, 1), (down, -1)))
 
 
 def drive_to(across, down):

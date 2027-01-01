@@ -44,7 +44,7 @@ The configurations hold private keys. The app encrypts them with a key of the An
 |---|---|
 | `settings.fern` | The tunnels, the apps and the lists that the app keeps. |
 | `names.fern` | The set of the blocked names, and the forms of a list. |
-| `packet.fern` | The DNS question in an IP packet, and the packet with the answer. |
+| `questions.fern` | The DNS question in an IP packet, and the packet with the answer. |
 | `core.fern` | The work on each packet, with no I/O. |
 | `pump.fern` | The process that moves the packets of a tunnel. |
 | `resolver.fern` | The process that answers the DNS questions with no server. |

@@ -297,7 +297,7 @@ function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Fil
   if at >= 0 {
     return (files, files.parsed[at]);
   }
-  let font = truetype.parse_index(read(f.path), f.index);
+  let font = truetype.parse_index(read(f.path), f.index).map((p: truetype.Font): truetype.Font => p.with_character_table().with_glyph_classes().with_kerning_table());
   (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font)
 }
 
@@ -548,6 +548,11 @@ function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
 // script, such as a mark. A run of another script holds the characters of
 // the blocks of its script, the marks, the ZWNJ and the ZWJ.
 function in_run(c: char, script: string): bool {
+  // No mark, joiner or letter of a run is before U+0300, other than the
+  // soft hyphen.
+  if c as i32 < 0x300 && c as i32 != 0xAD {
+    return false;
+  }
   if script != "arab" {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
@@ -572,6 +577,9 @@ const BLOCK_TAGS: string[] = ["hebr", "hebr", "deva", "thai", "lao ", "khmr", "m
 // 128 characters each, and Devanagari Extended is Devanagari.
 function block_script(c: char): string {
   let n = c as i32;
+  if n < SCRIPT_BLOCKS[0] {
+    return "";
+  }
   for k in 0..BLOCK_TAGS.len() {
     if n >= SCRIPT_BLOCKS[2 * k] && n <= SCRIPT_BLOCKS[2 * k + 1] {
       return BLOCK_TAGS[k];

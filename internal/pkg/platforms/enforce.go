@@ -501,13 +501,13 @@ func scanGatedCalls(prog *ast.Program, visit func(fn *ast.FuncDecl, call *ast.Ca
 			continue
 		}
 		seen := map[string]bool{}
-		ast.Walk(fn.Body, func(n ast.Node) bool {
-			call, ok := n.(*ast.Call)
+		w := ast.ScopeWalker{Visit: func(slot *ast.Expr, w *ast.ScopeWalker) bool {
+			call, ok := (*slot).(*ast.Call)
 			if !ok {
 				return true
 			}
 			id, ok := call.Callee.(*ast.Ident)
-			if !ok || declared[id.Name] {
+			if !ok || declared[id.Name] || !id.Builtin && w.IsBound(id.Name) {
 				return true
 			}
 			capName, gated := gatedBuiltins[id.Name]
@@ -517,7 +517,8 @@ func scanGatedCalls(prog *ast.Program, visit func(fn *ast.FuncDecl, call *ast.Ca
 			seen[id.Name] = true
 			visit(fn, call, id.Name, capName)
 			return true
-		})
+		}}
+		w.WalkFunc(fn)
 	}
 }
 

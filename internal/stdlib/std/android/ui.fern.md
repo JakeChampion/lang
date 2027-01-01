@@ -976,9 +976,9 @@ function weight_of(s: Size): f64 {
 }
 
 // The lines of a text in the order to show them, whether each line is in a
-// paragraph that is right to left, the pixels of its em, its face and the
-// height of a line.
-struct Lines { lines: string[], rtl: bool[], px: i32, face: i32, line: i32 }
+// paragraph that is right to left, the width of each line, the pixels of
+// its em, its face and the height of a line.
+struct Lines { lines: string[], rtl: bool[], widths: i32[], px: i32, face: i32, line: i32 }
 
 // The face of the text of `e`.
 function face_of[M](env: Env, e: El[M]): i32 {
@@ -991,6 +991,12 @@ function face_of[M](env: Env, e: El[M]): i32 {
 function text_lines[M](env: Env, e: El[M], room: i32): Lines {
   let face = face_of(env, e);
   let size = fitted_px(env, e, face, room);
+  let line = text.line(env.fonts, face, size);
+  // A text that fits on one line, as most labels do, is measured one time.
+  let whole = text.width(env.fonts, face, size, e.content);
+  if whole <= room && !e.content.contains("\n") && bidi.as_written(e.content) {
+    return Lines { lines: [e.content], rtl: [false], widths: [whole], px: size, face: face, line: line };
+  }
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
   let n = ranges.len();
   if e.lines > 0 {
@@ -1005,7 +1011,11 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
     let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, n - 1), room);
     lines = lines.with(n - 1, bidi.display(rest, bidi.direction_of(levels[n - 1])));
   }
-  Lines { lines: lines, rtl: rtl, px: size, face: face, line: text.line(env.fonts, face, size) }
+  let widths: i32[] = [];
+  for l in lines {
+    widths = widths.append(text.width(env.fonts, face, size, l));
+  }
+  Lines { lines: lines, rtl: rtl, widths: widths, px: size, face: face, line: line }
 }
 
 // The first `n` lines of `s` at `ranges` in the order to show them, and the
@@ -1127,8 +1137,8 @@ function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
 function text_size[M](env: Env, e: El[M], iw: i32): (i32, i32) {
   let t = text_lines(env, e, iw);
   let w = 0;
-  for l in t.lines {
-    w = w.max(text.width(env.fonts, t.face, t.px, l));
+  for lw in t.widths {
+    w = w.max(lw);
   }
   (w, t.lines.len() * t.line)
 }
@@ -1582,7 +1592,7 @@ function place_text[M](env: Env, e: El[M], x: i32, y: i32, w: i32, clip: Clip, o
   let color = env.theme.color(e.ink);
   for i in 0..t.lines.len() {
     let l = t.lines[i];
-    let lw = text.width(env.fonts, t.face, t.px, l);
+    let lw = t.widths[i];
     let n = scene.node(x + shift(along_line(e.align, t.rtl[i] != env.rtl), w - lw), y + i * t.line, lw, t.line, scene.Label(l, t.px, t.face, 0, color));
     nodes = nodes.append(clipped(n, clip));
   }

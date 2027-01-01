@@ -667,18 +667,17 @@ function unhyphenated(part: string): string {
     return part;
   }
   let b = part.as_bytes();
-  let out = buf_new(b.len());
+  let out = builder.new(b.len());
   let i = 0;
   while i < b.len() {
     if i + 1 < b.len() && b[i] == 0xc2u8 && b[i + 1] == 0xadu8 {
       i += 2;
     } else {
-      buf_push_byte(out, b[i]);
+      out.push_byte(b[i]);
       i += 1;
     }
   }
-  let text = buf_take(out);
-  buf_free(out);
+  let text = out.take();
   text
 }
 ```
@@ -2623,6 +2622,7 @@ pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Plac
 // This module puts the blocks of a content document of a book on pages.
 import "core/cmp";
 import "std/bidi";
+import "std/builder";
 import "std/css";
 import "std/epub/flow";
 import "std/f64";

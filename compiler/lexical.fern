@@ -576,6 +576,33 @@ pub function binds_a_name_twice(fd: ast.FuncDecl): bool {
   false
 }
 
+// The calls in `fd` of the functions and the methods with a name in `want`. A
+// call of a local value with such a name is not one.
+pub function collect_calls(fd: ast.FuncDecl, want: util.NameIndex, own acc: astwalk.CallSite[]): astwalk.CallSite[] {
+  let found: astwalk.CallSite[] = [];
+  for st in fd.body {
+    found = astwalk.collect_calls_stmt(st, want, found);
+  }
+  if found.len() == 0 {
+    return acc;
+  }
+  for st in resolve_func(fd).func.body {
+    acc = astwalk.collect_calls_stmt(st, want, acc);
+  }
+  acc
+}
+
+// `fd` with its bindings resolved when one of them has a name in `names`.
+pub function apart(fd: ast.FuncDecl, names: util.NameIndex): ast.FuncDecl {
+  let resolved = resolve_func(fd);
+  for b in resolved.bindings {
+    if names.has(b.name) {
+      return resolved.func;
+    }
+  }
+  fd
+}
+
 pub function resolve_func(fd: ast.FuncDecl): ResolvedFunction {
   let reserved: string[] = [];
   for n in astwalk.collect_bound_stmts(fd.body, []) {

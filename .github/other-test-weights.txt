@@ -415,6 +415,7 @@ TestStructFieldAppendAliasDifferential 5
 TestSupervisedServeInterpFallback 7
 TestSwarBitOpsInterp 2
 TestSyscallFloorRefusedOnWasm 120
+TestTCPAgainstLinux 25
 TestTLSClientAgainstGo 24
 TestTLSClientAgainstGoInterp 203
 TestTLSServerAgainstGo 30

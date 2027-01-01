@@ -1,0 +1,8 @@
+internal/stdlib/std/pdf/cmap/tables.fern holds data from two projects of Adobe:
+- The predefined character maps of PDF: https://github.com/adobe-type-tools/cmap-resources
+- The characters of the collections CNS1, GB1, Japan1 and Korea1: https://github.com/adobe-type-tools/mapping-resources-pdf
+
+Copyright 1990-2023 Adobe. All rights reserved.
+The two projects have the BSD 3-Clause license. The full license text is in LICENSE.txt.
+
+scripts/gen-pdf-cmaps.py writes the module from copies of the two projects.

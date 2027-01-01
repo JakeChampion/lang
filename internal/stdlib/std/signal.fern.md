@@ -17,6 +17,7 @@ A program reaches the signal builtins only through this module. The `signal_*` b
 ## Executable example
 
 ```fern test name=std-signal-example
+import "std/option";
 import "std/signal";
 
 function main(): i32 {

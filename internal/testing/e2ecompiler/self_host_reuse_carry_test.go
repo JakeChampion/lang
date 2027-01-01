@@ -70,7 +70,7 @@ function main(): i32 {
   let reads: i64 = 0;
   let k: i64 = 0;
   while (k < 200) {
-    let id: i64 = k * 4 + 2;
+    let id: frames.StreamId = frames.stream_at(2, k);
     s = s.on_frame(frames.StreamFrame(frames.StreamData { stream: id, offset: 0 as i64, data: [1, 2, 3], fin: true }));
     let before: i64 = __heap_alloc_count();
     s = s.read(id);

@@ -190,12 +190,10 @@ function thrown_part(e: jni.Env): Result[(), jni.JavaError] {
 
 // A new exception of the class `name`, with the message `text` and the
 // cause `cause`.
-function throwable(e: jni.Env, name: string, text: string, cause: usize): jni.Local {
+function throwable(e: jni.Env, name: string, text: string, cause: jni.Object): jni.Local {
   let class = jni.find_class(e, name);
   let message = jni.new_string(e, text);
-  let args = jni.jvalues([message.raw(), cause]);
-  let made = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
-  jni.free_args(args);
+  let made = jni.new_object(e, class.borrow(), "(Ljava/lang/String;Ljava/lang/Throwable;)V", [jni.Ref(message.object()), jni.Ref(cause)]);
   jni.delete_local_ref(e, message);
   jni.delete_local_class(e, class);
   made
@@ -205,9 +203,9 @@ function throwable(e: jni.Env, name: string, text: string, cause: usize): jni.Lo
 // that has a cause, and the message of the first cause has the text of the
 // second one.
 function caused(e: jni.Env): string {
-  let inner = throwable(e, "java/lang/IllegalArgumentException", "fern inner", 0 as usize);
-  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.raw());
-  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.raw());
+  let inner = throwable(e, "java/lang/IllegalArgumentException", "fern inner", jni.null());
+  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.object());
+  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.object());
   jni.throw(e, outer.object());
   let text = match jni.check(e) {
     Ok(_) => "no error",

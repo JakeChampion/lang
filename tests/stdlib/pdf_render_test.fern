@@ -1645,6 +1645,23 @@ function test_shape_marks(): test.TestOutcome {
   ])
 }
 
+// The widgets and the text annotations. `CA` is the opacity of each part,
+// and the content after an annotation does not have its state.
+function test_field_marks(): test.TestOutcome {
+  let button = "/Subtype /Widget /FT /Btn /DA (0 0 1 rg /ZaDb 0 Tf) /MK << /CA (n) /BG [0 1 0] /BC [1 0 0] >> /BS << /W 2 >>";
+  let three: (i32, i32)[] = [(8, 8), (4, 4), (2, 8)];
+  let at = (keys: string) => marks("", button + keys, three);
+  let two = ["<< /Rect [2 2 8 14] /Subtype /FreeText /C [0 0 1] /DA (1 0 0 rg) /CA 0.5 >>", "<< /Rect [8 2 14 14] /Subtype /Square /IC [0 1 0] /BS << /W 0 >> >>"];
+  all_of([
+    test.assert_eq(at(" /AS /Yes"), "0 0 255|0 255 0|255 0 0"),
+    test.assert_eq(at(" /AS /Off"), "0 255 0|0 255 0|255 0 0"),
+    test.assert_eq(at(" /AS /Yes /F 2"), [PAPER, PAPER, PAPER].join("|")),
+    // The file has pictures, and no picture for the state `Off`.
+    test.assert_eq(at(" /AS /Off /AP << /N << /Yes 99 0 R >> >>"), [PAPER, PAPER, PAPER].join("|")),
+    test.assert_eq(note_pixel(RED_PAGE, two, [], 5, 8) + "|" + note_pixel(RED_PAGE, two, [], 11, 8), "127 0 128|0 255 0"),
+  ])
+}
+
 // The marks on text. The part of the text goes from (2, 4) to (14, 12).
 function test_text_marks(): test.TestOutcome {
   let usual = " /QuadPoints [2 12 14 12 2 4 14 4]";
@@ -2438,6 +2455,7 @@ function main(): i32 {
   r = r.it("forms", test_forms);
   r = r.it("the appearances of annotations", test_annotations);
   r = r.it("the marks of shapes with no appearance", test_shape_marks);
+  r = r.it("form fields and text annotations with no appearance", test_field_marks);
   r = r.it("the marks on text with no appearance", test_text_marks);
   r = r.it("the marks of lines with no appearance", test_line_marks);
   r = r.it("an annotation that stays upright", test_upright);

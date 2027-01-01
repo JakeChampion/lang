@@ -169,6 +169,19 @@ function test_joining_type(): test.TestOutcome {
   test.assert_eq(got.join(" "), "DualJoining RightJoining JoinCausing Transparent NonJoining NonJoining JoinCausing RightJoining DualJoining LeftJoining")
 }
 
+// No character before U+0300 is a mark or joins, other than the soft
+// hyphen. std/android/text shapes no run that starts with one.
+function test_latin_does_not_join(): test.TestOutcome {
+  let got: string[] = [];
+  for n in 0..0x300 {
+    let c = n as char;
+    if c.is_mark() || unicode.joining_type(c) != unicode.NonJoining {
+      got = got.append(n.to_string());
+    }
+  }
+  test.assert_eq(got.join(" "), "173")
+}
+
 // A letter has the script of its alphabet. A space and a digit are Common,
 // a mark with no alphabet is Inherited, and a private use character and a
 // number that is no character have no script.
@@ -416,6 +429,7 @@ function main(): i32 {
   r = r.it("composition", test_composition);
   r = r.it("page edges", test_page_edges);
   r = r.it("joining_type", test_joining_type);
+  r = r.it("no character before U+0300 joins", test_latin_does_not_join);
   r = r.it("script", test_script);
   r = r.it("script agrees with the ranges", test_script_agrees_with_ranges);
   r = r.it("script_runs", test_script_runs);

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Checks the TCP stack of std/tcp/conn against the one of Linux.
+
+The check makes a TUN device. The program net-tcp.d/host.fern is the host at
+the other end of it. The kernel then connects to the host, and the host
+connects to the kernel. Each transfer compares its bytes. The host loses a
+part of the packets in each direction, for each number of LOSSES.
+
+A TUN device needs the rights of root.
+
+usage: sudo scripts/net-tcp [FERN] [LOSS MTU BYTES]
+"""
+import fcntl
+import os
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE, THERE = "10.77.0.1", "10.77.0.2"
+PATTERN = bytes((i * 7 + i // 256) & 255 for i in range(65536))
+
+# The loss in percent, the MTU, and the bytes of each transfer.
+RUNS = [(0, 1500, 50_000_000), (0, 65000, 50_000_000), (1, 1500, 5_000_000), (5, 1500, 500_000), (20, 1500, 50_000)]
+
+# One transfer takes less than a second with no loss.
+LIMIT_S = 120
+
+
+def device(mtu):
+    """A TUN device that is up, with the address HERE."""
+    name = b"ferntcp%d" % (os.getpid() % 100000)
+    fd = os.open("/dev/net/tun", os.O_RDWR)
+    fcntl.ioctl(fd, 0x400454CA, struct.pack("16sH14s", name, 0x1001, b""))  # TUNSETIFF: TUN, NO_PI
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def address(ip):
+        return struct.pack("16sH2s4s8s", name, socket.AF_INET, b"\0\0", socket.inet_aton(ip), b"")
+
+    fcntl.ioctl(s, 0x8916, address(HERE))  # SIOCSIFADDR
+    fcntl.ioctl(s, 0x891C, address("255.255.255.0"))  # SIOCSIFNETMASK
+    fcntl.ioctl(s, 0x8922, struct.pack("16si12s", name, mtu, b""))  # SIOCSIFMTU
+    flags = struct.unpack("16sH14s", fcntl.ioctl(s, 0x8913, struct.pack("16sH14s", name, 0, b"")))[1]
+    fcntl.ioctl(s, 0x8914, struct.pack("16sH14s", name, flags | 1, b""))  # SIOCSIFFLAGS: UP
+    s.close()
+    return fd
+
+
+def expected(n):
+    return (PATTERN * (n // len(PATTERN) + 1))[:n]
+
+
+def read_all(c):
+    out = bytearray()
+    while True:
+        b = c.recv(1 << 20)
+        if not b:
+            return bytes(out)
+        out += b
+
+
+def connected(port):
+    c = socket.create_connection((THERE, port), timeout=LIMIT_S)
+    c.settimeout(LIMIT_S)
+    return c
+
+
+class Check:
+    def __init__(self, size):
+        self.size = size
+        self.faults = []
+
+    def expect(self, what, good):
+        if not good:
+            self.faults.append(what)
+
+    def echo(self, n):
+        c = connected(7)
+        data = os.urandom(n)
+
+        def write():
+            c.sendall(data)
+            c.shutdown(socket.SHUT_WR)
+
+        t = threading.Thread(target=write)
+        t.start()
+        got = read_all(c)
+        t.join()
+        c.close()
+        self.expect(f"an echo of {n} bytes gave {len(got)} bytes", got == data)
+
+    def count(self):
+        c = connected(9)
+        c.sendall(expected(self.size))
+        c.shutdown(socket.SHUT_WR)
+        got = read_all(c)
+        c.close()
+        self.expect(f"the host counted {got!r} bytes of {self.size}", got == str(self.size).encode())
+
+    def source(self):
+        c = connected(19)
+        got = read_all(c)
+        c.close()
+        self.expect(f"the source gave {len(got)} bytes of {self.size}", got == expected(self.size))
+
+    def refused(self):
+        try:
+            connected(81).close()
+            self.expect("port 81 accepted a connection", False)
+        except ConnectionRefusedError:
+            pass
+
+    def own(self, listener):
+        """The connection that the host opens."""
+        c, _ = listener.accept()
+        c.settimeout(LIMIT_S)
+        got = read_all(c)
+        c.close()
+        self.expect(f"the connection of the host gave {len(got)} bytes of {self.size}", got == expected(self.size))
+
+    def guarded(self, name, work):
+        """Runs `work` and keeps its error."""
+        def run():
+            t = time.monotonic()
+            try:
+                work()
+            except Exception as e:  # noqa: BLE001
+                self.faults.append(f"{name}: {type(e).__name__}: {e}")
+            print(f"  {name}: {time.monotonic() - t:.2f} s", flush=True)
+        return run
+
+
+def run(host, loss, mtu, size):
+    print(f"loss {loss}%, MTU {mtu}, {size} bytes", flush=True)
+    check = Check(size)
+    fd = device(mtu)
+    listener = socket.create_server((HERE, 0))
+    listener.settimeout(LIMIT_S)
+    port = listener.getsockname()[1]
+    p = subprocess.Popen([host, str(loss), str(mtu), str(port), str(size)], stdin=fd, stdout=fd)
+    try:
+        own = threading.Thread(target=check.guarded("the host connects", lambda: check.own(listener)))
+        own.start()
+        check.guarded("a closed port", check.refused)()
+        check.guarded("one byte", lambda: check.echo(1))()
+        check.guarded("echo", lambda: check.echo(min(size, 3_000_000)))()
+        check.guarded("count", check.count)()
+        check.guarded("source", check.source)()
+        eight = [threading.Thread(target=check.guarded("one echo of eight", lambda: check.echo(min(size // 8, 1_000_000)))) for _ in range(8)]
+        for t in eight:
+            t.start()
+        for t in eight + [own]:
+            t.join()
+        check.expect(f"the host ended with {p.poll()}", p.poll() is None)
+    finally:
+        p.terminate()
+        p.wait()
+        listener.close()
+        os.close(fd)
+    return check.faults
+
+
+def main():
+    fern = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bin", "fern")
+    runs = [tuple(int(a) for a in sys.argv[2:5])] if len(sys.argv) > 4 else RUNS
+    with tempfile.TemporaryDirectory() as work:
+        host = os.path.join(work, "host")
+        subprocess.run([fern, "-O", "-stdlib", os.path.join(ROOT, "internal", "stdlib"), "-o", host, os.path.join(ROOT, "scripts", "net-tcp.d", "host.fern")], check=True)
+        faults = [f"loss {r[0]}%, MTU {r[1]}: {f}" for r in runs for f in run(host, *r)]
+    for f in faults:
+        print("FAIL " + f)
+    print("net-tcp: " + ("failed" if faults else "passed"))
+    return 1 if faults else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,35 @@
+// A local with the name of a builtin is the local, and the builtin comes
+// back after its scope.
+struct Plain { n: i32 }
+
+function shadowed(n: i32): i32 {
+  if n > 0 {
+    let print = (p: Plain): i32 => p.n + 1;
+    let write = (x: i32): i32 => x + 2;
+    return print(Plain { n: n }) + write(n);
+  }
+  print("the builtin");
+  0
+}
+
+function given(read_link: (i32) => i32, eprint: (i32) => i32): i32 {
+  read_link(3) + eprint(4)
+}
+
+function probes(n: i32): string {
+  let out = "";
+  if n > 0 {
+    function target_os(): string { "mine" }
+    let target_arch = (): string => "ours";
+    out = target_os() + target_arch();
+  }
+  let os = target_os();
+  f"{out} {os.len() > 0 && os != "mine"} {target_arch() != "ours"}"
+}
+
+function main(): i32 {
+  print(f"{shadowed(1)} {shadowed(0)} {given((x: i32): i32 => x * 2, (x: i32): i32 => x * 3)}");
+  print(probes(1));
+  print(probes(0));
+  0
+}

@@ -4676,13 +4676,44 @@ func holdsOpenArrayPart(t ast.Type) bool {
 
 // keepsOpenArray reports that e, a value of the type t, is or holds an empty
 // array literal that nothing gives an element type. An array literal whose
-// elements do not join has its E034 instead.
+// elements do not join has its E034 instead. An element that has an error of
+// its own can be the one that gives the type, so the array has no E020 too.
 func (c *checker) keepsOpenArray(t ast.Type, e ast.Expr) bool {
 	root := litStepRoot(e)
 	if lit, ok := root.(*ast.ArrayLit); ok && c.joinFailedArrays[lit] {
 		return false
 	}
-	return holdsOpenArray(t) && openArrayLit(e) || holdsOpenArrayPart(t) && !readsLocal(root)
+	return holdsOpenArray(t) && openArrayLit(e) || holdsOpenArrayPart(t) && !readsLocal(root) && !c.arrayElemFailed(root)
+}
+
+// arrayElemFailed reports an array literal that is or is in e, and that has an
+// element with an error at any depth.
+func (c *checker) arrayElemFailed(e ast.Expr) bool {
+	switch x := litStepRoot(e).(type) {
+	case *ast.ArrayLit:
+		return c.literalFailed(x)
+	case *ast.TupleLit:
+		return slices.ContainsFunc(x.Elems, c.arrayElemFailed)
+	case *ast.Index:
+		return c.arrayElemFailed(x.Array)
+	}
+	return false
+}
+
+// literalFailed reports an error in e or in an element of the literal e.
+func (c *checker) literalFailed(e ast.Expr) bool {
+	if c.failedExprs[e] {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return slices.ContainsFunc(x.Elems, c.literalFailed)
+	case *ast.TupleLit:
+		return slices.ContainsFunc(x.Elems, c.literalFailed)
+	case *ast.Call:
+		return slices.ContainsFunc(x.Args, c.literalFailed)
+	}
+	return false
 }
 
 func (c *checker) errOpenArray(pos ast.Position) {

@@ -1,6 +1,6 @@
 import "./platforms";
 import "./ast";
-import "./astwalk";
+import "./lexical";
 import "./util";
 import "./capvocab";
 import "./treeshake";
@@ -413,10 +413,7 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
   while qi < order.len() {
     let fd = mod.funcs[order[qi]];
 
-    let calls: astwalk.CallSite[] = [];
-    for bi in 0..fd.body.len() {
-      calls = astwalk.collect_calls_stmt(fd.body[bi], want, calls);
-    }
+    let calls = lexical.collect_calls(fd, want, []);
     for ci in 0..calls.len() {
       let cap = capability_of(calls[ci].name);
       if cap.len() == 0 && util.has_str(direct, calls[ci].name) && pkg_of(pkgs, fd.module).len() > 0 {
