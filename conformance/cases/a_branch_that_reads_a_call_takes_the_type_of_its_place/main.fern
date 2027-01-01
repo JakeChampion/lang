@@ -1,0 +1,49 @@
+// A branch that reads a part of a call takes its type from the place of the
+// whole value block.
+struct Bx[T] {
+  v: T,
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function show(a: u64): () {
+  print(a);
+}
+
+function calls(c: bool, big: u64): () {
+  show(if c { ident([18000000000000000000])[0] } else { 1 });
+  show((if c { ident((18000000000000000001, 1)).0 } else { 2 }) + 1);
+  show(match big {
+    1 => 3,
+    _ => ident(Bx { v: 18000000000000000003 }).v,
+  });
+  print(big + (if c { ident([4])[0] } else { 5 }));
+  let a: Option[u64] = Some(if c { ident([18000000000000000005])[0] } else { 6 });
+  match a {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print("none");
+    }
+  }
+}
+
+function steps(c: bool, big: u64): () {
+  show(if c { [3].append(18000000000000000006)[1] } else { 7 });
+  print(big + (if c { [3].append(8)[1] } else { 9 }));
+  print((if c { -[3].append(2)[1] + 9 } else { 9 }) + big);
+  show(ident(if c { [3].append(18000000000000000009)[1] } else { 10 }));
+  print(if c { [3].append(5000000000)[1] } else { 11 });
+}
+
+function main(): i32 {
+  let big: u64 = 18000000000000000000;
+  calls(true, big);
+  calls(false, big);
+  steps(true, big);
+  steps(false, big);
+  0
+}
