@@ -10,6 +10,8 @@ Each function takes a face: the index of a weight in the `Fonts`. `face_for` giv
 
 A `Fonts` can also hold faces for italic text. `system_with_italics` and `load_with_italics` add them, and `italic_for` gives the index of one. A family with no italic design gets its upright font with a slant. A `Fonts` with no italic face shows italic text upright.
 
+`with_fixed` adds faces in which each letter has the same width, for source text. `fixed_for` gives the index of one. A `Fonts` with no such face shows that text in its upright face.
+
 A face does not have each character. For a character that the face does not have, a `Fallback` gives a font that has it. `covering` finds the fallback font of each character of a text, and gives the `Fonts` with them. It takes a function that gives the font files to try, in order. `system_fallbacks` gives the function for the fallback order of the system. Call `covering` before a text is measured or drawn, and keep the `Fonts` that it gives.
 
 `fallback` makes a fallback that tries a list of fonts first, and `with_fallback` gives it to a `Fonts`. Each font file loads one time, and the fallback keeps the font of each code point. A character that is not covered takes the face. The height of a line comes from the face alone.
@@ -63,6 +65,7 @@ Each function that makes a glyph or a sprite takes the `Cache` and gives it back
 <<module introduction>>=
 // This module measures text and draws it with the fonts of the device.
 import "std/android";
+import "core/cmp";
 import "core/map";
 import "std/android/draw";
 import "std/android/fonts";
@@ -78,9 +81,13 @@ import "std/utf8";
 
 ```fern
 <<fonts>>=
-// `weights` has the weight of each face, and `slanted` tells which faces
-// are for italic text.
-pub struct Fonts { faces: truetype.Font[], weights: i32[], slanted: bool[], more: Fallback }
+// The text that a face is for.
+@derive(cmp.Eq)
+pub enum Style { Upright, Italic, Fixed }
+
+// `weights` has the weight of each face, and `styles` the text that it is
+// for.
+pub struct Fonts { faces: truetype.Font[], weights: i32[], styles: Style[], more: Fallback }
 
 // The fonts for the characters that the faces do not have: the fonts that
 // are loaded and the name of each, the font for each code point and weight
@@ -92,27 +99,39 @@ const FALLBACK: i32 = 64;
 
 // Fonts with no fallback.
 pub function from_faces(faces: truetype.Font[], weights: i32[]): Fonts {
-  Fonts { faces: faces, weights: weights, slanted: uprights(weights.len()), more: fallback([]) }
+  Fonts { faces: faces, weights: weights, styles: uprights(weights.len()), more: fallback([]) }
 }
 
-function uprights(n: i32): bool[] {
-  let out: bool[] = [];
+function uprights(n: i32): Style[] {
+  let out: Style[] = [];
   for i in 0..n {
-    out = out.append(false);
+    out = out.append(Upright);
   }
   out
+}
+
+// `fs` with the faces `faces` for the text `style`, one for each weight of
+// `weights`.
+function with_faces(fs: Fonts, faces: truetype.Font[], weights: i32[], style: Style): Fonts {
+  let (all, ws, styles) = (fs.faces, fs.weights, fs.styles);
+  for i in 0..faces.len().min(weights.len()) {
+    all = all.append(faces[i]);
+    ws = ws.append(weights[i]);
+    styles = styles.append(style);
+  }
+  Fonts { ...fs, faces: all, weights: ws, styles: styles }
 }
 
 // `fs` with the faces `faces` for italic text, one for each weight of
 // `weights`.
 pub function (fs: Fonts) with_italics(faces: truetype.Font[], weights: i32[]): Fonts {
-  let (all, ws, slanted) = (fs.faces, fs.weights, fs.slanted);
-  for i in 0..faces.len().min(weights.len()) {
-    all = all.append(faces[i]);
-    ws = ws.append(weights[i]);
-    slanted = slanted.append(true);
-  }
-  Fonts { ...fs, faces: all, weights: ws, slanted: slanted }
+  with_faces(fs, faces, weights, Italic)
+}
+
+// `fs` with the faces `faces` for text in letters of one width, one for
+// each weight of `weights`.
+pub function (fs: Fonts) with_fixed(faces: truetype.Font[], weights: i32[]): Fonts {
+  with_faces(fs, faces, weights, Fixed)
 }
 
 // A fallback that tries the fonts `given` first.
@@ -259,7 +278,7 @@ pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics:
   let files = Files { paths: [], parsed: [] };
   let got: Option[truetype.Font][] = [];
   let weights: i32[] = [];
-  let slanted: bool[] = [];
+  let styles: Style[] = [];
   for i in 0..found.len().min(ws.len()) {
     let face: Option[truetype.Font] = None;
     if let Some(f) = found[i] {
@@ -269,7 +288,7 @@ pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics:
     }
     got = got.append(face);
     weights = weights.append(ws[i]);
-    slanted = slanted.append(false);
+    styles = styles.append(Upright);
   }
   for i in 0..italics.len().min(italic_ws.len()) {
     let face: Option[truetype.Font] = None;
@@ -280,9 +299,9 @@ pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics:
     }
     got = got.append(face);
     weights = weights.append(italic_ws[i]);
-    slanted = slanted.append(true);
+    styles = styles.append(Italic);
   }
-  Fonts { faces: filled(got), weights: weights, slanted: slanted, more: fallback([]) }
+  Fonts { faces: filled(got), weights: weights, styles: styles, more: fallback([]) }
 }
 
 // The font files that a load parsed: the path and the index of each, and
@@ -391,27 +410,33 @@ pub function system_with_italics(ctx: android.App, family: string, ws: i32[], it
 // The upright face of `fs` with the weight nearest to `weight`: 400 is
 // regular and 700 is bold.
 pub function face_for(fs: Fonts, weight: i32): i32 {
-  nearest(fs, weight, false).max(0)
+  nearest(fs, weight, Upright).max(0)
 }
 
 // The face of `fs` for italic text with the weight nearest to `weight`, or
 // the face of `face_for` when `fs` has no face for italic text.
 pub function italic_for(fs: Fonts, weight: i32): i32 {
-  let at = nearest(fs, weight, true);
-  if at < 0 {
-    return face_for(fs, weight);
-  }
-  at
+  styled_for(fs, weight, Italic)
 }
 
-// The face with the weight nearest to `weight` among the faces that are
-// for italic text or not, as `slanted` tells, or -1.
-function nearest(fs: Fonts, weight: i32, slanted: bool): i32 {
+// As `italic_for`, for text in letters of one width.
+pub function fixed_for(fs: Fonts, weight: i32): i32 {
+  styled_for(fs, weight, Fixed)
+}
+
+function styled_for(fs: Fonts, weight: i32, style: Style): i32 {
+  let at = nearest(fs, weight, style);
+  if at < 0 { face_for(fs, weight) } else { at }
+}
+
+// The face with the weight nearest to `weight` among the faces for the text
+// `style`, or -1.
+function nearest(fs: Fonts, weight: i32, style: Style): i32 {
   let best = -1;
   let far = 1 << 20;
-  for i in 0..fs.weights.len().min(fs.slanted.len()) {
+  for i in 0..fs.weights.len().min(fs.styles.len()) {
     let d = (fs.weights[i] - weight).abs();
-    if fs.slanted[i] == slanted && d < far {
+    if fs.styles[i] == style && d < far {
       far = d;
       best = i;
     }

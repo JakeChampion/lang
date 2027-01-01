@@ -1,0 +1,56 @@
+import "std/array";
+import "std/string";
+import "std/test";
+import "./document";
+import "./wrap";
+
+const LINES: string[] = ["", "abcd", "abcdefghij", "éàüöñ", "x"];
+
+function test_rows(): test.TestOutcome {
+  let w = wrap.wrap(LINES, 4);
+  let out: string[] = [];
+  for row in 0..w.rows() {
+    let line = w.line_of(row);
+    let (a, b) = w.part(LINES[line], row - w.firsts[line]);
+    out = out.append(line.to_string() + LINES[line].slice_snap(a, b));
+  }
+  test.assert_eq(out.join(" "), "0 1abcd 2abcd 2efgh 2ij 3éàüö 3ñ 4x")
+}
+
+// Each place of the text has a cell, and the cell gives the place back.
+function test_cells(): test.TestOutcome {
+  for cols in [1, 3, 4, 100] {
+    let w = wrap.wrap(LINES, cols);
+    for i in 0..LINES.len() {
+      for col in 0..LINES[i].len() + 1 {
+        if LINES[i].slice_snap(0, col).len() != col {
+          continue;
+        }
+        let p = document.Pos { line: i, col: col };
+        let (row, c) = w.cell(LINES, p);
+        if w.place(LINES, row, c) != p || c > cols || row >= w.rows() {
+          return test.fail(f"{cols} columns, line {i}, byte {col}: row {row}, letter {c}");
+        }
+      }
+    }
+  }
+  test.pass()
+}
+
+function test_outside(): test.TestOutcome {
+  let w = wrap.wrap(LINES, 4);
+  let out: string[] = [];
+  for (row, col) in [(-5, 2), (99, 99), (4, 99), (1, -3)] {
+    let p = w.place(LINES, row, col);
+    out = out.append(f"{p.line}:{p.col}");
+  }
+  test.assert_eq(out.join(" "), "0:0 4:1 2:10 1:0")
+}
+
+function main(): i32 {
+  let r = test.new("the rows of the editor");
+  r = r.it("cuts long lines", test_rows);
+  r = r.it("has a cell for each place", test_cells);
+  r = r.it("gives the nearest place", test_outside);
+  r.finish()
+}

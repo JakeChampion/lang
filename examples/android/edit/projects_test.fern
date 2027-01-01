@@ -1,0 +1,28 @@
+import "std/filesystem";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./projects";
+
+function test_files(): test.TestOutcome {
+  let root = filesystem.make_temporary_directory("projects").unwrap_or("/tmp");
+  for name in ["b.fern", "game/main.fern", "game/levels/one.txt", "a.fern", ".hidden"] {
+    if !projects.write(root + "/" + name, name) {
+      return test.fail("cannot write " + name);
+    }
+  }
+  let all = projects.files(root).join(" ");
+  projects.remove(root, root + "/game/levels/one.txt");
+  projects.remove(root, root + "/b.fern");
+  let left = projects.files(root).join(" ");
+  let dirs = filesystem.entries(root + "/game").unwrap_or([]).join(" ");
+  let text = filesystem.read(root + "/game/main.fern").unwrap_or("");
+  let _ = filesystem.remove_tree(root);
+  test.assert_eq(all + "|" + left + "|" + dirs + "|" + text, "a.fern b.fern game/levels/one.txt game/main.fern|a.fern game/main.fern|main.fern|game/main.fern")
+}
+
+function main(): i32 {
+  let r = test.new("the files of the projects");
+  r = r.it("lists, writes and removes files", test_files);
+  r.finish()
+}

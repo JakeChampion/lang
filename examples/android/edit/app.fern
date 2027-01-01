@@ -1,0 +1,107 @@
+// Fern Edit: an editor for Fern programs that checks, builds and runs them
+// on the phone, with no Java code. program.fern has the program. This file
+// gives it the phone: the files of the app, the keyboard, the clipboard, and
+// the processes of machine.fern. The compiler is a program of the APK.
+import "std/android";
+import "std/android/clipboard";
+import "std/android/keyboard";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/filesystem";
+import "std/log";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "./machine";
+import "./page";
+import "./program";
+import "./projects";
+import "./tools";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// The ident of the loop for the process with the number 0 of machine.fern.
+// The other process has the next ident.
+const PROCESSES: i32 = android.IDENT_APP;
+
+// The type of the text for the keyboard: more than one line, and no
+// corrections.
+const INPUT_CODE: i32 = android.INPUT_PLAIN | 131072;
+
+const SAMPLES: string[] = ["hello.fern", "guess.fern", "life.fern"];
+
+function keys(ctx: android.App, text: string, caret: i32, raise: bool): () {
+  if raise {
+    keyboard.show(ctx, text, INPUT_CODE, 0);
+  }
+  keyboard.set_text_at(ctx, text, caret);
+}
+
+function phone(ctx: android.App, m: machine.Machine): program.Phone {
+  program.Phone {
+    root: m.kit.root,
+    files: (): string[] => projects.files(m.kit.root),
+    read: (path: string): Option[string] => filesystem.read(path).ok(),
+    write: (path: string, text: string): bool => projects.write(path, text),
+    remove: (path: string): () => projects.remove(m.kit.root, path),
+    serve: (): () => m.serve(),
+    tell: (text: string): u8[] => m.tell(text),
+    unserve: (): () => m.unserve(),
+    build: (path: string): string => m.build(path),
+    start: (path: string): string => m.start(path),
+    feed: (line: string): () => m.feed(line),
+    stop: (): () => m.stop(),
+    keys: (text: string, caret: i32, raise: bool): () => keys(ctx, text, caret, raise),
+    copy: (text: string): () => { let _ = clipboard.set_text(ctx, "Fern", text); },
+    paste: (): string => clipboard.text(ctx).unwrap_or(""),
+    meta: (): i32 => android.key_meta(ctx),
+    heard: (e: android.Event): Option[page.Msg] => heard(m, e),
+  }
+}
+
+function heard(m: machine.Machine, e: android.Event): Option[page.Msg] {
+  match e {
+    android.Ready(ident) => if ident == PROCESSES || ident == PROCESSES + 1 { m.heard(ident - PROCESSES) } else { None },
+    android.Posted(android.MEMORY, _) => Some(page.Trim),
+    _ => None,
+  }
+}
+
+function watch(fd: i32, which: i32): () {
+  if !android.watch(fd, PROCESSES + which) {
+    log.warn("edit: the loop does not hear a process");
+  }
+}
+
+// The first start of the app makes the projects with some programs.
+function prepare(ctx: android.App, root: string): () {
+  if filesystem.entries(root).is_ok() {
+    return;
+  }
+  for name in SAMPLES {
+    let text = utf8.from_bytes_lossy(android.asset(ctx, name).unwrap_or([]));
+    let _ = projects.write(root + "/" + name, text);
+  }
+}
+
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
+  let root = android.data_dir(ctx) + "/projects";
+  prepare(ctx, root);
+  let target = if target_arch() == "arm64" { "arm64-android" } else { "x86-64-android" };
+  let kit = tools.Kit { fern: android.program_path(ctx, "fern_main"), target: target, root: root, cache: android.cache_dir(ctx) };
+  let m = machine.machine(kit, watch, (fd: i32): () => android.unwatch(fd));
+  let sys = phone(ctx, m);
+  let _ = app.run(ctx, program.start(sys), program.program(sys));
+  m.close();
+  log.info("edit: closed");
+  0 as usize
+}

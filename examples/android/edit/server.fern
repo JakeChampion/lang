@@ -1,0 +1,283 @@
+// The language server of the compiler, as the editor speaks to it: the
+// messages that go to its standard input, and the answers that come from its
+// standard output. This file knows no process, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/json";
+import "std/option";
+import "std/string";
+import "std/utf8";
+import "./document";
+
+// An error or a warning of the compiler, from `from` to `to`.
+pub struct Problem { from: document.Pos, to: document.Pos, warning: bool, code: string, message: string }
+
+// A name that completes the word at the caret.
+pub struct Offer { label: string, detail: string }
+
+// A declaration of a file, for its outline.
+pub struct Symbol { name: string, detail: string, line: i32 }
+
+// What a request asks for. The answer has the number of the request only, so
+// the client keeps its question.
+@derive(cmp.Eq)
+pub enum Ask { Start, Outline, Complete, Define, Hover, Format }
+
+// A message of the server. The places of `Problems` and of `Place` count
+// UTF-16 units: `columns` makes them columns of the document.
+pub enum Answer {
+  Problems(string, Problem[]),
+  Ready,
+  Symbols(Symbol[]),
+  Offers(Offer[]),
+  Place(string, document.Pos),
+  Note(string),
+  // The text of the whole file in the form of `fern -fmt`, or "" when the
+  // file has it or cannot have it.
+  Formatted(string),
+  Nothing,
+}
+
+// The bytes that came and are no whole message yet, and the questions that
+// have no answer.
+pub struct Client { bytes: u8[], next: i32, asked: (i32, Ask)[] }
+
+pub function client(): Client {
+  Client { bytes: [], next: 1, asked: [] }
+}
+
+pub function (c: Client) waits_for(a: Ask): bool {
+  for (_, other) in c.asked {
+    if other == a {
+      return true;
+    }
+  }
+  false
+}
+
+// The bytes of the message `body` for the server.
+function framed(body: string): string {
+  "Content-Length: " + body.len().to_string() + "\r\n\r\n" + body
+}
+
+function quote(s: string): string {
+  "\"" + json.escape(s) + "\""
+}
+
+function notice(method: string, params: string): string {
+  framed("{\"jsonrpc\":\"2.0\",\"method\":" + quote(method) + ",\"params\":" + params + "}")
+}
+
+// The URI of the file `path`. The server takes a path with no escape.
+function uri(path: string): string {
+  "file://" + path
+}
+
+function path_of(u: string): string {
+  u.remove_prefix("file://")
+}
+
+// The client after it asked `a`, and the message of the question.
+function (c: Client) ask(a: Ask, method: string, params: string): (Client, string) {
+  let body = "{\"jsonrpc\":\"2.0\",\"id\":" + c.next.to_string() + ",\"method\":" + quote(method) + ",\"params\":" + params + "}";
+  (Client { ...c, next: c.next + 1, asked: c.asked.append((c.next, a)) }, framed(body))
+}
+
+// The first message, for the project in the directory `root`.
+pub function (c: Client) start(root: string): (Client, string) {
+  let (next, hello) = c.ask(Start, "initialize", "{\"processId\":null,\"rootUri\":" + quote(uri(root)) + ",\"capabilities\":{}}");
+  (next, hello + notice("initialized", "{}"))
+}
+
+// The server reads the file `path` from the editor and not from the disk
+// after `opened`, until `closed`.
+pub function opened(path: string, text: string): string {
+  notice("textDocument/didOpen", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + ",\"languageId\":\"fern\",\"version\":1,\"text\":" + quote(text) + "}}")
+}
+
+pub function changed(path: string, version: i32, text: string): string {
+  notice("textDocument/didChange", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + ",\"version\":" + version.to_string() + "},\"contentChanges\":[{\"text\":" + quote(text) + "}]}")
+}
+
+pub function closed(path: string): string {
+  notice("textDocument/didClose", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "}}")
+}
+
+// Asks for the declarations of `path`. The server answers in order, so the
+// answer also tells that it has checked the last text.
+pub function (c: Client) outline(path: string): (Client, string) {
+  c.ask(Outline, "textDocument/documentSymbol", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "}}")
+}
+
+// Asks for the text of `path` in the form of `fern -fmt`.
+pub function (c: Client) format(path: string): (Client, string) {
+  c.ask(Format, "textDocument/formatting", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "},\"options\":{\"tabSize\":2,\"insertSpaces\":true}}")
+}
+
+// Asks `a` about the place `p` of the document `d` of the file `path`.
+pub function (c: Client) about(a: Ask, path: string, d: document.Document, p: document.Pos): (Client, string) {
+  let method = match a {
+    Complete => "textDocument/completion",
+    Define => "textDocument/definition",
+    _ => "textDocument/hover",
+  };
+  let character = units(d.lines[p.line], p.col);
+  c.ask(a, method, "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "},\"position\":{\"line\":" + p.line.to_string() + ",\"character\":" + character.to_string() + "}}")
+}
+
+// The count of UTF-16 units of the first `col` bytes of `line`.
+pub function units(line: string, col: i32): i32 {
+  let n = 0;
+  for c in line.slice_snap(0, col).chars() {
+    n += if c as i32 > 65535 { 2 } else { 1 };
+  }
+  n
+}
+
+// The column of the place that is `n` UTF-16 units into `line`.
+pub function column(line: string, n: i32): i32 {
+  let left = n;
+  let col = 0;
+  for c in line.chars() {
+    if left <= 0 {
+      break;
+    }
+    left -= if c as i32 > 65535 { 2 } else { 1 };
+    col += c.to_string().len();
+  }
+  col
+}
+
+// The place `p` of the server as a place of `d`.
+pub function in_document(d: document.Document, p: document.Pos): document.Pos {
+  if p.line >= d.lines.len() {
+    return d.end();
+  }
+  document.Pos { line: p.line, col: column(d.lines[p.line], p.col) }
+}
+
+// The client after the bytes `more` of the server, and the answers in them.
+pub function (c: Client) take(more: u8[]): (Client, Answer[]) {
+  let bytes = c.bytes.concat(more);
+  let out: Answer[] = [];
+  let asked = c.asked;
+  let at = 0;
+  while true {
+    let Some((from, to)) = message_at(bytes, at) else {
+      break;
+    };
+    let (id, answer) = read(utf8.from_bytes_lossy(bytes[from:to]), asked);
+    asked = asked.filter((q: (i32, Ask)): bool => q.0 != id);
+    out = out.append(answer);
+    at = to;
+  }
+  (Client { bytes: bytes.slice(at, bytes.len()), next: c.next, asked: asked }, out)
+}
+
+const LENGTH: string = "content-length:";
+
+// The body of the message whose header starts at `at`, when all of it came.
+function message_at(bytes: u8[], at: i32): Option[(i32, i32)] {
+  let end = at;
+  while end + 3 < bytes.len() && !(bytes[end] == 13 as u8 && bytes[end + 1] == 10 as u8 && bytes[end + 2] == 13 as u8) {
+    end += 1;
+  }
+  if end + 3 >= bytes.len() {
+    return None;
+  }
+  let size = 0;
+  for line in utf8.from_bytes_lossy(bytes[at:end]).split("\r\n") {
+    if line.starts_with_ci(LENGTH) {
+      size = line.drop(LENGTH.len()).trim().parse_radix[i32](10).unwrap_or(0);
+    }
+  }
+  let from = end + 4;
+  if from + size > bytes.len() { None } else { Some((from, from + size)) }
+}
+
+// The number of the question that the message `body` answers, or 0, and the
+// answer.
+function read(body: string, asked: (i32, Ask)[]): (i32, Answer) {
+  let Ok(m) = json.parse_document(body) else {
+    return (0, Nothing);
+  };
+  if text_at(m, 0, "method") == "textDocument/publishDiagnostics" {
+    let params = member(m, 0, "params");
+    return (0, Problems(path_of(text_at(m, params, "uri")), items(m, member(m, params, "diagnostics")).map((n: i32): Problem => problem(m, n))));
+  }
+  let id = number_at(m, 0, "id");
+  for (n, a) in asked {
+    if n == id {
+      return (id, reply(m, member(m, 0, "result"), a));
+    }
+  }
+  (0, Nothing)
+}
+
+// The member `key` of the value `n` of `m`, or -1.
+function member(m: json.Document, n: i32, key: string): i32 {
+  if n < 0 { -1 } else { m.get(n, key).unwrap_or(-1) }
+}
+
+function text_at(m: json.Document, n: i32, key: string): string {
+  let v = member(m, n, key);
+  if v < 0 { "" } else { m.as_string(v).unwrap_or("") }
+}
+
+function number_at(m: json.Document, n: i32, key: string): i32 {
+  let v = member(m, n, key);
+  if v < 0 { 0 } else { m.as_i64(v).unwrap_or(0i64) as i32 }
+}
+
+// The items of the array `n` of `m`.
+function items(m: json.Document, n: i32): i32[] {
+  let out: i32[] = [];
+  if n < 0 || !m.is_array(n) {
+    return out;
+  }
+  let c = m.first(n).unwrap_or(-1);
+  while c >= 0 {
+    out = out.append(c);
+    c = m.next(n, c).unwrap_or(-1);
+  }
+  out
+}
+
+function place(m: json.Document, range: i32, end: string): document.Pos {
+  let p = member(m, range, end);
+  document.Pos { line: number_at(m, p, "line"), col: number_at(m, p, "character") }
+}
+
+function problem(m: json.Document, n: i32): Problem {
+  let range = member(m, n, "range");
+  Problem { from: place(m, range, "start"), to: place(m, range, "end"), warning: number_at(m, n, "severity") == 2, code: text_at(m, n, "code"), message: text_at(m, n, "message") }
+}
+
+function reply(m: json.Document, result: i32, a: Ask): Answer {
+  match a {
+    Start => Ready,
+    Outline => Symbols(symbols(m, items(m, result), "")),
+    Complete => Offers(items(m, member(m, result, "items")).map((n: i32): Offer => Offer { label: text_at(m, n, "label"), detail: text_at(m, n, "detail") })),
+    Define => defined(m, result),
+    Hover => Note(text_at(m, member(m, result, "contents"), "value")),
+    Format => Formatted(items(m, result).map((n: i32): string => text_at(m, n, "newText")).join("")),
+  }
+}
+
+// The server gives one place, or null for a name that it does not know.
+function defined(m: json.Document, result: i32): Answer {
+  let to = text_at(m, result, "uri");
+  if to == "" { Nothing } else { Place(path_of(to), place(m, member(m, result, "range"), "start")) }
+}
+
+// The declarations `ns` and those in them, in the order of the file.
+function symbols(m: json.Document, ns: i32[], inside: string): Symbol[] {
+  let out: Symbol[] = [];
+  for n in ns {
+    let name = inside + text_at(m, n, "name");
+    let at = place(m, member(m, n, "selectionRange"), "start");
+    out = out.append(Symbol { name: name, detail: text_at(m, n, "detail"), line: at.line });
+    out = out.concat(symbols(m, items(m, member(m, n, "children")), name + "."));
+  }
+  out
+}

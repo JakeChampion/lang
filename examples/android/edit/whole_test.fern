@@ -1,0 +1,139 @@
+// Runs the editor with the compiler of the environment variable FERN: the
+// screen is that of the simulator, and the files, the server, the builds and
+// the programs are real.
+import "std/android";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/clock";
+import "std/filesystem";
+import "std/option";
+import "std/poll";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./document";
+import "./machine";
+import "./page";
+import "./program";
+import "./projects";
+import "./tools";
+
+// What the test holds: the descriptors that the editor waits for, with their
+// numbers, and the text of the keyboard.
+struct Rig { dir: string, m: machine.Machine, waits: Cell[(i32, i32)[]], keys: Cell[string] }
+
+function rig(fern: string): Rig {
+  let dir = filesystem.make_temporary_directory("edit").unwrap_or("/tmp");
+  let root = dir + "/projects";
+  let _ = projects.write(root + "/hello.fern", "function main(): i32 {\n  print(\"Hello\");\n  0\n}\n");
+  let waits: Cell[(i32, i32)[]] = cell_new([]);
+  let watch = (fd: i32, which: i32): () => waits.set(waits.get().append((fd, which)));
+  let unwatch = (fd: i32): () => waits.set(waits.get().filter((w: (i32, i32)): bool => w.0 != fd));
+  let kit = tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, root: root, cache: dir + "/cache" };
+  let _ = filesystem.make_directories(kit.cache);
+  Rig { dir: dir, m: machine.machine(kit, watch, unwatch), waits: waits, keys: cell_new("") }
+}
+
+function phone(r: Rig): program.Phone {
+  let m = r.m;
+  program.Phone {
+    root: m.kit.root,
+    files: (): string[] => projects.files(m.kit.root),
+    read: (path: string): Option[string] => filesystem.read(path).ok(),
+    write: (path: string, s: string): bool => projects.write(path, s),
+    remove: (path: string): () => projects.remove(m.kit.root, path),
+    serve: (): () => m.serve(),
+    tell: (s: string): u8[] => m.tell(s),
+    unserve: (): () => m.unserve(),
+    build: (path: string): string => m.build(path),
+    start: (path: string): string => m.start(path),
+    feed: (line: string): () => m.feed(line),
+    stop: (): () => m.stop(),
+    keys: (s: string, _: i32, _: bool): () => r.keys.set(s),
+    copy: (_: string): () => {},
+    paste: (): string => "",
+    meta: (): i32 => 0,
+    heard: (_: android.Event): Option[page.Msg] => None,
+  }
+}
+
+// The editor after its processes answered and `done` is true, or after a
+// minute.
+function until(own s: sim.Sim[page.Model, page.Msg], r: Rig, done: (page.Model) => bool): own sim.Sim[page.Model, page.Msg] {
+  let end = clock.monotonic_nanos() + 60000000000i64;
+  while !done(s.shell.app) && clock.monotonic_nanos() < end {
+    let waits = r.waits.get();
+    let k = if waits.len() == 0 { -1 } else { poll.wait(waits.map((w: (i32, i32)): i32 => w.0), 50) };
+    if k >= 0 {
+      if let Some(msg) = r.m.heard(waits[k].1) {
+        s = sim.send(s, msg);
+      }
+    } else {
+      s = sim.after(s, 200i64);
+    }
+  }
+  s
+}
+
+// The person types `t` as with a keyboard of keys.
+function typed(own s: sim.Sim[page.Model, page.Msg], t: string): own sim.Sim[page.Model, page.Msg] {
+  for c in t.chars() {
+    s = if c == '\n' { sim.key(s, 66) } else { sim.event(s, android.Char(c as i32)) };
+  }
+  s
+}
+
+function ended(m: page.Model): bool {
+  m.work == page.Idle
+}
+
+function closed(r: Rig): () {
+  r.m.close();
+  let _ = filesystem.remove_tree(r.dir);
+}
+
+// An error that the person types shows its message. The person corrects it,
+// and runs the program.
+function test_whole(): test.TestOutcome {
+  let r = rig(env("FERN").unwrap_or(""));
+  let p = phone(r);
+  let s = sim.start(program.start(p), program.program(p), text.from_faces([], []), 720, 1280, 2.0);
+  s = sim.tap(s, "hello.fern");
+  s = sim.send(s, page.Touched(document.Pos { line: 1, col: 99 }));
+  s = typed(s, "\nprint(nope);");
+  s = until(s, r, (m: page.Model): bool => m.problems.len() > 0);
+  let problem = if s.shell.app.problems.len() > 0 { s.shell.app.problems[0].message } else { "no problem" };
+  for _ in 0.."nope);".len() {
+    s = sim.key(s, 67);
+  }
+  s = typed(s, "\"again\");");
+  s = until(s, r, (m: page.Model): bool => m.problems.len() == 0 && !m.doc.changed());
+  let clean = s.shell.app.problems.len();
+  s = until(sim.tap(s, "Run"), r, ended);
+  let out = s.shell.app.output;
+  closed(r);
+  test.assert_eq(f"{problem} | {clean} | {out}", "cannot find \"nope\" in this scope | 0 | Hello\nagain\nThe program ended with the status 0.\n")
+}
+
+// The Stop button ends a program that does not end.
+function test_stop(): test.TestOutcome {
+  let r = rig(env("FERN").unwrap_or(""));
+  let p = phone(r);
+  let s = sim.start(program.start(p), program.program(p), text.from_faces([], []), 720, 1280, 2.0);
+  s = sim.tap(s, "hello.fern");
+  s = sim.send(s, page.Touched(document.Pos { line: 1, col: 99 }));
+  s = typed(s, "\nwhile true {}");
+  s = until(sim.tap(s, "Run"), r, (m: page.Model): bool => m.output.contains("Hello") || ended(m));
+  let running = s.shell.app.work == page.Running;
+  s = until(sim.tap(s, "Stop"), r, ended);
+  let out = s.shell.app.output;
+  closed(r);
+  test.assert_eq(f"{running} {out}", "true Hello\nThe program ended with the status 137.\n")
+}
+
+function main(): i32 {
+  let r = test.new("the editor with a compiler");
+  r = r.it("finds an error, and runs the program after the correction", test_whole);
+  r = r.it("stops a program", test_stop);
+  r.finish()
+}

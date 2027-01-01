@@ -1,0 +1,137 @@
+// The client of the language server. It also speaks with the
+// server of the compiler that the environment variable FERN names.
+import "std/option";
+import "std/process";
+import "std/string";
+import "std/test";
+import "./document";
+import "./server";
+
+const SOURCE: string = "struct Point { x: i32 }\n\nfunction area(p: Point): i32 {\n  p.x * é\n}\n";
+
+function told(a: server.Answer): string {
+  match a {
+    server.Problems(path, ps) => {
+      let out = "problems " + path;
+      for p in ps {
+        out += f" {p.from.line}:{p.from.col}-{p.to.col} {p.code} {p.warning}";
+      }
+      out
+    },
+    server.Ready => "ready",
+    server.Symbols(ss) => {
+      let out = "symbols";
+      for s in ss {
+        out += f" {s.name}@{s.line}";
+      }
+      out
+    },
+    server.Offers(os) => {
+      let out = "offers";
+      for o in os {
+        out += f" {o.label}:{o.detail}";
+      }
+      out
+    },
+    server.Place(path, p) => f"place {path} {p.line}:{p.col}",
+    server.Note(t) => "note " + t,
+    server.Formatted(t) => "formatted " + t,
+    server.Nothing => "nothing",
+  }
+}
+
+function lines(answers: server.Answer[]): string {
+  let out: string[] = [];
+  for a in answers {
+    out = out.append(told(a));
+  }
+  out.join("\n")
+}
+
+function message(body: string): string {
+  f"Content-Length: {body.len()}\r\n\r\n{body}"
+}
+
+// The answers come in pieces that end in a header, in a body and in a letter.
+function test_pieces(): test.TestOutcome {
+  let (c, _) = server.client().start("/p");
+  let (c2, _) = c.outline("/p/a.fern");
+  let all = message("{\"id\":1,\"result\":{}}") + message("{\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"file:///p/a.fern\",\"diagnostics\":[{\"range\":{\"start\":{\"line\":1,\"character\":2},\"end\":{\"line\":1,\"character\":5}},\"severity\":2,\"code\":\"E001\",\"message\":\"é\"}]}}") + message("{\"id\":9,\"result\":[]}") + message("{\"id\":2,\"result\":null}");
+  for size in [1, 7, 1000] {
+    let k = c2;
+    let out: server.Answer[] = [];
+    let bytes = all.bytes();
+    let at = 0;
+    while at < bytes.len() {
+      let to = (at + size).min(bytes.len());
+      let (next, answers) = k.take(bytes.slice(at, to));
+      k = next;
+      out = out.concat(answers);
+      at = to;
+    }
+    let got = lines(out);
+    if got != "ready\nproblems /p/a.fern 1:2-5 E001 true\nnothing\nsymbols" {
+      return test.fail(f"in pieces of {size}: {got}");
+    }
+    if k.waits_for(server.Outline) || k.bytes.len() > 0 {
+      return test.fail("a question has no answer");
+    }
+  }
+  test.pass()
+}
+
+function test_units(): test.TestOutcome {
+  let line = "é😀x";
+  let all: i32[] = [server.units(line, 0), server.units(line, 2), server.units(line, 6), server.column(line, 1), server.column(line, 3), server.column(line, 9)];
+  test.assert_true(all == [0, 1, 3, 2, 6, 7])
+}
+
+// The next answers of the server until one of them is the answer to `a`.
+function asked(c: server.Client, a: server.Ask, child: process.Child): (server.Client, string) {
+  let out: server.Answer[] = [];
+  let k = c;
+  while k.waits_for(a) {
+    let Ok(chunk) = child.stdout.read_chunk_bytes(65536) else {
+      break;
+    };
+    if chunk.len() == 0 {
+      break;
+    }
+    let (next, answers) = k.take(chunk);
+    k = next;
+    out = out.concat(answers);
+  }
+  (k, lines(out))
+}
+
+function test_compiler(): test.TestOutcome {
+  let Ok(child) = process.spawn(env("FERN").unwrap_or(""), ["-lsp"]) else {
+    return test.fail("the server did not start");
+  };
+  let d = document.open(SOURCE);
+  let (c, hello) = server.client().start("/p");
+  let (c2, outline) = c.outline("/p/a.fern");
+  let first = child.stdin.write(hello + server.opened("/p/a.fern", d.text()) + outline);
+  let (c3, one) = asked(c2, server.Outline, child);
+  let fixed = d.replace(document.Pos { line: 3, col: 8 }, document.Pos { line: 3, col: 10 }, "p.");
+  let (c4, offers) = c3.about(server.Complete, "/p/a.fern", fixed, document.Pos { line: 3, col: 10 });
+  let second = child.stdin.write(server.changed("/p/a.fern", 2, fixed.text()) + offers);
+  let (c5, two) = asked(c4, server.Complete, child);
+  let (c6, define) = c5.about(server.Define, "/p/a.fern", fixed, document.Pos { line: 2, col: 18 });
+  let third = child.stdin.write(define);
+  let (c7, three) = asked(c6, server.Define, child);
+  let (c8, format) = c7.format("/p/a.fern");
+  let fourth = child.stdin.write(server.changed("/p/a.fern", 3, "function  main( ): i32 {\n0\n}\n") + format);
+  let (_, four) = asked(c8, server.Format, child);
+  let _ = process.finish(child);
+  let want = "ready\nproblems /p/a.fern 3:8-9 P001 false\nsymbols\nproblems /p/a.fern 4:0-1 P001 false\noffers x:i32\nplace /p/a.fern 0:7\nproblems /p/a.fern\nformatted function main(): i32 {\n  0\n}\n";
+  test.assert_eq(one + "\n" + two + "\n" + three + "\n" + four, want)
+}
+
+function main(): i32 {
+  let r = test.new("the client of the language server");
+  r = r.it("reads answers in pieces", test_pieces);
+  r = r.it("counts UTF-16 units", test_units);
+  r = r.it("speaks with the compiler", test_compiler);
+  r.finish()
+}

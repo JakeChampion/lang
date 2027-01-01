@@ -1,0 +1,52 @@
+// The files of the projects, which are all below one directory. This module
+// makes no Android call.
+import "core/cmp";
+import "std/array";
+import "std/filesystem";
+import "std/option";
+import "std/result";
+import "std/string";
+
+// The most files that the list has.
+const MOST: i32 = 2000;
+
+// The type bits of the mode of a directory.
+const DIRECTORY: u32 = 16384u32;
+
+// The path in `root` of each file, in the order of the alphabet. A name that
+// starts with a dot is not in the list.
+pub function files(root: string): string[] {
+  let out: string[] = [];
+  let open = [""];
+  while open.len() > 0 && out.len() < MOST {
+    let dir = open.last().unwrap_or("").to_owned();
+    open = open.drop_last(1);
+    for e in filesystem.entries_ino(root + "/" + dir).unwrap_or([]) {
+      if e.name.starts_with(".") {
+        continue;
+      }
+      if e.kind == DIRECTORY {
+        open = open.append(dir + e.name + "/");
+      } else {
+        out = out.append(dir + e.name);
+      }
+    }
+  }
+  cmp.sort_by(out, (a: string, b: string): i32 => a.cmp(b))
+}
+
+// Writes the file `path`, and makes its directory.
+pub function write(path: string, text: string): bool {
+  let dir = path.slice_snap(0, path.last_index_of("/").unwrap_or(0));
+  filesystem.make_directories(dir).is_ok() && filesystem.write(path, text).is_ok()
+}
+
+// Removes the file `path`, and each directory in `root` that it leaves
+// empty.
+pub function remove(root: string, path: string): () {
+  let _ = filesystem.remove(path);
+  let dir = path.slice_snap(0, path.last_index_of("/").unwrap_or(0));
+  while dir.len() > root.len() && filesystem.remove_directory(dir).is_ok() {
+    dir = dir.slice_snap(0, dir.last_index_of("/").unwrap_or(0));
+  }
+}
