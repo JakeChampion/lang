@@ -1,6 +1,7 @@
 // The bus of the processor of the NES machine. Each read and each write
 // takes one cycle, and the rest of the machine goes on at each of them.
 import "../block";
+import "../gun";
 import "./apu";
 import "./cart";
 import "./ppu";
@@ -83,6 +84,15 @@ function pad(g: block.Block, at: i32): i32 {
   own & 1
 }
 
+// The bits of the light gun in the second port: no light, and the trigger.
+function light(g: block.Block): i32 {
+  let w = block.get(g, state.GUN);
+  if w == gun.NONE {
+    return 0;
+  }
+  (if ppu.seen(g) { 0 } else { 8 }) | (if gun.fires(w) { 0x10 } else { 0 })
+}
+
 function port(g: block.Block, a: i32): i32 {
   if a == 0x4015 {
     return apu.status(g);
@@ -92,7 +102,7 @@ function port(g: block.Block, a: i32): i32 {
     return open & 0xE0 | pad(g, 0);
   }
   if a == 0x4017 {
-    return open & 0xE0 | pad(g, 8);
+    return open & 0xE0 | pad(g, 8) | light(g);
   }
   if a < 0x4020 { open } else { cart.read(g, a) }
 }
