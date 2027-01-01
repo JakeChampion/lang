@@ -1,6 +1,8 @@
 package checker
 
 import (
+	"slices"
+
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
@@ -21,13 +23,13 @@ func (c *checker) guardSendArg(arg ast.Expr, pname string, at ast.Type, s *scope
 			if c.isSendParam(capture.Name, s) {
 				continue
 			}
-			if why := c.sendUnsafeReason(capture.Type, map[string]bool{}); why != "" {
+			if why := c.sendUnsafeReason(capture.Type, nil, map[string]bool{}); why != "" {
 				c.errfCode(arg.Pos(), "E100", "closure passed to `send` parameter %q captures %q of type %s, which cannot cross a worker boundary: %s", pname, capture.Name, capture.Type, why)
 			}
 		}
 		return
 	}
-	if why := c.sendUnsafeReason(at, map[string]bool{}); why != "" {
+	if why := c.sendUnsafeReason(at, nil, map[string]bool{}); why != "" {
 		c.errfCode(arg.Pos(), "E100", "argument to `send` parameter %q has type %s, which cannot cross a worker boundary: %s", pname, at, why)
 	}
 }
@@ -83,18 +85,20 @@ func (c *checker) capturedAcrossSend(name string, s *scope) string {
 }
 
 // sendUnsafeReason is why a value of type t cannot be copied into another
-// worker's heap, or "" when every part of it can. A name in seen is on the
-// path above and holds nothing its parent did not refuse.
-func (c *checker) sendUnsafeReason(t ast.Type, seen map[string]bool) string {
+// worker's heap, or "" when every part of it can. own has the type parameters
+// of the declaration that holds t: the argument for each one is a part of its
+// own. seen has the declarations whose fields the walk has read, which give the
+// same answer for each instance.
+func (c *checker) sendUnsafeReason(t ast.Type, own []string, seen map[string]bool) string {
 	switch v := t.(type) {
 	case ast.StrType, ast.SliceType:
 		return "a view borrows another value's storage"
 	case ast.ArrayType:
-		return c.sendUnsafeReason(v.Elem, seen)
+		return c.sendUnsafeReason(v.Elem, own, seen)
 	case ast.StreamType:
-		return c.sendUnsafeReason(v.Elem, seen)
+		return c.sendUnsafeReason(v.Elem, own, seen)
 	case ast.TupleType:
-		return c.sendUnsafeReasonList(v.Elems, seen)
+		return c.sendUnsafeReasonList(v.Elems, own, seen)
 	case *ast.FuncType:
 		return "a function value carries its environment"
 	case ast.DynTraitType:
@@ -102,7 +106,7 @@ func (c *checker) sendUnsafeReason(t ast.Type, seen map[string]bool) string {
 	case ast.HandleType:
 		return "a resource handle is not copied"
 	case ast.ParamType:
-		if c.paramBoundSend(v.Name) {
+		if slices.Contains(own, v.Name) || c.paramBoundSend(v.Name) {
 			return ""
 		}
 		return "type parameter " + v.Name + " is not known to be send-safe"
@@ -111,9 +115,9 @@ func (c *checker) sendUnsafeReason(t ast.Type, seen map[string]bool) string {
 	case ast.ProjType:
 		return "type parameter " + v.String() + " is not known to be send-safe"
 	case ast.StructType:
-		return c.sendUnsafeStructReason(v, seen)
+		return c.sendUnsafeStructReason(v, own, seen)
 	case ast.EnumType:
-		return c.sendUnsafeEnumReason(v, seen)
+		return c.sendUnsafeEnumReason(v, own, seen)
 	}
 	return ""
 }
@@ -139,7 +143,10 @@ func (c *checker) paramBoundSend(name string) bool {
 
 const sendFinalizer = "its `drop` releases what the value owns, and a copy would own it too"
 
-func (c *checker) sendUnsafeStructReason(v ast.StructType, seen map[string]bool) string {
+func (c *checker) sendUnsafeStructReason(v ast.StructType, own []string, seen map[string]bool) string {
+	if len(v.Args) == 0 && slices.Contains(own, v.Name) {
+		return ""
+	}
 	if v.Name == "Cell" {
 		return "a Cell is shared by aliasing"
 	}
@@ -147,7 +154,7 @@ func (c *checker) sendUnsafeStructReason(v ast.StructType, seen map[string]bool)
 		return "a built-in handle owns a descriptor"
 	}
 	if seen[v.Name] {
-		return ""
+		return c.sendUnsafeReasonList(v.Args, own, seen)
 	}
 	if sd, ok := c.info.Structs[v.Name]; ok && sd.MustConsume {
 		return "a @must_consume value carries an obligation that a copy would double"
@@ -155,27 +162,25 @@ func (c *checker) sendUnsafeStructReason(v ast.StructType, seen map[string]bool)
 	if c.hasDropImpl(v.Name) {
 		return sendFinalizer
 	}
-	seen[v.Name] = true
-	defer delete(seen, v.Name)
-	if why := c.sendUnsafeReasonList(v.Args, seen); why != "" {
+	if why := c.sendUnsafeReasonList(v.Args, own, seen); why != "" || seen[v.Name] {
 		return why
 	}
+	seen[v.Name] = true
 	sd, ok := c.info.Structs[v.Name]
 	if !ok {
 		return ""
 	}
-	sub := declArgs(sd.TypeParams, v.Args)
 	for _, f := range sd.Fields {
-		if why := c.sendUnsafeReason(substituteType(f.Type, sub), seen); why != "" {
+		if why := c.sendUnsafeReason(f.Type, sd.TypeParams, seen); why != "" {
 			return why
 		}
 	}
 	return ""
 }
 
-func (c *checker) sendUnsafeEnumReason(v ast.EnumType, seen map[string]bool) string {
+func (c *checker) sendUnsafeEnumReason(v ast.EnumType, own []string, seen map[string]bool) string {
 	if seen[v.Name] {
-		return ""
+		return c.sendUnsafeReasonList(v.Args, own, seen)
 	}
 	if ed, ok := c.info.Enums[v.Name]; ok && ed.MustConsume {
 		return "a @must_consume value carries an obligation that a copy would double"
@@ -183,29 +188,25 @@ func (c *checker) sendUnsafeEnumReason(v ast.EnumType, seen map[string]bool) str
 	if c.hasDropImpl(v.Name) {
 		return sendFinalizer
 	}
-	seen[v.Name] = true
-	defer delete(seen, v.Name)
-	if why := c.sendUnsafeReasonList(v.Args, seen); why != "" {
+	if why := c.sendUnsafeReasonList(v.Args, own, seen); why != "" || seen[v.Name] {
 		return why
 	}
+	seen[v.Name] = true
 	ed, ok := c.info.Enums[v.Name]
 	if !ok {
 		return ""
 	}
-	sub := declArgs(ed.TypeParams, v.Args)
 	for _, variant := range ed.Variants {
-		for _, pt := range variant.Payloads {
-			if why := c.sendUnsafeReason(substituteType(pt, sub), seen); why != "" {
-				return why
-			}
+		if why := c.sendUnsafeReasonList(variant.Payloads, ed.TypeParams, seen); why != "" {
+			return why
 		}
 	}
 	return ""
 }
 
-func (c *checker) sendUnsafeReasonList(ts []ast.Type, seen map[string]bool) string {
+func (c *checker) sendUnsafeReasonList(ts []ast.Type, own []string, seen map[string]bool) string {
 	for _, t := range ts {
-		if why := c.sendUnsafeReason(t, seen); why != "" {
+		if why := c.sendUnsafeReason(t, own, seen); why != "" {
 			return why
 		}
 	}
