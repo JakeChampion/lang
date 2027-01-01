@@ -14,8 +14,9 @@ import "./cell";
 
 // `head` is the word after the newest line. `high` is not 0 when the lines
 // are in two parts: the `high` oldest lines are at the end of the array,
-// and the others go from the start of the array to `head`.
-pub struct Scrollback { limit: i32, cells: i32[], start: i32[], size: i32[], first: i32, count: i32, head: i32, high: i32 }
+// and the others go from the start of the array to `head`. `next` is the
+// number of the next line to come. A line keeps its number while it is here.
+pub struct Scrollback { next: i64, limit: i32, cells: i32[], start: i32[], size: i32[], first: i32, count: i32, head: i32, high: i32 }
 
 // The bit of `size` that tells that the line continues on the next line.
 const WRAPPED: i32 = 0x40000000;
@@ -23,7 +24,7 @@ const WRAPPED: i32 = 0x40000000;
 const FIRST_WORDS: i32 = 1024;
 
 pub function new(limit: i32): Scrollback {
-  Scrollback { limit: if limit < 0 { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 }
+  Scrollback { next: 0i64, limit: if limit < 0 { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 }
 }
 
 function zeros(n: i32): i32[] {
@@ -85,13 +86,13 @@ function (own s: Scrollback) drop_oldest(): Scrollback {
 // Removes the newest line. The caller reads the line before this call.
 pub function (own s: Scrollback) drop_newest(): Scrollback {
   if s.count <= 1 {
-    return Scrollback { ...s, count: 0, head: 0, high: 0 };
+    return Scrollback { ...s, next: s.next - s.count as i64, count: 0, head: 0, high: 0 };
   }
   let at = s.at(s.count - 1);
   // The newest line can be the last line of the part at the end of the
   // array. Then all the lines are in one part again.
   let high = if s.high == s.count { 0 } else { s.high };
-  Scrollback { ...s, count: s.count - 1, head: at, high: high }
+  Scrollback { ...s, next: s.next - 1i64, count: s.count - 1, head: at, high: high }
 }
 
 // Moves the lines to a larger array that has room for `more` words, in
@@ -152,7 +153,7 @@ pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: bo
   s = s.room(words);
   let slot = s.slot(s.count);
   let size = if wrapped { n | WRAPPED } else { n };
-  Scrollback { ...s, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words }
+  Scrollback { ...s, next: s.next + 1i64, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words }
 }
 
 // Removes each line, and gives the memory back.

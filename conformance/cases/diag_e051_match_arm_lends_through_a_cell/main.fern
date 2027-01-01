@@ -1,0 +1,18 @@
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): () {}
+
+function kept(n: i32, h: Handle): own Option[Handle] {
+  match n {
+    0 => None,
+    _ => {
+      let held: Cell[Option[Handle]] = cell_new(None);
+      held.set(Some(h));
+      held.get()
+    },
+  }
+}
+
+function main(): i32 {
+  0
+}

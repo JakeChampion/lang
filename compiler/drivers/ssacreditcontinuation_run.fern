@@ -4,6 +4,7 @@ import "../semlower";
 import "../ircore";
 import "../ast";
 import "../ssa";
+import "../ssaform";
 import "../ssa_lift";
 import "../ssacreditcontinuation" as continuation;
 import "../ssacreditreuse" as reuse;
@@ -177,7 +178,7 @@ function controls(sub: ircore.Sub, wrapper: ssa.SFunc): () {
   }
   expect(check(sub, cycling(wrapper)), "handoff", "unsupported caller origin cycle");
   expect(check(sub, sparse_ids.rename(cycling(wrapper))), "handoff", "unsupported caller origin cycle");
-  expect(check(sub, ssa.form(wrapper).f), "handoff", "proved checked storage wrapper continuation");
+  expect(check(sub, ssaform.form(wrapper).f), "handoff", "proved checked storage wrapper continuation");
   expect(check(sub, sparse_ids.hole(sparse_ids.rename(wrapper), 0)), "handoff", "unavailable caller origin operand");
   expect(check(sub, sparse_ids.hole(sparse_ids.rename(wrapper), 1)), "handoff", "unavailable caller origin phi");
   expect(check(sub, sparse_ids.hole(sparse_ids.rename(wrapper), 2)), "handoff", "unavailable caller origin terminator");

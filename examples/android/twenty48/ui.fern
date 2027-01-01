@@ -1,4 +1,4 @@
-// The look of Fern 2048: the board, the scores and the pages of the app, in
+// The look of Fern 2048: the board, the scores and the launcher icon, in
 // the dot-matrix style of look.fern. It draws on a frame and does no other
 // I/O, so the host tests it on a frame in memory.
 import "std/android/draw";
@@ -14,36 +14,46 @@ pub const SLIDE_S: f64 = 0.09;
 
 pub const GROW_S: f64 = 0.11;
 
-// `time` is the seconds since the last move. `live` tells that the player
-// can continue the game. `sure` tells that the NEW button asks for a second
-// tap. `scores` is the table of the best scores, and `place` the place in it
-// of the game that ended, or -1. `top` is the height of the part of the
-// window that the system covers. `sound` tells that the sound is on.
-pub struct View { page: i32, game: board.Game, time: f64, live: bool, sure: bool, scores: i32[], place: i32, top: i32, sound: bool }
+// The seconds in which the score of a move shows, and the part of them in
+// which it goes up.
+pub const GAIN_S: f64 = 0.7;
+
+const RISE_S: f64 = 0.2;
+
+// The seconds of the ring around a large tile that merged, and the least
+// power of such a tile.
+const RING_S: f64 = 0.3;
+
+pub const RING_POWER: i32 = 7;
 
 // Where the board is on the window: it starts at `x0` and `y0`, and each
 // cell is `cell` pixels wide with `gap` pixels around it. The scores are in
-// the bar at `bar_y`. The buttons `undo` and `fresh` are below the board.
-pub struct Layout { x0: i32, y0: i32, side: i32, cell: i32, gap: i32, bar_y: i32, undo: look.Rect, fresh: look.Rect }
+// the bar at `bar_y`. The rows of buttons start at `row_y`, each one is
+// `row_h` high, and `space` is between two rows. `card` is the card of a game
+// that stopped.
+pub struct Layout { x0: i32, y0: i32, side: i32, cell: i32, gap: i32, bar_y: i32, row_y: i32, row_h: i32, space: i32, card: look.Rect }
 
-// The layout of a window of `w` by `h`: the board and its buttons are in
-// the middle of the room below the bar.
-pub function layout(w: i32, h: i32, top: i32): Layout {
-  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
-  let y = bar_y + arcade.dp(w, h, 58);
+// The layout of a window of `w` by `h` with a board of `n` by `n` and `rows`
+// rows of buttons: all of it is together in the middle of the room below
+// `top`.
+pub function layout(w: i32, h: i32, top: i32, n: i32, rows: i32): Layout {
+  let y = arcade.at_least(top, arcade.dp(w, h, 12));
+  let bar = arcade.dp(w, h, 84);
   let space = arcade.dp(w, h, 20);
-  let bh = arcade.dp(w, h, 48);
-  let most = h - y - 2 * space - bh;
+  let bh = arcade.dp(w, h, 52);
+  let below = rows * (bh + space);
+  let most = h - y - bar - space - below;
   if most > w - 2 * arcade.dp(w, h, 16) {
     most = w - 2 * arcade.dp(w, h, 16);
   }
   let gap = arcade.at_least(most / 44, 1);
-  let cell = (most - 5 * gap) / board.SIDE;
-  let side = cell * board.SIDE + 5 * gap;
+  let cell = (most - (n + 1) * gap) / n;
+  let side = cell * n + (n + 1) * gap;
   let x0 = (w - side) / 2;
-  let y0 = y + (h - y - side - 2 * space - bh) / 2;
-  let bw = (side - space) / 2;
-  let by = y0 + side + space;
+  let bar_y = y + (h - y - bar - side - space - below) / 2;
+  let y0 = bar_y + bar;
+  let cw = side * 92 / 100;
+  let ch = arcade.dp(w, h, 160);
   Layout {
     x0: x0,
     y0: y0,
@@ -51,44 +61,101 @@ pub function layout(w: i32, h: i32, top: i32): Layout {
     cell: cell,
     gap: gap,
     bar_y: bar_y,
-    undo: look.Rect { x: x0, y: by, w: bw, h: bh },
-    fresh: look.Rect { x: x0 + side - bw, y: by, w: bw, h: bh },
+    row_y: y0 + side + space,
+    row_h: bh,
+    space: space,
+    card: look.Rect { x: x0 + (side - cw) / 2, y: y0 + (side - ch) / 2, w: cw, h: ch },
   }
 }
 
-// The top left corner of the cell `c` on the window.
-pub function cell_corner(l: Layout, c: i32): (i32, i32) {
+// The place of the button `k` of the `count` buttons of the row `row` below
+// the board.
+pub function (l: Layout) slot(row: i32, k: i32, count: i32): look.Rect {
+  let gap = l.space / 2;
+  let bw = (l.side - (count - 1) * gap) / count;
+  look.Rect { x: l.x0 + k * (bw + gap), y: l.row_y + row * (l.row_h + l.space), w: bw, h: l.row_h }
+}
+
+// The place of the button `k` of the two buttons on the card.
+pub function (l: Layout) on_card(k: i32): look.Rect {
+  let inside = l.space * 4 / 5;
+  let bw = (l.card.w - 3 * inside) / 2;
+  look.Rect { x: l.card.x + inside + k * (bw + inside), y: l.card.y + l.card.h - inside - l.row_h, w: bw, h: l.row_h }
+}
+
+// The top left corner on the window of the cell `c` of a board of `n` by `n`.
+pub function cell_corner(l: Layout, n: i32, c: i32): (i32, i32) {
   let step = l.cell + l.gap;
-  (l.x0 + l.gap + c % board.SIDE * step, l.y0 + l.gap + c / board.SIDE * step)
+  (l.x0 + l.gap + c % n * step, l.y0 + l.gap + c / n * step)
 }
 
-// The color of the tile 2 to the power `power`: a larger tile is brighter,
-// and a tile of 2048 or more is red.
+// The colors of the tiles from 2: grey to white, then orange, and red for
+// 2048. The tiles above it go through purple and blue to green.
+const COLORS: i32[] = [
+  45, 45, 45,
+  80, 80, 80,
+  115, 115, 115,
+  155, 155, 155,
+  200, 200, 200,
+  255, 255, 255,
+  255, 222, 200,
+  255, 184, 140,
+  255, 145, 85,
+  255, 100, 40,
+  215, 25, 33,
+  150, 10, 70,
+  115, 25, 125,
+  75, 45, 165,
+  30, 80, 195,
+  0, 115, 150,
+  0, 125, 85,
+];
+
+// The color of the tile 2 to the power `power`.
 pub function tile_color(power: i32): i32 {
-  if power >= board.GOAL {
-    return look.red();
+  let k = power - 1;
+  if k >= COLORS.len() / 3 {
+    k = COLORS.len() / 3 - 1;
   }
-  let v = 45 + 23 * (power - 1);
-  draw.rgb(v, v, v)
+  draw.rgb(COLORS[3 * k], COLORS[3 * k + 1], COLORS[3 * k + 2])
 }
 
 function number_color(power: i32): i32 {
-  if power >= 5 && power < board.GOAL {
+  if power >= 4 && power < board.GOAL {
     return look.bg();
   }
   look.ink()
 }
 
+// The number on a tile. A number of more than 4 digits is in K, which is
+// 1024, or in M, which is 1024 K.
+pub function number(power: i32): string {
+  if power >= 20 {
+    return (1 << power - 20).to_string() + "M";
+  }
+  if power >= 14 {
+    return (1 << power - 10).to_string() + "K";
+  }
+  (1 << power).to_string()
+}
+
 // A tile with its corner at (`x`, `y`) in a cell of `cell` pixels, at
-// `percent` of its size.
-function tile(f: draw.Frame, x: i32, y: i32, cell: i32, power: i32, percent: i32): () {
+// `percent` of its size. The dots of a long number are small, so they touch.
+pub function tile(f: draw.Frame, x: i32, y: i32, cell: i32, power: i32, percent: i32): () {
   let side = cell * percent / 100;
   if side < 4 {
     return;
   }
-  let r = look.Rect { x: x + (cell - side) / 2, y: y + (cell - side) / 2, w: side, h: side };
-  f.round_rect(r.x, r.y, side, side, side / 8, tile_color(power));
-  look.dots_in(f, r, (1 << power).to_string(), arcade.at_least(side / 14, 1), number_color(power));
+  let left = x + (cell - side) / 2;
+  let top = y + (cell - side) / 2;
+  f.round_rect(left, top, side, side, side / 8, tile_color(power));
+  let text = number(power);
+  let p = matrix.fit_pitch(text, side * 88 / 100, arcade.at_least(side / 14, 1));
+  let dot = p / 2;
+  if text.len() > 2 {
+    dot = (p * 3 + 4) / 5;
+  }
+  matrix.text_dots(f, left + (side - matrix.width(text, p)) / 2, top + (side - matrix.height(p)) / 2, text, p, dot, number_color(power));
 }
 
 function has(cells: [i32], c: i32): bool {
@@ -111,45 +178,69 @@ function part(time: f64, length: f64): f64 {
   time / length
 }
 
-// The size in percent of a merged tile at the part `p` of its growth: it
-// becomes larger than its cell, then it goes back.
-function pop(p: f64): i32 {
-  100 + (48.0 * p * (1.0 - p)) as i32
+// The size in percent of a merged tile of the power `power` at the part `p`
+// of its growth: it becomes larger than its cell, then it goes back. A
+// larger tile grows more.
+function pop(p: f64, power: i32): i32 {
+  100 + ((40 + 8 * power) as f64 * p * (1.0 - p)) as i32
+}
+
+// Tells that the tiles of the game `g` move at `time` seconds after the last
+// move.
+pub function moves(g: board.Game, time: f64): bool {
+  (g.fresh.len() > 0 || g.slides.len() > 0) && time < SLIDE_S + GROW_S
 }
 
 // Tells that the picture of the game `g` changes at `time` seconds after
 // the last move.
-pub function moves(g: board.Game, time: f64): bool {
-  g.fresh.len() > 0 && time < SLIDE_S + GROW_S
+pub function animates(g: board.Game, time: f64): bool {
+  moves(g, time) || g.gain > 0 && time < GAIN_S
 }
 
 function tiles(f: draw.Frame, l: Layout, g: board.Game, time: f64): () {
+  let n = board.side(g.now.cells);
   if g.slides.len() > 0 && time < SLIDE_S {
     // A tile goes fast at first and slowly at its end.
     let left = 1.0 - part(time, SLIDE_S);
     let p = 1.0 - left * left;
     for s in g.slides {
-      let a = cell_corner(l, s.from);
-      let b = cell_corner(l, s.to);
+      let a = cell_corner(l, n, s.from);
+      let b = cell_corner(l, n, s.to);
       tile(f, a.0 + ((b.0 - a.0) as f64 * p) as i32, a.1 + ((b.1 - a.1) as f64 * p) as i32, l.cell, s.power, 100);
     }
     return;
   }
   let grown = part(time - SLIDE_S, GROW_S);
-  for c in 0..board.CELLS {
+  for c in 0..g.now.cells.len() {
     let v = g.now.cells[c];
-    if v == 0 {
+    if v == 0 || has(g.merged, c) {
       continue;
     }
     let percent = 100;
     if has(g.fresh, c) {
       percent = (100.0 * grown) as i32;
-    } else if has(g.merged, c) {
-      percent = pop(grown);
     }
-    let at = cell_corner(l, c);
+    let at = cell_corner(l, n, c);
     tile(f, at.0, at.1, l.cell, v, percent);
   }
+  // A merged tile is larger than its cell for a time, so it is on top.
+  for c in g.merged {
+    let at = cell_corner(l, n, c);
+    tile(f, at.0, at.1, l.cell, g.now.cells[c], pop(grown, g.now.cells[c]));
+    ring(f, at.0 + l.cell / 2, at.1 + l.cell / 2, l.cell, g.now.cells[c], time - SLIDE_S);
+  }
+}
+
+// The ring of dots that goes out from a large tile that merged, `time`
+// seconds after the merge.
+function ring(f: draw.Frame, cx: i32, cy: i32, cell: i32, power: i32, time: f64): () {
+  if power < RING_POWER || time >= RING_S {
+    return;
+  }
+  let p = part(time, RING_S);
+  let radius = cell * 7 / 10 + (cell as f64 * p * 0.5) as i32;
+  let color = look.faded(tile_color(power), (20.0 * (1.0 - p)) as i32);
+  look.dotted_ring(f, cx, cy, radius, arcade.at_least(cell / 24, 1), 24, color);
 }
 
 // The color of an empty cell.
@@ -157,100 +248,104 @@ pub function empty_color(): i32 {
   look.surface()
 }
 
-function grid(f: draw.Frame, l: Layout, v: View): () {
-  for c in 0..board.CELLS {
-    let at = cell_corner(l, c);
+// The board of the game `g` with no buttons.
+pub function grid(f: draw.Frame, l: Layout, g: board.Game, time: f64): () {
+  let n = board.side(g.now.cells);
+  for c in 0..n * n {
+    let at = cell_corner(l, n, c);
     f.round_rect(at.0, at.1, l.cell, l.cell, l.cell / 8, empty_color());
   }
-  tiles(f, l, v.game, v.time);
-  if v.game.past.len() > 0 {
-    look.outlined(f, l.undo, "UNDO", look.muted());
-  } else {
-    look.outlined(f, l.undo, "UNDO", look.outline());
-  }
-  if v.sure {
-    look.pill(f, l.fresh, "SURE?", look.red(), look.ink());
-  } else {
-    look.outlined(f, l.fresh, "NEW", look.muted());
-  }
+  tiles(f, l, g, time);
 }
 
-// The bar: the score and the best score.
-function bar(f: draw.Frame, l: Layout, v: View): () {
-  let w = f.width();
-  let h = f.height();
-  let m = arcade.dp(w, h, 16);
-  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
-  let big = arcade.at_least(arcade.dp(w, h, 4), 1);
-  let y2 = l.bar_y + matrix.height(small) + arcade.dp(w, h, 8);
-  matrix.text(f, m, l.bar_y, "SCORE", small, look.muted());
-  matrix.text(f, m, y2, v.game.now.score.to_string(), big, look.ink());
-  let best = v.game.now.score;
-  if v.scores.len() > 0 && v.scores[0] > best {
-    best = v.scores[0];
-  }
-  let text = best.to_string();
-  matrix.text(f, w - m - matrix.width("BEST", small), l.bar_y, "BEST", small, look.muted());
-  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
-}
-
-// The name of the game.
-pub const NAME: string = "2048";
-
-// The title: the name, a row of tiles, and the table of scores.
-function title(f: draw.Frame, v: View): () {
-  let w = f.width();
-  let h = f.height();
-  let y = arcade.heading(f, v.top, NAME);
-  let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
-  if w <= h {
-    let cell = w * 15 / 100;
-    let gap = w * 3 / 100;
-    let powers = [1, 4, 8, board.GOAL];
-    let x = (w - 4 * cell - 3 * gap) / 2;
-    for k in 0..powers.len() {
-      tile(f, x + k * (cell + gap), y, cell, powers[k], 100);
+// A small board with no numbers, `side` pixels wide, with an edge in `edge`.
+pub function mini(f: draw.Frame, x: i32, y: i32, side: i32, cells: [i32], edge: i32): () {
+  let n = board.side(cells);
+  let t = side / 24 + 1;
+  f.round_rect(x, y, side, side, side / 10, edge);
+  f.round_rect(x + t, y + t, side - 2 * t, side - 2 * t, side / 10, look.bg());
+  let step = (side - 3 * t) / n;
+  for c in 0..n * n {
+    let color = empty_color();
+    if cells[c] > 0 {
+      color = tile_color(cells[c]);
     }
-    y += cell + arcade.dp(w, h, 56);
-  }
-  arcade.table(f, y, end, v.scores, v.place);
-  arcade.buttons(f);
-  if v.live {
-    look.pill(f, arcade.button(w, h), "CONTINUE", look.ink(), look.bg());
+    f.round_rect(x + 2 * t + c % n * step, y + 2 * t + c / n * step, step - t, step - t, t, color);
   }
 }
 
-// The line about the game on the last page.
-function detail(g: board.Game): string {
-  "BEST TILE " + (1 << board.best(g.now.cells)).to_string() + "   MOVES " + g.now.moves.to_string()
+// The direction of each place of `marks`, as dots of a grid of 3 by 3.
+const ARROWS: string[] = ["100110100", "111010000", "001011001", "000010111"];
+
+// The marks of the next tile: for each direction, a small disc in the cell
+// where the move puts the new tile, with the number of the tile and an arrow.
+pub function marks(f: draw.Frame, l: Layout, p: board.Position): () {
+  let n = board.side(p.cells);
+  for dir in 0..4 {
+    if let Some(at) = board.landing(p, dir) {
+      let corner = cell_corner(l, n, at.0);
+      let half = l.cell / 2;
+      let x = corner.0 + dir % 2 * half + half / 2;
+      let y = corner.1 + dir / 2 * half + half / 2;
+      f.disc(x, y, half * 48 / 100, look.red());
+      let p2 = arcade.at_least(half / 9, 1);
+      let left = x - half * 37 / 100;
+      for k in 0..9 {
+        if ARROWS[dir].as_bytes()[k] == 49u8 {
+          f.disc(left + k % 3 * p2 + p2 / 2, y - p2 + k / 3 * p2, p2 / 2, look.ink());
+        }
+      }
+      matrix.text_dots(f, x + half * 5 / 100, y - matrix.height(p2) / 2, number(at.1), half * 7 / 100 + 1, half / 26 + 1, look.ink());
+    }
+  }
 }
 
-// Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width(), f.height(), look.bg());
-  if v.page == arcade.TITLE {
-    title(f, v);
-    return;
+// The color of a label on the page of the game.
+pub function label_color(): i32 {
+  draw.rgb(190, 190, 190)
+}
+
+// The bar above the board. `left` and `right` are its two values with their
+// labels, and `middle` is the label between them. `gain` is the score of the
+// last move, or 0. `ghost` has the cells of a small board between the values,
+// or none, and `edge` is the color of its edge.
+pub struct Bar { left: (string, string), middle: string, right: (string, string), gain: i32, time: f64, ghost: i32[], edge: i32 }
+
+// Draws the bar. The score of the last move goes up in the place of the label
+// of the left value.
+pub function bar(f: draw.Frame, l: Layout, b: Bar): () {
+  let w = f.width();
+  let h = f.height();
+  let end = l.x0 + l.side;
+  let middle = arcade.dp(w, h, 72);
+  let small = matrix.fit_pitch("SCORE DAILY BEST", l.side, arcade.at_least(arcade.dp(w, h, 3), 1));
+  let big = matrix.fit_pitch(b.left.1 + "  " + b.right.1, l.side, arcade.at_least(arcade.dp(w, h, 5), 1));
+  if b.ghost.len() > 0 {
+    let room = (l.side - middle) / 2 - arcade.dp(w, h, 10);
+    small = matrix.fit_pitch("MOVES", room, small);
+    big = matrix.fit_pitch(b.left.1, room, matrix.fit_pitch(b.right.1, room, big));
+    mini(f, w / 2 - middle / 2, l.bar_y, middle, b.ghost, b.edge);
+  } else {
+    arcade.centred(f, w / 2, l.bar_y, b.middle, matrix.fit_pitch(b.middle, l.side * 36 / 100, small), look.muted());
   }
-  if v.page == arcade.ENDED {
-    arcade.ended(f, v.top, v.game.now.score, v.scores, v.place, detail(v.game));
-    return;
+  let y2 = l.bar_y + matrix.height(small) + arcade.dp(w, h, 10);
+  if b.gain > 0 && b.time < GAIN_S {
+    let up = part(b.time, RISE_S);
+    let y = l.bar_y + (arcade.dp(w, h, 8) as f64 * (1.0 - up)) as i32;
+    matrix.text(f, l.x0, y, "+" + b.gain.to_string(), small, look.faded(look.red(), (20.0 * up) as i32));
+  } else {
+    matrix.text(f, l.x0, l.bar_y, b.left.0, small, label_color());
   }
-  if v.page == arcade.SETTINGS {
-    arcade.settings(f, v.top, v.sound);
-    return;
-  }
-  let l = layout(f.width(), f.height(), v.top);
-  grid(f, l, v);
-  bar(f, l, v);
-  if moves(v.game, v.time) {
-    return;
-  }
-  if v.game.state == board.WON {
-    arcade.message(f, "2048!", "TAP TO GO ON", "");
-  } else if v.game.state == board.OVER {
-    arcade.message(f, "NO MOVES", "TAP TO END", "OR UNDO THE LAST MOVE");
-  }
+  matrix.text(f, l.x0, y2, b.left.1, big, look.ink());
+  matrix.text(f, end - matrix.width(b.right.0, small), l.bar_y, b.right.0, small, label_color());
+  matrix.text(f, end - matrix.width(b.right.1, big), y2, b.right.1, big, label_color());
+}
+
+// The card of a game that stopped, with the words `head` above its buttons.
+pub function card(f: draw.Frame, l: Layout, head: string): () {
+  look.card(f, l.card, look.muted());
+  let room = look.Rect { ...l.card, h: l.on_card(0).y - l.card.y };
+  look.dots_in(f, room, head, arcade.at_least(arcade.dp(f.width(), f.height(), 5), 1), look.ink());
 }
 
 // The launcher icon on a square frame: four tiles on a black disc, with
@@ -262,7 +357,7 @@ pub function icon(f: draw.Frame): () {
   let cell = n * 30 / 100;
   let gap = n * 3 / 100;
   let x0 = (n - 2 * cell - gap) / 2;
-  let powers = [1, 4, 7, board.GOAL];
+  let powers = [1, 3, 5, board.GOAL];
   let digits = ["2", "0", "4", "8"];
   for k in 0..4 {
     let r = look.Rect { x: x0 + k % 2 * (cell + gap), y: x0 + k / 2 * (cell + gap), w: cell, h: cell };

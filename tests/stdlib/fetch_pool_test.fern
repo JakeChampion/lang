@@ -51,7 +51,7 @@ function test_interest_bits_strip_the_flags(): test.TestOutcome {
   if async.interest_bits(1 | async.KEEP) != 1 || async.interest_bits(1 | async.WATCHED) != 1 {
     return test.fail("the flags were not stripped from a readable interest");
   }
-  test.assert_eq(async.interest_bits(2 | async.ONESHOT), 2 | async.ONESHOT)
+  test.assert_eq(async.interest_bits(3 | async.KEEP), 3)
 }
 
 function main(): i32 {

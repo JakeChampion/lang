@@ -308,6 +308,15 @@ function inst_detail(ins: SInst): string {
   out
 }
 
+// inst_text is one instruction as print_func writes it.
+pub function inst_text(ins: SInst): string {
+  let out = "v" + util.i32_to_string(ins.result) + " = " + kind_name(ins.kind_tag) + inst_detail(ins);
+  for a in ins.args {
+    out = out + " v" + util.i32_to_string(a);
+  }
+  out
+}
+
 pub function print_func(f: SFunc): string {
   let out = "func " + f.name + " {\n";
   for bi in 0..f.blocks.len() {
@@ -315,10 +324,7 @@ pub function print_func(f: SFunc): string {
     out = out + "  b" + util.i32_to_string(blk.id) + ":\n";
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
-      out = out + "    v" + util.i32_to_string(ins.result) + " = " + kind_name(ins.kind_tag) + inst_detail(ins);
-      for ai in 0..ins.args.len() {
-        out = out + " v" + util.i32_to_string(ins.args[ai]);
-      }
+      out = out + "    " + inst_text(ins);
       out += "\n";
     }
     if blk.term.kind_tag == UnreachableTerm {
@@ -2430,8 +2436,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   let blk_start: i32[] = [];
   let pos = 0;
-  let bi = 0;
-  while bi < f.blocks.len() {
+  for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     blk_start = blk_start.append(pos);
     // The moves of an edge write each phi of the block together, so each
@@ -2453,8 +2458,13 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         def_blk = def_blk.with(ins.result, bi);
         if ins.kind_tag == SelectIns {
           reads_mate = reads_mate.with(ins.result, true);
-          def_a = def_a.with(ins.result, ins.args[1]);
-          def_b = def_b.with(ins.result, ins.args[2]);
+          // A zero side of a folded select has no operand.
+          if ins.args.len() > 1 {
+            def_a = def_a.with(ins.result, ins.args[1]);
+          }
+          if ins.args.len() > 2 {
+            def_b = def_b.with(ins.result, ins.args[2]);
+          }
         } else if ins.kind_tag == PhiIns || ins.kind_tag == UnaryIns || ins.kind_tag == LdSumIns || ins.kind_tag == LdScaledIns || ins.kind_tag == CallIns || ins.kind_tag == CallIndIns || ins.kind_tag == DynDispatchIns || ins.kind_tag == BinaryIns && int_binary(ins) {
           reads_mate = reads_mate.with(ins.result, true);
           if ins.kind_tag != PhiIns && ins.args.len() > 0 {
@@ -2526,7 +2536,6 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       }
     }
     pos += 1;
-    bi += 1;
   }
   let i = 0;
   while i < f.nparams && i < f.nvals {
@@ -6878,7 +6887,7 @@ function leaf_index(leaves: Leaves, name: string, argc: i32): i32 {
 // becomes a copy of the constant after the phis of its block.
 // merge_duplicates sees the copies of a constant as one value, but not a phi
 // of them.
-function constant_phis(f: SFunc): SFunc {
+pub function constant_phis(f: SFunc): SFunc {
   if !any_phi(f) {
     return f;
   }
@@ -7177,7 +7186,7 @@ function identity_repl(n: i32): i32[] {
 // in its block when the two have the same operands. A literal of the same value
 // counts as the same operand. One multiply can then make both halves, and the
 // second literal is dead.
-function share_product_operands(f: SFunc): SFunc {
+pub function share_product_operands(f: SFunc): SFunc {
   if !has_binary(f, ir.MulhiUKind) && !has_binary(f, ir.MulhiSKind) {
     return f;
   }
@@ -7207,7 +7216,7 @@ function share_product_operands(f: SFunc): SFunc {
 
 // x * 2^k and 2^k * x are x << k. A block that makes the high half of a
 // product keeps its multiplies, so that one multiply can make both halves.
-function shifted_products(f: SFunc): SFunc {
+pub function shifted_products(f: SFunc): SFunc {
   if !has_binary(f, ir.MulKind) {
     return f;
   }
@@ -7532,7 +7541,7 @@ function has_f32_reads(f: SFunc): bool {
 // before them is redundant. On an f32 made from bits x, they take x directly:
 // the bits are x sign-extended, and the splat is an i32x4 splat of x. The bits
 // of an f32x4 lane are the signed i32x4 lane.
-function fold_f32_round_trips(f: SFunc): SFunc {
+pub function fold_f32_round_trips(f: SFunc): SFunc {
   if !has_f32_reads(f) {
     return f;
   }
@@ -7580,7 +7589,7 @@ function f32_unary(d: SInst, kind: ir.OpKind): bool {
 
 // A splat of zero has the same bits for each type and width of lane. One form
 // for each of them lets the equal ones merge.
-function zero_splats(f: SFunc): SFunc {
+pub function zero_splats(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let blocks = f.blocks;
   let nvals = f.nvals;
@@ -7628,7 +7637,7 @@ function lane_broadcast(k: i32): string {
 // in each place, or the half of each 64-bit lane beside a zero, which is a
 // shift by 32. `from` has the four 32-bit lanes of each value that a permute
 // makes, as 4 times a value plus the lane of it, or -1 for zero.
-function fold_lane_shuffles(f: SFunc): SFunc {
+pub function fold_lane_shuffles(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let from: i32[][] = [];
   let blocks = f.blocks;
@@ -7701,7 +7710,7 @@ function permuted_lanes(ins: SInst, a: i32[], b: i32[]): i32[] {
 // A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
 // A float register holds a scalar in lane 0, so the splat of a scalar gives
 // the scalar itself.
-function drop_replaced_splats(f: SFunc): SFunc {
+pub function drop_replaced_splats(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let blocks = f.blocks;
   for bi in 0..blocks.len() {
@@ -7730,7 +7739,7 @@ function drop_replaced_splats(f: SFunc): SFunc {
 
 // x + 0, x - 0, x | 0, x ^ 0, x & -1, x shifted by 0 and x * 1 are x.
 // x & 0 is 0 and x | -1 is -1.
-function fold_identities(f: SFunc): Formed {
+pub function fold_identities(f: SFunc): Formed {
   if !identity_candidates(f) {
     return Formed { f: f, repl: [] };
   }
@@ -10419,7 +10428,7 @@ function formed_by(f: SFunc, repl: i32[]): Formed {
   Formed { f: f, repl: flat }
 }
 
-function compose_repl(a: i32[], b: i32[]): i32[] {
+pub function compose_repl(a: i32[], b: i32[]): i32[] {
   if a.len() == 0 {
     return b;
   }
@@ -10437,44 +10446,11 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
   out
 }
 
-pub function form(f: SFunc): Formed {
-  let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
-  let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(drop_replaced_splats(fold_f32_round_trips(merged.f))))));
-  let shared = share_shape_loads(plain.f);
-  let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
-  let extended = fold_extensions(unwrapped.f);
-  let g = signed_conversions(extended.f);
-  let bytes = fold_sum_access(g);
-  if bytes.repl.len() > 0 {
-    g = prune_dead(bytes.f);
-  }
-  let t = thread_bool_joins(g);
-  if t.changed {
-    g = prune_dead(t.f);
-  }
-  let fw = thread_forwarding(g);
-  g = fw.f;
-  let trimmed: i32[] = [];
-  if fw.changed {
-    // A join that lost a predecessor can be left with one value on every edge.
-    let pruned = prune_trivial_phis(prune_dead(g));
-    g = pruned.f;
-    trimmed = pruned.repl;
-  }
-  g = constant_switches(switch_or_chains(g).f).f;
-  let dominated = merge_duplicates(fold_lane_shuffles(zero_splats(g)), true);
-  // An unsigned group check reads only the low half of its first index.
-  let grouped = drop_low_wraps(zero_extended_reads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
-  let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
-  Formed { f: unsigned_range_branches(hoisted.f), repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) }
-}
-
 // When n is not negative, a test that a value is in [0, n) is one unsigned
 // compare. A negative value is above each such n as an unsigned number. The
 // pass fuses the two signed tests of `a >= 0 && a < n` and of
 // `a < 0 || a >= n` where they are a branch over two blocks.
-function unsigned_range_branches(f: SFunc): SFunc {
+pub function unsigned_range_branches(f: SFunc): SFunc {
   if !has_upper_blocks(f) {
     return f;
   }
@@ -10768,7 +10744,7 @@ function same_edge_values(e: SBlock, x: i32, y: i32): bool {
 // a mask. A record keeps an i32 field in a word, and the code extends the low
 // half with the sign. The narrow load is next to the load of the word, so it
 // reads the same memory. Each target stores a word with its low byte first.
-function narrow_field_loads(f: SFunc): SFunc {
+pub function narrow_field_loads(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let n = narrow_parts(f, defs);
   if !n.found {
@@ -11028,7 +11004,7 @@ function word_constant(defs: SInst[], v: i32): i64 {
 // A load at the end of a block, which only one side of the branch reads,
 // moves to that side. A match loads each binding of a pattern before it
 // tests the nested patterns, and the side that fails reads none of them.
-function sink_loads(f: SFunc): SFunc {
+pub function sink_loads(f: SFunc): SFunc {
   let g = f;
   for round in 0..8 {
     let next = sink_round(g);
@@ -11354,7 +11330,7 @@ function literal_values(f: SFunc): bool[] {
 // A retain or a release of a literal does nothing, and a uniqueness test of
 // one is false. The retain and the release go, and the test becomes 0. A
 // branch on the test goes to its false side, past the drop that it guards.
-function literal_counts(f: SFunc): SFunc {
+pub function literal_counts(f: SFunc): SFunc {
   if !has_literal_counts(f) {
     return f;
   }
@@ -11434,7 +11410,7 @@ function has_literal_counts(f: SFunc): bool {
 // found null on each path into the block. Nor does the release of a view the
 // function builds in its own frame, where its count is immortal. The
 // instruction goes.
-function drop_inert_counts(f: SFunc): SFunc {
+pub function drop_inert_counts(f: SFunc): SFunc {
   let scan = inert_count_scan(f);
   if !scan.counts {
     return f;
@@ -11929,7 +11905,7 @@ pub function fold_lane_identities(f: SFunc): SFunc {
   SFunc { ...f, blocks: blocks }
 }
 
-function without_lines(f: SFunc): SFunc {
+pub function without_lines(f: SFunc): SFunc {
   if !has_kind(f, LineIns) {
     return f;
   }
@@ -11961,7 +11937,7 @@ function slot_text(text: string): string {
   "slot:" + text
 }
 
-function slot_calls(f: SFunc): SFunc {
+pub function slot_calls(f: SFunc): SFunc {
   if !has_kind(f, CallIndIns) {
     return f;
   }
@@ -12052,7 +12028,7 @@ function reads_own_slot(ins: SInst, env_of: i32[], uses: i32[]): bool {
   ins.kind_tag == CallIndIns && ins.args.len() > 1 && env_of[ins.args[0]] == ins.args[1] && uses[ins.args[0]] == 1
 }
 
-function share_shape_loads(f: SFunc): Formed {
+pub function share_shape_loads(f: SFunc): Formed {
   let stored = __alloc_bool(f.nvals);
   let loads = 0;
   for blk in f.blocks {
@@ -13892,6 +13868,20 @@ pub function def_sites_of(f: SFunc): DefSites {
 }
 
 // The fixed point, or [] when 64 rounds do not settle it.
+// What the register of each value holds above its low bits, for `cast_keeps`.
+pub function extension_facts(f: SFunc): i32[] {
+  ext_facts(f, def_sites_of(f))
+}
+
+// Whether `v` is already the value that `cast` gives of it.
+pub function cast_keeps(cast: SInst, facts: i32[], v: i32): bool {
+  holds_result(cast, fact_of(facts, v))
+}
+
+pub function is_word_cast(ins: SInst): bool {
+  signed_extension(ins) || unsigned_extension(ins)
+}
+
 function ext_facts(f: SFunc, d: DefSites): i32[] {
   let facts = __alloc_i32(f.nvals);
   for v in 0..f.nvals {
@@ -13991,7 +13981,7 @@ function ext_transfer(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
     return shared_facts(facts, ins.args, 0);
   }
   if k == SelectIns {
-    return shared_facts(facts, ins.args, 1);
+    return folded_facts(facts, ins);
   }
   let loaded = source_facts(f, def_b, def_k, ins);
   if loaded != 0 {
@@ -14004,6 +13994,14 @@ function ext_transfer(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
     return unary_facts(ins, fact_of(facts, ins.args[0]));
   }
   0
+}
+
+pub function is_known_int(ins: SInst): bool {
+  ins.kind_tag == ConstIntIns || ins.kind_tag == ConstBoolIns || ins.kind_tag == ConstI64Ins
+}
+
+pub function known_int(ins: SInst): i64 {
+  if ins.kind_tag == ConstI64Ins { util.lit_to_i64(ins.str) } else { ins.imm as i64 }
 }
 
 function constant_facts(ins: SInst): i32 {
@@ -14272,7 +14270,7 @@ function has_signed_read(f: SFunc): bool {
 // A read of an i32 element or of a lane whose uses read only its own bits does
 // not extend the sign. On x86-64 a load with a sign takes one more cycle, and
 // a lane needs one more instruction.
-function zero_extended_reads(f: SFunc): SFunc {
+pub function zero_extended_reads(f: SFunc): SFunc {
   if !has_signed_read(f) {
     return f;
   }
@@ -14924,7 +14922,7 @@ function offset_candidates(f: SFunc): bool {
   }
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == LdAtIns || ins.kind_tag == StAtIns) && ins.args.len() > 0 && marked(sums, ins.args[0]) {
+      if (ins.kind_tag == LdAtIns || ins.kind_tag == StAtIns || is_i32_load(ins)) && ins.args.len() > 0 && marked(sums, ins.args[0]) {
         return true;
       }
     }
@@ -14932,8 +14930,13 @@ function offset_candidates(f: SFunc): bool {
   false
 }
 
+function is_i32_load(ins: SInst): bool {
+  ins.kind_tag == UnaryIns && ins.ir_kind == ir.LoadI32Kind
+}
+
 function offset_access(defs: SInst[], ins: SInst): SInst {
-  if ins.kind_tag != LdAtIns && ins.kind_tag != StAtIns || ins.str != "" || ins.counted || ins.args.len() == 0 || ins.args[0] < 0 {
+  let word = is_i32_load(ins);
+  if !word && (ins.kind_tag != LdAtIns && ins.kind_tag != StAtIns || ins.str != "") || ins.counted || ins.args.len() == 0 || ins.args[0] < 0 {
     return no_inst();
   }
   let at = def_of(defs, ins.args[0]);
@@ -14943,6 +14946,9 @@ function offset_access(defs: SInst[], ins: SInst): SInst {
   let off = ins.imm as i64 + offset_const(defs, at.args[1]);
   if off < ins.imm as i64 || off > 1073741824i64 {
     return no_inst();
+  }
+  if word {
+    return SInst { ...no_inst(), kind_tag: LdAtIns, result: ins.result, args: [at.args[0]], imm: off as i32, str: "i32" };
   }
   SInst { ...ins, args: ins.args.with(0, at.args[0]), imm: off as i32 }
 }
@@ -16946,6 +16952,59 @@ pub function unique_test(ins: SInst): bool {
 }
 
 // A select past the first instruction, which the select fusion can read.
+// What a select does to one of its two values. Only arm64 has the last three.
+@derive(cmp.Eq)
+pub enum SelectOp { PlainSelect, IncSelect, InvSelect, NegSelect }
+
+// A select that gives `kept` when its condition holds, and `op` of `worked`
+// when it does not. With `flip`, the condition is the opposite. The value -1
+// is zero. `any` is false for a select that does not change.
+pub struct SelectForm { op: SelectOp, flip: bool, kept: i32, worked: i32, any: bool }
+
+const SELECT_FLIP: i32 = 4;
+
+const SELECT_KEPT_ZERO: i32 = 8;
+
+const SELECT_WORKED_ZERO: i32 = 16;
+
+// The select of `form` on the condition of `ins`. Its operands are the
+// condition, and each of `kept` and `worked` that is not zero.
+pub function select_inst(ins: SInst, result: i32, form: SelectForm): SInst {
+  let imm = match form.op { PlainSelect => 0, IncSelect => 1, InvSelect => 2, NegSelect => 3 };
+  if form.flip {
+    imm |= SELECT_FLIP;
+  }
+  let args = [ins.args[0]];
+  if form.kept < 0 {
+    imm |= SELECT_KEPT_ZERO;
+  } else {
+    args = args.append(form.kept);
+  }
+  if form.worked < 0 {
+    imm |= SELECT_WORKED_ZERO;
+  } else {
+    args = args.append(form.worked);
+  }
+  SInst { ...ins, result: result, args: args, imm: imm }
+}
+
+pub function select_form(ins: SInst): SelectForm {
+  let code = ins.imm & 3;
+  let op = if code == 0 { PlainSelect } else if code == 1 { IncSelect } else if code == 2 { InvSelect } else { NegSelect };
+  let kept = if (ins.imm & SELECT_KEPT_ZERO) != 0 { -1 } else { ins.args[1] };
+  let worked = if (ins.imm & SELECT_WORKED_ZERO) != 0 { -1 } else { ins.args[ins.args.len() - 1] };
+  SelectForm { op: op, flip: (ins.imm & SELECT_FLIP) != 0, kept: kept, worked: worked, any: ins.imm != 0 }
+}
+
+function folded_facts(facts: i32[], ins: SInst): i32 {
+  let held = shared_facts(facts, ins.args, 1);
+  let form = select_form(ins);
+  if form.op == PlainSelect || form.op == IncSelect && form.worked < 0 {
+    return held;
+  }
+  if form.op == InvSelect && form.worked < 0 { held & EXT_I32 } else { 0 }
+}
+
 pub function select_at(blk: SBlock, ii: i32): bool {
   ii >= 1 && ii < blk.insts.len() && blk.insts[ii].kind_tag == SelectIns
 }

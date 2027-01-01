@@ -21,6 +21,7 @@ import "std/process";
 import "std/quic/conn" as quic;
 import "std/quic/frames";
 import "std/rand";
+import "std/reactor";
 import "std/signal";
 import "std/system";
 import "std/terminal";
@@ -656,11 +657,17 @@ function keys(own r: Run): Run {
   }
 }
 
+// Watches the socket `fd`. When that fails, the time limit of its connection
+// ends the wait.
+function await(r: Run, fd: i32, interest: reactor.Interest): () {
+  let _ = r.drv.watch(fd, interest);
+}
+
 // Runs the requests until none is left in flight and none is left to send.
 function drive(own r: Run): Run {
   let wait = r.job.o.wait || r.h2 || r.h3;
   if r.live.is_some() {
-    r.drv.watch(0, 1);
+    await(r, 0, reactor.READ);
   }
   while true {
     r = start_ready(r);
@@ -1043,7 +1050,7 @@ function connect(own r: Run, i: i32): Run {
     return lost(r, i, sock_of.err().unwrap_or("no socket"));
   };
   let fd = sock.fd;
-  r.drv.watch(fd, 2);
+  await(r, fd, reactor.WRITE);
   let by_fd = r.by_fd;
   while by_fd.len() <= fd {
     by_fd = by_fd.append(-1);
@@ -1054,7 +1061,7 @@ function connect(own r: Run, i: i32): Run {
   let none: Stream[] = [];
   r = Run { ...r, check: check, by_fd: by_fd.with(fd, i), conns: r.conns.with(i, Conn { ...c, sock: Some(sock), phase: CONNECTING, opened: now, peer: at, pick: pick, tls: None, proxy_tls: None, proxy_h2: None, tunnel: None, tunneled: false, h2: None, streams: none }) };
   if now_open {
-    r.drv.watch(fd, 1);
+    await(r, fd, reactor.READ);
     return advance(r, i);
   }
   r
@@ -1075,7 +1082,7 @@ function step(own r: Run, i: i32): Run {
   if c.phase == CONNECTING {
     match net.connect_result(sock) {
       Ok(_) => {
-        r.drv.watch(sock.fd, 1);
+        await(r, sock.fd, reactor.READ);
         let _ = net.set_nodelay(sock, true);
         return advance(r, i);
       },
@@ -1245,12 +1252,12 @@ function write_out(own r: Run, i: i32, out: u8[], then: i32): Run {
     Ok(rest) => {
       if rest.len() > 0 {
         if c.phase != SENDING {
-          r.drv.watch(sock.fd, 2);
+          await(r, sock.fd, reactor.WRITE);
         }
         return Run { ...r, conns: r.conns.with(i, Conn { ...c, phase: SENDING, then: then, unsent: rest }) };
       }
       if c.phase == SENDING {
-        r.drv.watch(sock.fd, 1);
+        await(r, sock.fd, reactor.READ);
       }
       let none: u8[] = [];
       return Run { ...r, conns: r.conns.with(i, Conn { ...c, phase: then, unsent: none }) };
@@ -2103,7 +2110,7 @@ function open_h3(own r: Run, i: i32): Run {
   match quic.client(cfg, rand.bytes(quic.client_entropy(cfg)), clock.instant(), clock.now()) {
     Ok(q) => {
       let fd = sock.fd;
-      r.drv.watch(fd, 1);
+      await(r, fd, reactor.READ);
       let by_fd = r.by_fd;
       while by_fd.len() <= fd {
         by_fd = by_fd.append(-1);

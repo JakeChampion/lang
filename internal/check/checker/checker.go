@@ -106,6 +106,35 @@ type Info struct {
 	litDefaults []func()
 }
 
+// constructsFailure is true when e is a constructor call of the failure variant
+// of the `?`-able enum t. Such a call gives no success type.
+func (c *checker) constructsFailure(e ast.Expr, t ast.EnumType) bool {
+	call, ok := e.(*ast.Call)
+	if !ok || !call.IsVariantCall {
+		return false
+	}
+	ed := c.info.Enums[t.Name]
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
+}
+
+// tryOperandWant is the type that `e?` expects of e when want is the type that
+// it expects of `e?`: the result type of the function, with want as its success
+// type. It is nil when there is no such type.
+func (c *checker) tryOperandWant(want ast.Type) ast.Type {
+	if want == nil || c.current == nil || c.inferReturns != nil && c.current.ReturnUnannotated {
+		return nil
+	}
+	ret, ok := c.current.ReturnType.(ast.EnumType)
+	if !ok {
+		return nil
+	}
+	if wrapped, ok := c.tryEnumWithOk(ret, want); ok {
+		return wrapped
+	}
+	return nil
+}
+
 func (c *checker) tryEnumWithOk(t ast.EnumType, ok ast.Type) (ast.EnumType, bool) {
 	shape, isTry := c.info.TryShapes[t.Name]
 	if !isTry {
@@ -16916,7 +16945,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 						c.intArgCalls[call] = true
 					}
-					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
+					if isCall && !containsParamType(pt) && c.mayLeaveTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
 					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
@@ -18113,7 +18142,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
+		c.expectedType = c.tryOperandWant(c.expectedType)
 		inner := c.checkExpr(n.Inner, s)
+		c.expectedType = nil
 		if inner == nil {
 			return nil
 		}
@@ -18144,7 +18175,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved || unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) || c.constructsFailure(n.Inner, srcEnum) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -18753,6 +18784,9 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 			}
 		}
 	case *ast.TryOp:
+		if want := c.tryOperandWant(dst); want != nil {
+			c.refineCallTypeArgsFromDest(x.Inner, want)
+		}
 	}
 }
 

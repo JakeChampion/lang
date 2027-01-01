@@ -23,7 +23,9 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./passcheck";
 import "./ssabitfield";
+import "./ssacondop";
 import "./ssastride";
 import "./platforms";
 import "std/builder";
@@ -3704,7 +3706,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     return ssa_store(reg_of, ins.result, d, s.write("    ldrb " + ssa_wreg(d) + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
   }
   if k == ssa.LdAtIns && ins.str == "i32" {
-    return ssa_store(reg_of, ins.result, d, s.write("    ldrsw " + d + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
+    return ssa_store(reg_of, ins.result, d, ssa_load32(s, true, d, a, ins.imm));
   }
   if k == ssa.LdAtIns {
     s = ssa_ldst(s, true, if ins.str == "u32" { ssa_wreg(d) } else { d }, a, ins.imm);
@@ -3940,6 +3942,9 @@ function ssa_load32(s: asmcore.EmitState, signed: bool, d: string, base: string,
   }
   if off >= 0 && off % 4 == 0 && off / 4 <= 4095 {
     return s.write("    ldrsw " + d + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
+  }
+  if off >= -256 && off <= 255 {
+    return s.write("    ldursw " + d + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
   }
   let scratch = if d == "x17" || base == "x17" { "x16" } else { "x17" };
   s = s.write("    movz " + scratch + ", #" + util.i32_to_string(off & 65535) + "\n");
@@ -5154,12 +5159,17 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
   if reg_of[ins.result] == -1 {
     return s;
   }
-  let a = ssa_select_operand(reg_of, ins.args[1], "x5", s);
-  s = ssa_select_load(reg_of, ins.args[1], a, s);
-  let b = ssa_select_operand(reg_of, ins.args[2], "x6", s);
-  s = ssa_select_load(reg_of, ins.args[2], b, s);
+  let form = ssa.select_form(ins);
+  if form.flip {
+    cc = arm64_native.cond_not(cc);
+  }
+  let a = ssa_select_operand(reg_of, form.kept, "x5", s);
+  s = ssa_select_load(reg_of, form.kept, a, s);
+  let b = ssa_select_operand(reg_of, form.worked, "x6", s);
+  s = ssa_select_load(reg_of, form.worked, b, s);
   let d = ssa_dst(reg_of, ins.result);
-  s = s.write("    csel " + d + ", " + a + ", " + b + ", " + arm64_native.cond_name(cc) + "\n");
+  let op = match form.op { ssa.PlainSelect => "csel ", ssa.IncSelect => "csinc ", ssa.InvSelect => "csinv ", ssa.NegSelect => "csneg " };
+  s = s.write("    " + op + d + ", " + a + ", " + b + ", " + arm64_native.cond_name(cc) + "\n");
   ssa_store(reg_of, ins.result, d, s)
 }
 
@@ -5257,7 +5267,11 @@ function ssa_carry(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore
   ssa_carry_set(ins, reg_of, s)
 }
 
+// The register of a select operand. The value -1 is zero.
 function ssa_select_operand(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): string {
+  if v < 0 {
+    return "xzr";
+  }
   if ssa_in_x(reg_of, v) {
     return ssa_reg(reg_of[v]);
   }
@@ -6529,11 +6543,18 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
+  let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let limited = if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(ssa.hoisted_lane_counts(limited, true))), false))));
-  f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
+  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, true));
+  f = ck.after("lane-addresses", ssa.shared_lane_addresses(f));
+  f = ck.after("stride-pointers", ssastride.pointers(f));
+  f = ck.after("hoist-constants", ssa.hoisted_constants(f, false));
+  f = ck.after("hoist-lengths", ssa.hoisted_lengths(f));
+  f = ck.after("shared-lengths", ssa.shared_lengths(f));
+  f = ck.after("static-boxes", ssa.hoisted_static_boxes(f));
+  f = ck.after("shared-static-boxes", ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false))));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
   let homes = ssa_entry_homes(f, picked);
@@ -6542,13 +6563,13 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     let split = ssa_entry_homes(tried.f, again);
     let costs = ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 };
     if (ssa.spill_cost(split.f, split.alloc.reg_of, costs) + tried.cost) * 10 < ssa.spill_cost(homes.f, homes.alloc.reg_of, costs) * 9 {
-      f = tried.f;
+      f = ck.after("split-spilled", tried.f);
       picked = again;
       homes = split;
     }
   }
   if homes.f.nvals != f.nvals {
-    f = homes.f;
+    f = ck.after("entry-homes", homes.f);
     picked = Allocated { ...picked, imm: ssa_arm64_imms(f), call_kinds: homes.alloc.cold, alloc: homes.alloc };
   }
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
@@ -6956,7 +6977,10 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let chosen = ssaprepare.with_selects(certified);
-  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: ssabitfield.fields(chosen.formed.f) } };
+  let ck = passcheck.passes();
+  let picked = ck.after("bit-fields", ssabitfield.fields(chosen.formed.f));
+  picked = ck.after("conditional-operands", ssacondop.folded(picked));
+  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: picked } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);
   let entry = ircore.release_entry(r, platforms.Arm64Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_arm64(prepared, label_name, entry, context, s);
@@ -8762,7 +8786,7 @@ pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.unit_abis(lowered)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if !s.has_named(fns[i].name) {

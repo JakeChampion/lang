@@ -213,6 +213,36 @@ function test_the_scrollback_in_the_view(): test.TestOutcome {
   ])
 }
 
+// The offset goes up by the number of new lines, so the lines of the
+// scrollback in view stay at their rows. An update reads none of them.
+function test_output_below_the_scrollback(): test.TestOutcome {
+  let th = view.theme();
+  let t = made(3, 10, "a\r\nb\r\nc\r\nd\r\ne\r\nf");
+  let v = view.new().update(t.screen, th, 3);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  t = t.feed("\r\ng\r\nh".as_bytes());
+  v = v.update(t.screen, th, 5);
+  let held = count(v);
+  // Rows of the screen that are in view go to the scrollback.
+  let u = made(3, 10, "a\r\nb\r\nc\r\nd");
+  let w = view.new().update(u.screen, th, 1);
+  u = term.Term { ...u, screen: u.screen.shown() }.feed("\r\ne".as_bytes());
+  w = w.update(u.screen, th, 2);
+  let near = count(w);
+  u = term.Term { ...u, screen: u.screen.shown() }.feed("\x1b[1;1HC\x1b[3;1H\r\nf".as_bytes());
+  w = w.update(u.screen, th, 3);
+  let other = count(w);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  v = v.update(t.screen, th, 4);
+  all_of([
+    test.assert_eq(held, 0),
+    test.assert_eq(near, 0),
+    test.assert_eq(other, 1),
+    test.assert_eq(count(v), 1),
+    test.assert_eq(glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(1)) + glyphs_of(t, v.row(2)), "0b 0c 0d "),
+  ])
+}
+
 // A line that left a wider screen shows its first cells only.
 function test_a_long_line_of_the_scrollback(): test.TestOutcome {
   let t = made(2, 10, "abcdefghij\r\nb\r\nc\r\nd").resize(2, 4);
@@ -252,6 +282,7 @@ function main(): i32 {
   r = r.it("an update reads the changed rows", test_an_update_reads_the_changed_rows);
   r = r.it("a scroll keeps the lists", test_a_scroll_keeps_the_lists);
   r = r.it("the scrollback in the view", test_the_scrollback_in_the_view);
+  r = r.it("output below the scrollback", test_output_below_the_scrollback);
   r = r.it("a long line of the scrollback", test_a_long_line_of_the_scrollback);
   r = r.it("the cursor", test_the_cursor);
   r.finish()

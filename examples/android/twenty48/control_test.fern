@@ -3,12 +3,18 @@
 // the app did.
 import "std/android";
 import "std/android/draw";
+import "std/array";
 import "std/string";
 import "std/test";
 import "../arcade";
 import "../look";
 import "./board";
 import "./control";
+import "./duel";
+import "./modes";
+import "./pages";
+import "./puzzle";
+import "./run";
 import "./ui";
 
 const W: i32 = 540;
@@ -31,38 +37,78 @@ function free_frame(own f: draw.Frame): () {
   }
 }
 
-// What the app did with its device: the texts of its three files, the
-// frames that it asked for, the pictures that it drew, the sounds, and
-// whether it closed.
-struct Log { game: Cell[string], scores: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], closed: Cell[bool], quiet: Cell[i32] }
+// What the app did with its device: the texts of its files, the frames that it
+// asked for, the pictures that it drew, the sounds, the vibrations, the items
+// for an accessibility service, and whether it closed. `day` is the day of the
+// device.
+struct Log { stats: Cell[string], daily: Cell[string], daily_scores: Cell[string], small: Cell[string], day: Cell[i32], buzzes: Cell[i32], items: Cell[android.AccessItem[]], game: Cell[string], scores: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], closed: Cell[bool], quiet: Cell[i32], more: Cell[(string, string)[]], chord: Cell[i32], tilt: Cell[bool], shared: Cell[string], lists: Cell[i32], reads: Cell[bool] }
 
 function new_log(game: string, scores: string): Log {
-  Log { game: cell_new(game), scores: cell_new(scores), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), closed: cell_new(false), quiet: cell_new(0) }
+  Log { stats: cell_new(""), daily: cell_new(""), daily_scores: cell_new(""), small: cell_new(""), day: cell_new(20000), buzzes: cell_new(0), items: cell_new([]), game: cell_new(game), scores: cell_new(scores), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), closed: cell_new(false), quiet: cell_new(0), more: cell_new([]), chord: cell_new(0), tilt: cell_new(false), shared: cell_new(""), lists: cell_new(0), reads: cell_new(false) }
 }
 
-function file(l: Log, path: string): Cell[string] {
-  if path == "/data/settings" {
-    return l.prefs;
+// The file `path` of the device, or None for a file that only `more` has.
+function file(l: Log, path: string): Option[Cell[string]] {
+  let names = ["settings", "scores", "stats", "game-daily", "scores-daily", "game-3", "game"];
+  let cells = [l.prefs, l.scores, l.stats, l.daily, l.daily_scores, l.small, l.game];
+  for k in 0..names.len() {
+    if path == "/data/" + names[k] {
+      return Some(cells[k]);
+    }
   }
-  if path == "/data/scores" {
-    return l.scores;
+  None
+}
+
+function read(l: Log, path: string): string {
+  if let Some(c) = file(l, path) {
+    return c.get();
   }
-  l.game
+  for f in l.more.get() {
+    if f.0 == path {
+      return f.1;
+    }
+  }
+  ""
+}
+
+function write(l: Log, path: string, text: string): () {
+  if let Some(c) = file(l, path) {
+    c.set(text);
+    return;
+  }
+  let out = [(path, text)];
+  for f in l.more.get() {
+    if f.0 != path {
+      out = out.append(f);
+    }
+  }
+  l.more.set(out);
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
   control.Device {
-    read: (path: string): string => file(l, path).get(),
-    write: (path: string, text: string): () => file(l, path).set(text),
+    read: (path: string): string => read(l, path),
+    write: (path: string, text: string): () => write(l, path, text),
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
     immersive: (on: bool): () => {},
     finish: (): () => l.closed.set(true),
     request_frame: (): () => l.asked.set(l.asked.get() + 1),
-    sound: (s: i32, power: i32): () => l.sounds.set(l.sounds.get() + 1),
+    sound: (s: i32, power: i32, cells: i32[]): () => {
+      l.sounds.set(l.sounds.get() + 1);
+      l.chord.set(cells.len());
+    },
     quiet: (): () => l.quiet.set(l.quiet.get() + 1),
+    buzz: (): () => l.buzzes.set(l.buzzes.get() + 1),
     random: (): i32 => 11,
+    today: (): i32 => l.day.get(),
+    access: (items: android.AccessItem[]): () => l.items.set(items),
+    tilt: (on: bool): () => l.tilt.set(on),
+    share: (text: string): () => l.shared.set(text),
+    wallpaper: (): () => l.lists.set(l.lists.get() + 1),
+    nfc: (): bool => true,
+    listen: (on: bool): () => l.reads.set(on),
   }
 }
 
@@ -85,6 +131,35 @@ function tap(s: control.App, x: i32, y: i32): control.App {
 // A tap in the middle of the rectangle `r`.
 function tap_in(s: control.App, r: look.Rect): control.App {
   tap(s, r.x + r.w / 2, r.y + r.h / 2)
+}
+
+// The app after a press of the PLAY button, or of the other button at its
+// place.
+function play(s: control.App): control.App {
+  tap_in(s, arcade.button(W, H))
+}
+
+function layout(): ui.Layout {
+  ui.layout(W, H, 0, 4, 1)
+}
+
+// The buttons below the board: UNDO and NEW.
+function undo_button(): look.Rect {
+  layout().slot(0, 0, 3)
+}
+
+function new_button(): look.Rect {
+  layout().slot(0, 2, 3)
+}
+
+// The app after an accessibility service pressed the item `id`.
+function press(s: control.App, id: i32): control.App {
+  at(s, android.Access(id, android.ACCESS_CLICK))
+}
+
+// The app when its tiles are at rest.
+function rest(s: control.App): control.App {
+  frames(s, 60)
 }
 
 // The app after a swipe from the middle of the window by (dx, dy).
@@ -136,8 +211,9 @@ function test_tap_starts_a_game(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("", "");
-  let s = tap(shown(f, l), W / 2, H / 2);
-  test.assert_eq(f"{s.page} {s.live} {l.game.get() == board.text(s.game)} {l.asked.get()}", "1 true true 1")
+  let s = play(shown(f, l));
+  let beside = tap(shown(f, new_log("", "")), 3, 3);
+  test.assert_eq(f"{beside.page} {s.page} {s.live} {l.game.get() == run.game_text(s.game, s.run)} {l.asked.get()}", "0 1 true true 1")
 }
 
 function test_saved_game_continues(): test.TestOutcome {
@@ -156,7 +232,7 @@ function test_swipes(): test.TestOutcome {
   for d in [[100, 9], [9, 100], [-100, 9], [9, -100]] {
     let s = swipe(shown(f, new_log(saved(MIDDLE, 0), "")), d[0], d[1]);
     // The cell of the tile 4 tells the direction.
-    for c in 0..board.CELLS {
+    for c in 0..16 {
       if s.game.now.cells[c] == 2 && c != s.game.fresh[0] {
         out += c.to_string() + " ";
       }
@@ -166,25 +242,71 @@ function test_swipes(): test.TestOutcome {
   test.assert_eq(out + short.game.now.moves.to_string(), "11 14 8 2 5")
 }
 
-function test_one_finger_is_one_move(): test.TestOutcome {
+// The app after the events `touches` of a finger: the action, x and y.
+function touched(s: control.App, touches: i32[][]): control.App {
+  let t = s;
+  for e in touches {
+    t = at(t, android.Touch(e[0], e[1] as f32, e[2] as f32));
+  }
+  t
+}
+
+// The moves that the events `touches` make.
+function moves_of(f: draw.Frame, touches: i32[][]): i32 {
+  touched(shown(f, new_log(saved(MIDDLE, 0), "")), touches).game.now.moves - 5
+}
+
+function test_one_swipe_is_one_move(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
-  let s = at(shown(f, new_log(saved(MIDDLE, 0), "")), android.Touch(0, 200.0, 600.0));
-  s = at(s, android.Touch(2, 300.0, 600.0));
-  s = at(s, android.Touch(2, 300.0, 800.0));
-  s = at(s, android.Touch(1, 300.0, 900.0));
+  let long = moves_of(f, [[0, 100, 600], [2, 150, 600], [2, 300, 610], [2, 500, 640], [1, 510, 640]]);
+  // The end of a swipe often has a small turn.
+  let hook = moves_of(f, [[0, 100, 600], [2, 200, 600], [2, 300, 600], [2, 310, 630], [1, 310, 650]]);
+  // A curved swipe goes down too, but more to the right.
+  let curve = moves_of(f, [[0, 100, 600], [2, 200, 610], [2, 280, 650], [2, 350, 710], [1, 400, 760]]);
   // A fast swipe has no move event before its lift.
-  let quick = at(at(s, android.Touch(0, 200.0, 600.0)), android.Touch(1, 200.0, 800.0));
-  test.assert_eq(f"{s.game.now.moves} {quick.game.now.moves}", "6 7")
+  let quick = moves_of(f, [[0, 200, 600], [1, 200, 800]]);
+  test.assert_eq(f"{long} {hook} {curve} {quick}", "1 1 1 1")
+}
+
+function test_a_turn_is_one_more_move(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let corner = [[0, 100, 600], [2, 200, 600], [2, 300, 600], [2, 303, 640], [2, 305, 700], [2, 300, 800]];
+  let around = corner.concat([[2, 200, 800], [2, 100, 800], [1, 100, 800]]);
+  let back = moves_of(f, [[0, 100, 600], [2, 200, 600], [2, 300, 600], [2, 200, 600]]);
+  test.assert_eq(f"{moves_of(f, corner)} {moves_of(f, around)} {back}", "2 3 2")
+}
+
+function test_two_fingers(): test.TestOutcome {
+  // The second finger goes down before the first one goes up. The place of
+  // the event then jumps to the second finger, and the jump is no move.
+  let f = frame();
+  defer free_frame(f);
+  let first = [[0, 100, 600], [2, 200, 600], [5, 200, 600], [2, 260, 600], [6, 260, 600]];
+  let jump = first.concat([[2, 400, 900], [1, 400, 900]]);
+  let second = first.concat([[2, 400, 900], [2, 400, 800], [1, 400, 700]]);
+  test.assert_eq(f"{moves_of(f, first)} {moves_of(f, jump)} {moves_of(f, second)}", "1 1 2")
+}
+
+function test_a_press_starts_and_ends_on_one_button(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let b = arcade.button(W, H);
+  let x = b.x + b.w / 2;
+  let s = touched(shown(f, new_log("", "")), [[0, x, b.y - 2], [1, x, b.y + 4]]);
+  test.assert_eq(s.page, arcade.TITLE)
 }
 
 function test_canceled_touch_is_no_tap(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("", "");
-  let s = at(shown(f, l), android.Touch(0, 200.0, 600.0));
-  s = at(s, android.Touch(3, 200.0, 600.0));
-  s = at(s, android.Touch(1, 200.0, 600.0));
+  let b = arcade.button(W, H);
+  let y = (b.y + 5) as f32;
+  let s = at(shown(f, l), android.Touch(0, 270.0, y));
+  s = at(s, android.Touch(3, 270.0, y));
+  s = at(s, android.Touch(1, 270.0, y));
   test.assert_eq(s.page, arcade.TITLE)
 }
 
@@ -208,8 +330,8 @@ function test_tiles_move_with_the_frames(): test.TestOutcome {
   let asked = l.asked.get() - before;
   let posted = l.posted.get();
   let still = frames(s, 10);
-  let c = ui.cell_corner(ui.layout(W, H, 0), 11);
-  let cell = ui.layout(W, H, 0).cell;
+  let c = ui.cell_corner(layout(), 4, 11);
+  let cell = layout().cell;
   let drawn = f.pixel(c.0 + cell / 20, c.1 + cell / 2) == ui.tile_color(2);
   test.assert_eq(f"{before} {asked >= 12 && asked <= 14} {l.posted.get() - posted} {drawn} {ui.moves(still.game, still.time)}", "0 true 0 true false")
 }
@@ -219,9 +341,9 @@ function test_undo(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log(saved(MIDDLE, 0), "");
   let s = shown(f, l);
-  let first = l.game.get();
+  let first = run.game_text(s.game, s.run);
   let t = swipe(s, 100, 0);
-  let r = ui.layout(W, H, 0).undo;
+  let r = undo_button();
   let u = tap_in(t, r);
   test.assert_eq(f"{t.game.past.len()} {u.game.now.cells == s.game.now.cells} {l.game.get() == first} {tap_in(u, r).game.now.moves}", "1 true true 5")
 }
@@ -230,7 +352,7 @@ function test_new_asks_first(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log(saved(MIDDLE, 320), "");
-  let r = ui.layout(W, H, 0).fresh;
+  let r = new_button();
   let once = tap_in(shown(f, l), r);
   let not = tap(once, W / 2, H / 2);
   let moved = swipe(once, 100, 0);
@@ -241,32 +363,38 @@ function test_new_asks_first(): test.TestOutcome {
 function test_goal(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
-  let s = swipe(shown(f, new_log(saved(NEAR_GOAL, 0), "")), -100, 0);
-  let on = tap(s, W / 2, H / 2);
+  let s = rest(swipe(shown(f, new_log(saved(NEAR_GOAL, 0), "")), -100, 0));
+  let beside = tap(s, W / 2, layout().card.y + 9);
+  let undone = tap_in(s, layout().on_card(0));
+  let on = tap_in(s, layout().on_card(1));
   let more = swipe(on, 100, 0);
-  test.assert_eq(f"{s.game.state} {swipe(s, 100, 0).game.now.moves} {on.game.state} {more.game.now.moves}", "1 6 0 7")
+  test.assert_eq(f"{s.game.state} {swipe(s, 100, 0).game.now.moves} {beside.game.state} {undone.game.now.moves} {on.game.state} {more.game.now.moves}", "1 6 1 5 0 7")
 }
 
 function test_end(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log(saved(NEAR_END, 900), "1200\n40\n");
-  let s = swipe(shown(f, l), -100, 0);
-  let undone = tap_in(s, ui.layout(W, H, 0).undo);
+  let last = swipe(shown(f, l), -100, 0);
+  // The card is not there while the tiles move, and only its buttons work.
+  let soon = tap_in(last, layout().on_card(1));
+  let s = rest(last);
+  let beside = tap(tap_in(tap_in(s, new_button()), new_button()), 3, 3);
+  let undone = tap_in(s, layout().on_card(0));
   let early = l.scores.get() == "1200\n40\n";
-  let over = tap(s, W / 2, H / 2);
-  let again = tap(over, W / 2, H / 2);
+  let over = tap_in(s, layout().on_card(1));
+  let again = play(over);
   let title = back(over);
-  let new = tap(title, W / 2, H / 2);
-  let out = f"{s.page} {s.game.state} {undone.game.state} {early} {over.page} {over.place} {over.live}";
-  test.assert_eq(f"{out} {again.page} {again.game.now.score} {title.page} {new.game.now.score} {over.scores.len()}", "1 2 0 true 3 1 false 1 0 0 0 3")
+  let new = play(title);
+  let out = f"{s.page} {soon.page} {beside.page} {s.game.state} {undone.game.state} {early} {over.page} {over.place} {over.live}";
+  test.assert_eq(f"{out} {again.page} {again.game.now.score} {title.page} {new.game.now.score} {over.scores.len()}", "1 1 1 2 0 true 3 1 false 1 0 0 0 3")
 }
 
 function test_end_clears_the_file(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log(saved(NEAR_END, 900), "");
-  let over = tap(swipe(shown(f, l), -100, 0), W / 2, H / 2);
+  let over = tap_in(rest(swipe(shown(f, l), -100, 0)), layout().on_card(1));
   let next = shown(f, l);
   test.assert_eq(f"[{l.game.get()}] {l.scores.get().trim()} {next.page}", "[] 900 0")
 }
@@ -286,12 +414,12 @@ function test_settings(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("", "");
-  let s = tap_in(shown(f, l), arcade.settings_button(W, H));
-  let off = tap_in(s, arcade.sound_row(W, H));
-  let text = l.prefs.get().trim();
-  let on = tap_in(off, arcade.sound_row(W, H));
+  let s = tap_in(shown(f, l), pages.settings_button(W, H));
+  let off = tap_in(s, pages.setting_row(W, H, 0));
+  let text = l.prefs.get().replace("\n", ";");
+  let on = tap_in(off, pages.setting_row(W, H, 0));
   let done = tap_in(off, arcade.button(W, H));
-  test.assert_eq(f"{s.page} {off.sound} {text} {on.sound} {done.page} {back(s).page} {l.closed.get()}", "4 false sound off true 0 0 false")
+  test.assert_eq(f"{s.page} {off.settings.sound} {text} {on.settings.sound} {done.page} {back(s).page} {l.closed.get()}", "4 false sound off;mode 1;music off;tilt off;own off; true 0 0 false")
 }
 
 function test_sound(): test.TestOutcome {
@@ -314,7 +442,7 @@ function test_stop_and_start(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("", "");
-  let s = tap(shown(f, l), W / 2, H / 2);
+  let s = play(shown(f, l));
   let gone = at(at(s, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) })), android.Stop);
   let posted = l.posted.get();
   let hidden = swipe(frames(gone, 3), 100, 0);
@@ -324,13 +452,375 @@ function test_stop_and_start(): test.TestOutcome {
   test.assert_eq(f"{same} {here.page} {here.game.now.cells == s.game.now.cells} {l.posted.get() > posted} {l.quiet.get()}", "true 1 true true 1")
 }
 
+function test_vibration(): test.TestOutcome {
+  // A merge vibrates, and a move with no merge does not.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = swipe(shown(f, l), 100, 0);
+  let none = l.buzzes.get();
+  let m = new_log(saved(NEAR_GOAL, 0), "");
+  let t = swipe(shown(f, m), 100, 0);
+  test.assert_eq(f"{s.game.now.moves} {none} {t.game.gain} {m.buzzes.get()}", "6 0 2048 1")
+}
+
+function test_modes(): test.TestOutcome {
+  // Each mode keeps its own game, and the next start has the last mode.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 60), "700\n");
+  let title = back(shown(f, l));
+  let small = tap_in(title, pages.mode_button(W, H, modes.SMALL));
+  let s = play(small);
+  let next = shown(f, l);
+  let classic = tap_in(back(next), pages.mode_button(W, H, modes.CLASSIC));
+  let out = f"{small.live} {small.scores.len()} {s.game.now.cells.len()} {next.settings.mode} {next.page} {next.game.now.cells == s.game.now.cells}";
+  test.assert_eq(f"{out} {classic.live} {classic.game.now.score} {classic.scores[0]}", "false 0 9 0 1 true true 60 700")
+}
+
+function test_board_of_the_day(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let button = pages.mode_button(W, H, modes.DAILY);
+  let s = play(tap_in(shown(f, l), button));
+  let fresh = new_button();
+  let again = tap_in(tap_in(s, fresh), fresh);
+  let same = again.game.now.cells == s.game.now.cells;
+  l.daily.set(saved(MIDDLE, 80));
+  let on = shown(f, l);
+  let ended = tap_in(tap_in(on, fresh), fresh);
+  let table = l.daily_scores.get().replace("\n", ";");
+  // The next day ends the game and clears the scores.
+  l.daily.set(saved(MIDDLE, 90));
+  l.day.set(20001);
+  let next = shown(f, l);
+  let new = play(next);
+  let out = f"{same} {on.game.now.score} {ended.scores[0]} {table} {next.page} {next.live} {next.scores.len()} {next.stats.games}";
+  test.assert_eq(f"{out} {new.game.now.seed != s.game.now.seed} {l.daily_scores.get().trim()}", "true 80 80 day 20000;80; 0 false 0 2 true day 20001")
+}
+
+function test_midnight(): test.TestOutcome {
+  // A game goes on after midnight, and its score is of its own day.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  l.prefs.set("sound on\nmode 3\n");
+  l.daily.set(saved(NEAR_END, 900));
+  l.daily_scores.set("day 20000\n");
+  let s = shown(f, l);
+  l.day.set(20001);
+  s = at(s, android.Start);
+  let over = tap_in(rest(swipe(s, -100, 0)), layout().on_card(1));
+  let table = l.daily_scores.get().replace("\n", ";");
+  let title = back(over);
+  test.assert_eq(f"{s.page} {over.page} {table} {title.day} {title.scores.len()}", "1 3 day 20000;900; 20001 0")
+}
+
+function test_stats(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_GOAL, 100), "");
+  let won = tap_in(rest(swipe(shown(f, l), -100, 0)), layout().on_card(1));
+  let fresh = new_button();
+  let new = tap_in(tap_in(won, fresh), fresh);
+  // A game with no score does not count.
+  let twice = tap_in(tap_in(new, fresh), fresh);
+  let page = tap_in(back(twice), pages.stats_button(W, H));
+  let next = shown(f, l);
+  test.assert_eq(f"{l.stats.get().replace("\n", ";")} {page.page} {play(page).page} {back(page).page} {next.stats.wins}", "games 1;wins 1;moves 6;tile 11; 5 0 0 1")
+}
+
+// The text of the item `id`, or "none".
+function item(l: Log, id: i32): string {
+  for it in l.items.get() {
+    if it.id == id {
+      return it.text;
+    }
+  }
+  "none"
+}
+
+function test_access(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = shown(f, l);
+  let title = item(l, pages.PLAY) + "/" + item(l, pages.MODE + 1);
+  // An item of a different page does nothing.
+  let wrong = press(press(s, pages.UNDO), pages.MOVE);
+  let m = new_log(saved(MIDDLE, 7), "");
+  let t = shown(f, m);
+  let row = item(m, 42);
+  let none = item(m, pages.UNDO);
+  let moved = rest(press(t, pages.MOVE + board.LEFT));
+  let undo = item(m, pages.UNDO);
+  let out = f"{title} {wrong.page} {press(s, pages.PLAY).page} {row} / {none} {moved.game.now.cells[4]} {undo}";
+  test.assert_eq(f"{out} {press(moved, pages.UNDO).game.now.moves} {at(t, android.Access(pages.NEW, android.ACCESS_LONG_CLICK)).sure}", "PLAY/4 by 4, selected 0 1 Row 2: empty, 2, empty, empty / none 1 Undo 5 false")
+}
+
+// The app at the last page of a game that began with the cells NEAR_END and had
+// two moves before its end.
+function over(f: draw.Frame, l: Log): control.App {
+  tap_in(rest(swipe(shown(f, l), -100, 0)), layout().on_card(1))
+}
+
+function test_rewind(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_END, 900), "1200\n");
+  let end = over(f, l);
+  let m = press(end, pages.REWIND);
+  let first = press(m, pages.BEFORE);
+  // The last position has no move, so no game can start there.
+  let stays = press(m, pages.HERE);
+  let t = press(first, pages.HERE);
+  let games = l.stats.get();
+  let second = tap_in(rest(swipe(t, -100, 0)), layout().on_card(1));
+  let at = (s: control.App): i32 => match s.film {
+    Some(x) => x.at,
+    None => -1,
+  };
+  let out = f"{m.page} {at(m)} {at(first)} {stays.page} {t.page} {t.run.branch} {t.game.now.score} {t.scores.len()}";
+  // The game from a position has its own table, and it is not in the record.
+  test.assert_eq(f"{out} {second.scores[0]} {read(l, "/data/branches").trim()} {l.scores.get().replace("\n", ";")} {l.stats.get() == games} {press(m, pages.DONE).page}", "6 1 0 6 1 true 900 0 900 900 1200;900; true 3")
+}
+
+function test_film_runs(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = play(shown(f, l));
+  for k in 0..12 {
+    s = swipe(s, [100, 0, -100, 0][k % 4], [0, 100, 0, -100][k % 4]);
+  }
+  let moves = s.run.len();
+  let m = press(press(tap_in(tap_in(s, new_button()), new_button()), pages.UNDO), pages.UNDO);
+  let link = s.run.link();
+  let w = control.linked(s, link);
+  let roll = press(w, pages.WATCH);
+  let part = frames(roll, 30);
+  let end = frames(roll, 200);
+  let r = pages.film_line(W, H, pages_view(roll));
+  let y = r.y + r.h / 2;
+  let drag = touched(roll, [[0, r.x + 1, y], [2, r.x + r.w, y], [2, W - 1, 20], [2, r.x + r.w / 2, y], [1, r.x + r.w / 2, y]]);
+  let at = (t: control.App): i32 => match t.film {
+    Some(x) => x.at,
+    None => -1,
+  };
+  let plays = match end.film {
+    Some(x) => x.plays,
+    None => true,
+  };
+  test.assert_eq(f"{w.page} {at(roll)} {at(part) > 1 && at(part) < moves} {at(end) == moves} {plays} {at(drag) == (moves + 1) / 2} {m.page}", "8 0 true true false true 1")
+}
+
+// The view of an app with a film of a board of 4 by 4.
+function pages_view(s: control.App): pages.View {
+  pages.View { page: s.page, game: s.game, time: 9.0, live: s.live, sure: false, scores: [], place: -1, stats: s.stats, top: 0, settings: s.settings, run: s.run, ghost: [], puzzle: None, peeking: false, power: 1, film: s.film, code: None, shared: None, race: false, stuck: false, duel: s.duel, nfc: false }
+}
+
+function test_race_on_the_board_of_the_day(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = play(tap_in(shown(f, l), pages.mode_button(W, H, modes.DAILY)));
+  let none = s.ghost.len();
+  for k in 0..8 {
+    s = swipe(s, [100, 0, -100, 0][k % 4], [0, 100, 0, -100][k % 4]);
+  }
+  let moves = s.run.len();
+  let again = tap_in(tap_in(s, new_button()), new_button());
+  // A worse game does not take the place of the best one.
+  let third = tap_in(tap_in(swipe(again, 100, 0), new_button()), new_button());
+  let next = shown(f, l);
+  let dayless = tap_in(tap_in(next, new_button()), new_button());
+  l.day.set(20001);
+  let new = play(back(dayless));
+  test.assert_eq(f"{none} {again.ghost.len() - moves} {third.ghost.len() - moves} {next.ghost.len() - moves} {new.ghost.len()}", "0 1 1 1 0")
+}
+
+function test_race_against_a_link(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = swipe(swipe(shown(f, l), 100, 0), 0, 100);
+  let link = s.run.link();
+  let m = new_log("", "");
+  let t = control.linked(shown(f, m), link);
+  let bad = control.linked(shown(f, m), "https://example.com/#AAAA");
+  let no = press(shown(f, m), pages.MODE + modes.RACE);
+  let race = press(t, pages.START_RACE);
+  let next = shown(f, m);
+  let same = race.game.now.cells == s.run.start.cells;
+  test.assert_eq(f"{t.page} {bad.page} {no.settings.mode} {race.page} {race.settings.mode} {same} {race.ghost.len()} {next.page} {next.ghost.len()}", "8 0 1 1 7 true 3 1 3")
+}
+
+function test_share(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_END, 900), "");
+  let s = press(over(f, l), pages.OPEN_SHARE);
+  let sent = press(s, pages.SEND);
+  let same = match run.of_link(l.shared.get()) {
+    Some(r) => r.dirs == s.run.dirs,
+    None => false,
+  };
+  test.assert_eq(f"{s.page} {s.code.is_some()} {same} {press(sent, pages.DONE).page}", "7 true true 3")
+}
+
+function test_peek(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = press(shown(f, l), pages.PEEK);
+  let t = swipe(s, 100, 0);
+  let same = match board.landing(s.game.now, board.RIGHT) {
+    Some(at) => t.game.now.cells[at.0] == at.1 && t.game.fresh[0] == at.0,
+    None => false,
+  };
+  let next = shown(f, l);
+  let none = press(press(press(next, pages.PEEK), pages.UNDO), pages.PEEK);
+  let more = press(press(none, pages.UNDO), pages.PEEK);
+  test.assert_eq(f"{s.peeking} {t.peeking} {same} {next.run.peeks} {none.run.peeks} {more.run.peeks}", "true false true 1 3 3")
+}
+
+function test_two_players(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = play(press(shown(f, l), pages.MODE + modes.DUO));
+  let t = rest(swipe(s, 100, 0));
+  if t.game.state != board.PLACE {
+    t = rest(swipe(s, -100, 0));
+  }
+  let tiles = (x: control.App): i32 => x.game.now.cells.filter((v: i32): bool => v > 0).len();
+  // The tiles do not move before the second player puts a tile, also after
+  // the app starts again.
+  let next = shown(f, l);
+  let still = swipe(swipe(next, 100, 0), 0, 100);
+  let free = 0;
+  while t.game.now.cells[free] != 0 {
+    free += 1;
+  }
+  let c = ui.cell_corner(layout(), 4, free);
+  let put = tap(next, c.0 + 9, c.1 + 9);
+  test.assert_eq(f"{tiles(s) >= tiles(t)} {t.game.state} {next.game.state} {still.game.now.moves} {put.game.now.cells[free]} {put.game.state} {press(t, pages.PUT_FOUR).power}", "true 3 3 1 1 0 1")
+}
+
+function test_puzzle(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let title = press(shown(f, l), pages.MODE + modes.PUZZLE);
+  let s = play(title);
+  let Some(z) = s.puzzle else {
+    return test.fail("no puzzle");
+  };
+  let Some(dirs) = puzzle.solve(z.start, z.target, z.moves) else {
+    return test.fail("no answer");
+  };
+  let t = s;
+  for k in 0..dirs.len() {
+    t = press(t, pages.MOVE + dirs.as_bytes()[k] as i32 - 48);
+  }
+  let done = rest(t);
+  let more = press(done, pages.MOVE);
+  let again = press(done, pages.RETRY);
+  let out = f"{title.live} {z.status(done.game.now)} {more.game.now.moves - dirs.len()} {again.game.now.moves} {press(done, pages.DONE).page}";
+  // The puzzle of the day is the same after a new start.
+  let next = shown(f, l);
+  let same = match next.puzzle {
+    Some(y) => y.start.cells == z.start.cells,
+    None => false,
+  };
+  test.assert_eq(f"{out} {same}", "false 1 0 0 0 true")
+}
+
+function test_rescue(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  // Two moves are too few for a puzzle.
+  let l = new_log(saved(NEAR_END, 900), "");
+  let short = press(over(f, l), pages.RESCUE);
+  let m = new_log("", "");
+  let s = play(shown(f, m));
+  for k in 0..2000 {
+    s = press(s, pages.MOVE + k % 4);
+  }
+  let end = press(rest(s), pages.END);
+  let t = press(end, pages.RESCUE);
+  let target = match t.puzzle {
+    Some(z) => z.target,
+    None => -1,
+  };
+  let next = shown(f, m);
+  let daily = press(back(next), pages.MODE + modes.PUZZLE);
+  test.assert_eq(f"{short.page} {short.stuck} {end.page} {t.page} {t.settings.mode} {target} {t.puzzle_day} {next.puzzle_day} {daily.puzzle_day}", "3 true 3 1 4 0 -1 -1 20000")
+}
+
+function test_music_and_tilt(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = press(back(shown(f, l)), pages.OPEN_SETTINGS);
+  s = press(press(press(s, pages.SOUND), pages.MUSIC), pages.TILT);
+  let listed = press(s, pages.WALLPAPER);
+  let off = l.tilt.get();
+  s = press(press(s, pages.DONE), pages.PLAY);
+  let on = l.tilt.get();
+  let t = control.tilted(control.tilted(s, 0.0f32, 5.0f32), -5.0f32, 5.0f32);
+  let hidden = at(t, android.Stop);
+  let late = control.tilted(control.tilted(hidden, 0.0f32, 0.0f32), 9.0f32, 0.0f32);
+  test.assert_eq(f"{off} {on} {t.game.now.moves} {t.game.now.cells[7]} {l.chord.get()} {l.tilt.get()} {late.game.now.moves} {l.lists.get()}", "false true 6 1 16 false 6 1")
+}
+
+// The two phones after they touch: the reader `b` asks the card `a` until it
+// has no more to ask.
+function touch(a: control.App, b: control.App): (control.App, control.App) {
+  let host = a;
+  let guest = b;
+  let bytes = duel.select();
+  while bytes.len() > 0 {
+    let (h, out) = control.asked(host, bytes);
+    let (g, next) = control.answered(guest, out);
+    host = h;
+    guest = g;
+    bytes = next;
+  }
+  (host, guest)
+}
+
+function test_duel(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let m = new_log("", "");
+  let host = press(play(press(shown(f, l), pages.MODE + modes.DUEL)), pages.HOST);
+  let guest = press(play(press(shown(f, m), pages.MODE + modes.DUEL)), pages.JOIN);
+  let reads = f"{l.reads.get()} {m.reads.get()}";
+  let (a, b) = touch(host, guest);
+  let same = a.game.now.cells == b.game.now.cells;
+  let begun = f"{a.page} {b.page} {same} {m.reads.get()}";
+  for k in 0..40 {
+    a = press(a, pages.MOVE + k % 4);
+  }
+  // Two minutes of frames.
+  let end = (s: control.App): control.App => at(at(s, android.Vsync(FRAME_NS)), android.Vsync(FRAME_NS + duel.LENGTH_NS));
+  let (c, d) = touch(end(a), end(b));
+  test.assert_eq(f"{reads} / {begun} / {c.page} {duel.result(c.duel)} {duel.result(d.duel)} {d.duel.other == c.duel.mine} {m.reads.get()} {press(c, pages.DONE).page}", "false true / 1 1 true false / 9 YOU WIN YOU LOSE true false 0")
+}
+
 function main(): i32 {
   let r = test.new("android 2048 control");
   r = r.it("the title shows", test_title_shows);
   r = r.it("a tap starts a game", test_tap_starts_a_game);
   r = r.it("a saved game continues", test_saved_game_continues);
   r = r.it("the swipes", test_swipes);
-  r = r.it("one finger is one move", test_one_finger_is_one_move);
+  r = r.it("one swipe is one move", test_one_swipe_is_one_move);
+  r = r.it("a turn is one more move", test_a_turn_is_one_more_move);
+  r = r.it("two fingers", test_two_fingers);
+  r = r.it("a press starts and ends on one button", test_a_press_starts_and_ends_on_one_button);
   r = r.it("a canceled touch is no tap", test_canceled_touch_is_no_tap);
   r = r.it("the arrow keys", test_keys);
   r = r.it("the tiles move with the frames", test_tiles_move_with_the_frames);
@@ -343,5 +833,22 @@ function main(): i32 {
   r = r.it("the settings", test_settings);
   r = r.it("the sound", test_sound);
   r = r.it("stop and start", test_stop_and_start);
+  r = r.it("the vibration", test_vibration);
+  r = r.it("the modes", test_modes);
+  r = r.it("the board of the day", test_board_of_the_day);
+  r = r.it("midnight", test_midnight);
+  r = r.it("the record", test_stats);
+  r = r.it("the accessibility service", test_access);
+  r = r.it("rewind and branch", test_rewind);
+  r = r.it("the film runs", test_film_runs);
+  r = r.it("a race on the board of the day", test_race_on_the_board_of_the_day);
+  r = r.it("a race against a link", test_race_against_a_link);
+  r = r.it("share", test_share);
+  r = r.it("peek", test_peek);
+  r = r.it("two players", test_two_players);
+  r = r.it("the puzzle of the day", test_puzzle);
+  r = r.it("a puzzle from a game", test_rescue);
+  r = r.it("music and tilt", test_music_and_tilt);
+  r = r.it("a duel", test_duel);
   r.finish()
 }

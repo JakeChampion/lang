@@ -24,7 +24,7 @@ struct Opening { syn: conn.Segment, packet: u8[] }
 // has the bytes that the socket did not take yet. `ended` tells that the far
 // place sent its last byte, and `shut` that the phone did. `interest` is
 // what the reactor watches. `at` is the time of the last work.
-struct Line { ends: packet.Ends, sock: Socket, opening: Option[Opening], c: conn.Connection, rest: u8[], ended: bool, shut: bool, interest: i32, work: bool, readable: bool, at: i64 }
+struct Line { ends: packet.Ends, sock: Socket, opening: Option[Opening], c: conn.Connection, rest: u8[], ended: bool, shut: bool, interest: Option[reactor.Interest], work: bool, readable: bool, at: i64 }
 
 // The datagrams between two places.
 struct Talk { ends: packet.Ends, sock: Socket, at: i64 }
@@ -131,8 +131,8 @@ function (own p: Proxy) opened(k: gate.Key, e: packet.Ends, s: conn.Segment, byt
     return p;
   };
   let fd = sock.fd;
-  let _ = p.set.watch(fd, 2);
-  p.added(k, fd, Tcp(Line { ends: e.back(), sock: sock, opening: Some(Opening { syn: s, packet: bytes }), c: conn.none(), rest: [], ended: false, shut: false, interest: 2, work: false, readable: false, at: now }))
+  let _ = p.set.watch(fd, reactor.WRITE);
+  p.added(k, fd, Tcp(Line { ends: e.back(), sock: sock, opening: Some(Opening { syn: s, packet: bytes }), c: conn.none(), rest: [], ended: false, shut: false, interest: Some(reactor.WRITE), work: false, readable: false, at: now }))
 }
 
 // A segment of a connection that the proxy has.
@@ -185,7 +185,7 @@ function (own p: Proxy) datagram(d: packet.Datagram, bytes: u8[], now: i64): Pro
   };
   let _ = net.send(sock, d.payload());
   let fd = sock.fd;
-  let _ = p.set.watch(fd, 1);
+  let _ = p.set.watch(fd, reactor.READ);
   p.added(k, fd, Udp(Talk { ends: d.ends.back(), sock: sock, at: now }))
 }
 
@@ -252,7 +252,7 @@ function (own p: Proxy) answered(i: i32, own l: Line, o: Opening, now: i64): Pro
     return p.dropped(i, gate.key(packet.TCP, ends.back()), sock);
   };
   let _ = net.set_nodelay(sock, true);
-  p.put(i, Tcp(Line { ends: ends, sock: sock, opening: None, c: c, rest: [], ended: false, shut: false, interest: 2, work: true, readable: false, at: now }))
+  p.put(i, Tcp(Line { ends: ends, sock: sock, opening: None, c: c, rest: [], ended: false, shut: false, interest: Some(reactor.WRITE), work: true, readable: false, at: now }))
 }
 
 // Gives the phone the datagrams that arrived on a socket.
@@ -362,9 +362,12 @@ function (own l: Line) received(buf: u8[]): (Line, bool) {
   (Line { ends: ends, sock: sock, opening: opening, c: c, rest: rest, ended: ended, shut: shut, interest: interest, work: work, readable: false, at: at }, good)
 }
 
-function wanted(l: Line): i32 {
-  let reads = if !l.ended && l.c.queued() < QUEUE { 1 } else { 0 };
-  if l.rest.len() > 0 { reads | 2 } else { reads }
+function wanted(l: Line): Option[reactor.Interest] {
+  let reads = !l.ended && l.c.queued() < QUEUE;
+  if l.rest.len() > 0 {
+    return Some(if reads { reactor.READ.with(reactor.WRITE) } else { reactor.WRITE });
+  }
+  if reads { Some(reactor.READ) } else { None }
 }
 
 // Watches what the connection needs now.
@@ -373,7 +376,10 @@ function (own p: Proxy) kept(i: i32, own l: Line): Proxy {
   if want == l.interest {
     return p.put(i, Tcp(l));
   }
-  let _ = if want == 0 { p.set.unwatch(l.sock.fd) } else { p.set.watch(l.sock.fd, want) };
+  let _ = match want {
+    Some(interest) => p.set.watch(l.sock.fd, interest),
+    None => p.set.unwatch(l.sock.fd),
+  };
   p.put(i, Tcp(Line { ...l, interest: want }))
 }
 

@@ -48,6 +48,12 @@ inputs:
       with no display server.
     required: false
     default: "false"
+  llvm-mc:
+    description: >
+      Also install llvm-18, for llvm-mc-18. A lane that compares the
+      self-host assemblers with a second assembler sets this true.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -60,6 +66,7 @@ runs:
         WANT_BINUTILS: ${{ inputs.cross-binutils }}
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
+        WANT_LLVM_MC: ${{ inputs.llvm-mc }}
         QEMU_PKG: ${{ inputs.qemu-package }}
       run: |
         set -uo pipefail
@@ -79,6 +86,9 @@ runs:
         if [ "$WANT_GL" = "true" ]; then
           packages="libegl1 libgles2 libegl-mesa0 $packages"
         fi
+        if [ "$WANT_LLVM_MC" = "true" ]; then
+          packages="llvm-18 $packages"
+        fi
         echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
     - uses: ./.github/actions/apt-install
@@ -95,6 +105,7 @@ runs:
         WANT_BINUTILS: ${{ inputs.cross-binutils }}
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
+        WANT_LLVM_MC: ${{ inputs.llvm-mc }}
         QEMU_PKG: ${{ inputs.qemu-package }}
       run: |
         set -uo pipefail
@@ -113,6 +124,9 @@ runs:
             for lib in libEGL.so.1 libGLESv2.so.2 libEGL_mesa.so.0; do
               ldconfig -p | grep -q "$lib" || return 1
             done
+          fi
+          if [ "$WANT_LLVM_MC" = "true" ]; then
+            command -v llvm-mc-18 >/dev/null 2>&1 || return 1
           fi
           # A sibling emulator is not the requested one: the unit lane looks
           # up qemu-aarch64, while other lanes run the static executable.

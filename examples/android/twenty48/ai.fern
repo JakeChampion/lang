@@ -1,0 +1,66 @@
+// A player for Fern 2048 that the live wallpaper and the puzzles use. It
+// does not know the next tile. Every function is pure.
+import "./board";
+
+// The worth of each cell, along a line that turns at each side of the board.
+function worth(n: i32, c: i32): i32 {
+  let row = c / n;
+  let col = c % n;
+  let along = if row % 2 == 0 { n - 1 - col } else { col };
+  (n - 1 - row) * n + along + 1
+}
+
+// How good the cells are: large tiles in the sequence of the line, empty cells
+// and equal neighbors.
+pub function value(cells: [i32]): i64 {
+  let n = board.side(cells);
+  let most = board.best(cells);
+  let sum: i64 = 0;
+  let free = 0;
+  let pairs = 0;
+  for c in 0..cells.len() {
+    let v = cells[c];
+    if v == 0 {
+      free += 1;
+      continue;
+    }
+    sum += (1 << v) as i64 * (worth(n, c) as i64);
+    if c % n < n - 1 && cells[c + 1] == v || c + n < cells.len() && cells[c + n] == v {
+      pairs += 1;
+    }
+  }
+  sum + (1 << most) as i64 * (free as i64 * 2 + pairs as i64)
+}
+
+// The value of the cells after the best next move, or `least` with no move.
+function next_value(cells: i32[]): i64 {
+  let most: i64 = -1;
+  for dir in 0..4 {
+    let (after, gain) = board.swept(cells, dir);
+    if gain >= 0 {
+      let v = value(after);
+      if v > most {
+        most = v;
+      }
+    }
+  }
+  most
+}
+
+// The direction of the next move, or -1 when no tile can move.
+pub function choose(cells: i32[]): i32 {
+  let found = -1;
+  let most: i64 = -2;
+  for dir in 0..4 {
+    let (after, gain) = board.swept(cells, dir);
+    if gain < 0 {
+      continue;
+    }
+    let v = value(after) + next_value(after);
+    if v > most {
+      most = v;
+      found = dir;
+    }
+  }
+  found
+}

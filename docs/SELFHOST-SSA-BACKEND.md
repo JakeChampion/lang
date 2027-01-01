@@ -630,7 +630,7 @@ emitted, in the order it was admitted:
   code puts `bti j` in front of each branch. An entry with phi moves goes to
   a stub that makes them. An index outside the entries takes the default
   edge. The drop helpers of an enum make the op, and so does a chain of more
-  than four tests of one value against variants or integer constants
+  than four tests of one value against variants, integer constants or strings
   (`chain_from` in `compiler/ssarc.fern`). A match on a boxed enum needs at
   least seven variants for a table (`docs/RC-DESIGN.md`).
 - **A chain of integer tests** (#22587): `chain_from` takes the `==` and `!=`
@@ -644,6 +644,13 @@ emitted, in the order it was admitted:
   (`asmcore.flags_reach`). WebAssembly has no flags, so it compares twice.
   Entries with the same target and no edge work share one stub, so an
   or-pattern stays a switch of two targets, which is one test of a bit.
+- **A chain of string tests** (#22588): `chain_from` takes more than four
+  tests of one string against literals. `text_search` reads the length one
+  time and searches it as an integer. Literals of one length then have a
+  search of the word of four bytes that separates them best. The words that
+  no search read are the last tests. A literal of more than 16 bytes has one
+  call for a full compare in their place. A switch on one byte in place of
+  the word did not make a match of 32 keywords faster.
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the
@@ -1231,6 +1238,14 @@ bits and integer casts into one `bitfield` unary. The unary becomes `ubfx`,
 `sbfx`, `ubfiz`, `sbfiz` or `and`. An operation joins the chain only when the
 next operation is its only reader. The pass runs after
 `ssaprepare.with_selects`, and only for arm64.
+
+### Arm64 conditional operations
+
+`ssacondop.folded` folds an increment, an inversion or a negation on one side
+of a select into the select. The select becomes `csinc`, `csinv` or `csneg`. A
+side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
+32-bit cast of the folded side moves behind the select, when the other side
+already has that form.
 
 ### Single-precision chains
 

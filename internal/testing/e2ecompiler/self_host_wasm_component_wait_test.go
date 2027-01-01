@@ -141,6 +141,7 @@ function main(): i32 {
 func reactorGrowProbe() string {
 	return `import "std/clock";
 import "std/reactor";
+import "std/result";
 import "core/int";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
 function fail(n: i32): i32 {
@@ -205,7 +206,7 @@ function main(): i32 {
             tries = tries + 1;
         }
         if (a.fd < 0) { return fail(4); }
-        if (r.watch(c.fd, 3) != 0 || r.watch(a.fd, 3) != 0) { return fail(5); }
+        if (r.watch(c.fd, reactor.READ.with(reactor.WRITE)).is_err() || r.watch(a.fd, reactor.READ.with(reactor.WRITE)).is_err()) { return fail(5); }
         all = all.append(c.fd).append(a.fd);
         acc_fds = acc_fds.append(a.fd);
         cs = cs.append(c);
@@ -236,7 +237,7 @@ function main(): i32 {
     }
     i = 0;
     while (i < 20) {
-        if (r.unwatch(cs[i].fd) != 0 || r.unwatch(accs[i].fd) != 0) { return fail(12); }
+        if (r.unwatch(cs[i].fd).is_err() || r.unwatch(accs[i].fd).is_err()) { return fail(12); }
         i = i + 1;
     }
     for conn in cs { net_close(conn); }

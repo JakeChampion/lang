@@ -9,6 +9,7 @@ import "std/android/audio";
 import "std/android/draw";
 import "std/log";
 import "std/rand";
+import "../save";
 import "./control";
 import "./stopwatch";
 import "std/clock";
@@ -31,10 +32,6 @@ function read_text(path: string): string {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
-}
-
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
 }
 
 function window_size(window: usize): (i32, i32) {
@@ -72,7 +69,7 @@ function device(ctx: android.App): control.Device {
     wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),

@@ -184,8 +184,8 @@ function fetched(m: Model, path: string, text: string, at: document.Pos): Model 
   Model { ...out, path: path, locked: !path.starts_with(m.root + "/"), doc: d.go(d.near(at), false), typing: false, tools: false, held: ("", 0), seek: m.seek + 1, told: -1, fresh: false, problems: [], symbols: [], offers: [], wanted: false, panel: Closed }
 }
 
-// Gives the server the last text, and asks for the outline. The server
-// answers in order, so the answer tells that it checked the text.
+// Gives the server the last text, and asks for the outline. The next text
+// waits for the answer.
 function synced(m: Model): Model {
   if m.path == "" {
     return m;
@@ -249,8 +249,7 @@ pub function (m: Model) fitting(n: i32): server.Offer[] {
 function answered(m: Model, a: server.Answer): Model {
   match a {
     server.Problems(path, ps) => if path == m.path { Model { ...m, problems: ps.map((p: server.Problem): server.Problem => server.Problem { ...p, from: server.in_document(m.doc, p.from), to: server.in_document(m.doc, p.to) }) } } else { m },
-    // A file with a syntax error has no outline, so the last one stays.
-    server.Symbols(ss) => if ss.len() > 0 || m.problems.len() == 0 { Model { ...m, symbols: ss } } else { m },
+    server.Symbols(ss) => Model { ...m, symbols: ss },
     server.Offers(os) => Model { ...m, offers: os },
     server.Place(path, p) => if path == m.path { moved(m, server.in_document(m.doc, p)) } else { synced(m).asks(Fetch(path, p)) },
     server.Note(t) => if t == "" { m } else { Model { ...m, panel: About(signature(t)) } },

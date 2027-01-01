@@ -3,9 +3,13 @@ import "std/string";
 import "std/test";
 import "./board";
 
+const SIDE: i32 = 4;
+
+const CELLS: i32 = 16;
+
 // A game with the powers `cells`.
 function game(cells: i32[]): board.Game {
-  let g = board.new_game(5);
+  let g = board.new_game(5, SIDE);
   board.Game { ...g, now: board.Position { ...g.now, cells: cells } }
 }
 
@@ -13,7 +17,7 @@ function game(cells: i32[]): board.Game {
 function shown(cells: [i32]): string {
   let out = "";
   for c in 0..cells.len() {
-    if c > 0 && c % board.SIDE == 0 {
+    if c > 0 && c % SIDE == 0 {
       out += " ";
     }
     out += cells[c].to_string();
@@ -59,7 +63,7 @@ const FULL: i32[] = [
 function test_new_game(): test.TestOutcome {
   let bad = 0;
   for seed in 0..200 {
-    let g = board.new_game(seed as i64);
+    let g = board.new_game(seed as i64, SIDE);
     if count(g.now.cells) != 2 || g.fresh.len() != 2 || g.fresh[0] == g.fresh[1] || g.state != board.PLAY || g.now.score != 0 {
       bad += 1;
     }
@@ -100,7 +104,7 @@ function test_one_merge_for_a_tile(): test.TestOutcome {
 function test_score(): test.TestOutcome {
   // The merges make 4, 4, 4 and 16.
   let g = board.moved(game(ROWS), board.LEFT);
-  test.assert_eq(f"{g.now.score} {g.now.moves} {g.merged.len()} {board.largest_merge(g)}", "28 1 4 4")
+  test.assert_eq(f"{g.now.score} {g.now.moves} {g.merged.len()} {board.largest_merge(g)} {g.gain} {board.undone(g).gain}", "28 1 4 4 28 0")
 }
 
 function test_no_change_is_no_move(): test.TestOutcome {
@@ -138,7 +142,7 @@ function test_new_tiles(): test.TestOutcome {
     }
   }
   let least = 2000;
-  for c in 0..board.CELLS {
+  for c in 0..CELLS {
     if c != 3 && seen[c] < least {
       least = seen[c];
     }
@@ -173,7 +177,7 @@ function test_won(): test.TestOutcome {
 
 // A game after `n` moves that change the board.
 function played(seed: i64, n: i32): board.Game {
-  let g = board.new_game(seed);
+  let g = board.new_game(seed, SIDE);
   let k = 0;
   while g.now.moves < n && g.state != board.OVER && k < 20000 {
     g = board.gone_on(board.moved(g, k % 4));
@@ -205,7 +209,7 @@ function test_undo_after_the_end(): test.TestOutcome {
 
 function test_file(): test.TestOutcome {
   let g = played(9, 30);
-  if let Some(t) = board.parse(board.text(g)) {
+  if let Some(t) = board.parse(board.text(g), SIDE) {
     return test.assert_eq(f"{t.now.cells == g.now.cells} {t.now.score == g.now.score} {t.now.seed == g.now.seed} {t.past.len()} {board.text(t) == board.text(g)}", "true true true 10 true");
   }
   test.assert_eq("no game", "")
@@ -215,15 +219,53 @@ function test_bad_files(): test.TestOutcome {
   let ok = "4 1 9 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
   let bad = "";
   for t in ["", "\n", "x", "4 1 9 1 0", ok.replace("4 1", "-4 1"), ok.replace("9 1", "9 18"), ok.replace("9 1", "9 0"), ok.replace("9 1", "9 x"), ok + "\nx\n"] {
-    if let Some(_) = board.parse(t) {
+    if let Some(_) = board.parse(t, SIDE) {
       bad += "[" + t + "]";
     }
   }
   let good = false;
-  if let Some(_) = board.parse(ok) {
+  if let Some(_) = board.parse(ok, SIDE) {
     good = true;
   }
   test.assert_eq(bad + good.to_string(), "true")
+}
+
+function test_sizes(): test.TestOutcome {
+  let small = [1, 1, 0, 0, 2, 2, 3, 0, 3];
+  let large = [
+    1, 1, 0, 1, 1,
+    0, 0, 0, 0, 2,
+    0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+    3, 0, 0, 0, 3,
+  ];
+  let a = board.moved(game(small), board.LEFT);
+  let b = board.moved(game(large), board.DOWN);
+  let c = board.moved(game(large), board.LEFT);
+  // A new tile is in one cell, so the sum tells if the others are right.
+  let sums = f"{total(a) - (1 << a.now.cells[a.fresh[0]])} {total(c) - (1 << c.now.cells[c.fresh[0]])}";
+  let places = f"{a.now.cells[0]} {a.now.cells[3]} {a.now.cells[6]} {b.now.cells[20]} {b.now.cells[21]} {b.now.cells[19]} {c.now.cells[0]} {c.now.cells[1]} {c.now.cells[20]}";
+  test.assert_eq(f"{sums} {places} {board.new_game(1, 5).now.cells.len()}", "28 28 2 3 4 3 1 2 2 2 4 25")
+}
+
+function test_goal_of_a_small_board(): test.TestOutcome {
+  let t = board.moved(game([7, 7, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let large = board.moved(game([7, 7].concat(board.new_game(1, 5).now.cells.slice(2, 25).map((v: i32): i32 => 0))), board.LEFT);
+  test.assert_eq(f"{t.state} {board.moved(board.gone_on(t), board.RIGHT).now.moves} {large.state}", "1 2 0")
+}
+
+function test_file_of_a_size(): test.TestOutcome {
+  // A file is a game only on a board of its size.
+  let out = "";
+  for side in 3..6 {
+    let t = board.text(board.new_game(4, side));
+    for other in 3..6 {
+      if let Some(g) = board.parse(t, other) {
+        out += f"{side}{other}{board.side(g.now.cells)} ";
+      }
+    }
+  }
+  test.assert_eq(out, "333 444 555 ")
 }
 
 // In each game, a move keeps the sum of the tiles but for the new tile.
@@ -231,7 +273,7 @@ function test_long_games(): test.TestOutcome {
   let bad = 0;
   let ended = 0;
   for seed in 1..30 {
-    let g = board.new_game(seed as i64);
+    let g = board.new_game(seed as i64, SIDE);
     let k = 0;
     while g.state != board.OVER && k < 20000 {
       let t = board.moved(g, (k * 7 + k / 5) % 4);
@@ -258,6 +300,47 @@ function total(g: board.Game): i32 {
   sum
 }
 
+function test_next_tile(): test.TestOutcome {
+  // `landing` and `advanced` agree with the move.
+  let g = board.new_game(31, SIDE);
+  let bad = 0;
+  for k in 0..60 {
+    let dir = k % 4;
+    let t = board.moved(g, dir);
+    let seen = board.landing(g.now, dir);
+    let next = board.advanced(g.now, dir);
+    if let Some(p) = next {
+      if p.cells != t.now.cells || p.score != t.now.score || p.seed != t.now.seed || p.moves != t.now.moves {
+        bad += 1;
+      }
+    }
+    if let Some(at) = seen {
+      if t.fresh[0] != at.0 || t.now.cells[at.0] != at.1 {
+        bad += 1;
+      }
+    }
+    if seen.is_none() != (t.sounds == 0) || next.is_none() != (t.sounds == 0) {
+      bad += 1;
+    }
+    g = t;
+  }
+  test.assert_eq(f"{bad} {g.now.moves > 20}", "0 true")
+}
+
+function test_two_players(): test.TestOutcome {
+  let g = board.pushed_only(game([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let early = board.moved(g, board.RIGHT);
+  let full = board.put(g, 0, 1);
+  let out = board.put(g, 5, 2);
+  let won = board.pushed_only(game([6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let still = board.pushed_only(game([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  // The last tile can end the game.
+  let near = board.pushed_only(game([0, 5, 6, 7, 6, 7, 8, 9, 5, 6, 7, 8, 6, 7, 8, 9]), board.LEFT);
+  let end = board.put(near, 3, 1);
+  let first = f"{shown(g.now.cells)} {g.state} {early.sounds} {full.sounds} {shown(out.now.cells)} {out.state}";
+  test.assert_eq(f"{first} {won.state} {still.state} {near.state} {end.state}", "2000 0000 0000 0000 3 0 0 2000 0200 0000 0000 0 1 0 3 2")
+}
+
 function main(): i32 {
   let r = test.new("android 2048 rules");
   r = r.it("a new game", test_new_game);
@@ -277,6 +360,11 @@ function main(): i32 {
   r = r.it("undo after the end", test_undo_after_the_end);
   r = r.it("the file of a game", test_file);
   r = r.it("bad files", test_bad_files);
+  r = r.it("the sizes of a board", test_sizes);
+  r = r.it("the goal of a small board", test_goal_of_a_small_board);
+  r = r.it("the file of a size", test_file_of_a_size);
   r = r.it("long games", test_long_games);
+  r = r.it("the next tile", test_next_tile);
+  r = r.it("two players", test_two_players);
   r.finish()
 }
