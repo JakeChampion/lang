@@ -14,6 +14,7 @@ import "./tty";
 import "std/signal";
 import "std/workdir";
 import "std/process";
+import "std/errno";
 
 const NAME_BYTES: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._";
 
@@ -151,10 +152,10 @@ function __hex(v: u64): string {
 
 // One side of a conversation with a plugin: where stanzas go, and the
 // stanzas that come back.
-pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: i32, name: string, debug: bool }
+pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: Option[process.Pid], name: string, debug: bool }
 
 pub function conn_of(r: Reader, w: Writer, name: string): Conn {
-  Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false }
+  Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: None, name: name, debug: false }
 }
 
 // The writes of Go's Stanza.Marshal: the prefix, the type, each argument,
@@ -277,8 +278,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
   }
   let _ = workdir.change(temp_directory());
   let _ = signal.default(signal.SIGPIPE);
-  let rc = process.exec_as(path, argv, process.environment());
-  let code = 0 - rc;
+  let code = errno.of(process.exec_as(path, argv, process.environment()));
   let _ = status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
   exit(127);
 }
@@ -314,8 +314,8 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
   let _ = signal.ignore(signal.SIGPIPE);
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = process.fork();
+  if let Ok(process.InChild) = forked {
     exec_plugin(path, [file, "--age-plugin=" + protocol], to_plugin, from_plugin, status, debug);
   }
   let _ = to_plugin.r.close();
@@ -323,13 +323,27 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
   let _ = status.w.close();
   let failed = status.r.read_chunk_bytes(1);
   let _ = status.r.close();
-  if let Ok(b) = failed {
-    if b.len() == 1 {
-      process.wait_code(pid);
-      let _ = to_plugin.w.close();
-      let _ = from_plugin.r.close();
-      return Err(StartFailure { msg: f"fork/exec {path}: {errno_message(b[0] as i32)}", missing: false });
+  let why = match failed {
+    Ok(b) => if b.len() == 1 { b[0] as i32 } else { 0 },
+    Err(_) => 0,
+  };
+  let pid: Option[process.Pid] = None;
+  match forked {
+    Ok(process.InParent(child)) => {
+      pid = Some(child);
+      if why != 0 {
+        let _ = process.wait_for(child);
+      }
+    },
+    Ok(process.InChild) => {},
+    Err(e) => {
+      why = errno.of(e);
     }
+  }
+  if why != 0 {
+    let _ = to_plugin.w.close();
+    let _ = from_plugin.r.close();
+    return Err(StartFailure { msg: f"fork/exec {path}: {errno_message(why)}", missing: false });
   }
   let raw = source.open_raw(from_plugin.r, "|0");
   if debug {
@@ -344,8 +358,10 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 pub function close(own c: Conn): () {
   let _ = c.w.close();
   source.close(c.src);
-  let _ = signal.send(c.pid, signal.SIGINT);
-  process.wait_code(c.pid);
+  if let Some(pid) = c.pid {
+    let _ = signal.send(pid, signal.SIGINT);
+    let _ = process.wait_for(pid);
+  }
   let _ = signal.default(signal.SIGPIPE);
 }
 

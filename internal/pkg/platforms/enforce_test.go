@@ -120,11 +120,12 @@ func TestEnforceIOUringByTarget(t *testing.T) {
 func TestEnforceProcByTarget(t *testing.T) {
 	src := `import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid == 0) {
-        return process.exec("/bin/true", []);
-    }
-    return process.wait_code(pid);
+    let Ok(forked) = process.fork() else { return 1; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/true", []);
+        return 2;
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 3 };
 }`
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin", "arm64-android"} {
 		if vs := platforms.Enforce(prepared(t, src, false), target); len(vs) != 0 {
@@ -141,10 +142,10 @@ function main(): i32 {
 				}
 			}
 			if len(vs) != 3 {
-				t.Fatalf("violations = %d, want 3 (proc_fork + proc_exec_as + proc_waitpid): %+v", len(vs), vs)
+				t.Fatalf("violations = %d, want 3 (proc_exec_as + proc_fork + proc_waitpid_status): %+v", len(vs), vs)
 			}
 			got := []string{vs[0].Builtin, vs[1].Builtin, vs[2].Builtin}
-			want := []string{"proc_fork", "proc_exec_as", "proc_waitpid"}
+			want := []string{"proc_exec_as", "proc_fork", "proc_waitpid_status"}
 			for i := range want {
 				if got[i] != want[i] {
 					t.Errorf("builtins = %v, want %v", got, want)

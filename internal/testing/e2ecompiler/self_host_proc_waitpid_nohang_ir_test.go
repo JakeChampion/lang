@@ -44,7 +44,8 @@ const procWaitpidNohangSelfHostSource = `function main(): i32 {
         sleep_ms(1 as i64);
         tries = tries + 1;
     }
-    if (got != 137) { return 8; }
+    // The status word of a stop by signal 9.
+    if (got != 9) { return 8; }
     return 0;
 }`
 

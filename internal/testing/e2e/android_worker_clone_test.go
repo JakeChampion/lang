@@ -18,10 +18,9 @@ import (
 func TestAndroidWorkerClone(t *testing.T) {
 	const source = `import "std/process";
 function main(): i32 {
-  let pid = process.fork();
-  if (pid < 0) { return 20; }
-  if (pid == 0) { exit(7); }
-  return process.wait_code(pid) - 7;
+  let Ok(forked) = process.fork() else { return 20; };
+  let process.InParent(pid) = forked else { exit(7); };
+  return (match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 }) - 7;
  }`
 	gcc, host := sandboxHost(t)
 	dir := t.TempDir()

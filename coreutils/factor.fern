@@ -1,4 +1,5 @@
 import "std/bigint";
+import "std/builder";
 import "std/errno";
 import "std/terminal";
 import "./lib/gnu";
@@ -36,31 +37,29 @@ function small_primes(): Primes {
     }
     n += 2;
   }
-  let lead = buf_new(5000);
-  let grp = buf_new(4000);
+  let lead = builder.new(5000);
+  let grp = builder.new(4000);
   let k = 0;
   while k < 1000 {
     let s = (k as i64).to_string();
-    buf_push_byte(lead, 32);
-    buf_push(lead, s);
+    lead.push_byte(32);
+    lead.push(s);
     let pad = s.len();
     while pad < 4 {
-      buf_push_byte(lead, 10);
+      lead.push_byte(10);
       pad += 1;
     }
     pad = s.len();
     while pad < 3 {
-      buf_push_byte(grp, 48);
+      grp.push_byte(48);
       pad += 1;
     }
-    buf_push(grp, s);
-    buf_push_byte(grp, 10);
+    grp.push(s);
+    grp.push_byte(10);
     k += 1;
   }
-  let lead_s = buf_take(lead);
-  let grp_s = buf_take(grp);
-  buf_free(lead);
-  buf_free(grp);
+  let lead_s = lead.take();
+  let grp_s = grp.take();
   let spf: u8[] = [];
   Primes { p: p, inv: inv, lim: lim, text: text, textnl: textnl, lead: lead_s, grp: grp_s, spf: spf }
 }
@@ -311,9 +310,9 @@ function rho_try(n: u64, ninv: u64, one: u64, a: u64): u64 {
   g
 }
 
-function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: bool): () {
+function push_line_u64(h: builder.Builder, n0: u64, pr: Primes, exponents: bool): () {
   if n0 <= 1 as u64 {
-    buf_push_byte(h, 10);
+    h.push_byte(10);
     return;
   }
   let n = n0;
@@ -339,7 +338,7 @@ function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: bool): () {
   push_sorted_u64(h, split_u64([], n), pr, exponents, true);
 }
 
-function push_small(h: usize, n0: u64, pr: Primes, exponents: bool): u64 {
+function push_small(h: builder.Builder, n0: u64, pr: Primes, exponents: bool): u64 {
   let n = n0;
   let bound = 0 as u64;
   if pr.spf.len() > 0 {
@@ -380,7 +379,7 @@ function push_small(h: usize, n0: u64, pr: Primes, exponents: bool): u64 {
   n
 }
 
-function push_table(h: usize, n0: u64, pr: Primes, exponents: bool): () {
+function push_table(h: builder.Builder, n0: u64, pr: Primes, exponents: bool): () {
   let n = n0;
   while true {
     let k = pr.spf[(n >> 1 as u64) as i32] as i32;
@@ -573,7 +572,7 @@ function rho_recover_big(n: bigint.BigInt, c: bigint.BigInt, start_x: bigint.Big
 
 struct Wide { small: u64[], big: bigint.BigInt[] }
 
-function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool): () {
+function push_line_big(h: builder.Builder, n0: bigint.BigInt, pr: Primes, exponents: bool): () {
   let n = n0;
   let twos = 0;
   while !n.bit(0) {
@@ -602,7 +601,7 @@ function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool)
   let big = sort_big(w.big);
   if big.len() == 0 {
     if w.small.len() == 0 {
-      buf_push_byte(h, 10);
+      h.push_byte(10);
     } else {
       push_sorted_u64(h, w.small, pr, exponents, true);
     }
@@ -617,21 +616,21 @@ function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool)
     }
     let spelled = " " + big[j].to_string();
     if exponents {
-      buf_push(h, spelled);
+      h.push(spelled);
       if count > 1 {
-        buf_push_byte(h, 94);
+        h.push_byte(94);
         push_num(h, count as u64, pr, false, false);
       }
     } else {
       let k = 0;
       while k < count {
-        buf_push(h, spelled);
+        h.push(spelled);
         k += 1;
       }
     }
     j += count;
   }
-  buf_push_byte(h, 10);
+  h.push_byte(10);
 }
 
 function split_big(f: Wide, n: bigint.BigInt): Wide {
@@ -652,34 +651,34 @@ function split_big(f: Wide, n: bigint.BigInt): Wide {
   split_big(out, n.divmod(d).0)
 }
 
-function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: bool, nl: bool): () {
+function push_run(h: builder.Builder, pr: Primes, k: i32, count: i32, exponents: bool, nl: bool): () {
   if exponents {
     if count == 1 {
       push_text(h, pr, k, nl);
       return;
     }
-    buf_push(h, pr.text[k]);
-    buf_push_byte(h, 94);
+    h.push(pr.text[k]);
+    h.push_byte(94);
     push_num(h, count as u64, pr, false, nl);
     return;
   }
   let j = 1;
   while j < count {
-    buf_push(h, pr.text[k]);
+    h.push(pr.text[k]);
     j += 1;
   }
   push_text(h, pr, k, nl);
 }
 
-function push_text(h: usize, pr: Primes, k: i32, nl: bool): () {
+function push_text(h: builder.Builder, pr: Primes, k: i32, nl: bool): () {
   if nl {
-    buf_push(h, pr.textnl[k]);
+    h.push(pr.textnl[k]);
   } else {
-    buf_push(h, pr.text[k]);
+    h.push(pr.text[k]);
   }
 }
 
-function push_num(h: usize, n: u64, pr: Primes, space: bool, nl: bool): () {
+function push_num(h: builder.Builder, n: u64, pr: Primes, space: bool, nl: bool): () {
   let tail = 0;
   if nl {
     tail = 1;
@@ -697,23 +696,23 @@ function push_num(h: usize, n: u64, pr: Primes, space: bool, nl: bool): () {
     if !space {
       at += 1;
     }
-    buf_push_range(h, pr.lead, at, v * 5 + 1 + digits + tail);
+    h.push_range(pr.lead, at, v * 5 + 1 + digits + tail);
     return;
   }
   let q = n / (1000 as u64);
   push_num(h, q, pr, space, false);
   let r = (n - q * (1000 as u64)) as i32;
-  buf_push_range(h, pr.grp, r * 4, r * 4 + 3 + tail);
+  h.push_range(pr.grp, r * 4, r * 4 + 3 + tail);
 }
 
-function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: bool, nl: bool): () {
+function push_prime_run(h: builder.Builder, p: u64, count: i32, pr: Primes, exponents: bool, nl: bool): () {
   if exponents {
     if count == 1 {
       push_num(h, p, pr, true, nl);
       return;
     }
     push_num(h, p, pr, true, false);
-    buf_push_byte(h, 94);
+    h.push_byte(94);
     push_num(h, count as u64, pr, false, nl);
     return;
   }
@@ -725,7 +724,7 @@ function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: boo
   push_num(h, p, pr, true, nl);
 }
 
-function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: bool, nl: bool): () {
+function push_sorted_u64(h: builder.Builder, xs: u64[], pr: Primes, exponents: bool, nl: bool): () {
   let fs = xs;
   let i = 1;
   while i < fs.len() {
@@ -766,7 +765,7 @@ function sort_big(xs: bigint.BigInt[]): bigint.BigInt[] {
   out
 }
 
-function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: bool, pr: Primes): i64 {
+function handle(h: builder.Builder, text: u8[], lo: i32, hi: i32, split: bool, exponents: bool, pr: Primes): i64 {
   let i = lo;
   let c = -1;
   if i < hi {
@@ -830,14 +829,13 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: 
     if v < table_bound() {
       code = 4 as i64;
     }
-    buf_push_bytes_range(h, text, sig, i);
-    buf_push_byte(h, 58);
+    h.push_bytes_range(text, sig, i);
+    h.push_byte(58);
     push_line_u64(h, v, pr, exponents);
   } else {
-    let digits = buf_new(i - sig);
-    buf_push_bytes_range(digits, text, sig, i);
-    let number = buf_take(digits);
-    buf_free(digits);
+    let digits = builder.new(i - sig);
+    digits.push_bytes_range(text, sig, i);
+    let number = digits.take();
     match bigint.parse(number) {
       Ok(b) => {
         code = handle_wide(h, text, sig, i, b, exponents, pr);
@@ -848,9 +846,9 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: 
   end as i64 << 3 as i64 | code
 }
 
-function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigInt, exponents: bool, pr: Primes): i64 {
-  buf_push_bytes_range(out, text, sig, end);
-  buf_push_byte(out, 58);
+function handle_wide(out: builder.Builder, text: u8[], sig: i32, end: i32, b: bigint.BigInt, exponents: bool, pr: Primes): i64 {
+  out.push_bytes_range(text, sig, end);
+  out.push_byte(58);
   if b.bit_length() <= 64 {
     push_line_u64(out, b.low_u64(), pr, exponents);
   } else {
@@ -882,34 +880,34 @@ function is_blank(b: i32): bool {
   b == 32 || b == 9 || b == 10
 }
 
-struct Out { w: Writer, h: usize, tty: bool }
+struct Out { w: Writer, h: builder.Builder, tty: bool }
 
 function pipe_buf(): i32 {
   512
 }
 
 function out_new(): Out {
-  Out { w: stdout(), h: buf_new(pipe_buf() * 2), tty: terminal.is_terminal(1) }
+  Out { w: stdout(), h: builder.new(pipe_buf() * 2), tty: terminal.is_terminal(1) }
 }
 
 function line_done(o: Out, start: i32): () {
-  let len = buf_len(o.h);
+  let len = o.h.len();
   if o.tty {
-    let line = buf_take(o.h);
+    let line = o.h.take();
     out_write(o, line);
     return;
   }
   if len < pipe_buf() {
     return;
   }
-  let s = buf_take(o.h);
+  let s = o.h.take();
   if len == pipe_buf() || start == 0 {
     out_write(o, s);
     return;
   }
   let head = slice_unchecked(s, 0, start) + "";
   out_write(o, head);
-  buf_push_range(o.h, s, start, len);
+  o.h.push_range(s, start, len);
 }
 
 function out_write(o: Out, piece: string): () {
@@ -920,8 +918,7 @@ function out_write(o: Out, piece: string): () {
 }
 
 function out_finish(own o: Out, status: i32): i32 {
-  let s = buf_take(o.h);
-  buf_free(o.h);
+  let s = o.h.take();
   if s.len() > 0 {
     out_write(o, s);
   }
@@ -961,7 +958,7 @@ function handle_stdin(st: State, exponents: bool): State {
   let pr = st.pr;
   let seen = st.seen;
   let h = o.h;
-  let carry = 0 as usize;
+  let carry = builder.new(0);
   let read_error = "";
   while true {
     let chunk: u8[] = [];
@@ -983,17 +980,17 @@ function handle_stdin(st: State, exponents: bool): State {
       lim -= 1;
     }
     let i = 0;
-    if carry != 0 as usize && buf_len(carry) > 0 {
+    if carry.len() > 0 {
       let f = 0;
       while f < n && !is_blank(chunk[f] as i32) {
         f += 1;
       }
-      buf_push_bytes_range(carry, chunk, 0, f);
+      carry.push_bytes_range(chunk, 0, f);
       if lim == 0 {
         continue;
       }
-      let start = buf_len(h);
-      let token = buf_take_bytes(carry);
+      let start = h.len();
+      let token = carry.take_bytes();
       let rc = handle(h, token, 0, token.len(), true, exponents, pr);
       let what = (rc & 7 as i64) as i32;
       status = status | what & 1;
@@ -1011,7 +1008,7 @@ function handle_stdin(st: State, exponents: bool): State {
         i += 1;
         continue;
       }
-      let at = buf_len(h);
+      let at = h.len();
       let rt = handle(h, chunk, i, lim, true, exponents, pr);
       i = (rt >> 3 as i64) as i32;
       let what = (rt & 7 as i64) as i32;
@@ -1027,26 +1024,20 @@ function handle_stdin(st: State, exponents: bool): State {
       line_done(o, at);
     }
     if lim < n {
-      if carry == 0 as usize {
-        carry = buf_new(n - lim);
-      }
-      buf_push_bytes_range(carry, chunk, lim, n);
+      carry.push_bytes_range(chunk, lim, n);
     }
   }
   let _ = r.close();
-  if carry != 0 as usize && buf_len(carry) > 0 {
-    let start = buf_len(h);
-    let token = buf_take_bytes(carry);
+  if carry.len() > 0 {
+    let start = h.len();
+    let token = carry.take_bytes();
     let rc = handle(h, token, 0, token.len(), true, exponents, pr);
     let what = (rc & 7 as i64) as i32;
     status = status | what & 1;
     line_done(o, start);
   }
-  if carry != 0 as usize {
-    buf_free(carry);
-  }
   if read_error.len() > 0 {
-    let pending = buf_take(h);
+    let pending = h.take();
     if pending.len() > 0 {
       out_write(o, pending);
     }
@@ -1083,7 +1074,7 @@ pub function main(): i32 {
     let i = 0;
     while i < operands.len() {
       let s = operands[i].bytes();
-      let start = buf_len(st.o.h);
+      let start = st.o.h.len();
       st = after(st, handle(st.o.h, s, 0, s.len(), false, exponents, st.pr), start);
       i += 1;
     }

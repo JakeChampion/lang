@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "std/utf8";
@@ -15,16 +16,15 @@ function byte_result(r: Result): ByteResult {
 }
 
 function failed_tail(bytes: [u8], start: i32): u8[] {
-  let b = buf_new(bytes.len() - start + 48);
-  buf_push(b, "date: error: parsing failed, stopped at '");
+  let b = builder.new(bytes.len() - start + 48);
+  b.push("date: error: parsing failed, stopped at '");
   let i = start;
   while i < bytes.len() {
-    buf_push_byte(b, bytes[i] as i32);
+    b.push_byte(bytes[i] as i32);
     i += 1;
   }
-  buf_push(b, "'\n");
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  b.push("'\n");
+  let out = b.take_bytes();
   out
 }
 
@@ -687,18 +687,17 @@ function lookup_word(w: string, lt: LocalTable): (Tok, string) {
 }
 
 function upper(s: [u8], start: i32, end: i32): string {
-  let h = buf_new(end - start);
+  let h = builder.new(end - start);
   let i = start;
   while i < end {
     let c = s[i] as i32;
     if c >= 97 && c <= 122 {
       c -= 32;
     }
-    buf_push_byte(h, c);
+    h.push_byte(c);
     i += 1;
   }
-  let text = buf_take(h);
-  buf_free(h);
+  let text = h.take();
   text
 }
 

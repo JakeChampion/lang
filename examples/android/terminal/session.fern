@@ -4,6 +4,8 @@
 //
 // It makes no Android call. It needs processes, so the host tests it with
 // the programs of the host.
+import "std/process";
+import "std/option";
 import "std/pty";
 import "./term";
 
@@ -77,7 +79,7 @@ pub function (own s: Session) reap(): Session {
   if let Some(_) = s.status {
     return s;
   }
-  Session { ...s, status: pty.try_wait(s.child) }
+  Session { ...s, status: match pty.try_wait(s.child) { Ok(end) => end.map((e: process.Exit): i32 => e.code()), Err(_) => Some(127) } }
 }
 
 // Ends the session. The result is the exit status of the program: its exit
@@ -92,10 +94,17 @@ pub function (own s: Session) finish(): i32 {
     return status;
   }
   if !s.ended {
-    let (status, _) = pty.finish(s.child);
-    return status;
+    return code_of(pty.finish(s.child));
   }
-  let (status, _) = pty.wait(s.child);
+  let end = pty.wait(s.child);
   pty.close(s.child);
-  status
+  code_of(end)
+}
+
+// The code of an end, or 127 when the system has no end for the program.
+function code_of(end: Result[process.Exit, IoError]): i32 {
+  match end {
+    Ok(e) => e.code(),
+    Err(_) => 127,
+  }
 }
