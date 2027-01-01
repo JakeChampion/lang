@@ -26,28 +26,29 @@ import "std/option";
 function c_note(kind: i32, arg: usize, name: usize): ();
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe { launch.start(activity, app_main_entry()); }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-struct App { ctx: usize }
+struct App { ctx: android.App }
 
 @jni("dev.fern.probe.Teller", "void tell(int, long)")
-pub function probe_tell(env: jni.Env, thiz: usize, kind: i32, arg: i64): () {
+pub function probe_tell(env: jni.Env, thiz: jni.Object, kind: i32, arg: i64): () {
   let sent = android.tell(env, kind, arg as usize);
 }
 
-function note(ctx: usize, kind: i32, arg: usize): () {
+function note(ctx: android.App, kind: i32, arg: usize): () {
   let name = jni.cstr(android.activity_name(ctx));
   unsafe {
     c_note(kind, arg, name);
   }
-  jni.free_buffer(name);
+  unsafe { jni.free_buffer(name); }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let vm = jni.java_vm(android.env(ctx));
   note(ctx, 100, 0 as usize);
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);

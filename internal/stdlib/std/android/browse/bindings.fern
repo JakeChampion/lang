@@ -46,9 +46,9 @@ pub function (c: MediaBrowserServiceClass) release(e: jni.Env): () {
 // android.service.media.MediaBrowserService.setSessionToken(Landroid/media/session/MediaSession$Token;)V
 pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: MediaBrowserService, a0: MediaSession_Token): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set_session_token, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_set_session_token, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -100,10 +100,10 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_object(args, 0, s0.object());
+  jni.jvalue_set_object(args, 1, a1);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaBrowserService_BrowserRoot { ref: got })
 }
@@ -155,8 +155,8 @@ pub function (c: MediaBrowserService_ResultClass) release(e: jni.Env): () {
 // android.service.media.MediaBrowserService.Result.detach()V
 pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: MediaBrowserService_Result): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_detach, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_detach, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -164,9 +164,9 @@ pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: Media
 // android.service.media.MediaBrowserService.Result.sendResult(Ljava/lang/Object;)V
 pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: MediaBrowserService_Result, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_send_result, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  jni.invoke(e, 9, self.object(), c.id_send_result, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -255,10 +255,10 @@ pub function (c: MediaBrowser_MediaItemClass) release(e: jni.Env): () {
 // android.media.browse.MediaBrowser.MediaItem.<init>(Landroid/media/MediaDescription;I)V
 pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescription, a1: i32): Result[MediaBrowser_MediaItem, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaBrowser_MediaItem { ref: got })
 }
@@ -356,7 +356,7 @@ pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): () {
 pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaDescription_Builder { ref: got })
 }
@@ -364,8 +364,8 @@ pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDes
 // android.media.MediaDescription.Builder.build()Landroid/media/MediaDescription;
 pub function (c: MediaDescription_BuilderClass) build(e: jni.Env, self: MediaDescription_Builder): Result[MediaDescription, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaDescription { ref: got })
 }
@@ -375,9 +375,9 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_media_id, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_set_media_id, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaDescription_Builder { ref: got })
 }
@@ -385,9 +385,9 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
 // android.media.MediaDescription.Builder.setSubtitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
 pub function (c: MediaDescription_BuilderClass) set_subtitle(e: jni.Env, self: MediaDescription_Builder, a0: jni.Object): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_subtitle, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_subtitle, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaDescription_Builder { ref: got })
 }
@@ -395,9 +395,9 @@ pub function (c: MediaDescription_BuilderClass) set_subtitle(e: jni.Env, self: M
 // android.media.MediaDescription.Builder.setTitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
 pub function (c: MediaDescription_BuilderClass) set_title(e: jni.Env, self: MediaDescription_Builder, a0: jni.Object): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_title, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_title, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaDescription_Builder { ref: got })
 }
@@ -450,7 +450,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
 }
@@ -458,9 +458,9 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
 pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_add, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = jni.invoke(e, 1, self.object(), c.id_add, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }

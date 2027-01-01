@@ -49,8 +49,8 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
 }
@@ -60,9 +60,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -114,9 +114,9 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
 }
@@ -166,8 +166,8 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -227,9 +227,9 @@ pub function (c: ViewClass) release(e: jni.Env): () {
 // android.view.View.<init>(Landroid/content/Context;)V
 pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(View { ref: got })
 }
@@ -237,8 +237,8 @@ pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaE
 // android.view.View.getContext()Landroid/content/Context;
 pub function (c: ViewClass) get_context(e: jni.Env, self: View): Result[Context, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_context, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_context, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Context { ref: got })
 }
@@ -247,8 +247,8 @@ pub function (c: ViewClass) get_context(e: jni.Env, self: View): Result[Context,
 pub function (c: ViewClass) set_background_color(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.ref, c.id_set_background_color, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_set_background_color, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -257,8 +257,8 @@ pub function (c: ViewClass) set_background_color(e: jni.Env, self: View, a0: i32
 pub function (c: ViewClass) set_visibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.ref, c.id_set_visibility, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_set_visibility, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -351,10 +351,10 @@ pub function (c: ViewManagerClass) release(e: jni.Env): () {
 // android.view.ViewManager.addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 pub function (c: ViewManagerClass) add_view(e: jni.Env, self: ViewManager, a0: View, a1: ViewGroup_LayoutParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
-  jni.invoke(e, 9, self.ref, c.id_add_view, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
+  jni.invoke(e, 9, self.object(), c.id_add_view, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -362,9 +362,9 @@ pub function (c: ViewManagerClass) add_view(e: jni.Env, self: ViewManager, a0: V
 // android.view.ViewManager.removeView(Landroid/view/View;)V
 pub function (c: ViewManagerClass) remove_view(e: jni.Env, self: ViewManager, a0: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_remove_view, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_remove_view, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -440,7 +440,7 @@ pub function (c: WindowManager_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i
   jni.jvalue_set_int(args, 3, a3 as usize);
   jni.jvalue_set_int(args, 4, a4 as usize);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(WindowManager_LayoutParams { ref: got })
 }
@@ -457,8 +457,8 @@ pub function (c: WindowManager_LayoutParamsClass) set_fit_insets_types(e: jni.En
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.ref, id, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), id, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -473,7 +473,7 @@ pub function (c: WindowManager_LayoutParamsClass) layout_in_display_cutout_mode(
   let Some(id) = c.id_layout_in_display_cutout_mode else {
     return Err(jni.absent("android.view.WindowManager.LayoutParams.layoutInDisplayCutoutMode"));
   };
-  let got = jni.read_field(e, 5, self.ref, id);
+  let got = jni.read_field(e, 5, self.object(), id);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -482,7 +482,7 @@ pub function (c: WindowManager_LayoutParamsClass) set_layout_in_display_cutout_m
   let Some(id) = c.id_layout_in_display_cutout_mode else {
     return Err(jni.absent("android.view.WindowManager.LayoutParams.layoutInDisplayCutoutMode"));
   };
-  jni.write_field(e, 5, self.ref, id, value as usize);
+  jni.write_field(e, 5, self.object(), id, value as usize);
   jni.check(e)
 }
 

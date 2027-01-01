@@ -9,14 +9,17 @@ import "testing"
 // bits. Each call closes its cursor and releases its global class references
 // before popping the local frame, including when the service is unavailable.
 func TestAndroidDownload(t *testing.T) {
-	const src = `import "std/android/download";
-pub function start_one(ctx: usize): i64 {
+	const src = `import "std/android";
+import "std/android/download";
+pub function start_one(raw: usize): i64 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return download.start(ctx, "https://den.example/library/parts/9/file.mkv?download=1", [("X-Plex-Token", "tok")], "9.mkv", "Film");
 }
-pub function start_wifi(ctx: usize): i64 {
+pub function start_wifi(raw: usize): i64 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return download.start_with_network(ctx, "https://den.example/file", [], "file", "Film", true);
 }
-pub function status_of(ctx: usize, id: i64): i32 { return download.progress(ctx, id).status.code(); }
+pub function status_of(raw: usize, id: i64): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return download.progress(ctx, id).status.code(); }
 // Each status keeps its number, and a number with no name is Gone.
 pub function codes(): i32 {
   for code in [0, 1, 2, 4, 8, 16] {
@@ -24,10 +27,11 @@ pub function codes(): i32 {
   }
   return if (download.status_of(3) == download.Gone && download.status_of(-1) == download.Gone) { 0 } else { 99 };
 }
-pub function done_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).done; }
-pub function total_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).total; }
-pub function remove_one(ctx: usize, id: i64): () { download.remove(ctx, id); }
-pub function dir_is(ctx: usize): i32 {
+pub function done_of(raw: usize, id: i64): i64 { let ctx = unsafe { android.app_from_raw(raw) }; return download.progress(ctx, id).done; }
+pub function total_of(raw: usize, id: i64): i64 { let ctx = unsafe { android.app_from_raw(raw) }; return download.progress(ctx, id).total; }
+pub function remove_one(raw: usize, id: i64): () { let ctx = unsafe { android.app_from_raw(raw) }; download.remove(ctx, id); }
+pub function dir_is(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if (download.dir(ctx) == "/sdcard/files") {
     return 1;
   }

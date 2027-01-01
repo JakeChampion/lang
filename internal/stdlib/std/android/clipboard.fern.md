@@ -62,11 +62,11 @@ const TEXT: string = "text/*";
 // (ClipDescription.EXTRA_IS_SENSITIVE). An Android version before 13 ignores it.
 const SENSITIVE: string = "android.content.extra.IS_SENSITIVE";
 
-function context(ctx: usize): bindings.Context {
-  unsafe { bindings.context_from_raw(android.activity_object(ctx)) }
+function context(ctx: android.App): bindings.Context {
+  unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }
 }
 
-function manager(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bindings.ClipboardManager, jni.JavaError] {
+function manager(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[bindings.ClipboardManager, jni.JavaError] {
   let service = c.context.get_system_service(e, context(ctx), "clipboard")?;
   Ok(unsafe { bindings.clipboard_manager_from_raw(service.raw()) })
 }
@@ -78,7 +78,7 @@ A Java `String` is a `CharSequence`, so the label and the text go to `ClipData.n
 
 ```fern
 <<write>>=
-function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: string, secret: bool): Result[bool, jni.JavaError] {
+function put(e: jni.Env, c: bindings.Classes, ctx: android.App, label: string, text: string, secret: bool): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if clips.is_null() {
     return Ok(false);
@@ -98,12 +98,12 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
   Ok(true)
 }
 
-function write(ctx: usize, label: string, text: string, secret: bool): bool {
+function write(ctx: android.App, label: string, text: string, secret: bool): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
@@ -113,17 +113,17 @@ function write(ctx: usize, label: string, text: string, secret: bool): bool {
 
 // Puts `text` on the clipboard in place of the clip that it holds. `label`
 // is the name of the clip for the person.
-pub function set_text(ctx: usize, label: string, text: string): bool {
+pub function set_text(ctx: android.App, label: string, text: string): bool {
   write(ctx, label, text, false)
 }
 
 // Puts a secret, such as a password, on the clipboard. From Android 13 the
 // system does not show its text in the preview of the clip.
-pub function set_secret(ctx: usize, label: string, text: string): bool {
+pub function set_secret(ctx: android.App, label: string, text: string): bool {
   write(ctx, label, text, true)
 }
 
-function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
+function remove(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[bool, jni.JavaError] {
   if !c.clipboard_manager.has_clear_primary_clip() {
     return Ok(false);
   }
@@ -136,12 +136,12 @@ function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.J
 }
 
 // Removes the clip from the clipboard. It gives `false` before API level 28.
-pub function clear(ctx: usize): bool {
+pub function clear(ctx: android.App): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
@@ -156,7 +156,7 @@ pub function clear(ctx: usize): bool {
 
 ```fern
 <<read>>=
-function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
+function described(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if clips.is_null() {
     return Ok(false);
@@ -173,7 +173,7 @@ function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jn
 // the clip has the mark of a secret, as `set_secret` gives it.
 pub struct About { stamp: i64, secret: bool }
 
-function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About], jni.JavaError] {
+function told(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[Option[About], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if clips.is_null() {
     return Ok(None);
@@ -193,12 +193,12 @@ function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About]
 // What the clipboard tells about a clip with text, or `None` when it
 // holds no such clip or Android refuses the call. The call does not read
 // the text.
-pub function about(ctx: usize): Option[About] {
+pub function about(ctx: android.App): Option[About] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
@@ -207,12 +207,12 @@ pub function about(ctx: usize): Option[About] {
 }
 
 // The clipboard holds a clip with text. The call does not read the text.
-pub function has_text(ctx: usize): bool {
+pub function has_text(ctx: android.App): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
@@ -220,7 +220,7 @@ pub function has_text(ctx: usize): bool {
   described(e, c, ctx).unwrap_or(false)
 }
 
-function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[string], jni.JavaError] {
+function first(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[Option[string], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if clips.is_null() {
     return Ok(None);
@@ -239,12 +239,12 @@ function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[strin
 
 // The text of the first item of the clip. It gives `None` when the
 // clipboard is empty, and when Android does not let the app read it.
-pub function text(ctx: usize): Option[string] {
+pub function text(ctx: android.App): Option[string] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };

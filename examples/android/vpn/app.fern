@@ -36,7 +36,9 @@ import "./resolver";
 import "./upstream";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -55,7 +57,7 @@ const TUNNEL_PICKED: i32 = 1000;
 const LIST_PICKED: i32 = 1001;
 
 @jni("dev.fern.vpn.Main extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+pub function main_result(env: jni.Env, thiz: jni.Object, request: i32, result: i32, data: jni.Object): () {
   if request == CONSENT {
     vpn.answered(env, result);
   } else if request == TUNNEL_FILE {
@@ -66,44 +68,46 @@ pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, d
 }
 
 @jni("dev.fern.vpn.Main", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
 const SERVICE: string = "dev.fern.vpn.Tunnel";
 
 @jni("dev.fern.vpn.Tunnel extends android.net.VpnService", "int onStartCommand(android.content.Intent, int, int)")
-pub function tunnel_started(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  vpn.started(env, thiz, app_main_entry())
+pub function tunnel_started(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
+  unsafe { vpn.started(env, thiz, app_main_entry()) }
 }
 
 @jni("dev.fern.vpn.Tunnel", "void onRevoke()")
-pub function tunnel_revoked(env: jni.Env, thiz: usize): () {
+pub function tunnel_revoked(env: jni.Env, thiz: jni.Object): () {
   vpn.revoked(env);
 }
 
 @jni("dev.fern.vpn.Tunnel", "void onDestroy()")
-pub function tunnel_destroyed(env: jni.Env, thiz: usize): () {
+pub function tunnel_destroyed(env: jni.Env, thiz: jni.Object): () {
   vpn.destroyed(env);
 }
 
 @jni("dev.fern.vpn.Switch extends android.service.quicksettings.TileService", "void onStartListening()")
-pub function tile_listening(env: jni.Env, thiz: usize): () {
-  tile.listening(env, thiz, app_main_entry());
+pub function tile_listening(env: jni.Env, thiz: jni.Object): () {
+  unsafe {
+    tile.listening(env, thiz, app_main_entry());
+  }
 }
 
 @jni("dev.fern.vpn.Switch", "void onStopListening()")
-pub function tile_stopped(env: jni.Env, thiz: usize): () {
+pub function tile_stopped(env: jni.Env, thiz: jni.Object): () {
   tile.stopped(env);
 }
 
 @jni("dev.fern.vpn.Switch", "void onClick()")
-pub function tile_clicked(env: jni.Env, thiz: usize): () {
+pub function tile_clicked(env: jni.Env, thiz: jni.Object): () {
   tile.clicked(env);
 }
 
 @jni("dev.fern.vpn.Switch", "void onDestroy()")
-pub function tile_destroyed(env: jni.Env, thiz: usize): () {
+pub function tile_destroyed(env: jni.Env, thiz: jni.Object): () {
   tile.destroyed(env, thiz);
 }
 
@@ -237,7 +241,7 @@ function questions(s: page.Setup): vpn.Tunnel {
 
 // The process for a new interface. The old interface closes after the new
 // one opens.
-function opened(ctx: usize, h: Held, s: page.Setup): own Option[worker.Service] {
+function opened(ctx: android.App, h: Held, s: page.Setup): own Option[worker.Service] {
   let Some(service) = h.service.get() else {
     return None;
   };
@@ -258,14 +262,14 @@ function opened(ctx: usize, h: Held, s: page.Setup): own Option[worker.Service] 
   Some(pump)
 }
 
-function drop_service(ctx: usize, h: Held): () {
+function drop_service(ctx: android.App, h: Held): () {
   if let Some(s) = h.service.get() {
     vpn.release(ctx, s);
   }
   h.service.set(None);
 }
 
-function closed(ctx: usize, h: Held): () {
+function closed(ctx: android.App, h: Held): () {
   drop_interface(h);
   if let Some(s) = h.service.get() {
     vpn.stop(ctx, s);
@@ -277,7 +281,7 @@ function closed(ctx: usize, h: Held): () {
 const KEY: string = "dev.fern.vpn.settings";
 
 // The settings of the file, which holds them with a key of the Keystore.
-function restored(ctx: usize): kv.Store {
+function restored(ctx: android.App): kv.Store {
   let none = kv.empty("");
   let Ok(file) = kv.open(android.data_dir(ctx) + "/vpn.kv") else {
     return none;
@@ -297,7 +301,7 @@ function restored(ctx: usize): kv.Store {
   }
 }
 
-function save(ctx: usize, k: kv.Store): bool {
+function save(ctx: android.App, k: kv.Store): bool {
   let e = android.env(ctx);
   if keystore.ensure_key(e, KEY).is_err() {
     return false;
@@ -311,7 +315,7 @@ function save(ctx: usize, k: kv.Store): bool {
 // The most bytes of a file of the person.
 const MOST: i64 = 100000000;
 
-function picked(ctx: usize, kind: page.Kind, uri: usize): Option[page.Msg] {
+function picked(ctx: android.App, kind: page.Kind, uri: usize): Option[page.Msg] {
   if uri == 0 as usize {
     return None;
   }
@@ -321,20 +325,20 @@ function picked(ctx: usize, kind: page.Kind, uri: usize): Option[page.Msg] {
   }
 }
 
-function drop_tile(ctx: usize, h: Held): () {
+function drop_tile(ctx: android.App, h: Held): () {
   if let Some(t) = h.tile.get() {
     tile.release(ctx, t);
   }
   h.tile.set(None);
 }
 
-function show_tile(ctx: usize, h: Held): () {
+function show_tile(ctx: android.App, h: Held): () {
   if let Some(t) = h.tile.get() {
     let _ = tile.show(ctx, t, h.look.get());
   }
 }
 
-function consent(ctx: usize): page.Consent {
+function consent(ctx: android.App): page.Consent {
   match vpn.prepare(ctx, CONSENT) {
     vpn.Given => page.Given,
     vpn.Asked => page.Asked,
@@ -342,7 +346,7 @@ function consent(ctx: usize): page.Consent {
   }
 }
 
-function phone(ctx: usize, h: Held): page.Phone {
+function phone(ctx: android.App, h: Held): page.Phone {
   page.Phone {
     me: PACKAGE,
     dir: android.data_dir(ctx),
@@ -368,7 +372,7 @@ function phone(ctx: usize, h: Held): page.Phone {
   }
 }
 
-function service_message(ctx: usize, h: Held, e: vpn.Event): page.Msg {
+function service_message(ctx: android.App, h: Held, e: vpn.Event): page.Msg {
   match e {
     vpn.Answered(yes) => page.Allowed(yes),
     vpn.Started(s) => {
@@ -383,7 +387,7 @@ function service_message(ctx: usize, h: Held, e: vpn.Event): page.Msg {
   }
 }
 
-function tile_message(ctx: usize, h: Held, e: tile.Event): Option[page.Msg] {
+function tile_message(ctx: android.App, h: Held, e: tile.Event): Option[page.Msg] {
   match e {
     tile.Listening(t) => {
       drop_tile(ctx, h);
@@ -401,7 +405,7 @@ function tile_message(ctx: usize, h: Held, e: tile.Event): Option[page.Msg] {
 }
 
 // The text that a different app shares. The intent gives it one time.
-function shared(ctx: usize): Option[page.Msg] {
+function shared(ctx: android.App): Option[page.Msg] {
   let i = intents.take(ctx)?;
   let text = intents.extra(ctx, i, "android.intent.extra.TEXT");
   intents.release(ctx, i);
@@ -409,7 +413,7 @@ function shared(ctx: usize): Option[page.Msg] {
 }
 
 // The message of the event `e` of the phone.
-function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
+function heard(ctx: android.App, h: Held, e: android.Event): Option[page.Msg] {
   if let Some(v) = vpn.event(e) {
     return Some(service_message(ctx, h, v));
   }
@@ -428,7 +432,8 @@ function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
   }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let h = Held { service: cell_new(None), fd: cell_new(-1), tile: cell_new(None), look: cell_new(tile.Look { state: tile.Unavailable, label: "", subtitle: "" }) };
   let sys = phone(ctx, h);
   let program = page.program(sys).with_system((e: android.Event): Option[page.Msg] => heard(ctx, h, e));

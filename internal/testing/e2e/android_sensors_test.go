@@ -5,12 +5,15 @@ import "testing"
 // API 26 selects the package-specific NDK manager. The JNI lookup must
 // release its class and string even when applications repeatedly call has.
 func TestAndroidSensorManager(t *testing.T) {
-	const src = `import "std/android/sensors";
-pub function has_light(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/sensors";
+pub function has_light(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (sensors.has(ctx, sensors.Light)) { 1 } else { 0 };
 }
 // The number that the NDK gets for each kind.
-pub function has_kind(ctx: usize, k: i32): i32 {
+pub function has_kind(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let kinds: sensors.Kind[] = [sensors.Accelerometer, sensors.MagneticField, sensors.Gyroscope, sensors.Light, sensors.Pressure, sensors.Proximity, sensors.Gravity, sensors.LinearAcceleration, sensors.RotationVector, sensors.StepCounter];
   return if (sensors.has(ctx, kinds[k])) { 1 } else { 0 };
 }

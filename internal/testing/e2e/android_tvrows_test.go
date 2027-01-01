@@ -11,17 +11,21 @@ import "testing"
 // table. Each call ends each local frame that it starts, and deletes each
 // global reference to a class that the typed wrappers made.
 func TestAndroidTvRows(t *testing.T) {
-	const src = `import "std/android/watchnext";
-pub function has_rows(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/watchnext";
+pub function has_rows(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if (watchnext.home_rows(ctx)) {
     return 1;
   }
   return 0;
 }
-pub function add_one(ctx: usize): i64 {
+pub function add_one(raw: usize): i64 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return watchnext.add_channel(ctx, "Fern for Plex", "intent:x");
 }
-pub function show_two(ctx: usize, channel: i64): i32 {
+pub function show_two(raw: usize, channel: i64): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let a = watchnext.Program { id: "501", title: "Film", kind: watchnext.Movie, position_ms: 0i64, duration_ms: 6000i64, poster: "https://p/1.jpg", link: "intent:a" };
   let b = watchnext.Program { id: "600", title: "Show", kind: watchnext.Series, position_ms: 0i64, duration_ms: 0i64, poster: "", link: "intent:b" };
   if (watchnext.show_channel(ctx, channel, [a, b])) {
@@ -29,11 +33,13 @@ pub function show_two(ctx: usize, channel: i64): i32 {
   }
   return 0;
 }
-pub function keep_kind(ctx: usize, k: i32): i32 {
+pub function keep_kind(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let kinds: watchnext.Kind[] = [watchnext.Movie, watchnext.Series, watchnext.Season, watchnext.Episode, watchnext.Track, watchnext.Album, watchnext.Artist];
   return if (watchnext.keep(ctx, watchnext.Program { id: "504", title: "Any", kind: kinds[k], position_ms: 120i64, duration_ms: 900i64, poster: "", link: "intent:d" })) { 1 } else { 0 };
 }
-pub function keep_one(ctx: usize): i32 {
+pub function keep_one(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if (watchnext.keep(ctx, watchnext.Program { id: "503", title: "Pilot", kind: watchnext.Episode, position_ms: 120i64, duration_ms: 900i64, poster: "", link: "intent:c" })) {
     return 1;
   }

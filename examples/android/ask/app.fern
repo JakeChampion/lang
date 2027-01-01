@@ -37,7 +37,9 @@ import "./pictures";
 import "./store";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -46,7 +48,7 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.ask.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -55,7 +57,7 @@ const FOLDER: i32 = 7422;
 
 // The result of the picker of photos, or of the picker of folders.
 @jni("dev.fern.ask.Main", "void onActivityResult(int, int, android.content.Intent)")
-pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+pub function main_result(env: jni.Env, thiz: jni.Object, request: i32, result: i32, data: jni.Object): () {
   if request == FOLDER {
     folder.picked(env, thiz, result, data);
     return;
@@ -81,7 +83,7 @@ const SPEAK_QUESTION: string = "Speak a question";
 
 // The tile of the Quick Settings panel opens a new conversation.
 @jni("dev.fern.ask.Question extends android.service.quicksettings.TileService", "void onClick()")
-pub function question_click(env: jni.Env, thiz: usize): () {
+pub function question_click(env: jni.Env, thiz: jni.Object): () {
   let opened = tile.open(env, thiz, QUESTION);
 }
 
@@ -90,7 +92,7 @@ const WIDGET: string = "dev.fern.ask.Widget";
 // The widget of the home screen: the item 0 is a field, and the item 1 is
 // the button of the microphone.
 @jni("dev.fern.ask.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
-pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
+pub function widget_receive(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
   if widget.action(env, intent) == widget.UPDATE {
     let shown = widget.show(env, context, WIDGET, widget.Look { texts: [], actions: [], opens: [], starts: [(0, QUESTION), (1, SPEAK)] });
   }
@@ -99,12 +101,12 @@ pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: u
 // The foreground service that keeps the model at work while the window of
 // the app is away.
 @jni("dev.fern.ask.Answering extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function answering_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function answering_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.ask.Answering", "int onStartCommand(android.content.Intent, int, int)")
-pub function answering_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function answering_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false })
 }
 
@@ -113,17 +115,17 @@ const DAY: string = "dev.fern.ask.Day";
 // The job of the summary of the day. Android can start the process for it,
 // with no window.
 @jni("dev.fern.ask.Day extends android.app.job.JobService", "boolean onStartJob(android.app.job.JobParameters)")
-pub function day_start(env: jni.Env, thiz: usize, params: usize): u8 {
-  job.started(env, thiz, params, app_main_entry())
+pub function day_start(env: jni.Env, thiz: jni.Object, params: jni.Object): u8 {
+  unsafe { job.started(env, thiz, params, app_main_entry()) }
 }
 
 @jni("dev.fern.ask.Day", "boolean onStopJob(android.app.job.JobParameters)")
-pub function day_stop(env: jni.Env, thiz: usize, params: usize): u8 {
+pub function day_stop(env: jni.Env, thiz: jni.Object, params: jni.Object): u8 {
   job.stopped(env)
 }
 
 @jni("dev.fern.ask.Day", "void onDestroy()")
-pub function day_destroy(env: jni.Env, thiz: usize): () {
+pub function day_destroy(env: jni.Env, thiz: jni.Object): () {
   job.destroyed(env, thiz);
 }
 
@@ -143,7 +145,7 @@ const HOUR_MS: i64 = 3600000i64;
 
 // Asks Android for the next job of `d`, in the place of the job that waits.
 // While the job `runs` is at work, its next one is on a later day.
-function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
+function planned(ctx: android.App, d: daily.Daily, runs: Option[job.Job]): () {
   let busy = match runs {
     Some(j) => job.id(ctx, j),
     None => 0,
@@ -162,7 +164,7 @@ function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
 
 // Changes the summary of the day to `d`. The system asks the person for the
 // notifications and the calendar, which the summary needs.
-function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
+function changed(ctx: android.App, d: daily.Daily, runs: Option[job.Job]): () {
   if d.on && !(notify.allowed(ctx) && calendar.allowed(ctx)) {
     android.request_permissions(ctx, [notify.PERMISSION, calendar.PERMISSION]);
   }
@@ -170,7 +172,7 @@ function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
 }
 
 // Shows the summary `text`, and ends its job.
-function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): () {
+function brief(ctx: android.App, day: Cell[Option[job.Job]], text: string): () {
   if text != "" {
     let posted = notify.post(ctx, notify.Note { ...notify.note(SUMMARY, DAYS, "Your day", text), action: OPEN_DAY });
   }
@@ -181,7 +183,7 @@ function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): () {
 }
 
 // The message of an event of the job of the summary.
-function daily_event(ctx: usize, day: Cell[Option[job.Job]], e: job.Event): page.Msg {
+function daily_event(ctx: android.App, day: Cell[Option[job.Job]], e: job.Event): page.Msg {
   if let Some(j) = day.get() {
     job.drop(ctx, j);
     day.set(None);
@@ -211,7 +213,7 @@ struct Work { running: Cell[bool], lock: Cell[jni.Global], asked: Cell[bool], aw
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
-function rest(ctx: usize, w: Work): () {
+function rest(ctx: android.App, w: Work): () {
   if w.running.get() {
     service.stop(ctx, ANSWERING);
     w.running.set(false);
@@ -224,7 +226,7 @@ function rest(ctx: usize, w: Work): () {
 // The model starts the work for an answer, or the work ended. During the
 // work, a foreground service and a lock keep the app and the CPU at work.
 // A person who is away gets a notification when the answer is complete.
-function working(ctx: usize, w: Work, on: bool): () {
+function working(ctx: android.App, w: Work, on: bool): () {
   if !on {
     rest(ctx, w);
     if w.away.get() && w.day.get().is_none() {
@@ -243,7 +245,7 @@ function working(ctx: usize, w: Work, on: bool): () {
 
 // Keeps in `w` if the window of the app is away. A person who comes back
 // needs the notification of a complete answer no more.
-function seen(ctx: usize, w: Work, e: android.Event): () {
+function seen(ctx: android.App, w: Work, e: android.Event): () {
   match e {
     android.Stop => {
       w.away.set(true);
@@ -267,7 +269,7 @@ const TEXT: string = "android.intent.extra.TEXT";
 // a file to ask about, a copy of the
 // conversations, or a text. The intent gives it one time. The message
 // is a new look for the model when the intent gave nothing.
-function given(ctx: usize): page.Msg {
+function given(ctx: android.App): page.Msg {
   let Some(i) = intents.take(ctx) else {
     return page.Look;
   };
@@ -332,7 +334,7 @@ function spoken(c: speech.Change): Option[page.Msg] {
 
 // The events between the times `from` and `to`. Without the permission to
 // read the calendar, the system asks the person for it.
-function events(ctx: usize, from: i64, to: i64): agenda.Reply {
+function events(ctx: android.App, from: i64, to: i64): agenda.Reply {
   if !calendar.allowed(ctx) {
     calendar.ask(ctx);
     return agenda.Asked;
@@ -345,7 +347,7 @@ function events(ctx: usize, from: i64, to: i64): agenda.Reply {
 
 // Starts the recognizer `ears`. Without the permission to record, the
 // system asks the person for it.
-function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
+function listen(ctx: android.App, ears: Option[speech.Recognizer]): i32 {
   let Some(r) = ears else {
     return page.LISTEN_FAILED;
   };
@@ -358,7 +360,7 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
 
 // The microphone of the phone for the speech model of the app. The system
 // asks the person for the permission to record.
-function microphone(ctx: usize): ears.Mic {
+function microphone(ctx: android.App): ears.Mic {
   let none = audio.no_stream();
   let at = cell_new(none);
   ears.Mic {
@@ -389,7 +391,7 @@ function microphone(ctx: usize): ears.Mic {
 // The message of an event of the system: the words of a person, a file or
 // a text from another app, or a new look for the model when the app comes
 // back.
-function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Option[page.Msg] {
+function system(ctx: android.App, day: Cell[Option[job.Job]], e: android.Event): Option[page.Msg] {
   if let Some(c) = job.event(e) {
     return Some(daily_event(ctx, day, c));
   }
@@ -423,13 +425,13 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
 
 // The private directories of the files of the model and of the
 // conversations, and the directory of the app on shared storage.
-function dirs(ctx: usize): page.Dirs {
+function dirs(ctx: android.App): page.Dirs {
   let data = android.data_dir(ctx);
   page.Dirs { model: if data == "" { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if data == "" { "" } else { data + "/talks" } }
 }
 
 // The downloads of the page: the DownloadManager of Android.
-function fetch(ctx: usize): page.Fetch {
+function fetch(ctx: android.App): page.Fetch {
   page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
@@ -457,7 +459,8 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
   after
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);

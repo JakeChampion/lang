@@ -3,23 +3,28 @@ package e2e
 import "testing"
 
 func TestAndroidNotifyBindings(t *testing.T) {
-	const src = `import "std/android/notify";
-pub function send(ctx: usize): bool {
+	const src = `import "std/android";
+import "std/android/notify";
+pub function send(raw: usize): bool {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let n = notify.note(42, "news", "Title", "Body");
   return notify.post(ctx, notify.Note { ...n, progress: 110 });
 }
-pub function send_to(ctx: usize): bool {
+pub function send_to(raw: usize): bool {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), action: "dev.fern.OPEN" });
 }
-pub function send_buttons(ctx: usize): bool {
+pub function send_buttons(raw: usize): bool {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let buttons = [notify.Button { label: "Darker", action: "darker" }, notify.Button { label: "Lighter", action: "lighter" }];
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), buttons: buttons, service: "dev.fern.Buttons" });
 }
-pub function channel(ctx: usize, k: i32): () {
+pub function channel(raw: usize, k: i32): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let levels: notify.Importance[] = [notify.Min, notify.Low, notify.Default, notify.High];
   notify.channel(ctx, notify.Channel { id: "news", name: "News", importance: levels[k] });
 }
-pub function cancel(ctx: usize): () { notify.cancel(ctx, 42); }
+pub function cancel(raw: usize): () { let ctx = unsafe { android.app_from_raw(raw) }; notify.cancel(ctx, 42); }
 `
 	const check = `
 #include <assert.h>

@@ -145,7 +145,7 @@ function begin(e: jni.Env): bool {
 }
 
 function end(e: jni.Env): () {
-  let _ = jni.pop_local_frame(e, 0 as usize);
+  let _ = jni.pop_local_frame(e, jni.null());
 }
 
 function duplicate(fd: i32, offset: i64, length: i64, maximum: i64): Result[Source, frame.VideoError] {
@@ -207,14 +207,14 @@ function valid_uri(uri: string): bool {
   true
 }
 
-pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
+pub function open(env: jni.Env, context: jni.Object, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
   if !valid_uri(uri) {
     return Err(frame.Header);
   }
   if maximum_bytes <= 0i64 {
     return Err(frame.Limit);
   }
-  if context == 0 as usize || !begin(env) {
+  if context.is_null() || !begin(env) {
     return Err(frame.Platform);
   }
   defer end(env);
@@ -222,7 +222,7 @@ pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64)
     return Err(frame.Platform);
   };
   defer c.release(env);
-  open_asset(env, c, unsafe { bindings.context_from_raw(context) }, uri, maximum_bytes)
+  open_asset(env, c, unsafe { bindings.context_from_raw(context.raw()) }, uri, maximum_bytes)
 }
 
 function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context, uri: string, maximum: i64): Result[Source, frame.VideoError] {

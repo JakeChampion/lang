@@ -118,7 +118,7 @@ pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
 }
 
 pub(package) function pop(env: jni.Env): () {
-  let _ = jni.pop_local_frame(env, 0 as usize);
+  let _ = jni.pop_local_frame(env, jni.null());
 }
 
 function healthy(env: jni.Env): bool {
@@ -146,7 +146,7 @@ pub(package) function classes(env: jni.Env): Result[bindings.Classes, frame.Vide
 
 // The length of `array`, which is at most `maximum`.
 pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Result[i32, frame.VideoError] {
-  let count = jni.get_array_length(env, array.raw());
+  let count = jni.get_array_length(env, array);
   if !healthy(env) {
     return Err(frame.Platform);
   }
@@ -158,7 +158,7 @@ pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Res
 
 // A local reference to element `i` of `array`.
 function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, frame.VideoError] {
-  let item = jni.get_object_array_element(env, array.raw(), i);
+  let item = jni.get_object_array_element(env, array, i);
   if !healthy(env) || item.is_null() {
     return Err(frame.Platform);
   }
@@ -213,7 +213,7 @@ function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo
     return Err(frame.Platform);
   }
   let count = length(env, array, limits.max_color_formats)?;
-  let out = jni.int_array_region(env, array.raw(), 0, count);
+  let out = jni.int_array_region(env, array, 0, count);
   if !healthy(env) {
     return Err(frame.Platform);
   }
@@ -237,7 +237,7 @@ function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.Media
   let out: string[] = [];
   for i in 0..count {
     let item = element(env, types, i)?;
-    out = out.append(jni.string_of(env, item.raw()));
+    out = out.append(jni.string_of(env, item.object()));
     let _ = jni.delete_local_ref(env, item);
     if !healthy(env) {
       return Err(frame.Platform);

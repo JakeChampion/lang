@@ -81,11 +81,11 @@ function first_id(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Res
 
 function string_array(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
-  let class = jni.get_object_class(e, text.raw());
+  let class = jni.get_object_class(e, text.object());
   jni.check(e)?;
-  let array = jni.new_object_array(e, 1, class.borrow(), text.raw());
+  let array = jni.new_object_array(e, 1, class.borrow(), text.object());
   jni.check(e)?;
-  return Ok(unsafe { jni.object_from_raw(array.raw()) });
+  return Ok(array.object());
 }
 
 function query_id(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, base: bindings.Uri, path: string): Result[i64, jni.JavaError] {
@@ -111,20 +111,20 @@ function locate(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResol
   return Ok(unsafe { bindings.uri_from_raw(0 as usize) });
 }
 
-function lookup(e: jni.Env, context: usize, path: string): Result[usize, jni.JavaError] {
+function lookup(e: jni.Env, context: jni.Object, path: string): Result[usize, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let resolver = resolver_of(e, c, unsafe { bindings.context_from_raw(context) })?;
+  let resolver = resolver_of(e, c, unsafe { bindings.context_from_raw(context.raw()) })?;
   let uri = locate(e, c, resolver, path)?;
   return Ok(uri.raw());
 }
 
 // Returns a local reference in the caller's frame.
-pub function audio_uri(e: jni.Env, context: usize, path: string): jni.Local {
+pub function audio_uri(e: jni.Env, context: jni.Object, path: string): jni.Local {
   if (!jni.push_local_frame(e, 48)) {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  return jni.pop_local_frame(e, lookup(e, context, path).unwrap_or(0 as usize));
+  return jni.pop_local_frame(e, unsafe { jni.object_from_raw(lookup(e, context, path).unwrap_or(0 as usize)) });
 }
 
 function request(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, resolver: bindings.ContentResolver, uri: bindings.Uri): Result[bool, jni.JavaError] {
@@ -152,7 +152,7 @@ function ask(e: jni.Env, activity: bindings.Activity, path: string): Result[bool
   return request(e, c, activity, resolver, uri);
 }
 
-pub function ask_write(ctx: usize, path: string): bool {
+pub function ask_write(ctx: android.App, path: string): bool {
   if (android.sdk_version(ctx) < 30) {
     return false;
   }
@@ -160,8 +160,8 @@ pub function ask_write(ctx: usize, path: string): bool {
   if (!jni.push_local_frame(e, 48)) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  return ask(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, path).unwrap_or(false);
+  defer jni.pop_local_frame(e, jni.null());
+  return ask(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, path).unwrap_or(false);
 }
 
 function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -173,9 +173,9 @@ function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream
   let at = 0;
   while (at < bytes.len()) {
     let size = (bytes.len() - at).min(PART);
-    jni.set_byte_array_region(e, chunk.raw(), 0, bytes[at:at + size]);
+    jni.set_byte_array_region(e, chunk.object(), 0, bytes[at:at + size]);
     jni.check(e)?;
-    c.output_stream.write(e, out, unsafe { jni.object_from_raw(chunk.raw()) }, 0, size)?;
+    c.output_stream.write(e, out, chunk.object(), 0, size)?;
     at += size;
   }
   return Ok(true);
@@ -198,12 +198,12 @@ function replace(e: jni.Env, context: bindings.Context, path: string, bytes: [u8
   return result;
 }
 
-pub function write(e: jni.Env, context: usize, path: string, bytes: [u8]): bool {
+pub function write(e: jni.Env, context: jni.Object, path: string, bytes: [u8]): bool {
   if (!jni.push_local_frame(e, 48)) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  return replace(e, unsafe { bindings.context_from_raw(context) }, path, bytes).unwrap_or(false);
+  defer jni.pop_local_frame(e, jni.null());
+  return replace(e, unsafe { bindings.context_from_raw(context.raw()) }, path, bytes).unwrap_or(false);
 }
 
 <<new files>>
@@ -276,12 +276,12 @@ function add(e: jni.Env, context: bindings.Context, name: string, mime: string, 
   Ok(!uri.is_null())
 }
 
-pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
+pub function save(e: jni.Env, context: jni.Object, name: string, mime: string, dir: string, bytes: [u8]): bool {
   if !jni.push_local_frame(e, 48) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  add(e, unsafe { bindings.context_from_raw(context) }, name, mime, dir, bytes).unwrap_or(false)
+  defer jni.pop_local_frame(e, jni.null());
+  add(e, unsafe { bindings.context_from_raw(context.raw()) }, name, mime, dir, bytes).unwrap_or(false)
 }
 
 function send(e: jni.Env, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -304,12 +304,12 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
   Ok(true)
 }
 
-pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
+pub function share(ctx: android.App, name: string, mime: string, dir: string, bytes: [u8]): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 48) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  send(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, name, mime, dir, bytes).unwrap_or(false)
+  defer jni.pop_local_frame(e, jni.null());
+  send(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, name, mime, dir, bytes).unwrap_or(false)
 }
 ```

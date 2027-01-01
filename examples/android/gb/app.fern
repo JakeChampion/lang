@@ -31,7 +31,9 @@ import "./party";
 import "./wire";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 // The `android.tell` kind of the result of the picker.
@@ -50,7 +52,7 @@ const CREATE: i32 = 7412;
 const MOST_BYTES: i32 = 33554432;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+pub function activity_result(env: jni.Env, thiz: jni.Object, request: i32, result: i32, data: jni.Object): () {
   if request == REQUEST {
     document.picked(env, PICKED, result, data);
   } else if request == CREATE {
@@ -59,7 +61,7 @@ pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i3
 }
 
 @jni("dev.fern.gb.MainActivity", "void onNewIntent(android.content.Intent)")
-pub function new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -99,7 +101,7 @@ function lock(window: usize): draw.Frame {
 // The x and then the y of each finger that is on the window after the
 // touch event of this step, which has `action`: no finger after the last
 // one went up, and not the finger that an action 6 tells went up.
-function fingers(ctx: usize, action: i32): f32[] {
+function fingers(ctx: android.App, action: i32): f32[] {
   let out: f32[] = [];
   if action == 1 || action == 3 {
     return out;
@@ -117,7 +119,7 @@ function fingers(ctx: usize, action: i32): f32[] {
 
 // The axes of a controller, in the order of `keys.sticks`. Some controllers
 // give their triggers as the axes of the pedals of a car.
-function axes(ctx: usize): f32[] {
+function axes(ctx: android.App): f32[] {
   let out: f32[] = [];
   for axis in [android.AXIS_X, android.AXIS_Y, android.AXIS_Z, android.AXIS_RZ, android.AXIS_HAT_X, android.AXIS_HAT_Y] {
     out = out.append(now_at(ctx, axis));
@@ -133,7 +135,7 @@ const AXIS_GAS: i32 = 22;
 const AXIS_BRAKE: i32 = 23;
 
 // The value of the axis `axis` in the event of this step.
-function now_at(ctx: usize, axis: i32): f32 {
+function now_at(ctx: android.App, axis: i32): f32 {
   let values = android.motion_axis(ctx, 0, axis);
   if values.len() > 0 { values[values.len() - 1] } else { 0.0f32 }
 }
@@ -189,7 +191,7 @@ function quiet(stream: Cell[audio.Buffered]): () {
 // Android gets the file at `url` for the app, with the name `name`. A file
 // with that name that an old download left goes first, because Android
 // gives the new file a different name if not.
-function fetch(ctx: usize, url: string, name: string, title: string): i64 {
+function fetch(ctx: android.App, url: string, name: string, title: string): i64 {
   let removed = filesystem.remove(download.dir(ctx) + "/" + name);
   download.start(ctx, url, [], name, title)
 }
@@ -197,7 +199,7 @@ function fetch(ctx: usize, url: string, name: string, title: string): i64 {
 // The seconds of the local time from UTC. `at` has the second of the last
 // answer of the phone and that answer, so the app asks the Java side one
 // time each second and not one time each picture.
-function zone(ctx: usize, at: Cell[(i64, i32)]): i32 {
+function zone(ctx: android.App, at: Cell[(i64, i32)]): i32 {
   let ms = clock.unix_millis();
   let (second, seconds) = at.get();
   if second == ms / 1000i64 {
@@ -223,7 +225,7 @@ const LOOK_NS: i64 = 500000000i64;
 
 // The sensor `kind` is on, and the last one is off. The result is the last
 // values of the sensor.
-function sense(ctx: usize, held: Cell[Sense], kind: i32): f32[] {
+function sense(ctx: android.App, held: Cell[Sense], kind: i32): f32[] {
   let now = held.get();
   if now.kind != kind {
     if let Some(q) = now.queue {
@@ -241,7 +243,7 @@ function sense(ctx: usize, held: Cell[Sense], kind: i32): f32[] {
 }
 
 // The values that came with the event `e` go in `held`.
-function sensed(ctx: usize, held: Cell[Sense], e: android.Event): () {
+function sensed(ctx: android.App, held: Cell[Sense], e: android.Event): () {
   let now = held.get();
   let Some(q) = now.queue else {
     return;
@@ -257,7 +259,7 @@ function sensed(ctx: usize, held: Cell[Sense], e: android.Event): () {
   held.set(Sense { ...now, values: sensors.turned(all[all.len() - 1].values, now.turn) });
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen], held: Cell[Sense]): control.Device {
+function device(ctx: android.App, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen], held: Cell[Sense]): control.Device {
   let floor = cell_new(0);
   let zoned = cell_new((0i64, 0));
   control.Device {
@@ -317,7 +319,7 @@ function bytes_of(fd: i32): u8[] {
 
 // The app after another app gave it a file, with "open with" or with
 // "share". An intent gives its file one time.
-function given(ctx: usize, own s: control.App): control.App {
+function given(ctx: android.App, own s: control.App): control.App {
   let Some(i) = intents.take(ctx) else {
     return s;
   };
@@ -339,7 +341,7 @@ function given(ctx: usize, own s: control.App): control.App {
 
 // The app after the person chose the document `uri` in the picker, or
 // nothing when `uri` is 0.
-function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
+function chosen(ctx: android.App, own s: control.App, uri: usize): control.App {
   if uri == 0 as usize {
     log.info("gb: no file chosen");
     return s;
@@ -352,7 +354,7 @@ function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
 
 // The app after the person chose the place `uri` of the file with the saves,
 // or nothing when `uri` is 0.
-function placed(ctx: usize, own s: control.App, uri: usize): control.App {
+function placed(ctx: android.App, own s: control.App, uri: usize): control.App {
   if uri == 0 as usize {
     return s;
   }
@@ -360,7 +362,7 @@ function placed(ctx: usize, own s: control.App, uri: usize): control.App {
   control.told(s, if wrote { "Your saves are in the file." } else { "Android did not write the file." })
 }
 
-function step(ctx: usize, own s: control.App, e: android.Event): control.App {
+function step(ctx: android.App, own s: control.App, e: android.Event): control.App {
   if let android.Posted(kind, uri) = e {
     if kind == PICKED {
       return control.step(chosen(ctx, s, uri), android.Tick);
@@ -385,7 +387,7 @@ struct Shell { app: control.App, net: wire.Net }
 
 // The network goes to the app before a frame of the display, and it gets the
 // orders of the app after each event.
-function shell_step(ctx: usize, screen: Cell[gpu.Screen], held: Cell[Sense], own s: Shell, e: android.Event): Shell {
+function shell_step(ctx: android.App, screen: Cell[gpu.Screen], held: Cell[Sense], own s: Shell, e: android.Event): Shell {
   sensed(ctx, held, e);
   if let android.WindowDestroyed(_) = e {
     gpu.closed(screen);
@@ -396,7 +398,7 @@ function shell_step(ctx: usize, screen: Cell[gpu.Screen], held: Cell[Sense], own
   ordered(app_step(ctx, s, e))
 }
 
-function app_step(ctx: usize, own s: Shell, e: android.Event): Shell {
+function app_step(ctx: android.App, own s: Shell, e: android.Event): Shell {
   Shell { ...s, app: step(ctx, s.app, e) }
 }
 
@@ -416,7 +418,8 @@ function ordered(own s: Shell): Shell {
   Shell { ...t, app: control.posted(t.app) }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.no_buffered());
   let screen = gpu.screen();

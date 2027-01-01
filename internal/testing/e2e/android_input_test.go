@@ -30,10 +30,11 @@ func androidSource(t *testing.T) string {
 func TestAndroidVsyncIsNotLost(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function ask(ctx: usize): () { request_frame(ctx); }
-pub function vsync(ctx: usize, ns: i64): () { on_vsync(ns, ctx); }
-pub function take(ctx: usize): i64 {
-  match (frame_event(ctx)) {
+pub function ask(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; request_frame(ctx); }
+pub function vsync(raw: usize, ns: i64): () { let ctx = unsafe { app_from_raw(raw) }; on_vsync(ns, ctx.raw()); }
+pub function take(raw: usize): i64 {
+  let ctx = unsafe { app_from_raw(raw) };
+  match (frame_event(ctx.raw())) {
     Some(Vsync(ns)) => {
       return ns;
     },
@@ -96,15 +97,15 @@ int main(int argc, char **argv) {
 func TestAndroidTouchPointers(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function hold(ctx: usize, event: usize): () { unsafe { Context.c_store_input(ctx, event); } }
-pub function pointer_count(ctx: usize): i32 { return touch_pointers(ctx).len(); }
-pub function pointer_id(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].id; }
-pub function pointer_tool(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].tool; }
-pub function place_count(ctx: usize, p: i32): i32 { return touch_pointers(ctx)[p].samples.len(); }
-pub function place_ns(ctx: usize, p: i32, i: i32): i64 { return touch_pointers(ctx)[p].samples[i].ns; }
-pub function place_x(ctx: usize, p: i32, i: i32): i32 { return touch_pointers(ctx)[p].samples[i].x as i32; }
-pub function place_y(ctx: usize, p: i32, i: i32): i32 { return touch_pointers(ctx)[p].samples[i].y as i32; }
-pub function changed(ctx: usize): i32 { return touch_index(ctx); }
+pub function hold(raw: usize, event: usize): () { let ctx = unsafe { app_from_raw(raw) }; unsafe { Context.c_store_input(ctx.raw(), event); } }
+pub function pointer_count(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx).len(); }
+pub function pointer_id(raw: usize, p: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].id; }
+pub function pointer_tool(raw: usize, p: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].tool; }
+pub function place_count(raw: usize, p: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].samples.len(); }
+pub function place_ns(raw: usize, p: i32, i: i32): i64 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].samples[i].ns; }
+pub function place_x(raw: usize, p: i32, i: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].samples[i].x as i32; }
+pub function place_y(raw: usize, p: i32, i: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_pointers(ctx)[p].samples[i].y as i32; }
+pub function changed(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return touch_index(ctx); }
 `
 	// A motion event of this libandroid.so has `places` places for each of
 	// its pointers. The last one is the place of the event, and the places
@@ -278,13 +279,14 @@ static void *window(const char *path) {
 func TestAndroidUnbatchedTouch(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, sdk: i32): () {
+pub function wire(raw: usize, activity: usize, sdk: i32): () {
+  let ctx = unsafe { app_from_raw(raw) };
   unsafe {
-    Context.c_store_activity(ctx, activity);
-    Context.c_store_sdk(ctx, sdk);
+    Context.c_store_activity(ctx.raw(), activity);
+    Context.c_store_sdk(ctx.raw(), sdk);
   }
 }
-pub function at_once(ctx: usize, on: i32): () { touch_at_once(ctx, on != 0); }
+pub function at_once(raw: usize, on: i32): () { let ctx = unsafe { app_from_raw(raw) }; touch_at_once(ctx.raw(), on != 0); }
 `
 	const check = windowJNI + `
 int main(int argc, char **argv) {
@@ -313,8 +315,8 @@ int main(int argc, char **argv) {
 func TestAndroidTap(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize): () { unsafe { Context.c_store_activity(ctx, activity); } }
-pub function feel(ctx: usize): () { tapped(ctx); }
+pub function wire(raw: usize, activity: usize): () { let ctx = unsafe { app_from_raw(raw) }; unsafe { Context.c_store_activity(ctx.raw(), activity); } }
+pub function feel(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; tapped(ctx.raw()); }
 `
 	const check = windowJNI + `
 static int taps;
@@ -383,7 +385,7 @@ function milli(values: f32[], at: i32): i32 {
   return (values[at] * 1000.0 as f32) as i32;
 }
 
-function seen(ctx: usize, n: i32, e: Event): i32 {
+function seen(ctx: App, n: i32, e: Event): i32 {
   unsafe {
     if let Touch(action, _, _) = e {
       c_probe(1, action, motion_source(ctx), motion_buttons(ctx));
@@ -406,13 +408,15 @@ function seen(ctx: usize, n: i32, e: Event): i32 {
 }
 
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function joystick(ctx: usize, on: i32): () { joystick_events(ctx, on != 0); }
-pub function take_volume(ctx: usize, on: i32): () { volume_keys(ctx, on != 0); }
-pub function pump(ctx: usize, queue: usize): i32 {
-  let lp = Loop { ctx: ctx, looper: 0 as usize, queue: queue, done: false, alone: false };
+pub function joystick(raw: usize, on: i32): () { let ctx = unsafe { app_from_raw(raw) }; joystick_events(ctx, on != 0); }
+pub function take_volume(raw: usize, on: i32): () { let ctx = unsafe { app_from_raw(raw) }; volume_keys(ctx, on != 0); }
+pub function pump(raw: usize, queue: usize): i32 {
+  let ctx = unsafe { app_from_raw(raw) };
+  let lp = Loop { ctx: raw, looper: 0 as usize, queue: queue, done: false, alone: false };
   return input(lp, 0, (own n: i32, e: Event): i32 => seen(ctx, n, e));
 }
-pub function outside(ctx: usize): i32 {
+pub function outside(raw: usize): i32 {
+  let ctx = unsafe { app_from_raw(raw) };
   return motion_source(ctx) + motion_device(ctx) + motion_buttons(ctx) + motion_meta(ctx) + motion_axis(ctx, 0, AXIS_X).len() + key_meta(ctx) + key_source(ctx) + key_device(ctx) + key_repeat(ctx);
 }
 `
