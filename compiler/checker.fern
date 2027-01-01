@@ -26582,9 +26582,10 @@ function settles_to_dest(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 }
 
 // lit_read_place is true for a value that a read can take a literal from: a
-// composite literal, a read of one, or a value block.
+// composite literal, a read of one, a value block, or an append or a with call
+// on one of these.
 function lit_read_place(e: ast.Expr): bool {
-  lit_read_root(e) || block_operand(e)
+  lit_read_root(e) || block_operand(e) || lit_array_rooted(e)
 }
 
 // lit_read_root is true for a composite literal, or a read of one, that a read can settle.
@@ -53054,10 +53055,11 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
     return e;
   };
   let (recv, arg, step) = array_step(c);
-  if !step || !lit_array_rooted(recv) && !empty_array_rooted(recv) {
+  if !step || !lit_array_rooted(e) && !empty_array_rooted(recv) {
     return e;
   }
-  let obj = settle_array_step(settle_struct_literals(settle_float_literals(settle_wide_literals(recv, t), t), t), t);
+  let settle_part = (part: ast.Expr): ast.Expr => lit_settle_part_arg(part, t);
+  let obj = if lit_field_or_index(recv) { read_of_type(settle_read_path(recv, [], settle_part), type_to_irtag(t)) } else { settle_array_step(settle_part(recv), t) };
   let part = settle_struct_literals(settle_float_literals(settle_wide_literals(arg, at.elem), at.elem), at.elem);
   ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: c.args.with(c.args.len() - 1, part) })
 }
@@ -63338,8 +63340,10 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
       // The array keeps its floats, and the destination refuses it.
       return lit_expr(e, s, st);
     }
-    if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
-      let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
+    if step && (lit_array_rooted(e) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
+      let indexed = lit_step_index(c, s, st);
+      let held = if block_operand(recv) { lit_read_block_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else if lit_array_read(recv) { lit_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else { lit_array_demand(recv, wa, s, indexed) };
+      let out = lit_demand(arg, wa.elem, s, held);
       return LitInfer { ...out, pargs: out.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
@@ -68066,7 +68070,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
-    if step && lit_array_rooted(recv) {
+    if step && lit_array_rooted(e) {
       let (whole, next, any) = lit_composite_part(recv, s, lit_step_index(c, s, st));
       if let typeinfo.TypeArray(ra) = whole {
         return lit_composite_step(c, whole, ra.elem, arg, s, next, any);
@@ -68079,7 +68083,31 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       }
     }
   }
+  if lit_field_or_index(e) && lit_read_root(e) {
+    let (ct, cst, found) = lit_composite_read(e, s, st);
+    if found {
+      return (ct, cst, true);
+    }
+  }
   (check_expr(e, lit_typed_scope(e, s, st)), st, false)
+}
+
+// lit_composite_read is lit_composite_part for a read of a composite literal
+// that holds a literal local, such as `[t, [50]][1]`. The type is the part of
+// the type of the literal.
+function lit_composite_read(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  let none = t_unknown("not a part of a composite literal");
+  if let ast.ExprIndex(ix) = e {
+    let (at, next, found) = lit_composite_part(ix.array, s, lit_index(ix, s, st));
+    let part = typeinfo.array_elem(at);
+    return if found && !lit_free(part) { (part, next, true) } else { (none, st, false) };
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    let (at, next, found) = lit_composite_part(fa.obj, s, st);
+    let part = lit_marked_field(lit_struct_marked(at), fa.field, s);
+    return if found && !is_unknown(part) && !lit_free(part) { (part, next, true) } else { (none, st, false) };
+  }
+  (none, st, false)
 }
 
 // lit_marked_local_type is the type of a local of literals with a marker for
@@ -69741,15 +69769,21 @@ function lit_composite(e: ast.Expr): bool {
   false
 }
 
+// lit_array_read is true for a read of a composite literal, and for a value
+// block. The value can be an array.
+function lit_array_read(e: ast.Expr): bool {
+  (lit_field_or_index(e) || block_operand(e)) && lit_read_place(e)
+}
+
 // lit_array_rooted is true for an array literal that has elements, and for an
-// append or a with call on one.
+// append or a with call on one or on a lit_array_read.
 function lit_array_rooted(e: ast.Expr): bool {
   if let ast.ExprArray(a) = e {
     return a.elements.len() > 0;
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
-    return step && lit_array_rooted(recv);
+    return step && (lit_array_rooted(recv) || lit_array_read(recv));
   }
   false
 }
