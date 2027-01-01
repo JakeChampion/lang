@@ -23,7 +23,7 @@ The set is `UNSAFE_INTRINSICS` in `compiler/checker.fern` and `UnsafeIntrinsics`
 The probe `__alloc(16)`, `__store_i32(p, 7)`, `__load_i32(p)` and `__free(p, 16)` in an ordinary `main` is `conformance/cases/diag_e095_raw_builtin_outside_unsafe`, and the same calls inside a block are the control `unsafe_block_accepts_raw_builtins`.
 The casts `s as usize` and `p as Big` in an ordinary `main` are `conformance/cases/diag_e095_pointer_cast_outside_unsafe`, and the same casts inside a block are the control `unsafe_block_accepts_pointer_casts`.
 
-The standard library carries the blocks in `core/map`, `std/jni`, `std/async`, `std/string`, `std/brotli`, `std/deflate`, `std/zstd`, `std/net`, `std/serve` and `std/sim`.
+The standard library carries the blocks in `core/map`, `std/jni`, `std/async`, `std/async/park`, `std/string`, `std/brotli`, `std/deflate`, `std/zstd`, `std/net`, `std/serve` and `std/sim`.
 The HTTP and QUIC modules, the TLS record layer and the AEAD modules carry them too.
 `coreutils/lib/base.fern` and `coreutils/lib/pwdb.fern` carry them too.
 A block wraps the body of each function that calls a raw builtin, so the function's own validation runs inside it.

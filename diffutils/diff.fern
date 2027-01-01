@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/process";
 import "core/cmp";
 import "std/tz";
@@ -810,13 +811,13 @@ function finish_options(cfg: Cfg): Cfg {
 // waits for 'pr', and `queue` the output that waits for the end. When
 // `capture` is set, the output stays in the buffer for diff3. `stopped` is
 // set after a read error, which ends the run.
-struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: bool, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[bool], queue: usize, capture: bool, stopped: Cell[bool] }
+struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: builder.Builder, zone: tz.Zone, time_format: string, colors: bool, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[bool], queue: builder.Builder, capture: bool, stopped: Cell[bool] }
 
 function flush_out(run: Run): () {
-  if buf_len(run.out) == 0 || run.paging.get() || run.capture {
+  if run.out.len() == 0 || run.paging.get() || run.capture {
     return;
   }
-  let bytes = buf_take_bytes(run.out);
+  let bytes = run.out.take_bytes();
   if let Err(e) = stdout().write_bytes(bytes) {
     gnu.error("standard output: " + gnu.io_error_text(e));
     exit(EXIT_TROUBLE);
@@ -824,13 +825,13 @@ function flush_out(run: Run): () {
 }
 
 function maybe_flush(run: Run): () {
-  if buf_len(run.out) >= OUT_CHUNK {
+  if run.out.len() >= OUT_CHUNK {
     flush_out(run);
   }
 }
 
 function put(run: Run, s: string): () {
-  buf_push(run.out, s);
+  run.out.push(s);
   maybe_flush(run);
 }
 
@@ -843,8 +844,8 @@ function fail(run: Run, msg: string): () {
 // first. The caller returns EXIT_TROUBLE, so that diff3 and sdiff get the
 // status.
 function stop(run: Run, msg: string): () {
-  let queued = buf_take_bytes(run.queue);
-  buf_push_bytes_range(run.out, queued, 0, queued.len());
+  let queued = run.queue.take_bytes();
+  run.out.push_bytes_range(queued, 0, queued.len());
   fail(run, msg);
   run.stopped.set(true);
 }
@@ -858,7 +859,7 @@ function fatal(run: Run, msg: string): () {
 // the end of the run, and the merge assist of sdiff marks it with a space.
 function message(run: Run, s: string): () {
   if run.cfg.paginate {
-    buf_push(run.queue, s);
+    run.queue.push(s);
     return;
   }
   if run.cfg.merge_assist {
@@ -873,9 +874,9 @@ function set_color(run: Run, ctx: i32): () {
     if palette.len() == 0 {
       return;
     }
-    buf_push(run.out, palette[0]);
-    buf_push(run.out, palette[ctx]);
-    buf_push(run.out, palette[1]);
+    run.out.push(palette[0]);
+    run.out.push(palette[ctx]);
+    run.out.push(palette[1]);
     run.context.set(ctx);
   }
 }
@@ -1284,22 +1285,20 @@ pub function read_stream(r: Reader, size: i64): Result[u8[], IoError] {
   if next.len() == 0 {
     return Ok(first);
   }
-  let h = buf_new(first.len() + next.len());
-  buf_push_bytes_range(h, first, 0, first.len());
+  let h = builder.new(first.len() + next.len());
+  h.push_bytes_range(first, 0, first.len());
   while next.len() > 0 {
-    buf_push_bytes_range(h, next, 0, next.len());
+    h.push_bytes_range(next, 0, next.len());
     match r.read_chunk_bytes(READ_CHUNK) {
       Ok(chunk) => {
         next = chunk;
       },
       Err(e) => {
-        buf_free(h);
         return Err(e);
       }
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   Ok(bytes)
 }
 
@@ -1518,8 +1517,8 @@ function c_escape(s: string): string {
   if !need {
     return s;
   }
-  let h = buf_new(s.len() + 8);
-  buf_push_byte(h, 34);
+  let h = builder.new(s.len() + 8);
+  h.push_byte(34);
   for i in 0..s.len() {
     let c = s[i] as i32;
     let letter = match c {
@@ -1535,20 +1534,19 @@ function c_escape(s: string): string {
       _ => 0 as u8,
     };
     if letter != 0 as u8 {
-      buf_push_byte(h, 92);
-      buf_push_byte(h, letter as i32);
+      h.push_byte(92);
+      h.push_byte(letter as i32);
     } else if c < 32 || signed_char && c >= 128 {
-      buf_push_byte(h, 92);
-      buf_push_byte(h, 48 + c / 64);
-      buf_push_byte(h, 48 + c / 8 % 8);
-      buf_push_byte(h, 48 + c % 8);
+      h.push_byte(92);
+      h.push_byte(48 + c / 64);
+      h.push_byte(48 + c / 8 % 8);
+      h.push_byte(48 + c % 8);
     } else {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
   }
-  buf_push_byte(h, 34);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  h.push_byte(34);
+  let bytes = h.take_bytes();
   unsafe { string_from_bytes_unchecked(bytes) }
 }
 
@@ -1581,18 +1579,17 @@ function strip_cr(bytes: u8[]): u8[] {
   if at < 0 {
     return bytes;
   }
-  let h = buf_new(bytes.len());
+  let h = builder.new(bytes.len());
   let from = 0;
   while at >= 0 {
     if at + 1 < bytes.len() && bytes[at + 1] == b'\n' {
-      buf_push_bytes_range(h, bytes, from, at);
+      h.push_bytes_range(bytes, from, at);
       from = at + 1;
     }
     at = __memchr_bytes(bytes, 13, at + 1);
   }
-  buf_push_bytes_range(h, bytes, from, bytes.len());
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  h.push_bytes_range(bytes, from, bytes.len());
+  let out = h.take_bytes();
   out
 }
 
@@ -2403,15 +2400,15 @@ function isprint(c: i32): bool {
 
 // The flag of a line, then a space or under -T a tab.
 function put_flag(run: Run, flag: string): () {
-  buf_push(run.out, flag);
-  buf_push_byte(run.out, if run.cfg.initial_tab { 9 } else { 32 });
+  run.out.push(flag);
+  run.out.push_byte(if run.cfg.initial_tab { 9 } else { 32 });
 }
 
 // output_1_line: the bytes lo..hi of a line. Under -t the tabs become
 // spaces, and a carriage return that does not end the line repeats `flag`.
 function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
   if !run.cfg.expand_tabs {
-    buf_push_bytes_range(run.out, buf, lo, hi);
+    run.out.push_bytes_range(buf, lo, hi);
     return;
   }
   let col = 0i64;
@@ -2421,12 +2418,12 @@ function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
       let n = run.cfg.tabsize - col % run.cfg.tabsize;
       col += n;
       while n > 0i64 {
-        buf_push_byte(run.out, 32);
+        run.out.push_byte(32);
         maybe_flush(run);
         n -= 1i64;
       }
     } else if c == 13 {
-      buf_push_byte(run.out, c);
+      run.out.push_byte(c);
       if flag.len() > 0 && k + 1 < hi && buf[k + 1] != b'\n' {
         put_flag(run, flag);
       }
@@ -2434,13 +2431,13 @@ function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
     } else if c == 8 {
       if col > 0i64 {
         col -= 1i64;
-        buf_push_byte(run.out, c);
+        run.out.push_byte(c);
       }
     } else {
       if isprint(c) {
         col += 1i64;
       }
-      buf_push_byte(run.out, c);
+      run.out.push_byte(c);
     }
   }
 }
@@ -2450,9 +2447,9 @@ function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
 function end_line(run: Run, t: Text, i: i32): () {
   set_color(run, C_RESET);
   if has_newline(t, i) {
-    buf_push_byte(run.out, 10);
+    run.out.push_byte(10);
   } else {
-    buf_push(run.out, "\n\\ No newline at end of file\n");
+    run.out.push("\n\\ No newline at end of file\n");
   }
   maybe_flush(run);
 }
@@ -2465,7 +2462,7 @@ function flagged_line(run: Run, t: Text, i: i32, flag: string, color: i32): () {
   let hi = t.starts[i + 1] - 1;
   if run.cfg.suppress_blank && hi == lo {
     if flag != " " {
-      buf_push(run.out, flag);
+      run.out.push(flag);
     }
   } else {
     put_flag(run, flag);
@@ -2481,13 +2478,13 @@ function unified_line(run: Run, t: Text, i: i32, mark: i32, color: i32): () {
   let empty = run.cfg.suppress_blank && hi == lo;
   if mark == 0 {
     if !empty {
-      buf_push_byte(run.out, if run.cfg.initial_tab { 9 } else { 32 });
+      run.out.push_byte(if run.cfg.initial_tab { 9 } else { 32 });
     }
   } else {
     set_color(run, color);
-    buf_push_byte(run.out, mark);
+    run.out.push_byte(mark);
     if run.cfg.initial_tab && !empty {
-      buf_push_byte(run.out, 9);
+      run.out.push_byte(9);
     }
   }
   put_text(run, t.buf, lo, hi, "");
@@ -2507,9 +2504,9 @@ function time_text(run: Run, st: FileStat): string {
 function header_line(run: Run, p: Pair, f: i32, mark: string): () {
   set_color(run, C_HEADER);
   if f < run.cfg.labels.len() {
-    buf_push(run.out, mark + " " + run.cfg.labels[f]);
+    run.out.push(mark + " " + run.cfg.labels[f]);
   } else {
-    buf_push(run.out, mark + " " + p.names[f] + "\t" + time_text(run, p.stats[f]));
+    run.out.push(mark + " " + p.names[f] + "\t" + time_text(run, p.stats[f]));
   }
   set_color(run, C_RESET);
   put(run, "\n");
@@ -2546,7 +2543,7 @@ function finish_output(run: Run): () {
     return;
   }
   run.paging.set(false);
-  let bytes = buf_take_bytes(run.out);
+  let bytes = run.out.take_bytes();
   if target_os() == "wasi" {
     fatal(run, "subsidiary program '" + PR_PROGRAM + "' could not be invoked");
   } else {
@@ -2644,7 +2641,7 @@ function print_normal(run: Run, p: Pair, s: Script): () {
       begun = true;
     }
     set_color(run, C_LINE);
-    buf_push(run.out, range_text(p, h.first0, h.last0, ",") + change_letter(h.kind) + range_text(p, h.first1, h.last1, ","));
+    run.out.push(range_text(p, h.first0, h.last0, ",") + change_letter(h.kind) + range_text(p, h.first1, h.last1, ","));
     set_color(run, C_RESET);
     put(run, "\n");
     if (h.kind & 1) != 0 {
@@ -2822,8 +2819,8 @@ function put_function(run: Run, p: Pair, at: i32): () {
   while end > lo && is_space(p.a.buf[end - 1] as i32) {
     end -= 1;
   }
-  buf_push_byte(run.out, 32);
-  buf_push_bytes_range(run.out, p.a.buf, lo, end);
+  run.out.push_byte(32);
+  run.out.push_bytes_range(p.a.buf, lo, end);
 }
 
 function print_context(run: Run, p: Pair, s: Script): () {
@@ -2854,11 +2851,11 @@ function print_context(run: Run, p: Pair, s: Script): () {
 }
 
 function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): () {
-  buf_push(run.out, "***************");
+  run.out.push("***************");
   put_function(run, p, p.first + w.first0);
-  buf_push_byte(run.out, 10);
+  run.out.push_byte(10);
   set_color(run, C_LINE);
-  buf_push(run.out, "*** " + range_text(p, w.first0, w.last0, ",") + " ****");
+  run.out.push("*** " + range_text(p, w.first0, w.last0, ",") + " ****");
   set_color(run, C_RESET);
   put(run, "\n");
   if (w.kind & 1) != 0 {
@@ -2875,7 +2872,7 @@ function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): ()
     }
   }
   set_color(run, C_LINE);
-  buf_push(run.out, "--- " + range_text(p, w.first1, w.last1, ",") + " ----");
+  run.out.push("--- " + range_text(p, w.first1, w.last1, ",") + " ----");
   set_color(run, C_RESET);
   put(run, "\n");
   if (w.kind & 2) != 0 {
@@ -2895,7 +2892,7 @@ function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): ()
 
 function unified_hunk(run: Run, p: Pair, s: Script, k: i32, w: Hunk): () {
   set_color(run, C_LINE);
-  buf_push(run.out, "@@ -" + unified_range(p, w.first0, w.last0) + " +" + unified_range(p, w.first1, w.last1) + " @@");
+  run.out.push("@@ -" + unified_range(p, w.first0, w.last0) + " +" + unified_range(p, w.first1, w.last1) + " @@");
   set_color(run, C_RESET);
   put_function(run, p, p.first + w.first0);
   put(run, "\n");
@@ -3072,7 +3069,7 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
     }
     let r = char_literal(f, i);
     if r.1 >= 0 && out {
-      buf_push_byte(run.out, r.0);
+      run.out.push_byte(r.0);
     }
     return r.1;
   }
@@ -3092,7 +3089,7 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
     }
   }
   if out {
-    buf_push(run.out, printf_number(slice_unchecked(f, at + 1, i - 2) + "", c, v));
+    run.out.push(printf_number(slice_unchecked(f, at + 1, i - 2) + "", c, v));
   }
   i
 }
@@ -3101,11 +3098,11 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
 function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
   if !run.cfg.expand_tabs && from < to && (f == "%L" || f == "%l\n") {
     if f == "%L" {
-      buf_push_bytes_range(run.out, t.buf, t.starts[from], line_end(t, to - 1));
+      run.out.push_bytes_range(t.buf, t.starts[from], line_end(t, to - 1));
     } else {
       for line in from..to {
-        buf_push_bytes_range(run.out, t.buf, t.starts[line], t.starts[line + 1] - 1);
-        buf_push_byte(run.out, 10);
+        run.out.push_bytes_range(t.buf, t.starts[line], t.starts[line + 1] - 1);
+        run.out.push_byte(10);
       }
     }
     maybe_flush(run);
@@ -3138,7 +3135,7 @@ function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
           i = f1;
         }
       }
-      buf_push_byte(run.out, c);
+      run.out.push_byte(c);
     }
     maybe_flush(run);
   }
@@ -3157,7 +3154,7 @@ function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: boo
       i += 1;
       if c2 == 37 {
         if out {
-          buf_push_byte(run.out, c);
+          run.out.push_byte(c);
         }
         continue;
       }
@@ -3187,7 +3184,7 @@ function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: boo
       i = f1;
     }
     if out {
-      buf_push_byte(run.out, c);
+      run.out.push_byte(c);
     }
   }
   i
@@ -3293,14 +3290,14 @@ function tab_from_to(run: Run, from: i64, to: i64): i64 {
     let ts = run.cfg.tabsize;
     let tab = col + ts - col % ts;
     while tab <= to {
-      buf_push_byte(run.out, 9);
+      run.out.push_byte(9);
       maybe_flush(run);
       col = tab;
       tab += ts;
     }
   }
   while col < to {
-    buf_push_byte(run.out, 32);
+    run.out.push_byte(32);
     maybe_flush(run);
     col += 1i64;
   }
@@ -3327,7 +3324,7 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
       if in_pos < bound {
         let room = bound - in_pos;
         let n = if (e - k) as i64 < room { (e - k) as i64 } else { room };
-        buf_push_bytes_range(run.out, t.buf, k, k + n as i32);
+        run.out.push_bytes_range(t.buf, k, k + n as i32);
         out_pos = in_pos + n;
       }
       in_pos += (e - k) as i64;
@@ -3343,11 +3340,11 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
           in_pos += locale.width(run.widths, cp) as i64;
         }
         if in_pos <= bound {
-          buf_push_bytes_range(side_stream(run), t.buf, k, k + size);
+          side_stream(run).push_bytes_range(t.buf, k, k + size);
           out_pos = in_pos;
         }
       } else if in_pos < bound {
-        buf_push_byte(run.out, c);
+        run.out.push_byte(c);
         out_pos = in_pos;
       }
       k += size;
@@ -3363,17 +3360,17 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
             stop = bound;
           }
           while out_pos < stop {
-            buf_push_byte(run.out, 32);
+            run.out.push_byte(32);
             out_pos += 1i64;
           }
         } else if stop < bound {
           out_pos = stop;
-          buf_push_byte(run.out, c);
+          run.out.push_byte(c);
         }
       }
       in_pos += spaces;
     } else if c == 13 {
-      buf_push_byte(run.out, c);
+      run.out.push_byte(c);
       tab_from_to(run, 0i64, indent);
       in_pos = 0i64;
       out_pos = 0i64;
@@ -3383,22 +3380,22 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
         if in_pos < bound {
           if out_pos <= in_pos {
             while out_pos < in_pos {
-              buf_push_byte(run.out, 32);
+              run.out.push_byte(32);
               out_pos += 1i64;
             }
           } else {
             out_pos = in_pos;
-            buf_push_byte(run.out, c);
+            run.out.push_byte(c);
           }
         }
       }
     } else if c == 12 || c == 11 {
       if in_pos < bound {
-        buf_push_byte(run.out, c);
+        run.out.push_byte(c);
       }
     } else if in_pos <= bound {
       out_pos = in_pos;
-      buf_push_byte(side_stream(run), c);
+      side_stream(run).push_byte(c);
     }
   }
   out_pos
@@ -3407,7 +3404,7 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
 // GNU diff writes a multibyte character, and a byte that it cannot print, of
 // a side by side line to its own standard output. Under -l that output goes
 // after the output of 'pr'.
-function side_stream(run: Run): usize {
+function side_stream(run: Run): builder.Builder {
   if run.paging.get() { run.queue } else { run.out }
 }
 
@@ -3438,7 +3435,7 @@ function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): () {
     if mark == 124 && newline != has_newline(p.b, right) {
       mark = if newline { 47 } else { 92 };
     }
-    buf_push_byte(run.out, mark);
+    run.out.push_byte(mark);
   }
   if right >= 0 {
     newline = newline || has_newline(p.b, right);
@@ -3448,7 +3445,7 @@ function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): () {
     }
   }
   if newline {
-    buf_push_byte(run.out, 10);
+    run.out.push_byte(10);
   }
   if sep == 60 || sep == 62 {
     set_color(run, C_RESET);
@@ -3688,7 +3685,7 @@ function palette_failed(): string[] {
 // end, or an equals sign when `equals_end` is set, with its backslash and
 // caret escapes. It gives the bytes and the index where it stops, or -1.
 function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
-  let h = buf_new(16);
+  let h = builder.new(16);
   let i = at;
   let ok = true;
   while ok {
@@ -3708,7 +3705,7 @@ function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
           num = (num << 3) + fmt_at(spec, i) - 48;
           i += 1;
         }
-        buf_push_byte(h, num & 255);
+        h.push_byte(num & 255);
       } else if e == 120 || e == 88 {
         let num = 0;
         while true {
@@ -3719,28 +3716,27 @@ function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
           num = (num << 4) + d;
           i += 1;
         }
-        buf_push_byte(h, num & 255);
+        h.push_byte(num & 255);
       } else {
-        buf_push_byte(h, escape_byte(e));
+        h.push_byte(escape_byte(e));
       }
     } else if c == 94 {
       let e = fmt_at(spec, i);
       i += 1;
       if e >= 64 && e <= 126 {
-        buf_push_byte(h, e & 31);
+        h.push_byte(e & 31);
       } else if e == 63 {
         // GNU leaves the '?' of ^? to be read again as a byte of its own.
-        buf_push_byte(h, 127);
+        h.push_byte(127);
         i -= 1;
       } else {
         ok = false;
       }
     } else {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     }
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   (out, if ok { i } else { -1 })
 }
 
@@ -3830,14 +3826,12 @@ function run_with(argv: string[], capture: bool): (i32, u8[]) {
   let printable = if target_os() == "darwin" && locale.widths_loaded(widths) { locale.prints() } else { locale.no_class() };
   // The context format keeps the time of ctime in a locale that is not hard.
   let time_format = if cfg.style == STYLE_CONTEXT && !locale.hard("LC_TIME") { "%a %b %e %T %Y" } else { "%Y-%m-%d %H:%M:%S.%N %z" };
-  let run = Run { cfg: cfg, widths: widths, printable: printable, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
+  let run = Run { cfg: cfg, widths: widths, printable: printable, out: builder.new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: builder.new(256), capture: capture, stopped: cell_new(false) };
   let status = compare_operands(run, ops);
-  let queued = buf_take_bytes(run.queue);
-  buf_push_bytes_range(run.out, queued, 0, queued.len());
+  let queued = run.queue.take_bytes();
+  run.out.push_bytes_range(queued, 0, queued.len());
   flush_out(run);
-  let kept = buf_take_bytes(run.out);
-  buf_free(run.out);
-  buf_free(run.queue);
+  let kept = run.out.take_bytes();
   (status, kept)
 }
 

@@ -1033,7 +1033,7 @@ A service is one worker process that keeps a state. `start` makes the state one 
 
 The handler gives parts of its work to the parent with `emit`. The parent reads the events of a request in their order: each part, then `End`. The parent sends a request only when the service has no request at work.
 
-A message from the parent is a request (the byte 1, then its bytes) or a cancel (the byte 0). A message from the worker is a part (the byte 1, then its bytes) or the end of a request (the byte 0). The parent sends a cancel only before it reads the end of the request, and it sends the next request after that. So the worker reads each cancel before the next request, and a cancel that comes after the handler returned does not stop a later request.
+A message from the parent is a request (the byte 1, then its bytes) or a cancel (the byte 0). A message from the worker is a part (the byte 1, then its bytes) or the end of a request (the byte 0). The parent sends a cancel only before it reads the end of the request, and it sends the next request after that. So the worker reads each cancel before the next request, and a cancel that comes after the handler returned does not stop a later request. `cancelled` only looks at the pipe, and the loop of the worker reads the cancel after the handler returned.
 
 A note comes through a third pipe, so a handler that reads no notes still sees each cancel. A note starts with the number of its request. The worker drops a note of an earlier request, which came after its handler returned.
 
@@ -1085,16 +1085,20 @@ pub function (o: Outbox) cancelled(): bool {
   let Some(l) = o.link else {
     return false;
   };
+  if poll([l.from.fd], 0) < 0 {
+    return false;
+  }
   // The parent sends no request while this one is at work. So the pipe has
-  // a cancel, or it is at its end. The message stays there, and `stop_fd`
-  // stays readable, until the handler returns.
-  o.stop.set(poll([l.from.fd], 0) >= 0);
-  o.stop.get()
+  // a cancel, or it is at its end. The message stays there, so that `stop_fd`
+  // stays readable.
+  o.stop.set(true);
+  true
 }
 
 /// The descriptor that becomes readable when the handler must stop, for a
-/// handler that waits on other descriptors. `cancelled` then tells it. It is
-/// -1 on an engine with no processes.
+/// handler that waits on other descriptors. It stays readable until the
+/// handler returns, and `cancelled` then tells it. It is -1 on an engine with
+/// no processes.
 pub function (o: Outbox) stop_fd(): i32 {
   match o.link {
     Some(l) => l.from.fd,

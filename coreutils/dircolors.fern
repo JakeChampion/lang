@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "./lib/colordb";
@@ -127,49 +128,48 @@ function st_termyes(): i32 {
   3
 }
 
-function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): () {
+function entry_push(h: builder.Builder, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): () {
   if ls {
-    buf_push(h, "\x1b[");
-    buf_push_bytes_range(h, text, arg_lo, arg_hi);
-    buf_push_byte(h, 109);
+    h.push("\x1b[");
+    h.push_bytes_range(text, arg_lo, arg_hi);
+    h.push_byte(109);
     if code.len() > 0 {
-      buf_push(h, code);
+      h.push(code);
     } else {
       if star {
-        buf_push_byte(h, 42);
+        h.push_byte(42);
       }
-      buf_push_bytes_range(h, text, item_lo, item_hi);
+      h.push_bytes_range(text, item_lo, item_hi);
     }
-    buf_push_byte(h, 9);
-    buf_push_bytes_range(h, text, arg_lo, arg_hi);
-    buf_push(h, "\x1b[0m\n");
+    h.push_byte(9);
+    h.push_bytes_range(text, arg_lo, arg_hi);
+    h.push("\x1b[0m\n");
     return;
   }
   if code.len() > 0 {
-    buf_push(h, code);
+    h.push(code);
   } else {
     if star {
-      buf_push_byte(h, 42);
+      h.push_byte(42);
     }
     escape_push(h, text, item_lo, item_hi);
   }
-  buf_push_byte(h, 61);
+  h.push_byte(61);
   escape_push(h, text, arg_lo, arg_hi);
-  buf_push_byte(h, 58);
+  h.push_byte(58);
 }
 
 function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32): () {
-  let h = buf_new(0);
-  buf_push(h, gnu.prog() + ": " + name + ":" + lineno.to_string() + ": unrecognized keyword ");
-  buf_push_bytes_range(h, text, lo, hi);
-  buf_push_byte(h, 10);
-  let message = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(0);
+  h.push(gnu.prog() + ": " + name + ":" + lineno.to_string() + ": unrecognized keyword ");
+  h.push_bytes_range(text, lo, hi);
+  h.push_byte(10);
+  let message = h.take_bytes();
   let _ = stderr().write_bytes(message);
 }
 
 function parse(text: u8[], name: string, term: string, colorterm: string, ls: bool): Parse {
-  let h = buf_new(text.len() + 16);
+  let h = builder.new(text.len() + 16);
   let ok = true;
   let state = st_global();
   let pos = 0;
@@ -267,13 +267,12 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
   }
   let body: u8[] = [];
   if ok {
-    body = buf_take_bytes(h);
+    body = h.take_bytes();
   }
-  buf_free(h);
   Parse { body: body, ok: ok }
 }
 
-function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
+function escape_push(h: builder.Builder, s: u8[], lo: i32, hi: i32): () {
   let need = true;
   let i = lo;
   let run = lo;
@@ -281,20 +280,20 @@ function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
     let c = s[i] as i32;
     if c == 58 || c == 61 || c == 92 || c == 94 || c == 39 {
       if i > run {
-        buf_push_bytes_range(h, s, run, i);
+        h.push_bytes_range(s, run, i);
         need = true;
       }
       if c == 39 {
-        buf_push(h, "'\\''");
+        h.push("'\\''");
         need = true;
       } else if c == 92 || c == 94 {
-        buf_push_byte(h, c);
+        h.push_byte(c);
         need = !need;
       } else {
         if need {
-          buf_push_byte(h, 92);
+          h.push_byte(92);
         }
-        buf_push_byte(h, c);
+        h.push_byte(c);
         need = true;
       }
       i += 1;
@@ -304,14 +303,14 @@ function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
     }
   }
   if i > run {
-    buf_push_bytes_range(h, s, run, hi);
+    h.push_bytes_range(s, run, hi);
   }
 }
 
 struct Input { bytes: u8[], ok: bool }
 
 function read_stream(own r: Reader, name: string): Input {
-  let h = buf_new(0);
+  let h = builder.new(0);
   let ok = true;
   while true {
     match r.read_chunk_bytes(65536) {
@@ -319,7 +318,7 @@ function read_stream(own r: Reader, name: string): Input {
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
       },
       Err(e) => {
         gnu.error(name + ": read error: " + gnu.io_error_text(e));
@@ -332,8 +331,7 @@ function read_stream(own r: Reader, name: string): Input {
     gnu.error(name + ": " + gnu.io_error_text(e));
     ok = false;
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   Input { bytes: bytes, ok: ok }
 }
 

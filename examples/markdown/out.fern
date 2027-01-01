@@ -3,6 +3,7 @@
 // it writes the line breaks that the renderers ask for, and it wraps the
 // text at a width. The output is a byte array, because a wrap moves the
 // end of a line to the next line.
+import "std/builder";
 import "std/markdown";
 import "std/markdown/utf8";
 
@@ -55,10 +56,9 @@ pub function (r: R) bytes(): u8[] {
   if q.len == 0 || q.b[q.len - 1] != 10 as u8 {
     q = put(q, 10);
   }
-  let h = buf_new(q.len);
-  buf_push_bytes_range(h, q.b, 0, q.len);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(q.len);
+  h.push_bytes_range(q.b, 0, q.len);
+  let out = h.take_bytes();
   out
 }
 

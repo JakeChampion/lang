@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -473,10 +474,9 @@ function drain_bytes(): i32 {
 }
 
 function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
-  let buf = buf_new(hi - lo);
-  buf_push_bytes_range(buf, bytes, lo, hi);
-  let result = buf_take_bytes(buf);
-  buf_free(buf);
+  let buf = builder.new(hi - lo);
+  buf.push_bytes_range(bytes, lo, hi);
+  let result = buf.take_bytes();
   result
 }
 
@@ -484,11 +484,10 @@ function append_input(bytes: u8[], chunk: u8[]): u8[] {
   if bytes.len() == 0 {
     return chunk;
   }
-  let buf = buf_new(bytes.len() + chunk.len());
-  buf_push_bytes_range(buf, bytes, 0, bytes.len());
-  buf_push_bytes_range(buf, chunk, 0, chunk.len());
-  let result = buf_take_bytes(buf);
-  buf_free(buf);
+  let buf = builder.new(bytes.len() + chunk.len());
+  buf.push_bytes_range(bytes, 0, bytes.len());
+  buf.push_bytes_range(chunk, 0, chunk.len());
+  let result = buf.take_bytes();
   result
 }
 
@@ -501,21 +500,19 @@ function fill(own st: St, complete_line: bool): St {
       if !complete_line || __memchr_bytes(chunk, 10, 0) >= 0 {
         return St { ...st, buf: append_input(st.buf, chunk) };
       }
-      let carry = buf_new(st.buf.len() + chunk.len());
-      buf_push_bytes_range(carry, st.buf, 0, st.buf.len());
-      buf_push_bytes_range(carry, chunk, 0, chunk.len());
+      let carry = builder.new(st.buf.len() + chunk.len());
+      carry.push_bytes_range(st.buf, 0, st.buf.len());
+      carry.push_bytes_range(chunk, 0, chunk.len());
       while true {
         match st.r.read_chunk_bytes(read_size()) {
           Ok(next) => {
-            buf_push_bytes_range(carry, next, 0, next.len());
+            carry.push_bytes_range(next, 0, next.len());
             if next.len() == 0 || __memchr_bytes(next, 10, 0) >= 0 {
-              let result = buf_take_bytes(carry);
-              buf_free(carry);
+              let result = carry.take_bytes();
               return St { ...st, buf: result, eof: next.len() == 0 };
             }
           },
           Err(e) => {
-            buf_free(carry);
             fatal(st, "read error: " + gnu.io_error_text(e));
           }
         }

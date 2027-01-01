@@ -1,8 +1,8 @@
 // A NativeActivity app for the emulator check of `fern -apk -apk-program`.
 // At the first focus it starts the program that the APK has, and reads its
 // output and its exit status. It also copies the program to the data
-// directory of the app and starts the copy, which Android refuses. It
-// writes each result to logcat. The back key ends the activity.
+// directory of the app and starts the copy. It writes each result to logcat.
+// The back key ends the activity.
 import "std/filesystem";
 import "std/android";
 import "std/android/launch";

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -290,8 +291,8 @@ function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.
   if first.len() == n || first.len() == 0 {
     return (o, first, true);
   }
-  let b = buf_new(n);
-  buf_push_bytes_range(b, first, 0, first.len());
+  let b = builder.new(n);
+  b.push_bytes_range(first, 0, first.len());
   let size = first.len();
   while size < n {
     match r.read_chunk_bytes(n - size) {
@@ -299,17 +300,15 @@ function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(b, chunk, 0, chunk.len());
+        b.push_bytes_range(chunk, 0, chunk.len());
         size += chunk.len();
       },
       Err(e) => {
-        buf_free(b);
         return (gnu.stream_fail(o, "error reading " + gnu.quotea(name) + ": " + gnu.io_error_text(e)), [], false);
       }
     }
   }
-  let got = buf_take_bytes(b);
-  buf_free(b);
+  let got = b.take_bytes();
   (o, got, true)
 }
 

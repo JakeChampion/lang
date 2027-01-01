@@ -220,8 +220,10 @@ struct Piece { samples: i32[], last: bool }
 // before it. The live part then starts at `live_ms`, which is -1 before it,
 // and has `total` samples. The last text read `live` of them, the text
 // before it read `before`, and `took` is the milliseconds of a text.
-// `worst` is the longest wait of a sound for its text.
-struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64, next_ms: i64, parts: i32[], live_ms: i64, total: i32, before: i32, live: i32, took: i32, worst: models.Wait }
+// `worst` is the longest wait of a sound for its text. `ear` is the
+// detector of the speech in the first `fed` samples of `speech`. The speech starts at
+// the sample `onset`, which is -1 before it.
+struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64, next_ms: i64, parts: i32[], live_ms: i64, total: i32, before: i32, live: i32, took: i32, worst: models.Wait, ear: endpoint.Endpoint, speech: i32[], fed: i32, onset: i32 }
 
 // The asset with the speech of a test: 16-bit samples at 16000 samples
 // for each second, low byte first.
@@ -639,7 +641,7 @@ function test_model(own s: App, k: i32): App {
   };
   let dir = offer_dir(s, k);
   let reader = worker.spawn(() => engine.measured(dir));
-  draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64, next_ms: -1i64, parts: [], live_ms: -1i64, total: 0, before: 0, live: 0, took: 0, worst: models.no_wait() }) })
+  draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64, next_ms: -1i64, parts: [], live_ms: -1i64, total: 0, before: 0, live: 0, took: 0, worst: models.no_wait(), ear: endpoint.start(engine.RATE), speech: [], fed: 0, onset: -1 }) })
 }
 
 // The reader of a test that still runs, and its milliseconds or -1.
@@ -673,27 +675,33 @@ function load_trial(own s: App, t: Trial): App {
 
 // Starts the live part of the test `t`. Its sound comes at the speed of
 // speech.
-function start_live(own s: App, t: Trial, total: i32): App {
-  App { ...s, trial: Some(Trial { ...t, live_ms: now_ms(), total: total }) }
+// The recording starts 2 samples after the start of `speech`, so that the
+// listener starts its work again for the first text.
+function start_live(own s: App, t: Trial, speech: i32[]): App {
+  let rest = speech.slice(2, speech.len());
+  App { ...s, trial: Some(Trial { ...t, live_ms: now_ms(), total: rest.len(), speech: rest }) }
+}
+
+// The test `t` when its detector has its first `have` samples.
+function heard_to(t: Trial, have: i32): Trial {
+  let (ear, _) = t.ear.feed(t.speech[t.fed:have]);
+  let onset = if t.onset < 0 && ear.loud_ms > 0 { have - ear.loud_ms * (engine.RATE / 1000) } else { t.onset };
+  Trial { ...t, ear: ear, fed: have, onset: onset }
 }
 
 // Asks for the next text of the live part of the test `t`, when one is due.
-// The recording starts 2 samples after the start of the speech, so that the
-// listener starts its work again for the first text.
 function ask_live(own s: App, t: Trial): App {
   let have = models.arrived(now_ms() - t.live_ms, engine.RATE, t.total);
-  let next = if have == t.total { have } else { engine.live(have, t.live, engine.RATE, true, 0, t.took) };
+  let at = heard_to(t, have);
+  let next = if have == t.total { have } else { engine.live(have, at.live, engine.RATE, at.ear.spoke, at.ear.quiet_ms, at.ear.loud_ms, at.took) };
   if next == 0 {
-    return s;
+    return App { ...s, trial: Some(at) };
   }
-  let Some(speech) = sample(s.ctx) else {
-    return draw_page(noted(end_trial(s), t.k, NO_SAMPLE));
-  };
-  App { ...s, probe: asked(s.probe, speech.slice(2, 2 + next), engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), before: t.live, live: next }) }
+  App { ...s, probe: asked(s.probe, first(at.speech, next), engine.RATE), trial: Some(Trial { ...at, from_ms: now_ms(), before: at.live, live: next }) }
 }
 
 // Takes a text of the live part of the test `t`, whose parts are `parts`.
-// The first sound that the text before did not have waited the longest.
+// The first speech that the text before did not have waited the longest.
 // The text of all the sound ends the test.
 function take_live(own s: App, t: Trial, parts: i32[]): App {
   let waited = now_ms() - t.live_ms;
@@ -702,7 +710,7 @@ function take_live(own s: App, t: Trial, parts: i32[]): App {
     return draw_page(noted(end_trial(s), t.k, models.result(t.file_ms, t.first_ms, t.next_ms, t.parts, models.Live { worst: t.worst, last_ms: end, parts: parts })));
   }
   let took = now_ms() - t.from_ms;
-  let wait = waited - t.before as i64 * 1000i64 / (engine.RATE as i64);
+  let wait = waited - t.before.max(t.onset) as i64 * 1000i64 / (engine.RATE as i64);
   let worst = if wait > t.worst.ms { models.Wait { ms: wait, at_ms: t.live as i64 * 1000i64 / (engine.RATE as i64), took_ms: took, parts: parts } } else { t.worst };
   App { ...s, trial: Some(Trial { ...t, worst: worst, took: took as i32 }) }
 }
@@ -740,7 +748,7 @@ function take_trial(own s: App): App {
     let again = speech.slice(1, speech.len());
     return App { ...at, probe: asked(at.probe, again, engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), first_ms: took }) };
   }
-  start_live(at, Trial { ...t, next_ms: took, parts: done.parts }, speech.len() - 2)
+  start_live(at, Trial { ...t, next_ms: took, parts: done.parts }, speech)
 }
 
 // Ends the listener of a test.
@@ -1292,7 +1300,7 @@ function transcribe_early(own s: App): App {
   if !s.by_model || at_work(s) || s.todo.len() > 0 || !s.model.listening() {
     return s;
   }
-  let count = engine.live(s.heard.len(), s.passed, s.heard_rate, s.ear.spoke, s.ear.quiet_ms, s.took);
+  let count = engine.live(s.heard.len(), s.passed, s.heard_rate, s.ear.spoke, s.ear.quiet_ms, spoken_ms(s), s.took);
   if count == 0 {
     return s;
   }

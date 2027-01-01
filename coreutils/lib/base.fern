@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/io_buffered";
@@ -447,24 +448,22 @@ function read_block(r: Reader, o: io_buffered.BufWriter, cap: i32): u8[] {
   if chunk.len() == 0 || chunk.len() == cap {
     return chunk;
   }
-  let carry = buf_new(cap);
-  buf_push_bytes_range(carry, chunk, 0, chunk.len());
-  while buf_len(carry) < cap {
-    match r.read_chunk_bytes(cap - buf_len(carry)) {
+  let carry = builder.new(cap);
+  carry.push_bytes_range(chunk, 0, chunk.len());
+  while carry.len() < cap {
+    match r.read_chunk_bytes(cap - carry.len()) {
       Ok(s) => {
         if s.len() == 0 {
           break;
         }
-        buf_push_bytes_range(carry, s, 0, s.len());
+        carry.push_bytes_range(s, 0, s.len());
       },
       Err(e) => {
-        buf_free(carry);
         fail(o, "read error: " + gnu.io_error_text(e));
       }
     }
   }
-  let bytes = buf_take_bytes(carry);
-  buf_free(carry);
+  let bytes = carry.take_bytes();
   bytes
 }
 
@@ -488,15 +487,15 @@ function open_input(has_file: bool, file: string): Reader {
 // group that crosses the end of a line goes out one character at a time.
 // The kernel for `bits`-bit characters: groups of 3 bytes to 4 characters for
 // base64, and of 5 bytes to 8 for base32.
-function push_groups(h: usize, bs: u8[], lo: i32, hi: i32, bits: i32, alphabet: u8[]): () {
+function push_groups(h: builder.Builder, bs: u8[], lo: i32, hi: i32, bits: i32, alphabet: u8[]): () {
   if bits == 6 {
-    buf_push_base64(h, bs, lo, hi, alphabet);
+    h.push_base64(bs, lo, hi, alphabet);
   } else {
-    buf_push_base32(h, bs, lo, hi, alphabet);
+    h.push_base32(bs, lo, hi, alphabet);
   }
 }
 
-function encode_kernel(h: usize, bs: u8[], whole: i32, bits: i32, alphabet: u8[], wrap: i64, col0: i64): i64 {
+function encode_kernel(h: builder.Builder, bs: u8[], whole: i32, bits: i32, alphabet: u8[], wrap: i64, col0: i64): i64 {
   if wrap <= 0 as i64 {
     push_groups(h, bs, 0, whole, bits, alphabet);
     return col0;
@@ -514,7 +513,7 @@ function encode_kernel(h: usize, bs: u8[], whole: i32, bits: i32, alphabet: u8[]
     i = i + g * group;
     col = col + g as i64 * chars;
     if col == wrap {
-      buf_push_byte(h, 10);
+      h.push_byte(10);
       col = 0 as i64;
     } else if i < whole {
       col = group_across(h, bs, i, group, bits, alphabet, wrap, col);
@@ -524,7 +523,7 @@ function encode_kernel(h: usize, bs: u8[], whole: i32, bits: i32, alphabet: u8[]
   col
 }
 
-function group_across(h: usize, bs: u8[], i: i32, group: i32, bits: i32, alphabet: u8[], wrap: i64, col0: i64): i64 {
+function group_across(h: builder.Builder, bs: u8[], i: i32, group: i32, bits: i32, alphabet: u8[], wrap: i64, col0: i64): i64 {
   let v = 0 as i64;
   for k in 0..group {
     v = v << 8 | bs[i + k] as i64;
@@ -532,10 +531,10 @@ function group_across(h: usize, bs: u8[], i: i32, group: i32, bits: i32, alphabe
   let col = col0;
   let shift = group * 8 - bits;
   while shift >= 0 {
-    buf_push_byte(h, alphabet[(v >> shift) as i32 & (1 << bits) - 1] as i32);
+    h.push_byte(alphabet[(v >> shift) as i32 & (1 << bits) - 1] as i32);
     col = col + 1 as i64;
     if col == wrap {
-      buf_push_byte(h, 10);
+      h.push_byte(10);
       col = 0 as i64;
     }
     shift -= bits;
@@ -597,21 +596,21 @@ function encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): (
             w = pack_chars(alpha, pack_value(bs, i, p), bits);
           }
           if !wrapping {
-            buf_push_u64(h, w as u64);
+            h.push_u64(w as u64);
           } else if col + 8 as i64 <= wrap {
-            buf_push_u64(h, w as u64);
+            h.push_u64(w as u64);
             col = col + 8 as i64;
             if col == wrap {
-              buf_push_byte(h, 10);
+              h.push_byte(10);
               col = 0 as i64;
             }
           } else {
             let k: i32 = 0;
             while k < 8 {
-              buf_push_byte(h, (w >> k * 8 & 255 as i64) as i32);
+              h.push_byte((w >> k * 8 & 255 as i64) as i32);
               col = col + 1 as i64;
               if col == wrap {
-                buf_push_byte(h, 10);
+                h.push_byte(10);
                 col = 0 as i64;
               }
               k += 1;
@@ -700,7 +699,7 @@ function encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): (
   }
 }
 
-function word_rows(bs: u8[], i: i32, n: i32, pairs: usize, h: usize, c: Codec): i32 {
+function word_rows(bs: u8[], i: i32, n: i32, pairs: usize, h: builder.Builder, c: Codec): i32 {
   let bits = c.bits;
   if bits == 4 {
     return hex_rows(bs, i, n, pairs, h);
@@ -709,12 +708,12 @@ function word_rows(bs: u8[], i: i32, n: i32, pairs: usize, h: usize, c: Codec): 
     return b64_rows(bs, i, n, pairs, h);
   }
   if bits == 5 {
-    return buf_decode_base32(h, bs, i, n, c.dec_ranges);
+    return h.decode_base32(bs, i, n, c.dec_ranges);
   }
   i
 }
 
-function hex_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
+function hex_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: builder.Builder): i32 {
   unsafe {
     let i = from;
     while i + 16 <= n {
@@ -728,14 +727,14 @@ function hex_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
         v = v >> 8 as u64 | pv as u64 << 56 as u64;
         k += 2;
       }
-      buf_push_u64(h, v);
+      h.push_u64(v);
       i += 16;
     }
     return i;
   }
 }
 
-function b64_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
+function b64_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: builder.Builder): i32 {
   unsafe {
     let i = from;
     while i + 32 <= n {
@@ -779,19 +778,19 @@ function b64_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
         return i;
       }
       let r7 = (g7 >> 16 | (g7 >> 8 & 255) << 8 | (g7 & 255) << 16) as u64;
-      buf_push_u64(h, r0 | r1 << 24 as u64 | r2 << 48 as u64);
-      buf_push_u64(h, r2 >> 16 as u64 | r3 << 8 as u64 | r4 << 32 as u64 | r5 << 56 as u64);
-      buf_push_u64(h, r5 >> 8 as u64 | r6 << 16 as u64 | r7 << 40 as u64);
+      h.push_u64(r0 | r1 << 24 as u64 | r2 << 48 as u64);
+      h.push_u64(r2 >> 16 as u64 | r3 << 8 as u64 | r4 << 32 as u64 | r5 << 56 as u64);
+      h.push_u64(r5 >> 8 as u64 | r6 << 16 as u64 | r7 << 40 as u64);
       i += 32;
     }
     return i;
   }
 }
 
-function push_low_bytes(h: usize, word: u64, bits: i32): () {
+function push_low_bytes(h: builder.Builder, word: u64, bits: i32): () {
   let k = 0;
   while k < bits {
-    buf_push_byte(h, (word >> k as u64 & 255 as u64) as i32);
+    h.push_byte((word >> k as u64 & 255 as u64) as i32);
     k += 8;
   }
 }
@@ -850,7 +849,7 @@ function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter)
               word = word | (acc >> u * 8 & 255 as i64) as u64 << fill as u64;
               fill += 8;
               if fill == 64 {
-                buf_push_u64(h, word);
+                h.push_u64(word);
                 word = 0 as u64;
                 fill = 0;
               }
@@ -880,7 +879,7 @@ function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter)
           let k = g.n;
           while k > 0 {
             k -= 1;
-            buf_push_byte(h, (g.v >> k * 8 & 255 as i64) as i32);
+            h.push_byte((g.v >> k * 8 & 255 as i64) as i32);
           }
           if !g.ok {
             bad = true;
@@ -943,16 +942,15 @@ pub function run(c: Codec, decoding: bool, ignore: bool, wrap: i64, has_file: bo
 }
 
 function read_all(r: Reader, o: io_buffered.BufWriter): u8[] {
-  let all = buf_new(block_bytes());
+  let all = builder.new(block_bytes());
   while true {
     let chunk = read_block(r, o, block_bytes());
     if chunk.len() == 0 {
       break;
     }
-    buf_push_bytes_range(all, chunk, 0, chunk.len());
+    all.push_bytes_range(chunk, 0, chunk.len());
   }
-  let bytes = buf_take_bytes(all);
-  buf_free(all);
+  let bytes = all.take_bytes();
   bytes
 }
 

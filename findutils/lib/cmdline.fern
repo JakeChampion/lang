@@ -1,5 +1,6 @@
 // The command lines of find's -exec family and of xargs: how many
 // arguments fit in one, how to run one, and how to ask before it runs.
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/errno";
@@ -112,18 +113,17 @@ pub function fill_template(word: string, offsets: [i32], width: i32, value: stri
   if offsets.len() == 1 && word.len() == width {
     return value;
   }
-  let h = buf_new(capacity);
+  let h = builder.new(capacity);
   let start = 0;
   for at in offsets {
     if start < at {
-      buf_push_range(h, word, start, at);
+      h.push_range(word, start, at);
     }
-    buf_push(h, value);
+    h.push(value);
     start = at + width;
   }
-  buf_push_range(h, word, start, word.len());
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  h.push_range(word, start, word.len());
+  let bytes = h.take_bytes();
   unsafe { string_from_bytes_unchecked(bytes) }
 }
 
@@ -239,7 +239,7 @@ pub function check_path_for_execdir(name: string): () {
 // after it is taken from a command that reads the rest.
 pub function read_reply(): Option[string] {
   let rd = stdin();
-  let h = buf_new(16);
+  let h = builder.new(16);
   let got = false;
   loop {
     match rd.read_chunk_bytes(1) {
@@ -251,15 +251,14 @@ pub function read_reply(): Option[string] {
         if b[0] == 10u8 {
           break;
         }
-        buf_push_byte(h, b[0] as i32);
+        h.push_byte(b[0] as i32);
       },
       Err(_) => {
         break;
       }
     }
   }
-  let b = buf_take_bytes(h);
-  buf_free(h);
+  let b = h.take_bytes();
   let s = unsafe { string_from_bytes_unchecked(b) };
   if !got {
     return None;

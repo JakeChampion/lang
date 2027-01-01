@@ -475,7 +475,7 @@ The last time is the full time of the text.
 
 A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. The other two lines of a test are about this part.
 
-- `Longest wait` is the longest wait from a sound to a text that has it. After it come the place in the speech, the four parts of that text and its full time.
+- `Longest wait` is the longest wait from a sound of the speech to a text that has it. The quiet time before the speech does not count. After it come the place in the speech, the four parts of that text and its full time.
 - `End` is the wait from the end of the speech to the last text. The four parts of the last text are after it.
 
 The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
@@ -513,9 +513,20 @@ tokens do not change with the number of workers.
 While the person speaks, `engine.live` tells when a new text is due. The
 new sound must be a quarter longer than the time of the last text, from
 0.3 seconds to one second. Thus a fast phone shows each word sooner, and
-its processor gets some rest. The first text reads one second, because
-the model guesses words for less. At a pause, the last words are due at
+its processor gets some rest. At a pause, the last words are due at
 once, and then no text comes until the person speaks again.
+
+The first text waits for 0.6 seconds of speech, or for a pause, because the
+model guesses words for less. The quiet time before the speech does not
+count. In 41 recordings, the medium model read only the start of the speech.
+The table has the words that the text of 3 seconds does not have:
+
+| Speech | Wrong words for each text | Texts with a correct first word |
+| --- | --- | --- |
+| 0.5 s | 1.1 | 34 |
+| 0.6 s | 0.9 | 35 |
+| 0.7 s | 0.9 | 38 |
+| 1.0 s | 0.8 | 39 |
 
 A simulation read 35 phrases with the tiny model and 8 with the medium
 model. Its phone needed 0.45 seconds for each text. With a new text

@@ -134,17 +134,18 @@ function main(): i32 {
 	}
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		t.Run(target, func(t *testing.T) {
-			vs := platforms.Enforce(prepared(t, src, false), target)
-			if len(vs) != 3 {
-				t.Fatalf("violations = %d, want 3 (proc_exec + proc_fork + proc_waitpid_status): %+v", len(vs), vs)
-			}
-			for _, v := range vs {
-				if v.Capability != "proc" {
-					t.Errorf("violation capability = %q, want proc: %+v", v.Capability, v)
+			// Only the compiler drops the Android branch of exec, which reads files.
+			var vs []platforms.Violation
+			for _, v := range platforms.Enforce(prepared(t, src, false), target) {
+				if v.Capability == "proc" {
+					vs = append(vs, v)
 				}
 			}
+			if len(vs) != 3 {
+				t.Fatalf("violations = %d, want 3 (proc_exec_as + proc_fork + proc_waitpid_status): %+v", len(vs), vs)
+			}
 			got := []string{vs[0].Builtin, vs[1].Builtin, vs[2].Builtin}
-			want := []string{"proc_exec", "proc_fork", "proc_waitpid_status"}
+			want := []string{"proc_exec_as", "proc_fork", "proc_waitpid_status"}
 			for i := range want {
 				if got[i] != want[i] {
 					t.Errorf("builtins = %v, want %v", got, want)

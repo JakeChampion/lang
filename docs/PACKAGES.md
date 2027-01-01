@@ -94,7 +94,7 @@ The wallpaper then shows through each pixel that the app draws with an alpha bel
 
 `programs` gives Fern programs that the app starts as other processes, as `-apk-program` does. `fern -apk` builds each program as an executable for each ABI. The program `list.fern` is `lib/ABI/liblist.so` in the APK, because Android extracts only files with a library name.
 
-An app with programs sets `extractNativeLibs`, so Android extracts all the libraries at install. `android.program_path(ctx, "list")` gives the path of the executable, and `std/process` or `std/pty` starts it. Android does not let an app start a file that the app wrote to its own directories.
+An app with programs sets `extractNativeLibs`, so Android extracts all the libraries at install. `android.program_path(ctx, "list")` gives the path of the executable, and `std/process` or `std/pty` starts it. Those modules can also start an Android executable that the app wrote to its own directories.
 
 ### More than one activity: `[[android.activity]]`
 

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/option";
 import "std/string";
 import "std/utf8";
@@ -15,13 +16,13 @@ pub function unsupported_path_bytes(path: string): bool {
   target_os() == "wasi" && !utf8.is_valid(path)
 }
 
-pub function push_signed_decimal(h: usize, n: i64): () {
+pub function push_signed_decimal(h: builder.Builder, n: i64): () {
   if n < 0 as i64 {
-    buf_push_byte(h, 45);
-    buf_push_decimal(h, 0 as u64 - n as u64);
+    h.push_byte(45);
+    h.push_decimal(0 as u64 - n as u64);
     return;
   }
-  buf_push_decimal(h, n as u64);
+  h.push_decimal(n as u64);
 }
 
 pub function decimal_pairs(): string {
@@ -122,13 +123,12 @@ pub function error_out_bytes(o: io_buffered.BufWriter, msg: u8[]): io_buffered.B
   if stdout_open() {
     let _ = o.flush();
   }
-  let h = buf_new(msg.len());
-  buf_push(h, prog());
-  buf_push(h, ": ");
-  buf_push_bytes_range(h, msg, 0, msg.len());
-  buf_push_byte(h, 10);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(msg.len());
+  h.push(prog());
+  h.push(": ");
+  h.push_bytes_range(msg, 0, msg.len());
+  h.push_byte(10);
+  let bytes = h.take_bytes();
   let diagnostic = stderr();
   let _ = diagnostic.write_bytes(bytes);
   o
@@ -760,30 +760,29 @@ pub function locale_quote(s: [u8], extra: string, printable: [i32]): string {
 }
 
 pub function quote_bytes(bytes: [u8]): string {
-  let out = buf_new(bytes.len());
-  buf_push_byte(out, 39);
+  let out = builder.new(bytes.len());
+  out.push_byte(39);
   for byte in bytes {
     let b = byte as i32;
     if b == 92 || b == 39 {
-      buf_push_byte(out, 92);
-      buf_push_byte(out, b);
+      out.push_byte(92);
+      out.push_byte(b);
     } else if b >= 32 && b < 127 {
-      buf_push_byte(out, b);
+      out.push_byte(b);
     } else {
-      buf_push_byte(out, 92);
+      out.push_byte(92);
       let named = c_escape_letter(b);
       if named > 0 {
-        buf_push_byte(out, named);
+        out.push_byte(named);
       } else {
-        buf_push_byte(out, 48 + b / 64);
-        buf_push_byte(out, 48 + b / 8 % 8);
-        buf_push_byte(out, 48 + b % 8);
+        out.push_byte(48 + b / 64);
+        out.push_byte(48 + b / 8 % 8);
+        out.push_byte(48 + b % 8);
       }
     }
   }
-  buf_push_byte(out, 39);
-  let text = buf_take(out);
-  buf_free(out);
+  out.push_byte(39);
+  let text = out.take();
   text
 }
 
@@ -1264,23 +1263,22 @@ pub function (s: Stdio) fwrite(data: string): Stdio {
 
 // Keep short fields in the caller's reusable buffer. At a stream boundary,
 // account for the field and its separator as separate stdio writes.
-pub function (s: Stdio) write_field(h: usize, text: string, lo: i32, hi: i32, sep: string): Stdio {
-  if hi - lo + sep.len() < s.cap - buf_len(h) {
-    buf_push_range(h, text, lo, hi);
-    buf_push(h, sep);
+pub function (s: Stdio) write_field(h: builder.Builder, text: string, lo: i32, hi: i32, sep: string): Stdio {
+  if hi - lo + sep.len() < s.cap - h.len() {
+    h.push_range(text, lo, hi);
+    h.push(sep);
     return s;
   }
-  if buf_len(h) > 0 {
-    s = Stdio { ...s, alloc: true, buf: buf_take_bytes(h) };
+  if h.len() > 0 {
+    s = Stdio { ...s, alloc: true, buf: h.take_bytes() };
   }
   s = xsputn(s, [], text, lo, hi).fwrite(sep);
-  buf_push_bytes_range(h, s.buf, 0, s.buf.len());
+  h.push_bytes_range(s.buf, 0, s.buf.len());
   Stdio { ...s, buf: [] }
 }
 
-pub function (s: Stdio) finish_fields(h: usize): Stdio {
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+pub function (s: Stdio) finish_fields(h: builder.Builder): Stdio {
+  let bytes = h.take_bytes();
   Stdio { ...s, buf: bytes }
 }
 
@@ -1325,15 +1323,14 @@ function stdio_append_range(own pending: u8[], data: u8[], text: string, lo: i32
     }
     return pending;
   }
-  let h = buf_new(pending.len() + hi - lo);
-  buf_push_bytes_range(h, pending, 0, pending.len());
+  let h = builder.new(pending.len() + hi - lo);
+  h.push_bytes_range(pending, 0, pending.len());
   if text.len() > 0 {
-    buf_push_range(h, text, lo, hi);
+    h.push_range(text, lo, hi);
   } else {
-    buf_push_bytes_range(h, data, lo, hi);
+    h.push_bytes_range(data, lo, hi);
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   bytes
 }
 

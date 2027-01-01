@@ -2,6 +2,7 @@
 // `md [OPTIONS] [FILE...]`. It reads the files one after the other, or stdin
 // when there is none, and writes the document in the format of `--to`. The
 // HTML goes to stdout a part at a time.
+import "std/builder";
 import "std/filesystem";
 import "core/error";
 import "std/io";
@@ -227,23 +228,21 @@ function read_input(files: string[]): Result[u8[], string] {
       return Ok(b);
     }
   }
-  let all = buf_new(4096);
+  let all = builder.new(4096);
   for f in files {
     match filesystem.read_bytes(f) {
       Ok(b) => {
-        buf_push_bytes_range(all, b, 0, b.len());
+        all.push_bytes_range(b, 0, b.len());
       },
       Err(e) => {
         let text = strerror(e);
         if text != "Is a directory" {
-          buf_free(all);
           return Err("Error opening file " + f + ": " + text + "\n");
         }
       }
     }
   }
-  let bytes = buf_take_bytes(all);
-  buf_free(all);
+  let bytes = all.take_bytes();
   Ok(bytes)
 }
 
