@@ -95,14 +95,14 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
   util.to_u8(wide)
 }
 
-pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
+pub function arm64_android_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
     return arm64_refusals(platforms.Arm64AndroidTarget, "assembler", p.unknown);
   }
   let pa = p.asm;
-  let tv = elf.elf_text_vaddr_pie(harden) as i64;
-  let dv = elf.elf_data_vaddr_pie(pa.text.len(), harden) as i64;
+  let tv = elf.elf_text_vaddr_android(harden) as i64;
+  let dv = elf.elf_data_vaddr_android(pa.text.len(), harden) as i64;
   let gap = elf.elf_executable_relro_gap(p.relro_pad, elf.elf_page_align());
   p = arm64_native.arm64_relro_gap(p, gap);
   p = arm64_native.arm64_gas_link(p, tv, dv);
@@ -121,8 +121,8 @@ pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sec
   if eoff >= pa2.text.len() {
     return arm64_refusals(platforms.Arm64AndroidTarget, "linker", ["no code at _start"]);
   }
-  let bin = elf.elf_image_pie(pa2.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, harden);
-  arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir)
+  let bin = elf.elf_image_arm64_android(pa2.text, p.data, eoff, p.bss_size, p.relro_pad, harden);
+  elf.elf_with_loader_sections(arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir))
 }
 
 // The startup reads the address and the page-rounded length of the read-only
@@ -166,9 +166,8 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
   x86_native.X86Asm { ...a, rodata: data }
 }
 
-// `page_align` is the alignment of the load segments. A fixed-address image
-// uses elf_x86_page_align().
-pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, page_align: i32): u8[] {
+// An `android` image is a `pie` one.
+pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, android: bool): u8[] {
   util.arr_push_cliff_report("x86:emitted", 0);
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   util.arr_push_cliff_report("x86:assembled", 0);
@@ -177,17 +176,17 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   let hv = elf.elf_x86_wx_eh_hdr_vaddr(a.text.len()) as i64;
   let ev = elf.elf_x86_wx_eh_frame_vaddr(a.text.len(), hdr_len) as i64;
   if pie {
-    tv = elf.elf_x86_pie_text_vaddr() as i64;
-    hv = elf.elf_x86_pie_eh_hdr_vaddr(a.text.len()) as i64;
-    ev = elf.elf_x86_pie_eh_frame_vaddr(a.text.len(), hdr_len) as i64;
+    tv = elf.elf_x86_pie_text_vaddr(android) as i64;
+    hv = elf.elf_x86_pie_eh_hdr_vaddr(a.text.len(), android) as i64;
+    ev = elf.elf_x86_pie_eh_frame_vaddr(a.text.len(), hdr_len, android) as i64;
   }
   let eh = x86_native.x86_eh_frame(a, tv, ev);
   let hdr = x86_native.x86_eh_frame_hdr(a, tv, ev, hv);
   let dv = elf.elf_x86_wx_data_vaddr(a.text.len(), hdr.len(), eh.len());
   if pie {
-    dv = elf.elf_x86_pie_data_vaddr(a.text.len(), hdr.len(), eh.len(), page_align);
+    dv = elf.elf_x86_pie_data_vaddr(a.text.len(), hdr.len(), eh.len(), android);
   }
-  let gap = elf.elf_executable_relro_gap(a.relro_pad, page_align);
+  let gap = elf.elf_executable_relro_gap(a.relro_pad, elf.elf_x86_pie_page_align(android));
   a = x86_native.x86_relro_gap(a, gap);
   let reloc_at = a.rodata.len();
   if pie {
@@ -218,21 +217,27 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   util.arr_push_cliff_report("x86:unwind", 0);
   let bin: u8[] = [];
   if pie {
-    bin = elf.elf_program_x86_pie(a.text, hdr, eh, a.rodata, a.bss_size, eoff, a.relro_pad, page_align);
+    bin = elf.elf_program_x86_pie(a.text, hdr, eh, a.rodata, a.bss_size, eoff, a.relro_pad, android);
   } else {
     bin = elf.elf_program_x86_wx(a.text, hdr, eh, a.rodata, a.bss_size, eoff, a.relro_pad);
   }
   util.arr_push_cliff_report("x86:image", 0);
+  bin = x86_with_debug(bin, a, tv, elf.elf_x86_pie_text_vaddr(android), emit_syms, sections, cu_name, dir);
+  if android { elf.elf_with_loader_sections(bin) } else { bin }
+}
+
+// The x86-64 form of arm64_with_debug.
+function x86_with_debug(bin: u8[], a: x86_native.X86Asm, tv: i64, text_off: i32, emit_syms: bool, sections: bool, cu_name: string, dir: string): u8[] {
   let end = x86_native.x86_code_len(a);
   if !emit_syms && sections {
-    return elf.elf_append_text_section(bin, tv, elf.elf_x86_wx_text_off(), end);
+    return elf.elf_append_text_section(bin, tv, text_off, end);
   }
   if !emit_syms {
     return bin;
   }
   let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, end);
   let wide: i32[] = elf.elf_append_debug(
-    elf.elf_cat_u8([], bin), tv as i32, elf.elf_x86_wx_text_off(), end,
+    elf.elf_cat_u8([], bin), tv as i32, text_off, end,
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,

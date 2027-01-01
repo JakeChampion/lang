@@ -62,8 +62,7 @@ name: Android
 # tests/android/camera checks std/android/camera: frames of the emulated back
 # camera through the Ready event of the loop.
 # tests/android/program checks fern -apk -apk-program: the app starts the
-# program that the APK has, and Android refuses a copy of it in the data
-# directory of the app.
+# program that the APK has, and a copy of it in the data directory of the app.
 # tests/android/i18n checks android.languages and the choice of std/i18n.
 # tests/android/worker forks two workers from the loop thread and polls
 # them, and one child resolves a name through netd.
