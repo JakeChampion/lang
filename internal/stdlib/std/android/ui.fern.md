@@ -32,7 +32,7 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `field` is a text field of one line, and `area` is a text field of more than one line. A tap gives a field the focus and shows the keyboard of the system, and a tap on its text puts the caret there. The program keeps the text. `on_edit` gives the field a function that makes a message from the new text, and each change gives that message to `update`. `view` gives the field the text that it shows. `on_submit` gives the field the message of the action key of the keyboard. `secret` makes the field show a dot for each character, for a password. `focus_at` gives the field the focus with no tap, for an app that starts at its field.
 
-`on_fingers` gives an element each finger that is down on it, as the keyboard of a musical instrument needs. A finger that goes down on the element stays a finger of the element until it lifts. Each change gives the message that the function of the element makes from the fingers that are down. A finger has its place as parts of the box. The other elements share the first finger that goes down on one of them.
+`on_fingers` gives an element each finger that is down on it, as the keyboard of a musical instrument needs. A finger that goes down on the element stays a finger of the element until it lifts. Each change gives the message that the function of the element makes from the fingers that are down. A finger has its place as parts of the box. It also has each place since the last message, with the pressure and the tilt of a pen, for an app that draws. `on_lost` gives a message when Android takes the fingers away. The other elements share the first finger that goes down on one of them.
 
 `scroll` makes a column a list that scrolls down, and a row a list that scrolls across. Each list has the fling of an Android list and a spring at each end. `list` is a list that makes only the rows that show, so a list of many rows costs as much as a short one. `headed` gives some of its rows the height of a heading. Each list has a name, which keeps its position from frame to frame. `scroll_at_end` makes a column a list that starts at its end and stays there while its elements grow, until a person scrolls away from the end.
 
@@ -46,7 +46,7 @@ A `Nav` is the stack of the pages of an app. `push` opens a page over the top pa
 
 ### Messages
 
-An element gives the messages of `on_tap`, `on_long`, `on_slide`, `on_fingers`, `on_edit` and `on_submit`, and a list gives the messages of `on_move` and `on_swipe`. A program gives the others. `with_tick` gives a message each time the time of its `wait` goes by. `with_frames` gives a message for each frame while its `animating` is true, with the time of the frame. `with_back` gives a message for the back key, or lets the back key close the app. `with_system` gives a message for an event of `std/android` that this module does not use itself.
+An element gives the messages of `on_tap`, `on_long`, `on_slide`, `on_fingers`, `on_lost`, `on_edit` and `on_submit`, and a list gives the messages of `on_move` and `on_swipe`. A program gives the others. `with_tick` gives a message each time the time of its `wait` goes by. `with_frames` gives a message for each frame while its `animating` is true, with the time of the frame. `with_back` gives a message for the back key, or lets the back key close the app. `with_system` gives a message for an event of `std/android` that this module does not use itself.
 
 `with_visible` can give a message after layout. Use the list boxes and offsets to find rows that come into view.
 
@@ -258,7 +258,32 @@ pub struct Edges { left: f64, top: f64, right: f64, bottom: f64 }
 // box of the element on the screen: 0 is the left edge or the top edge, and
 // 1 is the right edge or the bottom edge. A finger that left the box has a
 // place below 0 or above 1.
-pub struct Finger { id: i32, x: f64, y: f64 }
+//
+// `tool` is what touches the screen. `dots` has the places since the last
+// message, from the oldest. The last one is where the finger is now. It is
+// empty for a finger that did not move while another finger of the element
+// did.
+pub struct Finger { id: i32, x: f64, y: f64, tool: Tool, dots: Dot[] }
+
+// What touches the screen. `Rubber` is the eraser end of a pen.
+@derive(cmp.Eq)
+pub enum Tool { Skin, Stylus, Rubber, Mouse }
+
+// One place of a finger or a pen. `ns` is its time on the monotonic clock.
+// `pressure` is from 0 to 1 for a pen. `tilt` is the angle of the pen from
+// the line that stands on the screen, and `turn` is the direction that it
+// leans to, 0 for up the screen. Both are in radians.
+pub struct Dot { ns: i64, x: f64, y: f64, pressure: f64, tilt: f64, turn: f64 }
+
+// A finger with the number `id` at x and y, with that one place.
+pub function finger(id: i32, x: f64, y: f64): Finger {
+  Finger { id: id, x: x, y: y, tool: Skin, dots: [dot(x, y)] }
+}
+
+// A place at x and y with the whole pressure, at the time 0.
+pub function dot(x: f64, y: f64): Dot {
+  Dot { ns: 0i64, x: x, y: y, pressure: 1.0, tilt: 0.0, turn: 0.0 }
+}
 
 pub struct El[M] {
   kind: Kind,
@@ -329,6 +354,8 @@ pub struct El[M] {
   // message of the fingers that are down on it.
   taker: string,
   fingers: Option[(Finger[]) => M],
+  // The message when Android takes the fingers of the element away.
+  lost: Option[M],
   // A list: the message of a row that a finger moved to a new place, and
   // the message of a row that a finger swiped away.
   moves: Option[(i32, i32) => M],
@@ -344,7 +371,7 @@ pub struct El[M] {
 }
 
 function element[M](kind: Kind, kids: El[M][]): El[M] {
-  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, cut: (0, 0, 0, 0), paint: None, tint: None, tint_rtl: None, heads: [], head: 0.0, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
+  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, cut: (0, 0, 0, 0), paint: None, tint: None, tint_rtl: None, heads: [], head: 0.0, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, lost: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
 }
 
 // The elements one below the other.
@@ -628,6 +655,14 @@ pub function (e: El[M]) on_slide(slide: (f64) => M): El[M] {
 // screen that take fingers. Such an element has no tap and no slide.
 pub function (e: El[M]) on_fingers(name: string, fingers: (Finger[]) => M): El[M] {
   El { ...e, taker: name, fingers: Some(fingers) }
+}
+
+// Android can take a touch away, for example when it becomes the gesture
+// that goes to the home screen. Then the touch does not count. An element
+// of `on_fingers` gives the message `m` then, before the message with no
+// finger.
+pub function (e: El[M]) on_lost(m: M): El[M] {
+  El { ...e, lost: Some(m) }
 }
 
 // A long press gives the message `m`.
@@ -1439,7 +1474,10 @@ pub struct FieldMessages[M] { name: string, edit: Option[(string) => M], submit:
 // The tap action of a node that takes each finger has the name of the
 // element after `FINGERS_ACTION` and the index of its function in
 // `fingers`.
-pub struct Messages[M] { taps: M[], fields: FieldMessages[M][], slides: ((f64) => M)[], fingers: ((Finger[]) => M)[], moves: ((i32, i32) => M)[], swipes: ((i32) => M)[] }
+pub struct Messages[M] { taps: M[], fields: FieldMessages[M][], slides: ((f64) => M)[], fingers: Taken[M][], moves: ((i32, i32) => M)[], swipes: ((i32) => M)[] }
+
+// The messages of an element of `on_fingers`.
+pub struct Taken[M] { fingers: (Finger[]) => M, lost: Option[M] }
 
 pub const FINGERS_ACTION: string = "std/android/ui.fingers:";
 
@@ -1455,7 +1493,7 @@ pub function no_messages[M](): Messages[M] {
 pub const MESSAGE_ACTION: string = "button";
 
 // A screen: its nodes, its lists and its messages.
-pub struct Built[M] { nodes: scene.Node[], scrollers: Scroller[], taps: M[], fields: FieldMessages[M][], slides: ((f64) => M)[], fingers: ((Finger[]) => M)[], moves: ((i32, i32) => M)[], swipes: ((i32) => M)[] }
+pub struct Built[M] { nodes: scene.Node[], scrollers: Scroller[], taps: M[], fields: FieldMessages[M][], slides: ((f64) => M)[], fingers: Taken[M][], moves: ((i32, i32) => M)[], swipes: ((i32) => M)[] }
 
 // The nodes and the lists of the screen.
 pub function (b: Built[M]) layout(): Layout {
@@ -2102,7 +2140,7 @@ function with_touches[M](own out: Built[M], e: El[M], tap: scene.Action): (Built
     return (Built { ...out, fields: out.fields.append(FieldMessages { name: e.field, edit: e.edit, submit: e.submit }) }, scene.Action { name: FIELD_ACTION + e.field, arg: 0 });
   }
   if let Some(taken) = e.fingers {
-    return (Built { ...out, fingers: out.fingers.append(taken) }, scene.Action { name: FINGERS_ACTION + e.taker, arg: out.fingers.len() });
+    return (Built { ...out, fingers: out.fingers.append(Taken { fingers: taken, lost: e.lost }) }, scene.Action { name: FINGERS_ACTION + e.taker, arg: out.fingers.len() });
   }
   if let Some(slide) = e.slide {
     return (Built { ...out, slides: out.slides.append(slide) }, scene.Action { name: SLIDER_ACTION, arg: out.slides.len() });
@@ -2201,10 +2239,12 @@ pub struct Grab { list: string, row: i32, across: bool, shift: i32, from: i32, s
 // A pointer of a touch event: a finger, a pen or a mouse. `id` is the
 // number that it keeps while it is down, x and y are its place in pixels of
 // the layout, and `down` tells that it is on the screen after the event.
-pub struct Pointer { id: i32, x: i32, y: i32, down: bool }
+// `dots` has its places in pixels since the event before, from the oldest.
+pub struct Pointer { id: i32, x: i32, y: i32, down: bool, tool: Tool, dots: Dot[] }
 
-// A finger that is down on the element `on` of `on_fingers`.
-pub struct Held { id: i32, on: string, x: i32, y: i32 }
+// A finger that is down on the element `on` of `on_fingers`. `last` is its
+// last place, and `dots` has the places of the last event.
+pub struct Held { id: i32, on: string, x: i32, y: i32, tool: Tool, last: Dot, dots: Dot[] }
 
 // The fingers that are down. `held` has those on the elements of
 // `on_fingers`. `first` is the id of the finger of the press, which the
@@ -2520,7 +2560,8 @@ pub function touch(inp: Input, lay: Layout, action: i32, x: i32, y: i32, now: i6
 // the event. `changed` has the name of each element of `on_fingers` whose
 // fingers changed. `action` is the action of the finger of the press at x
 // and y, as for `touch`, or -1 when the event is not about that finger.
-pub struct Sorted { fingers: Fingers, changed: string[], action: i32, x: i32, y: i32 }
+// `lost` tells that Android took the fingers away.
+pub struct Sorted { fingers: Fingers, changed: string[], action: i32, x: i32, y: i32, lost: bool }
 
 // The name of the element of `on_fingers` that the node of the action `a`
 // is of, or "".
@@ -2558,10 +2599,35 @@ function held_at(held: Held[], id: i32): i32 {
   -1
 }
 
+// The last place of the pointer `p`.
+function last_dot(p: Pointer): Dot {
+  if p.dots.len() > 0 { p.dots[p.dots.len() - 1] } else { dot(p.x as f64, p.y as f64) }
+}
+
+// Each place of `dots` is the place `a`.
+function all_at(a: Dot, dots: Dot[]): bool {
+  for b in dots {
+    if a.x != b.x || a.y != b.y || a.pressure != b.pressure || a.tilt != b.tilt || a.turn != b.turn {
+      return false;
+    }
+  }
+  true
+}
+
+// The held fingers with no places of an earlier event.
+function at_rest(held: Held[]): Held[] {
+  let out: Held[] = [];
+  for h in held {
+    let none: Dot[] = [];
+    out = out.append(Held { ...h, dots: none });
+  }
+  out
+}
+
 // `t` after the pointer `p` that is one of its held fingers, at `k`.
 function held_moved(t: Sorted, p: Pointer, k: i32): Sorted {
   let was = t.fingers.held[k];
-  if p.down && was.x == p.x && was.y == p.y {
+  if p.down && was.x == p.x && was.y == p.y && all_at(was.last, p.dots) {
     return t;
   }
   let held: Held[] = [];
@@ -2569,7 +2635,7 @@ function held_moved(t: Sorted, p: Pointer, k: i32): Sorted {
     if h.id != p.id {
       held = held.append(h);
     } else if p.down {
-      held = held.append(Held { ...h, x: p.x, y: p.y });
+      held = held.append(Held { ...h, x: p.x, y: p.y, last: last_dot(p), dots: p.dots });
     }
   }
   Sorted { ...t, fingers: Fingers { ...t.fingers, held: held }, changed: with_name(t.changed, was.on) }
@@ -2592,7 +2658,7 @@ function went_down(t: Sorted, lay: Layout, p: Pointer): Sorted {
   let f = t.fingers;
   let on = taker_at(lay, p.x, p.y);
   if on.len() > 0 {
-    return Sorted { ...t, fingers: Fingers { ...f, held: f.held.append(Held { id: p.id, on: on, x: p.x, y: p.y }) }, changed: with_name(t.changed, on) };
+    return Sorted { ...t, fingers: Fingers { ...f, held: f.held.append(Held { id: p.id, on: on, x: p.x, y: p.y, tool: p.tool, last: last_dot(p), dots: p.dots }) }, changed: with_name(t.changed, on) };
   }
   if f.first < 0 {
     return Sorted { ...t, fingers: Fingers { ...f, first: p.id }, action: 0, x: p.x, y: p.y };
@@ -2640,7 +2706,7 @@ function all_up(f: Fingers, action: i32): Sorted {
   for h in f.held {
     changed = with_name(changed, h.on);
   }
-  Sorted { fingers: no_fingers(), changed: changed, action: if f.first >= 0 { action } else { -1 }, x: 0, y: 0 }
+  Sorted { fingers: no_fingers(), changed: changed, action: if f.first >= 0 { action } else { -1 }, x: 0, y: 0, lost: action == 3 }
 }
 
 // What the touch event with the action `action` and the pointers `ps` does
@@ -2653,9 +2719,9 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
     return all_up(f, 3);
   }
   if action > 2 && action != 5 && action != 6 {
-    return Sorted { fingers: f, changed: [], action: -1, x: 0, y: 0 };
+    return Sorted { fingers: f, changed: [], action: -1, x: 0, y: 0, lost: false };
   }
-  let t = Sorted { fingers: f, changed: [], action: -1, x: 0, y: 0 };
+  let t = Sorted { fingers: Fingers { ...f, held: at_rest(f.held) }, changed: [], action: -1, x: 0, y: 0, lost: false };
   if action == 0 {
     // No finger was down before the action 0. A finger that the shell
     // still has lifted with no event.
@@ -2676,14 +2742,24 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
   Sorted { ...t, fingers: rest.fingers, changed: changed, action: if t.action >= 0 { t.action } else { rest.action } }
 }
 
+// The place `d` of the layout as parts of the box of the node `n`.
+function placed(d: Dot, n: scene.Node, rtl: bool): Dot {
+  let across = if rtl { (n.x + n.w - 1) as f64 - d.x } else { d.x - n.x as f64 };
+  Dot { ...d, x: across / (n.w.max(1) as f64), y: (d.y - n.y as f64) / (n.h.max(1) as f64) }
+}
+
 // The fingers of `f` on the element `on`, whose node is `n`. `rtl` tells
 // that the layout is right to left: the places are those of the screen.
 function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] {
   let out: Finger[] = [];
   for h in f.held {
     if h.on == on {
-      let across = if rtl { n.x + n.w - 1 - h.x } else { h.x - n.x };
-      out = out.append(Finger { id: h.id, x: across as f64 / (n.w.max(1) as f64), y: (h.y - n.y) as f64 / (n.h.max(1) as f64) });
+      let at = placed(dot(h.x as f64, h.y as f64), n, rtl);
+      let dots: Dot[] = [];
+      for d in h.dots {
+        dots = dots.append(placed(d, n, rtl));
+      }
+      out = out.append(Finger { id: h.id, x: at.x, y: at.y, tool: h.tool, dots: dots });
     }
   }
   out
@@ -2694,8 +2770,18 @@ function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] 
 pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: string, rtl: bool): Option[M] {
   for n in lay.nodes {
     if taker_of(n.tap) == on && n.tap.arg >= 0 && n.tap.arg < said.fingers.len() {
-      let taken = said.fingers[n.tap.arg];
+      let taken = said.fingers[n.tap.arg].fingers;
       return Some(taken(fingers_on(f, on, n, rtl)));
+    }
+  }
+  None
+}
+
+// The message of the element `on` when Android takes its fingers away.
+pub function lost_message[M](said: Messages[M], lay: Layout, on: string): Option[M] {
+  for n in lay.nodes {
+    if taker_of(n.tap) == on && n.tap.arg >= 0 && n.tap.arg < said.fingers.len() {
+      return said.fingers[n.tap.arg].lost;
     }
   }
   None
@@ -3578,15 +3664,25 @@ function slider_held(target: Option[scene.Node], input: Input, action: i32): Opt
   None
 }
 
+// The places of the window in a layout that is right to left.
+function mirrored_dots(s: Screen, dots: Dot[]): Dot[] {
+  let out: Dot[] = [];
+  for d in dots {
+    out = out.append(Dot { ...d, x: (s.w - 1) as f64 - d.x });
+  }
+  out
+}
+
 // The pointers of the touch event with the action `action` at x and y,
 // with their places in the layout.
 function pointers_of(h: Host, action: i32, x: i32, y: i32): Pointer[] {
   let out: Pointer[] = [];
   for p in h.dev.pointers(action) {
-    out = out.append(Pointer { ...p, x: along_screen(h.screen, p.x) });
+    out = out.append(Pointer { ...p, x: along_screen(h.screen, p.x), dots: if h.screen.rtl { mirrored_dots(h.screen, p.dots) } else { p.dots } });
   }
   if out.len() == 0 {
-    return [Pointer { id: 0, x: along_screen(h.screen, x), y: y, down: action != 1 && action != 3 }];
+    let at = along_screen(h.screen, x);
+    return [Pointer { id: 0, x: at, y: y, down: action != 1 && action != 3, tool: Skin, dots: [dot(at as f64, y as f64)] }];
   }
   out
 }
@@ -3606,6 +3702,10 @@ function touched[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: i32
     out = pressed_at(out, p, t.action, t.x, t.y);
   }
   for on in t.changed {
+    if t.lost {
+      let gone = lost_message(out.said, out.host.lay, on);
+      out = told_maybe(out, p, gone);
+    }
     let m = fingers_message(out.said, out.host.lay, t.fingers, on, out.host.screen.rtl);
     out = told_maybe(out, p, m);
   }

@@ -177,6 +177,12 @@ keeps while it is down. Its `x` and `y` are its place as parts of the
 element, from 0 to 1. A finger stays with its element until it lifts, so
 its place can be below 0 or above 1.
 
+An app that draws needs each place between two messages, and the force of
+a pen. The `dots` of a `ui.Finger` have them, and its `tool` tells a pen
+from a finger. Android can take a touch away, for example when it becomes
+the gesture that goes to the home screen. Then `.on_lost(msg)` gives its
+message, and the app can remove what the touch drew.
+
 The name is the name of the element among those that take fingers. The
 [synthesizer](https://github.com/JakeChampion/lang/tree/main/examples/android/synth)
 has two such elements: its keyboard and its filter pad.
