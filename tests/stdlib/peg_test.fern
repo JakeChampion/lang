@@ -174,6 +174,55 @@ function test_left_recursion_fails_fast(): test.TestOutcome {
   test.assert_false(ok(peg.parse(g, "aaa")))
 }
 
+// Each level tries the rule for the "a" ending and then for the "b" ending.
+// The parse ends only if the second try uses the result of the first one.
+function test_backtracking_keeps_rule_results(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(2);
+  let level = (ending: string): peg.Pattern => PSeq([PLit("("), PRef("s"), PLit(")"), PLit(ending)]);
+  rules = rules.insert("s", PChoice([level("a"), level("b"), PCap("x", PLit("x"))]));
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar should build");
+  };
+  let Ok(m) = peg.parse(g, "(".repeat(200) + "x" + ")b".repeat(200)) else {
+    return test.fail("expected match");
+  };
+  if m.caps.get("x") != Some("x") {
+    return test.fail("a kept result lost its capture");
+  }
+  let Err(e) = peg.parse(g, "(".repeat(200) + "x" + ")b".repeat(199) + ")c") else {
+    return test.fail("a wrong ending should fail");
+  };
+  test.assert_eq(e.furthest, 600)
+}
+
+// "l" matches "ab" from "s". Inside "r" it matches only "a", because "r" is
+// active there. A result from the first place would give 3 in the second.
+function test_left_recursion_result_has_one_place(): test.TestOutcome {
+  let rules: Map[string, peg.Pattern] = map_new(4);
+  rules = rules.insert("r", PChoice([PSeq([PRef("l"), PLit("c")]), PLit("a")]));
+  rules = rules.insert("l", PChoice([PSeq([PRef("r"), PLit("b")]), PLit("a")]));
+  rules = rules.insert("s", PChoice([PSeq([PRef("l"), PLit("!")]), PRef("r")]));
+  let Ok(g) = peg.grammar(rules, "s") else {
+    return test.fail("grammar should build");
+  };
+  let Ok(m) = peg.parse(g, "abc") else {
+    return test.fail("expected match");
+  };
+  test.assert_eq(m.pos, 1)
+}
+
+function test_capture_order_and_last_value(): test.TestOutcome {
+  let p = PSeq([PCap("a", PAny), PCap("b", PAny), PCap("a", PAny)]);
+  let Ok(m) = peg.parse_pattern(p, "xyz") else {
+    return test.fail("expected match");
+  };
+  let text = "";
+  for (k, v) in m.caps.entries() {
+    text += k + "=" + v + " ";
+  }
+  test.assert_eq(text, "a=z b=y ")
+}
+
 function test_eof_rejects_trailing(): test.TestOutcome {
   let p = PSeq([PLit("ok"), PEof]);
   if !ok(peg.parse_pattern(p, "ok")) {
@@ -268,6 +317,9 @@ function main(): i32 {
   r = r.it("grammar validation", test_grammar_validation);
   r = r.it("empty rule name", test_empty_rule_name);
   r = r.it("left recursion fails fast", test_left_recursion_fails_fast);
+  r = r.it("backtracking keeps rule results", test_backtracking_keeps_rule_results);
+  r = r.it("left recursion result has one place", test_left_recursion_result_has_one_place);
+  r = r.it("capture order and last value", test_capture_order_and_last_value);
   r = r.it("eof rejects trailing", test_eof_rejects_trailing);
   r = r.it("http request line", test_http_request_line);
   r = r.it("config line", test_config_line);
