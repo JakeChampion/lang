@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -35,18 +36,18 @@ function help_text(): string {
   out
 }
 
-function expand_into(out: usize, s: string): bool {
+function expand_into(out: builder.Builder, s: string): bool {
   let n = s.len();
   let i = 0;
   while i < n {
     if s[i] != 92u8 {
       let next = __memchr(s, 92, i);
       let end = if next < 0 { n } else { next };
-      buf_push_range(out, s, i, end);
+      out.push_range(s, i, end);
       i = end;
     }
     if i >= n - 1 {
-      buf_push_range(out, s, i, n);
+      out.push_range(s, i, n);
       break;
     }
     let c = s[i + 1] as i32;
@@ -56,7 +57,7 @@ function expand_into(out: usize, s: string): bool {
       102 => 12, 114 => 13, 118 => 11, _ => 0,
     };
     if simple != 0 {
-      buf_push_byte(out, simple as u8);
+      out.push_byte(simple as u8);
     } else if c == 99 {
       return true;
     } else if c >= 48 && c <= 55 {
@@ -71,7 +72,7 @@ function expand_into(out: usize, s: string): bool {
         i += 1;
         taken += 1;
       }
-      buf_push_byte(out, (oct % 256) as u8);
+      out.push_byte((oct % 256) as u8);
     } else if c == 120 {
       let hex = 0;
       let digits = 0;
@@ -81,14 +82,14 @@ function expand_into(out: usize, s: string): bool {
         digits += 1;
       }
       if digits == 0 {
-        buf_push_byte(out, 92 as u8);
-        buf_push_byte(out, 120 as u8);
+        out.push_byte(92 as u8);
+        out.push_byte(120 as u8);
       } else {
-        buf_push_byte(out, hex as u8);
+        out.push_byte(hex as u8);
       }
     } else {
-      buf_push_byte(out, 92 as u8);
-      buf_push_byte(out, c as u8);
+      out.push_byte(92 as u8);
+      out.push_byte(c as u8);
     }
   }
   false
@@ -113,14 +114,14 @@ function is_flag_token(a: string): bool {
 // crossing operand and its separator separately so a failed write keeps
 // the same pending bytes as fputs followed by putchar.
 function literal_output(argv: string[], first: i32, newline: bool, stream: gnu.Stdio): gnu.Stdio {
-  let h = buf_new(stream.cap);
+  let h = builder.new(stream.cap);
   for i in first..argv.len() {
     let arg = argv[i];
     let sep = if i + 1 < argv.len() { " " } else if newline { "\n" } else { "" };
     stream = stream.write_field(h, arg, 0, arg.len(), sep);
   }
   if first == argv.len() && newline {
-    buf_push_byte(h, 10u8);
+    h.push_byte(10u8);
   }
   stream.finish_fields(h)
 }
@@ -166,20 +167,19 @@ pub function main(): i32 {
   if !escapes {
     stream = literal_output(argv, i, newline, stream);
   } else {
-    let out = buf_new(128);
+    let out = builder.new(128);
     let stopped = false;
     while i < argv.len() && !stopped {
       stopped = expand_into(out, argv[i]);
       i += 1;
       if !stopped && i < argv.len() {
-        buf_push_byte(out, 32u8);
+        out.push_byte(32u8);
       }
     }
     if !stopped && newline {
-      buf_push_byte(out, 10u8);
+      out.push_byte(10u8);
     }
-    let bytes = buf_take_bytes(out);
-    buf_free(out);
+    let bytes = out.take_bytes();
     // Escape processing emits individual bytes. Each full stdio block
     // stays pending until the next character triggers a flush.
     stream = gnu.Stdio { ...stream, alloc: true };

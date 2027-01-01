@@ -295,12 +295,8 @@ pub function (b: BufWriter) error(): Option[IoError] {
   b.err.get()
 }
 
-pub function (b: BufWriter) handle(): usize {
-  b.buf.raw()
-}
-
 // The builder that holds the bytes that the writer has not written.
-pub(package) function (b: BufWriter) pending(): builder.Builder {
+pub function (b: BufWriter) handle(): builder.Builder {
   b.buf
 }
 

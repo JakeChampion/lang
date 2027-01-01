@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/io_buffered";
@@ -235,7 +236,7 @@ function finish_out(own o: Out): () {
   gnu.finish(o.w);
 }
 
-function push_spacing(h: usize, col: i32, n: i32, tabs: bool): () {
+function push_spacing(h: builder.Builder, col: i32, n: i32, tabs: bool): () {
   if n <= 0 {
     return;
   }
@@ -245,13 +246,13 @@ function push_spacing(h: usize, col: i32, n: i32, tabs: bool): () {
     let last = target / tab_width() * tab_width();
     if last - c >= 2 {
       while c / tab_width() * tab_width() + tab_width() <= last {
-        buf_push_byte(h, 9);
+        h.push_byte(9);
         c = c / tab_width() * tab_width() + tab_width();
       }
     }
   }
   while c < target {
-    buf_push_byte(h, 32);
+    h.push_byte(32);
     c += 1;
   }
 }
@@ -442,7 +443,7 @@ function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) 
     if st.prefix.len() > 0 || st.prefix_lead > 0 {
       push_spacing(h, col, p.p_indent, tabs);
       col += p.p_indent;
-      buf_push(h, st.prefix_out);
+      h.push(st.prefix_out);
       col += st.prefix_out.len();
     }
     let ind = p.other_indent;
@@ -458,7 +459,7 @@ function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) 
       if k > i {
         let space = hi32(ws.sp[k]);
         if space == 1 {
-          buf_push_byte(h, 32);
+          h.push_byte(32);
         } else {
           push_spacing(h, col, space, tabs);
         }
@@ -467,12 +468,12 @@ function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) 
       let at = ws.pos[k];
       let lo = hi32(at);
       let wl = lo32(at);
-      buf_push_bytes_range(h, ws.lines[(ws.meta[k] >> 8 as i64) as i32], lo, lo + wl);
+      h.push_bytes_range(ws.lines[(ws.meta[k] >> 8 as i64) as i32], lo, lo + wl);
       col += wl;
       k += 1;
     }
     last = col;
-    buf_push_byte(h, 10);
+    h.push_byte(10);
     col = 0;
     w = gnu.settle(w);
     first = false;
@@ -766,7 +767,7 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
     }
     while bytes + (j - lo) > buffer_bytes() {
       if nw == 0 {
-        buf_push_bytes_range(o.w.handle(), line, lo, lo + buffer_bytes());
+        o.w.handle().push_bytes_range(line, lo, lo + buffer_bytes());
         lo += buffer_bytes();
       } else {
         let c: (Out, Para, Words) = chunk(o, p, Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: gaps, n: nw, at: tat, best: tbest, link: tlink, dq: tdq, breaks: tbr, costs: tco, nb: 0 }, nw, st, wcol);
@@ -859,14 +860,14 @@ function feed(own s: State, line: u8[], term: bool): State {
     push_spacing(h0, col, h.p_indent, o0.tabs);
     col += h.p_indent;
     if h.pfx {
-      buf_push(h0, st.prefix_out);
+      h0.push(st.prefix_out);
       col += st.prefix_out.len();
       push_spacing(h0, col, h.indent, o0.tabs);
       col += h.indent;
     }
-    buf_push_bytes_range(h0, line, h.at, line.len());
+    h0.push_bytes_range(line, h.at, line.len());
     if term {
-      buf_push_byte(h0, 10);
+      h0.push_byte(10);
     }
     return State { ...s, o: Out { ...o0, w: gnu.settle(o0.w), col: 0 }, bytes: 0 };
   }
@@ -879,9 +880,9 @@ function feed(own s: State, line: u8[], term: bool): State {
     let h1 = o1.w.handle();
     if h.pfx {
       push_spacing(h1, o1.col, h.p_indent, o1.tabs);
-      buf_push(h1, st.prefix_out);
+      h1.push(st.prefix_out);
     }
-    buf_push_byte(h1, 10);
+    h1.push_byte(10);
     return State { ...s, o: Out { ...o1, w: gnu.settle(o1.w), col: 0 }, bytes: 0 };
   }
   let p = s.p;
@@ -1092,7 +1093,7 @@ function run(files: string[], st: Settings): i32 {
       }
     }
     if opened {
-      let carry = buf_new(read_size());
+      let carry = builder.new(read_size());
       while true {
         let piece: u8[] = [];
         let more = true;
@@ -1116,18 +1117,17 @@ function run(files: string[], st: Settings): i32 {
         while i < piece.len() {
           let j = __memchr_bytes(piece, 10, i);
           if j < 0 {
-            buf_push_bytes_range(carry, piece, i, piece.len());
+            carry.push_bytes_range(piece, i, piece.len());
             break;
           }
-          buf_push_bytes_range(carry, piece, i, j);
-          s = feed(s, buf_take_bytes(carry), true);
+          carry.push_bytes_range(piece, i, j);
+          s = feed(s, carry.take_bytes(), true);
           i = j + 1;
         }
       }
-      if buf_len(carry) > 0 {
-        s = feed(s, buf_take_bytes(carry), false);
+      if carry.len() > 0 {
+        s = feed(s, carry.take_bytes(), false);
       }
-      buf_free(carry);
       if !is_stdin {
         let _ = r.close();
       }

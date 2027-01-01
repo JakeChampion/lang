@@ -1,4 +1,5 @@
 // The XML of a node tree, in the CommonMark DTD, as cmark writes it.
+import "std/builder";
 import "std/io_buffered";
 import "std/markdown";
 import "std/markdown/nodes";
@@ -30,7 +31,7 @@ function record(t: u8[], c: i32, s: string): u8[] {
 }
 
 // Writes `s` as XML text. U+FFFE and U+FFFF become U+FFFD.
-function escape(out: usize, s: [u8], table: u8[]): () {
+function escape(out: builder.Builder, s: [u8], table: u8[]): () {
   let i = 0;
   let from = 0;
   loop {
@@ -39,27 +40,26 @@ function escape(out: usize, s: [u8], table: u8[]): () {
       break;
     }
     if s[j + 1] == 0xBF as u8 && (s[j + 2] == 0xBE as u8 || s[j + 2] == 0xBF as u8) {
-      buf_push_bytes_expanded(out, s[from:j], table);
-      buf_push(out, "�");
+      out.push_bytes_expanded(s[from:j], table);
+      out.push("�");
       from = j + 3;
     }
     i = j + 1;
   }
-  buf_push_bytes_expanded(out, s[from:s.len()], table);
+  out.push_bytes_expanded(s[from:s.len()], table);
 }
 
 const HEAD: string = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE document SYSTEM \"CommonMark.dtd\">\n";
 
 pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
-  let out = buf_new(t.text_len() * 2 + 256);
+  let out = builder.new(t.text_len() * 2 + 256);
   let table = escapes();
-  buf_push(out, HEAD);
+  out.push(HEAD);
   let x = Walk { s: nodes.Step { node: 0, exit: false }, indent: 0 };
   while x.s.node != nodes.NONE {
     x = step(out, t, x, o.sourcepos, table);
   }
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  let bytes = out.take_bytes();
   bytes
 }
 
@@ -68,12 +68,12 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
 pub function write(w: io_buffered.BufWriter, t: nodes.Tree, o: markdown.Options, part: i32): Result[io_buffered.BufWriter, IoError] {
   let out = w.handle();
   let table = escapes();
-  buf_push(out, HEAD);
+  out.push(HEAD);
   let q = w;
   let x = Walk { s: nodes.Step { node: 0, exit: false }, indent: 0 };
   while x.s.node != nodes.NONE {
     x = step(out, t, x, o.sourcepos, table);
-    if buf_len(out) >= part {
+    if out.len() >= part {
       let Ok(next) = q.flush() else {
         return q.flush();
       };
@@ -87,7 +87,7 @@ pub function write(w: io_buffered.BufWriter, t: nodes.Tree, o: markdown.Options,
 struct Walk { s: nodes.Step, indent: i32 }
 
 // Writes the start or the end of a node, and gives the next step.
-function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]): Walk {
+function step(out: builder.Builder, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]): Walk {
   let n = x.s.node;
   let indent = x.indent;
   if !x.s.exit {
@@ -95,9 +95,9 @@ function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]):
   } else if t.first(n) != nodes.NONE {
     indent -= 2;
     spaces(out, indent);
-    buf_push(out, "</");
-    buf_push(out, NAMES[t.kind(n)]);
-    buf_push(out, ">\n");
+    out.push("</");
+    out.push(NAMES[t.kind(n)]);
+    out.push(">\n");
   }
   Walk { s: t.step(x.s), indent: indent }
 }
@@ -105,51 +105,51 @@ function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]):
 // As in cmark, the indent has at most 40 spaces.
 const SPACES: string = "                                        ";
 
-function spaces(out: usize, n: i32): () {
+function spaces(out: builder.Builder, n: i32): () {
   if n > 40 {
-    buf_push(out, SPACES);
+    out.push(SPACES);
   } else if n > 0 {
-    buf_push_range(out, SPACES, 0, n);
+    out.push_range(SPACES, 0, n);
   }
 }
 
 // Writes the start of the node `x`, and gives the indent of its children.
-function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, table: u8[]): i32 {
+function enter(out: builder.Builder, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, table: u8[]): i32 {
   let k = t.kind(x);
   spaces(out, indent);
-  buf_push_byte(out, 60);
-  buf_push(out, NAMES[k]);
+  out.push_byte(60);
+  out.push(NAMES[k]);
   let (sl, sc, el, ec) = t.pos(x);
   if sourcepos && sl != 0 {
-    buf_push(out, " sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
+    out.push(" sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
   }
   let literal = attributes(out, t, x, k, table);
   if t.first(x) != nodes.NONE {
-    buf_push(out, ">\n");
+    out.push(">\n");
     return indent + 2;
   }
   if !literal {
-    buf_push(out, " /");
+    out.push(" /");
   }
-  buf_push(out, ">\n");
+  out.push(">\n");
   indent
 }
 
 // Writes the attributes of the node `x` of the kind `k`, and the text of a
 // leaf. Gives true for a leaf with text.
-function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): bool {
+function attributes(out: builder.Builder, t: nodes.Tree, x: i32, k: i32, table: u8[]): bool {
   if k == nodes.DOCUMENT {
-    buf_push(out, " xmlns=\"http://commonmark.org/xml/1.0\"");
+    out.push(" xmlns=\"http://commonmark.org/xml/1.0\"");
   } else if k == nodes.LIST {
     list(out, t, x);
   } else if k == nodes.HEADING {
-    buf_push(out, " level=\"" + t.value(x).to_string() + "\"");
+    out.push(" level=\"" + t.value(x).to_string() + "\"");
   } else if k == nodes.CODE_BLOCK {
     extra(out, t, x, " info=\"", table);
   } else if k == nodes.LINK || k == nodes.IMAGE {
-    buf_push(out, " destination=\"");
+    out.push(" destination=\"");
     escape(out, t.lit(x), table);
-    buf_push(out, "\"");
+    out.push("\"");
     extra(out, t, x, " title=\"", table);
   }
   if nodes.has_text(k) {
@@ -161,35 +161,35 @@ function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): boo
 
 // Writes the attribute `name` with the info string or the title of `x`,
 // when it has one.
-function extra(out: usize, t: nodes.Tree, x: i32, name: string, table: u8[]): () {
+function extra(out: builder.Builder, t: nodes.Tree, x: i32, name: string, table: u8[]): () {
   if t.has_extra(x) {
-    buf_push(out, name);
+    out.push(name);
     escape(out, t.extra(x), table);
-    buf_push(out, "\"");
+    out.push("\"");
   }
 }
 
-function literal(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): () {
-  buf_push(out, " xml:space=\"preserve\">");
+function literal(out: builder.Builder, t: nodes.Tree, x: i32, k: i32, table: u8[]): () {
+  out.push(" xml:space=\"preserve\">");
   escape(out, t.lit(x), table);
-  buf_push(out, "</");
-  buf_push(out, NAMES[k]);
+  out.push("</");
+  out.push(NAMES[k]);
 }
 
-function list(out: usize, t: nodes.Tree, x: i32): () {
+function list(out: builder.Builder, t: nodes.Tree, x: i32): () {
   if t.has(x, nodes.ORDERED) {
-    buf_push(out, " type=\"ordered\" start=\"" + t.value(x).to_string() + "\"");
+    out.push(" type=\"ordered\" start=\"" + t.value(x).to_string() + "\"");
     if t.has(x, nodes.PAREN) {
-      buf_push(out, " delim=\"paren\"");
+      out.push(" delim=\"paren\"");
     } else {
-      buf_push(out, " delim=\"period\"");
+      out.push(" delim=\"period\"");
     }
   } else {
-    buf_push(out, " type=\"bullet\"");
+    out.push(" type=\"bullet\"");
   }
   if t.has(x, nodes.TIGHT) {
-    buf_push(out, " tight=\"true\"");
+    out.push(" tight=\"true\"");
   } else {
-    buf_push(out, " tight=\"false\"");
+    out.push(" tight=\"false\"");
   }
 }
