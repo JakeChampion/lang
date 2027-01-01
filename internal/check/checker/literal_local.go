@@ -3352,6 +3352,108 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 	}
 }
 
+// funcHint is the function type that the types dest, which the destination
+// gives, and sub give argument i of a call of fn, or nil. A float of the
+// destination takes the place of an open number literal in sub.
+func (c *checker) funcHint(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest map[string]ast.Type) *ast.FuncType {
+	if len(dest) == 0 || i >= len(ft.Params) {
+		return nil
+	}
+	if _, ok := ft.Params[i].(*ast.FuncType); !ok {
+		return nil
+	}
+	at := maps.Clone(sub)
+	for tp, t := range dest {
+		if isFloat(t) && settledNumeric(t) && isPolymorphicNumeric(at[tp]) {
+			at[tp] = t
+		}
+	}
+	hint, _ := c.argHint(ft.Params[i], fn, at).(*ast.FuncType)
+	return hint
+}
+
+// giveLambdaResult gives the lambda e the result type of hint when e has no
+// written result type and returns only composite literals that can take it.
+func (c *checker) giveLambdaResult(e ast.Expr, hint *ast.FuncType, s *scope) {
+	n, ok := e.(*ast.Lambda)
+	if !ok || hint == nil || !n.ReturnUnannotated || !isCompositeType(hint.Result) || containsParamType(hint.Result) || holdsPolymorphicNumeric(hint.Result) {
+		return
+	}
+	takes, returns := true, false
+	ast.Walk(n.Body, func(nd ast.Node) bool {
+		switch x := nd.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			returns = true
+			takes = takes && x.Value != nil && c.literalTakes(x.Value, hint.Result, s)
+		}
+		return takes
+	})
+	if takes && returns {
+		n.ReturnType, n.ReturnUnannotated = hint.Result, false
+	}
+}
+
+// literalTakes reports a literal e, or a composite of literals, that can take
+// the type t.
+func (c *checker) literalTakes(e ast.Expr, t ast.Type, s *scope) bool {
+	all := func(es []ast.Expr, ts func(int) ast.Type) bool {
+		for i, el := range es {
+			if !c.literalTakes(el, ts(i), s) {
+				return false
+			}
+		}
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		at, ok := t.(ast.ArrayType)
+		return ok && all(x.Elems, func(int) ast.Type { return at.Elem })
+	case *ast.TupleLit:
+		tt, ok := t.(ast.TupleType)
+		return ok && len(tt.Elems) == len(x.Elems) && all(x.Elems, func(i int) ast.Type { return tt.Elems[i] })
+	case *ast.StructLit:
+		st, ok := t.(ast.StructType)
+		sd := c.info.Structs[x.TypeName]
+		if !ok || sd == nil || st.Name != x.TypeName || x.TypeArgsWritten || x.Base != nil || len(sd.TypeParams) != len(st.Args) {
+			return false
+		}
+		sub := make(map[string]ast.Type, len(sd.TypeParams))
+		for i, tp := range sd.TypeParams {
+			sub[tp] = st.Args[i]
+		}
+		for _, f := range x.Fields {
+			ft := structFieldDeclType(sd, f.Name)
+			if ft == nil || !c.literalTakes(f.Value, substituteType(ft, sub), s) {
+				return false
+			}
+		}
+		return true
+	case *ast.Call:
+		payloads, ok := c.variantCallPayloads(x, t, s)
+		return ok && len(payloads) == len(x.Args) && all(x.Args, func(i int) ast.Type { return payloads[i] })
+	case *ast.StringLit:
+		return ast.Equal(t, ast.StringType{})
+	case *ast.BoolLit:
+		return ast.Equal(t, ast.BoolType{})
+	case *ast.CharLit:
+		return ast.Equal(t, ast.CharType{})
+	}
+	return isFloat(t) && c.floatLitTree(e) || (isInteger(t) || isFloat(t)) && c.intLiteralTree(e)
+}
+
+// settleLitFuncFloat gives the open literal result of the lambda value e the
+// float type that hint gives it.
+func (c *checker) settleLitFuncFloat(e ast.Expr, hint *ast.FuncType) {
+	if hint == nil {
+		return
+	}
+	if w, ok := hint.Result.(ast.FloatType); ok && !w.Polymorphic {
+		c.settleLitFuncValue(e, hint)
+	}
+}
+
 // literalFuncResult reports an argument e that is a lambda with a result that
 // only literals give, where the result of the parameter type t is the type
 // parameter tp.

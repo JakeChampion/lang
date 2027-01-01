@@ -16746,9 +16746,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The expected type of the call binds type parameters for the
 		// expected types of the arguments only. The arguments bind sub.
 		hintSub := sub
+		destSub := map[string]ast.Type{}
 		if genericFn != nil && callExpected != nil {
 			fromResult := map[string]ast.Type{}
 			c.unifyType(ft.Result, callExpected, fromResult)
+			c.unifyType(declaredFt.Result, callExpected, destSub)
 			hintSub = maps.Clone(sub)
 			for tp, bound := range fromResult {
 				if _, ok := hintSub[tp]; !ok {
@@ -16847,7 +16849,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
+				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
+				c.giveLambdaResult(n.Args[i], fh, s)
 				at = c.checkExpr(n.Args[i], s)
+				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
 				if openArg {
 					c.openArgDepth--
