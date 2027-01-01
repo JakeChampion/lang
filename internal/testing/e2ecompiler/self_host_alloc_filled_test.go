@@ -22,6 +22,22 @@ function main(): i32 {
         return 53;
     }
 }`},
+	{"zeros_in_a_used_block", `function main(): i32 {
+    let bad = 0;
+    for length in 1..1100 {
+        let (p, q, r, x, y) = (length + 1, length * 3, length ^ 5, length as f64, length as f64 * 0.5);
+        unsafe {
+            { let used = __alloc_i64(length); for i in 0..length { used = used.with(i, -1i64); } bad += used[0] as i32 + 1; }
+            { let words = __alloc_i64(length); for w in words { if w != 0i64 { bad += 1; } } }
+            { let used = __alloc_u8_uninit(length); for i in 0..length { used = used.with(i, 255u8); } bad += used[0] as i32 - 255; }
+            { let bytes = __alloc_u8(length); for b in bytes { if b != 0u8 { bad += 1; } } }
+            { let used = __alloc_f32(length); for i in 0..length { used = used.with(i, 1.5f32); } bad += used[0] as i32 - 1; }
+            { let halves = __alloc_f32(length); for h in halves { if f32_bits(h) != 0 { bad += 1; } } }
+        }
+        if p != length + 1 || q != length * 3 || r != length ^ 5 || x != length as f64 || y * 2.0 != x { bad += 1; }
+    }
+    if bad == 0 { 53 } else { 1 }
+}`},
 	{"f64", `function main(): i32 {
     let a: f64[] = __alloc_f64(17);
     let empty = __alloc_f64(0);
