@@ -578,9 +578,10 @@ numbers in which one field is such a record.
 
 A field is laid out when every read of it takes it apart: a variant test, a
 payload read, a field read, or handing it to a field laid out the same way.
-A phi whose arguments are all such reads can also carry the field. It becomes
-one phi for each part, and each use of it must take it apart
-(`sempair.joined_reads`). So a helper that returns one of two fields from a
+A phi can also carry the field. Each argument of the phi is such a read, a value
+that is built whole, or another such phi. It becomes one phi for each part, and
+each use of it must take it apart or hand it to a field laid out the same way
+(`sempair.phis_apart`). So a helper that returns one of two fields from a
 `match` does not box them in the caller that it is spliced into.
 That is checked across the whole program, and any read that keeps the field
 whole leaves it boxed. A record is left alone when code outside these bodies
