@@ -1664,6 +1664,11 @@ function int_result(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.
   if unsettled_int_literal(le) {
     return rt;
   }
+  // An integer literal local stays open beside a call of literals, as it does
+  // when the call is the right operand.
+  if is_poly_int(rt) && !is_poly_int(lt) && lit_open_integer(le, s) {
+    return wider_int(rt, lt);
+  }
   wider_int(lt, rt)
 }
 
@@ -21006,7 +21011,7 @@ function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): LiteralKind {
   if kind != NoLiteral || !ast.read_side_tree(e) && !block_operand(e) {
     return kind;
   }
-  if int_literal_side(e, s) || lit_read_integers(e, s) {
+  if int_literal_side(e, s) || lit_read_integers(e, s) || lit_open_integer(e, s) {
     return IntegerLiteral;
   }
   if number_literal_side(e, s) { FloatLiteral } else { NoLiteral }
@@ -27031,7 +27036,7 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
       for element in a.elements {
         for value in lit_element_values(element) {
           let local = locals && number_tree_shape(value, true);
-          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) && !lit_plain_call(value) {
+          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) && !lit_plain_call(value) && !lit_call_part_read(value) {
             return [];
           }
           out = util.append_all(out, lit_read_parts_or_self(value, locals));
@@ -55641,6 +55646,13 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
   if is_float(a.t) && is_integer(b.t) && keeps_integer(b.e) {
     return b;
   }
+  // An integer literal local stays open beside an integer literal.
+  if is_poly_int(a.t) && type_eq(a.t, b.t) && arm_int_literal(b.e) && !arm_int_literal(a.e) {
+    return a;
+  }
+  if is_poly_int(b.t) && type_eq(a.t, b.t) && arm_int_literal(a.e) && !arm_int_literal(b.e) {
+    return b;
+  }
   let t = join_result_types(a.t, b.t);
   if is_unknown(t) && vb_untyped_takes(b.e, a.t, a.e) {
     t = a.t;
@@ -58778,7 +58790,7 @@ function lit_operand_literals(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer, k
 // lit_literal_operand is true for an integer literal, and for a read of a
 // composite literal that gives one, such as `[2, 3][0]`.
 function lit_literal_operand(e: ast.Expr, s: Scope): bool {
-  int_literal_tree(e) || lit_read_parts(e).len() > 0 && integer_literal_value(e, s)
+  int_literal_tree(e) || lit_read_parts(e).len() > 0 && !call_or_part_read(e) && integer_literal_value(e, s)
 }
 
 // lit_operands_beside ties each integer literal of the arithmetic e to the
@@ -58799,13 +58811,14 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
     }
     return st;
   }
-  let ast.ExprBinary(b) = e else {
-    return st;
-  };
   if int_literal_tree(e) || lit_float_tree(e, s) {
     return st;
   }
-  for side in [b.left, b.right] {
+  let sides = lit_read_parts(e);
+  if let ast.ExprBinary(b) = e {
+    sides = [b.left, b.right];
+  }
+  for side in sides {
     if lit_literal_operand(side, s) {
       st = LitInfer { ...st, operands: st.operands.append(side), operand_ids: st.operand_ids.append(k) };
     } else {
@@ -58835,6 +58848,14 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   }
   if let ast.ExprUnary(u) = e {
     return lit_call_literals(u.operand, s, st, k);
+  }
+  // A read of a composite literal, such as `[id(2), 3][0]`, has the calls of
+  // the parts that it can yield.
+  if lit_field_or_index(e) {
+    for part in lit_read_parts(e) {
+      st = lit_call_literals(part, s, st, k);
+    }
+    return st;
   }
   let ast.ExprCall(c) = e else {
     return st;
@@ -60424,6 +60445,9 @@ function lit_element_path(e: ast.Expr): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
+  if lit_local_in_float_block(e, s, st) {
+    return (false, [], st);
+  }
   let opened = lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
@@ -60601,7 +60625,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       if n > 0 && !lit_float_mix(out, e, ids, s) {
         return (true, ids, out);
       }
-      return (false, [], st);
+      return (false, ids.filter((k: i32): bool => k < st.parent.len()), st);
     }
   }
   if gives_composite(e, s) {
@@ -60636,17 +60660,18 @@ function composite_literal(e: ast.Expr): bool {
 // float literals bind, such as `id(2.5)`, is a float leaf.
 function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): bool {
   if !value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) {
-    return false;
+    // An open float local, such as `x` after `let x = 1.5;`, is a float group.
+    return (lit_float_group(st, ids) || value_leaf_any(e, (x: ast.Expr) => float_literal_side(x, s))) && lit_int_group(st, ids);
   }
   if lit_call_beside_float(st, e, s) || float_call_beside_int(e, s) {
     return true;
   }
-  for k in ids {
-    if k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]]) {
-      return true;
-    }
-  }
-  false
+  lit_int_group(st, ids)
+}
+
+// lit_int_group is true when one of the literal groups ids is not a float.
+function lit_int_group(st: LitInfer, ids: i32[]): bool {
+  ids.any((k: i32): bool => k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]]))
 }
 
 // lit_call_beside_float is true when arithmetic in e has a float leaf beside
@@ -61537,7 +61562,18 @@ function lit_integer_read(e: ast.Expr, s: Scope): bool {
 // lit_open_integer is true for a generic call that only integer literals bind,
 // for a read of one, and for arithmetic on them.
 function lit_open_integer(e: ast.Expr, s: Scope): bool {
-  !int_literal_tree(e) && (integer_literal_call(e, s) || lit_integer_read(e, s))
+  !int_literal_tree(e) && (integer_literal_call(e, s) || lit_integer_read(e, s) || lit_reads_open_integers(e, s))
+}
+
+// lit_reads_open_integers is true for the read of a composite literal, such as
+// `[id([3])[0], 1][0]`, and for arithmetic on one, when each part that it can
+// yield is an open integer or an integer literal.
+function lit_reads_open_integers(e: ast.Expr, s: Scope): bool {
+  let parts = float_operands(e);
+  if parts.len() == 0 {
+    parts = lit_read_parts(e);
+  }
+  parts.len() > 0 && value_leaf_any(e, call_or_part_read) && parts.all((part: ast.Expr): bool => int_literal_tree(part) || lit_open_integer(part, s))
 }
 
 // lit_note_tail notes a value e of a branch value block: whether it is open,
@@ -61846,6 +61882,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if is_float(want) && lit_open_call_arithmetic(e, s) {
     return lit_float_operands_demand(e, want, s, st);
   }
+  if is_float(want) && lit_local_in_float_block(e, s, st) {
+    return lit_other_demand(e, want, s, st);
+  }
   if is_integer(want) && settled_number(want) && value_leaf_any(e, lit_call_part_read) {
     if let ast.ExprUnary(u) = e {
       if u.op == ast.NegOp {
@@ -61971,7 +62010,7 @@ function lit_open_call_arithmetic(e: ast.Expr, s: Scope): bool {
 }
 
 function call_or_part_read(e: ast.Expr): bool {
-  plain_call(e) || lit_call_part_read(e)
+  plain_call(e) || lit_call_part_read(e) || lit_read_parts(e).any((part: ast.Expr): bool => value_leaf_any(part, call_or_part_read))
 }
 
 // lit_call_operands ties the literal operands beside each generic call that e
@@ -67102,6 +67141,25 @@ function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, s
   st
 }
 
+// lit_nested_literals makes each integer literal of the nested value block e a
+// float, when another value of e is not a literal. Such a block, as
+// `if c { n } else { 3 }`, does not settle as a block of literals.
+function lit_nested_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if !is_float(want) {
+    return st;
+  }
+  let (leaves, _) = scoped_leaves(e, s);
+  if leaves.all((v: ScopedLeaf): bool => int_literal_tree(v.value)) {
+    return st;
+  }
+  for v in leaves {
+    if ast.is_unsettled_int_literal(v.value) {
+      st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(v.value)), xexprs: st.xexprs.append(settle_float_part(v.value, lit_float_want(want, st))) };
+    }
+  }
+  st
+}
+
 // lit_float_leaves reads each value of body as a float where want makes it
 // one, before a place demand settles a local that two values read.
 function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -67115,7 +67173,7 @@ function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: L
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     if let Some(inner) = nested_branch_value(r.value) {
-      return lit_float_leaves(inner.body, want, lambda_body_scope(inner, cur), st);
+      return lit_float_leaves(inner.body, want, lambda_body_scope(inner, cur), lit_nested_literals(r.value, want, cur, st));
     }
     return lit_float_demand(r.value, want, cur, st);
   }
@@ -68136,6 +68194,21 @@ function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type
   lit_composite_part_of(e, vt, vst, branches, s, st)
 }
 
+// lit_local_in_float_block is true for a value block that is a float and that
+// yields an integer literal local, such as `if c { n } else { id(2.5) }`. The
+// local stays an integer, so it has no group with the float. The demand of the
+// block makes it a float.
+function lit_local_in_float_block(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if !ast.is_value_block(c) || !is_float(check_expr(e, lit_typed_scope(e, s, st))) {
+    return false;
+  }
+  let (seed, ids, _) = lit_seed(e, s, st);
+  !seed && ids.any((k: i32): bool => k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_local(st, lit_find(st, k)))
+}
+
 function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: bool, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if branches && lit_args_bound(vt) {
     return (vt, vst, true);
@@ -68161,6 +68234,9 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   }
   if mlit_is_desugared(e) {
     return lit_composite_map(e, s, st);
+  }
+  if lit_local_in_float_block(e, s, st) {
+    return (check_expr(e, lit_typed_scope(e, s, st)), st, false);
   }
   let (seed, ids, at) = lit_part_at(e, s, st);
   if seed || number_literal_side(e, s) {
@@ -68188,7 +68264,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (ct, cst, true);
     }
   }
-  if !plain_call(e) && open_literal_call(e, s) && !lit_float_mix(st, e, [], s) {
+  if !plain_call(e) && (open_literal_call(e, s) || lit_open_call_arithmetic(e, s)) && !lit_float_mix(st, e, [], s) {
     let k = st.parent.len();
     st = lit_new(st, lit_value_site(e, s));
     if lit_float_tree(e, s) {
@@ -68649,9 +68725,10 @@ function lit_float_join_group(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer 
 }
 
 // lit_group_holds_local is true when the group r holds the group of a local.
+// The literal result of a call is not a local.
 function lit_group_holds_local(st: LitInfer, r: i32): bool {
   for i in 0..st.parent.len() {
-    if st.keys[i].kind != NoSite && lit_find(st, i) == r {
+    if st.keys[i].kind != NoSite && st.keys[i].kind != CallSite && lit_find(st, i) == r {
       return true;
     }
   }
@@ -69947,7 +70024,7 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
-  let open_call = (el: ast.Expr) => open_literal_call(el, s);
+  let open_call = (el: ast.Expr) => open_literal_call(el, s) || lit_open_call_arithmetic(el, s);
   let beside_float = arr.elements.any(open_call) && arr.elements.any((el: ast.Expr) => float_literal_tree(el) || lit_float_local(el, s, st));
   let whole_call = (el: ast.Expr) => lit_holds_open_call(el, s) && is_composite_type(check_expr(el, s));
   if beside_float || lit_typed_part_beside_open(arr.elements, s, st) || arr.elements.any((el: ast.Expr) => holds_wide_part(el) || lit_open_composite_place(el, s, st) || whole_call(el)) {
