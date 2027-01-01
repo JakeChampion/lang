@@ -73,7 +73,7 @@ profile/arm64-linux/map_string.hardened.emit	8033
 profile/arm64-linux/map_string.minimal.bytes	30328
 profile/arm64-linux/map_string.minimal.emit	6572
 profile/arm64-linux/map_string.safe.bytes	30408
-profile/arm64-linux/map_string.safe.emit	6634
+profile/arm64-linux/map_string.safe.emit	6563
 profile/arm64-linux/startup.diagnostic.bytes	9392
 profile/arm64-linux/startup.diagnostic.emit	1150
 profile/arm64-linux/startup.hardened.bytes	2840

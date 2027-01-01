@@ -59,7 +59,7 @@ selfhost/arm64-linux/http_hello.emit	18977
 selfhost/arm64-linux/int_loop.emit	385
 selfhost/arm64-linux/map_int.emit	5209
 selfhost/arm64-linux/map_probe_chain.emit	5218
-selfhost/arm64-linux/map_string.emit	6634
+selfhost/arm64-linux/map_string.emit	6563
 selfhost/arm64-linux/ordmap_insert.emit	6756
 selfhost/arm64-linux/pmap_insert.emit	4360
 selfhost/arm64-linux/pvec_with.emit	3694
@@ -167,7 +167,7 @@ selfhost/x86-64-linux/hex_encode.emit	1694
 selfhost/arm64-linux/hex_encode.emit	1905
 selfhost/wasm32-wasi/hex_encode.emit	1529
 selfhost/x86-64-linux/base64_encode.emit	2010
-selfhost/arm64-linux/base64_encode.emit	2163
+selfhost/arm64-linux/base64_encode.emit	2141
 selfhost/wasm32-wasi/base64_encode.emit	2303
 selfhost/x86-64-linux/hex_decode.emit	2268
 selfhost/arm64-linux/hex_decode.emit	2452

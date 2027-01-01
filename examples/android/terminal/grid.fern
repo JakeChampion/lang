@@ -102,7 +102,9 @@ pub struct Clip { target: string, data: string }
 // `shifted` tells that G1 is the character set in use.
 //
 // `dirty` has a flag for each row of `cells` that changed since `shown`, and
-// `all_dirty` tells that each row changed.
+// `all_dirty` tells that each row changed. `left` has, for each row of `cells`
+// that went to the scrollback with no change since `shown`, the number of its
+// line there. The other rows have -1.
 //
 // `out` holds the bytes that the terminal sends back to the program.
 // `links[n - 1]` is the link with the number `n`, and `clusters[n]` is the
@@ -135,6 +137,7 @@ pub struct Grid {
   tabs: bool[],
   dirty: bool[],
   all_dirty: bool,
+  left: i64[],
   history: scrollback.Scrollback,
   out: u8[],
   title: string,
@@ -226,6 +229,7 @@ pub function new(rows: i32, cols: i32, lines: i32): Grid {
     tabs: tab_stops([], 0, c),
     dirty: falses(r),
     all_dirty: true,
+    left: none_left(r),
     history: scrollback.new(lines),
     out: [],
     title: "",
@@ -330,6 +334,14 @@ function rolled_down(own map: i32[], from: i32, to: i32): i32[] {
   map.with(from, last)
 }
 
+function none_left(n: i32): i64[] {
+  let out: i64[] = [];
+  for _ in 0..n {
+    out = out.append(-1i64);
+  }
+  out
+}
+
 function cleared(own dirty: bool[]): bool[] {
   for k in 0..dirty.len() {
     dirty = dirty.with(k, false);
@@ -426,6 +438,18 @@ pub function (g: Grid) damaged(y: i32): bool {
   g.all_dirty || g.dirty[g.map[y]]
 }
 
+// Each row changed since `shown`, and the lines of the scrollback can have
+// new numbers.
+pub function (g: Grid) all_damaged(): bool {
+  g.all_dirty
+}
+
+// For each place, the number of the line of the scrollback that the row there
+// became with no change since `shown`, or -1.
+pub function (g: Grid) left_lines(): i64[] {
+  g.left
+}
+
 // The place of each row. A row keeps its place when a scroll moves it, until
 // the next change of the size or of the screen, which damages each row.
 pub function (g: Grid) places(): i32[] {
@@ -434,6 +458,11 @@ pub function (g: Grid) places(): i32[] {
 
 // The caller drew the screen.
 pub function (own g: Grid) shown(): Grid {
+  for k in 0..g.rows {
+    if g.left[k] >= 0i64 {
+      g = Grid { ...g, left: g.left.with(k, -1i64) };
+    }
+  }
   Grid { ...g, dirty: cleared(g.dirty), all_dirty: false }
 }
 
@@ -478,6 +507,9 @@ function (own g: Grid) erase_rows(from: i32, to: i32): Grid {
 function (own g: Grid) keep(y: i32, width: i32): Grid {
   let wrapped = g.wraps[g.map[y]];
   let n = if wrapped { g.cols } else { width };
+  if !g.damaged(y) {
+    g = Grid { ...g, left: g.left.with(g.map[y], g.history.next) };
+  }
   Grid { ...g, history: g.history.push(g.cells, g.row(y), n, wrapped) }
 }
 
@@ -1348,6 +1380,7 @@ pub function (own g: Grid) resize(rows: i32, cols: i32): Grid {
     tabs: tab_stops(g.tabs, g.cols, c),
     dirty: falses(r),
     all_dirty: true,
+    left: none_left(r),
     history: shortened(g.history, back),
   };
   if !alt {

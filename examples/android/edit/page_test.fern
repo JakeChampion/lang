@@ -235,6 +235,21 @@ function test_problems_and_offers(): test.TestOutcome {
   test.assert_eq(f"{shown} {there.line}:{there.col} {offers} {s.shell.app.doc.lines[5]}", "true 5:20 truefalse   nameprint(\"Hello, \" + name);")
 }
 
+// The outline of a file stays while the file has a syntax error, also when
+// the answer comes before the problems.
+function test_outline(): test.TestOutcome {
+  let f = fake();
+  let s = editing(f, "hello.fern");
+  s = reply(s, f"[{{\"name\":\"main\",\"detail\":\"\",\"selectionRange\":{range(0, 9, 0, 13)}}}]");
+  let first = s.shell.app.symbols.len();
+  s = sim.after(types(s, f, "("), 400i64);
+  s = reply(s, "null");
+  let broken = s.shell.app.symbols.len();
+  s = sim.after(types(s, f, ")"), 400i64);
+  s = reply(s, "[]");
+  test.assert_eq(f"{first} {broken} {s.shell.app.symbols.len()}", "1 1 0")
+}
+
 // A build with an error shows a place to go to. A build that ends well
 // starts the program, which reads a line of the console.
 function test_run(): test.TestOutcome {
@@ -351,6 +366,7 @@ function main(): i32 {
   r = r.it("types in a file", test_typing);
   r = r.it("puts the caret at a finger", test_touch);
   r = r.it("shows problems and offers", test_problems_and_offers);
+  r = r.it("keeps the outline of a broken file", test_outline);
   r = r.it("builds and runs a program", test_run);
   r = r.it("runs the main file of a module", test_run_beside);
   r = r.it("builds and installs an app", test_app);

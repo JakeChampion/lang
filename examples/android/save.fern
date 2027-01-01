@@ -1,0 +1,13 @@
+// The files that the Fern Android apps keep.
+import "std/filesystem";
+import "std/result";
+
+// Writes `text` to the file at `path`. Android can stop an app at each point
+// of a write, so the text goes in a second file, which then gets the name.
+// The file at `path` always has its old text or the whole new one.
+pub function write(path: string, text: string): () {
+  let part = path + ".new";
+  if filesystem.write(part, text).is_ok() {
+    let moved = filesystem.replace(part, path);
+  }
+}
