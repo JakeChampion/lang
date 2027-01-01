@@ -26,6 +26,8 @@ type litLocal struct {
 	// links are the groups that get the width of this one.
 	vals  []ast.Expr
 	links []*litLocal
+	// openFloat makes an open integer group of returned literals an open float.
+	openFloat func()
 }
 
 func (c *checker) beginLitLocal(decl *ast.Var, s *scope) {
@@ -3389,6 +3391,17 @@ func (c *checker) followLitReturn(ll *litLocal, vals []ast.Expr, sig *ast.FuncTy
 		}
 		fix(w)
 	})
+	if ll.decl == nil {
+		ll.openFloat = func() {
+			ll.float = true
+			w := ast.FloatType{Polymorphic: true}
+			for _, v := range vals {
+				c.promoteIntLiterals(v, w)
+			}
+			sig.Result = w
+			set(w)
+		}
+	}
 }
 
 // noteLitFuncValue records the group of the open literal result of the
@@ -3566,6 +3579,10 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 		switch {
 		case !ll.float && !ll.fixed:
 			// Integer literals take the float that another argument binds.
+			if w.Polymorphic && ll.openFloat != nil {
+				ll.openFloat()
+				return
+			}
 			if w.Polymorphic {
 				w = ast.FloatType{Width: 64}
 			}
@@ -3692,15 +3709,19 @@ func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
 
 // defaultLitFuncWide gives the open result of the lambda value e its default
 // type when it is a float, or an integer that an i32 cannot hold, and e is an
-// argument beside a literal receiver. A number type that the destination types
-// dest give the result of t comes before the default of an integer. The
-// receiver then takes it.
-func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, dest map[string]ast.Type) {
+// argument beside a literal receiver. A float in the types sub of the receiver,
+// then a number type that the destination types dest give the result of t, comes
+// before the default of an integer. The receiver then takes it.
+func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[string]ast.Type) {
 	ll := c.litFuncValues[e]
 	if ll == nil || !ll.float && c.litGroupDefault(ll).Width != 64 {
 		return
 	}
 	if ft, ok := t.(*ast.FuncType); ok && !ll.float {
+		if w := substituteType(ft.Result, sub); isFloat(w) {
+			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
+			return
+		}
 		if w := substituteType(ft.Result, dest); settledNumeric(w) {
 			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
 		}
@@ -4575,6 +4596,17 @@ func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLo
 		}
 	}
 	return nil
+}
+
+// openReceiverBesideFunc is true when the receiver of the method call n is an
+// open literal local or has an open float, and a lambda argument with an open
+// literal result binds the same type parameter, such as
+// `m.unwrap_or_else(() => 4)` for `let m = Some(3);`.
+func (c *checker) openReceiverBesideFunc(n *ast.Call, fn *ast.FuncDecl, declared *ast.FuncType, method bool) bool {
+	return method && slices.ContainsFunc(fn.TypeParams, func(tp string) bool {
+		ll := c.openFuncGroup(n, declared, tp)
+		return ll != nil && (ll.float || c.openPartLocal(n.Args[0], paramAt(declared, 0), tp, false) != nil)
+	})
 }
 
 // openPartLocal is the open literal local, a float or an integer one, that arg

@@ -16971,7 +16971,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
-				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), destSub)
+				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -17212,7 +17212,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else {
 					n.TypeArgs = args
 				}
-				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				litFt := ft
+				if c.openReceiverBesideFunc(n, genericFn, declaredFt, recvIsArg0) {
+					// ft has the types of the receiver in place of the type parameters.
+					litFt = declaredFt
+				}
+				c.followLiteralTypeArgs(n, genericFn, litFt, argTypes, recvIsArg0, sub)
 				var result ast.Type
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
 					result = c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)

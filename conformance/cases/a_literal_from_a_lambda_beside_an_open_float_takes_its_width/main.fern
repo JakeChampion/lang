@@ -1,0 +1,24 @@
+// An integer literal that a lambda returns beside an open float takes the width
+// that a later use gives the float. A literal local that is the receiver of a
+// method with a lambda takes the type of the destination.
+import "std/option";
+
+function two[T](a: Option[T], f: () => T): T {
+  a.unwrap_or_else(f)
+}
+
+function main(): i32 {
+  let m = Some(3.5);
+  let q = two(m, () => 4);
+  let narrow: f32 = q;
+  let half: f32 = two(Some(3.5), () => 4) / 2.0;
+  let more = two(None, () => 4.5) + two(Some(3.5), () => 4);
+  let n = Some(250);
+  let byte: u8 = n.unwrap_or_else(() => 4);
+  let none = if byte > 9 { None } else { Some(2.5) };
+  let given: f32 = none.unwrap_or_else(() => 7);
+  let wide = Some(3.5).unwrap_or_else(() => 5000000000);
+  print(f"{narrow} {half} {more}");
+  print(f"{byte} {given} {wide}");
+  0
+}
