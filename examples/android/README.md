@@ -30,6 +30,10 @@ decoders of [`tune/`](tune/README.md) play it.
 of the phone. It draws over each app from an accessibility service, and it
 has a Quick Settings tile, a schedule and a pause for bright places.
 
+[Fern VPN](vpn/README.md) is a WireGuard client. Its protocol, its DNS block
+lists and its packet loop are Fern code, and a process of its own moves the
+packets.
+
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 

@@ -1,0 +1,347 @@
+// The process that moves the packets. It waits for the interface of the
+// phone and for the sockets, gives each packet to core.fern, and tells the
+// app what went through.
+import "std/array";
+import "std/binary";
+import "std/i32";
+import "std/i64";
+import "std/net";
+import "std/poll";
+import "std/result";
+import "std/string";
+import "std/wireguard";
+import "std/wireguard/config";
+import "std/worker";
+import "./core";
+import "./names";
+
+// What a read of the interface gave.
+pub enum Taken { Packet(u8[]), Nothing, Gone }
+
+// The parts of the phone that the pump uses. `fd` is the descriptor of the
+// interface. `uptime` is a clock in milliseconds that runs while the phone
+// sleeps. `find` gives the address of a host name.
+pub struct Phone {
+  fd: i32,
+  take: () => Taken,
+  give: ([u8]) => bool,
+  uptime: () => i64,
+  find: (string) => Option[net.IpAddr],
+}
+
+// What the pump tells the app. `connected` is the number of seconds since
+// the last handshake, or -1 for none. `recent` has the last names that the
+// block list answered.
+pub struct Report { tally: core.Tally, connected: i64, recent: string[] }
+
+pub function (r: Report) encode(): u8[] {
+  let t = r.tally;
+  f"{t.sent} {t.received} {t.asked} {t.blocked} {r.connected} {r.recent.join(" ")}".bytes()
+}
+
+pub function decoded(text: string): Option[Report] {
+  let w = text.split(" ");
+  if w.len() < 6 {
+    return None;
+  }
+  let n = (i: i32): i64 => w[i].parse[i64]().unwrap_or(0i64);
+  let tally = core.Tally { sent: n(0), received: n(1), asked: n(2), blocked: n(3) };
+  Some(Report { tally: tally, connected: n(4), recent: w.slice(5, w.len()).filter((s: string): bool => s.len() > 0) })
+}
+
+// The most packets that one turn of the pump takes from one side, so the
+// other side does not wait long.
+const TURN: i32 = 64;
+
+// The messages that one read of a socket gives, and the bytes of each. The
+// kernel joins messages of one size from one peer.
+const SLOTS: i32 = 8;
+
+const SLOT_BYTES: i32 = 65536;
+
+// The time between two reports, and between two questions for the address
+// of a server.
+const REPORT_MS: i64 = 1000;
+
+const FIND_MS: i64 = 5000;
+
+const LONGEST_GAP_MS: i64 = 60000;
+
+// A socket of one family of addresses, or None when the phone has no such
+// family. It blocks, so a full buffer of the kernel slows the pump down and
+// loses no message. `joins` is true when the kernel divides and joins
+// messages of one size. The messages of `run` go to `to`.
+struct Line { sock: Option[Socket], joins: bool, inbox: net.Inbox, batch: net.Batch, to: u8[], run: u8[][] }
+
+function line(any: net.IpAddr, port: i32): Line {
+  let Ok(sock) = net.udp_socket(net.socket_addr(any, port)) else {
+    return Line { sock: None, joins: false, inbox: net.inbox(0, 0), batch: net.batch(), to: [], run: [] };
+  };
+  let joins = net.set_udp_gro(sock, true).is_ok();
+  Line { sock: Some(sock), joins: joins, inbox: net.inbox(SLOTS, if joins { SLOT_BYTES } else { 2048 }), batch: net.batch(), to: [], run: [] }
+}
+
+function (l: Line) fd(): i32 {
+  match l.sock {
+    Some(s) => s.fd,
+    None => -1,
+  }
+}
+
+// Puts the messages of `run` in the batch. Each one is alone when the
+// kernel does not divide a large message.
+function (own l: Line) closed(): Line {
+  if l.run.len() == 0 {
+    return l;
+  }
+  if l.joins {
+    return Line { ...l, batch: l.batch.add(l.to, l.run, 0), run: [] };
+  }
+  let batch = l.batch;
+  for d in l.run {
+    batch = batch.add(l.to, [d], 0);
+  }
+  Line { ...l, batch: batch, run: [] }
+}
+
+function (own l: Line) add(d: wireguard.Datagram): Line {
+  let out = if l.run.len() > 0 && l.to != d.to { l.closed() } else { l };
+  Line { ...out, to: d.to, run: out.run.append(d.bytes) }
+}
+
+// Sends the messages that wait. A message that the network refuses is
+// lost, as on each other part of its way.
+function (own l: Line) flushed(): Line {
+  let out = l.closed();
+  let Some(sock) = out.sock else {
+    return out;
+  };
+  if out.batch.len() == 0 {
+    return out;
+  }
+  let (batch, _) = out.batch.send(sock);
+  Line { ...out, batch: batch }
+}
+
+struct Lines { v4: Line, v6: Line }
+
+function (own l: Lines) add(d: wireguard.Datagram): Lines {
+  if d.to.len() == 0 {
+    return l;
+  }
+  if d.to[0] == 4u8 {
+    return Lines { v4: l.v4.add(d), v6: l.v6 };
+  }
+  Lines { v4: l.v4, v6: l.v6.add(d) }
+}
+
+function (own l: Lines) flushed(): Lines {
+  Lines { v4: l.v4.flushed(), v6: l.v6.flushed() }
+}
+
+// Does what the core asks: packets go to the phone, and messages wait for
+// the next send.
+function (own l: Lines) moved(out: core.Out, phone: Phone): Lines {
+  if let Some(a) = out.answer {
+    let _ = phone.give(a);
+  }
+  if let Some(packet) = out.packet {
+    let _ = phone.give(packet.bytes());
+  }
+  let to = l;
+  for d in out.datagrams {
+    to = to.add(d);
+  }
+  to
+}
+
+// Moves the packets that the phone sends now. It is false after the end of
+// the interface.
+function from_phone(own c: core.Core, own l: Lines, phone: Phone): (core.Core, Lines, bool) {
+  let now = phone.uptime();
+  let (work, to) = (c, l);
+  for _ in 0..TURN {
+    match phone.take() {
+      Packet(bytes) => {
+        let (next, out) = work.outgoing(bytes, now);
+        work = next;
+        to = to.moved(out, phone);
+      },
+      Nothing => {
+        return (work, to.flushed(), true);
+      },
+      Gone => {
+        return (work, to, false);
+      }
+    }
+  }
+  (work, to.flushed(), true)
+}
+
+// Moves the messages that the socket of `inbox` has now.
+function from_network(own c: core.Core, own l: Lines, inbox: net.Inbox, phone: Phone): (core.Core, Lines) {
+  let now = phone.uptime();
+  let (work, to) = (c, l);
+  for i in 0..inbox.len() {
+    let at = inbox.sender_at(i);
+    let from = inbox.froms.slice(at, at + net.SENDER_BYTES);
+    for k in 0..inbox.segments(i) {
+      let (start, size) = inbox.segment(i, k);
+      let (next, out) = work.incoming(from, inbox.buf.slice(start, start + size), now);
+      work = next;
+      to = to.moved(out, phone);
+    }
+  }
+  (work, to)
+}
+
+// Reads the socket of `l` when it has messages.
+function received(own c: core.Core, own l: Lines, v6: bool, phone: Phone): (core.Core, Lines) {
+  let from = if v6 { l.v6 } else { l.v4 };
+  let Some(sock) = from.sock else {
+    return (c, l);
+  };
+  if poll.wait([sock.fd], 0) != 0 {
+    return (c, l);
+  }
+  let (inbox, got) = from.inbox.receive(sock);
+  if got.is_err() {
+    return (c, l);
+  }
+  let (work, to) = from_network(c, l, inbox, phone);
+  (work, to.flushed())
+}
+
+// What the pump knows of the servers. `hosts` has the host and the port of
+// each peer. `missing` has the peers whose address it must find, at the
+// time `at`, and `fresh` those that never had one.
+struct Servers { hosts: (string, i32)[], missing: i32[], fresh: i32[], at: i64, gap: i64 }
+
+// The address of the server of the peer `i`.
+function address(s: Servers, i: i32, phone: Phone): Option[u8[]] {
+  let (host, port) = s.hosts[i];
+  let ip = phone.find(host)?;
+  Some(net.socket_addr(ip, port).packed())
+}
+
+// Finds the servers that are missing. The app connects to a server one time
+// with no packet of the phone. After that, the next packet starts a
+// handshake, so a phone with no network does not try for ever.
+function found(own c: core.Core, own l: Lines, own s: Servers, phone: Phone): (core.Core, Lines, Servers) {
+  let (work, to) = (c, l);
+  let missing: i32[] = [];
+  let fresh: i32[] = [];
+  for i in s.missing {
+    let first = s.fresh.contains(i);
+    let Some(at) = address(s, i, phone) else {
+      missing = missing.append(i);
+      if first {
+        fresh = fresh.append(i);
+      }
+      continue;
+    };
+    work = work.with_server(i, at);
+    if first {
+      let (next, out) = work.connect(i, phone.uptime());
+      work = next;
+      to = to.moved(out, phone);
+    }
+  }
+  let gap = if missing.len() == 0 { FIND_MS } else { (2 * s.gap).min(LONGEST_GAP_MS) };
+  (work, to.flushed(), Servers { hosts: s.hosts, missing: missing, fresh: fresh, at: phone.uptime() + gap, gap: gap })
+}
+
+// Runs the timers of the protocol.
+function ticked(own c: core.Core, own l: Lines, own s: Servers, phone: Phone): (core.Core, Lines, Servers) {
+  let now = phone.uptime();
+  let (work, out) = c.tick(now);
+  let servers = match out.event {
+    // The server can have a new address.
+    wireguard.Lost(i) => if s.hosts[i].0 != "" && !s.missing.contains(i) { Servers { ...s, missing: s.missing.append(i), at: now } } else { s },
+    _ => s,
+  };
+  (work, l.moved(out, phone).flushed(), servers)
+}
+
+function report(c: core.Core, hosts: i32, now: i64): Report {
+  let last = -1i64;
+  for i in 0..hosts {
+    if let Some(s) = c.dev.status(i) {
+      if s.connected >= 0 {
+        last = last.max(s.connected);
+      }
+    }
+  }
+  Report { tally: c.tally, connected: if last < 0 { -1 } else { (now - last) / 1000 }, recent: c.recent }
+}
+
+// The reports to the app: the last one, and its time.
+struct Told { last: Report, at: i64 }
+
+function same(a: Report, b: Report): bool {
+  let (x, y) = (a.tally, b.tally);
+  x.sent == y.sent && x.received == y.received && x.asked == y.asked && a.connected < 0 == b.connected < 0
+}
+
+function (own t: Told) with_news(c: core.Core, hosts: i32, now: i64, box: worker.Outbox): Told {
+  let next = report(c, hosts, now);
+  if now - t.at < REPORT_MS || same(t.last, next) {
+    return t;
+  }
+  let _ = box.emit(next.encode());
+  Told { last: next, at: now }
+}
+
+// The milliseconds to the next work with no packet, or -1 for none.
+function rest(c: core.Core, s: Servers, t: Told, now: i64, news: bool): i32 {
+  let at = c.dev.due();
+  if s.missing.len() > 0 {
+    at = at.min(s.at);
+  }
+  if news {
+    at = at.min(t.at + REPORT_MS);
+  }
+  if at == wireguard.NEVER { -1 } else { (at - now).max(0i64).min(3600000i64) as i32 }
+}
+
+// Moves the packets until the app asks for the end, or the interface ends.
+pub function run(own c: core.Core, conf: config.Config, phone: Phone, box: worker.Outbox): () {
+  let hosts = conf.peers.map((p: config.Peer): (string, i32) => (p.host, p.port));
+  let named: i32[] = [];
+  for i in 0..hosts.len() {
+    if hosts[i].0 != "" {
+      named = named.append(i);
+    }
+  }
+  let servers = Servers { hosts: hosts, missing: named, fresh: named, at: phone.uptime(), gap: FIND_MS };
+  let lines = Lines { v4: line(net.ipv4_unspecified(), conf.port), v6: line(net.ipv6_unspecified(), conf.port) };
+  let told = Told { last: report(c, hosts.len(), phone.uptime()), at: 0 };
+  let work = c;
+  let tokens = [box.stop_fd(), phone.fd, lines.v4.fd(), lines.v6.fd()].filter((fd: i32): bool => fd >= 0);
+  while !box.cancelled() {
+    let now = phone.uptime();
+    if servers.missing.len() > 0 && servers.at <= now {
+      let (c2, l2, s2) = found(work, lines, servers, phone);
+      work = c2;
+      lines = l2;
+      servers = s2;
+    }
+    if work.dev.due() <= now {
+      let (c2, l2, s2) = ticked(work, lines, servers, phone);
+      work = c2;
+      lines = l2;
+      servers = s2;
+    }
+    told = told.with_news(work, hosts.len(), now, box);
+    let news = !same(told.last, report(work, hosts.len(), now));
+    let _ = poll.wait(tokens, rest(work, servers, told, now, news));
+    let (c3, l3, open) = from_phone(work, lines, phone);
+    if !open {
+      return;
+    }
+    let (c4, l4) = received(c3, l3, false, phone);
+    let (c5, l5) = received(c4, l4, true, phone);
+    work = c5;
+    lines = l5;
+  }
+}

@@ -1,0 +1,239 @@
+// The pump in its own process, with a socket in the place of the interface
+// of the phone, and a second WireGuard device as the server.
+import "std/array";
+import "std/base64";
+import "std/binary";
+import "std/clock";
+import "std/crypto/x25519";
+import "std/net";
+import "std/option";
+import "std/poll";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/wireguard";
+import "std/wireguard/config";
+import "std/worker";
+import "./core";
+import "./names";
+import "./pump";
+import "./wire";
+
+function now(): i64 {
+  clock.monotonic_nanos() / 1000000
+}
+
+function key(n: u8): u8[] {
+  [n].concat(wire.zeros(31))
+}
+
+// A socket on this computer, and its address.
+function local(): (Socket, net.SocketAddr) {
+  let Ok(s) = net.udp_socket(net.socket_addr(net.ipv4_loopback(), 0)) else {
+    exit(3);
+  };
+  let port = net.local_port(s).unwrap_or(0);
+  (s, net.socket_addr(net.ipv4_loopback(), port))
+}
+
+// One datagram that arrives in two seconds, or None.
+function arrived(s: Socket): Option[(u8[], net.SocketAddr)] {
+  if poll.wait([s.fd], 2000) != 0 {
+    return None;
+  }
+  let buf = __alloc_u8(2048);
+  let Ok((n, from)) = net.recv_from(s, buf) else {
+    return None;
+  };
+  Some((buf.slice(0, n), from))
+}
+
+// The phone of the pump. A datagram of one byte is the end of the interface.
+function phone(mine: Socket, app: net.SocketAddr): pump.Phone {
+  pump.Phone {
+    fd: mine.fd,
+    take: (): pump.Taken => {
+      let buf = __alloc_u8(2048);
+      match net.recv_from(mine, buf) {
+        Ok((1, _)) => pump.Gone,
+        Ok((n, _)) => pump.Packet(buf.slice(0, n)),
+        Err(_) => pump.Nothing,
+      }
+    },
+    give: (p: [u8]): bool => net.send_many(mine, app.packed(), [binary.append_bytes([], p)]).is_ok(),
+    uptime: now,
+    find: (host: string): Option[net.IpAddr] => if host == "server.test" { Some(net.ipv4_loopback()) } else { None },
+  }
+}
+
+// The side of the pump binds its own socket, and tells the address to the
+// app side with one datagram.
+function pumped(text: string, app: net.SocketAddr, box: worker.Outbox): () {
+  let Ok(conf) = config.parse(text) else {
+    return ();
+  };
+  let peers = conf.peers((_: string): Option[net.IpAddr] => None);
+  let Ok(dev) = wireguard.device(conf.key, peers, 1280, now(), clock.unix_millis()) else {
+    return ();
+  };
+  let (mine, _) = local();
+  if net.set_nonblocking(mine, true).is_err() || net.send_to(mine, [1u8], app).is_err() {
+    return ();
+  }
+  pump.run(core.core(dev, names.none().with_list("ads.test".as_bytes())), conf, phone(mine, app), box);
+}
+
+// The pump for the configuration `text`.
+function started(text: string, app: net.SocketAddr): worker.Service {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
+    pumped(text, app, box);
+    n + 1
+  });
+  s.request([])
+}
+
+function conf_text(host: string, port: i32): string {
+  let Ok(theirs) = x25519.public_key(key(16u8)) else {
+    return "";
+  };
+  f"[Interface]\nPrivateKey = {base64.encode(key(8u8))}\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = {base64.encode(theirs)}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {host}:{port}\n"
+}
+
+// The server: it gives each packet back to the phone. It returns the number
+// of its packets.
+function served(s: Socket, own dev: wireguard.Device, want: i32): (wireguard.Device, i32) {
+  let (d, seen) = (dev, 0);
+  while seen < want {
+    let Some((bytes, from)) = arrived(s) else {
+      return (d, seen);
+    };
+    let at = from.packed();
+    let (next, out) = d.receive(at, bytes, now());
+    d = next;
+    let messages = out.datagrams;
+    if let Some(p) = out.packet {
+      seen += 1;
+      let (after, back) = d.send(p.bytes(), now());
+      d = after;
+      messages = messages.concat(back.datagrams);
+    }
+    for m in messages {
+      let _ = net.send_many(s, m.to, [m.bytes]);
+    }
+  }
+  (d, seen)
+}
+
+// The server after the handshake that the pump starts with no packet.
+function met(s: Socket): Option[wireguard.Device] {
+  let mine = x25519.public_key(key(8u8)).ok()?;
+  let d = wireguard.device(key(16u8), [wireguard.peer(mine, [])], 1280, now(), clock.unix_millis()).ok()?;
+  let (hello, from) = arrived(s)?;
+  let (d2, out) = d.receive(from.packed(), hello, now());
+  for m in out.datagrams {
+    let _ = net.send_many(s, m.to, [m.bytes]);
+  }
+  Some(d2)
+}
+
+// The reports of the pump to its end, and whether it ended.
+function ended(own s: worker.Service): (pump.Report[], bool) {
+  let reports: pump.Report[] = [];
+  let (service, limit) = (s, now() + 3000);
+  while now() < limit {
+    let (next, event) = service.wait_for(200);
+    service = next;
+    match event {
+      worker.Part(bytes) => {
+        if let Some(r) = pump.decoded(utf8.from_bytes(bytes).unwrap_or("")) {
+          reports = reports.append(r);
+        }
+      },
+      worker.End => {
+        let _ = service.close();
+        return (reports, true);
+      },
+      worker.Gone(_) => {
+        return (reports, false);
+      },
+      worker.Nothing => {}
+    }
+  }
+  let _ = service.stop();
+  (reports, false)
+}
+
+const PACKETS: i32 = 200;
+
+// Sends PACKETS copies of `packet` to the pump, some at a time, so that no
+// socket is full. It gives the number that the server saw, and the number
+// that came back.
+function echoed(server: Socket, own dev: wireguard.Device, app: Socket, inside: net.SocketAddr, packet: u8[]): (i32, i32) {
+  let (d, seen, back) = (dev, 0, 0);
+  for _ in 0..PACKETS / 20 {
+    for _ in 0..20 {
+      let _ = net.send_to(app, packet, inside);
+    }
+    let (next, got) = served(server, d, 20);
+    d = next;
+    seen += got;
+    for _ in 0..got {
+      if let Some((p, _)) = arrived(app) {
+        back += if p == packet { 1 } else { 0 };
+      }
+    }
+  }
+  (seen, back)
+}
+
+function test_tunnel(): test.TestOutcome {
+  let ((server, at), (app, outside)) = (local(), local());
+  let s = started(conf_text("server.test", at.port), outside);
+  let Some((_, inside)) = arrived(app) else {
+    return test.fail("no pump");
+  };
+  let Some(dev) = met(server) else {
+    return test.fail("the pump started no handshake");
+  };
+  let packet = wire.question(false, "free.test");
+  let (seen, back) = echoed(server, dev, app, inside, packet);
+  let _ = net.send_to(app, wire.question(false, "x.ads.test"), inside);
+  let answer = match arrived(app) {
+    Some((p, _)) => p[31],
+    None => 0u8,
+  };
+  // The next report comes one second after the last one at most.
+  clock.sleep_millis(1200);
+  let (reports, end) = ended(s.cancel());
+  if reports.len() == 0 {
+    return test.fail(f"no report: {seen} {back} {end}");
+  }
+  let last = reports[reports.len() - 1];
+  let t = last.tally;
+  let bytes = (PACKETS * packet.len()) as i64;
+  test.assert_eq(f"{seen} {back} {answer} {end} {t.sent == bytes} {t.received == bytes} {t.asked} {t.blocked} {last.connected >= 0} {last.recent.join(",")}", f"{PACKETS} {PACKETS} 131 true true true {PACKETS + 1} 1 true x.ads.test")
+}
+
+// A cancel and the end of the interface both end the pump, also when it
+// does not find its server.
+function test_ends(): test.TestOutcome {
+  let (app, outside) = local();
+  let s = started(conf_text("unknown.test", 9), outside);
+  let hello = arrived(app).is_some();
+  let (_, cancelled) = ended(s.cancel());
+  let again = started(conf_text("unknown.test", 9), outside);
+  let Some((_, inside)) = arrived(app) else {
+    return test.fail("no second pump");
+  };
+  let _ = net.send_to(app, [1u8], inside);
+  let (_, gone) = ended(again);
+  test.assert_eq(f"{hello} {cancelled} {gone}", "true true true")
+}
+
+function main(): i32 {
+  let r = test.new("the pump of Fern VPN");
+  r = r.it("packets through the tunnel", test_tunnel);
+  r = r.it("the end of the pump", test_ends);
+  r.finish()
+}

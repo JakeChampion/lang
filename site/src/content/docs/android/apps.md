@@ -44,6 +44,7 @@ phones and on x86-64 emulators.
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
 | Dim | A screen that is darker than the lowest brightness, with a colour | [`fern-dim.apk`][dim] | [`dim`][dim-src] |
+| VPN | WireGuard tunnels, with block lists for names | [`fern-vpn.apk`][vpn] | [`vpn`][vpn-src] |
 | Counter | A counter of `std/android/ui` | [`fern-counter.apk`][counter] | [`counter`][counter-src] |
 | Native | The smallest NativeActivity | [`fern-native.apk`][native] | [`native`][native-src] |
 
@@ -108,6 +109,7 @@ APKs.
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
 [dim]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dim.apk
+[vpn]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-vpn.apk
 [counter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-counter.apk
 [native]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-native.apk
 [paper-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/paper
@@ -140,5 +142,6 @@ APKs.
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo
 [dim-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dim
+[vpn-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/vpn
 [counter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/counter
 [native-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/native

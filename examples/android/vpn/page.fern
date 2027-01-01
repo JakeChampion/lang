@@ -1,0 +1,697 @@
+// The program of Fern VPN: its state, its pages, its messages, and what it
+// asks of the phone. app.fern gives it the phone, and page_test.fern gives
+// it a phone of its own.
+import "core/cmp";
+import "std/android/draw";
+import "std/android/ui";
+import "std/array";
+import "std/fetch";
+import "std/filesystem";
+import "std/http";
+import "std/i32";
+import "std/i64";
+import "std/kv";
+import "std/net";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "std/wireguard/config";
+import "std/worker";
+import "files/apps";
+import "./disk";
+import "./names";
+import "./pump";
+import "./settings";
+
+@derive(cmp.Eq)
+pub enum Page { Home, One(i32), Apps, Lists, Recent, Add, Offer }
+
+// The VPN is off, Android asks the person, Android starts the service, or
+// the interface of the phone is open.
+@derive(cmp.Eq)
+pub enum State { Off, Asking, Starting, On }
+
+// What the person chose in the settings of Android for an always-on VPN.
+pub struct Rule { always: bool, lockdown: bool }
+
+@secret
+pub struct Model { set: settings.Settings, state: State, rule: Rule, report: Option[pump.Report], page: Page, problem: string, link: string, loading: bool, needle: string, apps: apps.App[], dir: string, tile: string, file: string, offer: string, due: Due }
+
+// The program: the model, and the process that moves the packets.
+pub struct App { m: Model, work: Option[worker.Service] }
+
+// What the next step does with the interface.
+enum Due { Nothing, Shut, Interface(Setup) }
+
+pub enum Kind { Tunnel, List }
+
+pub enum Consent { Given, Asked, Missing }
+
+pub enum Msg {
+  Turn,
+  Choose(i32),
+  Open(Page),
+  Back,
+  Pick(Kind),
+  Picked(Kind, string, u8[]),
+  Unread,
+  Paste,
+  Offered(string),
+  Accept,
+  Name(i32, string),
+  Remove(i32),
+  Allowed(bool),
+  Started(Rule),
+  Revoked,
+  Ended,
+  Broken,
+  Told(pump.Report),
+  Heard,
+  Use(settings.Scope),
+  Turned(string),
+  Needle(string),
+  Link(string),
+  Download,
+  Again(settings.List),
+  Listed(settings.List, string),
+  Listen(settings.List),
+  Drop(i32),
+  System,
+}
+
+// What the interface needs: the configuration, the apps with the tunnel
+// and without it, and the files of the block lists.
+@secret
+pub struct Setup { name: string, conf: config.Config, text: string, only: string[], without: string[], lists: string[] }
+
+// The phone. `consent` asks the person to allow the VPN. `start` starts the
+// service, and `Started` tells that it runs. `open` makes the interface in
+// the place of an earlier one, and starts the pump, whose events come as
+// `Heard`. `unwatch` ends those of the descriptor of a pump. `close` ends
+// the interface and the service. `tile` shows the
+// state in the Quick Settings tile.
+pub struct Phone {
+  me: string,
+  dir: string,
+  load: () => kv.Store,
+  save: (kv.Store) => bool,
+  consent: () => Consent,
+  start: () => bool,
+  open: (Setup) => own Option[worker.Service],
+  unwatch: (i32) => (),
+  close: () => (),
+  pick: (Kind) => bool,
+  paste: () => string,
+  apps: () => apps.App[],
+  tile: (bool, bool, string) => (),
+  system: () => (),
+}
+
+pub function start(phone: Phone): App {
+  let m = Model { set: settings.restored(phone.load()), state: Off, rule: Rule { always: false, lockdown: false }, report: None, page: Home, problem: "", link: "", loading: false, needle: "", apps: [], dir: phone.dir, tile: "?", file: "", offer: "", due: Nothing };
+  App { m: m, work: None }
+}
+
+// The file with the names of the list `id`.
+function list_file(dir: string, id: i32): string {
+  f"{dir}/list-{id}"
+}
+
+function failed(own m: Model, why: string): own Model {
+  Model { ...m, problem: why }
+}
+
+// The VPN is off: the interface and the service end.
+function stopped(own m: Model, why: string): own Model {
+  Model { ...m, state: Off, report: None, problem: why, due: Shut }
+}
+
+// Gives the interface the chosen tunnel.
+function opened(own m: Model, phone: Phone): own Model {
+  let Some(t) = m.set.tunnel(m.set.chosen) else {
+    return stopped(m, "Add a tunnel first.");
+  };
+  let Ok(conf) = config.parse(t.text) else {
+    return stopped(m, "The phone cannot read this tunnel.");
+  };
+  let (only, without) = m.set.apps(phone.me);
+  let lists = m.set.lists.filter((l: settings.List): bool => l.on).map((l: settings.List): string => list_file(m.dir, l.id));
+  let setup = Setup { name: t.name, conf: conf, text: t.text, only: only, without: without, lists: lists };
+  Model { ...m, state: On, report: None, problem: "", due: Interface(setup) }
+}
+
+// A change of what the interface uses opens it again.
+function changed(own m: Model, phone: Phone, set: settings.Settings): own Model {
+  let next = Model { ...m, set: set };
+  if next.state == On { opened(next, phone) } else { next }
+}
+
+function began(own m: Model, phone: Phone): own Model {
+  if !phone.start() {
+    return Model { ...m, state: Off, problem: "Android did not start the VPN. Open the app and try again." };
+  }
+  Model { ...m, state: Starting, problem: "" }
+}
+
+function turned(own m: Model, phone: Phone): own Model {
+  if m.state != Off {
+    return stopped(m, "");
+  }
+  if m.set.tunnels.len() == 0 {
+    return failed(m, "Add a tunnel first.");
+  }
+  match phone.consent() {
+    Given => {
+      return began(m, phone);
+    },
+    Asked => {
+      return Model { ...m, state: Asking, problem: "" };
+    },
+    Missing => {
+      return failed(m, "Open the app to allow the VPN.");
+    }
+  }
+}
+
+function added(own m: Model, phone: Phone, name: string, text: string): own Model {
+  match m.set.with_tunnel(name, text) {
+    Ok(set) => {
+      let next = changed(Model { ...m, problem: "" }, phone, set);
+      let id = next.set.chosen;
+      return Model { ...next, page: One(id) };
+    },
+    Err(why) => {
+      return failed(m, "This is no WireGuard configuration: " + why + ".");
+    }
+  }
+}
+
+// The VPN ended, and the person did not do it.
+function ended(own m: Model, why: string): own Model {
+  if m.state == Off { m } else { stopped(m, why) }
+}
+
+// The state after a message of the phone about its VPN.
+function heard(own m: Model, msg: Msg, phone: Phone): own Model {
+  match msg {
+    Allowed(yes) => {
+      if yes {
+        return began(m, phone);
+      }
+      return Model { ...m, state: Off, problem: "Android needs your consent for the VPN." };
+    },
+    Started(rule) => {
+      return opened(Model { ...m, rule: rule }, phone);
+    },
+    Revoked => {
+      return stopped(m, "A different VPN app took the place of this one.");
+    },
+    Ended => {
+      return ended(m, "Android stopped the VPN.");
+    },
+    Broken => {
+      return ended(m, "The VPN stopped because of an error.");
+    },
+    Told(r) => {
+      return if m.state == On { Model { ...m, report: Some(r) } } else { m };
+    },
+    _ => {
+      return m;
+    }
+  }
+}
+
+// The state after a message about the block lists.
+function listed(own m: Model, msg: Msg, phone: Phone): own Model {
+  match msg {
+    Link(text) => {
+      return Model { ...m, link: text };
+    },
+    Download | Again(_) => {
+      return Model { ...m, loading: true, problem: "" };
+    },
+    Listed(l, why) => {
+      if why != "" {
+        return Model { ...m, loading: false, problem: why };
+      }
+      let set = m.set.with_list(l);
+      return changed(Model { ...m, loading: false, link: "", problem: "" }, phone, set);
+    },
+    Listen(l) => {
+      let set = m.set.with_list(settings.List { ...l, on: !l.on });
+      return changed(m, phone, set);
+    },
+    Drop(id) => {
+      let _ = filesystem.remove(list_file(m.dir, id));
+      let set = m.set.without_list(id);
+      return changed(m, phone, set);
+    },
+    _ => {
+      return m;
+    }
+  }
+}
+
+function opens(own m: Model, page: Page, phone: Phone): own Model {
+  let found = if page == Apps && m.apps.len() == 0 { phone.apps() } else { m.apps };
+  Model { ...m, page: page, apps: found, problem: "" }
+}
+
+function picked(own m: Model, kind: Kind, name: string, bytes: u8[], phone: Phone): own Model {
+  match kind {
+    Tunnel => {
+      let Ok(text) = utf8.from_bytes(bytes) else {
+        return failed(m, "This file is no text.");
+      };
+      return added(m, phone, name, text);
+    },
+    List => {
+      return Model { ...m, loading: true, problem: "" };
+    }
+  }
+}
+
+// fern-lint: allow cyclomatic-complexity
+function update(own m: Model, msg: Msg, phone: Phone): own Model {
+  match msg {
+    Turn => {
+      return turned(m, phone);
+    },
+    Choose(id) => {
+      let set = settings.Settings { ...m.set, chosen: id };
+      return changed(m, phone, set);
+    },
+    Open(page) => {
+      return opens(m, page, phone);
+    },
+    Back => {
+      return Model { ...m, page: Home, problem: "" };
+    },
+    Pick(kind) => {
+      return if phone.pick(kind) { m } else { failed(m, "The phone has no app that opens files.") };
+    },
+    Picked(kind, name, bytes) => {
+      return picked(m, kind, name, bytes, phone);
+    },
+    Unread => {
+      return failed(m, "The phone could not read this file.");
+    },
+    Paste => {
+      return added(m, phone, "", phone.paste());
+    },
+    // Each app can send a text, so the person looks at it first.
+    Offered(text) => {
+      return Model { ...m, offer: text, page: Offer, problem: "" };
+    },
+    Accept => {
+      let text = m.offer;
+      return added(Model { ...m, offer: "" }, phone, "", text);
+    },
+    Name(id, text) => {
+      return Model { ...m, set: m.set.renamed(id, text) };
+    },
+    Remove(id) => {
+      let was = m.state == On && m.set.chosen == id;
+      let set = m.set.without_tunnel(id);
+      let next = Model { ...m, set: set, page: Home, problem: "" };
+      return if was { stopped(next, "") } else { next };
+    },
+    Use(scope) => {
+      let set = settings.Settings { ...m.set, scope: scope };
+      return changed(m, phone, set);
+    },
+    Turned(package) => {
+      let set = m.set.with_app_turned(package);
+      return changed(m, phone, set);
+    },
+    Needle(text) => {
+      return Model { ...m, needle: text };
+    },
+    System => {
+      phone.system();
+      return m;
+    },
+    Link(_) | Download | Again(_) | Listed(_, _) | Listen(_) | Drop(_) => {
+      return listed(m, msg, phone);
+    },
+    _ => {
+      return heard(m, msg, phone);
+    }
+  }
+}
+
+// Ends a pump.
+function dropped(own work: Option[worker.Service], phone: Phone): () {
+  if let Some(s) = work {
+    phone.unwatch(s.event_fd());
+    let _ = s.stop();
+  }
+}
+
+// Does what the model asks for the interface. The new interface opens
+// before the old pump ends, so no packet goes past the VPN between them.
+function settled(own a: App, phone: Phone): own App {
+  let App { m, work } = a;
+  match m.due {
+    Nothing => {
+      return App { m: m, work: work };
+    },
+    Shut => {
+      dropped(work, phone);
+      phone.close();
+      return App { m: Model { ...m, due: Nothing }, work: None };
+    },
+    Interface(setup) => {
+      let next = phone.open(setup);
+      dropped(work, phone);
+      if next.is_none() {
+        phone.close();
+        return App { m: Model { ...stopped(m, "Android did not accept this tunnel."), due: Nothing }, work: None };
+      }
+      return App { m: Model { ...m, due: Nothing }, work: next };
+    }
+  }
+}
+
+// The message of an event of the pump. Its end is an error, because the
+// program stops the pump in a different way.
+function event_message(e: worker.Event): Option[Msg] {
+  match e {
+    worker.Part(bytes) => match pump.decoded(utf8.from_bytes_lossy(bytes)) {
+      Some(r) => Some(Told(r)),
+      None => None,
+    },
+    worker.Nothing => None,
+    worker.End | worker.Gone(_) => Some(Broken),
+  }
+}
+
+function heard_pump(own a: App, phone: Phone): own App {
+  let App { m, work } = a;
+  let Some(s) = work else {
+    return App { m: m, work: None };
+  };
+  let (next, event) = s.poll();
+  match event_message(event) {
+    Some(msg) => {
+      return settled(App { m: update(m, msg, phone), work: Some(next) }, phone);
+    },
+    None => {
+      return App { m: m, work: Some(next) };
+    }
+  }
+}
+
+pub function step(own a: App, msg: Msg, phone: Phone): own App {
+  if let Heard = msg {
+    return heard_pump(a, phone);
+  }
+  let App { m, work } = a;
+  settled(App { m: update(m, msg, phone), work: work }, phone)
+}
+
+// The most bytes of a block list.
+const MOST_LIST: i32 = 100000000;
+
+// Writes the names of `text` to the file of the list `l`.
+pub function kept(dir: string, l: settings.List, text: [u8]): Msg {
+  let found = names.none().with_list(text);
+  if found.count == 0 {
+    return Listed(l, "This list has no names.");
+  }
+  if !disk.write(list_file(dir, l.id), found.saved()) {
+    return Listed(l, "The phone has no room for this list.");
+  }
+  Listed(settings.List { ...l, count: found.count }, "")
+}
+
+function downloaded(dir: string, l: settings.List): Msg {
+  let limits = http.HttpLimits { ...http.limits(), body: MOST_LIST };
+  match fetch.send(fetch.get(l.source).with_limits(limits)) {
+    Ok(r) => if r.status == 200 { kept(dir, l, r.body_bytes()) } else { Listed(l, f"The server answered with the status {r.status}.") },
+    Err(e) => Listed(l, f"The list did not arrive: {e.message()}."),
+  }
+}
+
+// The name of a list from its link: the name of the server.
+function host_of(link: string): string {
+  let rest = link.remove_prefix("https://").remove_prefix("http://");
+  rest.split("/")[0]
+}
+
+function full_link(text: string): string {
+  let t = text.trim();
+  if t.starts_with("https://") || t.starts_with("http://") { t } else { "https://" + t }
+}
+
+// The work of a list runs in a process of its own, because a list can have
+// a million names.
+function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
+  let dir = m.dir;
+  let id = m.set.next_list();
+  match msg {
+    Picked(List(), name, bytes) => {
+      let l = settings.List { id: id, name: name, source: "", count: 0, on: true };
+      return [worker.spawn((): Msg => kept(dir, l, bytes))];
+    },
+    Download => {
+      let link = full_link(m.link);
+      let l = settings.List { id: id, name: host_of(link), source: link, count: 0, on: true };
+      return [worker.spawn((): Msg => downloaded(dir, l))];
+    },
+    Again(l) => {
+      return [worker.spawn((): Msg => downloaded(dir, l))];
+    },
+    _ => {
+      return [];
+    }
+  }
+}
+
+// The words for the state of the VPN.
+pub function status(m: Model): string {
+  if m.state == Off {
+    return "Off";
+  }
+  if m.state != On {
+    return "Starting";
+  }
+  let Some(r) = m.report else {
+    return "Waiting for the server";
+  };
+  if r.connected < 0 { "Waiting for the server" } else { "Connected" }
+}
+
+// Gives the phone the tile and the file when they are not the same as the
+// last time.
+function effects(own m: Model, phone: Phone): own Model {
+  let name = match m.set.tunnel(m.set.chosen) {
+    Some(t) => t.name,
+    None => "",
+  };
+  let about = if m.state != Off { status(m) } else if m.problem != "" { "Open the app" } else { name };
+  let tile = f"{about}|{m.state != Off}|{m.set.tunnels.len() > 0}";
+  if tile != m.tile {
+    phone.tile(m.set.tunnels.len() > 0, m.state != Off, about);
+  }
+  let k = m.set.saved();
+  let file = k.encode();
+  let bad = file != m.file && !phone.save(k);
+  Model { ...m, tile: tile, file: file, problem: if bad { "The phone did not save your change." } else { m.problem } }
+}
+
+function size_text(n: i64): string {
+  if n < 1000000i64 {
+    return f"{n / 1000} kB";
+  }
+  if n < 1000000000i64 {
+    return f"{n / 1000000}.{n / 100000 % 10} MB";
+  }
+  f"{n / 1000000000}.{n / 100000000 % 10} GB"
+}
+
+function words(title: string, about: string): ui.El[Msg] {
+  let lines: ui.El[Msg][] = [ui.text(title)];
+  if about != "" {
+    lines = lines.append(ui.text(about).sized(14.0).colored(ui.Muted));
+  }
+  ui.column(lines).spaced(2.0).grow(1.0)
+}
+
+function switch_row(title: string, about: string, on: bool, m: Msg): ui.El[Msg] {
+  let state = if on { "on" } else { "off" };
+  ui.row([words(title, about), ui.toggle(on, title, m)]).aligned(ui.Center).spaced(16.0).padding_xy(0.0, 12.0).wide().on_tap(m).described([title, about, state].filter((w: string): bool => w != "").join(", "))
+}
+
+function link_row(title: string, about: string, page: Page): ui.El[Msg] {
+  ui.row([words(title, about)]).aligned(ui.Center).padding_xy(0.0, 12.0).wide().on_tap(Open(page)).described(title + ", " + about)
+}
+
+function choice(title: string, on: bool, m: Msg): ui.El[Msg] {
+  let state = if on { "selected" } else { "not selected" };
+  ui.row([ui.radio(on, title, m), ui.text(title).wide()]).aligned(ui.Center).wide().on_tap(m).described(title + ", " + state)
+}
+
+function muted(text: string): ui.El[Msg] {
+  ui.text(text).sized(14.0).colored(ui.Muted)
+}
+
+function tunnel_row(t: settings.Tunnel, chosen: bool): ui.El[Msg] {
+  ui.row([choice(t.name, chosen, Choose(t.id)).grow(1.0), ui.text_button("Details", Open(One(t.id))).described("Details of " + t.name)]).aligned(ui.Center).wide()
+}
+
+function counted(n: i32, one: string, many: string): string {
+  if n == 1 { "1 " + one } else { f"{n} {many}" }
+}
+
+function apps_text(s: settings.Settings): string {
+  let n = counted(s.packages.len(), "app", "apps");
+  match s.scope {
+    Every => "Each app uses the tunnel",
+    Only => "Only " + n,
+    Without => "Each app but " + n,
+  }
+}
+
+function traffic(r: pump.Report): ui.El[Msg] {
+  let t = r.tally;
+  let blocked = if t.blocked > 0 { [link_row("Blocked names", f"{t.blocked} of {t.asked} questions", Recent)] } else { [] };
+  ui.card([muted(f"Sent {size_text(t.sent)}, received {size_text(t.received)}")].concat(blocked)).wide()
+}
+
+function home(m: Model): ui.El[Msg][] {
+  let s = m.set;
+  let kids: ui.El[Msg][] = [];
+  if s.tunnels.len() == 0 {
+    kids = kids.append(ui.card([ui.text("Add your first tunnel").sized(18.0).weighted(500), muted("Your VPN provider, your router or your server gives you a WireGuard configuration: a file, a text or a QR code."), ui.button("Add a tunnel", Open(Add))]).spaced(12.0).wide());
+  } else {
+    kids = kids.append(ui.card([switch_row("VPN", status(m), m.state != Off, Turn)]).wide());
+  }
+  if let Some(r) = m.report {
+    kids = kids.append(traffic(r));
+  }
+  if s.tunnels.len() > 0 {
+    let rows = s.tunnels.map((t: settings.Tunnel): ui.El[Msg] => tunnel_row(t, t.id == s.chosen));
+    kids = kids.append(ui.card(rows.append(ui.text_button("Add a tunnel", Open(Add)))).wide());
+  }
+  let on = s.lists.filter((l: settings.List): bool => l.on).len();
+  let about = if m.rule.lockdown { "Always on, and nothing goes past it" } else if m.rule.always { "Always on" } else { "Turn on \"Always-on VPN\" in Android" };
+  kids.append(ui.card([link_row("Apps", apps_text(s), Apps), ui.divider(), link_row("Block lists", if on == 0 { "None" } else { counted(on, "list", "lists") }, Lists), ui.divider(), ui.row([words("Always-on VPN", about)]).padding_xy(0.0, 12.0).wide().on_tap(System).described("Always-on VPN, " + about)]).wide())
+}
+
+function add_page(): ui.El[Msg][] {
+  [
+    ui.card([ui.text("From a file").weighted(500), muted("A file with the name of the tunnel, such as home.conf."), ui.button("Open a file", Pick(Tunnel))]).spaced(12.0).wide(),
+    ui.card([ui.text("From a text").weighted(500), muted("Copy the configuration in a different app, and come back. For a QR code, scan it with Fern Scan and copy its text."), ui.button("Paste", Paste)]).spaced(12.0).wide(),
+  ]
+}
+
+function fact(title: string, value: string): ui.El[Msg][] {
+  if value == "" { [] } else { [words(title, value)] }
+}
+
+function facts(c: config.Config): ui.El[Msg][] {
+  let servers = c.peers.filter((p: config.Peer): bool => p.host != "").map((p: config.Peer): string => f"{p.host}:{p.port}");
+  let out = fact("Server", servers.join(", ")).concat(fact("Your addresses", c.addresses.map((a: config.Address): string => a.to_string()).join(", ")));
+  out = out.concat(fact("DNS", c.dns.map((a: net.IpAddr): string => a.to_string()).join(", ")));
+  out.concat(fact("Lines that Android does not use", c.ignored.join(", ")))
+}
+
+function one(m: Model, id: i32): ui.El[Msg][] {
+  let Some(t) = m.set.tunnel(id) else {
+    return [];
+  };
+  let rows: ui.El[Msg][] = match config.parse(t.text) {
+    Ok(c) => facts(c),
+    Err(_) => [],
+  };
+  [
+    ui.field("name", t.name, "Name").on_edit((text: string): Msg => Name(id, text)),
+    ui.card(rows).spaced(12.0).wide(),
+    ui.outlined_button("Remove this tunnel", Remove(id)),
+  ]
+}
+
+// The tunnel that a different app sent.
+function offer(m: Model): ui.El[Msg][] {
+  match config.parse(m.offer) {
+    Ok(c) => [muted("A different app sent this tunnel. With it, the owner of the server gets the traffic of your phone. Add it only when you know the server."), ui.card(facts(c)).spaced(12.0).wide(), ui.button("Add this tunnel", Accept), ui.outlined_button("No", Back)],
+    Err(e) => [ui.text[Msg](f"A different app sent a text that is no WireGuard configuration: {e.message()}.")],
+  }
+}
+
+// The list of the apps comes one row at a time, because a phone has some
+// hundred of them.
+function apps_page(m: Model): ui.El[Msg][] {
+  let s = m.set;
+  let head: ui.El[Msg][] = [
+    choice("Each app uses the tunnel", s.scope == settings.Every, Use(settings.Every)),
+    choice("Only the apps of the list", s.scope == settings.Only, Use(settings.Only)),
+    choice("Each app but those of the list", s.scope == settings.Without, Use(settings.Without)),
+  ];
+  if s.scope == settings.Every {
+    return head;
+  }
+  let rows = apps.shown(m.apps, m.needle, true).map((a: apps.App): ui.El[Msg] => {
+    let on = s.packages.contains(a.package);
+    ui.labelled_checkbox(on, a.label, Turned(a.package)).wide()
+  });
+  head.append(ui.field("needle", m.needle, "Search the apps").on_edit((text: string): Msg => Needle(text))).concat(rows)
+}
+
+function list_card(l: settings.List, loading: bool): ui.El[Msg] {
+  let again: ui.El[Msg][] = if l.source == "" || loading { [] } else { [ui.text_button("Update", Again(l)).described("Update " + l.name)] };
+  ui.card([switch_row(l.name, counted(l.count, "name", "names"), l.on, Listen(l)), ui.row(again.append(ui.text_button("Remove", Drop(l.id)).described("Remove " + l.name))).spaced(8.0)]).wide()
+}
+
+function lists_page(m: Model): ui.El[Msg][] {
+  let rows = m.set.lists.map((l: settings.List): ui.El[Msg] => list_card(l, m.loading));
+  let add: ui.El[Msg][] = if m.loading { [muted("Reading the list")] } else {
+    [ui.field("link", m.link, "Link of a list").on_edit((text: string): Msg => Link(text)).on_submit(Download), ui.button("Download", Download), ui.outlined_button("Open a file", Pick(List))]
+  };
+  [muted("While the VPN is on, the phone finds no address for a name of your lists. A list is a hosts file, one name for each line, or the domain rules of an ad blocker. An app that uses its own encrypted DNS goes past the lists, and so does \"Private DNS\" of Android.")].concat(rows).append(ui.card(add).spaced(12.0).wide())
+}
+
+function recent_page(m: Model): ui.El[Msg][] {
+  let Some(r) = m.report else {
+    return [muted("The VPN is off.")];
+  };
+  let rows: ui.El[Msg][] = [];
+  let i = r.recent.len() - 1;
+  while i >= 0 {
+    rows = rows.append(ui.text(r.recent[i]));
+    i -= 1;
+  }
+  rows
+}
+
+function framed(m: Model, title: string, name: string, kids: ui.El[Msg][]): ui.El[Msg] {
+  let back: Option[Msg] = if m.page == Home { None } else { Some(Back) };
+  let all = if m.problem == "" { kids } else { [ui.card([ui.text[Msg](m.problem).colored(ui.Error)]).wide()].concat(kids) };
+  ui.column([ui.app_bar(title, back, []), ui.column(all).stretched().spaced(12.0).padding(16.0).scroll(name).wide().tall()]).wide().tall()
+}
+
+pub function view(a: App, _: ui.Screen): ui.El[Msg] {
+  let m = a.m;
+  match m.page {
+    Home => framed(m, "Fern VPN", "home", home(m)),
+    One(id) => framed(m, "Tunnel", "one", one(m, id)),
+    Apps => framed(m, "Apps", "apps", apps_page(m)),
+    Lists => framed(m, "Block lists", "lists", lists_page(m)),
+    Recent => framed(m, "Blocked names", "recent", recent_page(m)),
+    Add => framed(m, "Add a tunnel", "add", add_page()),
+    Offer => framed(m, "A shared tunnel", "offer", offer(m)),
+  }
+}
+
+pub function program(phone: Phone): ui.Program[App, Msg] {
+  let base = ui.program(view, (own a: App, msg: Msg): own App => step(a, msg, phone)).with_jobs((a: App, msg: Msg): own worker.Worker[Msg][] => jobs(a.m, msg));
+  base.with_effects((own a: App): own App => {
+    let App { m, work } = a;
+    App { m: effects(m, phone), work: work }
+  }).with_close((own a: App): own App => {
+    let App { m, work } = a;
+    dropped(work, phone);
+    App { m: m, work: None }
+  }).with_back((a: App): Option[Msg] => if a.m.page == Home { None } else { Some(Back) }).with_theme((dark: bool): ui.Theme => ui.seeded(draw.rgb(36, 110, 92), dark))
+}

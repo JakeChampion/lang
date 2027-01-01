@@ -1,0 +1,327 @@
+// Runs the program on the simulator of std/android/ui/sim with a phone that
+// writes down what the program asks. With VPN_UI_PNG set to a directory, it
+// writes each page there as a PNG file.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/array";
+import "std/option";
+import "std/poll";
+import "std/signal";
+import "std/worker";
+import "std/base64";
+import "std/filesystem";
+import "std/kv";
+import "std/result";
+import "std/string";
+import "std/test";
+import "files/apps";
+import "./core";
+import "./names";
+import "./page";
+import "./pump";
+import "./settings";
+import "./wire";
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found = ws.map((w: i32): Option[fonts.Found] => fonts.find_in("../paper/testfonts", "Roboto", w));
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
+}
+
+// What a phone holds: its file, the answer for the consent, its clipboard,
+// and the calls of the program.
+struct Fake { file: Cell[kv.Store], consent: Cell[i32], clip: string, calls: Cell[string], dir: string }
+
+function fake(): Fake {
+  Fake { file: cell_new(kv.empty("")), consent: cell_new(0), clip: conf("home.test"), calls: cell_new(""), dir: testkit_dir() }
+}
+
+function testkit_dir(): string {
+  filesystem.make_temporary_directory("vpn").unwrap_or("/tmp")
+}
+
+function conf(host: string): string {
+  let key = base64.encode(wire.zeros(31).append(64u8));
+  let peer = base64.encode([9u8].concat(wire.zeros(31)));
+  f"[Interface]\nPrivateKey = {key}\nAddress = 10.0.0.2/32, fd00::2/128\nDNS = 10.0.0.1\nPostUp = true\n[Peer]\nPublicKey = {peer}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = {host}:51820\n"
+}
+
+function call(f: Fake, s: string): () {
+  f.calls.set(f.calls.get() + s + ";");
+}
+
+// The calls since the last time.
+function taken(f: Fake): string {
+  let out = f.calls.get();
+  f.calls.set("");
+  out
+}
+
+function phone(f: Fake): page.Phone {
+  page.Phone {
+    me: "dev.fern.vpn",
+    dir: f.dir,
+    load: (): kv.Store => f.file.get(),
+    save: (k: kv.Store): bool => {
+      f.file.set(k);
+      true
+    },
+    consent: (): page.Consent => match f.consent.get() {
+      0 => page.Given,
+      1 => page.Asked,
+      _ => page.Missing,
+    },
+    start: (): bool => {
+      call(f, "start");
+      true
+    },
+    open: (s: page.Setup): own Option[worker.Service] => {
+      call(f, f"open {s.name} {s.conf.peers[0].host} only={s.only.join(",")} without={s.without.join(",")} lists={s.lists.len()}");
+      if s.conf.peers[0].host == "none.test" { None } else { Some(reporter()) }
+    },
+    unwatch: (_: i32): () => {},
+    close: (): () => call(f, "close"),
+    pick: (k: page.Kind): bool => {
+      call(f, "pick");
+      true
+    },
+    paste: (): string => f.clip,
+    apps: (): apps.App[] => [app("dev.fern.zebra", "Zebra"), app("dev.fern.notes", "Notes")],
+    tile: (ready: bool, on: bool, about: string): () => call(f, f"tile {ready} {on} {about}"),
+    system: (): () => call(f, "system"),
+  }
+}
+
+// A pump that gives one report, and then waits for its stop.
+function reporter(): own worker.Service {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
+    let _ = box.emit(report().encode());
+    let _ = poll.wait([box.stop_fd()], 60000);
+    n
+  });
+  s.request([])
+}
+
+function report(): pump.Report {
+  pump.Report { tally: core.Tally { sent: 12345678, received: 5600000000, asked: 40, blocked: 3 }, connected: 2, recent: ["a.test", "b.test"] }
+}
+
+// The program after the next event of its pump.
+function after_event(own s: sim.Sim[page.App, page.Msg]): own sim.Sim[page.App, page.Msg] {
+  if let Some(w) = s.shell.app.work {
+    let _ = poll.wait([w.event_fd()], 10000);
+  }
+  sim.send(s, page.Heard)
+}
+
+function app(package: string, label: string): apps.App {
+  apps.App { package: package, label: label, version: "1", path: "", splits: [], system: false, size: 0 }
+}
+
+function opened(f: Fake): sim.Sim[page.App, page.Msg] {
+  sim.start(page.start(phone(f)), page.program(phone(f)), test_fonts(), 1080, 2400, 2.75)
+}
+
+// The app with one tunnel, on its first page.
+function ready(f: Fake): sim.Sim[page.App, page.Msg] {
+  let s = sim.back(sim.send(opened(f), page.Picked(page.Tunnel, "home.conf", conf("home.test").bytes())));
+  let _ = taken(f);
+  s
+}
+
+function connected(f: Fake): sim.Sim[page.App, page.Msg] {
+  let s = sim.send(sim.tap(ready(f), "VPN"), page.Started(page.Rule { always: false, lockdown: false }));
+  let _ = taken(f);
+  s
+}
+
+function saved(s: sim.Sim[page.App, page.Msg], name: string): () {
+  if let Some(out) = env("VPN_UI_PNG") {
+    let fr = sim.picture(s);
+    let _ = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The person adds a tunnel from the clipboard, and the page of it shows its
+// server. A text that is no configuration gives the reason.
+function test_add(): test.TestOutcome {
+  let f = fake();
+  let s = opened(f);
+  saved(s, "first");
+  s = sim.tap(s, "Add a tunnel");
+  saved(s, "add");
+  s = sim.send(s, page.Picked(page.Tunnel, "bad.conf", "[Interface]\nMTU = 1\n".bytes()));
+  let refused = s.shell.app.m.set.tunnels.len() == 0 && s.shell.app.m.problem != "";
+  s = sim.tap(s, "Paste");
+  saved(s, "tunnel");
+  let shown = sim.shows(s, "home.test:51820") && sim.shows(s, "10.0.0.2/32, fd00::2/128") && sim.shows(s, "10.0.0.1") && sim.shows(s, "PostUp");
+  s = sim.back(sim.back(sim.type_in(s, "name", "Home")));
+  let again = page.start(phone(f));
+  test.assert_eq(f"{refused} {shown} {s.shell.app.m.problem == ""} {sim.shows(s, "VPN") && sim.shows(s, "Home")} {again.m.set.tunnels[0].name} {again.m.set.chosen} {taken(f)}", "true true true true Home 1 tile false false ;tile false false Open the app;tile true false Tunnel;tile true false Home;")
+}
+
+// A text of a different app waits for the person, and changes no tunnel
+// before that.
+function test_offer(): test.TestOutcome {
+  let f = fake();
+  let s = sim.send(connected(f), page.Offered(conf("other.test")));
+  saved(s, "offer");
+  let waits = sim.shows(s, "other.test:51820") && s.shell.app.m.set.tunnels.len() == 1 && taken(f) == "";
+  let no = sim.tap(s, "No");
+  let same = no.shell.app.m.set.tunnels.len() == 1 && sim.shows(no, "VPN");
+  let yes = sim.tap(sim.send(no, page.Offered(conf("other.test"))), "Add this tunnel");
+  let bad = sim.send(yes, page.Offered("hello"));
+  test.assert_eq(f"{waits} {same} {bad.shell.app.m.set.chosen} {sim.shows(bad, "Add this tunnel")} {taken(f)}", "true true 2 false open Tunnel other.test only= without=dev.fern.vpn lists=0;")
+}
+
+// The switch asks for the consent, starts the service, and opens the
+// interface. The report shows the traffic.
+function test_connect(): test.TestOutcome {
+  let f = fake();
+  let s = ready(f);
+  saved(s, "off");
+  f.consent.set(1);
+  s = sim.tap(s, "VPN");
+  let asked = taken(f);
+  s = sim.send(s, page.Allowed(true));
+  s = sim.send(s, page.Started(page.Rule { always: true, lockdown: false }));
+  let open = taken(f);
+  let waits = sim.shows(s, "Waiting for the server") && sim.shows(s, "Always on");
+  s = after_event(s);
+  saved(s, "on");
+  let shown = sim.shows(s, "Connected") && sim.shows(s, "Sent 12.3 MB, received 5.6 GB") && sim.shows(s, "3 of 40 questions");
+  s = sim.tap(s, "Blocked names");
+  let names = sim.shows(s, "b.test");
+  let _ = taken(f);
+  s = sim.tap(sim.back(s), "VPN");
+  test.assert_eq(f"{asked}|{open}|{waits} {shown} {names} {sim.shows(s, "Off")} {taken(f)}", "tile true true Starting;|start;open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server;|true true true true close;tile true false home;")
+}
+
+// A pump that ends by itself is an error, and a tunnel that Android does
+// not take gives a note.
+function test_broken(): test.TestOutcome {
+  let f = fake();
+  let s = after_event(connected(f));
+  let _ = taken(f);
+  if let Some(w) = s.shell.app.work {
+    let _ = signal.send(w.pid().unwrap_or(0), 9);
+  }
+  s = after_event(s);
+  let dead = f"{s.shell.app.m.problem} {s.shell.app.work.is_none()} {taken(f)}";
+  s = sim.send(sim.back(s), page.Picked(page.Tunnel, "none.conf", conf("none.test").bytes()));
+  s = sim.send(sim.send(s, page.Turn), page.Started(page.Rule { always: false, lockdown: false }));
+  test.assert_eq(f"{dead}{s.shell.app.m.problem} {s.shell.app.work.is_none()}", "The VPN stopped because of an error. true close;tile true false Open the app;Android did not accept this tunnel. true")
+}
+
+// What Android can do to the VPN, and what it gives after that.
+function test_ends(): test.TestOutcome {
+  let out: string[] = [];
+  for msg in [page.Revoked, page.Ended, page.Broken] {
+    let f = fake();
+    let s = sim.send(connected(f), msg);
+    out = out.append(f"{s.shell.app.m.problem} {taken(f)}");
+  }
+  let f = fake();
+  f.consent.set(1);
+  let s = sim.send(sim.tap(ready(f), "VPN"), page.Allowed(false));
+  let quiet = sim.send(ready(fake()), page.Ended).shell.app.m.problem;
+  out = out.append(f"{s.shell.app.m.problem}{quiet}");
+  let tail = "close;tile true false Open the app;";
+  test.assert_eq(out.join("\n"), f"A different VPN app took the place of this one. {tail}\nAndroid stopped the VPN. {tail}\nThe VPN stopped because of an error. {tail}\nAndroid needs your consent for the VPN.")
+}
+
+// Android starts an always-on VPN with no tap, also when there is no tunnel.
+function test_always_on(): test.TestOutcome {
+  let f = fake();
+  let none = sim.send(opened(f), page.Started(page.Rule { always: true, lockdown: true }));
+  let first = taken(f);
+  let s = sim.send(ready(f), page.Started(page.Rule { always: true, lockdown: true }));
+  test.assert_eq(f"{first}{none.shell.app.m.problem} {taken(f)} {sim.shows(s, "Always on, and nothing goes past it")}", "close;tile false false Open the app;Add a tunnel first. open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server; true")
+}
+
+// A change of the apps opens the interface again.
+function test_apps(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(connected(f), "Apps");
+  let plain = sim.shows(s, "Zebra");
+  s = sim.tap(s, "Only the apps of the list");
+  let only = taken(f);
+  s = sim.tap(s, "Notes");
+  saved(s, "apps");
+  let notes = taken(f);
+  s = sim.tap(s, "Each app but those of the list");
+  let but = taken(f);
+  s = sim.type_in(s, "needle", "zeb");
+  let found = sim.shows(s, "Zebra") && !sim.shows(s, "Notes");
+  // The first back closes the keyboard.
+  s = sim.back(sim.back(s));
+  test.assert_eq(f"{plain} {only}{notes}{but} {found} {sim.shows(s, "Each app but 1 app")}", "false open home home.test only= without=dev.fern.vpn lists=0;open home home.test only=dev.fern.notes without= lists=0;open home home.test only= without=dev.fern.notes,dev.fern.vpn lists=0; true true")
+}
+
+// A list from a file: a job writes its names, and the interface uses them.
+function test_lists(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(connected(f), "Block lists");
+  s = sim.jobs_done(sim.send(s, page.Picked(page.List, "my list", "0.0.0.0 ads.test\n0.0.0.0 track.test\n".bytes())));
+  saved(s, "lists");
+  let set = names.none().with_saved(filesystem.read_bytes(f.dir + "/list-1").unwrap_or([]));
+  let open = taken(f);
+  let shown = sim.shows(s, "2 names") && set.has("x.ads.test".as_bytes());
+  s = sim.jobs_done(sim.send(s, page.Picked(page.List, "empty", "# no names".bytes())));
+  let refused = s.shell.app.m.problem;
+  s = sim.tap(s, "my list");
+  let off = taken(f);
+  s = sim.tap(s, "Remove");
+  let gone = filesystem.read_bytes(f.dir + "/list-1").is_err() && s.shell.app.m.set.lists.len() == 0;
+  test.assert_eq(f"{open}|{shown}|{refused}|{off}|{gone}", "open home home.test only= without=dev.fern.vpn lists=1;|true|This list has no names.|open home home.test only= without=dev.fern.vpn lists=0;|true")
+}
+
+// A link with no server gives a note, and the page works again.
+function test_no_server(): test.TestOutcome {
+  let s = sim.tap(ready(fake()), "Block lists");
+  s = sim.type_in(s, "link", "http://127.0.0.1:1/list");
+  s = sim.jobs_done(sim.tap(s, "Download"));
+  test.assert_eq(f"{s.shell.app.m.problem.starts_with("The list did not arrive")} {s.shell.app.m.loading} {s.shell.app.m.set.lists.len()}", "true false 0")
+}
+
+// A second tunnel, its choice, and the end of both.
+function test_two(): test.TestOutcome {
+  let f = fake();
+  let s = sim.back(sim.send(connected(f), page.Picked(page.Tunnel, "work.conf", conf("work.test").bytes())));
+  saved(s, "two");
+  let second = taken(f);
+  s = sim.tap(s, "home");
+  let first = taken(f);
+  s = sim.tap(sim.tap(s, "Details of home"), "Remove this tunnel");
+  let off = taken(f);
+  let left = s.shell.app.m.set;
+  s = sim.tap(sim.tap(s, "Details of work"), "Remove this tunnel");
+  test.assert_eq(f"{second}{first}{off} {left.chosen} {sim.shows(s, "Add your first tunnel")} {s.shell.app.m.set.chosen}", "open work work.test only= without=dev.fern.vpn lists=0;open home home.test only= without=dev.fern.vpn lists=0;close;tile true false work; 2 true 0")
+}
+
+function test_file(): test.TestOutcome {
+  let s = settings.Settings { tunnels: [settings.Tunnel { id: 3, name: "a\tb", text: "x\ny" }], chosen: 3, scope: settings.Without, packages: ["a.b", "c.d"], lists: [settings.List { id: 2, name: "l", source: "https://x", count: 9, on: false }] };
+  let b = settings.restored(kv.decode("", s.saved().encode()).unwrap_or(kv.empty("")));
+  let e = settings.restored(kv.empty(""));
+  test.assert_eq(f"{b.saved().encode() == s.saved().encode()} {b.tunnels[0].text == "x\ny"} {b.lists[0].on} {b.lists[0].count} {e.tunnels.len()} {settings.name_of(" office.conf")} {settings.name_of(".conf")}", "true true false 9 0 office Tunnel")
+}
+
+function main(): i32 {
+  let r = test.new("the pages of Fern VPN");
+  r = r.it("a new tunnel", test_add);
+  r = r.it("a tunnel of a different app", test_offer);
+  r = r.it("the switch", test_connect);
+  r = r.it("a pump that ends", test_broken);
+  r = r.it("the ends of the VPN", test_ends);
+  r = r.it("an always-on VPN", test_always_on);
+  r = r.it("the apps", test_apps);
+  r = r.it("the block lists", test_lists);
+  r = r.it("a list with no server", test_no_server);
+  r = r.it("two tunnels", test_two);
+  r = r.it("the file", test_file);
+  r.finish()
+}
