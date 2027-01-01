@@ -61415,11 +61415,15 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       }
     }
   }
-  if let ast.ExprBinary(b) = signed_operand(e) {
-    if settled_number(want) && number_lambda_call(e) {
-      let seeded = lit_seed_lambda_args(signed_operand(e), s, st);
-      if takes_number(e, want, lit_keyed(s, seeded)) {
+  if settled_number(want) && number_lambda_call(e) {
+    let operand = signed_operand(e);
+    let seeded = lit_seed_lambda_args(operand, s, st);
+    if takes_number(operand, want, lit_keyed(s, seeded), seeded) {
+      if let ast.ExprBinary(b) = operand {
         return lit_demand(b.right, want, s, lit_demand(b.left, want, s, seeded));
+      }
+      if let ast.ExprUnary(_) = e {
+        return lit_demand(operand, want, s, seeded);
       }
     }
   }
@@ -63000,11 +63004,22 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
 }
 
 // takes_number is true when each operand of the arithmetic e has the number
-// type want, or is a literal or an open generic call that can take it.
-function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+// type want, or is a literal, an open literal local or an open generic call
+// that can take it.
+function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): bool {
   let operand = signed_operand(e);
   if let ast.ExprBinary(b) = operand {
-    return ast.gives_integer(b.op) && takes_number(b.left, want, s) && takes_number(b.right, want, s);
+    return ast.gives_integer(b.op) && takes_number(b.left, want, s, st) && takes_number(b.right, want, s, st);
+  }
+  let group = lit_place_type(operand, s);
+  if lit_id(group) >= 0 {
+    if lit_width_given(group, st) {
+      return type_eq(st.width_types[st.width[lit_find(st, lit_id(group))]], want);
+    }
+    return lit_open_int_group(group, st) == is_integer(want);
+  }
+  if is_integer(want) && open_tree(operand, s) && !call_keeps_float(operand, want, s) {
+    return true;
   }
   let t = check_expr(operand, s);
   if open_literal_call(operand, s) || numeric_literal_kind(operand) != NoLiteral {
@@ -63021,7 +63036,7 @@ function number_lambda_call(e: ast.Expr): bool {
     return ast.gives_integer(b.op) && (number_lambda_call(b.left) || number_lambda_call(b.right));
   }
   if let ast.ExprCall(c) = operand {
-    return !ast.is_value_block(c) && holds_lambda(c.args);
+    return !ast.is_value_block(c) && (holds_lambda(c.args) || c.args.any(number_lambda_call));
   }
   false
 }
