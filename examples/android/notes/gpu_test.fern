@@ -1,0 +1,151 @@
+// Draws a page on an offscreen canvas and reads the pixels back. It is a
+// shared object: check() gives one digit for each check that passes.
+// internal/testing/e2e loads it with Mesa's OpenGL ES on the host. With
+// NOTES_PNG set to a directory, it writes the pictures there.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/testkit";
+import "std/clock";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "./hand";
+import "./ink";
+import "./paper";
+import "./stage";
+
+const W: i32 = 1080;
+
+const H: i32 = 1400;
+
+function saved(f: draw.Frame, name: string): () {
+  if let Some(dir) = env("NOTES_PNG") {
+    let _ = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+}
+
+function wave(y: f64, kind: ink.Kind, n: i32, color: i32): ink.Stroke {
+  let s = ink.begin(kind, color);
+  for k in 0..n {
+    let t = k as f64 / (n as f64);
+    s = s.to(ink.Dot { x: 20.0 + t * 320.0, y: y + 24.0 * (t * 21.0).sin(), r: if kind == ink.Marker { 8.0 } else { 0.5 + 2.0 * t } });
+  }
+  s
+}
+
+function scene(strokes: ink.Stroke[], live: Option[ink.Stroke], cam: hand.Cam, dark: bool): stage.Scene {
+  stage.Scene { strokes: strokes, live: live, cam: cam, d: 2.625, dark: dark, moving: false }
+}
+
+// The picture when each tile is ready.
+function picture(st: stage.Stage, c: gl.Canvas, name: string): draw.Frame {
+  c.clear(draw.rgb(255, 0, 255));
+  stage.paint(st, c, false);
+  let n = 0;
+  while stage.busy(st) && n < 500 {
+    c.clear(draw.rgb(255, 0, 255));
+    stage.paint(st, c, false);
+    n += 1;
+  }
+  let f = c.read();
+  saved(f, name);
+  f
+}
+
+// The page as the CPU draws it, with no tiles.
+function whole(s: stage.Scene): draw.Frame {
+  let f = draw.offscreen(W, H);
+  let scale = s.cam.zoom * s.d;
+  let all = match s.live {
+    Some(one) => s.strokes.append(one),
+    None => s.strokes,
+  };
+  paper.page(f, (s.cam.x * scale - 0.5).ceil() as i32, (s.cam.y * scale - 0.5).ceil() as i32, scale, all, s.dark, true);
+  f
+}
+
+function same(a: draw.Frame, b: draw.Frame, name: string): bool {
+  let n = testkit.differ(a, b, 2);
+  if n != 0 {
+    eprint(f"{name}: {n} pixels are different\n");
+  }
+  draw.release(a);
+  draw.release(b);
+  n == 0
+}
+
+function checks(c: gl.Canvas): bool[] {
+  let st = stage.new((): i64 => clock.monotonic_nanos());
+  let home = hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 };
+  let (a, b, m) = (wave(60.0, ink.Pen, 60, 0), wave(140.0, ink.Pen, 200, 4), wave(100.0, ink.Marker, 40, 2));
+  let out: bool[] = [];
+  let one = scene([a, m], None, home, false);
+  stage.show(st, one, [hand.All]);
+  out = out.append(same(picture(st, c, "page"), whole(one), "page"));
+  // A line that grows with each frame, over the marker.
+  let live = ink.begin(ink.Pen, 4);
+  for k in 0..b.dots.len() {
+    live = live.to(b.dots[k]);
+    if k % 7 == 0 {
+      stage.show(st, scene([a, m], Some(live), home, false), []);
+      stage.paint(st, c, false);
+    }
+  }
+  let drawn = scene([a, m], Some(live), home, false);
+  stage.show(st, drawn, []);
+  out = out.append(same(picture(st, c, "live"), whole(drawn), "live"));
+  // The line ends, and the page has it.
+  let kept = scene([a, m, live], None, home, false);
+  stage.show(st, kept, [hand.Drew(live)]);
+  out = out.append(same(picture(st, c, "kept"), whole(kept), "kept"));
+  // The eraser takes the marker away.
+  let less = scene([a, live], None, home, false);
+  stage.show(st, less, [hand.Part(m.box)]);
+  out = out.append(same(picture(st, c, "less"), whole(less), "less"));
+  // A line that Android takes away leaves nothing.
+  stage.show(st, scene([a, live], Some(wave(200.0, ink.Pen, 30, 1)), home, false), []);
+  stage.paint(st, c, false);
+  stage.show(st, less, []);
+  out = out.append(same(picture(st, c, "lost"), whole(less), "lost"));
+  // The page moves, then it has another zoom, and then the other theme.
+  let moved = scene([a, live], None, hand.Cam { x: -300.0, y: 31.0, zoom: 1.0 }, false);
+  stage.show(st, moved, []);
+  out = out.append(same(picture(st, c, "moved"), whole(moved), "moved"));
+  let near = scene([a, live], None, hand.Cam { x: 100.0, y: 40.0, zoom: 2.5 }, false);
+  stage.show(st, near, []);
+  out = out.append(same(picture(st, c, "near"), whole(near), "near"));
+  // While the fingers zoom, the tiles get larger with no seam between them.
+  stage.show(st, stage.Scene { ...near, cam: hand.Cam { x: 90.0, y: 35.0, zoom: 2.87 }, moving: true }, []);
+  let pinch = picture(st, c, "pinch");
+  let gap = 0;
+  for y in 0..H {
+    for x in 0..W {
+      if pinch.pixel(x, y) == draw.rgb(255, 0, 255) {
+        gap += 1;
+      }
+    }
+  }
+  draw.release(pinch);
+  out = out.append(gap == 0);
+  let dark = scene([a, m, live], None, home, true);
+  stage.show(st, dark, [hand.All]);
+  out = out.append(same(picture(st, c, "dark"), whole(dark), "dark"));
+  // A new context has no tile of the one before.
+  stage.paint(st, c, true);
+  out = out.append(same(picture(st, c, "again"), whole(dark), "again"));
+  stage.close(st);
+  out
+}
+
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(W, H) else {
+    return 0;
+  };
+  let out = checks(c);
+  gl.close(c);
+  let n = 0;
+  for ok in out {
+    n = 10 * n + (if ok { 1 } else { 0 });
+  }
+  n
+}

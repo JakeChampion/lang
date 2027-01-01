@@ -1,0 +1,148 @@
+// Checks what the fingers, the pen and the palm do on a page.
+import "core/cmp";
+import "std/android/ui";
+import "std/f64";
+import "std/test";
+import "./doc";
+import "./hand";
+import "./ink";
+
+// A window of 200 by 200 pixels with 2 pixels to the dp, and a bar of 20
+// pixels at its top.
+function view(): hand.View {
+  hand.View { left: 0, top: 20, w: 200, h: 200, d: 2.0 }
+}
+
+function dot(ms: i32, x: f64, y: f64, pressure: f64): ui.Dot {
+  ui.Dot { ns: ms as i64 * 1000000i64, x: x / 200.0, y: (y - 20.0) / 200.0, pressure: pressure, tilt: 0.0, turn: 0.0 }
+}
+
+// The finger `id` at x and y pixels of the window.
+function at(id: i32, tool: ui.Tool, ms: i32, x: f64, y: f64): ui.Finger {
+  let d = dot(ms, x, y, 0.5);
+  ui.Finger { id: id, x: d.x, y: d.y, tool: tool, dots: [d] }
+}
+
+function skin(id: i32, ms: i32, x: f64, y: f64): ui.Finger {
+  at(id, ui.Skin, ms, x, y)
+}
+
+function brush(): hand.Brush {
+  hand.Brush { tool: hand.Draw(ink.Pen), ink: 0, size: 4.0 }
+}
+
+function new(): hand.Editor {
+  hand.Editor { ...hand.open(doc.empty(), hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 }, brush(), false), news: [] }
+}
+
+function play(e: hand.Editor, steps: ui.Finger[][]): hand.Editor {
+  let out = e;
+  for fs in steps {
+    out = out.touch(view(), fs);
+  }
+  out
+}
+
+// The count of the strokes, the count of the places of the last one, and what
+// the touch does.
+function told(e: hand.Editor): string {
+  let n = e.doc.strokes.len();
+  let last = if n > 0 { e.doc.strokes[n - 1].dots.len() } else { 0 };
+  n.to_string() + ":" + last.to_string() + (if e.moving() { " moves" } else if e.live().is_some() { " draws" } else if e.busy() { " busy" } else { "" })
+}
+
+function test_draw(): test.TestOutcome {
+  let e = play(new(), [[skin(1, 0, 20.0, 40.0)], [skin(1, 8, 60.0, 40.0)], [skin(1, 16, 60.2, 40.0)]]);
+  let during = told(e);
+  e = play(e, [[]]);
+  let s = e.doc.strokes[0];
+  let first = s.dots[0];
+  test.assert_eq(during + "|" + told(e) + f"|{first.x} {first.y} {first.r} {s.dots[1].x}|" + (e.news == [hand.Drew(s)]).to_string(), "0:0 draws|1:2|10 20 2 30|true")
+}
+
+function test_pressure(): test.TestOutcome {
+  let light = ui.Finger { ...at(1, ui.Stylus, 0, 20.0, 40.0), dots: [dot(0, 20.0, 40.0, 0.0), dot(4, 30.0, 40.0, 1.0), dot(8, 40.0, 40.0, 1.0)] };
+  let s = play(new(), [[light], []]).doc.strokes[0];
+  test.assert_eq(s.dots.map((d: ink.Dot): string => d.r.to_string_prec(2)).join(" "), "0.60 1.48 2.01")
+}
+
+// Two fingers move and zoom. The first finger drew for a short time only, so
+// its line goes away.
+function test_pinch(): test.TestOutcome {
+  let e = play(new(), [[skin(1, 0, 80.0, 100.0)], [skin(1, 50, 82.0, 100.0), skin(2, 50, 120.0, 100.0)]]);
+  let second = told(e);
+  // The fingers go from 38 pixels apart to 76, about the same middle.
+  e = play(e, [[skin(1, 60, 63.0, 100.0), skin(2, 60, 139.0, 100.0)]]);
+  let zoomed = f"{e.cam.zoom} {e.cam.x} {e.cam.y}";
+  // One finger that stays moves the page, and does not draw.
+  e = play(e, [[skin(2, 70, 139.0, 100.0)], [skin(2, 80, 159.0, 140.0)], []]);
+  test.assert_eq(second + "|" + zoomed + "|" + f"{e.cam.x} {e.cam.y} " + told(e), "0:0 moves|2 25.25 25|20.25 15 0:0")
+}
+
+function test_late_finger(): test.TestOutcome {
+  let e = play(new(), [[skin(1, 0, 20.0, 40.0)], [skin(1, 300, 90.0, 40.0)], [skin(1, 400, 90.0, 40.0), skin(2, 400, 150.0, 90.0)]]);
+  test.assert_eq(told(e) + "|" + told(play(e, [[]])), "1:2 moves|1:2")
+}
+
+// The palm touches first, then the pen draws. The palm stays when the pen
+// lifts, and after that a finger only moves the page.
+function test_palm(): test.TestOutcome {
+  let palm = skin(1, 0, 150.0, 180.0);
+  let still = ui.Finger { ...palm, dots: [] };
+  let pen = (ms: i32, x: f64): ui.Finger => at(7, ui.Stylus, ms, x, 60.0);
+  let e = play(new(), [[palm], [still, pen(20, 30.0)], [still, pen(30, 60.0)], [skin(1, 40, 155.0, 190.0), pen(40, 90.0)]]);
+  let draws = told(e);
+  e = play(e, [[still]]);
+  let lifted = told(e);
+  e = play(e, [[skin(1, 60, 100.0, 100.0)], []]);
+  let rest = told(e) + " " + (e.cam == new().cam).to_string();
+  e = play(e, [[skin(3, 500, 100.0, 100.0)], [skin(3, 510, 80.0, 100.0)]]);
+  test.assert_eq([draws, lifted, rest, told(e) + f" {e.cam.x}"].join("|"), "0:0 draws|1:3 busy|1:3 true|1:3 moves 10")
+}
+
+function drawn(): hand.Editor {
+  let e = play(new(), [[skin(1, 0, 20.0, 40.0)], [skin(1, 8, 180.0, 40.0)], [], [skin(1, 0, 20.0, 140.0)], [skin(1, 8, 180.0, 140.0)], []]);
+  hand.Editor { ...e, news: [] }
+}
+
+function test_rubber(): test.TestOutcome {
+  let across = (tool: ui.Tool): ui.Finger[][] => [[at(1, tool, 0, 100.0, 30.0)], [at(1, tool, 8, 100.0, 90.0)]];
+  let e = play(drawn(), across(ui.Rubber));
+  let during = told(e);
+  let gone = e.news.len();
+  let after = play(e, [[]]);
+  let back = after.undo();
+  // The eraser of the brush is the same, for a finger.
+  let wipes = play(hand.Editor { ...drawn(), brush: hand.Brush { ...brush(), tool: hand.Wipe } }, across(ui.Skin));
+  test.assert_eq([during, gone.to_string(), told(after), told(back), told(back.redo()), told(wipes)].join("|"), "1:2 busy|1|1:2|2:2|1:2|1:2 busy")
+}
+
+// Android takes the touch: the line goes away, and the erased strokes come
+// back.
+function test_lost(): test.TestOutcome {
+  let line = play(drawn(), [[skin(1, 0, 20.0, 90.0)], [skin(1, 8, 180.0, 90.0)]]).lost();
+  let wipe = play(drawn(), [[at(1, ui.Rubber, 0, 100.0, 30.0)], [at(1, ui.Rubber, 8, 100.0, 170.0)]]);
+  let none = told(wipe);
+  let back = wipe.lost();
+  test.assert_eq([told(line), line.news.len().to_string(), none, told(back), told(play(back, [[]])), back.doc.can_redo().to_string()].join("|"), "2:2|0|0:0 busy|2:2|2:2|false")
+}
+
+function test_around(): test.TestOutcome {
+  // 352 by 52 dp, in a view of 100 dp: the zoom is a quarter.
+  let c = hand.around(ink.Box { x0: 0.0, y0: 0.0, x1: 352.0, y1: 52.0 }, view());
+  let small = hand.around(ink.Box { x0: 0.0, y0: 0.0, x1: 10.0, y1: 10.0 }, view());
+  test.assert_eq(f"{c.zoom} {c.x} {c.y}|{small.zoom} {small.x} {small.y}|{hand.around(ink.no_box(), view()).zoom}", "0.25 -24 -214|1 -45 -55|1")
+}
+
+function main(): i32 {
+  let r = test.new("hand");
+  r = r.it("a finger draws", test_draw);
+  r = r.it("a pen that presses more draws a wider line", test_pressure);
+  r = r.it("two fingers move the page", test_pinch);
+  r = r.it("a late finger keeps the line", test_late_finger);
+  r = r.it("the palm draws nothing", test_palm);
+  r = r.it("the eraser takes strokes away", test_rubber);
+  r = r.it("a lost touch does not count", test_lost);
+  r = r.it("the camera shows the whole note", test_around);
+  r.finish()
+}

@@ -1,0 +1,570 @@
+// Fern Notes: a list of notes, and a page to write on with a pen or a finger.
+// The phone is behind `Device`, so a test can run the whole program.
+import "core/cmp";
+import "core/map";
+import "std/android";
+import "std/android/draw";
+import "std/android/icons" as symbols;
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/kv";
+import "std/option";
+import "std/time";
+import "./doc";
+import "./hand";
+import "./icons";
+import "./ink";
+import "./paper";
+import "./shelf";
+import "./stage";
+
+// What the program asks of the phone. `now` gives the ms since 1970, and
+// `offset` the ms from UTC to the local time. `show` draws a page under the
+// screen from the next frame on, and `busy` tells that the page needs one more
+// frame.
+pub struct Device {
+  now: () => i64,
+  offset: (i64) => i32,
+  dir: string,
+  show: (stage.Scene, hand.News[]) => (),
+  close: () => (),
+  busy: () => bool,
+}
+
+// The window in pixels, with the edges that the bars of the system cover.
+@derive(cmp.Eq)
+pub struct Window { w: i32, h: i32, d: f64, dark: bool, top: i32, bottom: i32 }
+
+// The note that is open. `saved` is false after a change that its file does
+// not have.
+struct Open { id: string, title: string, changed: i64, ed: hand.Editor, saved: bool }
+
+// The dialog over a page: the options of a note, the question before the app
+// deletes it, and the field of its name.
+@derive(cmp.Eq)
+pub enum Dialog { Closed, Options(string), Delete(string), Rename(string, string) }
+
+// `near` are the rows of the list that show, and `thumbs` has the pictures of
+// their notes. `last` is the note that was open when Android ended the app, until
+// it opens again. `due` tells that the page on the screen can be different.
+pub struct Model { all: shelf.Entry[], open: Option[Open], dialog: Dialog, panel: bool, brush: hand.Brush, drawing: ink.Kind, pen: bool, window: Option[Window], near: (i32, i32), thumbs: Map[string, draw.Image], failed: bool, last: string, due: bool }
+
+pub enum Msg {
+  New,
+  Show(string),
+  Leave,
+  Touched(ui.Finger[]),
+  Lost,
+  Pick(hand.Tool),
+  Ink(i32),
+  Wide(f64),
+  Finger,
+  Undo,
+  Redo,
+  Whole,
+  Ask(Dialog),
+  Typed(string),
+  Named,
+  Remove(string),
+  Save,
+  Frame,
+  Seen(Window),
+  Near(i32, i32),
+}
+
+const SIZES: f64[] = [1.5, 2.5, 4.5, 8.0];
+
+pub function start(dev: Device): Model {
+  Model { all: shelf.all(dev.dir), open: None, dialog: Closed, panel: false, brush: hand.Brush { tool: hand.Draw(ink.Pen), ink: 0, size: 2.5 }, drawing: ink.Pen, pen: false, window: None, near: (0, 0), thumbs: map_new(16), failed: false, last: "", due: true }
+}
+
+function view_of(w: Window): hand.View {
+  hand.View { left: 0, top: 0, w: w.w, h: w.h, d: w.d }
+}
+
+// The part of the window between the bars of the app.
+function free(w: Window): hand.View {
+  let top = w.top + (TOP * w.d) as i32;
+  hand.View { left: 0, top: top, w: w.w, h: w.h - top - w.bottom - (88.0 * w.d) as i32, d: w.d }
+}
+
+// The place on the page where a new note starts.
+function home(m: Model): hand.Cam {
+  match m.window {
+    Some(w) => hand.Cam { x: 0.0, y: -(w.top as f64 / w.d) - TOP, zoom: 1.0 },
+    None => hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 },
+  }
+}
+
+function entry(m: Model, id: string): Option[shelf.Entry] {
+  m.all.find((e: shelf.Entry): bool => e.id == id)
+}
+
+function with_open(m: Model, o: Open): Model {
+  Model { ...m, open: Some(o) }
+}
+
+// The open note after its editor changed.
+function edited(m: Model, o: Open, ed: hand.Editor): Model {
+  let same = ed.news.len() == o.ed.news.len();
+  with_open(Model { ...m, pen: ed.pen }, Open { ...o, ed: ed, saved: o.saved && same })
+}
+
+function new_id(m: Model, now: i64): string {
+  let n = now;
+  while entry(m, n.to_string()).is_some() {
+    n += 1i64;
+  }
+  n.to_string()
+}
+
+function opened(m: Model, dev: Device, id: string): Model {
+  let Some(f) = shelf.read(dev.dir, id) else {
+    // The file is not there, or it is not a note.
+    return Model { ...m, all: shelf.all(dev.dir) };
+  };
+  let cam = match m.window {
+    Some(w) => if f.strokes.len() > 0 { hand.around(doc.bounds(f.strokes), free(w)) } else { home(m) },
+    None => home(m),
+  };
+  with_open(Model { ...m, dialog: Closed, panel: false }, Open { id: id, title: f.title, changed: f.changed, ed: hand.open(doc.of(f.strokes), cam, m.brush, m.pen), saved: true })
+}
+
+// The note goes to its file, when it has a change.
+function saved(m: Model, dev: Device): Model {
+  let Some(o) = m.open else {
+    return m;
+  };
+  if o.saved {
+    return m;
+  }
+  let now = dev.now();
+  if !shelf.write(dev.dir, o.id, doc.File { title: o.title, changed: now, strokes: o.ed.doc.strokes }) {
+    return Model { ...m, failed: true };
+  }
+  let others = m.all.filter((e: shelf.Entry): bool => e.id != o.id);
+  let all = [shelf.Entry { id: o.id, title: o.title, changed: now }].concat(others);
+  with_open(Model { ...m, all: all, thumbs: m.thumbs.remove(o.id), failed: false }, Open { ...o, changed: now, saved: true })
+}
+
+// Back to the list. A new note with nothing on it goes away.
+function left(own m: Model, dev: Device): Model {
+  let done = saved(m, dev);
+  if done.failed {
+    // The page stays, because its strokes are in no file.
+    return Model { ...done, dialog: Closed, panel: false };
+  }
+  Model { ...done, open: None, dialog: Closed, panel: false }
+}
+
+function renamed(m: Model, dev: Device): Model {
+  let Rename(id, text) = m.dialog else {
+    return m;
+  };
+  let title = text.trim();
+  let rest = Model { ...m, dialog: Closed };
+  if let Some(o) = m.open {
+    return saved(with_open(rest, Open { ...o, title: title, saved: false }), dev);
+  }
+  let Some(f) = shelf.read(dev.dir, id) else {
+    return rest;
+  };
+  if !shelf.write(dev.dir, id, doc.File { ...f, title: title }) {
+    return Model { ...rest, failed: true };
+  }
+  Model { ...rest, all: m.all.map((e: shelf.Entry): shelf.Entry => if e.id == id { shelf.Entry { ...e, title: title } } else { e }) }
+}
+
+function removed(m: Model, dev: Device, id: string): Model {
+  let _ = shelf.remove(dev.dir, id);
+  Model { ...m, all: shelf.all(dev.dir), thumbs: m.thumbs.remove(id), dialog: Closed }
+}
+
+// The brush of the page and of the next pages.
+function brushed(m: Model, b: hand.Brush): Model {
+  let out = Model { ...m, brush: b };
+  match m.open {
+    Some(o) => with_open(out, Open { ...o, ed: hand.Editor { ...o.ed, brush: b } }),
+    None => out,
+  }
+}
+
+// A tap on the tool that is in use opens its colors and sizes.
+function picked(m: Model, t: hand.Tool): Model {
+  let again = m.brush.tool == t;
+  let out = brushed(m, hand.Brush { ...m.brush, tool: t });
+  match t {
+    hand.Draw(k) => Model { ...out, drawing: k, panel: again && !m.panel },
+    hand.Wipe => Model { ...out, panel: false },
+  }
+}
+
+// The brush after a tap on a color or a size: an eraser becomes the last pen.
+function with_drawing(m: Model): hand.Brush {
+  hand.Brush { ...m.brush, tool: hand.Draw(m.drawing) }
+}
+
+// The ids of the notes in the rows that show.
+function shown(m: Model): string[] {
+  let Some(w) = m.window else {
+    return [];
+  };
+  let n = across(w.w as f64 / w.d);
+  let (first, last) = m.near;
+  m.all.take(((last + 2) * n).max(0)).drop(((first - 1) * n).max(0)).map((e: shelf.Entry): string => e.id)
+}
+
+// The note in the list whose picture is next.
+function wanted(m: Model): Option[string] {
+  if m.open.is_some() {
+    return None;
+  }
+  shown(m).find((id: string): bool => !m.thumbs.contains(id))
+}
+
+// The pictures of the rows that show, with the picture of one more note.
+function pictured(m: Model, dev: Device): Model {
+  let (Some(w), Some(id)) = (m.window, wanted(m)) else {
+    return m;
+  };
+  let ids = shown(m);
+  let thumbs: Map[string, draw.Image] = map_new(16);
+  for e in m.thumbs.entries() {
+    if ids.contains(e.0) {
+      thumbs = thumbs.insert(e.0, e.1);
+    }
+  }
+  let strokes = shelf.read(dev.dir, id).map_or([], (f: doc.File): ink.Stroke[] => f.strokes);
+  let (wide, high) = card_size(w);
+  Model { ...m, thumbs: thumbs.insert(id, paper.thumb(strokes, doc.bounds(strokes), wide, high, w.d, w.dark)) }
+}
+
+// A change of the window. A page that is open keeps its place.
+function resized(m: Model, dev: Device, w: Window): Model {
+  let themed = m.window.map_or(true, (old: Window): bool => old.dark != w.dark);
+  let out = Model { ...m, window: Some(w), thumbs: map_new(16) };
+  if m.last != "" {
+    return opened(Model { ...out, last: "" }, dev, m.last);
+  }
+  match m.open {
+    Some(o) => if themed { with_open(out, Open { ...o, ed: hand.Editor { ...o.ed, news: o.ed.news.append(hand.All) } }) } else { out },
+    None => out,
+  }
+}
+
+// The message of an open note.
+function on_page(m: Model, o: Open, msg: Msg): Model {
+  let Some(w) = m.window else {
+    return m;
+  };
+  match msg {
+    Touched(fs) => edited(Model { ...m, panel: m.panel && fs.len() == 0 }, o, o.ed.touch(view_of(w), fs)),
+    Lost => edited(m, o, o.ed.lost()),
+    Undo => edited(m, o, o.ed.undo()),
+    Redo => edited(m, o, o.ed.redo()),
+    Whole => with_open(m, Open { ...o, ed: hand.Editor { ...o.ed, cam: hand.around(doc.bounds(o.ed.doc.strokes), free(w)) } }),
+    Finger => with_open(Model { ...m, pen: !o.ed.pen }, Open { ...o, ed: hand.Editor { ...o.ed, pen: !o.ed.pen } }),
+    _ => m,
+  }
+}
+
+pub function update(own m: Model, msg: Msg, dev: Device): Model {
+  match msg {
+    Frame => pictured(m, dev),
+    _ => Model { ...after(m, msg, dev), due: true },
+  }
+}
+
+function after(own m: Model, msg: Msg, dev: Device): Model {
+  match msg {
+    New => {
+      let id = new_id(m, dev.now());
+      with_open(Model { ...m, dialog: Closed, panel: false }, Open { id: id, title: "", changed: dev.now(), ed: hand.open(doc.empty(), home(m), m.brush, m.pen), saved: true })
+    },
+    Show(id) => opened(m, dev, id),
+    Leave => left(m, dev),
+    Pick(t) => picked(m, t),
+    Ink(k) => brushed(m, hand.Brush { ...with_drawing(m), ink: k }),
+    Wide(s) => brushed(m, hand.Brush { ...with_drawing(m), size: s }),
+    Ask(d) => Model { ...m, dialog: d, panel: false },
+    Typed(text) => match m.dialog {
+      Rename(id, _) => Model { ...m, dialog: Rename(id, text) },
+      _ => m,
+    },
+    Named => renamed(m, dev),
+    Remove(id) => removed(m, dev, id),
+    Save => saved(m, dev),
+    Frame => m,
+    Seen(w) => resized(m, dev, w),
+    Near(a, b) => Model { ...m, near: (a, b) },
+    Touched(_) | Lost | Undo | Redo | Whole | Finger => match m.open {
+      Some(o) => on_page(m, o, msg),
+      None => m,
+    },
+  }
+}
+
+// The height of the bar at the top of a page, in dp.
+const TOP: f64 = 64.0;
+
+// The cards in one row of a list that is `wide` dp wide.
+function across(wide: f64): i32 {
+  (((wide - 12.0) / 190.0) as i32).max(2)
+}
+
+// The picture of a card in pixels, inside the edge of 8 dp around it.
+function card_size(w: Window): (i32, i32) {
+  let n = across(w.w as f64 / w.d) as f64;
+  let wide = ((w.w as f64 - 12.0 * (n + 1.0) * w.d) / n - 16.0 * w.d) as i32;
+  (wide.max(1), ((PICTURE - 16.0) * w.d) as i32)
+}
+
+// The heights of the picture of a card and of a row of cards, in dp.
+const PICTURE: f64 = 150.0;
+
+const ROW: f64 = 216.0;
+
+const MONTHS: string[] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const DAY: i64 = 86400000i64;
+
+// The time `ms` as the person reads it: the time for today, else the date.
+pub function day_of(ms: i64, now: i64, offset: (i64) => i32): string {
+  let at = ms + offset(ms) as i64;
+  let today = now + offset(now) as i64;
+  let (y, month, d) = time.civil_from_days(at / DAY);
+  if at / DAY == today / DAY {
+    let minutes = at % DAY / 60000i64;
+    let two = (n: i64): string => if n < 10i64 { "0" + n.to_string() } else { n.to_string() };
+    return "Today " + two(minutes / 60i64) + ":" + two(minutes % 60i64);
+  }
+  let (year, _, _) = time.civil_from_days(today / DAY);
+  d.to_string() + " " + MONTHS[month - 1] + (if y == year { "" } else { " " + y.to_string() })
+}
+
+function named(title: string): string {
+  if title == "" { "Note" } else { title }
+}
+
+function card(m: Model, e: shelf.Entry, dev: Device, dark: bool): ui.El[Msg] {
+  let back = ui.Pixel(paper.sheet(dark));
+  let face: ui.El[Msg] = match m.thumbs.get(e.id) {
+    Some(img) => ui.picture(f"{e.id} {e.changed} {img.width} {m.window.map_or(dark, (w: Window): bool => w.dark)}", img),
+    None => ui.box(),
+  };
+  let day = day_of(e.changed, dev.now(), dev.offset);
+  let texts: ui.El[Msg] = ui.column([ui.text(named(e.title)).weighted(500).clamped(1), ui.text(day).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(1.0).padding_xy(12.0, 6.0).wide();
+  ui.column([ui.column([face.height(PICTURE - 16.0).wide()]).padding(8.0).wide().background(back).rounded(16.0), texts]).wide().grow(1.0).background(ui.Surface).rounded(16.0).on_tap(Show(e.id)).on_long(Ask(Options(e.id))).described(named(e.title) + ", " + day)
+}
+
+function list_page(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
+  let n = across(s.width());
+  let rows = (m.all.len() + n - 1) / n;
+  let build = (i: i32): ui.El[Msg] => {
+    let kids: ui.El[Msg][] = [];
+    for k in i * n..(i + 1) * n {
+      kids = kids.append(if k < m.all.len() { card(m, m.all[k], dev, s.dark) } else { ui.box[Msg]().grow(1.0) });
+    }
+    ui.row(kids).spaced(12.0).padding_xy(12.0, 6.0).wide().tall()
+  };
+  let none: ui.El[Msg] = ui.column([ui.text("No notes yet").sized(20.0).weighted(500), ui.text("Tap New note to write or draw with a pen or a finger.").colored(ui.Muted)]).spaced(8.0).centered().padding(32.0).wide().grow(1.0);
+  let body = if rows == 0 { none } else { ui.list("notes", rows, ROW, build).wide().grow(1.0) };
+  let plus: ui.El[Msg] = ui.tinted("plus", ui.OnPrimary, icons.plus);
+  let add: ui.El[Msg] = ui.row([plus.width(40.0).height(40.0), ui.text("New note").weighted(500).colored(ui.OnPrimary)]).aligned(ui.Center).spaced(4.0).padding_xy(16.0, 0.0).height(56.0).background(ui.Primary).rounded(18.0).on_tap(New).described("New note");
+  let page: ui.El[Msg] = ui.column([ui.app_bar("Notes", None, []), body]).wide().tall();
+  let over: ui.El[Msg] = ui.column([ui.space[Msg]().grow(1.0), ui.row([ui.space[Msg]().grow(1.0), add]).wide()]).padding(16.0).wide().tall();
+  ui.stack([page, over]).wide().tall()
+}
+
+// A button with a picture. It has a ring of the color of the app when its tool
+// is in use, and it is pale when it does nothing now.
+function tool(key: string, say: string, on: bool, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => (), msg: Msg): ui.El[Msg] {
+  let face: ui.El[Msg] = ui.tinted(key, if on { ui.OnPrimary } else { ui.Ink }, paint);
+  face.width(48.0).height(48.0).background(if on { ui.Primary } else { ui.Clear }).rounded(24.0).on_tap(msg).described(say)
+}
+
+function step(key: string, say: string, can: bool, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => (), msg: Msg): ui.El[Msg] {
+  let face: ui.El[Msg] = ui.tinted(key, if can { ui.Ink } else { ui.Outline }, paint);
+  let out = face.width(48.0).height(48.0);
+  if can { out.on_tap(msg).described(say) } else { out.described(say + ", not available") }
+}
+
+const COLORS: string[] = ["Black", "Red", "Orange", "Green", "Blue", "Purple"];
+
+const WIDTHS: string[] = ["Thin", "Medium", "Thick", "Very thick"];
+
+function color_name(k: i32, dark: bool): string {
+  if k == 0 && dark { "White" } else { COLORS[k] }
+}
+
+// The colors and the sizes of the pen, and who draws.
+function panel(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
+  let ring = s.theme.color(ui.Outline);
+  let inks: ui.El[Msg][] = [];
+  for k in 0..paper.INKS {
+    let c = paper.color(k, ink.Pen, s.dark);
+    let on = m.brush.ink == k;
+    let face: ui.El[Msg] = ui.canvas(f"ink {k} {on} {s.dark}", icons.dot(c, 0.26, if on { ring } else { 0 }));
+    inks = inks.append(face.width(48.0).height(48.0).on_tap(Ink(k)).described(color_name(k, s.dark) + (if on { ", selected" } else { "" })));
+  }
+  let sizes: ui.El[Msg][] = [];
+  for k in 0..SIZES.len() {
+    let on = m.brush.size == SIZES[k];
+    let face: ui.El[Msg] = ui.canvas(f"size {k} {s.dark}", icons.dot(s.theme.color(ui.Ink), 0.05 + 0.05 * (k as f64), 0));
+    sizes = sizes.append(face.width(64.0).height(48.0).background(if on { ui.Track } else { ui.Clear }).rounded(24.0).on_tap(Wide(SIZES[k])).described(WIDTHS[k] + (if on { ", selected" } else { "" })));
+  }
+  let who: ui.El[Msg] = ui.row([ui.text[Msg]("A finger draws"), ui.space[Msg]().grow(1.0), ui.toggle(!o.ed.pen, "A finger draws", Finger)]).aligned(ui.Center).padding_xy(12.0, 0.0).height(48.0).wide();
+  ui.column([ui.row(inks), ui.row(sizes).spaced(8.0), who]).spaced(4.0).width(304.0).padding(8.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
+}
+
+function tools(m: Model, s: ui.Screen): ui.El[Msg] {
+  let t = m.brush.tool;
+  let c = paper.color(m.brush.ink, ink.Pen, s.dark);
+  let dot: ui.El[Msg] = ui.canvas(f"now {m.brush.ink} {s.dark}", icons.dot(c, 0.26, s.theme.color(ui.Outline)));
+  ui.row([
+    tool("pen", "Pen", t == hand.Draw(ink.Pen), icons.pen, Pick(hand.Draw(ink.Pen))),
+    tool("marker", "Marker", t == hand.Draw(ink.Marker), icons.marker, Pick(hand.Draw(ink.Marker))),
+    tool("eraser", "Eraser", t == hand.Wipe, icons.eraser, Pick(hand.Wipe)),
+    dot.width(48.0).height(48.0).on_tap(Pick(hand.Draw(m.drawing))).described("Color and size"),
+  ]).spaced(4.0).padding(6.0).background(ui.Surface).rounded(30.0).border(ui.Outline, 1.0).modal()
+}
+
+function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
+  let arrow: ui.El[Msg] = ui.tinted("back", ui.Ink, symbols.back);
+  let title: ui.El[Msg] = ui.row([ui.text(named(o.title)).sized(18.0).weighted(500).clamped(1)]).aligned(ui.Center).height(48.0).padding_xy(8.0, 0.0).wide().grow(1.0).on_tap(Ask(Rename(o.id, o.title))).described("Name of the note: " + named(o.title));
+  let bar: ui.El[Msg] = ui.row([
+    arrow.width(48.0).height(48.0).on_tap(Leave).described("Back"),
+    title,
+    step("undo", "Undo", o.ed.doc.can_undo(), icons.undo, Undo),
+    step("redo", "Redo", o.ed.doc.can_redo(), icons.redo, Redo),
+    step("whole", "Show the whole note", o.ed.doc.strokes.len() > 0, icons.whole, Whole),
+  ]).aligned(ui.Center).padding_xy(4.0, 0.0).height(56.0).wide().background(ui.Surface).rounded(28.0).border(ui.Outline, 1.0).modal();
+  let kids: ui.El[Msg][] = [bar, ui.space[Msg]().grow(1.0)];
+  if m.panel {
+    kids = kids.append(panel(m, o, s));
+  }
+  kids = kids.append(tools(m, s));
+  let over: ui.El[Msg] = ui.column(kids).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 4.0).wide().tall();
+  let sheet: ui.El[Msg] = ui.box().wide().tall().on_fingers("page", (fs: ui.Finger[]): Msg => Touched(fs)).on_lost(Lost);
+  ui.stack([sheet, over]).wide().tall()
+}
+
+// A dialog in the middle of the screen. A tap beside it closes it.
+function over(page: ui.El[Msg], kids: ui.El[Msg][]): ui.El[Msg] {
+  let shade: ui.El[Msg] = ui.box().wide().tall().background(ui.Pixel(draw.rgba(0, 0, 0, 130))).on_tap(Ask(Closed)).described("Close");
+  let sheet: ui.El[Msg] = ui.column(kids).spaced(12.0).width(312.0).padding(20.0).background(ui.Surface).rounded(24.0).modal();
+  ui.stack([page, shade, ui.column([sheet]).centered().wide().tall()]).wide().tall()
+}
+
+function buttons(all: ui.El[Msg][]): ui.El[Msg] {
+  ui.row([ui.space[Msg]().grow(1.0)].concat(all)).spaced(8.0).wide()
+}
+
+function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
+  let page = match m.open {
+    Some(o) => paper_page(m, o, s),
+    None => list_page(m, s, dev),
+  };
+  let whole = match m.dialog {
+    Closed => page,
+    Options(id) => {
+      let title = entry(m, id).map_or("", (e: shelf.Entry): string => e.title);
+      over(page, [ui.text[Msg](named(title)).sized(20.0).weighted(500).clamped(2), ui.menu(["Rename", "Delete"], (k: i32): Msg => Ask(if k == 0 { Rename(id, title) } else { Delete(id) })).wide()])
+    },
+    Delete(id) => over(page, [
+      ui.text[Msg]("Delete this note?").sized(20.0).weighted(500),
+      ui.text[Msg]("You cannot get it back.").colored(ui.Muted),
+      buttons([ui.text_button("Cancel", Ask(Closed)), ui.button("Delete", Remove(id)).background(ui.Error)]),
+    ]),
+    Rename(_, text) => over(page, [
+      ui.text[Msg]("Name of the note").sized(20.0).weighted(500),
+      ui.field[Msg]("name", text, "Note").on_edit((t: string): Msg => Typed(t)).on_submit(Named).focus_at(1).wide(),
+      buttons([ui.text_button("Cancel", Ask(Closed)), ui.button("Save", Named)]),
+    ]),
+  };
+  if !m.failed {
+    return whole;
+  }
+  let note: ui.El[Msg] = ui.column([ui.space[Msg]().grow(1.0), ui.snackbar("Not saved. Is the storage full?", "Try again", Save), ui.space[Msg]().height(if m.open.is_some() { 64.0 } else { 0.0 })]).padding(16.0).wide().tall();
+  ui.stack([whole, note]).wide().tall()
+}
+
+function seen(m: Model, s: ui.Screen, l: ui.Layout): Option[Msg] {
+  if s.w <= 0 || s.h <= 0 {
+    return None;
+  }
+  let now = Window { w: s.w, h: s.h, d: s.d, dark: s.dark, top: s.top, bottom: s.bottom };
+  if m.window != Some(now) {
+    return Some(Seen(now));
+  }
+  let rows = l.scrollers.find((c: ui.Scroller): bool => c.name == "notes").map((c: ui.Scroller): (i32, i32) => c.visible_rows());
+  match rows {
+    Some((a, b)) => if (a, b) != m.near { Some(Near(a, b)) } else { None },
+    None => None,
+  }
+}
+
+// Gives the page to the part that draws it, with what changed.
+function effects(m: Model, dev: Device): Model {
+  if !m.due {
+    return m;
+  }
+  let Some(o) = m.open else {
+    dev.close();
+    return Model { ...m, due: false };
+  };
+  let Some(w) = m.window else {
+    return m;
+  };
+  dev.show(stage.Scene { strokes: o.ed.doc.strokes, live: o.ed.live(), cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
+  Model { ...m, due: false, open: Some(Open { ...o, ed: hand.Editor { ...o.ed, news: [] } }) }
+}
+
+function back(m: Model): Option[Msg] {
+  if m.dialog != Closed || m.panel {
+    return Some(Ask(Closed));
+  }
+  if m.open.is_some() { Some(Leave) } else { None }
+}
+
+// The time in ms from the last change to the save.
+const REST: i32 = 1500;
+
+function wait(m: Model): i32 {
+  match m.open {
+    Some(o) => if o.saved || o.ed.busy() || m.failed { -1 } else { REST },
+    None => -1,
+  }
+}
+
+function animating(m: Model, dev: Device): bool {
+  if m.open.is_some() { dev.busy() } else { wanted(m).is_some() }
+}
+
+function save(m: Model, k: kv.Store): kv.Store {
+  let kind = if m.drawing == ink.Marker { "marker" } else { "pen" };
+  k.set("open", m.open.map_or("", (o: Open): string => o.id)).set("kind", kind).set("ink", m.brush.ink.to_string()).set("size", m.brush.size.to_string()).set_flag("pen", m.pen)
+}
+
+function restore(own m: Model, k: kv.Store): own Model {
+  let kind = if k.text("kind", "pen") == "marker" { ink.Marker } else { ink.Pen };
+  let size = k.text("size", "").parse[f64]().unwrap_or(2.5);
+  let color = k.text("ink", "").parse[i32]().unwrap_or(0);
+  let brush = hand.Brush { tool: hand.Draw(kind), ink: if color >= 0 && color < paper.INKS { color } else { 0 }, size: if SIZES.contains(size) { size } else { 2.5 } };
+  Model { ...m, brush: brush, drawing: kind, pen: k.flag("pen", false), last: k.text("open", "") }
+}
+
+// Android can end the app at any time after this event.
+function system(e: android.Event): Option[Msg] {
+  match e {
+    android.Pause => Some(Save),
+    _ => None,
+  }
+}
+
+pub function program(dev: Device): ui.Program[Model, Msg] {
+  ui.program((m: Model, s: ui.Screen): ui.El[Msg] => view(m, s, dev), (own m: Model, msg: Msg): own Model => update(m, msg, dev)).with_effects((own m: Model): own Model => effects(m, dev)).with_frames((m: Model): bool => animating(m, dev), (ns: i64): Msg => Frame).with_visible((m: Model, s: ui.Screen, l: ui.Layout, _i: ui.Input): Option[Msg] => seen(m, s, l)).with_state(save, restore).with_tick(wait, Save).with_back(back).with_system(system)
+}
