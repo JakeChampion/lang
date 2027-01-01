@@ -385,8 +385,8 @@ function lowered_beside(source: LowerSource, jobs: i32): Option[irtables.Lowered
           out = out.with(b.at, Some(b.body));
         }
       },
-      Ended(status) => {
-        exit(status);
+      Ended(end) => {
+        exit(worker.end_status(end));
       }
     }
   }
