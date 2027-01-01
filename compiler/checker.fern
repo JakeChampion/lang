@@ -55783,14 +55783,15 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   if s.known(name) || s.has_sig(name) || !s.variant_shared(name) {
     return "";
   }
-  if builtinenums.builtin_enum_of(name) == du.name {
-    return name;
+  let own = !names_other_module(name, util.unqualified(name, s.fn_module));
+  let bare = variant_bare_name(name);
+  // The loader gives the name the prefix of its module, and a built-in enum has none.
+  if own && builtinenums.builtin_enum_of(bare) == du.name {
+    return bare;
   }
   let Some(u) = s.lookup_union(du.name) else {
     return "";
   };
-  let own = !names_other_module(name, util.unqualified(name, s.fn_module));
-  let bare = variant_bare_name(name);
   for v in u.variants {
     if v == name || own && variant_bare_name(v) == bare {
       return v;
