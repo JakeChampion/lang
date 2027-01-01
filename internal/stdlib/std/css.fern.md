@@ -2552,17 +2552,12 @@ function nth_holds(a: i32, b: i32, place: i32): bool {
 
 ### Matching
 
-`chain` reads the parts of a selector from the element. It gives one of four results, as the selector matchers of the browsers do. `FAILS` tells that a different element can match the same parts. `FAILS_SIBLINGS` tells that no sibling can match them, and `FAILS_ALL` tells that no element can. Thus a selector with many combinators does not make the match try each set of elements.
+`chain` reads the parts of a selector from the element. It gives one of four results, as the selector matchers of the browsers do. `Fails` tells that a different element can match the same parts. `FailsSiblings` tells that no sibling can match them, and `FailsAll` tells that no element can. Thus a selector with many combinators does not make the match try each set of elements.
 
 ```fern
 <<matching>>=
-const MATCHES: i32 = 0;
-
-const FAILS: i32 = 1;
-
-const FAILS_SIBLINGS: i32 = 2;
-
-const FAILS_ALL: i32 = 3;
+@derive(cmp.Eq)
+enum Outcome { Matches, Fails, FailsSiblings, FailsAll }
 
 // The name of the part at `i`.
 function (s: Stylesheet) word(i: i32): str {
@@ -2724,39 +2719,39 @@ function (s: Stylesheet) holds(i: i32, t: Tree, depth: i32, node: i32): i32 {
 // Match the parts from `rest` with an element above the element at the
 // depth `depth`: with its parent for `child`, or with each element above
 // it.
-function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: bool): i32 {
+function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: bool): Outcome {
   let k = depth - 1;
   while k >= 0 {
     let r = s.chain(rest, end, t, k, t.path[k]);
-    if r == MATCHES || r == FAILS_ALL {
+    if r == Matches || r == FailsAll {
       return r;
     }
     if child {
-      return FAILS_SIBLINGS;
+      return FailsSiblings;
     }
     k -= 1;
   }
-  FAILS_ALL
+  FailsAll
 }
 
 // Match the parts from `rest` with the elements `from` to `to` of
 // `list`, which are the element children before an element at the depth
 // `depth`, from the last one. With `next`, only the last one can match.
-function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: bool, list: i32[], from: i32, to: i32): i32 {
+function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: bool, list: i32[], from: i32, to: i32): Outcome {
   let k = to - 1;
   while k >= from {
     let r = s.chain(rest, end, t, depth, list[k]);
-    if next || r != FAILS {
+    if next || r != Fails {
       return r;
     }
     k -= 1;
   }
-  FAILS_SIBLINGS
+  FailsSiblings
 }
 
 // Match the parts after the combinator at `i` with the elements that the
 // combinator gives for the element `node`.
-function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i32): i32 {
+function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i32): Outcome {
   let how = low(s.sels[i]) >> 8;
   let rest = i + PART;
   if how == C_CHILD || how == C_DESCENDANT {
@@ -2771,16 +2766,16 @@ function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i3
 
 // Match the parts from `at` to `end` with the element `node` at the
 // depth `depth` of the path.
-function (s: Stylesheet) chain(at: i32, end: i32, t: Tree, depth: i32, node: i32): i32 {
+function (s: Stylesheet) chain(at: i32, end: i32, t: Tree, depth: i32, node: i32): Outcome {
   let i = at;
   while i < end && (low(s.sels[i]) & 255) != E_COMBINATOR {
     let size = s.holds(i, t, depth, node);
     if size == 0 {
-      return FAILS;
+      return Fails;
     }
     i += size;
   }
-  if i >= end { MATCHES } else { s.related(i, end, t, depth, node) }
+  if i >= end { Matches } else { s.related(i, end, t, depth, node) }
 }
 
 // Does the selector `sel` match the last element of `path`? `path` has
@@ -2791,7 +2786,7 @@ pub function (s: Stylesheet) matches(sel: i32, d: xml.Document, path: i32[]): bo
   }
   let head = s.heads[sel];
   let depth = path.len() - 1;
-  s.chain(head + HEAD, high(s.sels[head]), tree(d, path), depth, path[depth]) == MATCHES
+  s.chain(head + HEAD, high(s.sels[head]), tree(d, path), depth, path[depth]) == Matches
 }
 ```
 
@@ -3785,7 +3780,7 @@ function (st: Styler) fits(e: i32, t: Tree, pseudo: i32): bool {
   let sheet = st.sheets[low(who)];
   let head = sheet.heads[low(st.what[e])];
   let depth = t.path.len() - 1;
-  sheet.chain(head + HEAD, high(sheet.sels[head]), t, depth, t.path[depth]) == MATCHES
+  sheet.chain(head + HEAD, high(sheet.sels[head]), t, depth, t.path[depth]) == Matches
 }
 
 // `found` and the entries with the key `key` that match the element of

@@ -64,7 +64,7 @@ function test_header(): test.TestOutcome {
     whole = whole.append(b);
   }
   got += refused(whole) + " " + refused(testrom.snes(true, 0, 0, 1, IDLE, BACK)) + " ";
-  test.assert_eq(got + refused(testrom.snes(false, 0x25, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip OBC1 of this SNES game.")
+  test.assert_eq(got + refused(testrom.snes(false, 0x55, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip S-RTC of this SNES game.")
 }
 
 // A homebrew ROM can have a wrong byte for the mapping and no sum. The first
@@ -185,6 +185,61 @@ function test_plotter(): test.TestOutcome {
     got += bus.read(m.g, a).to_string() + " ";
   }
   test.assert_eq(got, "1 0 15 2 7 0 3 255 192 ")
+}
+
+// Writes `v` at each address of a list of pairs.
+function puts(m: snes.Machine, pairs: i32[]): () {
+  for k in 0..pairs.len() / 2 {
+    bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
+  }
+}
+
+// Copies `count` bytes from `a` to 7F0000 with the channel 0, and gives them.
+function carried(m: snes.Machine, a: i32, count: i32): string {
+  puts(m, [0x2181, 0, 0x2182, 0, 0x2183, 1, 0x4300, 8, 0x4301, 0x80]);
+  puts(m, [0x4302, a & 255, 0x4303, a >> 8 & 255, 0x4304, a >> 16, 0x4305, count, 0x4306, 0, 0x420B, 1]);
+  let out = "";
+  for k in 0..count {
+    out += snes.peek(m, 0x7F0000 + k).to_hex() + " ";
+  }
+  out
+}
+
+// The chip S-DD1 unpacks the bytes of a copy in each order of the planes, one
+// time for each order of the program, and it chooses the parts of the ROM.
+function test_unpacker(): test.TestOutcome {
+  let rom = testrom.snes(false, 0x43, 0, 64, IDLE, BACK);
+  for k in 0..4 {
+    for n in 0..16 {
+      rom = rom.with(0x100000 + k * 16 + n, (if n == 0 { k * 0x50 | 5 } else { n * 73 + k * 29 & 255 }) as u8);
+    }
+  }
+  let m = started(rom);
+  defer snes.release(m);
+  puts(m, [0x4800, 1, 0x4804, 1]);
+  let got = "";
+  for k in 0..4 {
+    bus.write(m.g, 0x4801, 1);
+    got += carried(m, 0xC00000 + k * 16, 10) + "| ";
+  }
+  got += carried(m, 0xC00001, 2) + bus.read(m.g, 0xD00001).to_hex() + " " + bus.read(m.g, 0x4801).to_string();
+  test.assert_eq(
+    got,
+    "0 d5 1f 27 c9 8b d9 63 a3 56 | 0 c9 6 f4 2 a e2 2f 22 f0 | 12 fb 93 8 93 90 11 69 76 14 | 42 70 d9 15 52 d5 7e cf 3a 69 | 49 49 49 0",
+  )
+}
+
+// The chip OBC1 gives the program one object of a list at a time. Its list is
+// at one of two places.
+function test_lister(): test.TestOutcome {
+  let m = started(testrom.snes(false, 0x25, 3, 2, IDLE, BACK));
+  defer snes.release(m);
+  puts(m, [0x7FF5, 0, 0x7FF6, 6, 0x7FF0, 11, 0x7FF3, 14, 0x7FF4, 2, 0x7FF5, 1, 0x7FF6, 5, 0x7FF1, 12, 0x7FF4, 3]);
+  let got = "";
+  for a in [0x7C18, 0x7C1B, 0x7E01, 0x7815, 0x7A01, 0x7FF1, 0x807FF4] {
+    got += bus.read(m.g, a).to_string() + " ";
+  }
+  test.assert_eq(got + snes.saved(m).len().to_string(), "11 14 32 12 12 12 12 8192")
 }
 
 // The banks of a ROM in halves, and of a ROM in whole banks.
@@ -630,6 +685,8 @@ function main(): i32 {
   r = r.it("the chip SA-1", test_second);
   r = r.it("the interrupts of the chip SA-1", test_second_timer);
   r = r.it("the chip Super FX", test_plotter);
+  r = r.it("the chip S-DD1", test_unpacker);
+  r = r.it("the chip OBC1", test_lister);
   r = r.it("the banks of a ROM", test_banks);
   r = r.it("the processor", test_processor);
   r = r.it("the time of an instruction", test_time);

@@ -192,10 +192,11 @@ function constant_operations(): ssa.SFunc {
     inst(ssa.BinaryIns, 10, [4, 2], "sub"), inst(ssa.BinaryIns, 11, [2, 5], "shl"),
     wide(12, [4, 2], "sub"), wide(13, [2, 5], "shl"), inst(ssa.UnaryIns, 14, [6], "int_cast:u8"),
     inst(ssa.BinaryIns, 15, [1, 2], "and_not"), inst(ssa.BinaryIns, 16, [0, 2], "add"),
-    inst(ssa.BinaryIns, 17, [3, 2], "div_s"),
+    inst(ssa.BinaryIns, 17, [6, 3], "div_s"), inst(ssa.BinaryIns, 18, [6, 3], "rem_s"),
+    inst(ssa.BinaryIns, 19, [3, 4], "div_s"), wide(20, [12, 3], "div_u"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(16), preds: [] };
-  ssa.SFunc { name: "constant_operations", nparams: 1, nvals: 18, blocks: [b0], entry: 0, takes_env: false }
+  ssa.SFunc { name: "constant_operations", nparams: 1, nvals: 21, blocks: [b0], entry: 0, takes_env: false }
 }
 
 function const_of(f: ssa.SFunc, v: i32): string {
@@ -306,7 +307,9 @@ function main(): i32 {
   failures = check(const_of(k, 11) == "", "a 32-bit shift by 40 stays", failures);
   failures = check(const_of(k, 12) == "-1" && const_of(k, 13) == "1099511627776", "64-bit operations of constants fold", failures);
   failures = check(const_of(k, 14) == "44", "a byte cast of a constant folds", failures);
-  failures = check(const_of(k, 15) == "" && const_of(k, 16) == "" && const_of(k, 17) == "", "an and_not, a sum with a parameter and a division stay", failures);
+  failures = check(const_of(k, 15) == "" && const_of(k, 16) == "", "an and_not and a sum with a parameter stay", failures);
+  failures = check(const_of(k, 17) == "8" && const_of(k, 18) == "20", "a division and a remainder of constants fold", failures);
+  failures = check(const_of(k, 19) == "" && const_of(k, 20) == "", "a division by zero and a division of a negative word stay", failures);
   print("failures=" + util.i32_to_string(failures));
   failures
 }

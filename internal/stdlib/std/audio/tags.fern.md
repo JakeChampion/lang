@@ -108,101 +108,56 @@ pub function none(): Tags {
 }
 
 // The fields of the tags, for the tables of the names of each format.
-const TITLE: i32 = 0;
-
-const ARTIST: i32 = 1;
-
-const ALBUM: i32 = 2;
-
-const ALBUM_ARTIST: i32 = 3;
-
-const TRACK: i32 = 4;
-
-const YEAR: i32 = 5;
-
-const GENRE: i32 = 6;
-
-const LYRICS: i32 = 8;
-
-// The gain of the track in dB, as ReplayGain writes it.
-const GAIN: i32 = 9;
-
-// The gain of the track of an Opus file: 256 for each dB, for a level 5 dB
-// below that of ReplayGain.
-const OPUS_GAIN: i32 = 10;
-
-// The gain of the album in dB, as ReplayGain writes it.
-const ALBUM_GAIN: i32 = 11;
-
-// The gain of the album of an Opus file, as for `OPUS_GAIN`.
-const OPUS_ALBUM_GAIN: i32 = 12;
+// `Gain` and `AlbumGain` are in dB, as ReplayGain writes them. An Opus file
+// has 256 for each dB, for a level 5 dB below that of ReplayGain.
+enum Field { Title, Artist, Album, AlbumArtist, Track, Year, Genre, Lyrics, Gain, AlbumGain, OpusGain, OpusAlbumGain }
 
 // The names of the gains in a frame of the person of ID3v2 and in a
 // free item of MP4.
-function gain_names(): (string, i32)[] {
-  [("REPLAYGAIN_TRACK_GAIN", GAIN), ("REPLAYGAIN_ALBUM_GAIN", ALBUM_GAIN)]
+function gain_names(): (string, Field)[] {
+  [("REPLAYGAIN_TRACK_GAIN", Gain), ("REPLAYGAIN_ALBUM_GAIN", AlbumGain)]
 }
 
-// The tags with the text `text` in a field that is a number, a genre or
-// a gain.
-function with_value(t: Tags, field: i32, text: string): Tags {
-  if field == TRACK {
-    return Tags { ...t, track: number(text) };
-  }
-  if field == YEAR {
-    return Tags { ...t, year: number(text) };
-  }
-  if field == GENRE {
-    return Tags { ...t, genre: genre_text(text) };
-  }
-  if field == GAIN {
-    return Tags { ...t, gain: decibels(text) };
-  }
-  if field == OPUS_GAIN {
-    return Tags { ...t, gain: decibels(text) / 256.0 + 5.0 };
-  }
-  if field == ALBUM_GAIN {
-    return Tags { ...t, album_gain: decibels(text) };
-  }
-  if field == OPUS_ALBUM_GAIN {
-    return Tags { ...t, album_gain: decibels(text) / 256.0 + 5.0 };
-  }
-  t
-}
-
-// The tags with the text `text` in the field `field`. An empty text and a
-// field that the module does not know change nothing.
-function with_field(t: Tags, field: i32, text: string): Tags {
+// The tags with the text `text` in the field `field`. An empty text
+// changes nothing.
+function with_field(t: Tags, field: Field, text: string): Tags {
   if text.len() == 0 {
     return t;
   }
-  if field == TITLE {
-    return Tags { ...t, title: text };
+  match field {
+    Title => Tags { ...t, title: text },
+    Artist => Tags { ...t, artist: text },
+    Album => Tags { ...t, album: text },
+    AlbumArtist => Tags { ...t, album_artist: text },
+    Track => Tags { ...t, track: number(text) },
+    Year => Tags { ...t, year: number(text) },
+    Genre => Tags { ...t, genre: genre_text(text) },
+    Lyrics => Tags { ...t, lyrics: text },
+    Gain => Tags { ...t, gain: decibels(text) },
+    AlbumGain => Tags { ...t, album_gain: decibels(text) },
+    OpusGain => Tags { ...t, gain: decibels(text) / 256.0 + 5.0 },
+    OpusAlbumGain => Tags { ...t, album_gain: decibels(text) / 256.0 + 5.0 },
   }
-  if field == ARTIST {
-    return Tags { ...t, artist: text };
-  }
-  if field == ALBUM {
-    return Tags { ...t, album: text };
-  }
-  if field == ALBUM_ARTIST {
-    return Tags { ...t, album_artist: text };
-  }
-  if field == LYRICS {
-    return Tags { ...t, lyrics: text };
-  }
-  with_value(t, field, text)
 }
 
-// The field of the name `name` in the table `names`, or -1.
-function field_of(names: (string, i32)[], name: string): i32 {
+// The tags with the text `text` in the field that `names` has for `name`.
+// A name that the table does not have changes nothing.
+function with_named(t: Tags, names: (string, Field)[], name: string, text: string): Tags {
+  match field_of(names, name) {
+    Some(field) => with_field(t, field, text),
+    None => t,
+  }
+}
+
+// The field of the name `name` in the table `names`.
+function field_of(names: (string, Field)[], name: string): Option[Field] {
   for pair in names {
     let (known, field) = pair;
     if known == name {
-      return field;
+      return Some(field);
     }
   }
-  -1
+  None
 }
 
 // The tags have no field.
@@ -471,8 +426,7 @@ function with_user_frame(t: Tags, input: [u8], from: i32, to: i32): Tags {
   }
   let kind = input[from];
   let value = after_text(input, from + 1, to, kind == 1u8 || kind == 2u8);
-  let field = field_of(gain_names(), text_as(input, kind, from + 1, value).to_upper());
-  with_field(t, field, text_as(input, kind, value, to))
+  with_named(t, gain_names(), text_as(input, kind, from + 1, value).to_upper(), text_as(input, kind, value, to))
 }
 
 // The text of a lyrics frame from `from` to `to`: a language of three
@@ -487,8 +441,8 @@ function frame_lyrics(input: [u8], from: i32, to: i32): string {
 
 // The names of the text frames of ID3v2: four letters in the versions 2.3
 // and 2.4, and three in the version 2.2.
-function id3_names(): (string, i32)[] {
-  [("TIT2", TITLE), ("TT2", TITLE), ("TPE1", ARTIST), ("TP1", ARTIST), ("TALB", ALBUM), ("TAL", ALBUM), ("TPE2", ALBUM_ARTIST), ("TP2", ALBUM_ARTIST), ("TRCK", TRACK), ("TRK", TRACK), ("TDRC", YEAR), ("TYER", YEAR), ("TYE", YEAR), ("TCON", GENRE), ("TCO", GENRE)]
+function id3_names(): (string, Field)[] {
+  [("TIT2", Title), ("TT2", Title), ("TPE1", Artist), ("TP1", Artist), ("TALB", Album), ("TAL", Album), ("TPE2", AlbumArtist), ("TP2", AlbumArtist), ("TRCK", Track), ("TRK", Track), ("TDRC", Year), ("TYER", Year), ("TYE", Year), ("TCON", Genre), ("TCO", Genre)]
 }
 
 // The name of a frame is capital letters and digits.
@@ -556,14 +510,14 @@ function frames(input: [u8], from: i32, end: i32, version: i32): Tags {
 
 // The tags with the frame `id` of an ID3v2 tag, whose content is from
 // `from` to `to`: a lyrics frame, a frame of the person, or a text frame.
-function with_frame(t: Tags, names: (string, i32)[], id: string, input: [u8], from: i32, to: i32): Tags {
+function with_frame(t: Tags, names: (string, Field)[], id: string, input: [u8], from: i32, to: i32): Tags {
   if id == "USLT" || id == "ULT" {
-    return with_field(t, LYRICS, frame_lyrics(input, from, to));
+    return with_field(t, Lyrics, frame_lyrics(input, from, to));
   }
   if id == "TXXX" || id == "TXX" {
     return with_user_frame(t, input, from, to);
   }
-  with_field(t, field_of(names, id), frame_text(input, from, to))
+  with_named(t, names, id, frame_text(input, from, to))
 }
 
 // The tags of the ID3v2 tag that starts at the byte `start`, or empty
@@ -599,8 +553,8 @@ pub function id3v1(input: [u8]): Tags {
 
 ```fern
 <<Vorbis comments>>=
-function vorbis_names(): (string, i32)[] {
-  [("TITLE", TITLE), ("ARTIST", ARTIST), ("ALBUM", ALBUM), ("ALBUMARTIST", ALBUM_ARTIST), ("ALBUM ARTIST", ALBUM_ARTIST), ("TRACKNUMBER", TRACK), ("DATE", YEAR), ("YEAR", YEAR), ("GENRE", GENRE), ("LYRICS", LYRICS), ("UNSYNCEDLYRICS", LYRICS), ("REPLAYGAIN_TRACK_GAIN", GAIN), ("REPLAYGAIN_ALBUM_GAIN", ALBUM_GAIN), ("R128_TRACK_GAIN", OPUS_GAIN), ("R128_ALBUM_GAIN", OPUS_ALBUM_GAIN)]
+function vorbis_names(): (string, Field)[] {
+  [("TITLE", Title), ("ARTIST", Artist), ("ALBUM", Album), ("ALBUMARTIST", AlbumArtist), ("ALBUM ARTIST", AlbumArtist), ("TRACKNUMBER", Track), ("DATE", Year), ("YEAR", Year), ("GENRE", Genre), ("LYRICS", Lyrics), ("UNSYNCEDLYRICS", Lyrics), ("REPLAYGAIN_TRACK_GAIN", Gain), ("REPLAYGAIN_ALBUM_GAIN", AlbumGain), ("R128_TRACK_GAIN", OpusGain), ("R128_ALBUM_GAIN", OpusAlbumGain)]
 }
 
 // The tags with the Vorbis comment `NAME=value`. The name has small or
@@ -615,7 +569,7 @@ function with_comment(t: Tags, comment: string): Tags {
   if eq <= 0 {
     return t;
   }
-  with_field(t, field_of(vorbis_names(), comment.take(eq).to_upper()), comment.drop(eq + 1).trim().to_owned())
+  with_named(t, vorbis_names(), comment.take(eq).to_upper(), comment.drop(eq + 1).trim().to_owned())
 }
 
 // The tags of the Vorbis comments from `from` to `to`: the name of the
@@ -681,8 +635,8 @@ pub function flac(input: [u8]): Tags {
 
 ```fern
 <<RIFF>>=
-function info_names(): (string, i32)[] {
-  [("INAM", TITLE), ("IART", ARTIST), ("IPRD", ALBUM), ("ITRK", TRACK), ("IPRT", TRACK), ("ICRD", YEAR), ("IGNR", GENRE)]
+function info_names(): (string, Field)[] {
+  [("INAM", Title), ("IART", Artist), ("IPRD", Album), ("ITRK", Track), ("IPRT", Track), ("ICRD", Year), ("IGNR", Genre)]
 }
 
 function info(input: [u8], from: i32, to: i32): Tags {
@@ -693,7 +647,7 @@ function info(input: [u8], from: i32, to: i32): Tags {
     if !__fits(at + 8, size, to) {
       return t;
     }
-    t = with_field(t, field_of(info_names(), frame_name(input, at, 4)), utf8_text(input, at + 8, at + 8 + size));
+    t = with_named(t, info_names(), frame_name(input, at, 4), utf8_text(input, at + 8, at + 8 + size));
     at += 8 + size;
     if at == to {
       return t;
@@ -759,55 +713,70 @@ function box_in(input: [u8], from: i32, to: i32, kind: string): (i32, i32) {
   (-1, -1)
 }
 
-// The item `gnre` of `ilst`: the number of an ID3v1 genre, plus 1.
-const GENRE_NUMBER: i32 = 7;
+// An item of `ilst`: a field as a text, the number of a track, which is a
+// text when it has no room for the number, the number of an ID3v1 genre plus 1, or a free item, whose `name` box gives its field.
+enum Item { TextItem(Field), TrackNumber, GenreNumber, Free }
 
-// A free item of `ilst`, whose `name` box gives its field.
-const FREE: i32 = 13;
-
-// The field of the item of `ilst` at `at`, or -1.
-function mp4_field(input: [u8], at: i32): i32 {
+// The kind of the item of `ilst` at `at`.
+function mp4_item(input: [u8], at: i32): Option[Item] {
   if wire.tag(input, at, "aART") {
-    return ALBUM_ARTIST;
+    return Some(TextItem(AlbumArtist));
   }
   if wire.tag(input, at, "trkn") {
-    return TRACK;
+    return Some(TrackNumber);
   }
   if wire.tag(input, at, "gnre") {
-    return GENRE_NUMBER;
+    return Some(GenreNumber);
   }
   if wire.tag(input, at, "----") {
-    return FREE;
+    return Some(Free);
   }
   if input[at] != 169u8 {
-    return -1;
+    return None;
   }
-  for pair in [("nam", TITLE), ("ART", ARTIST), ("alb", ALBUM), ("day", YEAR), ("gen", GENRE), ("lyr", LYRICS)] {
+  for pair in [("nam", Title), ("ART", Artist), ("alb", Album), ("day", Year), ("gen", Genre), ("lyr", Lyrics)] {
     let (name, field) = pair;
     if wire.tag(input, at + 1, name) {
-      return field;
+      return Some(TextItem(field));
     }
   }
-  -1
+  None
 }
 
-// The field of the free item whose boxes are from `from` to `to`, or -1.
-// The text of its `name` box starts after 4 bytes of version and flags.
-function free_field(input: [u8], from: i32, to: i32): i32 {
+// The field of the free item whose boxes are from `from` to `to`. The text
+// of its `name` box starts after 4 bytes of version and flags.
+function free_field(input: [u8], from: i32, to: i32): Option[Field] {
   let (name, name_end) = box_in(input, from, to, "name");
   if !__fits(name, 4, name_end) {
-    return -1;
+    return None;
   }
   field_of(gain_names(), utf8_text(input, name + 4, name_end).to_upper())
 }
 
-// The field of the item of `ilst` from `at` to `to`, or -1.
-function item_field(input: [u8], at: i32, to: i32): i32 {
-  let field = mp4_field(input, at + 4);
-  if field == FREE {
-    return free_field(input, at + 8, to);
-  }
-  field
+// The tags with the item of `ilst` from `at` to `to`. Its `data` box has 8
+// bytes before its value.
+function with_item(t: Tags, input: [u8], at: i32, to: i32): Tags {
+  let Some(item) = mp4_item(input, at + 4) else {
+    return t;
+  };
+  let (value, end) = box_in(input, at + 8, to, "data");
+  let field = match item {
+    TextItem(f) => Some(f),
+    Free => free_field(input, at + 8, to),
+    TrackNumber => {
+      if __fits(value, 12, end) {
+        return Tags { ...t, track: wire.be(input, value + 10, 2) as i32 };
+      }
+      Some(Track)
+    },
+    GenreNumber => {
+      return if __fits(value, 10, end) { with_field(t, Genre, genre_name(wire.be(input, value + 8, 2) as i32 - 1)) } else { t };
+    },
+  };
+  let Some(f) = field else {
+    return t;
+  };
+  if __fits(value, 8, end) { with_field(t, f, utf8_text(input, value + 8, end)) } else { t }
 }
 
 // The content of the `ilst` box of an MP4 file, or -1 and -1.
@@ -832,15 +801,7 @@ pub function mp4(input: [u8]): Tags {
       return t;
     }
     let item_end = __clipped_end(at, size, end);
-    let field = item_field(input, at, item_end);
-    let (value, value_end) = box_in(input, at + 8, item_end, "data");
-    if field == TRACK && __fits(value, 12, value_end) {
-      t = Tags { ...t, track: wire.be(input, value + 10, 2) as i32 };
-    } else if field == GENRE_NUMBER && __fits(value, 10, value_end) {
-      t = with_field(t, GENRE, genre_name(wire.be(input, value + 8, 2) as i32 - 1));
-    } else if field >= 0 && __fits(value, 8, value_end) {
-      t = with_field(t, field, utf8_text(input, value + 8, value_end));
-    }
+    t = with_item(t, input, at, item_end);
     if size > (end - at) as u64 {
       return t;
     }

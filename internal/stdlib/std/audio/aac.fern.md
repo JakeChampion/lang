@@ -56,6 +56,7 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 // This Source Code Form is subject to the Mozilla Public License, v. 2.0.
 // See licenses/aac/MPL-2.0.txt or https://mozilla.org/MPL/2.0/.
 
+import "core/cmp";
 import "std/audio/aac/bits";
 import "std/audio/aac/config";
 import "std/audio/aac/dsp";
@@ -80,17 +81,15 @@ struct Pending { kind: i32, tag: i32, side: i32, at: i32, channel: ics.Channel }
 // `select` holds the bits cc_l and cc_r of a channel pair, and 2 for a single channel element.
 struct Target { kind: i32, tag: i32, select: i32 }
 
-// `point` is BEFORE_TNS, AFTER_TNS or AFTER_IMDCT. `gains` holds `stride` values for each gain element list.
-struct Coupling { tag: i32, point: i32, targets: Target[], channel: ics.Channel, gains: f32[], stride: i32 }
+// `gains` holds `stride` values for each gain element list.
+struct Coupling { tag: i32, point: Point, targets: Target[], channel: ics.Channel, gains: f32[], stride: i32 }
 
 // The window shape and the overlap of a coupling channel, kept from one block to the next.
 struct Held { tag: i32, shape: i32, work: dsp.Work }
 
-const BEFORE_TNS: i32 = 0;
-
-const AFTER_TNS: i32 = 1;
-
-const AFTER_IMDCT: i32 = 2;
+// Where a coupling channel joins the other channels.
+@derive(cmp.Eq)
+enum Point { BeforeTns, AfterTns, AfterImdct }
 
 const GAIN_SCALES: f32[] = [1.0905077326652577f32, 1.189207115002721f32, 1.4142135623730951f32, 2.0f32];
 
@@ -373,12 +372,12 @@ function band_gains(input: [u8], reader: bits.Reader, sign: bool, scale: f32, bo
 
 // Read the gain element lists. The first list is a gain of 1.
 // A later list gives one common gain, or a gain for each band when the coupling is before the transform.
-function gains(input: [u8], reader: bits.Reader, point: i32, sign: bool, scale: f32, books: [i32], lists: i32): Result[(bits.Reader, f32[]), audio.AudioError] {
+function gains(input: [u8], reader: bits.Reader, point: Point, sign: bool, scale: f32, books: [i32], lists: i32): Result[(bits.Reader, f32[]), audio.AudioError] {
   let out: f32[] = [];
   for list in 0..lists {
     let common = true;
     let cache = 1.0f32;
-    if list > 0 && point != AFTER_IMDCT {
+    if list > 0 && point != AfterImdct {
       let (next, flag) = bits.read(input, reader, 1)?;
       reader = next;
       common = flag != 0u32;
@@ -388,7 +387,7 @@ function gains(input: [u8], reader: bits.Reader, point: i32, sign: bool, scale: 
       reader = next;
       cache = gain_value(scale, value - 60);
     }
-    if point == AFTER_IMDCT {
+    if point == AfterImdct {
       out = out.append(cache);
     } else if common {
       for book in books {
@@ -413,14 +412,14 @@ function coupling(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   let (b4, domain) = bits.read(input, b3, 1)?;
   let (b5, sign) = bits.read(input, b4, 1)?;
   let (b6, scale) = bits.read(input, b5, 2)?;
-  let point = if independent != 0u32 { AFTER_IMDCT } else { domain as i32 };
+  let point = if independent != 0u32 { AfterImdct } else if domain != 0u32 { AfterTns } else { BeforeTns };
   for c in run.couplings {
     if c.tag == tag as i32 {
       return Err(audio.Header);
     }
   }
   let (b7, channel, seed) = ics.decode(input, b6, None, config.grid(run.config), run.seed, None, [])?;
-  let stride = if point == AFTER_IMDCT { 1 } else { channel.books.len() };
+  let stride = if point == AfterImdct { 1 } else { channel.books.len() };
   let (end, values) = gains(input, b7, point, sign != 0u32, GAIN_SCALES[scale as i32], channel.books, lists)?;
   run = checked(input, Run { ...run, reader: end, seed: seed }, start, 192)?;
   Ok(Run { ...run, last: -2, couplings: run.couplings.append(Coupling { tag: tag as i32, point: point, targets: list, channel: channel, gains: values, stride: stride }) })
@@ -476,7 +475,7 @@ function dependent(own values: f32[], c: Coupling, list: i32, grid: tables.Grid)
 }
 
 // Apply the couplings at one point to a channel, in the order of the coupling channel tags.
-function couple(own channel: ics.Channel, couplings: [Coupling], p: Pending, point: i32, grid: tables.Grid): ics.Channel {
+function couple(own channel: ics.Channel, couplings: [Coupling], p: Pending, point: Point, grid: tables.Grid): ics.Channel {
   let ics.Channel { info, books, scales, coefficients, filters } = channel;
   for tag in 0..16 {
     for c in couplings {
@@ -497,7 +496,7 @@ function independent(own run: Run, outputs: [f32[]], p: Pending): Result[Run, au
   for tag in 0..16 {
     for k in 0..run.couplings.len() {
       let c = run.couplings[k];
-      if c.tag == tag && c.point == AFTER_IMDCT {
+      if c.tag == tag && c.point == AfterImdct {
         for list in lists(c, p) {
           let gain = c.gains[list];
           let pcm = run.work.pcm;
@@ -531,10 +530,10 @@ function hold(own held: Held[], c: Coupling, frame: i32): Result[(Held[], f32[])
   }
   let Held { tag, shape, work } = held[index];
   let info = c.channel.info;
-  if c.point == AFTER_IMDCT {
+  if c.point == AfterImdct {
     work = dsp.synth(c.channel.coefficients, work, frame, 0, 1, 0, info.sequence, info.shape, shape)?;
   }
-  let output = if c.point == AFTER_IMDCT { work.pcm } else { [] };
+  let output = if c.point == AfterImdct { work.pcm } else { [] };
   Ok((held.with(index, Held { tag: tag, shape: info.shape, work: work }), output))
 }
 
@@ -558,8 +557,8 @@ function flush(own run: Run): Result[Run, audio.AudioError] {
   let pending = run.pending;
   run = Run { ...run, couplings: couplings, held: held, pending: [] };
   for p in pending {
-    let before = couple(owned(p.channel), run.couplings, p, BEFORE_TNS, grid);
-    let after = couple(ics.shape(before, grid)?, run.couplings, p, AFTER_TNS, grid);
+    let before = couple(owned(p.channel), run.couplings, p, BeforeTns, grid);
+    let after = couple(ics.shape(before, grid)?, run.couplings, p, AfterTns, grid);
     run = independent(synthesize(run, after, p.at)?, outputs, p)?;
   }
   Ok(run)

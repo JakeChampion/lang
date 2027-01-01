@@ -66,9 +66,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 function __is_name(s: string): bool>>
 
-<<14 const REL_SAME: i32>>
+<<14 enum Relation>>
 
-<<15 function __conflicts(rel: i32): bool>>
+<<15 function __conflicts(rel: Relation): bool>>
 ```
 
 ### `module introduction`
@@ -314,7 +314,7 @@ function __pick[P](r: Router[P], path: string, end: i32, method: string): i32 {
   while i < r.routes.len() {
     let route = r.routes[i];
     if __method_allows(route.method, method) && __matches(route.segments, path, end) {
-      if best < 0 || __relation(route.method, route.segments, r.routes[best].method, r.routes[best].segments) == REL_NARROWER {
+      if best < 0 || __relation(route.method, route.segments, r.routes[best].method, r.routes[best].segments) == Narrower {
         best = i;
       }
     }
@@ -594,67 +594,60 @@ function __name_byte(c: i32, first: bool): bool {
 }
 ```
 
-### `14 const REL_SAME: i32`
+### `14 enum Relation`
 
 ```fern
-<<14 const REL_SAME: i32>>=
-const REL_SAME: i32 = 0;
-
-const REL_NARROWER: i32 = 1;
-
-const REL_WIDER: i32 = 2;
-
-const REL_APART: i32 = 3;
-
-const REL_CROSSED: i32 = 4;
+<<14 enum Relation>>=
+@derive(cmp.Eq)
+enum Relation { Same, Narrower, Wider, Apart, Crossed }
 ```
 
-### `15 function __conflicts(rel: i32): bool`
+### `15 function __conflicts(rel: Relation): bool`
 
 ```fern
-<<15 function __conflicts(rel: i32): bool>>=
-function __conflicts(rel: i32): bool {
-  rel == REL_SAME || rel == REL_CROSSED
+<<15 function __conflicts(rel: Relation): bool>>=
+function __conflicts(rel: Relation): bool {
+  rel == Same || rel == Crossed
 }
 
-function __combine(acc: i32, r: i32): i32 {
-  if acc == REL_APART || r == REL_APART {
-    return REL_APART;
+function __combine(acc: Relation, r: Relation): Relation {
+  if acc == Apart || r == Apart {
+    return Apart;
   }
-  if acc == REL_SAME {
+  if acc == Same {
     return r;
   }
-  if r == REL_SAME || r == acc {
+  if r == Same || r == acc {
     return acc;
   }
-  REL_CROSSED
+  Crossed
 }
 
-function __relation(method_a: string, a: Segment[], method_b: string, b: Segment[]): i32 {
+function __relation(method_a: string, a: Segment[], method_b: string, b: Segment[]): Relation {
   __combine(__method_relation(method_a, method_b), __path_relation(a, b))
 }
 
-function __method_relation(a: string, b: string): i32 {
+function __method_relation(a: string, b: string): Relation {
   if a == b {
-    return REL_SAME;
+    return Same;
   }
   if a == "" {
-    return REL_WIDER;
+    return Wider;
   }
   if b == "" {
-    return REL_NARROWER;
+    return Narrower;
   }
   if a == "GET" && b == "HEAD" {
-    return REL_WIDER;
+    return Wider;
   }
   if a == "HEAD" && b == "GET" {
-    return REL_NARROWER;
+    return Narrower;
   }
-  REL_APART
+  Apart
 }
 
-function __path_relation(a: Segment[], b: Segment[]): i32 {
-  let acc = REL_SAME;
+function __path_relation(a: Segment[], b: Segment[]): Relation {
+  let acc = Same;
   let i = 0;
   while i < a.len() && i < b.len() {
     let step = __segment_relation(a[i], b[i]);
@@ -662,13 +655,13 @@ function __path_relation(a: Segment[], b: Segment[]): i32 {
       return __combine(acc, step);
     }
     acc = __combine(acc, step);
-    if acc == REL_APART {
-      return REL_APART;
+    if acc == Apart {
+      return Apart;
     }
     i += 1;
   }
   if i < a.len() || i < b.len() {
-    return REL_APART;
+    return Apart;
   }
   acc
 }
@@ -684,13 +677,13 @@ function __is_rest(s: Segment): bool {
   }
 }
 
-function __segment_relation(a: Segment, b: Segment): i32 {
+function __segment_relation(a: Segment, b: Segment): Relation {
   match a {
     PathRest(_) => {
       if __is_rest(b) {
-        return REL_SAME;
+        return Same;
       }
-      return REL_WIDER;
+      return Wider;
     },
     PathLiteral(x) => {
       return __literal_relation(x, b);
@@ -701,39 +694,39 @@ function __segment_relation(a: Segment, b: Segment): i32 {
   }
 }
 
-function __literal_relation(x: string, b: Segment): i32 {
+function __literal_relation(x: string, b: Segment): Relation {
   match b {
     PathLiteral(y) => {
       if x == y {
-        return REL_SAME;
+        return Same;
       }
-      return REL_APART;
+      return Apart;
     },
     PathParam(_) => {
       if x == "" {
-        return REL_APART;
+        return Apart;
       }
-      return REL_NARROWER;
+      return Narrower;
     },
     PathRest(_) => {
-      return REL_NARROWER;
+      return Narrower;
     }
   }
 }
 
-function __param_relation(b: Segment): i32 {
+function __param_relation(b: Segment): Relation {
   match b {
     PathLiteral(y) => {
       if y == "" {
-        return REL_APART;
+        return Apart;
       }
-      return REL_WIDER;
+      return Wider;
     },
     PathParam(_) => {
-      return REL_SAME;
+      return Same;
     },
     PathRest(_) => {
-      return REL_NARROWER;
+      return Narrower;
     }
   }
 }

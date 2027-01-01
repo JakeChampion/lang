@@ -615,6 +615,56 @@ function test_theme_of(): test.TestOutcome {
   test.assert_true(!got[0] && got[1] && !got[2] && got[3])
 }
 
+// The coverage of the pixel `x`, `y` of `f`, on which an icon is white on
+// black.
+function cover(f: draw.Frame, x: i32, y: i32): i32 {
+  f.pixel(x, y) & 255
+}
+
+// An arrow and its mirror image cover the same pixels from left to right and
+// from right to left. The two halves of the left arrow are mirror images from
+// top to bottom (`level`). An icon that the edge of the frame cuts has the same
+// pixels as the whole icon.
+function test_icons_whole(): test.TestOutcome {
+  let white = draw.rgb(255, 255, 255);
+  let bad: string[] = [];
+  for side in [20, 48, 90, 132] {
+    let (a, b, cut) = (draw.offscreen(side, side), draw.offscreen(side, side), draw.offscreen(side, side));
+    defer draw.release(a);
+    defer draw.release(b);
+    defer draw.release(cut);
+    let r = look.Rect { x: 0, y: 0, w: side, h: side };
+    let even = side * 46 / 100 % 2 == 0;
+    for (one, other, level) in [(icons.Left, icons.Right, true), (icons.Undo, icons.Redo, false), (icons.ShiftOn, icons.ShiftOn, false)] {
+      for f in [a, b, cut] {
+        f.fill(0, 0, side, side, draw.rgb(0, 0, 0));
+      }
+      icons.paint(a, r, one, white);
+      icons.paint(b, r, other, white);
+      icons.paint(cut, look.Rect { ...r, x: -side / 2, y: -side / 2 }, one, white);
+      let (ink, turned, lost) = (0, 0, 0);
+      for y in 0..side {
+        for x in 0..side {
+          ink += cover(a, x, y);
+          if even && (cover(a, x, y) - cover(b, side - 1 - x, y)).abs() > 2 {
+            turned += 1;
+          }
+          if even && level && (cover(a, x, y) - cover(a, x, side - 1 - y)).abs() > 2 {
+            turned += 1;
+          }
+          if x < side / 2 && y < side / 2 && cover(cut, x, y) != cover(a, x + side / 2, y + side / 2) {
+            lost += 1;
+          }
+        }
+      }
+      if ink == 0 || turned > 0 || lost > 0 {
+        bad = bad.append(f"{side}: ink {ink}, {turned} turned, {lost} lost");
+      }
+    }
+  }
+  test.assert_eq(bad.join("; "), "")
+}
+
 function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
@@ -642,5 +692,6 @@ function main(): i32 {
   r = r.it("the light theme has the places of the dark theme", test_themes);
   r = r.it("each label is clear in each theme", test_contrast);
   r = r.it("the setting gives the theme", test_theme_of);
+  r = r.it("an icon has each of its lines", test_icons_whole);
   r.finish()
 }
