@@ -959,6 +959,34 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 	return short, long, over
 }
 
+// The time to compile a function with N loops that read or write an array must
+// grow with N. The end of each loop gives a fact about the count, and each
+// write loop starts with the array of the loop before it. The proof of a later
+// index must not search all the facts, or all the loops, at each step.
+func TestSelfHostIndexesAfterManyLoopsCompileInLinearTime(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"reads", "s += a[i] * %d;"},
+		{"writes", "a = a.with(i, a[i] + %d);"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			program := func(loops int) string {
+				var b strings.Builder
+				b.WriteString("function work(a: i32[], n: i32): i32 {\n  let s = 0;\n")
+				for k := range loops {
+					fmt.Fprintf(&b, "  for i in 0..n {\n    "+c.body+"\n  }\n", k+1)
+				}
+				b.WriteString("  s + a[0]\n}\nfunction main(): i32 {\n  work([1, 2, 3, 4], 3)\n}\n")
+				return b.String()
+			}
+			const loops = 250
+			short, long, over := compileGrowth(t, program, loops, 16)
+			if over {
+				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+			}
+		})
+	}
+}
+
 // The time to compile a chain of N calls on a generic receiver must grow with N,
 // also when the chain has more answers than the memo of the checker keeps
 // between two functions.
