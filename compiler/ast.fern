@@ -1145,7 +1145,7 @@ pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard
 pub struct StmtMatch { scrutinee: Expr, arms: MatchArm[], line: i32, col: i32, origin: MatchOrigin, sugar: MatchArm[], else_chained: bool, arms_open: i32, scrutinee_ty: string }
 
 // A parsed for loop shares the declaration counter with ordinary let declarations.
-// A generated loop has ID zero.
+// A generated loop has ID zero. The iter_ty of a range is the type of its bounds.
 pub struct StmtFor { decl_id: i32, var_name: string, iter: Expr, body: Stmt[], label: string, line: i32, col: i32, destr: Destr, iter_ty: string }
 
 pub struct StmtBreak { tag: i32, line: i32, col: i32, label: string }

@@ -55224,7 +55224,7 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
   if callable.type_name == "fn" {
     return ast.StmtVar(ast.StmtVar {
       ...v, type_name: "fn", init: init,
-      sig: callable.sig,
+      sig: callable.sig, init_ty: checked_spelling(t),
     });
   }
   ast.StmtVar(ast.StmtVar { ...v, init: init, init_ty: checked_spelling(t) })
@@ -55261,7 +55261,7 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
             bounds = bounds.append(range_bound_at(annotate_expr(bound, s), rt, s));
           }
           let iter = ast.ExprCall(ast.ExprCall { ...rc, args: bounds });
-          return ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: annotate_block(fr.body, range_binding(fr, s).scope) });
+          return ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: annotate_block(fr.body, range_binding(fr, s).scope), iter_ty: checked_spelling(rt) });
         }
       }
       let it = check_expr(fr.iter, s);

@@ -4300,9 +4300,16 @@ function me_collect_slot(ty: string, sig: Option[typeref.FnSig], enums: ast.Enum
   cur
 }
 
+// names_open_instance is true when ty is an instance of ed that names a type
+// parameter of the function that holds it.
+function names_open_instance(ty: string, ed: ast.EnumDecl): bool {
+  let args = typeref.type_args_of(ty);
+  typeinfer.strip_struct_base(ty) == ed.name && args.len() == ed.type_params.len() && args.any(typeinfer.mono_ty_mentions_var)
+}
+
 function me_infer_variant_key(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expected: string, env: typeinfer.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns): string {
   let fromAnno = genum_key_from_anno(expected, ed.name, enums);
-  if fromAnno.len() > 0 {
+  if fromAnno.len() > 0 || names_open_instance(expected, ed) {
     return fromAnno;
   }
   if typeinfer.variant_struct_index(structs, vname, ed.name).is_none() {
