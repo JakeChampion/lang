@@ -14,9 +14,15 @@ const twenty48App = "examples/android/twenty48"
 
 // board_test.fern checks the rules of the game: the moves in each direction,
 // the merges, the score, the new tiles, the tile 2048, the end of a game,
-// undo, and the file of a game.
+// undo, the sizes of a board, and the file of a game.
 func TestAndroidTwenty48Rules(t *testing.T) {
 	runAppSuite(t, twenty48App, "board_test.fern")
+}
+
+// stats_test.fern checks the record of the games, the settings, the board of
+// the day, and the write of a file.
+func TestAndroidTwenty48Stats(t *testing.T) {
+	runAppSuite(t, twenty48App, "stats_test.fern")
 }
 
 // sound_test.fern checks the samples of each sound of the game.
@@ -26,8 +32,9 @@ func TestAndroidTwenty48Sound(t *testing.T) {
 
 // control_test.fern gives the app touches, keys and frames of the display
 // through a fake device: a swipe moves the tiles, a saved game continues,
-// UNDO and NEW do their work, and the end of a game writes the table of
-// scores.
+// UNDO and NEW do their work, the end of a game writes the table of scores,
+// each board keeps its game, a new day ends the board of the day, and an
+// accessibility service plays the game.
 func TestAndroidTwenty48Control(t *testing.T) {
 	runAppSuite(t, twenty48App, "control_test.fern")
 }

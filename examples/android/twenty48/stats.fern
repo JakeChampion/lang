@@ -1,0 +1,59 @@
+// The record of all the games of Fern 2048. Every function is pure.
+import "std/string";
+import "./board";
+import "./modes";
+
+// The counts of the games that ended, of the games with the tile that wins,
+// and of the moves. `tile` is the power of the largest tile, or 0.
+pub struct Stats { games: i32, wins: i32, moves: i32, tile: i32 }
+
+pub function none(): Stats {
+  Stats { games: 0, wins: 0, moves: 0, tile: 0 }
+}
+
+// The record with the game `g`, which ended. A game with no score does not
+// count.
+pub function counted(s: Stats, g: board.Game): Stats {
+  if g.now.score == 0 {
+    return s;
+  }
+  let most = board.best(g.now.cells);
+  let wins = s.wins;
+  if most >= board.goal(g.now.cells) {
+    wins += 1;
+  }
+  let tile = s.tile;
+  if most > tile {
+    tile = most;
+  }
+  Stats { games: s.games + 1, wins: wins, moves: s.moves + g.now.moves, tile: tile }
+}
+
+// The games with the tile that wins, in percent of all the games.
+pub function win_percent(s: Stats): i32 {
+  if s.games == 0 {
+    return 0;
+  }
+  (s.wins as i64 * 100 / (s.games as i64)) as i32
+}
+
+pub function text(s: Stats): string {
+  f"games {s.games}\nwins {s.wins}\nmoves {s.moves}\ntile {s.tile}\n"
+}
+
+// The record in the text of its file. A count that is not there is 0.
+pub function parse(text: string): Stats {
+  let n: i32[] = [];
+  for key in ["games ", "wins ", "moves ", "tile "] {
+    let v = modes.number_after(text, key, 0);
+    if v < 0 {
+      v = 0;
+    }
+    n = n.append(v);
+  }
+  // The largest tile of a board of 5 by 5 is 2 to the power 26.
+  if n[3] > 26 {
+    return none();
+  }
+  Stats { games: n[0], wins: n[1], moves: n[2], tile: n[3] }
+}

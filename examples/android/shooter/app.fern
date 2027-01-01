@@ -9,6 +9,7 @@ import "std/android/draw";
 import "std/android/launch";
 import "std/log";
 import "std/rand";
+import "../save";
 import "./control";
 import "./sound";
 
@@ -26,10 +27,6 @@ function read_text(path: string): string {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
-}
-
-function write_text(path: string, text: string): () {
-  let written = filesystem.write(path, text);
 }
 
 function window_size(window: usize): (i32, i32) {
@@ -69,7 +66,7 @@ function quiet(stream: Cell[audio.Stream]): () {
 function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
   control.Device {
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): () => write_text(path, text),
+    write: (path: string, text: string): () => save.write(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
