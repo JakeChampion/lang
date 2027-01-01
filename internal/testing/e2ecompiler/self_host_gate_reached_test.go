@@ -62,3 +62,31 @@ function main(): i32 {
 		t.Errorf("no error at line 4 of main.fern:\n%s", msg)
 	}
 }
+
+// A check reads the bodies that the build gate reads, and each body of the
+// program.
+func TestSelfHostCheckReadsReachedBodies(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"root/std/parts.fern": "pub function good(): i32 { return 1; }\npub function bad(): i32 { return \"text\"; }\n",
+		"good.fern":           "import \"std/parts\";\nfunction main(): i32 { return parts.good(); }\n",
+		"bad.fern":            "import \"std/parts\";\nfunction main(): i32 { return parts.bad(); }\n",
+		"uncalled.fern":       "import \"std/parts\";\nfunction uncalled(): i32 { return parts.bad(); }\nfunction main(): i32 { return 0; }\n",
+	})
+	for _, c := range []struct {
+		name, env, want string
+	}{
+		{"good.fern", "", ""},
+		{"good.fern", "FERN_DEBUG_GATE_ALL=1", "parts.fern:2:"},
+		{"bad.fern", "", "parts.fern:2:"},
+		{"uncalled.fern", "", "parts.fern:2:"},
+	} {
+		cmd := runnerCommand(cli.runner, cli.bin, "-check", filepath.Join(dir, c.name), filepath.Join(dir, "root"))
+		cmd.Env = append(os.Environ(), c.env)
+		out, err := cmd.CombinedOutput()
+		if (err != nil) != (c.want != "") || !strings.Contains(string(out), c.want) {
+			t.Errorf("%s %s: %v\n%s\nwant %q", c.name, c.env, err, out, c.want)
+		}
+	}
+}

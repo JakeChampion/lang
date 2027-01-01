@@ -522,6 +522,80 @@ func TestSelfHostLentThenTakeAcrossJoin(t *testing.T) {
 	runRereadProgram(t, "lent_then_take_across_join.fern", lentThenTakeAcrossJoinProg)
 }
 
+// A call consumes an element of a field of an owned record, and another call
+// holds the record until then. A branch then stores an element in the field.
+// The branch reads the field again and takes it, so the store copies nothing.
+// A call that consumes the field is the same.
+const spentThenTakeInBranchProg = `struct Row { a: i32[] }
+struct Table { rows: Row[], n: i32 }
+struct Facts { table: Table, k: i32 }
+
+@noinline
+function facts(t: Table, k: i32): Facts {
+  return Facts { table: t, k: k };
+}
+
+@noinline
+function grown(x: Facts, row: Row): Row {
+  return Row { a: row.a.append(x.k) };
+}
+
+@noinline
+function step(own t: Table, i: i32): Table {
+  let row = grown(facts(t, i), t.rows[i]);
+  if (row.a.len() == 1) {
+    t = Table { ...t, rows: t.rows.with(i, row) };
+  }
+  return t;
+}
+
+@noinline
+function stored(own rows: Row[], i: i32, row: Row): Row[] {
+  return rows.with(i, row);
+}
+
+@noinline
+function step_by_call(own t: Table, i: i32): Table {
+  let row = grown(facts(t, i), t.rows[i]);
+  if (row.a.len() == 2) {
+    t = Table { ...t, rows: stored(t.rows, i, row) };
+  }
+  return t;
+}
+
+function main(): i32 {
+  let rows: Row[] = [];
+  for i in 0..1000 {
+    rows = rows.append(Row { a: [] });
+  }
+  let t = Table { rows: rows, n: 1 };
+  let before = __heap_alloc_count();
+  for i in 0..1000 {
+    t = step(t, i);
+    t = step_by_call(t, i);
+  }
+  let n = __heap_alloc_count() - before;
+  let sum = 0;
+  for row in t.rows {
+    sum += row.a[0] + row.a[1];
+  }
+  if (sum != 999000) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  if (n > 4500 as i64) {
+    return 2;
+  }
+  return 0;
+}
+`
+
+func TestSelfHostSpentThenTakeInBranch(t *testing.T) {
+	runRereadProgram(t, "spent_then_take_in_branch.fern", spentThenTakeInBranchProg)
+}
+
 // A record field is read once, lent in the arms of a match, and rebuilt
 // after the join, as in a spliced record.Protection.seal_framed (#14440).
 // An error arm also reads the record. That arm keeps the first read, so the

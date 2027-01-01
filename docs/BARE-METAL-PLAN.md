@@ -722,9 +722,9 @@ check time, in the same mechanism that enforces the OS boundary today.
   carries its virtual and its physical address, equal under the identity
   mapping. A virtio driver that uses it is part of the network stack (#14259).
 - **Panic scope** (#14257, decided). A Fern panic stops the program:
-  `__fern_report` exits the process, and off the process entry it is a trap. Fern
-  has no unwind, so the scope of a panic is the heap that the panicking code can
-  change:
+  `__fern_report` exits the process. Off the process entry it gives the message and
+  the status to the providers of the board, and then it traps. Fern has no unwind,
+  so the scope of a panic is the heap that the panicking code can change:
   - A panic in a user process ends only that process. The process has its own
     heap, so the kernel discards that heap and nothing else changes.
   - A panic in kernel code stops the machine, as it does today. The kernel heap is

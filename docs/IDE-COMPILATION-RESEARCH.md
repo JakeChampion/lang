@@ -4,8 +4,8 @@ Status: [research] survey for post-MVP language-server performance, tracked in #
 
 This survey was written against the Go language server, deleted on
 2026-10-15. The mechanisms and their order carry over to `fern -lsp`
-(`docs/LSP-INTEGRATION-PLAN.md`), which re-loads and re-checks the whole
-program on every edit, with no cache at all.
+(`docs/LSP-INTEGRATION-PLAN.md`), which loads and checks the whole program
+for the last text, with no cache at all.
 
 This doc is about what comes *after* the MVP, when sub-100ms-on-
 every-keystroke becomes the goal. The reference bar for that is
@@ -537,10 +537,9 @@ for now; the question is which axis to invest in first.
 - *Memory* is mostly fine (working set is small).
 - *Latency* is currently fine for small files; will degrade
   at scale.
-- *Cancellation* is missing — fast-typist UX will hit this
-  first.
+- *Cancellation* was missing, and is done (Rec §1).
 
-So: **start with cancellation**, then add per-module caching
+So: after cancellation, add per-module caching
 (gopls-shape), then evaluate whether salsa-shape is needed
 based on profile data.
 
@@ -560,8 +559,7 @@ based on profile data.
    merlin, gopls, Carbon converge.
 
 3. **Cancellation tokens through long-running queries.**
-   Universal once latency matters; missing in our MVP.
-   The earlier this lands, the cheaper.
+   Universal once latency matters.
 
 4. **Reuse the same type-checker for build + IDE.**
    gopls, Carbon, merlin. Forking an "IDE-mode checker"
@@ -586,30 +584,10 @@ based on profile data.
 
 Ordered by leverage × cost.
 
-### 1. Thread cancellation tokens through long-running queries
+### 1. Cancellation
 
-**Cost: 1 week.** **Impact: high for fast-typist UX.**
-
-Today's pipeline is `parser.Parse → checker.Check → diagnostics`,
-all synchronous. When a new edit arrives mid-check, the LSP
-either waits for the previous check (latency spike) or
-discards its output (wasted CPU).
-
-Add a `context.Context` (Go-idiomatic cancellation) through
-the parser + checker. At each top-level statement boundary,
-check `ctx.Err()`. On cancel, return early with a sentinel
-error the LSP ignores.
-
-Threads:
-
-- `parser.Parse(ctx, src)` checks ctx at top-level stmt
-  boundaries.
-- `checker.Check(ctx, prog)` checks ctx between each
-  top-level decl.
-- LSP `updateDoc` cancels the previous in-flight ctx
-  before launching the new one.
-
-Cheap to wire, no architectural change.
+Done on 2027-01-01. The check runs in a worker process, and a change stops
+the process (`docs/LSP-INTEGRATION-PLAN.md`). The checker needs no token.
 
 ### 2. Add end-positions to AST nodes
 

@@ -1865,6 +1865,20 @@ pub function process_entry(s: EmitState): bool {
   s.build_target.map(platforms.entry_shape).unwrap_or(platforms.ProcessEntry) == platforms.ProcessEntry
 }
 
+// The seed of the maps on a target with no host whose embedder gives none. It
+// fits the immediate of one arm64 move.
+pub const FIXED_MAP_SEED: string = "31153";
+
+pub function need_map_seed(s: EmitState): EmitState {
+  if process_entry(s) { s.need("random_i32").need("map_hash_seed") } else { s.need("map_hash_seed") }
+}
+
+// The word of the seed, which is 0 until the program has one. With no host,
+// the embedder can write it.
+pub function map_seed_word(s: EmitState): string {
+  (if process_entry(s) { "" } else { ".globl __fern_map_seed\n" }) + "__fern_map_seed: .quad 0\n"
+}
+
 // The IRQ region that __irq_pending names: one pending word for each 32 IRQ
 // lines, 1024 lines in all.
 pub function irq_region_bytes(): i32 {

@@ -201,7 +201,7 @@ function test_receiver_types(): test.TestOutcome {
 }
 
 // The type that the checker writes on the `let` of the local `name` in the
-// function `main` of src.
+// function `main` of src. A destructuring `let` has the name of each local.
 function let_type(src: string, name: string): string {
   let mod = checker.annotate_module(parser.parse_module(lexer.tokenize(src)));
   for fd in mod.funcs {
@@ -210,7 +210,7 @@ function let_type(src: string, name: string): string {
     }
     for st in fd.body {
       if let ast.StmtVar(v) = st {
-        if v.name == name {
+        if v.name == name || ast.destr_names(v.destr).any((n: string) => n == name) {
           return v.init_ty;
         }
       }
@@ -220,8 +220,8 @@ function let_type(src: string, name: string): string {
 }
 
 function test_let_types(): test.TestOutcome {
-  let src = "struct Box[T] { v: T } function main(): i32 { let n = 5; let s = \"ab\"; let b = Box { v: 7 }; let xs = [1.5, 2.5]; return n; }";
-  let wants = [("n", "i32"), ("s", "string"), ("b", "Box[i32]"), ("xs", "f64[]")];
+  let src = "struct Box[T] { v: T } function main(): i32 { let n = 5; let s = \"ab\"; let b = Box { v: 7 }; let xs = [1.5, 2.5]; let (k, t) = (b, s); let Box { v: held } = Box { v: s }; return n; }";
+  let wants = [("n", "i32"), ("s", "string"), ("b", "Box[i32]"), ("xs", "f64[]"), ("k", "(Box[i32], string)"), ("t", "(Box[i32], string)"), ("held", "Box[string]")];
   for (name, want) in wants {
     let got = let_type(src, name);
     if got != want {

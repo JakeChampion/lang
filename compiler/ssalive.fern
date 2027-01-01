@@ -17,6 +17,7 @@ pub struct Flow {
   slot: i32[],
   slot_value: i32[],
   at: i32[],
+  slots: ssa.EdgeSlots,
   none: bool[],
   leaving: i32[],
   leaving_from: i32[],
@@ -88,7 +89,7 @@ function cleared(own row: i64[], marks: i64[]): i64[] {
 }
 
 pub function failed(why: string): Flow {
-  Flow { ok: false, why: why, live_in: no_rows(0, 0), live_out: no_rows(0, 0), slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] }
+  Flow { ok: false, why: why, live_in: no_rows(0, 0), live_out: no_rows(0, 0), slot: [], slot_value: [], at: [], slots: ssa.no_edge_slots(), none: [], leaving: [], leaving_from: [] }
 }
 
 pub function position(fl: Flow, id: i32): i32 {
@@ -230,15 +231,6 @@ function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
   }
   let w = base + v / 64;
   rows.with(w, rows[w] | 1i64 << (v % 64) as i64)
-}
-
-function pred_index(b: ssa.SBlock, id: i32): i32 {
-  for i in 0..b.preds.len() {
-    if b.preds[i] == id {
-      return i;
-    }
-  }
-  -1
 }
 
 pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
@@ -557,6 +549,7 @@ pub function compute_checked_kept(f: ssa.SFunc, dependencies: i32[][], keep: boo
 
 function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at: i32[], def_b: i32[], def_k: i32[]): Flow {
   let nb = f.blocks.len();
+  let slots = ssa.edge_slots(f, at);
   let up: i32[] = [];
   let up_from: i32[] = [];
   let need: Need[] = [];
@@ -699,7 +692,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
           }
           let pj = phi_from[sb];
           if pj < phi_from[sb + 1] {
-            let pi = pred_index(f.blocks[sb], b.id);
+            let pi = slots.find(f.blocks[sb], b.id);
             while pj < phi_from[sb + 1] {
               let used = f.blocks[sb].insts[phi_at[pj]].args[pi];
               row = add_use(row, slot, used, dependencies);
@@ -757,7 +750,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       }
     }
   }
-  Flow { ok: true, why: "", live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from }
+  Flow { ok: true, why: "", live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, slots: slots, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from }
 }
 
 // The allocator gives one position to each instruction and to each terminator.

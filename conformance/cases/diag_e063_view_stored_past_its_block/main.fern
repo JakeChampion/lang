@@ -76,6 +76,42 @@ function in_one_block(): i32 {
   return v[0];
 }
 
+// The blocks between the variable and the storage declare nothing.
+function through_empty_blocks(n: i32): i32 {
+  let base: i32[] = [1, 2, 3];
+  let sum: i32 = 0;
+  if (n > 0) {
+    if (n > 1) {
+      let v: [i32] = base[0:2];
+      if (n > 2) {
+        if (n > 3) {
+          let inner: i32[] = [n, n, n];
+          v = inner[0:2];
+        }
+      }
+      sum = v.len();
+    }
+  }
+  return sum;
+}
+
+function in_an_empty_inner_block(n: i32): i32 {
+  let sum: i32 = 0;
+  if (n > 0) {
+    if (n > 1) {
+      let inner: i32[] = [n, n, n];
+      let v: [i32] = inner[0:3];
+      if (n > 2) {
+        if (n > 3) {
+          v = inner[0:2];
+        }
+      }
+      sum = v.len();
+    }
+  }
+  return sum;
+}
+
 function main(): i32 {
-  return last_of_loop() + through_option(1) + through_append() + of_a_temporary() + through_an_inner_view() + of_outer_storage() + in_one_block();
+  return last_of_loop() + through_option(1) + through_append() + of_a_temporary() + through_an_inner_view() + of_outer_storage() + in_one_block() + through_empty_blocks(4) + in_an_empty_inner_block(4);
 }
