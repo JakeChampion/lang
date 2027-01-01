@@ -4,12 +4,14 @@ import "../block";
 import "../mouse";
 import "./cart";
 import "./draw";
+import "./lister";
 import "./plotter";
 import "./ppu";
 import "./second";
 import "./solver";
 import "./spc";
 import "./state";
+import "./unpack";
 
 // A tick that no line has.
 const NEVER: i32 = 0x7FFFFFFF;
@@ -421,10 +423,20 @@ function solver_status(g: block.Block, a: i32): bool {
   (a & (if get(g, state.PART) == state.DSP_WHOLE { 0x1000 } else { 0x4000 })) != 0
 }
 
+// The byte at `a` of a chip of the cartridge, or -1.
+function chip_load(g: block.Block, a: i32): i32 {
+  match get(g, state.PART) {
+    state.PLOTTER => plotter.load(g, a),
+    state.UNPACKER => unpack.load(g, a),
+    state.LISTER => lister.load(g, a),
+    _ => second.load(g, a),
+  }
+}
+
 // The byte at `a` of a page that is not plain memory.
 function odd_load(g: block.Block, a: i32): i32 {
   if get(g, state.PART) >= state.SECOND {
-    let v = if get(g, state.PART) == state.PLOTTER { plotter.load(g, a) } else { second.load(g, a) };
+    let v = chip_load(g, a);
     if v >= 0 {
       return v;
     }
@@ -442,13 +454,25 @@ function odd_load(g: block.Block, a: i32): i32 {
   if at < 0 { get(g, state.BUS) } else { block.byte(g, at) }
 }
 
-// The byte `v` goes to a chip with a processor. The result is true if the
+// The byte `v` goes to a chip of the cartridge. The result is true if the
 // machine has no more work with it.
 function chip_store(g: block.Block, a: i32, v: i32): bool {
-  if get(g, state.PART) == state.PLOTTER {
-    return plotter.store(g, a, v);
+  match get(g, state.PART) {
+    state.PLOTTER => plotter.store(g, a, v),
+    state.UNPACKER => {
+      let took = unpack.store(g, a, v);
+      if unpack.chooses(a) {
+        cart.unpacker_pages(g);
+      }
+      took
+    },
+    state.LISTER => lister.store(g, a, v),
+    state.TWIN => {
+      second.store(g, a, v);
+      true
+    },
+    _ => second.store(g, a, v),
   }
-  second.store(g, a, v) || get(g, state.PART) == state.TWIN
 }
 
 function odd_store(g: block.Block, a: i32, v: i32): () {
@@ -534,12 +558,16 @@ function pair(g: block.Block, at: i32): i32 {
   block.half(g, at)
 }
 
+// The register for the byte `k` of a copy with the registers at `c`.
+function aimed(g: block.Block, c: i32, k: i32): i32 {
+  block.byte(g, c + 1) + (PATTERNS[block.byte(g, c) & 7] >> (k & 3) * 2 & 3) & 0xFF
+}
+
 // The byte `k` of a copy with the registers at `c` goes between `a` and
 // the registers of the display.
 function moved(g: block.Block, c: i32, k: i32, a: i32): () {
-  let mode = block.byte(g, c);
-  let r = block.byte(g, c + 1) + (PATTERNS[mode & 7] >> (k & 3) * 2 & 3) & 0xFF;
-  if (mode & 0x80) != 0 {
+  let r = aimed(g, c, k);
+  if (block.byte(g, c) & 0x80) != 0 {
     store(g, a, side_read(g, r));
   } else {
     let v = load(g, a);
@@ -558,9 +586,14 @@ function copy(g: block.Block, n: i32): () {
   let count = pair(g, c + 5);
   count = if count == 0 { 0x10000 } else { count };
   advance(g, 8);
+  let unpacks = get(g, state.PART) == state.UNPACKER && unpack.begins(g, n, bank | a);
   for k in 0..count {
     advance(g, 8);
-    moved(g, c, k, bank | a);
+    if unpacks {
+      side_write(g, aimed(g, c, k), unpack.next(g));
+    } else {
+      moved(g, c, k, bank | a);
+    }
     a = a + by & 0xFFFF;
   }
   block.set_half(g, c + 2, a);
