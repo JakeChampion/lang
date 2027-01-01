@@ -53937,7 +53937,8 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
     ct = joined;
   }
   let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(s.impl_selected_call(c), ct, s));
-  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
+  let targs = stamped_type_args(c, s);
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: constructor_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
   if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
     call = stamped_at_dest(call, ct, s);
   }
@@ -53948,6 +53949,38 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
     call = settle_at(call, ct, s);
   }
   Typed { e: call, ty: ct, known: true }
+}
+
+// constructor_args_at is args, the annotated arguments of c, where the literal
+// payload of a constructor takes the type that the type arguments targs of c
+// give to its parameter.
+function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
+  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => constructor_arg(arg, s)) {
+    return args;
+  }
+  let Some(sig) = free_generic_sig(c, s) else {
+    return args;
+  };
+  if targs.len() != sig.all_type_params.len() || args.len() != sig.param_type_names.len() {
+    return args;
+  }
+  let types = targs.map((t: string): typeinfo.Type => s.resolve_type(t));
+  let out: ast.Expr[] = [];
+  for i in 0..args.len() {
+    out = out.append(if constructor_arg(args[i], s) {
+      stamped_at_dest(args[i], type_from_ref_subst(sig_param_ref(sig, i), sig.all_type_params, types, s.type_names()), s)
+    } else {
+      args[i]
+    });
+  }
+  out
+}
+
+function constructor_arg(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(c) = e {
+    return variant_ctor_call(c, s);
+  }
+  false
 }
 
 // settle_float_block gives the float type t to the integer literals that the
