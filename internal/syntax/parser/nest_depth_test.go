@@ -72,6 +72,24 @@ func TestNestingWellInsideTheBoundStillParses(t *testing.T) {
 	}
 }
 
+// A let-else holds the rest of its block. Each one counts as one level, so a
+// block can hold a long list of them.
+func TestLongLetElseChainParses(t *testing.T) {
+	link := " let Some(v) = step(v) else { return 1; };"
+	for _, head := range []string{"function f(v: i32): i32 {", "function f(v: i32): i32 { let g = (v: i32): i32 => {"} {
+		src := head + strings.Repeat(link, 4000) + " return v; }"
+		if strings.Contains(head, "=>") {
+			src += "; return g(v); }"
+		}
+		if _, err := Parse(src); err != nil {
+			t.Errorf("%s: %v", head, err)
+		}
+		if _, err := Parse(head + strings.Repeat(link, 6000)); err == nil || !strings.Contains(err.Error(), "nests deeper than") {
+			t.Errorf("%s: got %v, want the P005 nesting-depth diagnostic", head, err)
+		}
+	}
+}
+
 func TestRecursionGuardsCoverEveryCycle(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

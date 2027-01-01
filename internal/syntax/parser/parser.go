@@ -2845,11 +2845,16 @@ func (p *parser) parseBlockStmts(block *ast.Block, tailValue bool) {
 }
 
 func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, statementBranches bool) {
-	if err := p.enterUnits(blockNestUnits); err != nil {
+	p.parseBlockStmtsUnits(block, tailValue, discardTail, statementBranches, blockNestUnits)
+}
+
+// parseBlockStmtsUnits counts units levels against the nesting limit.
+func (p *parser) parseBlockStmtsUnits(block *ast.Block, tailValue, discardTail, statementBranches bool, units int) {
+	if err := p.enterUnits(units); err != nil {
 		p.errors = append(p.errors, err)
 		return
 	}
-	defer p.leaveUnits(blockNestUnits)
+	defer p.leaveUnits(units)
 	for !p.match(lexer.Punct, "}") && !p.match(lexer.EOF, "") {
 		before := p.i
 		if (discardTail || statementBranches) && (p.match(lexer.Keyword, "if") || p.match(lexer.Keyword, "match")) {
@@ -4945,9 +4950,9 @@ func (p *parser) parseLet(rest letRest) (ast.Stmt, error) {
 	success := &ast.Block{P: semi.Pos}
 	switch rest {
 	case letRestStmts:
-		p.parseBlockStmts(success, false)
+		p.parseBlockStmtsUnits(success, false, false, false, 1)
 	case letRestLambda, letRestLambdaVoidBranches:
-		p.parseBlockStmtsMode(success, true, false, rest == letRestLambdaVoidBranches)
+		p.parseBlockStmtsUnits(success, true, false, rest == letRestLambdaVoidBranches, 1)
 	}
 	return p.buildPatternBindingMatch(kw.Pos, pats, src, success, elseBlk, ast.OriginLetElse), nil
 }
