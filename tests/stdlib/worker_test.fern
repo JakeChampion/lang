@@ -696,7 +696,7 @@ function test_an_idle_service_whose_worker_ends_is_gone(): test.TestOutcome {
     return test.pass();
   }
   let s = echo_service();
-  let _ = signal.send(s.pid().unwrap_or(0), 9);
+  let _ = signal.send(s.pid().unwrap_or(0), signal.SIGKILL);
   let _ = poll.wait([s.event_fd()], 60000);
   let (s1, event) = s.poll();
   let _ = s1.close();

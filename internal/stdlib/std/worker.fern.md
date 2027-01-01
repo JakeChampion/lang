@@ -1322,7 +1322,7 @@ function __service_end(own s: Service, kill: bool): i32 {
     return s.gone.unwrap_or(0);
   };
   if kill {
-    let _ = signal_send(slot.pid, 9);
+    let _ = signal.send(slot.pid, signal.SIGKILL);
   } else {
     let _ = __pool_head(slot.to, -1i64);
     __pool_drain(slot.from);

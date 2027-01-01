@@ -39,15 +39,15 @@ func TestClockBuiltinsAreStdlibOnly(t *testing.T) {
 // A program reaches the signal builtins through std/signal.
 func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ builtin, args, wrapper string }{
-		{"signal_catch", "10", "signal.catch(10)"},
-		{"signal_catch_interrupting", "10", "signal.catch_interrupting(10)"},
-		{"signal_default", "10", "signal.default(10)"},
-		{"signal_disposition", "10", "signal.disposition(10)"},
-		{"signal_ignore", "10", "signal.ignore(10)"},
+		{"signal_catch", "10", "signal.catch(signal.sigusr1())"},
+		{"signal_catch_interrupting", "10", "signal.catch_interrupting(signal.sigusr1())"},
+		{"signal_default", "10", "signal.default(signal.sigusr1())"},
+		{"signal_disposition", "10", "signal.disposition(signal.sigusr1())"},
+		{"signal_ignore", "10", "signal.ignore(signal.sigusr1())"},
 		{"signal_mask", "0, 0 as i64", "signal.blocked()"},
-		{"signal_raise", "10", "signal.raise(10)"},
-		{"signal_send", "1, 0", "signal.send(1, 0)"},
-		{"signal_taken", "10", "signal.taken(10)"},
+		{"signal_raise", "10", "signal.raise(signal.sigusr1())"},
+		{"signal_send", "1, 0", "signal.probe(1)"},
+		{"signal_taken", "10", "signal.taken(signal.sigusr1())"},
 	} {
 		t.Run(tc.builtin, func(t *testing.T) {
 			err := checkSource(t, "function main(): i32 { let _ = "+tc.builtin+"("+tc.args+"); return 0; }")

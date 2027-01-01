@@ -4,15 +4,31 @@ This module configures process signals and reports caught signals.
 
 ## Model
 
-Signal helpers install an ignore, default, or catch policy. Poll helpers report signals that the runtime has caught.
+A `Signal` is one signal of the host. A `Set` is a mask of signals. Signal helpers install an ignore, default, or catch policy. Poll helpers report signals that the runtime has caught.
 
 ## Contracts
 
-These operations change process state. A signal number is the number of the host. Each public constant has one number on Linux and on Darwin, and `sigchld()` gives the number of the host.
+These operations change process state. `of` gives the `Signal` of a number, and `None` for a number that is no signal of the host. Zero is no signal, so `probe` is the operation that asks whether a process can get one. Each public constant has one number on Linux and on Darwin. `sigchld`, `sigcont`, `sigusr1` and `sigusr2` give the signal of the host.
 
-A change of policy fails for a number that is no signal, and for a signal that the host does not let a process change. The error has the error number of the host.
+A change of policy fails for a signal that the host does not let a process change. The error has the error number of the host.
 
 A program reaches the signal builtins only through this module. The `signal_*` builtins are reserved for the standard library (E097).
+
+## Executable example
+
+```fern test name=std-signal-example
+import "std/signal";
+
+function main(): i32 {
+  // Zero is no signal, and a signal keeps the number that names it.
+  if signal.of(0).is_some() || signal.of(15) != Some(signal.SIGTERM) {
+    return 1;
+  }
+  let both = signal.set_of([signal.SIGINT, signal.SIGTERM]);
+  let one = both.minus(signal.set_of([signal.SIGINT]));
+  if !one.has(signal.SIGTERM) || one.has(signal.SIGINT) { 2 } else { 0 }
+}
+```
 
 ## Module assembly
 
@@ -20,73 +36,99 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<*>>=
-<<module introduction>>
-
-<<2 pub const SIGINT: i32>>
-
-<<3 pub function ignore(sig: i32): Result[(), IoError]>>
-
-<<4 pub enum Disposition>>
-
-<<5 pub function disposition(sig: i32): Option[Disposition]>>
-
-<<6 const HOW_BLOCK: i32>>
-```
-
-### `module introduction`
-
-```fern
-<<module introduction>>=
 // This module configures process signals and reports caught signals.
 
 import "core/cmp";
+
+<<the signals>>
+
+<<the policy of a signal>>
+
+<<the delivery of a signal>>
+
+<<the sets of signals>>
 ```
 
-### `2 pub const SIGINT: i32`
+### The signals
 
 ```fern
-<<2 pub const SIGINT: i32>>=
-pub const SIGINT: i32 = 2;
+<<the signals>>=
+// A signal of the host. Its number is 1 or more.
+@derive(cmp.Eq)
+pub opaque struct Signal { number: i32 }
 
-pub const SIGPIPE: i32 = 13;
+pub const SIGHUP: Signal = Signal { number: 1 };
 
-pub const SIGHUP: i32 = 1;
+pub const SIGINT: Signal = Signal { number: 2 };
 
-pub const SIGQUIT: i32 = 3;
+pub const SIGQUIT: Signal = Signal { number: 3 };
 
-pub const SIGTERM: i32 = 15;
+pub const SIGABRT: Signal = Signal { number: 6 };
 
-// The signal for the exit of a child. Its number is not the same on each host.
-pub function sigchld(): i32 {
-  if target_os() == "darwin" {
-    return 20;
-  }
-  17
+pub const SIGKILL: Signal = Signal { number: 9 };
+
+pub const SIGPIPE: Signal = Signal { number: 13 };
+
+pub const SIGALRM: Signal = Signal { number: 14 };
+
+pub const SIGTERM: Signal = Signal { number: 15 };
+
+pub const SIGTTIN: Signal = Signal { number: 21 };
+
+pub const SIGTTOU: Signal = Signal { number: 22 };
+
+// The signal for the exit of a child.
+pub function sigchld(): Signal {
+  __of_host(17, 20)
+}
+
+pub function sigcont(): Signal {
+  __of_host(18, 19)
+}
+
+pub function sigusr1(): Signal {
+  __of_host(10, 30)
+}
+
+pub function sigusr2(): Signal {
+  __of_host(12, 31)
+}
+
+// A signal whose number is not the same on each host.
+function __of_host(linux: i32, darwin: i32): Signal {
+  Signal { number: if target_os() == "darwin" { darwin } else { linux } }
+}
+
+// The signal with the number `number`, or None when the host has no such
+// signal.
+pub function of(number: i32): Option[Signal] {
+  let last = if target_os() == "darwin" { 31 } else { 64 };
+  if number >= 1 && number <= last { Some(Signal { number: number }) } else { None }
+}
+
+pub function (s: Signal) number(): i32 {
+  s.number
 }
 ```
 
-### `3 pub function ignore(sig: i32): Result[(), IoError]`
+### The policy of a signal
 
 ```fern
-<<3 pub function ignore(sig: i32): Result[(), IoError]>>=
-pub function ignore(sig: i32): Result[(), IoError] {
-  __outcome(signal_ignore(sig))
+<<the policy of a signal>>=
+pub function ignore(sig: Signal): Result[(), IoError] {
+  __outcome(signal_ignore(sig.number))
 }
 
-pub function default(sig: i32): Result[(), IoError] {
-  __outcome(signal_default(sig))
+pub function default(sig: Signal): Result[(), IoError] {
+  __outcome(signal_default(sig.number))
 }
 
-pub function catch(sig: i32): Result[(), IoError] {
-  __outcome(signal_catch(sig))
+pub function catch(sig: Signal): Result[(), IoError] {
+  __outcome(signal_catch(sig.number))
 }
 
-pub function catch_interrupting(sig: i32): Result[(), IoError] {
-  __outcome(signal_catch_interrupting(sig))
-}
-
-pub function raise(sig: i32): Result[(), IoError] {
-  __outcome(signal_raise(sig))
+pub function catch_interrupting(sig: Signal): Result[(), IoError] {
+  __outcome(signal_catch_interrupting(sig.number))
 }
 
 // The error number for a signal that has no policy to change.
@@ -101,53 +143,14 @@ function __outcome(status: i32): Result[(), IoError] {
   Err(Other("signal", what, -status))
 }
 
-// Sends `sig` to the process `pid`.
-pub function send(pid: i32, sig: i32): Result[(), IoError] {
-  signal_send(pid, sig)
-}
-
-pub function taken(sig: i32): bool {
-  signal_taken(sig)
-}
-
-pub function blocked(): i64 {
-  signal_mask(HOW_BLOCK, 0 as i64)
-}
-
-pub function block(mask: i64): i64 {
-  signal_mask(HOW_BLOCK, mask)
-}
-
-pub function unblock(mask: i64): i64 {
-  signal_mask(HOW_UNBLOCK, mask)
-}
-
-pub function set_blocked(mask: i64): i64 {
-  signal_mask(HOW_SETMASK, mask)
-}
-
-pub function bit(sig: i32): i64 {
-  1 as i64 << (sig - 1) as i64
-}
-```
-
-### `4 pub enum Disposition`
-
-```fern
-<<4 pub enum Disposition>>=
 // What the process does with a signal: the action of the system, nothing, or a
 // record for `taken`.
 @derive(cmp.Eq)
 pub enum Disposition { Default, Ignored, Caught }
-```
 
-### `5 pub function disposition(sig: i32): Option[Disposition]`
-
-```fern
-<<5 pub function disposition(sig: i32): Option[Disposition]>>=
 // The disposition of `sig`, or None for a signal that the host does not have.
-pub function disposition(sig: i32): Option[Disposition] {
-  match signal_disposition(sig) {
+pub function disposition(sig: Signal): Option[Disposition] {
+  match signal_disposition(sig.number) {
     0 => Some(Default),
     1 => Some(Ignored),
     2 => Some(Caught),
@@ -156,13 +159,91 @@ pub function disposition(sig: i32): Option[Disposition] {
 }
 ```
 
-### `6 const HOW_BLOCK: i32`
+### The delivery of a signal
+
+`probe` uses the number zero of the host. The host then does the checks of a send, and sends nothing.
 
 ```fern
-<<6 const HOW_BLOCK: i32>>=
+<<the delivery of a signal>>=
+// Sends `sig` to the caller.
+pub function raise(sig: Signal): Result[(), IoError] {
+  __outcome(signal_raise(sig.number))
+}
+
+// Sends `sig` to the process `pid`.
+pub function send(pid: i32, sig: Signal): Result[(), IoError] {
+  signal_send(pid, sig.number)
+}
+
+// Asks whether the caller can send a signal to the process `pid`.
+pub function probe(pid: i32): Result[(), IoError] {
+  signal_send(pid, 0)
+}
+
+// Whether the process caught `sig` after the last call for it.
+pub function taken(sig: Signal): bool {
+  signal_taken(sig.number)
+}
+```
+
+### The sets of signals
+
+```fern
+<<the sets of signals>>=
+// A mask of signals.
+@derive(cmp.Eq)
+pub opaque struct Set { bits: i64 }
+
+pub function set_of(signals: [Signal]): Set {
+  let bits: i64 = 0;
+  for s in signals {
+    bits |= __bit(s);
+  }
+  Set { bits: bits }
+}
+
+function __bit(sig: Signal): i64 {
+  1 as i64 << (sig.number - 1) as i64
+}
+
+pub function (s: Set) has(sig: Signal): bool {
+  (s.bits & __bit(sig)) != 0
+}
+
+pub function (s: Set) plus(other: Set): Set {
+  Set { bits: s.bits | other.bits }
+}
+
+pub function (s: Set) minus(other: Set): Set {
+  Set { bits: s.bits & ~other.bits }
+}
+
+pub function (s: Set) is_empty(): bool {
+  s.bits == 0
+}
+
 const HOW_BLOCK: i32 = 0;
 
 const HOW_UNBLOCK: i32 = 1;
 
 const HOW_SETMASK: i32 = 2;
+
+// The signals that the process blocks.
+pub function blocked(): Set {
+  block(Set { bits: 0 })
+}
+
+// Blocks the signals of `s`. This operation and the next two give the set
+// before the change.
+pub function block(s: Set): Set {
+  Set { bits: signal_mask(HOW_BLOCK, s.bits) }
+}
+
+pub function unblock(s: Set): Set {
+  Set { bits: signal_mask(HOW_UNBLOCK, s.bits) }
+}
+
+pub function set_blocked(s: Set): Set {
+  Set { bits: signal_mask(HOW_SETMASK, s.bits) }
+}
 ```
