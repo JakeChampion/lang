@@ -2433,12 +2433,49 @@ function matches_store(w: Walk, ld: ssa.SInst, st: ssa.SInst): bool {
   ld.kind_tag == ssa.ArrAtIns && ld.args.len() >= 2 && st.args.len() >= 3 && index_key(w, ld.args[1]) == index_key(w, st.args[1])
 }
 
-function taken_root(w: Walk, dom: ssadeps.Dom, after: bool[], sb: i32, si: i32, st: ssa.SInst): i32 {
-  let pick = pick_loads(w, dom, after, Picked { used: -1, any: -1, spent: -1 }, sb, si, sb, si, st);
-  let lb = sb;
-  while dom.idom[lb] >= 0 && dom.idom[lb] != lb {
-    lb = dom.idom[lb];
-    pick = pick_loads(w, dom, after, pick, lb, w.f.blocks[lb].insts.len(), sb, si, st);
+// The counted loads of each box, in the order of the blocks.
+function loads_by_box(w: Walk): util.Groups {
+  let boxes: i32[] = [];
+  let loads: i32[] = [];
+  for b in w.f.blocks {
+    for ins in b.insts {
+      if is_load(ins) && ins.result >= 0 && ins.result < w.f.nvals && ins.args.len() > 0 && ins.args[0] >= 0 {
+        boxes = boxes.append(w.root[ins.args[0]]);
+        loads = loads.append(ins.result);
+      }
+    }
+  }
+  util.grouped(boxes, loads, w.f.nvals)
+}
+
+function taken_root(w: Walk, dom: ssadeps.Dom, loads: util.Groups, sb: i32, si: i32, st: ssa.SInst): i32 {
+  let pick = Picked { used: -1, any: -1, spent: -1 };
+  let box = w.root[st.args[0]];
+  let after: bool[] = [];
+  let avoided: bool[] = [];
+  let avoids = -1;
+  for i in loads.first[box]..loads.first[box + 1] {
+    let v = loads.items[i];
+    let lb = w.defs.block[v];
+    let li = w.defs.at[v];
+    if lb == sb && li >= si || lb != sb && !ssadeps.dom_holds(dom, sb, lb) || !matches_store(w, def_in(w, v), st) {
+      continue;
+    }
+    if spent_before(w, lb, li, sb, si, w.root[v]) {
+      pick = Picked { ...pick, spent: nearer(w, dom, sb, pick.spent, v) };
+      continue;
+    }
+    pick = Picked { ...pick, any: nearer(w, dom, sb, pick.any, v) };
+    if after.len() == 0 {
+      after = reached_from(w, sb);
+    }
+    if after[lb] && avoids != lb {
+      avoided = reached_avoiding(w, sb, lb);
+      avoids = lb;
+    }
+    if used_after(w, if after[lb] { avoided } else { after }, w.root[v], sb, si) {
+      pick = Picked { ...pick, used: nearer(w, dom, sb, pick.used, v) };
+    }
   }
   // The store overwrites the slot of the nearest load where the code spends that load first.
   if pick.spent >= 0 && (pick.any < 0 || nearer(w, dom, sb, pick.any, pick.spent) == pick.spent) {
@@ -2454,30 +2491,6 @@ function taken_root(w: Walk, dom: ssadeps.Dom, after: bool[], sb: i32, si: i32, 
 }
 
 struct Picked { used: i32, any: i32, spent: i32 }
-
-function pick_loads(w: Walk, dom: ssadeps.Dom, after0: bool[], own pick: Picked, lb: i32, stop: i32, sb: i32, si: i32, st: ssa.SInst): Picked {
-  let after = after0;
-  let avoided = !after0[lb];
-  for li in 0..stop {
-    let ld = w.f.blocks[lb].insts[li];
-    if !is_load(ld) || ld.result < 0 || ld.result >= w.f.nvals || !matches_store(w, ld, st) {
-      continue;
-    }
-    if spent_before(w, lb, li, sb, si, w.root[ld.result]) {
-      pick = Picked { ...pick, spent: nearer(w, dom, sb, pick.spent, ld.result) };
-    } else {
-      pick = Picked { ...pick, any: nearer(w, dom, sb, pick.any, ld.result) };
-      if !avoided {
-        after = reached_avoiding(w, sb, lb);
-        avoided = true;
-      }
-      if used_after(w, after, w.root[ld.result], sb, si) {
-        pick = Picked { ...pick, used: nearer(w, dom, sb, pick.used, ld.result) };
-      }
-    }
-  }
-  pick
-}
 
 // Whether the code between the load at (lb, li) and the store at (sb, si)
 // spends the unit of the load: it spends `root` more times than it retains
@@ -3791,22 +3804,19 @@ function no_takes(): Takes {
 
 function takes_of(w: Walk, dom: ssadeps.Dom): Takes {
   let out = Takes { block: [], at: [], roots: [], first: util.minus_ones(w.f.blocks.len()) };
+  let loads = loads_by_box(w);
   for sb in 0..w.f.blocks.len() {
-    out = block_takes(out, w, dom, sb);
+    out = block_takes(out, w, dom, loads, sb);
   }
   out
 }
 
-function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes {
+function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, loads: util.Groups, sb: i32): Takes {
   let insts = w.f.blocks[sb].insts;
-  let after: bool[] = [];
   for si in 0..insts.len() {
     let st = insts[si];
     if is_take(w, st) {
-      if after.len() == 0 {
-        after = reached_from(w, sb);
-      }
-      let r = taken_root(w, dom, after, sb, si, st);
+      let r = taken_root(w, dom, loads, sb, si, st);
       let rs: i32[] = [];
       if r >= 0 && !shell_child(w, r) {
         rs = rs.append(r);
