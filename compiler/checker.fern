@@ -52466,12 +52466,33 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return unsettled(ast.ExprStructLit(ast.ExprStructLit { ...sli, field_values: nfv, base: nbase }));
     },
     ast.ExprLambda(lm) => {
-      return unsettled(annotate_lambda_expr(lm, s, "", t_unknown("")));
+      return unsettled(annotate_lambda_expr(with_literal_default(lm, s), s, "", t_unknown("")));
     },
     _ => {
       return unsettled(e);
     }
   }
+}
+
+// No place gives a type to the lambda lm, so a result that is a number
+// literal takes the default type of the literal.
+function with_literal_default(lm: ast.ExprLambda, s: Scope): ast.ExprLambda {
+  if lm.ret_type.len() > 0 || ast.is_value_block_origin(lm.origin) {
+    return lm;
+  }
+  let body_scope = lambda_body_scope(lm, s);
+  let (returned, _) = first_returned(lm.body, body_scope);
+  if !literal_number_tree(returned) {
+    return lm;
+  }
+  let t = joined_exits(lm.body, body_scope);
+  if is_poly_int(t) && !is_open_i64(t) {
+    return ast.ExprLambda { ...lm, ret_type: "i32" };
+  }
+  if is_poly_float(t) {
+    return ast.ExprLambda { ...lm, ret_type: "f64" };
+  }
+  lm
 }
 
 // annotate_call is annotate_typed for the call c. When c is an entry of a map

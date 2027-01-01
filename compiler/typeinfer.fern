@@ -2598,7 +2598,7 @@ function irt_method_ret(funcs: ast.FuncDecl[], recv_type: string, name: string):
   generic_recv_ret_of(funcs, recv_type, name)
 }
 
-pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
+function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
   match e {
     ast.ExprNumber(n) => {
       return number_type_name(n);
