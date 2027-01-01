@@ -1,0 +1,58 @@
+name: Main start
+
+# Starts ci-main.yml and perf-main.yml for a push to main.
+#
+# Each of them runs one at a time, and a suite takes longer than the time
+# between merges. The last job of a run (main-next.yml) starts a run for the
+# newest main. So a push that comes before that job needs no run of its own,
+# and this workflow does nothing. No run waits, and GitHub cancels none.
+#
+# A start too many is safe: main-newest.yml ends it. So an error starts a run.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            // GitHub can leave a run without an end for weeks.
+            const oldest = Date.now() - 12 * 3600 * 1000;
+            const coveredBy = async (workflow_id) => {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id, branch: "main", event: "workflow_dispatch", per_page: 20,
+              });
+              for (const run of data.workflow_runs) {
+                if (run.status === "completed" || Date.parse(run.created_at) < oldest) continue;
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  owner, repo, run_id: run.id, per_page: 50,
+                });
+                // GitHub lists a job only when its needs end.
+                const next = jobs.find((j) => j.name.startsWith("Next / "));
+                if (!next || ["queued", "pending", "waiting"].includes(next.status)) return run;
+              }
+              return null;
+            };
+            for (const workflow_id of ["ci-main.yml", "perf-main.yml"]) {
+              let run = null;
+              try {
+                run = await coveredBy(workflow_id);
+              } catch (e) {
+                core.warning(`could not read the runs of ${workflow_id}, so one starts: ${e.message}`);
+              }
+              if (run) {
+                core.notice(`${run.html_url} starts the next run of ${workflow_id} when it ends`);
+                continue;
+              }
+              await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id, ref: "main" });
+              core.notice(`started ${workflow_id}`);
+            }

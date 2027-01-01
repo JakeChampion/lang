@@ -15,23 +15,6 @@ func workflowName(src string) (string, bool) {
 	return "", false
 }
 
-func watchedWorkflows(on string) []string {
-	var out []string
-	inList := false
-	for _, l := range strings.Split(on, "\n") {
-		trimmed := strings.TrimSpace(l)
-		switch {
-		case trimmed == "workflows:":
-			inList = true
-		case inList && strings.HasPrefix(trimmed, `- "`):
-			out = append(out, strings.Trim(strings.TrimPrefix(trimmed, "- "), `"`))
-		case inList && trimmed != "" && !strings.HasPrefix(trimmed, "#"):
-			inList = false
-		}
-	}
-	return out
-}
-
 func TestCancelOnFailureWatchesEveryPRLane(t *testing.T) {
 	lanes := ciLanes(t)
 	reapers := map[string]ciJob{}

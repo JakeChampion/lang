@@ -115,7 +115,7 @@ jobs:
       # step in `scripts/perf-history show bootstrap/x86-64-linux/stage2.peak_rss_mb`
       # rather than a figure someone measures by hand (docs/BOOTSTRAP.md).
       - name: Record the stages' cost in refs/notes/perf
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.workflow == 'CI main'
         run: scripts/perf-history record bootstrap-${{ matrix.host }} build/bootstrap/distcheck-report.txt
       - name: Upload the report
         if: always()

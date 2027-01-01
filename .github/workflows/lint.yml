@@ -54,22 +54,25 @@ jobs:
       # TestEveryExampleChecks checks each program file alone, but only in the
       # full suite. This checks the files that the change touches.
       - name: fern -check changed programs
-        if: ${{ !cancelled() && (github.event.pull_request.base.sha || github.event.before) }}
+        if: ${{ !cancelled() && (github.event.pull_request.base.sha || github.workflow == 'CI main') }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: scripts/check-changed-programs "$BASE"
+          BASE: ${{ github.event.pull_request.base.sha }}
+        # On main, the base is the first parent.
+        run: |
+          base=${BASE:-$(git cat-file -p HEAD | awk '$1 == "parent" { print $2; exit }')}
+          scripts/check-changed-programs "$base"
       # The checkout of a pull request is a merge of the pull request into
       # main. Its first parent is the main that the merge has, which can be
       # newer than the base that the event names.
       - name: Ratchets against the base commit
-        if: ${{ !cancelled() && (github.event.pull_request.base.sha || github.event.before) && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.fern || fromJSON(inputs.selection).lint.compiler) }}
+        if: ${{ !cancelled() && (github.event.pull_request.base.sha || github.workflow == 'CI main') && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.fern || fromJSON(inputs.selection).lint.compiler) }}
         env:
-          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
           FERN_RATCHET_BASE_TREE: ${{ runner.temp }}/ratchet-base
         run: |
           base=$EVENT_BASE
           parents=$(git cat-file -p HEAD | awk '$1 == "parent" { print $2 }')
-          if [ "$(printf '%s\n' "$parents" | grep -c .)" -eq 2 ]; then
+          if [ -z "$base" ] || [ "$(printf '%s\n' "$parents" | grep -c .)" -eq 2 ]; then
             base=$(printf '%s\n' "$parents" | head -n 1)
           fi
           make bin/fern
