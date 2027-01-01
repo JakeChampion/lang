@@ -3,6 +3,8 @@
 // given only fresh values after that, is owned too. Both pass to an `own`
 // parameter at their last use, although the type holds a handle.
 
+import "std/io";
+
 struct Acc { items: i32[], w: Writer }
 
 function sink(own a: Acc): i32 {
@@ -14,7 +16,7 @@ function push(own a: Acc, v: i32): Acc {
 }
 
 function mk(n: i32): Acc {
-  return Acc { items: [n], w: stdout() };
+  return Acc { items: [n], w: io.stdout() };
 }
 
 function redeclared(k: i32): i32 {

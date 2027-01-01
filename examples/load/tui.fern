@@ -6,6 +6,7 @@
 import "std/array";
 import "std/f64";
 import "std/i32";
+import "std/io";
 import "std/string";
 import "std/terminal";
 import "std/utf8";
@@ -76,7 +77,7 @@ pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bo
     let raw = t.with(0, t[0] & ~(ICRNL | IXON)).with(1, t[1] & ~OPOST).with(3, t[3] & ~(ECHO | ICANON | ISIG | IEXTEN));
     let _ = terminal.set_attributes(0, 0, raw);
   }
-  let _ = stdout().write("\x1b[?1049h\x1b[?25l");
+  let _ = io.stdout().write("\x1b[?1049h\x1b[?25l");
   let none: i64[] = [];
   let frame = if fps > 0 { 1000000000 / (fps as i64) } else { 1000000000 };
   Live { start: start_ns, total: total, duration: duration, ends: none, latencies: none, bytes: none, slots: none, scale: -1, next_frame: start_ns, frame_ns: frame, color: color, saved: saved, quit: false }
@@ -84,7 +85,7 @@ pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bo
 
 // Ends the display, and gives the terminal its mode and its screen back.
 pub function (l: Live) stop(): () {
-  let _ = stdout().write("\x1b[?25h\x1b[?1049l");
+  let _ = io.stdout().write("\x1b[?25h\x1b[?1049l");
   if l.saved.len() > 0 {
     let _ = terminal.set_attributes(0, 0, l.saved);
   }

@@ -1,4 +1,5 @@
 // Load bounded packet fixtures and verify complete canonical ARGB frames.
+import "std/io";
 import "std/video/frame";
 import "std/video/qtrle";
 import "std/audio/wire";
@@ -61,7 +62,7 @@ function write_pixels(pixels: [u32]): Result[(), IoError] {
       let pixel = pixels[i];
       bytes = bytes.append((pixel >> 24u32) as u8).append((pixel >> 16u32) as u8).append((pixel >> 8u32) as u8).append(pixel as u8);
     }
-    stdout().write_bytes(bytes)?;
+    io.stdout().write_bytes(bytes)?;
     at = end;
   }
   Ok(())

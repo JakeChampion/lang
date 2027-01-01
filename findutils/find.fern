@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/io";
 import "std/process";
 import "std/string";
 import "std/utf8";
@@ -1582,7 +1583,7 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   }
   let w = ps.writers[0];
   if f == "/dev/stderr" {
-    w = Out { sink: Direct(stderr()), h: builder.new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
+    w = Out { sink: Direct(io.stderr()), h: builder.new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
   } else if f != "/dev/stdout" {
     match filesystem.writer(f) {
       Ok(fw) => {
@@ -2418,7 +2419,7 @@ struct Opt { nodes: Pred[], root: i32, level: i32, dbg: i32 }
 struct Lists { head: i32[], tail: i32[] }
 
 function dbg_out(s: string): () {
-  let w = stderr();
+  let w = io.stderr();
   let _ = w.write(s);
 }
 
@@ -5366,7 +5367,7 @@ function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Ru
 
 function walk_files0(p: Prog, own r: Run, name: string): Run {
   if name == "-" {
-    return walk_files0_reader(p, r, stdin(), "(standard input)");
+    return walk_files0_reader(p, r, io.stdin(), "(standard input)");
   }
   match filesystem.reader(name) {
     Ok(rd) => {
@@ -5383,7 +5384,7 @@ function walk_files0(p: Prog, own r: Run, name: string): Run {
 function open_outputs(outs: OutSpec[]): io_buffered.BufWriter[] {
   let ws: io_buffered.BufWriter[] = [];
   for o in outs {
-    ws = ws.append(io_buffered.buf_writer_new(stderr(), 1));
+    ws = ws.append(io_buffered.buf_writer_new(io.stderr(), 1));
   }
   ws
 }
@@ -5391,7 +5392,7 @@ function open_outputs(outs: OutSpec[]): io_buffered.BufWriter[] {
 function main(): i32 {
   let argv = args();
   let o = opts_new();
-  if stdin().isatty() {
+  if io.stdin().isatty() {
     o = Opts { ...o, warn: !o.posixly_correct };
   }
   let (first, o2) = leading_options(argv, o);
@@ -5404,7 +5405,7 @@ function main(): i32 {
     paths = paths.append(argv[i]);
     i += 1;
   }
-  let stdout_out = Out { sink: Direct(stdout()), h: builder.new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
+  let stdout_out = Out { sink: Direct(io.stdout()), h: builder.new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while ps.i < ps.argv.len() {
     ps = parse_one(ps);

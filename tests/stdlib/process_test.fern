@@ -234,7 +234,7 @@ function test_spawn_in_cell(): test.TestOutcome {
 // A pipe can take a standard descriptor that the caller closed. The child
 // still gets that pipe as its stream.
 function test_spawn_after_closed_stdin(): test.TestOutcome {
-  let _ = stdin().close();
+  let _ = io.stdin().close();
   let Ok(c) = process.spawn("/bin/cat", []) else {
     return test.fail("spawn cat");
   };

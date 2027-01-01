@@ -1,5 +1,7 @@
 // A read of the local after the literal keeps the local live, so the literal
 // does not take its base.
+import "std/io";
+
 struct Ask { purpose: string }
 
 struct Log { out: Writer, asks: Ask[], n: i32 }
@@ -15,5 +17,5 @@ function go(own l: Log, p: string): i32 {
 }
 
 function main(): i32 {
-  return go(Log { out: stdout(), asks: [], n: 0 }, "p");
+  return go(Log { out: io.stdout(), asks: [], n: 0 }, "p");
 }

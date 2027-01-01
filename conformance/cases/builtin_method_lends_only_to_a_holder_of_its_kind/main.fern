@@ -3,6 +3,7 @@
 // result stays usable after the close. A close after the last use of the map
 // that holds the handle is accepted.
 import "core/map";
+import "std/io";
 
 function run(own w: Writer): Result[i32, IoError] {
   let empty: Map[i32, Writer] = map_new(4);
@@ -18,7 +19,7 @@ function run(own w: Writer): Result[i32, IoError] {
 }
 
 function main(): i32 {
-  match (run(stdout())) {
+  match (run(io.stdout())) {
     Ok(n) => {
       return n - 1;
     },

@@ -1,3 +1,4 @@
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -122,7 +123,7 @@ pub function main(): i32 {
     term = "\x00";
   }
   let qstyle = 0;
-  if !zero && stdout().isatty() {
+  if !zero && io.stdout().isatty() {
     qstyle = gnu.quoting_style_from_env_with(3);
   }
   match env("POSIXLY_CORRECT") {

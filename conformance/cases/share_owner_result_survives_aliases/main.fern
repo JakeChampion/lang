@@ -1,4 +1,6 @@
 // spec: SH-01
+import "std/io";
+
 struct Bundle { output: Writer, ns: i32[] }
 
 function grown(own value: Bundle): i32 {
@@ -30,7 +32,7 @@ function (box: Box[T]) share_value[U](value: U): U {
 }
 
 function main(): i32 {
-  let value = Bundle { output: stdout(), ns: [1, 2, 3] };
+  let value = Bundle { output: io.stdout(), ns: [1, 2, 3] };
   print(local(value));
   print(value.ns.len());
   print(grown(shared(value)));

@@ -16448,6 +16448,15 @@ function stdlib_only_wrapper(name: string): string {
   if name == "write_file_bytes" {
     return "filesystem.write_bytes from \"std/filesystem\"";
   }
+  if name == "stdin" {
+    return "io.stdin from \"std/io\"";
+  }
+  if name == "stdout" {
+    return "io.stdout from \"std/io\"";
+  }
+  if name == "stderr" {
+    return "io.stderr from \"std/io\"";
+  }
   if name == "open_reader" {
     return "filesystem.reader from \"std/filesystem\"";
   }

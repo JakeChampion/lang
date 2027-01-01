@@ -2,14 +2,16 @@ package e2e
 
 import "testing"
 
-const writerArgTempSrc = `function build(n: i32): string {
+const writerArgTempSrc = `import "std/io";
+
+function build(n: i32): string {
     let out: string = "";
     let i: i32 = 0;
     while (i < 3) { out = out + "abcdefgh"; i = i + 1; }
     return out;
 }
 function main(): i32 {
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     let k: i32 = 0;
     while (k < 40) {
         match (w.write(build(k))) { Err(_) => { return 1; }, Ok(_) => {} }

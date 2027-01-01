@@ -101,7 +101,7 @@ function usage(): i32 {
 }
 
 function put(bytes: u8[]): () {
-  let _ = stdout().write_bytes(bytes);
+  let _ = io.stdout().write_bytes(bytes);
 }
 
 function put_line(text: string): () {
@@ -140,7 +140,7 @@ function setup_repo(required: bool, warn_ignored_gitdir: bool): RepoSetup {
 function stop_filters(repo: refs.Repo[], status: i32): i32 {
   for r in repo {
     for line in filterproc.stop_all(r.filters) {
-      let _ = stderr().write_bytes(line.bytes());
+      let _ = io.stderr().write_bytes(line.bytes());
     }
   }
   status
@@ -207,7 +207,7 @@ function hash_output(): HashOutput {
 function emit_hash(output: HashOutput, name: string): i32 {
   let line = name + "\n";
   if output.flush > 0 {
-    if let Err(e) = stdout().write(line) {
+    if let Err(e) = io.stdout().write(line) {
       return fatal("write failure on 'hash to stdout': " + errno.text(errno.of(e)));
     }
     return 0;
@@ -531,7 +531,7 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
 }
 
 function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
-  let reader = io_buffered.byte_line_reader_new(stdin(), 10, 65536);
+  let reader = io_buffered.byte_line_reader_new(io.stdin(), 10, 65536);
   loop {
     let Ok((record, next)) = reader.next_line_bytes() else {
       return 0;
@@ -674,7 +674,7 @@ function hash_requests(a: HashArgs, repo: refs.Repo[]): i32 {
     if !objects.is_kind(a.kind) {
       return fatal("invalid object type \"" + a.kind + "\"");
     }
-    let input = stdin();
+    let input = io.stdin();
     let path = a.path.map((name: string): string => shown_path(repo, name));
     let result = hash_stdin_bytes(input, hash_failure(a.write, path), switch_text(path.unwrap_or("<unknown>")));
     let closed = input.close();
@@ -719,7 +719,7 @@ function pretty(raw: i32, o: objects.Object, quote_high: bool): Result[u8[], str
 // directly, while metadata and formatted trees use standard output.
 function cat_write(body: u8[], blob: string, formatted: bool): i32 {
   if body.len() > 0 {
-    if let Err(e) = stdout().write_bytes(body) {
+    if let Err(e) = io.stdout().write_bytes(body) {
       if blob != "" {
         return fatal("unable to stream " + blob + " to stdout");
       }
@@ -837,7 +837,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
     },
   };
   if out.stderr.len() > 0 {
-    let _ = stderr().write_bytes(out.stderr);
+    let _ = io.stderr().write_bytes(out.stderr);
   }
   if out.exit != process.Exited(0) {
     return Err("unable to read files to diff");
@@ -1040,7 +1040,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
       // stays in the buffer until the next flush.
       out = out.flush().unwrap_or(out);
       if body.len() > 0 {
-        if let Err(_) = stdout().write_bytes(body) {
+        if let Err(_) = io.stdout().write_bytes(body) {
           exit(fatal("unable to stream " + hash + " to stdout"));
         }
       }
@@ -1194,7 +1194,7 @@ function cat_all_objects(r: refs.Repo, contents: bool, buffered: bool, unordered
   if !unordered {
     names = cmp.sort(names);
   }
-  let out = io_buffered.buf_writer_new(stdout(), if buffered { 4096 } else { 0 });
+  let out = io_buffered.buf_writer_new(io.stdout(), if buffered { 4096 } else { 0 });
   for n in 0..names.len() {
     let name = names[n];
     if !reads_info {
@@ -1252,8 +1252,8 @@ function cat_batch(r: refs.Repo, mode: string, buffered: bool, input_term: u8, o
   let commands = mode == "--batch-command";
   let contents = mode == "--batch";
   let pending: BatchRequest[] = [];
-  let out = io_buffered.buf_writer_new(stdout(), if buffered { 4096 } else { 0 });
-  let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
+  let out = io_buffered.buf_writer_new(io.stdout(), if buffered { 4096 } else { 0 });
+  let reader = io_buffered.byte_line_reader_new(io.stdin(), input_term as i32, 65536);
   let s = r.store();
   loop {
     let Ok((record, next)) = reader.next_line_bytes() else {
@@ -4590,7 +4590,7 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
   let merged = merge.merge_commits(g2, merge.Options { ...read.o, abbrev: least, attrs: o.patch.attrs, patch_headers: o.patch.patch }, found_bases, parents[0], parents[1], labels[0], labels[1]);
   g = walk.Graph { ...g, store: merged.store };
   for w in merged.warnings {
-    let _ = stderr().write_bytes(w.bytes());
+    let _ = io.stderr().write_bytes(w.bytes());
   }
   let output = unsafe { string_from_bytes_unchecked(merged.output) };
   if merged.fatal.len() > 0 {
@@ -6386,7 +6386,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
     },
   };
   if a.verbose {
-    let _ = stderr().write_bytes(progress_text(built, algo, a.stdin, clock.monotonic_nanos() - started).bytes());
+    let _ = io.stderr().write_bytes(progress_text(built, algo, a.stdin, clock.monotonic_nanos() - started).bytes());
   }
   let pending: checkpack.Task[] = [];
   if a.checking.enabled {
@@ -6953,7 +6953,7 @@ function verify_pack(argv: string[]): i32 {
 // Give initially closed standard streams their normal /dev/null behavior.
 // A valid descriptor with the wrong access mode still belongs to the caller.
 function open_standard_streams(): Result[(), IoError] {
-  if let Err(e) = stdin().flags() {
+  if let Err(e) = io.stdin().flags() {
     if errno.of(e) == errno.EBADF {
       let source = filesystem.reader("/dev/null")?;
       let result = source.dup_onto(0);
@@ -6962,7 +6962,7 @@ function open_standard_streams(): Result[(), IoError] {
     }
   }
   for fd in 1..3 {
-    let writer = if fd == 1 { stdout() } else { stderr() };
+    let writer = if fd == 1 { io.stdout() } else { io.stderr() };
     if let Err(e) = writer.flags() {
       if errno.of(e) == errno.EBADF {
         let sink = filesystem.writer_with("/dev/null", 0)?;

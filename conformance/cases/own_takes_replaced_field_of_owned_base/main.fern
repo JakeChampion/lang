@@ -5,6 +5,8 @@
 // - a local unpacked from an own parameter's field, beside a literal that
 //   replaces that field.
 
+import "std/io";
+
 struct Conn { w: Writer, n: i32 }
 struct Conns { all: Conn[], count: i32 }
 
@@ -13,7 +15,7 @@ function size(own all: Conn[]): i32 {
 }
 
 function grown(own all: Conn[], n: i32): Conn[] {
-  return all.append(Conn { w: stdout(), n: n });
+  return all.append(Conn { w: io.stdout(), n: n });
 }
 
 function replaced(own cs: Conns): i32 {
@@ -23,7 +25,7 @@ function replaced(own cs: Conns): i32 {
 }
 
 function updated(own all: Conn[]): i32 {
-  let c = Conn { w: stdout(), n: 2 };
+  let c = Conn { w: io.stdout(), n: 2 };
   return size(all.append(c));
 }
 
@@ -36,7 +38,7 @@ function unpacked(own cs: Conns): i32 {
 
 function main(): i32 {
   print(replaced(Conns { all: [], count: 0 }));
-  print(updated([Conn { w: stdout(), n: 0 }]));
-  print(unpacked(Conns { all: [Conn { w: stdout(), n: 0 }], count: 0 }));
+  print(updated([Conn { w: io.stdout(), n: 0 }]));
+  print(unpacked(Conns { all: [Conn { w: io.stdout(), n: 0 }], count: 0 }));
   return 0;
 }

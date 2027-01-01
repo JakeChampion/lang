@@ -4954,7 +4954,7 @@ function run_repl(root: string, target: platforms.Target, st: DiagStyle): i32 {
   let line_number = 0;
   while !done {
     write("> ");
-    match io.read_line(stdin()) {
+    match io.read_line(io.stdin()) {
       Ok(Some(raw)) => {
         line_number += 1;
         if raw.trim().len() > 0 {
@@ -9507,7 +9507,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       Ok(_) => {}
     }
   } else if image.len() > 0 {
-    if let Err(e) = stdout().write_bytes(image[:]) {
+    if let Err(e) = io.stdout().write_bytes(image[:]) {
       eprint("fern: cannot write output: " + e.message());
       return 1;
     }

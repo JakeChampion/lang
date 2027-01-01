@@ -5,6 +5,7 @@
 // place. A sink that stops the filter sets the signal of the state: an
 // error, a `break`, or a halt. A generator stops at the first signal, so a
 // filter with no end stops in `first`, `limit` and `label`.
+import "std/io";
 import "std/process";
 import "std/json";
 import "std/base64";
@@ -1583,7 +1584,7 @@ function halt_with(v: json.JsonValue, code: json.JsonValue, silent: bool, own st
 }
 
 function eprint_raw(s: string): () {
-  let _ = stderr().write(s);
+  let _ = io.stderr().write(s);
 }
 
 // `input` gives the next input, or the error "break" at the end.

@@ -436,7 +436,7 @@ func TestWASMReadLine(t *testing.T) {
 	src := `import "std/io";
 
 function main(): i32 {
-		match (io.read_line(stdin())) {
+		match (io.read_line(io.stdin())) {
 			Ok(Some(line)) => { write(line); return line.len(); },
 			_ => { return -1; }
 		}
@@ -455,7 +455,7 @@ func TestWASMReadLineEOF(t *testing.T) {
 	src := `import "std/io";
 
 function main(): i32 {
-		match (io.read_line(stdin())) {
+		match (io.read_line(io.stdin())) {
 			Ok(None()) => { return 0; },
 			_ => { return 1; }
 		}
@@ -610,9 +610,10 @@ func TestWASMEprintBuiltin(t *testing.T) {
 
 func TestWASMWriterWriteStdoutNoCorruption(t *testing.T) {
 	const src = `
+import "std/io";
 import "std/string";
 function emit(s: string): i32 {
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     match (w.write(s)) { Err(_) => { return 1; }, Ok(_) => {}, }
     return 0;
 }
@@ -4889,9 +4890,11 @@ function main(): i32 {
 }
 
 func TestWASMStdStreams(t *testing.T) {
-	src := `function main(): i32 {
-		match (stdout().write("out\n")) { Err(_) => { return 1; }, Ok(_) => {} }
-		match (stderr().write("err\n")) { Err(_) => { return 2; }, Ok(_) => {} }
+	src := `import "std/io";
+
+function main(): i32 {
+		match (io.stdout().write("out\n")) { Err(_) => { return 1; }, Ok(_) => {} }
+		match (io.stderr().write("err\n")) { Err(_) => { return 2; }, Ok(_) => {} }
 		return 0;
 	}`
 	stdout, stderr := invokeWasmtime(t, src)
@@ -8412,7 +8415,7 @@ func TestCmdLangComponentWrapCliWithReadLine(t *testing.T) {
 	src := []byte(`import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { if (line.len() == 6) { return 0; } return 2; },
         _ => { return 1; }
     }
@@ -8464,7 +8467,7 @@ func TestCmdLangComponentWrapCliWithReadLinePrint(t *testing.T) {
 	src := []byte(`import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { print(line); return 0; },
         _ => { return 1; }
     }
@@ -8536,7 +8539,7 @@ func TestCmdLangComponentWrapCliComposedCombos(t *testing.T) {
 	rle := build("rle", `import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { exit(0); return 0; },
         _ => { exit(1); return 1; }
     }
@@ -8556,7 +8559,7 @@ function main(): i32 {
 	rlpe := build("rlpe", `import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { print(line); exit(0); return 0; },
         _ => { exit(2); return 2; }
     }

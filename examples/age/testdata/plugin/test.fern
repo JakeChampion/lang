@@ -16,6 +16,7 @@ import "../../plugin";
 import "../../pluginserver";
 import "../../text";
 import "std/clock";
+import "std/io";
 
 function mode(): string {
   return env("AGE_TEST_PLUGIN").unwrap_or("");
@@ -123,17 +124,17 @@ function main(): i32 {
   };
   let (machine, _) = pluginserver.machine_of(flags);
   if let Some(answer) = broken_answer(machine) {
-    let r = stdin();
-    let w = stdout();
+    let r = io.stdin();
+    let w = io.stdout();
     read_all(plugin.conn_of(r, w, "test"));
-    let _ = stdout().write(answer);
+    let _ = io.stdout().write(answer);
     if (mode() == "crash") {
       return 1;
     }
     // The client closes the pipe after the answer, so its writes of ok do
     // not race the end of the plugin.
     loop {
-      let Ok(b) = stdin().read_chunk_bytes(4096) else {
+      let Ok(b) = io.stdin().read_chunk_bytes(4096) else {
         break;
       };
       if (b.len() == 0) {

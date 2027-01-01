@@ -87,7 +87,7 @@ function atoi(s: string): i32 {
 }
 
 function out(s: string): () {
-  let _ = stdout().write(s);
+  let _ = io.stdout().write(s);
 }
 
 // The counts of the run and the state of the next test.

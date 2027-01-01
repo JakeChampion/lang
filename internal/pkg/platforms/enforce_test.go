@@ -361,7 +361,7 @@ func TestEnforceStdoutStreamByTarget(t *testing.T) {
 	srcs := map[string]string{
 		"write":   `function main(): i32 { write("hi"); return 0; }`,
 		"putchar": `function main(): i32 { putchar(65); return 0; }`,
-		"handle":  `function main(): i32 { let w = stdout(); return 0; }`,
+		"handle":  "import \"std/io\";\nfunction main(): i32 { let w = io.stdout(); return 0; }",
 	}
 	for name, src := range srcs {
 		for _, target := range []string{"arm64-linux", "arm64-darwin", "arm64-android", "x86-64-linux", "wasm32-wasi"} {

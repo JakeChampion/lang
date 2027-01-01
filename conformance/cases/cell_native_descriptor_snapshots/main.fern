@@ -1,14 +1,16 @@
 // spec: CE-01
+import "std/io";
+
 struct Descriptors { files: Reader[], output: Writer, socket: Socket }
 
 function main(): i32 {
-  let reader = stdin();
+  let reader = io.stdin();
   let readers = cell_new(reader);
   let first = readers.get();
-  readers.set(stdin());
+  readers.set(io.stdin());
   print((first.fd == reader.fd && readers.get().fd == reader.fd).to_string());
 
-  let writer = stdout();
+  let writer = io.stdout();
   let writers = cell_new(writer);
   print((writers.get().fd == writer.fd).to_string());
 

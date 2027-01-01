@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/filesystem";
@@ -1066,7 +1067,7 @@ function needs_zone(pieces: Piece[]): bool {
 
 function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
   if name == "-" {
-    return stdin().stat();
+    return io.stdin().stat();
   }
   if deref {
     return filesystem.metadata(name);

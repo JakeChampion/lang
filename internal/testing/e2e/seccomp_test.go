@@ -247,10 +247,11 @@ function main(): i32 {
     print("caught");
     return 0;
 }`},
-		{"pseudo-terminal", `import "std/pty";
+		{"pseudo-terminal", `import "std/io";
+import "std/pty";
 import "std/process";
 function main(): i32 {
-    let _ = stdin().close();
+    let _ = io.stdin().close();
     let Ok(p) = pty.open() else { return 1; };
     if (!p.slave.isatty()) { return 2; }
     let Ok(forked) = process.fork() else { return 3; };

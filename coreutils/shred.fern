@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -243,7 +244,7 @@ function choose(rnd: Rand, count: i32): i32 {
 }
 
 function rand_none(): Rand {
-  Rand { choice: empty_choice(), from_file: false, r: stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: builder.new(block_bytes(random_pass())) }
+  Rand { choice: empty_choice(), from_file: false, r: io.stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: builder.new(block_bytes(random_pass())) }
 }
 
 function rand_open(s: Settings): Option[Rand] {
@@ -559,7 +560,7 @@ function shred_one(path: string, s: Settings, rnd: Rand): (bool, bool) {
 }
 
 function dash_handle(): (Writer, bool) {
-  let w = stdout();
+  let w = io.stdout();
   match w.flags() {
     Err(e) => {
       gnu.error("-: fcntl failed: " + gnu.io_error_text(e));

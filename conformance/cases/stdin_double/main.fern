@@ -3,7 +3,7 @@ import "std/number_parse";
 import "std/string";
 
 function main(): i32 {
-  match (io.read_line(stdin())) {
+  match (io.read_line(io.stdin())) {
     Ok(Some(line)) => {
       match (line.trim().parse[i32]()) {
         Ok(n) => {

@@ -29,7 +29,7 @@ func TestSendParameterRefusesWhatCannotCrossAWorkerBoundary(t *testing.T) {
 	cases := []struct{ name, src, frag string }{
 		{"cell", `function main(): i32 { let c: Cell[i32] = cell_new(1); return spawn((): i32 => c.get()); }`,
 			`captures "c" of type Cell[i32], which cannot cross a worker boundary: a Cell is shared by aliasing`},
-		{"handle", `function main(): i32 { let w: Writer = stdout(); return spawn((): i32 => w.fd); }`,
+		{"handle", `function f(w: Writer): i32 { return spawn((): i32 => w.fd); }`,
 			`captures "w" of type Writer, which cannot cross a worker boundary: a built-in handle owns a descriptor`},
 		{"function_value", `function main(): i32 { let f: () => i32 = (): i32 => 1; return spawn((): i32 => f()); }`,
 			`captures "f" of type () => i32, which cannot cross a worker boundary: a function value carries its environment`},
