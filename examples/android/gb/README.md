@@ -378,8 +378,9 @@ The sixth machine does not have these parts:
 
 - The additional consoles 32X and Mega-CD. The app refuses a ROM of the 32X.
 - The chip SVP, which one game has in its cartridge.
-- The memory with a serial line of the cartridges that do not have it in their
-  header. Such a game starts, but it does not keep its save.
+- The memory with a serial line of a product that `drive/chips.fern` does not
+  have. Such a game starts, but it does not keep its save.
+- The pads that connect to the cartridge of a few games.
 - A change of a colour in the middle of a line. The change shows from the next
   line.
 - The mouse, the light gun, and the device for four pads.

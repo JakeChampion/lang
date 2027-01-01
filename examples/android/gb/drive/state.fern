@@ -97,6 +97,16 @@ pub const WIRE_AT: i32 = 438;
 
 pub const WIRE_MODE: i32 = 439;
 
+// The serial memory of this cartridge, as `chips.Chip` has it. The first word
+// is 0 for a cartridge that has none.
+pub const WIRE_LINES: i32 = 500;
+
+pub const WIRE_SIZE: i32 = 501;
+
+pub const WIRE_GROUP: i32 = 502;
+
+pub const WIRE_ADDRESS: i32 = 503;
+
 // The words of the display.
 pub const LINE: i32 = 440;
 
