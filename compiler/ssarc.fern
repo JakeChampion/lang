@@ -3332,11 +3332,11 @@ function with_record_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i3
   let facts = step.facts;
   for i in from..to {
     let r = f.records.list[i];
-    let k = semrecords.place_of(seen.rec_at, f.records.ids[i]);
+    let k = semrecords.place_of(seen.rec_at, f.records.list[i].id);
     if k < 0 {
       k = seen.recs.find(r.ty);
       if k >= 0 {
-        seen = SchemaSeen { ...seen, rec_at: semrecords.with_place(seen.rec_at, f.records.ids[i], k) };
+        seen = SchemaSeen { ...seen, rec_at: semrecords.with_place(seen.rec_at, f.records.list[i].id, k) };
       }
     }
     if k < 0 {
@@ -3353,11 +3353,11 @@ function with_enum_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32)
   let facts = step.facts;
   for i in from..to {
     let e = f.enums.list[i];
-    let k = semrecords.place_of(seen.enum_at, f.enums.ids[i]);
+    let k = semrecords.place_of(seen.enum_at, f.enums.list[i].id);
     if k < 0 {
       k = seen.enums.find(e.ty);
       if k >= 0 {
-        seen = SchemaSeen { ...seen, enum_at: semrecords.with_place(seen.enum_at, f.enums.ids[i], k) };
+        seen = SchemaSeen { ...seen, enum_at: semrecords.with_place(seen.enum_at, f.enums.list[i].id, k) };
       }
     }
     if k < 0 {
@@ -3503,7 +3503,7 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
 
 function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
-    let id = f.records.ids[i];
+    let id = f.records.list[i].id;
     if semrecords.place_of(sc.scans.quiet_records, id) >= 0 {
       continue;
     }
@@ -3524,7 +3524,7 @@ function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): S
 
 function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
-    let id = f.enums.ids[i];
+    let id = f.enums.list[i].id;
     if semrecords.place_of(sc.scans.quiet_enums, id) >= 0 {
       continue;
     }
@@ -3869,7 +3869,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
-    if semrecords.place_of(scans.quiet_records, f.records.ids[i]) >= 0 {
+    if semrecords.place_of(scans.quiet_records, f.records.list[i].id) >= 0 {
       continue;
     }
     let rec = f.records.list[i];
@@ -3880,7 +3880,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
-    if semrecords.place_of(scans.quiet_enums, f.enums.ids[i]) >= 0 {
+    if semrecords.place_of(scans.quiet_enums, f.enums.list[i].id) >= 0 {
       continue;
     }
     let e = f.enums.list[i];

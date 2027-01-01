@@ -472,10 +472,10 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   for f in funcs {
     for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let r = f.records.list[i];
-      if semrecords.place_of(met_records, f.records.ids[i]) >= 0 {
+      if semrecords.place_of(met_records, f.records.list[i].id) >= 0 {
         continue;
       }
-      met_records = semrecords.with_place(met_records, f.records.ids[i], 0);
+      met_records = semrecords.with_place(met_records, f.records.list[i].id, 0);
       if seen_types.has(r.ty) {
         continue;
       }
@@ -493,10 +493,10 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
     }
     for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
       let e = f.enums.list[i];
-      if semrecords.place_of(met_enums, f.enums.ids[i]) >= 0 {
+      if semrecords.place_of(met_enums, f.enums.list[i].id) >= 0 {
         continue;
       }
-      met_enums = semrecords.with_place(met_enums, f.enums.ids[i], 0);
+      met_enums = semrecords.with_place(met_enums, f.enums.list[i].id, 0);
       if seen_types.has(e.ty) {
         continue;
       }

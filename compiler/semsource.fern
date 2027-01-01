@@ -7078,180 +7078,141 @@ function type_holds_view(t: typeinfo.Type, views: string[], impls: Impls): bool 
   false
 }
 
-// The records and enums that the bodies of the module met. `closures[k]` is
-// the closure of the `dyn` types with the key at `k` in `dyn_sets`.
-// `record_named[k]` is for the record at `k`, and `enum_named[k]` for the enum.
-struct SchemaMemo { records: semrecords.Records, enums: semrecords.Enums, dyn_sets: util.NameIndex, closures: Closed[], record_named: Named[], enum_named: Named[] }
+// The records and enums that the bodies of the module met. `named_r[k]` is for
+// the record at `k`, and `named_e[k]` for the enum. `closures[k]` is the closure
+// of the `dyn` types with the key at `k` in `dyn_sets`.
+struct SchemaMemo { records: semrecords.Records, enums: semrecords.Enums, named_r: Named[], named_e: Named[], dyn_sets: util.NameIndex, closures: Closed[] }
 
-// The schemas that the fields of a record or of an enum name. `steps` has the
-// row of each schema one time, and -1 after each field that gives a row. The
-// row of the record at `k` of the memo is 2k, and of the enum at `k` 2k + 1.
-// `reaches` holds when a field reaches a function type or a `dyn` type.
-struct Named { known: bool, steps: i32[], reaches: bool }
+// What the fields of a schema name, when `read` is set. `ids` has the schemas in
+// the order that a table takes them, with the sign changed for an enum, and
+// `reached` has the function types and the `dyn` types. `members` has the
+// records of the member structs of an enum, when `met` is set.
+struct Named { read: bool, ids: i32[], reached: typeinfo.Type[], met: bool, members: i32[] }
+
+function not_named(): Named {
+  Named { read: false, ids: [], reached: [], met: false, members: [] }
+}
 
 function no_memo(): SchemaMemo {
   let none: string[] = [];
-  SchemaMemo { records: semrecords.no_records(), enums: semrecords.no_enums(), dyn_sets: util.name_index(none), closures: [], record_named: [], enum_named: [] }
+  SchemaMemo { records: semrecords.no_records(), enums: semrecords.no_enums(), named_r: [], named_e: [], dyn_sets: util.name_index(none), closures: [] }
 }
 
-// `seen_r[k]` holds when the table has the record at `k` of the memo, and
-// `seen_e[k]` when it has the enum at `k`. The memo can have more entries.
-struct Schemas { ok: bool, why: string, records: semrecords.Records, enums: semrecords.Enums, memo: SchemaMemo, seen_r: bool[], seen_e: bool[] }
+function named_of(memo: SchemaMemo, id: i32): Named {
+  if id > 0 { memo.named_r[id - 1] } else { memo.named_e[-id - 1] }
+}
 
-// `seen` with the entry `at` marked.
-function marked(own seen: bool[], at: i32): bool[] {
-  while seen.len() <= at {
-    seen = seen.append(false);
-  }
-  seen.with(at, true)
+// The ids that a table takes, in order, with the sign changed for an enum.
+// `seen` holds at `seen_at` of each of them.
+struct Taken { ids: i32[], seen: bool[] }
+
+// `met_r` and `met_e` have the ids that `schema_of` found.
+struct Schemas { ok: bool, why: string, records: semrecords.Records, enums: semrecords.Enums, memo: SchemaMemo, seen: bool[], met_r: i32[], met_e: i32[] }
+
+function seen_at(id: i32): i32 {
+  if id > 0 { 2 * id } else { 1 - 2 * id }
 }
 
 function no_schemas(memo: SchemaMemo): Schemas {
-  Schemas { ok: true, why: "", records: semrecords.no_records(), enums: semrecords.no_enums(), memo: memo, seen_r: [], seen_e: [] }
+  Schemas { ok: true, why: "", records: semrecords.no_records(), enums: semrecords.no_enums(), memo: memo, seen: [], met_r: [], met_e: [] }
 }
 
 // `out` with the schemas of `types` and of each type that they name.
 function schemas(types: typeinfo.Type[], s: State, own out: Schemas): Schemas {
-  let nr = out.records.list.len();
-  let ne = out.enums.list.len();
-  let rows: i32[] = [];
+  let taken = Taken { ids: [], seen: out.seen };
+  out = Schemas { ...out, seen: [] };
   for t in types {
-    out = schema_of(t, s, out);
+    out = schema_of(t, s, Schemas { ...out, met_r: [], met_e: [] });
     if !out.ok {
       return out;
     }
-    rows = with_new_rows(out, nr, ne, rows);
-    nr = out.records.list.len();
-    ne = out.enums.list.len();
+    taken = with_taken(taken, met_ids(out), out.memo);
   }
   let i = 0;
-  while i < rows.len() {
-    let named = named_by(out.memo, rows[i]);
-    if named.known {
-      for step in named.steps {
-        if step >= 0 {
-          out = with_row(step, s, out);
-          if !out.ok {
-            return out;
-          }
-        } else {
-          rows = with_new_rows(out, nr, ne, rows);
-          nr = out.records.list.len();
-          ne = out.enums.list.len();
-        }
+  while i < taken.ids.len() {
+    let id = taken.ids[i];
+    if !named_of(out.memo, id).read {
+      out = with_named(id, s, out);
+      if !out.ok {
+        return out;
       }
-    } else {
-      let fields = field_schemas(out.memo, rows[i]);
-      for t in fields {
-        out = schema_of(t, s, out);
-        if !out.ok {
-          return out;
-        }
-        rows = with_new_rows(out, nr, ne, rows);
-        nr = out.records.list.len();
-        ne = out.enums.list.len();
-      }
-      out = Schemas { ...out, memo: with_named(out.memo, rows[i], fields) };
     }
+    taken = with_taken(taken, named_of(out.memo, id).ids, out.memo);
     i += 1;
   }
-  out
+  with_entries(Schemas { ...out, seen: taken.seen }, taken.ids)
 }
 
-// `rows` with the rows of the records from `nr` and of the enums from `ne`.
-function with_new_rows(out: Schemas, nr: i32, ne: i32, own rows: i32[]): i32[] {
-  for i in nr..out.records.list.len() {
-    rows = rows.append(2 * (out.records.ids[i] - 1));
+// The ids that `schema_of` found. The records are first, so that a walk reads
+// the names of the records before those of the enums.
+function met_ids(out: Schemas): i32[] {
+  let ids = out.met_r;
+  for id in out.met_e {
+    ids = ids.append(-id);
   }
-  for i in ne..out.enums.list.len() {
-    rows = rows.append(2 * (out.enums.ids[i] - 1) + 1);
+  ids
+}
+
+// `taken` with each of `ids` that it does not have.
+function with_taken(own taken: Taken, ids: i32[], memo: SchemaMemo): Taken {
+  let out = taken.ids;
+  let seen = taken.seen;
+  for id in ids {
+    let at = seen_at(id);
+    if at >= seen.len() {
+      let room = __alloc_bool(2 * (memo.records.list.len() + memo.enums.list.len() + 1));
+      for i in 0..seen.len() {
+        room = room.with(i, seen[i]);
+      }
+      seen = room;
+    }
+    if !seen[at] {
+      seen = seen.with(at, true);
+      out = out.append(id);
+    }
   }
-  rows
+  Taken { ids: out, seen: seen }
 }
 
-function named_by(memo: SchemaMemo, row: i32): Named {
-  let all = if row % 2 == 0 { memo.record_named } else { memo.enum_named };
-  if row / 2 < all.len() { all[row / 2] } else { Named { known: false, steps: [], reaches: false } }
+// `out` with a memo that has the names of the schema with the id.
+function with_named(id: i32, s: State, own out: Schemas): Schemas {
+  let ids: i32[] = [];
+  let reached = no_reach();
+  for t in field_types_of(out.memo, id) {
+    if !names_schema(t) {
+      continue;
+    }
+    out = schema_of(t, s, Schemas { ...out, met_r: [], met_e: [] });
+    if !out.ok {
+      return out;
+    }
+    for met in met_ids(out) {
+      if !util.has_i32(ids, met) {
+        ids = ids.append(met);
+      }
+    }
+    reached = reach_in(t, reached, true);
+  }
+  let named = Named { ...named_of(out.memo, id), read: true, ids: ids, reached: util.append_all(reached.fns.types, reached.dyns.types) };
+  Schemas { ...out, memo: with_names(out.memo, id, named) }
 }
 
-// The types of the fields of `row` that can name a schema.
-function field_schemas(memo: SchemaMemo, row: i32): typeinfo.Type[] {
+function with_names(own memo: SchemaMemo, id: i32, named: Named): SchemaMemo {
+  if id > 0 {
+    return SchemaMemo { ...memo, named_r: memo.named_r.with(id - 1, named) };
+  }
+  SchemaMemo { ...memo, named_e: memo.named_e.with(-id - 1, named) }
+}
+
+function field_types_of(memo: SchemaMemo, id: i32): typeinfo.Type[] {
+  if id > 0 {
+    return field_types(memo.records.list[id - 1].fields);
+  }
   let out: typeinfo.Type[] = [];
-  if row % 2 == 0 {
-    for field in memo.records.list[row / 2].fields {
-      if names_schema(field.ty) {
-        out = out.append(field.ty);
-      }
-    }
-    return out;
-  }
-  for v in memo.enums.list[row / 2].variants {
-    for field in v.fields {
-      if names_schema(field.ty) {
-        out = out.append(field.ty);
-      }
-    }
+  for v in memo.enums.list[-id - 1].variants {
+    out = util.append_all(out, field_types(v.fields));
   }
   out
-}
-
-// `memo` with what the field types `fields` of `row` name. The memo has the
-// schema of each of them.
-function with_named(own memo: SchemaMemo, row: i32, fields: typeinfo.Type[]): SchemaMemo {
-  let steps: i32[] = [];
-  let reaches = false;
-  for t in fields {
-    let n = steps.len();
-    steps = with_steps(t, memo, steps);
-    if steps.len() > n {
-      steps = steps.append(-1);
-    }
-    reaches = reaches || reaches_callable(t, true);
-  }
-  let named = Named { known: true, steps: steps, reaches: reaches };
-  if row % 2 == 0 {
-    return SchemaMemo { ...memo, record_named: placed(memo.record_named, row / 2, named) };
-  }
-  SchemaMemo { ...memo, enum_named: placed(memo.enum_named, row / 2, named) }
-}
-
-function placed(own all: Named[], at: i32, named: Named): Named[] {
-  while all.len() <= at {
-    all = all.append(Named { known: false, steps: [], reaches: false });
-  }
-  all.with(at, named)
-}
-
-// `steps` with the row of each record and enum in `t`, in the order of schema_of.
-function with_steps(t: typeinfo.Type, memo: SchemaMemo, own steps: i32[]): i32[] {
-  if let typeinfo.TypeArray(a) = t {
-    return with_steps(a.elem, memo, steps);
-  }
-  if let typeinfo.TypeTuple(tup) = t {
-    for elem in tup.elements {
-      steps = with_steps(elem, memo, steps);
-    }
-    return steps;
-  }
-  if typeinfo.is_cell(t) {
-    return with_steps(typeinfo.cell_elem(t), memo, steps);
-  }
-  if let typeinfo.TypeMap(m) = t {
-    return with_steps(m.value, memo, with_steps(m.key, memo, steps));
-  }
-  if let typeinfo.TypeFunc(fn) = t {
-    for p in fn.param_types {
-      steps = with_steps(p, memo, steps);
-    }
-    return with_steps(fn.ret_type, memo, steps);
-  }
-  let row: i32 = -1;
-  if typeinfo.has_fields(t) {
-    row = 2 * semrecords.find(memo.records, t);
-  } else if let typeinfo.TypeUnion(_) = t {
-    row = 2 * semrecords.find_enum(memo.enums, t) + 1;
-  }
-  if row < 0 || util.has_i32(steps, row) { steps } else { steps.append(row) }
 }
 
 function with_distinct_root(roots: TypeSet, t: typeinfo.Type): TypeSet {
@@ -7326,7 +7287,7 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   if typeinfo.has_fields(t) {
     let mr = semrecords.find(out.memo.records, t);
     if mr >= 0 {
-      return with_row(2 * mr, s, out);
+      return Schemas { ...out, met_r: out.met_r.append(mr + 1) };
     }
     if typeinfo.is_env(t) {
       return env_entry(t, s.views, s.impls, out);
@@ -7336,56 +7297,62 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   if let typeinfo.TypeUnion(u) = t {
     let me = semrecords.find_enum(out.memo.enums, t);
     if me >= 0 {
-      return with_row(2 * me + 1, s, out);
+      return enum_members(me + 1, s, Schemas { ...out, met_e: out.met_e.append(me + 1) });
     }
     return enum_entry(t, u, s, out);
   }
   out
 }
 
-// `out` with the schema at `row` of the memo.
-function with_row(row: i32, s: State, own out: Schemas): Schemas {
-  let at = row / 2;
-  if row % 2 == 0 {
-    return if at < out.seen_r.len() && out.seen_r[at] { out } else { with_known_record(out, at) };
+// `out` with the entry of the memo for each of `ids`.
+function with_entries(own out: Schemas, ids: i32[]): Schemas {
+  let list: semrecords.Record[] = [];
+  for id in ids {
+    if id > 0 {
+      if !semrecords.needs_known(out.memo.records.list[id - 1].needs) {
+        let r = semrecords.with_needs(out.memo.records.list[id - 1], out.memo.records, out.memo.enums);
+        out = Schemas { ...out, memo: SchemaMemo { ...out.memo, records: semrecords.Records { ...out.memo.records, list: out.memo.records.list.with(id - 1, r) } } };
+      }
+      list = list.append(out.memo.records.list[id - 1]);
+    } else {
+      if !semrecords.needs_known(out.memo.enums.list[-id - 1].needs) {
+        let e = semrecords.with_enum_needs(out.memo.enums.list[-id - 1], out.memo.records, out.memo.enums);
+        out = Schemas { ...out, memo: SchemaMemo { ...out.memo, enums: semrecords.Enums { ...out.memo.enums, list: out.memo.enums.list.with(-id - 1, e) } } };
+      }
+      out = Schemas { ...out, enums: semrecords.with_enum(out.enums, out.memo.enums.list[-id - 1]) };
+    }
   }
-  if at < out.seen_e.len() && out.seen_e[at] {
-    return out;
-  }
-  enum_members(out.memo.enums.list[at], s, with_known_enum(out, at))
-}
-
-function with_known_record(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, records: semrecords.with_record_id(out.records, out.memo.records.list[at], at + 1), seen_r: marked(out.seen_r, at) }
+  Schemas { ...out, records: semrecords.with_records(out.records, list) }
 }
 
 function with_new_record(own out: Schemas, rec: semrecords.Record): Schemas {
-  rec = semrecords.own_checked(rec);
-  let at = out.memo.records.list.len();
-  Schemas { ...out, records: semrecords.with_record_id(out.records, rec, at + 1), seen_r: marked(out.seen_r, at), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
-}
-
-function with_known_enum(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, out.memo.enums.list[at], at + 1), seen_e: marked(out.seen_e, at) }
+  let id = out.memo.records.list.len() + 1;
+  rec = semrecords.own_checked(semrecords.Record { ...rec, id: id });
+  Schemas { ...out, met_r: out.met_r.append(id), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec), named_r: out.memo.named_r.append(not_named()) } }
 }
 
 function with_new_enum(own out: Schemas, e: semrecords.Enum): Schemas {
-  e = semrecords.own_checked_enum(e);
-  let at = out.memo.enums.list.len();
-  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, e, at + 1), seen_e: marked(out.seen_e, at), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
+  let id = out.memo.enums.list.len() + 1;
+  e = semrecords.own_checked_enum(semrecords.Enum { ...e, id: id });
+  Schemas { ...out, met_e: out.met_e.append(id), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e), named_e: out.memo.named_e.append(not_named()) } }
 }
 
-function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
-  if e.layout != semrecords.MemberStructs {
-    return out;
+// `out` after it met the member structs of the enum with the id.
+function enum_members(id: i32, s: State, own out: Schemas): Schemas {
+  if out.memo.named_e[id - 1].met {
+    return Schemas { ...out, met_r: util.append_all(out.met_r, out.memo.named_e[id - 1].members) };
   }
-  for v in e.variants {
-    out = schema_of(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }), s, out);
-    if !out.ok {
-      return out;
+  let first = out.met_r.len();
+  if out.memo.enums.list[id - 1].layout == semrecords.MemberStructs {
+    for v in out.memo.enums.list[id - 1].variants {
+      out = schema_of(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }), s, out);
+      if !out.ok {
+        return out;
+      }
     }
   }
-  out
+  let named = Named { ...out.memo.named_e[id - 1], met: true, members: out.met_r.slice(first, out.met_r.len()) };
+  Schemas { ...out, memo: with_names(out.memo, -id, named) }
 }
 
 function fields_resolved(sig: checker.StructSig): bool {
@@ -7412,7 +7379,7 @@ function env_entry(t: typeinfo.Type, views: string[], impls: Impls, own out: Sch
     i += 1;
     fields = fields.append(semrecords.Field { name: "c" + util.i32_to_string(i), ty: cap });
   }
-  with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false, checked: false })
+  with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false, checked: false, id: 0, needs: semrecords.unknown_needs() })
 }
 
 function record_entry(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
@@ -7423,7 +7390,7 @@ function record_entry(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
     return Schemas { ...out, ok: false, why: "unresolved record field type" };
   }
   let fields = fields_of(sig, s.scope);
-  with_new_record(out, semrecords.Record { ty: t, fields: fields, views: type_holds_view(t, s.views, s.impls), nests_func: fields_nest_func(fields), declared: [], secret: sig.secret, flat: false, checked: false })
+  with_new_record(out, semrecords.Record { ty: t, fields: fields, views: type_holds_view(t, s.views, s.impls), nests_func: fields_nest_func(fields), declared: [], secret: sig.secret, flat: false, checked: false, id: 0, needs: semrecords.unknown_needs() })
 }
 
 function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, own out: Schemas): Schemas {
@@ -7443,8 +7410,9 @@ function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, own out: 
       }
     }
   }
-  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants), names: semrecords.no_names() };
-  enum_members(e, s, with_new_enum(out, e))
+  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants), names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() };
+  out = with_new_enum(out, e);
+  enum_members(out.memo.enums.list.len(), s, out)
 }
 
 function typed_variants(s: State, whole: typeinfo.Type): semrecords.Variant[] {
@@ -8072,7 +8040,7 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, own out: Schemas): Schem
       views = true;
     }
   }
-  with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.BuiltinSum, views: views, nests_func: variants_nest_func(variants), names: semrecords.no_names() })
+  with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.BuiltinSum, views: views, nests_func: variants_nest_func(variants), names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() })
 }
 
 struct EnvContract { contract: ssasem.Contract, fn_ty: typeinfo.Type, vars: string[] }
@@ -8144,9 +8112,7 @@ function (ts: TypeSet) added_type(key: string, t: typeinfo.Type): TypeSet {
 }
 
 function nothing_closed(memo: SchemaMemo): Closed {
-  let no_names: string[] = [];
-  let empty = TypeSet { types: [], by_spelling: util.name_index(no_names) };
-  Closed { rows: ssasem.no_env_rows(), reached: Reach { fns: empty, dyns: empty }, dyns: [], table: no_schemas(memo), requests: [] }
+  Closed { rows: ssasem.no_env_rows(), reached: no_reach(), dyns: [], table: no_schemas(memo), requests: [] }
 }
 
 // The tables of a body that names the types `named`. Bodies that reach the same
@@ -8226,43 +8192,29 @@ function closed_with(own c: Closed, named: typeinfo.Type[], s: State, envs: EnvC
 
 struct Reach { fns: TypeSet, dyns: TypeSet }
 
+function no_reach(): Reach {
+  let none: string[] = [];
+  let empty = TypeSet { types: [], by_spelling: util.name_index(none) };
+  Reach { fns: empty, dyns: empty }
+}
+
 // `r` with the types that `named` reaches, and those of the records from `nr`
 // and the enums from `ne`.
 function table_reach(table: Schemas, nr: i32, ne: i32, named: typeinfo.Type[], own r: Reach): Reach {
   for t in named {
     r = reach_in(t, r, true);
   }
-  for row in with_new_rows(table, nr, ne, []) {
-    if named_by(table.memo, row).reaches {
-      for t in field_schemas(table.memo, row) {
-        r = reach_in(t, r, true);
-      }
+  for i in nr..table.records.list.len() {
+    for t in table.memo.named_r[table.records.list[i].id - 1].reached {
+      r = reach_in(t, r, true);
+    }
+  }
+  for i in ne..table.enums.list.len() {
+    for t in table.memo.named_e[table.enums.list[i].id - 1].reached {
+      r = reach_in(t, r, true);
     }
   }
   r
-}
-
-// Whether reach_in adds a type for `t`.
-function reaches_callable(t: typeinfo.Type, fns: bool): bool {
-  if fns && ssasem.is_func(t) || typeinfo.is_dyn(t) {
-    return true;
-  }
-  if let typeinfo.TypeArray(a) = t {
-    return reaches_callable(a.elem, fns);
-  }
-  if let typeinfo.TypeTuple(tup) = t {
-    return tup.elements.any((e: typeinfo.Type): bool => reaches_callable(e, fns));
-  }
-  if typeinfo.is_cell(t) {
-    return reaches_callable(typeinfo.cell_elem(t), fns);
-  }
-  if let typeinfo.TypeMap(m) = t {
-    return reaches_callable(m.key, fns) || reaches_callable(m.value, fns);
-  }
-  if let typeinfo.TypeUnion(u) = t {
-    return u.args.any((a: typeinfo.Type): bool => reaches_callable(a, false));
-  }
-  false
 }
 
 function reach_in(t: typeinfo.Type, own r: Reach, fns: bool): Reach {
@@ -8341,9 +8293,7 @@ function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
 // A refusal can be the result of a union layout. Thus a refused body also
 // gives the enums of its `dyn` values to `dyn_met`.
 function note_dyn_enums(s: State): () {
-  let none: string[] = [];
-  let empty = TypeSet { types: [], by_spelling: util.name_index(none) };
-  let seen = Reach { fns: empty, dyns: empty };
+  let seen = no_reach();
   for t in s.values {
     seen = reach_in(t, seen, false);
   }
@@ -11108,7 +11058,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug_lines);
     if !semnewtype.is_empty(plain.plan) {
       closed = plain.all;
-      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), record_named: [], enum_named: [] };
+      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };
       table = without_newtype_contracts(plain.plan, table);
       instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
     }
