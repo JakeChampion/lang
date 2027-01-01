@@ -106,14 +106,14 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
         out = out.append(ast.StmtWhile(ast.StmtWhile { cond: subst_expr(w.cond, tparams, cts), body: subst_stmts(w.body, tparams, cts), label: w.label, line: w.line, is_loop: w.is_loop }));
       },
       ast.StmtFor(fr) => {
-        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }));
+        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: typeref.subst_ty(fr.iter_ty, tparams, cts) }));
       },
       ast.StmtMatch(m) => {
         let arms: ast.MatchArm[] = [];
         for j in 0..m.arms.len() {
           arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: m.arms[j].guard.map((e: ast.Expr): ast.Expr => subst_expr(e, tparams, cts)), alt_cont: false });
         }
-        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms }));
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms, scrutinee_ty: typeref.subst_ty(m.scrutinee_ty, tparams, cts) }));
       },
       ast.StmtDefer(d) => {
         out = out.append(ast.StmtDefer(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] }));

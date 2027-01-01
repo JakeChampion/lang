@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/result";
 import "std/string";
@@ -324,26 +325,26 @@ function read_size(): i32 {
   65536
 }
 
-function append_field(h: usize, start: i32, n: i64, width: i32): () {
-  if buf_len(h) > start {
-    buf_push_byte(h, 32);
+function append_field(h: builder.Builder, start: i32, n: i64, width: i32): () {
+  if h.len() > start {
+    h.push_byte(32);
   }
   if width <= 1 && n >= 0i64 {
-    buf_push_decimal(h, n as u64);
+    h.push_decimal(n as u64);
     return;
   }
   let text = n.to_string();
   let padding = width - text.len();
   if padding > 0 {
     // width_for uses at most the 19 digits of an i64.
-    buf_push_range(h, "                   ", 0, padding);
+    h.push_range("                   ", 0, padding);
   }
-  buf_push(h, text);
+  h.push(text);
 }
 
 function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: i32, name: string, named: bool): io_buffered.BufWriter {
   let h = out.handle();
-  let start = buf_len(h);
+  let start = h.len();
   if show.lines {
     append_field(h, start, c.lines, width);
   }
@@ -360,10 +361,10 @@ function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: 
     append_field(h, start, c.maxlen, width);
   }
   if named {
-    buf_push_byte(h, 32);
-    buf_push(h, if name.contains("\n") { gnu.quotef(name) } else { name });
+    h.push_byte(32);
+    h.push(if name.contains("\n") { gnu.quotef(name) } else { name });
   }
-  buf_push_byte(h, 10);
+  h.push_byte(10);
   gnu.settle(out)
 }
 

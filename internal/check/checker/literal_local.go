@@ -22,6 +22,10 @@ type litLocal struct {
 	float      bool
 	fwidth     ast.FloatType
 	onFloatFix []func(ast.FloatType)
+	// vals are the returned literals of a lambda whose result is the group, and
+	// links are the groups that get the width of this one.
+	vals  []ast.Expr
+	links []*litLocal
 }
 
 func (c *checker) beginLitLocal(decl *ast.Var, s *scope) {
@@ -837,6 +841,7 @@ func (c *checker) linkLitLocals(a, b *litLocal, pos ast.Position) {
 	default:
 		a.onFix = append(a.onFix, func(w ast.NumberType) { c.fixLitLocal(b, w, pos) })
 		b.onFix = append(b.onFix, func(w ast.NumberType) { c.fixLitLocal(a, w, pos) })
+		a.links, b.links = append(a.links, b), append(b.links, a)
 	}
 }
 
@@ -1936,7 +1941,7 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 		if open.float {
 			c.fixLitFloat(open, ast.FloatType{Width: 64})
 		} else {
-			c.fixLitLocal(open, ast.NumberType{Width: 32, Signed: true}, open.decl.P)
+			c.fixLitLocal(open, c.litGroupDefault(open), open.decl.P)
 		}
 		c.litDefaulting = false
 	}
@@ -3126,8 +3131,8 @@ func (c *checker) openLitReturn(fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 
 // openLiteralReturn gives a group of its own to the literal result of the
 // lambda n, an argument at a parameter of function type, when each of its
-// returns is a literal tree that is not wide. The result then follows the
-// type the call settles.
+// returns is a literal tree. The result then follows the type the call
+// settles.
 func (c *checker) openLiteralReturn(n *ast.Lambda, fn *ast.FuncDecl) (*litLocal, []ast.Expr) {
 	nt, isInt := fn.ReturnType.(ast.NumberType)
 	ft, isFloat := fn.ReturnType.(ast.FloatType)
@@ -3151,7 +3156,7 @@ func (c *checker) openLiteralReturn(n *ast.Lambda, fn *ast.FuncDecl) (*litLocal,
 			} else {
 				locals, ok = c.litTreeLocals(x.Value, nil)
 			}
-			if ok && len(locals) == 0 && (isFloat || c.polymorphicIntDefault(x.Value).Width != 64) {
+			if ok && len(locals) == 0 {
 				vals = append(vals, x.Value)
 			} else {
 				literal = false
@@ -3162,7 +3167,7 @@ func (c *checker) openLiteralReturn(n *ast.Lambda, fn *ast.FuncDecl) (*litLocal,
 	if !literal || len(vals) == 0 {
 		return nil, nil
 	}
-	return &litLocal{arg: -1, float: isFloat}, vals
+	return &litLocal{arg: -1, float: isFloat, vals: vals}, vals
 }
 
 // followLitReturn gives the lambda signature sig, and the returned values,
@@ -3329,8 +3334,26 @@ func (c *checker) settleLitFuncDefault(ll *litLocal, pos ast.Position) {
 	case ll.float:
 		c.fixLitFloat(ll, ast.FloatType{Width: 64})
 	default:
-		c.fixLitLocal(ll, ast.NumberType{Width: 32, Signed: true}, pos)
+		c.fixLitLocal(ll, c.litGroupDefault(ll), pos)
 	}
+}
+
+// litGroupDefault is the default type of the open integer group ll: i64 when a
+// lambda of the group returns a literal that an i32 cannot hold.
+func (c *checker) litGroupDefault(ll *litLocal) ast.NumberType {
+	var vals []ast.Expr
+	seen := map[*litLocal]bool{}
+	todo := []*litLocal{ll}
+	for len(todo) > 0 {
+		g := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if !seen[g] {
+			seen[g] = true
+			vals = append(vals, g.vals...)
+			todo = append(todo, g.links...)
+		}
+	}
+	return c.polymorphicIntDefault(vals...)
 }
 
 // settleLitFuncValue gives the open literal result of the lambda value e
@@ -3473,13 +3496,32 @@ func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
 	return false
 }
 
-// defaultLitFuncFloat gives the open float result of the lambda value e its
-// default width when e is an argument beside a literal receiver. The receiver
-// then takes it.
-func (c *checker) defaultLitFuncFloat(e ast.Expr) {
-	if ll := c.litFuncValues[e]; ll != nil && ll.float {
-		c.settleLitFuncDefault(ll, e.Pos())
+// defaultLitFuncWide gives the open result of the lambda value e its default
+// type when it is a float, or an integer that an i32 cannot hold, and e is an
+// argument beside a literal receiver. A number type that the destination types
+// dest give the result of t comes before the default of an integer. The
+// receiver then takes it.
+func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, dest map[string]ast.Type) {
+	ll := c.litFuncValues[e]
+	if ll == nil || !ll.float && c.litGroupDefault(ll).Width != 64 {
+		return
 	}
+	if ft, ok := t.(*ast.FuncType); ok && !ll.float {
+		if w := substituteType(ft.Result, dest); settledNumeric(w) {
+			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
+		}
+	}
+	c.settleLitFuncDefault(ll, e.Pos())
+}
+
+// openFuncResult gives the returned literals of the lambda value e, an
+// argument at a parameter of type t, when the result of t is the type
+// parameter tp and the result of e is open.
+func (c *checker) openFuncResult(t ast.Type, tp string, e ast.Expr) []ast.Expr {
+	if !c.literalFuncResult(t, tp, e) || c.litFuncValues[e].fixed {
+		return nil
+	}
+	return c.litFuncValues[e].vals
 }
 
 // noteLitCall records the group that a call of a lambda with an open literal
@@ -4118,7 +4160,11 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 					}
 				}
 			default:
-				if ll := c.litCallPartLocal(n.Args[i], pt, tp); ll != nil {
+				ll := c.litCallPartLocal(n.Args[i], pt, tp)
+				if fnGroup := c.openFuncGroup(n, ft, tp); ll == nil && followsFn && fnGroup != nil {
+					ll = c.openPartLocal(n.Args[i], pt, tp, fnGroup.float)
+				}
+				if ll != nil {
 					idx = append(idx, i)
 					callArgs[i] = ll
 				}
@@ -4182,11 +4228,11 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			c.litFollowLeaders[n] = map[int]*litLocal{}
 		}
 		c.litFollowLeaders[n][k] = open[leader]
-		if direct && rt.Name == tp && fnArgs[leader] != nil {
+		if direct && rt.Name == tp && len(fnArgs) > 0 {
 			if c.litCalls == nil {
 				c.litCalls = map[*ast.Call]*litLocal{}
 			}
-			c.litCalls[n] = fnArgs[leader]
+			c.litCalls[n] = open[leader]
 		}
 		k := k
 		fits := func(j int) {
@@ -4196,7 +4242,11 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			}
 			got := c.postSettleType(n.Args[j], argTypes[j])
 			if fnArgs[j] != nil {
-				got = argTypes[j].(*ast.FuncType).Result
+				have := argTypes[j].(*ast.FuncType)
+				if !ast.Equal(want.(*ast.FuncType).Result, have.Result) {
+					c.errArgMismatch(n, j, recvIsArg0, want, have)
+				}
+				return
 			}
 			if !ast.Equal(want, got) && !losslessNumericWiden(got, want) && !c.argAssignable(want, got, false) {
 				c.errArgMismatch(n, j, recvIsArg0, want, got)
@@ -4287,6 +4337,34 @@ func (c *checker) litCallPartLocal(arg ast.Expr, pt ast.Type, tp string) *litLoc
 		k := slices.Index(fn.TypeParams, inner.Name)
 		if ll := c.litFollowLeaders[call][k]; ll != nil && !ll.fixed {
 			return ll
+		}
+	}
+	return nil
+}
+
+// openFuncGroup is the group of the first lambda argument of n with an open
+// literal result that binds the type parameter tp.
+func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLocal {
+	for i, a := range n.Args {
+		if c.openFuncResult(paramAt(ft, i), tp, a) != nil {
+			return c.litFuncValues[a]
+		}
+	}
+	return nil
+}
+
+// openPartLocal is the open literal local, a float or an integer one, that arg
+// gives the type parameter tp of the parameter type pt, such as `m` in
+// `two(m, f)` for `let m = Some(3);`.
+func (c *checker) openPartLocal(arg ast.Expr, pt ast.Type, tp string, float bool) *litLocal {
+	paths, ok := paramPaths(pt, tp, nil)
+	if !ok {
+		return nil
+	}
+	for _, path := range paths {
+		locals, _ := c.litPartLocalsAll([]argPart{{arg: arg, path: path}}, nil, float)
+		if i := slices.IndexFunc(locals, func(ll *litLocal) bool { return !ll.fixed && ll.float == float }); i >= 0 {
+			return locals[i]
 		}
 	}
 	return nil

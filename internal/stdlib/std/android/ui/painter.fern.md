@@ -451,11 +451,14 @@ function draw_round(own p: Painter, c: gl.Canvas, n: scene.Node, dy: i32): Paint
     q = make_image(q, scene.node(0, 0, side, side, n.paint), key);
   }
   if let Some(img) = q.images.get(key) {
+    let cols = cuts(edge, n.w);
+    let pieces: gl.Piece[] = [];
     for row in cuts(edge, n.h) {
-      for col in cuts(edge, n.w) {
-        c.draw_part(img.t, gl.Part { x: col.at, y: row.at, w: col.size, h: row.size }, gl.Part { x: n.x + col.to, y: n.y + dy + row.to, w: col.length, h: row.length }, 1.0, gl.no_fade(), n.clip0 + dy, n.clip1 + dy);
+      for col in cols {
+        pieces = pieces.append(gl.Piece { from: gl.Part { x: col.at, y: row.at, w: col.size, h: row.size }, to: gl.Part { x: n.x + col.to, y: n.y + dy + row.to, w: col.length, h: row.length } });
       }
     }
+    c.draw_pieces(img.t, pieces, n.clip0 + dy, n.clip1 + dy);
   }
   q
 }
