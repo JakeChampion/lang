@@ -1,5 +1,7 @@
 // Tests of the triangles and the names of the tiles of the map, and of the
-// room for a name on the window. Run from the directory of the app.
+// place of a name on the window. Run from the directory of the app.
+import "std/android/gl";
+import "std/android/letters";
 import "std/array";
 import "std/base64";
 import "std/f64";
@@ -12,6 +14,7 @@ import "std/test";
 import "./archive";
 import "./build";
 import "./camera";
+import "./names";
 import "./room";
 import "./style";
 
@@ -73,6 +76,27 @@ function box(x0: f64, y0: f64, x1: f64, y1: f64): room.Box {
 // Three lines: a railway in a tunnel, a railway, and a street in a tunnel.
 function lines(): u8[] {
   base64.decode("GpkBCgVyb2FkcxIVEgYAAAEBAgIYAiIJCcgBmDgK+DwAEhMSBAAAAgMYAiIJCcgByCgK+DwAEhUSBgAEAQECBRgCIgkJyAH4GAr4PAAaBGtpbmQaCWlzX3R1bm5lbBoEbmFtZSIGCgRyYWlsIgI4ASIHCgVVbmRlciIGCgRPdmVyIgwKCm1ham9yX3JvYWQiBgoEUm9hZCiAIHgC").unwrap_or([])
+}
+
+// Whether ten letters of 48 units have a place along the line.
+function fits(ps: (f64, f64)[]): bool {
+  let shapes: letters.Shape[] = [];
+  for i in 0..10 {
+    shapes = shapes.append(letters.Shape { slot: gl.Slot { page: 0, x: 0, y: 0, w: 48, h: 48 }, left: 48.0 * (i as f64), top: 0.0 });
+  }
+  names.along(letters.Word { shapes: shapes, width: 480.0 }, ps, names.lengths(ps), 1.0, 48.0).is_some()
+}
+
+// A straight line, one bend of 30 degrees, a line with small steps that bring
+// the letters nearer to each other, and two bends of 33 degrees near each other.
+function test_bends(): test.TestOutcome {
+  let bend = [(0.0, 0.0), (300.0, 0.0), (560.0, 150.0)];
+  let steps: (f64, f64)[] = [];
+  for i in 0..60 {
+    steps = steps.append((12.0 * (i as f64), if i % 2 == 0 { 0.0 } else { 9.0 }));
+  }
+  let round = [(0.0, 0.0), (270.0, 0.0), (310.0, 26.0), (430.0, 300.0)];
+  test.assert_eq(f"{fits([(0.0, 0.0), (600.0, 0.0)])} {fits(bend)} {fits(steps)} {fits(round)}", "true true false false")
 }
 
 function main(): i32 {
@@ -143,6 +167,7 @@ function main(): i32 {
     let taken = g.free(box(300.0, 100.0, 400.0, 140.0)) && g.free(box(100.0, 140.0, 300.0, 180.0)) && g.free(box(900.0, 1900.0, 1000.0, 1950.0));
     test.assert_true(refused && taken)
   });
+  r = r.it("a name along a line with turns", test_bends);
   r = r.it("a name at the edge of the window has its room", (): test.TestOutcome => {
     let g = room.grid(1080, 2000).with_box(box(-50.0, -20.0, 30.0, 10.0)).with_box(box(1050.0, 1990.0, 1200.0, 2100.0));
     test.assert_true(!g.free(box(0.0, 0.0, 10.0, 5.0)) && !g.free(box(1100.0, 2050.0, 1300.0, 2200.0)) && g.free(box(40.0, 0.0, 90.0, 10.0)))

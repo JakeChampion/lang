@@ -36,7 +36,7 @@ function look(role: build.Role, zoom: f64): Look {
 // its letters along a road. `key` names it from frame to frame.
 struct Line { word: letters.Word, x: f64, y: f64 }
 
-struct Turned { shape: letters.Shape, from: f64, x: f64, y: f64, cos: f64, sin: f64 }
+pub struct Turned { shape: letters.Shape, from: f64, x: f64, y: f64, cos: f64, sin: f64 }
 
 struct Name { key: string, lines: Line[], along: Turned[], size: f64, ink: letters.Ink }
 
@@ -155,7 +155,7 @@ function (own w: Work) at(n: build.Label, words: letters.Word[], l: Look, ink: l
 }
 
 // The distance from the start of a line of the window to each of its points.
-function lengths(ps: [(f64, f64)]): f64[] {
+pub function lengths(ps: [(f64, f64)]): f64[] {
   let out = [0.0];
   for i in 1..ps.len() {
     let (dx, dy) = (ps[i].0 - ps[i - 1].0, ps[i].1 - ps[i - 1].1);
@@ -164,19 +164,44 @@ function lengths(ps: [(f64, f64)]): f64[] {
   out
 }
 
-// The steepest turn between two letters, as a cosine.
-const LEAST_COS: f64 = 0.82;
+// The steepest turns between a letter and the one before it, and between a letter
+// and the one two before it, as cosines.
+const LEAST_COS: f64[] = [0.82, 0.7];
+
+// The most of the space between two letters that the turns of a line can take,
+// in parts of the size.
+const MOST_LOST: f64 = 0.08;
+
+// Whether the letter `t` does not touch the letters before it.
+function clear(out: [Turned], t: Turned, k: f64, size: f64): bool {
+  let n = out.len();
+  for i in 0..n.min(LEAST_COS.len()) {
+    let o = out[n - 1 - i];
+    if t.cos * o.cos + t.sin * o.sin < LEAST_COS[i] {
+      return false;
+    }
+  }
+  if n == 0 {
+    return true;
+  }
+  let o = out[n - 1];
+  let (dx, dy) = (t.x - o.x + LOW * size * (t.sin - o.sin), t.y - o.y - LOW * size * (t.cos - o.cos));
+  (t.from - o.from).abs() * k - (dx * dx + dy * dy).sqrt() < MOST_LOST * size
+}
+
+// The distance from the middle of a letter down to its base, in parts of the
+// size.
+const LOW: f64 = 0.34;
 
 // The letters of `word` along the middle of the line `ps`, or None when the
 // line has too much of a turn there. `at` has the lengths of the line.
-function along(word: letters.Word, ps: [(f64, f64)], at: [f64], k: f64, size: f64): Option[Turned[]] {
+pub function along(word: letters.Word, ps: [(f64, f64)], at: [f64], k: f64, size: f64): Option[Turned[]] {
   let all = at[at.len() - 1];
   let wide = word.width * k;
   let from = (all - wide) / 2.0;
   let (a, b) = (point_at(ps, at, from), point_at(ps, at, from + wide));
   let back = b.0 < a.0;
   let out: Turned[] = [];
-  let last = (0.0, 0.0);
   for s in word.shapes {
     let m = s.middle() * k;
     let d = if back { from + wide - m } else { from + m };
@@ -187,12 +212,12 @@ function along(word: letters.Word, ps: [(f64, f64)], at: [f64], k: f64, size: f6
       return None;
     }
     let (cos, sin) = (dx / n, dy / n);
-    if out.len() > 0 && cos * last.0 + sin * last.1 < LEAST_COS {
+    let c = point_at(ps, at, d);
+    let t = Turned { shape: s, from: s.middle(), x: c.0 - LOW * size * sin, y: c.1 + LOW * size * cos, cos: cos, sin: sin };
+    if !clear(out, t, k, size) {
       return None;
     }
-    last = (cos, sin);
-    let c = point_at(ps, at, d);
-    out = out.append(Turned { shape: s, from: s.middle(), x: c.0 - 0.34 * size * sin, y: c.1 + 0.34 * size * cos, cos: cos, sin: sin });
+    out = out.append(t);
   }
   Some(out)
 }
@@ -236,7 +261,7 @@ function (own w: Work) on_line(n: build.Label, word: letters.Word, l: Look, ink:
     return w;
   }
   let half = 0.62 * size;
-  let boxes = ls.map((t: Turned): room.Box => room.Box { x0: t.x - half, y0: t.y - 0.34 * size - half, x1: t.x + half, y1: t.y - 0.34 * size + half });
+  let boxes = ls.map((t: Turned): room.Box => room.Box { x0: t.x - half, y0: t.y - LOW * size - half, x1: t.x + half, y1: t.y - LOW * size + half });
   w.placed(n.text, Name { key: f"{n.rank}|{n.text}", lines: [], along: ls, size: size, ink: ink }, boxes, APART * density)
 }
 
