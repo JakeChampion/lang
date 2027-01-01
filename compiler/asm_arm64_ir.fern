@@ -23,6 +23,7 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./passcheck";
 import "./ssabitfield";
 import "./ssacondop";
 import "./ssastride";
@@ -6539,11 +6540,18 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
+  let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let limited = if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(ssa.hoisted_lane_counts(limited, true))), false))));
-  f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
+  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, true));
+  f = ck.after("lane-addresses", ssa.shared_lane_addresses(f));
+  f = ck.after("stride-pointers", ssastride.pointers(f));
+  f = ck.after("hoist-constants", ssa.hoisted_constants(f, false));
+  f = ck.after("hoist-lengths", ssa.hoisted_lengths(f));
+  f = ck.after("shared-lengths", ssa.shared_lengths(f));
+  f = ck.after("static-boxes", ssa.hoisted_static_boxes(f));
+  f = ck.after("shared-static-boxes", ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false))));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
   let homes = ssa_entry_homes(f, picked);
@@ -6552,13 +6560,13 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     let split = ssa_entry_homes(tried.f, again);
     let costs = ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 };
     if (ssa.spill_cost(split.f, split.alloc.reg_of, costs) + tried.cost) * 10 < ssa.spill_cost(homes.f, homes.alloc.reg_of, costs) * 9 {
-      f = tried.f;
+      f = ck.after("split-spilled", tried.f);
       picked = again;
       homes = split;
     }
   }
   if homes.f.nvals != f.nvals {
-    f = homes.f;
+    f = ck.after("entry-homes", homes.f);
     picked = Allocated { ...picked, imm: ssa_arm64_imms(f), call_kinds: homes.alloc.cold, alloc: homes.alloc };
   }
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
@@ -6966,7 +6974,10 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let chosen = ssaprepare.with_selects(certified);
-  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: ssacondop.folded(ssabitfield.fields(chosen.formed.f)) } };
+  let ck = passcheck.passes();
+  let picked = ck.after("bit-fields", ssabitfield.fields(chosen.formed.f));
+  picked = ck.after("conditional-operands", ssacondop.folded(picked));
+  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: picked } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);
   let entry = ircore.release_entry(r, platforms.Arm64Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_arm64(prepared, label_name, entry, context, s);
