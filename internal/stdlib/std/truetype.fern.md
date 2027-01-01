@@ -188,9 +188,10 @@ pub struct Font {
   // The glyph of each code point below its length, from
   // `with_character_table`, or empty.
   mapped: u16[],
-  // For each glyph, a bit for each subtable of `pairs` that names it as the
-  // first glyph of a pair, from `with_kerning_table`, or empty.
-  kerned: u64[],
+  // The facts of each subtable of `pairs` and the values of their tables,
+  // from `with_kerning_table`, or empty.
+  kerned: Subtable[],
+  kern_values: u16[],
   // The part of its height that each point moves to the right.
   slant: f64,
 }
@@ -330,7 +331,7 @@ function parsed(data: u8[], index: i32, program: bool): Option[Font] {
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
   let (vmtx, vmetrics) = vertical_metrics(b, base);
-  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), em_top: em_top(b, table(b, base, "OS/2"), hhea, upem), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], kerned: [], slant: 0.0 })
+  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), em_top: em_top(b, table(b, base, "OS/2"), hhea, upem), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], kerned: [], kern_values: [], slant: 0.0 })
 }
 
 // The top of the em box from the table `OS/2` at `os2`, or from the
@@ -992,54 +993,38 @@ function class_record(b: [u8], st: i32, c1: i32, c2: i32, size: i32): i32 {
   if c1 < u16_at(b, st + 12) && c2 < n2 { st + 16 + (c1 * n2 + c2) * size } else { -1 }
 }
 
-// `f` with a table of the subtables that can kern each glyph, so that
-// `kerning` searches only those. A font with more than 64 subtables, or with
-// a coverage table that is not in order, is unchanged.
+// The most values that `with_kerning_table` keeps for a font.
+const MAX_KERN_VALUES: i32 = 524288;
+
+// `f` with the coverage and the classes of its pair subtables in tables, so
+// that `kerning` does not search the font for them. A font with more than
+// 256 subtables is unchanged.
 pub function (f: Font) with_kerning_table(): Font {
-  if f.pairs.len() == 0 || f.pairs.len() > 64 {
+  if f.pairs.len() > 256 {
     return f;
   }
-  let b = f.data;
-  let out: u64[] = [];
-  for _ in 0..f.glyphs.max(0) {
-    out = out.append(0u64);
+  let subs: Subtable[] = [];
+  let xs: u16[] = [];
+  for st in f.pairs {
+    let (next, sub) = with_subtable(xs, f.data, st, 2, st + u16_at(f.data, st + 2), true, MAX_KERN_VALUES);
+    xs = next;
+    subs = subs.append(sub);
   }
-  for s in 0..f.pairs.len() {
-    let at = f.pairs[s] + u16_at(b, f.pairs[s] + 2);
-    let single = u16_at(b, at) == 1;
-    let last = -1;
-    for k in 0..u16_at(b, at + 2) {
-      let r = at + 4 + (if single { 2 } else { 6 }) * k;
-      let from = u16_at(b, r);
-      let to = if single { from } else { u16_at(b, r + 2) };
-      if from <= last || to < from {
-        return f;
-      }
-      for g in from..(to + 1).min(out.len()) {
-        out = out.with(g, out[g] | 1u64 << s as u64);
-      }
-      last = to;
-    }
-  }
-  Font { ...f, kerned: out }
+  Font { ...f, kerned: subs, kern_values: xs }
 }
 
 // The kerning between glyphs `a` and `b`, in font units.
 pub function (f: Font) kerning(a: i32, g2: i32): i32 {
   let b = f.data;
-  let listed = a >= 0 && a < f.kerned.len();
-  let named = if listed { f.kerned[a] } else { 0u64 };
-  if listed && named == 0u64 {
-    return 0;
-  }
   for s in 0..f.pairs.len() {
-    if listed && (named >> s as u64 & 1u64) == 0u64 {
+    let st = f.pairs[s];
+    let sub = if s < f.kerned.len() { f.kerned[s] } else { Subtable { at: st, kind: 2, cover: st + u16_at(b, st + 2), covered: NOT_DENSE, one: NOT_DENSE, two: NOT_DENSE } };
+    let cov = covered_index(b, f.kern_values, sub, a);
+    if cov < 0 {
       continue;
     }
-    let st = f.pairs[s];
-    let cov = coverage(b, st + u16_at(b, st + 2), a);
     let vf1 = u16_at(b, st + 4);
-    let at = if cov < 0 { -1 } else { pair_record(b, st, cov, a, g2, value_size(vf1) + value_size(u16_at(b, st + 6))) };
+    let at = pair_at(b, f.kern_values, sub, cov, a, g2, value_size(vf1) + value_size(u16_at(b, st + 6)));
     let k = if at < 0 { 0 } else { value_field(b, at, vf1, 4) };
     if at >= 0 && (k != 0 || u16_at(b, st) == 1) {
       return k;
@@ -1361,7 +1346,7 @@ pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_cont
 // Whether the GSUB subtable `sub` of `l` applies to the glyphs `gs`.
 function would_apply(b: [u8], l: Lookup, sub: Subtable, gs: i32[], zero_context: bool): bool {
   let (st, kind) = (sub.at, sub.kind);
-  let cov = covered_index(b, l, sub, gs[0]);
+  let cov = covered_index(b, l.dense, sub, gs[0]);
   if cov < 0 {
     return false;
   }
@@ -1552,7 +1537,7 @@ function skipped_class(f: Font, l: Lookup, r: Run, i: i32): bool {
     return true;
   }
   if l.marks.count >= 0 {
-    return dense_value(l, l.marks, g) == 0;
+    return dense_value(l.dense, l.marks, g) == 0;
   }
   if l.set >= 0 {
     return coverage(f.data, l.set, g) < 0;
@@ -1742,7 +1727,7 @@ function applied(f: Font, own r: Run, l: Lookup, i: i32, a: Apply, budget: i32, 
     let prepared = l.subs.len() > 0;
     let (st, kind) = if prepared { (l.subs[s].at, l.subs[s].kind) } else { subtable(b, l, s) };
     let ctx = context_kind(l, kind);
-    let cov = if prepared { covered_index(b, l, l.subs[s], r.glyphs[i]) } else { first_coverage(b, st, ctx, r.glyphs[i]) };
+    let cov = if prepared { covered_index(b, l.dense, l.subs[s], r.glyphs[i]) } else { first_coverage(b, st, ctx, r.glyphs[i]) };
     if cov < 0 {
       continue;
     }
@@ -2617,8 +2602,8 @@ function kerns_of(f: Font, l: Lookup): Option[Kerns] {
 // `by_class` than its class, or 0 when `sub` has no pair with it. `sub` has
 // `rows` pair sets or classes.
 function first_number(l: Lookup, sub: Subtable, by_class: bool, rows: i32, g: i32): i32 {
-  let k = dense_value(l, sub.covered, g) - 1;
-  let row = if k < 0 || !by_class { k } else { dense_value(l, sub.one, g) };
+  let k = dense_value(l.dense, sub.covered, g) - 1;
+  let row = if k < 0 || !by_class { k } else { dense_value(l.dense, sub.one, g) };
   if row < rows { row + 1 } else { 0 }
 }
 
@@ -2774,6 +2759,26 @@ const NOT_DENSE: Dense = Dense { first: 0, count: -1, at: 0 };
 
 const NO_VALUES: Dense = Dense { first: 0, count: 0, at: 0 };
 
+// `xs` with the values of the subtable at `st` of the type `kind` after its
+// values, and the facts of the subtable. `cover` is the offset of its first
+// coverage table, or -1.
+function with_subtable(own xs: u16[], b: [u8], st: i32, kind: i32, cover: i32, gpos: bool, room: i32): (u16[], Subtable) {
+  let sub = Subtable { at: st, kind: kind, cover: cover, covered: NOT_DENSE, one: NOT_DENSE, two: NOT_DENSE };
+  let out = xs;
+  if cover >= 0 {
+    let (next, covered) = with_dense(out, b, cover, true, room);
+    out = next;
+    sub = Subtable { ...sub, covered: covered };
+  }
+  if gpos && kind == 2 && u16_at(b, st) == 2 {
+    let (with_one, one) = with_dense(out, b, st + u16_at(b, st + 8), false, room);
+    let (with_two, two) = with_dense(with_one, b, st + u16_at(b, st + 10), false, room);
+    out = with_two;
+    sub = Subtable { ...sub, one: one, two: two };
+  }
+  (out, sub)
+}
+
 // `l` with the facts of its subtables, and with `room` values at most.
 function with_subtables(b: [u8], l: Lookup, room: i32): Lookup {
   let subs: Subtable[] = [];
@@ -2781,18 +2786,8 @@ function with_subtables(b: [u8], l: Lookup, room: i32): Lookup {
   for s in 0..l.count {
     let (st, kind) = subtable(b, l, s);
     let cover = match first_coverage_table(b, st, context_kind(l, kind)) { Some(c) => c, None => -1 };
-    let sub = Subtable { at: st, kind: kind, cover: cover, covered: NOT_DENSE, one: NOT_DENSE, two: NOT_DENSE };
-    if cover >= 0 {
-      let (next, covered) = with_dense(xs, b, cover, true, room);
-      xs = next;
-      sub = Subtable { ...sub, covered: covered };
-    }
-    if l.gpos && kind == 2 && u16_at(b, st) == 2 {
-      let (with_one, one) = with_dense(xs, b, st + u16_at(b, st + 8), false, room);
-      let (with_two, two) = with_dense(with_one, b, st + u16_at(b, st + 10), false, room);
-      xs = with_two;
-      sub = Subtable { ...sub, one: one, two: two };
-    }
+    let (next, sub) = with_subtable(xs, b, st, kind, cover, l.gpos, room);
+    xs = next;
     subs = subs.append(sub);
   }
   let (all, marks) = if l.set >= 0 { with_dense(xs, b, l.set, true, room) } else { (xs, NOT_DENSE) };
@@ -2998,19 +2993,27 @@ function range_of(b: [u8], at: i32, k: i32, more: i32): (i32, i32, i32) {
   (u16_at(b, to), u16_at(b, to + 2), u16_at(b, to + 4) + more)
 }
 
-// The value of the glyph `g` in `d`, a table that `l` holds, or 0.
+// The value of the glyph `g` in `d`, a table that `xs` holds, or 0.
 @inline
-function dense_value(l: Lookup, d: Dense, g: i32): i32 {
+function dense_value(xs: u16[], d: Dense, g: i32): i32 {
   let k = g - d.first;
-  if k >= 0 && k < d.count { l.dense[d.at + k] as i32 } else { 0 }
+  if k >= 0 && k < d.count { xs[d.at + k] as i32 } else { 0 }
+}
+
+// The offset of the first value record of the pair of `g1` and `g2` in the
+// pair adjustment subtable `sub`, as `pair_record` gives it. `xs` holds the
+// tables of `sub`.
+@inline
+function pair_at(b: [u8], xs: u16[], sub: Subtable, cov: i32, g1: i32, g2: i32, size: i32): i32 {
+  if sub.one.count >= 0 && sub.two.count >= 0 { class_record(b, sub.at, dense_value(xs, sub.one, g1), dense_value(xs, sub.two, g2), size) } else { pair_record(b, sub.at, cov, g1, g2, size) }
 }
 
 // The index of the glyph `g` in the first coverage table of `sub`, a
-// subtable of `l`, or -1.
+// subtable whose tables `xs` holds, or -1.
 @inline
-function covered_index(b: [u8], l: Lookup, sub: Subtable, g: i32): i32 {
+function covered_index(b: [u8], xs: u16[], sub: Subtable, g: i32): i32 {
   if sub.covered.count >= 0 {
-    return dense_value(l, sub.covered, g) - 1;
+    return dense_value(xs, sub.covered, g) - 1;
   }
   if sub.cover < 0 { -1 } else { coverage(b, sub.cover, g) }
 }
@@ -3420,7 +3423,7 @@ function split_props(f: Font, r: Run, i: i32): i32 {
 @inline
 function sequence_of(b: [u8], l: Lookup, g: i32, room: i32): i32 {
   for sub in l.subs {
-    let cov = covered_index(b, l, sub, g);
+    let cov = covered_index(b, l.dense, sub, g);
     if cov >= 0 && cov < u16_at(b, sub.at + 4) {
       let to = sub.at + u16_at(b, sub.at + 6 + 2 * cov);
       if u16_at(b, to) <= room {
@@ -3497,7 +3500,7 @@ function tries(b: [u8], r: Run, l: Lookup, i: i32): bool {
     return false;
   }
   for s in 0..l.subs.len() {
-    if covered_index(b, l, l.subs[s], g) >= 0 {
+    if covered_index(b, l.dense, l.subs[s], g) >= 0 {
       return true;
     }
   }
@@ -3678,7 +3681,7 @@ function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: boo
   let j = -1;
   for s in 0..l.subs.len() {
     let sub = l.subs[s];
-    let cov = covered_index(b, l, sub, r.glyphs[i]);
+    let cov = covered_index(b, l.dense, sub, r.glyphs[i]);
     if cov < 0 {
       continue;
     }
@@ -3693,7 +3696,7 @@ function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: boo
     let s1 = value_size(vf1);
     let size = s1 + value_size(vf2);
     let (g1, g2) = (r.glyphs[i], r.glyphs[j]);
-    let at = if sub.one.count >= 0 && sub.two.count >= 0 { class_record(b, sub.at, dense_value(l, sub.one, g1), dense_value(l, sub.two, g2), size) } else { pair_record(b, sub.at, cov, g1, g2, size) };
+    let at = pair_at(b, l.dense, sub, cov, g1, g2, size);
     if at >= 0 {
       return (Run { ...r, pos: valued(valued(r.pos, b, at, vf1, i), b, at + s1, vf2, j) }, if vf2 != 0 { j + 1 } else { j });
     }
@@ -5785,7 +5788,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if glyphs <= 0 || cff.charstrings < 0 {
     return None;
   }
-  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], kerned: [], slant: 0.0 })
+  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], kerned: [], kern_values: [], slant: 0.0 })
 }
 
 // Whether the font has a CID-keyed CFF table.

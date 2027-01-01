@@ -273,14 +273,14 @@ func TestSharedCImportRefusals(t *testing.T) {
 		{"wit on native", `@import("wasi:random/random@0.2.0", "get-random-u64") function c(): i32;`, "x86-64-linux", false, "cannot import get-random-u64 from wasi:random/random@0.2.0"},
 		{"fifteen params", `@import("libc.so.6", "f") function c(a: i32, b: i32, d: i32, e: i32, g: i32, h: i32, k: i32, l: i32, m: i32, n: i32, o: i32, q: i32, r: i32, t: i32, u: i32): i32;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},
 		{"nine floats", `@import("libm.so.6", "f") function c(a: f64, b: f64, d: f64, e: f64, g: f64, h: f64, k: f64, l: f64, n: f64): f64;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},
-		{"string param", `@import("libc.so.6", "puts") function c(s: string): i32;`, "x86-64-linux", true, "parameter s is string; a C import takes integer, usize, f32 and f64 parameters"},
+		{"string param", `@import("libc.so.6", "puts") function c(s: string): i32;`, "x86-64-linux", true, "parameter s is string; a C import takes bool, integer, usize, f32 and f64 parameters"},
 		{"string result", `@import("libc.so.6", "getenv") function c(n: usize): string;`, "x86-64-linux", true, "the result is string"},
-		{"struct with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(p: P): i32;`, "x86-64-linux", true, "parameter p is P; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
-		{"struct result with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(): P;`, "arm64-linux", true, "the result is P; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing"},
+		{"struct with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(p: P): i32;`, "x86-64-linux", true, "parameter p is P; a C import takes bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"struct result with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(): P;`, "arm64-linux", true, "the result is P; a C import returns a bool, an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing"},
 		{"data with a parameter", `@import("libc.so.6", "environ", data) function c(p: usize): usize;`, "x86-64-linux", true, "a declaration of a data symbol takes no parameters and returns usize"},
 		{"data with a value type", `@import("libc.so.6", "environ", data) function c(): i32;`, "arm64-linux", true, "a declaration of a data symbol takes no parameters and returns usize"},
 		{"too few fixed parameters", `@import("libc.so.6", "printf", variadic(2)) function c(p: usize): i32;`, "x86-64-linux", true, "variadic(2) needs 2 parameters before the variadic ones (it has 1)"},
-		{"variadic struct", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64 } @import("libc.so.6", "printf", variadic(1)) function c(p: usize, q: B): i32;`, "x86-64-linux", true, "parameter q is B; a variadic argument is an integer, a usize, an f32 or an f64"},
+		{"variadic struct", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64 } @import("libc.so.6", "printf", variadic(1)) function c(p: usize, q: B): i32;`, "x86-64-linux", true, "parameter q is B; a variadic argument is a bool, an integer, a usize, an f32 or an f64"},
 		{"variadic above the stack block", `@import("/usr/lib/libSystem.B.dylib", "printf", variadic(1)) function c(p: usize, a: i64, b: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64): i32;`, "arm64-darwin", false, "the arguments need more than 64 bytes of stack"},
 		{"data on a WIT import", `@import("a:b/c", "d", data) function c(): usize;`, "x86-64-linux", true, "applies to a C library"},
 		{"structs above the stack block", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64, b: i64, c: i64, d: i64, e: i64 } @import("libc.so.6", "f") function c(p: B, q: B): i32;`, "x86-64-linux", true, "the arguments need more than 64 bytes of stack"},
@@ -799,6 +799,166 @@ function main(): i32 {
 // its class.
 func TestSharedCImportsStructByValue(t *testing.T) {
 	runImportLoader(t, structValueSrc, structValueLib)
+}
+
+const narrowFieldsLib = `#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+struct event { uint8_t tag; int16_t delta; uint16_t kind; bool down; int32_t code; bool last; };
+struct flags { bool a; uint16_t b; int16_t c; };
+int64_t event_layout(void) {
+  return sizeof(struct event) * 1000000 + offsetof(struct event, delta) * 10000 + offsetof(struct event, down) * 100 + offsetof(struct event, last);
+}
+int64_t event_flip(struct event* e) {
+  int ok = e->tag == 255 && e->delta == -300 && e->kind == 65000 && e->down && e->code == -1 && !e->last;
+  e->tag = 1; e->delta = -32768; e->kind = 32768; e->down = !e->down; e->code = 5; e->last = !e->last;
+  return ok;
+}
+struct flags flags_next(struct flags f) { struct flags r = { !f.a, (uint16_t)(f.b + 1), (int16_t)(f.c - 1) }; return r; }
+int64_t flags_sum(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t h, struct flags x) {
+  return a + b + c + d + e + f + g + h + x.a * 10 + x.b * 100 + x.c * 10000000;
+}
+`
+
+const narrowFieldsSrc = `import "std/ffi";
+
+@derive(ffi.CLayout)
+struct Event { tag: u8, delta: i16, kind: u16, down: bool, code: i32, last: bool }
+
+@derive(ffi.CLayout)
+struct Flags { a: bool, b: u16, c: i16 }
+
+@import("libmix.so", "event_layout")
+function c_event_layout(): i64;
+
+@import("libmix.so", "event_flip")
+function c_event_flip(p: usize): i64;
+
+@import("libmix.so", "flags_next")
+function c_flags_next(f: Flags): Flags;
+
+@import("libmix.so", "flags_sum")
+function c_flags_sum(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: Flags): i64;
+
+// Each check is a digit of the result: the layout agrees with C, C reads what
+// Fern writes, Fern reads what C writes, one field at a time does not change
+// the fields beside it, and a struct by value in registers and on the stack.
+pub function check(): i32 {
+  let n = 0;
+  if (Event.c_size() as i64 * 1000000 + Event.c_offset_delta() as i64 * 10000 + Event.c_offset_down() as i64 * 100 + Event.c_offset_last() as i64 == c_event_layout()) {
+    n += 1;
+  }
+  let p = unsafe { __alloc(Event.c_size() as i32) };
+  let e = Event { tag: 255, delta: -300, kind: 65000, down: true, code: -1, last: false };
+  unsafe {
+    e.c_store(p);
+  }
+  if (c_event_flip(p) == 1) {
+    n += 10;
+  }
+  let back = unsafe { Event.c_load(p) };
+  if (back.tag == 1 && back.delta == -32768 && back.kind == 32768 && !back.down && back.code == 5 && back.last) {
+    n += 100;
+  }
+  unsafe {
+    Event.c_store_kind(p, 513);
+    Event.c_store_down(p, true);
+    let one = Event.c_load(p);
+    if (one.delta == -32768 && one.kind == 513 && one.down && one.code == 5 && Event.c_load_kind(p) == 513 && Event.c_load_delta(p) == -32768 && Event.c_load_down(p)) {
+      n += 1000;
+    }
+    __free(p, Event.c_size() as i32);
+  }
+  let f = c_flags_next(Flags { a: false, b: 65535, c: -32768 });
+  if (f.a && f.b == 0 && f.c == 32767 && c_flags_sum(1, 1, 1, 1, 1, 1, 1, 1, Flags { a: true, b: 300, c: -2 }) == -19969982) {
+    n += 10000;
+  }
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}
+`
+
+// A bool, an i16 and a u16 field have the C form of _Bool, int16_t and
+// uint16_t, in memory and in a struct by value.
+func TestSharedCImportsNarrowFields(t *testing.T) {
+	runImportLoader(t, narrowFieldsSrc, narrowFieldsLib)
+}
+
+// dirty gives a result with set bits above the low byte, as a C function
+// that returns a _Bool can.
+const boolLib = `#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+int64_t dirty(bool b) { return 0x1234567800 | (b ? 0 : 1); }
+int64_t weigh(bool a, bool b, int32_t c) { return a + b * 10 + c * 100; }
+bool late(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t h, bool x, int32_t y, bool z) {
+  return a + b + c + d + e + f + g + h == 8 && x && y == -5 && !z;
+}
+bool above(double x, bool equal, double y) { return equal ? x >= y : x > y; }
+int64_t many(int32_t n, ...) {
+  va_list v;
+  va_start(v, n);
+  int64_t r = 0;
+  for (int i = 0; i < n; i++) r = r * 10 + va_arg(v, int);
+  va_end(v);
+  return r;
+}
+`
+
+const boolSrc = `@import("libmix.so", "dirty")
+function c_dirty(b: bool): bool;
+
+@import("libmix.so", "weigh")
+function c_weigh(a: bool, b: bool, c: i32): i64;
+
+@import("libmix.so", "late")
+function c_late(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: bool, y: i32, z: bool): bool;
+
+@import("libmix.so", "above")
+function c_above(x: f64, equal: bool, y: f64): bool;
+
+@import("libmix.so", "many", variadic(1))
+function c_many(n: i32, a: bool, b: i32, c: bool): i64;
+
+@norc
+function quiet(b: bool): bool {
+  return c_dirty(!c_dirty(b));
+}
+
+// Each check is a digit of the result: a result with bits above its byte, two
+// arguments, arguments on the stack, arguments beside floats, and variadic
+// arguments with a call from a @norc function.
+pub function check(): i32 {
+  let n = 0;
+  if (!c_dirty(true) && c_dirty(false)) {
+    n += 1;
+  }
+  if (c_weigh(true, false, 4) == 401 && c_weigh(false, true, -1) == -90) {
+    n += 10;
+  }
+  if (c_late(1, 1, 1, 1, 1, 1, 1, 1, true, -5, false) && !c_late(1, 1, 1, 1, 1, 1, 1, 1, true, -5, true)) {
+    n += 100;
+  }
+  if (c_above(2.0, true, 2.0) && !c_above(2.0, false, 2.0)) {
+    n += 1000;
+  }
+  if (c_many(3, true, 7, false) == 170 && !quiet(true) && quiet(false)) {
+    n += 10000;
+  }
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}
+`
+
+// A C import takes and returns a bool as the C _Bool.
+func TestSharedCImportsBool(t *testing.T) {
+	runImportLoader(t, boolSrc, boolLib)
 }
 
 const bytesDataLib = `#include <stddef.h>

@@ -339,6 +339,7 @@ local_named_like_a_builtin 0
 receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
+tuple_result_plain_enum 0
 value_block_literals_take_the_typed_branch 0
 an_integer_local_in_a_field_takes_the_type_of_the_field_beside_it 0
 wide_and_mixed_literals_beside_a_float_in_a_composite 0
@@ -545,6 +546,7 @@ an_open_composite_local_takes_the_type_of_the_other_operand 0
 an_open_literal_in_a_branch_value_takes_the_type_of_the_other_branch 0
 an_open_struct_local_takes_the_width_of_a_literal   0
 an_open_variant_local_settles_the_literal_variants_beside_it 0
+an_operator_on_a_local_in_a_read_takes_the_type_of_its_place 0
 an_option_of_a_view_of_a_loop_body_local_outlives_the_loop 0
 an_open_argument_call_takes_a_type_parameter_of_the_enclosing_function 0
 an_open_call_argument_takes_its_parameter_type 0
@@ -2166,6 +2168,7 @@ a_read_of_a_call_of_composite_literals_widens       0
 a_read_of_a_literal_gives_its_part_the_declared_type 0
 a_read_of_a_part_leaves_a_local_in_it_open          0
 a_read_beside_a_literal_local_takes_the_declared_type 0
+a_read_of_a_branch_takes_the_type_of_its_place      0
 a_stored_match_value_widens_with_a_wide_literal     0
 a_tuple_match_value_widens_as_an_operand            0
 a_tuple_pattern_binds_in_each_payload_and_field     0
@@ -2176,3 +2179,4 @@ a_wide_literal_beside_a_literal_local_in_a_call_in_place 0
 a_wide_literal_in_a_composite_widens_the_other_arguments 0
 arrays_of_literal_tuples_join_part_by_part 0
 two_instances_of_a_generic_function_have_two_names  0
+read_of_a_generic_call_takes_the_float_of_a_branch 0

@@ -754,8 +754,11 @@ function synth_struct_default(sd: ast.StructDecl): ast.FuncDecl {
 // The size in bytes of a field type in a C struct, which is also its
 // alignment, or 0 when the type has no C form.
 pub function clayout_width(t: string): i32 {
-  if t == "u8" {
+  if t == "u8" || t == "bool" {
     return 1;
+  }
+  if t == "i16" || t == "u16" {
+    return 2;
   }
   if t == "i32" || t == "u32" || t == "f32" {
     return 4;
@@ -805,6 +808,11 @@ function cl_addr(off: i32): ast.Expr {
   astbuild.e_binary(ast.AddOp, astbuild.e_ident("p"), astbuild.e_number(util.i32_to_string(off), "usize", false))
 }
 
+// The address one byte above `addr`.
+function cl_next(addr: ast.Expr): ast.Expr {
+  astbuild.e_binary(ast.AddOp, addr, astbuild.e_number("1", "usize", false))
+}
+
 function cl_call(name: string, args: ast.Expr[]): ast.Expr {
   astbuild.e_call(astbuild.e_ident(name), args)
 }
@@ -812,7 +820,12 @@ function cl_call(name: string, args: ast.Expr[]): ast.Expr {
 // The value of type `t` at the address `addr`.
 function cl_load(t: string, addr: ast.Expr): ast.Expr {
   match t {
+    "bool" => astbuild.e_binary(ast.NeOp, cl_call("__load_u8", [addr]), astbuild.e_number("0", "", false)),
     "u8" => astbuild.e_cast("u8", cl_call("__load_u8", [addr])),
+    "i16" | "u16" => {
+      let high = astbuild.e_binary(ast.ShlOp, cl_call("__load_u8", [cl_next(addr)]), astbuild.e_number("8", "", false));
+      astbuild.e_cast(t, astbuild.e_binary(ast.BitOrOp, cl_call("__load_u8", [addr]), high))
+    },
     "i32" => cl_call("__load_i32", [addr]),
     "u32" => astbuild.e_cast("u32", cl_call("__load_i32", [addr])),
     "f32" => cl_call("f32_from_bits", [cl_call("__load_i32", [addr])]),
@@ -823,7 +836,20 @@ function cl_load(t: string, addr: ast.Expr): ast.Expr {
   }
 }
 
-// The statement that writes `v` of type `t` at the address `addr`.
+// The statements that write `v` of type `t` at the address `addr`.
+function cl_stores(t: string, addr: ast.Expr, v: ast.Expr): ast.Stmt[] {
+  let byte = (at: ast.Expr, b: ast.Expr): ast.Stmt => astbuild.s_expr(cl_call("__store_u8", [at, b]));
+  if t == "bool" {
+    return [astbuild.s_if(v, [byte(addr, astbuild.e_number("1", "", false))], [byte(addr, astbuild.e_number("0", "", false))])];
+  }
+  if t == "i16" || t == "u16" {
+    let n = astbuild.e_cast("i32", v);
+    return [byte(addr, n), byte(cl_next(addr), astbuild.e_binary(ast.ShrOp, n, astbuild.e_number("8", "", false)))];
+  }
+  [cl_store(t, addr, v)]
+}
+
+// The statement that writes `v` of type `t`, which one store holds.
 function cl_store(t: string, addr: ast.Expr, v: ast.Expr): ast.Stmt {
   if t == "u8" || t == "u32" {
     let name = "__store_i32";
@@ -890,10 +916,10 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
     let f = sd.fields[i];
     fnames = fnames.append(f.name);
     fvals = fvals.append(cl_load(f.type_name, cl_addr(offs[i])));
-    stores = stores.append(cl_store(f.type_name, cl_addr(offs[i]), dv_self_field(f.name)));
+    stores = stores.concat(cl_stores(f.type_name, cl_addr(offs[i]), dv_self_field(f.name)));
     funcs = funcs.append(cl_func(sd, "c_offset_" + f.name, "", noparams, "usize", [astbuild.s_return(astbuild.e_number(util.i32_to_string(offs[i]), "usize", false))], false, ""));
     funcs = funcs.append(cl_func(sd, "c_load_" + f.name, "", [cl_param("p", "usize")], f.type_name, [astbuild.s_return(cl_load(f.type_name, cl_addr(offs[i])))], true, ""));
-    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "()", [cl_store(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v"))], true, ""));
+    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "()", cl_stores(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v")), true, ""));
   }
   let lit = astbuild.e_struct_lit(sd.name, fnames, [], [], fvals, 0, 0);
   funcs = funcs.append(cl_func(sd, "c_load", "", [cl_param("p", "usize")], sd.name, [astbuild.s_return(lit)], true, "CLayout"));

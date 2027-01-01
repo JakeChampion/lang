@@ -16,6 +16,8 @@ import "std/wireguard";
 import "std/wireguard/config";
 import "std/worker";
 import "./core";
+import "./fence";
+import "./filter";
 import "./names";
 import "./pump";
 import "./wire";
@@ -36,7 +38,7 @@ function pumped(text: string, app: net.SocketAddr, box: worker.Outbox): () {
   let Ok(dev) = wireguard.device(conf.key, peers, 1280, wire.now(), clock.unix_millis()) else {
     return ();
   };
-  pump.run(core.core(dev, names.none().with_list("ads.test".as_bytes())), conf, wire.phone(app), found, box);
+  pump.run(core.core(dev, filter.filter(names.none().with_list("ads.test".as_bytes()), fence.open(), [])), conf, wire.phone(app), found, box);
 }
 
 // The pump for the configuration `text`.

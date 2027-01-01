@@ -1,0 +1,115 @@
+// The rules of the person for the apps, and the messages about them between
+// the app and the process of the packets. Only the app can ask Android which
+// app has a connection, so the process asks the app.
+import "core/cmp";
+import "std/array";
+import "std/net";
+import "std/option";
+import "std/result";
+import "std/string";
+
+// The networks on which the app with the number `uid` gets nothing. Android
+// gives each app a number.
+@derive(cmp.Eq)
+pub struct Rule { uid: i32, wifi: bool, mobile: bool }
+
+// The rules for the network that the phone uses now: Wi-Fi, or mobile data
+// for `mobile`. With `log`, the app shows each connection.
+@derive(cmp.Eq)
+pub struct Fence { rules: Rule[], mobile: bool, log: bool }
+
+pub function open(): Fence {
+  Fence { rules: [], mobile: false, log: false }
+}
+
+// Whether the process must know the app of each connection.
+pub function (f: Fence) on(): bool {
+  f.log || f.rules.len() > 0
+}
+
+function (f: Fence) closes(r: Rule): bool {
+  if f.mobile { r.mobile } else { r.wifi }
+}
+
+// Whether the app `uid` can use the network. The number -1 is for a packet
+// of which Android does not know the app, such as one of an app that closed
+// its socket at once. When a rule closes the network for an app, such a
+// packet can be from that app.
+pub function (f: Fence) allows(uid: i32): bool {
+  !f.rules.any((r: Rule): bool => f.closes(r) && (r.uid == uid || uid < 0))
+}
+
+// A question to the app: which app of the phone has this connection?
+// `protocol` is the number of TCP or UDP. `name` is the last name whose
+// address is that of `remote`, or "".
+pub struct Ask { id: i32, protocol: i32, local: net.SocketAddr, remote: net.SocketAddr, name: string }
+
+// What the app tells the process: new rules, or the apps of some questions.
+pub enum Note { Rules(Fence), Owners((i32, i32)[]) }
+
+function bit(on: bool): i32 {
+  if on { 1 } else { 0 }
+}
+
+pub function (n: Note) encode(): u8[] {
+  let text = match n {
+    Rules(f) => f"rules {bit(f.mobile)} {bit(f.log)}" + f.rules.map((r: Rule): string => f" {r.uid} {bit(r.wifi)} {bit(r.mobile)}").join(""),
+    Owners(all) => "owners" + all.map((o: (i32, i32)): string => f" {o.0} {o.1}").join(""),
+  };
+  text.bytes()
+}
+
+function number(w: string[], i: i32): i32 {
+  w[i].parse[i32]().unwrap_or(-1)
+}
+
+pub function note(text: string): Option[Note] {
+  let w = text.split(" ");
+  if w[0] == "rules" && w.len() >= 3 {
+    let rules: Rule[] = [];
+    for i in 0..(w.len() - 3) / 3 {
+      let at = 3 + 3 * i;
+      rules = rules.append(Rule { uid: number(w, at), wifi: w[at + 1] == "1", mobile: w[at + 2] == "1" });
+    }
+    return Some(Rules(Fence { rules: rules, mobile: w[1] == "1", log: w[2] == "1" }));
+  }
+  if w[0] != "owners" {
+    return None;
+  }
+  let all: (i32, i32)[] = [];
+  for i in 0..(w.len() - 1) / 2 {
+    all = all.append((number(w, 1 + 2 * i), number(w, 2 + 2 * i)));
+  }
+  Some(Owners(all))
+}
+
+// The start of a message with questions. A report starts with a number.
+const ASKS: string = "asks\n";
+
+pub function encoded(asks: Ask[]): u8[] {
+  (ASKS + asks.map((a: Ask): string => f"{a.id} {a.protocol} {a.local.to_string()} {a.remote.to_string()} {a.name}").join("\n")).bytes()
+}
+
+function asked(line: string): Option[Ask] {
+  let w = line.split(" ");
+  if w.len() != 5 {
+    return None;
+  }
+  let local = net.socket_addr_parse(w[2]).ok()?;
+  let remote = net.socket_addr_parse(w[3]).ok()?;
+  Some(Ask { id: number(w, 0), protocol: number(w, 1), local: local, remote: remote, name: w[4] })
+}
+
+// The questions in a message of the process, or None for a report.
+pub function asks(text: string): Option[Ask[]] {
+  if !text.starts_with(ASKS) {
+    return None;
+  }
+  let out: Ask[] = [];
+  for line in text.remove_prefix(ASKS).split("\n") {
+    if let Some(a) = asked(line) {
+      out = out.append(a);
+    }
+  }
+  Some(out)
+}

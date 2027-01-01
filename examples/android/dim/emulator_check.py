@@ -124,7 +124,8 @@ def reaches(out, name, want, seconds=8):
 
 def note_buttons(frame):
     """The middles of the three buttons of the notification. They are the one
-    row of the screen with three words in the accent colour. UI Automator
+    row of the screen with three words in the accent colour. Android takes
+    that colour from the wallpaper, so it can have any hue. UI Automator
     cannot find them: it stops each accessibility service while it runs, and
     then the app has no notification."""
     width, height, pixels = frame
@@ -132,8 +133,8 @@ def note_buttons(frame):
         words = []
         for x in range(width):
             at = (y * width + x) * 4
-            green, blue = pixels[at + 1], pixels[at + 2]
-            if blue > 40 and green < 0.8 * blue:
+            most, least = max(pixels[at:at + 3]), min(pixels[at:at + 3])
+            if most > 40 and least < 0.8 * most:
                 if words and x - words[-1][1] <= width // 18:
                     words[-1][1] = x
                 else:

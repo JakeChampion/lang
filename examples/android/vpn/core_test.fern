@@ -10,6 +10,8 @@ import "std/test";
 import "std/utf8";
 import "std/wireguard";
 import "./core";
+import "./fence";
+import "./filter";
 import "./names";
 import "./pump";
 import "./questions";
@@ -99,7 +101,7 @@ function test_core(): test.TestOutcome {
   let (Ok(dev), Ok(far)) = (wireguard.device(mine, [wireguard.peer(their_key, [2u8])], 1280, 0, 1000000), wireguard.device(theirs, [wireguard.peer(my_key, [1u8])], 1280, 0, 1000000)) else {
     return test.fail("no devices");
   };
-  let c = core.core(dev, names.none().with_list("ads.test".as_bytes()));
+  let c = core.core(dev, filter.filter(names.none().with_list("ads.test".as_bytes()), fence.open(), []));
   let (c2, blocked) = c.outgoing(wire.question(false, "x.ads.test"), 1);
   let free = wire.question(false, "free.test");
   let (c3, first) = c2.outgoing(free, 1);
@@ -112,24 +114,24 @@ function test_core(): test.TestOutcome {
     Some(p) => p.data.slice(p.start, p.end) == free,
     None => false,
   };
-  let t = c5.tally;
-  test.assert_eq(f"{blocked.answer.is_some()} {blocked.datagrams.len()} {same} {got.packet.is_some()} {t.sent} {t.received} {t.asked} {t.blocked} {c5.recent.join(" ")}", f"true 0 true true {free.len()} {free.len() + 21} 2 1 x.ads.test")
+  let t = c5.filter.tally;
+  test.assert_eq(f"{blocked.answer.is_some()} {blocked.datagrams.len()} {same} {got.packet.is_some()} {t.sent} {t.received} {t.asked} {t.blocked} {c5.filter.recent.join(" ")}", f"true 0 true true {free.len()} {free.len() + 21} 2 1 x.ads.test")
 }
 
 function test_recent(): test.TestOutcome {
   let Ok(dev) = wireguard.device([1u8].concat(wire.zeros(31)), [], 1280, 0, 0) else {
     return test.fail("no device");
   };
-  let c = core.core(dev, names.none().with_list("ads.test".as_bytes()));
+  let c = core.core(dev, filter.filter(names.none().with_list("ads.test".as_bytes()), fence.open(), []));
   for i in 0..60 {
     let (next, _) = c.outgoing(wire.question(false, f"n{i}.ads.test"), 1);
     c = next;
   }
-  test.assert_eq(f"{c.recent.len()} {c.recent[0]} {c.recent[49]}", "50 n10.ads.test n59.ads.test")
+  test.assert_eq(f"{c.filter.recent.len()} {c.filter.recent[0]} {c.filter.recent[49]}", "50 n10.ads.test n59.ads.test")
 }
 
 function test_reports(): test.TestOutcome {
-  let r = pump.Report { tally: core.Tally { sent: 5000000000, received: 7, asked: 3, blocked: 1 }, connected: -1, recent: [] };
+  let r = pump.Report { tally: filter.Tally { sent: 5000000000, received: 7, asked: 3, blocked: 1 }, connected: -1, recent: [] };
   let named = pump.Report { ...r, connected: 12, recent: ["a.test", "b.test"] };
   let text = (x: pump.Report): string => match utf8.from_bytes(x.encode()) {
     Ok(s) => s,

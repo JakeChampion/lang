@@ -25,10 +25,22 @@ func TestAndroidVPNAppPump(t *testing.T) {
 	runAppSuite(t, vpnApp, "pump_test.fern")
 }
 
-// resolver_test.fern runs the process of a phone with no tunnel, and a
-// server of names over HTTP.
-func TestAndroidVPNAppResolver(t *testing.T) {
-	runAppSuite(t, vpnApp, "resolver_test.fern")
+// gate_test.fern checks the rules of the firewall, and the connections that
+// wait for their app.
+func TestAndroidVPNAppGate(t *testing.T) {
+	runAppSuite(t, vpnApp, "gate_test.fern")
+}
+
+// proxy_test.fern runs connections of an app through the proxy, to sockets
+// on this computer.
+func TestAndroidVPNAppProxy(t *testing.T) {
+	runAppSuite(t, vpnApp, "proxy_test.fern")
+}
+
+// direct_test.fern runs the process of a phone with no tunnel: the questions,
+// with a server of names over HTTP, and the firewall.
+func TestAndroidVPNAppDirect(t *testing.T) {
+	runAppSuite(t, vpnApp, "direct_test.fern")
 }
 
 // page_test.fern runs the pages on the simulator of std/android/ui with a

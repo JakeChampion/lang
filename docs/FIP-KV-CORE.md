@@ -180,11 +180,11 @@ of the hand-built table.
 
 ### A tuple-destructured local is refused as an `own` argument (#11120)
 
-`let (next, rsps) = process_batch(db, reqs); db = finish(next, rsps);` is E051
-at `next`, where the same program with a single-value return is admitted. The
-`CallArgDeaths` analysis that admits a plain local at its last use does not
-reach a destructured one. The baseline folds the digest inside `process_batch`
-instead, which is also what the `fip` variant does.
+`let (next, rsps) = process_batch(db, reqs); db = finish(next, rsps);` was E051
+at `next`, where the same program with a single-value return was admitted. The
+baseline folds the digest inside `process_batch` instead, which is also what
+the `fip` variant does. The checker now admits a destructured local at its last
+use, also from a nested pattern.
 
 ### The persistent map's reuse recovers an eighth of the path
 
@@ -263,7 +263,7 @@ cost two orders of magnitude.
 as its own `own` value, one mutator per function returned directly, and the
 destructuring spelling of `without` are what make the baseline's numbers
 honest. Each of those is a shape the compiler should not need, and #11119,
-#11120 and #11121 are the three places it currently does.
+#11120 and #11121 are the three places where it did.
 
 ## Acceptance, against #9585
 

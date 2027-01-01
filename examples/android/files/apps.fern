@@ -12,8 +12,9 @@ import "std/unicode";
 
 // One app of the phone. `path` is its base APK, and `splits` has its
 // split APKs. `system` is true for an app that came with the phone.
-// `size` is the bytes of its APK files.
-pub struct App { package: string, label: string, version: string, path: string, splits: string[], system: bool, size: i64 }
+// `size` is the bytes of its APK files. `uid` is the number that Android
+// gives to the app.
+pub struct App { package: string, label: string, version: string, path: string, splits: string[], system: bool, size: i64, uid: i32 }
 
 // Starts the app.
 pub const OPEN: i32 = 1;
@@ -86,8 +87,9 @@ function app_of(e: jni.Env, manager: jni.Object, info: jni.Object): App {
   for s in splits {
     size += size_of(s);
   }
+  let uid = jni.int_field(e, info, "uid");
   // 1 is FLAG_SYSTEM.
-  App { package: package, label: if label.len() > 0 { label } else { package }, version: version, path: path, splits: splits, system: (flags & 1) != 0, size: size }
+  App { package: package, label: if label.len() > 0 { label } else { package }, version: version, path: path, splits: splits, system: (flags & 1) != 0, size: size, uid: uid }
 }
 
 // The apps of the phone that Android shows to this app.

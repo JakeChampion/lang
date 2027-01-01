@@ -49,7 +49,7 @@ function main(): i32 {
 | `pool(n: i32, send handler: (u8[]) => u8[]): Pool` | Starts n workers that each run `handler` on the inputs that `submit` gives them. Each worker is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit(p, input)` gives the input to an idle worker and returns a ticket. `wait_pool(p)` returns the ticket and the output of the next input that finished. `idle` and `pending` count the workers and the inputs. `close` ends the workers, and they also end with the program. On an engine with no processes, `submit` runs the handler before it returns. |
 | `divide[T](threads: i32, count: i32, send body: (Share) => T): T[]` | Runs `body` in at most `threads` processes, of which one is the caller, and returns the result of each. `s.next()` returns the next item of `0..count` that no process has, so items of different sizes keep all the processes at work. `s.offer(part)` gives a part of a large item, at most `OFFER_BYTES` bytes, to a process that is free. It returns false when the caller must do the part itself. `s.take()` waits for such a part, and returns `None` when no process can make an offer. On an engine with no processes, the caller does each item. |
 | `divide_outcomes[T](threads: i32, count: i32, send body: (Share) => T): Outcome[T][]` | `divide` for a `body` that can exit. A worker that exits gives `Ended` with its status, and the items that it did have no result. |
-| `service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service` | Starts one worker that keeps a state. `start` makes the state one time, in the worker. `s.request(input)` gives it a request, and the worker runs `handle` with the state, the request and an outbox. `out.emit(part)` gives a part to the parent before the handler returns. `s.poll()`, `s.wait()` and `s.wait_for(ms)` return the next event: `Part`, `End`, `Nothing` or `Gone` with the status of a worker that ended. `s.cancel()` asks the handler to stop, and `emit` and `out.cancelled()` tell the handler. A handler that waits on other descriptors also waits on `out.stop_fd()`, which a cancel makes readable. `s.close()` ends the worker after its request, and `s.stop()` ends it at once. `s.event_fd()` is the descriptor to wait on for the next event. The type of a service does not name its state, so one array can hold services with different states. |
+| `service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service` | Starts one worker that keeps a state. `start` makes the state one time, in the worker. `s.request(input)` gives it a request, and the worker runs `handle` with the state, the request and an outbox. `out.emit(part)` gives a part to the parent before the handler returns. `s.poll()`, `s.wait()` and `s.wait_for(ms)` return the next event: `Part`, `End`, `Nothing` or `Gone` with the status of a worker that ended. `s.cancel()` asks the handler to stop, and `emit` and `out.cancelled()` tell the handler. A handler that waits on other descriptors also waits on `out.stop_fd()`, which a cancel makes readable. `s.tell(note)` gives the handler at work a message, and `out.told()` returns the messages that came. `out.note_fd()` is the descriptor to wait on for them. `s.close()` ends the worker after its request, and `s.stop()` ends it at once. `s.event_fd()` is the descriptor to wait on for the next event. The type of a service does not name its state, so one array can hold services with different states. |
 | `@must_consume struct Worker[T]` | A program joins every worker it spawns (`E067`). No worker runs detached. |
 | `spawn_on[T](s: dyn Scheduler, send body: () => T): Worker[T]` | Runs `body` as a worker of scheduler `s`. `std/sim` is a scheduler. |
 | `trait Scheduler` | `admit(run)` starts a worker thunk and returns its index. `finish(index)` runs the workers until that one has its result. |
@@ -437,6 +437,13 @@ decides what to do: the usual handler returns its state, and the worker
 is ready for the next request. A handler that never looks does not stop.
 For that worker the parent has `stop`, which ends the process.
 
+A note is a message for the request at work, and the request goes on. The
+parent gives it with `tell`, and the handler reads the notes that came with
+`told`. A handler that waits on other descriptors also waits on `note_fd`.
+In this way, a handler that runs for a long time can ask the parent for a
+thing with `emit`, and get the answer. A note that the handler did not read
+before it returned is lost.
+
 When the worker ends during a request, the parent reads the end of the
 pipe. It waits for the process and gives `Gone` with the status, at this
 read and at each later one. The program does not exit, so it can start a
@@ -482,7 +489,8 @@ degrade until a thread primitive ships that wasmtime implements (R5).
 
 - `tests/stdlib/worker_test.fern`: the module through `std/test`, `poll`
   `wait_any`, `pool` and `service` included. A service keeps its state,
-  gives a part before the end, and takes a cancel and serves again. It
+  gives a part before the end, gets notes during a request, and takes a
+  cancel and serves again. It
   gives `Gone` when its worker exits, and it ends at `stop`. A forked worker has not finished at the first poll, and an
   event loop holds a worker in its state across polls.
 - `tests/android/worker`: on the emulator, the loop thread of a
