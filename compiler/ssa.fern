@@ -2430,8 +2430,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   let blk_start: i32[] = [];
   let pos = 0;
-  let bi = 0;
-  while bi < f.blocks.len() {
+  for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     blk_start = blk_start.append(pos);
     // The moves of an edge write each phi of the block together, so each
@@ -2453,8 +2452,13 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         def_blk = def_blk.with(ins.result, bi);
         if ins.kind_tag == SelectIns {
           reads_mate = reads_mate.with(ins.result, true);
-          def_a = def_a.with(ins.result, ins.args[1]);
-          def_b = def_b.with(ins.result, ins.args[2]);
+          // A zero side of a folded select has no operand.
+          if ins.args.len() > 1 {
+            def_a = def_a.with(ins.result, ins.args[1]);
+          }
+          if ins.args.len() > 2 {
+            def_b = def_b.with(ins.result, ins.args[2]);
+          }
         } else if ins.kind_tag == PhiIns || ins.kind_tag == UnaryIns || ins.kind_tag == LdSumIns || ins.kind_tag == LdScaledIns || ins.kind_tag == CallIns || ins.kind_tag == CallIndIns || ins.kind_tag == DynDispatchIns || ins.kind_tag == BinaryIns && int_binary(ins) {
           reads_mate = reads_mate.with(ins.result, true);
           if ins.kind_tag != PhiIns && ins.args.len() > 0 {
@@ -2526,7 +2530,6 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       }
     }
     pos += 1;
-    bi += 1;
   }
   let i = 0;
   while i < f.nparams && i < f.nvals {
@@ -13892,6 +13895,20 @@ pub function def_sites_of(f: SFunc): DefSites {
 }
 
 // The fixed point, or [] when 64 rounds do not settle it.
+// What the register of each value holds above its low bits, for `cast_keeps`.
+pub function extension_facts(f: SFunc): i32[] {
+  ext_facts(f, def_sites_of(f))
+}
+
+// Whether `v` is already the value that `cast` gives of it.
+pub function cast_keeps(cast: SInst, facts: i32[], v: i32): bool {
+  holds_result(cast, fact_of(facts, v))
+}
+
+pub function is_word_cast(ins: SInst): bool {
+  signed_extension(ins) || unsigned_extension(ins)
+}
+
 function ext_facts(f: SFunc, d: DefSites): i32[] {
   let facts = __alloc_i32(f.nvals);
   for v in 0..f.nvals {
@@ -13991,7 +14008,7 @@ function ext_transfer(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
     return shared_facts(facts, ins.args, 0);
   }
   if k == SelectIns {
-    return shared_facts(facts, ins.args, 1);
+    return folded_facts(facts, ins);
   }
   let loaded = source_facts(f, def_b, def_k, ins);
   if loaded != 0 {
@@ -14004,6 +14021,14 @@ function ext_transfer(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
     return unary_facts(ins, fact_of(facts, ins.args[0]));
   }
   0
+}
+
+pub function is_known_int(ins: SInst): bool {
+  ins.kind_tag == ConstIntIns || ins.kind_tag == ConstBoolIns || ins.kind_tag == ConstI64Ins
+}
+
+pub function known_int(ins: SInst): i64 {
+  if ins.kind_tag == ConstI64Ins { util.lit_to_i64(ins.str) } else { ins.imm as i64 }
 }
 
 function constant_facts(ins: SInst): i32 {
@@ -16946,6 +16971,59 @@ pub function unique_test(ins: SInst): bool {
 }
 
 // A select past the first instruction, which the select fusion can read.
+// What a select does to one of its two values. Only arm64 has the last three.
+@derive(cmp.Eq)
+pub enum SelectOp { PlainSelect, IncSelect, InvSelect, NegSelect }
+
+// A select that gives `kept` when its condition holds, and `op` of `worked`
+// when it does not. With `flip`, the condition is the opposite. The value -1
+// is zero. `any` is false for a select that does not change.
+pub struct SelectForm { op: SelectOp, flip: bool, kept: i32, worked: i32, any: bool }
+
+const SELECT_FLIP: i32 = 4;
+
+const SELECT_KEPT_ZERO: i32 = 8;
+
+const SELECT_WORKED_ZERO: i32 = 16;
+
+// The select of `form` on the condition of `ins`. Its operands are the
+// condition, and each of `kept` and `worked` that is not zero.
+pub function select_inst(ins: SInst, result: i32, form: SelectForm): SInst {
+  let imm = match form.op { PlainSelect => 0, IncSelect => 1, InvSelect => 2, NegSelect => 3 };
+  if form.flip {
+    imm |= SELECT_FLIP;
+  }
+  let args = [ins.args[0]];
+  if form.kept < 0 {
+    imm |= SELECT_KEPT_ZERO;
+  } else {
+    args = args.append(form.kept);
+  }
+  if form.worked < 0 {
+    imm |= SELECT_WORKED_ZERO;
+  } else {
+    args = args.append(form.worked);
+  }
+  SInst { ...ins, result: result, args: args, imm: imm }
+}
+
+pub function select_form(ins: SInst): SelectForm {
+  let code = ins.imm & 3;
+  let op = if code == 0 { PlainSelect } else if code == 1 { IncSelect } else if code == 2 { InvSelect } else { NegSelect };
+  let kept = if (ins.imm & SELECT_KEPT_ZERO) != 0 { -1 } else { ins.args[1] };
+  let worked = if (ins.imm & SELECT_WORKED_ZERO) != 0 { -1 } else { ins.args[ins.args.len() - 1] };
+  SelectForm { op: op, flip: (ins.imm & SELECT_FLIP) != 0, kept: kept, worked: worked, any: ins.imm != 0 }
+}
+
+function folded_facts(facts: i32[], ins: SInst): i32 {
+  let held = shared_facts(facts, ins.args, 1);
+  let form = select_form(ins);
+  if form.op == PlainSelect || form.op == IncSelect && form.worked < 0 {
+    return held;
+  }
+  if form.op == InvSelect && form.worked < 0 { held & EXT_I32 } else { 0 }
+}
+
 pub function select_at(blk: SBlock, ii: i32): bool {
   ii >= 1 && ii < blk.insts.len() && blk.insts[ii].kind_tag == SelectIns
 }
