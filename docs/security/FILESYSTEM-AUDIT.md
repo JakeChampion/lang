@@ -32,7 +32,7 @@ Both now read `TMPDIR`. The value is the root when it is an absolute path with m
 The Go oracle applies the same rule, so the differential gate sees one root.
 
 No regular file open set `O_CLOEXEC`, so every open file reached each child process.
-`subprocess`, `proc_exec` and `proc_exec_as` run `execve` with the descriptor table as it is, and a child that reads `/proc/self/fd` saw the parent's files.
+`subprocess` and `proc_exec_as` run `execve` with the descriptor table as it is, and a child that reads `/proc/self/fd` saw the parent's files.
 Every open through `__fern_open_res` now sets `O_CLOEXEC` on Linux and on Darwin.
 A descriptor a program hands to a child on purpose goes through `fd_dup_onto`, and `dup2` clears the flag on the new number.
 The Go oracle opened its files with the flag already, so the two engines now agree.
@@ -63,7 +63,7 @@ The self-hosted interpreter reaches the entry through the descriptor's `/proc` l
 - `names`: three `temp_dir` calls and two `io.temp_file` calls must print distinct names that match `/tmp/sec-[0-9a-f]{16}`. Each directory must have mode 0700. Each file must be a regular file with mode 0600 and the six written bytes. The call must refuse a prefix with a separator with errno 22.
 - `symlinks`: the directory holds a file, a link to it, and a dangling link. `open_exclusive` must answer `AlreadyExists` for both links and must not create the dangling link's target. `open_reader_with` with the no-follow bit must answer errno 40 for the link and succeed for the file. `open_reader` must follow the link, which is the control.
 - `close-on-exec`: a program that holds a file open runs `/bin/sh -c 'ls -l /proc/self/fd'` through `subprocess`, and the child's listing must not name the file. Before the change the listing named it. The case runs natively on x86-64, because a host shell under QEMU user mode lists descriptors QEMU itself holds.
-- `close-on-exec-fork`: the same probe through `proc_fork` and `proc_exec`, which `subprocess` does not use. The child's listing must not name the file. It runs natively on x86-64 for the same reason.
+- `close-on-exec-fork`: the same probe through `proc_fork` and `proc_exec_as`, which `subprocess` does not use. The child's listing must not name the file. It runs natively on x86-64 for the same reason.
 
 The `DirHandle` tests in `internal/testing/e2e` run on both native targets and under the Go oracle.
 Their `open_under` function reads a file through the handle and names a missing entry.

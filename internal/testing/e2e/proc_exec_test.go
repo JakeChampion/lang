@@ -52,9 +52,9 @@ func runProcExecChecks(t *testing.T, run func(*testing.T, string) int) {
 			switch got := run(t, c.src); got {
 			case c.want:
 			case 70:
-				t.Fatalf("exit 70: proc_exec did not report the failure (or fork failed)")
+				t.Fatalf("exit 70: process.exec did not report the failure (or fork failed)")
 			case 71, 72:
-				t.Fatalf("exit %d: proc_exec returned instead of replacing the process — exec failed", got)
+				t.Fatalf("exit %d: process.exec returned instead of replacing the process — exec failed", got)
 			default:
 				t.Fatalf("exit %d, want %d", got, c.want)
 			}
@@ -86,6 +86,6 @@ function main(): i32 {
     return 8;
 }`
 	if got := runInterpExit(t, src); got != 9 {
-		t.Errorf("interp proc_exec = exit %d, want 9 (-38/ENOSYS)", got)
+		t.Errorf("interp process.exec = exit %d, want 9 (-38/ENOSYS)", got)
 	}
 }

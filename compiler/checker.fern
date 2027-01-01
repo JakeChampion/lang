@@ -16562,14 +16562,8 @@ function stdlib_only_wrapper(name: string): string {
   if name == "proc_fork" {
     return "process.fork from \"std/process\"";
   }
-  if name == "proc_exec" {
-    return "process.exec from \"std/process\"";
-  }
   if name == "proc_exec_as" {
     return "process.exec_as from \"std/process\"";
-  }
-  if name == "proc_waitpid" {
-    return "process.wait_for from \"std/process\"";
   }
   if name == "proc_waitpid_nohang" {
     return "process.try_wait from \"std/process\"";

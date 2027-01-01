@@ -17,7 +17,7 @@ func TestSelfHostArm64ProcExecRuns(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "proc_exec.fern")
 	prog := "function main(): i32 {\n" +
-		"    let rc: i32 = proc_exec(\"/bin/sh\", [\"-c\", \"exit 9\"]);\n" +
+		"    let rc: i32 = proc_exec_as(\"/bin/sh\", [\"sh\", \"-c\", \"exit 9\"], []);\n" +
 		"    return 1;\n" +
 		"}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
@@ -42,18 +42,18 @@ func TestSelfHostArm64ProcExecRuns(t *testing.T) {
 				}
 			}
 			asm := string(runDriverFile(t, x86runner, driverBin, src, args...))
-			if !strings.Contains(asm, "__fn___fern_proc_exec:") {
-				t.Fatalf("%s emit has no Fern __fn___fern_proc_exec helper", c.name)
+			if !strings.Contains(asm, "__fn___fern_proc_exec_as:") {
+				t.Fatalf("%s emit has no Fern __fn___fern_proc_exec_as helper", c.name)
 			}
-			if strings.Contains(asm, "\n__fern_proc_exec:") {
-				t.Fatalf("%s: the register-ABI hand-asm __fern_proc_exec is back", c.name)
+			if strings.Contains(asm, "\n__fern_proc_exec_as:") {
+				t.Fatalf("%s: the register-ABI hand-asm __fern_proc_exec_as is back", c.name)
 			}
 			bin := buildBinArm64(t, arm64gcc, dir, "proc_exec_"+c.name, asm)
 			cmd := runArm64Bin(qemu, bin)
 			_ = cmd.Run()
 			if got := cmd.ProcessState.ExitCode(); got != 9 {
 				out, _ := runArm64Bin(qemu, bin).CombinedOutput()
-				t.Fatalf("%s: proc_exec program exited %d, want 9 (exec of /bin/sh -c 'exit 9')\n%s", c.name, got, out)
+				t.Fatalf("%s: proc_exec_as program exited %d, want 9 (exec of /bin/sh -c 'exit 9')\n%s", c.name, got, out)
 			}
 		})
 	}
