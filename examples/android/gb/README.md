@@ -335,7 +335,6 @@ The fourth machine does not have these parts:
 - A change of a register in the middle of a line. The change shows from
   the next line.
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
-- The mouse.
 
 ## What the fifth machine has
 
@@ -409,19 +408,33 @@ FLIP Y turns up and down round.
 ## The light gun
 
 Some games of the NES and the SNES are for a light gun. Put the setting
-LIGHT GUN to ON before you start such a game. Then tap the target on the
+TOUCH to LIGHT GUN before you start such a game. Then tap the target on the
 picture. A finger on the picture points the gun and holds its trigger.
 
 - The gun is in the second port of the console. The first pad stays.
 - On the SNES, the button Start is also the pause button of the gun, and
   Select is also its cursor button. A game can ask you to shoot at the middle
   of the picture first. Do this, because the game measures the gun with it.
-- Put the setting to OFF for the other games. A game for two pads can take
+- Put the setting to BUTTONS for the other games. A game for two pads can take
   the gun for the second pad.
 - A game of two persons on two phones has no light gun.
 
 The gun of the NES looks for bright pixels near its point while the display
 draws them, as the gun of the console does.
+
+## The mouse
+
+Some games of the SNES are for a mouse. Put the setting TOUCH to MOUSE before
+you start such a game.
+
+- Move a finger on the picture to move the mouse. The pointer does not jump to
+  the finger, and you can lift the finger and start again.
+- Tap the picture to click the left button.
+- The button A is also the left button, and B is the right button. Hold A and
+  move a finger to draw a line or to pull a thing.
+- The mouse is in the first port of the console, and the first pad is in the
+  second port. Put the setting to BUTTONS for the other games.
+- A game of two persons on two phones has no mouse.
 
 ## The settings
 
@@ -514,6 +527,7 @@ run of characters.
 | `drive/vdp.fern`, `drive/rows.fern`, `drive/fm.fern` | The display with its copies, the line of the picture, and the FM sound of the sixth machine. |
 | `drive/cart.fern`, `drive/serial.fern` | The header of a ROM of the sixth machine, its banks, and its memory with that of a serial line. |
 | `gun.fern` | The point and the trigger of the light gun, in one word. |
+| `mouse.fern` | The finger that moves the mouse, and the bits that the mouse sends. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
 | `meter.fern` | The times of the line of TIMES. |

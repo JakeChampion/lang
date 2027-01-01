@@ -49,12 +49,22 @@ import "core/cmp";
 
 struct Rel { lo: i32, hi: i32, strict: bool, nonnegative: bool }
 
+// The facts with each key, in preorder of the dominator tree. The facts with
+// key k are at the positions start[k]..start[k + 1]. At a position, `rel` is
+// the fact, `at` is its block, and `up` is the position of the nearest fact
+// with the same key whose block dominates that block, or -1.
+struct FactIndex { start: i32[], rel: i32[], at: i32[], up: i32[] }
+
+function no_index(): FactIndex {
+  FactIndex { start: [], rel: [], at: [], up: [] }
+}
+
 // `sure[v]` is true when every caller gives the parameter v a value that is
 // not negative. `under[v]` is the parameter whose length each caller gives
 // the parameter v a value below, or -1.
 // `lens[v]` is the fewest elements that each caller gives the parameter v,
 // or -1.
-struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: bool[], i64s: bool[], unsigned_max: i64[], sure: bool[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][], dom: ssadeps.Dom }
+struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: bool[], i64s: bool[], unsigned_max: i64[], sure: bool[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], by_lo: FactIndex, by_hi: FactIndex, by_const: FactIndex, preds: i32[][], dom: ssadeps.Dom }
 
 pub struct SignTested { func: ssasem.Func, changed: bool }
 
@@ -255,7 +265,7 @@ pub function sign_tested_reads_with(f: ssasem.Func, facts: ParamFacts): SignTest
     let insts: ssa.SInst[] = [];
     let marked = false;
     for ins in blk.insts {
-      if checked_index(f.values, ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], ins.args[0], [], depth()) {
+      if checked_index(f.values, ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], indexed(g, ins.args[0]), [], depth()) {
         insts = insts.append(ssa.SInst { ...ins, imm: ssasem.below_proven() });
         marked = true;
       } else {
@@ -390,10 +400,10 @@ function proof_of(g: Graph, b: i32, ins: ssa.SInst): Proof {
   if checked_lanes(g.values, ins) {
     let span = ssasem.span_of(g.values, ins);
     let high = small_max(g, ins.args[1]);
-    if high >= 0 && high <= 2147483647 - span && small_length(g, b, ins.args[0], high + span) {
+    if high >= 0 && high <= 2147483647 - span && small_length(g, b, indexed(g, ins.args[0]), high + span) {
       return LaneSpan;
     }
-    if g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0], span) {
+    if g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], indexed(g, ins.args[0]), span) {
       return LaneSpan;
     }
     return Unproven;
@@ -421,7 +431,7 @@ function checked_lanes(values: typeinfo.Type[], ins: ssa.SInst): bool {
 // the value that `idx` adds a constant to by the length minus the constant
 // and `span`. A value `x - y` with `x` and `y` not negative has the
 // bound of x.
-function lane_fits(g: Graph, b: i32, idx: i32, base: i32, span: i32): bool {
+function lane_fits(g: Graph, b: i32, idx: i32, base: Indexed, span: i32): bool {
   if b < 0 {
     return false;
   }
@@ -431,15 +441,18 @@ function lane_fits(g: Graph, b: i32, idx: i32, base: i32, span: i32): bool {
   if binary(d, ast.SubOp) && !is_const(g, d.args[1]) && nonneg(g, b, d.args[1], [], depth()) && nonneg(g, b, d.args[0], [], depth()) {
     root = d.args[0];
   }
-  let c = g.up[b];
-  while c >= 0 {
-    for i in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[i];
-      if (same(g, r.lo, o.root) || same(g, r.lo, root)) && length_minus(g, r.hi, base) - (if r.strict { 0 } else { 1 }) >= o.add + span - 1 {
-        return true;
-      }
+  lane_fact(g, b, o.root, base, o.add + span - 1) || root != o.root && lane_fact(g, b, root, base, o.add + span - 1)
+}
+
+// Whether a dominating fact holds `x + add < base.len()` without a wrap.
+function lane_fact(g: Graph, b: i32, x: i32, base: Indexed, add: i32): bool {
+  let i = nearest_fact(g, g.by_lo, fact_key(g, x), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if same(g, r.lo, x) && length_minus(g, r.hi, base) - (if r.strict { 0 } else { 1 }) >= add {
+      return true;
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
@@ -458,15 +471,13 @@ function at_most(g: Graph, b: i32, lo: i32, hi: i32): bool {
   if binary(dh, ast.SubOp) && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1 {
     h = dh.args[0];
   }
-  let c = g.up[b];
-  while c >= 0 {
-    for i in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[i];
-      if same(g, r.lo, lo) && (same(g, r.hi, hi) || r.strict && h >= 0 && same(g, r.hi, h)) {
-        return true;
-      }
+  let i = nearest_fact(g, g.by_lo, fact_key(g, lo), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if same(g, r.lo, lo) && (same(g, r.hi, hi) || r.strict && h >= 0 && same(g, r.hi, h)) {
+      return true;
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
@@ -499,7 +510,7 @@ function group_check(ins: ssa.SInst): bool {
 // lo is not negative and lo + span is below the length.
 function group_proven(g: Graph, b: i32, idx: i32, base: i32): bool {
   if is_const(g, idx) {
-    return const_value(g, idx) >= 0 && below(g, b, idx, base, [], depth());
+    return const_value(g, idx) >= 0 && below(g, b, idx, indexed(g, base), [], depth());
   }
   let d = def_of(g, idx);
   if !binary(d, ast.BitOrOp) || !g.i32s[ssa.copy_root(g.defs, idx)] {
@@ -510,7 +521,7 @@ function group_proven(g: Graph, b: i32, idx: i32, base: i32): bool {
   if !binary(sign, ast.ShrOp) || !is_const(g, sign.args[1]) || const_value(g, sign.args[1]) != 31 {
     return false;
   }
-  nonneg(g, b, sign.args[0], [], depth()) && below(g, b, top, base, [], depth()) && plus_of(g, top, sign.args[0])
+  nonneg(g, b, sign.args[0], [], depth()) && below(g, b, top, indexed(g, base), [], depth()) && plus_of(g, top, sign.args[0])
 }
 
 // Whether `top` is `lo + c` for a constant c, or lo itself. Both can add
@@ -547,7 +558,7 @@ function any_index_read(f: ssasem.Func): bool {
 }
 
 function proven(g: Graph, b: i32, idx: i32, base: i32): bool {
-  nonneg(g, b, idx, [], depth()) && below(g, b, idx, base, [], depth())
+  nonneg(g, b, idx, [], depth()) && below(g, b, idx, indexed(g, base), [], depth())
 }
 
 function depth(): i32 {
@@ -638,18 +649,20 @@ function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom
       under = under.with(params[k], params[j]);
     }
   }
-  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at), dom: dom };
+  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], by_lo: no_index(), by_hi: no_index(), by_const: no_index(), preds: pred_positions(f.graph, at), dom: dom };
+  let home_of: i32[] = [];
   for b in 0..nb {
-    let before = g.rels.len();
     let p = entry_branch(f.graph, at, b);
     if p >= 0 {
       let term = f.graph.blocks[p].term;
       let truth = term.t == f.graph.blocks[b].id;
       g = learn_branch(g, f.graph, at, dom, p, term.cond, truth, 3);
     }
-    g = Graph { ...g, first: g.first.append(before), count: g.count.append(g.rels.len() - before) };
+    while home_of.len() < g.rels.len() {
+      home_of = home_of.append(b);
+    }
   }
-  with_dominators(g, nb)
+  with_indexes(g, home_of)
 }
 
 // The position of the block whose two-way branch is the only way into block
@@ -835,43 +848,89 @@ function fact(g: Graph, lo: i32, hi: i32, held: bool, strict: bool): Graph {
   Graph { ...g, rels: g.rels.append(Rel { lo: hi, hi: lo, strict: !strict, nonnegative: false }) }
 }
 
-function with_dominators(g: Graph, nb: i32): Graph {
-  let d = g.dom;
-  let up = util.minus_ones(nb);
-  let above = util.minus_ones(nb);
-  let order = util.minus_ones(2 * nb);
-  for b in 0..nb {
-    if d.pre[b] >= 0 && d.pre[b] < 2 * nb {
-      order = order.with(d.pre[b], b);
+// `at[k]` is the block where the fact k starts to hold.
+function with_indexes(g: Graph, at: i32[]): Graph {
+  if at.len() == 0 {
+    return g;
+  }
+  let order: i32[] = [];
+  for k in 0..at.len() {
+    if g.dom.pre[at[k]] >= 0 {
+      order = order.append(k);
     }
   }
-  let stack: i32[] = [];
-  let sp = 0;
+  order = util.sorted_by(order, (a: i32, b: i32): bool => g.dom.pre[at[a]] > g.dom.pre[at[b]]);
+  let n = g.defs.len();
+  let lo = g.rels.map((r: Rel): i32 => fact_key(g, r.lo));
+  let hi = g.rels.map((r: Rel): i32 => fact_key(g, r.hi));
+  let constant = g.rels.map((r: Rel): i32 => if folded(g, r.lo, 4) != NOT_FOLDED { 0 } else { -1 });
+  Graph { ...g, by_lo: fact_index(g.dom, order, at, lo, n), by_hi: fact_index(g.dom, order, at, hi, n), by_const: fact_index(g.dom, order, at, constant, 1) }
+}
+
+// The index of the facts in `order` by `keys`, each below `n`. A fact with the
+// key -1 is not in it.
+function fact_index(dom: ssadeps.Dom, order: i32[], at: i32[], keys: i32[], n: i32): FactIndex {
+  let start = __alloc_i32(n + 1);
   for k in order {
-    if k < 0 {
+    if keys[k] >= 0 {
+      start = start.with(keys[k] + 1, start[keys[k] + 1] + 1);
+    }
+  }
+  for v in 0..n {
+    start = start.with(v + 1, start[v + 1] + start[v]);
+  }
+  let fill = start;
+  let rel = __alloc_i32(start[n]);
+  let blocks = __alloc_i32(start[n]);
+  let up = util.minus_ones(start[n]);
+  for k in order {
+    if keys[k] < 0 {
       continue;
     }
-    while sp > 0 && !ssadeps.dom_holds(d, k, stack[sp - 1]) {
-      sp -= 1;
+    let i = fill[keys[k]];
+    fill = fill.with(keys[k], i + 1);
+    rel = rel.with(i, k);
+    blocks = blocks.with(i, at[k]);
+    let u = if i > start[keys[k]] { i - 1 } else { -1 };
+    while u >= 0 && !ssadeps.dom_holds(dom, at[k], blocks[u]) {
+      u = up[u];
     }
-    let inherited: i32 = -1;
-    if sp > 0 {
-      inherited = up[stack[sp - 1]];
-    }
-    above = above.with(k, inherited);
-    if g.count[k] > 0 {
-      up = up.with(k, k);
-    } else {
-      up = up.with(k, inherited);
-    }
-    if sp < stack.len() {
-      stack = stack.with(sp, k);
-    } else {
-      stack = stack.append(k);
-    }
-    sp += 1;
+    up = up.with(i, u);
   }
-  Graph { ...g, up: up, above: above }
+  FactIndex { start: start, rel: rel, at: blocks, up: up }
+}
+
+// The position in `ix` of the nearest fact with the key that holds in block b,
+// or -1. Its `up` chain gives each other one.
+function nearest_fact(g: Graph, ix: FactIndex, key: i32, b: i32): i32 {
+  if b < 0 || key < 0 || key + 1 >= ix.start.len() || g.dom.pre[b] < 0 {
+    return -1;
+  }
+  let lo = ix.start[key];
+  let hi = ix.start[key + 1];
+  let first = lo;
+  while lo < hi {
+    let mid: i32 = (lo + hi) / 2;
+    if g.dom.pre[ix.at[mid]] <= g.dom.pre[b] {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  let i = if lo > first { lo - 1 } else { -1 };
+  while i >= 0 && !ssadeps.dom_holds(g.dom, b, ix.at[i]) {
+    i = ix.up[i];
+  }
+  i
+}
+
+// The value that `v` is a projection of. Values that are the `same` have one key.
+function fact_key(g: Graph, v: i32): i32 {
+  v = ssa.copy_root(g.defs, v);
+  while v >= 0 && projection(g.defs[v].kind_tag) && g.defs[v].args.len() > 0 {
+    v = ssa.copy_root(g.defs, g.defs[v].args[0]);
+  }
+  v
 }
 
 function same(g: Graph, a: i32, b: i32): bool {
@@ -943,13 +1002,26 @@ function is_length(g: Graph, v: i32): bool {
   def_of(g, v).kind_tag == ssa.LengthSem
 }
 
-function is_length_of(g: Graph, v: i32, base: i32): bool {
+// An array that an index reads, with what the proof of the index asks of its
+// length. `before` is the array before its writes, `root` is its length_root,
+// `built` is its built_len, and `len` is its known_len.
+struct Indexed { v: i32, before: i32, root: i32, built: i32, len: i32 }
+
+function indexed(g: Graph, base: i32): Indexed {
+  Indexed { v: ssa.copy_root(g.defs, base), before: before_writes(g, base), root: length_root(g, base), built: built_len(g, base), len: known_len(g, base) }
+}
+
+// Stands for each array.
+function any_array(): Indexed {
+  Indexed { v: -1, before: -1, root: -1, built: -1, len: -1 }
+}
+
+function is_length_of(g: Graph, v: i32, base: Indexed): bool {
   let d = def_of(g, v);
-  if d.kind_tag == ssa.LengthSem && d.args.len() == 1 && (same(g, before_writes(g, d.args[0]), before_writes(g, base)) || same(g, d.args[0], length_root(g, base))) {
+  if d.kind_tag == ssa.LengthSem && d.args.len() == 1 && (same(g, before_writes(g, d.args[0]), base.before) || same(g, d.args[0], base.root)) {
     return true;
   }
-  let n = built_len(g, base);
-  n >= 0 && same(g, v, n)
+  base.built >= 0 && same(g, v, base.built)
 }
 
 // The array before the chain of `with` writes that gives `v`. The writes keep
@@ -1289,7 +1361,7 @@ function field_elems(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i64 {
   -1i64
 }
 
-function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): bool {
+function below(g: Graph, b: i32, x: i32, base: Indexed, assume: i32[], steps: i32): bool {
   if steps <= 0 {
     return false;
   }
@@ -1298,7 +1370,7 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if small_below(g, b, x, base) {
     return true;
   }
-  if g.under[x] >= 0 && ssa.copy_root(g.defs, base) == g.under[x] {
+  if g.under[x] >= 0 && base.v == g.under[x] {
     return true;
   }
   // Upper bounds also hold for negative sentinels. The access still needs
@@ -1358,22 +1430,18 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if b < 0 {
     return false;
   }
-  let c = g.up[b];
-  while c >= 0 {
-    let k = g.first[c];
-    while k < g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      if same(g, r.lo, x) {
-        if r.strict && is_length_of(g, r.hi, base) {
-          return true;
-        }
-        if below(g, b, r.hi, base, assume, steps - 1) {
-          return true;
-        }
+  let i = nearest_fact(g, g.by_lo, fact_key(g, x), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if same(g, r.lo, x) {
+      if r.strict && is_length_of(g, r.hi, base) {
+        return true;
       }
-      k += 1;
+      if below(g, b, r.hi, base, assume, steps - 1) {
+        return true;
+      }
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
@@ -1401,15 +1469,13 @@ function midpoint_hi(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): i32 {
 
 // Whether a dominating fact holds `lo < hi`.
 function strictly_below(g: Graph, b: i32, lo: i32, hi: i32): bool {
-  let c = g.up[b];
-  while c >= 0 {
-    for i in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[i];
-      if r.strict && same(g, r.lo, lo) && same(g, r.hi, hi) {
-        return true;
-      }
+  let i = nearest_fact(g, g.by_lo, fact_key(g, lo), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if r.strict && same(g, r.lo, lo) && same(g, r.hi, hi) {
+      return true;
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
@@ -1460,7 +1526,7 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): bool {
     if y >= 0 && counts_up_from(g, x, y, assume, steps - 1) {
       return true;
     }
-    if plus_fits(g, b, d, -1, 1) && nonneg(g, b, plus_base(g, d), assume, steps - 1) {
+    if plus_fits(g, b, d, any_array(), 1) && nonneg(g, b, plus_base(g, d), assume, steps - 1) {
       return true;
     }
   }
@@ -1498,27 +1564,29 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): bool {
   if binary(d, ast.SubOp) && !is_const(g, d.args[1]) && at_most(g, b, d.args[1], d.args[0]) && nonneg(g, b, d.args[1], assume, steps - 1) {
     return true;
   }
-  let c = g.up[b];
-  while c >= 0 {
-    let k = g.first[c];
-    while k < g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      if r.nonnegative && same(g, r.lo, x) {
-        return true;
-      }
-      if same(g, r.hi, x) {
-        let low = signed_const(g, r.lo);
-        if low != NOT_FOLDED {
-          if low >= 0i64 || r.strict && low == -1i64 {
-            return true;
-          }
-        } else if nonneg(g, b, r.lo, assume, steps - 1) {
+  let key = fact_key(g, x);
+  let i = nearest_fact(g, g.by_lo, key, b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if r.nonnegative && same(g, r.lo, x) {
+      return true;
+    }
+    i = g.by_lo.up[i];
+  }
+  i = nearest_fact(g, g.by_hi, key, b);
+  while i >= 0 {
+    let r = g.rels[g.by_hi.rel[i]];
+    if same(g, r.hi, x) {
+      let low = signed_const(g, r.lo);
+      if low != NOT_FOLDED {
+        if low >= 0i64 || r.strict && low == -1i64 {
           return true;
         }
+      } else if nonneg(g, b, r.lo, assume, steps - 1) {
+        return true;
       }
-      k += 1;
     }
-    c = g.above[c];
+    i = g.by_hi.up[i];
   }
   false
 }
@@ -1583,7 +1651,7 @@ function phi_at_least(g: Graph, y: i32, n: i32, assume: i32[], steps: i32): bool
 // value below it, or y minus a constant where y is not negative, which
 // cannot wrap. A counter that starts at the length and steps down while it
 // is above 0 is such a phi.
-function phi_at_most_length(g: Graph, y: i32, base: i32, assume: i32[], steps: i32): bool {
+function phi_at_most_length(g: Graph, y: i32, base: Indexed, assume: i32[], steps: i32): bool {
   y = ssa.copy_root(g.defs, y);
   let d = g.defs[y];
   if steps <= 0 || d.kind_tag != ssa.PhiIns || !g.i32s[y] || d.args.len() == 0 || assumed(assume, y) {
@@ -1696,11 +1764,11 @@ function plus_base(g: Graph, d: ssa.SInst): i32 {
 }
 
 // `a + k`, with k a small constant or mask, is below a length (of `base`, or
-// any when `base` is -1) when a dominating fact bounds `a` by that length
+// any for `any_array`) when a dominating fact bounds `a` by that length
 // minus more than k. The same fact keeps the sum from overflowing. With
 // `reach` 1 the sum can also equal the length, which is enough for a sum
 // that does not overflow.
-function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): bool {
+function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: Indexed, reach: i32): bool {
   let a = plus_base(g, d);
   if a < 0 || b < 0 {
     return false;
@@ -1731,28 +1799,26 @@ function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): bool 
 }
 
 // Whether a dominating fact holds `a + k < len + reach` for a length (of
-// `base`, or any when `base` is -1), with a sum that cannot overflow.
-function bounded_by_length(g: Graph, b: i32, a: i32, k: i32, base: i32, reach: i32): bool {
-  let c = g.up[b];
-  while c >= 0 {
-    for i in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[i];
-      if same(g, r.lo, a) && length_minus(g, r.hi, base) - (if r.strict { 0 } else { 1 }) + reach >= k {
-        return true;
-      }
+// `base`), with a sum that cannot overflow.
+function bounded_by_length(g: Graph, b: i32, a: i32, k: i32, base: Indexed, reach: i32): bool {
+  let i = nearest_fact(g, g.by_lo, fact_key(g, a), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if same(g, r.lo, a) && length_minus(g, r.hi, base) - (if r.strict { 0 } else { 1 }) + reach >= k {
+      return true;
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
 
-// n for a value `len - n` of a length (of `base`, or any when `base` is -1), or -1.
-function length_minus(g: Graph, v: i32, base: i32): i32 {
+// n for a value `len - n` of a length (of `base`, or any for `any_array`), or -1.
+function length_minus(g: Graph, v: i32, base: Indexed): i32 {
   let d = def_of(g, v);
   if !binary(d, ast.SubOp) || !is_const(g, d.args[1]) || const_value(g, d.args[1]) < 0 {
     return -1;
   }
-  if base < 0 && is_length(g, d.args[0]) || base >= 0 && is_length_of(g, d.args[0], base) {
+  if base.v < 0 && is_length(g, d.args[0]) || base.v >= 0 && is_length_of(g, d.args[0], base) {
     return const_value(g, d.args[1]);
   }
   -1
@@ -1763,17 +1829,13 @@ function below_a_length(g: Graph, b: i32, y: i32): bool {
     return false;
   }
   y = ssa.copy_root(g.defs, y);
-  let c = g.up[b];
-  while c >= 0 {
-    let k = g.first[c];
-    while k < g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      if r.strict && same(g, r.lo, y) {
-        return true;
-      }
-      k += 1;
+  let i = nearest_fact(g, g.by_lo, fact_key(g, y), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if r.strict && same(g, r.lo, y) {
+      return true;
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   false
 }
@@ -1826,34 +1888,32 @@ function fold_op(op: ast.Operator, a: i64, b: i64): i64 {
 }
 
 // A constant or a mask below a literal's length or a length a fact bounds.
-function small_below(g: Graph, b: i32, x: i32, base: i32): bool {
+function small_below(g: Graph, b: i32, x: i32, base: Indexed): bool {
   let m = small_max(g, x);
   m >= 0 && m < 2147483647 && small_length(g, b, base, m + 1)
 }
 
 // Whether `base` always holds `n` elements, or a dominating fact holds
 // `base.len() >= n`.
-function small_length(g: Graph, b: i32, base: i32, n: i32): bool {
-  known_len(g, base) >= n || length_at_least(g, b, base, n)
+function small_length(g: Graph, b: i32, base: Indexed, n: i32): bool {
+  base.len >= n || length_at_least(g, b, base, n)
 }
 
 // Whether a dominating fact holds `base.len() >= n`.
-function length_at_least(g: Graph, b: i32, base: i32, n: i32): bool {
+function length_at_least(g: Graph, b: i32, base: Indexed, n: i32): bool {
   if b < 0 {
     return false;
   }
-  let c = g.up[b];
-  while c >= 0 {
-    for k in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      let low = folded(g, r.lo, 4);
-      if low != NOT_FOLDED && is_length_of(g, r.hi, base) {
-        if low >= n as i64 || r.strict && low >= (n - 1) as i64 {
-          return true;
-        }
+  let i = nearest_fact(g, g.by_const, 0, b);
+  while i >= 0 {
+    let r = g.rels[g.by_const.rel[i]];
+    let low = folded(g, r.lo, 4);
+    if low != NOT_FOLDED && is_length_of(g, r.hi, base) {
+      if low >= n as i64 || r.strict && low >= (n - 1) as i64 {
+        return true;
       }
     }
-    c = g.above[c];
+    i = g.by_const.up[i];
   }
   false
 }
@@ -1866,20 +1926,16 @@ function at_least(g: Graph, b: i32, y: i32, n: i32): bool {
     return false;
   }
   y = ssa.copy_root(g.defs, y);
-  let c = g.up[b];
-  while c >= 0 {
-    let k = g.first[c];
-    while k < g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      if same(g, r.hi, y) && is_const(g, r.lo) {
-        let low = const_value(g, r.lo);
-        if low >= n || r.strict && low >= n - 1 {
-          return true;
-        }
+  let i = nearest_fact(g, g.by_hi, fact_key(g, y), b);
+  while i >= 0 {
+    let r = g.rels[g.by_hi.rel[i]];
+    if same(g, r.hi, y) && is_const(g, r.lo) {
+      let low = const_value(g, r.lo);
+      if low >= n || r.strict && low >= n - 1 {
+        return true;
       }
-      k += 1;
     }
-    c = g.above[c];
+    i = g.by_hi.up[i];
   }
   false
 }
@@ -3116,22 +3172,20 @@ function value_max(g: Graph, b: i32, x: i32, steps: i32, ranged: bool): i64 {
     return if is_const(g, x) && const_value(g, x) >= 0 { const_value(g, x) as i64 } else { -1i64 };
   }
   let m = bounded_max(g, x, if steps < depth() { steps } else { depth() });
-  if m >= 0i64 || !ranged || b < 0 || b >= g.up.len() || !nonneg(g, b, x, [], depth()) {
+  if m >= 0i64 || !ranged || b < 0 || b >= g.dom.pre.len() || !nonneg(g, b, x, [], depth()) {
     return m;
   }
   let best = -1i64;
-  let c = g.up[b];
-  while c >= 0 {
-    for k in g.first[c]..g.first[c] + g.count[c] {
-      let r = g.rels[k];
-      if same(g, r.lo, x) && is_const(g, r.hi) {
-        let top = const_value(g, r.hi) as i64 - (if r.strict { 1i64 } else { 0i64 });
-        if top >= 0i64 && (best < 0i64 || top < best) {
-          best = top;
-        }
+  let i = nearest_fact(g, g.by_lo, fact_key(g, x), b);
+  while i >= 0 {
+    let r = g.rels[g.by_lo.rel[i]];
+    if same(g, r.lo, x) && is_const(g, r.hi) {
+      let top = const_value(g, r.hi) as i64 - (if r.strict { 1i64 } else { 0i64 });
+      if top >= 0i64 && (best < 0i64 || top < best) {
+        best = top;
       }
     }
-    c = g.above[c];
+    i = g.by_lo.up[i];
   }
   best
 }
@@ -3345,7 +3399,7 @@ function defs_graph(f: ssasem.Func, known: Known): Graph {
       }
     }
   }
-  Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): bool => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [], dom: ssadeps.no_dom() }
+  Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): bool => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], by_lo: no_index(), by_hi: no_index(), by_const: no_index(), preds: [], dom: ssadeps.no_dom() }
 }
 
 function has_value(f: ssasem.Func, v: i32): bool {
@@ -3506,7 +3560,7 @@ function call_below(g: Graph, b: i32, ins: ssa.SInst, before: i32[]): i32[] {
     if k >= ins.args.len() {
       out = out.with(k, -1);
     } else if m >= 0 {
-      out = out.with(k, if m < ins.args.len() && below(g, b, ins.args[k], ins.args[m], [], depth()) { m } else { -1 });
+      out = out.with(k, if m < ins.args.len() && below(g, b, ins.args[k], indexed(g, ins.args[m]), [], depth()) { m } else { -1 });
     } else {
       out = out.with(k, first_below(g, b, ins, k));
     }
@@ -3549,7 +3603,7 @@ function call_elems(g: Graph, ins: ssa.SInst, before: i64[]): i64[] {
 // argument k, or -1.
 function first_below(g: Graph, b: i32, ins: ssa.SInst, k: i32): i32 {
   for m in 0..ins.args.len() {
-    if m != k && !g.i32s[ins.args[m]] && below(g, b, ins.args[k], ins.args[m], [], depth()) {
+    if m != k && !g.i32s[ins.args[m]] && below(g, b, ins.args[k], indexed(g, ins.args[m]), [], depth()) {
       return m;
     }
   }

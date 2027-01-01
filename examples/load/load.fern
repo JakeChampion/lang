@@ -95,7 +95,7 @@ struct Conn {
   // With --proxy-http2, the tunnel to an https URL is stream `tunnel` of
   // the HTTP/2 connection `proxy_h2` with the proxy.
   proxy_h2: Option[h2.Conn],
-  tunnel: Option[h2.StreamId],
+  tunnel: Option[frame.StreamId],
   tunneled: bool,
   peer: options.Origin,
   pick: i32,
@@ -1475,7 +1475,7 @@ function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
 // What the events of HTTP/2 from the proxy mean for the tunnel on stream
 // `id`: its bytes, the reason that it failed or "", and whether it opened
 // and whether it ended.
-function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool, bool) {
+function tunnel_events(events: h2.Event[], id: frame.StreamId): (u8[], string, bool, bool) {
   let inner: u8[] = [];
   let why = "";
   let opened = false;
@@ -1895,7 +1895,7 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
   };
   let step = conn.read(data);
   let now = clock.monotonic_nanos();
-  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(h2.StreamId { number: id as i32 }), now);
+  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(frame.StreamId { number: id as i32 }), now);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(step.conn), streams: streams }) };
   if step.output.len() > 0 {
     r = seal(r, i, step.output, H2);
@@ -2047,7 +2047,7 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
     r = stream_failed(r, i, id, "timeout");
     let c = r.conns[i];
     if let Some(conn) = c.h2 {
-      let reset = conn.reset(h2.StreamId { number: id as i32 }, frame.Cancel);
+      let reset = conn.reset(frame.StreamId { number: id as i32 }, frame.Cancel);
       out = out.concat(reset.output);
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(reset.conn) }) };
     }

@@ -82,9 +82,10 @@ function check(merged: ast.Module, files: string[], target: platforms.Target, ta
   if report_diags(asmcore.parse_errors(merged), files) {
     return 1;
   }
-  let diags = checker.check_module(merged).diags;
+  let mt = checker.check_module(merged);
+  let diags = mt.diags;
   if target_given {
-    diags = util.append_diags(diags, fern.capability_diags(merged, target));
+    diags = util.append_diags(diags, fern.checked_target_diags(merged, mt, target));
   }
   if report_diags(util.append_diags(diags, fern.annotated_diags(merged)), files) {
     return 1;

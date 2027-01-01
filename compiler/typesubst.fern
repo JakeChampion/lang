@@ -23,7 +23,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       return e;
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) });
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts), obj_ty: typeref.subst_ty(fa.obj_ty, tparams, cts) });
     },
     ast.ExprCall(c) => {
       let na: ast.Expr[] = [];

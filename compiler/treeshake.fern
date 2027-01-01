@@ -326,7 +326,7 @@ function ts_func_refs(fd: ast.FuncDecl, free: util.NameIndex): TsRefs {
       if let ast.ExprIdent(id) = c.callee {
         if id.name == "print" || id.name == "write" || id.name == "eprint" {
           for arg in c.args {
-            let display = ast.ExprFieldAccess { obj: arg, field: "to_string", line: c.line, col: c.col, ty: "", const_read: false, display: true };
+            let display = ast.ExprFieldAccess { obj: arg, field: "to_string", line: c.line, col: c.col, ty: "", const_read: false, display: true, obj_ty: "" };
             names = typed_method_name_of(display, 0, lt, names);
           }
         }

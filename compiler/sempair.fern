@@ -3957,7 +3957,7 @@ pub function laid_records(records: semrecords.Records, lay: Layout): Option[semr
   let list: semrecords.Record[] = [];
   for rec in records.list {
     let r = box_index(lay, rec.ty, "");
-    list = list.append(if r >= 0 { semrecords.Record { ...rec, fields: lay.list[r].laid, declared: rec.fields, checked: false } } else { rec });
+    list = list.append(if r >= 0 { semrecords.Record { ...rec, fields: lay.list[r].laid, declared: if rec.declared.len() > 0 { rec.declared } else { rec.fields }, checked: false } } else { rec });
   }
   Some(semrecords.records_of(list))
 }

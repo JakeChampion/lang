@@ -114,11 +114,11 @@ pub function e_struct_update(type_name: string, field_names: string[], field_lin
 }
 
 pub function e_field_access(obj: ast.Expr, field: string): ast.Expr {
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: 0, col: 0, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 pub function e_field_access_at(obj: ast.Expr, field: string, line: i32, col: i32): ast.Expr {
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: line, col: col, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 pub function e_lambda_at(params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], origin: ast.LambdaOrigin, line: i32, col: i32, ret_sig: Option[typeref.FnSig], ret_own: bool): ast.Expr {

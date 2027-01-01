@@ -502,7 +502,13 @@ pub function tail_allocator(ins: ssa.SInst): string {
 
 pub struct FloatAbi { names: irtables.SigReg, masks: string[] }
 
-pub function unit_float_abi(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): FloatAbi {
+pub function refuse_lane(what: string, nargs: i32): () {
+  eprint("fern: error: " + what + ": a lane value crosses a call only as one of the first " + util.i32_to_string(nargs) + " arguments of a direct call, or as its result");
+  exit(3);
+}
+
+// Refuses a function with a lane parameter after the first `nargs`.
+pub function unit_float_abi(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[], nargs: i32): FloatAbi {
   let names: string[] = [];
   let masks: string[] = [];
   for fi in 0..cache.len() {
@@ -514,6 +520,11 @@ pub function unit_float_abi(mod: ast.Module, lo: i32, hi: i32, cache: irtables.L
       }
       let mask = float_mask_of(cache[fi]);
       if mask != "" {
+        for p in nargs..cache[fi].n_params {
+          if lane_param(mask, p) {
+            refuse_lane(name + ": parameter " + util.i32_to_string(p), nargs);
+          }
+        }
         names = names.append(sanitize_label(name));
         masks = masks.append(mask);
       }
@@ -4125,6 +4136,49 @@ function final_text(text: string, numbers: PartNumbers): string {
   out
 }
 
+// A part of the output, and its place in the order of the parts.
+struct PlacedPart { at: i32, part: Part }
+
+// The state after the parts that `bounds` divides the functions into. Each
+// process takes the next part that no process has, so the parts can take
+// different times.
+pub function with_divided(s: EmitState, bounds: i32[], send emit: (i32, i32) => Part): EmitState {
+  let count = bounds.len() - 1;
+  let made: Option[Part][] = [];
+  for _ in 0..count {
+    made = made.append(None);
+  }
+  for done in worker.divide_outcomes(s.switches.jobs, count, (share: worker.Share): PlacedPart[] => placed_parts(share, bounds, emit)) {
+    match done {
+      Joined(parts) => {
+        for p in parts {
+          made = made.with(p.at, Some(p.part));
+        }
+      },
+      Ended(status) => {
+        exit(status);
+      }
+    }
+  }
+  let out = EmitState { ...s };
+  for m in made {
+    if let Some(part) = m {
+      out = with_part(out, part);
+    }
+  }
+  out
+}
+
+function placed_parts(share: worker.Share, bounds: i32[], emit: (i32, i32) => Part): PlacedPart[] {
+  let out: PlacedPart[] = [];
+  loop {
+    let Some(at) = share.next() else {
+      return out;
+    };
+    out = out.append(PlacedPart { at: at, part: emit(bounds[at], bounds[at + 1]) });
+  }
+}
+
 // The bounds of the parts of the functions from `lo` to `hi`. One part holds
 // all of them when a report on each function needs one process, as
 // `reported` tells for the report of the verifiers.
@@ -4137,7 +4191,7 @@ pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, h
     costs = costs.append(if i < cache.len() { cache[i].ops.len() } else { 0 });
   }
   let out: i32[] = [];
-  for at in util.part_bounds(costs, s.switches.jobs, part_cost()) {
+  for at in util.part_bounds(costs, s.switches.jobs * 4, part_cost()) {
     out = out.append(lo + at);
   }
   out

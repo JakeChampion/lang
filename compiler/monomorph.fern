@@ -30,6 +30,15 @@ function fn_spelling_params(t: string): string[] {
   typeref.ref_fn_param_spellings(r)
 }
 
+// The type of the receiver of fa. The checker writes it on the node. A node
+// that a later pass made has none, and its type comes from the syntax.
+function receiver_type(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string {
+  if fa.obj_ty.len() > 0 {
+    return fa.obj_ty;
+  }
+  typeinfer.mono_infer(fa.obj, env, funcs)
+}
+
 function infer_folded_inst(fd: ast.FuncDecl, args: ast.Expr[], type_args: string[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
   if fd.type_params.len() == 0 {
     return "";
@@ -186,7 +195,7 @@ function has_free_decl(funcs: monofns.MFns, name: string): bool {
 
 function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
-  let rt = typeinfer.mono_infer(fa.obj, env, funcs);
+  let rt = receiver_type(fa, env, funcs);
   if rt.len() == 0 {
     return none;
   }
@@ -241,7 +250,7 @@ function folded_method_at(rt: string, field: string, funcs: monofns.MFns): i32 {
 }
 
 function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let at = folded_method_at(typeinfer.mono_infer(fa.obj, env, funcs), fa.field, funcs);
+  let at = folded_method_at(receiver_type(fa, env, funcs), fa.field, funcs);
   if at < 0 {
     return [];
   }
@@ -256,7 +265,7 @@ function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: 
 // The parameters of the builtin append, with and swap of an array. The stored
 // argument has the element type of the receiver.
 function array_step_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let rt = typeinfer.mono_infer(fa.obj, env, funcs);
+  let rt = receiver_type(fa, env, funcs);
   if !typeref.type_ends_arr(rt) {
     return [];
   }
@@ -656,7 +665,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
             _ => {}
           }
           if funcs.array_concrete.len() > 0 {
-            let concrete = typeinfer.concrete_array_method_at(funcs, typeinfer.mono_infer(fac.obj, env, funcs), fac.field);
+            let concrete = typeinfer.concrete_array_method_at(funcs, receiver_type(fac, env, funcs), fac.field);
             if concrete >= 0 {
               let name = funcs.decls[concrete].name;
               let key = "";
@@ -692,7 +701,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           let amg = typeinfer.bg_find(funcs, amn);
           let vmg = typeinfer.bg_find(funcs, "__viewm_" + fac.field);
           if amg >= 0 || vmg >= 0 {
-            let rty = typeinfer.mono_infer(fac.obj, env, funcs);
+            let rty = receiver_type(fac, env, funcs);
             if typeref.spelling_is_view(rty) {
               amn = "__viewm_" + fac.field;
               amg = vmg;
@@ -711,7 +720,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           let mmn = "__mapm_" + fac.field;
           let mmg = typeinfer.bg_find(funcs, mmn);
           if mmg >= 0 {
-            let mrty = typeinfer.mono_infer(fac.obj, env, funcs);
+            let mrty = receiver_type(fac, env, funcs);
             if mrty.len() >= 4 && mrty.starts_with("Map[") {
               let mraw: ast.Expr[] = [fac.obj];
               for mrk in 0..c.args.len() {
@@ -733,7 +742,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           }
           let srty = "";
           if typeinfer.smm_any(funcs, fac.field) {
-            srty = typeinfer.mono_infer(fac.obj, env, funcs);
+            srty = receiver_type(fac, env, funcs);
           }
           if typeinfer.fold_base(srty, fac.field, funcs).len() > 0 {
             let smn = typeinfer.smm_name(typeinfer.fold_base(srty, fac.field, funcs), fac.field);
@@ -1179,7 +1188,7 @@ function mono_method_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expecte
   if !typeinfer.smm_any(funcs, fac.field) {
     return None;
   }
-  let base = typeinfer.fold_base(typeinfer.mono_infer(fac.obj, env, funcs), fac.field, funcs);
+  let base = typeinfer.fold_base(receiver_type(fac, env, funcs), fac.field, funcs);
   if base.len() == 0 {
     return None;
   }
@@ -2585,7 +2594,7 @@ function on_call_request(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, gstructs:
   for name in funcs.on_call {
     if name.ends_with(sfx) {
       let base = slice_unchecked(name, 0, name.len() - sfx.len()).to_owned();
-      let rt = typeinfer.mg_ty(typeinfer.mono_infer(fa.obj, env, funcs), gstructs, ins);
+      let rt = typeinfer.mg_ty(receiver_type(fa, env, funcs), gstructs, ins);
       if typeinfer.is_clone_of(rt.ty, base) {
         return rt.mins.iadd(name, slice_unchecked(rt.ty, base.len() + 2, rt.ty.len()).to_owned());
       }
@@ -2947,7 +2956,7 @@ function ms_callee(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[],
     if let ast.ExprCall(rc) = fa.obj {
       if let ast.ExprFieldAccess(rfa) = rc.callee {
         let walked = ms_call_walk(rc, [], env, gstructs, funcs, ins);
-        let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { typeinfer.mono_infer(fa.obj, env, funcs) };
+        let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { receiver_type(fa, env, funcs) };
         let read = typeinfer.named_receiver(fa);
         let renv = env.with_receiver(ty);
         let rexpr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: walked.call.rexpr });
@@ -2980,7 +2989,7 @@ function ms_call_walk(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv,
   let elem_at: i32 = -1;
   if let ast.ExprFieldAccess(fa) = rc.read {
     if fa.field == "append" || fa.field == "with" {
-      let rt = typeinfer.mono_infer(fa.obj, rc.renv, funcs);
+      let rt = receiver_type(fa, rc.renv, funcs);
       if typeref.type_ends_arr(rt) {
         let el = typeref.elem_spelling(rt);
         if !typeinfer.mono_ty_mentions_var(el) {
@@ -3045,7 +3054,7 @@ function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast
   if !funcs.traits.any((tr: ast.TraitReq) => dynsigs.trait_method(tr, fa.field).is_some()) {
     return ins;
   }
-  let rt = typeinfer.mono_infer(fa.obj, env, funcs);
+  let rt = receiver_type(fa, env, funcs);
   if !rt.starts_with("dyn ") {
     return ins;
   }
@@ -3065,7 +3074,7 @@ function method_decl_at(callee: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MF
     if e < 0 {
       return None;
     }
-    let rt = typeinfer.mono_infer(fa.obj, env, funcs);
+    let rt = receiver_type(fa, env, funcs);
     if rt.len() == 0 {
       return None;
     }
@@ -4458,7 +4467,7 @@ function instance_variant(enums: ast.EnumDecl[], owner: i32, vname: string, key:
     return ast.ExprIdent(ast.ExprIdent { name: name, line: line, col: col, ty: "", builtin: false, slot: 0 });
   }
   let inst = ast.ExprIdent(ast.ExprIdent { name: util.mangled(enums[owner].name, key), line: line, col: col, ty: "", builtin: false, slot: 0 });
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: inst, field: name, line: line, col: col, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: inst, field: name, line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function me_ident(id: ast.ExprIdent, expected: string, env: typeinfer.MEnv, enums: ast.EnumDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {

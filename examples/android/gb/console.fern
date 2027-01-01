@@ -281,6 +281,14 @@ pub function point(c: Console, word: i32): () {
   }
 }
 
+// The mouse of the machine moves, in the form of mouse.fern. Only the SNES
+// has one.
+pub function slide(c: Console, word: i32): () {
+  if let Snes(m) = c {
+    snes.slide(m, word);
+  }
+}
+
 // The machine runs for `seconds` seconds of its clock.
 pub function run(c: Console, seconds: f64): () {
   match c {

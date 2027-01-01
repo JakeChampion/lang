@@ -879,7 +879,7 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
     calls = calls.with_contract(retype_contract(p, c));
   }
   let dbg_vals: i32[] = [];
-  let dbg_names: string[] = [];
+  let dbg_names: ssasem.DebugName[] = [];
   for i in 0..f.dbg_vals.len() {
     if parts.fields[f.dbg_vals[i]].len() == 0 {
       dbg_vals = dbg_vals.append(f.dbg_vals[i]);

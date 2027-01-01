@@ -3533,7 +3533,9 @@ function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
 // The scope after the local that v names, the last binding of s, holds v.
 function (s: Scope) with_lit_value(v: LitValue): Scope {
   let held = Some(v);
-  Scope { ...s, lit_values: s.lit_values.added(v.name, held), id: s.held_step_id(StepLitValue, v.name, v.ty, held) }
+  // Before the last use of s, so that its lists grow in place.
+  let id = s.held_step_id(StepLitValue, v.name, v.ty, held);
+  Scope { ...s, lit_values: s.lit_values.added(v.name, held), id: id }
 }
 
 // held_lit_value is the composite literal that a local of the value e holds,
@@ -11420,7 +11422,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 })
   } else {
     let owner = ast.ExprIdent(ast.ExprIdent { name: sl.enum_owner, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
-    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false })
+    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false, obj_ty: "" })
   };
   Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" })
 }
@@ -20065,13 +20067,6 @@ function not_minus(e: ast.Expr): bool {
   minus_operand(e).is_none()
 }
 
-function numeral_spelling(n: ast.ExprNumber): string {
-  if n.raw.len() == 0 {
-    return n.text;
-  }
-  slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned()
-}
-
 function suffix_range_diag(num: ast.ExprNumber, negated: bool): util.Diag[] {
   let out: util.Diag[] = [];
   if (!num.is_float && num.suffix.len() == 0 || ast.float_settled_int(num)) && !ast.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false) {
@@ -20083,7 +20078,7 @@ function suffix_range_diag(num: ast.ExprNumber, negated: bool): util.Diag[] {
   if int_lit_fits(num.text, num.suffix, negated) {
     return out;
   }
-  let msg = "literal " + int_lit_as_written(numeral_spelling(num), negated) + " does not fit in " + num.suffix;
+  let msg = "literal " + int_lit_as_written(ast.numeral_spelling(num), negated) + " does not fit in " + num.suffix;
   if negated && is_unsigned_int_ty(num.suffix) {
     msg += ": unsigned types have no negative values";
   }
@@ -20611,7 +20606,7 @@ function int_range_diags(e: ast.Expr, ty: string, negated: bool): util.Diag[] {
       if int_lit_fits(n.text, ty, negated) {
         return out;
       }
-      let msg = "literal " + int_lit_as_written(numeral_spelling(n), negated) + " does not fit in " + ty;
+      let msg = "literal " + int_lit_as_written(ast.numeral_spelling(n), negated) + " does not fit in " + ty;
       if negated && is_unsigned_int_ty(ty) {
         msg += ": unsigned types have no negative values";
       }
@@ -22467,7 +22462,7 @@ function display_rewrite(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr
   }
   let ln = expr_line(c.args[0]);
   let cl = expr_col(c.args[0]);
-  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true });
+  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: "" });
   [ast.ExprCall(ast.ExprCall { callee: callee, args: [], line: ln, col: cl, type_args: [], ty: "string" })]
 }
 
@@ -27268,14 +27263,14 @@ function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option
   let col = expr_col(fr.iter);
   let subject = fr.iter;
   if sub.via_iter {
-    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" });
+    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: line, col: col, type_args: [], ty: "" });
   }
   Some(rangeloops.iterator_loop(fr, subject, col))
 }
 
 function probe_method(t: typeinfo.Type, name: string, s: Scope): typeinfo.Type {
   let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   check_expr(call, s.bind("__for_iter", t))
 }
 
@@ -28767,6 +28762,45 @@ pub function build_gate(mod: ast.Module, input: GateInput): GateResult {
   GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed }
 }
 
+// The build gate of a module, with the result of `next` for a module that
+// passes it. `next` can run on a module that the gate then refuses: for a large
+// module, a worker checks the ownership rules and the instances beside it. So
+// `next` must accept each module that has its types, and it must not report.
+pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let constants = const_init_diags(mod);
+  if constants.len() > 0 {
+    return (constants, None);
+  }
+  match type_pass(mod, input) {
+    Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
+    Open(o) => {
+      // An instance that the limits refuse can have no end, so `next` waits.
+      if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
+        return after_gate(named_diags(mod, open_diags(o)), o.typed, next);
+      }
+      let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
+      let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+      let made = next(o.typed);
+      let diags: util.Diag[] = [];
+      match rest.outcome() {
+        Joined(more) => {
+          diags = more;
+        },
+        Ended(status) => {
+          exit(status);
+        }
+      }
+      let found = filter_build_gate(named_diags(mod, diags));
+      (found, if found.len() == 0 { Some(made) } else { None })
+    },
+  }
+}
+
+function after_gate[T](diags: util.Diag[], typed: ast.Module, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let found = filter_build_gate(diags);
+  (found, if found.len() == 0 { Some(next(typed)) } else { None })
+}
+
 function filter_build_gate(diags: util.Diag[]): util.Diag[] {
   let out: util.Diag[] = [];
   for diag in diags {
@@ -29961,7 +29995,7 @@ function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclD
       }
       field = d.fields[i];
     }
-    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" });
     if b.nested.len() > 0 {
       defs = ocl_destr_defs(b.nested[0], part, defs);
     } else {
@@ -50888,13 +50922,17 @@ function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
 
 pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let mt = checked_module(raw_mod, input);
-  if mt.diags.len() == 0 {
-    return mt;
+  ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) }
+}
+
+function named_diags(raw_mod: ast.Module, diags: util.Diag[]): util.Diag[] {
+  if diags.len() == 0 {
+    return diags;
   }
   let mangled = util.name_index(imported_decl_names(raw_mod));
   let named: util.Diag[] = [];
   let keys: string[] = [];
-  for d in mt.diags {
+  for d in diags {
     let nd = source_named_diag(d, mangled);
     named = named.append(nd);
     keys = keys.append(f"{nd.line}:{nd.col}:{nd.code}:{nd.message}");
@@ -50908,7 +50946,7 @@ pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTy
       once = once.append(named[i]);
     }
   }
-  ModuleTypes { ...mt, diags: once }
+  once
 }
 
 // source_named_diag spells each name an imported module declares as its
@@ -51013,13 +51051,29 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   pass_diags(parts, ownership)
 }
 
+// A module whose functions have their types, before the ownership rules and
+// the checks of its instances.
+struct OpenCheck { work: PassWork, parts: PassParts, typed: ast.Module, made: Clones, costs: i32[], sigs: FuncSig[] }
+
+enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
+
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
+  match type_pass(raw_mod, input) {
+    Closed(mt) => mt,
+    Open(o) => {
+      let diags = open_diags(o);
+      ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
+    },
+  }
+}
+
+function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
   let mod = prepared_module(filled);
   let reserved = reserved_name_diags(mod);
   if reserved.len() > 0 {
     let no_sigs: FuncSig[] = [];
-    return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
+    return Closed(ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod });
   }
   let env = admission_env(mod, input);
   let valued = with_const_types(mod, env);
@@ -51031,7 +51085,7 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let facts = pass_facts(mod, env, [], const_init(mod));
   if facts.const_inits.diags.len() > 0 {
-    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod };
+    return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod });
   }
   let functions = view_functions(mod, env, 0, mod.funcs.len());
   let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
@@ -51042,46 +51096,35 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
     if parts.owned {
       ownership = own_pass(own_setup(mod, env, typed.funcs), work, no_clones(), costs).functions;
     }
-    return pass_types(parts, ownership, sigs, typed);
+    return Closed(pass_types(parts, ownership, sigs, typed));
   }
+  Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env), costs: costs, sigs: sigs })
+}
+
+// The diagnostics of the ownership rules and of the instances.
+function open_diags(o: OpenCheck): util.Diag[] {
+  let mod = o.work.mod;
+  let made = o.made;
   // One setup has the facts for the ownership rules of the functions and of
   // their instances. No function names an instance, so the instances do not
   // change the facts of the functions.
-  let made = instantiated_clones(mod, filled, env);
-  let cmod = mod;
-  let cenv = env;
   if made.funcs.len() > 0 {
-    let funcs = mod.funcs;
-    for cl in made.funcs {
-      funcs = funcs.append(cl);
+    mod = ast.Module { ...mod, funcs: util.append_all(mod.funcs, made.funcs) };
+  }
+  let own = own_pass(own_setup(mod, admission_env(mod, o.work.input), o.typed.funcs), PassWork { ...o.work, lends: o.parts.lends }, made, o.costs);
+  let diags = pass_diags(o.parts, own.functions);
+  if diags.len() > 0 || made.refused.len() == 0 {
+    return if diags.len() > 0 { diags } else { own.clones };
+  }
+  // Only the type limit diagnostics are true: the calls with no instance are
+  // calls of the generic functions.
+  let limit: util.Diag[] = [];
+  for d in own.clones {
+    if d.code == "E106" {
+      limit = limit.append(d);
     }
-    cmod = ast.Module { ...mod, funcs: funcs };
-    cenv = admission_env(cmod, input);
   }
-  let own = own_pass(own_setup(cmod, cenv, typed.funcs), PassWork { ...work, lends: parts.lends }, made, costs);
-  let mt = pass_types(parts, own.functions, sigs, typed);
-  if mt.diags.len() > 0 {
-    return mt;
-  }
-  let found = own.clones;
-  if made.refused.len() > 0 {
-    // Only the type limit diagnostics are true: the calls with no instance
-    // are calls of the generic functions.
-    let limit: util.Diag[] = [];
-    for d in found {
-      if d.code == "E106" {
-        limit = limit.append(d);
-      }
-    }
-    if limit.len() == 0 {
-      limit = [refused_diag(mod, made.refused)];
-    }
-    return ModuleTypes { ...mt, all_well_typed: false, diags: limit };
-  }
-  if found.len() == 0 {
-    return mt;
-  }
-  ModuleTypes { ...mt, all_well_typed: false, diags: found }
+  if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }
 }
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
@@ -53099,7 +53142,17 @@ function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Ty
     }
   }
   member = s.resolved_member(member, receiver);
-  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: receiver_spelling(receiver) }), ty: ft, known: true }
+}
+
+// The spelling of the type t of a receiver, for the monomorphiser. A declared
+// type parameter has its name. A type with an unknown part has no spelling.
+function receiver_spelling(t: typeinfo.Type): string {
+  let named = named_tparams(t);
+  if type_contains_unknown(named) {
+    return "";
+  }
+  typeinfo.spelling(named)
 }
 
 // annotate_read is annotate_typed for a value that no destination settles
@@ -54926,7 +54979,7 @@ function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   let out: ast.Expr[] = [];
   for i in 0..n {
     if let ast.ExprIdent(id) = e {
-      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false }));
+      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" }));
     } else {
       out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
     }
@@ -56341,7 +56394,7 @@ function qualified_variant_ref(id: ast.ExprIdent, want: typeinfo.Type, s: Scope)
   if member.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { ...id, name: s.settled_variant(id.name) });
   }
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util.NameIndex): ast.Expr {
@@ -70649,6 +70702,10 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
   }
   // Arithmetic over a call or a value block settles each operand. The call has its own site.
   if let ast.ExprBinary(b) = e {
+    // An operator does not take a float literal and an integer literal.
+    if lit_arg_holds_float(b.left) != lit_arg_holds_float(b.right) {
+      return e;
+    }
     if !int_literal_tree(e) && !float_literal_tree(e) {
       return ast.binary(b.op, lit_settle_arg(b.left, tag), lit_settle_arg(b.right, tag), b.line, b.col, b.ty);
     }
@@ -70662,6 +70719,27 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
     return literals.settle_float_expr(e);
   }
   literals.settle_int_tree(e, tag)
+}
+
+// lit_arg_holds_float is true when the argument e holds a float literal.
+function lit_arg_holds_float(e: ast.Expr): bool {
+  if int_literal_tree(e) {
+    return false;
+  }
+  if float_literal_tree(e) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return lit_arg_holds_float(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_arg_holds_float(b.left) || lit_arg_holds_float(b.right);
+  }
+  let values = lit_read_values(e);
+  if values.len() > 0 {
+    return values.any(lit_arg_holds_float);
+  }
+  literals.branch_leaves(e, []).0.any(lit_arg_holds_float)
 }
 
 // lit_number_branch is true for a value block with a branch that yields a
@@ -70986,7 +71064,7 @@ function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
   if want.is_tuple {
     let elems: ast.Expr[] = [];
     for i in 0..want.args.len() {
-      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false });
+      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false, obj_ty: "" });
       elems = elems.append(lit_float_read(part, want.args[i]));
     }
     return ast.ExprTuple(ast.ExprTuple { elements: elems, line: expr_line(e), col: expr_col(e) });

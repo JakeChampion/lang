@@ -1,18 +1,19 @@
 import "./ssa";
 import "./ssacreditflowgraph" as graph;
 import "./ssacreditincoming" as incoming;
+import "./ssacreditorigin" as origin;
 import "./ssacreditreuse" as reuse;
 import "./ssacredithelper" as helper;
 import "./util";
 
-struct Value { kind: i32, scalar: i32 }
+struct Value { kind: origin.Credit, scalar: i32 }
 
 struct State { ids: i32[], values: Value[], called: bool, error: string }
 
 function initial(ids: i32[]): State {
   let values: Value[] = [];
   for index in 0..ids.len() {
-    values = values.append(Value { kind: -1, scalar: 0 });
+    values = values.append(Value { kind: origin.UnsetCredit, scalar: 0 });
   }
   State { ids: ids, values: values, called: false, error: "" }
 }
@@ -27,32 +28,32 @@ function call(s: State, op: ssa.SInst, block: i32, site: incoming.Site): State {
   if op.str != site.consumer || op.args[0] != site.argument || op.args[1] != site.incoming || site.parameter != 0 || site.words != 2 {
     return State { ...s, error: "continuation call site mismatch" };
   }
-  State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), Value { kind: 1, scalar: 0 }), called: true }
+  State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), Value { kind: origin.RootCredit, scalar: 0 }), called: true }
 }
 
 function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBlock, predecessor: State, site: incoming.Site): State {
   if op.kind_tag == ssa.CallIns {
     return call(s, op, b.id, site);
   }
-  let value = Value { kind: -1, scalar: 0 };
+  let value = Value { kind: origin.UnsetCredit, scalar: 0 };
   if op.kind_tag == ssa.ParamIns && op.imm == 0 {
-    value = Value { kind: 0, scalar: site.input };
+    value = Value { kind: origin.ScalarCredit, scalar: site.input };
   } else if op.kind_tag == ssa.ConstIntIns {
-    value = Value { kind: 0, scalar: op.imm };
+    value = Value { kind: origin.ScalarCredit, scalar: op.imm };
   } else if op.kind_tag == ssa.CopyIns {
     value = s.values[util.index_of_i32(s.ids, op.args[0])];
   } else if op.kind_tag == ssa.PhiIns {
     let pos = util.index_of_i32(b.preds, previous.id);
     value = predecessor.values[util.index_of_i32(s.ids, op.args[pos])];
   }
-  if s.called && value.kind < 0 {
+  if s.called && value.kind == origin.UnsetCredit {
     return State { ...s, error: "spent reference in wrapper continuation" };
   }
   State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) }
 }
 
 function returned(s: State, value: i32): string {
-  if !s.called || s.values[util.index_of_i32(s.ids, value)].kind != 1 {
+  if !s.called || s.values[util.index_of_i32(s.ids, value)].kind != origin.RootCredit {
     return "continuation must return owned consumer result";
   }
   ""
@@ -96,7 +97,7 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, site: incoming.Site): st
       let destination = b.term.target;
       if b.term.kind_tag == ssa.BrIfTerm {
         let condition = s.values[util.index_of_i32(s.ids, b.term.cond)];
-        if condition.kind != 0 || condition.scalar < 0 || condition.scalar > 1 {
+        if condition.kind != origin.ScalarCredit || condition.scalar < 0 || condition.scalar > 1 {
           return "exact continuation Boolean required";
         }
         destination = if condition.scalar == 1 { b.term.t } else { b.term.f };

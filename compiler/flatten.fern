@@ -608,7 +608,7 @@ function serve_ref(qual: string, name: string): ast.Expr {
   if qual.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   }
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function import_prefixes(mod: ast.Module, ids: string[], pfxs: string[]): string[] {
@@ -928,7 +928,7 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   for i in 1..c.args.len() {
     rest = rest.append(c.args[i]);
   }
-  let callee = ast.ExprFieldAccess { ...fa, obj: c.args[0], ty: "" };
+  let callee = ast.ExprFieldAccess { ...fa, obj: c.args[0], ty: "", obj_ty: "" };
   Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: rest }))
 }
 
