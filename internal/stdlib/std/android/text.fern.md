@@ -826,13 +826,19 @@ A line breaks at a space. A word that is wider than the room breaks between two 
 <<lines>>=
 // The lines of `s` in `room` pixels. A line feed in `s` starts a new line.
 pub function wrap(fs: Fonts, w: i32, px: i32, s: string, room: i32): string[] {
+  spans(s, wrap_ranges(fs, w, px, s, room))
+}
+
+// The characters of `s` in each range of `ranges`: from the index of its
+// first character up to the index after its last one.
+pub function spans(s: string, ranges: (i32, i32)[]): string[] {
   let at = starts(s);
-  let lines: string[] = [];
-  for r in wrap_ranges(fs, w, px, s, room) {
+  let out: string[] = [];
+  for r in ranges {
     let (a, b) = r;
-    lines = lines.append(cut(s, at, a, b));
+    out = out.append(cut(s, at, a, b));
   }
-  lines
+  out
 }
 
 // The byte index of each character of `s`, and then the length of `s`.

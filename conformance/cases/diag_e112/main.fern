@@ -1,0 +1,58 @@
+// A `usize` that a program reads from a value with `mem.Drop` can name memory
+// that `drop` frees. The compiler keeps the value for as long as the `usize`
+// lives. It cannot do that for a value of a branch or of a loop body when
+// the `usize` lives past that block, so the read is an error.
+// A value in the block that uses the `usize` is valid.
+
+import "core/mem";
+
+struct Blk { h: usize }
+
+impl mem.Drop for Blk {
+  function (self: Blk) drop(): () {
+    buf_free(self.h);
+  }
+}
+
+@noinline
+function make(n: i32): Blk {
+  Blk { h: buf_new(n) }
+}
+
+function from_a_branch(c: bool): string {
+  let b: Blk = make(8);
+  let h: usize = if c {
+    let a: Blk = make(8);
+    a.h
+  } else {
+    b.h
+  };
+  buf_push(h, "x");
+  buf_take(h)
+}
+
+function from_a_loop(n: i32): string {
+  let b: Blk = make(8);
+  let h: usize = b.h;
+  for i in 0..n {
+    let a: Blk = make(8);
+    h = a.h;
+  }
+  buf_push(h, "y");
+  buf_take(h)
+}
+
+function valid(c: bool): string {
+  let a: Blk = make(8);
+  let b: Blk = make(8);
+  let h: usize = if c { a.h } else { b.h };
+  buf_push(h, "z");
+  buf_take(h)
+}
+
+function main(): i32 {
+  print(from_a_branch(args().len() > 5));
+  print(from_a_loop(args().len()));
+  print(valid(args().len() > 5));
+  0
+}

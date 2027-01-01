@@ -254,13 +254,13 @@ times that of the console. A slow phone does not reach the highest speeds.
 | Sound | The two square waves with their envelope and the sweep, the wave from a table, and the noise. A program can also make a sound with only the volume. A frame of sound is the mean of the level over its time. |
 | Timer | DIV and TIMA from one counter of 16 bits. |
 | Colour model | The palettes of 15 bits, the attributes of the tiles, the two banks of the memory of the display, the 8 banks of the memory of the console, the processor at two times its speed, and the copy to the memory of the display. |
-| Cartridge | A ROM with no chip, and the chips MBC1, MBC2, MBC3 and MBC5 with their memory. An MBC3 can have 8 banks of memory. |
+| Cartridge | A ROM with no chip, and the chips MBC1, MBC2, MBC3, MBC5 and MBC7 with their memory. An MBC3 can have 8 banks of memory. |
 | Clock | The clock of an MBC3 cartridge follows the time of the phone, also while the app does not run. |
 | Battery | The memory of a cartridge with a battery goes in a file when the person leaves the machine, and comes back when the ROM starts again. |
 
 The machine does not have these parts:
 
-- The infrared port and the motor of a cartridge that shakes.
+- The infrared port.
 - The program that the console runs before a cartridge. The machine
   starts with the registers and the tiles that this program leaves.
 
@@ -281,6 +281,7 @@ the console they do.
 | Copies | The four copies of memory: at once, between two pictures, at the end of a line, and for a queue of the sound. |
 | Cartridge | A plain memory of 32 KB, a flash memory of 64 KB or 128 KB, or a small memory with a serial line (EEPROM) of 512 bytes or 8 KB. A text in the ROM tells the kind. The length of the first request tells the size of a small memory. |
 | Clock | The clock of a cartridge gives the date and the time of the phone. |
+| Motor and sensors | The motor of a cartridge that shakes, and the sensors of how the person holds the console, of its turn and of the light. |
 
 The second machine does not have these parts:
 
@@ -288,7 +289,6 @@ The second machine does not have these parts:
   parts of the machine get the time of an instruction after it ends.
 - A list of games. A ROM that does not have the text of its memory gets
   a plain memory.
-- The sensors of a cartridge.
 - The values that the console gives for a read of an address with no
   memory.
 
@@ -317,7 +317,7 @@ The third machine does not have these parts:
 | Part | What it does |
 |---|---|
 | Processor | Each instruction of the 65C816, with its two widths of a register, the decimal numbers and the interrupts. Each read and each write takes the time of its part of the address space. |
-| Display | The modes 0 to 7 with the scroll of a column, the turned background, the objects, the windows, the sums of colours and the mosaic effect. It draws one line at a time. It has the limits of 32 objects and of 34 tiles on a line. |
+| Display | The modes 0 to 7 with the scroll of a column, the turned background, the objects, the windows, the sums of colours and the mosaic effect. It draws one line at a time. It has the limits of 32 objects and of 34 tiles on a line. A GPU shows all of the 512 dots of a line in the modes 5 and 6, and all lines of two half pictures. |
 | Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
 | Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
 | Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
@@ -333,8 +333,6 @@ The fourth machine does not have these parts:
   the name of the chip, and the machine does not start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
-- All of the 512 dots of a line in the modes 5 and 6. A pixel of the
-  display is the mean of two dots.
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
 - The mouse and the light gun.
 
@@ -368,7 +366,7 @@ The fifth machine does not have these parts:
 |---|---|
 | Main processor | Each instruction of the 68000, with its flags and its time. |
 | Sound processor | The Z80 of the fifth machine, with its window to the ROM and the time that it waits there. |
-| Display | The two planes with the scroll of lines and columns, the window, the sprites with the limits of a line, the shadow and the light, and the pictures of 256 and 320 dots. It has the pictures of 224 and 240 lines, and those with two fields. |
+| Display | The two planes with the scroll of lines and columns, the window, the sprites with the limits of a line, the shadow and the light, and the pictures of 256 and 320 dots. It has the pictures of 224 and 240 lines. A GPU shows all lines of a picture with two fields, such as that of two players in one game. |
 | Copies | The copies from the ROM and the memory, the fill, and the copy in the memory of the display. |
 | Sound | The chip YM2612 with its six channels, its samples and its timers, and the chip of the fifth machine. |
 | Pad | The six buttons and MODE. |
@@ -386,6 +384,26 @@ The sixth machine does not have these parts:
 - A change of a colour in the middle of a line. The change shows from the next
   line.
 - The mouse, the light gun, and the device for four pads.
+
+## The cartridges that shake and feel
+
+Some cartridges of the Game Boy and the Game Boy Advance have a motor or a
+sensor. The header of the ROM tells which one.
+
+| Part of the cartridge | Part of the phone |
+|---|---|
+| The motor of a cartridge with the chip MBC5, or at the pins of the second machine | The motor, if VIBRATION is ON |
+| The sensor of how the person holds the console, with the chip MBC7 or in the second machine | The acceleration sensor |
+| The sensor of a turn | The gyroscope |
+| The sensor of the light of the sun | The light sensor. It starts at 200 lux, so most rooms are dark for the game. |
+
+A sensor of the phone is on only while such a game runs. It is off in a game of
+two persons, because the two phones must do the same work.
+
+No free document tells each direction of these sensors, and no test with a
+console was possible. If a game moves the wrong way, change TILT in the
+settings. FLIP X turns left and right round, and also the direction of a turn.
+FLIP Y turns up and down round.
 
 ## The settings
 
@@ -441,6 +459,8 @@ run of characters.
 | `ppu.fern` | The display. |
 | `apu.fern` | The sound. |
 | `cart.fern` | The header of a ROM and the chips of the cartridges. |
+| `tilt.fern` | The sensor and the memory of the chip MBC7. |
+| `shake.fern` | The motor of the phone, which follows that of a cartridge. |
 | `gb.fern` | The machine: it starts a ROM, runs it for a count of cycles, takes the buttons, and gives the picture and the sound. |
 | `console.fern` | The machines behind one face. The header of a ROM tells which machine runs it. |
 | `advance/gba.fern` | The second machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
@@ -453,6 +473,7 @@ run of characters.
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
+| `advance/motion.fern` | The motor and the sensors of a cartridge of the second machine. |
 | `block.fern` | The block of memory of a machine, and the sound that waits in it. All machines from the third use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
@@ -469,6 +490,7 @@ run of characters.
 | `sega/cpu.fern`, `sega/bus.fern`, `sega/state.fern` | The processor, the address space with the ports, and the block of memory of the fifth machine. |
 | `sega/vdp.fern`, `sega/classic.fern`, `sega/psg.fern` | The display, its first modes, and the sound of the fifth machine. |
 | `sega/cart.fern` | The header and the mark of a ROM of the fifth machine, and the places of its banks. |
+| `fine.fern` | The picture with 512 dots in a line, or with the lines of two half pictures, for the fourth and the sixth machine. |
 | `drive/drive.fern` | The sixth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `drive/cpu.fern`, `drive/bus.fern`, `drive/port.fern`, `drive/state.fern` | The main processor, its address space, that of the sound processor with the ports of both, and the block of memory of the sixth machine. |
 | `drive/vdp.fern`, `drive/rows.fern`, `drive/fm.fern` | The display with its copies, the line of the picture, and the FM sound of the sixth machine. |

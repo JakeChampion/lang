@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -170,9 +169,6 @@ func TestSecretPagesRefusedOffNativeHosts(t *testing.T) {
 	prog, err := parser.Parse(`function main(): i32 { unsafe { return secret_map(4096i64) as i32; } }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
-	}
-	if _, err := checker.Check(prog); err != nil {
-		t.Fatalf("check: %v", err)
 	}
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http", "arm64-freestanding", "x86-64-freestanding"} {
 		vs := platforms.Enforce(prog, target)

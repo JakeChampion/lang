@@ -131,6 +131,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/ui/scene":                    "atomics,cabi,fs,now",
 	"std/android/ui/sim":                      "arena,atomics,cabi,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
 	"std/android/ui/web":                      "arena,atomics,cabi,env,fs,log,mmio,now,pollable,privileged,proc,random,reactor,signal,stdin,stdout,tcp,uring",
+	"std/android/vibrator":                    "atomics,cabi,now",
+	"std/android/vibrator/bindings":           "cabi",
 	"std/android/video":                       "cabi",
 	"std/android/video/capabilities":          "cabi",
 	"std/android/video/capabilities/bindings": "cabi",

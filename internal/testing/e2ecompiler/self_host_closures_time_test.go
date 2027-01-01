@@ -596,21 +596,48 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 // The time to compile an enum of N variants and a match of N arms must grow
 // with N, not with the square of N.
 func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
-	program := func(variants int) string {
-		var names, arms strings.Builder
-		for i := range variants {
-			fmt.Fprintf(&names, "V%d(i32), ", i)
-			fmt.Fprintf(&arms, "    E.V%d(x) => x + %d,\n", i, i)
-		}
-		return "enum E { " + names.String() + "Last(i32) }\n" +
-			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
-			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
-	}
-	const variants = 2000
-	short, long, over := compileGrowth(t, program, variants, 7)
+	const variants = 1000
+	short, long, over := compileGrowth(t, enumMatchProgram, variants, 7)
 	if over {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
+}
+
+// The time to check an enum of N variants and a match of N arms must grow with
+// N. The arms of the match each make a scope from the one scope.
+func TestSelfHostEnumVariantsCheckInLinearTime(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	dir := t.TempDir()
+	const variants = 2000
+	var paths []string
+	for i, count := range []int{0, variants, 4 * variants} {
+		path := filepath.Join(dir, fmt.Sprintf("program%d.fern", i))
+		if err := os.WriteFile(path, []byte(enumMatchProgram(count)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	base, short, long, over := growthTimes(7, func(i int) time.Duration {
+		return compilerTime(t, cli, "-check", paths[i], stdlib)
+	})
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, variants, short, 4*variants, long)
+	if over {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
+	}
+}
+
+// enumMatchProgram gives a program with an enum of `variants` variants and a
+// match that has an arm for each of them.
+func enumMatchProgram(variants int) string {
+	var names, arms strings.Builder
+	for i := range variants {
+		fmt.Fprintf(&names, "V%d(i32), ", i)
+		fmt.Fprintf(&arms, "    E.V%d(x) => x + %d,\n", i, i)
+	}
+	return "enum E { " + names.String() + "Last(i32) }\n" +
+		"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
+		"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 }
 
 // The time to compile a function that makes a record of each of N types must

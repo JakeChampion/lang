@@ -774,6 +774,100 @@ function test_state(): test.TestOutcome {
   test.assert_eq(got + gb.resume(other, kept).to_string(), "true true true true false false")
 }
 
+// The cartridge types with a motor shake with the bit 3 of the register of the
+// banks, and the other types have a bank there. A short shake counts also
+// after it ends.
+function test_motor(): test.TestOutcome {
+  let got = "";
+  for kind in [0x1B, 0x1E] {
+    let m = machine(testrom.cartridge(kind, 4, 2, testrom.STAY));
+    bus.write(m.g, 0x0000, 0x0A);
+    bus.write(m.g, 0x4000, 0x09);
+    bus.write(m.g, 0xA000, 0x33);
+    got += gb.shook(m).to_string() + " " + gb.shook(m).to_string() + " ";
+    bus.write(m.g, 0x4000, 0x01);
+    got += bus.read(m.g, 0xA000).to_string() + " " + gb.shook(m).to_string() + " ";
+    bus.write(m.g, 0x4000, 0x08);
+    bus.write(m.g, 0x4000, 0x00);
+    got += gb.shook(m).to_string() + " " + gb.shook(m).to_string() + "|";
+    gb.release(m);
+  }
+  test.assert_eq(got, "false false 255 false false false|true true 51 true true false|")
+}
+
+// The sensor of an MBC7 gives the level that the program catches. A left side
+// that is down makes x larger, and a lower side that is down makes y smaller.
+function test_tilt(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0x22, 0, 2, testrom.STAY));
+  defer gb.release(m);
+  let level = (): string => (bus.read(m.g, 0xA030) << 8 | bus.read(m.g, 0xA020)).to_string() + " " + (bus.read(m.g, 0xA050) << 8 | bus.read(m.g, 0xA040)).to_string() + "|";
+  let got = level();
+  bus.write(m.g, 0x0000, 0x0A);
+  got += level();
+  bus.write(m.g, 0x4000, 0x40);
+  got += level();
+  for (x, y) in [(0.0f32, 0.0f32), (1.0f32, 0.5f32), (-1.0f32, 0.0f32)] {
+    gb.held(m, x, y);
+    bus.write(m.g, 0xA000, 0x55);
+    bus.write(m.g, 0xA010, 0xAA);
+    got += level();
+  }
+  gb.held(m, 0.0f32, 0.0f32);
+  bus.write(m.g, 0xA010, 0xAA);
+  test.assert_eq(got + level(), "65535 65535|65535 65535|32768 32768|33232 33232|33344 33176|33120 33232|33120 33232|")
+}
+
+// Sends the low `count` bits of `v` to the memory with a serial line of an
+// MBC7, the high one first.
+function serial_bits(g: mem.Gb, v: i32, count: i32): () {
+  for k in 0..count {
+    let bit = v >> count - 1 - k & 1;
+    bus.write(g, 0xA080, 0x80 | bit << 1);
+    bus.write(g, 0xA080, 0xC0 | bit << 1);
+  }
+}
+
+// A whole command. The result is the 16 bits that the memory sends.
+function serial_command(g: mem.Gb, v: i32, count: i32): string {
+  bus.write(g, 0xA080, 0x00);
+  bus.write(g, 0xA080, 0x80);
+  serial_bits(g, v, count);
+  let out = 0;
+  for k in 0..16 {
+    bus.write(g, 0xA080, 0x80);
+    bus.write(g, 0xA080, 0xC0);
+    out = out << 1 | bus.read(g, 0xA080) & 1;
+  }
+  bus.write(g, 0xA080, 0x00);
+  out.to_string() + " "
+}
+
+// The commands start with a 1. They are: read 10, write 01, erase 11, and 00
+// with 11 to open, 00 to close, 10 to erase all and 01 to write all.
+function test_serial_memory(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0x22, 0, 2, testrom.STAY));
+  defer gb.release(m);
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0x4000, 0x40);
+  let read = (unit: i32): string => serial_command(m.g, 0x600 | unit, 11);
+  let got = read(5);
+  let closed = serial_command(m.g, (0x500 | 5) << 16 | 0x1234, 27);
+  got += read(5) + gb.unsaved(m).to_string() + " ";
+  let opened = serial_command(m.g, 0x4C0, 11);
+  let wrote = serial_command(m.g, (0x500 | 5) << 16 | 0x1234, 27);
+  got += read(5) + read(6) + gb.unsaved(m).to_string() + " ";
+  let kept = gb.saved(m);
+  got += kept.len().to_string() + " " + (kept[10] as i32).to_string() + " ";
+  let erased = serial_command(m.g, 0x700 | 5, 11);
+  got += read(5);
+  let all = serial_command(m.g, 0x440 << 16 | 0x0102, 27);
+  got += read(0) + read(127);
+  let shut = serial_command(m.g, 0x400, 11);
+  let none = serial_command(m.g, 0x480, 11);
+  got += read(9);
+  test.assert_eq(got + gb.restore(m, kept).to_string() + " " + read(5), "65535 65535 false 4660 65535 true 256 52 65535 258 258 258 true 4660 ")
+}
+
 function main(): i32 {
   let r = test.new("android gb machine");
   r = r.it("the header of a ROM", test_header);
@@ -814,5 +908,8 @@ function main(): i32 {
   r = r.it("the buttons of the ROM of the app", test_demo_buttons);
   r = r.it("a state of the machine", test_state);
   r = r.it("a cable", test_cable);
+  r = r.it("the motor of a cartridge", test_motor);
+  r = r.it("the sensor of a cartridge that the person tilts", test_tilt);
+  r = r.it("the memory with a serial line of that cartridge", test_serial_memory);
   r.finish()
 }

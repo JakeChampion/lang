@@ -19,6 +19,7 @@ import "./control";
 import "./demo";
 import "./free";
 import "./keys";
+import "./mem";
 import "./panel";
 import "./party";
 import "./testrom";
@@ -53,11 +54,13 @@ function free_frame(own f: draw.Frame): () {
 // get, `far` how far the download is, `came` the bytes that it gives, and
 // `gone` the count of the downloads that the app removed. `taps` counts the
 // vibrations, `turned` is the way that the screen turns, `axes` are those of
-// the controller, and `wide` tells that the window is H by W.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
+// the controller, `wide` tells that the window is H by W,
+// `shakes` are the orders for the motor of the phone, and `senses` the sensors
+// that the app asked for.
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32], shakes: Cell[string], senses: Cell[string] }
 
 function new_log(): Log {
-  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) }
+  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0), shakes: cell_new(""), senses: cell_new("") }
 }
 
 // The bytes of the file `path`, or no byte.
@@ -127,6 +130,14 @@ function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: O
   compose.composed(f, draw.rgb(0, 0, 0), over, small, to);
 }
 
+// The phone lies with its left side down.
+function sensed(l: Log, kind: i32): f32[] {
+  if !l.senses.get().ends_with(kind.to_string()) {
+    l.senses.set(l.senses.get() + kind.to_string());
+  }
+  [9.80665f32, 0.0f32, 0.0f32]
+}
+
 function fake(f: draw.Frame, l: Log): control.Device {
   control.Device {
     read: (path: string): string => text(l, path),
@@ -162,6 +173,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     fetched: (name: string): u8[] => l.came.get(),
     forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
     phone: (): string => "PHONE",
+    shake: (ms: i32): () => l.shakes.set(l.shakes.get() + ms.to_string() + " "),
+    sense: (kind: i32): f32[] => sensed(l, kind),
   }
 }
 
@@ -501,7 +514,7 @@ function test_settings(): test.TestOutcome {
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
   let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
-  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0| 0 0 false 2 0 true 0")
+  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0|tilt 0| 0 0 false 2 0 true 0")
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -784,6 +797,38 @@ function test_vibration_and_turn(): test.TestOutcome {
   again = fingers(again, l, 0, a);
   free_machine(s);
   test.assert_eq(got + (l.taps.get() - then).to_string() + " " + l.turned.get().to_string(), "0 1 1 false 0 1")
+}
+
+// The motor of the phone runs with that of the cartridge, and it stops when the
+// machine waits. With the setting off, it does not run.
+function test_motor(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let rom = testrom.cartridge(0x1C, 0, 2, testrom.joined([[0x3E, 0x08, 0xEA, 0x00, 0x40], testrom.STAY]));
+  let s = frames(control.imported(shown(f, l), "shakes.gb", rom), 0, 5);
+  let got = l.shakes.get() + "|";
+  s = back(s);
+  got += l.shakes.get() + "|";
+  s = frames(at(control.App { ...s, felt: false, page: ui.PLAY }, android.Resume), 5, 5);
+  defer free_machine(s);
+  test.assert_eq(got + l.shakes.get(), "4000 |4000 0 |4000 0 ")
+}
+
+// A cartridge with a sensor turns on the sensor of the phone while the machine
+// runs, and the setting TILT turns an axis round.
+function test_sensor(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let level = (t: control.App): string => if let Some(console.Classic(m)) = t.machine { mem.get(m.g, mem.CLOCK_WORDS).to_string() + " " } else { "none" };
+  let s = frames(control.imported(shown(f, l), "tilts.gb", testrom.cartridge(0x22, 0, 2, testrom.STAY)), 0, 3);
+  let got = level(s);
+  s = at(s, android.Pause);
+  got += l.senses.get() + " ";
+  s = frames(at(control.App { ...s, tilt: 1 }, android.Resume), 3, 3);
+  defer free_machine(s);
+  test.assert_eq(got + level(s) + l.senses.get(), "33344 10 33120 101")
 }
 
 // Each page fits a wide window, and a finger finds the buttons there.
@@ -1404,6 +1449,8 @@ function main(): i32 {
   r = r.it("the places of the buttons", test_places);
   r = r.it("a controller", test_controller);
   r = r.it("the vibration and the turn of the screen", test_vibration_and_turn);
+  r = r.it("the motor of a cartridge", test_motor);
+  r = r.it("the sensor of a cartridge", test_sensor);
   r = r.it("a wide window", test_wide_window);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);

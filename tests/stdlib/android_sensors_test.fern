@@ -1,0 +1,28 @@
+// Tests of the part of std/android/sensors that needs no device. The
+// emulator check of tests/android/sensors tests the other parts.
+import "core/iter";
+import "std/android/sensors";
+import "std/test";
+
+// A phone stands on its side: the side x is up for one quarter of a turn, and
+// the side away from y for two.
+function test_turned(): test.TestOutcome {
+  let shown = (values: f32[], quarters: i32): string => sensors.turned(values, quarters).map((v: f32): string => v.to_string()).join(" ");
+  let up: f32[][] = [[0.0f32, 9.0f32, 1.0f32], [9.0f32, 0.0f32, 1.0f32], [0.0f32, -9.0f32, 1.0f32], [-9.0f32, 0.0f32, 1.0f32]];
+  let right: f32[][] = [[9.0f32, 0.0f32, 1.0f32], [0.0f32, -9.0f32, 1.0f32], [-9.0f32, 0.0f32, 1.0f32], [0.0f32, 9.0f32, 1.0f32]];
+  for k in 0..4 {
+    if shown(up[k], k).replace("-0", "0") != "0 9 1" {
+      return test.Fail(f"{k} quarters, up: {shown(up[k], k)}");
+    }
+    if shown(right[k], k).replace("-0", "0") != "9 0 1" {
+      return test.Fail(f"{k} quarters, right: {shown(right[k], k)}");
+    }
+  }
+  test.assert_eq(shown([3.0f32], 1), "3")
+}
+
+function main(): i32 {
+  let r = test.new("std/android/sensors");
+  r = r.it("the values follow the turn of the screen", test_turned);
+  r.finish()
+}

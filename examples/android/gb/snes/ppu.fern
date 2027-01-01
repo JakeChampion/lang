@@ -1,6 +1,7 @@
 // The registers of the display of the SNES machine, from 2100 to 213F, and
 // its three memories. draw.fern makes the lines from them.
 import "../block";
+import "../fine";
 import "./state";
 
 function get(g: block.Block, word: i32): i32 {
@@ -264,9 +265,20 @@ pub function started(g: block.Block): () {
   set(g, state.OBJECT_FLAGS, 0);
 }
 
+// The picture with 512 dots in a line.
+pub function fine_of(g: block.Block): fine.Fine {
+  fine.of(g, get(g, state.WHOLE))
+}
+
+// The half picture that the fine lines are, or -1 for a whole one.
+function half(g: block.Block): i32 {
+  if fine.lines(fine_of(g)) > 0 && (last(g, 0x33) & 1) != 0 { get(g, state.FIELD) } else { -1 }
+}
+
 // The lines of a picture are over: the picture shows.
 pub function ended(g: block.Block): () {
   block.copy(g, state.FRONT, state.BACK, state.LCD_W * state.LCD_H * 2);
+  fine.ended(fine_of(g), fine.Plain { from: state.BACK, stride: state.LCD_W, w: state.LCD_W, h: state.LCD_H }, half(g));
   set(g, state.FRAMES, get(g, state.FRAMES) + 1);
   if !dark(g) {
     object_address(g);

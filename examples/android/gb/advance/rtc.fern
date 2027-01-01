@@ -3,7 +3,10 @@
 // line in the bit 0, a data line in the bit 1 and a select line in the
 // bit 2. A command is one byte, and the bytes of its data follow, each
 // with its low bit first.
+import "./motion";
 import "./state";
+
+// motion.fern has the other parts of a cartridge at these pins.
 
 // The words of the clock.
 const STEP: i32 = 116;
@@ -175,7 +178,7 @@ function pins(g: state.Gba, v: i32): () {
 pub function read(g: state.Gba, a: i32): i32 {
   let driven = state.get(g, DRIVEN);
   if (a & 0xFE) == 0xC4 {
-    return state.get(g, PINS) & driven | (5 | state.get(g, OUT) << 1) & ~driven;
+    return state.get(g, PINS) & driven | (1 | state.get(g, OUT) << 1 | motion.wires(g)) & ~driven;
   }
   if (a & 0xFE) == 0xC6 { driven } else { state.get(g, READS) }
 }
@@ -185,8 +188,10 @@ pub function write(g: state.Gba, a: i32, v: i32): () {
   let at = a & 0x01FFFFFE;
   if at == 0xC4 {
     pins(g, v & 15);
+    motion.pins(g, v, state.get(g, DRIVEN));
   } else if at == 0xC6 {
     state.set(g, DRIVEN, v & 15);
+    motion.pins(g, state.get(g, PINS), v & 15);
   } else if at == 0xC8 {
     state.set(g, READS, v & 1);
   }

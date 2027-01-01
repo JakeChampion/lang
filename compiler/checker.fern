@@ -2667,7 +2667,7 @@ function drop_full_memos(q: Queries): () {
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles, AskLiteralJoin }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2682,6 +2682,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskLiteralBound => 8,
     AskNoLiteral => 9,
     AskReadSettles => 10,
+    AskLiteralJoin => 11,
   }
 }
 
@@ -9895,7 +9896,7 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
   }
   let mixed = types.any((t: typeinfo.Type) => !type_eq(t, types[0]));
   // An integer literal local in a field does not become a float.
-  if !mixed || values.any((v: ast.Expr) => integer_local_field(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => typeinfo.is_tuple(t) && typeinfo.is_tuple(types[0]) || same_struct(t, types[0])) {
+  if !mixed || values.any((v: ast.Expr) => integer_local_field(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => tuples_in_arrays(t, types[0]) || same_struct(t, types[0])) {
     return t_unknown("the fields do not join");
   }
   let ast.ExprArray(fields) = astbuild.e_array_at(values, sl.line, sl.col) else {
@@ -9982,12 +9983,12 @@ function literal_bound_width(sl: ast.ExprStructLit, ssig: StructSig, tp: string,
     return bound;
   }
   for e in es {
-    if !int_literal_side(e, s) {
+    if !int_literal_side(e, s) && !lit_read_integers(e, s) {
       return bound;
     }
   }
   for e in es {
-    if wide_int_tree(e) {
+    if wide_int_tree(e) || lit_read_parts(e).any(wide_int_tree) {
       return typeinfo.t_i64();
     }
   }
@@ -16203,6 +16204,15 @@ function stdlib_only_wrapper(name: string): string {
   if name == "open_writer_with" {
     return "filesystem.writer_with from \"std/filesystem\"";
   }
+  if name == "secret_map" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
+  if name == "secret_lock" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
+  if name == "secret_unmap" {
+    return "secret.new from \"std/crypto/secret\"";
+  }
   if name == "open_dir" {
     return "filesystem.directory from \"std/filesystem\"";
   }
@@ -16970,13 +16980,49 @@ function mx_variant_beside_union(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function mx_elem_store(e: ast.Expr, elem: typeinfo.Type): VbStore {
+  let es: ast.Expr[] = if let ast.ExprArray(ea) = e { ea.elements } else { [] };
+  VbStore { t: elem, e: mx_shared_literal(es) }
+}
+
+// mx_shared_literal is an element that stands for each element of es. A part
+// that is a literal in each element stays a literal, and each other part is
+// unknown, so `[(c, 2)]` gives a tuple with an unknown part and `2`.
+function mx_shared_literal(es: ast.Expr[]): ast.Expr {
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-  if let ast.ExprArray(ea) = e {
-    if ea.elements.len() > 0 && mx_unsettled_elements(ea.elements) {
-      return VbStore { t: elem, e: ea.elements[0] };
-    }
+  if es.len() == 0 {
+    return none;
   }
-  VbStore { t: elem, e: none }
+  if mx_unsettled_elements(es) {
+    return es[0];
+  }
+  if let ast.ExprTuple(first) = es[0] {
+    let parts: ast.Expr[] = [];
+    for i in 0..first.elements.len() {
+      let column: ast.Expr[] = [];
+      for x in es {
+        let ast.ExprTuple(t) = x else {
+          return none;
+        };
+        if t.elements.len() != first.elements.len() {
+          return none;
+        }
+        column = column.append(t.elements[i]);
+      }
+      parts = parts.append(mx_shared_literal(column));
+    }
+    return ast.ExprTuple(ast.ExprTuple { ...first, elements: parts });
+  }
+  if let ast.ExprArray(first) = es[0] {
+    let inner: ast.Expr[] = [];
+    for x in es {
+      let ast.ExprArray(a) = x else {
+        return none;
+      };
+      inner = util.append_all(inner, a.elements);
+    }
+    return ast.ExprArray(ast.ExprArray { ...first, elements: [mx_shared_literal(inner)] });
+  }
+  none
 }
 
 function mx_map_value_store(e: ast.Expr, value: typeinfo.Type): VbStore {
@@ -17373,6 +17419,30 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   let out: typeinfo.Type[] = [];
   for i in 0..types.len() {
     out = out.append(mx_struct_arm_target(exprs[i], types[i], targets, join_scope(scopes, i)));
+  }
+  mx_literal_call_arms(out, exprs, scopes)
+}
+
+// mx_literal_call_arms is types with the integer type of the first typed arm
+// at each arm that is a generic call that only integer literals bind, such as
+// `id(5)`. The order of the arms has no effect.
+function mx_literal_call_arms(types: typeinfo.Type[], exprs: ast.Expr[], scopes: Scope[]): typeinfo.Type[] {
+  let open: bool[] = [];
+  let typed = t_unknown("no typed arm");
+  for i in 0..types.len() {
+    let s = join_scope(scopes, i);
+    let call = is_integer(types[i]) && !int_literal_tree(exprs[i]) && integer_literal_call(exprs[i], s);
+    open = open.append(call);
+    if is_unknown(typed) && !call && is_integer(types[i]) && !is_poly_int(types[i]) && typed_join_value(exprs[i], s) {
+      typed = types[i];
+    }
+  }
+  if is_unknown(typed) {
+    return types;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..types.len() {
+    out = out.append(if open[i] { typed } else { types[i] });
   }
   out
 }
@@ -20448,7 +20518,7 @@ function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
   if kind != 0 || !ast.read_side_tree(e) && !block_operand(e) {
     return kind;
   }
-  if int_literal_side(e, s) {
+  if int_literal_side(e, s) || lit_read_integers(e, s) {
     return 1;
   }
   if number_literal_side(e, s) { 2 } else { 0 }
@@ -24222,11 +24292,22 @@ function no_joined_prefix(): JoinedPrefix {
   JoinedPrefix { t: t_unknown("no joined element"), count: 0 }
 }
 
+// tuples_in_arrays is true for two tuples, or for two arrays, at the same
+// depth, of tuples.
+function tuples_in_arrays(a: typeinfo.Type, b: typeinfo.Type): bool {
+  if let typeinfo.TypeArray(x) = a {
+    if let typeinfo.TypeArray(y) = b {
+      return tuples_in_arrays(x.elem, y.elem);
+    }
+  }
+  typeinfo.is_tuple(a) && typeinfo.is_tuple(b)
+}
+
 // composite_literal_join is the tuple or struct type that element k and each
 // element before it can take, or an unknown type. It does not examine again
 // the elements that done gives for the same type.
 function composite_literal_join(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
-  if !(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk) {
+  if !tuples_in_arrays(anchor, etk) && !same_struct(anchor, etk) {
     return JoinedPrefix { t: t_unknown("not two tuples or structs"), count: 0 };
   }
   let lead = VbStore { t: anchor, e: a.elements[0] };
@@ -24424,7 +24505,7 @@ function literal_written_type(e: ast.Expr, t: typeinfo.Type): typeinfo.Type {
 // literal_parts_take is true when e of the type from can take the type to, and only its number literals change type.
 function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if type_eq(from, to) {
-    return true;
+    return coercible(from, to, s);
   }
   if int_literal_tree(e) || float_settled_tree(e) {
     return is_integer(to) || is_float(to);
@@ -24757,7 +24838,10 @@ function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.T
     let ty = types[k];
     if !type_contains_unknown(ty) && (!type_eq(ty, anchor) || !type_assignable(ty, anchor, s.unions.unions)) && !array_mix_settles(element, ty, anchor, s) {
       let (clash, moves) = mix_float_clash(a, types, k, ty, anchor, s);
-      if prior_elements_settle(a, types, k, ty, s) || moves {
+      let joined = composite_literal_join(a, types, k, anchor, ty, no_joined_prefix(), s).t;
+      if !is_unknown(joined) {
+        anchor = joined;
+      } else if prior_elements_settle(a, types, k, ty, s) || moves {
         out = util.append_diags(out, clash);
         anchor = ty;
         anchor_e = element;
@@ -52666,6 +52750,27 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// settle_literal_branches is the call c. When c is a value block, a branch
+// that is or reads an integer literal, such as `5` or `[5][0]`, takes the
+// integer type that a typed branch gives the block.
+function settle_literal_branches(c: ast.ExprCall, s: Scope): ast.ExprCall {
+  let e = ast.ExprCall(c);
+  if !ast.is_value_block(c) {
+    return c;
+  }
+  let open = scoped_leaves(e, s).0.map((v: ScopedLeaf): bool => int_literal_side(v.value, v.scope));
+  if !open.any((side: bool): bool => side) || open.all((side: bool): bool => side) {
+    return c;
+  }
+  let t = check_expr(e, s);
+  if is_integer(t) && !is_poly_int(t) {
+    if let ast.ExprCall(settled) = settle_at(e, t, s) {
+      return settled;
+    }
+  }
+  c
+}
+
 // No place gives a type to the lambda lm, so a result that is a number
 // literal takes the default type of the literal.
 function with_literal_default(lm: ast.ExprLambda, s: Scope): ast.ExprLambda {
@@ -52690,7 +52795,8 @@ function with_literal_default(lm: ast.ExprLambda, s: Scope): ast.ExprLambda {
 // annotate_call is annotate_typed for the call c. When c is an entry of a map
 // literal, joined is the type that the entries of the full literal give to its
 // open calls, or unknown.
-function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+  let c = settle_literal_branches(written, s);
   let e = ast.ExprCall(c);
   let nargs: ast.Expr[] = [];
   for arg in args_before_annotate(c, s) {
@@ -54351,7 +54457,7 @@ function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope
   let ts: typeinfo.Type[] = [];
   let es: ast.Expr[] = [];
   for i in 0..arms.len() {
-    let parts = if is_primitive_type(arm_types[i]) { [] } else { lit_composite_read_parts(arms[i]) };
+    let parts = if !is_primitive_type(arm_types[i]) { lit_composite_read_parts(arms[i]) } else if lit_number_read(arms[i]) { lit_read_parts(arms[i]) } else { [] };
     for part in if parts.len() > 0 { parts } else { [arms[i]] } {
       ts = ts.append(arm_types[i]);
       es = es.append(part);
@@ -57791,10 +57897,10 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     }
   }
   s = lit_keyed(s, st);
-  if !c.args.any(nests) || any_reads_open(c.args, s) {
+  if !lit_call_memoed(c, s) {
     return lit_call_local_once(c, s, st);
   }
-  let key = lit_marker(st.parent.len() * 2 + (if st.open_wide { 1 } else { 0 }));
+  let key = lit_state_key(st);
   if memo_read(s, AskNoLiteral, c, key).0 {
     return (none, st, false, no_names, no_types);
   }
@@ -57803,6 +57909,18 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     memo_keep(s, AskNoLiteral, c, key, key, false, false);
   }
   (t, out, found, bn, bt)
+}
+
+// lit_call_memoed is true for a call whose walk gives an answer that the memo
+// can keep: a nested argument makes the walk long, and no open local changes
+// the answer.
+function lit_call_memoed(c: ast.ExprCall, s: Scope): bool {
+  c.args.any(nests) && !any_reads_open(c.args, s)
+}
+
+// lit_state_key is the part of st that an answer in the memo depends on.
+function lit_state_key(st: LitInfer): typeinfo.Type {
+  lit_marker(st.parent.len() * 2 + (if st.open_wide { 1 } else { 0 }))
 }
 
 // lit_call_local_once is lit_call_local_bound with no memo, for the scope s
@@ -58682,8 +58800,16 @@ function lit_number_leaves(e: ast.Expr, s: Scope): i32 {
   lit_call_leaves(e, s)
 }
 
+// lit_read_integers is true for a read of a composite literal when only
+// integer literals give each part that it can yield its type, such as
+// `[id(2), 3][0]`.
+function lit_read_integers(e: ast.Expr, s: Scope): bool {
+  let parts = lit_read_parts(e);
+  parts.len() > 0 && parts.all((part: ast.Expr): bool => integer_literal_value(part, s))
+}
+
 function lit_leaf_kind(e: ast.Expr, s: Scope): i32 {
-  if int_literal_tree(e) || lit_field_or_index(e) && int_literal_side(e, s) {
+  if int_literal_tree(e) || lit_field_or_index(e) && (int_literal_side(e, s) || lit_read_integers(e, s)) {
     return INT_LEAF;
   }
   if lit_yields_float(e) {
@@ -67112,6 +67238,24 @@ function lit_whole_call_value(e: ast.Expr, s: Scope): bool {
   false
 }
 
+// lit_call_of_literals is true when lit_join_part gives the call c a marked
+// type. The memo keeps the answer, because the join walks the call again.
+function lit_call_of_literals(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  let e = ast.ExprCall(c);
+  let keyed = lit_keyed(s, st);
+  if !lit_call_memoed(c, keyed) {
+    return lit_join_part(e, s, st).2;
+  }
+  let key = lit_state_key(st);
+  let (known, _, kept, _) = memo_read(keyed, AskLiteralJoin, c, key);
+  if known {
+    return kept;
+  }
+  let found = lit_join_part(e, s, st).2;
+  memo_keep(keyed, AskLiteralJoin, c, key, key, found, false);
+  found
+}
+
 // lit_join_of_literals is true when each value of es is a literal, a generic
 // call that lit_call_local gives a marked type, or a composite, a read or
 // arithmetic with only such parts. No typed value is there to settle a wide
@@ -67123,7 +67267,7 @@ function lit_join_of_literals(es: ast.Expr[], s: Scope, st: LitInfer): bool {
     }
     if let ast.ExprCall(c) = e {
       if lit_whole_call(c, s) {
-        return lit_join_part(e, s, st).2;
+        return lit_call_of_literals(c, s, st);
       }
       if ast.is_value_block(c) {
         return false;

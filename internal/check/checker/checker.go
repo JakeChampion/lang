@@ -11005,6 +11005,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"read_file":              "filesystem.read from \"std/filesystem\"",
 	"read_file_bytes":        "filesystem.read_bytes from \"std/filesystem\"",
 	"write_file":             "filesystem.write from \"std/filesystem\"",
+	"secret_map":             "secret.new from \"std/crypto/secret\"",
+	"secret_lock":            "secret.new from \"std/crypto/secret\"",
+	"secret_unmap":           "secret.new from \"std/crypto/secret\"",
 	"write_file_bytes":       "filesystem.write_bytes from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
@@ -19500,8 +19503,8 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
 		if isCompositeType(hint) {
 			c.settleGenericCallByHint(ix, hint)
-			c.settleWholeElement(ix, hint)
 		}
+		c.settleWholeElement(ix, hint)
 	}
 	switch hn := hint.(type) {
 	case ast.NumberType:
@@ -20324,7 +20327,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 // literal can yield a float literal, where the read has the float type t.
 func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
 	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
-	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.openNumericArg(p) }) {
 		return
 	}
 	for _, p := range parts {

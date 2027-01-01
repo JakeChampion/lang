@@ -74,7 +74,6 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "core/cmp";
 import "std/quic/frames";
 import "std/quic/params";
 import "std/quic/recovery";
@@ -253,25 +252,30 @@ struct Stream {
   fin: bool,
   fin_sent: bool,
   fin_acked: bool,
-  send_reset: i64,
-  reset_state: __Delivery,
+  reset: __Signal,
   blocked_at: i64,
   has_recv: bool,
   data: Reassembly,
   highest: i64,
-  final_size: i64,
+  final_size: Option[i64],
   recv_max: i64,
   window: i64,
   max_dirty: bool,
-  recv_reset: i64,
-  stop: i64,
-  stop_state: __Delivery,
+  recv_reset: bool,
+  stop: __Signal,
   fin_read: bool,
 }
 
-// The delivery of a RESET_STREAM or a STOP_SENDING frame of a stream.
-@derive(cmp.Eq)
-enum __Delivery { NotAsked, ToSend, Sent, Acked }
+// The RESET_STREAM or the STOP_SENDING frame of a stream, with its error code
+// until the peer acknowledges it.
+enum __Signal { NotAsked, ToSend(i64), Sent(i64), Acked }
+
+function (x: __Signal) __asked(): bool {
+  if let NotAsked = x {
+    return false;
+  }
+  true
+}
 
 pub enum Event { Opened(frames.StreamId), Readable(frames.StreamId), ResetByPeer(frames.StreamId, i64), StopRequested(frames.StreamId, i64) }
 
@@ -381,7 +385,7 @@ function (s: Streams) __send_window(id: frames.StreamId): i64 {
 function (s: Streams) __new_stream(id: frames.StreamId): Stream {
   let window = s.__recv_window(id);
   let local = s.__is_local(id);
-  Stream { id: id, closed: false, has_send: local || !id.is_uni(), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NotAsked, blocked_at: -1i64, has_recv: !local || !id.is_uni(), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NotAsked, fin_read: false }
+  Stream { id: id, closed: false, has_send: local || !id.is_uni(), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, reset: NotAsked, blocked_at: -1i64, has_recv: !local || !id.is_uni(), data: reassembly(), highest: 0 as i64, final_size: None, recv_max: window, window: window, max_dirty: false, recv_reset: false, stop: NotAsked, fin_read: false }
 }
 
 function (s: Streams) __find(id: frames.StreamId): i32 {
@@ -503,7 +507,7 @@ pub function (s: Streams) write(id: frames.StreamId, data: u8[], fin: bool): Str
     return s.__refuse("no stream to write to");
   }
   let st = s.list[i];
-  if st.fin || st.send_reset >= 0 {
+  if st.fin || st.reset.__asked() {
     return s.__refuse("the stream's sending half is closed");
   }
   let buf = data;
@@ -519,13 +523,17 @@ pub function (s: Streams) read(id: frames.StreamId): Streams {
     return s.__refuse("no stream to read from");
   }
   let st = s.list[i];
-  if st.recv_reset >= 0 {
+  if st.recv_reset {
     return s.__refuse("the peer reset the stream");
   }
   let bytes = st.data.ready;
-  let fin = st.final_size >= 0 && st.data.delivered() == st.final_size;
+  let fin = st.__all_delivered();
   let cur = Streams { ...s, recv_taken: s.recv_taken + bytes.len() as i64, refused: "", read_data: bytes, read_fin: fin, list: s.list.with(i, s.list[i].__read_out(fin)) };
   cur.__retire_done(i)
+}
+
+function (st: Stream) __all_delivered(): bool {
+  if let Some(size) = st.final_size { st.data.delivered() == size } else { false }
 }
 
 function (st: Stream) __read_out(fin: bool): Stream {
@@ -550,10 +558,10 @@ pub function (s: Streams) stop(id: frames.StreamId, code: i64): Streams {
     return s.__refuse("no stream to stop");
   }
   let st = s.list[i];
-  if st.stop >= 0 || st.recv_reset >= 0 || st.fin_read {
+  if st.stop.__asked() || st.recv_reset || st.fin_read {
     return s.__refuse("");
   }
-  s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: ToSend, data: st.data.__discard() })
+  s.__refuse("").__put(i, Stream { ...st, stop: ToSend(code), data: st.data.__discard() })
 }
 
 pub function (s: Streams) buffered(id: frames.StreamId): i64 {
@@ -574,10 +582,10 @@ pub function (s: Streams) events_taken(): Streams {
 ```fern
 <<12 function __reset_send(st: Stream, code: i64): Stream>>=
 function __reset_send(st: Stream, code: i64): Stream {
-  if st.send_reset >= 0 || st.fin_acked && st.buf.len() == 0 {
+  if st.reset.__asked() || st.fin_acked && st.buf.len() == 0 {
     return st;
   }
-  Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, send_reset: code, reset_state: ToSend }
+  Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, reset: ToSend(code) }
 }
 ```
 
@@ -694,7 +702,7 @@ pub function (s: Streams) on_stream(id: frames.StreamId, offset: i64, data: [u8]
   }
   let more = __max(0 as i64, end - st.highest);
   let next = Streams { ...cur, recv_highest: cur.recv_highest + more };
-  if st.recv_reset >= 0 || st.stop >= 0 {
+  if st.recv_reset || st.stop.__asked() {
     return Streams { ...next, list: next.list.with(i, next.list[i].__received(offset, data, fin, more, false)) };
   }
   let before = st.data.delivered();
@@ -710,7 +718,7 @@ pub function (s: Streams) on_stream(id: frames.StreamId, offset: i64, data: [u8]
 // the frame first ends it and all of its data is delivered.
 function (s: Streams) __readable_after(id: frames.StreamId, i: i32, before: i64, first_fin: bool): Streams {
   let st = s.list[i];
-  if st.data.delivered() > before || first_fin && st.data.delivered() == st.final_size {
+  if st.data.delivered() > before || first_fin && st.__all_delivered() {
     return Streams { ...s, events: s.events.append(Readable(id)) };
   }
   s
@@ -719,10 +727,7 @@ function (s: Streams) __readable_after(id: frames.StreamId, i: i32, before: i64,
 // __received takes a STREAM frame's data into the reassembly when keep,
 // and otherwise only its final size and extent.
 function (st: Stream) __received(offset: i64, data: [u8], fin: bool, more: i64, keep: bool): Stream {
-  let final = st.final_size;
-  if fin {
-    final = offset + data.len() as i64;
-  }
+  let final = if fin { Some(offset + data.len() as i64) } else { st.final_size };
   if !keep {
     return Stream { ...st, final_size: final, highest: st.highest + more };
   }
@@ -730,8 +735,10 @@ function (st: Stream) __received(offset: i64, data: [u8], fin: bool, more: i64, 
 }
 
 function __final_error(r: Stream, end: i64, fin: bool, kind: i64): Option[frames.FrameError] {
-  if r.final_size >= 0 && (end > r.final_size || fin && end != r.final_size) {
-    return Some(__error(frames.FinalSizeError, kind, "data past the stream's final size, or a different final size"));
+  if let Some(size) = r.final_size {
+    if end > size || fin && end != size {
+      return Some(__error(frames.FinalSizeError, kind, "data past the stream's final size, or a different final size"));
+    }
   }
   if fin && end < r.highest {
     return Some(__error(frames.FinalSizeError, kind, "a final size below data already received"));
@@ -756,7 +763,7 @@ function (s: Streams) __on_reset(rs: frames.ResetStream): Streams {
     return cur;
   }
   let st = cur.list[i];
-  if st.recv_reset >= 0 {
+  if st.recv_reset {
     return cur;
   }
   if let Some(e) = __final_error(st, rs.final_size, true, frames.RESET_STREAM) {
@@ -768,7 +775,7 @@ function (s: Streams) __on_reset(rs: frames.ResetStream): Streams {
   let more = __max(0 as i64, rs.final_size - st.highest);
   let unread = rs.final_size - st.data.taken;
   let next = Streams { ...cur, recv_highest: cur.recv_highest + more, recv_taken: cur.recv_taken + unread, events: cur.events.append(ResetByPeer(rs.stream, rs.code)) };
-  next.__put(i, Stream { ...st, final_size: rs.final_size, highest: st.highest + more, recv_reset: rs.code, data: reassembly() }).__retire_done(i)
+  next.__put(i, Stream { ...st, final_size: Some(rs.final_size), highest: st.highest + more, recv_reset: true, data: reassembly() }).__retire_done(i)
 }
 ```
 
@@ -782,7 +789,7 @@ function (s: Streams) __on_stop(id: frames.StreamId, code: i64): Streams {
     return cur;
   }
   let st = cur.list[i];
-  if st.send_reset >= 0 {
+  if st.reset.__asked() {
     return cur;
   }
   Streams { ...cur, events: cur.events.append(StopRequested(id, code)) }.__put(i, __reset_send(st, code))
@@ -832,17 +839,17 @@ function (s: Streams) __signals(room: i32): Streams {
   let i = 0;
   while i < cur.list.len() {
     let st = cur.list[i];
-    if st.reset_state == ToSend {
-      cur = cur.__add(room, frames.ResetStreamFrame(frames.ResetStream { stream: st.id, code: st.send_reset, final_size: st.sent }));
+    if let ToSend(code) = st.reset {
+      cur = cur.__add(room, frames.ResetStreamFrame(frames.ResetStream { stream: st.id, code: code, final_size: st.sent }));
       if cur.fit {
-        cur = cur.__put(i, Stream { ...st, reset_state: Sent });
+        cur = cur.__put(i, Stream { ...st, reset: Sent(code) });
         st = cur.list[i];
       }
     }
-    if st.stop_state == ToSend {
-      cur = cur.__add(room, frames.StopSending(st.id, st.stop));
+    if let ToSend(code) = st.stop {
+      cur = cur.__add(room, frames.StopSending(st.id, code));
       if cur.fit {
-        cur = cur.__put(i, Stream { ...st, stop_state: Sent });
+        cur = cur.__put(i, Stream { ...st, stop: Sent(code) });
       }
     }
     i += 1;
@@ -877,7 +884,7 @@ function (s: Streams) __opened_windows(): Streams {
   while i < cur.list.len() {
     let st = cur.list[i];
     let open = st.data.taken + st.window;
-    if st.has_recv && st.final_size < 0 && st.recv_reset < 0 && st.stop < 0 && st.window > 0 && open - st.recv_max >= st.window / 2 {
+    if st.has_recv && st.final_size.is_none() && !st.recv_reset && !st.stop.__asked() && st.window > 0 && open - st.recv_max >= st.window / 2 {
       cur = cur.__put(i, Stream { ...st, recv_max: open, max_dirty: true });
     }
     i += 1;
@@ -933,7 +940,7 @@ function (s: Streams) __stream_data(i: i32, room: i32): Streams {
 }
 
 function __sends(st: Stream): bool {
-  st.has_send && st.send_reset < 0 && __sendable(st)
+  st.has_send && !st.reset.__asked() && __sendable(st)
 }
 
 // __new_data adds the stream's next unsent bytes that the room and the
@@ -1008,7 +1015,7 @@ function (s: Streams) __blocked(room: i32): Streams {
 }
 
 function __held(st: Stream): bool {
-  st.has_send && st.send_reset < 0 && __written(st) > st.sent
+  st.has_send && !st.reset.__asked() && __written(st) > st.sent
 }
 
 function (s: Streams) __stream_data_blocked(room: i32): Streams {
@@ -1078,7 +1085,7 @@ pub function (s: Streams) acked(item: recovery.Resend): Streams {
         return s;
       }
       let st = s.list[i];
-      return s.__put(i, Stream { ...st, reset_state: Acked }).__retire_done(i);
+      return s.__put(i, Stream { ...st, reset: Acked }).__retire_done(i);
     },
     _ => {
       return s;
@@ -1092,7 +1099,7 @@ pub function (s: Streams) acked(item: recovery.Resend): Streams {
 ```fern
 <<20 function (st: Stream) __acked_send(offset: i64, len: i32, fin: bool): Stream>>=
 function (snd: Stream) __acked_send(offset: i64, len: i32, fin: bool): Stream {
-  if snd.send_reset >= 0 {
+  if snd.reset.__asked() {
     return snd;
   }
   if snd.acked.len() == 0 && offset <= snd.base {
@@ -1201,7 +1208,7 @@ function (s: Streams) __lost_stream_frame(f: frames.Frame): Streams {
     },
     frames.MaxStreamData(id, _) => {
       let i = s.__find(id);
-      if i < 0 || s.list[i].final_size >= 0 {
+      if i < 0 || s.list[i].final_size.is_some() {
         return s;
       }
       let st = s.list[i];
@@ -1219,11 +1226,17 @@ function (s: Streams) __restate(id: frames.StreamId, send: bool): Streams {
     return s;
   }
   let st = s.list[i];
-  if send && st.reset_state == Sent {
-    return s.__put(i, Stream { ...st, reset_state: ToSend });
+  if send {
+    if let Sent(code) = st.reset {
+      return s.__put(i, Stream { ...st, reset: ToSend(code) });
+    }
+    return s;
   }
-  if !send && st.stop_state == Sent && st.recv_reset < 0 && st.final_size < 0 {
-    return s.__put(i, Stream { ...st, stop_state: ToSend });
+  if st.recv_reset || st.final_size.is_some() {
+    return s;
+  }
+  if let Sent(code) = st.stop {
+    return s.__put(i, Stream { ...st, stop: ToSend(code) });
   }
   s
 }
@@ -1298,14 +1311,14 @@ function __send_done(st: Stream): bool {
   if !st.has_send {
     return true;
   }
-  if st.send_reset >= 0 {
-    return st.reset_state == Acked;
+  if let Acked = st.reset {
+    return true;
   }
-  st.fin_acked && st.buf.len() == 0
+  !st.reset.__asked() && st.fin_acked && st.buf.len() == 0
 }
 
 function __recv_done(st: Stream): bool {
-  !st.has_recv || st.fin_read || st.recv_reset >= 0
+  !st.has_recv || st.fin_read || st.recv_reset
 }
 ```
 
