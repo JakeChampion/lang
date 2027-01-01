@@ -1,0 +1,37 @@
+import "core/map";
+
+struct Gate { names: Map[i32, string], waits: Map[i32, string], n: i32 }
+
+enum Verdict { Pass, Hold }
+
+function (own g: Gate) owned(id: i32): (Gate, string[], Verdict) {
+  let none: string[] = [];
+  let Some(k) = g.waits.get(id) else {
+    return (g, none, Hold);
+  };
+  let waits = g.waits.remove(id);
+  let Some(entry) = g.names.get(id) else {
+    return (Gate { ...g, waits: waits }, none, Hold);
+  };
+  let names = g.names.insert(id, k + entry);
+  (Gate { ...g, names: names, waits: waits }, [entry], if g.n > 1 { Pass } else { Hold })
+}
+
+function gate(n: i32): Gate {
+  let names: Map[i32, string] = map_new(8);
+  let waits: Map[i32, string] = map_new(8);
+  for i in 0..n {
+    names = names.insert(i, f"n{i}");
+    waits = waits.insert(i * 2, f"w{i}");
+  }
+  Gate { names: names, waits: waits, n: n }
+}
+
+function main(): i32 {
+  let (g, first, _) = gate(3).owned(0);
+  let (g2, held, _) = g.owned(4);
+  let (g3, none, _) = g2.owned(1);
+  let (last, more, verdict) = g3.owned(2);
+  print(f"{last.names.get_or(0, "")} {first[0]} {held.len()} {none.len()} {more[0]} {match verdict { Pass => 1, Hold => 0 }}");
+  0
+}
