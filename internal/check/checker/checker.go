@@ -8672,7 +8672,7 @@ func (c *checker) implements(t ast.Type, trait string) bool {
 // parameters their traits. With no impl, a type parameter has each trait.
 func (c *checker) implementsWithin(t ast.Type, trait string, in *ast.ImplDecl) bool {
 	if trait == SendTrait {
-		return c.sendUnsafeReason(t, map[string]bool{}) == ""
+		return c.sendUnsafeReason(t, nil, map[string]bool{}) == ""
 	}
 	if param, isParam := t.(ast.ParamType); isParam {
 		return in == nil || slices.ContainsFunc(c.expandTraitRequirements(in.Bounds[param.Name], in.BoundArgs[param.Name], t),

@@ -4688,7 +4688,7 @@ function tp_bound_diags(tp: string, bound: string, module: string, site: string,
 
 function type_implements(s: Scope, t: typeinfo.Type, base: string, module: string): bool {
   if is_send_trait(s, base) {
-    return send_unsafe_reason(t, s, []).len() == 0;
+    return send_unsafe_reason(t, s).len() == 0;
   }
   if let typeinfo.TypeDyn(d) = t {
     let want = typeref.derive_simple_name(base);
@@ -42264,7 +42264,7 @@ function send_arg_diags(arg: ast.Expr, pname: string, c: ast.ExprCall, ctx: OwnC
       if s.is_bound(name) && !util.has_str(seen, name) {
         seen = seen.append(name);
         let ct = s.lookup(name);
-        let why = send_unsafe_reason(ct, s, []);
+        let why = send_unsafe_reason(ct, s);
         if why.len() > 0 {
           out = out.append(dg_at("E100", "closure passed to `send` parameter \"" + pname + "\" captures \"" + name + "\" of type " + type_label(ct) + ", which cannot cross a worker boundary: " + why, aline, acol));
         }
@@ -42272,7 +42272,7 @@ function send_arg_diags(arg: ast.Expr, pname: string, c: ast.ExprCall, ctx: OwnC
     }
     return util.append_diags(out, send_assign_diags(lm, pname, s));
   }
-  let why = send_unsafe_reason(at, s, []);
+  let why = send_unsafe_reason(at, s);
   if why.len() > 0 {
     out = out.append(dg_at("E100", "argument to `send` parameter \"" + pname + "\" has type " + type_label(at) + ", which cannot cross a worker boundary: " + why, aline, acol));
   }
@@ -42344,126 +42344,139 @@ function send_keep_names(e: ast.Expr, own acc: string[]): string[] {
   acc
 }
 
-// The reason a value of type t cannot be copied into another worker's heap,
-// or "" when every part of it can. A type already in seen is on the path
-// above and holds nothing its parent did not refuse. A type parameter
-// crosses when its bound names `worker.Send`.
-function send_unsafe_reason(t: typeinfo.Type, s: Scope, seen: string[]): string {
-  if is_str_view(t) || typeinfo.is_array_view(t) {
-    return "a view borrows another value's storage";
-  }
-  send_unsafe_nonview_reason(t, s, seen)
+// A walk over the parts of a type. `why` is the first reason to refuse the
+// type, or "". `seen` has the structs and the enums whose fields the walk has
+// read. The fields of a declaration give the same answer for each instance,
+// because the walk reads the arguments of each instance apart from them.
+struct PartWalk { why: string, seen: util.NameIndex }
+
+function no_parts(): PartWalk {
+  PartWalk { why: "", seen: util.name_index([]) }
 }
 
-function send_unsafe_nonview_reason(t: typeinfo.Type, s: Scope, seen: string[]): string {
+function refused(own w: PartWalk, why: string): PartWalk {
+  PartWalk { ...w, why: why }
+}
+
+function with_part(own w: PartWalk, name: string): PartWalk {
+  PartWalk { ...w, seen: util.grown(w.seen, name) }
+}
+
+// The reason a value of type t cannot be copied into another worker's heap,
+// or "" when every part of it can. A type parameter crosses when its bound
+// names `worker.Send`.
+function send_unsafe_reason(t: typeinfo.Type, s: Scope): string {
+  send_walk(no_parts(), t, s, []).why
+}
+
+// `params` has the type parameters of the declaration that holds t. The
+// argument for each one is a part of its own.
+function send_walk(own w: PartWalk, t: typeinfo.Type, s: Scope, params: string[]): PartWalk {
+  if is_str_view(t) || typeinfo.is_array_view(t) {
+    return refused(w, "a view borrows another value's storage");
+  }
   match t {
     typeinfo.TypeArray(a) => {
-      return send_unsafe_reason(a.elem, s, seen);
+      return send_walk(w, a.elem, s, params);
     },
     typeinfo.TypeTuple(tup) => {
-      return send_unsafe_reason_list(tup.elements, s, seen);
+      return send_walk_list(w, tup.elements, s, params);
     },
     typeinfo.TypeMap(m) => {
-      return send_unsafe_reason_list([m.key, m.value], s, seen);
+      return send_walk_list(w, [m.key, m.value], s, params);
     },
     typeinfo.TypeFunc(_) => {
-      return "a function value carries its environment";
+      return refused(w, "a function value carries its environment");
     },
     typeinfo.TypeDyn(_) => {
-      return "a dyn value hides its concrete type";
+      return refused(w, "a dyn value hides its concrete type");
     },
     typeinfo.TypeHandle(_) => {
-      return "a resource handle is not copied";
+      return refused(w, "a resource handle is not copied");
     },
     typeinfo.TypeErased(e) => {
-      return send_unsafe_erased_reason(e.name, s);
+      if util.has_str(params, e.name) || tp_bound_send(s, e.name) {
+        return w;
+      }
+      return refused(w, "type parameter " + e.name + " is not known to be send-safe");
     },
     typeinfo.TypeDescriptor(_) => {
-      return "a built-in handle owns a descriptor";
+      return refused(w, "a built-in handle owns a descriptor");
     },
     typeinfo.TypeStruct(st) => {
-      return if typeinfo.is_cell(t) { "a Cell is shared by aliasing" } else { send_unsafe_struct_reason(st, s, seen) };
+      return if typeinfo.is_cell(t) { refused(w, "a Cell is shared by aliasing") } else { send_walk_struct(w, st, s, params) };
     },
     typeinfo.TypeUnion(u) => {
-      return send_unsafe_union_reason(u, s, seen);
+      return send_walk_union(w, u, s, params);
     },
     _ => {
-      return "";
+      return w;
     }
   }
-}
-
-function send_unsafe_erased_reason(name: string, s: Scope): string {
-  if tp_bound_send(s, name) {
-    return "";
-  }
-  "type parameter " + name + " is not known to be send-safe"
 }
 
 const SEND_FINALIZER: string = "its `drop` releases what the value owns, and a copy would own it too";
 
-function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: string[]): string {
-  if util.has_str(seen, st.name) {
-    return "";
+const SEND_MUST_CONSUME: string = "a @must_consume value carries an obligation that a copy would double";
+
+function send_walk_struct(own w: PartWalk, st: typeinfo.TypeStruct, s: Scope, params: string[]): PartWalk {
+  if w.seen.has(st.name) {
+    return send_walk_list(w, st.args, s, params);
   }
   if has_finalizer(st.name, s) {
-    return SEND_FINALIZER;
+    return refused(w, SEND_FINALIZER);
   }
-  let below: string[] = seen.append(st.name);
   let Some(sig) = s.lookup_struct(st.name) else {
-    return send_unsafe_reason_list(st.args, s, below);
+    return send_walk_list(with_part(w, st.name), st.args, s, params);
   };
   if sig.must_consume {
-    return "a @must_consume value carries an obligation that a copy would double";
+    return refused(w, SEND_MUST_CONSUME);
   }
-  let in_args = send_unsafe_reason_list(st.args, s, below);
-  if in_args.len() > 0 {
-    return in_args;
+  w = send_walk_list(w, st.args, s, params);
+  if w.why.len() > 0 || w.seen.has(st.name) {
+    return w;
   }
-  send_unsafe_reason_list(send_field_types(sig, st.args, s), s, below)
+  send_walk_list(with_part(w, st.name), sig.field_types, s, sig.type_params)
 }
 
-function send_unsafe_union_reason(u: typeinfo.TypeUnion, s: Scope, seen: string[]): string {
-  if util.has_str(seen, u.name) {
-    return "";
+function send_walk_union(own w: PartWalk, u: typeinfo.TypeUnion, s: Scope, params: string[]): PartWalk {
+  if w.seen.has(u.name) {
+    return send_walk_list(w, u.args, s, params);
   }
   if has_finalizer(u.name, s) {
-    return SEND_FINALIZER;
+    return refused(w, SEND_FINALIZER);
   }
-  let below: string[] = seen.append(u.name);
   let Some(us) = s.lookup_union(u.name) else {
-    return send_unsafe_reason_list(u.args, s, below);
+    return send_walk_list(with_part(w, u.name), u.args, s, params);
   };
   if us.must_consume {
-    return "a @must_consume value carries an obligation that a copy would double";
+    return refused(w, SEND_MUST_CONSUME);
   }
-  let in_args = send_unsafe_reason_list(u.args, s, below);
-  if in_args.len() > 0 {
-    return in_args;
+  w = send_walk_list(w, u.args, s, params);
+  if w.why.len() > 0 || w.seen.has(u.name) {
+    return w;
   }
+  w = with_part(w, u.name);
   for v in us.variants {
     let Some(sig) = variant_shape_sig(s, v, u.name) else {
       continue;
     };
-    let why = send_unsafe_reason_list(send_field_types(sig, u.args, s), s, below);
-    if why.len() > 0 {
-      return why;
+    w = send_walk_list(w, sig.field_types, s, if sig.type_params.len() > 0 { sig.type_params } else { us.type_params });
+    if w.why.len() > 0 {
+      return w;
     }
   }
-  ""
+  w
 }
 
-// The field types of a struct or variant signature with its type
-// parameters replaced by the arguments of this instance.
-function send_field_types(sig: StructSig, args: typeinfo.Type[], s: Scope): typeinfo.Type[] {
-  if sig.type_params.len() == 0 || sig.type_params.len() != args.len() || sig.field_type_names.len() != sig.field_types.len() {
-    return sig.field_types;
+function send_walk_list(own w: PartWalk, ts: typeinfo.Type[], s: Scope, params: string[]): PartWalk {
+  for t in ts {
+    w = send_walk(w, t, s, params);
+    if w.why.len() > 0 {
+      return w;
+    }
   }
-  let out: typeinfo.Type[] = [];
-  for name in sig.field_type_names {
-    out = out.append(type_from_name_subst(name, sig.type_params, args, s.type_names()));
-  }
-  out
+  w
 }
 
 // A type parameter crosses the worker boundary when one of its bounds is
@@ -42486,16 +42499,6 @@ function is_send_trait(s: Scope, tr: string): bool {
   }
   let req: ast.TraitReq = s.trait_reqs[idx];
   req.trait_name == "Send" && req.module == "worker"
-}
-
-function send_unsafe_reason_list(ts: typeinfo.Type[], s: Scope, seen: string[]): string {
-  for t in ts {
-    let why = send_unsafe_reason(t, s, seen);
-    if why.len() > 0 {
-      return why;
-    }
-  }
-  ""
 }
 
 function ow_call_capture_diags(c: ast.ExprCall, moved: MovedEntry[], ctx: OwnCtx, prior: util.Diag[]): util.Diag[] {
@@ -48415,95 +48418,97 @@ function e064_annot_diags(an: Annot[], tn: TypeNames, extra_known: string[], tpa
   out
 }
 
-function cell_payload_risk(t: typeinfo.Type, s: Scope, own: string[], seen: string[]): string {
+// `params` has the type parameters of the declaration that holds t.
+function cell_walk(own w: PartWalk, t: typeinfo.Type, s: Scope, params: string[]): PartWalk {
   match t {
     typeinfo.TypeString(st) => {
       if st.tag == 1 {
-        return type_label(t);
+        return refused(w, type_label(t));
       }
     },
     typeinfo.TypeArray(a) => {
       if a.view {
-        return type_label(t);
+        return refused(w, type_label(t));
       }
-      return cell_payload_risk(a.elem, s, own, seen);
+      return cell_walk(w, a.elem, s, params);
     },
     typeinfo.TypeTuple(tt) => {
-      return cell_payload_risks(tt.elements, s, own, seen);
+      return cell_walk_list(w, tt.elements, s, params);
     },
     typeinfo.TypeMap(m) => {
-      return cell_payload_risks([m.key, m.value], s, own, seen);
+      return cell_walk_list(w, [m.key, m.value], s, params);
     },
     typeinfo.TypeStruct(st) => {
       if typeinfo.is_cell(t) {
-        return type_label(t);
+        return refused(w, type_label(t));
       }
-      let ar = cell_payload_risks(st.args, s, own, seen);
-      if ar.len() > 0 || util.has_str(seen, st.name) {
-        return ar;
+      w = cell_walk_list(w, st.args, s, params);
+      if w.why.len() > 0 || w.seen.has(st.name) {
+        return w;
       }
+      w = with_part(w, st.name);
       let Some(sig) = s.lookup_struct(st.name) else {
-        return "";
+        return w;
       };
-      return cell_payload_risks(sig.field_types, s, sig.type_params, seen.append(st.name));
+      return cell_walk_list(w, sig.field_types, s, sig.type_params);
     },
     typeinfo.TypeUnion(u) => {
-      let ar = cell_payload_risks(u.args, s, own, seen);
-      let at = s.unions.index.find(u.name);
-      if ar.len() > 0 || at < 0 || util.has_str(seen, u.name) {
-        return ar;
+      w = cell_walk_list(w, u.args, s, params);
+      if w.why.len() > 0 || w.seen.has(u.name) {
+        return w;
       }
-      return union_payload_risk(s.unions.unions[at], s, seen.append(u.name));
+      w = with_part(w, u.name);
+      let at = s.unions.index.find(u.name);
+      return if at < 0 { w } else { cell_walk_union(w, s.unions.unions[at], s) };
     },
     typeinfo.TypeVar(v) => {
-      if v.declared && v.name.len() > 0 && !util.has_str(own, v.name) {
-        return v.name;
+      if v.declared && v.name.len() > 0 && !util.has_str(params, v.name) {
+        return refused(w, v.name);
       }
     },
     typeinfo.TypeErased(e) => {
-      if !util.has_str(own, e.name) {
-        return type_label(t);
+      if !util.has_str(params, e.name) {
+        return refused(w, type_label(t));
       }
     },
     typeinfo.TypeFunc(_) => {
-      return type_label(t);
+      return refused(w, type_label(t));
     },
     typeinfo.TypeDyn(_) => {
-      return type_label(t);
+      return refused(w, type_label(t));
     },
     typeinfo.TypeHandle(_) => {
-      return type_label(t);
+      return refused(w, type_label(t));
     },
     _ => {}
   }
-  ""
+  w
 }
 
-function cell_payload_risks(ts: typeinfo.Type[], s: Scope, own: string[], seen: string[]): string {
+function cell_walk_list(own w: PartWalk, ts: typeinfo.Type[], s: Scope, params: string[]): PartWalk {
   for t in ts {
-    let r = cell_payload_risk(t, s, own, seen);
-    if r.len() > 0 {
-      return r;
+    w = cell_walk(w, t, s, params);
+    if w.why.len() > 0 {
+      return w;
     }
   }
-  ""
+  w
 }
 
-function union_payload_risk(u: UnionSig, s: Scope, seen: string[]): string {
+function cell_walk_union(own w: PartWalk, u: UnionSig, s: Scope): PartWalk {
   for v in u.variants {
-    let r = "";
     if let Some(sig) = s.lookup_owned_struct(v, u.name) {
-      r = cell_payload_risks(sig.field_types, s, u.type_params, seen);
+      w = cell_walk_list(w, sig.field_types, s, u.type_params);
     }
-    if r.len() > 0 {
-      return r;
+    if w.why.len() > 0 {
+      return w;
     }
   }
-  ""
+  w
 }
 
 function e057_diag(label: string, elem: typeinfo.Type, s: Scope, line: i32, col: i32): util.Diag[] {
-  let risk = cell_payload_risk(elem, s, [], []);
+  let risk = cell_walk(no_parts(), elem, s, []).why;
   if risk.len() == 0 {
     return [];
   }

@@ -548,6 +548,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,889,301,186 | 45,842,504,296 | -0.10% |
 | Two passes find a known record or enum by its id | `compiler/drivers/checker_check_run.fern` | 66,599,789,204 | 66,344,753,108 | -0.38% |
 | The same change | The program that imports `std/fetch` | 45,876,218,819 | 45,872,185,281 | -0.01% |
+| The check of a type for a worker or a `Cell` reads each declaration one time | `compiler/drivers/checker_check_run.fern` | 67,026,924,468 | 66,726,839,662 | -0.45% |
+| The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
 
 Negative results:
 
