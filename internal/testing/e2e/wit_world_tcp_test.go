@@ -35,20 +35,19 @@ func TestComposeTcpFromWorld(t *testing.T) {
 	dir := t.TempDir()
 
 	src := strings.Replace(`import "std/time";
-import "std/net";
-
+`+e2eharness.NetImports+e2eharness.NetCalls+`
 function main(): i32 {
-    let sock = tcp_listen(__PORT__);
+    let sock = net_listen_any(__PORT__);
     if (sock.fd < 0) { return 1; }
-    let conn = tcp_accept(sock);
+    let conn = net_accept(sock);
     if (conn.fd < 0) { return 2; }
     let msg: u8[] = match (net.read_watched(conn, 1024, time.duration_millis(5000), 1)) {
         Ok(net.Chunk(b)) => b,
         _ => { return 5; },
     };
     match (net.write(conn, msg)) { Err(_) => { return 3; }, Ok(_) => {} }
-    tcp_close(conn);
-    tcp_close(sock);
+    net_close(conn);
+    net_close(sock);
     return 0;
 }
 `, "__PORT__", strconv.Itoa(port), 1)

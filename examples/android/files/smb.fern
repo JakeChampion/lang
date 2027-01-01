@@ -138,7 +138,7 @@ pub function status_text(status: i64): string {
 function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while rest.len() > 0 {
-    let sent = tcp_send_bytes(sock, rest);
+    let sent = net.write(sock, rest).unwrap_or(0);
     if sent <= 0 {
       return false;
     }
@@ -458,7 +458,7 @@ function with_share[T](s: Server, work: (Socket, State) => Result[T, string]): R
           out = Err(e);
         }
       }
-      let closed = tcp_close(sock);
+      let _ = net.close(sock);
       return out;
     },
     Err(e) => {

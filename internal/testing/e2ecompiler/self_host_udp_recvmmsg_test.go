@@ -55,7 +55,7 @@ const udpRecvmmsgProgram = e2eharness.NetImports + e2eharness.NetCalls + `functi
     }
     assert(net_count(net.inbox(0, 400).receive(fd).1) == 0);
     assert(net_count(net.inbox(3, 0).receive(fd).1) == -22);
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `

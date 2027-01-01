@@ -24,13 +24,13 @@ function watcher(port: i32): i32 {
     if (d.watch_parent() != 0) { return 1; }
     let got: i32[] = d.wait(2, Some(time.duration_millis(10000)));
     if (got.len() < 2 || got[0] != 0 - 15 || got[1] != 1) { return 2; }
-    match (net.connect(net.socket_addr(net.ipv4_loopback(), port))) { Ok(fd) => { tcp_close(fd); return 0; }, Err(e) => { return 3; } }
+    match (net.connect(net.socket_addr(net.ipv4_loopback(), port))) { Ok(fd) => { net_close(fd); return 0; }, Err(e) => { return 3; } }
     return 3;
 }
 
 function parent_exit(drv: async.RealDriver): i32 {
     let ln: Socket = match (net.listen_with(0, net.listen_options())) { Ok(fd) => fd, Err(e) => { return 1; } };
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     let child: i32 = process.fork();
     if (child == 0) {
         if (process.fork() == 0) { exit(watcher(port)); }
@@ -41,9 +41,9 @@ function parent_exit(drv: async.RealDriver): i32 {
     if (drv.watch(ln.fd, 1) != 0) { return 3; }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(15000)));
     if (got.len() < 2 || got[0] != ln.fd) { return 4; }
-    match (net.accept(ln)) { Ok(fd) => { tcp_close(fd); }, Err(e) => { return 5; } }
+    match (net.accept(ln)) { Ok(fd) => { net_close(fd); }, Err(e) => { return 5; } }
     drv.unwatch(ln.fd);
-    tcp_close(ln);
+    net_close(ln);
     return 0;
 }
 `
@@ -72,9 +72,9 @@ import "std/time";
 	case "native":
 		body += `    if (parent_exit(drv) != 0) { return fail(12); }
 `
-		imports += `import "std/net";
-import "std/process";
+		imports += NetImports + `import "std/process";
 `
+		deliver += NetCalls
 	case "interp":
 		body += `    if (drv.watch_parent() != 0) { return fail(12); }
 `

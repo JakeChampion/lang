@@ -1,14 +1,17 @@
 // `w` and `s` name one socket. The arm could close it through each name,
 // so the pattern is E050.
 
+import "std/net";
+
 function take(own s: Socket): i32 {
-  return tcp_close(s);
+  let _ = net.close(s);
+  return 0;
 }
 
 function take_opt(own o: Option[Socket]): i32 {
   match (o) {
     Some(s) => {
-      return tcp_close(s);
+      return take(s);
     },
     None => {
       return 0;
@@ -16,8 +19,7 @@ function take_opt(own o: Option[Socket]): i32 {
   }
 }
 
-function main(): i32 {
-  let o: Option[Socket] = Some(tcp_listen(0));
+function held(own o: Option[Socket]): i32 {
   match (o) {
     w @ Some(s) => {
       return take(s) + take_opt(w);
@@ -26,4 +28,8 @@ function main(): i32 {
       return 0;
     }
   }
+}
+
+function main(): i32 {
+  return held(None);
 }

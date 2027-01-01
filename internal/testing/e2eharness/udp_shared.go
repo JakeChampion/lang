@@ -64,10 +64,10 @@ function main(): i32 {
     if (a.fd < 0) { return fail(4); }
     let b: Socket = net_open(net.udp_socket_shared(net_address(any, port)));
     if (b.fd < 0) { return fail(5); }
-    if (tcp_local_port(a) != port || tcp_local_port(b) != port) { return fail(6); }
+    if (net_port(a) != port || net_port(b) != port) { return fail(6); }
     let odd: u8[] = [1u8, 2u8, 3u8];
     if (net_open(net.udp_socket_shared(net_address(odd, 0))).fd >= 0) { return fail(7); }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0) { return fail(8); }
+    if (net_close(a) != 0 || net_close(b) != 0) { return fail(8); }
     print("ok");
     return 42;
 }

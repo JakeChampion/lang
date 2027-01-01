@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestArm64ExitCode(t *testing.T) {
@@ -8284,10 +8286,10 @@ func TestArm64EprintExit(t *testing.T) {
 }
 
 func TestArm64TcpListen(t *testing.T) {
-	_, code := compileAndRunArm64(t, `function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+	_, code := compileAndRunArm64(t, e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    tcp_close(fd);
+    net_close(fd);
     return 42;
 }`)
 	if code != 42 {

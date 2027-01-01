@@ -84,32 +84,32 @@ function main(): i32 {
     let events: i32[] = [0, 0, 0, 0];
     if (wait_until(r, events, 20) != 0) { return fail(4); }
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let ln: Socket = tcp_listen_with(any, 0, 4, false);
+    let ln: Socket = net_listen(any, 0, 4, false);
     if (ln.fd < 0) { return fail(5); }
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     if (r.watch(ln.fd, 1) != 0) { return fail(6); }
     if (wait_until(r, events, 20) != 0) { return fail(7); }
     // Interest 4 is EPOLLEXCLUSIVE, which the kernel refuses on a
     // modification: asking it of a descriptor already in the set proves
     // the bit reached epoll_ctl rather than being masked off.
     if (target_os() == "linux" && r.watch(ln.fd, 5) != 0 - einval()) { return fail(31); }
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c.fd < 0) { return fail(8); }
     if (expect_ready(r, ln.fd, 1, 2000, 9) != 0) { return 9; }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(10); }
     if (r.watch(a.fd, 1) != 0) { return fail(11); }
     if (r.unwatch(ln.fd) != 0) { return fail(12); }
     // A host may report a new connection readable before any bytes come
     // (wasmtime 51 does), so a read clears that before the idle wait.
     if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(39); }
-    if (tcp_recv_into(a, [0u8]) != 0 - eagain()) { return fail(40); }
+    if (net_read(a, [0u8]) != 0 - eagain()) { return fail(40); }
     if (net_done(net.set_nonblocking(a, false)) != 0) { return fail(41); }
     if (wait_until(r, events, 20) != 0) { return fail(13); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(14); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(14); }
     if (expect_ready(r, a.fd, 1, 2000, 15) != 0) { return 15; }
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-    if (tcp_recv_into(a, buf) != 2) { return fail(16); }
+    if (net_read(a, buf) != 2) { return fail(16); }
     if (buf[0] != 104u8 || buf[1] != 105u8) { return fail(17); }
     if (r.watch(c.fd, 2) != 0) { return fail(18); }
     if (expect_ready(r, c.fd, 2, 2000, 19) != 0) { return 19; }
@@ -121,16 +121,16 @@ function main(): i32 {
     // leave nothing behind: the wasm leg runs under the leak census, which
     // is what catches the empty list the host materialises through
     // cabi_realloc (#10608).
-    if (tcp_recv_into(a, buf) != 0 - eagain()) { return fail(22); }
+    if (net_read(a, buf) != 0 - eagain()) { return fail(22); }
     if (wait_until(r, events, 20) != 0) { return fail(23); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(29); }
+    if (net_write(a, [121u8, 111u8]) != 2) { return fail(29); }
     if (expect_ready(r, c.fd, 1, 2000, 24) != 0) { return 24; }
     let got: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-    if (tcp_recv_into(c, got) != 2 || got[0] != 121u8) { return fail(25); }
+    if (net_read(c, got) != 2 || got[0] != 121u8) { return fail(25); }
     // Closing a watched socket unwatches it.
-    tcp_close(c);
+    net_close(c);
     if (expect_ready(r, a.fd, 1, 2000, 27) != 0) { return 27; }
-    if (tcp_recv_into(a, buf) != 0) { return fail(28); }
+    if (net_read(a, buf) != 0) { return fail(28); }
     // a at its end and a second connection pending at the listener,
     // watched again: two descriptors ready before one wait, reported as
     // two pairs. The connection reaches the listener on the host's time
@@ -138,16 +138,16 @@ function main(): i32 {
     // alone, with a unwatched, before both are watched for the one wait.
     if (r.unwatch(a.fd) != 0) { return fail(36); }
     if (r.watch(ln.fd, 1) != 0) { return fail(32); }
-    let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let c2: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(33); }
     if (expect_ready(r, ln.fd, 1, 2000, 37) != 0) { return 37; }
     if (r.watch(a.fd, 1) != 0) { return fail(38); }
     if (expect_both(r, ln.fd, 1, a.fd, 1, 2000, 34) != 0) { return 34; }
-    tcp_close(c2);
+    net_close(c2);
     if (r.unwatch(ln.fd) != 0) { return fail(35); }
     if (r.unwatch(a.fd) != 0) { return fail(42); }
-    tcp_close(a);
-    tcp_close(ln);
+    net_close(a);
+    net_close(ln);
     if (r.close() != 0) { return fail(30); }
     print("ok");
     return 42;

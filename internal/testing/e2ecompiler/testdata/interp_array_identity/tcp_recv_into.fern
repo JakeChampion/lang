@@ -1,6 +1,66 @@
 import "std/i32";
 import "std/string";
 import "core/cmp";
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
 
 struct Holder { b: u8[] }
 
@@ -9,19 +69,19 @@ function recv_wrapped(fd: Socket, buf: u8[]): i32 {
 }
 
 function recv_inner(fd: Socket, into: u8[]): i32 {
-  return tcp_recv_into(fd, into);
+  return net_read(fd, into);
 }
 
 function recv_via_local(fd: Socket, b: u8[]): i32 {
   let x: u8[] = b;
-  return tcp_recv_into(fd, x);
+  return net_read(fd, x);
 }
 
 function recv_twice(c: Socket, s: Socket, buf: u8[]): i32 {
-  let sent: i32 = tcp_send_bytes(c, "1".bytes());
-  let a: i32 = tcp_recv_into(s, buf);
-  sent = sent + tcp_send_bytes(c, "2".bytes());
-  return sent + a + tcp_recv_into(s, buf);
+  let sent: i32 = net_write(c, "1".bytes());
+  let a: i32 = net_read(s, buf);
+  sent = sent + net_write(c, "2".bytes());
+  return sent + a + net_read(s, buf);
 }
 
 function rebinds(buf: u8[]): i32 {
@@ -41,20 +101,20 @@ function text(b: u8[], n: i32): string {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-  let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-  let s: Socket = tcp_accept(ls);
+  let ls: Socket = net_listen(lo, 0, 16, false);
+  let c: Socket = net_dial(lo, net_port(ls), false);
+  let s: Socket = net_accept(ls);
 
   let buf: u8[] = __alloc_u8(8);
-  print(f"send: {tcp_send_bytes(c, "direct".bytes())}");
-  let n: i32 = tcp_recv_into(s, buf);
+  print(f"send: {net_write(c, "direct".bytes())}");
+  let n: i32 = net_read(s, buf);
   print("direct: " + text(buf, n));
-  print(f"send: {tcp_send_bytes(c, "wrapped".bytes())}");
+  print(f"send: {net_write(c, "wrapped".bytes())}");
   n = recv_wrapped(s, buf);
   print("wrapped: " + text(buf, n));
   print(f"rebinds: {rebinds(buf)} kept: {buf[0]}");
-  print(f"send: {tcp_send_bytes(c, "x".bytes())}");
-  n = tcp_recv_into(s, buf);
+  print(f"send: {net_write(c, "x".bytes())}");
+  n = net_read(s, buf);
   print(f"after one byte: {text(buf, n)} {buf[1]}");
   print(f"twice: {recv_twice(c, s, buf)} {text(buf, 1)}");
 
@@ -64,31 +124,31 @@ function main(): i32 {
   let nest: u8[][] = [mine];
   let view: [u8] = mine[1:4];
   let read = () => mine[0];
-  print(f"send: {tcp_send_bytes(c, "AB".bytes())}");
-  n = tcp_recv_into(s, mine);
+  print(f"send: {net_write(c, "AB".bytes())}");
+  n = net_read(s, mine);
   print(f"into the variable: {n} alias {alias[0]} field {h.b[0]} element {nest[0][0]} view {view[0]} closure {read()}");
-  print(f"send: {tcp_send_bytes(c, "C".bytes())}");
-  n = tcp_recv_into(s, alias);
+  print(f"send: {net_write(c, "C".bytes())}");
+  n = net_read(s, alias);
   print(f"into an alias: {n} mine {mine[0]} field {h.b[0]} element {nest[0][0]}");
-  print(f"send: {tcp_send_bytes(c, "D".bytes())}");
-  n = tcp_recv_into(s, nest[0]);
+  print(f"send: {net_write(c, "D".bytes())}");
+  n = net_read(s, nest[0]);
   print(f"into an element: {n} mine {mine[0]} alias {alias[0]} field {h.b[0]}");
-  print(f"send: {tcp_send_bytes(c, "E".bytes())}");
-  n = tcp_recv_into(s, h.b);
+  print(f"send: {net_write(c, "E".bytes())}");
+  n = net_read(s, h.b);
   print(f"into a field: {n} mine {mine[0]} alias {alias[0]} element {nest[0][0]}");
-  print(f"send: {tcp_send_bytes(c, "F".bytes())}");
+  print(f"send: {net_write(c, "F".bytes())}");
   n = recv_via_local(s, alias);
   print(f"through a callee's local: {n} mine {mine[0]} field {h.b[0]} closure {read()}");
 
   alias = alias.with(1, 7u8);
-  print(f"send: {tcp_send_bytes(c, "G".bytes())}");
-  n = tcp_recv_into(s, mine);
+  print(f"send: {net_write(c, "G".bytes())}");
+  n = net_read(s, mine);
   print(f"after .with: {n} mine {mine[0]},{mine[1]} alias {alias[0]},{alias[1]} field {h.b[0]},{h.b[1]}");
   let grown: u8[] = mine.append(0u8);
-  print(f"send: {tcp_send_bytes(c, "H".bytes())}");
-  n = tcp_recv_into(s, grown);
+  print(f"send: {net_write(c, "H".bytes())}");
+  n = net_read(s, grown);
   print(f"into an appended copy: {n} mine {mine[0]} grown {grown[0]} len {grown.len()}");
 
-  print(f"close: {tcp_close(c)} {tcp_close(s)} {tcp_close(ls)}");
+  print(f"close: {net_close(c)} {net_close(s)} {net_close(ls)}");
   return 0;
 }

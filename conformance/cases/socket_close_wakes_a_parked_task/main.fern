@@ -10,6 +10,57 @@ import "std/async";
 import "std/net";
 import "std/time";
 import "std/clock";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
 
 function waited(s: Socket): string {
   return match (net.read_deadline(s, 16, time.duration_millis(20000i64))) {
@@ -20,10 +71,10 @@ function waited(s: Socket): string {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-  let port = tcp_local_port(ls);
-  let first: Socket = tcp_connect_with(lo, port, false);
-  let peer: Socket = tcp_accept(ls);
+  let ls: Socket = net_listen(lo, 0, 16, false);
+  let port = net_port(ls);
+  let first: Socket = net_dial(lo, port, false);
+  let peer: Socket = net_accept(ls);
   let fd = first.fd;
   let pairs = [fd, 1, fd, async.counted(fd, 1)];
   print("open: stale pair " + async.stale(pairs).to_string());
@@ -31,8 +82,8 @@ function main(): i32 {
   unsafe {
     __tcp_close_unchecked(first);
   }
-  let second: Socket = tcp_connect_with(lo, port, false);
-  let other: Socket = tcp_accept(ls);
+  let second: Socket = net_dial(lo, port, false);
+  let other: Socket = net_accept(ls);
   print("same number " + (second.fd == fd).to_string() + ": stale pair " + async.stale(pairs).to_string());
   let start = clock.monotonic_nanos();
   match (async.block_on(fut)) {
@@ -44,7 +95,7 @@ function main(): i32 {
     }
   }
   print("before the deadline " + (clock.monotonic_nanos() - start < 5000000000i64).to_string());
-  let closed: i32 = tcp_close(second) + tcp_close(other) + tcp_close(peer) + tcp_close(ls);
+  let closed: i32 = net_close(second) + net_close(other) + net_close(peer) + net_close(ls);
   print("closed " + closed.to_string());
   return 0;
 }

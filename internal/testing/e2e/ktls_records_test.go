@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/envflag"
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func requireKtls(t *testing.T) {
@@ -58,7 +59,7 @@ import "std/tls/handshake";
 import "std/tls/keyschedule";
 import "std/tls/ktls";
 import "std/tls/record";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 // The one record raw holds; deframe is checked by the caller first.
 function only_record(raw: u8[]): record.Record {
   match (record.deframe(raw)) {
@@ -77,8 +78,8 @@ function only_record(raw: u8[]): record.Record {
 // the kernel's key structure (record.Protection.kernel_info) is shown to
 // carry the key, the IV, the salt and the sequence number.
 function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(ln), false);
-  let a: Socket = tcp_accept(ln);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(ln), false);
+  let a: Socket = net_accept(ln);
   if (c.fd < 0 || a.fd < 0) {
     return name + " connect";
   }
@@ -95,11 +96,11 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
     Unchanged => { return name + " unchanged"; },
     Broken(e) => { return name + " broken " + e.to_string(); }
   }
-  if (tcp_send_bytes(a, [115u8, 101u8, 97u8, 108u8, 101u8, 100u8, 32u8, 98u8, 121u8, 32u8, 116u8, 104u8, 101u8, 32u8, 107u8, 101u8, 114u8, 110u8, 101u8, 108u8]) != 20) {
+  if (net_write(a, [115u8, 101u8, 97u8, 108u8, 101u8, 100u8, 32u8, 98u8, 121u8, 32u8, 116u8, 104u8, 101u8, 32u8, 107u8, 101u8, 114u8, 110u8, 101u8, 108u8]) != 20) {
     return name + " send";
   }
   let rawbuf: u8[] = __alloc_u8(4096);
-  let nraw: i32 = tcp_recv_into(c, rawbuf);
+  let nraw: i32 = net_read(c, rawbuf);
   if (nraw <= 0) {
     return name + " recv " + nraw.to_string();
   }
@@ -125,12 +126,12 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
   }
   match (back.seal(record.ApplicationData, "sealed by the record layer".bytes(), 0)) {
     Ok(sealed) => {
-      if (tcp_send_bytes(c, sealed.record) != sealed.record.len()) {
+      if (net_write(c, sealed.record) != sealed.record.len()) {
         return name + " send sealed";
       }
       match (sealed.next.seal(record.Alert, [1 as u8, 0 as u8], 3)) {
         Ok(alert) => {
-          tcp_send_bytes(c, alert.record);
+          net_write(c, alert.record);
         },
         Err(e) => {
           return name + " seal alert " + e.message();
@@ -147,14 +148,14 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
   let ktls.Opened(second, alert) = ktls.read_now(a) else {
     return name + " recv alert";
   };
-  tcp_close(c);
-  tcp_close(a);
+  net_close(c);
+  net_close(a);
   return name + ": " + opened + " / " + kind.to_string() + " " + unsafe { string_from_bytes_unchecked(data) } + " / alert " + second.to_string() + " " + alert.len().to_string() + " " + (alert[0] as i32).to_string();
 }
 
 function main(): i32 {
   let any: u8[] = [0 as u8, 0 as u8, 0 as u8, 0 as u8];
-  let ln: Socket = tcp_listen_with(any, 0, 4, false);
+  let ln: Socket = net_listen(any, 0, 4, false);
   if (ln.fd < 0) {
     print("listen " + ln.fd.to_string());
     return 1;

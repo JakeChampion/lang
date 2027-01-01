@@ -10,26 +10,28 @@ import (
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const sendCopyBufferProg = `struct Packet { data: u8[] }
+const sendCopyBufferProg = e2eharness.NetImports + e2eharness.NetCalls + `struct Packet { data: u8[] }
 
 function transfer(client: Socket, server: Socket, data: u8[], value: u8): bool {
-  return tcp_send_bytes(client, [value]) == 1 && tcp_recv_into(server, data) == 1;
+  return net_write(client, [value]) == 1 && net_read(server, data) == 1;
 }
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let listener: Socket = tcp_listen_with(lo, 0, 16, false);
+  let listener: Socket = net_listen(lo, 0, 16, false);
   if (listener.fd < 0) { return 2; }
-  let client: Socket = tcp_connect_with(lo, tcp_local_port(listener), false);
-  let server: Socket = tcp_accept(listener);
+  let client: Socket = net_dial(lo, net_port(listener), false);
+  let server: Socket = net_accept(listener);
   let original: Packet = Packet { data: [0u8] };
   if (%t && !transfer(client, server, original.data, 65u8)) { return 3; }
   let copied: Packet = __send_copy(original);
   if (copied.data[0] != original.data[0]) { return 4; }
   if (!transfer(client, server, copied.data, 68u8)) { return 5; }
-  let closed: i32 = tcp_close(server) + tcp_close(client) + tcp_close(listener);
+  let closed: i32 = net_close(server) + net_close(client) + net_close(listener);
   if (closed != 0) { return 6; }
   print(original.data[0].to_string() + " " + copied.data[0].to_string());
   return 0;

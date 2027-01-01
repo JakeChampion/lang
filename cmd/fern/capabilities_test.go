@@ -111,8 +111,9 @@ function main(): i32 {
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
 		"helper/lib.fern": `import "std/filesystem";
+import "std/net";
 pub function save(s: string): () {
-  let l = tcp_listen(0);
+  let l = net.listen_with(0, net.listen_options());
   let _ = filesystem.write("/tmp/fern-caps-out.txt", s);
 }`,
 	})
@@ -121,14 +122,14 @@ pub function save(s: string): () {
 	if err == nil {
 		t.Fatal("expected an E070 violation, got none")
 	}
-	want := `package "helper" reaches 'net' (tcp_listen) without a capability grant: save → tcp_listen; add "net" to its capabilities in fern.toml or remove the call`
+	want := `package "helper" reaches 'net' (tcp_listen_with) without a capability grant: save → listen_with → listen_at → tcp_listen_with; add "net" to its capabilities in fern.toml or remove the call`
 	if got := err.Error(); !strings.Contains(got, want) {
 		t.Errorf("error:\ngot  %q\nwant substring %q", got, want)
 	}
 	var ce *checker.Error
 	if errs, ok := err.(diag.Errors); !ok || len(errs) != 1 || !errors.As(errs[0], &ce) ||
-		!strings.HasSuffix(ce.Path, filepath.Join("helper", "lib.fern")) || ce.Pos.Line != 2 || ce.Pos.Col != 5 {
-		t.Errorf("E070 should sit at helper/lib.fern:2:5, got %+v", ce)
+		!strings.HasSuffix(ce.Path, filepath.Join("helper", "lib.fern")) || ce.Pos.Line != 3 || ce.Pos.Col != 5 {
+		t.Errorf("E070 should sit at helper/lib.fern:3:5, got %+v", ce)
 	}
 	if warns != "" {
 		t.Errorf("governed package should error, not warn: %q", warns)
@@ -211,8 +212,9 @@ func TestEnforceCapabilitiesRootSilent(t *testing.T) {
 	root := writeCapsTree(t, map[string]string{
 		"app/fern.toml": "[package]\nname = \"app\"\n",
 		"app/main.fern": `import "std/filesystem";
+import "std/net";
 function main(): i32 {
-  let l = tcp_listen(0);
+  let l = net.listen_with(0, net.listen_options());
   let _ = filesystem.write("/tmp/fern-caps-out.txt", "x");
   return 0;
 }`,
@@ -246,22 +248,23 @@ pub function fetch(s: string): () {
   b.send(s);
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",
-		"b/b.fern": `pub function send(s: string): () {
-  let l = tcp_listen(0);
+		"b/b.fern": `import "std/net";
+pub function send(s: string): () {
+  let l = net.listen_with(0, net.listen_options());
 }`,
 	})
 	err, warns := runEnforce(t, filepath.Join(root, "app", "main.fern"))
 	if err == nil {
 		t.Fatal("expected a's transitive net reach to violate, got none")
 	}
-	want := `package "a" reaches 'net' (tcp_listen) without a capability grant: fetch → send → tcp_listen; add "net" to its capabilities in fern.toml or remove the call`
+	want := `package "a" reaches 'net' (tcp_listen_with) without a capability grant: fetch → send → listen_with → listen_at → tcp_listen_with; add "net" to its capabilities in fern.toml or remove the call`
 	if got := err.Error(); !strings.Contains(got, want) {
 		t.Errorf("error:\ngot  %q\nwant substring %q", got, want)
 	}
 	if strings.Contains(err.Error(), `package "b"`) {
 		t.Errorf("b is ungoverned (warn-and-allow) and must not be an error: %q", err.Error())
 	}
-	wantWarn := filepath.Join(root, "b", "b.fern") + ":1:5: warning[W002]: package \"b\" reaches 'net' (tcp_listen) but no capabilities key governs it: send → tcp_listen; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)\n"
+	wantWarn := filepath.Join(root, "b", "b.fern") + ":2:5: warning[W002]: package \"b\" reaches 'net' (tcp_listen_with) but no capabilities key governs it: send → listen_with → listen_at → tcp_listen_with; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)\n"
 	if warns != wantWarn {
 		t.Errorf("warnings:\ngot  %q\nwant %q", warns, wantWarn)
 	}

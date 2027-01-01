@@ -4,10 +4,8 @@ func NetUnixProbe() string {
 	return `import "std/filesystem";
 import "std/clock";
 import "std/time";
-import "std/net";
-import "std/errno";
 import "std/string";
-
+` + NetImports + NetCalls + `
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -36,19 +34,19 @@ function main(): i32 {
     let Ok(ln) = net.listen_unix(path, 4) else { return fail(1); };
     let Ok(c) = net.connect_unix(path) else { return fail(2); };
     let Ok(a) = net.accept(ln) else { return fail(3); };
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(4); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(4); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(5); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(6); }
+    if (net_write(a, [121u8, 111u8]) != 2) { return fail(6); }
     let back: u8[] = recv(c, 16);
     if (back.len() != 2 || back[0] != 121u8) { return fail(7); }
     match (net.listen_unix(path, 4)) {
         Ok(fd) => { return fail(8); },
         Err(e) => { if (!e.eq(net.AddrInUse)) { return fail(9); } },
     }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     match (filesystem.remove(path)) {
         Ok(_) => {},
         Err(e) => { return fail(10); },

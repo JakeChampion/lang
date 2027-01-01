@@ -15933,6 +15933,30 @@ function stdlib_only_wrapper(name: string): string {
   if name == "vsock_connect" {
     return "net.connect_vsock from \"std/net\"";
   }
+  if name == "tcp_listen" {
+    return "net.listen_with from \"std/net\"";
+  }
+  if name == "tcp_listen_with" {
+    return "net.listen_at from \"std/net\"";
+  }
+  if name == "tcp_connect_with" {
+    return "net.connect from \"std/net\"";
+  }
+  if name == "tcp_accept" {
+    return "net.accept from \"std/net\"";
+  }
+  if name == "tcp_local_port" {
+    return "net.local_port from \"std/net\"";
+  }
+  if name == "tcp_recv_into" {
+    return "net.read from \"std/net\"";
+  }
+  if name == "tcp_send_bytes" {
+    return "net.write from \"std/net\"";
+  }
+  if name == "tcp_close" {
+    return "net.close from \"std/net\"";
+  }
   if name == "tcp_accept_with" {
     return "net.accept_with from \"std/net\"";
   }

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func kernelRekeys(t *testing.T) bool {
@@ -205,7 +207,6 @@ func ktlsPattern(n int) []byte {
 
 const ktlsConnSource = `import "std/filesystem";
 import "std/number_parse";
-import "std/net";
 import "std/string";
 import "std/time";
 import "std/tls/client";
@@ -214,7 +215,7 @@ import "std/tls/server";
 import "std/tls/verify";
 
 import "std/rand";
-// The server: a listener on a port the host picks, printed first, then
+` + e2eharness.NetImports + e2eharness.NetCalls + `// The server: a listener on a port the host picks, printed first, then
 // count connections one at a time, each offloaded to the kernel and
 // reported on a line of its own: where its records went, then each line it
 // answered, then how it ended. A line is echoed; big N is answered with N
@@ -405,7 +406,7 @@ function serve(count: i32): i32 {
       }
     }
   }
-  tcp_close(l);
+  net_close(l);
   return 0;
 }
 
@@ -490,7 +491,7 @@ function dial(port: i32): i32 {
       return 5;
     }
   }
-  let fd: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  let fd: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   if (fd.fd < 0) {
     print("client: connect " + fd.fd.to_string());
     return 0;

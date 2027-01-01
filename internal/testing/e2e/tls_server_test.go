@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestTLSServerAgainstGo(t *testing.T) {
@@ -112,7 +114,6 @@ func keyPEM(t *testing.T, key crypto.Signer, sec1 bool) []byte {
 
 const tlsServerSource = `import "std/filesystem";
 import "std/i32";
-import "std/net";
 import "std/string";
 import "std/time";
 import "std/tls";
@@ -121,7 +122,7 @@ import "std/tls/server";
 import "std/tls/verify";
 
 import "std/rand";
-function identity_of(): Result[identity.Identity, string] {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function identity_of(): Result[identity.Identity, string] {
   let cert: string = "";
   let key: string = "";
   match (filesystem.read("@CERT@")) {
@@ -265,7 +266,7 @@ function main(): i32 {
       }
     }
   }
-  tcp_close(l);
+  net_close(l);
   return 0;
 }
 `

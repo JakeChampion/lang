@@ -26,12 +26,12 @@ func TestSocketCloseTableCensusX86_64(t *testing.T) {
 				if leak {
 					lost = "unsafe { let lost = __alloc(24); __store_i32(lost, 7); }"
 				}
-				program := `function main(): i32 {
+				program := e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
   for fd in [72, 145, 300] {
     unsafe {
       let generation = __task_fd_gen(fd);
       let s: Socket = __socket_from_fd(fd);
-      let _ = tcp_close(s);
+      let _ = net_close(s);
       if (__task_fd_gen(fd) != generation + 1) { return 1; }
     }
   }
@@ -74,12 +74,12 @@ func TestSocketCloseExitBeforeTableUseX86_64(t *testing.T) {
 	_, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	source := filepath.Join(dir, "late-close.fern")
-	program := `@noinline function stop(): () { exit(17); }
+	program := e2eharness.NetImports + e2eharness.NetCalls + `@noinline function stop(): () { exit(17); }
 function main(): i32 {
   unsafe {
     let generation = __task_fd_gen(300);
     let s: Socket = __socket_from_fd(300);
-    let _ = tcp_close(s);
+    let _ = net_close(s);
     if (__task_fd_gen(300) != generation + 1) { return 1; }
   }
   stop();
