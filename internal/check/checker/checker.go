@@ -6499,14 +6499,16 @@ type checker struct {
 	litFollowLeaders map[*ast.Call]map[int]*litLocal
 	litArraySteps    map[*ast.Call]litArrayStep
 	// openSteps holds the append and with calls that a read takes an element of.
-	openSteps         map[*ast.Call]bool
-	litIdents         map[*ast.Ident]*litLocal
-	litFloatIdents    map[*ast.Ident]*litLocal
-	litFloatFields    map[*ast.FieldAccess]*litLocal
-	litCompositeOf    map[*ast.Var][]*litLocal
-	litNestedOf       map[*ast.Var][]*litLocal
-	litFields         map[*ast.FieldAccess]*litLocal
-	settledReads      map[ast.Expr]ast.Type
+	openSteps      map[*ast.Call]bool
+	litIdents      map[*ast.Ident]*litLocal
+	litFloatIdents map[*ast.Ident]*litLocal
+	litFloatFields map[*ast.FieldAccess]*litLocal
+	litCompositeOf map[*ast.Var][]*litLocal
+	litNestedOf    map[*ast.Var][]*litLocal
+	litFields      map[*ast.FieldAccess]*litLocal
+	settledReads   map[ast.Expr]ast.Type
+	// readParts holds the results of litReadParts for the scan that runs now.
+	readParts         map[ast.Expr][]ast.Expr
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
@@ -16002,6 +16004,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return nil
 	case *ast.Call:
+		// A second check sees the type that the local has now.
+		c.stampLocalStep(n)
 		c.keepLitFuncValue(n.Callee)
 		c.noteLitFuncArgs(n, s)
 		defer c.settleLitFuncArgs(n)

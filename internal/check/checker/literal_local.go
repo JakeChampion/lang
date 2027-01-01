@@ -580,7 +580,7 @@ func (c *checker) stepFieldHint(n *ast.FieldAccess, want ast.Type, s *scope) ast
 	if t == nil {
 		return nil
 	}
-	return defaultIntegerParts(t)
+	return defaultIntegerParts(cmp.Or(c.widenCompositeByLiterals(t, litStepElems(call)...), t))
 }
 
 // settleReadStep gives the append or with call that e reads an element of the
@@ -1251,7 +1251,12 @@ func (c *checker) litPlace(e ast.Expr) (*ast.Ident, []int, ast.Type, []string) {
 		if x.IsString || x.IsSlice {
 			return nil, nil, nil, nil
 		}
-		id, path, tmpl, owner := c.litPlace(x.Array)
+		array := x.Array
+		if call, ok := array.(*ast.Call); ok && c.litArraySteps[call].from != nil {
+			// The elements that the calls on a local give are of the element type of that local.
+			array = litStepRoot(call)
+		}
+		id, path, tmpl, owner := c.litPlace(array)
 		if id == nil || tmpl == nil {
 			return id, append(path, 0), nil, nil
 		}
@@ -2191,19 +2196,27 @@ func (c *checker) readsIntLitPart(e ast.Expr, path []int) bool {
 }
 
 // stampLitArraySteps gives each append or with call on a literal array
-// local the element type that the local settled to. A use after the call can
-// settle the local, so the type that the call recorded can be the default.
+// local, and its stored argument, the element type that the local settled to. A
+// use after the call can settle the local, so the type that the call recorded
+// can be the default.
 func (c *checker) stampLitArraySteps() {
-	for call, step := range c.litArraySteps {
-		if step.from == nil || !pathIn(step.from.Type, step.base) {
-			continue
-		}
-		arr, ok := typeAt(step.from.Type, step.base).(ast.ArrayType)
-		if !ok || holdsPolymorphicNumeric(arr.Elem) || len(call.TypeArgs) != 1 {
-			continue
-		}
-		c.stampLitArrayStep(call, arr)
+	for call := range c.litArraySteps {
+		c.stampLocalStep(call)
 	}
+}
+
+// stampLocalStep is stampLitArraySteps for one call.
+func (c *checker) stampLocalStep(call *ast.Call) {
+	step := c.litArraySteps[call]
+	if step.from == nil || !pathIn(step.from.Type, step.base) {
+		return
+	}
+	arr, ok := typeAt(step.from.Type, step.base).(ast.ArrayType)
+	if !ok || holdsPolymorphicNumeric(arr.Elem) || len(call.TypeArgs) != 1 {
+		return
+	}
+	c.settleNumeric(call.Args[len(call.Args)-1], arr.Elem)
+	c.stampLitArrayStep(call, arr)
 }
 
 func (c *checker) propagateLitLocals(body *ast.Block) {
