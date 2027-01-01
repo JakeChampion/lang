@@ -57,8 +57,8 @@ selfhost/arm64-linux/deflate_encode.emit	7562
 selfhost/arm64-linux/enum_match.emit	1332
 selfhost/arm64-linux/http_hello.emit	18977
 selfhost/arm64-linux/int_loop.emit	385
-selfhost/arm64-linux/map_int.emit	5274
-selfhost/arm64-linux/map_probe_chain.emit	5284
+selfhost/arm64-linux/map_int.emit	5209
+selfhost/arm64-linux/map_probe_chain.emit	5218
 selfhost/arm64-linux/map_string.emit	6634
 selfhost/arm64-linux/ordmap_insert.emit	6756
 selfhost/arm64-linux/pmap_insert.emit	4360
@@ -197,7 +197,7 @@ selfhost/x86-64-linux/jpeg_decode.emit	25927
 selfhost/arm64-linux/jpeg_decode.emit	27087
 selfhost/wasm32-wasi/jpeg_decode.emit	50853
 selfhost/x86-64-linux/draw_image.emit	1761
-selfhost/arm64-linux/draw_image.emit	2007
+selfhost/arm64-linux/draw_image.emit	1984
 selfhost/wasm32-wasi/draw_image.emit	1561
 selfhost/x86-64-linux/draw_scaled.emit	2337
 selfhost/arm64-linux/draw_scaled.emit	2562
@@ -205,9 +205,9 @@ selfhost/wasm32-wasi/draw_scaled.emit	2830
 selfhost/x86-64-linux/draw_shapes.emit	3221
 selfhost/arm64-linux/draw_shapes.emit	3144
 selfhost/wasm32-wasi/draw_shapes.emit	3652
-selfhost/x86-64-linux/dot_f32.emit	1451
+selfhost/x86-64-linux/dot_f32.emit	1436
 selfhost/arm64-linux/dot_f32.emit	1651
 selfhost/wasm32-wasi/dot_f32.emit	700
-selfhost/x86-64-linux/max_f32.emit	1406
+selfhost/x86-64-linux/max_f32.emit	1390
 selfhost/arm64-linux/max_f32.emit	1615
 selfhost/wasm32-wasi/max_f32.emit	687

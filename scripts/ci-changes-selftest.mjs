@@ -75,7 +75,8 @@ async function decide({ event = "pull_request", files = [], labels = [], throwOn
     summary: { addHeading() { return this; }, addRaw() { return this; }, addTable() { return this; }, async write() {} },
   };
   const context = {
-    eventName: event,
+    eventName: event === "main" ? "workflow_dispatch" : event,
+    workflow: event === "main" ? "CI main" : "CI",
     sha: "c".repeat(40),
     repo: { owner: "o", repo: "r" },
     payload: event === "pull_request"
@@ -160,7 +161,7 @@ for (const [input, expected, excluded] of [
   check(`component ${input}: independent lanes`, excluded.some((lane) => result.lanes[lane]), false);
   check(`component ${input}: selective plan`, result.selection.full, false);
 }
-for (const event of ["push", "workflow_dispatch"]) {
+for (const event of ["main", "workflow_dispatch"]) {
   const full = await decide({ event, files: ["fern-image/packages/codecs/qoi/qoi.fern"] });
   check(`${event} retains full scope`, [all(full), full.selection.full], [true, true]);
 }
@@ -190,7 +191,7 @@ r = await decide({ files: ["compiler/checker.fern"], labels: ["ci-full"] });
 check("the ci-full label has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
 r = await decide({ files: ["compiler/checker.fern"], throwOn: true });
 check("a failed listing has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
-r = await decide({ event: "push" });
+r = await decide({ event: "main" });
 check("a main push has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
 r = await decide({ files: [".github/workflows/ci.yml"] });
 check("real: ci.yml edit runs every lane", all(r), true);
@@ -205,7 +206,7 @@ check("JPEG retains its compiler consumer", r.selection.tests["internal/testing/
 // A skipped code push followed by a docs-only push must still validate code.
 // Even a successful, empty compare response must not suppress main lanes.
 for (const files of [["docs/x.md"], ["editors/vscode/x.ts"], []]) {
-  r = await decide({ event: "push", files });
+  r = await decide({ event: "main", files });
   check(`main validates full tip: ${JSON.stringify(files)}`, [all(r), r.listings], [true, 0]);
 }
 // A main push at a tree identical to the merged PR's head skips each lane
@@ -226,7 +227,7 @@ const proofOf = ({ tree = "t", headTree = "t", jobs = [...jobsFor(laneKeys), eve
   tree, prs: prs || [merged(headTree)], runs: { ["h".repeat(40)]: [{ id: 99, status }] }, jobs: { 99: jobs },
 });
 const trimmedTo = (r) => Object.keys(r.lanes).filter((l) => r.lanes[l]);
-r = await decide({ event: "push", proof: proofOf() });
+r = await decide({ event: "main", proof: proofOf() });
 check("identical tree: every passed lane skips, perf runs",
   Object.keys(r.lanes).filter((l) => r.lanes[l]), ["perf"]);
 // main-red.yml closes a red lane's issue off this annotation.
@@ -235,41 +236,41 @@ check("identical tree: the proven lanes are annotated by display name for main-r
   [{ pr: 7, run: 99, lanes: laneKeys.filter((l) => l !== "perf").map((l) => display[l]) }]);
 // The run of a pull request with no main-only variant does not prove the lane
 // that has such variants.
-r = await decide({ event: "push", proof: proofOf({ jobs: jobsFor(laneKeys) }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: jobsFor(laneKeys) }) });
 check("identical tree, no main-only variant: the self-host lane runs on main",
   Object.keys(r.lanes).filter((l) => r.lanes[l]).sort(), ["perf", "test-e2e-selfhost"]);
-r = await decide({ event: "push", proof: proofOf({ headTree: "other" }) });
+r = await decide({ event: "main", proof: proofOf({ headTree: "other" }) });
 check("different tree: every lane runs, and says why",
   [all(r), r.infos.some((m) => m.includes("the pushed tree differs from the head of #7"))], [true, true]);
-r = await decide({ event: "push", proof: proofOf({ prs: [] }) });
+r = await decide({ event: "main", proof: proofOf({ prs: [] }) });
 check("no associated PR: every lane runs, and says why",
   [all(r), r.infos.some((m) => m.includes("no merged pull request is associated"))], [true, true]);
-r = await decide({ event: "push", proof: { ...proofOf(), runs: {} } });
+r = await decide({ event: "main", proof: { ...proofOf(), runs: {} } });
 check("no PR run: every lane runs, and says why",
   [all(r), r.infos.some((m) => m.includes("#7's head has no CI run"))], [true, true]);
 // The run is read lane by lane whatever it concluded as a whole: a lane red
 // on it runs here, the lanes green on it do not.
-r = await decide({ event: "push", proof: proofOf({ jobs: [...jobsFor(laneKeys.filter((l) => l !== "test-units")), ...jobsFor(["test-units"], "failure")] }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: [...jobsFor(laneKeys.filter((l) => l !== "test-units")), ...jobsFor(["test-units"], "failure")] }) });
 check("a lane red on the PR run runs, the lanes green on it skip", [r.lanes["test-units"], r.lanes["test-coreutils"]], [true, false]);
 // The merge cancels a run still in flight, so main does not wait for it.
-r = await decide({ event: "push", proof: proofOf({ status: "in_progress" }) });
+r = await decide({ event: "main", proof: proofOf({ status: "in_progress" }) });
 check("in-flight run: every lane runs, and says why",
   [all(r), r.infos.some((m) => m.includes("#7's run 99 is not complete"))], [true, true]);
-r = await decide({ event: "push", proof: { ...proofOf(), runs: { ["h".repeat(40)]: [{ id: 100, status: "completed" }, { id: 99, status: "completed" }] }, jobs: { 100: jobsFor(laneKeys, "failure"), 99: jobsFor(laneKeys) } } });
+r = await decide({ event: "main", proof: { ...proofOf(), runs: { ["h".repeat(40)]: [{ id: 100, status: "completed" }, { id: 99, status: "completed" }] }, jobs: { 100: jobsFor(laneKeys, "failure"), 99: jobsFor(laneKeys) } } });
 check("the newest run at the head is the one read", all(r), true);
-r = await decide({ event: "push", proof: proofOf({ jobs: jobsFor(laneKeys.filter((l) => l !== "macos")) }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: jobsFor(laneKeys.filter((l) => l !== "macos")) }) });
 check("a lane the PR run did not run still runs on main", [r.lanes.macos, r.lanes["test-units"]], [true, false]);
-r = await decide({ event: "push", proof: proofOf({ jobs: [...jobsFor(laneKeys), { name: `Full suite / ${display["test-units"]} / extra`, conclusion: "skipped" }] }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: [...jobsFor(laneKeys), { name: `Full suite / ${display["test-units"]} / extra`, conclusion: "skipped" }] }) });
 check("a job the lane's own conditions skipped does not unprove it", [r.lanes["test-units"], r.lanes["test-coreutils"]], [false, false]);
-r = await decide({ event: "push", proof: proofOf({ jobs: [...jobsFor(laneKeys.filter((l) => l !== "test-units")), ...jobsFor(["test-units"], "skipped")] }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: [...jobsFor(laneKeys.filter((l) => l !== "test-units")), ...jobsFor(["test-units"], "skipped")] }) });
 check("a lane whose every job was skipped still runs", [r.lanes["test-units"], r.lanes["test-coreutils"]], [true, false]);
-r = await decide({ event: "push", proof: proofOf({ jobs: [...jobsFor(laneKeys), { name: `Full suite / ${display["test-units"]} / extra`, conclusion: "cancelled" }] }) });
+r = await decide({ event: "main", proof: proofOf({ jobs: [...jobsFor(laneKeys), { name: `Full suite / ${display["test-units"]} / extra`, conclusion: "cancelled" }] }) });
 check("a lane with a cancelled job still runs", [r.lanes["test-units"], r.lanes["test-coreutils"]], [true, false]);
-r = await decide({ event: "push", proof: proofOf({ prs: [{ ...merged("t"), base: { ref: "other" } }] }) });
+r = await decide({ event: "main", proof: proofOf({ prs: [{ ...merged("t"), base: { ref: "other" } }] }) });
 check("a PR merged elsewhere proves nothing", all(r), true);
-r = await decide({ event: "push", proof: proofOf({ prs: [{ ...merged("t"), merged_at: null }] }) });
+r = await decide({ event: "main", proof: proofOf({ prs: [{ ...merged("t"), merged_at: null }] }) });
 check("an unmerged PR proves nothing", all(r), true);
-r = await decide({ event: "push", proof: proofOf(), proofThrows: true });
+r = await decide({ event: "main", proof: proofOf(), proofThrows: true });
 check("an API error proves nothing", [all(r), r.warnings.some((w) => w.includes("merged PR"))], [true, true]);
 r = await decide({ event: "workflow_dispatch", proof: proofOf() });
 check("a dispatch is never trimmed", all(r), true);
@@ -282,44 +283,44 @@ const mainProof = ({ runs = [{ id: 50, head_sha: "m1" }], jobs = { 50: mainJobs(
   ({ tree: "t", prs: [], runs: {}, jobs, mainRuns: runs, compare, mainThrows });
 const cmp = (files, status = "ahead") => ({ status, files: files.map((f) => ({ filename: f })) });
 const running = (r) => Object.keys(r.lanes).filter((l) => r.lanes[l]);
-r = await decide({ event: "push", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["docs/x.md"]) } }) });
+r = await decide({ event: "main", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["docs/x.md"]) } }) });
 check("main: docs-only since the last pass runs repository checks and perf", running(r), ["perf", "test-units"]);
-r = await decide({ event: "push", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["compiler/lexer.fern"]) } }) });
+r = await decide({ event: "main", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["compiler/lexer.fern"]) } }) });
 check("main: a self-host-only change skips the lanes that cannot see it",
   [r.lanes["test-fernsmith"], r.lanes.examples, r.lanes["test-e2e-x86_64"], r.lanes["test-e2e-differential"], r.lanes["fuzz-diff"], r.lanes["test-units"], r.lanes["test-e2e-selfhost"], r.lanes.bootstrap, r.lanes.macos],
   [false, true, true, true, true, true, true, true, true]);
-r = await decide({ event: "push", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["internal/check/checker/x.go"]) } }) });
+r = await decide({ event: "main", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["internal/check/checker/x.go"]) } }) });
 check("main: a compiler change runs the lanes it reaches", [r.lanes["test-units"], r.lanes["test-e2e-x86_64"], r.lanes.macos], [true, true, true]);
 check("main: the log names the base and what changed since", r.infos.some((m) => m.startsWith("last passed at m1 (") && m.endsWith("): 1 file(s) changed since")), true);
-r = await decide({ event: "push", proof: mainProof({
+r = await decide({ event: "main", proof: mainProof({
   jobs: { 50: [...mainJobs(laneKeys.filter((l) => l !== "test-units")), ...mainJobs(["test-units"], "failure")] },
   compare: { [`m1...${head}`]: cmp(["docs/x.md"]) } }) });
 check("main: a lane red on its last run runs again", [r.lanes["test-units"], r.lanes["test-coreutils"]], [true, false]);
-r = await decide({ event: "push", proof: mainProof({
+r = await decide({ event: "main", proof: mainProof({
   jobs: { 50: [...mainJobs(laneKeys), { name: `Validate / Full suite / ${display.bootstrap} / publish`, conclusion: "skipped" }] },
   compare: { [`m1...${head}`]: cmp(["docs/x.md"]) } }) });
 check("main: a lane with a skipped publish job still counts as passed", r.lanes.bootstrap, false);
-r = await decide({ event: "push", proof: mainProof({
+r = await decide({ event: "main", proof: mainProof({
   runs: [{ id: 51, head_sha: "m2" }, { id: 50, head_sha: "m1" }],
   jobs: { 51: mainJobs(laneKeys.filter((l) => l !== "test-units")), 50: mainJobs(laneKeys) },
   compare: { [`m2...${head}`]: cmp(["docs/x.md"]), [`m1...${head}`]: cmp(["docs/x.md", "internal/check/checker/x.go"]) } }) });
 check("main: a lane skipped on the newest run is diffed from where it last ran", [r.lanes["test-units"], r.lanes["test-coreutils"]], [true, false]);
-r = await decide({ event: "push", proof: mainProof({
+r = await decide({ event: "main", proof: mainProof({
   runs: [{ id: 51, head_sha: "m2" }, { id: 50, head_sha: "m1" }],
   jobs: { 51: [...mainJobs(laneKeys.filter((l) => l !== "test-units"), "cancelled"), ...mainJobs(["test-units"])], 50: mainJobs(laneKeys) },
   compare: { [`m2...${head}`]: cmp(["docs/x.md"]), [`m1...${head}`]: cmp(["docs/x.md", "internal/check/checker/x.go"]) } }) });
 check("main: a lane a later push cancelled is diffed from where it last passed", [r.lanes["test-units"], r.lanes["test-e2e-x86_64"]], [true, true]);
-r = await decide({ event: "push", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["docs/x.md"], "diverged") } }) });
+r = await decide({ event: "main", proof: mainProof({ compare: { [`m1...${head}`]: cmp(["docs/x.md"], "diverged") } }) });
 check("main: a base that is not an ancestor proves nothing", all(r), true);
 check("main: the log says why an unusable compare runs its lanes", r.infos.some((m) => m.startsWith("last passed at m1 (") && m.endsWith("): compare is diverged with 1 file(s), so they run")), true);
-r = await decide({ event: "push", proof: mainProof({ compare: { [`m1...${head}`]: cmp(Array.from({ length: 300 }, (_, i) => `docs/${i}.md`)) } }) });
+r = await decide({ event: "main", proof: mainProof({ compare: { [`m1...${head}`]: cmp(Array.from({ length: 300 }, (_, i) => `docs/${i}.md`)) } }) });
 check("main: a truncated file list proves nothing", all(r), true);
-r = await decide({ event: "push", proof: mainProof({ runs: [{ id: 52, head_sha: head }], jobs: { 52: mainJobs(laneKeys) } }) });
+r = await decide({ event: "main", proof: mainProof({ runs: [{ id: 52, head_sha: head }], jobs: { 52: mainJobs(laneKeys) } }) });
 check("main: a run of this same commit is not a base", all(r), true);
-r = await decide({ event: "push", proof: mainProof({ runs: [] }) });
+r = await decide({ event: "main", proof: mainProof({ runs: [] }) });
 check("main: no earlier main run proves nothing", all(r), true);
 check("main: the log names the lanes with nothing to diff from", r.infos.some((m) => m.startsWith("no passing main run to diff from: ") && m.includes("test-units")), true);
-r = await decide({ event: "push", proof: mainProof({ mainThrows: true }) });
+r = await decide({ event: "main", proof: mainProof({ mainThrows: true }) });
 check("main: an API error proves nothing", [all(r), r.warnings.some((w) => w.includes("main's earlier runs"))], [true, true]);
 
 // Fail-open, and the one loud exception.

@@ -1,27 +1,28 @@
 
+import "std/builder";
 
 
 
 
 
 
-struct St { h: usize }
+
+struct St { h: builder.Builder }
 
 @noinline
 function mk(pad: string, i: i32): string { return pad + "0123456789abcdef"; }
 
 @noinline
-function wr(s: St, text: string): St { buf_push(s.h, text); return s; }
+function wr(s: St, text: string): St { s.h.push(text); return s; }
 
 function main(): i32 {
     let pad: string = "xyzw";
-    let st: St = St { h: buf_new(16) };
+    let st: St = St { h: builder.new(16) };
     let i: i32 = 0;
     while (i < 4) {
         st = wr(st, mk(pad, i));
         i = i + 1;
     }
-    let got: string = buf_take(st.h);
-    buf_free(st.h);
+    let got: string = st.h.take();
     return (got.len() - 80) + __rc_underflow_count();
 }

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "core/cmp";
 import "./viewerase";
@@ -78,6 +79,7 @@ import "core/error";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/worker";
 import "std/filemode";
 import "std/system";
 import "std/terminal";
@@ -763,17 +765,12 @@ function finding_after(a: Finding, b: Finding, maps: util.LineMap[]): bool {
   util.diag_after(util.doc_diag(maps, a.diag), util.doc_diag(maps, b.diag))
 }
 
-function word_buf(emit_text: bool): usize {
-  if emit_text {
-    return 0 as usize;
-  }
-  buf_new(1048576)
+function word_buf(emit_text: bool): Option[builder.Builder] {
+  if emit_text { None } else { Some(builder.new(1048576)) }
 }
 
-function words_of(recs: usize): u8[] {
-  let words = buf_take_bytes(recs);
-  buf_free(recs);
-  words
+function words_of(recs: Option[builder.Builder]): u8[] {
+  match recs { Some(b) => b.take_bytes(), None => [] }
 }
 
 function comp_dir(): string {
@@ -3047,6 +3044,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-tile-icon", "FILE", ["-apk"], "with -apk: the PNG of the icon of the Quick Settings tile, of which Android shows the shape in one colour (default: the icon of the app); the app has a @jni class that extends android.service.quicksettings.TileService"),
       sub_flag("-apk-dex", "FILES", ["-apk"], "with -apk: the comma-separated DEX files of Java libraries that the app calls, such as the output of tools/media3/fetch, after the DEX file of the @jni classes"),
       sub_flag("-apk-min-sdk", "LEVEL", ["-apk"], "with -apk: the lowest Android API level the app runs on (default 24)"),
+      sub_flag("-apk-abi", "NAMES", ["-apk"], "with -apk: the comma-separated ABIs to build, of arm64-v8a and x86_64 (default: the two)"),
       sub_flag("-apk-version-code", "N", ["-apk"], "with -apk: the version number of the app (android:versionCode), which must go up with each release that Google Play takes (default 1)"),
       sub_flag("-apk-version-name", "TEXT", ["-apk"], "with -apk: the version that the app shows to people (android:versionName, default 1.0)"),
       sub_flag("-apk-compress", "", ["-apk"], "with -apk: deflate the libraries, so the APK is smaller, and Android extracts them at install (default: store them, so Android maps them from the APK)"),
@@ -4795,7 +4793,7 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
 }
 
 function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, target_given: bool, embed_dir: string): Checked {
-  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given)
+  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given, 1)
 }
 
 function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, embed_dir: string): Loaded {
@@ -4807,11 +4805,11 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
   load_checked(Sources { ...s, open: open }, root, target, embed_dir)
 }
 
-function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool): Checked {
+function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
   if ld.refused.len() > 0 {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
-  check_bundle(ld.b, entry_path, target, target_given, 1)
+  check_bundle(ld.b, entry_path, target, target_given, jobs)
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -4838,12 +4836,26 @@ function executable_entry_diags(mod: ast.Module, target: platforms.Target, share
 }
 
 function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
+  check_bodies(b, entry_path, target, target_given, jobs, gate_reads_all())
+}
+
+function gate_reads_all(): bool {
+  util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL")
+}
+
+// Without `all`, the check does not read the body of a standard library
+// function that the program cannot reach.
+function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32, all: bool): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if entry_diags.len() > 0 {
     return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false };
   }
-  let mt = checker.check_module_gated(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: [], jobs: jobs });
+  let unread: bool[] = if all { [] } else { treeshake.unreached(merged) };
+  let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
+  // None when the typed program reaches a body that the check did not read.
+  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_diags(typed)) };
+  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs }, bodies);
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(checked_target_diags(merged, mt, target));
@@ -4851,18 +4863,21 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
   bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
   let fs = util.append_all(errors_of(mt.diags), bounds);
-  if mt.all_well_typed {
+  if let Some(made) = passed {
     if has_error(bounds) {
       return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
-    let views = errors_of(semlower.body_diags(mt.typed));
+    let Some(diags) = made else {
+      return check_bodies(b, entry_path, target, target_given, jobs, true);
+    };
+    let views = errors_of(diags);
     if views.len() > 0 {
       return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
     return Checked { findings: util.append_all(fs, todo_warnings(merged.todo_sites, entry_path)), entry: entry_path, files: b.files, maps: b.maps, ok: true };
   }
   if mt.diags.len() == 0 {
-    fs = util.append_all(fs, errors_of(checker.ill_typed_hint(merged)));
+    fs = util.append_all(fs, errors_of(checker.ill_typed_hint(read)));
   }
   Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false }
 }
@@ -5462,7 +5477,8 @@ function check_file(st: DiagStyle, entry_path: string, root: string, target: pla
   }
 }
 
-struct Server {
+// The open documents, and how the server compiles them.
+struct Texts {
   root: string,
   stdlib: modloader.Buffers,
   target: platforms.Target,
@@ -5470,14 +5486,22 @@ struct Server {
   embed_dir: string,
   uris: string[],
   srcs: string[],
+  jobs: i32,
+}
+
+struct Server {
+  open: Texts,
   published: string[],
-  docs: Doc[],
+  // What the requests read, and None until one asks for it.
+  docs: Option[Doc][],
+  // The documents whose text no check has read, the newest change last.
+  unchecked: string[],
   shutdown: bool,
 }
 
 struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
-function serve_lsp(pos: string[], embedded_root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
+function serve_lsp(pos: string[], embedded_root: string, target: platforms.Target, target_given: bool, embed_dir: string, jobs: i32): i32 {
   let root = embedded_root;
   if pos.len() > 1 || pos.len() == 1 && root.len() > 0 {
     return usage(embedded_root.len() > 0);
@@ -5485,46 +5509,130 @@ function serve_lsp(pos: string[], embedded_root: string, target: platforms.Targe
   if pos.len() == 1 {
     root = util.clean_path(pos[0]);
   }
-  run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false })
+  run_lsp(Texts { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], jobs: jobs })
 }
 
 pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: platforms.Target, target_given: bool): i32 {
-  run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false })
+  run_lsp(Texts { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], jobs: 1 })
 }
 
-function run_lsp(s: Server): i32 {
+function run_lsp(open: Texts): i32 {
+  match lsp_session(Server { open: open, published: [], docs: [], unchecked: [], shutdown: false }) {
+    Ok(status) => status,
+    Err(e) => {
+      eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
+      2
+    },
+  }
+}
+
+// A check runs beside the loop that reads the messages, and it starts when no
+// message waits. A change stops it, because its result would be for an old
+// text.
+function lsp_session(s: Server): Result[i32, IoError] {
   let inp = lsp.stdin_input();
+  let check: Option[worker.Worker[Found[]]] = None;
   while true {
+    if check.is_none() && s.unchecked.len() > 0 && !lsp.waits(inp) {
+      check = Some(lsp_check(s));
+    }
+    if let Some(running) = check {
+      let (held, ended) = running.end_fd();
+      check = None;
+      if !lsp.first(inp, ended) {
+        s = lsp_checked(s, held)?;
+        continue;
+      }
+      check = Some(held);
+    }
     let f = lsp.read_frame(inp);
     inp = f.inp;
     if f.done {
+      lsp_stop(check);
       if f.err.len() > 0 {
         eprint(mode_message("-lsp", f.err));
-        return 2;
+        return Ok(2);
       }
-      return 0;
+      return Ok(0);
     }
-    match lsp.parse_message(f.body) {
-      Some(m) => {
-        if m.method == "exit" {
-          if s.shutdown {
-            return 0;
-          }
-          return 1;
-        }
-        match lsp_handle(s, m) {
-          Ok(next) => {
-            s = next;
-          },
-          Err(e) => {
-            eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
-            return 2;
-          }
-        }
-      },
-      None => {}
+    let Some(m) = lsp.parse_message(f.body) else {
+      continue;
+    };
+    if m.method == "exit" {
+      lsp_stop(check);
+      return Ok(if s.shutdown { 0 } else { 1 });
+    }
+    if m.method == "shutdown" || lsp_changes(m.method) {
+      lsp_stop(check);
+      check = None;
+    }
+    if m.method == "shutdown" {
+      // A client that writes a whole session gets the diagnostics of the last
+      // text of each document.
+      while s.unchecked.len() > 0 {
+        s = lsp_checked(s, lsp_check(s))?;
+      }
+    }
+    s = lsp_handle(s, m)?;
+  }
+}
+
+function lsp_changes(method: string): bool {
+  method == "textDocument/didOpen" || method == "textDocument/didChange" || method == "textDocument/didClose"
+}
+
+function lsp_stop(own check: Option[worker.Worker[Found[]]]): () {
+  if let Some(running) = check {
+    running.stop();
+  }
+}
+
+// The diagnostics of the open document `doc`, as the JSON that the client
+// gets.
+struct Found { doc: i32, diags: string }
+
+// A worker that checks the document with the oldest text that no check has
+// read. An importer that opened later then gives the last findings of a
+// module.
+function lsp_check(s: Server): worker.Worker[Found[]] {
+  let (open, uri) = (s.open, s.unchecked[0]);
+  worker.spawn((): Found[] => lsp_findings(open, uri))
+}
+
+function lsp_findings(s: Texts, uri: string): Found[] {
+  let i = util.index_of_str(s.uris, uri);
+  let path = lsp_doc_path(s.uris[i]);
+  let c = check_loaded(load_source(path, s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir), path, s.target, s.target_given, s.jobs);
+  let files = lsp_checked_files(c, s.root);
+  let out = [lsp_finding(s, c, files, i)];
+  for j in 0..s.uris.len() {
+    let other = lsp_doc_path(s.uris[j]);
+    if j != i && other != "-" && util.has_str(files, other) {
+      out = out.append(lsp_finding(s, c, files, j));
     }
   }
+  out
+}
+
+function lsp_finding(s: Texts, c: Checked, files: string[], i: i32): Found {
+  Found { doc: i, diags: lsp.json_array(lsp_diagnostics(s, c, files, lsp_doc_path(s.uris[i]), s.srcs[i])) }
+}
+
+// Publishes what the worker `check` of lsp_check finds.
+function lsp_checked(s: Server, own check: worker.Worker[Found[]]): Result[Server, IoError] {
+  let uri = s.unchecked[0];
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri) };
+  match check.outcome() {
+    Joined(found) => {
+      for f in found {
+        s = lsp_publish(s, f)?;
+      }
+    },
+    Ended(end) => {
+      eprint(mode_message("-lsp", "the check of " + uri + " ended with status " + util.i32_to_string(worker.end_status(end))));
+    }
+  }
+  Ok(s)
 }
 
 function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
@@ -5537,7 +5645,7 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
     s = Server { ...s, shutdown: true };
     lsp.send(lsp.response(m.id, "null"))?;
   } else if m.method == "textDocument/formatting" {
-    lsp.send(lsp.response(m.id, lsp_formatting(s, lsp.document_uri(m.params))))?;
+    lsp.send(lsp.response(m.id, lsp_formatting(s.open, lsp.document_uri(m.params))))?;
   } else if m.method == "textDocument/codeAction" {
     lsp.send(lsp.response(m.id, lsp.code_actions(m.params)))?;
   } else if lsp_answers(m.method) {
@@ -5553,12 +5661,12 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
 function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   let uri = lsp.document_uri(m.params);
   if m.method == "textDocument/didOpen" {
-    return lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text"));
+    return Ok(lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text")));
   }
   if m.method == "textDocument/didChange" {
     match lsp.changed_text(m.params) {
       Some(text) => {
-        return lsp_update(s, uri, text);
+        return Ok(lsp_update(s, uri, text));
       },
       None => {}
     }
@@ -5570,46 +5678,38 @@ function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   Ok(s)
 }
 
-function lsp_update(s: Server, uri: string, src: string): Result[Server, IoError] {
-  let i = util.index_of_str(s.uris, uri);
-  if i >= 0 && s.srcs[i] == src {
-    return Ok(s);
+// Takes the text of a document. The check of it and the load for a request
+// come later.
+function lsp_update(s: Server, uri: string, src: string): Server {
+  let open = s.open;
+  let i = util.index_of_str(open.uris, uri);
+  if i >= 0 && open.srcs[i] == src {
+    return s;
   }
-  let opened = i < 0;
-  if opened {
-    s = Server { ...s, uris: s.uris.append(uri), srcs: s.srcs.append(src), published: s.published.append("") };
-    i = s.uris.len() - 1;
-  } else {
-    s = Server { ...s, srcs: s.srcs.with(i, src) };
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri) };
+  if i < 0 {
+    return Server { ...s, open: Texts { ...open, uris: open.uris.append(uri), srcs: open.srcs.append(src) }, published: s.published.append(""), docs: s.docs.append(None) };
   }
-  let path = lsp_doc_path(uri);
-  let ld = load_source(path, src, lsp_buffers(s), s.root, s.target, s.embed_dir);
-  let c = check_loaded(ld, path, s.target, s.target_given);
-  if opened {
-    s = Server { ...s, docs: s.docs.append(lsp_doc(ld)) };
-  } else {
-    s = Server { ...s, docs: s.docs.with(i, lsp_doc(ld)) };
-  }
-  let files = lsp_checked_files(c, s.root);
-  s = lsp_publish(s, i, lsp_diagnostics(s, c, files, path, src))?;
-  let j = 0;
-  while j < s.uris.len() {
-    let other = lsp_doc_path(s.uris[j]);
-    if j != i && other != "-" && util.has_str(files, other) {
-      s = lsp_publish(s, j, lsp_diagnostics(s, c, files, other, s.srcs[j]))?;
-    }
-    j += 1;
-  }
-  Ok(s)
+  Server { ...s, open: Texts { ...open, srcs: open.srcs.with(i, src) }, docs: s.docs.with(i, None) }
 }
 
-function lsp_publish(s: Server, i: i32, diags: string[]): Result[Server, IoError] {
-  let ds = lsp.json_array(diags);
-  if ds == s.published[i] {
+function lsp_without(uris: string[], uri: string): string[] {
+  let out: string[] = [];
+  for u in uris {
+    if u != uri {
+      out = out.append(u);
+    }
+  }
+  out
+}
+
+// Sends the diagnostics of a document, if the client does not have them.
+function lsp_publish(s: Server, f: Found): Result[Server, IoError] {
+  if f.diags == s.published[f.doc] {
     return Ok(s);
   }
-  lsp.send(lsp.publish_diagnostics(s.uris[i], ds))?;
-  Ok(Server { ...s, published: s.published.with(i, ds) })
+  lsp.send(lsp.publish_diagnostics(s.open.uris[f.doc], f.diags))?;
+  Ok(Server { ...s, published: s.published.with(f.doc, f.diags) })
 }
 
 function lsp_doc_path(uri: string): string {
@@ -5620,7 +5720,7 @@ function lsp_doc_path(uri: string): string {
   util.clean_path(path)
 }
 
-function lsp_buffers(s: Server): modloader.Buffers {
+function lsp_buffers(s: Texts): modloader.Buffers {
   let b = s.stdlib;
   for i in 0..s.uris.len() {
     let path = lsp_doc_path(s.uris[i]);
@@ -5647,33 +5747,42 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
   let uris: string[] = [];
   let srcs: string[] = [];
   let published: string[] = [];
-  let docs: Doc[] = [];
-  for i in 0..s.uris.len() {
-    if s.uris[i] != uri {
-      uris = uris.append(s.uris[i]);
-      srcs = srcs.append(s.srcs[i]);
+  let docs: Option[Doc][] = [];
+  for i in 0..s.open.uris.len() {
+    if s.open.uris[i] != uri {
+      uris = uris.append(s.open.uris[i]);
+      srcs = srcs.append(s.open.srcs[i]);
       published = published.append(s.published[i]);
       docs = docs.append(s.docs[i]);
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs })
+  Ok(Server { ...s, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri) })
 }
 
-function lsp_doc(ld: Loaded): Doc {
-  let b = ld.b;
-  Doc { loaded: b.errs.len() == 0, prog: lspquery.program(b.merged, b.entry, b.loaded, b.srcs), files: b.files, maps: b.maps }
+function lsp_loaded(s: Server, i: i32): Doc {
+  if let Some(d) = s.docs[i] {
+    return d;
+  }
+  let open = s.open;
+  let b = load_source(lsp_doc_path(open.uris[i]), open.srcs[i], lsp_buffers(open), open.root, open.target, open.embed_dir).b;
+  let prog = lspquery.program(b.merged, b.entry, b.loaded, b.srcs);
+  let loaded = b.errs.len() == 0;
+  Doc { loaded: loaded, prog: if loaded { lspquery.viewed(prog) } else { prog }, files: b.files, maps: b.maps }
 }
 
 function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   let uri = lsp.document_uri(m.params);
-  let i = util.index_of_str(s.uris, uri);
-  if i < 0 || !s.docs[i].loaded {
+  let i = util.index_of_str(s.open.uris, uri);
+  if i < 0 {
     return (s, lsp_no_answer(m.method));
   }
-  let d = Doc { ...s.docs[i], prog: lspquery.viewed(s.docs[i].prog) };
-  s = Server { ...s, docs: s.docs.with(i, d) };
-  let q = Asked { uri: uri, path: lsp_doc_path(uri), text: lsp.text_of(s.srcs[i]), d: d };
+  let d = lsp_loaded(s, i);
+  s = Server { ...s, docs: s.docs.with(i, Some(d)) };
+  if !d.loaded {
+    return (s, lsp_no_answer(m.method));
+  }
+  let q = Asked { uri: uri, path: lsp_doc_path(uri), text: lsp.text_of(s.open.srcs[i]), d: d };
   if m.method == "textDocument/documentSymbol" {
     return (s, lsp_symbols(q));
   }
@@ -5687,7 +5796,7 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   if line <= 0 {
     return (s, lsp_no_answer(m.method));
   }
-  (s, lsp_answer_at(s, q, m, line, col))
+  (s, lsp_answer_at(s.open, q, m, line, col))
 }
 
 struct Asked { uri: string, path: string, text: lsp.Text, d: Doc }
@@ -5719,7 +5828,7 @@ function lsp_request_position(q: Asked, m: lsp.Message): (i32, i32) {
   lsp_into_bundle(q.d, q.path, pl + 1, lsp.byte_col(lsp.line_text(q.text, pl + 1), pc))
 }
 
-function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32): string {
+function lsp_answer_at(s: Texts, q: Asked, m: lsp.Message, line: i32, col: i32): string {
   let method = m.method;
   if method == "textDocument/references" {
     return lsp_references(s, q, lsprefs.references(q.d.prog, line, col), lsp.include_declaration(m.params));
@@ -5741,7 +5850,7 @@ function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32)
   lsp_definition(s, q, line, col)
 }
 
-function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
+function lsp_definition(s: Texts, q: Asked, line: i32, col: i32): string {
   let a: lspquery.SourceSpan = match lspquery.definition(q.d.prog, line, col) { Some(value) => value, None => { return "null"; } };
   let target = lsp_module_doc(s, q.d, util.pos_file_index(a.line), q.path);
   if target == q.path {
@@ -5750,7 +5859,7 @@ function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
   lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len))
 }
 
-function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
+function lsp_references(s: Texts, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
   let out: string[] = [];
   let at = ref_doc_none();
   for r in refs {
@@ -5763,7 +5872,7 @@ function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: boo
   lsp.json_array(out)
 }
 
-function lsp_rename(s: Server, q: Asked, refs: lsprefs.Ref[], name: string): string {
+function lsp_rename(s: Texts, q: Asked, refs: lsprefs.Ref[], name: string): string {
   let declared = false;
   for r in refs {
     declared = declared || r.decl;
@@ -5801,7 +5910,7 @@ function ref_doc_none(): RefDoc {
   RefDoc { m: -1, uri: "", text: lsp.text_of(""), stdlib: false }
 }
 
-function lsp_ref_doc(s: Server, q: Asked, at: RefDoc, m: i32): RefDoc {
+function lsp_ref_doc(s: Texts, q: Asked, at: RefDoc, m: i32): RefDoc {
   if at.m == m {
     return at;
   }
@@ -5961,7 +6070,7 @@ function lsp_answer_range(d: Doc, text: lsp.Text, line: i32, col: i32, width: i3
   lsp.span_range(text, util.pos_line(al), ac, width)
 }
 
-function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
+function lsp_module_doc(s: Texts, d: Doc, m: i32, entry: string): string {
   if m < d.maps.len() && d.maps[m].doc.len() > 0 {
     return d.maps[m].doc;
   }
@@ -5976,7 +6085,7 @@ function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
   util.clean_path(f)
 }
 
-function lsp_doc_text(s: Server, path: string): string {
+function lsp_doc_text(s: Texts, path: string): string {
   for i in 0..s.uris.len() {
     if lsp_doc_path(s.uris[i]) == path {
       return s.srcs[i];
@@ -5995,7 +6104,7 @@ function lsp_doc_text(s: Server, path: string): string {
   ""
 }
 
-function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, text: string): string[] {
+function lsp_diagnostics(s: Texts, c: Checked, files: string[], path: string, text: string): string[] {
   let t = lsp.text_of(text);
   let out: string[] = [];
   for f in by_position(c.findings, c.maps) {
@@ -6008,7 +6117,7 @@ function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, t
   out
 }
 
-function lsp_related(s: Server, files: string[], related: util.Related[]): string[] {
+function lsp_related(s: Texts, files: string[], related: util.Related[]): string[] {
   let out: string[] = [];
   for r in related {
     let m = util.pos_file_index(r.line);
@@ -6037,7 +6146,7 @@ function lsp_message(msg: string): string {
   msg
 }
 
-function lsp_formatting(s: Server, uri: string): string {
+function lsp_formatting(s: Texts, uri: string): string {
   let i = util.index_of_str(s.uris, uri);
   if i < 0 {
     return "[]";
@@ -6998,10 +7107,10 @@ function cli_backend_refusal(backend: string, target: platforms.Target): string 
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, abis: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
 
 function is_android_flag(name: string): bool {
-  util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name)
+  util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-abi", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name)
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -7009,6 +7118,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-jni-java" => ApkOpts { ...o, jni_java: f.value },
     "-jni-dex" => ApkOpts { ...o, jni_dex: f.value },
     "-apk" => ApkOpts { ...o, out: f.value },
+    "-apk-abi" => ApkOpts { ...o, abis: f.value },
     "-apk-package" => ApkOpts { ...o, package: f.value },
     "-apk-label" => ApkOpts { ...o, label: f.value },
     "-apk-icon" => ApkOpts { ...o, icon: f.value },
@@ -7165,15 +7275,26 @@ function apk_key(path: string): (u8[], string) {
   }
 }
 
-// The library of the app for each Android ABI, built under `dir` with the
-// name lib<lib>.so, which is also its SONAME.
-// The arm64 build also writes the DEX file of the @jni classes, which is
-// empty when there is none.
 // The Android ABIs that -apk builds, each with its -target.
 function apk_abis(): (string, string)[] {
   [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")]
 }
 
+// The ABIs of the -apk-abi list, or each ABI for an empty list.
+function apk_abi_list(list: string): ((string, string)[], string) {
+  let all = apk_abis();
+  let names = list_names(list);
+  for name in names {
+    if !all.any((a: (string, string)): bool => a.0 == name) {
+      return ([], "fern: -apk-abi takes arm64-v8a and x86_64 (got \"" + name + "\")");
+    }
+  }
+  (if names.len() == 0 { all } else { all.filter((a: (string, string)): bool => util.has_str(names, a.0)) }, "")
+}
+
+// The library of the app for each of `abis`, built under `dir` with the name
+// lib<lib>.so, which is also its SONAME. The first build also writes the DEX
+// file of the @jni classes, which is empty when there is none.
 function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
@@ -8054,6 +8175,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     usb: or_text(o.usb, fern_toml.android(m, "usb")),
     aids: or_text(o.aids, fern_toml.android(m, "aids")),
     queries: or_text(o.queries, fern_toml.android(m, "queries")),
+    abis: or_text(o.abis, fern_toml.android(m, "abi")),
     config_changes: or_text(o.config_changes, fern_toml.android(m, "config_changes")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
@@ -8169,7 +8291,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(programs_bad);
     return 2;
   }
-  let abis = apk_abis();
+  let (abis, abis_bad) = apk_abi_list(o.abis);
+  if abis_bad.len() > 0 {
+    eprint(abis_bad);
+    return 2;
+  }
   let adb = "";
   if o.run {
     adb = find_on_path("adb");
@@ -8177,7 +8303,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
       eprint("fern: -apk-run: adb is not on PATH");
       return 1;
     }
-    let (device, abi_bad) = device_abi(adb);
+    let (device, abi_bad) = device_abi(adb, abis);
     if abi_bad.len() > 0 {
       eprint(abi_bad);
       return 1;
@@ -8409,10 +8535,10 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
 }
 
 // The ABI of the device that adb sees, with its -target.
-function device_abi(adb: string): ((string, string), string) {
+function device_abi(adb: string, abis: (string, string)[]): ((string, string), string) {
   let r = process.run_text(adb, ["shell", "getprop", "ro.product.cpu.abi"], "");
   let abi = strip_lines(r.stdout);
-  for a in apk_abis() {
+  for a in abis {
     if a.0 == abi {
       return (a, "");
     }
@@ -8420,7 +8546,7 @@ function device_abi(adb: string): ((string, string), string) {
   if r.exit_code != 0 {
     return (("", ""), "fern: -apk-run: adb found no device: " + strip_lines(r.stderr));
   }
-  (("", ""), "fern: -apk-run: the device ABI " + abi + " is not arm64-v8a or x86_64")
+  (("", ""), "fern: -apk-run: the APK has no library for the device ABI " + abi)
 }
 
 // Installs the APK at `path`, starts its activity, and shows the log lines
@@ -8746,7 +8872,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, window_content: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", abis: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, window_content: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",
@@ -9056,7 +9182,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   if command == LspCommand {
-    return serve_lsp(pos, embedded_root, target, target_given, embed_dir);
+    return serve_lsp(pos, embedded_root, target, target_given, embed_dir, job_count(o.jobs_text).max(1));
   }
   if command == ReplCommand {
     return run_repl_paths(pos, embedded_root, target, st);
@@ -9231,7 +9357,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
   merged = bound;
   let unread: bool[] = [];
-  if lean && !cover_on && !shared && !util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL") {
+  if lean && !cover_on && !shared && !gate_reads_all() {
     unread = treeshake.unreached(merged);
     merged = treeshake.without_bodies(merged, unread);
   }
@@ -9336,7 +9462,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       }
     }
   } else if target == platforms.Arm64FreestandingTarget {
-    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
+    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, None);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
       return 2;
@@ -9370,7 +9496,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       }
     }
   } else if target == platforms.Arm64DarwinTarget {
-    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
+    out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, None);
     util.arr_push_cliff_report("darwin:emitted", 0);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() > 0 {
@@ -9464,7 +9590,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
     image = util.to_u8(hc.bytes);
   } else if target == platforms.X86FreestandingTarget {
-    out_asm = asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
+    out_asm = asm_ir.emit_module_or_error_sub(full, sub, None);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
       return 2;

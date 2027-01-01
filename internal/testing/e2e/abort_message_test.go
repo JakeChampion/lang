@@ -21,7 +21,8 @@ type abortCase struct {
 
 func base64AlphabetSource(length int) string {
 	alphabet := strings.TrimSuffix(strings.Repeat("0u8,", length), ",")
-	return `function main(): i32 { let b: usize = buf_new(1); buf_push_base64(b, [255u8, 255u8, 255u8], 0, 3, [` + alphabet + `]); buf_free(b); return 0; }`
+	return `import "std/builder";
+function main(): i32 { let b = builder.new(1); b.push_base64([255u8, 255u8, 255u8], 0, 3, [` + alphabet + `]); return 0; }`
 }
 
 var abortCases = []abortCase{
@@ -44,8 +45,9 @@ var abortCases = []abortCase{
 		wantErr:  "array index out of range",
 	},
 	{
-		name:     "base64_alphabet_no_groups",
-		src:      `function main(): i32 { let b: usize = buf_new(1); buf_push_base64(b, [255u8, 255u8], 0, 2, []); let n: i32 = buf_len(b); buf_free(b); return n; }`,
+		name: "base64_alphabet_no_groups",
+		src: `import "std/builder";
+function main(): i32 { let b = builder.new(1); b.push_base64([255u8, 255u8], 0, 2, []); let n: i32 = b.len(); return n; }`,
 		wantExit: 0,
 	},
 	{

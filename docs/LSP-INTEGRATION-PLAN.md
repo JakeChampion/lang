@@ -22,6 +22,14 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   prints that list and the server publishes it, so there is one pipeline, not
   a copy. A file:// document is checked as the file it names, so its imports
   resolve beside it.
+- **A check runs in a worker** (`lsp_session`), so the server reads the next
+  message while it runs. A check starts only when no message waits, so
+  changes that arrive together get one check, of the last text. A change
+  stops the check that runs, because its result is for an old text. The
+  server checks the oldest text first. It answers `shutdown` after the last
+  check, so a client that writes a whole session gets its diagnostics. The
+  worker takes its heap with it, so the server holds only what the requests
+  read. On WASI the check runs before the server reads the next message.
 - **Workspace mode.** Every open file:// document stands in for its file on
   disk wherever an import reaches it, a manifest dependency's modules
   included (`modloader.Buffers`). A finding belongs to the module its
@@ -36,8 +44,8 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   The server gives no edit when the check of `-fmt` finds a difference
   (`fmt_difference`, `docs/FMT-CHECK.md`).
 - **Hover and go-to-definition** (`compiler/lspquery.fern`) answer from what
-  the document's last check loaded, kept on the server: the bundle and each
-  module's text. The first request after a check builds the checker's view of
+  the server loads for the first request after a change: the bundle and each
+  module's text. That request also builds the checker's view of
   the bundle (`checker.query_view`: the module as `check_module` types it and
   its tables); later requests reuse it. The name under the cursor is found
   among the module's tokens and read off the syntax tree at that token's
@@ -128,12 +136,20 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   clears them. The exit codes are the spec's: 0 for `exit` after `shutdown`,
   1 for `exit` without it, and 2 for input that cannot be framed.
 
-Measured on a 4-core x86-64 container: a one-function document with no
-imports re-checks in about 1 ms. One importing `std/string` takes about 280 ms
-per change (2026-10-03). Most of it is re-loading and re-checking the stdlib
-closure on every edit, so caching parsed imports between checks is the first
-step `IDE-COMPILATION-RESEARCH.md` describes. Peak RSS stays at 30–31 MB over
-100 changes, so each check's memory is reclaimed.
+Measured on a 4-core x86-64 container on 2027-01-01, from a change to its
+diagnostics. The first program has 58 lines and imports `std/array`. The second
+is `examples/android/counter/app.fern`, which imports `std/android/ui`.
+
+| | Small program | `counter` |
+| --- | --: | --: |
+| A change that adds an error | 0.07 s | 1.2 s |
+| A change that removes it | 0.09 s | 1.9 s |
+| The last of 11 changes in one second | 0.09 s | 1.6 s |
+| Memory of the idle server | 12 MB | 30 MB |
+| The same, after a request loaded the program | 37 MB | 115 MB |
+
+Before, the server did each check itself, one after the other. The last of the
+11 changes then took 1.9 s and 42.5 s. The server held 51 MB and 219 MB.
 
 A hover or definition costs, on the same container (2026-10-15): for a
 document importing `std/json` and `std/string`, the first request after a

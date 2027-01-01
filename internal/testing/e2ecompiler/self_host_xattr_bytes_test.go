@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,6 +43,60 @@ func TestSelfHostXattrBytes(t *testing.T) {
 				assertBalancedCensus(t, stderr)
 			}
 			fixture.CheckWrites(t)
+		})
+	}
+}
+
+// The first read has a buffer of 1024 bytes. A longer value needs a second read.
+const xattrSizesSrc = `import "std/string";
+import "std/xattr";
+
+function check(path: string, size: i32, follow: bool): bool {
+  let want = "a".repeat(size - 1) + "z";
+  if let Err(_) = xattr.set(path, "user.size", want, true) {
+    return false;
+  }
+  let text = match xattr.get(path, "user.size", follow) { Ok(v) => v == want, Err(_) => false };
+  let bytes = match xattr.get_bytes(path, "user.size", follow) {
+    Ok(v) => v.len() == size && v[0] == b'a' && v[size - 1] == b'z',
+    Err(_) => false
+  };
+  text && bytes
+}
+
+function main(): i32 {
+  let sizes = [2, 1023, 1024, 1025, 3000];
+  for i in 0..sizes.len() {
+    if !check("f", sizes[i], true) || !check("f", sizes[i], false) {
+      return i + 1;
+    }
+  }
+  0
+}
+`
+
+func TestSelfHostXattrSizes(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux attributes require a Linux host")
+	}
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "f")
+			if err := os.WriteFile(file, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			selfHostSetUserXattr(t, file, "user.size", "x")
+			src := filepath.Join(dir, "sizes.fern")
+			if err := os.WriteFile(src, []byte(strings.ReplaceAll(xattrSizesSrc, `"f"`, strconv.Quote(file))), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1")
+			if code != 0 {
+				t.Fatalf("exit = %d\n%s", code, stderr)
+			}
+			assertBalancedCensus(t, stderr)
 		})
 	}
 }

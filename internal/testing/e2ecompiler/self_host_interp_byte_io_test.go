@@ -25,16 +25,16 @@ func checkInterpByteIO(t *testing.T, command func(...string) *exec.Cmd, stdlib s
 		{"buffered_writer", e2eharness.BufferedWriterBytesProgram, "", string(e2eharness.BufferedWriterBytesOutput())},
 		{"pipeline_empty", e2eharness.BytePipelineProgram, "", ""},
 		{"pipeline_bytes", e2eharness.BytePipelineProgram, pipelineInput, pipelineInput},
-		{"builder", `function main(): i32 {
-    let h: usize = buf_new(1);
-    let empty: u8[] = buf_take_bytes(h);
+		{"builder", `import "std/builder";
+function main(): i32 {
+    let h = builder.new(1);
+    let empty: u8[] = h.take_bytes();
     if (empty.len() != 0) { return 1; }
     let i: i32 = 0;
-    while (i < 256) { buf_push_byte(h, i); i = i + 1; }
-    let data: u8[] = buf_take_bytes(h);
-    buf_push_byte(h, 255);
-    let next: u8[] = buf_take_bytes(h);
-    buf_free(h);
+    while (i < 256) { h.push_byte(i); i = i + 1; }
+    let data: u8[] = h.take_bytes();
+    h.push_byte(255);
+    let next: u8[] = h.take_bytes();
     if (data.len() != 256 || next.len() != 1 || next[0] != 255) { return 2; }
     i = 0;
     while (i < 256) { if (data[i] != i as u8) { return 3; } i = i + 1; }

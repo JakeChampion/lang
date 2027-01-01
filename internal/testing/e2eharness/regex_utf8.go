@@ -1,6 +1,7 @@
 package e2eharness
 
-const RegexUTF8Program = `import "std/regex";
+const RegexUTF8Program = `import "std/builder";
+import "std/regex";
 import "std/option";
 import "std/result";
 import "std/array";
@@ -55,19 +56,18 @@ function check(): i32 {
         let dots = { let __checked_regex_27: regex.Regex = match (regex.compile("(?-u).")) { Ok(__compiled) => __compiled, Err(__error) => { eprint(__error.to_string()); return 98; } }; __checked_regex_27.find_all(text) };
         if (dots.len() != bytes.len()) { return 6; }
         let captures = { let __checked_regex_26: regex.Regex = match (regex.compile("(?-u)(.)")) { Ok(__compiled) => __compiled, Err(__error) => { eprint(__error.to_string()); return 98; } }; __checked_regex_26.captures_all(text) };
-        let h = buf_new(bytes.len());
+        let h = builder.new(bytes.len());
         let i = 0;
         while (i < captures.len()) {
             let c = captures[i];
-            if (!capture_error(c.group(0)) || !capture_error(c.group(1))) { buf_free(h); return 7; }
-            if (!at(c.group_start(1), i) || !at(c.group_end(1), i + 1)) { buf_free(h); return 8; }
+            if (!capture_error(c.group(0)) || !capture_error(c.group(1))) { return 7; }
+            if (!at(c.group_start(1), i) || !at(c.group_end(1), i + 1)) { return 8; }
             let raw = c.group_bytes(1).unwrap_or([]);
-            if (raw.len() != 1 || raw[0] != bytes[i]) { buf_free(h); return 9; }
-            buf_push_bytes_range(h, raw, 0, raw.len());
+            if (raw.len() != 1 || raw[0] != bytes[i]) { return 9; }
+            h.push_bytes_range(raw, 0, raw.len());
             i = i + 1;
         }
-        let rebuilt = buf_take_bytes(h);
-        buf_free(h);
+        let rebuilt = h.take_bytes();
         if (!same_bytes(rebuilt, bytes)) { return 10; }
         let Some(named) = { let __checked_regex_25: regex.Regex = match (regex.compile("(?-u)(?<a>.)(?<b>.*)")) { Ok(__compiled) => __compiled, Err(__error) => { eprint(__error.to_string()); return 98; } }; __checked_regex_25.captures(text) } else { return 11; };
         if (!capture_error(named.group_named("a")) || !capture_error(named.group_named("b"))) { return 11; }

@@ -1202,6 +1202,55 @@ func TestSelfHostIfExpressionsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N generic functions that each have one call must grow
+// with N, not with the square of N.
+func TestSelfHostGenericFunctionsCompileInLinearTime(t *testing.T) {
+	program := func(funcs int) string {
+		var b strings.Builder
+		for i := range funcs {
+			fmt.Fprintf(&b, "function id%d[T](x: T): T { return x; }\n", i)
+		}
+		b.WriteString("function main(): i32 {\n  let s = args().len() as i32;\n")
+		for i := range funcs {
+			fmt.Fprintf(&b, "  s = s + id%d(%d);\n", i, i%7)
+		}
+		b.WriteString("  return s % 100;\n}\n")
+		return b.String()
+	}
+	const funcs = 2000
+	short, long, over := compileGrowth(t, program, funcs, 8)
+	if over {
+		t.Errorf("%d generic functions take %v and %d take %v: the time grows faster than the count", funcs, short, 4*funcs, long)
+	}
+}
+
+// The time to compile one record with N fields, which one literal builds and
+// N reads use, must grow with N, not with the square of N.
+func TestSelfHostFieldsOfOneRecordCompileInLinearTime(t *testing.T) {
+	program := func(fields int) string {
+		var b strings.Builder
+		b.WriteString("struct R { ")
+		for i := range fields {
+			fmt.Fprintf(&b, "fld%d: i32, ", i)
+		}
+		b.WriteString("last: i32 }\nfunction main(): i32 {\n  let n = args().len() as i32;\n  let r = R { ")
+		for i := range fields {
+			fmt.Fprintf(&b, "fld%d: n + %d, ", i, i%7)
+		}
+		b.WriteString("last: n };\n  let s = r.last;\n")
+		for i := range fields {
+			fmt.Fprintf(&b, "  s = s + r.fld%d;\n", i)
+		}
+		b.WriteString("  return s % 100;\n}\n")
+		return b.String()
+	}
+	const fields = 2000
+	short, long, over := compileGrowth(t, program, fields, 8)
+	if over {
+		t.Errorf("%d fields take %v and %d take %v: the time grows faster than the count", fields, short, 4*fields, long)
+	}
+}
+
 // The time to compile a function with N nests of loops and N values that are
 // live across all of them must not grow with the cube of N. The allocator
 // compares each value in memory with the loops where it is live.

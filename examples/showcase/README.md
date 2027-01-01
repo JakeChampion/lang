@@ -153,7 +153,7 @@ It measures the text contrast against the rendered background, horizontal overfl
 `internal/testing/sourcelint` keeps the palette equal to the documentation site's palette.
 
 `examples/showcase/tests/ci-browser.sh` builds the server and the kernels, serves them, and runs every browser script.
-The Showcase CI lane runs this script. Install its pinned Playwright with `npm install` in `examples/showcase/tests` first.
+The Showcase CI lane runs this script. Install its pinned Playwright with `npm ci` in `examples/showcase/tests` first.
 
 ## Real-time latency
 

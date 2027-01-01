@@ -11,7 +11,6 @@ var gatedBuiltins = map[string]string{
 	"subprocess": "subprocess",
 
 	"proc_fork":            "proc",
-	"proc_waitpid":         "proc",
 	"proc_waitpid_nohang":  "proc",
 	"proc_waitpid_status":  "proc",
 	"proc_wait_any":        "proc",
@@ -20,7 +19,6 @@ var gatedBuiltins = map[string]string{
 	"__worker_exit":        "proc",
 	"__worker_reap":        "proc",
 	"__worker_unmap":       "proc",
-	"proc_exec":            "proc",
 	"proc_exec_as":         "proc",
 	"pipe":                 "proc",
 	"pty_open":             "proc",

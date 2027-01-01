@@ -3142,11 +3142,11 @@ function at(p: ssaunits.Plan, idx: i32[][], block: i32, point: i32, target: i32)
   ssaunits.Step { block: -1, point: point, target: -1, supplies: [], drops: [], hand_roots: [], hand_fields: [] }
 }
 
-function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], from: i32, from_at: i32, target: i32, dest_at: i32, held: i32, known: Option[semrecords.Field[]]): irtables.LowerState {
+function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], slots: ssa.EdgeSlots, from: i32, from_at: i32, target: i32, dest_at: i32, held: i32, known: Option[semrecords.Field[]]): irtables.LowerState {
   let step = at(p, idx, from, ssaunits.edge_point(), target);
   let dest = f.graph.blocks[dest_at];
   r = supplies(r, f, p, owed_on_entry(step, dest, links), false, [], [], token_slot(f));
-  let pi = if ssa.has_phi(dest) { util.index_of_i32(dest.preds, from) } else { -1 };
+  let pi = if ssa.has_phi(dest) { slots.find(dest, from) } else { -1 };
   for ins in dest.insts {
     if ins.kind_tag == ssa.PhiIns {
       r = emit(r, ir.op_load_local(ins.args[pi]));
@@ -8637,11 +8637,10 @@ function host_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered 
 function proc_leaf_op(name: string): ir.Op {
   match name {
     "proc_new_session" => ir.op_proc_new_session(),
-    "proc_waitpid_nohang" => ir.op_proc_waitpid_nohang(),
     "proc_waitpid_status" => ir.op_proc_waitpid_status(),
     "proc_wait_any" => ir.op_proc_wait_any(),
     "proc_wait_any_nohang" => ir.op_proc_wait_any_nohang(),
-    _ => ir.op_proc_waitpid(),
+    _ => ir.op_proc_waitpid_nohang(),
   }
 }
 
@@ -8726,7 +8725,7 @@ function os_query_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if ins.str == "umask" {
     return Lowered { found: true, r: emit(r, ir.op_umask()) };
   }
-  if util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"], ins.str) {
+  if util.has_str(["proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"], ins.str) {
     return Lowered { found: true, r: emit(r, proc_leaf_op(ins.str)) };
   }
   if is_worker_site(ins.str) {
@@ -8948,9 +8947,6 @@ function os_floor_process_site(own r: irtables.LowerState, ins: ssa.SInst): Lowe
   }
   if ins.str == "signal_mask" {
     return Lowered { found: true, r: emit(r, ir.op_signal_mask()) };
-  }
-  if ins.str == "proc_exec" {
-    return Lowered { found: true, r: emit(r, ir.op_proc_exec()) };
   }
   if ins.str == "proc_exec_as" {
     return Lowered { found: true, r: emit(r, ir.op_proc_exec_as()) };
@@ -9781,7 +9777,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
 // `labels` has the rank of the block of each open label, or -1. `opened` has
 // the place in `labels` where the last label of each rank opened. The place is
 // out of date after that label closes.
-struct Emit { r: irtables.LowerState, labels: i32[], opened: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: bool, maps: bool[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
+struct Emit { r: irtables.LowerState, labels: i32[], opened: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: bool, maps: bool[], carry: ssaunits.Carry, at: i32[], slots: ssa.EdgeSlots, ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
 
 function label_if(): i32 {
   -1
@@ -9850,7 +9846,7 @@ function jump_from(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, from: i32, pos
   if held >= 0 {
     known = known_fields(f, p, f.graph.blocks[e.at[from]], held);
   }
-  e = Emit { ...e, r: edge(e.r, f, p, e.steps, e.links, from, e.at[from], target, e.at[target], held, known) };
+  e = Emit { ...e, r: edge(e.r, f, p, e.steps, e.links, e.slots, from, e.at[from], target, e.at[target], held, known) };
   let dest = e.ranks[target];
   if falls && dest == position + 1 {
     return e;
@@ -10397,7 +10393,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   let framed = frame(f);
   framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
   let chains = chains_of(f, p, p.reuse.carry, at, layout.order, structs, susp.on && susp.rows.has(f.graph.name));
-  let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, labels_of(f, layout, ranks, chains), 0, layout.order.len() - 1, false, structs, grows);
+  let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, slots: ssa.edge_slots(f.graph, at), ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, labels_of(f, layout, ranks, chains), 0, layout.order.len() - 1, false, structs, grows);
   if e.why != "" {
     return empty(e.why);
   }

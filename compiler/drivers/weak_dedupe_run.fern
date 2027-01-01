@@ -1,10 +1,11 @@
+import "std/builder";
 import "std/filesystem";
 import "../asmcore";
 
 // Writes the units named by the arguments as one stream, as the spawned
 // per-module emit does.
 function main(): i32 {
-  let h = buf_new(4096);
+  let h = builder.new(4096);
   let seen: string[] = [];
   let argv = args();
   for ai in 1..argv.len() {
@@ -17,7 +18,6 @@ function main(): i32 {
       }
     }
   }
-  write(buf_take(h));
-  buf_free(h);
+  write(h.take());
   0
 }

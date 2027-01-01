@@ -174,8 +174,10 @@ func TestSectionsFlagNamesTheCodeAndKeepsTheSegments(t *testing.T) {
 			if len(with) <= len(plain) {
 				t.Fatalf("the image with the table has %d bytes, the plain one %d", len(with), len(plain))
 			}
-			// e_shoff at 40, then e_shentsize, e_shnum and e_shstrndx at 58.
-			for i := range plain {
+			// An Android image always has a table, for its loader, after the
+			// segments. e_shoff is at 40, then e_shentsize, e_shnum and
+			// e_shstrndx at 58.
+			for i := range loadedEnd(t, plain) {
 				header := (i >= 40 && i < 48) || (i >= 58 && i < 64)
 				if plain[i] != with[i] && !header {
 					t.Fatalf("byte %d of the image changed from %#x to %#x", i, plain[i], with[i])
@@ -194,6 +196,25 @@ func TestSectionsFlagNamesTheCodeAndKeepsTheSegments(t *testing.T) {
 			}
 		})
 	}
+}
+
+// loadedEnd gives the file offset where the last load segment of an image ends.
+func loadedEnd(t *testing.T, image []byte) uint64 {
+	t.Helper()
+	f, err := elf.NewFile(bytes.NewReader(image))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var end uint64
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_LOAD {
+			end = max(end, p.Off+p.Filesz)
+		}
+	}
+	if end == 0 || end > uint64(len(image)) {
+		t.Fatalf("the load segments end at %d in an image of %d bytes", end, len(image))
+	}
+	return end
 }
 
 func writeCensusProgram(t *testing.T) string {

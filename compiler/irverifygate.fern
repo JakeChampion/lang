@@ -15,26 +15,34 @@ import "./rccertify";
 import "./rcmemo";
 import "./passing";
 import "core/cmp";
+import "std/builder";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, stack: irverifyclass.Shape[], census: usize, memo: rcmemo.Memo, verify: bool, certify: util.CertifyMode }
+// What a gate checks each function against.
+pub struct Rules { sigs: irverify.NameIndex, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, stack: irverifyclass.Shape[], verify: bool, certify: util.CertifyMode }
+
+// The rules, and the reports and the memo that one process keeps.
+pub struct Gate { rules: Rules, seen: Option[Cell[i32]], census: Option[builder.Builder], memo: rcmemo.Memo }
+
+// The gate of a process that keeps no report.
+pub function gate_of(rules: Rules, m: rcmemo.Memo): Gate {
+  Gate { rules: rules, seen: None, census: None, memo: if rules.certify == util.CertifyRefuse { m } else { rcmemo.off() } }
+}
 
 pub function gate(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, abis);
   if !report_on() {
     return g;
   }
-  Gate { ...g, seen: buf_new(64) }
+  Gate { ...g, seen: Some(cell_new(0)) }
 }
 
 pub function gate_unreported(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   let certify = util.certify_mode();
-  let census = 0 as usize;
-  if certify == util.CertifyReport || certify == util.CertifyMutate {
-    census = buf_new(256);
-  }
-  Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify }
+  let census: Option[builder.Builder] = if certify == util.CertifyReport || certify == util.CertifyMutate { Some(builder.new(256)) } else { None };
+  let rules = Rules { sigs: physical_signatures(sigs, abis), abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), verify: util.verify_on(), certify: certify };
+  Gate { rules: rules, seen: None, census: census, memo: rcmemo.off() }
 }
 
 // External declarations keep their source arity when a unit has no lowered body.
@@ -54,11 +62,11 @@ pub function in_mode(g: Gate, quick: bool): Gate {
   if util.checks_on(quick) {
     return g;
   }
-  Gate { ...g, verify: false, certify: util.CertifyOff }
+  Gate { ...g, rules: Rules { ...g.rules, verify: false, certify: util.CertifyOff } }
 }
 
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
-  if g.certify != util.CertifyRefuse {
+  if g.rules.certify != util.CertifyRefuse {
     return g;
   }
   Gate { ...g, memo: m }
@@ -80,9 +88,8 @@ pub function close_memo(m: rcmemo.Memo): () {
 
 // The census lines of a gate. A unit's gate prints these and no summary.
 pub function report_census(g: Gate): () {
-  if g.census != 0 as usize {
-    let lines = buf_take(g.census);
-    buf_free(g.census);
+  if let Some(census) = g.census {
+    let lines = census.take();
     if lines.len() > 0 {
       eprint(lines);
     }
@@ -102,23 +109,21 @@ pub function report_on(): bool {
 
 // Whether the gate keeps a report on each function.
 pub function reports(g: Gate): bool {
-  g.seen != 0 as usize || g.census != 0 as usize
+  g.seen.is_some() || g.census.is_some()
 }
 
 pub function report(g: Gate): () {
   report_census(g);
-  if !report_on() {
-    return;
+  if let Some(seen) = g.seen {
+    eprint("FERN_IR_VERIFY: " + util.i32_to_string(seen.get()) + " functions verified");
   }
-  eprint("FERN_IR_VERIFY: " + util.i32_to_string(buf_len(g.seen)) + " functions verified");
-  buf_free(g.seen);
 }
 
 // A body that the stack pass cannot model is a problem. A malformed body that the
 // structure pass reports also stops the stack pass, so that stop adds no problem.
 pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irverify.Problem[] {
-  let out = irverify.verify_fn(fn_name, r.ops, r.n_params, r.n_locals, g.sigs);
-  let sr = irverifystack.verify_stack_fn(fn_name, r.ops, g.stack, irverifyclass.frame_of(r, g.sigs));
+  let out = irverify.verify_fn(fn_name, r.ops, r.n_params, r.n_locals, g.rules.sigs);
+  let sr = irverifystack.verify_stack_fn(fn_name, r.ops, g.rules.stack, irverifyclass.frame_of(r, g.rules.sigs));
   if sr.bail.len() > 0 && out.len() == 0 {
     out = out.append(irverify.Problem {
       fn_name: fn_name, op: 0, kind: "stack",
@@ -128,7 +133,7 @@ pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irv
   for i in 0..sr.problems.len() {
     out = out.append(sr.problems[i]);
   }
-  let rr = irverifyrc.verify_rc_fn(fn_name, r.ops, r.n_params, g.rc);
+  let rr = irverifyrc.verify_rc_fn(fn_name, r.ops, r.n_params, g.rules.rc);
   for j in 0..rr.problems.len() {
     out = out.append(rr.problems[j]);
   }
@@ -136,11 +141,11 @@ pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irv
 }
 
 pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
-  if !g.verify {
+  if !g.rules.verify {
     return 0;
   }
-  if g.seen != 0 as usize {
-    buf_push_byte(g.seen, 1);
+  if let Some(seen) = g.seen {
+    seen.set(seen.get() + 1);
   }
   let ps = verify_problems(fn_name, r, g);
   if ps.len() == 0 {
@@ -153,20 +158,20 @@ pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i3
 }
 
 pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[], g: Gate): i32 {
-  let mode = g.certify;
+  let mode = g.rules.certify;
   if mode == util.CertifyOff {
     return 0;
   }
   let f = decided(lifted);
   let k: Option[rcmemo.Key] = None;
-  if mode == util.CertifyRefuse && g.memo.on {
-    let made = rcmemo.key(g.memo, fn_name, f, ops, g.abis);
+  if mode == util.CertifyRefuse && g.memo.source.on {
+    let made = rcmemo.key(g.memo, fn_name, f, ops, g.rules.abis);
     if rcmemo.hit(g.memo, made) {
       return 0;
     }
     k = Some(made);
   }
-  let r = rccertify.certify(f, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
+  let r = rccertify.certify(f, ops, rccertify.own_abi(g.rules.abis, fn_name, f.nparams), g.rules.abis, g.rules.rc, g.rules.rcops);
   if mode == util.CertifyReport || mode == util.CertifyMutate {
     report_one(fn_name, f, r, g);
     if mode == util.CertifyMutate && r.findings.len() == 0 && r.failed == "" {
@@ -227,7 +232,7 @@ pub function certify_lowered_or_refuse(fn_name: string, r: irtables.Lowered, g: 
 }
 
 function certify_ops_or_refuse(fn_name: string, r: irtables.Lowered, ops: ir.Op[], n_locals: i32, g: Gate): i32 {
-  if g.certify == util.CertifyOff {
+  if g.rules.certify == util.CertifyOff {
     return 0;
   }
   match ssa_lift.lift_with_lanes(fn_name, r.n_params, n_locals, ops, false, r.v128_slots, r.f32_params) {
@@ -235,8 +240,8 @@ function certify_ops_or_refuse(fn_name: string, r: irtables.Lowered, ops: ir.Op[
       return certify_or_refuse(fn_name, ssaform.form(lifted.func).f, ops, g);
     },
     Err(message) => {
-      if g.census != 0 as usize {
-        buf_push(g.census, "FERN_RC_CERTIFY: census " + fn_name + " failed=lift:" + message + "\n");
+      if let Some(census) = g.census {
+        census.push("FERN_RC_CERTIFY: census " + fn_name + " failed=lift:" + message + "\n");
         return 0;
       }
       refuse_uncertified(fn_name, "lift: " + message);
@@ -385,7 +390,7 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
   for kind in [LoseRelease, LoseRetain, DoubleRelease] {
     let m = mutant(f, g, kind);
     if m.blocks.len() > 0 {
-      let mr = rccertify.certify(m, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
+      let mr = rccertify.certify(m, ops, rccertify.own_abi(g.rules.abis, fn_name, f.nparams), g.rules.abis, g.rules.rc, g.rules.rcops);
       if mr.findings.len() > 0 {
         outcomes = outcomes.append("refuted");
       } else if mr.failed != "" || mr.unproved > r.unproved {
@@ -396,8 +401,10 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
     }
   }
   if outcomes.len() > 0 {
-    buf_push(g.census, "FERN_RC_CERTIFY: mutants " + fn_name + " refuted=" + util.i32_to_string(util.count_str(outcomes, "refuted"))
-      + " weakened=" + util.i32_to_string(util.count_str(outcomes, "weakened")) + " missed=" + util.i32_to_string(util.count_str(outcomes, "missed")) + "\n");
+    if let Some(census) = g.census {
+      census.push("FERN_RC_CERTIFY: mutants " + fn_name + " refuted=" + util.i32_to_string(util.count_str(outcomes, "refuted"))
+        + " weakened=" + util.i32_to_string(util.count_str(outcomes, "weakened")) + " missed=" + util.i32_to_string(util.count_str(outcomes, "missed")) + "\n");
+    }
   }
 }
 
@@ -526,14 +533,14 @@ function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
   if ins.kind_tag != ssa.CallIns || ins.args.len() == 0 {
     return false;
   }
-  let s = g.rc.lookup(ins.str);
+  let s = g.rules.rc.lookup(ins.str);
   s.known && s.arg == 0 && s.effect == effect
 }
 
 function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {
-  if g.census == 0 as usize {
+  let Some(census) = g.census else {
     return;
-  }
+  };
   let line: string = "FERN_RC_CERTIFY: census " + fn_name + " tracked=" + util.i32_to_string(r.tracked)
     + " unproved=" + util.i32_to_string(r.unproved) + " findings=" + util.i32_to_string(r.findings.len())
     + " rounds=" + util.i32_to_string(r.rounds);
@@ -546,7 +553,7 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
   for name in r.opaque {
     line = line + " opaque=" + name;
   }
-  let own = rccertify.own_abi(g.abis, fn_name, f.nparams);
+  let own = rccertify.own_abi(g.rules.abis, fn_name, f.nparams);
   if !own.known {
     line += " abi=unknown";
   } else {
@@ -561,7 +568,7 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
       line += ">unit";
     }
   }
-  buf_push(g.census, line + "\n");
+  census.push(line + "\n");
 }
 
 function dump_if_asked(fn_name: string, f: ssa.SFunc): () {

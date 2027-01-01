@@ -1,56 +1,28 @@
 package sourcelint
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
 
 const mainRedFile = "main-red.yml"
 
-func TestMainRedWatchesCI(t *testing.T) {
-	src := workflowSource(t, mainRedFile)
-	on, ok := onBlock(src)
-	if !ok {
-		t.Fatalf("%s has no `on:` block", mainRedFile)
+func TestMainRedReportsEachMainRun(t *testing.T) {
+	for _, j := range workflowJobs(t, ciMainFile) {
+		if j.usesFile() != mainRedFile {
+			continue
+		}
+		if j.keys["needs"] != "[newest, validate]" ||
+			j.keys["if"] != "${{ always() && needs.validate.result != 'skipped' }}" {
+			t.Errorf("%s: the report must run after the lanes, and after a red one too", ciMainFile)
+		}
+		return
 	}
-	if !strings.Contains(on, "workflow_run:") {
-		t.Fatalf("%s no longer triggers on workflow_run", mainRedFile)
-	}
-	ci, ok := workflowName(workflowSource(t, ciFile))
-	if !ok {
-		t.Fatalf("%s has no top-level `name:`", ciFile)
-	}
-	main, ok := workflowName(workflowSource(t, ciMainFile))
-	if !ok {
-		t.Fatalf("%s has no top-level name", ciMainFile)
-	}
-	watched := watchedWorkflows(on)
-	if len(watched) != 2 || !slices.Contains(watched, ci) || !slices.Contains(watched, main) {
-		t.Errorf("%s watches %v; it must watch %q and %q during the main workflow transition", mainRedFile, watched, ci, main)
-	}
-	self, ok := workflowName(src)
-	if !ok {
-		t.Fatalf("%s has no top-level `name:`", mainRedFile)
-	}
-	if self == ci || self == main {
-		t.Errorf("%s shares %s's name: it would watch itself and file an issue about "+
-			"failing to file an issue", mainRedFile, ciFile)
-	}
+	t.Errorf("%s does not call %s, so a red main opens no issue", ciMainFile, mainRedFile)
 }
 
-func TestMainRedFiresOnMainPushesOnly(t *testing.T) {
+func TestMainRedReadsLanes(t *testing.T) {
 	src := workflowSource(t, mainRedFile)
-
-	for _, want := range []string{
-		"github.event.workflow_run.event == 'push'",
-		"github.event.workflow_run.head_branch == 'main'",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("%s does not gate on `%s` — it would report on runs that are "+
-				"not main's own pushes", mainRedFile, want)
-		}
-	}
 
 	for _, want := range []struct{ needle, why string }{
 		{`lastIndexOf(" / ")`, "a lane is the caller job's name, the part of a job name before the last ` / `"},

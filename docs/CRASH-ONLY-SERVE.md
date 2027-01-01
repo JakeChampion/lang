@@ -84,9 +84,8 @@ consumer, not before.
 - New native-only runtime builtins, capability-gated (E066)
   under a new `proc` capability granted by the four native
   targets only: `proc_fork(): i32` (0 in child, pid in parent,
-  negative errno on failure) and `proc_waitpid(pid: i32): i32`
-  (child's exit code 0..255; 128+signal for a signal death —
-  shell convention; negative errno on failure). Both are thin
+  negative errno on failure) and `proc_waitpid_status(pid: i32): i32`
+  (the status word of the kernel; negative errno on failure). Both are thin
   syscall wrappers: x86-64 Linux `fork`(57)/`wait4`(61); arm64
   Linux `clone(SIGCHLD,0,0,0,0)`(220 — no bare fork syscall)/
   `wait4`(260); arm64-darwin BSD `fork`(2, XNU's x1 child-flag
@@ -98,7 +97,7 @@ consumer, not before.
   interpreter cannot bare-fork (Go's runtime is threaded; a raw
   fork(2) in a multithreaded process is UB in the child), so its
   `proc_fork` returns **-38 (ENOSYS)** permanently (and
-  `proc_waitpid` -10/ECHILD — no child can exist).
+  `proc_waitpid_status` -10/ECHILD — no child can exist).
   `serve.supervise` detects the -38, logs one
   "supervision unavailable; serving single-process" line to
   stderr, and runs the plain accept loop — graceful degradation,
@@ -131,7 +130,7 @@ An e2e test (native x86-64, mirroring the tcp e2e harness) that:
    request incl. the first) exits with the bounded-backoff
    give-up rather than spinning forever.
 
-Interp parity: `proc_fork`/`proc_waitpid` get interp builtins
+Interp parity: `proc_fork`/`proc_waitpid_status` get interp builtins
 returning -38 (ENOSYS) / -10 (ECHILD) — see "Chosen shape" — so
 under `-interp` the supervised path degrades to single-process
 serving rather than being untestable; the e2e suite covers both
@@ -142,7 +141,7 @@ the native supervised path and the interp fallback.
 - fork-per-request — needs a real workload to justify. Prefork
   workers exist (#9854). `serve.supervise` forks `serve.Config.workers`
   workers, one for each CPU by default. The supervisor reaps a worker that
-  dies (`proc_waitpid(-1)`) and forks its replacement under a backoff and
+  dies (`proc_waitpid_status(-1)`) and forks its replacement under a backoff and
   a count of fast deaths.
 
 - On Linux and Android, with more than one worker, the supervisor binds

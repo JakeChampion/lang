@@ -6,17 +6,63 @@
 
 import "core/mem";
 
+@noinline
+function raw_new(n: i32): usize {
+  unsafe {
+    let h: usize = __alloc(n + 8);
+    __store_u8(h, 0);
+    return h;
+  }
+}
+
+@noinline
+function raw_free(h: usize): () {
+  unsafe {
+    __free(h, 16);
+  }
+}
+
+@noinline
+function raw_len(h: usize): i32 {
+  unsafe {
+    return __load_u8(h) as i32;
+  }
+}
+
+@noinline
+function raw_push(h: usize, s: string): () {
+  unsafe {
+    let n: i32 = raw_len(h);
+    for i in 0..s.len() {
+      __store_u8(h + (n + i + 1) as usize, s[i] as i32);
+    }
+    __store_u8(h, n + s.len());
+  }
+}
+
+@noinline
+function raw_take(h: usize): string {
+  unsafe {
+    let out: u8[] = [];
+    for i in 0..raw_len(h) {
+      out = out.append(__load_u8(h + (i + 1) as usize) as u8);
+    }
+    __store_u8(h, 0);
+    return string_from_bytes_unchecked(out);
+  }
+}
+
 struct Blk { h: usize }
 
 impl mem.Drop for Blk {
   function (self: Blk) drop(): () {
-    buf_free(self.h);
+    raw_free(self.h);
   }
 }
 
 @noinline
 function make(n: i32): Blk {
-  Blk { h: buf_new(n) }
+  Blk { h: raw_new(n) }
 }
 
 function from_a_branch(c: bool): string {
@@ -27,8 +73,8 @@ function from_a_branch(c: bool): string {
   } else {
     b.h
   };
-  buf_push(h, "x");
-  buf_take(h)
+  raw_push(h, "x");
+  raw_take(h)
 }
 
 function from_a_loop(n: i32): string {
@@ -38,16 +84,16 @@ function from_a_loop(n: i32): string {
     let a: Blk = make(8);
     h = a.h;
   }
-  buf_push(h, "y");
-  buf_take(h)
+  raw_push(h, "y");
+  raw_take(h)
 }
 
 function valid(c: bool): string {
   let a: Blk = make(8);
   let b: Blk = make(8);
   let h: usize = if c { a.h } else { b.h };
-  buf_push(h, "z");
-  buf_take(h)
+  raw_push(h, "z");
+  raw_take(h)
 }
 
 function main(): i32 {

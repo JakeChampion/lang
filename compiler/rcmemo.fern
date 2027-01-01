@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "./ir";
 import "./rccertify";
@@ -7,8 +8,12 @@ import "./passing";
 import "std/envflag";
 import "std/string";
 
-// stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-pub struct Memo { on: bool, path: string, adds: usize, hits: usize, misses: usize, stamp: string }
+// The file that a compile reads its certified bodies from. `stamp` is a digest
+// of the compiler's bytes, so an entry another build wrote is not a hit.
+pub struct Source { on: bool, path: string, stamp: string }
+
+// A source, and what this process adds to it.
+pub struct Memo { source: Source, adds: builder.Builder, hits: Cell[i32], misses: Cell[i32] }
 
 // Two digests of a function from two seeds: 128 bits, so a hit that names
 // another function is not a practical risk.
@@ -34,7 +39,7 @@ function entry_bytes(): i32 {
 }
 
 pub function off(): Memo {
-  Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, stamp: "" }
+  memo_of(Source { on: false, path: "", stamp: "" })
 }
 
 function root(): string {
@@ -59,7 +64,7 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".table";
-  Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), stamp: stamp }
+  memo_of(Source { on: true, path: path, stamp: stamp })
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -219,7 +224,7 @@ function second_seed(): i64 {
 }
 
 function head(seed: i64, m: Memo, fn_name: string, f: ssa.SFunc, own: rccertify.Abi): i64 {
-  let d = roll_abi(util.roll_text(util.roll_text(seed, m.stamp), fn_name), own);
+  let d = roll_abi(util.roll_text(util.roll_text(seed, m.source.stamp), fn_name), own);
   util.roll(util.roll(util.roll_flag(util.roll(d, f.nparams), f.takes_env), f.nvals), f.blocks.len())
 }
 
@@ -237,73 +242,59 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
 }
 
 pub function hit(m: Memo, k: Key): bool {
-  if !m.on {
+  if !m.source.on {
     return false;
   }
-  if let Ok(table) = filesystem.reader(m.path) {
+  if let Ok(table) = filesystem.reader(m.source.path) {
     let raw = bucket_of(table, k);
     let _ = table.close();
     if bucket_has(raw, k) {
-      buf_push_byte(m.hits, 1);
+      m.hits.set(m.hits.get() + 1);
       return true;
     }
   }
-  buf_push_byte(m.misses, 1);
+  m.misses.set(m.misses.get() + 1);
   false
 }
 
 pub function add(m: Memo, k: Key): () {
-  if m.on {
-    buf_push_u64(m.adds, k.a as u64);
-    buf_push_u64(m.adds, k.b as u64);
+  if m.source.on {
+    m.adds.push_u64(k.a as u64);
+    m.adds.push_u64(k.b as u64);
   }
 }
 
-// The memo for a part of the output that another process emits. It reads the
-// same file and keeps its own additions.
-pub function branched(m: Memo): Memo {
-  if !m.on {
-    return m;
-  }
-  Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) }
+// A memo with no additions. Each process that emits a part of the output makes
+// its own from the source.
+pub function memo_of(source: Source): Memo {
+  Memo { source: source, adds: builder.new(0), hits: cell_new(0), misses: cell_new(0) }
 }
 
-// What a branched memo gives to the memo that it came from.
+// What the memo of a part gives to the memo of the whole output.
 pub struct Branch { adds: u8[], hits: i32, misses: i32 }
 
 pub function branch_of(m: Memo): Branch {
-  if !m.on {
+  if !m.source.on {
     return Branch { adds: [], hits: 0, misses: 0 };
   }
-  let out = Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
-  buf_free(m.adds);
-  buf_free(m.hits);
-  buf_free(m.misses);
-  out
+  Branch { adds: m.adds.take_bytes(), hits: m.hits.get(), misses: m.misses.get() }
 }
 
 pub function join_branch(m: Memo, b: Branch): () {
-  if !m.on {
+  if !m.source.on {
     return;
   }
-  buf_push_bytes_range(m.adds, b.adds, 0, b.adds.len());
-  for _ in 0..b.hits {
-    buf_push_byte(m.hits, 1);
-  }
-  for _ in 0..b.misses {
-    buf_push_byte(m.misses, 1);
-  }
+  m.adds.push_bytes_range(b.adds, 0, b.adds.len());
+  m.hits.set(m.hits.get() + b.hits);
+  m.misses.set(m.misses.get() + b.misses);
 }
 
 pub function close(m: Memo): string {
-  if !m.on {
+  if !m.source.on {
     return "";
   }
-  let summary = "hits=" + util.i32_to_string(buf_len(m.hits)) + " misses=" + util.i32_to_string(buf_len(m.misses));
-  let adds = buf_take_bytes(m.adds);
-  buf_free(m.adds);
-  buf_free(m.hits);
-  buf_free(m.misses);
+  let summary = "hits=" + util.i32_to_string(m.hits.get()) + " misses=" + util.i32_to_string(m.misses.get());
+  let adds = m.adds.take_bytes();
   if adds.len() > 0 {
     write(m, adds[:]);
   }
@@ -313,17 +304,17 @@ pub function close(m: Memo): string {
 // Puts each entry of `adds` first in its bucket. Two compiles that write one
 // bucket at one time can lose an entry, which costs one certification.
 function write(m: Memo, adds: [u8]): () {
-  let cut = m.path.len();
-  while cut > 0 && m.path[cut - 1] != b'/' {
+  let cut = m.source.path.len();
+  while cut > 0 && m.source.path[cut - 1] != b'/' {
     cut -= 1;
   }
-  let Ok(_) = filesystem.make_directories(slice_unchecked(m.path, 0, cut).to_owned()) else {
+  let Ok(_) = filesystem.make_directories(slice_unchecked(m.source.path, 0, cut).to_owned()) else {
     return;
   };
-  let Ok(out) = filesystem.writer_with(m.path, 1) else {
+  let Ok(out) = filesystem.writer_with(m.source.path, 1) else {
     return;
   };
-  if let Ok(table) = filesystem.reader(m.path) {
+  if let Ok(table) = filesystem.reader(m.source.path) {
     for e in 0..adds.len() / entry_bytes() {
       let at = e * entry_bytes();
       let k = Key { a: word_at(adds, at), b: word_at(adds, at + 8) };

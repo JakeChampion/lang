@@ -1,0 +1,5 @@
+main.fern:10:13: error[E097]: builtin "buf_new" is reserved for the standard library; call builder.new from "std/builder" instead
+main.fern:11:3: error[E097]: builtin "buf_push" is reserved for the standard library; call Builder.push from "std/builder" instead
+main.fern:12:11: error[E097]: builtin "buf_len" is reserved for the standard library; call Builder.len from "std/builder" instead
+main.fern:13:3: error[E097]: builtin "buf_free" is reserved for the standard library; call builder.new from "std/builder" instead
+main.fern:14:3: error[E097]: builtin "buf_free" is reserved for the standard library; call builder.new from "std/builder" instead

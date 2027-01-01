@@ -5,31 +5,29 @@ import "testing"
 // viewBlockArgumentSrc gives a builtin with a `string` parameter a block
 // whose arms are views: an `if`, a `match`, and an `if` with a slice of a
 // parameter.
-const viewBlockArgumentSrc = `function either(first: bool, a: str, b: str): i32 {
-  let h = buf_new(8);
-  buf_push(h, if (first) { a } else { b });
-  let n = buf_len(h);
-  buf_free(h);
+const viewBlockArgumentSrc = `import "std/builder";
+function either(first: bool, a: str, b: str): i32 {
+  let h = builder.new(8);
+  h.push(if (first) { a } else { b });
+  let n = h.len();
   return n;
 }
 
 function one_of(k: i32, a: str, b: str, c: str): i32 {
-  let h = buf_new(8);
-  buf_push(h, match (k) {
+  let h = builder.new(8);
+  h.push(match (k) {
     0 => a,
     1 => b,
     _ => c,
   });
-  let n = buf_len(h);
-  buf_free(h);
+  let n = h.len();
   return n;
 }
 
 function part(whole: bool, a: str): string {
-  let h = buf_new(8);
-  buf_push(h, if (whole) { a } else { slice_unchecked(a, 1, 3) });
-  let out = buf_take(h);
-  buf_free(h);
+  let h = builder.new(8);
+  h.push(if (whole) { a } else { slice_unchecked(a, 1, 3) });
+  let out = h.take();
   return out;
 }
 

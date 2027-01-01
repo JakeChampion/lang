@@ -278,14 +278,36 @@ function main(): i32 {
 `, "root leases pass"},
 }
 
+// rawTextDecls keeps text in raw memory: a length byte, then the bytes. The
+// address is a plain usize, which no reference count keeps alive.
+const rawTextDecls = `@noinline function raw_new(n: i32): usize { unsafe { let h: usize = __alloc(n + 8); __store_u8(h, 0); return h; } }
+@noinline function raw_free(h: usize): () { unsafe { __free(h, 16); } }
+@noinline function raw_len(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
+@noinline function raw_push(h: usize, s: string): () {
+    unsafe {
+        let n: i32 = raw_len(h);
+        for i in 0..s.len() { __store_u8(h + ((n + i + 1) as usize), s[i] as i32); }
+        __store_u8(h, n + s.len());
+    }
+}
+@noinline function raw_take(h: usize): string {
+    unsafe {
+        let out: u8[] = [];
+        for i in 0..raw_len(h) { out = out.append(__load_u8(h + ((i + 1) as usize)) as u8); }
+        __store_u8(h, 0);
+        return string_from_bytes_unchecked(out);
+    }
+}
+`
+
 var dropOrderCases = []dropCase{
 	{"handle-from-a-branch-a-loop-and-a-call", `import "core/mem";
-struct Blk { h: usize }
+` + rawTextDecls + `struct Blk { h: usize }
 impl mem.Drop for Blk {
-    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+    function (self: Blk) drop(): () { print("drop"); raw_free(self.h); }
 }
 enum Pick { A, B, C }
-@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+@noinline function make(n: i32): Blk { return Blk { h: raw_new(n) }; }
 @noinline function same(h: usize): usize { return h; }
 @noinline function either(a: usize, b: usize, first: bool): usize { if (first) { return a; } return b; }
 @noinline function yes(): bool { return args().len() < 5; }
@@ -299,9 +321,9 @@ function branch(): i32 {
     let a: Blk = make(8);
     let b: Blk = make(8);
     let h: usize = if (yes()) { a.h } else { b.h };
-    buf_push(h, "i");
+    raw_push(h, "i");
     print("branch");
-    print(buf_take(h));
+    print(raw_take(h));
     return 1;
 }
 function arms(p: Pick): i32 {
@@ -309,9 +331,9 @@ function arms(p: Pick): i32 {
     let b: Blk = make(8);
     let c: Blk = make(8);
     let h: usize = match (p) { A => a.h, B => b.h, C => c.h };
-    buf_push(h, "m");
+    raw_push(h, "m");
     print("arms");
-    print(buf_take(h));
+    print(raw_take(h));
     return 2;
 }
 function turns(n: i32): i32 {
@@ -321,9 +343,9 @@ function turns(n: i32): i32 {
     for i in 0..n {
         h = if (i % 2 == 0) { b.h } else { a.h };
     }
-    buf_push(h, "l");
+    raw_push(h, "l");
     print("turns");
-    print(buf_take(h));
+    print(raw_take(h));
     return 3;
 }
 function wide(): i32 {
@@ -332,26 +354,26 @@ function wide(): i32 {
     let x = a.h as u64;
     let y = b.h as u64;
     let h = (if (yes()) { x } else { y }) as usize;
-    buf_push(h, "c");
+    raw_push(h, "c");
     print("wide");
-    print(buf_take(h));
+    print(raw_take(h));
     return 4;
 }
 function result(): i32 {
     let b: Blk = make(8);
     let h = same(b.h);
-    buf_push(h, "r");
+    raw_push(h, "r");
     print("result");
-    print(buf_take(h));
+    print(raw_take(h));
     return 5;
 }
 function two(): i32 {
     let a: Blk = make(8);
     let b: Blk = make(8);
     let h = either(a.h, b.h, yes());
-    buf_push(h, "t");
+    raw_push(h, "t");
     print("two");
-    print(buf_take(h));
+    print(raw_take(h));
     return 6;
 }
 function main(): i32 {
@@ -399,24 +421,24 @@ function main(): i32 {
 }
 `, "drop 0\ndrop 1\ndrop 2\n= 3\nlate\ndrop 1\n= 1\ndrop 5\n= 50\ndrop 9\nkept\n= 9\ndrop 100\ndrop 200\n= 300"},
 	{"handle-outlives-call-result-and-payload", `import "core/mem";
-struct Blk { h: usize }
+` + rawTextDecls + `struct Blk { h: usize }
 impl mem.Drop for Blk {
-    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+    function (self: Blk) drop(): () { print("drop"); raw_free(self.h); }
 }
 enum Slot { Full(usize), Empty }
 impl mem.Drop for Slot {
     function (self: Slot) drop(): () {
         print("drop slot");
-        match (self) { Full(h) => { buf_free(h); }, Empty => {} }
+        match (self) { Full(h) => { raw_free(h); }, Empty => {} }
     }
 }
-@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
-@noinline function slot(n: i32): Slot { return Slot.Full(buf_new(n)); }
+@noinline function make(n: i32): Blk { return Blk { h: raw_new(n) }; }
+@noinline function slot(n: i32): Slot { return Slot.Full(raw_new(n)); }
 @noinline function same(h: usize): usize { return h; }
-function size(b: Blk): i32 { return buf_len(same(b.h)); }
+function size(b: Blk): i32 { return raw_len(same(b.h)); }
 function through_call(): i32 {
     let b: Blk = make(8);
-    buf_push(b.h, "abc");
+    raw_push(b.h, "abc");
     let n = size(b);
     print("sized");
     return n;
@@ -425,9 +447,9 @@ function payload(): i32 {
     let s: Slot = slot(8);
     match (s) {
         Full(h) => {
-            buf_push(h, "p");
+            raw_push(h, "p");
             print("payload");
-            print(buf_take(h));
+            print(raw_take(h));
         },
         Empty => {}
     }
@@ -440,20 +462,20 @@ function main(): i32 {
 }
 `, "drop\nsized\n= 3\npayload\ndrop slot\np\n= 5"},
 	{"handle-outlives-last-read-of-owner", `import "core/mem";
-struct Blk { h: usize }
+` + rawTextDecls + `struct Blk { h: usize }
 impl mem.Drop for Blk {
-    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+    function (self: Blk) drop(): () { print("drop"); raw_free(self.h); }
 }
 struct Pair { b: Blk, n: i32 }
-@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
-function add(b: Blk, s: string): () { buf_push(b.h, s); }
+@noinline function make(n: i32): Blk { return Blk { h: raw_new(n) }; }
+function add(b: Blk, s: string): () { raw_push(b.h, s); }
 function local(): i32 {
     let b: Blk = make(8);
     let h: usize = b.h;
-    buf_push(h, "x");
+    raw_push(h, "x");
     print("pushed");
-    buf_push(h, "y");
-    print(buf_take(h));
+    raw_push(h, "y");
+    print(raw_take(h));
     return 1;
 }
 function spliced(): i32 {
@@ -462,15 +484,15 @@ function spliced(): i32 {
     print("added");
     add(b, "b");
     let h: usize = b.h;
-    print(buf_take(h));
+    print(raw_take(h));
     return 2;
 }
 function nested(): i32 {
     let p: Pair = Pair { b: make(8), n: 3 };
     let h: usize = p.b.h;
-    buf_push(h, "n");
+    raw_push(h, "n");
     print("held");
-    print(buf_take(h));
+    print(raw_take(h));
     return 3;
 }
 function main(): i32 {

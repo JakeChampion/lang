@@ -17,8 +17,8 @@ var procForkPrograms = []struct {
     let pid: i32 = proc_fork();
     if (pid < 0) { return 91; }
     if (pid == 0) { exit(17); }
-    let code: i32 = proc_waitpid(pid);
-    if (code != 17) { return 92; }
+    let status: i32 = proc_waitpid_status(pid);
+    if (status != 17 << 8) { return 92; }
     return 42;
 }`,
 		42,
@@ -34,7 +34,7 @@ function main(): i32 {
     let pid: i32 = proc_fork();
     if (pid < 0) { return 91; }
     if (pid == 0) { return worker(); }
-    return proc_waitpid(pid);
+    return proc_waitpid_status(pid) >> 8;
 }`,
 		134,
 	},
@@ -116,7 +116,7 @@ func TestSelfHostProcForkWasmRejected(t *testing.T) {
 		{"wasm_run", buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")},
 		{"wasm_ir_run", buildSelfHostBin(t, gcc, dir, "drivers/wasm_ir_run.fern", "wasm_ir_run")},
 	}
-	const src = "function main(): i32 { let pid: i32 = proc_fork(); if (pid == 0) { exit(3); } return proc_waitpid(pid); }"
+	const src = "function main(): i32 { let pid: i32 = proc_fork(); if (pid == 0) { exit(3); } return proc_waitpid_status(pid); }"
 	for _, d := range drivers {
 		t.Run(d.name, func(t *testing.T) {
 			out, errOut, code := runDriverAllowFail(t, runner, d.bin, src+"\n")

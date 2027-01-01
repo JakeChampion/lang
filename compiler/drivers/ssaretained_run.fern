@@ -27,6 +27,7 @@ import "./ssaretainedtext" as retainedtext;
 import "./ssaconstructorisas" as constructorisas;
 import "./ssasmallcallerflows" as smallcallerflows;
 import "../platforms";
+import "std/builder";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -104,12 +105,11 @@ function direct(g: ircore.Gated): () {
   base = asmcore.EmitState { ...base, struct_decls: g.stab, rt_lower: retained.runtime, retain_prepared: true, rc_free_debug: true };
   let out = asm_arm64_ir.emit_body(g.im, base, false, g.cache, g.physical);
   require(base.prepared.len() == 0 && out.prepared.len() == 3, 30);
-  require(out.native_sites.len() == 0 && !out.retain_sites && out.capture == base.capture, 164);
+  require(out.native_sites.len() == 0 && !out.retain_sites && out.depth == base.depth, 164);
   require(out.prepared[0].context.rc_free_debug && !out.prepared[0].context.records, 31);
   allocation.consistent(out.prepared[0]);
   let disabled = asm_arm64_ir.emit_body(g.im, asmcore.EmitState { ...base, retain_prepared: false }, false, g.cache, g.physical);
   require(disabled.prepared.len() == 0, 32);
-  base.release();
 }
 
 function discarded_trial(): () {
@@ -120,7 +120,6 @@ function discarded_trial(): () {
   require(at >= 0 && !util.has_str(trial.prepared[at].context.needed, "heap"), 35);
   require(util.has_str(trial.needed, "heap") && base.prepared.len() == 0, 36);
   require(base.native_sites.len() == 0 && trial.native_sites.len() == 0 && !trial.retain_sites, 165);
-  base.release();
 }
 
 function renamed(g: ircore.Gated): () {
@@ -132,23 +131,21 @@ function renamed(g: ircore.Gated): () {
   require(out.prepared.len() == 1 && out.prepared[0].label_name == "Token.first", 37);
   require(out.prepared[0].body.lowered.name == g.cache[0].name && out.prepared[0].body.formed.f.name == "Token.first", 38);
   require(irtables.sig_reg_has_exact(out.prepared[0].context.reg_entries, "Token.first"), 39);
-  base.release();
 }
 
 function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
-  let recs = buf_new(4096);
+  let recs = builder.new(4096);
   let r = irtables.LowerResult { ...g.cache[0], n_locals: 1, ops: [ir.op_const_i32(43), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()], dbg_slots: [0], dbg_names: ["observed"], dbg_types: ["i32"] };
   let rows: ssaprepare.Emitted[] = [];
   if arm {
     let s = asmcore.new_state();
-    s = asmcore.EmitState { ...s, recs: recs, retain_prepared: true, var_rows: var_rows };
+    s = asmcore.EmitState { ...s, recs: recs, recording: true, retain_prepared: true, var_rows: var_rows };
     let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), rccertify.no_abis());
     let out = asm_arm64_ir.emit_function_via_ir_pre(r, physicalbody.select(g.physical, 0), asmcore.no_prelift(), g.im.funcs[0], s, gate);
     rows = out.prepared;
-    s.release();
   } else {
     let sw = asmcore.Switches { ...asmcore.env_switches(), var_rows: var_rows };
-    let out = asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, g.cache.with(0, r), g.physical, retained.runtime, recs, sw, true);
+    let out = asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, g.cache.with(0, r), g.physical, retained.runtime, Some(recs), sw, true);
     rows = out.bodies;
   }
   require(rows.len() == 1 && rows[0].context.records, 40);
@@ -159,9 +156,8 @@ function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
   }
   require(rows[0].body.lowered.dbg_names[0] == "observed" && rows[0].body.lowered.ops[0].i32_imm == 43, 42);
   allocation.consistent(rows[0]);
-  let code = buf_take(recs);
+  let code = recs.take();
   require(code.len() > 0, 43);
-  buf_free(recs);
 }
 
 function main(): i32 {
@@ -176,7 +172,6 @@ function main(): i32 {
   require(g.im.funcs.len() == 3 && g.cache.len() == 3, 1);
   let fresh = asmcore.new_state();
   require(!fresh.retain_prepared, 2);
-  fresh.release();
   selection(g, false);
   selection(g, true);
   settled(g, false);

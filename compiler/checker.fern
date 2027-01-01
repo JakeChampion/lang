@@ -189,9 +189,9 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): bool {
 // int_beside_float_literal is true when an integer operand faces a float
 // literal that reads no local. The integer cannot take that open float type,
 // as in settled_operands. In a part of a composite, a local does not settle it.
-function int_beside_float_literal(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): bool {
-  is_integer(lt) && is_poly_float(rt) && !float_place_tree(b.right)
-    || is_integer(rt) && is_poly_float(lt) && !float_place_tree(b.left)
+function int_beside_float_literal(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): bool {
+  is_integer(lt) && is_poly_float(rt) && !float_place_value(b.right, s)
+    || is_integer(rt) && is_poly_float(lt) && !float_place_value(b.left, s)
     || int_part_meets_open_float(lt, rt)
 }
 
@@ -213,19 +213,44 @@ function int_part_meets_open_float(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
-  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && ast.is_unsettled_int_literal(b.right)) {
+  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_value(b.left, s)) && ast.is_unsettled_int_literal(b.right)) {
     return (lt, lt);
   }
-  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_tree(b.right)) && ast.is_unsettled_int_literal(b.left)) {
+  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_value(b.right, s)) && ast.is_unsettled_int_literal(b.left)) {
     return (rt, rt);
   }
   (lt, rt)
 }
 
-// An open float type at a float_place_tree comes from a float literal local,
-// and an integer literal beside it takes that type.
-function float_place_tree(e: ast.Expr): bool {
-  ast.float_place_tree(e)
+// float_place_value is true for a value of an open float type that comes from a
+// float literal local. The value is a read of the local, or a call that takes
+// the local, or arithmetic on one. An integer literal beside it takes that type.
+function float_place_value(e: ast.Expr, s: Scope): bool {
+  if ast.float_place_tree(e) {
+    return true;
+  }
+  let value = signed_operand(e);
+  if let ast.ExprBinary(b) = value {
+    return ast.has_float_form(b.op) && (float_place_value(b.left, s) || float_place_value(b.right, s));
+  }
+  let ast.ExprCall(c) = value else {
+    return false;
+  };
+  if ast.is_value_block(c) {
+    return false;
+  }
+  let from = (a: ast.Expr): bool => float_place_value(a, s) && holds_open_float(check_expr(a, s));
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if from(fa.obj) {
+      return true;
+    }
+  }
+  c.args.any(from)
+}
+
+// holds_open_float is true when t is an open float type, or has one as a part.
+function holds_open_float(t: typeinfo.Type): bool {
+  is_poly_float(t) || typeinfo.children(t).any(holds_open_float)
 }
 
 function float_result(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
@@ -1664,6 +1689,11 @@ function int_result(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.
   if unsettled_int_literal(le) {
     return rt;
   }
+  // An integer literal local stays open beside a call of literals, as it does
+  // when the call is the right operand.
+  if is_poly_int(rt) && !is_poly_int(lt) && lit_open_integer(le, s) {
+    return wider_int(rt, lt);
+  }
   wider_int(lt, rt)
 }
 
@@ -2413,7 +2443,12 @@ function generic_sig_refs(all_type_params: string[], param_type_names: string[],
   out.append(typeref.parse_type_ref(ret_type_name))
 }
 
-pub struct StructSig { name: string, field_names: string[], field_types: typeinfo.Type[], type_params: string[], const_params: string[], field_type_names: string[], variant_field_names: string[], derives: string[], enum_owner: string, opaque: bool, module: string, must_consume: bool, secret: bool }
+pub struct StructSig { name: string, field_names: string[], field_types: typeinfo.Type[], type_params: string[], const_params: string[], field_type_names: string[], variant_field_names: string[], derives: string[], enum_owner: string, opaque: bool, module: string, must_consume: bool, secret: bool, by_field: util.NameIndex }
+
+// The place of the field `name` in the record, or -1.
+pub function (sig: StructSig) field_at(name: string): i32 {
+  sig.by_field.find_in(sig.field_names, name)
+}
 
 pub struct MethodSig { ret_own: bool, name: string, receiver_type: string, receiver_own: bool, param_types: typeinfo.Type[], param_own: bool[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: bool, is_pub: bool, is_package: bool }
 
@@ -3781,7 +3816,7 @@ function struct_destr_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): uti
       }
       out = util.append_diags(out, opaque_access_diags(sig, s, access, v.line, v.col));
       for f in fields {
-        if !util.has_str(sig.field_names, f) {
+        if sig.field_at(f) < 0 {
           let d = dg_at("E043", "struct " + util.demangle(st.name) + " has no field \"" + f + "\"", v.line, v.col);
           out = out.append(with_fix(d, f, v.line, v.col, util.suggest(f, sig.field_names), ""));
         }
@@ -5110,7 +5145,7 @@ function (s: Scope) lookup_struct(name: string): Option[StructSig] {
 
 // A built-in handle has no declaration. Its one field is the descriptor.
 function fd_handle_sig(name: string): StructSig {
-  StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false }
+  StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false, by_field: util.wide_index([]) }
 }
 
 // The type whose declaration gives the fields and the methods of t. A
@@ -6509,7 +6544,7 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
     return out;
   }
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi >= 0 && fi < sig.field_type_names.len() {
       let r = typeref.parse_type_ref(sig.field_type_names[fi]);
       if type_ref_names_any(r, sig.type_params) {
@@ -6613,7 +6648,7 @@ function payload_spelling(s: Scope, us: UnionSig, vname: string, k: i32): string
     return "";
   };
   let want = astbuild.variant_payload_name(k);
-  let fi = util.index_of_str(ss.field_names, want);
+  let fi = ss.field_at(want);
   if fi < 0 || fi >= ss.field_type_names.len() {
     return "";
   }
@@ -7465,7 +7500,7 @@ function untyped_number_value(e: ast.Expr, s: Scope): bool {
       return false;
     }
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let fi = sig.field_at(sl.field_names[i]);
       if fi >= 0 && fi < sig.field_type_names.len() && type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params) && untyped_number_value(sl.field_values[i], s) {
         return true;
       }
@@ -7566,7 +7601,7 @@ function lit_value_field(base: ast.Expr, field: string, s: Scope): Option[ast.Ex
     return None;
   };
   let fi = util.index_of_str(sl.field_names, field);
-  let di = util.index_of_str(sig.field_names, field);
+  let di = sig.field_at(field);
   if sl.written.len() > 0 || fi < 0 || di < 0 || di >= sig.field_type_names.len() || !type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[di]), sig.type_params) {
     return None;
   }
@@ -7629,7 +7664,7 @@ function receiver_int_parts(e: ast.Expr, recv: typeref.TypeRef, tp: string, s: S
         return false;
       }
       for i in 0..sl.field_names.len() {
-        let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+        let di = sig.field_at(sl.field_names[i]);
         if di < 0 || di >= sig.field_type_names.len() || !int_parts_at(typeref.parse_type_ref(sig.field_type_names[di]), sig.type_params[k], sl.field_values[i], s) {
           return false;
         }
@@ -8282,7 +8317,7 @@ function nominal_literal_parts(e: ast.Expr, name: string, count: i32, s: Scope):
     }
     out = LiteralParts { ...out, params: ssig.type_params };
     for k in 0..sl.field_names.len() {
-      let at = util.index_of_str(ssig.field_names, sl.field_names[k]);
+      let at = ssig.field_at(sl.field_names[k]);
       if at >= 0 {
         out = LiteralParts { ...out, values: out.values.append(sl.field_values[k]), refs: out.refs.append(typeref.parse_type_ref(ssig.field_type_names[at])) };
       }
@@ -9967,7 +10002,7 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   let by: i32[] = [];
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+      let fi = ssig.field_at(sl.field_names[i]);
       let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) && !int_leaves_only(sl.field_values[i], s) && !lit_holds_open_call(sl.field_values[i], s) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if empty_array_literal(sl.field_values[i]) {
@@ -10073,7 +10108,7 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
   let values: ast.Expr[] = [];
   let types: typeinfo.Type[] = [];
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+    let fi = ssig.field_at(sl.field_names[i]);
     if fi >= 0 && fi < ssig.field_type_names.len() && ssig.field_type_names[fi] == tp {
       values = values.append(sl.field_values[i]);
       types = types.append(vts[i]);
@@ -10146,12 +10181,12 @@ function result_type_args(e: ast.Expr, s: Scope): ast.Expr[] {
 // that another field of sl binds to a type that is not a number, such as the
 // `T` of `Box { v: true }` for `b: Box[T]`.
 function other_binds_no_number(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[], i: i32, s: Scope): bool {
-  let at = util.index_of_str(ssig.field_names, sl.field_names[i]);
+  let at = ssig.field_at(sl.field_names[i]);
   if at < 0 {
     return false;
   }
   for j in 0..sl.field_names.len() {
-    let fj = util.index_of_str(ssig.field_names, sl.field_names[j]);
+    let fj = ssig.field_at(sl.field_names[j]);
     if j != i && fj >= 0 {
       let (names, types) = gc_bind_param(typeref.parse_type_ref(ssig.field_type_names[fj]), vts[j], ssig.type_params, s.type_names(), [], []);
       let k = util.index_of_str(names, ssig.field_type_names[at]);
@@ -10381,7 +10416,7 @@ function spellings_name(spellings: string[], tp: string): bool {
 function lit_spellings(sl: ast.ExprStructLit, ssig: StructSig): string[] {
   let spellings: string[] = [];
   for fname in sl.field_names {
-    let fi = util.index_of_str(ssig.field_names, fname);
+    let fi = ssig.field_at(fname);
     if fi >= 0 && fi < ssig.field_type_names.len() {
       spellings = spellings.append(ssig.field_type_names[fi]);
     } else {
@@ -10538,7 +10573,7 @@ function lit_fault_unbound(sl: ast.ExprStructLit, ssig: StructSig, args: typeinf
 
 function lit_field_clash(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], vts: typeinfo.Type[], s: Scope): Option[i32] {
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
+    let fi = ssig.field_at(sl.field_names[i]);
     if fi >= 0 {
       let ft = lit_field_type(ssig, fi, args, s);
       let vt = vts[i];
@@ -11557,7 +11592,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Sc
       return too_large_part(ft);
     }
     vts = vts.append(ft);
-    let sfi = util.index_of_str(ssig.field_names, sl.field_names[sli]);
+    let sfi = ssig.field_at(sl.field_names[sli]);
     if sfi >= 0
       && !type_contains_unknown(ssig.field_types[sfi])
       && !settles_to(sl.field_values[sli], ssig.field_types[sfi], s)
@@ -11613,7 +11648,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
 }
 
 function variant_field_label(sig: StructSig, payload: string): string {
-  let at = util.index_of_str(sig.field_names, payload);
+  let at = sig.field_at(payload);
   if at >= 0 && at < sig.variant_field_names.len() {
     return sig.variant_field_names[at];
   }
@@ -11641,7 +11676,7 @@ function variant_lit_diags(sl: ast.ExprStructLit, sig: StructSig, dest: typeinfo
   } else {
     let seen: string[] = [];
     for name in sl.field_names {
-      if util.index_of_str(sig.field_names, name) < 0 {
+      if sig.field_at(name) < 0 {
         out = out.append(dg_at("E043", "variant " + shown + " has no field \"" + name + "\"", sl.line, sl.col));
       } else if util.has_str(seen, name) {
         out = out.append(dg_at("E007", "duplicate field \"" + variant_field_label(sig, name) + "\" in variant literal", sl.line, sl.col));
@@ -11708,7 +11743,7 @@ function struct_field_type(sn: typeinfo.TypeStruct, field: string, s: Scope): ty
   let Some(fsig) = s.lookup_struct(sn.name) else {
     return t_unknown("undefined struct: " + sn.name);
   };
-  let fai = util.index_of_str(fsig.field_names, field);
+  let fai = fsig.field_at(field);
   if fai < 0 {
     return t_unknown("struct " + sn.name + " has no field `" + field + "`");
   }
@@ -12178,7 +12213,19 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
     }
     mi += 1;
   }
-  MethodBinding { names: w.names, types: w.types, full: full }
+  let types = w.types;
+  for k in 0..rb.types.len() {
+    if is_poly_int(rb.types[k]) && is_float(types[k]) && !literal_receiver(c, s) {
+      types = types.with(k, rb.types[k]);
+    }
+  }
+  MethodBinding { names: w.names, types: types, full: full }
+}
+
+// literal_receiver is true for a method call on a value of number literals. An
+// integer literal in that value can become a float. One in a local can not.
+function literal_receiver(c: ast.ExprCall, s: Scope): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee { literal_tier(fa.obj, s) > 0 } else { false }
 }
 
 // receiver_binding binds the type variables of msig from the written type
@@ -12499,7 +12546,7 @@ function collect_struct_sigs(structs: ast.StructDecl[], union_names: string[], r
       }
       ftnames = ftnames.append(typeref.fn_tag_spelling(elem.type_name, elem.sig));
     }
-    out = out.append(StructSig { name: sd.name, field_names: fnames, field_types: ftypes, type_params: sd.type_params, const_params: sd.const_params, field_type_names: ftnames, variant_field_names: sd.variant_field_names, derives: sd.derives, enum_owner: sd.enum_owner, opaque: sd.opaque, module: sd.module, must_consume: sd.must_consume, secret: sd.secret });
+    out = out.append(StructSig { name: sd.name, field_names: fnames, field_types: ftypes, type_params: sd.type_params, const_params: sd.const_params, field_type_names: ftnames, variant_field_names: sd.variant_field_names, derives: sd.derives, enum_owner: sd.enum_owner, opaque: sd.opaque, module: sd.module, must_consume: sd.must_consume, secret: sd.secret, by_field: util.wide_index(fnames) });
   }
   out
 }
@@ -14240,19 +14287,20 @@ pub struct SlcWalk { diags: util.Diag[], viewed: string[] }
 struct SlcLists { arrays: string[], tainted: string[], held: string[] }
 
 // The block depth of the storage behind each name of the three lists, in list
-// order. A function body has depth 1. `starts` is the number of bindings in
-// scope at the start of each block around the walk, without the body of the
-// function. `by_array` is the index of the list of the local arrays.
-struct SlcDepths { starts: i32[], arrays: i32[], by_array: util.LastIndex, tainted: i32[], held: i32[] }
-
-// The depth of the block that the walk is in.
-function (d: SlcDepths) depth(): i32 {
-  d.starts.len() + 1
-}
+// order. A function body has depth 1, and `deep` is the depth of the block that
+// the walk is in. `starts` has the numbers of bindings in scope at the starts of
+// the blocks around the walk, each number one time, without the body of the
+// function. `outer` has the depth outside the first block with each number.
+// `by_array` is the index of the list of the local arrays.
+struct SlcDepths { starts: i32[], outer: i32[], deep: i32, arrays: i32[], by_array: util.LastIndex, tainted: i32[], held: i32[] }
 
 // The depths in a block inside the block of the scope `cur`.
 function (d: SlcDepths) inside(cur: Scope): SlcDepths {
-  SlcDepths { ...d, starts: d.starts.append(cur.bound_count()) }
+  let n = cur.bound_count();
+  if d.starts.len() > 0 && d.starts[d.starts.len() - 1] == n {
+    return SlcDepths { ...d, deep: d.deep + 1 };
+  }
+  SlcDepths { ...d, starts: d.starts.append(n), outer: d.outer.append(d.deep), deep: d.deep + 1 }
 }
 
 // The names of `names` whose storage is deeper than depth `t`.
@@ -14274,11 +14322,11 @@ function slc_lists_deeper(l: SlcLists, d: SlcDepths, t: i32): SlcLists {
 // which the storage of that block and of the blocks inside it gives a root.
 function slc_storage_depth(v: ast.StmtVar, cur: Scope, params: string[], after: SlcLists, d: SlcDepths, sums: ViewSum[], vix: ViewIndex): i32 {
   let vty = bound_type(v, cur);
-  for up in 1..d.depth() {
-    let l = slc_lists_deeper(after, d, d.depth() - up);
+  for up in 1..d.deep {
+    let l = slc_lists_deeper(after, d, d.deep - up);
     let found = slc_src_roots(v.init, cur, params, l.arrays, l.tainted, l.held, sums, vix).local || slc_expr_roots(v.init, cur, params, l.arrays, l.tainted, l.held, sums, vix).local;
     if found || holds_view_aggregate(vty, cur) && slc_agg_roots(v.init, vty, cur, params, l.arrays, l.tainted, l.held, sums, vix).local {
-      return d.depth() - up + 1;
+      return d.deep - up + 1;
     }
   }
   1
@@ -14288,7 +14336,7 @@ function slc_storage_depth(v: ast.StmtVar, cur: Scope, params: string[], after: 
 // The depths of `d` give the lengths of the lists before the declaration.
 // `d` is owned, so that its lists grow in place.
 function slc_declared(own d: SlcDepths, v: ast.StmtVar, cur: Scope, params: string[], after: SlcLists, sums: ViewSum[], vix: ViewIndex): SlcDepths {
-  let depth = d.depth();
+  let depth = d.deep;
   let array_grew = after.arrays.len() > d.arrays.len();
   let tainted_before = d.tainted.len();
   let held_before = d.held.len();
@@ -14315,18 +14363,24 @@ function slc_var_depth(d: SlcDepths, name: string, cur: Scope): i32 {
   if at < 0 {
     return 0;
   }
-  let depth = d.depth();
-  while depth > 1 && d.starts[depth - 2] > at {
-    depth -= 1;
+  let low = 0;
+  let high = d.starts.len();
+  while low < high {
+    let mid = (low + high) / 2;
+    if d.starts[mid] > at {
+      high = mid;
+    } else {
+      low = mid + 1;
+    }
   }
-  depth
+  if low < d.outer.len() { d.outer[low] } else { d.deep }
 }
 
 // A view that is stored in a variable of an outer block must not view the
 // storage of an inner block: that storage ends with its block.
 function slc_store_diags(a: ast.StmtAssign, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex, d: SlcDepths): util.Diag[] {
   let to = slc_var_depth(d, a.target, cur);
-  if to == 0 || to >= d.depth() {
+  if to == 0 || to >= d.deep {
     return [];
   }
   let tty = cur.lookup(a.target);
@@ -14546,7 +14600,7 @@ function struct_view_parts(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): 
   if let Some(ssig) = s.literal_struct(sl) {
     let args = nominal_args(to);
     for i in 0..sl.field_values.len() {
-      let fidx = util.index_of_str(ssig.field_names, sl.field_names[i]);
+      let fidx = ssig.field_at(sl.field_names[i]);
       if fidx >= 0 {
         out = out.append(ViewPart { value: sl.field_values[i], to: lit_field_type(ssig, fidx, args, s) });
       }
@@ -14746,7 +14800,7 @@ function slc_walk_function(fn: ast.FuncDecl, prepared: SlcFunction, fixed_string
   for name in fixed_strings {
     roots = roots.append(1);
   }
-  let depths = SlcDepths { starts: [], arrays: [], by_array: util.no_last_index(), tainted: roots, held: [] };
+  let depths = SlcDepths { starts: [], outer: [], deep: 1, arrays: [], by_array: util.no_last_index(), tainted: roots, held: [] };
   slc_walk(fn.body, fn.name, prepared.scope, prepared.params, localarr, fixed_strings, held, sums, vix, typeref.spelling_is_view(fn.ret_type), depths)
 }
 
@@ -16170,7 +16224,7 @@ function stdlib_only_wrapper(name: string): string {
     return "net.addr_into from \"std/net\"";
   }
   if name == "tcp_send_buf" {
-    return "net.write_buf from \"std/net\"";
+    return "net.write_builder from \"std/net\"";
   }
   if name == "tcp_sendfile" {
     return "net.send_file from \"std/net\"";
@@ -16550,14 +16604,8 @@ function stdlib_only_wrapper(name: string): string {
   if name == "proc_fork" {
     return "process.fork from \"std/process\"";
   }
-  if name == "proc_exec" {
-    return "process.exec from \"std/process\"";
-  }
   if name == "proc_exec_as" {
     return "process.exec_as from \"std/process\"";
-  }
-  if name == "proc_waitpid" {
-    return "process.wait_for from \"std/process\"";
   }
   if name == "proc_waitpid_nohang" {
     return "process.try_wait from \"std/process\"";
@@ -16570,6 +16618,69 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "proc_wait_any_nohang" {
     return "process.try_wait_any from \"std/process\"";
+  }
+  if name == "buf_new" {
+    return "builder.new from \"std/builder\"";
+  }
+  if name == "buf_free" {
+    return "builder.new from \"std/builder\"";
+  }
+  if name == "buf_push" {
+    return "Builder.push from \"std/builder\"";
+  }
+  if name == "buf_push_range" {
+    return "Builder.push_range from \"std/builder\"";
+  }
+  if name == "buf_push_byte" {
+    return "Builder.push_byte from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_range" {
+    return "Builder.push_bytes_range from \"std/builder\"";
+  }
+  if name == "buf_push_decimal" {
+    return "Builder.push_decimal from \"std/builder\"";
+  }
+  if name == "buf_push_u64" {
+    return "Builder.push_u64 from \"std/builder\"";
+  }
+  if name == "buf_push_mapped" {
+    return "Builder.push_mapped from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_mapped" {
+    return "Builder.push_bytes_mapped from \"std/builder\"";
+  }
+  if name == "buf_push_filtered" {
+    return "Builder.push_filtered from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_filtered" {
+    return "Builder.push_bytes_filtered from \"std/builder\"";
+  }
+  if name == "buf_push_expanded" {
+    return "Builder.push_expanded from \"std/builder\"";
+  }
+  if name == "buf_push_bytes_expanded" {
+    return "Builder.push_bytes_expanded from \"std/builder\"";
+  }
+  if name == "buf_push_base64" {
+    return "Builder.push_base64 from \"std/builder\"";
+  }
+  if name == "buf_push_base32" {
+    return "Builder.push_base32 from \"std/builder\"";
+  }
+  if name == "buf_decode_base32" {
+    return "Builder.decode_base32 from \"std/builder\"";
+  }
+  if name == "buf_len" {
+    return "Builder.len from \"std/builder\"";
+  }
+  if name == "buf_take" {
+    return "Builder.take from \"std/builder\"";
+  }
+  if name == "buf_take_bytes" {
+    return "Builder.take_bytes from \"std/builder\"";
+  }
+  if name == "buf_clear" {
+    return "Builder.clear from \"std/builder\"";
   }
   ""
 }
@@ -17852,7 +17963,7 @@ function struct_lit_float_clash(sl: ast.ExprStructLit, from: typeinfo.Type, to: 
   }
   let out: util.Diag[] = [];
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return none;
     }
@@ -18659,7 +18770,7 @@ function mx_field_want(sl: ast.ExprStructLit, vi: i32, want: typeinfo.Type, s: S
   if vi >= sl.field_names.len() {
     return none;
   }
-  let fi = util.index_of_str(sig.field_names, sl.field_names[vi]);
+  let fi = sig.field_at(sl.field_names[vi]);
   if fi < 0 {
     return none;
   }
@@ -18883,7 +18994,7 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
   }
   if let Some(usig) = find_struct_sig(s.structs, sl.type_name) {
     for fi in 0..sl.field_names.len() {
-      if !util.has_str(usig.field_names, sl.field_names[fi]) {
+      if usig.field_at(sl.field_names[fi]) < 0 {
         let d = dg_at("E043", "struct " + util.demangle(sl.type_name) + " has no field \"" + sl.field_names[fi] + "\"", sl.line, sl.col);
         out = out.append(literal_field_fix(d, sl, fi, usig.field_names));
       }
@@ -18900,8 +19011,9 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
     out = util.append_diags(out, slit_diags(base, s));
   } else {
     if let Some(ssig) = find_struct_sig(s.structs, sl.type_name) {
+      let given = util.wide_index(sl.field_names);
       for field_name in ssig.field_names {
-        if !util.has_str(sl.field_names, field_name) {
+        if given.find_in(sl.field_names, field_name) < 0 {
           out = out.append(dg_at("E005", "missing field \"" + field_name + "\" in this " + util.demangle(sl.type_name) + " literal", sl.line, sl.col));
         }
       }
@@ -19545,7 +19657,7 @@ function struct_pattern_covers_diags(name: string, fields: string[], rest: bool,
     return [];
   }
   for f in fields {
-    if !util.has_str(sig.field_names, f) {
+    if sig.field_at(f) < 0 {
       return [];
     }
   }
@@ -20936,7 +21048,7 @@ function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): LiteralKind {
   if kind != NoLiteral || !ast.read_side_tree(e) && !block_operand(e) {
     return kind;
   }
-  if int_literal_side(e, s) || lit_read_integers(e, s) {
+  if int_literal_side(e, s) || lit_read_integers(e, s) || lit_open_integer(e, s) {
     return IntegerLiteral;
   }
   if number_literal_side(e, s) { FloatLiteral } else { NoLiteral }
@@ -23588,7 +23700,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
           if !is_unknown(bms) {
             out = util.append_diags(out, callable_arg_diags(c, bms, s));
           } else if let Some(fsig) = s.lookup_struct(sn.name) {
-            let fldi = util.index_of_str(fsig.field_names, mfa.field);
+            let fldi = fsig.field_at(mfa.field);
             if fldi < 0 && s.lookup_assoc_sig(sn.name, mfa.field).is_some() {
               out = out.append(dg_at("E043", assoc_on_value_message(sn.name, mfa.field), mfa.line, mfa.col));
             } else if fldi < 0 {
@@ -23998,9 +24110,11 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     }
   }
   if b.op == ast.EqOp || b.op == ast.NeOp {
-    let eq_widths: bool = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
+    let (sl, sr) = settled_operands(b, blt, brt, s);
+    let literal_settles = (is_integer(blt) || is_integer(brt)) && float_operands_agree(sl, sr);
+    let eq_widths: bool = literal_settles || (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
       || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt) && !float_literal_decides(b, blt, brt, s)
-      && !int_beside_float_literal(b, blt, brt);
+      && !int_beside_float_literal(b, blt, brt, s);
     if pattern_part_test(b) {
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
     } else if (holds_open_enum(blt, s) || holds_open_array(b.left)) && (holds_open_enum(brt, s) || holds_open_array(b.right)) {
@@ -25259,7 +25373,7 @@ function struct_lit_parts_take(sl: ast.ExprStructLit, from: typeinfo.Type, to: t
     return false;
   }
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || !literal_parts_take(sl.field_values[i], lit_field_type(sig, fi, fs.args, s), lit_field_type(sig, fi, ts.args, s), s) {
       return false;
     }
@@ -25586,7 +25700,7 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   match member_type(ot) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
-        if util.has_str(fsig.field_names, fa.field) {
+        if fsig.field_at(fa.field) >= 0 {
           out = util.append_diags(out, opaque_access_diags(fsig, s, "access a field of", fa.line, fa.col));
         } else if !reads_match_subject(fa) {
           out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + fa.field + "\"", fa.line, fa.col), fa, fsig));
@@ -25671,8 +25785,8 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
   for vi in 0..sl.field_values.len() {
     let fdest = t_unknown("no declared field");
     if let Some(fsig) = found {
-      if vi < sl.field_names.len() && util.index_of_str(fsig.field_names, sl.field_names[vi]) >= 0 {
-        let fi = util.index_of_str(fsig.field_names, sl.field_names[vi]);
+      if vi < sl.field_names.len() && fsig.field_at(sl.field_names[vi]) >= 0 {
+        let fi = fsig.field_at(sl.field_names[vi]);
         // A type parameter that the fields infer is no type for the arms of a field.
         if !(inferred && fi < fsig.field_type_names.len() && type_ref_names_any(typeref.parse_type_ref(fsig.field_type_names[fi]), fsig.type_params) && vb_typed_arms_differ(sl.field_values[vi], s)) {
           fdest = lit_field_type(fsig, fi, args, s);
@@ -25692,17 +25806,16 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
       out = out.append(dg_at("E003", "struct-update base must be " + sl.type_name + ", got " + type_label(bt), expr_line(base), expr_col(base)));
     }
   }
-  let seen_fields: string[] = [];
-  for fname in sl.field_names {
-    if util.index_of_str(seen_fields, fname) >= 0 {
+  let given = util.wide_index(sl.field_names);
+  for i in 0..sl.field_names.len() {
+    let fname = sl.field_names[i];
+    if given.find_in(sl.field_names, fname) < i {
       out = out.append(dg_at("E007", "duplicate field \"" + fname + "\" in struct literal", sl.line, sl.col));
-    } else {
-      seen_fields = seen_fields.append(fname);
     }
   }
   if let Some(ssig) = found {
     for fi in 0..sl.field_names.len() {
-      let fidx = util.index_of_str(ssig.field_names, sl.field_names[fi]);
+      let fidx = ssig.field_at(sl.field_names[fi]);
       if fidx >= 0 {
         let ft = lit_field_type(ssig, fidx, args, s);
         let vt = type_at(sl.field_values[fi], ft, s);
@@ -26641,7 +26754,7 @@ function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (bool, ast.E
   }
   if let typeinfo.TypeStruct(ts) = ot {
     if let Some(sig) = s.lookup_struct(ts.name) {
-      let fi = util.index_of_str(sig.field_names, fa.field);
+      let fi = sig.field_at(fa.field);
       if fi >= 0 && fi < sig.field_type_names.len() && sig.type_params.len() == ts.args.len() {
         let (bn, bt) = gc_bind_param(typeref.parse_type_ref(sig.field_type_names[fi]), want, sig.type_params, s.type_names(), [], []);
         let args = ts.args;
@@ -26743,7 +26856,7 @@ function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): b
     return true;
   };
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi >= 0 && i < sl.field_values.len() {
       let ft = lit_field_type(sig, fi, ws.args, s);
       if !settles_or_assignable(sl.field_values[i], ft, s) || !struct_lit_fields_settle(sl.field_values[i], ft, s) {
@@ -26962,7 +27075,7 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
       for element in a.elements {
         for value in lit_element_values(element) {
           let local = locals && number_tree_shape(value, true);
-          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) && !lit_plain_call(value) {
+          if !local && !int_literal_tree(value) && !float_literal_tree(value) && !lit_read_root(value) && !variant_value(value) && !lit_plain_call(value) && !lit_call_part_read(value) {
             return [];
           }
           out = util.append_all(out, lit_read_parts_or_self(value, locals));
@@ -27473,7 +27586,7 @@ function (s: Scope) method_missing(recv: typeinfo.Type, field: string): bool {
       let Some(fsig) = s.lookup_struct(sn.name) else {
         return false;
       };
-      let fi = util.index_of_str(fsig.field_names, field);
+      let fi = fsig.field_at(field);
       if fi < 0 {
         return true;
       }
@@ -29273,24 +29386,32 @@ pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.
   match type_pass(mod, input) {
     Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
     Open(o) => {
-      // An instance that the limits refuse can have no end, so `next` waits.
-      if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
-        return after_gate(named_diags(mod, open_diags(o)), o.typed, next);
-      }
-      let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
-      let rest = worker.spawn((): util.Diag[] => open_diags(beside));
-      let made = next(o.typed);
-      let diags: util.Diag[] = [];
-      match rest.outcome() {
-        Joined(more) => {
-          diags = more;
+      let (diags, made) = open_beside(o, input, next);
+      match made {
+        Some(_) => {
+          let found = filter_build_gate(named_diags(mod, diags));
+          (found, if found.len() == 0 { made } else { None })
         },
-        Ended(end) => {
-          exit(worker.end_status(end));
-        }
+        None => after_gate(named_diags(mod, diags), o.typed, next),
       }
-      let found = filter_build_gate(named_diags(mod, diags));
-      (found, if found.len() == 0 { Some(made) } else { None })
+    },
+  }
+}
+
+// The diagnostics of open_diags, and the value of `next` when it ran beside
+// them.
+function open_beside[T](o: OpenCheck, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  // An instance that the limits refuse can have no end, so `next` waits.
+  if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
+    return (open_diags(o), None);
+  }
+  let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
+  let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+  let made = next(o.typed);
+  match rest.outcome() {
+    Joined(diags) => (diags, Some(made)),
+    Ended(end) => {
+      exit(worker.end_status(end));
     },
   }
 }
@@ -31322,11 +31443,9 @@ function ocl_struct_parts(sl: ast.ExprStructLit, facts: OclFacts): OclPart[] {
   let parts: OclPart[] = [];
   for i in 0..sl.field_names.len() {
     let group = ocl_binding_group(sl.field_values[i], facts);
-    let ty = ocl_struct_field_type(sl, sl.field_names[i], facts);
-    if ty.len() == 0 {
-      group = "";
-    } else if group.len() > 0 {
-      group = group + ":" + ty;
+    if group.len() > 0 {
+      let ty = ocl_struct_field_type(sl, sl.field_names[i], facts);
+      group = if ty.len() == 0 { "" } else { group + ":" + ty };
     }
     parts = ocl_group_part(parts, OclPart { selector: "f:" + sl.field_names[i], value: sl.field_values[i], group: group });
   }
@@ -31545,8 +31664,9 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, None);
-      let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
+      // The facts hold the rows, and a row changes in place only when no
+      // facts are live.
+      let sources = ocl_factory_sources(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, None), factories.rows[i]);
       if sources.len() > factories.rows[i].len() {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
         for user in users[i] {
@@ -51417,6 +51537,23 @@ function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
   ModuleEnv { ...env, sigs: SigTable { ...env.sigs, raw_allowed: false } }
 }
 
+// What check_module_gated gives, and the value of `next` for a well-typed
+// module.
+pub function check_module_beside[T](raw_mod: ast.Module, input: GateInput, next: (ast.Module) => T): (ModuleTypes, Option[T]) {
+  let (mt, made) = match type_pass(raw_mod, input) {
+    Closed(closed) => (closed, None),
+    Open(o) => {
+      let (diags, early) = open_beside(o, input, next);
+      (open_types(o, diags), early)
+    },
+  };
+  let named = ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) };
+  if !named.all_well_typed {
+    return (named, None);
+  }
+  (named, if made.is_some() { made } else { Some(next(named.typed)) })
+}
+
 pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let mt = checked_module(raw_mod, input);
   ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) }
@@ -51557,11 +51694,12 @@ enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   match type_pass(raw_mod, input) {
     Closed(mt) => mt,
-    Open(o) => {
-      let diags = open_diags(o);
-      ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
-    },
+    Open(o) => open_types(o, open_diags(o)),
   }
+}
+
+function open_types(o: OpenCheck, diags: util.Diag[]): ModuleTypes {
+  ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
 }
 
 function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
@@ -52829,7 +52967,7 @@ function lit_field_dests(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): 
   for i in 0..sl.field_values.len() {
     let fi = -1;
     if i < sl.field_names.len() {
-      fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      fi = sig.field_at(sl.field_names[i]);
     }
     if fi >= 0 && fi < sig.field_type_names.len() {
       out = out.append(Some(type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params, largs, s.type_names())));
@@ -53379,7 +53517,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
         let v = sl.field_values[i];
         let fi: i32 = -1;
         if i < sl.field_names.len() {
-          fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+          fi = sig.field_at(sl.field_names[i]);
         }
         if fi >= 0 && fi < sig.field_type_names.len() {
           let ft = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params, ts.args, s.type_names());
@@ -54530,12 +54668,11 @@ function annotate_bound(stmt: ast.Stmt, s: Scope): (ast.Stmt, Scope) {
   }
   if let ast.StmtVar(v) = stmt {
     let init = annotate_var_init(v, s);
-    if ast.destructures(v) {
-      let annotated = annotate_var(v, init.e, s, s.lookup(v.name));
-      return (annotated, bind_stmt(stmt, s));
-    }
     let t = if init.known && v.type_name.len() == 0 { inferred_local_type(v.init, init.ty, s) } else { var_bind_type(v, s) };
     let annotated = annotate_var(v, init.e, s, t);
+    if ast.destructures(v) {
+      return (annotated, bind_stmt(stmt, s));
+    }
     return (annotated, bind_var(v, s, t));
   }
   (annotate_stmt(stmt, s), s)
@@ -55546,6 +55683,13 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
     return a;
   }
   if is_float(a.t) && is_integer(b.t) && keeps_integer(b.e) {
+    return b;
+  }
+  // An integer literal local stays open beside an integer literal.
+  if is_poly_int(a.t) && type_eq(a.t, b.t) && arm_int_literal(b.e) && !arm_int_literal(a.e) {
+    return a;
+  }
+  if is_poly_int(b.t) && type_eq(a.t, b.t) && arm_int_literal(a.e) && !arm_int_literal(b.e) {
     return b;
   }
   let t = join_result_types(a.t, b.t);
@@ -57151,8 +57295,8 @@ function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope
   for k in 0..sl.field_values.len() {
     let fdest = none;
     if let Some(fsig) = found {
-      if k < sl.field_names.len() && util.index_of_str(fsig.field_names, sl.field_names[k]) >= 0 {
-        fdest = lit_field_type(fsig, util.index_of_str(fsig.field_names, sl.field_names[k]), args, s);
+      if k < sl.field_names.len() && fsig.field_at(sl.field_names[k]) >= 0 {
+        fdest = lit_field_type(fsig, fsig.field_at(sl.field_names[k]), args, s);
       }
     }
     values = values.append(qualify_expr(sl.field_values[k], fdest, s, coll));
@@ -58442,7 +58586,7 @@ function lit_struct_field_class(fa: ast.ExprFieldAccess, s: Scope): i32 {
     let Some(sig) = s.lookup_struct(name) else {
       return -1;
     };
-    let fi = util.index_of_str(sig.field_names, fa.field);
+    let fi = sig.field_at(fa.field);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return -1;
     }
@@ -58511,12 +58655,12 @@ function lit_read_siblings(e: ast.Expr, s: Scope): ast.Expr[] {
     let Some(sig) = s.literal_struct(sl) else {
       continue;
     };
-    let fi = util.index_of_str(sig.field_names, fa.field);
+    let fi = sig.field_at(fa.field);
     if fi < 0 || fi >= sig.field_type_names.len() || !util.has_str(sig.type_params, sig.field_type_names[fi]) {
       continue;
     }
     for i in 0..sl.field_names.len() {
-      let di = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let di = sig.field_at(sl.field_names[i]);
       if di != fi && di >= 0 && di < sig.field_type_names.len() && sig.field_type_names[di] == sig.field_type_names[fi] && i < sl.field_values.len() {
         out = out.append(sl.field_values[i]);
       }
@@ -58685,7 +58829,7 @@ function lit_operand_literals(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer, k
 // lit_literal_operand is true for an integer literal, and for a read of a
 // composite literal that gives one, such as `[2, 3][0]`.
 function lit_literal_operand(e: ast.Expr, s: Scope): bool {
-  int_literal_tree(e) || lit_read_parts(e).len() > 0 && integer_literal_value(e, s)
+  int_literal_tree(e) || lit_read_parts(e).len() > 0 && !call_or_part_read(e) && integer_literal_value(e, s)
 }
 
 // lit_operands_beside ties each integer literal of the arithmetic e to the
@@ -58706,13 +58850,14 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
     }
     return st;
   }
-  let ast.ExprBinary(b) = e else {
-    return st;
-  };
   if int_literal_tree(e) || lit_float_tree(e, s) {
     return st;
   }
-  for side in [b.left, b.right] {
+  let sides = lit_read_parts(e);
+  if let ast.ExprBinary(b) = e {
+    sides = [b.left, b.right];
+  }
+  for side in sides {
     if lit_literal_operand(side, s) {
       st = LitInfer { ...st, operands: st.operands.append(side), operand_ids: st.operand_ids.append(k) };
     } else {
@@ -58742,6 +58887,14 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   }
   if let ast.ExprUnary(u) = e {
     return lit_call_literals(u.operand, s, st, k);
+  }
+  // A read of a composite literal, such as `[id(2), 3][0]`, has the calls of
+  // the parts that it can yield.
+  if lit_field_or_index(e) {
+    for part in lit_read_parts(e) {
+      st = lit_call_literals(part, s, st, k);
+    }
+    return st;
   }
   let ast.ExprCall(c) = e else {
     return st;
@@ -58945,6 +59098,10 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
         }
       }
       if float || lit_float_group(out, ids) {
+        if lit_int_part_group(out, ids) {
+          // An integer local does not take a float, so the call is an error.
+          return (none, st, false, no_names, no_types);
+        }
         out = lit_mark_float(out, k);
       }
       out = lit_link(out, ids);
@@ -60331,6 +60488,9 @@ function lit_element_path(e: ast.Expr): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
+  if lit_local_in_float_block(e, s, st) {
+    return (false, [], st);
+  }
   let opened = lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
@@ -60508,7 +60668,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       if n > 0 && !lit_float_mix(out, e, ids, s) {
         return (true, ids, out);
       }
-      return (false, [], st);
+      return (false, ids.filter((k: i32): bool => k < st.parent.len()), st);
     }
   }
   if gives_composite(e, s) {
@@ -60543,17 +60703,18 @@ function composite_literal(e: ast.Expr): bool {
 // float literals bind, such as `id(2.5)`, is a float leaf.
 function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): bool {
   if !value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) {
-    return false;
+    // An open float local, such as `x` after `let x = 1.5;`, is a float group.
+    return (lit_float_group(st, ids) || value_leaf_any(e, (x: ast.Expr) => float_literal_side(x, s))) && lit_int_group(st, ids);
   }
-  if lit_call_beside_float(st, e, s) || float_call_beside_int(e, s) {
+  if lit_call_beside_float(st, e, s) || float_call_beside_int(st, e, s) {
     return true;
   }
-  for k in ids {
-    if k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]]) {
-      return true;
-    }
-  }
-  false
+  lit_int_group(st, ids)
+}
+
+// lit_int_group is true when one of the literal groups ids is not a float.
+function lit_int_group(st: LitInfer, ids: i32[]): bool {
+  ids.any((k: i32): bool => k >= 0 && !is_float(st.width_types[st.width[lit_find(st, k)]]))
 }
 
 // lit_call_beside_float is true when arithmetic in e has a float leaf beside
@@ -60571,19 +60732,20 @@ function lit_call_beside_float(st: LitInfer, e: ast.Expr, s: Scope): bool {
 
 // float_call_beside_int is true when an operator in e has a float leaf on
 // one side, such as a generic call that float literals bind, and an integer
-// literal on the other, such as `id(2.5) + 1`. The operator refuses the two.
-function float_call_beside_int(e: ast.Expr, s: Scope): bool {
+// literal on the other, such as `id(2.5) + 1`. The operator refuses the two,
+// unless the call takes a float literal local.
+function float_call_beside_int(st: LitInfer, e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return float_call_beside_int(u.operand, s);
+    return float_call_beside_int(st, u.operand, s);
   }
   let ast.ExprBinary(b) = e else {
     return false;
   };
-  let float = (x: ast.Expr) => float_value_leaf(x, s);
+  let float = (x: ast.Expr) => float_value_leaf(x, s) && !lit_call_of_float_local(x, s, st);
   if int_literal_tree(b.right) && value_leaf_any(b.left, float) || int_literal_tree(b.left) && value_leaf_any(b.right, float) {
     return true;
   }
-  float_call_beside_int(b.left, s) || float_call_beside_int(b.right, s)
+  float_call_beside_int(st, b.left, s) || float_call_beside_int(st, b.right, s)
 }
 
 // float_value_leaf is true for a float literal tree, and for a generic call
@@ -60615,6 +60777,16 @@ function int_value_leaf(e: ast.Expr, s: Scope): bool {
 function lit_opened_float(st: LitInfer, e: ast.Expr, s: Scope): bool {
   let k = lit_call_result_key(e, lit_keyed(s, st));
   k >= 0 && is_float(st.width_types[st.width[lit_find(st, k)]])
+}
+
+// direct_method_call is true for a method call.
+function direct_method_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(_) = c.callee {
+      return true;
+    }
+  }
+  false
 }
 
 function plain_call(e: ast.Expr): bool {
@@ -61444,7 +61616,18 @@ function lit_integer_read(e: ast.Expr, s: Scope): bool {
 // lit_open_integer is true for a generic call that only integer literals bind,
 // for a read of one, and for arithmetic on them.
 function lit_open_integer(e: ast.Expr, s: Scope): bool {
-  !int_literal_tree(e) && (integer_literal_call(e, s) || lit_integer_read(e, s))
+  !int_literal_tree(e) && (integer_literal_call(e, s) || lit_integer_read(e, s) || lit_reads_open_integers(e, s))
+}
+
+// lit_reads_open_integers is true for the read of a composite literal, such as
+// `[id([3])[0], 1][0]`, and for arithmetic on one, when each part that it can
+// yield is an open integer or an integer literal.
+function lit_reads_open_integers(e: ast.Expr, s: Scope): bool {
+  let parts = float_operands(e);
+  if parts.len() == 0 {
+    parts = lit_read_parts(e);
+  }
+  parts.len() > 0 && value_leaf_any(e, call_or_part_read) && parts.all((part: ast.Expr): bool => int_literal_tree(part) || lit_open_integer(part, s))
 }
 
 // lit_note_tail notes a value e of a branch value block: whether it is open,
@@ -61697,7 +61880,7 @@ function lit_float_group(st: LitInfer, ids: i32[]): bool {
 // lit_local_beside_float is true when the group r holds an integer literal
 // local and the group f is a float. An integer local does not become a float.
 function lit_local_beside_float(st: LitInfer, r: i32, f: i32): bool {
-  st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_local(st, r)
+  st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_part(st, r)
 }
 
 // lit_local_beside_typed_float is true when the group r holds an integer
@@ -61752,6 +61935,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if is_float(want) && lit_open_call_arithmetic(e, s) {
     return lit_float_operands_demand(e, want, s, st);
+  }
+  if is_float(want) && lit_local_in_float_block(e, s, st) {
+    return lit_other_demand(e, want, s, st);
   }
   if is_integer(want) && settled_number(want) && value_leaf_any(e, lit_call_part_read) {
     if let ast.ExprUnary(u) = e {
@@ -61822,6 +62008,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     if ok && block_operand(root) {
       return lit_read_block_demand(root, lifted, s, st);
     }
+    if ok && lit_rooted_step(root) {
+      return lit_demand(root, unread_parts_from(lifted, check_expr(root, s)), s, st);
+    }
   }
   if let ast.ExprIndex(_) = e {
     st = lit_place_demand(e, want, s, st);
@@ -61840,7 +62029,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if (is_integer(want) || is_float(want)) && open_tree(e, s) || is_float(want) && float_open_tree(e, s) {
     // A call acts as its literal arguments. Beside a float, an integer literal is E009, so the tree takes no demand.
-    if is_float(want) && value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => int_value_leaf(x, s)) {
+    // The float of a local gives its type to the integer literal.
+    let of_local = value_leaf_any(e, (x: ast.Expr) => lit_call_of_float_local(x, s, st));
+    if is_float(want) && !of_local && value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => int_value_leaf(x, s)) {
       return lit_expr(e, s, st);
     }
     return demand_open(e, want, s, st);
@@ -61875,7 +62066,7 @@ function lit_open_call_arithmetic(e: ast.Expr, s: Scope): bool {
 }
 
 function call_or_part_read(e: ast.Expr): bool {
-  plain_call(e) || lit_call_part_read(e)
+  plain_call(e) || lit_call_part_read(e) || lit_read_parts(e).any((part: ast.Expr): bool => value_leaf_any(part, call_or_part_read))
 }
 
 // lit_call_operands ties the literal operands beside each generic call that e
@@ -62231,7 +62422,7 @@ function field_type_given(t: typeinfo.Type, field: string, s: Scope): bool {
   let Some(sig) = s.lookup_struct(ts.name) else {
     return false;
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   fi >= 0 && fi < sig.field_type_names.len() && !type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params)
 }
 
@@ -62276,7 +62467,7 @@ function lit_struct_field_type(ts: typeinfo.TypeStruct, field: string, s: Scope)
   let Some(sig) = s.lookup_struct(ts.name) else {
     return none;
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   if sig.type_params.len() != ts.args.len() || sig.type_params.len() == 0 || fi < 0 || fi >= sig.field_type_names.len() {
     return none;
   }
@@ -62328,7 +62519,7 @@ function lit_open_field_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   let Some(sig) = s.lookup_struct(have.name) else {
     return st;
   };
-  let fi = util.index_of_str(sig.field_names, fa.field);
+  let fi = sig.field_at(fa.field);
   if fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != have.args.len() {
     return st;
   }
@@ -62513,7 +62704,7 @@ function lit_open_part(e: ast.Expr, s: Scope, st: LitInfer): (i32, typeinfo.Type
   let Some(sig) = s.lookup_struct(ts.name) else {
     return (-1, none);
   };
-  let fi = util.index_of_str(sig.field_names, fa.field);
+  let fi = sig.field_at(fa.field);
   if k < 0 || fi < 0 || fi >= sig.field_type_names.len() || sig.type_params.len() != ts.args.len() {
     return (-1, none);
   }
@@ -63062,6 +63253,22 @@ function lit_float_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
   false
 }
 
+// lit_call_of_float_local is true for a call that takes a local of float
+// literals, or a part of one, as its receiver or as an argument.
+function lit_call_of_float_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let from = (a: ast.Expr): bool => lit_call_of_float_local(a, s, st)
+    || lit_type_ids(lit_marked_local_type(lit_marked_place_type(a, s, st), s, st), []).any((id: i32) => lit_float_group(st, [id]));
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if from(fa.obj) {
+      return true;
+    }
+  }
+  c.args.any(from)
+}
+
 function lit_open_local_arg(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   c.args.any((a: ast.Expr) => lit_open_composite_place(a, s, st))
 }
@@ -63408,7 +63615,10 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     return true;
   }
   let t = check_expr(operand, s);
-  if open_literal_call(operand, s) || numeric_literal_kind(operand) != NoLiteral {
+  if numeric_literal_kind(operand) != NoLiteral {
+    return is_float(want) || is_integer(t);
+  }
+  if open_literal_call(operand, s) {
     return if is_integer(want) { is_integer(t) } else { is_float(t) };
   }
   type_eq(t, want)
@@ -63451,8 +63661,8 @@ function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitIn
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
     // A generic call that only literals bind is not a typed element, and a
-    // read of its result is not one.
-    if seed || lit_holds_open_call(el, s) {
+    // read of its result is not one. A read of an append result is not one.
+    if seed || lit_holds_open_call(el, s) || reads_rooted_step(el) {
       continue;
     }
     let t = lit_sibling_type(el, s);
@@ -63814,7 +64024,7 @@ function lit_read_beside(e: ast.Expr, other: ast.Expr, right: bool, s: Scope, st
 // lit_open_beside gives the open local that e reads the number type of the
 // other operand, such as `i64` for `d + x` with `x: i64`.
 function lit_open_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if !lit_open_read(e, s) && !reads_literal_block(e, s) || float_open_tree(other, s) {
+  if !lit_open_read(e, s) && !reads_literal_block(e, s) && !reads_rooted_step(e) || float_open_tree(other, s) {
     return st;
   }
   let t = check_expr(other, s);
@@ -64030,7 +64240,7 @@ function field_want_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, 
     let Some(sig) = s.lookup_struct(sn.name) else {
       return (ot, false);
     };
-    let fi = util.index_of_str(sig.field_names, field);
+    let fi = sig.field_at(field);
     if fi < 0 || fi >= sig.field_type_names.len() {
       return (ot, false);
     }
@@ -64141,7 +64351,7 @@ function field_part_lift(ot: typeinfo.Type, field: string, want: typeinfo.Type, 
   let Some(sig) = s.lookup_struct(sn.name) else {
     return (ot, false);
   };
-  let fi = util.index_of_str(sig.field_names, field);
+  let fi = sig.field_at(field);
   if fi < 0 || fi >= sig.field_type_names.len() {
     return (ot, false);
   }
@@ -65094,7 +65304,7 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
       return (false, ids);
     }
     for i in 0..sl.field_names.len() {
-      let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+      let fi = sig.field_at(sl.field_names[i]);
       if fi < 0 {
         return (false, ids);
       }
@@ -65901,7 +66111,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): bool {
   let (seed, ids) = lit_tree(arg, s, []);
-  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s)
+  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s) || reads_rooted_step(arg)
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -66284,6 +66494,14 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
       return st;
     }
     let hi = util.index_of_str(hn, tp);
+    if !ctor && is_float(bt[bi]) {
+      let own = if hi >= 0 { ht[hi] } else { typevar_part(rref, recv, tp).unwrap_or(t_unknown("no argument of the receiver")) };
+      if is_integer(own) || lit_open_int_group(own, st) {
+        // An integer literal local does not become a float.
+        types = types.append(if is_integer(own) { settled_literal(own) } else { typeinfo.t_i32() });
+        continue;
+      }
+    }
     let parts = hi >= 0 && settled_type(bt[bi]) && number_change_alone(ht[hi], bt[bi]);
     if !settled_number(bt[bi]) && !parts {
       return st;
@@ -67006,6 +67224,25 @@ function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, s
   st
 }
 
+// lit_nested_literals makes each integer literal of the nested value block e a
+// float, when another value of e is not a literal. Such a block, as
+// `if c { n } else { 3 }`, does not settle as a block of literals.
+function lit_nested_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if !is_float(want) {
+    return st;
+  }
+  let (leaves, _) = scoped_leaves(e, s);
+  if leaves.all((v: ScopedLeaf): bool => int_literal_tree(v.value)) {
+    return st;
+  }
+  for v in leaves {
+    if ast.is_unsettled_int_literal(v.value) {
+      st = LitInfer { ...st, xkeys: st.xkeys.append(lit_float_site(v.value)), xexprs: st.xexprs.append(settle_float_part(v.value, lit_float_want(want, st))) };
+    }
+  }
+  st
+}
+
 // lit_float_leaves reads each value of body as a float where want makes it
 // one, before a place demand settles a local that two values read.
 function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -67019,7 +67256,7 @@ function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: L
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     if let Some(inner) = nested_branch_value(r.value) {
-      return lit_float_leaves(inner.body, want, lambda_body_scope(inner, cur), st);
+      return lit_float_leaves(inner.body, want, lambda_body_scope(inner, cur), lit_nested_literals(r.value, want, cur, st));
     }
     return lit_float_demand(r.value, want, cur, st);
   }
@@ -68040,6 +68277,21 @@ function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type
   lit_composite_part_of(e, vt, vst, branches, s, st)
 }
 
+// lit_local_in_float_block is true for a value block that is a float and that
+// yields an integer literal local, such as `if c { n } else { id(2.5) }`. The
+// local stays an integer, so it has no group with the float. The demand of the
+// block makes it a float.
+function lit_local_in_float_block(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if !ast.is_value_block(c) || !is_float(check_expr(e, lit_typed_scope(e, s, st))) {
+    return false;
+  }
+  let (seed, ids, _) = lit_seed(e, s, st);
+  !seed && ids.any((k: i32): bool => k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_local(st, lit_find(st, k)))
+}
+
 function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: bool, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if branches && lit_args_bound(vt) {
     return (vt, vst, true);
@@ -68065,6 +68317,9 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   }
   if mlit_is_desugared(e) {
     return lit_composite_map(e, s, st);
+  }
+  if lit_local_in_float_block(e, s, st) {
+    return (check_expr(e, lit_typed_scope(e, s, st)), st, false);
   }
   let (seed, ids, at) = lit_part_at(e, s, st);
   if seed || number_literal_side(e, s) {
@@ -68092,7 +68347,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (ct, cst, true);
     }
   }
-  if !plain_call(e) && open_literal_call(e, s) && !lit_float_mix(st, e, [], s) {
+  if !plain_call(e) && (open_literal_call(e, s) || lit_open_call_arithmetic(e, s)) && !lit_float_mix(st, e, [], s) {
     let k = st.parent.len();
     st = lit_new(st, lit_value_site(e, s));
     if lit_float_tree(e, s) {
@@ -68268,6 +68523,12 @@ function lit_call_keeps_int(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: Li
     }
   }
   false
+}
+
+// lit_int_part_group is lit_int_local_group that also takes a part of a local
+// of composite literals.
+function lit_int_part_group(st: LitInfer, ids: i32[]): bool {
+  ids.any((k: i32): bool => k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_part(st, lit_find(st, k)))
 }
 
 // lit_int_local_group is true when a group of ids is an integer group that
@@ -68553,13 +68814,21 @@ function lit_float_join_group(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer 
 }
 
 // lit_group_holds_local is true when the group r holds the group of a local.
+// The literal result of a call is not a local.
 function lit_group_holds_local(st: LitInfer, r: i32): bool {
   for i in 0..st.parent.len() {
-    if st.keys[i].kind != NoSite && lit_find(st, i) == r {
+    if st.keys[i].kind != NoSite && st.keys[i].kind != CallSite && lit_find(st, i) == r {
       return true;
     }
   }
   false
+}
+
+// lit_group_holds_part is lit_group_holds_local that also takes a part of a
+// local of composite literals, such as `Some(3)`.
+function lit_group_holds_part(st: LitInfer, r: i32): bool {
+  lit_group_holds_local(st, r)
+    || st.places.list.any((place: LitPlace): bool => place.site.name.len() > 0 && place.site.kind != CallSite && lit_type_ids(place.held, []).any((id: i32) => lit_find(st, id) == r))
 }
 
 // lit_float_groups is t with each float part a new float group of open
@@ -69153,7 +69422,7 @@ function lit_struct_call_ids(sl: ast.ExprStructLit, sig: StructSig, tp: string, 
   let ids: i32[] = [];
   let out = st;
   for i in 0..sl.field_names.len() {
-    let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+    let fi = sig.field_at(sl.field_names[i]);
     if fi < 0 || fi >= sig.field_type_names.len() || !lit_open_call_value(sl.field_values[i], s) {
       continue;
     }
@@ -69815,6 +70084,20 @@ function lit_array_read(e: ast.Expr): bool {
   (lit_field_or_index(e) || block_operand(e)) && lit_read_place(e)
 }
 
+// lit_rooted_step is lit_array_rooted for an append or a with call.
+function lit_rooted_step(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e { is_array_step(c) && lit_array_rooted(e) } else { false }
+}
+
+// reads_rooted_step is true for a read of a part of a lit_rooted_step, such as
+// `[3].append(5)[1]`.
+function reads_rooted_step(e: ast.Expr): bool {
+  if let ast.ExprIndex(ix) = e {
+    return lit_rooted_step(ix.array) || reads_rooted_step(ix.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e { reads_rooted_step(fa.obj) } else { false }
+}
+
 // lit_array_rooted is true for an array literal that has elements, and for an
 // append or a with call on one or on a lit_array_read.
 function lit_array_rooted(e: ast.Expr): bool {
@@ -69837,7 +70120,7 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
-  let open_call = (el: ast.Expr) => open_literal_call(el, s);
+  let open_call = (el: ast.Expr) => open_literal_call(el, s) || lit_open_call_arithmetic(el, s);
   let beside_float = arr.elements.any(open_call) && arr.elements.any((el: ast.Expr) => float_literal_tree(el) || lit_float_local(el, s, st));
   let whole_call = (el: ast.Expr) => lit_holds_open_call(el, s) && is_composite_type(check_expr(el, s));
   if beside_float || lit_typed_part_beside_open(arr.elements, s, st) || arr.elements.any((el: ast.Expr) => holds_wide_part(el) || lit_open_composite_place(el, s, st) || whole_call(el)) {
@@ -70077,14 +70360,13 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
         }
       }
       if i < sl.field_names.len() {
-        for j in 0..sig.field_names.len() {
-          if sig.field_names[j] == sl.field_names[i] && j < sig.field_types.len() {
-            want = sig.field_types[j];
-            if dest.len() > 0 && j < sig.field_type_names.len() {
-              want = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[j]), sig.type_params, dest, s.type_names());
-            } else if sig.type_params.len() > 0 && j < sig.field_type_names.len() {
-              want = lit_field_want(sl.field_values[i], sig, j, largs, local, s);
-            }
+        let j = sig.field_at(sl.field_names[i]);
+        if j >= 0 && j < sig.field_types.len() {
+          want = sig.field_types[j];
+          if dest.len() > 0 && j < sig.field_type_names.len() {
+            want = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[j]), sig.type_params, dest, s.type_names());
+          } else if sig.type_params.len() > 0 && j < sig.field_type_names.len() {
+            want = lit_field_want(sl.field_values[i], sig, j, largs, local, s);
           }
         }
       }
@@ -70104,7 +70386,7 @@ function lit_field_param(sl: ast.ExprStructLit, sig: StructSig, i: i32, s: Scope
   if i >= sl.field_names.len() || !lit_reads_call_part(sl.field_values[i], s) {
     return None;
   }
-  let j = util.index_of_str(sig.field_names, sl.field_names[i]);
+  let j = sig.field_at(sl.field_names[i]);
   if j < 0 || !util.has_str(sig.type_params, sig.field_type_names[j]) {
     return None;
   }
@@ -70626,8 +70908,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if !is_unknown(enum_type) && !untyped_open {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
-            if open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s) {
-              open_state = open_state.with_place(lit_var_site(v), marked);
+            if open_state.okeys.len() == enum_state.okeys.len() {
+              open_state = open_state.with_lit_place(LitPlace { site: lit_var_site(v), held: marked, settles: struct_payload(call, s) });
             }
             return (s.bind(v.name, marked), open_state);
           }
@@ -70697,6 +70979,11 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (bind_stmt(stmt, s), inferred);
         }
         return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, open_type, s), s, inferred.keys)), inferred);
+      }
+      if direct_method_call(v.init) && lit_float_group(sst, ids) && lit_int_part_group(sst, ids) {
+        // A receiver of integer literals does not take the float of a lambda.
+        ids = ids.filter((id: i32): bool => !lit_float_group(sst, [id]));
+        sst = lit_fix(sst, ids, typeinfo.t_i32());
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
@@ -72119,7 +72406,7 @@ function lit_rewrite_variant(sl: ast.ExprStructLit, rw: LitRewrite): Option[ast.
   let ast.ExprCall(settled) = lit_rewrite_call(c, rw, scalar, composite) else {
     return None;
   };
-  Some(ast.ExprStructLit { ...sl, field_values: sl.field_names.map((name: string): ast.Expr => settled.args[util.index_of_str(sig.field_names, name)]) })
+  Some(ast.ExprStructLit { ...sl, field_values: sl.field_names.map((name: string): ast.Expr => settled.args[sig.field_at(name)]) })
 }
 
 function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {

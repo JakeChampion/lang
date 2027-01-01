@@ -159,7 +159,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     install: (path: string): bool => !path.ends_with("broken.apk") && filesystem.write(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
     installed: (package: string): Option[files.Have] => filesystem.read(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: filesystem.read(dir + "/.signer-" + package).unwrap_or("") }),
-    install_parts: (): bool => filesystem.write(dir + "/.parts", filesystem.entries(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
+    install_parts: (folder: string): bool => filesystem.write(dir + "/.parts", filesystem.entries(folder).unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
@@ -1804,10 +1804,10 @@ function test_bundle(): test.TestOutcome {
   let unpacked = filesystem.read(dir + "/.parts").unwrap_or("") == "2" && filesystem.read_bytes(dir + "/.cache/.bundle/0.apk").is_ok();
   let data = filesystem.read(dir + "/Android/obb/dev.fern.sample/main.obb").unwrap_or("").len() == 200000;
   let waits = sim.says(s, "Installing…") && s.shell.app.fault.len() == 0;
-  s = sim.settle(sim.event(s, android.Posted(100, 0 as usize)));
+  s = sim.settle(sim.event(s, android.Posted(110, 0 as usize)));
   let installed = sim.shows(s, "The app is installed.") && sim.says(s, "Install");
   s = done(sim.tap(s, "Install"));
-  s = sim.settle(sim.event(s, android.Posted(100, 5 as usize)));
+  s = sim.settle(sim.event(s, android.Posted(110, 5 as usize)));
   let conflict = s.shell.app.fault == "The phone has this app from a different source. Remove that app first." && !s.shell.app.installing;
   s = sim.back(s);
   s = done(sim.tap(s, "empty.apks"));

@@ -26,6 +26,8 @@ type litLocal struct {
 	// links are the groups that get the width of this one.
 	vals  []ast.Expr
 	links []*litLocal
+	// openFloat makes an open integer group of returned literals an open float.
+	openFloat func()
 }
 
 func (c *checker) beginLitLocal(decl *ast.Var, s *scope) {
@@ -380,7 +382,7 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 	if want, ok := hint.(ast.ArrayType); ok {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, want))
 	}
-	if t := c.litStepArgType(call.Args[at], s); t != nil {
+	if t := c.litStepArgType(call, call.Args[at], s); t != nil {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
@@ -428,7 +430,7 @@ func (c *checker) settleLitMapByCall(call *ast.Call, fa *ast.FieldAccess, hint a
 		fallthrough
 	case "insert", "set":
 		for i := range min(len(call.Args), 2) {
-			if t := c.litStepArgType(call.Args[i], s); t != nil {
+			if t := c.litStepArgType(call, call.Args[i], s); t != nil {
 				args[i] = t
 			}
 		}
@@ -456,7 +458,7 @@ func (c *checker) settleLitArrayStepByHint(call *ast.Call, hint ast.Type, s *sco
 	}
 	// An integer destination refuses an array with a float literal.
 	if !ok || !integer || w.Polymorphic || floats {
-		have := c.litStepArgType(step.arg, s)
+		have := c.litStepArgType(call, step.arg, s)
 		if _, float := have.(ast.FloatType); have != nil && (!float || floats) {
 			return ast.ArrayType{Elem: have}
 		}
@@ -487,7 +489,13 @@ func (c *checker) stepReceiverType(call *ast.Call, fa *ast.FieldAccess, recv, hi
 	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) && sameNumberKind(have.Elem, want.Elem) {
 		return want
 	}
-	if elem := c.litStepArgType(call.Args[at], s); elem != nil && sameNumberKind(have.Elem, elem) {
+	if isCompositeType(have.Elem) {
+		if elem := c.litStepArgParts(call.Args[at], s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
+			return ast.ArrayType{Elem: elem}
+		}
+		return nil
+	}
+	if elem := c.litStepArgType(call, call.Args[at], s); elem != nil && sameNumberKind(have.Elem, elem) {
 		return ast.ArrayType{Elem: elem}
 	}
 	return nil
@@ -509,7 +517,7 @@ func (c *checker) stepChainHint(call *ast.Call, fa *ast.FieldAccess, hint ast.Ty
 	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) {
 		return want
 	}
-	if elem := c.litStepArgType(call.Args[at], s); elem != nil {
+	if elem := c.litStepArgType(call, call.Args[at], s); elem != nil {
 		return ast.ArrayType{Elem: elem}
 	}
 	return nil
@@ -524,14 +532,144 @@ func sameNumberKind(a, b ast.Type) bool {
 	return af && bf || ai && bi
 }
 
+// readsStep is true for a read of an element of an append or a with call, such
+// as `[3].append(5)[1]`, and for a read of a part of that element.
+func readsStep(e ast.Expr) bool { return readStep(e) != nil }
+
+// readStep is the append or with call that e reads an element of, or nil.
+func readStep(e ast.Expr) *ast.Call {
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		return readStep(x.Target)
+	case *ast.Index:
+		if litStepRoot(x.Array) == x.Array {
+			return readStep(x.Array)
+		}
+		call, _ := x.Array.(*ast.Call)
+		return call
+	}
+	return nil
+}
+
+// stepReadHint is the type that the array of the read x must have for the read
+// to yield want, when x reads an element of an append or a with call. A call
+// on a local that is already checked keeps its type.
+func stepReadHint(x *ast.Index, want ast.Type) ast.Type {
+	if want == nil || holdsPolymorphicNumeric(want) || containsParamType(want) {
+		return want
+	}
+	if _, checked := readStep(x).Callee.(*ast.Ident); checked && readsLocal(litStepRoot(readStep(x))) {
+		return nil
+	}
+	return ast.ArrayType{Elem: want}
+}
+
+// stepFieldHint is the type that the object of the field read n must have for
+// the field to have the type want, when the object is an element of an append
+// or a with call. The stored argument of the call gives the other parts.
+func (c *checker) stepFieldHint(n *ast.FieldAccess, want ast.Type, s *scope) ast.Type {
+	ix, ok := n.Target.(*ast.Index)
+	if !ok || !settledNumeric(want) {
+		return nil
+	}
+	call, ok := ix.Array.(*ast.Call)
+	if !ok || litStepRoot(call) == ix.Array {
+		return nil
+	}
+	t := c.typeWithField(c.checkExpr(call.Args[len(call.Args)-1], s), n.Field, want)
+	if t == nil {
+		return nil
+	}
+	return defaultIntegerParts(t)
+}
+
+// settleReadStep gives the append or with call that e reads an element of the
+// type that makes the read yield want. The local that a chain starts from gives
+// the type to its calls.
+func (c *checker) settleReadStep(e ast.Expr, want ast.Type) {
+	if t := c.stepPart(e); want == nil || t == nil || !holdsPolymorphicNumeric(t) {
+		return
+	}
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		c.settleReadStep(x.Target, c.typeWithField(c.stepPart(x.Target), x.Field, want))
+	case *ast.Index:
+		if c.stepPart(x.Array) != nil {
+			c.settleReadStep(x.Array, ast.ArrayType{Elem: want})
+		} else if !readsLocal(litStepRoot(x.Array)) {
+			c.settleLitArrayStepCall(x.Array, ast.ArrayType{Elem: want})
+		}
+	}
+}
+
+// stepPart is the type of the checked read e of an element of an append or a
+// with call, or of a part of that element. It is nil for another value.
+func (c *checker) stepPart(e ast.Expr) ast.Type {
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		switch t := c.stepPart(x.Target).(type) {
+		case ast.TupleType:
+			if i, err := strconv.Atoi(x.Field); err == nil && i >= 0 && i < len(t.Elems) {
+				return t.Elems[i]
+			}
+		case ast.StructType:
+			sd, ok := c.info.Structs[t.Name]
+			if !ok || len(sd.TypeParams) != len(t.Args) {
+				return nil
+			}
+			sub := map[string]ast.Type{}
+			for i, tp := range sd.TypeParams {
+				sub[tp] = t.Args[i]
+			}
+			if decl := structFieldDeclType(sd, x.Field); decl != nil {
+				return substituteType(decl, sub)
+			}
+		}
+	case *ast.Index:
+		if call, ok := x.Array.(*ast.Call); ok && litStepRoot(call) != x.Array && len(call.TypeArgs) == 1 {
+			return call.TypeArgs[0]
+		}
+		t, _ := c.stepPart(x.Array).(ast.ArrayType)
+		return t.Elem
+	}
+	return nil
+}
+
+// keepStepsOpen keeps the integer literals of the append and with calls that e
+// is a chain of without a type, unless the chain starts from a local. The place
+// of a read of e gives the type to them.
+func (c *checker) keepStepsOpen(e ast.Expr) {
+	if readsLocal(litStepRoot(e)) {
+		return
+	}
+	for {
+		call, ok := e.(*ast.Call)
+		if !ok {
+			return
+		}
+		fa, ok := call.Callee.(*ast.FieldAccess)
+		if !ok || litArrayStepArg(call, fa) < 0 {
+			return
+		}
+		if c.openSteps == nil {
+			c.openSteps = map[*ast.Call]bool{}
+		}
+		c.openSteps[call] = true
+		e = fa.Target
+	}
+}
+
 // litStepArgType is the element type that the stored argument of an append
 // or a with call gives a literal array: the type of a typed argument, or i64
 // for an integer literal that does not fit i32. The result is nil for another
-// argument.
-func (c *checker) litStepArgType(arg ast.Expr, s *scope) ast.Type {
+// argument, and for an integer literal of a call in openSteps.
+func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Type {
 	t := c.checkExpr(arg, s)
 	if settledNumeric(t) {
 		return t
+	}
+	if c.openSteps[call] {
+		return nil
 	}
 	if nt, ok := t.(ast.NumberType); ok && nt.Polymorphic {
 		if def := c.polymorphicIntDefault(arg); def.Width == 64 {
@@ -2036,7 +2174,7 @@ func (c *checker) floatPartHoldsInteger(ll *litLocal) bool {
 	}
 	holds := false
 	c.walkLitInitParts(ll.decl.Init, path, func(part ast.Expr, rest []int) {
-		holds = holds || len(rest) == 0 && (c.intLiteralTree(part) || c.readsIntLitLocal(part)) || c.readsIntLitPart(part, rest)
+		holds = holds || len(rest) == 0 && (c.intLiteralTree(part) || c.readsIntLitLocal(part) || c.holdsArmLocal(part)) || c.readsIntLitPart(part, rest)
 	})
 	return holds
 }
@@ -2182,6 +2320,11 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 		if step := c.litArraySteps[x]; step.recv != nil {
 			c.walkLitInitParts(step.recv, path, visit)
 			c.walkLitInitParts(step.arg, path[1:], visit)
+			return
+		}
+		if litStepRoot(x) != e && len(path) > 0 && len(x.Args) > 1 && !readsLocal(litStepRoot(x)) {
+			c.walkLitInitParts(x.Args[0], path, visit)
+			c.walkLitInitParts(x.Args[len(x.Args)-1], path[1:], visit)
 			return
 		}
 		if fn, tp, k := c.litCallParamAt(x, path); fn != nil {
@@ -2808,11 +2951,12 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	if !ok || !isArray || len(call.TypeArgs) != 1 || len(call.Args) < 2 {
 		return
 	}
+	root := litStepRoot(call)
 	step, isStep := c.litArraySteps[call]
-	if !isStep {
+	if !isStep && (root == e || readsLocal(root)) {
 		return
 	}
-	if step.recv != nil {
+	if !isStep || step.recv != nil {
 		c.settleNumeric(call.Args[0], want)
 		c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
 		c.stampLitArrayStep(call, want)
@@ -3247,6 +3391,17 @@ func (c *checker) followLitReturn(ll *litLocal, vals []ast.Expr, sig *ast.FuncTy
 		}
 		fix(w)
 	})
+	if ll.decl == nil {
+		ll.openFloat = func() {
+			ll.float = true
+			w := ast.FloatType{Polymorphic: true}
+			for _, v := range vals {
+				c.promoteIntLiterals(v, w)
+			}
+			sig.Result = w
+			set(w)
+		}
+	}
 }
 
 // noteLitFuncValue records the group of the open literal result of the
@@ -3424,6 +3579,10 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 		switch {
 		case !ll.float && !ll.fixed:
 			// Integer literals take the float that another argument binds.
+			if w.Polymorphic && ll.openFloat != nil {
+				ll.openFloat()
+				return
+			}
 			if w.Polymorphic {
 				w = ast.FloatType{Width: 64}
 			}
@@ -3550,15 +3709,19 @@ func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
 
 // defaultLitFuncWide gives the open result of the lambda value e its default
 // type when it is a float, or an integer that an i32 cannot hold, and e is an
-// argument beside a literal receiver. A number type that the destination types
-// dest give the result of t comes before the default of an integer. The
-// receiver then takes it.
-func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, dest map[string]ast.Type) {
+// argument beside a literal receiver. A float in the types sub of the receiver,
+// then a number type that the destination types dest give the result of t, comes
+// before the default of an integer. The receiver then takes it.
+func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[string]ast.Type) {
 	ll := c.litFuncValues[e]
 	if ll == nil || !ll.float && c.litGroupDefault(ll).Width != 64 {
 		return
 	}
 	if ft, ok := t.(*ast.FuncType); ok && !ll.float {
+		if w := substituteType(ft.Result, sub); isFloat(w) {
+			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
+			return
+		}
 		if w := substituteType(ft.Result, dest); settledNumeric(w) {
 			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
 		}
@@ -4377,7 +4540,7 @@ func (c *checker) errKeptIntCallArgs(n *ast.Call, ft *ast.FuncType, argTypes []a
 			continue
 		}
 		idx = append(idx, i)
-		if _, ll := c.keptIntCallsType(arg, bound, c.polymorphicIntDefault()); leader == nil {
+		if _, ll := c.keptIntCallsType(arg, bound, c.polymorphicIntDefault(), false); leader == nil {
 			leader = ll
 		}
 	}
@@ -4435,6 +4598,17 @@ func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLo
 	return nil
 }
 
+// openReceiverBesideFunc is true when the receiver of the method call n is an
+// open literal local or has an open float, and a lambda argument with an open
+// literal result binds the same type parameter, such as
+// `m.unwrap_or_else(() => 4)` for `let m = Some(3);`.
+func (c *checker) openReceiverBesideFunc(n *ast.Call, fn *ast.FuncDecl, declared *ast.FuncType, method bool) bool {
+	return method && slices.ContainsFunc(fn.TypeParams, func(tp string) bool {
+		ll := c.openFuncGroup(n, declared, tp)
+		return ll != nil && (ll.float || c.openPartLocal(n.Args[0], paramAt(declared, 0), tp, false) != nil)
+	})
+}
+
 // openPartLocal is the open literal local, a float or an integer one, that arg
 // gives the type parameter tp of the parameter type pt, such as `m` in
 // `two(m, f)` for `let m = Some(3);`.
@@ -4460,13 +4634,17 @@ func paramAt(ft *ast.FuncType, i int) ast.Type {
 }
 
 // floatArmsType is the type t of a value if or match. A float value that a
-// branch fills with an integer literal local is an f64. A float part of a
-// tuple or an enum value keeps its width open.
-func (c *checker) floatArmsType(t ast.Type, arms ...ast.Expr) ast.Type {
+// branch fills with an integer literal local has the float type want of its
+// place, or f64. A float part of a tuple or an enum value keeps its width open.
+func (c *checker) floatArmsType(want, t ast.Type, arms ...ast.Expr) ast.Type {
 	if tt, ok := t.(ast.FloatType); ok && tt.Polymorphic {
+		wt, placed := want.(ast.FloatType)
+		if !placed || wt.Polymorphic {
+			wt = ast.FloatType{Width: 64}
+		}
 		for _, arm := range arms {
 			if locals, ok := c.litTreeLocals(arm, nil); ok && len(locals) > 0 {
-				return ast.FloatType{Width: 64}
+				return wt
 			}
 		}
 	}
@@ -4524,8 +4702,62 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 			c.settleFloatArm(x.Tail, hf)
 		}
 		return
+	case *ast.IfExpr, *ast.MatchExpr:
+		if c.armReadsIntLitLocal(x) {
+			for _, leaf := range valueLeaves(x) {
+				c.settleFloatArm(leaf, hf)
+			}
+			switch v := x.(type) {
+			case *ast.IfExpr:
+				v.IsFloat = true
+			case *ast.MatchExpr:
+				v.IsFloat = true
+			}
+			return
+		}
+	case *ast.Call, *ast.Index, *ast.FieldAccess:
+		if cast := c.numericCasts[x]; cast != nil && isFloat(cast.Target) {
+			cast.Target = ast.FloatType{Width: hf.NormalWidth()}
+			return
+		}
+		c.noteArmLocals(x)
+		if ll := c.armLocals[x]; ll != nil {
+			c.readLitLocalAsFloat(x, ll, hf)
+			return
+		}
 	}
 	c.settleNumeric(e, hf)
+}
+
+// noteArmLocals records the integer literal local that gives each call and
+// read in the branch e its type. The type is settled before the float width of
+// the branch is known.
+func (c *checker) noteArmLocals(e ast.Expr) {
+	switch x := e.(type) {
+	case *ast.Unary:
+		c.noteArmLocals(x.Operand)
+	case *ast.Binary:
+		c.noteArmLocals(x.Left)
+		c.noteArmLocals(x.Right)
+	case *ast.Call, *ast.Index, *ast.FieldAccess:
+		if locals, open := c.litTreeLocals(x, nil); open && len(locals) > 0 {
+			if c.armLocals == nil {
+				c.armLocals = map[ast.Expr]*litLocal{}
+			}
+			c.armLocals[x] = locals[0]
+		}
+	}
+}
+
+// holdsArmLocal is true when noteArmLocals recorded a call or a read in e.
+func (c *checker) holdsArmLocal(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.holdsArmLocal(x.Operand)
+	case *ast.Binary:
+		return c.holdsArmLocal(x.Left) || c.holdsArmLocal(x.Right)
+	}
+	return c.armLocals[e] != nil
 }
 
 // settleArm settles a branch of a value if or match to hint.
@@ -4558,6 +4790,7 @@ func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
 			c.floatArms = map[ast.Expr]bool{}
 		}
 		c.floatArms[e] = true
+		c.noteArmLocals(e)
 	}
 	c.branchValue = true
 	c.branchJoin = join
@@ -4727,12 +4960,14 @@ func (c *checker) litPartAsFloat(part ast.Expr, ll *litLocal, hf ast.FloatType) 
 	return cast
 }
 
-func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatType) {
+// readLitLocalAsFloat converts e, a value with the type of the integer literal
+// local ll, to the float type hf.
+func (c *checker) readLitLocalAsFloat(e ast.Expr, ll *litLocal, hf ast.FloatType) {
 	if c.numericCasts == nil {
 		c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 	}
-	cast := &ast.CastExpr{P: id.P, Inner: id, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
-	c.numericCasts[id] = cast
+	cast := &ast.CastExpr{P: e.Pos(), Inner: e, Target: ast.FloatType{Width: hf.NormalWidth()}, InnerType: ast.NumberType{Width: 32, Signed: true}}
+	c.numericCasts[e] = cast
 	if ll.fixed {
 		cast.InnerType = ll.width
 		return

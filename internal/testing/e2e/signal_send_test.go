@@ -59,7 +59,7 @@ function main(): i32 {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    // proc_waitpid reports a signal death as 128+signal.
+    // The code of a stop by a signal is 128 and its number.
     let st: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     if (st != 137) { return 3; }
     return 0;

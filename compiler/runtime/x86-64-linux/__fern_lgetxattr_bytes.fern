@@ -21,12 +21,20 @@ function __fern_lgetxattr_bytes(path: string, name: string): Result[i32[], IoErr
     i = i + 1;
   }
   __raw_store8(pathz, plen, 0);
-  let buf: usize = __raw_alloc(65536);
-  let n: i32 = __syscall4(192, pathz as i64, namez as i64, buf as i64, 65536) as i32;
+  // The kernel allocates and clears a buffer of this size on each call.
+  let cap: i32 = 1024;
+  let buf: usize = __raw_alloc(cap);
+  let n: i32 = __syscall4(192, pathz as i64, namez as i64, buf as i64, cap as i64) as i32;
+  if n == -34 {
+    let small: string = __raw_string(buf, cap);
+    cap = 65536;
+    buf = __raw_alloc(cap);
+    n = __syscall4(192, pathz as i64, namez as i64, buf as i64, cap as i64) as i32;
+  }
   let namez_own: string = __raw_string(namez, nlen + 1);
   let pathz_own: string = __raw_string(pathz, plen + 1);
   if n < 0 {
-    let buf_own: string = __raw_string(buf, 65536);
+    let buf_own: string = __raw_string(buf, cap);
     return Err(__fern_io_error(0 - n, __fern_path_copy(pathz_own, plen)));
   }
   let b: usize = __raw_arr_box(n);
@@ -35,6 +43,6 @@ function __fern_lgetxattr_bytes(path: string, name: string): Result[i32[], IoErr
     __raw_store_ptr(b, k + 1, __raw_load8(buf, k) as usize);
     k = k + 1;
   }
-  let buf_own: string = __raw_string(buf, 65536);
+  let buf_own: string = __raw_string(buf, cap);
   Ok(__raw_array(b))
 }

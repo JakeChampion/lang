@@ -47,6 +47,30 @@ function inside(px: f64, py: f64, ps: f64[]): bool {
   odd
 }
 
+// Adds the line between two points, of the half width `r` and with round ends,
+// to the coverage `cov`. `cov` has `w` by `h` pixels from the pixel `left`,
+// `top` of the frame. Only the pixels near the line are read.
+function segment(own cov: u8[], left: i32, top: i32, w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64, r: f64): u8[] {
+  let outer = (r + 0.5) * (r + 0.5);
+  let inner = (r - 0.5) * (r - 0.5);
+  let from = ((x0.min(x1) - r - 1.0) as i32 - left).max(0);
+  let to = ((x0.max(x1) + r + 2.0) as i32 - left).min(w);
+  for y in ((y0.min(y1) - r - 1.0) as i32 - top).max(0)..((y0.max(y1) + r + 2.0) as i32 - top).min(h) {
+    let py = (top + y) as f64 + 0.5;
+    for x in from..to {
+      let d = far((left + x) as f64 + 0.5, py, x0, y0, x1, y1);
+      if d < outer {
+        let a = if d <= inner { 255u8 } else { (((r + 0.5 - d.sqrt()) * 255.0) as i32) as u8 };
+        let at = y * w + x;
+        if a > cov[at] {
+          cov = cov.with(at, a);
+        }
+      }
+    }
+  }
+  cov
+}
+
 // Draws the lines through the points `grid`, which has the x and the y of
 // each one, with the width `width` and round ends. `filled` also draws the
 // space in the lines.
@@ -70,20 +94,18 @@ function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, c
   if w <= 0 || h <= 0 {
     return;
   }
-  let outer = (r + 0.5) * (r + 0.5);
-  let inner = (r - 0.5) * (r - 0.5);
-  let cov: u8[] = [];
-  for y in 0..h {
-    let py = (top + y) as f64 + 0.5;
-    for x in 0..w {
-      let px = (left + x) as f64 + 0.5;
-      let d = outer;
-      for k in 1..ps.len() / 2 {
-        d = d.min(far(px, py, ps[2 * k - 2], ps[2 * k - 1], ps[2 * k], ps[2 * k + 1]));
+  let cov = __alloc_u8(w * h);
+  if filled {
+    for y in 0..h {
+      for x in 0..w {
+        if inside((left + x) as f64 + 0.5, (top + y) as f64 + 0.5, ps) {
+          cov = cov.with(y * w + x, 255u8);
+        }
       }
-      let a = if d <= inner || filled && inside(px, py, ps) { 255 } else if d >= outer { 0 } else { ((r + 0.5 - d.sqrt()) * 255.0) as i32 };
-      cov = cov.append(a as u8);
     }
+  }
+  for k in 1..ps.len() / 2 {
+    cov = segment(cov, left, top, w, h, ps[2 * k - 2], ps[2 * k - 1], ps[2 * k], ps[2 * k + 1], r);
   }
   f.mask(left, top, w, h, cov, color);
 }

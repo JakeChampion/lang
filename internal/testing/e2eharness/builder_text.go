@@ -42,22 +42,22 @@ func WriteBuilderTextFixture(t testing.TB) string {
 		escaped := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\x00", "\\0", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(s)
 		return "\"" + escaped + "\""
 	}
-	source.WriteString(`import "std/utf8";
+	source.WriteString(`import "std/builder";
+import "std/utf8";
 
 function check(bytes: u8[], want: string): bool {
-  let h: usize = buf_new(1);
-  for byte in bytes { buf_push_byte(h, byte as i32); }
-  let first: string = buf_take(h);
-  if (buf_len(h) != 0) { buf_free(h); return false; }
-  buf_push_bytes_range(h, bytes, 0, bytes.len());
-  let second: string = buf_take(h);
-  buf_push_bytes_range(h, bytes, 0, bytes.len());
-  let raw: u8[] = buf_take_bytes(h);
-  if (buf_len(h) != 0) { buf_free(h); return false; }
-  buf_push(h, "again");
-  let reused: string = buf_take(h);
-  let empty: string = buf_take(h);
-  buf_free(h);
+  let h = builder.new(1);
+  for byte in bytes { h.push_byte(byte as i32); }
+  let first: string = h.take();
+  if (h.len() != 0) { return false; }
+  h.push_bytes_range(bytes, 0, bytes.len());
+  let second: string = h.take();
+  h.push_bytes_range(bytes, 0, bytes.len());
+  let raw: u8[] = h.take_bytes();
+  if (h.len() != 0) { return false; }
+  h.push("again");
+  let reused: string = h.take();
+  let empty: string = h.take();
   if (first != want || second != want || reused != "again" || empty != "") { return false; }
   if (!utf8.is_valid(first) || !utf8.is_valid(second)) { return false; }
   if (raw.len() != bytes.len()) { return false; }
@@ -70,32 +70,31 @@ function check(bytes: u8[], want: string): bool {
 }
 
 function special(): bool {
-  let h: usize = buf_new(0);
-  buf_push_range(h, "a€z", 1, 2);
-  buf_push_range(h, "a€z", 2, 4);
-  let joined: string = buf_take(h);
-  buf_push_range(h, "a€z", 2, 4);
-  let cut: string = buf_take(h);
-  buf_push_u64(h, 0xffffffffffffffff as u64);
-  let integer: string = buf_take(h);
-  buf_push_mapped(h, "\x00A", [128 as u8]);
-  let mapped: string = buf_take(h);
-  buf_push_bytes_mapped(h, [0 as u8, 65 as u8], [128 as u8]);
-  let raw_mapped: string = buf_take(h);
+  let h = builder.new(0);
+  h.push_range("a€z", 1, 2);
+  h.push_range("a€z", 2, 4);
+  let joined: string = h.take();
+  h.push_range("a€z", 2, 4);
+  let cut: string = h.take();
+  h.push_u64(0xffffffffffffffff as u64);
+  let integer: string = h.take();
+  h.push_mapped("\x00A", [128 as u8]);
+  let mapped: string = h.take();
+  h.push_bytes_mapped([0 as u8, 65 as u8], [128 as u8]);
+  let raw_mapped: string = h.take();
   let drop: u8[] = [];
   let i: i32 = 0;
   while (i < 194) { drop = drop.append(0 as u8); i = i + 1; }
   drop = drop.append(1 as u8);
-  buf_push_filtered(h, "¢", drop);
-  let filtered: string = buf_take(h);
-  buf_push_bytes_filtered(h, [194 as u8, 162 as u8], drop);
-  let raw_filtered: string = buf_take(h);
+  h.push_filtered("¢", drop);
+  let filtered: string = h.take();
+  h.push_bytes_filtered([194 as u8, 162 as u8], drop);
+  let raw_filtered: string = h.take();
   let expand: u8[] = [2 as u8, 194 as u8, 65 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8];
-  buf_push_expanded(h, "\x00", expand);
-  let expanded: string = buf_take(h);
-  buf_push_bytes_expanded(h, [0 as u8], expand);
-  let raw_expanded: string = buf_take(h);
-  buf_free(h);
+  h.push_expanded("\x00", expand);
+  let expanded: string = h.take();
+  h.push_bytes_expanded([0 as u8], expand);
+  let raw_expanded: string = h.take();
   return joined == "€" && cut == "��" && integer == "��������"
     && mapped == "�A" && raw_mapped == "�A"
     && filtered == "�" && raw_filtered == "�"

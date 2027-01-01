@@ -3,8 +3,8 @@
 Fern Edit is an editor for Fern programs that runs on a phone. It checks a
 program while the person types, builds it, and runs it. The compiler, its
 language server and the standard library are in the APK, so the app needs no
-network and has no permissions. It is a NativeActivity with no Java code of
-its own.
+network. Its one permission lets it ask Android to install an app that the
+person made. It is a NativeActivity with no Java code of its own.
 
 ```sh
 scripts/fern-embed-stage build/embed
@@ -12,9 +12,10 @@ fern -O -embed build/embed -apk fern-edit.apk examples/android/edit/app.fern
 adb install fern-edit.apk
 ```
 
-The first start makes three programs: `hello.fern`, `guess.fern`, which
-reads its input, and `life.fern`. The files stay in the private directory of
-the app, and Android removes them with the app.
+The first start makes four programs: `hello.fern`, `guess.fern`, which
+reads its input, `life.fern`, and `taps.fern`, which is an Android app. The
+files stay in the private directory of the app, and Android removes them with
+the app.
 
 ## What it does
 
@@ -35,6 +36,13 @@ directory when the file has no `main`. The console shows the output, sends
 lines to the program, and stops it. A tap on an error of the build goes to its
 place.
 
+A file with the function `ANativeActivity_onCreate` is an Android app. The Run
+button builds its APK, gives it to Android, and opens the app after its
+installation. Android asks the person before each new app. A module of an app
+runs `app.fern` of the same directory. A `fern.toml` in that directory gives
+the app its name, its package and its permissions. Without one, the package
+of `taps.fern` is `dev.fern.taps`.
+
 A hardware keyboard works also. Ctrl and R runs the program, and Ctrl and `/`
 makes a comment. Ctrl and A, C, V, X, Z, Y or F does what it does in other
 editors.
@@ -49,6 +57,15 @@ also, the app runs the program with the interpreter of the compiler, and the
 console says so.
 
 The interpreter was more than 100 times slower for a loop with arithmetic.
+
+## How it makes an app
+
+The compiler in the APK writes, aligns and signs the new APK with no other
+tool. It builds only the library for the ABI of the phone. The first app
+writes a key in the private directory of the editor, and that key signs each
+app. Android refuses an update that has a different key. After a person
+installs the editor again, Android thus accepts a new version of an app only
+when the person removes the old version first.
 
 ## The parts
 
@@ -91,5 +108,5 @@ out of view. The next change starts it again.
 ## What it does not have
 
 - It does not read or write files of other apps, and it has no Git.
-- It does not build an APK on the phone.
+- It does not copy the key of the apps or an APK out of the phone.
 - It opens one file at a time.

@@ -51,6 +51,7 @@ function main(): i32 {
 <<*>>=
 // This module opens a pseudo-terminal, and runs a program as a child that
 // has it as its terminal.
+import "std/errno";
 import "std/process";
 
 <<the pseudo-terminal>>
@@ -70,11 +71,14 @@ pub function open(): Result[Pty, IoError] {
   pty_open()
 }
 
-// new_session makes the process the leader of a new session, with the
-// terminal of `fd` as its controlling terminal. It gives 0, or the negated
-// error number of the host.
-pub function new_session(fd: i32): i32 {
-  proc_new_session(fd)
+// new_session makes the process the leader of a new session, with
+// `terminal` as its controlling terminal.
+pub function new_session(terminal: Reader): Result[(), IoError] {
+  let rc = proc_new_session(terminal.fd);
+  if rc < 0 {
+    return Err(Other("", errno.text(-rc), -rc));
+  }
+  Ok(())
 }
 
 function __pty_close(own p: Pty): () {
@@ -86,7 +90,7 @@ function __pty_close(own p: Pty): () {
 
 ### The start of the child
 
-The child moves the slave to its three standard descriptors, and then starts the session on descriptor 0. The caller can have a closed standard descriptor. The pipe of the status then gets that number, and the move of the slave closes the pipe in the child. Thus the parent makes pipes until the write end is not a standard descriptor.
+The child moves the slave to its three standard descriptors, and then starts the session on the slave. The caller can have a closed standard descriptor. The pipe of the status then gets that number, and the move of the slave closes the pipe in the child. Thus the parent makes pipes until the write end is not a standard descriptor.
 
 ```fern
 <<the start of the child>>=
@@ -179,9 +183,8 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], envp: strin
   let _ = slave.dup_onto(0);
   let _ = slave.dup_onto(1);
   let _ = slave.dup_onto(2);
-  let rc = new_session(0);
-  if rc < 0 {
-    process.fail_child(status, "session", -rc);
+  if let Err(e) = new_session(slave) {
+    process.fail_child(status, "session", errno.of(e));
   }
   process.exec_or_fail(paths, argv, envp, dir, status);
 }

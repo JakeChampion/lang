@@ -200,9 +200,12 @@ theme, the palette of 256 colours, and the inverse and faint attributes.
 `update` reads only the rows that changed since the screen was last shown.
 `v.rows` has the lists at the place of each row, and `v.places[y]` is the
 place of the row `y`. `changed` tells for each place that `update` read the
-row there. The third argument is the number of lines of
-the scrollback above the screen. With such lines in the view, and after a
-new size, `update` reads each row.
+row there.
+
+The third argument is the number of lines of the scrollback above
+the screen. When only that number changes, the rows move, and `update` reads
+only the rows that come in. `update` reads each row after a new size. It also
+reads each row when the screen changes with such lines in the view.
 
 `view.cursor` gives the column, the row and the shape of the cursor. The
 cursor is not shown when the program hid it, or when the lines of the

@@ -940,15 +940,16 @@ function main(): i32 { return sum(map_inc(build(5))); }
 func TestSelfHostRcCertifyReadingHelpersBorrow(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `@noinline
+	prog := `import "std/builder";
+@noinline
 function probe(b: u8[], c: u8[], set: u8[]): i32 {
   let v: [u8] = b[1:b.len()];
   let w: [u8] = c[0:c.len()];
   let n = __crc32_cksum_array(0, v) + __crc32_ieee_array(1, v) + __mismatch_bytes(v, 0, w, 0, 2);
   n += __sum_bytes_array(v) + __bsd_sum_bytes(v, 3) + __memchr_bytes(v, 7, 0) + __rmemchr_bytes(v, 7, 0);
   n += __scan_set_bytes(v, 0, set) + __scan_masks_bytes(v, 0, set);
-  let out = buf_new(16);
-  buf_push_bytes_expanded(out, v, set);
+  let out = builder.new(16);
+  out.push_bytes_expanded(v, set);
   return n;
 }
 
@@ -1327,6 +1328,63 @@ function main(): i32 {
 	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants inherited refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
 	if m == nil || m[1] != "0" {
 		t.Fatalf("mutants of inherited: want none missed:\n%s", out)
+	}
+}
+
+// The loop takes an element out of its array on a path that ends in exit. The
+// mutant that loses the retain of the element must not pass as the function did.
+func TestSelfHostRcCertifyLostRetainBeforeExit(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `struct Job { name: string, pid: Option[i32], size: i32, left: i32 }
+
+@noinline
+function shut(a: i32, b: i32): i32 {
+  a + b
+}
+
+function (own j: Job) outcome(): Option[i32] {
+  if let Some(p) = j.pid {
+    if p == 9 {
+      let a = j.size;
+      let b = j.left;
+      shut(a, b);
+      return None;
+    }
+    return Some(p + j.name.len());
+  }
+  None
+}
+
+@noinline
+function total(n: i32): i32 {
+  let jobs: Job[] = [];
+  for i in 0..n {
+    jobs = jobs.append(Job { name: "a" + i.to_string(), pid: Some(i), size: i, left: 2 });
+  }
+  let t = 0;
+  for j in jobs {
+    match j.outcome() {
+      Some(k) => { t += k; },
+      None => { exit(3); }
+    }
+  }
+  t
+}
+
+function main(): i32 {
+  total(5)
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants total refuted=2 weakened=1 missed=0$`).MatchString(out) {
+		t.Fatalf("mutants of total: want no missed mutant:\n%s", out)
 	}
 }
 

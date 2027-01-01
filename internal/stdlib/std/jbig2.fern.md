@@ -212,30 +212,31 @@ A region paints its pixels on the page, and a text region paints each symbol on 
 
 ```fern
 <<the painting>>=
-// The operators that paint pixels on other pixels. Each other number is
-// the operator REPLACE.
-const OP_OR: i32 = 0;
+// The operators that paint pixels on other pixels.
+enum Operator { Or, And, Xor, Xnor, Replace }
 
-const OP_AND: i32 = 1;
-
-const OP_XOR: i32 = 2;
-
-const OP_XNOR: i32 = 3;
+// The operator of the number `n` in a file.
+function operator_of(n: i32): Operator {
+  match n {
+    0 => Or,
+    1 => And,
+    2 => Xor,
+    3 => Xnor,
+    _ => Replace,
+  }
+}
 
 // The byte `a` of the target after the bits `d` paint it with the
 // operator `op`. `mask` has the bits of the byte that get a pixel, and
 // `d` has 0 bits in the other places.
-function mixed(a: i32, d: i32, mask: i32, op: i32): i32 {
-  if op == OP_OR {
-    return a | d;
+function mixed(a: i32, d: i32, mask: i32, op: Operator): i32 {
+  match op {
+    Or => a | d,
+    And => a & (d | 0xff ^ mask),
+    Xor => a ^ d,
+    Xnor => a ^ (d ^ mask),
+    Replace => a & (0xff ^ mask) | d,
   }
-  if op == OP_AND {
-    return a & (d | 0xff ^ mask);
-  }
-  if op == OP_XOR {
-    return a ^ d;
-  }
-  if op == OP_XNOR { a ^ (d ^ mask) } else { a & (0xff ^ mask) | d }
 }
 
 // A rectangle of pixels in an array of rows: the offset of its first
@@ -262,7 +263,7 @@ struct Span { to: i32, from: i32, width: i32, x: i32, left: i32, right: i32 }
 
 // `out` with the pixels of `s` in its bytes from `k` up to `end`. Some
 // pixels of each such byte can be outside the columns of `s`.
-function drawn_edge(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i32): u8[] {
+function drawn_edge(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: Operator): u8[] {
   for i in k..end {
     let first = s.left.max(8 * i) - 8 * i;
     let last = s.right.min(8 * i + 8) - 8 * i;
@@ -275,7 +276,7 @@ function drawn_edge(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i3
 
 // `out` with the pixels of `s` in its bytes from `k` up to `end`. Each
 // pixel of each such byte is in the columns of `s`.
-function drawn_whole(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i32): u8[] {
+function drawn_whole(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: Operator): u8[] {
   let shift = -s.x & 7;
   let from = s.from - (s.x + shift >> 3);
   if shift == 0 {
@@ -292,7 +293,7 @@ function drawn_whole(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i
 }
 
 // `out` with the row of `s`.
-function drawn_row(own out: u8[], rows: [u8], s: Span, op: i32): u8[] {
+function drawn_row(own out: u8[], rows: [u8], s: Span, op: Operator): u8[] {
   let end = s.right + 7 >> 3;
   let whole = (s.left + 7 >> 3).min(end);
   let rest = (s.right >> 3).max(whole);
@@ -303,7 +304,7 @@ function drawn_row(own out: u8[], rows: [u8], s: Span, op: i32): u8[] {
 // `out` with the pixels `shape` of `rows` at its column `x` and its row
 // `y`. `out` has `height` rows of `width` pixels. The pixels that are
 // not in `out` are not painted.
-function drawn(own out: u8[], width: i32, height: i32, rows: [u8], shape: Shape, x: i64, y: i64, op: i32): u8[] {
+function drawn(own out: u8[], width: i32, height: i32, rows: [u8], shape: Shape, x: i64, y: i64, op: Operator): u8[] {
   let left = x.max(0i64);
   let right = (x + shape.width as i64).min(width as i64);
   let top = y.max(0i64);
@@ -1383,7 +1384,7 @@ function dictionary_number(b: [u8], own s: Coder, head: SymbolHead, cx: i32): Re
 // The text region that makes a symbol of `width` by `height` pixels
 // from `count` instances of the symbols so far.
 function joined_text(head: SymbolHead, width: i32, height: i32, count: i64): Text {
-  Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id, codes: head.joined }
+  Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: Or, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id, codes: head.joined }
 }
 
 // The decoder, the symbols so far and the work so far.
@@ -1656,7 +1657,7 @@ const ID_CODES: i32 = 10;
 // of a number is at the offset of its contexts divided by 512, and the
 // last two tables are at `SIZE_CODES` and at `ID_CODES`. With no table
 // at `ID_CODES`, the number of a symbol is `length` bits of the data.
-struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: bool, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: bool, change: i32, places: i32[], cx: i32, ids: i32, codes: Codes[] }
+struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: bool, op: Operator, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: bool, change: i32, places: i32[], cx: i32, ids: i32, codes: Codes[] }
 
 // The count of the bits of the number of a symbol, for `count` symbols.
 function id_length(count: i64): i32 {
@@ -1703,7 +1704,7 @@ function text_head(b: [u8], s: Segment, p: Place, symbols: i64, user: [Codes]): 
     codes = text_tables(b[s.at + 19] as i32 << 8 | b[s.at + 20] as i32, flags >> 2 & 3, user)?;
   }
   let offset = ((flags >> 10 & 31 ^ 16) - 16) as i64;
-  Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if refined { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes })
+  Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: operator_of(flags >> 7 & 3), fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if refined { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes })
 }
 
 // `s` after a number of the text region `t`, and the number. `cx` is
@@ -2040,7 +2041,7 @@ function patterns_of(all: [u8], h: PatternHead): Symbols {
 // number of a pattern has `planes` bits, and the code is from `from`
 // to `end`. `skip` tells that the arithmetic code has no bit for a
 // pattern with no pixel in the region.
-struct Halftone { width: i32, height: i32, mmr: bool, template: i32, skip: bool, op: i32, fill: i32, columns: i32, rows: i32, x: i64, y: i64, dx: i64, dy: i64, planes: i32, from: i32, end: i32 }
+struct Halftone { width: i32, height: i32, mmr: bool, template: i32, skip: bool, op: Operator, fill: i32, columns: i32, rows: i32, x: i64, y: i64, dx: i64, dy: i64, planes: i32, from: i32, end: i32 }
 
 // The signed number of 32 bits at `at`.
 function i32_at(b: [u8], at: i32): i64 {
@@ -2061,7 +2062,7 @@ function halftone_head(b: [u8], s: Segment, p: Place, patterns: i32): Result[Hal
   }
   let dx = b[s.at + 34] as i64 << 8 | b[s.at + 35] as i64;
   let dy = b[s.at + 36] as i64 << 8 | b[s.at + 37] as i64;
-  Ok(Halftone { width: p.width, height: p.height, mmr: (flags & 1) != 0, template: flags >> 1 & 3, skip: (flags & 8) != 0, op: flags >> 4 & 7, fill: flags >> 7, columns: columns as i32, rows: rows as i32, x: i32_at(b, s.at + 26), y: i32_at(b, s.at + 30), dx: dx, dy: dy, planes: id_length(patterns as i64).max(1), from: s.at + 38, end: s.at + s.length })
+  Ok(Halftone { width: p.width, height: p.height, mmr: (flags & 1) != 0, template: flags >> 1 & 3, skip: (flags & 8) != 0, op: operator_of(flags >> 4 & 7), fill: flags >> 7, columns: columns as i32, rows: rows as i32, x: i32_at(b, s.at + 26), y: i32_at(b, s.at + 30), dx: dx, dy: dy, planes: id_length(patterns as i64).max(1), from: s.at + 38, end: s.at + s.length })
 }
 
 // The work of the halftone region `h` with patterns of the size of
@@ -2220,7 +2221,7 @@ function budget(most: i64): i64 {
 
 // The rectangle of a region on the page, and the operator that paints
 // it.
-struct Place { width: i32, height: i32, x: i64, y: i64, op: i32 }
+struct Place { width: i32, height: i32, x: i64, y: i64, op: Operator }
 
 // The place of the region whose data is at `at`. `most` is the limit of
 // the pixels.
@@ -2233,7 +2234,7 @@ function place_at(b: [u8], s: Segment, most: i64): Result[Place, DecodeError] {
   if width > 0x7fffffffi64 || height > 0x7fffffffi64 || width * height > most {
     return Err(TooLarge);
   }
-  Ok(Place { width: width as i32, height: height as i32, x: u32_at(b, s.at + 8), y: u32_at(b, s.at + 12), op: b[s.at + 16] as i32 & 7 })
+  Ok(Place { width: width as i32, height: height as i32, x: u32_at(b, s.at + 8), y: u32_at(b, s.at + 12), op: operator_of(b[s.at + 16] as i32 & 7) })
 }
 
 // `r` with a page of `height` rows at least, when the height of the
@@ -2484,7 +2485,7 @@ function with_refinement(own r: Reading, b: [u8], s: Segment, most: i64): Result
   let used = spent(r.used, 2i64 * (p.width as i64) * (p.height as i64), budget(most))?;
   let g = Refine { width: p.width, height: p.height, template: template, typical: (b[s.at + 17] as i32 & 2) != 0, at: refine_places(b, s.at + 18, template)?, dx: 0i64, dy: 0i64, cx: 0 };
   let tall = grown(Reading { ...r, used: used }, p.y + p.height as i64, most)?;
-  let under = drawn(__alloc_u8((p.width + 7) / 8 * p.height), p.width, p.height, tall.page.bits, Shape { at: 0, width: tall.page.width, height: tall.page.height }, -p.x, -p.y, OP_OR);
+  let under = drawn(__alloc_u8((p.width + 7) / 8 * p.height), p.width, p.height, tall.page.bits, Shape { at: 0, width: tall.page.width, height: tall.page.height }, -p.x, -p.y, Or);
   let (bits, _) = refined_rows(b, coder(b, from, s.at + s.length, REFINE_CX), under, Shape { at: 0, width: p.width, height: p.height }, g);
   painted(tall, bits, p, most)
 }

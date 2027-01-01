@@ -256,12 +256,12 @@ function main(): i32 {
         util__push_bytes(a.code, arm64_movz([], arm64_x0(), 0, 0, false));
         i = i + 1;
     }
-    let before: i32 = buf_len(a.code);
+    let before: i32 = a.code.len();
     a = arm64_asm_tbz(a, arm64_x1(), 0, "far");
     // The known target uses the inverted test over an unconditional branch.
     if (a.oor.len() != 0) { return 19; }
-    if (buf_len(a.code) != before + 8) { return 20; }
-    if (arm64_fix_count(a) != 0 || a.patq == 0 as usize) { return 21; }
+    if (a.code.len() != before + 8) { return 20; }
+    if (arm64_fix_count(a) != 0 || a.patq.len() == 0) { return 21; }
 
     // ---- integration, FORWARD (resolved later) ----
     let b: Arm64Asm = arm64_asm_new();

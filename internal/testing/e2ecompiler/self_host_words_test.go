@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-const wordsDriver = `import "std/filesystem";
+const wordsDriver = `import "std/builder";
+import "std/filesystem";
 import "./parser"; import "./lexer"; import "./checker"; import "./asm_arm64_ir"; import "./arm64_native";
 import "./asm_ir"; import "./x86_native"; import "./util";
 import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower"; import "./platforms";
@@ -105,20 +106,20 @@ function main(): i32 {
     let merged = flatten.bundle(entry, loaded, target);
     let shaken = treeshake.treeshake(checker.annotate_module(merged));
     let d = semlower.driven_annotated(shaken, target);
-    let recs: usize = buf_new(4096);
+    let recs = builder.new(4096);
     if (target == platforms.Arm64LinuxTarget) {
-        let text: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, 0 as usize);
-        let mixed: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, recs);
-        let words: u8[] = buf_take_bytes(recs);
+        let text: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, None);
+        let mixed: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, Some(recs));
+        let words: u8[] = recs.take_bytes();
         let a = arm64_native.arm64_gas_program(text);
         let b = arm64_native.arm64_gas_program_words(mixed, words, 0);
         let eh: i32 = first_diff(arm64_native.arm64_eh_frame(a, 0 as i64, 0 as i64), arm64_native.arm64_eh_frame(b, 0 as i64, 0 as i64));
         report(marks(mixed), text_insns(mixed), a.asm.text.len() / 4, b.unknown, first_diff_u8(a.asm.text, b.asm.text), first_diff(a.data, b.data), eh);
         return 0;
     }
-    let xtext: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize);
-    let xmixed: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, recs);
-    let xwords: u8[] = buf_take_bytes(recs);
+    let xtext: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, None);
+    let xmixed: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, Some(recs));
+    let xwords: u8[] = recs.take_bytes();
     let xa = x86_native.x86_gas_assemble(xtext);
     let xb = x86_native.x86_gas_assemble_words(xmixed, xwords);
     let xeh: i32 = first_diff(x86_native.x86_eh_frame(xa, 0 as i64, 0 as i64), x86_native.x86_eh_frame(xb, 0 as i64, 0 as i64));

@@ -429,15 +429,9 @@ does not start when the storage has less free space than two times the
 size of the files.
 
 The installer of Android takes more than one APK only through a
-`PackageInstaller` session. `installer.fern` makes the session.
-`dev.fern.files.Installer` is a @jni class that extends
-`BroadcastReceiver`. The app registers it on a thread of its own, not
-exported.
-
-The receiver copies each APK to the session and commits it.
-Android then sends the result to the same receiver. For a result that
-needs the person, the receiver starts the screen of Android that asks.
-The app shows each other result on the screen of the bundle.
+`PackageInstaller` session. `std/android/installer` makes the session,
+with the @jni class `dev.fern.files.Installer`. The app shows the result
+on the screen of the bundle.
 
 ## Apps
 

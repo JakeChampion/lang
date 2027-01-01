@@ -15,6 +15,3 @@ paths:
   .github/workflows/perf-main.yml:
     ignore:
       - '^unexpected key "queue" for "concurrency" section'
-  .github/workflows/main-red.yml:
-    ignore:
-      - '^unexpected key "queue" for "concurrency" section'

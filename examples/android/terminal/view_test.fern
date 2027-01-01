@@ -191,18 +191,24 @@ function test_the_scrollback_in_the_view(): test.TestOutcome {
   let t = made(3, 10, "\x1b[41ma\x1b[m\r\nb\r\nc\r\nd\r\ne");
   let v = view.new().update(t.screen, th, 0);
   let live = glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(2));
+  t = term.Term { ...t, screen: t.screen.shown() };
   v = v.update(t.screen, th, 2);
+  let in_view = count(v);
   let back = glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(1)) + glyphs_of(t, v.row(2));
   let fills = listed(v.row(0).fills, 3);
   let far = view.new().update(t.screen, th, 99);
+  v = v.update(t.screen, th, 2);
+  let still = count(v);
   let home = v.update(t.screen, th, -1);
   all_of([
+    test.assert_eq(in_view, 2),
+    test.assert_eq(still, 0),
     test.assert_eq(live, "0c 0e "),
     test.assert_eq(back, "0a 0b 0c "),
     test.assert_eq(fills, "0 1 cd0000"),
     test.assert_eq(far.back, 2),
     test.assert_eq(home.back, 0),
-    test.assert_eq(count(home), 3),
+    test.assert_eq(count(home), 2),
     test.assert_eq(glyphs_of(t, home.row(2)), "0e "),
   ])
 }

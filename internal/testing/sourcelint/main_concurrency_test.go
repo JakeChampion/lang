@@ -22,7 +22,7 @@ func TestMainLanesCancelOnlyWhenTheyCanFinish(t *testing.T) {
 	}
 
 	seen := map[string]bool{}
-	var checked []string
+	triggered := 0
 	for _, e := range ents {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yml") {
 			continue
@@ -42,12 +42,11 @@ func TestMainLanesCancelOnlyWhenTheyCanFinish(t *testing.T) {
 		if !ok || !strings.Contains(push, "branches: [main]") {
 			continue
 		}
+		triggered++
 		block, ok := topLevelBlock(src, "concurrency")
 		if !ok {
 			continue
 		}
-		checked = append(checked, e.Name())
-
 		var setting string
 		for _, l := range strings.Split(block, "\n") {
 			if s, ok := strings.CutPrefix(strings.TrimSpace(l), "cancel-in-progress:"); ok {
@@ -84,8 +83,7 @@ func TestMainLanesCancelOnlyWhenTheyCanFinish(t *testing.T) {
 		t.Errorf("actionLanes names %v, which no longer exist — a renamed lane leaves "+
 			"an entry describing nothing, and the lane itself unclassified", missing)
 	}
-	if len(checked) == 0 {
-		t.Fatal("no main-triggered workflows with a concurrency group — did the " +
-			"`on:` or `concurrency:` format change?")
+	if triggered == 0 {
+		t.Fatal("no workflow runs on a push to main — did the `on:` format change?")
 	}
 }

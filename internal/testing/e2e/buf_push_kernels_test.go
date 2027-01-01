@@ -97,7 +97,7 @@ func bufMapCases() []bufMapCase {
 	return out
 }
 
-func runBufPushMappedCorpus(t *testing.T, builtin string, run func(t *testing.T, src string) string) {
+func runBufPushMappedCorpus(t *testing.T, method string, run func(t *testing.T, src string) string) {
 	t.Helper()
 	cases := bufMapCases()
 	tables := map[string]string{}
@@ -112,17 +112,17 @@ func runBufPushMappedCorpus(t *testing.T, builtin string, run func(t *testing.T,
 			decls.WriteString(fmt.Sprintf("    let %s: u8[] = %s;\n", name, fernSet(c.table)))
 		}
 		if c.held != "" {
-			body.WriteString(fmt.Sprintf("    buf_push(b, %s);\n", fernQuote(c.held)))
+			body.WriteString(fmt.Sprintf("    b.push(%s);\n", fernQuote(c.held)))
 		}
 		src := fernQuote(c.s)
-		if builtin == "buf_push_bytes_mapped" {
+		if method == "push_bytes_mapped" {
 			src = fmt.Sprintf("src%d", len(want))
 			body.WriteString(fmt.Sprintf("    let %s: u8[] = %s;\n", src, fernSet([]byte(c.s))))
 		}
-		body.WriteString(fmt.Sprintf("    %s(b, %s, %s);\n    dump(buf_take_bytes(b));\n",
-			builtin, src, name))
+		body.WriteString(fmt.Sprintf("    b.%s(%s, %s);\n    dump(b.take_bytes());\n",
+			method, src, name))
 		ref := bufPushMappedRef(c.held, c.s, c.table)
-		if builtin == "buf_push_filtered" {
+		if method == "push_filtered" {
 			ref = bufPushFilteredRef(c.held, c.s, c.table)
 		}
 		var line strings.Builder
@@ -132,7 +132,8 @@ func runBufPushMappedCorpus(t *testing.T, builtin string, run func(t *testing.T,
 		want = append(want, line.String()+".")
 	}
 
-	out := run(t, `import "std/i32";
+	out := run(t, `import "std/builder";
+import "std/i32";
 
 function dump(s: u8[]): () {
     let line: string = "";
@@ -145,8 +146,8 @@ function dump(s: u8[]): () {
 }
 
 function main(): i32 {
-    let b: usize = buf_new(4);
-`+decls.String()+body.String()+`    buf_free(b);
+    let b = builder.new(4);
+`+decls.String()+body.String()+`   
     return 0;
 }
 `)
@@ -162,7 +163,7 @@ function main(): i32 {
 			bad++
 			if bad <= 10 {
 				t.Errorf("held %q, %s(%q, %v):\n got %s\nwant %s",
-					cases[i].held, builtin, cases[i].s, cases[i].table, strings.TrimSpace(got[i]), want[i])
+					cases[i].held, method, cases[i].s, cases[i].table, strings.TrimSpace(got[i]), want[i])
 			}
 		}
 	}
@@ -173,7 +174,7 @@ function main(): i32 {
 }
 
 func TestInterpBufPushMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_mapped", func(t *testing.T, src string) string {
 		out, exit := runInterpExitCode(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -183,7 +184,7 @@ func TestInterpBufPushMapped(t *testing.T) {
 }
 
 func TestX86_64BufPushMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_mapped", func(t *testing.T, src string) string {
 		out, exit := compileAndRunX86_64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -193,7 +194,7 @@ func TestX86_64BufPushMapped(t *testing.T) {
 }
 
 func TestArm64BufPushMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_mapped", func(t *testing.T, src string) string {
 		out, exit := compileAndRunArm64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -203,7 +204,7 @@ func TestArm64BufPushMapped(t *testing.T) {
 }
 
 func TestWASMBufPushMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_mapped", func(t *testing.T, src string) string {
 		out, _ := invokeWasmtime(t, src)
 		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		if n := len(lines); n == 0 || strings.TrimSpace(lines[n-1]) != "0" {
@@ -214,7 +215,7 @@ func TestWASMBufPushMapped(t *testing.T) {
 }
 
 func TestInterpBufPushBytesMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_bytes_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_bytes_mapped", func(t *testing.T, src string) string {
 		out, exit := runInterpExitCode(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -224,7 +225,7 @@ func TestInterpBufPushBytesMapped(t *testing.T) {
 }
 
 func TestX86_64BufPushBytesMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_bytes_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_bytes_mapped", func(t *testing.T, src string) string {
 		out, exit := compileAndRunX86_64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -234,7 +235,7 @@ func TestX86_64BufPushBytesMapped(t *testing.T) {
 }
 
 func TestArm64BufPushBytesMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_bytes_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_bytes_mapped", func(t *testing.T, src string) string {
 		out, exit := compileAndRunArm64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -244,7 +245,7 @@ func TestArm64BufPushBytesMapped(t *testing.T) {
 }
 
 func TestWASMBufPushBytesMapped(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_bytes_mapped", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_bytes_mapped", func(t *testing.T, src string) string {
 		out, _ := invokeWasmtime(t, src)
 		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		if n := len(lines); n == 0 || strings.TrimSpace(lines[n-1]) != "0" {
@@ -255,7 +256,7 @@ func TestWASMBufPushBytesMapped(t *testing.T) {
 }
 
 func TestInterpBufPushFiltered(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_filtered", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_filtered", func(t *testing.T, src string) string {
 		out, exit := runInterpExitCode(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -265,7 +266,7 @@ func TestInterpBufPushFiltered(t *testing.T) {
 }
 
 func TestX86_64BufPushFiltered(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_filtered", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_filtered", func(t *testing.T, src string) string {
 		out, exit := compileAndRunX86_64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -275,7 +276,7 @@ func TestX86_64BufPushFiltered(t *testing.T) {
 }
 
 func TestArm64BufPushFiltered(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_filtered", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_filtered", func(t *testing.T, src string) string {
 		out, exit := compileAndRunArm64(t, src)
 		if exit != 0 {
 			t.Fatalf("program exited %d, want 0\noutput:\n%s", exit, out)
@@ -285,7 +286,7 @@ func TestArm64BufPushFiltered(t *testing.T) {
 }
 
 func TestWASMBufPushFiltered(t *testing.T) {
-	runBufPushMappedCorpus(t, "buf_push_filtered", func(t *testing.T, src string) string {
+	runBufPushMappedCorpus(t, "push_filtered", func(t *testing.T, src string) string {
 		out, _ := invokeWasmtime(t, src)
 		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		if n := len(lines); n == 0 || strings.TrimSpace(lines[n-1]) != "0" {
@@ -389,9 +390,9 @@ func runBufPushExpandedCorpus(t *testing.T, run func(t *testing.T, src string) s
 			decls.WriteString(fmt.Sprintf("    let %s: u8[] = %s;\n", name, fernSet(c.table)))
 		}
 		if c.held != "" {
-			body.WriteString(fmt.Sprintf("    buf_push(b, %s);\n", fernQuote(c.held)))
+			body.WriteString(fmt.Sprintf("    b.push(%s);\n", fernQuote(c.held)))
 		}
-		body.WriteString(fmt.Sprintf("    buf_push_expanded(b, %s, %s);\n    dump(buf_take_bytes(b));\n",
+		body.WriteString(fmt.Sprintf("    b.push_expanded(%s, %s);\n    dump(b.take_bytes());\n",
 			fernQuote(c.s), name))
 		ref := bufPushExpandedRef(c.held, c.s, c.table)
 		var line strings.Builder
@@ -400,7 +401,8 @@ func runBufPushExpandedCorpus(t *testing.T, run func(t *testing.T, src string) s
 		}
 		want = append(want, line.String()+".")
 	}
-	out := run(t, `import "std/i32";
+	out := run(t, `import "std/builder";
+import "std/i32";
 
 function dump(s: u8[]): () {
     let line: string = "";
@@ -413,8 +415,8 @@ function dump(s: u8[]): () {
 }
 
 function main(): i32 {
-    let b: usize = buf_new(4);
-`+decls.String()+body.String()+`    buf_free(b);
+    let b = builder.new(4);
+`+decls.String()+body.String()+`   
     return 0;
 }
 `)
@@ -429,7 +431,7 @@ function main(): i32 {
 		if strings.TrimSpace(got[i]) != want[i] {
 			bad++
 			if bad <= 10 {
-				t.Errorf("held %q, buf_push_expanded(%q):\n got %s\nwant %s",
+				t.Errorf("held %q, (%q).push_expanded():\n got %s\nwant %s",
 					cases[i].held, cases[i].s, strings.TrimSpace(got[i]), want[i])
 			}
 		}
