@@ -512,7 +512,8 @@ The build gate does not read the body of a standard library function that this f
 The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
 `FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
 
-`-check` and the language server use the same rule. The check of `examples/android/counter/app.fern` goes from 2.7 s to 2.1 s, and from 169 MB to 145 MB (2027-01-01).
+`-check` and the language server use the same rule. The check of `examples/android/counter/app.fern` goes from 2.7 s to 1.8 s, and from 169 MB to 161 MB (2027-01-01).
+The pass that checks the lowered bodies runs beside the last passes of the checker, as the lowering does in a build.
 
 The program is small, but `std/fetch` reaches HTTP/2, HTTP/3, QUIC, TLS, DNS, Brotli and Zstandard.
 

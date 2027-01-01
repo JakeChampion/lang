@@ -143,7 +143,7 @@ is `examples/android/counter/app.fern`, which imports `std/android/ui`.
 | | Small program | `counter` |
 | --- | --: | --: |
 | A change that adds an error | 0.07 s | 1.2 s |
-| A change that removes it | 0.09 s | 2.1 s |
+| A change that removes it | 0.09 s | 1.9 s |
 | The last of 11 changes in one second | 0.09 s | 1.6 s |
 | Memory of the idle server | 12 MB | 30 MB |
 | The same, after a request loaded the program | 37 MB | 115 MB |

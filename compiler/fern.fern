@@ -4856,7 +4856,9 @@ function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, t
   }
   let unread: bool[] = if all { [] } else { treeshake.unreached(merged) };
   let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
-  let mt = checker.check_module_gated(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs });
+  // None when the typed program reaches a body that the check did not read.
+  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_diags(typed)) };
+  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs }, bodies);
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(checked_target_diags(merged, mt, target));
@@ -4864,14 +4866,14 @@ function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, t
   bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
   let fs = util.append_all(errors_of(mt.diags), bounds);
-  if mt.all_well_typed {
+  if let Some(made) = passed {
     if has_error(bounds) {
       return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
-    if treeshake.reaches_any(mt.typed, unread) {
+    let Some(diags) = made else {
       return check_bodies(b, entry_path, target, target_given, jobs, true);
-    }
-    let views = errors_of(semlower.body_diags(mt.typed));
+    };
+    let views = errors_of(diags);
     if views.len() > 0 {
       return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
