@@ -239,6 +239,62 @@ func TestSelfHostFreestandingRunsInEmbedder(t *testing.T) {
 	}
 }
 
+const freestandingMapSrc = `import "core/map";
+function add(a: i32, b: i32): i32 { return a + b; }
+function env(x: i32): i32 { return x; }
+function total(n: i32): i32 {
+  let m: Map[string, i32] = map_new(4);
+  for i in 0..n { m = m.insert(f"key {i}", i); }
+  let t = 0;
+  for i in 0..n { t += m.get_or(f"key {i}", 1000); }
+  return t;
+}
+`
+
+// A map needs memory and no host. Its seed is the word of the embedder, or a
+// fixed one.
+func TestSelfHostFreestandingMapNeedsNoHost(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-freestanding", "arm64-freestanding"} {
+		t.Run(target, func(t *testing.T) {
+			gcc, runner := freestandingTooling(t, cli, target)
+			asm, msg, err := emitFreestanding(t, cli, target, freestandingMapSrc)
+			if err != nil {
+				t.Fatalf("emit: %v\n%s", err, msg)
+			}
+			if m := freestandingSyscallRe.FindString(asm); m != "" {
+				t.Errorf("the artifact makes a syscall (%q)", strings.TrimSpace(m))
+			}
+			dir := t.TempDir()
+			lib := filepath.Join(dir, "lib.s")
+			if err := os.WriteFile(lib, []byte(asm+"\n.globl __fern_map_hash_seed\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			heap := "__fern_heap_init(heap, sizeof heap);"
+			for _, c := range []struct{ name, seed, result string }{
+				{"fixed_seed", heap, "total(40) == 780 && __fern_map_hash_seed() != 0 ? 42 : 1"},
+				{"seed_of_the_embedder", heap + " __fern_map_seed = 77;", "total(40) == 780 && __fern_map_hash_seed() == 77 ? 42 : 1"},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					src := "extern int __fern_map_seed;\nextern int __fern_map_hash_seed(void);\n" +
+						strings.NewReplacer("EXIT_SYSCALL", freestandingExit[target], "SEED", c.seed, "RESULT", c.result).Replace(freestandingEmbedder)
+					cfile, bin := filepath.Join(dir, c.name+".c"), filepath.Join(dir, c.name)
+					if err := os.WriteFile(cfile, []byte(src), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					if out, err := exec.Command(gcc, "-nostdlib", "-static", "-ffreestanding", "-O1", "-o", bin, cfile, lib).CombinedOutput(); err != nil {
+						t.Fatalf("link the embedder: %v\n%s", err, out)
+					}
+					cmd := runner(bin)
+					if out, _ := cmd.CombinedOutput(); cmd.ProcessState.ExitCode() != 42 {
+						t.Errorf("exit %d, want 42\n%s", cmd.ProcessState.ExitCode(), out)
+					}
+				})
+			}
+		})
+	}
+}
+
 const freestandingStructsSrc = `import "std/ffi";
 @derive(ffi.CLayout)
 struct Handle { raw: usize }

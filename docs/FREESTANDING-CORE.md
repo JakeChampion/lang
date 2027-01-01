@@ -800,6 +800,12 @@ The contract is that the embedder calls it once before anything that allocates, 
 16-byte aligned base. A program that never allocates still exports the symbol, as a
 function that only returns.
 
+**The seed of the maps.** A hosted program takes the seed of its hash tables from the
+entropy of the kernel. With no host, the seed is the 32-bit word `__fern_map_seed`. The
+embedder can write a value that is not zero there before the first map. Without one, each
+program has the same seed. Then a person who can choose the keys can make them collide, and
+the map becomes slow. Thus an embedder whose maps take keys from outside must set the word.
+
 **Two defined failure modes, both a trap:**
 
 - **Allocating before `__fern_heap_init`.** `__fern_heap_ptr` is still zero, which is the
