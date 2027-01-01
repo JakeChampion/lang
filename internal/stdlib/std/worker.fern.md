@@ -1002,9 +1002,11 @@ pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T):
 /// `Ended` with its end, and the items that it did have no result.
 pub function divide_outcomes[T: Send](threads: i32, count: i32, send body: (Share) => T): Outcome[T][] {
   let n = threads.min(count);
-  if n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
-    if let Some(s) = __shared(count) {
-      return __divide_from(n - 1, s, body);
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
+    if n > 1 {
+      if let Some(s) = __shared(count) {
+        return __divide_from(n - 1, s, body);
+      }
     }
   }
   [Joined(body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) }))]
