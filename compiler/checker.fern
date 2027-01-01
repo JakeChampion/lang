@@ -7393,7 +7393,7 @@ function typed_join_value(e: ast.Expr, s: Scope): bool {
 // a type parameter of its type, as `Some(1)` (#20659), and a generic call
 // whose result type parameter only such values bind, as `id(1)`.
 function untyped_number_value(e: ast.Expr, s: Scope): bool {
-  if numeric_literal_kind(e) != 0 || untyped_int_tree(e, s) {
+  if numeric_literal_kind(e) != NoLiteral || untyped_int_tree(e, s) {
     return true;
   }
   if let ast.ExprIdent(id) = e {
@@ -10961,7 +10961,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       if !first_open && pins_no_argument_of(first, open_value_type(a.elements[i], s).0) {
         first_open = true;
         first = et;
-        first_lit = 0;
+        first_lit = NoLiteral;
         first_expr = a.elements[i];
       }
       continue;
@@ -10993,7 +10993,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       if union_type(filled) {
         first = filled;
         if !joins {
-          first_lit = 0;
+          first_lit = NoLiteral;
           first_expr = a.elements[i];
         }
         continue;
@@ -11005,7 +11005,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
         return if holds_empty_array(first) { unjoined_array(first) } else { t_unknown(ARRAY_ELEMENTS_UNRESOLVED) };
       }
       first = joined.t;
-      first_lit = 0;
+      first_lit = NoLiteral;
       first_expr = joined.e;
       continue;
     }
@@ -11015,7 +11015,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       if !is_unknown(taken.t) {
         prefix = taken;
         first = taken.t;
-        first_lit = 0;
+        first_lit = NoLiteral;
         first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
         continue;
       }
@@ -11024,7 +11024,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       open_count = open_types_end(types, open_count, i);
       if prior_literals_take(a, types, open_count, i, et, s) {
         first = et;
-        first_lit = 0;
+        first_lit = NoLiteral;
         first_expr = a.elements[i];
         continue;
       }
@@ -11032,21 +11032,21 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
     if bare_map(first) && !bare_map(et) {
       if let typeinfo.TypeMap(_) = et {
         first = et;
-        first_lit = 0;
+        first_lit = NoLiteral;
         first_expr = a.elements[i];
         continue;
       }
     }
     let scalar = scalar_numeric_join(first, et);
     // Two literals join as a literal, so a later typed value settles both.
-    if !is_unknown(scalar) && first_lit == 1 && wide_literal_widens(a.elements[i], et, first) {
+    if !is_unknown(scalar) && first_lit == IntegerLiteral && wide_literal_widens(a.elements[i], et, first) {
       first = scalar;
       first_expr = a.elements[i];
       continue;
     }
-    if !is_unknown(scalar) && join_literal_kind(first_expr, gives, s) != 1 && join_literal_kind(a.elements[i], gives, s) != 1 {
+    if !is_unknown(scalar) && join_literal_kind(first_expr, gives, s) != IntegerLiteral && join_literal_kind(a.elements[i], gives, s) != IntegerLiteral {
       first = scalar;
-      first_lit = 0;
+      first_lit = NoLiteral;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
@@ -11054,7 +11054,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
     // float of this one gets the E043, and the array takes this type.
     if same_struct(first, et) && !type_eq(first, et) && mix_float_clash(a, types, i, et, first, s).1 {
       first = et;
-      first_lit = 0;
+      first_lit = NoLiteral;
       first_expr = a.elements[i];
       continue;
     }
@@ -11078,7 +11078,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
   whole_open_call(t_array(first))
 }
 
-struct JoinState { known: bool, first: typeinfo.Type, lit: i32, expr: ast.Expr, open: bool }
+struct JoinState { known: bool, first: typeinfo.Type, lit: LiteralKind, expr: ast.Expr, open: bool }
 
 // like_small_ints is true for two small integer literals of one number type.
 function like_small_ints(a: ast.Expr, ta: typeinfo.Type, b: ast.Expr, tb: typeinfo.Type): bool {
@@ -20212,25 +20212,28 @@ function float_settled_tree(e: ast.Expr): bool {
   ast.float_settled_tree(e)
 }
 
-pub function numeric_literal_kind(e: ast.Expr): i32 {
+@derive(cmp.Eq)
+pub enum LiteralKind { NoLiteral, IntegerLiteral, FloatLiteral }
+
+pub function numeric_literal_kind(e: ast.Expr): LiteralKind {
   if !ast.number_literal_tree(e) {
-    return 0;
+    return NoLiteral;
   }
   if int_literal_tree(e) || float_settled_tree(e) {
-    return 1;
+    return IntegerLiteral;
   }
   if float_literal_tree(e) {
-    return 2;
+    return FloatLiteral;
   }
   if let ast.ExprUnary(u) = e {
     if u.op == ast.NegOp {
       return numeric_literal_kind(u.operand);
     }
-    return 0;
+    return NoLiteral;
   }
   if let ast.ExprBinary(b) = e {
     if !ast.gives_integer(b.op) {
-      return 0;
+      return NoLiteral;
     }
     return arms_literal_kind([b.right, b.left]);
   }
@@ -20240,14 +20243,16 @@ pub function numeric_literal_kind(e: ast.Expr): i32 {
 // arms_literal_kind is the numeric_literal_kind of a value `if` or `match`
 // whose results are all number literals, or of an operator on two number
 // literals: a float part makes it a float.
-function arms_literal_kind(arms: ast.Expr[]): i32 {
-  let kind = 0;
+function arms_literal_kind(arms: ast.Expr[]): LiteralKind {
+  let kind = NoLiteral;
   for arm in arms {
     let k = numeric_literal_kind(arm);
-    if k == 0 {
-      return 0;
+    if k == NoLiteral {
+      return NoLiteral;
     }
-    kind = if k > kind { k } else { kind };
+    if k == FloatLiteral || kind == NoLiteral {
+      kind = k;
+    }
   }
   kind
 }
@@ -20487,10 +20492,10 @@ function number_variant_literal(e: ast.Expr): bool {
 
 // array_literal_kind is element_literal_kind for the element e of a. A
 // literal local whose type a settles is an integer literal.
-function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: bool, s: Scope): i32 {
+function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: bool, s: Scope): LiteralKind {
   if let ast.ExprIdent(id) = e {
     if util.has_str(a.lit_reads, id.name) {
-      return 1;
+      return IntegerLiteral;
     }
   }
   element_literal_kind(e, gives, s)
@@ -20501,22 +20506,22 @@ function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: bool, s: Scope
 // integer literal. A read of a generic call is one when it reads integer
 // literals of the arguments, such as `id((5, 1)).0`. A read of such a call or
 // read in an outer literal is one too, and so is arithmetic on them.
-function join_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
+function join_literal_kind(e: ast.Expr, gives: bool, s: Scope): LiteralKind {
   if (open_literal_call(e, s) || integer_literal_value(e, s)) && is_integer(check_expr(e, s)) {
-    return 1;
+    return IntegerLiteral;
   }
   let kind = element_literal_kind(e, gives, s);
-  if kind != 0 {
+  if kind != NoLiteral {
     return kind;
   }
-  if int_literal_parts(e, gives, s) { 1 } else { 0 }
+  if int_literal_parts(e, gives, s) { IntegerLiteral } else { NoLiteral }
 }
 
 // int_literal_parts is true when e has open_number_parts and each one is an
 // integer literal for join_literal_kind.
 function int_literal_parts(e: ast.Expr, gives: bool, s: Scope): bool {
   let parts = open_number_parts(e, s);
-  parts.len() > 0 && parts.all((part: ast.Expr) => join_literal_kind(part, gives, s) == 1)
+  parts.len() > 0 && parts.all((part: ast.Expr) => join_literal_kind(part, gives, s) == IntegerLiteral)
 }
 
 // open_number_parts gives the values whose literals decide the type of the
@@ -20564,7 +20569,7 @@ function open_literal_call(e: ast.Expr, s: Scope): bool {
     }
     let l = open_literal_call(b.left, s);
     let r = open_literal_call(b.right, s);
-    return l && (r || numeric_literal_kind(b.right) == 1) || r && numeric_literal_kind(b.left) == 1;
+    return l && (r || numeric_literal_kind(b.right) == IntegerLiteral) || r && numeric_literal_kind(b.left) == IntegerLiteral;
   }
   if let ast.ExprNumber(_) = operand {
     return false;
@@ -20572,7 +20577,7 @@ function open_literal_call(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = operand {
     if ast.is_value_block(c) {
       let (values, ok) = scoped_leaves(operand, s);
-      return ok && values.any((v: ScopedLeaf) => open_literal_call(v.value, v.scope)) && values.all((v: ScopedLeaf) => numeric_literal_kind(v.value) == 1 || open_literal_call(v.value, v.scope));
+      return ok && values.any((v: ScopedLeaf) => open_literal_call(v.value, v.scope)) && values.all((v: ScopedLeaf) => numeric_literal_kind(v.value) == IntegerLiteral || open_literal_call(v.value, v.scope));
     }
   }
   gcall_open(operand, s) && gcall_yields_typevar(operand, s)
@@ -20582,18 +20587,18 @@ function open_literal_call(e: ast.Expr, s: Scope): bool {
 // is true, an integer literal that a float destination reads stays an integer
 // literal. A read of a composite literal, such as `[3][0]`, is the literal that
 // it reads.
-function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
+function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): LiteralKind {
   if float_read_int_tree(e) {
-    return if gives { 1 } else { 2 };
+    return if gives { IntegerLiteral } else { FloatLiteral };
   }
   let kind = numeric_literal_kind(e);
-  if kind != 0 || !ast.read_side_tree(e) && !block_operand(e) {
+  if kind != NoLiteral || !ast.read_side_tree(e) && !block_operand(e) {
     return kind;
   }
   if int_literal_side(e, s) || lit_read_integers(e, s) {
-    return 1;
+    return IntegerLiteral;
   }
-  if number_literal_side(e, s) { 2 } else { 0 }
+  if number_literal_side(e, s) { FloatLiteral } else { NoLiteral }
 }
 
 // reads_lit_local is true when a part of e reads an integer literal local. Such a local does not become a float, so the literals beside it keep the type of the destination.
@@ -20633,11 +20638,11 @@ function float_read_int_tree(e: ast.Expr): bool {
   false
 }
 
-function literal_gives_way(kind: i32, t: typeinfo.Type): bool {
-  if kind == 1 {
+function literal_gives_way(kind: LiteralKind, t: typeinfo.Type): bool {
+  if kind == IntegerLiteral {
     return is_integer(t) || is_float(t);
   }
-  if kind == 2 {
+  if kind == FloatLiteral {
     return is_float(t);
   }
   false
@@ -23363,7 +23368,7 @@ function gives_float_literal(e: ast.Expr, t: typeinfo.Type, want: typeinfo.Type,
   if type_eq(t, want) {
     return false;
   }
-  if is_integer(want) && is_float(t) && numeric_literal_kind(e) == 2 {
+  if is_integer(want) && is_float(t) && numeric_literal_kind(e) == FloatLiteral {
     return true;
   }
   let (leaves, block) = scoped_leaves(e, s);
@@ -24333,9 +24338,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
   while k < a.elements.len() {
     let etk = types[k];
     let scalar = scalar_numeric_join(anchor, etk);
-    if !is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives, s) == 0 {
+    if !is_unknown(scalar) && anchor_lit == NoLiteral && array_literal_kind(a, a.elements[k], gives, s) == NoLiteral {
       anchor = scalar;
-      anchor_lit = 0;
+      anchor_lit = NoLiteral;
       k += 1;
       continue;
     }
@@ -24351,7 +24356,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         let joined = taken.t;
         if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, types, 0, k, etk, s) {
           anchor = etk;
-          anchor_lit = 0;
+          anchor_lit = NoLiteral;
         } else if is_unknown(joined) {
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
@@ -24360,7 +24365,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
             out = util.append_diags(out, clash);
             if moves {
               anchor = etk;
-              anchor_lit = 0;
+              anchor_lit = NoLiteral;
             }
           } else if !typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s) {
             // Beside an integer literal local, a literal keeps the float type of the destination.
@@ -24371,7 +24376,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         } else {
           prefix = taken;
           anchor = joined;
-          anchor_lit = 0;
+          anchor_lit = NoLiteral;
         }
       }
     }
@@ -26349,7 +26354,7 @@ function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): b
 // be reads of composite literals whose values are all such sides, and for a
 // value block that yields such trees.
 function int_literal_side(e: ast.Expr, s: Scope): bool {
-  if int_literal_tree(e) || arms_literal_kind(value_if_results(e)) == 1 {
+  if int_literal_tree(e) || arms_literal_kind(value_if_results(e)) == IntegerLiteral {
     return true;
   }
   if block_operand(e) {
@@ -29341,7 +29346,7 @@ function handler_state_diags(mod: ast.Module): util.Diag[] {
       return [dg_at("E075", "`init` takes " + util.i32_to_string(init_fd.params.len()) + " parameters; it takes none, or the platform alone", init_fd.line, init_fd.col)];
     }
     let kind = typeref.init_return_kind(init_fd.ret_type, ast.std_qualifier(mod, "serve"));
-    returns_state = kind == 1 || kind == 3;
+    returns_state = kind == typeref.ReturnsState || kind == typeref.ReturnsBoth;
   }
   let handle = mod.funcs[handle_idx];
   let takes_state = handle.params.len() == 3;
@@ -52758,7 +52763,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   let tag_t = t_unknown("no element type");
   for element in a.elements {
     let et = check_expr(element, s);
-    if tag.len() == 0 && element_literal_kind(element, false, s) == 0 && (is_integer(et) || is_float(et)) {
+    if tag.len() == 0 && element_literal_kind(element, false, s) == NoLiteral && (is_integer(et) || is_float(et)) {
       tag = type_to_irtag(et);
       tag_t = et;
     }
@@ -52778,7 +52783,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       els = els.append(literals.settle_int_tree(element, tag));
     } else if int_literal_side(element, s) && !util.has_str(["f32", "f64"], tag) {
       els = els.append(settle_int_side(element, tag_t, s));
-    } else if is_float(tag_t) && element_literal_kind(element, false, s) != 0 {
+    } else if is_float(tag_t) && element_literal_kind(element, false, s) != NoLiteral {
       els = els.append(settle_float_side(element, tag_t, s));
     } else {
       els = els.append(element);
@@ -52828,7 +52833,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   if lit_read_settles(e, t, s) {
     return settle_lit_read_at(e, t, s);
   }
-  if is_float(t) && settled_number(t) && (float_literal_side(e, s) || int_literal_side(e, s) || numeric_literal_kind(e) != 0) {
+  if is_float(t) && settled_number(t) && (float_literal_side(e, s) || int_literal_side(e, s) || numeric_literal_kind(e) != NoLiteral) {
     return settle_float_side(e, t, s);
   }
   if is_float(t) {
@@ -62666,7 +62671,7 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
     return ast.gives_integer(b.op) && takes_number(b.left, want, s) && takes_number(b.right, want, s);
   }
   let t = check_expr(operand, s);
-  if open_literal_call(operand, s) || numeric_literal_kind(operand) > 0 {
+  if open_literal_call(operand, s) || numeric_literal_kind(operand) != NoLiteral {
     return if is_integer(want) { is_integer(t) } else { is_float(t) };
   }
   type_eq(t, want)
@@ -64877,7 +64882,7 @@ function composite_literal_refuses(e: ast.Expr, w: typeinfo.Type, s: Scope): boo
       }
     }
   }
-  numeric_literal_kind(e) == 0 && literal_refuses_dest(e, w, s)
+  numeric_literal_kind(e) == NoLiteral && literal_refuses_dest(e, w, s)
 }
 
 // literal_join is true for the elements of an array literal that join an
@@ -64890,8 +64895,8 @@ function literal_join(es: ast.Expr[]): bool {
   let tuples: ast.Expr[][] = [];
   for e in es {
     let kind = numeric_literal_kind(e);
-    ints = ints || kind == 1;
-    floats = floats || kind == 2;
+    ints = ints || kind == IntegerLiteral;
+    floats = floats || kind == FloatLiteral;
     if let ast.ExprArray(a) = e {
       arrays = arrays.append(a.elements);
     } else if let ast.ExprTuple(t) = e {
@@ -71858,7 +71863,7 @@ function scalar_numeric_join(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type 
   typeinfo.mixed_integer_join(a, b)
 }
 
-function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: i32, first_expr: ast.Expr, first: typeinfo.Type, first_lit: i32, s: Scope): bool {
+function array_element_preferred(e: ast.Expr, t: typeinfo.Type, lit: LiteralKind, first_expr: ast.Expr, first: typeinfo.Type, first_lit: LiteralKind, s: Scope): bool {
   !vaguer_than(t, first) && !literal_gives_way(lit, first) && !generic_lit_yields(e, t, first, s, true)
     && (type_eq(t, first) || literal_gives_way(first_lit, t))
     || generic_lit_yields(first_expr, first, t, s, true) || nested_array_gives_way(first_expr, first, t, s) && !literal_array_settled(e, t, first_expr, first, s)
@@ -71905,7 +71910,7 @@ function int_literal_array(e: ast.Expr, to: typeinfo.Type): bool {
   if parts.len() > 0 {
     return parts.all((part: ast.Expr): bool => int_literal_array(part, to));
   }
-  numeric_literal_kind(e) == 1 && is_integer(to)
+  numeric_literal_kind(e) == IntegerLiteral && is_integer(to)
 }
 
 function nested_array_gives_way(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {

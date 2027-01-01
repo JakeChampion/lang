@@ -915,7 +915,7 @@ pub struct X86Asm {
   afix_names: string[],
   afix_idx: i32[],
   lab_names: string[],
-  lab_secs: i32[],
+  lab_secs: gas.Section[],
   lab_offs: i32[],
   files: string[],
   loc_offs: i32[],
@@ -956,7 +956,7 @@ function x86_asm_new(): X86Asm {
 
 function x86_asm_new_prepared(labs: GasLabels): X86Asm {
   let n = labs.names.len() + labs.nids;
-  X86Asm { code: buf_new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, -1), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: 0 as usize, fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: 0 as usize, br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: buf_new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: 0 as usize, fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: 0 as usize, br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 pub function x86_eh_frame(a: X86Asm, text_vaddr: i64, eh_vaddr: i64): i32[] {
@@ -1007,7 +1007,7 @@ function x86_more_buckets(own a: X86Asm): X86Asm {
   X86Asm { ...a, lab_head: head, lab_next: next, lab_tail: tail }
 }
 
-function x86_add_label(own a: X86Asm, name: string, sec: i32, off: i32): X86Asm {
+function x86_add_label(own a: X86Asm, name: string, sec: gas.Section, off: i32): X86Asm {
   // A chain of more than four labels for each bucket makes each lookup slow.
   if a.lab_names.len() >= a.lab_head.len() * 4 {
     a = x86_more_buckets(a);
@@ -1028,14 +1028,14 @@ function x86_add_label(own a: X86Asm, name: string, sec: i32, off: i32): X86Asm 
   a
 }
 
-function x86_place_label(own a: X86Asm, idx: i32, sec: i32, off: i32): X86Asm {
+function x86_place_label(own a: X86Asm, idx: i32, sec: gas.Section, off: i32): X86Asm {
   a = X86Asm { ...a, lab_secs: a.lab_secs.with(idx, sec) };
   X86Asm { ...a, lab_offs: a.lab_offs.with(idx, off) }
 }
 
 function x86_label(own a: X86Asm, name: string): X86Asm {
   let off = buf_len(a.code);
-  x86_add_label(a, name, 0, off)
+  x86_add_label(a, name, gas.TextSection, off)
 }
 
 function x86_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
@@ -1043,7 +1043,7 @@ function x86_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
     return x86_label(a, name);
   }
   let off = buf_len(a.code);
-  a = x86_place_label(a, idx, 0, off);
+  a = x86_place_label(a, idx, gas.TextSection, off);
   let n = a.pads.len();
   if n > 0 && a.pads[n - 5] + a.pads[n - 4] == off {
     a = X86Asm { ...a, pad_labels: a.pad_labels.append(idx).append(n / 5 - 1) };
@@ -1051,12 +1051,12 @@ function x86_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
   a
 }
 
-function x86_rodata_label(own a: X86Asm, name: string, sec: i32): X86Asm {
+function x86_rodata_label(own a: X86Asm, name: string, sec: gas.Section): X86Asm {
   let off = a.rodata.len();
   x86_add_label(a, name, sec, off)
 }
 
-function x86_rodata_label_at(own a: X86Asm, name: string, idx: i32, sec: i32): X86Asm {
+function x86_rodata_label_at(own a: X86Asm, name: string, idx: i32, sec: gas.Section): X86Asm {
   if idx < 0 {
     return x86_rodata_label(a, name, sec);
   }
@@ -1064,38 +1064,36 @@ function x86_rodata_label_at(own a: X86Asm, name: string, idx: i32, sec: i32): X
   x86_place_label(a, idx, sec, off)
 }
 
-// Sections 0 to 4 are text, .data, .bss, .rodata and .data.rel.ro.
-function x86_section_kind(line: string): i32 {
+function x86_section_kind(line: string): gas.Section {
   if util.contains(line, ".rodata") {
-    return 3;
+    return gas.RodataSection;
   }
   if util.contains(line, ".bss") {
-    return 2;
+    return gas.BssSection;
   }
   if util.contains(line, ".data.rel.ro") {
-    return 4;
+    return gas.RelroSection;
   }
   if util.contains(line, ".data") {
-    return 1;
+    return gas.DataSection;
   }
-  0
+  gas.TextSection
 }
 
-// The sections whose bytes the data directives fill.
-function x86_quad_sym_at(own a: X86Asm, section: i32, name: string, idx: i32): X86Asm {
-  if section == 3 {
+function x86_quad_sym_at(own a: X86Asm, section: gas.Section, name: string, idx: i32): X86Asm {
+  if section == gas.RodataSection {
     return X86Asm { ...a, unknown: a.unknown.append(".quad " + name + " in .rodata") };
   }
-  if section == 4 {
+  if section == gas.RelroSection {
     return x86_relro_quad_sym_at(a, name, idx);
   }
   x86_rodata_quad_sym_at(a, name, idx)
 }
 
-// The active buffer is `rodata`: .data in sections 0 to 2, read-only data in
-// section 3, and the read-only-after-start data in section 4. A switch parks
+// The active buffer is `rodata`: the bytes of .rodata or .data.rel.ro in
+// those two sections, and of .data in the others. A switch parks
 // the active buffer in its home and loads the home of the next section.
-function x86_enter_section(own a: X86Asm, from: i32, to: i32): X86Asm {
+function x86_enter_section(own a: X86Asm, from: gas.Section, to: gas.Section): X86Asm {
   if from == to {
     return a;
   }
@@ -1103,12 +1101,12 @@ function x86_enter_section(own a: X86Asm, from: i32, to: i32): X86Asm {
   x86_section_swap(a, to)
 }
 
-function x86_section_swap(own a: X86Asm, sec: i32): X86Asm {
+function x86_section_swap(own a: X86Asm, sec: gas.Section): X86Asm {
   let active = a.rodata;
-  if sec == 3 {
+  if sec == gas.RodataSection {
     return X86Asm { ...a, rodata: a.ro, ro: active };
   }
-  if sec == 4 {
+  if sec == gas.RelroSection {
     return X86Asm { ...a, rodata: a.relro, relro: active };
   }
   a
@@ -1120,7 +1118,7 @@ function x86_rodata_quad(own a: X86Asm, v: i64): X86Asm {
 
 function x86_bss_label(own a: X86Asm, name: string): X86Asm {
   let off = a.bss_size;
-  x86_add_label(a, name, 2, off)
+  x86_add_label(a, name, gas.BssSection, off)
 }
 
 function x86_bss_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
@@ -1128,7 +1126,7 @@ function x86_bss_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
     return x86_bss_label(a, name);
   }
   let off = a.bss_size;
-  x86_place_label(a, idx, 2, off)
+  x86_place_label(a, idx, gas.BssSection, off)
 }
 
 function x86_bss_skip(own a: X86Asm, n: i32): X86Asm {
@@ -1149,14 +1147,14 @@ function x86_label_idx(a: X86Asm, name: string): i32 {
 
 pub function x86_label_off(a: X86Asm, name: string): i32 {
   let i = x86_label_idx(a, name);
-  if i < 0 || a.lab_secs[i] != 0 {
+  if i < 0 || a.lab_secs[i] != gas.TextSection {
     return -1;
   }
   a.lab_offs[i]
 }
 
 function x86_label_off_at(a: X86Asm, idx: i32): i32 {
-  if idx < 0 || a.lab_secs[idx] != 0 {
+  if idx < 0 || a.lab_secs[idx] != gas.TextSection {
     return -1;
   }
   a.lab_offs[idx]
@@ -1174,16 +1172,16 @@ function x86_final_off(a: X86Asm, name: string, padded_text: i32, bss_base: i32)
 }
 
 function x86_final_off_at(a: X86Asm, i: i32, padded_text: i32, bss_base: i32): i32 {
-  if i < 0 || a.lab_secs[i] < 0 {
+  if i < 0 || a.lab_secs[i] == gas.NoSection {
     return -1;
   }
-  if a.lab_secs[i] == 1 || a.lab_secs[i] == 4 {
+  if a.lab_secs[i] == gas.DataSection || a.lab_secs[i] == gas.RelroSection {
     return padded_text + a.lab_offs[i];
   }
-  if a.lab_secs[i] == 2 {
+  if a.lab_secs[i] == gas.BssSection {
     return bss_base + a.lab_offs[i];
   }
-  if a.lab_secs[i] == 3 {
+  if a.lab_secs[i] == gas.RodataSection {
     return a.ro_base + a.lab_offs[i];
   }
   a.lab_offs[i]
@@ -1483,7 +1481,7 @@ pub function x86_relro_gap(own a: X86Asm, gap: i32): X86Asm {
   }
   let offs = a.lab_offs;
   for i in 0..offs.len() {
-    if a.lab_secs[i] == 1 && offs[i] >= at {
+    if a.lab_secs[i] == gas.DataSection && offs[i] >= at {
       offs = offs.with(i, offs[i] + gap);
     }
   }
@@ -1491,7 +1489,7 @@ pub function x86_relro_gap(own a: X86Asm, gap: i32): X86Asm {
 }
 
 // The read-only region leads the data segment. Every .data label and word
-// moves behind it. A label of the region keeps section 4, so a later gap
+// moves behind it. A label of the region keeps its section, so a later gap
 // after the region moves the .data labels alone.
 function x86_fold_relro(own a: X86Asm): X86Asm {
   if a.relro.len() == 0 {
@@ -1515,7 +1513,7 @@ function x86_fold_relro(own a: X86Asm): X86Asm {
   }
   let offs = a.lab_offs;
   for i in 0..offs.len() {
-    if a.lab_secs[i] == 1 {
+    if a.lab_secs[i] == gas.DataSection {
       offs = offs.with(i, offs[i] + pad);
     }
   }
@@ -6032,7 +6030,7 @@ function x86_loc_row(own a: X86Asm, line: string): X86Asm {
   }
 }
 
-function x86_gas_align(own a: X86Asm, section: i32, line: string): X86Asm {
+function x86_gas_align(own a: X86Asm, section: gas.Section, line: string): X86Asm {
   let sp = util.index_of_sub(line, " ");
   if sp < 0 {
     return x86_gas_bad(a, line);
@@ -6057,13 +6055,13 @@ function x86_gas_align(own a: X86Asm, section: i32, line: string): X86Asm {
   // Refuse text alignment above an x86 page before materializing its padding.
   // The read-only data is in the text segment, whose address is a multiple
   // of 64. The other data sections have a base that is a multiple of 16.
-  if align > 4096 || align > 64 && section == 3 || align > 16 && section != 0 && section != 3 {
+  if align > 4096 || align > 64 && section == gas.RodataSection || align > 16 && section != gas.TextSection && section != gas.RodataSection {
     return x86_gas_bad(a, line);
   }
-  if align > a.ro_align && align <= 64 && (section == 0 || section == 3) {
+  if align > a.ro_align && align <= 64 && (section == gas.TextSection || section == gas.RodataSection) {
     a = X86Asm { ...a, ro_align: align };
   }
-  if section == 2 {
+  if section == gas.BssSection {
     while a.bss_size % align != 0 {
       a = x86_bss_skip(a, 1);
     }
@@ -6385,7 +6383,7 @@ function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
   let li = 0;
   j = 0;
   while li < offs.len() {
-    if a.lab_secs[li] == 0 && offs[li] >= 0 {
+    if a.lab_secs[li] == gas.TextSection && offs[li] >= 0 {
       j = x86_events_near(l.start, offs[li], j);
       offs = offs.with(li, offs[li] + x86_relax_shift(st, j));
     }
@@ -7548,8 +7546,8 @@ function x86_rodata_bytes(own a: X86Asm, brest: string): X86Asm {
 
 // A `.long` lands in the data of its section. Inside .text it is a data word
 // among the instructions, such as the signature word ahead of a CFI stub.
-function x86_gas_longs(own a: X86Asm, section: i32, vals: string[]): X86Asm {
-  if section != 0 {
+function x86_gas_longs(own a: X86Asm, section: gas.Section, vals: string[]): X86Asm {
+  if section != gas.TextSection {
     for v in vals {
       a = X86Asm { ...a, rodata: util.le32(a.rodata, x86_gas_atoi(v)) };
     }
@@ -7589,7 +7587,7 @@ function x86_gas_values(line: string): string[] {
 function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u8[]): X86Asm {
   let a = x86_asm_new_prepared(labs);
   let cfi = gas.cfi_new(cfi_profile_x86());
-  let section = 0;
+  let section = gas.TextSection;
   let ops = prog.ops;
   let args = prog.args;
   for oi in 0..ops.len() {
@@ -7621,7 +7619,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       continue;
     }
     if op == CfiEntry {
-      if section != 0 {
+      if section != gas.TextSection {
         a = X86Asm { ...a, unknown: a.unknown.append("a cfi record outside .text") };
       } else {
         let w0 = gas.words_i32(words, ox);
@@ -7639,7 +7637,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
     if lbl.len() > 0 {
       if gas.data_like(section) {
         a = x86_rodata_label_at(a, lbl, pline.def_idx, section);
-      } else if section == 2 {
+      } else if section == gas.BssSection {
         a = x86_bss_label_at(a, lbl, pline.def_idx);
       } else {
         a = x86_label_at(a, lbl, pline.def_idx);
@@ -7658,7 +7656,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       } else if line.starts_with(".file ") {
         a = x86_file_entry(a, line);
       } else if line.starts_with(".cfi_") {
-        if section != 0 {
+        if section != gas.TextSection {
           a = X86Asm { ...a, unknown: a.unknown.append(line + " outside .text") };
         } else {
           let cfi_bad_before = cfi.bad.len();
@@ -7672,15 +7670,15 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
         a = x86_enter_section(a, section, to);
         section = to;
       } else if line == ".text" {
-        a = x86_enter_section(a, section, 0);
-        section = 0;
+        a = x86_enter_section(a, section, gas.TextSection);
+        section = gas.TextSection;
       } else if line == ".bss" {
-        a = x86_enter_section(a, section, 2);
-        section = 2;
+        a = x86_enter_section(a, section, gas.BssSection);
+        section = gas.BssSection;
       } else if line == ".data" {
-        a = x86_enter_section(a, section, 1);
-        section = 1;
-      } else if section == 2 && x86_gas_data_width(line) > 0 {
+        a = x86_enter_section(a, section, gas.DataSection);
+        section = gas.DataSection;
+      } else if section == gas.BssSection && x86_gas_data_width(line) > 0 {
         a = x86_bss_skip(a, x86_gas_data_width(line) * x86_gas_values(line).len());
       } else if line.starts_with(".quad") {
         let qvals = x86_gas_values(line);
@@ -7703,7 +7701,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
         a = X86Asm { ...a, rodata: x86_gas_ascii(a.rodata, line) };
       } else if line.starts_with(".skip") || line.starts_with(".zero") || line.starts_with(".space") {
         let zn = x86_gas_atoi(slice_unchecked(line, util.index_of_sub(line, " "), line.len()).trim());
-        if section == 2 {
+        if section == gas.BssSection {
           a = x86_bss_skip(a, zn);
         } else if gas.data_like(section) {
           a = x86_rodata_zero(a, zn);
@@ -7728,7 +7726,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
     a = x86_gas_emit_op(a, pline);
   }
   a = X86Asm { ...a, cfi: cfi };
-  x86_take(x86_enter_section(a, section, 0))
+  x86_take(x86_enter_section(a, section, gas.TextSection))
 }
 
 pub function cfi_profile_x86(): gas.CfiProfile {

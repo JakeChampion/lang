@@ -26,6 +26,7 @@ import "./ssaprepare";
 import "./ssastride";
 import "./platforms";
 import "std/string";
+import "core/cmp";
 
 function fr_sub_imm(s: asmcore.EmitState, dst: string, base: string, imm: i32): asmcore.EmitState {
   if imm <= 4095 {
@@ -2608,34 +2609,37 @@ function ssa_vi_scalar(w: i32): string {
   if w == 64 { "x16" } else { "w16" }
 }
 
+// How a binary op on integer lanes uses its instruction. `Swapped` has the
+// operands in the other order. `Complement` gives the complement of a compare.
+@derive(cmp.Eq)
+enum VIntMode { InOrder, Swapped, Complement }
+
 // A binary op on integer lanes: its mnemonic, its operand mode and the lane
 // widths that it has.
-struct VIntForm { mnem: string, mode: i32, narrowest: i32, widest: i32 }
+struct VIntForm { mnem: string, mode: VIntMode, narrowest: i32, widest: i32 }
 
 function ssa_vint_form(kind: ir.OpKind): Option[VIntForm] {
   match kind {
-    ir.ViaddKind => Some(VIntForm { mnem: "add", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VisubKind => Some(VIntForm { mnem: "sub", mode: 0, narrowest: 8, widest: 64 }),
-    ir.ViaddsKind => Some(VIntForm { mnem: "sqadd", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViadduKind => Some(VIntForm { mnem: "uqadd", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubsKind => Some(VIntForm { mnem: "sqsub", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubuKind => Some(VIntForm { mnem: "uqsub", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViminsKind => Some(VIntForm { mnem: "smin", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViminuKind => Some(VIntForm { mnem: "umin", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxsKind => Some(VIntForm { mnem: "smax", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxuKind => Some(VIntForm { mnem: "umax", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViavgKind => Some(VIntForm { mnem: "urhadd", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VieqKind => Some(VIntForm { mnem: "cmeq", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VineKind => Some(VIntForm { mnem: "cmeq", mode: 2, narrowest: 8, widest: 64 }),
-    ir.ViltsKind => Some(VIntForm { mnem: "cmgt", mode: 1, narrowest: 8, widest: 64 }),
-    ir.ViltuKind => Some(VIntForm { mnem: "cmhi", mode: 1, narrowest: 8, widest: 64 }),
-    ir.VimulKind => Some(VIntForm { mnem: "mul", mode: 0, narrowest: 16, widest: 32 }),
+    ir.ViaddKind => Some(VIntForm { mnem: "add", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VisubKind => Some(VIntForm { mnem: "sub", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.ViaddsKind => Some(VIntForm { mnem: "sqadd", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViadduKind => Some(VIntForm { mnem: "uqadd", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubsKind => Some(VIntForm { mnem: "sqsub", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubuKind => Some(VIntForm { mnem: "uqsub", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViminsKind => Some(VIntForm { mnem: "smin", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViminuKind => Some(VIntForm { mnem: "umin", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxsKind => Some(VIntForm { mnem: "smax", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxuKind => Some(VIntForm { mnem: "umax", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViavgKind => Some(VIntForm { mnem: "urhadd", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VieqKind => Some(VIntForm { mnem: "cmeq", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VineKind => Some(VIntForm { mnem: "cmeq", mode: Complement, narrowest: 8, widest: 64 }),
+    ir.ViltsKind => Some(VIntForm { mnem: "cmgt", mode: Swapped, narrowest: 8, widest: 64 }),
+    ir.ViltuKind => Some(VIntForm { mnem: "cmhi", mode: Swapped, narrowest: 8, widest: 64 }),
+    ir.VimulKind => Some(VIntForm { mnem: "mul", mode: InOrder, narrowest: 16, widest: 32 }),
     _ => None,
   }
 }
 
-// A binary op on integer lanes. `mode` 1 has the operands in the other
-// order, and 2 gives the complement of the compare.
 function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let w = ins.imm;
   // The other backends have no saturating form and no average for lanes
@@ -2651,12 +2655,12 @@ function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.
   let vd = ssa_viarr(d, w);
   let va = ssa_viarr(ssa_fsrc(reg_of, ins.args[0], "d1"), w);
   let vb = ssa_viarr(ssa_fsrc(reg_of, ins.args[1], "d2"), w);
-  if form.mode == 1 {
+  if form.mode == Swapped {
     s = s.write("    " + form.mnem + " " + vd + ", " + vb + ", " + va + "\n");
   } else {
     s = s.write("    " + form.mnem + " " + vd + ", " + va + ", " + vb + "\n");
   }
-  if form.mode == 2 {
+  if form.mode == Complement {
     s = s.write("    not " + ssa_vbytes(d) + ", " + ssa_vbytes(d) + "\n");
   }
   ssa_fput(reg_of, ins.result, d, s)

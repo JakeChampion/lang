@@ -796,9 +796,8 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
       names = names.append(n);
     }
   }
-  let nosec: i32[] = [];
   let end = arm64_native.arm64_code_len(p);
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, nosec, -1, end);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, [], end);
   let dw: elf.DwSections = elf.dw_sections(
     tv, end,
     sym_names, sym_offs, sym_sizes,
@@ -2497,8 +2496,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
     rel_adds = rel_adds.append(le64_at(p.data, off));
   }
   let pa = p.asm;
-  let nosec: i32[] = [];
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa.lab_names, pa.lab_offs, nosec, -1, text_len);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa.lab_names, pa.lab_offs, [], text_len);
   let (vals, sizes) = shared_symbol_ranges(names, sym_names, sym_offs, sym_sizes, tv);
   let imp = so_imports(merged);
   let slots: i32[] = [];
@@ -2539,7 +2537,7 @@ function x86_elf_shared(asm: string, words: u8[], names: string[], soname: strin
     rel_adds = rel_adds.append(le64_at(a.rodata, off));
   }
   let end = x86_native.x86_code_len(a);
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, 0, end);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, end);
   let (vals, sizes) = shared_symbol_ranges(names, sym_names, sym_offs, sym_sizes, tv);
   let imp = so_imports(merged);
   let slots: i32[] = [];
@@ -3712,7 +3710,7 @@ function load_diag(code: string, message: string, line: i32, col: i32): util.Dia
 function manifest_reqs(man: fern_toml.Manifest): mvs.Req[] {
   let out: mvs.Req[] = [];
   for i in 0..man.deps.len() {
-    if man.deps[i].kind == "version" && man.deps[i].version.len() > 0 {
+    if man.deps[i].kind == fern_toml.VersionDep && man.deps[i].version.len() > 0 {
       out = out.append(mvs.Req { pkg: man.deps[i].name + "", min: man.deps[i].version + "" });
     }
   }
@@ -4104,7 +4102,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
       return out;
     }
     let ddir = "";
-    if d.kind == "url" {
+    if d.kind == fern_toml.UrlDep {
       if store_dir(d.hash).len() == 0 {
         eprint(mode_message("-fetch", "fetching " + d.name + " (" + d.url + ")"));
         out = FetchWalk { ...out, fetched: out.fetched + 1 };
@@ -4114,7 +4112,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
         return FetchWalk { ...out, err: "dependency " + util.quoted(d.name) + ": " + got.err };
       }
       ddir = got.dir;
-    } else if d.kind == "path" {
+    } else if d.kind == fern_toml.PathDep {
       ddir = vendor_dep_dir(mdir, d).dir;
     }
     if ddir.len() > 0 && has_manifest(ddir) {
@@ -4242,7 +4240,7 @@ function vendor_collect(starts: string[]): VendorSet {
     while di < man.deps.len() {
       let d = man.deps[di];
       di += 1;
-      if d.kind == "workspace" {
+      if d.kind == fern_toml.WorkspaceDep {
         continue;
       }
       let src = vendor_dep_dir(mdir, d);
@@ -4275,10 +4273,10 @@ function vendor_collect(starts: string[]): VendorSet {
 }
 
 function vendor_dep_dir(mdir: string, d: fern_toml.Dep): VendorSrc {
-  if d.kind == "version" {
+  if d.kind == fern_toml.VersionDep {
     return vendor_locked_dir(mdir, d.name);
   }
-  if d.kind == "url" {
+  if d.kind == fern_toml.UrlDep {
     let store = store_dir(d.hash);
     if store.len() == 0 {
       return VendorSrc { dir: "", err: "dependency " + util.quoted(d.name) + " (" + d.hash

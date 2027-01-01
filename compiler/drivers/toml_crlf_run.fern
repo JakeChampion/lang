@@ -6,7 +6,7 @@ function render_manifest(label: string, src: string): string {
   let out = label + " name=" + m.name + "\n";
   out = out + label + " deps=" + util.i32_to_string(m.deps.len()) + "\n";
   for i in 0..m.deps.len() {
-    out = out + label + " dep " + m.deps[i].name + " kind=" + m.deps[i].kind + " version=" + m.deps[i].version + " path=" + m.deps[i].path + "\n";
+    out = out + label + " dep " + m.deps[i].name + " kind=" + fern_toml.dep_kind_text(m.deps[i].kind) + " version=" + m.deps[i].version + " path=" + m.deps[i].path + "\n";
   }
   for j in 0..m.members.len() {
     out = out + label + " member " + m.members[j] + "\n";
