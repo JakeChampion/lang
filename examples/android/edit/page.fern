@@ -2,6 +2,7 @@
 // it asks of the phone. view.fern shows the state, and app.fern does what
 // it asks.
 import "core/cmp";
+import "std/android/installer";
 import "std/array";
 import "std/string";
 import "std/utf8";
@@ -13,7 +14,7 @@ import "./tools";
 pub enum Panel { Closed, Console, Errors, Outline, Find, About(string) }
 
 @derive(cmp.Eq)
-pub enum Work { Idle, Building, Running }
+pub enum Work { Idle, Building, Running, Installing }
 
 // What the phone must do.
 pub enum Do {
@@ -33,6 +34,8 @@ pub enum Do {
   Start(string),
   Feed(string),
   Stop,
+  // Starts the app of the last installation.
+  Launch,
   // The text that the keyboard edits, and its caret. `Raise` also shows the
   // keyboard.
   Keys(string, i32),
@@ -50,6 +53,10 @@ pub enum Msg {
   Lost,
   Printed(u8[]),
   Ended(i32),
+  // Android has the APK of the last build, and the result of its
+  // installation.
+  Asked,
+  Installed(installer.Outcome),
   Slow,
   Refused(string),
   Unclipped(string),
@@ -292,16 +299,28 @@ function ended(m: Model, status: i32): Model {
   line(out, f"The program ended with the status {status}.")
 }
 
+// Android answered about the app.
+function installed(m: Model, o: installer.Outcome): Model {
+  let out = line(Model { ...m, work: Idle }, o.text());
+  if o == installer.Installed { out.asks(Launch) } else { out }
+}
+
 // The main file of the program of the open file: the file itself when it
-// has a `main`, or else `main.fern` in the same directory.
+// starts a program or an app, or else `main.fern` or `app.fern` in the same
+// directory.
 function main_file(m: Model): string {
   for line in m.doc.lines {
-    if line.starts_with("function main(") {
+    if line.starts_with("function main(") || line.starts_with("pub function ANativeActivity_onCreate(") {
       return m.path;
     }
   }
-  let beside = m.path.slice_snap(0, m.path.last_index_of("/").unwrap_or(0)) + "/main.fern";
-  if m.files.contains(m.short(beside)) { beside } else { m.path }
+  let dir = m.path.slice_snap(0, m.path.last_index_of("/").unwrap_or(0));
+  for name in ["/main.fern", "/app.fern"] {
+    if m.files.contains(m.short(dir + name)) {
+      return dir + name;
+    }
+  }
+  m.path
 }
 
 function run(m: Model): Model {
@@ -333,7 +352,7 @@ function copied(m: Model): Model {
 function acted(m: Model, a: Act): Model {
   match a {
     Run => run(m),
-    Halt => m.asks(Stop),
+    Halt => if m.work == Installing { Model { ...m, work: Idle } } else { m.asks(Stop) },
     Undo => edited(m, m.doc.undo()),
     Redo => edited(m, m.doc.redo()),
     Copy => Model { ...copied(m), tools: false },
@@ -515,6 +534,8 @@ function other(m: Model, msg: Msg): Model {
     Trim => unserved(m.asks(Unserve)),
     Printed(bytes) => printed(m, bytes),
     Ended(status) => ended(m, status),
+    Asked => line(Model { ...m, work: Installing }, "Android installs the app."),
+    Installed(o) => installed(m, o),
     Slow => line(m, "This phone does not let an app start the program, so the interpreter runs it."),
     Refused(why) => line(Model { ...m, work: Idle }, why),
     Unclipped(t) => edited(m, m.doc.insert(t)),

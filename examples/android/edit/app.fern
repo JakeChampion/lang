@@ -4,10 +4,12 @@
 // the processes of machine.fern. The compiler is a program of the APK.
 import "std/android";
 import "std/android/clipboard";
+import "std/android/installer";
 import "std/android/keyboard";
 import "std/android/launch";
 import "std/android/ui/app";
 import "std/filesystem";
+import "std/jni";
 import "std/log";
 import "std/option";
 import "std/result";
@@ -28,6 +30,14 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
+const INSTALLER: string = "dev.fern.edit.Installer";
+
+// Android tells this object the result of an installation.
+@jni("dev.fern.edit.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
+pub function installer_receive(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
+  installer.received(env, context, intent);
+}
+
 // The ident of the loop for the process with the number 0 of machine.fern.
 // The other process has the next ident.
 const PROCESSES: i32 = android.IDENT_APP;
@@ -36,7 +46,7 @@ const PROCESSES: i32 = android.IDENT_APP;
 // corrections.
 const INPUT_CODE: i32 = android.INPUT_PLAIN | 131072;
 
-const SAMPLES: string[] = ["hello.fern", "guess.fern", "life.fern"];
+const SAMPLES: string[] = ["hello.fern", "guess.fern", "life.fern", "taps.fern"];
 
 function keys(ctx: android.App, text: string, caret: i32, raise: bool): () {
   if raise {
@@ -59,6 +69,9 @@ function phone(ctx: android.App, m: machine.Machine): program.Phone {
     start: (path: string): string => m.start(path),
     feed: (line: string): () => m.feed(line),
     stop: (): () => m.stop(),
+    is_app: (path: string): bool => tools.is_app(path),
+    install: (): bool => installer.install(ctx, INSTALLER, m.kit.package()),
+    launch: (): () => launched(ctx),
     keys: (text: string, caret: i32, raise: bool): () => keys(ctx, text, caret, raise),
     copy: (text: string): () => { let _ = clipboard.set_text(ctx, "Fern", text); },
     paste: (): string => clipboard.text(ctx).unwrap_or(""),
@@ -67,7 +80,17 @@ function phone(ctx: android.App, m: machine.Machine): program.Phone {
   }
 }
 
+// Starts the app of the last installation.
+function launched(ctx: android.App): () {
+  let name = installer.package(ctx);
+  let started = installer.open(ctx, name);
+  log.info(f"edit: the app {name} starts {started}");
+}
+
 function heard(m: machine.Machine, e: android.Event): Option[page.Msg] {
+  if let Some(outcome) = installer.event(e) {
+    return Some(page.Installed(outcome));
+  }
   match e {
     android.Ready(ident) => if ident == PROCESSES || ident == PROCESSES + 1 { m.heard(ident - PROCESSES) } else { None },
     android.Posted(android.MEMORY, _) => Some(page.Trim),
@@ -96,8 +119,8 @@ function app_main(raw: usize): usize {
   let ctx = unsafe { android.app_from_raw(raw) };
   let root = android.data_dir(ctx) + "/projects";
   prepare(ctx, root);
-  let target = if target_arch() == "arm64" { "arm64-android" } else { "x86-64-android" };
-  let kit = tools.Kit { fern: android.program_path(ctx, "fern_main"), target: target, root: root, cache: android.cache_dir(ctx) };
+  let (target, abi) = if target_arch() == "arm64" { ("arm64-android", "arm64-v8a") } else { ("x86-64-android", "x86_64") };
+  let kit = tools.Kit { fern: android.program_path(ctx, "fern_main"), target: target, abi: abi, root: root, cache: android.cache_dir(ctx), key: android.data_dir(ctx) + "/sign.pem" };
   let m = machine.machine(kit, watch, (fd: i32): () => android.unwatch(fd));
   let sys = phone(ctx, m);
   let _ = app.run(ctx, program.start(sys), program.program(sys));

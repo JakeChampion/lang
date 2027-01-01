@@ -1,7 +1,9 @@
 // Runs the compiler of the environment variable FERN as the app does.
 import "std/filesystem";
+import "std/option";
 import "std/process";
 import "std/pty";
+import "std/result";
 import "std/string";
 import "std/test";
 import "std/utf8";
@@ -11,7 +13,7 @@ import "./tools";
 function kit(fern: string, source: string): tools.Kit {
   let dir = filesystem.make_temporary_directory("edit").unwrap_or("/tmp");
   let _ = filesystem.write_bytes(dir + "/a.fern", source.bytes());
-  tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, root: dir, cache: dir }
+  tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, abi: "x86_64", root: dir, cache: dir, key: dir + "/sign.pem" }
 }
 
 // All the output of `c` after the line `input`, and its status.
@@ -66,6 +68,20 @@ function test_errors(): test.TestOutcome {
   test.assert_contains_all(out, ["a.fern:2:3: error[E0", "missing", "status 1"])
 }
 
+// A build of an app writes one APK, for one ABI, with the key of the kit.
+function test_app(): test.TestOutcome {
+  let k = kit(env("FERN").unwrap_or(""), filesystem.read("samples/taps.fern").unwrap_or(""));
+  let first = built(k);
+  let pem = filesystem.read(k.key).unwrap_or("");
+  let second = built(k);
+  let names = filesystem.entries(k.package()).unwrap_or([]).join(" ");
+  let image = filesystem.read_bytes(k.package() + "/app.apk").unwrap_or([]);
+  let text = utf8.from_bytes_lossy(image);
+  let same = pem != "" && filesystem.read(k.key).unwrap_or("") == pem;
+  let _ = filesystem.remove_tree(k.root);
+  test.assert_eq(f"{first.contains("wrote a new signing key")} {second} {names} {text.contains("lib/x86_64/liba.so")} {text.contains("arm64")} {same}", "true status 0 app.apk true false true")
+}
+
 function test_plain(): test.TestOutcome {
   let out = tools.plain("a\x1b[1;31mb\x1b[0mc\r\nd\x1b") + "|" + tools.plain("\x1b[2") + "|é\tx";
   test.assert_eq(out, "abc\nd||é\tx")
@@ -103,6 +119,7 @@ function main(): i32 {
   let r = test.new("the programs of the editor");
   r = r.it("builds a program and runs it", test_run);
   r = r.it("shows the errors of a build", test_errors);
+  r = r.it("builds the APK of an app", test_app);
   r = r.it("takes the escapes out of the output", test_plain);
   r = r.it("keeps a character whole", test_whole);
   r = r.it("writes much to a server", test_tell);
