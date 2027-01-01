@@ -959,6 +959,20 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 	return short, long, over
 }
 
+// The time to compile a chain of N calls on a generic receiver must grow with N,
+// also when the chain has more answers than the memo of the checker keeps
+// between two functions.
+func TestSelfHostGenericReceiverChainCompilesInLinearTime(t *testing.T) {
+	program := func(calls int) string {
+		return "struct B[U] { n: U }\nfunction (b: B[U]) add(x: U): B[U] {\n  B { n: x }\n}\nfunction main(): i32 {\n  let b = B { n: 0 }" + strings.Repeat(".add(1)", calls) + ";\n  b.n\n}\n"
+	}
+	const calls = 400
+	short, long, over := compileGrowth(t, program, calls, 10)
+	if over {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
+	}
+}
+
 // The time to check a struct literal whose N fields each read a part of an open
 // call, and share one type parameter, must grow with N.
 func TestSelfHostOpenPartsInAStructCheckInLinearTime(t *testing.T) {
