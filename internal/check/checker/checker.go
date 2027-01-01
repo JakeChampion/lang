@@ -11004,6 +11004,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_writer":            "filesystem.writer from \"std/filesystem\"",
 	"read_file":              "filesystem.read from \"std/filesystem\"",
 	"read_file_bytes":        "filesystem.read_bytes from \"std/filesystem\"",
+	"write_file":             "filesystem.write from \"std/filesystem\"",
+	"write_file_bytes":       "filesystem.write_bytes from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":                 "filesystem.replace from \"std/filesystem\"",

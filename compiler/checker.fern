@@ -16150,6 +16150,12 @@ function stdlib_only_wrapper(name: string): string {
   if name == "read_file_bytes" {
     return "filesystem.read_bytes from \"std/filesystem\"";
   }
+  if name == "write_file" {
+    return "filesystem.write from \"std/filesystem\"";
+  }
+  if name == "write_file_bytes" {
+    return "filesystem.write_bytes from \"std/filesystem\"";
+  }
   if name == "open_reader" {
     return "filesystem.reader from \"std/filesystem\"";
   }

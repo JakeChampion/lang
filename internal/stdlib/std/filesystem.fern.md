@@ -235,6 +235,18 @@ pub function read_bytes(path: string): Result[u8[], IoError] {
   read_file_bytes(path)
 }
 
+// Writes `text` to the file at `path`. It makes the file, or replaces its
+// contents.
+pub function write(path: string, text: string): Result[(), IoError] {
+  write_file(path, text)
+}
+
+// Writes `data` to the file at `path`. It makes the file, or replaces its
+// contents.
+pub function write_bytes(path: string, data: u8[]): Result[(), IoError] {
+  write_file_bytes(path, data)
+}
+
 // Opens the file at `path` to read.
 pub function reader(path: string): Result[Reader, IoError] {
   open_reader(path)

@@ -51,7 +51,7 @@ pub function store(path: string, rows: Row[]): Result[i64, string] {
       }
     }
   }
-  match write_file_bytes(path, file(before.concat(rows))) {
+  match filesystem.write_bytes(path, file(before.concat(rows))) {
     Ok(_) => {
       return Ok(rows.len() as i64);
     },

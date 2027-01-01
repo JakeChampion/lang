@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp3";
 import "std/audio/pcm";
 import "std/audio/wire";
@@ -17,7 +18,7 @@ function main(): i32 {
   for v in data.samples {
     bytes = wire.put_le(bytes, f32_bits(v) as u64, 4);
   }
-  let Ok(_) = write_file_bytes(a[2], bytes) else {
+  let Ok(_) = filesystem.write_bytes(a[2], bytes) else {
     return 1;
   };
   print(data.sample_rate.to_string() + " " + data.channels.to_string() + " " + data.samples.len().to_string());

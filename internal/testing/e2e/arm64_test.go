@@ -9240,8 +9240,9 @@ function main(): i32 {
 }
 
 func TestArm64WriteFileOk(t *testing.T) {
-	src := `function main(): i32 {
-    match (write_file("out.txt", "wrote it\n")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("out.txt", "wrote it\n")) {
         Err(_) => { return 1; },
         Ok(_) => { return 0; }
     }
@@ -9263,7 +9264,7 @@ func TestArm64WriteFileOk(t *testing.T) {
 func TestArm64ReadWriteFileRoundtrip(t *testing.T) {
 	src := `import "std/filesystem";
 function main(): i32 {
-    match (write_file("rt.txt", "round trip")) {
+    match (filesystem.write("rt.txt", "round trip")) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }

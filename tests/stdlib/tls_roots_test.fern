@@ -39,7 +39,7 @@ function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
 function test_bundle_file(dir: string): test.TestOutcome {
   let path = dir + "/bundle.pem";
   let text = "# test roots\n" + pem.encode("CERTIFICATE", rsa_root()) + pem.encode("CERTIFICATE", ec_root());
-  match write_file(path, text) {
+  match filesystem.write(path, text) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed");
@@ -61,7 +61,7 @@ function test_bundle_file(dir: string): test.TestOutcome {
 
 function test_unreadable(dir: string): test.TestOutcome {
   let empty = dir + "/empty.pem";
-  match write_file(empty, "no certificates here\n") {
+  match filesystem.write(empty, "no certificates here\n") {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed");
@@ -98,9 +98,9 @@ function test_roots_dir(dir: string): test.TestOutcome {
       return test.fail("mkdir failed");
     }
   }
-  let a = write_file(sub + "/3c58f906.0", pem.encode("CERTIFICATE", rsa_root()) + "Certificate:\n    Data:\n        Version: 3 (0x2)\n");
-  let b = write_file(sub + "/5ed36f99.0", pem.encode("CERTIFICATE", ec_root()));
-  let c = write_file(sub + "/README", "no certificate here\n");
+  let a = filesystem.write(sub + "/3c58f906.0", pem.encode("CERTIFICATE", rsa_root()) + "Certificate:\n    Data:\n        Version: 3 (0x2)\n");
+  let b = filesystem.write(sub + "/5ed36f99.0", pem.encode("CERTIFICATE", ec_root()));
+  let c = filesystem.write(sub + "/README", "no certificate here\n");
   match verify.roots_from_dir(sub) {
     Ok(r) => {
       if r.certs.len() != 2 {
@@ -121,7 +121,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   let Ok(_) = filesystem.make_directories(system) else {
     return test.fail("create system directory");
   };
-  let Ok(_) = write_file(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
+  let Ok(_) = filesystem.write(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
     return test.fail("write roots");
   };
   let Ok(all) = verify.roots_from_dir_excluding(system, removed) else {
@@ -133,7 +133,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   let Ok(_) = filesystem.make_directories(removed) else {
     return test.fail("create removal directory");
   };
-  let Ok(_) = write_file_bytes(removed + "/different-name.0", rsa_root()) else {
+  let Ok(_) = filesystem.write_bytes(removed + "/different-name.0", rsa_root()) else {
     return test.fail("write disabled DER");
   };
   let Ok(one) = verify.roots_from_dir_excluding(system, removed) else {
@@ -145,7 +145,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   if outcome(verify.server([ec_leaf(), ec_int()], one, "example.com", time.timestamp_from_unix(1780000000))) != "ok example.com" {
     return test.fail("lost the enabled EC root");
   }
-  let Ok(_) = write_file(removed + "/second", pem.encode("CERTIFICATE", ec_root())) else {
+  let Ok(_) = filesystem.write(removed + "/second", pem.encode("CERTIFICATE", ec_root())) else {
     return test.fail("write disabled PEM");
   };
   let Ok(none) = verify.roots_from_dir_excluding(system, removed) else {
@@ -168,28 +168,28 @@ function test_disabled_roots_fail_closed(dir: string): test.TestOutcome {
   let Ok(_) = filesystem.make_directories(system) else {
     return test.fail("create system directory");
   };
-  let Ok(_) = write_file(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
+  let Ok(_) = filesystem.write(system + "/roots", pem.encode("CERTIFICATE", ec_root()) + pem.encode("CERTIFICATE", rsa_root())) else {
     return test.fail("write roots");
   };
   let not_a_dir = dir + "/removed-file";
-  let Ok(_) = write_file(not_a_dir, "x") else {
+  let Ok(_) = filesystem.write(not_a_dir, "x") else {
     return test.fail("write a file at the removal path");
   };
   let damaged = dir + "/removed-damaged";
   let Ok(_) = filesystem.make_directories(damaged) else {
     return test.fail("create removal directory");
   };
-  let Ok(_) = write_file_bytes(damaged + "/ok.0", rsa_root()) else {
+  let Ok(_) = filesystem.write_bytes(damaged + "/ok.0", rsa_root()) else {
     return test.fail("write disabled DER");
   };
-  let Ok(_) = write_file(damaged + "/bad.0", "no certificate here\n") else {
+  let Ok(_) = filesystem.write(damaged + "/bad.0", "no certificate here\n") else {
     return test.fail("write a damaged entry");
   };
   let empty = dir + "/removed-empty-entry";
   let Ok(_) = filesystem.make_directories(empty) else {
     return test.fail("create removal directory");
   };
-  let Ok(_) = write_file(empty + "/zero.0", "") else {
+  let Ok(_) = filesystem.write(empty + "/zero.0", "") else {
     return test.fail("write an empty entry");
   };
   let nested = dir + "/removed-nested";

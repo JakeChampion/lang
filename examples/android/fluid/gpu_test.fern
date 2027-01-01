@@ -2,6 +2,7 @@
 // is a shared object: check() gives one digit for each check that passes.
 // internal/testing/e2e loads it with Mesa's OpenGL ES on the host. With
 // FLUID_PNG set to a directory, it writes the pictures there as PNG files.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/testkit";
@@ -141,7 +142,7 @@ pub function check(): i32 {
   }
   if let Some(out) = env("FLUID_PNG") {
     if let Ok(bytes) = png.encode_rgba8(picture.width, picture.height, picture.pixels) {
-      let wrote = write_file_bytes(out + "/6-capture.png", bytes);
+      let wrote = filesystem.write_bytes(out + "/6-capture.png", bytes);
     }
   }
   if picture.width == 114 && picture.height == 64 && picture.pixels.len() == 114 * 64 * 4 && bright > 10 {

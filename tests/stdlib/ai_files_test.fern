@@ -61,7 +61,7 @@ function loaded(bytes: u8[]): string {
   let Ok(made) = io.temp_file("ai-safetensors-test") else {
     return "there is no temporary file";
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return "the test cannot write the file";
   };
   let got = listed(files.load(made.path));
@@ -81,7 +81,7 @@ function test_load_without(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-safetensors-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, mixed()) else {
+  let Ok(_) = filesystem.write_bytes(made.path, mixed()) else {
     return test.fail("the test cannot write the file");
   };
   let got = [listed(files.load_without(made.path, ["a", "not in the file"])), listed(files.load_without(made.path, ["b", "a", "none"]))];
@@ -99,7 +99,7 @@ function test_load_of_parts(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-safetensors-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, file("{" + entry("w", "F32", "[375000]", 0, 1500000) + "}", data)) else {
+  let Ok(_) = filesystem.write_bytes(made.path, file("{" + entry("w", "F32", "[375000]", 0, 1500000) + "}", data)) else {
     return test.fail("the test cannot write the file");
   };
   let found = files.load(made.path);
@@ -128,7 +128,7 @@ function test_load_of_half_matrix(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-safetensors-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, file("{" + entry("w", "BF16", "[600000,2]", 0, 2400000) + "}", data)) else {
+  let Ok(_) = filesystem.write_bytes(made.path, file("{" + entry("w", "BF16", "[600000,2]", 0, 2400000) + "}", data)) else {
     return test.fail("the test cannot write the file");
   };
   let found = files.load(made.path);
@@ -191,7 +191,7 @@ function test_map(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-files-map-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let read = files.load(made.path);
@@ -242,7 +242,7 @@ function test_map(): test.TestOutcome {
     }
   }
   // The file is short only after the last read of the mapped values.
-  let short = write_file_bytes(made.path, bytes.truncate(bytes.len() - 5));
+  let short = filesystem.write_bytes(made.path, bytes.truncate(bytes.len() - 5));
   let cut = match files.map(made.path) {
     Ok(_) => "no error",
     Err(e) => e.message(),
@@ -269,7 +269,7 @@ function test_halve(): test.TestOutcome {
     return test.fail("there is no temporary file");
   };
   let to = made.path + ".half";
-  let Ok(_) = write_file_bytes(made.path, file(head, data)) else {
+  let Ok(_) = filesystem.write_bytes(made.path, file(head, data)) else {
     return test.fail("the test cannot write the file");
   };
   let done = files.halve(made.path, to);
@@ -312,7 +312,7 @@ function test_halve_faults(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-safetensors-test") else {
     return test.fail("there is no temporary file");
   };
-  let wrote = write_file_bytes(made.path, mixed()).is_ok();
+  let wrote = filesystem.write_bytes(made.path, mixed()).is_ok();
   let lines = [wrote.to_string()];
   for (from, to) in [("no/such/file", made.path), (made.path, "no/such/dir/copy")] {
     lines = lines.append(match files.halve(from, to) {
@@ -334,7 +334,7 @@ function test_viewer_errors(): test.TestOutcome {
     Ok(_) => "a viewer",
     Err(e) => e.message().replace(dir, "DIR"),
   });
-  let wrote = write_file_bytes(dir + "/model.safetensors", mixed()).is_ok() && write_file(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
+  let wrote = filesystem.write_bytes(dir + "/model.safetensors", mixed()).is_ok() && filesystem.write(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
   lines = lines.append(wrote.to_string());
   lines = lines.append(match files.open_viewer(dir) {
     Ok(_) => "a viewer",
@@ -357,7 +357,7 @@ function test_finder_errors(): test.TestOutcome {
     Err(e) => e.message().replace(dir, "DIR"),
   };
   let none = why();
-  let wrote = write_file(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
+  let wrote = filesystem.write(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
   let other = why();
   let gone = filesystem.remove(dir + "/config.json").is_ok() && filesystem.remove_directory(dir).is_ok();
   test.assert_eq(f"{none}\n{wrote} {gone}\n{other}", "files: the program cannot open DIR/config.json\ntrue true\nfiles: picture: the configuration has the model_type llama, which is not supported")
@@ -431,7 +431,7 @@ function block_loaded(bytes: u8[]): string {
   let Ok(made) = io.temp_file("ai-gguf-test") else {
     return "there is no temporary file";
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return "the test cannot write the file";
   };
   let found = files.load_blocks(made.path);
@@ -546,7 +546,7 @@ function test_load_small_blocks(): test.TestOutcome {
   let Ok(made) = io.temp_file("ai-gguf-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let found = files.load_blocks(made.path);

@@ -373,7 +373,7 @@ function main(): i32 {
       print("etc failed");
     }
   }
-  match (write_file("/etc/hostname", "x")) {
+  match (filesystem.write("/etc/hostname", "x")) {
     Ok(n) => {
       print("write succeeded");
     },
@@ -463,7 +463,7 @@ function ok(label: string, r: Result[(), IoError]): () {
 
 function main(): i32 {
   ok("mkdir", filesystem.make_directories("/home/user/.cache/fern"));
-  ok("write", write_file("/home/user/.cache/fern/tmp-key", "key 1"));
+  ok("write", filesystem.write("/home/user/.cache/fern/tmp-key", "key 1"));
   ok("rename", filesystem.replace("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
   ok("chmod", filemode.set("/home/user/.cache/fern/key.txt", 384));
   match (filesystem.read("/home/user/.cache/fern/key.txt")) {
@@ -482,7 +482,7 @@ function main(): i32 {
       print("stat failed");
     }
   }
-  ok("scratch", write_file("/home/user/scratch", "x"));
+  ok("scratch", filesystem.write("/home/user/scratch", "x"));
   ok("remove", filesystem.remove("/home/user/scratch"));
   match (filesystem.entries("/home/user/.cache/fern")) {
     Ok(names) => {
@@ -492,7 +492,7 @@ function main(): i32 {
       print("cache listing failed");
     }
   }
-  ok("write over the initrd", write_file("/etc/motd", "no"));
+  ok("write over the initrd", filesystem.write("/etc/motd", "no"));
   ok("rename the initrd", filesystem.replace("/etc/motd", "/etc/gone"));
   ok("mkdir in a missing parent", filesystem.make_directories("/etc/motd/x"));
   ok("dir a", filesystem.make_directories("/tmp/a"));
@@ -515,13 +515,13 @@ function main(): i32 {
     }
   }
   ok("out", filesystem.make_directories("/out"));
-  ok("output", write_file("/out/result.txt", "made on fernos"));
+  ok("output", filesystem.write("/out/result.txt", "made on fernos"));
   // The 16 MiB kernel heap fits the chunks and one exact-sized copy.
   let large = __alloc_u8(6291457);
   for i in 0..large.len() {
     large = large.with(i, (i % 251) as u8);
   }
-  ok("large output", write_file_bytes("/out/large.bin", large));
+  ok("large output", filesystem.write_bytes("/out/large.bin", large));
   return 0;
 }
 `

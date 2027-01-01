@@ -87,8 +87,8 @@ function all_of(own s: ears.State, sys: ears.System, stay: bool): (ears.State, s
 
 function ready_dir(): string {
   let dir = new_dir("model");
-  let _ = write_file_bytes(dir + "/" + engine.BLOCKS, filesystem.read_bytes(TINY).unwrap_or([]));
-  let _ = write_file(dir + "/" + engine.TOKENIZER, WORDS);
+  let _ = filesystem.write_bytes(dir + "/" + engine.BLOCKS, filesystem.read_bytes(TINY).unwrap_or([]));
+  let _ = filesystem.write(dir + "/" + engine.TOKENIZER, WORDS);
   dir
 }
 
@@ -152,7 +152,7 @@ function test_download(): test.TestOutcome {
   let f = fetch.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + address + " " + wifi.to_string() + "\n");
-      let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { WORDS.bytes() } else { filesystem.read_bytes(TINY).unwrap_or([]) });
+      let put = filesystem.write_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { WORDS.bytes() } else { filesystem.read_bytes(TINY).unwrap_or([]) });
       5i64
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 10i64),

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp3";
 import "std/audio/pcm";
 import "std/io";
@@ -18,7 +19,7 @@ function main(): i32 {
     for sample in audio.samples {
       bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
     }
-    return match write_file_bytes(argv[2], bytes) { Ok(_) => 0, Err(_) => 3 };
+    return match filesystem.write_bytes(argv[2], bytes) { Ok(_) => 0, Err(_) => 3 };
   }
   let samples = 0i64;
   let checksum = 0u32;

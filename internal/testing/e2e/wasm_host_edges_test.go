@@ -41,7 +41,7 @@ function main(): i32 {
     match (filesystem.reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { say("open_reader", e); } }
     match (filesystem.writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { say("open_writer", e); } }
     match (filesystem.read("f")) { Ok(_) => { print("read_file ok"); }, Err(e) => { say("read_file", e); } }
-    match (write_file("f", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { say("write_file", e); } }
+    match (filesystem.write("f", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { say("write_file", e); } }
     match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { say("stat", e); } }
     match (filesystem.remove("f")) { Ok(_) => { print("remove_file ok"); }, Err(e) => { say("remove_file", e); } }
     match (filesystem.make_directory("d", 493)) { Ok(_) => { print("create_dir ok"); }, Err(e) => { say("create_dir", e); } }
@@ -87,8 +87,9 @@ func TestWASMCommandModuleWriteFileReportsFullDevice(t *testing.T) {
 	fern := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(`function main(): i32 {
-    match (write_file("full", "hello")) {
+	if err := os.WriteFile(src, []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("full", "hello")) {
         Ok(_) => { print("ok"); return 1; },
         Err(e) => { print("err"); return 0; }
     }

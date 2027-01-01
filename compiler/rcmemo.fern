@@ -115,7 +115,7 @@ function record_stamp(file: string, lines: string[], line: string): () {
   let Ok(made) = filesystem.make_directories(slice_unchecked(file, 0, cut).to_owned()) else {
     return;
   };
-  let written = write_file(file, util.str_join_chunks(chunks));
+  let written = filesystem.write(file, util.str_join_chunks(chunks));
 }
 
 function own_binary(): string {

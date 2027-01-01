@@ -55,7 +55,7 @@ function test_round_trip(): test.TestOutcome {
     data = data.concat(data);
   }
   let big = data.take(3000000);
-  let wrote = write_file_bytes(dir + "/up.bin", big).is_ok();
+  let wrote = filesystem.write_bytes(dir + "/up.bin", big).is_ok();
   let made = dav.make_dir(s, "live");
   let small = dav.write(s, "live/note.txt", 0i64, "Fern & WebDAV".bytes());
   let sent = dav.put_file(s, "live/Ünï up.bin", dir + "/up.bin");

@@ -306,7 +306,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
     },
     Ok(d) => {
       let path = d + "/log.bin";
-      match write_file(path, unsafe { string_from_bytes_unchecked(log) }) {
+      match filesystem.write(path, unsafe { string_from_bytes_unchecked(log) }) {
         Err(e) => {
           let _x = filesystem.remove_tree(d);
           return test.fail("could not write the log");
@@ -330,7 +330,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
           + whole.records.len().to_string() + " records");
       }
       let cut = log.len() - 2;
-      let _t: Result[(), IoError] = write_file(
+      let _t: Result[(), IoError] = filesystem.write(
         path,
         unsafe { string_from_bytes_unchecked(take_bytes(log, cut)) },
       );

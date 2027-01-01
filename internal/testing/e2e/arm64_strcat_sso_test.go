@@ -139,7 +139,7 @@ function main(): i32 {
         Ok(b) => { if (b.len() != 5) { return 3; } },
         Err(_) => { return 4; }
     }
-    match (write_file(pick(1) + ".txt", "wrote")) {
+    match (filesystem.write(pick(1) + ".txt", "wrote")) {
         Ok(_) => {},
         Err(_) => { return 5; }
     }

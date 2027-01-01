@@ -143,7 +143,7 @@ function sort_entries(es: Entry[]): Entry[] {
 }
 
 function write_at(dir: string, name: string, body: string): bool {
-  match write_file(dir + "/" + name, body) {
+  match filesystem.write(dir + "/" + name, body) {
     Err(e) => {
       return false;
     },

@@ -52,7 +52,7 @@ function scratch(name: string): string {
 
 function test_file_body_is_read_by_the_loop(): test.TestOutcome {
   let path = scratch("present.txt");
-  match write_file(path, "from a file") {
+  match filesystem.write(path, "from a file") {
     Ok(v) => {},
     Err(e) => {
       return test.fail("write_file failed");

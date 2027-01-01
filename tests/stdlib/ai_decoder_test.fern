@@ -236,7 +236,7 @@ function load_fault(config: string, bytes: u8[]): string {
   let Ok(made) = io.temp_file("ai-decoder-test") else {
     return "there is no temporary file";
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return "the test cannot write the file";
   };
   let found = files.load(made.path);

@@ -7,7 +7,7 @@ function test_is_ok_string_pass(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/file.txt";
-  match write_file(path, "hello") {
+  match filesystem.write(path, "hello") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -47,7 +47,7 @@ function test_is_err_ok_fails(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/file.txt";
-  match write_file(path, "data") {
+  match filesystem.write(path, "data") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -75,7 +75,7 @@ function test_is_ok_eq_string_pass(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/file.txt";
-  match write_file(path, "exact-value") {
+  match filesystem.write(path, "exact-value") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -93,7 +93,7 @@ function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
     return rr;
   }
   let path = dir + "/file.txt";
-  match write_file(path, "actual") {
+  match filesystem.write(path, "actual") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -160,7 +160,7 @@ function test_is_err_array_ok_fails(r: test.TestRunner): test.TestRunner {
   if dir == "" {
     return rr;
   }
-  match write_file(dir + "/a.txt", "") {
+  match filesystem.write(dir + "/a.txt", "") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },

@@ -20,8 +20,8 @@ import "std/i64";
 
 function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
-    match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
-    match (write_file("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
+    match (filesystem.write("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
+    match (filesystem.write("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
     match (filesystem.symlink("a.txt", "d/lnk")) { Err(_) => { return 11; }, Ok(_) => {} }
     let names: string[] = [];
     match (filesystem.entries("d")) { Ok(ns) => { names = ns; }, Err(_) => { return 4; } }
