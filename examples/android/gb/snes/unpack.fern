@@ -1,0 +1,257 @@
+// The chip S-DD1 of some SNES cartridges. It unpacks the pictures of the ROM
+// while a channel copies them, and it chooses which parts of a large ROM show.
+//
+// The packed bytes are runs of bits with a code of Golomb. For each bit, the
+// chip guesses the value from the bits before it, and a run tells how long the
+// guess is right. 32 guesses learn on their own which code is the best.
+import "../block";
+import "./state";
+
+// The registers from 4800: the channels that can unpack, the channels that do
+// it in their next copy, and the parts of the ROM in the four last places.
+const REGS: i32 = state.CHIP / 4;
+
+const ALLOWED: i32 = REGS;
+
+const ARMED: i32 = REGS + 1;
+
+const PARTS: i32 = REGS + 4;
+
+// The address of the next packed byte, and the bits that are gone from it.
+const FROM: i32 = REGS + 8;
+
+const GONE: i32 = REGS + 9;
+
+// The order of the bit planes, and which bits before a bit make its guess.
+const ORDER: i32 = REGS + 10;
+
+const LOOK: i32 = REGS + 11;
+
+// The bits that came out, the plane of the last one, and the byte of the
+// second plane that waits, or -1.
+const COUNT: i32 = REGS + 12;
+
+const PLANE: i32 = REGS + 13;
+
+const HELD: i32 = REGS + 14;
+
+// The right guesses that a run of each code still has, and 1 for a wrong one
+// after them.
+const RIGHT: i32 = REGS + 16;
+
+const WRONG: i32 = REGS + 24;
+
+// The last bits of each plane.
+const PAST: i32 = REGS + 32;
+
+// The step of each guess in STEPS, and its value.
+const STEP: i32 = REGS + 40;
+
+const VALUE: i32 = REGS + 72;
+
+const END: i32 = REGS + 104;
+
+// For each step of a guess: its code, and the steps after a run with no wrong
+// guess and after a wrong guess, each in 8 bits.
+const STEPS: i32[] = [
+  0x001919,
+  0x000201,
+  0x000301,
+  0x000402,
+  0x000503,
+  0x010604,
+  0x010705,
+  0x010806,
+  0x010907,
+  0x020A08,
+  0x020B09,
+  0x020C0A,
+  0x020D0B,
+  0x030E0C,
+  0x030F0D,
+  0x03100E,
+  0x03110F,
+  0x041210,
+  0x041311,
+  0x051412,
+  0x051513,
+  0x061614,
+  0x061715,
+  0x071816,
+  0x071817,
+  0x001A01,
+  0x011B02,
+  0x021C04,
+  0x031D08,
+  0x041E0C,
+  0x051F10,
+  0x062012,
+  0x071816,
+];
+
+function get(g: block.Block, word: i32): i32 {
+  block.get(g, word)
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+// The place in the ROM of the address `a` of one of the last 64 banks.
+pub function place(g: block.Block, a: i32): i32 {
+  (get(g, PARTS + (a >> 20 & 3)) & 15) << 20 | a & 0xFFFFF
+}
+
+pub function start(g: block.Block): () {
+  for k in 0..4 {
+    set(g, PARTS + k, k);
+  }
+}
+
+// The registers are at 4800 in the banks with registers.
+function register(a: i32): bool {
+  (a & 0x40FFF8) == 0x4800
+}
+
+// The byte at `a`, or -1 for no byte of the chip.
+pub function load(g: block.Block, a: i32): i32 {
+  if register(a) { get(g, REGS + (a & 7)) } else { -1 }
+}
+
+// The byte `v` goes to `a`. The result is false if the chip has nothing at
+// that address.
+pub function store(g: block.Block, a: i32, v: i32): bool {
+  if register(a) {
+    set(g, REGS + (a & 7), v);
+  }
+  register(a)
+}
+
+// The address is of a register that chooses the part of the ROM.
+pub function chooses(a: i32): bool {
+  (a & 0x40FFFC) == 0x4804
+}
+
+// The channel `n` starts a copy from `a`. The result is true if the chip
+// unpacks its bytes. It does so one time for each order of the program.
+pub function begins(g: block.Block, n: i32, a: i32): bool {
+  let on = get(g, ALLOWED) & get(g, ARMED) & 1 << n;
+  if on == 0 || a < 0xC00000 {
+    return false;
+  }
+  set(g, ARMED, get(g, ARMED) & ~on);
+  for w in COUNT..END {
+    set(g, w, 0);
+  }
+  set(g, HELD, -1);
+  set(g, FROM, a);
+  let head = packed(g, 0);
+  set(g, ORDER, head >> 6);
+  set(g, LOOK, head >> 4 & 3);
+  set(g, PLANE, [1, 7, 3, 0][head >> 6]);
+  set(g, GONE, 4);
+  true
+}
+
+// The packed byte `k` bytes after the present one.
+function packed(g: block.Block, k: i32): i32 {
+  let a = get(g, FROM) + k & 0x3FFFFF | 0xC00000;
+  block.byte(g, get(g, state.READS / 4 + (a >> 13)) + (a & 0x1FFF))
+}
+
+// The next run of the code `code`. The bit 0 tells that no guess is wrong in
+// the longest run. Else `code` bits tell the length, with the last bit first,
+// and a wrong guess comes after it.
+function run_read(g: block.Block, code: i32): () {
+  let gone = get(g, GONE);
+  let bits = (packed(g, 0) << 8 | packed(g, 1)) << gone & 0xFFFF;
+  let ends = bits >> 15;
+  let used = gone + 1 + ends * code;
+  let length = 1 << code;
+  if ends != 0 {
+    length = 0;
+    for k in 0..code {
+      length |= (~bits >> 14 - k & 1) << k;
+    }
+  }
+  set(g, RIGHT + code, length);
+  set(g, WRONG + code, ends);
+  set(g, FROM, get(g, FROM) + (used >> 3));
+  set(g, GONE, used & 7);
+}
+
+// The next bit for the guess `k`.
+function guessed(g: block.Block, k: i32): i32 {
+  let step = get(g, STEP + k);
+  let code = STEPS[step] >> 16;
+  if (get(g, RIGHT + code) | get(g, WRONG + code)) == 0 {
+    run_read(g, code);
+  }
+  let value = get(g, VALUE + k);
+  let left = get(g, RIGHT + code) - 1;
+  if left < 0 {
+    set(g, WRONG + code, 0);
+    set(g, STEP + k, STEPS[step] & 0xFF);
+    if step < 2 {
+      set(g, VALUE + k, value ^ 1);
+    }
+    return value ^ 1;
+  }
+  set(g, RIGHT + code, left);
+  if left == 0 && get(g, WRONG + code) == 0 {
+    set(g, STEP + k, STEPS[step] >> 8 & 0xFF);
+  }
+  value
+}
+
+// The plane of the bit `n`. Two planes take turns for 8 lines of 8 pixels, or
+// each bit of a byte has its own plane.
+function plane(g: block.Block, n: i32): i32 {
+  let order = get(g, ORDER);
+  if order == 3 {
+    return n & 7;
+  }
+  let was = get(g, PLANE) ^ 1;
+  if order == 0 || (n & 0x7F) != 0 { was } else { was + 2 & (if order == 1 { 7 } else { 3 }) }
+}
+
+// The next bit. Its guess comes from the pixels to the left and above it.
+function bit(g: block.Block): i32 {
+  let n = get(g, COUNT);
+  let p = plane(g, n);
+  set(g, PLANE, p);
+  set(g, COUNT, n + 1);
+  let past = get(g, PAST + p);
+  let above = match get(g, LOOK) {
+    0 => (past & 0x1C0) >> 5 | past & 1,
+    1 => (past & 0x180) >> 5 | past & 1,
+    2 => (past & 0xC0) >> 5 | past & 1,
+    _ => (past & 0x180) >> 5 | past & 3,
+  };
+  let v = guessed(g, (p & 1) << 4 | above);
+  set(g, PAST + p, (past << 1 | v) & 0x1FF);
+  v
+}
+
+// The next byte that comes out.
+pub function next(g: block.Block): i32 {
+  let held = get(g, HELD);
+  if held >= 0 {
+    set(g, HELD, -1);
+    return held;
+  }
+  let one = 0;
+  if get(g, ORDER) == 3 {
+    for k in 0..8 {
+      one |= bit(g) << k;
+    }
+    return one;
+  }
+  let two = 0;
+  for k in 0..8 {
+    one = one << 1 | bit(g);
+    two = two << 1 | bit(g);
+  }
+  set(g, HELD, two);
+  one
+}

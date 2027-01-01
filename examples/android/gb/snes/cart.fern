@@ -6,6 +6,7 @@ import "../block";
 import "./plotter";
 import "./second";
 import "./state";
+import "./unpack";
 
 // `skip` is the bytes that a copier put before the ROM. `mapping` is 0 for
 // a ROM in halves of a bank, 1 for whole banks, and 2 for whole banks with
@@ -139,6 +140,17 @@ function dsp_number(rom: [u8], at: i32): i32 {
   if fast && byte(rom, at + 0x1A) == 0xB2 { 3 } else { 1 }
 }
 
+// The word of a chip that is not a DSP, or 0.
+function own_part(name: string): i32 {
+  match name {
+    "SA-1" => state.SECOND,
+    "Super FX" => state.PLOTTER,
+    "S-DD1" => state.UNPACKER,
+    "OBC1" => state.LISTER,
+    _ => 0,
+  }
+}
+
 // The word of the chip of the cartridge with its header at `at`, or why the
 // machine cannot run it.
 function part(rom: [u8], at: i32, mapping: i32): Result[i32, string] {
@@ -146,11 +158,9 @@ function part(rom: [u8], at: i32, mapping: i32): Result[i32, string] {
   if name.len() == 0 {
     return Ok(0);
   }
-  if name == "SA-1" {
-    return Ok(state.SECOND);
-  }
-  if name == "Super FX" {
-    return Ok(state.PLOTTER);
+  let own = own_part(name);
+  if own != 0 {
+    return Ok(own);
   }
   let number = dsp_number(rom, at);
   if name != "DSP" || number != 1 {
@@ -199,7 +209,11 @@ pub function header(rom: [u8]): Result[Header, string] {
   let title = title_at(rom, at);
   let ram = byte(rom, at + 0x18);
   let part = part(rom, at, mapping)?;
-  let bytes = if part == state.PLOTTER { plotter_ram(rom, at) } else if ram == 0 || ram > 7 { 0 } else { 0x400 << ram };
+  let bytes = match part {
+    state.PLOTTER => plotter_ram(rom, at),
+    state.LISTER => 0x2000,
+    _ => if ram == 0 || ram > 7 { 0 } else { 0x400 << ram },
+  };
   Ok(Header { title: title, skip: skip, mapping: mapping, chip: chip, ram: bytes, battery: [2, 5, 6, 10].contains(chip & 15), part: part, slow: slow_country(byte(rom, at + 0x19)) })
 }
 
@@ -296,6 +310,14 @@ function plotter_pages(g: block.Block, size: i32): () {
   }
 }
 
+// The chip S-DD1 chooses the parts of the ROM that show in the last banks.
+pub function unpacker_pages(g: block.Block): () {
+  for page in 0x600..0x800 {
+    let at = unpack.place(g, page << 13);
+    block.set(g, state.READS / 4 + page, state.ROM + folded(at, block.get(g, state.ROM_BYTES)));
+  }
+}
+
 // The bytes of the block for the ROM `rom` with the header `h`.
 pub function block_bytes(h: Header, rom: [u8]): i32 {
   state.ROM + rom.len() - h.skip + (if h.part == state.SECOND { second.TWIN_BYTES + 16 } else { 0 })
@@ -314,6 +336,10 @@ pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   if h.part == state.PLOTTER {
     plotter_pages(g, size);
     plotter.start(g);
+  }
+  if h.part == state.UNPACKER {
+    unpack.start(g);
+    unpacker_pages(g);
   }
   if h.part == state.SECOND {
     second.start(g, state.ROM + size + 15 & ~15);

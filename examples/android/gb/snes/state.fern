@@ -143,6 +143,11 @@ pub const TWIN: i32 = 5;
 // The chip Super FX.
 pub const PLOTTER: i32 = 6;
 
+// The chips S-DD1 and OBC1.
+pub const UNPACKER: i32 = 7;
+
+pub const LISTER: i32 = 8;
+
 // The bytes from this block to the other one of the two.
 pub const OTHER: i32 = 130;
 
