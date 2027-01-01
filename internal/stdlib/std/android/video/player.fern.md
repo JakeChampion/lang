@@ -53,6 +53,7 @@ This method does not add audio decode or establish physical lip-sync accuracy.
 ```fern
 <<*>>=
 // This module controls Android video presentation, pause, seek, and software recovery.
+import "std/android/native_window";
 import "std/android/video";
 import "std/android/video/capabilities";
 import "std/android/video/extractor";
@@ -61,17 +62,17 @@ import "std/video/frame";
 import "std/video/playback_clock";
 import "std/android/audio";
 
-pub struct Player { reader: extractor.Extractor, decoder: video.Decoder, decoder_live: bool, format: video.CodecFormat, info: capabilities.CodecInfo, request: capabilities.Request, policy: capabilities.Policy, limits: frame.Limits, window: usize, clock: Option[playback_clock.Clock], pending: Option[video.OutputBuffer], paused: bool, input_eos: bool, output_eos: bool, failed: bool, config_next: i32, target_us: i64, last_input_us: i64, last_frame_us: i64, recovery_us: i64, fallback_used: bool, scheduled_frames: i64, dropped_frames: i64 }
+pub struct Player { reader: extractor.Extractor, decoder: video.Decoder, decoder_live: bool, format: video.CodecFormat, info: capabilities.CodecInfo, request: capabilities.Request, policy: capabilities.Policy, limits: frame.Limits, window: native_window.Window, clock: Option[playback_clock.Clock], pending: Option[video.OutputBuffer], paused: bool, input_eos: bool, output_eos: bool, failed: bool, config_next: i32, target_us: i64, last_input_us: i64, last_frame_us: i64, recovery_us: i64, fallback_used: bool, scheduled_frames: i64, dropped_frames: i64 }
 
 pub enum Event { Idle, FrameScheduled(i64), FrameDropped(i64), FormatChanged(video.OutputFormat), Recovered(capabilities.CodecInfo), End, Failure(frame.VideoError) }
 
 pub struct Tick { player: Player, event: Event }
 
-pub function (own player: Player) replace_surface(window: usize): Tick {
+pub function (own player: Player) replace_surface(window: native_window.Window): Tick {
   if !player.decoder_live || player.failed {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if window == 0 as usize {
+  if window.is_none() {
     return Tick { player: player, event: Failure(frame.Header) };
   }
   match player.decoder.set_output_surface(window) {
@@ -118,7 +119,7 @@ function request_for(format: video.CodecFormat): Result[capabilities.Request, fr
   Ok(capabilities.Request { mime: format.text("mime", 128)?, width: format.integer("width", 0), height: format.integer("height", 0), encoder: false, frame_rate: format.integer("frame-rate", 0), bitrate: 0, profile: format.integer("profile", 0), level: format.integer("level", 0), color_format: 0 })
 }
 
-function open_track_decoder(env: jni.Env, api_level: i32, format: video.CodecFormat, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[video.SelectedDecoder, frame.VideoError] {
+function open_track_decoder(env: jni.Env, api_level: i32, format: video.CodecFormat, window: native_window.Window, policy: capabilities.Policy, limits: frame.Limits): Result[video.SelectedDecoder, frame.VideoError] {
   let request = request_for(format)?;
   if !capabilities.valid(request) {
     return Err(frame.Unsupported);
@@ -127,7 +128,7 @@ function open_track_decoder(env: jni.Env, api_level: i32, format: video.CodecFor
   match video.select_format(format, window, request, infos, policy, limits) { Ok(value) => Ok(value), Err(e) => Err(e.error) }
 }
 
-function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, track: i32, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
+function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, track: i32, window: native_window.Window, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
   let format = reader.track_format(track)?;
   let selected = match open_track_decoder(env, api_level, format, window, policy, limits) { Ok(value) => value, Err(e) => { let _ = format.close(); return Err(e); } };
   match reader.select_track(track) {
@@ -142,8 +143,8 @@ function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, t
   Ok(Player { reader: reader, decoder: selected.decoder, decoder_live: true, format: format, info: selected.info, request: request, policy: policy, limits: limits, window: window, clock: None, pending: None, paused: false, input_eos: false, output_eos: false, failed: false, config_next: 2, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 0i64, dropped_frames: 0i64 })
 }
 
-pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i64, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
-  if window == 0 as usize {
+pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i64, window: native_window.Window, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
+  if window.is_none() {
     return Err(frame.Header);
   }
   let reader = extractor.open(fd, offset, length, limits.max_packet_bytes)?;

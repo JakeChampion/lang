@@ -1,6 +1,7 @@
 // Checks tags.fern in a shared library on the host, because a program
 // cannot import std/android/nfc. `check` gives one digit for each group of
 // checks, in sequence: 1 when the group passes, and 2 when it fails.
+import "std/android";
 import "std/android/nfc";
 import "std/jni";
 import "./reader";
@@ -119,7 +120,7 @@ function inputs(): bool {
 // A phone with no NFC starts no reader mode, gives no link, and does no
 // operation.
 function no_adapter(): bool {
-  let d = tags.device(0 as usize, None);
+  let d = tags.device(unsafe { android.app_from_raw(0 as usize) }, None);
   let link = tag.Link { held: unsafe { jni.global_from_raw(LINK) }, tech: tag.Ndef };
   d.stop();
   d.close(link);

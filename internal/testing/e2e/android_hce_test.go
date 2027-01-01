@@ -16,18 +16,19 @@ func TestAndroidHce(t *testing.T) {
 import "std/android/hce";
 import "std/jni";
 pub function on_command(e: usize, service: usize, apdu: usize): usize {
-  return hce.command(unsafe { jni.env_from_raw(e) }, service, apdu, 0 as usize);
+  return unsafe { hce.command(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, unsafe { jni.object_from_raw(apdu) }, 0 as usize) };
 }
 pub function on_deactivated(e: usize, reason: i32): () {
   hce.deactivated(unsafe { jni.env_from_raw(e) }, reason);
 }
 pub function on_destroy(e: usize, service: usize): () {
-  hce.destroyed(unsafe { jni.env_from_raw(e) }, service);
+  hce.destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
 // Answers the command of the message with its bytes in the opposite order
 // and the status 9000. It is the number of bytes of the command, or -1
 // when the message is no command.
-pub function answer(ctx: usize, kind: i32, arg: usize): i32 {
+pub function answer(raw: usize, kind: i32, arg: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(hce.Command(card, bytes)) = hce.event(android.Posted(kind, arg)) else {
     return -1;
   };
@@ -41,7 +42,8 @@ pub function answer(ctx: usize, kind: i32, arg: usize): i32 {
   return bytes.len();
 }
 // Lets the command of the message go with no response.
-pub function drop(ctx: usize, kind: i32, arg: usize): i32 {
+pub function drop(raw: usize, kind: i32, arg: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(hce.Command(card, bytes)) = hce.event(android.Posted(kind, arg)) else {
     return -1;
   };

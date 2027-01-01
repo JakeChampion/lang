@@ -13,7 +13,9 @@ import "./control";
 import "./sound";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -64,7 +66,7 @@ function quiet(stream: Cell[audio.Stream]): () {
   stream.set(audio.no_stream());
 }
 
-function device(ctx: usize, stream: Cell[audio.Stream]): control.Device {
+function device(ctx: android.App, stream: Cell[audio.Stream]): control.Device {
   control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
@@ -81,7 +83,8 @@ function device(ctx: usize, stream: Cell[audio.Stream]): control.Device {
   }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
   let stream = cell_new(audio.no_stream());
   let first = control.new(device(ctx, stream), android.data_dir(ctx));

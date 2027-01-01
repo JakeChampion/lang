@@ -549,8 +549,8 @@ func TestStdJNIDispatch(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function probe1(env: usize, cls: usize, jenv: usize, idx: usize, a0: usize): i32 {
-    return jni.call1(unsafe { jni.env_from_raw(jenv) }, idx as i32, a0) as i32;
+function probe1(env: usize, cls: usize, jenv: usize, a0: usize): i32 {
+    return jni.throw(unsafe { jni.env_from_raw(jenv) }, unsafe { jni.object_from_raw(a0) });
 }
 function main(): i32 { return 0; }`
 	so := selfHostSharedX86(t, src, "probe1")
@@ -565,13 +565,13 @@ static long inc(void* env, long x){ (void)env; return x + 1; }
 int main(int c, char** v){
   void* h = dlopen(v[1], RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
   void* table[16] = {0};
-  table[5] = (void*)inc;
+  table[13] = (void*)inc;
   void* tptr = table;        /* pointer to table[0]            */
   void* env  = &tptr;        /* JNIEnv* = &(table pointer)     */
-  int (*probe)(long,long,long,long,long) =
-      (int(*)(long,long,long,long,long)) dlsym(h, "probe1");
+  int (*probe)(long,long,long,long) =
+      (int(*)(long,long,long,long)) dlsym(h, "probe1");
   if(!probe) return 101;
-  return probe(0, 0, (long)env, 5, 41);
+  return probe(0, 0, (long)env, 41);
 }`
 	cPath := filepath.Join(dir, "loader.c")
 	if err := os.WriteFile(cPath, []byte(loader), 0o644); err != nil {
@@ -584,7 +584,7 @@ int main(int c, char** v){
 	cmd := exec.Command(ld, soPath)
 	out, _ := cmd.CombinedOutput()
 	if code := cmd.ProcessState.ExitCode(); code != 42 {
-		t.Fatalf("jni.call1 dispatch = %d, want 42 (out=%q)", code, out)
+		t.Fatalf("jni.throw dispatch = %d, want 42 (out=%q)", code, out)
 	}
 }
 
@@ -601,7 +601,7 @@ function probe_find(env: usize, cls: usize, jenv: usize): i32 {
     return jni.find_class(unsafe { jni.env_from_raw(jenv) }, "java/lang/String").raw() as i32;
 }
 function probe_newstr(env: usize, cls: usize, jenv: usize, a0: usize): i32 {
-    return jni.new_string_utf(unsafe { jni.env_from_raw(jenv) }, a0).raw() as i32;
+    return unsafe { jni.new_string_utf(unsafe { jni.env_from_raw(jenv) }, a0).raw() as i32 };
 }
 function main(): i32 { return 0; }`
 	exps := []string{"probe_find", "probe_newstr"}
@@ -821,16 +821,16 @@ function churn(env: usize, n: i32): usize {
   while (i < n) {
     last = jni.new_string(unsafe { jni.env_from_raw(env) }, "hello, " + i.to_string()).raw();
     let name: usize = jni.cstr("java/lang/String" + i.to_string());
-    let args: usize = jni.jvalues([name, i as usize]);
-    let zeros: usize = jni.jvalue_alloc(3);
+    let args = jni.jvalues([name, i as usize]);
+    let zeros = jni.jvalue_alloc(3);
     unsafe {
-      if (__load_i64(args + 8) != i as i64 || __load_i64(zeros + 16) != 0) {
+      if (__load_i64(args.raw() + 8) != i as i64 || __load_i64(zeros.raw() + 16) != 0) {
         return 0;
       }
     }
-    jni.free_buffer(zeros);
-    jni.free_buffer(args);
-    jni.free_buffer(name);
+    jni.free_args(zeros);
+    jni.free_args(args);
+    unsafe { jni.free_buffer(name); }
     i = i + 1;
   }
   return last;
@@ -905,26 +905,26 @@ function p_checked(env: usize, cls: usize, j: usize): i32 {
     match (jni.check(unsafe { jni.env_from_raw(j) })) { Err(_) => { return 1; }, Ok(_) => { return 0; } }
 }
 function p_void_failed(env: usize, cls: usize, j: usize): i32 {
-    if (jni.call_void(unsafe { jni.env_from_raw(j) }, 44 as usize, "run", "()V", [])) { return 0; }
+    if (jni.call_void(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(44 as usize) }, "run", "()V", [])) { return 0; }
     return 1;
 }
 function p_optional(env: usize, cls: usize, j: usize): usize {
     return match (jni.optional_method_id(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, "m", "()V")) { Some(m) => m.raw(), None => 0 as usize };
 }
-function p_throw(env: usize, cls: usize, j: usize): i32 { return jni.throw(unsafe { jni.env_from_raw(j) }, 0 as usize); }
+function p_throw(env: usize, cls: usize, j: usize): i32 { return jni.throw(unsafe { jni.env_from_raw(j) }, jni.null()); }
 function p_thrownew(env: usize, cls: usize, j: usize): i32 { return jni.throw_new(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, "boom"); }
 function p_excocc(env: usize, cls: usize, j: usize): i32 { return jni.exception_occurred(unsafe { jni.env_from_raw(j) }).raw() as i32; }
 function p_excdesc(env: usize, cls: usize, j: usize): i32 { return jni.exception_describe(unsafe { jni.env_from_raw(j) }) as i32; }
 function p_excclr(env: usize, cls: usize, j: usize): i32 { return jni.exception_clear(unsafe { jni.env_from_raw(j) }) as i32; }
-function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_global_ref(unsafe { jni.env_from_raw(j) }, 0 as usize).raw() as i32; }
+function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_global_ref(unsafe { jni.env_from_raw(j) }, jni.null()).raw() as i32; }
 function p_delglobal(env: usize, cls: usize, j: usize): i32 { return jni.delete_global_ref(unsafe { jni.env_from_raw(j) }, unsafe { jni.global_from_raw(0 as usize) }) as i32; }
 function p_dellocal(env: usize, cls: usize, j: usize): i32 { return jni.delete_local_ref(unsafe { jni.env_from_raw(j) }, unsafe { jni.local_from_raw(0 as usize) }) as i32; }
-function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(unsafe { jni.env_from_raw(j) }, 0 as usize).raw() as i32; }
+function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(unsafe { jni.env_from_raw(j) }, jni.null()).raw() as i32; }
 function p_super(env: usize, cls: usize, j: usize): i32 { return jni.get_superclass(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }).raw() as i32; }
 function p_assign(env: usize, cls: usize, j: usize): i32 { return jni.is_assignable_from(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.class_from_raw(0 as usize) }); }
-function p_same(env: usize, cls: usize, j: usize): i32 { return jni.is_same_object(unsafe { jni.env_from_raw(j) }, 0 as usize, 0 as usize); }
+function p_same(env: usize, cls: usize, j: usize): i32 { return jni.is_same_object(unsafe { jni.env_from_raw(j) }, jni.null(), jni.null()); }
 function p_alloc(env: usize, cls: usize, j: usize): i32 { return jni.alloc_object(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }).raw() as i32; }
-function p_instof(env: usize, cls: usize, j: usize): i32 { return jni.is_instance_of(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.class_from_raw(0 as usize) }); }
+function p_instof(env: usize, cls: usize, j: usize): i32 { return jni.is_instance_of(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.class_from_raw(0 as usize) }); }
 function main(): i32 { return 0; }`
 	probes := []struct {
 		fn   string
@@ -1015,12 +1015,12 @@ func TestStdJNIFieldAccessors(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }); }
-function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }); }
-function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }).raw(); }
-function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }, v); }
+function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }); }
+function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }); }
+function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }).raw(); }
+function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }, v); }
 function g_sint(env: usize, cls: usize, j: usize): i32 { return jni.get_static_int_field(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.static_field_id_from_raw(0 as usize) }); }
-function arrlen(env: usize, cls: usize, j: usize, a: usize): i32 { return jni.get_array_length(unsafe { jni.env_from_raw(j) }, a); }
+function arrlen(env: usize, cls: usize, j: usize, a: usize): i32 { return jni.get_array_length(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(a) }); }
 function main(): i32 { return 0; }`
 	exps := []string{"g_int", "g_long", "g_obj", "s_int", "g_sint", "arrlen"}
 	so := selfHostSharedX86(t, src, exps...)
@@ -1123,8 +1123,8 @@ func TestStdJNIFloatFieldAccessors(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function p_float(env: usize, cls: usize, j: usize): i32 { return (jni.get_float_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }) * (4.0 as f32)) as i32; }
-function p_double(env: usize, cls: usize, j: usize): i32 { return (jni.get_double_field(unsafe { jni.env_from_raw(j) }, 0 as usize, unsafe { jni.field_id_from_raw(0 as usize) }) * 4.0) as i32; }
+function p_float(env: usize, cls: usize, j: usize): i32 { return (jni.get_float_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) * (4.0 as f32)) as i32; }
+function p_double(env: usize, cls: usize, j: usize): i32 { return (jni.get_double_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) * 4.0) as i32; }
 function p_sdouble(env: usize, cls: usize, j: usize): i32 { return (jni.get_static_double_field(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.static_field_id_from_raw(0 as usize) }) * 4.0) as i32; }
 function main(): i32 { return 0; }`
 	exps := []string{"p_float", "p_double", "p_sdouble"}
@@ -1237,13 +1237,13 @@ func TestStdJNICallMethodA(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_int(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return jni.call_int_method_a(unsafe { jni.env_from_raw(j) }, obj, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([10 as usize, 20 as usize, 12 as usize]));
+    return jni.call_int_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([10 as usize, 20 as usize, 12 as usize]));
 }
 function p_dbl(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, obj, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([3 as usize, 4 as usize])) * 4.0) as i32;
+    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([3 as usize, 4 as usize])) * 4.0) as i32;
 }
 function p_void(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    jni.call_void_method_a(unsafe { jni.env_from_raw(j) }, obj, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([7 as usize]));
+    jni.call_void_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([7 as usize]));
     return 0;
 }
 function main(): i32 { return 0; }`
@@ -1310,7 +1310,7 @@ function p_void(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
 function p_more(env: usize, cls: usize, j: usize): i32 {
     let k = unsafe { jni.class_from_raw(0 as usize) };
     let m = unsafe { jni.static_method_id_from_raw(0 as usize) };
-    let a = 0 as usize;
+    let a = jni.no_args();
     if (jni.call_static_boolean_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 1) { return 1; }
     if (jni.call_static_long_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 5000000000 as usize) { return 2; }
     if (jni.call_static_float_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 1.5f32) { return 3; }
@@ -1318,8 +1318,8 @@ function p_more(env: usize, cls: usize, j: usize): i32 {
     return 42;
 }
 function p_str(env: usize, cls: usize, j: usize, s: usize, m: usize): i32 {
-    let text: string = jni.string_of(unsafe { jni.env_from_raw(j) }, s);
-    if (text != "h\u{e9}llo\x00🌿�X�" || jni.string_of(unsafe { jni.env_from_raw(j) }, 0 as usize) != "") {
+    let text: string = jni.string_of(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(s) });
+    if (text != "h\u{e9}llo\x00🌿�X�" || jni.string_of(unsafe { jni.env_from_raw(j) }, jni.null()) != "") {
         return 0 - text.len();
     }
     return text.len();
@@ -1387,11 +1387,11 @@ func TestStdJNIJvalueFloatArgs(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    let a: usize = jni.jvalue_alloc(3);
+    let a = jni.jvalue_alloc(3);
     a = jni.jvalue_set_f64(a, 0, 2.5);
     a = jni.jvalue_set_int(a, 1, 4 as usize);
     a = jni.jvalue_set_f32(a, 2, 1.5 as f32);
-    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, obj, unsafe { jni.method_id_from_raw(m) }, a) * 4.0) as i32;
+    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, a) * 4.0) as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"p"}

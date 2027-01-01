@@ -27,7 +27,9 @@ import "./control";
 import "./sample";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -36,7 +38,7 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.read.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
@@ -75,7 +77,7 @@ function lock(window: usize): draw.Frame {
 // The fonts of the system for a book: the upright fonts and the italic
 // fonts of each family. The first family is the family of a book that
 // names none.
-function book_fonts(ctx: usize): page.Fonts {
+function book_fonts(ctx: android.App): page.Fonts {
   let out = page.fonts();
   for family in FAMILIES {
     let fs = text.system_with_italics(ctx, family, WEIGHTS, WEIGHTS);
@@ -100,7 +102,7 @@ function bytes_of(fd: i32): u8[] {
 
 // The bytes of the book of the intent of the activity, one time for each
 // intent. An intent with no book gives None.
-function given(ctx: usize): Option[u8[]] {
+function given(ctx: android.App): Option[u8[]] {
   let i = intents.take(ctx)?;
   let uri = intents.data(ctx, i);
   intents.release(ctx, i);
@@ -116,49 +118,49 @@ function given(ctx: usize): Option[u8[]] {
   Some(bytes)
 }
 
-function kept(ctx: usize, bytes: u8[]): () {
+function kept(ctx: android.App, bytes: u8[]): () {
   if let Err(_) = filesystem.write_bytes(android.data_dir(ctx) + BOOK, bytes) {
     log.warn("read: the app cannot keep the book");
   }
 }
 
-function browse(ctx: usize, uri: string): () {
+function browse(ctx: android.App, uri: string): () {
   if !intents.browse(ctx, uri) {
     log.warn("read: no app shows the link");
   }
 }
 
-function saved(ctx: usize, text: string): () {
+function saved(ctx: android.App, text: string): () {
   if let Err(_) = filesystem.write(android.data_dir(ctx) + PLACE, text) {
     log.warn("read: the app cannot save the place");
   }
 }
 
-function say(ctx: usize, mouth: Option[voice.Voice], words: string): () {
+function say(ctx: android.App, mouth: Option[voice.Voice], words: string): () {
   if let Some(v) = mouth {
     voice.say(ctx, v, words);
   }
 }
 
-function voice_in(ctx: usize, mouth: Option[voice.Voice], language: string): () {
+function voice_in(ctx: android.App, mouth: Option[voice.Voice], language: string): () {
   if let Some(v) = mouth {
     voice.set_language(ctx, v, language);
   }
 }
 
-function hush(ctx: usize, mouth: Option[voice.Voice]): () {
+function hush(ctx: android.App, mouth: Option[voice.Voice]): () {
   if let Some(v) = mouth {
     voice.stop(ctx, v);
   }
 }
 
-function copied(ctx: usize, words: string): () {
+function copied(ctx: android.App, words: string): () {
   if !clipboard.set_text(ctx, "Fern Read", words) {
     log.info("read: the clipboard did not take the text");
   }
 }
 
-function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
+function device(ctx: android.App, mouth: Option[voice.Voice]): control.Device {
   control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
@@ -215,7 +217,8 @@ function stepped(own a: control.App, e: android.Event): control.App {
   a
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.volume_keys(ctx, true);
   let density = android.density(ctx) as f64 / 160.0;
   let ui = text.system(ctx, CONTROLS, WEIGHTS);

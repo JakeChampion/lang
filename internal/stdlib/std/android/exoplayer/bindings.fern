@@ -48,8 +48,8 @@ pub function (c: SurfaceClass) release(e: jni.Env): () {
 // android.view.Surface.release()V
 pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_release_, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_release_, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -68,8 +68,8 @@ pub function (c: SurfaceClass) set_frame_rate(e: jni.Env, self: Surface, a0: f32
   jni.jvalue_set_f32(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  jni.invoke(e, 9, self.ref, id, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), id, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -119,8 +119,8 @@ pub function (c: SurfaceTextureClass) release(e: jni.Env): () {
 // android.graphics.SurfaceTexture.release()V
 pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_release_, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_release_, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -212,8 +212,8 @@ pub function (c: ListClass) release(e: jni.Env): () {
 pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_get, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -221,8 +221,8 @@ pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Obj
 // java.util.List.size()I
 pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_size, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_size, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -278,7 +278,7 @@ pub function (c: AtomicLongArrayClass) new(e: jni.Env, a0: i32): Result[AtomicLo
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AtomicLongArray { ref: got })
 }
@@ -287,8 +287,8 @@ pub function (c: AtomicLongArrayClass) new(e: jni.Env, a0: i32): Result[AtomicLo
 pub function (c: AtomicLongArrayClass) get(e: jni.Env, self: AtomicLongArray, a0: i32): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 6, self.ref, c.id_get, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 6, self.object(), c.id_get, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
 }
@@ -298,8 +298,8 @@ pub function (c: AtomicLongArrayClass) set(e: jni.Env, self: AtomicLongArray, a0
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_long(args, 1, a1);
-  jni.invoke(e, 9, self.ref, c.id_set, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_set, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -351,8 +351,8 @@ pub function (c: AtomicReferenceClass) release(e: jni.Env): () {
 // java.util.concurrent.atomic.AtomicReference.get()Ljava/lang/Object;
 pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -360,9 +360,9 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
 // java.util.concurrent.atomic.AtomicReference.set(Ljava/lang/Object;)V
 pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  jni.invoke(e, 9, self.object(), c.id_set, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -458,7 +458,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
 }
@@ -466,8 +466,8 @@ pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttr
 // androidx.media3.common.AudioAttributes.Builder.build()Landroidx/media3/common/AudioAttributes;
 pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttributes_Builder): Result[AudioAttributes, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes { ref: got })
 }
@@ -476,8 +476,8 @@ pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttr
 pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_content_type, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_content_type, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
 }
@@ -486,8 +486,8 @@ pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self
 pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_usage, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_usage, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
 }
@@ -584,9 +584,9 @@ pub function (c: ExoPlayer_BuilderClass) release(e: jni.Env): () {
 // androidx.media3.exoplayer.ExoPlayer.Builder.<init>(Landroid/content/Context;)V
 pub function (c: ExoPlayer_BuilderClass) new(e: jni.Env, a0: Context): Result[ExoPlayer_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ExoPlayer_Builder { ref: got })
 }
@@ -594,8 +594,8 @@ pub function (c: ExoPlayer_BuilderClass) new(e: jni.Env, a0: Context): Result[Ex
 // androidx.media3.exoplayer.ExoPlayer.Builder.build()Landroidx/media3/exoplayer/ExoPlayer;
 pub function (c: ExoPlayer_BuilderClass) build(e: jni.Env, self: ExoPlayer_Builder): Result[ExoPlayer, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ExoPlayer { ref: got })
 }
@@ -603,10 +603,10 @@ pub function (c: ExoPlayer_BuilderClass) build(e: jni.Env, self: ExoPlayer_Build
 // androidx.media3.exoplayer.ExoPlayer.Builder.setAudioAttributes(Landroidx/media3/common/AudioAttributes;Z)Landroidx/media3/exoplayer/ExoPlayer$Builder;
 pub function (c: ExoPlayer_BuilderClass) set_audio_attributes(e: jni.Env, self: ExoPlayer_Builder, a0: AudioAttributes, a1: bool): Result[ExoPlayer_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, 0, self.ref, c.id_set_audio_attributes, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_audio_attributes, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ExoPlayer_Builder { ref: got })
 }
@@ -706,9 +706,9 @@ pub function (c: PlayerClass) release(e: jni.Env): () {
 // androidx.media3.common.Player.addListener(Landroidx/media3/common/Player$Listener;)V
 pub function (c: PlayerClass) add_listener(e: jni.Env, self: Player, a0: Player_Listener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_add_listener, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_add_listener, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -716,9 +716,9 @@ pub function (c: PlayerClass) add_listener(e: jni.Env, self: Player, a0: Player_
 // androidx.media3.common.Player.addMediaItem(Landroidx/media3/common/MediaItem;)V
 pub function (c: PlayerClass) add_media_item(e: jni.Env, self: Player, a0: MediaItem): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_add_media_item, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_add_media_item, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -726,8 +726,8 @@ pub function (c: PlayerClass) add_media_item(e: jni.Env, self: Player, a0: Media
 // androidx.media3.common.Player.clearMediaItems()V
 pub function (c: PlayerClass) clear_media_items(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_clear_media_items, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_clear_media_items, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -735,8 +735,8 @@ pub function (c: PlayerClass) clear_media_items(e: jni.Env, self: Player): Resul
 // androidx.media3.common.Player.clearVideoSurface()V
 pub function (c: PlayerClass) clear_video_surface(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_clear_video_surface, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_clear_video_surface, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -744,8 +744,8 @@ pub function (c: PlayerClass) clear_video_surface(e: jni.Env, self: Player): Res
 // androidx.media3.common.Player.getCurrentMediaItemIndex()I
 pub function (c: PlayerClass) get_current_media_item_index(e: jni.Env, self: Player): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_current_media_item_index, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_current_media_item_index, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -753,8 +753,8 @@ pub function (c: PlayerClass) get_current_media_item_index(e: jni.Env, self: Pla
 // androidx.media3.common.Player.getCurrentPosition()J
 pub function (c: PlayerClass) get_current_position(e: jni.Env, self: Player): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 6, self.ref, c.id_get_current_position, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 6, self.object(), c.id_get_current_position, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
 }
@@ -762,8 +762,8 @@ pub function (c: PlayerClass) get_current_position(e: jni.Env, self: Player): Re
 // androidx.media3.common.Player.getCurrentTracks()Landroidx/media3/common/Tracks;
 pub function (c: PlayerClass) get_current_tracks(e: jni.Env, self: Player): Result[Tracks, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_current_tracks, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_current_tracks, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Tracks { ref: got })
 }
@@ -771,8 +771,8 @@ pub function (c: PlayerClass) get_current_tracks(e: jni.Env, self: Player): Resu
 // androidx.media3.common.Player.getDuration()J
 pub function (c: PlayerClass) get_duration(e: jni.Env, self: Player): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 6, self.ref, c.id_get_duration, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 6, self.object(), c.id_get_duration, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
 }
@@ -780,8 +780,8 @@ pub function (c: PlayerClass) get_duration(e: jni.Env, self: Player): Result[i64
 // androidx.media3.common.Player.getMediaItemCount()I
 pub function (c: PlayerClass) get_media_item_count(e: jni.Env, self: Player): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_media_item_count, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_media_item_count, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -789,8 +789,8 @@ pub function (c: PlayerClass) get_media_item_count(e: jni.Env, self: Player): Re
 // androidx.media3.common.Player.getPlayWhenReady()Z
 pub function (c: PlayerClass) get_play_when_ready(e: jni.Env, self: Player): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.ref, c.id_get_play_when_ready, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_get_play_when_ready, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -798,8 +798,8 @@ pub function (c: PlayerClass) get_play_when_ready(e: jni.Env, self: Player): Res
 // androidx.media3.common.Player.getPlaybackState()I
 pub function (c: PlayerClass) get_playback_state(e: jni.Env, self: Player): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_playback_state, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_playback_state, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -807,8 +807,8 @@ pub function (c: PlayerClass) get_playback_state(e: jni.Env, self: Player): Resu
 // androidx.media3.common.Player.getPlayerError()Landroidx/media3/common/PlaybackException;
 pub function (c: PlayerClass) get_player_error(e: jni.Env, self: Player): Result[PlaybackException, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_player_error, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_player_error, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackException { ref: got })
 }
@@ -816,8 +816,8 @@ pub function (c: PlayerClass) get_player_error(e: jni.Env, self: Player): Result
 // androidx.media3.common.Player.getTrackSelectionParameters()Landroidx/media3/common/TrackSelectionParameters;
 pub function (c: PlayerClass) get_track_selection_parameters(e: jni.Env, self: Player): Result[TrackSelectionParameters, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_track_selection_parameters, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_track_selection_parameters, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionParameters { ref: got })
 }
@@ -825,8 +825,8 @@ pub function (c: PlayerClass) get_track_selection_parameters(e: jni.Env, self: P
 // androidx.media3.common.Player.getVideoSize()Landroidx/media3/common/VideoSize;
 pub function (c: PlayerClass) get_video_size(e: jni.Env, self: Player): Result[VideoSize, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_video_size, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_video_size, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(VideoSize { ref: got })
 }
@@ -834,8 +834,8 @@ pub function (c: PlayerClass) get_video_size(e: jni.Env, self: Player): Result[V
 // androidx.media3.common.Player.isPlaying()Z
 pub function (c: PlayerClass) is_playing(e: jni.Env, self: Player): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.ref, c.id_is_playing, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_is_playing, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -843,8 +843,8 @@ pub function (c: PlayerClass) is_playing(e: jni.Env, self: Player): Result[bool,
 // androidx.media3.common.Player.pause()V
 pub function (c: PlayerClass) pause(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_pause, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_pause, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -852,8 +852,8 @@ pub function (c: PlayerClass) pause(e: jni.Env, self: Player): Result[(), jni.Ja
 // androidx.media3.common.Player.play()V
 pub function (c: PlayerClass) play(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_play, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_play, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -861,8 +861,8 @@ pub function (c: PlayerClass) play(e: jni.Env, self: Player): Result[(), jni.Jav
 // androidx.media3.common.Player.prepare()V
 pub function (c: PlayerClass) prepare(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_prepare, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_prepare, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -870,8 +870,8 @@ pub function (c: PlayerClass) prepare(e: jni.Env, self: Player): Result[(), jni.
 // androidx.media3.common.Player.release()V
 pub function (c: PlayerClass) release_(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_release_, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_release_, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -881,8 +881,8 @@ pub function (c: PlayerClass) remove_media_items(e: jni.Env, self: Player, a0: i
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.ref, c.id_remove_media_items, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_remove_media_items, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -891,8 +891,8 @@ pub function (c: PlayerClass) remove_media_items(e: jni.Env, self: Player, a0: i
 pub function (c: PlayerClass) seek_to(e: jni.Env, self: Player, a0: i64): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  jni.invoke(e, 9, self.ref, c.id_seek_to, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_seek_to, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -900,10 +900,10 @@ pub function (c: PlayerClass) seek_to(e: jni.Env, self: Player, a0: i64): Result
 // androidx.media3.common.Player.setMediaItem(Landroidx/media3/common/MediaItem;J)V
 pub function (c: PlayerClass) set_media_item(e: jni.Env, self: Player, a0: MediaItem, a1: i64): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_long(args, 1, a1);
-  jni.invoke(e, 9, self.ref, c.id_set_media_item, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_set_media_item, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -912,8 +912,8 @@ pub function (c: PlayerClass) set_media_item(e: jni.Env, self: Player, a0: Media
 pub function (c: PlayerClass) set_playback_speed(e: jni.Env, self: Player, a0: f32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_f32(args, 0, a0);
-  jni.invoke(e, 9, self.ref, c.id_set_playback_speed, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_set_playback_speed, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -921,9 +921,9 @@ pub function (c: PlayerClass) set_playback_speed(e: jni.Env, self: Player, a0: f
 // androidx.media3.common.Player.setTrackSelectionParameters(Landroidx/media3/common/TrackSelectionParameters;)V
 pub function (c: PlayerClass) set_track_selection_parameters(e: jni.Env, self: Player, a0: TrackSelectionParameters): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set_track_selection_parameters, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_set_track_selection_parameters, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -931,9 +931,9 @@ pub function (c: PlayerClass) set_track_selection_parameters(e: jni.Env, self: P
 // androidx.media3.common.Player.setVideoSurface(Landroid/view/Surface;)V
 pub function (c: PlayerClass) set_video_surface(e: jni.Env, self: Player, a0: Surface): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set_video_surface, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_set_video_surface, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -941,8 +941,8 @@ pub function (c: PlayerClass) set_video_surface(e: jni.Env, self: Player, a0: Su
 // androidx.media3.common.Player.stop()V
 pub function (c: PlayerClass) stop(e: jni.Env, self: Player): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_stop, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_stop, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -1032,8 +1032,8 @@ pub function (c: Player_EventsClass) release(e: jni.Env): () {
 pub function (c: Player_EventsClass) contains(e: jni.Env, self: Player_Events, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 1, self.ref, c.id_contains, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_contains, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1085,9 +1085,9 @@ pub function (c: MediaItemClass) from_uri(e: jni.Env, a0: string): Result[MediaI
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_object(args, 0, s0.object());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_uri, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(MediaItem { ref: got })
 }
@@ -1137,8 +1137,8 @@ pub function (c: TracksClass) release(e: jni.Env): () {
 // androidx.media3.common.Tracks.getGroups()Lcom/google/common/collect/ImmutableList;
 pub function (c: TracksClass) get_groups(e: jni.Env, self: Tracks): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_groups, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_groups, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -1194,8 +1194,8 @@ pub function (c: Tracks_GroupClass) release(e: jni.Env): () {
 // androidx.media3.common.Tracks.Group.getMediaTrackGroup()Landroidx/media3/common/TrackGroup;
 pub function (c: Tracks_GroupClass) get_media_track_group(e: jni.Env, self: Tracks_Group): Result[TrackGroup, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_media_track_group, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_media_track_group, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackGroup { ref: got })
 }
@@ -1203,8 +1203,8 @@ pub function (c: Tracks_GroupClass) get_media_track_group(e: jni.Env, self: Trac
 // androidx.media3.common.Tracks.Group.getType()I
 pub function (c: Tracks_GroupClass) get_type(e: jni.Env, self: Tracks_Group): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_type, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_type, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1212,8 +1212,8 @@ pub function (c: Tracks_GroupClass) get_type(e: jni.Env, self: Tracks_Group): Re
 // androidx.media3.common.Tracks.Group.isSelected()Z
 pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.ref, c.id_is_selected, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_is_selected, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1221,8 +1221,8 @@ pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group):
 // androidx.media3.common.Tracks.Group.isSupported()Z
 pub function (c: Tracks_GroupClass) is_supported(e: jni.Env, self: Tracks_Group): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.ref, c.id_is_supported, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_is_supported, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1311,8 +1311,8 @@ pub function (c: TrackSelectionParametersClass) release(e: jni.Env): () {
 // androidx.media3.common.TrackSelectionParameters.buildUpon()Landroidx/media3/common/TrackSelectionParameters$Builder;
 pub function (c: TrackSelectionParametersClass) build_upon(e: jni.Env, self: TrackSelectionParameters): Result[TrackSelectionParameters_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build_upon, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_build_upon, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionParameters_Builder { ref: got })
 }
@@ -1366,8 +1366,8 @@ pub function (c: TrackSelectionParameters_BuilderClass) release(e: jni.Env): () 
 // androidx.media3.common.TrackSelectionParameters.Builder.build()Landroidx/media3/common/TrackSelectionParameters;
 pub function (c: TrackSelectionParameters_BuilderClass) build(e: jni.Env, self: TrackSelectionParameters_Builder): Result[TrackSelectionParameters, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionParameters { ref: got })
 }
@@ -1375,9 +1375,9 @@ pub function (c: TrackSelectionParameters_BuilderClass) build(e: jni.Env, self: 
 // androidx.media3.common.TrackSelectionParameters.Builder.setOverrideForType(Landroidx/media3/common/TrackSelectionOverride;)Landroidx/media3/common/TrackSelectionParameters$Builder;
 pub function (c: TrackSelectionParameters_BuilderClass) set_override_for_type(e: jni.Env, self: TrackSelectionParameters_Builder, a0: TrackSelectionOverride): Result[TrackSelectionParameters_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_override_for_type, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_set_override_for_type, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionParameters_Builder { ref: got })
 }
@@ -1387,8 +1387,8 @@ pub function (c: TrackSelectionParameters_BuilderClass) set_track_type_disabled(
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, 0, self.ref, c.id_set_track_type_disabled, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_set_track_type_disabled, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionParameters_Builder { ref: got })
 }
@@ -1438,10 +1438,10 @@ pub function (c: TrackSelectionOverrideClass) release(e: jni.Env): () {
 // androidx.media3.common.TrackSelectionOverride.<init>(Landroidx/media3/common/TrackGroup;I)V
 pub function (c: TrackSelectionOverrideClass) new(e: jni.Env, a0: TrackGroup, a1: i32): Result[TrackSelectionOverride, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TrackSelectionOverride { ref: got })
 }
@@ -1492,14 +1492,14 @@ pub function (c: VideoSizeClass) release(e: jni.Env): () {
 
 // androidx.media3.common.VideoSize.height
 pub function (c: VideoSizeClass) height(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.ref, c.id_height);
+  let got = jni.read_field(e, 5, self.object(), c.id_height);
   jni.check(e)?;
   Ok(got as i32)
 }
 
 // androidx.media3.common.VideoSize.width
 pub function (c: VideoSizeClass) width(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.ref, c.id_width);
+  let got = jni.read_field(e, 5, self.object(), c.id_width);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1548,7 +1548,7 @@ pub function (c: PlaybackExceptionClass) release(e: jni.Env): () {
 
 // androidx.media3.common.PlaybackException.errorCode
 pub function (c: PlaybackExceptionClass) error_code(e: jni.Env, self: PlaybackException): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.ref, c.id_error_code);
+  let got = jni.read_field(e, 5, self.object(), c.id_error_code);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1600,9 +1600,9 @@ pub function (c: AudioCapabilitiesClass) release(e: jni.Env): () {
 // androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(Landroid/content/Context;)Landroidx/media3/exoplayer/audio/AudioCapabilities;
 pub function (c: AudioCapabilitiesClass) get_capabilities(e: jni.Env, a0: Context): Result[AudioCapabilities, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_capabilities, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AudioCapabilities { ref: got })
 }
@@ -1611,8 +1611,8 @@ pub function (c: AudioCapabilitiesClass) get_capabilities(e: jni.Env, a0: Contex
 pub function (c: AudioCapabilitiesClass) supports_encoding(e: jni.Env, self: AudioCapabilities, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 1, self.ref, c.id_supports_encoding, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 1, self.object(), c.id_supports_encoding, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1661,7 +1661,7 @@ pub function (c: CueGroupClass) release(e: jni.Env): () {
 
 // androidx.media3.common.text.CueGroup.cues
 pub function (c: CueGroupClass) cues(e: jni.Env, self: CueGroup): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.ref, c.id_cues);
+  let got = jni.read_field(e, 0, self.object(), c.id_cues);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -1718,35 +1718,35 @@ pub function (c: CueClass) release(e: jni.Env): () {
 
 // androidx.media3.common.text.Cue.bitmap
 pub function (c: CueClass) bitmap(e: jni.Env, self: Cue): Result[Bitmap, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.ref, c.id_bitmap);
+  let got = jni.read_field(e, 0, self.object(), c.id_bitmap);
   jni.check(e)?;
   Ok(Bitmap { ref: got })
 }
 
 // androidx.media3.common.text.Cue.bitmapHeight
 pub function (c: CueClass) bitmap_height(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.ref, c.id_bitmap_height);
+  let got = jni.get_float_field(e, self.object(), c.id_bitmap_height);
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.line
 pub function (c: CueClass) line(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.ref, c.id_line);
+  let got = jni.get_float_field(e, self.object(), c.id_line);
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.position
 pub function (c: CueClass) position(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.ref, c.id_position);
+  let got = jni.get_float_field(e, self.object(), c.id_position);
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.size
 pub function (c: CueClass) size(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.ref, c.id_size);
+  let got = jni.get_float_field(e, self.object(), c.id_size);
   jni.check(e)?;
   Ok(got)
 }
@@ -1800,8 +1800,8 @@ pub function (c: BitmapClass) release(e: jni.Env): () {
 // android.graphics.Bitmap.getHeight()I
 pub function (c: BitmapClass) get_height(e: jni.Env, self: Bitmap): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_height, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_height, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1809,15 +1809,15 @@ pub function (c: BitmapClass) get_height(e: jni.Env, self: Bitmap): Result[i32, 
 // android.graphics.Bitmap.getPixels([IIIIIII)V
 pub function (c: BitmapClass) get_pixels(e: jni.Env, self: Bitmap, a0: jni.Object, a1: i32, a2: i32, a3: i32, a4: i32, a5: i32, a6: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(7);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
   jni.jvalue_set_int(args, 4, a4 as usize);
   jni.jvalue_set_int(args, 5, a5 as usize);
   jni.jvalue_set_int(args, 6, a6 as usize);
-  jni.invoke(e, 9, self.ref, c.id_get_pixels, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_get_pixels, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -1825,8 +1825,8 @@ pub function (c: BitmapClass) get_pixels(e: jni.Env, self: Bitmap, a0: jni.Objec
 // android.graphics.Bitmap.getWidth()I
 pub function (c: BitmapClass) get_width(e: jni.Env, self: Bitmap): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_width, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_width, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }

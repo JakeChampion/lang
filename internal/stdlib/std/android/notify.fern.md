@@ -89,8 +89,8 @@ pub const PERMISSION: string = "android.permission.POST_NOTIFICATIONS";
 
 ```fern
 <<calls>>=
-function activity(ctx: usize): bindings.Context {
-  unsafe { bindings.context_from_raw(android.activity_object(ctx)) }
+function activity(ctx: android.App): bindings.Context {
+  unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }
 }
 
 function manager(e: jni.Env, obj: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
@@ -108,24 +108,24 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
   let name = jni.checked_string(e, channel.name)?;
-  let made = c.new(e, channel.id, unsafe { jni.object_from_raw(name.raw()) }, importance_code(channel.importance))?;
+  let made = c.new(e, channel.id, name.object(), importance_code(channel.importance))?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   m.create_notification_channel(e, service, made)
 }
 
-pub function channel(ctx: usize, c: Channel): () {
+pub function channel(ctx: android.App, c: Channel): () {
   if android.sdk_version(ctx) < 26 {
     return;
   }
   let e = android.env(ctx);
   if jni.push_local_frame(e, 48) {
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let _ = create_channel(e, activity(ctx), c);
   }
 }
 
-function permission(ctx: usize): bool {
+function permission(ctx: android.App): bool {
   android.sdk_version(ctx) < 33 || android.has_permission(ctx, PERMISSION)
 }
 
@@ -136,17 +136,17 @@ function enabled(e: jni.Env, obj: bindings.Context): Result[bool, jni.JavaError]
   m.are_notifications_enabled(e, service)
 }
 
-pub function allowed(ctx: usize): bool {
+pub function allowed(ctx: android.App): bool {
   let e = android.env(ctx);
   if !permission(ctx) || !jni.push_local_frame(e, 48) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   enabled(e, activity(ctx)).unwrap_or(false)
 }
 
 // Requests permission from Android 13 onwards. The answer comes with the next Resume.
-pub function ask(ctx: usize): () {
+pub function ask(ctx: android.App): () {
   if !permission(ctx) {
     android.request_permissions(ctx, [PERMISSION]);
   }
@@ -190,7 +190,7 @@ function add_buttons(e: jni.Env, obj: bindings.Context, c: bindings.Notification
   for b in n.buttons {
     let intent = intents.set_class_name(e, intents.new(e, b.action)?, package, n.service)?;
     let label = jni.checked_string(e, b.label)?;
-    c.add_action(e, builder, 0, unsafe { jni.object_from_raw(label.raw()) }, pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
+    c.add_action(e, builder, 0, label.object(), pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
   }
   Ok(())
 }
@@ -199,19 +199,19 @@ function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder:
   let icon = if n.icon != 0 { n.icon } else { INFO_ICON };
   c.set_small_icon(e, builder, icon)?;
   let title = jni.checked_string(e, n.title)?;
-  c.set_content_title(e, builder, unsafe { jni.object_from_raw(title.raw()) })?;
+  c.set_content_title(e, builder, title.object())?;
   let text = jni.checked_string(e, n.text)?;
-  c.set_content_text(e, builder, unsafe { jni.object_from_raw(text.raw()) })?;
+  c.set_content_text(e, builder, text.object())?;
   let styles = bindings.notification_big_text_style_class(e)?;
   defer styles.release(e);
-  let style = styles.big_text(e, styles.new(e)?, unsafe { jni.object_from_raw(text.raw()) })?;
+  let style = styles.big_text(e, styles.new(e)?, text.object())?;
   c.set_style(e, builder, style.as_notification_style())?;
   c.set_ongoing(e, builder, n.ongoing)?;
   c.set_auto_cancel(e, builder, !n.ongoing)?;
   Ok(())
 }
 
-function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[bindings.Notification, jni.JavaError] {
+function built(ctx: android.App, e: jni.Env, obj: bindings.Context, n: Note): Result[bindings.Notification, jni.JavaError] {
   let c = bindings.notification_builder_class(e)?;
   defer c.release(e);
   let made = if android.sdk_version(ctx) < 26 { c.new_context(e, obj) } else { c.new_context_string(e, obj, n.channel) };
@@ -230,7 +230,7 @@ function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[b
   c.build(e, builder)
 }
 
-function publish(ctx: usize, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
+function publish(ctx: android.App, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
   let obj = activity(ctx);
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
@@ -244,12 +244,12 @@ function publish(ctx: usize, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
   Ok(true)
 }
 
-pub function post(ctx: usize, n: Note): bool {
+pub function post(ctx: android.App, n: Note): bool {
   let e = android.env(ctx);
   if !permission(ctx) || !jni.push_local_frame(e, 48) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   publish(ctx, e, n).unwrap_or(false)
 }
 
@@ -260,10 +260,10 @@ function remove(e: jni.Env, obj: bindings.Context, id: i32): Result[(), jni.Java
   m.cancel(e, service, id)
 }
 
-pub function cancel(ctx: usize, id: i32): () {
+pub function cancel(ctx: android.App, id: i32): () {
   let e = android.env(ctx);
   if jni.push_local_frame(e, 48) {
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let _ = remove(e, activity(ctx), id);
   }
 }

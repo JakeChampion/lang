@@ -1,4 +1,5 @@
 // Run the app's audio dispatch against the real content-source fixture.
+import "std/android";
 import "./app";
 import "./audio_content";
 import "./audio_path";
@@ -46,7 +47,7 @@ function drain(own s: app.App): i32 {
 
 // The app with the sound of a content source, and with no window.
 function with_sound(own sound: audio_path.State, own io: audio_content.Input): app.App {
-  app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: Some(sound), audio_reader: None, content_audio: Some(io), stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }
+  app.App { ctx: unsafe { android.app_from_raw(0 as usize) }, playback: None, fd: -1, content: None, sound: Some(sound), audio_reader: None, content_audio: Some(io), stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }
 }
 
 pub function run(own sound: audio_path.State, own io: audio_content.Input, reads: Cell[i32], pause_first: bool): i32 {

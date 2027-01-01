@@ -104,7 +104,7 @@ function drop_refs(e: jni.Env, j: Job): () {
 // `thread_main` is the entry of the loop of the app, as `launch.start`
 // takes it. It is false when no loop took the job, and Android then ends
 // the job.
-pub function started(e: jni.Env, service: usize, params: usize, thread_main: usize): u8 {
+pub unsafe function started(e: jni.Env, service: jni.Object, params: jni.Object, thread_main: usize): u8 {
   if android.service_ended(e, service) {
     return 0u8;
   }
@@ -126,14 +126,14 @@ pub function stopped(e: jni.Env): u8 {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of JobService.
-pub function destroyed(e: jni.Env, service: usize): () {
+pub function destroyed(e: jni.Env, service: jni.Object): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_JOB, false);
   let class = jni.find_class(e, "android/app/job/JobService");
   if jni.check(e).is_err() {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
   let checked = jni.check(e).is_ok();
   let dropped: usize = jni.delete_local_class(e, class);
 }
@@ -175,17 +175,17 @@ function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Pl
 
 // Asks Android to start the job `p`. It is false when Android did not take
 // it, such as for a permission that the manifest does not have.
-pub function schedule(ctx: usize, p: Plan): bool {
+pub function schedule(ctx: android.App, p: Plan): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
   defer c.release(e);
-  match asked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, p) {
+  match asked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, p) {
     Ok(done) => {
       return done;
     },
@@ -206,23 +206,23 @@ function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id:
 
 // Takes back the job with the number `id`. Android sends `Stopped` when it
 // runs.
-pub function cancel(ctx: usize, id: i32): () {
+pub function cancel(ctx: android.App, id: i32): () {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return;
   };
   defer c.release(e);
-  if let Err(why) = unasked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, id) {
+  if let Err(why) = unasked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, id) {
     log.warn("job: not cancelled: " + why.message());
   }
 }
 
 // The number of the job `j`, or 0 after an error of Java.
-pub function id(ctx: usize, j: Job): i32 {
+pub function id(ctx: android.App, j: Job): i32 {
   let e = android.env(ctx);
   let Ok(c) = bindings.job_parameters_class(e) else {
     return 0;
@@ -233,13 +233,13 @@ pub function id(ctx: usize, j: Job): i32 {
 
 // Deletes the references of the job `j` that Android ended. Do not use `j`
 // after this call.
-pub function drop(ctx: usize, j: Job): () {
+pub function drop(ctx: android.App, j: Job): () {
   drop_refs(android.env(ctx), j);
 }
 
 // Tells Android that the work of the job `j` is complete. Do not use `j`
 // after this call.
-pub function finish(ctx: usize, j: Job): () {
+pub function finish(ctx: android.App, j: Job): () {
   let e = android.env(ctx);
   if let Ok(c) = bindings.job_service_class(e) {
     if let Err(why) = c.job_finished(e, unsafe { bindings.job_service_from_raw(j.service.raw()) }, unsafe { bindings.job_parameters_from_raw(j.params.raw()) }, false) {

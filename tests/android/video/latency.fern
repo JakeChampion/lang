@@ -1,5 +1,6 @@
 // This check counts the access units that a byte-buffer decoder takes before
 // its first frame, with and without the low-latency fields of `Config`.
+import "std/android/native_window";
 import "std/android/video";
 import "std/android/video/capabilities";
 import "std/jni";
@@ -137,7 +138,7 @@ pub struct Measurement { name: string, feature: bool, inputs: i32, held_all: boo
 function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.Packet], low: bool): Result[Measurement, frame.VideoError] {
   let base = video.default_config(video.H264, format, [], []);
   let config = video.Config { ...base, low_latency: low, realtime: low };
-  let selected = match video.open_preferred(env, api, config, 0 as usize, frame.default_limits()) {
+  let selected = match video.open_preferred(env, api, config, native_window.none(), frame.default_limits()) {
     Ok(value) => value, Err(e) => { return Err(e.error); },
   };
   let decoder = selected.decoder;

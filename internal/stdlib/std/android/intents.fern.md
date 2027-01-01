@@ -16,7 +16,7 @@ The first activity has the launch mode `singleTask`. If it already runs, Android
 
 ```
 @jni("dev.fern.reader.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 ```
@@ -109,18 +109,18 @@ function begin(e: jni.Env): bool {
 }
 
 function end(e: jni.Env): () {
-  jni.pop_local_frame(e, 0 as usize);
+  jni.pop_local_frame(e, jni.null());
 }
 
 // The onNewIntent of the activity `activity`: the Java Intent `intent` is
 // now the intent of the activity, and the loop gets an event about it.
-pub function arrived(e: jni.Env, activity: usize, intent: usize): () {
-  if intent == 0 as usize || !begin(e) {
+pub function arrived(e: jni.Env, activity: jni.Object, intent: jni.Object): () {
+  if intent.is_null() || !begin(e) {
     return;
   }
   defer end(e);
   if let Ok(c) = bindings.activity_class(e) {
-    let kept = c.set_intent(e, unsafe { bindings.activity_from_raw(activity) }, unsafe { bindings.intent_from_raw(intent) });
+    let kept = c.set_intent(e, unsafe { bindings.activity_from_raw(activity.raw()) }, unsafe { bindings.intent_from_raw(intent.raw()) });
     c.release(e);
   }
   let told = android.tell(e, ARRIVED, 0 as usize);
@@ -145,7 +145,7 @@ pub function event(e: android.Event): bool {
 // The intent of the activity in front of the loop: the intent that started
 // it, or the last intent that `arrived` got for it. It is None while the
 // loop has no activity.
-pub function current(ctx: usize): Option[Intent] {
+pub function current(ctx: android.App): Option[Intent] {
   if android.detached(ctx) {
     return None;
   }
@@ -158,13 +158,13 @@ pub function current(ctx: usize): Option[Intent] {
     return None;
   };
   defer c.release(e);
-  let Ok(got) = c.get_intent(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }) else {
+  let Ok(got) = c.get_intent(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }) else {
     return None;
   };
   if got.is_null() {
     return None;
   }
-  let held = jni.new_global_ref(e, got.raw());
+  let held = jni.new_global_ref(e, got.object());
   if held.is_null() {
     return None;
   }
@@ -176,7 +176,7 @@ const TAKEN: string = "dev.fern.intents.taken";
 
 // Marks the intent `i`. It is false when `i` already has the mark, or when
 // Java refuses the mark.
-function mark(ctx: usize, i: Intent): bool {
+function mark(ctx: android.App, i: Intent): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -195,7 +195,7 @@ function mark(ctx: usize, i: Intent): bool {
 
 // The intent of the activity in front of the loop, one time: the next call
 // gives None until the activity in front has another intent.
-pub function take(ctx: usize): Option[Intent] {
+pub function take(ctx: android.App): Option[Intent] {
   let i = current(ctx)?;
   if mark(ctx, i) {
     return Some(i);
@@ -206,7 +206,7 @@ pub function take(ctx: usize): Option[Intent] {
 
 // Takes the intent of the activity in front, and gives its action. It is
 // "" when `take` gives no intent, or when the intent has no action.
-pub function take_action(ctx: usize): string {
+pub function take_action(ctx: android.App): string {
   let Some(i) = take(ctx) else {
     return "";
   };
@@ -217,7 +217,7 @@ pub function take_action(ctx: usize): string {
 
 // The text of the extra `name` of the intent of the activity in front, or ""
 // when it has none.
-pub function current_extra(ctx: usize, name: string): string {
+pub function current_extra(ctx: android.App, name: string): string {
   let Some(i) = current(ctx) else {
     return "";
   };
@@ -228,7 +228,7 @@ pub function current_extra(ctx: usize, name: string): string {
 
 // The string that `read` gets from the intent `i`, or "" when the intent
 // has none.
-function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bindings.Intent) => Result[string, jni.JavaError]): string {
+function text_of(ctx: android.App, i: Intent, read: (jni.Env, bindings.IntentClass, bindings.Intent) => Result[string, jni.JavaError]): string {
   let e = android.env(ctx);
   if !begin(e) {
     return "";
@@ -246,58 +246,58 @@ function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bi
 
 // The action of the intent `i`, such as "android.intent.action.VIEW", or
 // "" when it has none.
-pub function action(ctx: usize, i: Intent): string {
+pub function action(ctx: android.App, i: Intent): string {
   text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_action(e, x))
 }
 
 // The data of the intent `i` as the text of a URI, such as
 // "https://example.com/a" or "content://media/1", or "" when it has none.
-pub function data(ctx: usize, i: Intent): string {
+pub function data(ctx: android.App, i: Intent): string {
   text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_data_string(e, x))
 }
 
 // The MIME type that the sender gave the intent `i`, or "" when it gave
 // none. An intent with data of the content scheme can have no type here.
-pub function mime(ctx: usize, i: Intent): string {
+pub function mime(ctx: android.App, i: Intent): string {
   text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x))
 }
 
 // The text of the extra `name` of the intent `i`, such as
 // "android.intent.extra.TEXT", or "" when it has no text with that name.
-pub function extra(ctx: usize, i: Intent, name: string): string {
+pub function extra(ctx: android.App, i: Intent, name: string): string {
   text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => chars_text(e, c, x, name))
 }
 
 // A sender can give a text with styles, which is not a string of Java. Its
 // `toString` is the text with no styles.
 function chars_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
-  shown_text(e, c.get_char_sequence_extra(e, x, name)?.raw())
+  shown_text(e, c.get_char_sequence_extra(e, x, name)?)
 }
 
 // The `toString` of the object `got`, or "" for null.
-function shown_text(e: jni.Env, got: usize): Result[string, jni.JavaError] {
-  if got == 0 as usize {
+function shown_text(e: jni.Env, got: jni.Object): Result[string, jni.JavaError] {
+  if got.is_null() {
     return Ok("");
   }
   let text = jni.call_object(e, got, "toString", "()Ljava/lang/String;", []);
   jni.check(e)?;
-  Ok(jni.string_of(e, text.raw()))
+  Ok(jni.string_of(e, text.object()))
 }
 
 // The URI extra `name` of the intent `i` as text, such as the
 // "android.intent.extra.STREAM" of a file that another app shares, or ""
 // when it has no such extra.
-pub function extra_uri(ctx: usize, i: Intent, name: string): string {
+pub function extra_uri(ctx: android.App, i: Intent, name: string): string {
   text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => uri_text(e, c, x, name))
 }
 
 function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
-  shown_text(e, c.get_parcelable_extra(e, x, name)?.raw())
+  shown_text(e, c.get_parcelable_extra(e, x, name)?.object())
 }
 
 // The whole-number extra `name` of the intent `i`, or `otherwise` when it
 // has no whole number with that name.
-pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32 {
+pub function extra_int(ctx: android.App, i: Intent, name: string, otherwise: i32): i32 {
   let e = android.env(ctx);
   if !begin(e) {
     return otherwise;
@@ -314,14 +314,14 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
 }
 
 // Deletes the reference of the intent `i`. Do not use `i` after this call.
-pub function release(ctx: usize, i: Intent): () {
+pub function release(ctx: android.App, i: Intent): () {
   jni.delete_global_ref(android.env(ctx), i.held);
 }
 
 // A file descriptor that reads the content of the URI `uri`, such as
 // "content://downloads/1", or None when the app cannot read it. The app
 // owns the descriptor and closes it.
-pub function open(ctx: usize, uri: string): Option[i32] {
+pub function open(ctx: android.App, uri: string): Option[i32] {
   let e = android.env(ctx);
   if uri == "" || android.detached(ctx) || !begin(e) {
     return None;
@@ -331,7 +331,7 @@ pub function open(ctx: usize, uri: string): Option[i32] {
     return None;
   };
   defer c.release(e);
-  match descriptor(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, uri) {
+  match descriptor(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, uri) {
     Ok(fd) => if fd < 0 { None } else { Some(fd) },
     Err(_) => None,
   }
@@ -353,7 +353,7 @@ function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri:
 // The name and the MIME type of the content of the URI `uri`, such as
 // ("notes.txt", "text/plain"). Each is "" when the provider of the
 // content does not give it, or when the app cannot read the content.
-pub function named(ctx: usize, uri: string): (string, string) {
+pub function named(ctx: android.App, uri: string): (string, string) {
   let e = android.env(ctx);
   if uri == "" || android.detached(ctx) || !begin(e) {
     return ("", "");
@@ -363,7 +363,7 @@ pub function named(ctx: usize, uri: string): (string, string) {
     return ("", "");
   };
   defer c.release(e);
-  let app = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let app = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   (text_or_none(e, display_name(e, c, app, uri)), text_or_none(e, content_type(e, c, app, uri)))
 }
 
@@ -417,7 +417,7 @@ function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor):
 // Asks Android to show the link `uri`, such as "https://example.com/a", in
 // a browser or in an app that takes such links. It is false when no app
 // takes the link.
-pub function browse(ctx: usize, uri: string): bool {
+pub function browse(ctx: android.App, uri: string): bool {
   let e = android.env(ctx);
   if uri == "" || android.detached(ctx) || !begin(e) {
     return false;
@@ -427,7 +427,7 @@ pub function browse(ctx: usize, uri: string): bool {
     return false;
   };
   defer c.release(e);
-  sent(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, uri).unwrap_or(false)
+  sent(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, uri).unwrap_or(false)
 }
 
 function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[bool, jni.JavaError] {
@@ -450,7 +450,7 @@ pub enum Extra { Text(string, string), Whole(string, i32), Long(string, i64), Fl
 // of the intent, such as "tel:5550100", or "" for no data. The intent
 // carries each value of `extras`. It is false when no app takes the
 // intent, and when Android does not let the app start it.
-pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bool {
+pub function start(ctx: android.App, action: string, uri: string, extras: [Extra]): bool {
   let e = android.env(ctx);
   if action == "" || android.detached(ctx) || !begin(e) {
     return false;
@@ -460,7 +460,7 @@ pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bo
     return false;
   };
   defer c.release(e);
-  asked(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, action, uri, extras).unwrap_or(false)
+  asked(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, action, uri, extras).unwrap_or(false)
 }
 
 function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[bool, jni.JavaError] {
@@ -487,7 +487,7 @@ function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, act
 // Asks Android to show the sheet for the share of the text `text`, so the
 // person can choose the app that takes it. It is false for an empty text,
 // and when Android cannot show the sheet.
-pub function share(ctx: usize, text: string): bool {
+pub function share(ctx: android.App, text: string): bool {
   let e = android.env(ctx);
   if text == "" || android.detached(ctx) || !begin(e) {
     return false;
@@ -497,7 +497,7 @@ pub function share(ctx: usize, text: string): bool {
     return false;
   };
   defer c.release(e);
-  offered(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, text).unwrap_or(false)
+  offered(e, c, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, text).unwrap_or(false)
 }
 
 function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, text: string): Result[bool, jni.JavaError] {
