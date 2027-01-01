@@ -527,6 +527,14 @@ pub function (own hs: Handshake) with_psk(at: i32, psk: [u8]): Result[Handshake,
   Ok(Handshake { ...hs, psks: psks })
 }
 
+// Sets the ephemeral private key that `write_message` uses, in place of random bytes.
+pub function (own hs: Handshake) with_ephemeral(private_key: [u8]): Result[Handshake, NoiseError] {
+  if private_key.len() != 32 {
+    return Err(KeyLength("ephemeral private key", private_key.len()));
+  }
+  Ok(Handshake { ...hs, e: __copy(private_key) })
+}
+
 // The static public key of the peer, or an empty array before the handshake gives it.
 pub function (hs: Handshake) remote_static(): u8[] {
   hs.rs
@@ -652,6 +660,12 @@ pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Han
     return Err(MessageLength(out.len()));
   }
   Ok((out, Handshake { ...next, at: i + 1, msg: next.msg + 1 }))
+}
+
+// Reads a message and keeps `hs`. An error consumes the handshake of
+// `read_message`, so a person who can send a false message could end it.
+pub function (hs: Handshake) peek_message(message: [u8]): Result[(u8[], Handshake), NoiseError] {
+  Handshake { ...hs }.read_message(message)
 }
 
 pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Handshake), NoiseError] {

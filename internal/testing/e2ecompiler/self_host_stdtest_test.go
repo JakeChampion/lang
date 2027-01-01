@@ -225,7 +225,7 @@ var interpSlowStdTests = map[string]bool{
 	"shape_indic": true, "shape_script": true,
 	"brotli": true, "deflate": true,
 	"http_h3q": true,
-	"hpke":     true, "jpeg2000": true, "jxl_decode": true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true, "opus_encoder": true,
+	"hpke":     true, "jpeg2000": true, "jxl_decode": true, "mitigations": true, "noise": true, "wireguard": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true, "opus_encoder": true,
 	// Full free-format PCM and seek controls use compiled gates. Independent smoke stays here.
 	"mp3_freeformat": true,
 	"opus_bands":     true, "opus_celt_encoder": true,
@@ -967,6 +967,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"mldsa", langSrcAbs(t, "tests/stdlib/mldsa_test.fern"), ""},
 		{"hpke", langSrcAbs(t, "tests/stdlib/hpke_test.fern"), ""},
 		{"noise", langSrcAbs(t, "tests/stdlib/noise_test.fern"), ""},
+		{"wireguard", langSrcAbs(t, "tests/stdlib/wireguard_test.fern"), ""},
+		{"wireguard_config", langSrcAbs(t, "tests/stdlib/wireguard_config_test.fern"), ""},
 		{"montgomery", langSrcAbs(t, "tests/stdlib/montgomery_test.fern"), ""},
 		{"p256", langSrcAbs(t, "tests/stdlib/p256_test.fern"), ""},
 		{"ed25519", langSrcAbs(t, "tests/stdlib/ed25519_test.fern"), ""},

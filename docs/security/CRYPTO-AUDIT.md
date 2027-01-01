@@ -27,6 +27,7 @@ No module defines a cipher, a hash or a signature scheme of its own.
 | `std/crypto/mldsa` | ML-DSA-65 (FIPS 204) | `mldsa`, `wycheproof_mldsa65`, `acvp_mldsa65` | a changed message, context, signature or key is refused, and a private key with s1 or s2 out of range is refused |
 | `std/crypto/hpke` | HPKE base mode with X-Wing, MLKEM768-P256 or DHKEM(P-256), HKDF-SHA256 and ChaCha20-Poly1305 | `hpke` | invalid public keys, lengths and ciphertexts |
 | `std/noise` | the Noise Protocol Framework (revision 34): NN, NK, XX, IK and KK with `psk0` to `psk2`, 25519, ChaChaPoly or AESGCM, SHA256 or BLAKE2s | `noise`, with 26 cacophony vectors for SHA256, and 7 vectors of a separate implementation for BLAKE2s | names, keys, turns, lengths, damaged messages and the nonce limit |
+| `std/wireguard` | the WireGuard protocol: handshakes, transport messages, timers and cookies, on `std/noise` | `wireguard`, with the messages of a separate implementation in both roles | each byte of a message changed, false lengths, replayed and old messages, wrong source addresses, and a network that loses messages |
 | `std/tls` | TLS 1.3 and client-side TLS 1.2 | the `tls_*` suites | the record, handshake and certificate suites refuse malformed and unauthenticated input |
 
 The random source is `random_bytes`, which reads the kernel's entropy service and never returns a short result ([ENTROPY.md](ENTROPY.md)).

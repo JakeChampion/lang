@@ -643,6 +643,8 @@ var stdlibModuleReach = map[string]string{
 	"std/wasm/numeric":                        "",
 	"std/wasm/sections":                       "",
 	"std/webp":                                "",
+	"std/wireguard":                           "random",
+	"std/wireguard/config":                    "log,mmio,mmsg,multicast,now,pollable,privileged,random,reactor,tcp,unix,uring,vsock",
 	"std/woff":                                "",
 	"std/workdir":                             "cwd",
 	"std/xattr":                               "xattr",
