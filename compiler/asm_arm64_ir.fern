@@ -7799,6 +7799,24 @@ function emit_ir_reloc(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
   s
 }
 
+// `/system/bin/linker64 PROGRAM ARGS` enters the program with the path of the
+// loader still ahead of the arguments. AT_ENTRY is then the entry of the
+// loader. Each word above that path moves down by one, and argc loses one.
+function emit_loader_args(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    add x0, sp, #8\n");
+  for list in ["argv", "env"] {
+    s = s.write(".Lfern_loader_" + list + ":\n    ldr x1, [x0], #8\n    cbnz x1, .Lfern_loader_" + list + "\n");
+  }
+  s = s.write("    adrp x3, _start\n    add x3, x3, :lo12:_start\n    mov x4, x3\n");
+  s = s.write(".Lfern_loader_auxv:\n    ldp x1, x2, [x0], #16\n");
+  s = s.write("    cmp x1, #9\n    b.ne .Lfern_loader_next\n    mov x4, x2\n");
+  s = s.write(".Lfern_loader_next:\n    cbnz x1, .Lfern_loader_auxv\n");
+  s = s.write("    cmp x3, x4\n    b.eq .Lfern_loader_done\n");
+  s = s.write("    ldr x1, [sp]\n    sub x1, x1, #1\n    str x1, [sp]\n    add x2, sp, #8\n");
+  s = s.write(".Lfern_loader_move:\n    ldr x1, [x2, #8]\n    str x1, [x2], #8\n    add x3, x2, #8\n    cmp x3, x0\n    b.lo .Lfern_loader_move\n");
+  s.write(".Lfern_loader_done:\n")
+}
+
 function emit_vdso_scan(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    ldr x0, [sp]\n");
   s = s.write("    lsl x0, x0, #3\n");
@@ -7871,6 +7889,9 @@ function emit_relro_protect(s: asmcore.EmitState, reloc: bool): asmcore.EmitStat
 
 function emit_ir_start(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
   s = s.write("_start:\n");
+  if asmcore.loader_start(s) {
+    s = emit_loader_args(s.write(landing_pad(s)));
+  }
   s = emit_ir_reloc(s, darwin);
   s = emit_relro_protect(s, reloc_wanted(s, darwin));
   // The seccomp filter admits no PR_SET_TAGGED_ADDR_CTRL, so the request

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -68,7 +69,7 @@ pub function main(): i32 {
   }
   let term = if zero { "\x00" } else { "\n" };
   let o = gnu.stdio_new();
-  let h = buf_new(o.cap);
+  let h = builder.new(o.cap);
   for name in names {
     let span = name_range(name, suffix);
     o = o.write_field(h, name, span.0, span.1, term);

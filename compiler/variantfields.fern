@@ -339,7 +339,7 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
       return ast.StmtAssign(ast.StmtAssign { ...a, value: rvf_expr(a.value, decls) });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, decls), body: rvf_block(fr.body, decls), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, decls), body: rvf_block(fr.body, decls), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr, iter_ty: fr.iter_ty });
     },
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, decls), on_error: d.on_error, line: d.line });

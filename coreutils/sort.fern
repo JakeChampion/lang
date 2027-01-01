@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "./lib/ascii_fold";
@@ -931,18 +932,17 @@ function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1:
 }
 
 function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
-  let h = buf_new(hi - lo);
+  let h = builder.new(hi - lo);
   for i in lo..hi {
     let ch = text[i] as i32;
     if k.ignore == ignore_none() || !ignored(k.ignore, ch) {
       if k.translate {
         ch = fold_up(ch);
       }
-      buf_push_byte(h, ch);
+      h.push_byte(ch);
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   bytes
 }
 
@@ -1385,7 +1385,7 @@ function read_size(): i32 {
   262144
 }
 
-function read_into(h: usize, path: string, name_list: bool): Result[i32, string] {
+function read_into(h: builder.Builder, path: string, name_list: bool): Result[i32, string] {
   let r = stdin();
   if path != "-" {
     match filesystem.reader(path) {
@@ -1404,7 +1404,7 @@ function read_into(h: usize, path: string, name_list: bool): Result[i32, string]
   last
 }
 
-function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Result[i32, string] {
+function read_into_from(h: builder.Builder, r: Reader, path: string, name_list: bool): Result[i32, string] {
   let last = -1;
   while true {
     match r.read_chunk_bytes(read_size()) {
@@ -1412,7 +1412,7 @@ function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Res
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
         last = chunk[chunk.len() - 1] as i32;
       },
       Err(e) => {
@@ -1427,13 +1427,11 @@ function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Res
 }
 
 function read_name_bytes(path: string): Result[u8[], string] {
-  let h = buf_new(read_size());
+  let h = builder.new(read_size());
   if let Err(msg) = read_into(h, path, true) {
-    buf_free(h);
     return Err(msg);
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   Ok(bytes)
 }
 
@@ -1441,10 +1439,9 @@ function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
   if lo == 0 && hi == bytes.len() {
     return bytes;
   }
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(bytes, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
@@ -1455,11 +1452,10 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   if b.len() == 0 {
     return a;
   }
-  let h = buf_new(a.len() + b.len());
-  buf_push_bytes_range(h, a, 0, a.len());
-  buf_push_bytes_range(h, b, 0, b.len());
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(a.len() + b.len());
+  h.push_bytes_range(a, 0, a.len());
+  h.push_bytes_range(b, 0, b.len());
+  let out = h.take_bytes();
   out
 }
 
@@ -2733,13 +2729,12 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   if a.merge {
     return merge_files(c, a, files, w);
   }
-  let hb = buf_new(read_size());
+  let hb = builder.new(read_size());
   let i = 0;
   while i < files.len() {
     let last = match read_into(hb, files[i], false) {
       Ok(byte) => byte,
       Err(msg) => {
-        buf_free(hb);
         if a.have_out {
           let _ = w.close();
         }
@@ -2748,12 +2743,11 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
       },
     };
     if last >= 0 && last != term {
-      buf_push_byte(hb, term);
+      hb.push_byte(term);
     }
     i += 1;
   }
-  let all = buf_take_bytes(hb);
-  buf_free(hb);
+  let all = hb.take_bytes();
   let lines = sort_lines(c, all, split_lines(all, term));
 
   let out = match start_output(w, a) {
@@ -2775,9 +2769,9 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
       if c.debug {
         out = debug_line(out, c, all, at, at + line_len(v));
       } else {
-        buf_push_bytes_range(h, all, at, at + line_len(v));
-        buf_push_byte(h, term);
-        if buf_len(h) >= block {
+        h.push_bytes_range(all, at, at + line_len(v));
+        h.push_byte(term);
+        if h.len() >= block {
           out = out_settle(out);
         }
       }
@@ -2882,9 +2876,9 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
           if c.debug {
             out = debug_line(out, c, text, lo, lo + line_len(v));
           } else {
-            buf_push_bytes_range(h, text, lo, lo + line_len(v));
-            buf_push_byte(h, term);
-            if buf_len(h) >= block {
+            h.push_bytes_range(text, lo, lo + line_len(v));
+            h.push_byte(term);
+            if h.len() >= block {
               out = out_settle(out);
             }
           }
@@ -2941,20 +2935,18 @@ function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: 
     }
   }
   if whole {
-    let h = buf_new(read_size());
+    let h = builder.new(read_size());
     let last = match read_into_from(h, r, path, false) {
       Ok(byte) => byte,
       Err(msg) => {
-        buf_free(h);
         die(msg);
         -1
       },
     };
     if last >= 0 && last != term {
-      buf_push_byte(h, term);
+      h.push_byte(term);
     }
-    buf = buf_take_bytes(h);
-    buf_free(h);
+    buf = h.take_bytes();
   }
   Feeds { ...m, rs: m.rs.append(r), eof: m.eof.append(whole), fresh: buf }
 }
@@ -2963,8 +2955,8 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
   if m.eof[f] {
     return Feeds { ...m, fresh: [] };
   }
-  let h = buf_new(read_size());
-  buf_push_bytes_range(h, buf, from, buf.len());
+  let h = builder.new(read_size());
+  h.push_bytes_range(buf, from, buf.len());
   let ended = false;
   let done = false;
   while !done {
@@ -2972,24 +2964,22 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
       Ok(chunk) => {
         if chunk.len() == 0 {
           ended = true;
-          if buf_len(h) > 0 {
-            buf_push_byte(h, term);
+          if h.len() > 0 {
+            h.push_byte(term);
           }
           done = true;
         } else {
-          buf_push_bytes_range(h, chunk, 0, chunk.len());
+          h.push_bytes_range(chunk, 0, chunk.len());
           done = __memchr_bytes(chunk, term, 0) >= 0;
         }
       },
       Err(e) => {
-        buf_free(h);
         gnu.error("read failed: " + gnu.quotef(m.names[f]) + ": " + gnu.io_error_text(e));
         return Feeds { ...m, failed: true, fresh: [] };
       }
     }
   }
-  let fresh = buf_take_bytes(h);
-  buf_free(h);
+  let fresh = h.take_bytes();
   Feeds { ...m, eof: m.eof.with(f, ended), fresh: fresh }
 }
 

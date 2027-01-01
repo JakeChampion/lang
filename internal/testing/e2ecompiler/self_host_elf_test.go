@@ -174,36 +174,36 @@ function main(): i32 {
     if (b6[104] != 136 || b6[105] != 0 || b6[106] != 0 || b6[107] != 160) { return 44; }
     if (b6[108] != 0 || b6[109] != 0 || b6[110] != 0 || b6[111] != 0) { return 45; }
 
-    // PIE (ET_DYN, base 0): elf_image_pie shares the W^X two-segment layout
+    // PIE (ET_DYN, base 0): elf_image_pie_wx_unwind shares the W^X two-segment layout
     // but with e_type = ET_DYN (3) and a load base of 0. 4-byte text + 8-byte
-    // data, no bss. Measured text offset 384 and data offset 400.
-    let b7: u8[] = elf_image_pie(t3, d3, elf_em_aarch64(), 0, 0, 0, false);
-    if (b7.len() != 408) { return 46; }
+    // data, no bss. Measured text offset 448 and data offset 464.
+    let b7: u8[] = elf_image_pie_wx_unwind(t3, [], [], d3, elf_em_aarch64(), 0, 0, false, 0);
+    if (b7.len() != 472) { return 46; }
     // e_type = ET_DYN (3) @16.
     if (b7[16] != 3 || b7[17] != 0) { return 47; }
-    // e_entry = 384 @24.
-    if (b7[24] != 128 || b7[25] != 1 || b7[26] != 0 || b7[27] != 0) { return 48; }
+    // e_entry = 448 @24.
+    if (b7[24] != 192 || b7[25] != 1 || b7[26] != 0 || b7[27] != 0) { return 48; }
     // phdr0 R+X p_vaddr = 0 @80 (base 0).
     if (b7[80] != 0 || b7[81] != 0 || b7[82] != 0 || b7[83] != 0) { return 49; }
-    // phdr1 R+W @120: p_flags = 6 @124, p_vaddr = 65936 @136.
+    // phdr1 R+W @120: p_flags = 6 @124, p_vaddr = 66000 @136.
     if (b7[120] != 1 || b7[124] != 6) { return 50; }
-    if (b7[136] != 144 || b7[137] != 1 || b7[138] != 1 || b7[139] != 0) { return 51; }
-    if (b7[56] != 5 || b7[176] != 0 || b7[232] != 82 || b7[236] != 4 || b7[288] != 81 || b7[292] != 6) { return 61; }
-    // Data blob at file offset 400.
-    if (b7[400] != 7 || b7[407] != 7) { return 52; }
+    if (b7[136] != 208 || b7[137] != 1 || b7[138] != 1 || b7[139] != 0) { return 51; }
+    if (b7[56] != 6 || b7[176] != 0 || b7[232] != 82 || b7[236] != 4 || b7[288] != 0 || b7[344] != 81 || b7[348] != 6) { return 61; }
+    // Data blob at file offset 464.
+    if (b7[464] != 7 || b7[471] != 7) { return 52; }
     // The compact image omits the virtual gap between constants and globals.
     let gap = elf_executable_relro_gap(d3.len(), elf_page_align());
     let protected = d3.len() + gap;
     let d9 = util__append_all(elf_pad_to(d3, protected), d3);
-    let b9: u8[] = elf_image_pie(t3, d9, elf_em_aarch64(), 0, 0, protected, false);
+    let b9: u8[] = elf_image_pie_wx_unwind(t3, [], [], d9, elf_em_aarch64(), 0, 0, false, protected);
     if (b9[240] != b7[128] || b9[241] != b7[129] || b9[248] != b7[136] || b9[249] != b7[137] || b9[250] != b7[138] || b9[251] != b7[139]) { return 64; }
     let constant_addr = test_u32(b9, 136);
     let mapped = protected - (constant_addr + protected) % 4096;
     // PT_GNU_RELRO keeps its file size to the constants the file holds.
     if (test_u32(b9, 264) != d3.len() || test_u32(b9, 272) != mapped || b9[280] != 1) { return 65; }
-    if (gap != 65536 || b9.len() != 416 || b9[120] != 1 || b9[124] != 6 || test_u32(b9, 152) != 8 || test_u32(b9, 160) != mapped) { return 66; }
+    if (gap != 65536 || b9.len() != 480 || b9[120] != 1 || b9[124] != 6 || test_u32(b9, 152) != 8 || test_u32(b9, 160) != mapped) { return 66; }
     if (b9[176] != 1 || b9[180] != 6 || test_u32(b9, 184) != test_u32(b9, 128) + 8 || test_u32(b9, 192) != constant_addr + protected) { return 67; }
-    if (test_u32(b9, 208) != 8 || test_u32(b9, 216) != 8 || b9[400] != 7 || b9[407] != 7 || b9[408] != 7 || b9[415] != 7) { return 68; }
+    if (test_u32(b9, 208) != 8 || test_u32(b9, 216) != 8 || b9[464] != 7 || b9[471] != 7 || b9[472] != 7 || b9[479] != 7) { return 68; }
     return 0;
 }
 `

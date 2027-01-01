@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -37,7 +38,7 @@ pub function main(): i32 {
   }
   let term = if zero { "\x00" } else { "\n" };
   let o = gnu.stdio_new();
-  let h = buf_new(o.cap);
+  let h = builder.new(o.cap);
   for name in operands {
     let end = gnu.dir_end(name);
     if end == 0 {

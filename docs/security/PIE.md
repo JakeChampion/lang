@@ -55,4 +55,4 @@ go test ./internal/testing/e2ecompiler -run 'TestSelfHostPIE' -count=1 -timeout 
 - `-pie` is opt-in. The static image at `0x400000` stays the default, because the perf and size lanes pin it.
 - The relocated words sit under `PT_GNU_RELRO`, and the startup maps them read-only after the loop ([IMAGE-PERMISSIONS.md](IMAGE-PERMISSIONS.md)).
 - The unwind tables of the `-pie` image are written for base 0. The runtime's own backtrace walks frame pointers and needs no table, and an external unwinder must add the load base.
-- `-shared` keeps its own writer with dynamic relocations, and Android keeps its writer.
+- `-shared` keeps its own writer with dynamic relocations, and Android keeps its writer. An Android executable has a dynamic segment for `/system/bin/linker64` ([IMAGE-PERMISSIONS.md](IMAGE-PERMISSIONS.md)).

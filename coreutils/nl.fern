@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/array";
@@ -267,7 +268,7 @@ function with_pads(o: Opts): Opts {
   Opts { ...o, pad: pad, blank: blank }
 }
 
-function push_lineno(h: usize, n: i64, o: Opts): () {
+function push_lineno(h: builder.Builder, n: i64, o: Opts): () {
   let mag = n as u64;
   if n < 0 as i64 {
     mag = 0 as u64 - mag;
@@ -283,22 +284,22 @@ function push_lineno(h: usize, n: i64, o: Opts): () {
   let need = o.width - len;
   if o.fmt == fmt_ln() {
     gnu.push_signed_decimal(h, n);
-    buf_push_range(h, o.pad, 0, need);
+    h.push_range(o.pad, 0, need);
     return;
   }
   if o.fmt == fmt_rn() {
-    buf_push_range(h, o.pad, 0, need);
+    h.push_range(o.pad, 0, need);
     gnu.push_signed_decimal(h, n);
     return;
   }
   if n < 0 as i64 {
-    buf_push_byte(h, 45);
-    buf_push_range(h, o.pad, 0, need);
-    buf_push_decimal(h, mag);
+    h.push_byte(45);
+    h.push_range(o.pad, 0, need);
+    h.push_decimal(mag);
     return;
   }
-  buf_push_range(h, o.pad, 0, need);
-  buf_push_decimal(h, mag);
+  h.push_range(o.pad, 0, need);
+  h.push_decimal(mag);
 }
 
 struct State { section: i32, line_no: i64, blanks: i64, over: bool, status: i32 }
@@ -400,9 +401,9 @@ function proc_line(buf: u8[], lo: i32, hi: i32, st0: State, o: Opts, w0: io_buff
   st = State { ...st, blanks: r.1 };
   if !r.0 {
     let hb = w.handle();
-    buf_push(hb, o.blank);
-    buf_push_bytes_range(hb, buf, lo, hi);
-    buf_push_byte(hb, 10);
+    hb.push(o.blank);
+    hb.push_bytes_range(buf, lo, hi);
+    hb.push_byte(10);
     return Emit { st: st, w: gnu.settle(w) };
   }
   if st.over {
@@ -412,9 +413,9 @@ function proc_line(buf: u8[], lo: i32, hi: i32, st0: State, o: Opts, w0: io_buff
   }
   let h = w.handle();
   push_lineno(h, st.line_no, o);
-  buf_push(h, o.sep);
-  buf_push_bytes_range(h, buf, lo, hi);
-  buf_push_byte(h, 10);
+  h.push(o.sep);
+  h.push_bytes_range(buf, lo, hi);
+  h.push_byte(10);
   w = gnu.settle(w);
   match st.line_no.checked_add(o.incr) {
     Some(v) => {
@@ -494,7 +495,7 @@ function fast_lines(buf: u8[], pos0: i32, st: State, o: Opts, w0: io_buffered.Bu
       break;
     }
     if kind == style_none() || kind == style_nonempty() && j == pos || kind == style_regex() && !matches_here(buf, pos, j, st, o) {
-      buf_push(h, o.blank);
+      h.push(o.blank);
     } else {
       let nx: (bool, i64) = next_line_no(line_no, incr);
       if !nx.0 {
@@ -502,20 +503,20 @@ function fast_lines(buf: u8[], pos0: i32, st: State, o: Opts, w0: io_buffered.Bu
       }
       if line_no < 100 as i64 {
         push_lineno(h, line_no, o);
-        buf_push(h, o.sep);
+        h.push(o.sep);
       } else {
         if field.q == 0 as i64 || line_no < base || line_no >= base + 100 as i64 {
           field = field_for(line_no / (100 as i64), o);
           base = field.q * (100 as i64);
         }
-        buf_push(h, field.head);
+        h.push(field.head);
         let r = (line_no - base) as i32 * 2;
-        buf_push_range(h, gnu.decimal_pairs(), r, r + 2);
-        buf_push(h, field.tail);
+        h.push_range(gnu.decimal_pairs(), r, r + 2);
+        h.push(field.tail);
       }
       line_no = nx.1;
     }
-    buf_push_bytes_range(h, buf, pos, j + 1);
+    h.push_bytes_range(buf, pos, j + 1);
     pos = j + 1;
   }
   (pos, State { ...st, line_no: line_no, blanks: 0 as i64 }, gnu.settle(w))
@@ -530,6 +531,7 @@ function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffer
   let w = w0;
   let buf: u8[] = [];
   let pos = 0;
+  let carry = builder.new(0);
   while true {
     let f: (i32, State, io_buffered.BufWriter) = fast_lines(buf, pos, st, o, w);
     pos = f.0;
@@ -543,37 +545,33 @@ function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffer
       pos = j + 1;
       continue;
     }
-    let carry = 0 as usize;
     if pos < buf.len() {
-      carry = buf_new(read_size());
-      buf_push_bytes_range(carry, buf, pos, buf.len());
+      carry.push_bytes_range(buf, pos, buf.len());
     }
     let ready = false;
     while !ready {
       match r.read_chunk_bytes(read_size()) {
         Ok(chunk) => {
           if chunk.len() == 0 {
-            if carry != 0 as usize {
-              let last = buf_take_bytes(carry);
-              buf_free(carry);
+            if carry.len() > 0 {
+              let last = carry.take_bytes();
               let e = proc_line(last, 0, last.len(), st, o, w);
               st = e.st;
               w = e.w;
             }
             return Emit { st: st, w: w };
           }
-          if carry == 0 as usize {
+          if carry.len() == 0 {
             buf = chunk;
             pos = 0;
             ready = true;
           } else {
             let end = __memchr_bytes(chunk, 10, 0);
             if end < 0 {
-              buf_push_bytes_range(carry, chunk, 0, chunk.len());
+              carry.push_bytes_range(chunk, 0, chunk.len());
             } else {
-              buf_push_bytes_range(carry, chunk, 0, end);
-              let line = buf_take_bytes(carry);
-              buf_free(carry);
+              carry.push_bytes_range(chunk, 0, end);
+              let line = carry.take_bytes();
               let e = proc_line(line, 0, line.len(), st, o, w);
               st = e.st;
               w = e.w;
@@ -584,9 +582,6 @@ function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffer
           }
         },
         Err(err) => {
-          if carry != 0 as usize {
-            buf_free(carry);
-          }
           w = gnu.error_out(w, gnu.quotef(name) + ": " + gnu.io_error_text(err));
           return Emit { st: State { ...st, status: 1 }, w: w };
         }

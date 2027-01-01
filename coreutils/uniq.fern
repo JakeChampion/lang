@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/simd";
@@ -397,12 +398,12 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
   let match_count = 0 as u64;
   let first_delimiter = true;
 
+  let carry = builder.new(0);
   while true {
     let at = 0;
     let len = 0;
     let spanned = false;
     let got = false;
-    let carry = 0 as usize;
     while true {
       let j = __memchr_bytes(chunk, term, pos);
       if j >= 0 {
@@ -410,22 +411,19 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
         len = j + 1 - pos;
         pos = j + 1;
         if spanned {
-          buf_push_bytes_range(carry, chunk, at, at + len);
+          carry.push_bytes_range(chunk, at, at + len);
         }
         got = true;
         break;
       }
       if pos < chunk.len() {
-        if carry == 0 as usize {
-          carry = buf_new(chunk.len() - pos);
-        }
-        buf_push_bytes_range(carry, chunk, pos, chunk.len());
+        carry.push_bytes_range(chunk, pos, chunk.len());
         pos = chunk.len();
         spanned = true;
       }
       if eof {
-        if carry != 0 as usize && buf_len(carry) > 0 {
-          buf_push_byte(carry, term);
+        if carry.len() > 0 {
+          carry.push_byte(term);
           got = true;
         }
         break;
@@ -440,23 +438,16 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
           }
         },
         Err(e) => {
-          if carry != 0 as usize {
-            buf_free(carry);
-          }
           gnu.die(out, "error reading " + gnu.quotea(name) + ": " + gnu.io_error_text(e), 1);
         }
       }
     }
     if !got {
-      if carry != 0 as usize {
-        buf_free(carry);
-      }
       break;
     }
     let src = chunk;
     if spanned {
-      src = buf_take_bytes(carry);
-      buf_free(carry);
+      src = carry.take_bytes();
       at = 0;
       len = src.len();
     }
@@ -483,10 +474,10 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
       }
       if grouped && !matched {
         if cfg.grouping == gm_prepend() || cfg.grouping == gm_both() || have_prev && (cfg.grouping == gm_append() || cfg.grouping == gm_separate()) {
-          buf_push_byte(h, term);
+          h.push_byte(term);
         }
       }
-      buf_push_bytes_range(h, src, at, at + len);
+      h.push_bytes_range(src, at, at + len);
     } else if have_prev {
       if matched {
         if match_count == size_max() {
@@ -504,12 +495,12 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
           }
         } else if match_count == 1 as u64 {
           if cfg.delimit == dm_prepend() || cfg.delimit == dm_separate() && !first_delimiter {
-            buf_push_byte(h, term);
+            h.push_byte(term);
           }
         }
       }
       if matched && !cfg.later_repeated {
-        if buf_len(h) >= block {
+        if h.len() >= block {
           out = gnu.settle(out);
         }
         continue;
@@ -518,7 +509,7 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
         if cfg.count {
           push_count(h, match_count + 1 as u64);
         }
-        buf_push_bytes_range(h, prev, pat, pat + plen);
+        h.push_bytes_range(prev, pat, pat + plen);
       }
       if !matched {
         match_count = 0 as u64;
@@ -533,21 +524,21 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
       prev_key_len = key_len;
     }
     have_prev = true;
-    if buf_len(h) >= block {
+    if h.len() >= block {
       out = gnu.settle(out);
     }
   }
 
   if emit_first {
     if have_prev && (cfg.grouping == gm_append() || cfg.grouping == gm_both()) {
-      buf_push_byte(h, term);
+      h.push_byte(term);
     }
   } else if have_prev {
     if show(cfg, false, match_count) {
       if cfg.count {
         push_count(h, match_count + 1 as u64);
       }
-      buf_push_bytes_range(h, prev, pat, pat + plen);
+      h.push_bytes_range(prev, pat, pat + plen);
     }
   }
   if let Err(e) = r.close() {
@@ -557,13 +548,13 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
   0
 }
 
-function push_count(h: usize, v: u64): () {
+function push_count(h: builder.Builder, v: u64): () {
   let nd = gnu.decimal_len(v);
   if nd < 7 {
-    buf_push_range(h, "      ", 0, 7 - nd);
+    h.push_range("      ", 0, 7 - nd);
   }
-  buf_push_decimal(h, v);
-  buf_push_byte(h, 32);
+  h.push_decimal(v);
+  h.push_byte(32);
 }
 
 function show(cfg: Cfg, matched: bool, linecount: u64): bool {

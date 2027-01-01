@@ -10,6 +10,7 @@ The position-independent image is described in [PIE.md](PIE.md), and the `.note.
 |---|---|---|
 | x86-64-linux and arm64-linux executable | code and unwind tables read-execute, constant boxes and address tables in a separate read-only load segment, globals and BSS read-write | `PT_GNU_STACK` without execute |
 | the same with `-pie` | code read-execute, data read-write at load time, constants read-only after relocation under `PT_GNU_RELRO` | the same |
+| x86-64-android and arm64-android executable | the `-pie` layout with `PT_PHDR` and `PT_DYNAMIC`, and no `PT_GNU_RELRO` | the same |
 | arm64-linux with `-harden` | the same plus `PT_GNU_PROPERTY` asking for BTI | the same |
 | x86-64-linux and arm64-linux `-shared` | code read-execute, data read-write, the dynamic tables read-write under `PT_GNU_RELRO`, `PT_DYNAMIC` | `PT_GNU_STACK` without execute |
 | arm64-linux `-shared` with `-harden` | the same plus `PT_GNU_PROPERTY` asking for BTI | the same |
@@ -51,6 +52,12 @@ It then calls `mprotect` with read permission on the pages between them.
 
 Android shared images retain the dynamic loader's page-aligned RELRO layout.
 Constant headers use eight-byte alignment on both native targets.
+
+An Android executable protects its constants in the same way, but it has no `PT_GNU_RELRO` header.
+An app can start a file that it wrote only with `/system/bin/linker64 PROGRAM ARGS`.
+That loader protects the `PT_GNU_RELRO` range before it enters the program, and the relocation loop then faults.
+The loader also asks for `PT_PHDR`, `PT_DYNAMIC`, a hash table, a symbol table, a string table and section headers.
+The tables are in the code segment and have no names. `TestSelfHostAndroidLoader` checks them, and `tests/android/program` starts such a file on the emulator.
 
 A failed call ends the process with `fern: protection of the constant data failed`, status 134.
 The region is empty in a `-shared` object, on Darwin and on the freestanding targets. There the emitters keep the constants in `.data`.

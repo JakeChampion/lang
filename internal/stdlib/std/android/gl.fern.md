@@ -188,9 +188,6 @@ function gl_attrib_pointer(index: i32, size: i32, kind: i32, normalized: i32, st
 @import("libGLESv2.so", "glEnableVertexAttribArray")
 function gl_enable_attrib(index: i32): ();
 
-@import("libGLESv2.so", "glDisableVertexAttribArray")
-function gl_disable_attrib(index: i32): ();
-
 @import("libGLESv2.so", "glGenTextures")
 function gl_gen_textures(n: i32, out: usize): ();
 
@@ -269,7 +266,7 @@ function gl_finish(): ();
 
 ### `shaders`
 
-One program draws each quad. The vertex shader puts the unit square on the rectangle `u_dst` of the window, and takes the texture coordinates from the rectangle `u_src`. The fragment shader multiplies the premultiplied texel by the alpha and by the ramp `u_fade`: the alpha goes from `u_fade.z` at row `u_fade.x` to `u_fade.w` at row `u_fade.y`. A row is the centre of a pixel less half a pixel, so the ramp starts on the first row. The texture coordinates need high precision, so the fragment shader asks for it where the GPU has it.
+One program draws each quad. A corner has a place `a_pos` in the rectangle `u_dst` of the window, and a place `a_uv` in the rectangle `u_src` of the texture. Both are the corners of the unit square for one quad. `draw_pieces` gives its own corners, with the unit square in both uniforms, so one draw call has many quads. The fragment shader multiplies the premultiplied texel by the alpha and by the ramp `u_fade`: the alpha goes from `u_fade.z` at row `u_fade.x` to `u_fade.w` at row `u_fade.y`. A row is the centre of a pixel less half a pixel, so the ramp starts on the first row. The texture coordinates need high precision, so the fragment shader asks for it where the GPU has it.
 
 A third program draws an external texture. The vertex shader turns the rows over. The transform matrix of a producer takes texture coordinates from the bottom left corner of the frame. The module compiles this program at the first `external`.
 
@@ -277,7 +274,7 @@ A second program draws text. Each glyph is two triangles, with a position on the
 
 ```fern
 <<shaders>>=
-const VERTEX_SHADER: string = "attribute vec2 a_pos;\nuniform vec2 u_screen;\nuniform vec4 u_dst;\nuniform vec4 u_src;\nvarying vec2 v_uv;\nvarying float v_y;\nvoid main() {\n  vec2 p = u_dst.xy + a_pos * u_dst.zw;\n  v_uv = mix(u_src.xy, u_src.zw, a_pos);\n  v_y = p.y;\n  gl_Position = vec4(p.x / u_screen.x * 2.0 - 1.0, 1.0 - p.y / u_screen.y * 2.0, 0.0, 1.0);\n}\n";
+const VERTEX_SHADER: string = "attribute vec2 a_pos;\nattribute vec2 a_uv;\nuniform vec2 u_screen;\nuniform vec4 u_dst;\nuniform vec4 u_src;\nvarying vec2 v_uv;\nvarying float v_y;\nvoid main() {\n  vec2 p = u_dst.xy + a_pos * u_dst.zw;\n  v_uv = mix(u_src.xy, u_src.zw, a_uv);\n  v_y = p.y;\n  gl_Position = vec4(p.x / u_screen.x * 2.0 - 1.0, 1.0 - p.y / u_screen.y * 2.0, 0.0, 1.0);\n}\n";
 
 const FRAGMENT_SHADER: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform sampler2D u_tex;\nuniform float u_alpha;\nuniform vec4 u_fade;\nvarying vec2 v_uv;\nvarying float v_y;\nvoid main() {\n  float t = clamp((v_y - 0.5 - u_fade.x) / (u_fade.y - u_fade.x), 0.0, 1.0);\n  gl_FragColor = texture2D(u_tex, v_uv) * (u_alpha * mix(u_fade.z, u_fade.w, t));\n}\n";
 
@@ -694,7 +691,7 @@ function fail(d: usize, surface: usize, ctx: usize): Option[Canvas] {
 
 // The canvas with its programs and its quad, once its context is current.
 function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canvas] {
-  let p = program(VERTEX_SHADER, FRAGMENT_SHADER, ["a_pos"]);
+  let p = program(VERTEX_SHADER, FRAGMENT_SHADER, ["a_pos", "a_uv"]);
   let tp = program(TEXT_VERTEX_SHADER, TEXT_FRAGMENT_SHADER, ["a_pos", "a_uv"]);
   if p == 0 || tp == 0 {
     return fail(d, pbuffer, ctx);
@@ -711,8 +708,9 @@ function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canv
     for i in 0..8 {
       __store_i32(quad + (4 * i) as usize, f32_bits(corners[i] as f32));
     }
-    gl_attrib_pointer(0, 2, GL_FLOAT, 0, 0, quad);
+    corners_at(quad);
     gl_enable_attrib(0);
+    gl_enable_attrib(1);
     gl_disable(GL_DITHER);
     gl_enable(GL_BLEND);
     gl_blend_func(1, GL_ONE_MINUS_SRC_ALPHA);
@@ -758,6 +756,13 @@ function (c: Canvas) with_layer(): Canvas {
   Canvas { ...c, layer: tex, framebuffer: fb }
 }
 
+// Gives the quad program the corners at `quad`, for the window and for the
+// texture.
+function corners_at(quad: usize): () {
+  gl_attrib_pointer(0, 2, GL_FLOAT, 0, 0, quad);
+  gl_attrib_pointer(1, 2, GL_FLOAT, 0, 0, quad);
+}
+
 // Gives the context the viewport and the `u_screen` uniforms of the size of
 // the canvas.
 function (c: Canvas) aim(): () {
@@ -791,9 +796,9 @@ pub function (c: Canvas) resume(): () {
   gl_viewport(0, 0, c.width, c.height);
   gl_active_texture(GL_TEXTURE0);
   gl_use_program(c.program);
-  gl_attrib_pointer(0, 2, GL_FLOAT, 0, 0, c.quad);
+  corners_at(c.quad);
   gl_enable_attrib(0);
-  gl_disable_attrib(1);
+  gl_enable_attrib(1);
   gl_pixel_store(3317, 4);
   gl_enable(GL_BLEND);
   gl_blend_func(1, GL_ONE_MINUS_SRC_ALPHA);
@@ -1172,15 +1177,97 @@ pub function (c: Canvas) columns(x0: i32, x1: i32): Canvas {
   Canvas { ...c, left: x0, right: x1 }
 }
 
-function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f32, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
+// The part `from` of a texture, and its place `to` on the canvas.
+pub struct Piece { from: Part, to: Part }
+
+// Draws the pieces of the texture `t` in one draw call, as `draw_part` draws
+// each one in turn with no ramp.
+pub function (c: Canvas) draw_pieces(t: Texture, pieces: Piece[], clip0: i32, clip1: i32): () {
+  let n = pieces.len();
+  if t.id == 0 || n == 0 || !c.limit(clip0, clip1) {
+    return;
+  }
+  gl_bind_texture(GL_TEXTURE_2D, t.id);
+  let zero = 0.0 as f32;
+  let one = 1.0 as f32;
+  gl_uniform4f(c.places.dst, zero, zero, one, one);
+  gl_uniform4f(c.places.src, zero, zero, one, one);
+  gl_uniform1f(c.places.alpha, one);
+  gl_uniform4f(c.places.fade, zero, one, one, one);
+  let tw = t.width as f32;
+  let th = t.height as f32;
+  unsafe {
+    let buf: usize = __alloc(n * CORNERS);
+    let at = buf;
+    for p in pieces {
+      let f = p.from;
+      store_corners(at, p.to, f.x as f32 / tw, f.y as f32 / th, (f.x + f.w) as f32 / tw, (f.y + f.h) as f32 / th);
+      at += CORNERS as usize;
+    }
+    draw_corners(buf, n);
+    __free(buf, n * CORNERS);
+  }
+  corners_at(c.quad);
+}
+
+const GL_TRIANGLES: i32 = 4;
+
+// The bytes of a quad of two triangles: six corners of four floats, x and y
+// on the window, and u and v in the texture.
+const CORNERS: i32 = 96;
+
+// Writes a quad on the rectangle `to`, with the texture from u0, v0 to u1,
+// v1. The caller makes sure that `at` has room for CORNERS bytes.
+unsafe function store_corners(at: usize, to: Part, u0: f32, v0: f32, u1: f32, v1: f32): () {
+  let x0 = to.x as f32;
+  let y0 = to.y as f32;
+  let x1 = (to.x + to.w) as f32;
+  let y1 = (to.y + to.h) as f32;
+  unsafe {
+    store_corner(at, x0, y0, u0, v0);
+    store_corner(at + 16 as usize, x1, y0, u1, v0);
+    store_corner(at + 32 as usize, x0, y1, u0, v1);
+    store_corner(at + 48 as usize, x1, y0, u1, v0);
+    store_corner(at + 64 as usize, x1, y1, u1, v1);
+    store_corner(at + 80 as usize, x0, y1, u0, v1);
+  }
+}
+
+@inline
+unsafe function store_corner(at: usize, x: f32, y: f32, u: f32, v: f32): () {
+  unsafe {
+    __store_i32(at, f32_bits(x));
+    __store_i32(at + 4 as usize, f32_bits(y));
+    __store_i32(at + 8 as usize, f32_bits(u));
+    __store_i32(at + 12 as usize, f32_bits(v));
+  }
+}
+
+// Draws the `n` quads at `buf`, which the caller wrote with `store_corners`.
+unsafe function draw_corners(buf: usize, n: i32): () {
+  gl_attrib_pointer(0, 2, GL_FLOAT, 0, 16, buf);
+  gl_attrib_pointer(1, 2, GL_FLOAT, 0, 16, buf + 8 as usize);
+  gl_draw_arrays(GL_TRIANGLES, 0, 6 * n);
+}
+
+// Limits the draws to the rows from clip0 up to clip1 and the columns of the
+// canvas. False when that holds no pixel.
+function (c: Canvas) limit(clip0: i32, clip1: i32): bool {
   let top = clip0.max(0);
   let bottom = clip1.min(c.height);
   let left = c.left.max(0);
   let right = c.right.min(c.width);
-  if bottom <= top || right <= left || alpha <= 0.0 {
-    return;
+  if bottom <= top || right <= left {
+    return false;
   }
   gl_scissor(left, c.height - bottom, right - left, bottom - top);
+  true
+}
+
+function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f32, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
+  if alpha <= 0.0 || !c.limit(clip0, clip1) {
+    return;
+  }
   gl_bind_texture(GL_TEXTURE_2D, id);
   gl_uniform4f(c.places.dst, to.x as f32, to.y as f32, to.w as f32, to.h as f32);
   gl_uniform4f(c.places.src, u0, v0, u1, v1);
@@ -1201,8 +1288,6 @@ An `Atlas` holds the coverage of glyphs in pages of `size` by `size` texels, one
 const GL_ALPHA: i32 = 6406;
 
 const GL_UNPACK_ALIGNMENT: i32 = 3317;
-
-const GL_TRIANGLES: i32 = 4;
 
 // Pages of glyph coverage. The cursor is at x and y on the last page, and
 // `row` is the height of the shelf there.
@@ -1289,28 +1374,20 @@ function upload_glyph(id: i32, x: i32, y: i32, w: i32, h: i32, cov: [u8]): () {
 // Draws the glyphs `gs` of the atlas `a` in `color`, with the alpha
 // `alpha`, on the rows from clip0 up to clip1.
 pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f64, clip0: i32, clip1: i32): () {
-  let top = clip0.max(0);
-  let bottom = clip1.min(c.height);
-  let left = c.left.max(0);
-  let right = c.right.min(c.width);
-  if bottom <= top || right <= left || alpha <= 0.0 || gs.len() == 0 {
+  if alpha <= 0.0 || gs.len() == 0 || !c.limit(clip0, clip1) {
     return;
   }
-  gl_scissor(left, c.height - bottom, right - left, bottom - top);
   gl_use_program(c.text.program);
   let k = (color >> 24 & 255) as f64 / 255.0 * alpha;
   gl_uniform4f(c.text.color, ((color & 255) as f64 / 255.0 * k) as f32, ((color >> 8 & 255) as f64 / 255.0 * k) as f32, ((color >> 16 & 255) as f64 / 255.0 * k) as f32, k as f32);
-  gl_enable_attrib(1);
   for pg in 0..a.pages.len() {
     c.glyph_page(a, gs, pg);
   }
-  gl_disable_attrib(1);
   gl_use_program(c.program);
-  gl_attrib_pointer(0, 2, GL_FLOAT, 0, 0, c.quad);
+  corners_at(c.quad);
 }
 
-// Draws the glyphs of `gs` on page `pg` in one draw call. Each glyph is six
-// corners of four floats: x and y on the window, and u and v in the atlas.
+// Draws the glyphs of `gs` on page `pg` in one draw call.
 function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): () {
   let n = 0;
   for g in gs {
@@ -1322,31 +1399,19 @@ function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): () {
     return;
   }
   let size = a.size as f32;
+  gl_bind_texture(GL_TEXTURE_2D, a.pages[pg]);
   unsafe {
-    let buf: usize = __alloc(n * 96);
-    let at = 0;
+    let buf: usize = __alloc(n * CORNERS);
+    let at = buf;
     for g in gs {
-      if g.slot.page == pg && g.slot.w > 0 {
-        let x0 = g.x as f32;
-        let y0 = g.y as f32;
-        let x1 = (g.x + g.slot.w) as f32;
-        let y1 = (g.y + g.slot.h) as f32;
-        let u0 = g.slot.x as f32 / size;
-        let v0 = g.slot.y as f32 / size;
-        let u1 = (g.slot.x + g.slot.w) as f32 / size;
-        let v1 = (g.slot.y + g.slot.h) as f32 / size;
-        let corners = [x0, y0, u0, v0, x1, y0, u1, v0, x0, y1, u0, v1, x1, y0, u1, v0, x1, y1, u1, v1, x0, y1, u0, v1];
-        for i in 0..24 {
-          __store_i32(buf + (at + 4 * i) as usize, f32_bits(corners[i]));
-        }
-        at += 96;
+      let t = g.slot;
+      if t.page == pg && t.w > 0 {
+        store_corners(at, Part { x: g.x, y: g.y, w: t.w, h: t.h }, t.x as f32 / size, t.y as f32 / size, (t.x + t.w) as f32 / size, (t.y + t.h) as f32 / size);
+        at += CORNERS as usize;
       }
     }
-    gl_bind_texture(GL_TEXTURE_2D, a.pages[pg]);
-    gl_attrib_pointer(0, 2, GL_FLOAT, 0, 16, buf);
-    gl_attrib_pointer(1, 2, GL_FLOAT, 0, 16, buf + 8 as usize);
-    gl_draw_arrays(GL_TRIANGLES, 0, 6 * n);
-    __free(buf, n * 96);
+    draw_corners(buf, n);
+    __free(buf, n * CORNERS);
   }
 }
 ```

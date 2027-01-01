@@ -1909,6 +1909,11 @@ pub function android_build(s: EmitState): bool {
   s.build_target.map(platforms.host) == Some(platforms.AndroidHost)
 }
 
+// True for an executable that the dynamic loader of Android can start.
+pub function loader_start(s: EmitState): bool {
+  android_build(s) && !s.shared
+}
+
 // True for a Linux or Android build.
 function linux_kernel_build(s: EmitState): bool {
   android_build(s) || s.build_target.map(platforms.host) == Some(platforms.LinuxHost)
