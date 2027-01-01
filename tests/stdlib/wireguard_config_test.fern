@@ -1,0 +1,94 @@
+import "std/array";
+import "std/base64";
+import "std/i32";
+import "std/net";
+import "std/option";
+import "std/string";
+import "std/test";
+import "std/wireguard";
+import "std/wireguard/config";
+
+const KEY: string = "AQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5w=";
+
+const FILE: string[] = [
+  "# An example",
+  "[Interface]",
+  "PrivateKey = AQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5w=",
+  "Address = 10.8.0.2/24, fd00::2/64",
+  "address=192.168.9.9",
+  "DNS = 9.9.9.9, example.org,2620:fe::fe",
+  "MTU = 1380",
+  "ListenPort=51820  # a comment",
+  "PostUp = iptables -A FORWARD -i %i -j ACCEPT",
+  "",
+  "[peer]",
+  "PublicKey = TVJXXGFma3B1en+EiY6TmJ2ip6yxtrvAxcrP1Nne4+g=",
+  "PresharedKey = lpugpaqvtLm+w8jN0tfc4ebr8PX6/wQJDhMYHSInLDE=",
+  "AllowedIPs = 10.8.0.7/24, ::/0",
+  "AllowedIPs = 0.0.0.0/0",
+  "Endpoint = vpn.example.org:51820",
+  "PersistentKeepalive = 25",
+  "",
+  "[Peer]",
+  "PublicKey = AQYLEBUaHyQpLjM4PUJHTFFWW2Blam90eX6DiI2Sl5w=",
+  "Endpoint = [2001:db8::1]:7",
+  "PersistentKeepalive = off",
+];
+
+function shown(text: string): string {
+  let c = match config.parse(text) {
+    Ok(c) => c,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  let peers = c.peers.map((p: config.Peer): string => {
+    let nets = p.allowed.map((n: wireguard.Network): string => f"{n.address.len()}:{n.address[0]}/{n.bits}").join(" ");
+    f"{base64.encode(p.key).take(4)} {p.shared.len()} {nets} {p.host} {p.port} {p.keepalive}"
+  });
+  let dns = c.dns.map((ip: net.IpAddr): string => ip.to_string()).join(" ");
+  let own = c.addresses.map((a: config.Address): string => a.to_string()).join(" ");
+  [base64.encode(c.key).take(4), own, dns, c.search.join(" "), f"{c.mtu} {c.port}", c.ignored.join(" ")].concat(peers).join("|")
+}
+
+function test_file(): test.TestOutcome {
+  test.assert_eq(
+    shown(FILE.join("\r\n")),
+    "AQYL|10.8.0.2/24 fd00::2/64 192.168.9.9/32|9.9.9.9 2620:fe::fe|example.org|1380 51820|PostUp|TVJX 32 4:10/24 16:0/0 4:0/0 vpn.example.org 51820 25|AQYL 0  2001:db8::1 7 0",
+  )
+}
+
+function test_problems(): test.TestOutcome {
+  let start = f"[Interface]\nPrivateKey = {KEY}\n";
+  let peer = f"{start}[Peer]\nPublicKey = {KEY}\n";
+  let files = [
+    "", "[Peer]\n", "PrivateKey = x", "[Interface]\n", f"{start}[Peer]\n", f"{start}[Other]", f"{start}Address", f"{start}Color = red", "[Interface]\nPrivateKey = c2hvcnQ=",
+    f"{start}Address = 10.0.0.1/33", f"{start}MTU = 20", f"{start}ListenPort = -1", f"{peer}Endpoint = host", f"{peer}Endpoint = 2001:db8::1:5", f"{peer}Endpoint = :5",
+    f"{peer}Endpoint = a:65536", f"{peer}AllowedIPs = 10.0.0.0/8, ten", f"{peer}MTU = 1400",
+  ];
+  test.assert_eq_array(files.map(shown), [
+    "the file has no [Interface] section", "the file has no [Interface] section", "line 1: the line is before the first section", "a section has no PrivateKey",
+    "a section has no PublicKey", "line 3: [Other] is not [Interface] or [Peer]", "line 3: the line has no `=`", "line 3: Color is not a name that this section has",
+    "line 2: PrivateKey is not a key: 32 bytes as base64", "line 3: Address cannot be 10.0.0.1/33", "line 3: MTU cannot be 20", "line 3: ListenPort cannot be -1",
+    "line 5: Endpoint cannot be host", "line 5: Endpoint cannot be 2001:db8::1:5", "line 5: Endpoint cannot be :5", "line 5: Endpoint cannot be a:65536",
+    "line 5: AllowedIPs cannot be ten", "line 5: MTU is not a name that this section has",
+  ])
+}
+
+// The peers of a device, with the address that a name has.
+function test_peers(): test.TestOutcome {
+  let Ok(c) = config.parse(FILE.join("\n")) else {
+    return test.fail("the file is refused");
+  };
+  let peers = c.peers((host: string): Option[net.IpAddr] => if host == "vpn.example.org" { Some(net.ipv4(192, 0, 2, 9)) } else { None });
+  let got = peers.map((p: wireguard.Peer): string => f"{net.sender(p.endpoint)} {p.keepalive}");
+  test.assert_eq_array(got, ["192.0.2.9:51820 25000", "[2001:db8::1]:7 0"])
+}
+
+function main(): i32 {
+  let r = test.new("std/wireguard/config");
+  r = r.it("a file", test_file);
+  r = r.it("files with a problem", test_problems);
+  r = r.it("the peers of a device", test_peers);
+  r.finish()
+}

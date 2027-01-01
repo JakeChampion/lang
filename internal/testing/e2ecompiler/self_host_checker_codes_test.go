@@ -305,6 +305,33 @@ struct Rd { c: Hs, ok: bool }
 function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
 function eat(own c: Hs): i32 { return c.n; }
 function g(own c: Hs): i32 { let r = rd(c); let n = eat(Hs { ...r.c, xs: r.c.xs.with(0, 1) }); return n + r.c.n; }`), []string{"E051"}},
+	{"spread-field-update", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; return eat(d); }`), nil},
+	{"spread-field-update-chain", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }).append(Handle { fd: 2 }), n: c.hs.len() }; return eat(d); }`), nil},
+	{"spread-field-update-two-fields", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }), more: c.more.truncate(0) }; return eat(d); }`), nil},
+	{"spread-field-update-borrowed-value", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(h) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-own-element", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(c.hs[0]) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-other-element", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(c.more[0]) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-of-other-field", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.more.append(Handle { fd: 1 }) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-field-in-two-places", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }), more: c.hs }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-base-read-later", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; let n = eat(d); return n + c.hs.len(); }`), []string{"E051"}},
 }
 
 var tupleProjectionCases = []struct {

@@ -1974,6 +1974,17 @@ pub function (b: Inbox) sender_at(i: i32): i32 {
 
 ```fern
 <<39 pub function sender(from: [u8]): SocketAddr>>=
+// The address in the SENDER_BYTES form of recv_into, for a Batch. The bytes
+// after an IPv4 address are zero.
+pub function (s: SocketAddr) packed(): u8[] {
+  let bytes = s.ip.bytes();
+  let out = [if bytes.len() == 4 { 4u8 } else { 6u8 }].concat(bytes);
+  while out.len() < 17 {
+    out = out.append(0u8);
+  }
+  out.append((s.port >> 8 & 255) as u8).append((s.port & 255) as u8)
+}
+
 // sender reads the 19-byte address that recv_into or tcp_addr_into wrote.
 pub function sender(from: [u8]): SocketAddr {
   let n = 4;

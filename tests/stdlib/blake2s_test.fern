@@ -1,0 +1,141 @@
+import "std/array";
+import "std/crypto";
+import "std/crypto/blake2s";
+import "std/hex";
+import "std/test";
+
+// The digests are those of the hashlib module of Python.
+
+const LENGTHS: i32[] = [0, 1, 63, 64, 65, 127, 128, 129, 191, 192, 1000];
+
+function data(n: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..n {
+    out = out.append((i * 7 + 3) as u8);
+  }
+  out
+}
+
+function lower(r: Result[u8[], blake2s.Blake2sError]): string {
+  match r {
+    Ok(bytes) => hex.encode(bytes),
+    Err(e) => e.message(),
+  }
+}
+
+function test_digests(): test.TestOutcome {
+  let got = LENGTHS.map((n: i32): string => hex.encode(blake2s.digest(data(n))));
+  test.assert_eq_array(got, [
+    "69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9",
+    "a28ac19d6bcbe2cd1d7de183485768d598e996b07889b9b11f418cb1b4a4fb0d",
+    "de27df0e375d83c49f1af9ca8270f9f2fe7b70bf800fc01672db0e9746021ebf",
+    "5377e4ff957bda4d4535f4879876b71a61056c4cec31e78397c66ec47a86a130",
+    "19b1b26fba093f4a670d8913e1b71cbb2916dfa701018cc6b05785c966593374",
+    "6846f99493436241d0a6f289c9a911b1d0f4860db8f2b5df5295ffd37d03a3c4",
+    "83470c75afa23d90cd7659906e4b47daa278131fbb225241dd37a40fd5355ac7",
+    "26fd8892ab0a5f12d4acbff1efd7dcd92b99e2d377f888f07e3cb81b232b11cf",
+    "fa4b341b57b512fafec71dd7a164ddf93619b221c3727a598d8d7db0732953da",
+    "8608895acbb0b5581cdfb5e84d11de01f722ab250285a172e8d59f2f67c46110",
+    "02a016193469710efadf8fb005ca19b509331cb847df5598cc0794bded669681",
+  ])
+}
+
+function test_keyed(): test.TestOutcome {
+  let got = LENGTHS.map((n: i32): string => lower(blake2s.mac(32, data(32), data(n))));
+  test.assert_eq_array(got, [
+    "ded70e2a58ae08df61cdd4783126815e35b117de79f16e70f94a87a7f231aa00",
+    "3be4f9198e32124866a19782d74cd97da451294ae3f378f9b166c9b398e0cd89",
+    "dde581dbf11d976a7b70c08aa809032d0c3c43b5e85dc92db7867ff36859f244",
+    "cc1c697c0b4120c7b50158e43a8c8e3ebd3688852fbe1c519830df96654942da",
+    "02ccdc872281c7da6abad3ca6c315aba1171c998acfa9ef66f6d17ab36dae68f",
+    "17cb6bb895ae2549d74eb53be0d1bae32b54fb6f3c2bf4a68cbea017f5755efc",
+    "dca248a7c3c3729f9f22d3f250a8082478adb6cf45d741b3ed8461f1fa40b76e",
+    "c972adc0b27a9dfd65f66a131b7987965706d3a3a9cba8c8e8d1ccb2dd1d7f34",
+    "ceb02ab0807ac100a3926fcdfbd677dc0cf91411ed819d3d3d27fdab49338d5d",
+    "6a182966bd3544ba6e85db038b6fd6fa82d57719ea303149f17a62385ce69952",
+    "ee3b3c3224c31877631a5ee7a94c6a3279446bcbc7a096af735f2c7e8b37ed5c",
+  ])
+}
+
+// Short digests and short keys.
+function test_sizes(): test.TestOutcome {
+  let got = [1, 16, 20, 31].map((n: i32): string => lower(blake2s.mac(n, data(n), data(100))));
+  test.assert_eq_array(got, [
+    "4d",
+    "6fe45576e42be132436558f00bb073a4",
+    "88859e8de3291daed311ce8ba790de0ef176773d",
+    "4b4caa9225f3edb65c6dfc2c9eb67a59f32d9bc0e28a68bac7243389553c54",
+  ])
+}
+
+function test_hmac(): test.TestOutcome {
+  let got = [0, 32, 64, 65, 200].map((n: i32): string => hex.encode(blake2s.hmac(data(n), data(100))));
+  test.assert_eq_array(got, [
+    "1212e4f463288a815dcfcdd7a06a8cb50f7da738a6cd4f79b2efe9ecdb579643",
+    "1258c502436b84e5d1e8b4f89e4fcfbe2b36e7f8c5cd2336bc889133abc8f245",
+    "69f0943bd83c1ecd27e97aa1032f4fa6f7f7236498d74740c2a81db9bbce73b5",
+    "47d1df736cf01a560a755df0920520380fa28c700a3f9196c9cb8aeed0f84a20",
+    "289bfcee0425416e5a356ad25cd633c71fe1b140679a00dc8f279605a779be31",
+  ])
+}
+
+// The parts of a message give the digest of the message, at each cut.
+function test_parts(): test.TestOutcome {
+  let all = data(200);
+  let want = blake2s.digest(all);
+  for at in 0..201 {
+    let Ok(s) = blake2s.new(32) else {
+      return test.fail("the size is refused");
+    };
+    if s.update(all[0:at]).update([]).update(all[at:200]).finish() != want {
+      return test.fail(f"the cut at {at} changes the digest");
+    }
+  }
+  test.pass()
+}
+
+// The state is a value: two messages can go on from one start.
+function test_state(): test.TestOutcome {
+  let Ok(s) = blake2s.new(32) else {
+    return test.fail("the size is refused");
+  };
+  let start = s.update(data(70));
+  let one = start.update("one".as_bytes()).finish();
+  let two = start.update("two".as_bytes()).finish();
+  let (a, b) = (data(70).concat("one".as_bytes()), data(70).concat("two".as_bytes()));
+  test.assert_true(one == blake2s.digest(a) && two == blake2s.digest(b))
+}
+
+function counted[D: crypto.Digest](d: D): i32 {
+  d.update(data(3)).finish().len()
+}
+
+function test_trait(): test.TestOutcome {
+  let Ok(s) = blake2s.new(20) else {
+    return test.fail("the size is refused");
+  };
+  test.assert_eq(counted(s), 20)
+}
+
+function test_refusals(): test.TestOutcome {
+  let got = [lower(blake2s.mac(0, data(1), [])), lower(blake2s.mac(33, data(1), [])), lower(blake2s.mac(32, [], [])), lower(blake2s.mac(32, data(33), []))];
+  test.assert_eq_array(got, [
+    "blake2s: a digest of 0 bytes is not between 1 and 32",
+    "blake2s: a digest of 33 bytes is not between 1 and 32",
+    "blake2s: a key of 0 bytes is not between 1 and 32",
+    "blake2s: a key of 33 bytes is not between 1 and 32",
+  ])
+}
+
+function main(): i32 {
+  let r = test.new("std/crypto/blake2s");
+  r = r.it("digests", test_digests);
+  r = r.it("digests with a key", test_keyed);
+  r = r.it("short digests and keys", test_sizes);
+  r = r.it("hmac", test_hmac);
+  r = r.it("a message in parts", test_parts);
+  r = r.it("the state is a value", test_state);
+  r = r.it("the Digest trait", test_trait);
+  r = r.it("sizes out of range", test_refusals);
+  r.finish()
+}

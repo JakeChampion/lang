@@ -1,0 +1,27 @@
+# The settings of `fern -apk` for Fern VPN. Build it with
+#   fern -apk vpn.apk examples/android/vpn/app.fern
+[package]
+name = "vpn"
+lib = "app.fern"
+
+[dependencies]
+files = { path = "../files", capabilities = ["fs"] }
+
+[android]
+package = "dev.fern.vpn"
+label = "Fern VPN"
+# Android keeps the activity when the theme of the system changes, or
+# when a phone folds: the app draws again with the images that it has.
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
+icon = "icon.png"
+tile_icon = "tile.png"
+min_sdk = 30
+permissions = ["INTERNET", "ACCESS_NETWORK_STATE"]
+# The page of the apps shows the apps with an activity of their own.
+queries = ["android.intent.action.MAIN"]
+
+# Another app shares the text of a configuration.
+[[android.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:text/plain"]

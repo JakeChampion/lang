@@ -1,0 +1,126 @@
+// dns.forward_to with a server on this computer: the client and the server
+// are two tasks of one process, so an engine whose tasks cannot park runs no
+// case.
+import "std/array";
+import "std/async";
+import "std/binary";
+import "std/dns";
+import "std/net";
+import "std/result";
+import "std/test";
+import "std/time";
+
+function local(port: i32): net.SocketAddr {
+  net.socket_addr(net.ipv4_loopback(), port)
+}
+
+// The question for the address of `a.test`, with a flag and a record that a
+// decoder does not have to keep.
+function query(): u8[] {
+  let head = [7u8, 9u8, 1u8, 32u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8];
+  let name = [1u8, 97u8, 4u8, 116u8, 101u8, 115u8, 116u8, 0u8, 0u8, 1u8, 0u8, 1u8];
+  head.concat(name).concat([0u8, 0u8, 41u8, 16u8, 0u8, 0u8, 0u8, 128u8, 0u8, 0u8, 0u8])
+}
+
+// The answer for `q`, with the flags `flags` and the byte `mark` at its end.
+function answer(q: u8[], flags: u8, mark: u8): u8[] {
+  q.with(2, flags).append(mark)
+}
+
+// Takes the next question of `s`, and gives each message of `replies`.
+function serve_udp(s: Socket, replies: (u8[]) => u8[][]): u8[] {
+  let _ = async.wait_any([s.fd, 1], None);
+  let buf = __alloc_u8(1024);
+  let Ok((n, from)) = net.recv_from(s, buf) else {
+    return [];
+  };
+  let q = buf.slice(0, n);
+  for r in replies(q) {
+    let _ = net.send_to(s, r, from);
+  }
+  q
+}
+
+function bound(): (Socket, i32) {
+  let Ok(s) = net.udp_socket(local(0)) else {
+    exit(3);
+  };
+  let port = net.local_port(s).unwrap_or(0);
+  (s, port)
+}
+
+function asked(servers: i32[]): string {
+  match dns.forward_to(servers.map(local), query(), time.duration_millis(400)) {
+    Ok(m) => f"{m.len()} {m[m.len() - 1]}",
+    Err(e) => e.message(),
+  }
+}
+
+// Runs the server and the client. It gives the question that the server saw
+// and the result of the client.
+function both(server: () => u8[], servers: i32[]): (bool, string) {
+  let seen: Cell[u8[]] = cell_new([]);
+  let said = cell_new("");
+  let tasks = [
+    async.spawn((): () => seen.set(server())),
+    async.spawn((): () => said.set(asked(servers))),
+  ];
+  let _ = async.block_on(async.gather(tasks));
+  (seen.get() == query(), said.get())
+}
+
+// The message arrives as it is, and the answers with a wrong number, a
+// wrong question or no answer flag do not count.
+function test_udp(): test.TestOutcome {
+  if !async.parks() {
+    return test.pass();
+  }
+  let (s, port) = bound();
+  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 1u8).with(1, 8u8), answer(q, 129u8, 2u8).with(13, 98u8), answer(q, 1u8, 3u8), [1u8], answer(q, 129u8, 4u8)]), [port]);
+  test.assert_eq(f"{same} {said}", f"true {query().len() + 1} 4")
+}
+
+// The next server answers when the first one does not.
+function test_second(): test.TestOutcome {
+  if !async.parks() {
+    return test.pass();
+  }
+  let ((_, first), (s, port)) = (bound(), bound());
+  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 5u8)]), [first, port]);
+  let none = asked([first]);
+  test.assert_eq(f"{same} {said} {none} {asked([])}", f"true {query().len() + 1} 5 {dns.NoReply.message()} {dns.NoNameserver.message()}")
+}
+
+// An answer that is too long for a datagram comes over TCP.
+function test_tcp(): test.TestOutcome {
+  if !async.parks() {
+    return test.pass();
+  }
+  let (s, port) = bound();
+  let Ok(listener) = net.listen_at(local(port), net.listen_options()) else {
+    return test.fail("no TCP listener");
+  };
+  let (same, said) = both((): u8[] => {
+    let q = serve_udp(s, (q: u8[]): u8[][] => [answer(q, 131u8, 6u8)]);
+    let _ = async.wait_any([listener.fd, 1], None);
+    let Ok(c) = net.accept(listener) else {
+      return [];
+    };
+    let _ = async.wait_any([c.fd, 1], None);
+    let got = net.read_up_to(c, 1024).unwrap_or([]);
+    let m = answer(got.slice(2, got.len()), 129u8, 7u8).concat([8u8]);
+    let _ = net.write_rest(c, binary.append_u16_be([], m.len() as u16).concat(m));
+    let _ = net.close(c);
+    q
+  }, [port]);
+  let _ = net.close(listener);
+  test.assert_eq(f"{same} {said}", f"true {query().len() + 2} 8")
+}
+
+function main(): i32 {
+  let r = test.new("std/dns forward");
+  r = r.it("over UDP", test_udp);
+  r = r.it("the next server", test_second);
+  r = r.it("over TCP", test_tcp);
+  r.finish()
+}

@@ -33929,27 +33929,37 @@ function lu_cell_content(e: ast.Expr): string {
   ""
 }
 
-// The new values of a field value `name.f.append(v)` in a self-update
-// `T { ...name, f: name.f.append(v) }`, when no new value reads `name`. The
-// literal replaces the field that the update reads, so the result holds the
-// new values only.
+// The new values of a field value `name.f.append(v)`, or of a chain of such
+// updates, in a literal `T { ...name, f: name.f.append(v) }`, when no new
+// value reads `name`. The literal replaces the field that the update reads,
+// so the result holds the new values only.
 function lu_field_update_parts(fx: LuFn, sl: ast.ExprStructLit, v: ast.Expr, name: string): Option[ast.Expr[]] {
   let Some(u) = lu_builtin_update(fx, v) else {
     return None;
   };
-  let ast.ExprFieldAccess(fa) = u.recv else {
+  let parts = u.values;
+  let recv = u.recv;
+  let inner = lu_builtin_update(fx, recv);
+  while inner.is_some() {
+    if let Some(more) = inner {
+      parts = parts.concat(more.values);
+      recv = more.recv;
+    }
+    inner = lu_builtin_update(fx, recv);
+  }
+  let ast.ExprFieldAccess(fa) = recv else {
     return None;
   };
   let ast.ExprIdent(root) = fa.obj else {
     return None;
   };
-  if root.name != name || lu_read_again(u.values, root) {
+  if root.name != name || lu_read_again(parts, root) {
     return None;
   }
   for i in 0..sl.field_names.len() {
     let fv = sl.field_values[i];
     if sl.field_names[i] == fa.field && ast.expr_line(fv) == ast.expr_line(v) && ast.expr_col(fv) == ast.expr_col(v) {
-      return Some(u.values);
+      return Some(parts);
     }
   }
   None
@@ -37174,10 +37184,14 @@ function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): bool {
 // A struct literal with a base takes its base and the names that it sets.
 // Each must be an owned name at its last use, or the base is a field path
 // that lu_path_spread_taken admits. Each other field value that can hold a
-// handle must be fresh or an unpack.
+// handle must be owned, or an update of the field that it replaces.
 function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: string[]): bool {
+  let base = lit_base_name(sl);
   for v in lu_handle_values(fx, sl) {
-    if !lu_fresh_value(fx, v) && !lu_unpack_expr(fx, v) && !lu_owned_last(fx, v, seen) {
+    if lu_owned_last(fx, v, seen) {
+      continue;
+    }
+    if !lu_parts_owned(fx, base, lu_field_update_parts(fx, sl, v, base).unwrap_or([v]), seen) {
       return false;
     }
   }

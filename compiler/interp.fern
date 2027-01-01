@@ -5055,7 +5055,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
 }
 
 function call_host_native(heap: interpheap.Heap, name: string, cap: string, args: Value[]): Value {
-  if cap == "tcp" || cap == "multicast" {
+  if util.has_str(["tcp", "multicast", "mmsg"], cap) {
     return call_host_net(name, args);
   }
   if cap == "reactor" {

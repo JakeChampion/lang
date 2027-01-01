@@ -1072,6 +1072,16 @@ pub function (o: Outbox) cancelled(): bool {
   true
 }
 
+/// The descriptor that becomes readable when the handler must stop, for a
+/// handler that waits on other descriptors. `cancelled` then tells it. It is
+/// -1 on an engine with no processes.
+pub function (o: Outbox) stop_fd(): i32 {
+  match o.link {
+    Some(l) => l.from.fd,
+    None => -1,
+  }
+}
+
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
 pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[i32], inline: Option[__Inline], ready: Event[] }

@@ -121,6 +121,8 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdJXL", stdparse, "jxl", jxlSeeds, jxlHolds, false},
 	{"FuzzSelfHostStdTiles", stdparse, "tiles", tilesSeeds, tilesHolds, false},
 	{"FuzzSelfHostStdICC", stdparse, "icc", iccSeeds, iccHolds, false},
+	{"FuzzSelfHostStdWireGuard", stdparse, "wireguard", wireguardSeeds, wireguardHolds, false},
+	{"FuzzSelfHostStdWireGuardConfig", stdparse, "wireguard-config", wireguardConfigSeeds, wireguardConfigHolds, false},
 	{"FuzzSelfHostStdXML", stdparse, "xml", xmlSeeds, xmlRoundTrips, false},
 	{"FuzzSelfHostStdHyphen", stdparse, "hyphen", hyphenSeeds, hyphenAgreesWithGo, false},
 	{"FuzzSelfHostStdParagraph", stdparse, "paragraph", paragraphSeeds, paragraphAgreesWithGo, false},

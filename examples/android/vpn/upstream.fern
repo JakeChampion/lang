@@ -1,0 +1,33 @@
+// The servers that answer the DNS questions of a phone with no tunnel.
+import "std/dns";
+import "std/fetch";
+import "std/http";
+import "std/net";
+import "std/result";
+import "std/time";
+
+const WAIT_SECONDS: i64 = 5;
+
+// The most connections that wait for the next question.
+const KEPT: i32 = 8;
+
+const TYPE: string = "application/dns-message";
+
+// The answer of the servers of the network for the DNS message `q`.
+pub function network(q: u8[]): Option[u8[]] {
+  dns.forward(q, time.duration_seconds(WAIT_SECONDS)).ok()
+}
+
+// Asks the server of `link` with DNS over HTTPS (RFC 8484).
+pub function encrypted(link: string): (u8[]) => Option[u8[]] {
+  let to = fetch.sockets_with(fetch.idle_limited(KEPT, time.duration_seconds(30)));
+  let policy = fetch.Policy { ...fetch.public_policy(), public_only: false };
+  let second = time.duration_seconds(WAIT_SECONDS);
+  let base = fetch.request("POST", link).with_header("Content-Type", TYPE).with_header("Accept", TYPE).with_limits(http.HttpLimits { ...http.limits(), body: 65535 });
+  let ready = base.with_timeouts(fetch.Timeouts { connect: second, inactivity: second, total: second });
+  (q: u8[]): Option[u8[]] => {
+    let r = fetch.send_on(to, ready.with_bytes(q), policy).ok()?;
+    let m = r.body_bytes();
+    if r.status == 200 && m.len() >= 12 && m.len() < 65000 { Some(m) } else { None }
+  }
+}
