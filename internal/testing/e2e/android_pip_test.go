@@ -11,17 +11,18 @@ func TestAndroidPipAuto(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): () {
+pub function wire(raw: usize, activity: usize, read: i32, write: i32, e: usize): () {
+  let ctx = unsafe { app_from_raw(raw) };
   unsafe {
-    Context.c_store_activity(ctx, activity);
-    Context.c_store_ui_read(ctx, read);
-    Context.c_store_ui_write(ctx, write);
-    Context.c_store_env(ctx, e);
-    Context.c_store_sdk(ctx, 31);
+    Context.c_store_activity(ctx.raw(), activity);
+    Context.c_store_ui_read(ctx.raw(), read);
+    Context.c_store_ui_write(ctx.raw(), write);
+    Context.c_store_env(ctx.raw(), e);
+    Context.c_store_sdk(ctx.raw(), 31);
   }
 }
-pub function shape(ctx: usize, on: i32, w: i32, h: i32): () { pip_auto(ctx, on != 0, w, h); }
-pub function requests(ctx: usize, read: i32): i32 { return on_ui_request(read, 0, ctx); }
+pub function shape(raw: usize, on: i32, w: i32, h: i32): () { let ctx = unsafe { app_from_raw(raw) }; pip_auto(ctx, on != 0, w, h); }
+pub function requests(raw: usize, read: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return on_ui_request(read, 0, ctx.raw()); }
 `
 	const check = `#include <stdint.h>
 #include <stdio.h>

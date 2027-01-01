@@ -41,8 +41,8 @@ import "std/jni";
 ```fern
 <<tree>>=
 // Gives the service the items `items`, when they differ from the last items.
-pub function publish(ctx: usize, items: android.AccessItem[]): () {
-  android.publish_tree(ctx, items);
+pub function publish(ctx: android.App, items: android.AccessItem[]): () {
+  android.publish_tree(ctx.raw(), items);
 }
 ```
 
@@ -53,23 +53,23 @@ The view and the service call these methods on the UI thread.
 ```fern
 <<delegate>>=
 @jni("dev.fern.android.AccessDelegate extends android.view.View$AccessibilityDelegate", "android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider(android.view.View)")
-pub function provider(env: jni.Env, thiz: usize, host: usize): usize {
+pub function provider(env: jni.Env, thiz: jni.Object, host: jni.Object): usize {
   android.access_provider(env, thiz)
 }
 
 @jni("dev.fern.android.AccessTree extends android.view.accessibility.AccessibilityNodeProvider", "android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int)")
-pub function node(env: jni.Env, thiz: usize, id: i32): usize {
+pub function node(env: jni.Env, thiz: jni.Object, id: i32): usize {
   android.access_node(env, thiz, id)
 }
 
 @jni("dev.fern.android.AccessTree", "android.view.accessibility.AccessibilityNodeInfo findFocus(int)")
-pub function focus(env: jni.Env, thiz: usize, kind: i32): usize {
+pub function focus(env: jni.Env, thiz: jni.Object, kind: i32): usize {
   android.access_focus(env, thiz, kind)
 }
 
 @jni("dev.fern.android.AccessTree", "boolean performAction(int, int, android.os.Bundle)")
-pub function action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): u8 {
-  if android.access_action(env, thiz, id, action, args) {
+pub function action(env: jni.Env, thiz: jni.Object, id: i32, action: i32, args: jni.Object): u8 {
+  if android.access_action(env, thiz, id, action, args.raw()) {
     return 1u8;
   }
   0u8

@@ -3,7 +3,7 @@
 import "std/binary";
 import "std/crypto/x25519";
 import "std/hex";
-import "std/ip";
+import "std/ip/packet";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -11,8 +11,8 @@ import "std/utf8";
 import "std/wireguard";
 import "./core";
 import "./names";
-import "./packet";
 import "./pump";
+import "./questions";
 import "./wire";
 
 function test_names(): test.TestOutcome {
@@ -45,39 +45,43 @@ function test_many_names(): test.TestOutcome {
 // asked, and both checksums are right.
 function answered(v6: bool): string {
   let asked = wire.question(v6, "Ads.Test");
-  let Some(q) = packet.question(asked) else {
+  let Some(q) = questions.question(asked) else {
     return "no question";
   };
-  let a = packet.refused(asked, q);
-  let (head, size) = if v6 { (40, 16) } else { (20, 4) };
-  let from = head - 2 * size;
-  let (source, target) = (a.slice(from, from + size), a.slice(from + size, head));
-  let turned = source == asked.slice(from + size, head) && target == asked.slice(from, from + size);
-  let right = ip.transport_checksum(source, target, 17, a.slice(head, a.len())) == 0 && (v6 || ip.checksum(a, 0, 20) == 0);
-  let dns_at = head + 8;
-  f"{q.name} {turned} {right} {binary.u16_be_at(a, head)} {binary.u16_be_at(a, head + 2)} {hex.encode(a.slice(dns_at, dns_at + 12))} {a.len() - asked.len()}"
+  let a = questions.refused(q);
+  let Some(packet.Udp(d)) = packet.parse(a, 0, a.len(), true) else {
+    return "no datagram";
+  };
+  let turned = d.ends.same(q.asked.ends.back());
+  let dns = d.payload();
+  f"{q.name} {turned} {d.ends.source_port} {d.ends.port} {hex.encode(dns.slice(0, 12))} {a.len() - asked.len()}"
 }
 
 function test_answers(): test.TestOutcome {
-  let want = "Ads.Test true true 53 40000 abcd81830001000000000000 0";
+  let want = "Ads.Test true 53 40000 abcd81830001000000000000 0";
   test.assert_eq(answered(false) + "\n" + answered(true), want + "\n" + want)
 }
 
 // Each packet that is no whole question for a name.
 function test_no_questions(): test.TestOutcome {
-  let q = wire.question(false, "a.test");
-  let six = wire.question(true, "a.test");
+  let whole = wire.question(false, "a.test");
+  let Some(q) = questions.question(whole) else {
+    return test.fail("no question");
+  };
+  let dns = questions.message(q);
+  let sent = (ends: packet.Ends, message: u8[]): u8[] => packet.append_udp([], ends, message);
+  let ends = q.asked.ends;
   let others = [
-    [], q.slice(0, 27), q.slice(0, q.len() - 1), q.with(9, 6u8), q.with(23, 54u8), q.with(6, 0x20u8), q.with(7, 1u8), q.with(30, 0x81u8), q.with(33, 2u8), q.with(40, 64u8),
-    six.with(6, 0u8), q.with(0, 0x55u8),
+    [], whole.slice(0, whole.len() - 1), packet.append_icmp([], ends, [8u8].concat(dns)), sent(packet.Ends { ...ends, port: 54 }, dns),
+    sent(ends, dns.slice(0, 16)), sent(ends, dns.slice(0, dns.len() - 1)), sent(ends, dns.with(2, 0x81u8)), sent(ends, dns.with(5, 2u8)), sent(ends, dns.with(12, 64u8)),
   ];
   let found = 0;
   for p in others {
-    if packet.question(p).is_some() {
+    if questions.question(p).is_some() {
       found += 1;
     }
   }
-  test.assert_eq(f"{found} {packet.question(q).is_some()} {packet.question(six).is_some()}", "0 true true")
+  test.assert_eq(f"{found} {questions.question(sent(ends, dns)).is_some()} {questions.question(wire.question(true, "a.test")).is_some()}", "0 true true")
 }
 
 // A copy of the first message.

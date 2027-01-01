@@ -20,28 +20,25 @@ import (
 // it, so the test sends datagrams from the host and reads them back. On the
 // way, std/ip answers the ARP request that the user network makes for the
 // guest's address and learns the sender's MAC from the datagram.
+const udpEchoImports = `import "std/array";
+import "std/ip/packet";
+import "std/string";
+`
+
 const udpEchoSrc = `// Echoes three datagrams on port 7, then stops.
 function serve(iface: ip.Interface): string {
   let echoes = 0;
   let turns = 0;
   while (echoes < 3 && turns < 400000000) {
-    match (iface.poll()) {
-      Some(p) => {
-        match (p) {
-          Udp(d) => {
-            if (d.port == 7) {
-              print("datagram from " + (d.source[0] as i32).to_string() + "." + (d.source[1] as i32).to_string() + "." + (d.source[2] as i32).to_string() + "." + (d.source[3] as i32).to_string() + " of " + d.payload.len().to_string() + " bytes");
-              if (iface.send_udp(d.source, d.source_port, 7, d.payload)) {
-                echoes += 1;
-              } else {
-                print("no route back");
-              }
-            }
-          },
-          Tcp(s) => {}
+    if let Some(packet.Udp(d)) = iface.poll() {
+      if d.ends.port == 7 {
+        print(f"datagram from {d.ends.source.map((b: u8): string => b.to_string()).join(".")} of {d.end - d.start} bytes");
+        if iface.send_udp(d.ends.back(), d.payload()) {
+          echoes += 1;
+        } else {
+          print("no route back");
         }
-      },
-      None => {}
+      }
     }
     turns += 1;
   }
@@ -256,9 +253,9 @@ function main(): i32 {
 const udpRun = `  print("listening on udp 7");
   print(serve(iface));`
 
-var udpMainSrc = kernelNetMain("", udpEchoSrc, udpRun)
+var udpMainSrc = kernelNetMain(udpEchoImports, udpEchoSrc, udpRun)
 
-var udpX86MainSrc = kernelNetX86Main("", udpEchoSrc, udpRun)
+var udpX86MainSrc = kernelNetX86Main(udpEchoImports, udpEchoSrc, udpRun)
 
 // freeUDPPort takes a port from the kernel and gives it back, so qemu can
 // bind it a moment later.

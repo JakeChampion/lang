@@ -696,12 +696,13 @@ function test_glyph_classes_match_gdef(): test.TestOutcome {
   let Some(f) = devanagari() else {
     return test.fail("the font did not parse");
   };
-  let classes = f.with_glyph_classes().classes;
+  let prepared = f.with_glyph_classes();
+  let classes = prepared.classes;
   let seen = [0, 0, 0, 0];
   let wrong = 0;
   for g in 0..classes.len() {
     let c = f.glyph_class(g);
-    if classes[g] as i32 != c {
+    if classes[g] as i32 != c || prepared.glyph_class(g) != c {
       wrong += 1;
     }
     if c < 4 {

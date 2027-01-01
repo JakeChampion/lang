@@ -375,9 +375,8 @@ A builtin that `stdlib_only_wrapper` (`compiler/checker.fern`) names is the
 exception: the entropy builtins and the clock builtins (`now_ns`,
 `now_unix_ms`, `monotonic_ns`, `clock_resolution`, `clock_set`, `sleep_ms`,
 `sleep_ns`), the `signal_*` builtins, the local-socket builtins (`unix_listen`,
-`unix_connect`, `vsock_connect`), the `udp_*` builtins, five TCP builtins
-(`tcp_accept_with`, `tcp_addr_into`, `tcp_send_buf`, `tcp_sendfile`,
-`tcp_socket_ctl`), the user and group
+`unix_connect`, `vsock_connect`), the `udp_*` builtins, the `tcp_*` builtins,
+the user and group
 builtins (`getuid`, `setuid`, `getgroups` and more), the terminal builtins
 (`isatty`, `window_size`, `termios_get`, `pty_open` and more), the system
 builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`), the

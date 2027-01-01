@@ -5,6 +5,7 @@ import "std/i64";
 import "std/u64";
 import "std/f64";
 import "core/mem";
+import "std/option";
 import "std/signal";
 import "std/errno";
 import "./lib/gnu";
@@ -591,9 +592,9 @@ impl mem.Drop for BufBlock {
   }
 }
 
-struct Sink { w: Writer, buf: BufBlock, held: i32, obs: i32, name: string, c: Counts, ok: bool, sparse: bool, seeked: bool, intr: i32, stopped: bool }
+struct Sink { w: Writer, buf: BufBlock, held: i32, obs: i32, name: string, c: Counts, ok: bool, sparse: bool, seeked: bool, intr: Option[signal.Signal], stopped: bool }
 
-function sink_new(w: Writer, name: string, obs: i32, c: Counts, sparse: bool, intr: i32): Sink {
+function sink_new(w: Writer, name: string, obs: i32, c: Counts, sparse: bool, intr: Option[signal.Signal]): Sink {
   Sink { w: w, buf: BufBlock { h: buf_new(obs * 2) }, held: 0, obs: obs, name: name, c: c, ok: true, sparse: sparse, seeked: false, intr: intr, stopped: false }
 }
 
@@ -625,7 +626,7 @@ function write_full(k0: Sink, data: u8[], partial: bool): Sink {
   }
   let off = 0;
   while off < data.len() {
-    if interrupt_taken(k.intr) {
+    if came(k.intr) {
       return Sink { ...k, ok: false, stopped: true };
     }
     let piece = data;
@@ -730,9 +731,9 @@ function sink_flush(k: Sink): Sink {
 
 struct Take { data: u8[], ok: bool, eof: bool, stopped: bool }
 
-function read_some(r: Reader, want: i32, intr: i32): (Result[u8[], IoError], bool) {
+function read_some(r: Reader, want: i32, intr: Option[signal.Signal]): (Result[u8[], IoError], bool) {
   while true {
-    if interrupt_taken(intr) {
+    if came(intr) {
       return (Ok([]), true);
     }
     let got = r.read_chunk_bytes(want);
@@ -749,7 +750,7 @@ function read_some(r: Reader, want: i32, intr: i32): (Result[u8[], IoError], boo
   }
 }
 
-function read_record(r: Reader, s: Settings, want: i32, name: string, intr: i32): Take {
+function read_record(r: Reader, s: Settings, want: i32, name: string, intr: Option[signal.Signal]): Take {
   let (got, stopped) = read_some(r, want, intr);
   if stopped {
     return Take { data: [], ok: true, eof: false, stopped: true };
@@ -771,7 +772,7 @@ function read_record(r: Reader, s: Settings, want: i32, name: string, intr: i32)
   }
 }
 
-function fill_block(r: Reader, s: Settings, want: i32, name: string, first: u8[], intr: i32): Take {
+function fill_block(r: Reader, s: Settings, want: i32, name: string, first: u8[], intr: Option[signal.Signal]): Take {
   let h = buf_new(want);
   buf_push_bytes_range(h, first, 0, first.len());
   let have = first.len();
@@ -846,23 +847,16 @@ function cache_spent(c: Cache): Cache {
   Cache { ...c, start: c.start + c.pending, pending: 0 as i64 }
 }
 
-function info_signal(): i32 {
-  let info = signals.number("INFO");
-  if info > 0 {
+function info_signal(): Option[signal.Signal] {
+  let info = signals.named("INFO");
+  if info.is_some() || env("POSIXLY_CORRECT").is_some() {
     return info;
   }
-  match env("POSIXLY_CORRECT") {
-    Some(_) => {
-      return 0;
-    },
-    None => {
-      return signals.number("USR1");
-    }
-  }
+  Some(signal.sigusr1())
 }
 
-function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i64, progressed: bool): bool {
-  if info <= 0 || !signal.taken(info) {
+function info_poll(info: Option[signal.Signal], c: Counts, truncated: i64, s: Settings, started: i64, progressed: bool): bool {
+  if !came(info) {
     return progressed;
   }
   if progressed {
@@ -872,28 +866,28 @@ function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i
   false
 }
 
-function interrupt_signal(): i32 {
-  if signal.disposition(signal.SIGINT) == Some(signal.Ignored) {
-    return 0;
+function interrupt_signal(): Option[signal.Signal] {
+  if signal.disposition(signal.SIGINT) == Some(signal.Ignored) { None } else { Some(signal.SIGINT) }
+}
+
+function came(sig: Option[signal.Signal]): bool {
+  match sig {
+    Some(s) => signal.taken(s),
+    None => false,
   }
-  signal.SIGINT
 }
 
-function interrupt_taken(intr: i32): bool {
-  intr > 0 && signal.taken(intr)
-}
-
-struct Stop { intr: i32, s: Settings, started: i64 }
+struct Stop { intr: Option[signal.Signal], s: Settings, started: i64 }
 
 function stop_now(st: Stop, c: Counts, progressed: bool): () {
   if progressed {
     eprint("");
   }
   report(c, st.s, (clock.monotonic_nanos() - st.started) as f64 / 1000000000.0);
-  signals.die_of(st.intr);
+  signals.die_of(st.intr.unwrap_or(signal.SIGINT));
 }
 
-function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string, started: i64, info: i32): Run {
+function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string, started: i64, info: Option[signal.Signal]): Run {
   let k = k0;
   let st = rec_new(s.cbs as i32, s.conv);
   let sw = swab_new();
@@ -1596,12 +1590,12 @@ pub function main(): i32 {
   let r = ri.0;
   let w = wo.0;
   let info = info_signal();
-  if info > 0 {
-    let _ = signal.catch(info);
+  if let Some(sig) = info {
+    let _ = signal.catch(sig);
   }
   let intr = interrupt_signal();
-  if intr > 0 {
-    let _ = signal.catch_interrupting(intr);
+  if let Some(sig) = intr {
+    let _ = signal.catch_interrupting(sig);
   }
   let started = clock.monotonic_nanos();
   let stop = Stop { intr: intr, s: s, started: started };
@@ -1642,7 +1636,7 @@ pub function main(): i32 {
       status = 1;
     }
   }
-  if interrupt_taken(intr) {
+  if came(intr) {
     stop_now(stop, run.c, run.progressed);
   }
   let progressed = info_poll(info, run.c, run.c.truncated, s, started, run.progressed);

@@ -23,7 +23,9 @@ import "./simulator";
 import "./simulator_screen";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -38,18 +40,18 @@ const SERVICE: string = "dev.fern.ble.Keep";
 const NOTIFY: string = "android.permission.POST_NOTIFICATIONS";
 
 @jni("dev.fern.ble.Keep extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function keep_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function keep_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.ble.Keep", "int onStartCommand(android.content.Intent, int, int)")
-pub function keep_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function keep_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   let n = service.Notice { channel: "session", channel_name: "Session", title: "Fern Sensors", text: "A session records, or the phone is a sensor.", action: "", stop: "Stop", unlock: false };
   service.command(env, thiz, intent, n)
 }
 
 // The Bluetooth permissions of this Android version, for the two roles.
-function bluetooth(ctx: usize): string[] {
+function bluetooth(ctx: android.App): string[] {
   let sdk = android.sdk_version(ctx);
   let names = ble.permissions(sdk);
   for name in peripheral.permissions(sdk) {
@@ -62,14 +64,14 @@ function bluetooth(ctx: usize): string[] {
 
 // The permissions that the app asks the person for: the Bluetooth
 // permissions, and the permission for the notification of a session.
-function wanted(ctx: usize): string[] {
+function wanted(ctx: android.App): string[] {
   let names = bluetooth(ctx);
   if android.sdk_version(ctx) >= 33 { names.append(NOTIFY) } else { names }
 }
 
 // Starts or stops the foreground service. While it runs, a lock keeps the
 // CPU awake with the screen off, so that each row gets its second.
-function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
+function keep(ctx: android.App, awake: Cell[Option[service.Awake]], on: bool): bool {
   if on && !service.start(ctx, SERVICE) {
     return false;
   }
@@ -88,7 +90,7 @@ function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
 }
 
 // True when the app has each Bluetooth permission of this Android version.
-function allowed(ctx: usize): bool {
+function allowed(ctx: android.App): bool {
   for name in bluetooth(ctx) {
     if !android.has_permission(ctx, name) {
       return false;
@@ -97,7 +99,8 @@ function allowed(ctx: usize): bool {
   true
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let r = ble.open(ctx);
   let none: ble.Link[] = [];
   let links = cell_new(none);

@@ -30,7 +30,9 @@ import "./store";
 import "./vault";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -39,33 +41,33 @@ function app_main_entry(): usize;
 // The content provider that lets another app read one file. Android makes
 // it when the process starts, and calls it on a thread of its own.
 @jni("dev.fern.files.VideoListener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function video_prepared(env: jni.Env, listener: usize, media: usize): () {
+pub function video_prepared(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.prepared(env, listener, media);
 }
 
 @jni("dev.fern.files.VideoListener", "void onCompletion(android.media.MediaPlayer)")
-pub function video_completed(env: jni.Env, listener: usize, media: usize): () {
+pub function video_completed(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.completed(env, listener, media);
 }
 
 @jni("dev.fern.files.VideoListener", "boolean onError(android.media.MediaPlayer, int, int)")
-pub function video_failed(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function video_failed(env: jni.Env, listener: jni.Object, media: jni.Object, what: i32, extra: i32): u8 {
   player.failed(env, listener, media, what, extra)
 }
 
 @jni("dev.fern.files.VideoListener", "boolean onInfo(android.media.MediaPlayer, int, int)")
-pub function video_info(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function video_info(env: jni.Env, listener: jni.Object, media: jni.Object, what: i32, extra: i32): u8 {
   player.info(env, listener, media, what, extra)
 }
 
 @jni("dev.fern.files.VideoListener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function video_seeked(env: jni.Env, listener: usize, media: usize): () {
+pub function video_seeked(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.seeked(env, listener, media);
 }
 
 // Gives a command of files.fern to the video player, and what the player
 // tells after it.
-function film(ctx: usize, show: video.Video, command: i32, uri: string, ms: i64): files.Film {
+function film(ctx: android.App, show: video.Video, command: i32, uri: string, ms: i64): files.Film {
   let ok = if command == files.FILM_OPEN {
     video.open(ctx, show, uri)
   } else if command == files.FILM_START {
@@ -91,65 +93,65 @@ function film(ctx: usize, show: video.Video, command: i32, uri: string, ms: i64)
 }
 
 @jni("dev.fern.files.Shared extends android.content.ContentProvider", "boolean onCreate()")
-pub function shared_create(env: jni.Env, thiz: usize): u8 {
+pub function shared_create(env: jni.Env, thiz: jni.Object): u8 {
   1u8
 }
 
 @jni("dev.fern.files.Shared", "android.os.ParcelFileDescriptor openFile(android.net.Uri, java.lang.String)")
-pub function shared_open(env: jni.Env, thiz: usize, uri: usize, mode: usize): usize {
+pub function shared_open(env: jni.Env, thiz: jni.Object, uri: jni.Object, mode: jni.Object): usize {
   open.descriptor(env, uri).raw()
 }
 
 @jni("dev.fern.files.Shared", "java.lang.String getType(android.net.Uri)")
-pub function shared_type(env: jni.Env, thiz: usize, uri: usize): usize {
+pub function shared_type(env: jni.Env, thiz: jni.Object, uri: jni.Object): usize {
   open.kind(env, uri).raw()
 }
 
 @jni("dev.fern.files.Shared", "android.database.Cursor query(android.net.Uri, java.lang.String[], java.lang.String, java.lang.String[], java.lang.String)")
-pub function shared_query(env: jni.Env, thiz: usize, uri: usize, columns: usize, selection: usize, values: usize, order: usize): usize {
+pub function shared_query(env: jni.Env, thiz: jni.Object, uri: jni.Object, columns: jni.Object, selection: jni.Object, values: jni.Object, order: jni.Object): usize {
   open.row(env, uri).raw()
 }
 
 // The provider is for reading only, so the three calls that change data
 // change nothing.
 @jni("dev.fern.files.Shared", "android.net.Uri insert(android.net.Uri, android.content.ContentValues)")
-pub function shared_insert(env: jni.Env, thiz: usize, uri: usize, values: usize): usize {
+pub function shared_insert(env: jni.Env, thiz: jni.Object, uri: jni.Object, values: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.files.Shared", "int delete(android.net.Uri, java.lang.String, java.lang.String[])")
-pub function shared_delete(env: jni.Env, thiz: usize, uri: usize, selection: usize, values: usize): i32 {
+pub function shared_delete(env: jni.Env, thiz: jni.Object, uri: jni.Object, selection: jni.Object, values: jni.Object): i32 {
   0
 }
 
 @jni("dev.fern.files.Shared", "int update(android.net.Uri, android.content.ContentValues, java.lang.String, java.lang.String[])")
-pub function shared_update(env: jni.Env, thiz: usize, uri: usize, change: usize, selection: usize, values: usize): i32 {
+pub function shared_update(env: jni.Env, thiz: jni.Object, uri: jni.Object, change: jni.Object, selection: jni.Object, values: jni.Object): i32 {
   0
 }
 
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.files.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
 // The receiver that installs the parts of a bundle. Android calls it on
 // the thread that `installer.start` gives it.
 @jni("dev.fern.files.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
-pub function installer_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
+pub function installer_receive(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
   installer.received(env, context, intent);
 }
 
 // The foreground service that keeps a copy at work while the window of
 // the app is away. Its notification says what the copy does.
 @jni("dev.fern.files.Copying extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function copying_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function copying_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.files.Copying", "int onStartCommand(android.content.Intent, int, int)")
-pub function copying_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function copying_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   service.command(env, thiz, intent, notice("A copy runs."))
 }
 
@@ -161,7 +163,7 @@ function notice(text: string): service.Notice {
 
 // Tells Android what a copy does: the first text starts the service and
 // keeps the loop of the app alive, and "" ends both.
-function busy(ctx: usize, running: Cell[bool], text: string): bool {
+function busy(ctx: android.App, running: Cell[bool], text: string): bool {
   if text.len() == 0 {
     if running.get() {
       service.stop(ctx, COPYING);
@@ -184,37 +186,37 @@ function busy(ctx: usize, running: Cell[bool], text: string): bool {
 // The documents provider: the file picker of the system shows the saved
 // servers to each app of the phone. Android calls it on a thread of its own.
 @jni("dev.fern.files.Documents extends android.provider.DocumentsProvider", "boolean onCreate()")
-pub function documents_create(env: jni.Env, thiz: usize): u8 {
+pub function documents_create(env: jni.Env, thiz: jni.Object): u8 {
   1u8
 }
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryRoots(java.lang.String[])")
-pub function documents_roots(env: jni.Env, thiz: usize, projection: usize): usize {
+pub function documents_roots(env: jni.Env, thiz: jni.Object, projection: jni.Object): usize {
   docs.roots(env, thiz, projection, ICON).raw()
 }
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryDocument(java.lang.String, java.lang.String[])")
-pub function documents_one(env: jni.Env, thiz: usize, id: usize, projection: usize): usize {
+pub function documents_one(env: jni.Env, thiz: jni.Object, id: jni.Object, projection: jni.Object): usize {
   docs.document(env, thiz, id, projection).raw()
 }
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryChildDocuments(java.lang.String, java.lang.String[], java.lang.String)")
-pub function documents_children(env: jni.Env, thiz: usize, parent: usize, projection: usize, order: usize): usize {
+pub function documents_children(env: jni.Env, thiz: jni.Object, parent: jni.Object, projection: jni.Object, order: jni.Object): usize {
   docs.children(env, thiz, parent, projection).raw()
 }
 
 @jni("dev.fern.files.Documents", "android.os.ParcelFileDescriptor openDocument(java.lang.String, java.lang.String, android.os.CancellationSignal)")
-pub function documents_open(env: jni.Env, thiz: usize, id: usize, mode: usize, signal: usize): usize {
+pub function documents_open(env: jni.Env, thiz: jni.Object, id: jni.Object, mode: jni.Object, signal: jni.Object): usize {
   docs.opened(env, thiz, id, mode).raw()
 }
 
 @jni("dev.fern.files.Documents", "java.lang.String createDocument(java.lang.String, java.lang.String, java.lang.String)")
-pub function documents_make(env: jni.Env, thiz: usize, parent: usize, kind: usize, name: usize): usize {
+pub function documents_make(env: jni.Env, thiz: jni.Object, parent: jni.Object, kind: jni.Object, name: jni.Object): usize {
   docs.create(env, thiz, parent, kind, name).raw()
 }
 
 @jni("dev.fern.files.Documents", "void deleteDocument(java.lang.String)")
-pub function documents_delete(env: jni.Env, thiz: usize, id: usize): () {
+pub function documents_delete(env: jni.Env, thiz: jni.Object, id: jni.Object): () {
   docs.delete(env, thiz, id);
 }
 
@@ -222,8 +224,8 @@ pub function documents_delete(env: jni.Env, thiz: usize, id: usize): () {
 // sends the file. It is a java.util.Properties, which keeps the record of
 // the upload.
 @jni("dev.fern.files.Upload extends java.util.Properties implements android.os.ParcelFileDescriptor$OnCloseListener", "void onClose(java.io.IOException)")
-pub function upload_closed(env: jni.Env, thiz: usize, failure: usize): () {
-  docs.closed(env, thiz, failure);
+pub function upload_closed(env: jni.Env, thiz: jni.Object, failure: jni.Object): () {
+  docs.closed(env, thiz, failure.raw());
 }
 
 // The resource of the icon of the app, which fern -apk gives this ID.
@@ -249,48 +251,41 @@ function roots(): files.Root[] {
 
 // True when the app has access to all files. Without it Android shows the
 // directories of a storage and hides their files.
-function has_access(ctx: usize): bool {
+function has_access(ctx: android.App): bool {
   let e = android.env(ctx);
   let environment = jni.find_class(e, "android/os/Environment");
-  let method = jni.get_static_method_id(e, environment.borrow(), "isExternalStorageManager", "()Z");
-  let granted = jni.call_static_boolean_method_a(e, environment.borrow(), method, 0 as usize) != 0;
+  let granted = jni.call_static_boolean(e, environment.borrow(), "isExternalStorageManager", "()Z", []);
   let class_ref = jni.delete_local_class(e, environment);
   jni.check(e).is_ok() && granted
 }
 
 // Opens the screen of Android that gives this app access to all files.
-function ask_access(ctx: usize): bool {
+function ask_access(ctx: android.App): bool {
   let e = android.env(ctx);
   let uri_class = jni.find_class(e, "android/net/Uri");
-  let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, "package:dev.fern.files");
-  let args = jni.jvalues([text.raw()]);
-  let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, args);
-  jni.free_buffer(args);
+  let uri = jni.call_static_object(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;", [jni.Ref(text.object())]);
   let text_ref = jni.delete_local_ref(e, text);
   let uri_ref = jni.delete_local_class(e, uri_class);
   if jni.check(e).is_err() || uri.is_null() {
     return false;
   }
   let intent_class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, intent_class.borrow(), "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
   let action = jni.new_string(e, "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
-  let init = jni.jvalues([action.raw(), uri.raw()]);
-  let intent = jni.new_object_a(e, intent_class.borrow(), ctor, init);
-  jni.free_buffer(init);
+  let intent = jni.new_object(e, intent_class.borrow(), "(Ljava/lang/String;Landroid/net/Uri;)V", [jni.Ref(action.object()), jni.Ref(uri.object())]);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
   let class_ref = jni.delete_local_class(e, intent_class);
   if jni.check(e).is_err() || intent.is_null() {
     return false;
   }
-  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.raw()]);
+  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [jni.Ref(intent.object())]);
   let intent_ref = jni.delete_local_ref(e, intent);
   ok
 }
 
 // The page `at` of the PDF file `path`, or why Android does not draw it.
-function paper(ctx: usize, path: string, at: i32, wide: i32, password: string): files.Paper {
+function paper(ctx: android.App, path: string, at: i32, wide: i32, password: string): files.Paper {
   if let Some(got) = pdf.page(ctx, path, at, wide, password) {
     return files.Sheet(files.Leaf { image: got.0, pages: got.1 });
   }
@@ -307,7 +302,8 @@ function picture(bytes: u8[], wide: i32): Option[draw.Image] {
   image.decode_cover(bytes, across, ((h as i64 * (across as i64) / (w.max(1) as i64)) as i32).max(1))
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let dir = android.no_backup_dir(ctx);
   // The copies of server files that other apps showed go at each start.
   let cache = android.cache_dir(ctx) + "/open";

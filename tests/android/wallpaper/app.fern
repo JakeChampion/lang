@@ -13,69 +13,71 @@ import "std/jni";
 import "std/log";
 
 @jni("dev.fern.papertest.Paper extends android.service.wallpaper.WallpaperService", "android.service.wallpaper.WallpaperService$Engine onCreateEngine()")
-pub function on_create_engine(env: jni.Env, thiz: usize): usize {
-  wallpaper.engine(env, thiz, "dev.fern.papertest.Engine", app_main_entry())
+pub function on_create_engine(env: jni.Env, thiz: jni.Object): usize {
+  unsafe { wallpaper.engine(env, thiz, "dev.fern.papertest.Engine", app_main_entry()) }
 }
 
 @jni("dev.fern.papertest.Paper", "void onDestroy()")
-pub function on_service_destroy(env: jni.Env, thiz: usize): () {
+pub function on_service_destroy(env: jni.Env, thiz: jni.Object): () {
   log.info("papertest: service destroyed");
   wallpaper.service_destroyed(env, thiz);
 }
 
 @jni("dev.fern.papertest.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
-pub function on_create(env: jni.Env, thiz: usize, holder: usize): () {
+pub function on_create(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
   wallpaper.created(env, thiz, holder);
   wallpaper.touchable(env, thiz, true);
 }
 
 @jni("dev.fern.papertest.Engine", "void onTouchEvent(android.view.MotionEvent)")
-pub function on_touch_event(env: jni.Env, thiz: usize, motion: usize): () {
+pub function on_touch_event(env: jni.Env, thiz: jni.Object, motion: jni.Object): () {
   wallpaper.touched(env, thiz, motion);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
-pub function on_surface_created(env: jni.Env, thiz: usize, holder: usize): () {
+pub function on_surface_created(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
   wallpaper.surface_created(env, thiz, holder);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
-pub function on_surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): () {
+pub function on_surface_changed(env: jni.Env, thiz: jni.Object, holder: jni.Object, format: i32, width: i32, height: i32): () {
   wallpaper.surface_changed(env, thiz, holder, format, width, height);
 }
 
 @jni("dev.fern.papertest.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
-pub function on_surface_destroyed(env: jni.Env, thiz: usize, holder: usize): () {
+pub function on_surface_destroyed(env: jni.Env, thiz: jni.Object, holder: jni.Object): () {
   wallpaper.surface_destroyed(env, thiz, holder);
 }
 
 @jni("dev.fern.papertest.Engine", "void onVisibilityChanged(boolean)")
-pub function on_visibility_changed(env: jni.Env, thiz: usize, visible: u8): () {
+pub function on_visibility_changed(env: jni.Env, thiz: jni.Object, visible: u8): () {
   wallpaper.visibility(env, thiz, visible);
 }
 
 @jni("dev.fern.papertest.Engine", "void onOffsetsChanged(float, float, float, float, int, int)")
-pub function on_offsets_changed(env: jni.Env, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): () {
+pub function on_offsets_changed(env: jni.Env, thiz: jni.Object, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): () {
   wallpaper.offsets(env, thiz, wallpaper.Offsets { x: x, y: y, x_step: x_step, y_step: y_step, x_pixels: x_pixels, y_pixels: y_pixels });
 }
 
 @jni("dev.fern.papertest.Engine", "void onDestroy()")
-pub function on_engine_destroy(env: jni.Env, thiz: usize): () {
+pub function on_engine_destroy(env: jni.Env, thiz: jni.Object): () {
   wallpaper.engine_destroyed(env, thiz);
 }
 
 @jni("dev.fern.papertest.Engine", "android.app.WallpaperColors onComputeColors()")
-pub function on_compute_colors(env: jni.Env, thiz: usize): usize {
+pub function on_compute_colors(env: jni.Env, thiz: jni.Object): usize {
   wallpaper.colors(env, thiz)
 }
 
 @jni("dev.fern.papertest.Engine", "boolean handleMessage(android.os.Message)")
-pub function on_message(env: jni.Env, thiz: usize, msg: usize): u8 {
+pub function on_message(env: jni.Env, thiz: jni.Object, msg: jni.Object): u8 {
   wallpaper.message(env, thiz, msg)
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -83,9 +85,10 @@ function app_main_entry(): usize;
 
 // `on` is the slot of the engine whose window has the canvas, or -1.
 // `green` is the green part of the colour, which a touch changes.
-struct App { ctx: usize, engines: wallpaper.Engines, canvas: Option[gl.Canvas], on: i32, green: i32 }
+struct App { ctx: android.App, engines: wallpaper.Engines, canvas: Option[gl.Canvas], on: i32, green: i32 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = App { ctx: ctx, engines: wallpaper.no_engines(), canvas: None, on: 0 - 1, green: 60 };
   let vm = jni.java_vm(android.env(ctx));
   log.info("papertest: loop");
@@ -137,7 +140,7 @@ function frame(s: App): App {
 }
 
 // The main colours of the wallpaper for the theme of the system.
-function colors(ctx: usize): wallpaper.Colors {
+function colors(ctx: android.App): wallpaper.Colors {
   let dark = android.night_mode(ctx);
   let primary = if dark { draw.rgb(20, 30, 60) } else { draw.rgb(120, 60, 120) };
   wallpaper.Colors { primary: primary, secondary: None, tertiary: None, dark_text: !dark, dark_theme: dark }

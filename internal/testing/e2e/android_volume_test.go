@@ -14,7 +14,8 @@ import (
 // A loop thread retains JNI locals until detach. Each call must release its class.
 func TestAndroidVolumeStreamReleasesLocals(t *testing.T) {
 	const src = `import "std/android";
-pub function volume(ctx: usize, stream: i32): () {
+pub function volume(raw: usize, stream: i32): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.volume_stream(ctx, stream);
 }
 `

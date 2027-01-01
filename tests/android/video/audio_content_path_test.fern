@@ -234,7 +234,7 @@ function asset(bytes: [u8], offset: i64): i32 {
     seed(__bytes_data(bytes), bytes.len(), offset);
   }
   source_mode(22);
-  let src = match source.open(env(), context(), "content://mock/native-aac", 2097152i64) { Ok(value) => value, Err(_) => { close_seed(); return 40; } };
+  let src = match source.open(env(), unsafe { jni.object_from_raw(context()) }, "content://mock/native-aac", 2097152i64) { Ok(value) => value, Err(_) => { close_seed(); return 40; } };
   let code = check(src);
   let intact = position(src.fd);
   let closed = src.close();

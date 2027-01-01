@@ -62,6 +62,7 @@ Each function that makes a glyph or a sprite takes the `Cache` and gives it back
 ```fern
 <<module introduction>>=
 // This module measures text and draws it with the fonts of the device.
+import "std/android";
 import "core/map";
 import "std/android/draw";
 import "std/android/fonts";
@@ -180,7 +181,7 @@ pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.F
 
 // The function for `covering` that gives the fallback order of the system
 // for `family`. `ctx` is the context of the app.
-pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.Found[] {
+pub function system_fallbacks(ctx: android.App, family: string): (i32, i32) => fonts.Found[] {
   (weight: i32, cp: i32): fonts.Found[] => fonts.fallbacks(ctx, family, weight, cp)
 }
 
@@ -296,7 +297,7 @@ function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Fil
   if at >= 0 {
     return (files, files.parsed[at]);
   }
-  let font = truetype.parse_index(read(f.path), f.index);
+  let font = truetype.parse_index(read(f.path), f.index).map((p: truetype.Font): truetype.Font => p.with_character_table().with_glyph_classes().with_kerning_table());
   (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font)
 }
 
@@ -365,7 +366,7 @@ pub function line(fs: Fonts, w: i32, px: i32): i32 {
 
 // The fonts of the family `family` on the device, one for each weight of
 // `ws`.
-pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
+pub function system(ctx: android.App, family: string, ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
@@ -375,7 +376,7 @@ pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
 
 // As `system`, with the fonts for italic text of the family after them,
 // one for each weight of `italic_ws`.
-pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_ws: i32[]): Fonts {
+pub function system_with_italics(ctx: android.App, family: string, ws: i32[], italic_ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
@@ -547,6 +548,11 @@ function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
 // script, such as a mark. A run of another script holds the characters of
 // the blocks of its script, the marks, the ZWNJ and the ZWJ.
 function in_run(c: char, script: string): bool {
+  // No mark, joiner or letter of a run is before U+0300, other than the
+  // soft hyphen.
+  if c as i32 < 0x300 && c as i32 != 0xAD {
+    return false;
+  }
   if script != "arab" {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
@@ -571,6 +577,9 @@ const BLOCK_TAGS: string[] = ["hebr", "hebr", "deva", "thai", "lao ", "khmr", "m
 // 128 characters each, and Devanagari Extended is Devanagari.
 function block_script(c: char): string {
   let n = c as i32;
+  if n < SCRIPT_BLOCKS[0] {
+    return "";
+  }
   for k in 0..BLOCK_TAGS.len() {
     if n >= SCRIPT_BLOCKS[2 * k] && n <= SCRIPT_BLOCKS[2 * k + 1] {
       return BLOCK_TAGS[k];

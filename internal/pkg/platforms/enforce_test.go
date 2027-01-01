@@ -86,6 +86,17 @@ function main(): i32 {
 	}
 }
 
+func TestEnforceSkipsALocalWithTheNameOfABuiltin(t *testing.T) {
+	src := `function give(write: (i32) => i32): i32 { write(3) }
+function main(): i32 {
+    let print = (x: i32): i32 => x;
+    give((x: i32): i32 => x + print(1))
+}`
+	if vs := platforms.Enforce(prepared(t, src, false), "x86-64-freestanding"); len(vs) != 0 {
+		t.Errorf("unexpected violations: %+v", vs)
+	}
+}
+
 func TestEnforceIOUringByTarget(t *testing.T) {
 	// Only the standard library can call ring_new (E097), so nothing checks this.
 	prog, err := parser.Parse(`function main(): i32 { return ring_new(1) as i32; }`)

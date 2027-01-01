@@ -2,6 +2,7 @@
 // cannot import std/android/ble/peripheral. `check` gives one digit for
 // each group of checks, in sequence: 1 when the group passes, and 2 when
 // it fails.
+import "std/android";
 import "std/android/ble/peripheral";
 import "std/hex";
 import "std/i32";
@@ -138,7 +139,7 @@ function commands(): bool {
   ];
   let got: string[] = [];
   for c in all {
-    got = got.append(server.command(0, held, c).to_string());
+    got = got.append(server.command(unsafe { android.app_from_raw(0 as usize) }, held, c).to_string());
   }
   got.join(" ") == "false false false false true"
 }

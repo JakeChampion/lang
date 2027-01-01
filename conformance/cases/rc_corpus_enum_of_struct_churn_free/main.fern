@@ -1,5 +1,4 @@
 import "core/int";
-import "core/int";
 
 struct VInt { v: i32[] }
 

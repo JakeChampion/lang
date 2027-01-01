@@ -48,8 +48,8 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
 }
@@ -59,9 +59,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -113,8 +113,8 @@ pub function (c: BluetoothManagerClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothManager.getAdapter()Landroid/bluetooth/BluetoothAdapter;
 pub function (c: BluetoothManagerClass) get_adapter(e: jni.Env, self: BluetoothManager): Result[BluetoothAdapter, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_adapter, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_adapter, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothAdapter { ref: got })
 }
@@ -122,10 +122,10 @@ pub function (c: BluetoothManagerClass) get_adapter(e: jni.Env, self: BluetoothM
 // android.bluetooth.BluetoothManager.openGattServer(Landroid/content/Context;Landroid/bluetooth/BluetoothGattServerCallback;)Landroid/bluetooth/BluetoothGattServer;
 pub function (c: BluetoothManagerClass) open_gatt_server(e: jni.Env, self: BluetoothManager, a0: Context, a1: BluetoothGattServerCallback): Result[BluetoothGattServer, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_open_gatt_server, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_open_gatt_server, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattServer { ref: got })
 }
@@ -177,8 +177,8 @@ pub function (c: BluetoothAdapterClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothAdapter.getBluetoothLeAdvertiser()Landroid/bluetooth/le/BluetoothLeAdvertiser;
 pub function (c: BluetoothAdapterClass) get_bluetooth_le_advertiser(e: jni.Env, self: BluetoothAdapter): Result[BluetoothLeAdvertiser, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_bluetooth_le_advertiser, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_bluetooth_le_advertiser, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothLeAdvertiser { ref: got })
 }
@@ -188,9 +188,9 @@ pub function (c: BluetoothAdapterClass) get_remote_device(e: jni.Env, self: Blue
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_remote_device, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_remote_device, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothDevice { ref: got })
 }
@@ -242,12 +242,14 @@ pub function (c: BluetoothLeAdvertiserClass) release(e: jni.Env): () {
 // android.bluetooth.le.BluetoothLeAdvertiser.startAdvertising(Landroid/bluetooth/le/AdvertiseSettings;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseCallback;)V
 pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseSettings, a1: AdvertiseData, a2: AdvertiseData, a3: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
-  jni.jvalue_set_int(args, 2, a2.raw());
-  jni.jvalue_set_int(args, 3, a3.raw());
-  jni.invoke(e, 9, self.ref, c.id_start_advertising, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
+  jni.jvalue_set_object(args, 2, a2.object());
+  jni.jvalue_set_object(args, 3, a3.object());
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_start_advertising, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -255,9 +257,11 @@ pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self:
 // android.bluetooth.le.BluetoothLeAdvertiser.stopAdvertising(Landroid/bluetooth/le/AdvertiseCallback;)V
 pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_stop_advertising, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_stop_advertising, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -395,8 +399,8 @@ pub function (c: AdvertiseSettings_BuilderClass) release(e: jni.Env): () {
 // android.bluetooth.le.AdvertiseSettings.Builder.<init>()V
 pub function (c: AdvertiseSettings_BuilderClass) new(e: jni.Env): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
 }
@@ -404,8 +408,8 @@ pub function (c: AdvertiseSettings_BuilderClass) new(e: jni.Env): Result[Adverti
 // android.bluetooth.le.AdvertiseSettings.Builder.build()Landroid/bluetooth/le/AdvertiseSettings;
 pub function (c: AdvertiseSettings_BuilderClass) build(e: jni.Env, self: AdvertiseSettings_Builder): Result[AdvertiseSettings, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings { ref: got })
 }
@@ -414,8 +418,8 @@ pub function (c: AdvertiseSettings_BuilderClass) build(e: jni.Env, self: Adverti
 pub function (c: AdvertiseSettings_BuilderClass) set_advertise_mode(e: jni.Env, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_advertise_mode, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_advertise_mode, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
 }
@@ -424,8 +428,8 @@ pub function (c: AdvertiseSettings_BuilderClass) set_advertise_mode(e: jni.Env, 
 pub function (c: AdvertiseSettings_BuilderClass) set_connectable(e: jni.Env, self: AdvertiseSettings_Builder, a0: bool): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.ref, c.id_set_connectable, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_connectable, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
 }
@@ -434,8 +438,8 @@ pub function (c: AdvertiseSettings_BuilderClass) set_connectable(e: jni.Env, sel
 pub function (c: AdvertiseSettings_BuilderClass) set_timeout(e: jni.Env, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_timeout, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_timeout, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
 }
@@ -444,8 +448,8 @@ pub function (c: AdvertiseSettings_BuilderClass) set_timeout(e: jni.Env, self: A
 pub function (c: AdvertiseSettings_BuilderClass) set_tx_power_level(e: jni.Env, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_tx_power_level, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_tx_power_level, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
 }
@@ -540,8 +544,8 @@ pub function (c: AdvertiseData_BuilderClass) release(e: jni.Env): () {
 // android.bluetooth.le.AdvertiseData.Builder.<init>()V
 pub function (c: AdvertiseData_BuilderClass) new(e: jni.Env): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseData_Builder { ref: got })
 }
@@ -549,9 +553,9 @@ pub function (c: AdvertiseData_BuilderClass) new(e: jni.Env): Result[AdvertiseDa
 // android.bluetooth.le.AdvertiseData.Builder.addServiceUuid(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/AdvertiseData$Builder;
 pub function (c: AdvertiseData_BuilderClass) add_service_uuid(e: jni.Env, self: AdvertiseData_Builder, a0: ParcelUuid): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_add_service_uuid, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_service_uuid, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseData_Builder { ref: got })
 }
@@ -559,8 +563,8 @@ pub function (c: AdvertiseData_BuilderClass) add_service_uuid(e: jni.Env, self: 
 // android.bluetooth.le.AdvertiseData.Builder.build()Landroid/bluetooth/le/AdvertiseData;
 pub function (c: AdvertiseData_BuilderClass) build(e: jni.Env, self: AdvertiseData_Builder): Result[AdvertiseData, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseData { ref: got })
 }
@@ -569,8 +573,8 @@ pub function (c: AdvertiseData_BuilderClass) build(e: jni.Env, self: AdvertiseDa
 pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: jni.Env, self: AdvertiseData_Builder, a0: bool): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.ref, c.id_set_include_device_name, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_include_device_name, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(AdvertiseData_Builder { ref: got })
 }
@@ -622,9 +626,9 @@ pub function (c: ParcelUuidClass) from_string(e: jni.Env, a0: string): Result[Pa
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ParcelUuid { ref: got })
 }
@@ -674,10 +678,10 @@ pub function (c: BluetoothDeviceClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothDevice.getAddress()Ljava/lang/String;
 pub function (c: BluetoothDeviceClass) get_address(e: jni.Env, self: BluetoothDevice): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_address, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_address, args) };
+  jni.free_args(args);
   jni.check(e)?;
-  let text = jni.string_of(e, got);
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
@@ -776,9 +780,9 @@ pub function (c: BluetoothGattServerClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattServer.addService(Landroid/bluetooth/BluetoothGattService;)Z
 pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: BluetoothGattServer, a0: BluetoothGattService): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_add_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -786,9 +790,11 @@ pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: Bluetoo
 // android.bluetooth.BluetoothGattServer.cancelConnection(Landroid/bluetooth/BluetoothDevice;)V
 pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_cancel_connection, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_cancel_connection, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -796,8 +802,10 @@ pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: B
 // android.bluetooth.BluetoothGattServer.close()V
 pub function (c: BluetoothGattServerClass) close(e: jni.Env, self: BluetoothGattServer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_close, args);
-  jni.free_buffer(args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_close, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -805,9 +813,9 @@ pub function (c: BluetoothGattServerClass) close(e: jni.Env, self: BluetoothGatt
 // android.bluetooth.BluetoothGattServer.getService(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService;
 pub function (c: BluetoothGattServerClass) get_service(e: jni.Env, self: BluetoothGattServer, a0: UUID): Result[BluetoothGattService, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattService { ref: got })
 }
@@ -815,11 +823,11 @@ pub function (c: BluetoothGattServerClass) get_service(e: jni.Env, self: Bluetoo
 // android.bluetooth.BluetoothGattServer.notifyCharacteristicChanged(Landroid/bluetooth/BluetoothDevice;Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z
 pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: BluetoothGattCharacteristic, a2: bool): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_int(args, 2, jni.jbool(a2));
-  let got = jni.invoke(e, 1, self.ref, c.id_notify_characteristic_changed, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_notify_characteristic_changed, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -827,13 +835,13 @@ pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.
 // android.bluetooth.BluetoothGattServer.sendResponse(Landroid/bluetooth/BluetoothDevice;III[B)Z
 pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: i32, a2: i32, a3: i32, a4: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
-  jni.jvalue_set_int(args, 4, a4.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_send_response, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 4, a4);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_send_response, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -889,10 +897,10 @@ pub function (c: BluetoothGattServiceClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattService.<init>(Ljava/util/UUID;I)V
 pub function (c: BluetoothGattServiceClass) new(e: jni.Env, a0: UUID, a1: i32): Result[BluetoothGattService, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattService { ref: got })
 }
@@ -900,9 +908,9 @@ pub function (c: BluetoothGattServiceClass) new(e: jni.Env, a0: UUID, a1: i32): 
 // android.bluetooth.BluetoothGattService.addCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
 pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self: BluetoothGattService, a0: BluetoothGattCharacteristic): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_add_characteristic, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add_characteristic, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -910,9 +918,9 @@ pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self:
 // android.bluetooth.BluetoothGattService.getCharacteristic(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattCharacteristic;
 pub function (c: BluetoothGattServiceClass) get_characteristic(e: jni.Env, self: BluetoothGattService, a0: UUID): Result[BluetoothGattCharacteristic, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_characteristic, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_characteristic, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattCharacteristic { ref: got })
 }
@@ -920,8 +928,8 @@ pub function (c: BluetoothGattServiceClass) get_characteristic(e: jni.Env, self:
 // android.bluetooth.BluetoothGattService.getUuid()Ljava/util/UUID;
 pub function (c: BluetoothGattServiceClass) get_uuid(e: jni.Env, self: BluetoothGattService): Result[UUID, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_uuid, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(UUID { ref: got })
 }
@@ -979,11 +987,11 @@ pub function (c: BluetoothGattCharacteristicClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattCharacteristic.<init>(Ljava/util/UUID;II)V
 pub function (c: BluetoothGattCharacteristicClass) new(e: jni.Env, a0: UUID, a1: i32, a2: i32): Result[BluetoothGattCharacteristic, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattCharacteristic { ref: got })
 }
@@ -991,9 +999,9 @@ pub function (c: BluetoothGattCharacteristicClass) new(e: jni.Env, a0: UUID, a1:
 // android.bluetooth.BluetoothGattCharacteristic.addDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z
 pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: jni.Env, self: BluetoothGattCharacteristic, a0: BluetoothGattDescriptor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_add_descriptor, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add_descriptor, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1001,8 +1009,8 @@ pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: jni.Env, se
 // android.bluetooth.BluetoothGattCharacteristic.getService()Landroid/bluetooth/BluetoothGattService;
 pub function (c: BluetoothGattCharacteristicClass) get_service(e: jni.Env, self: BluetoothGattCharacteristic): Result[BluetoothGattService, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_service, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattService { ref: got })
 }
@@ -1010,8 +1018,8 @@ pub function (c: BluetoothGattCharacteristicClass) get_service(e: jni.Env, self:
 // android.bluetooth.BluetoothGattCharacteristic.getUuid()Ljava/util/UUID;
 pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: jni.Env, self: BluetoothGattCharacteristic): Result[UUID, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_uuid, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(UUID { ref: got })
 }
@@ -1019,9 +1027,9 @@ pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: jni.Env, self: Bl
 // android.bluetooth.BluetoothGattCharacteristic.setValue([B)Z
 pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: BluetoothGattCharacteristic, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_set_value, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_set_value, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -1075,10 +1083,10 @@ pub function (c: BluetoothGattDescriptorClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattDescriptor.<init>(Ljava/util/UUID;I)V
 pub function (c: BluetoothGattDescriptorClass) new(e: jni.Env, a0: UUID, a1: i32): Result[BluetoothGattDescriptor, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattDescriptor { ref: got })
 }
@@ -1086,8 +1094,8 @@ pub function (c: BluetoothGattDescriptorClass) new(e: jni.Env, a0: UUID, a1: i32
 // android.bluetooth.BluetoothGattDescriptor.getCharacteristic()Landroid/bluetooth/BluetoothGattCharacteristic;
 pub function (c: BluetoothGattDescriptorClass) get_characteristic(e: jni.Env, self: BluetoothGattDescriptor): Result[BluetoothGattCharacteristic, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_characteristic, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_characteristic, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(BluetoothGattCharacteristic { ref: got })
 }
@@ -1095,8 +1103,8 @@ pub function (c: BluetoothGattDescriptorClass) get_characteristic(e: jni.Env, se
 // android.bluetooth.BluetoothGattDescriptor.getUuid()Ljava/util/UUID;
 pub function (c: BluetoothGattDescriptorClass) get_uuid(e: jni.Env, self: BluetoothGattDescriptor): Result[UUID, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_uuid, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(UUID { ref: got })
 }
@@ -1150,9 +1158,9 @@ pub function (c: UUIDClass) from_string(e: jni.Env, a0: string): Result[UUID, jn
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(UUID { ref: got })
 }
@@ -1160,10 +1168,10 @@ pub function (c: UUIDClass) from_string(e: jni.Env, a0: string): Result[UUID, jn
 // java.util.UUID.toString()Ljava/lang/String;
 pub function (c: UUIDClass) to_string(e: jni.Env, self: UUID): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_to_string, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_to_string, args) };
+  jni.free_args(args);
   jni.check(e)?;
-  let text = jni.string_of(e, got);
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
@@ -1213,8 +1221,8 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -1266,9 +1274,9 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
 }

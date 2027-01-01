@@ -372,3 +372,13 @@ func (c *checker) wideLiteralTypeArgs(fn *ast.FuncDecl, callArgs []ast.Expr, arg
 	}
 	return out, outSub
 }
+
+// wideReadJoin is wideBesideLitLocal for the values that the read e of a
+// composite literal can yield.
+func (c *checker) wideReadJoin(t ast.Type, e ast.Expr) ast.Type {
+	parts := c.litReadParts(e)
+	if !slices.ContainsFunc(parts, c.openCompositeRead) {
+		return nil
+	}
+	return c.widenCompositeByLiterals(t, parts...)
+}

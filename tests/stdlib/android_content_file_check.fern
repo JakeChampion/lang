@@ -128,7 +128,7 @@ function short_read(src: asset.Source, bytes: [u8]): Result[(), string] {
   Ok(())
 }
 
-function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[(), string] {
+function reference(e: jni.Env, ctx: jni.Object, bytes: [u8], offset: i64, kind: Kind): Result[(), string] {
   let before = descriptors();
   unsafe {
     seed(__bytes_data(bytes), bytes.len(), offset);
@@ -151,7 +151,7 @@ function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind)
   value
 }
 
-pub function run(e: jni.Env, ctx: usize): i32 {
+pub function run(e: jni.Env, ctx: jni.Object): i32 {
   for v in mp4_vectors.vectors() {
     let Ok(bytes) = encoded.unpack(v.bytes) else {
       return 801;

@@ -1014,6 +1014,22 @@ func TestSelfHostIndexesAfterManyLoopsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function with N loops that test the length of a string
+// must grow with N. The length goes in front of each loop, and a move out of
+// one loop must not copy the ops of all the others.
+func TestSelfHostStringLoopsCompileInLinearTime(t *testing.T) {
+	program := func(loops int) string {
+		return "function work(t: string, n: i32): i32 {\n" +
+			strings.Repeat("  while n < t.len() && t[n] == b'a' {\n    n += 1;\n  }\n", loops) +
+			"  n\n}\nfunction main(): i32 {\n  work(\"abc\", 0)\n}\n"
+	}
+	const loops = 750
+	short, long, over := compileGrowth(t, program, loops, 8)
+	if over {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	}
+}
+
 // A function with N loops that update a record has N reuse tokens, and the
 // certifier walks the blocks below each one, so its time can grow with the
 // square of N. A walk must not also follow the tokens of all the loops before

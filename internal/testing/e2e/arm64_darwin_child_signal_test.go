@@ -33,7 +33,7 @@ function main(): i32 {
     let events: i32[] = drv.wait(8, Some(time.duration_millis(100)));
     let at: i32 = 0;
     while (at + 1 < events.len()) {
-      if (events[at] == -signal.sigchld()) { seen = true; }
+      if (events[at] == -signal.sigchld().number()) { seen = true; }
       at = at + 2;
     }
     tries = tries + 1;

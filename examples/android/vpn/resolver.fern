@@ -8,8 +8,8 @@ import "std/time";
 import "std/worker";
 import "./core";
 import "./names";
-import "./packet";
 import "./pump";
+import "./questions";
 
 // The most questions that wait for a server at one time. The kernel keeps
 // the packets of the others.
@@ -50,18 +50,18 @@ function report(d: Desk): () {
   let _ = d.box.emit(pump.Report { tally: d.tally.get(), connected: 0, recent: d.recent.get() }.encode());
 }
 
-// The packet with the answer for the question `q` of the packet `p`.
-function answer(d: Desk, p: u8[], q: packet.Question): u8[] {
+// The packet with the answer for the question `q`.
+function answer(d: Desk, q: questions.Question): u8[] {
   let t = d.tally.get();
   if d.block.has(q.name.as_bytes()) {
     d.tally.set(core.Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 });
     d.recent.set(core.remembered(d.recent.get(), q.name));
-    return packet.refused(p, q);
+    return questions.refused(q);
   }
   d.tally.set(core.Tally { ...t, asked: t.asked + 1i64 });
-  match d.ask(packet.message(p, q)) {
-    Some(m) => packet.replied(p, q, m),
-    None => packet.failed(p, q),
+  match d.ask(questions.message(q)) {
+    Some(m) => questions.replied(q, m),
+    None => questions.failed(q),
   }
 }
 
@@ -79,8 +79,8 @@ function served(d: Desk): () {
       },
       pump.Nothing => {},
       pump.Packet(p) => {
-        if let Some(q) = packet.question(p) {
-          let _ = d.phone.give(answer(d, p, q));
+        if let Some(q) = questions.question(p) {
+          let _ = d.phone.give(answer(d, q));
           report(d);
         }
       }

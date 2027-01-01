@@ -1,9 +1,11 @@
 """Tests of tests/android/emulator.py, with a fake adb on PATH."""
+import ast
 import os
 import struct
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -211,6 +213,27 @@ class NoDeviceTest(unittest.TestCase):
         self.assertFalse(emulator.ended_after("fluid: destroyed\nfluid: paper service destroyed\nfluid: paper destroyed 0\n", service, loop))
         self.assertFalse(emulator.ended_after("fluid: destroyed\n", service, loop))
         self.assertFalse(emulator.ended_after("fluid: paper service destroyed\nfluid: destroyed\nfluid: paper service destroyed\n", service, loop))
+
+
+def assigned_names(tree):
+    """Each name that an assignment at the top level of the module sets."""
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                for name in ast.walk(target):
+                    if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store):
+                        yield name.id
+
+
+class CheckScripts(unittest.TestCase):
+    def test_a_check_gives_each_constant_one_value(self):
+        root = Path(__file__).resolve().parents[2]
+        scripts = [p for top in ("examples", "tests/android") for p in sorted((root / top).rglob("*emulator_check.py"))]
+        self.assertGreater(len(scripts), 20)
+        for script in scripts:
+            with self.subTest(script=str(script.relative_to(root))):
+                names = Counter(assigned_names(ast.parse(script.read_text())))
+                self.assertEqual([name for name, times in names.items() if times > 1], [])
 
 
 if __name__ == "__main__":

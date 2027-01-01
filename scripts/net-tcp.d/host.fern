@@ -1,0 +1,184 @@
+// A host with the TCP stack of the standard library. Its network is a TUN
+// device, which is the standard input and the standard output. Port 7 sends
+// each byte back. Port 9 counts the bytes, and answers the number. Port 19
+// sends a pattern. The host also connects to a port of the computer, and
+// sends the pattern there.
+//
+// usage: host LOSS MTU PORT BYTES
+import "std/array";
+import "std/binary";
+import "std/clock";
+import "std/i32";
+import "std/i64";
+import "std/ip/packet";
+import "std/option";
+import "std/poll";
+import "std/result";
+import "std/string";
+import "std/tcp/conn";
+
+const ECHO: i32 = 7;
+
+const COUNT: i32 = 9;
+
+const SOURCE: i32 = 19;
+
+// The port of this host for the connection that it opens.
+const OWN: i32 = 50000;
+
+// The most bytes that wait in a connection.
+const QUEUE: i32 = 1000000;
+
+// The most packets that one turn takes.
+const TURN: i32 = 64;
+
+// `left` is the number of bytes of the pattern that this host did not write
+// yet.
+struct Flow { ends: packet.Ends, c: conn.Connection, got: i64, left: i32, ended: bool }
+
+// A link that loses `percent` of the packets.
+struct Link { percent: i32, seed: u32 }
+
+function (own l: Link) turn(): (Link, bool) {
+  let seed = l.seed * 1664525 + 1013904223;
+  (Link { percent: l.percent, seed: seed }, (seed >> 8) as i32 % 100 < l.percent)
+}
+
+function now(): i64 {
+  clock.monotonic_nanos() / 1000000
+}
+
+function pattern(): u8[] {
+  let out: u8[] = [];
+  for i in 0..65536 {
+    out = out.append((i * 7 + i / 256) as u8);
+  }
+  out
+}
+
+function ready(ms: i32): bool {
+  poll.wait([0], ms) == 0
+}
+
+function give(p: u8[]): () {
+  let _ = stdout().write_bytes(p);
+}
+
+// Lets the connection `f` do its service. Its own port is the service.
+function served(own f: Flow, data: u8[]): Flow {
+  let Flow { ends, c, got, left, ended } = f;
+  let (next, bytes) = c.read();
+  let all = got + bytes.len() as i64;
+  if ends.source_port == ECHO {
+    next = next.write(bytes);
+  }
+  while left > 0 && next.queued() < QUEUE {
+    let n = left.min(data.len());
+    next = next.write(data[0:n]);
+    left -= n;
+  }
+  let sends = ends.source_port == SOURCE || ends.source_port == OWN;
+  if ended || left > 0 || !sends && !next.finished() {
+    return Flow { ends: ends, c: next, got: all, left: left, ended: ended };
+  }
+  if ends.source_port == COUNT {
+    next = next.write(f"{all}".as_bytes());
+  }
+  Flow { ends: ends, c: next.close(), got: all, left: 0, ended: true }
+}
+
+function free(ends: packet.Ends): Flow {
+  Flow { ends: ends, c: conn.none(), got: 0, left: 0, ended: false }
+}
+
+// Gives the segment `s` to its connection, or opens one.
+function taken(own flows: Flow[], e: packet.Ends, s: conn.Segment, size: i32, seed: u32, o: conn.Options): Flow[] {
+  let back = e.back();
+  if let Some(at) = flows.position((f: Flow): bool => f.ends.same(back)) {
+    let (f, rest) = flows.swap_at(at, free(back));
+    let Flow { ends, c, got, left, ended } = f;
+    return rest.with(at, Flow { ends: ends, c: c.receive(s, now()), got: got, left: left, ended: ended });
+  }
+  let listens = e.port == ECHO || e.port == COUNT || e.port == SOURCE;
+  let opened = if listens { conn.accept(s, seed, o) } else { None };
+  if let Some(c) = opened {
+    return flows.append(Flow { ends: back, c: c, got: 0, left: if e.port == SOURCE { size } else { 0 }, ended: false });
+  }
+  if let Some(r) = conn.reset(s) {
+    give(packet.append_tcp([], back, r));
+  }
+  flows
+}
+
+function arrived(own flows: Flow[], p: u8[], size: i32, seed: u32, o: conn.Options): Flow[] {
+  match packet.parse(p, 0, p.len(), true) {
+    Some(packet.Tcp(e, s)) => {
+      return taken(flows, e, s, size, seed, o);
+    },
+    Some(packet.Icmp(d)) => {
+      // The answer to a ping has the type 0.
+      give(packet.append_icmp([], d.ends.back(), d.payload().with(0, 0u8)));
+    },
+    Some(_) => {
+      if let Some(r) = packet.refusal(p, 0, p.len()) {
+        give(r);
+      }
+    },
+    None => {
+      eprint("a packet with a fault");
+      exit(1);
+    }
+  }
+  flows
+}
+
+function number(i: i32): i32 {
+  args()[i].parse[i32]().unwrap_or(0)
+}
+
+function main(): i32 {
+  let link = Link { percent: number(1), seed: 99 };
+  let o = conn.Options { mss: number(2) - 40, buffer: 4194304, linger: 500 };
+  let size = number(4);
+  let data = pattern();
+  let ends = packet.Ends { source: [10u8, 77u8, 0u8, 2u8], source_port: OWN, destination: [10u8, 77u8, 0u8, 1u8], port: number(3) };
+  let flows = [Flow { ends: ends, c: conn.connect(12345, o), got: 0, left: size, ended: false }];
+  while true {
+    let t = now();
+    let due = t + 1000;
+    for f in flows {
+      due = due.min(f.c.due());
+    }
+    let more = ready((due - t).max(0) as i32);
+    let n = 0;
+    while more && n < TURN {
+      let p = stdin().read_chunk_bytes(65536).unwrap_or([]);
+      let (next, lost) = link.turn();
+      link = next;
+      if !lost {
+        flows = arrived(flows, p, size, link.seed, o);
+      }
+      more = ready(0);
+      n += 1;
+    }
+    let live: Flow[] = [];
+    for i in 0..flows.len() {
+      let at = flows[i].ends;
+      let (f, rest) = flows.swap_at(i, free(at));
+      flows = rest;
+      let Flow { ends, c, got, left, ended } = served(f, data);
+      let (c2, out) = c.transmit(now());
+      for s in out {
+        let (next, lost) = link.turn();
+        link = next;
+        if !lost {
+          give(packet.append_tcp([], ends, s));
+        }
+      }
+      if !c2.is_closed() {
+        live = live.append(Flow { ends: ends, c: c2, got: got, left: left, ended: ended });
+      }
+    }
+    flows = live;
+  }
+}

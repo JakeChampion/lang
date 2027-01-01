@@ -30,7 +30,7 @@ function block(n: i32): string {
     return s;
 }
 function main(): i32 {
-    let usr1: i32 = 10;
+    let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     let w: Writer = stdout();
     print("ready");
@@ -58,7 +58,7 @@ function block(n: i32): string {
     return s;
 }
 function main(): i32 {
-    let usr1: i32 = 10;
+    let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     let w: Writer = stdout();
     match (w.write_some(block(256))) {
@@ -86,7 +86,7 @@ import "std/result";
 import "std/signal";
 import "std/i32";
 function main(): i32 {
-    let usr1: i32 = 10;
+    let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     print("ready");
     match (filesystem.read(args()[1])) {

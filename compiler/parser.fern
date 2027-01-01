@@ -5070,7 +5070,7 @@ function parse_let_value(p: Par, name: string, is_const: bool, vline: i32, vcol:
   }
   let id = p.decl_count + 1;
   p = Par { ...p, decl_count: id };
-  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [] }), p)
+  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [], init_ty: "" }), p)
 }
 
 // `const NAME = value;` in a body. A const takes one name and not a pattern.

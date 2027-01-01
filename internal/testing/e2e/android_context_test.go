@@ -10,23 +10,25 @@ import (
 func TestAndroidContextCalls(t *testing.T) {
 	src := androidSource(t)
 	src += `
-pub function typed(ctx: usize): i32 { return key_char(ctx, 3, 29, 1); }
-pub function action(ctx: usize, intent: usize): i32 { return intent_action(env(ctx), intent).len(); }
-pub function dirs(ctx: usize): i32 { return files_dir(ctx).len() * 10000 + no_backup_dir(ctx).len() * 100 + cache_dir(ctx).len(); }
-pub function allowed(ctx: usize): i32 {
+pub function typed(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return key_char(ctx.raw(), 3, 29, 1); }
+pub function action(raw: usize, intent: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return intent_action(env(ctx), unsafe { jni.object_from_raw(intent) }).len(); }
+pub function dirs(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return files_dir(ctx.raw()).len() * 10000 + no_backup_dir(ctx).len() * 100 + cache_dir(ctx).len(); }
+pub function allowed(raw: usize): i32 {
+  let ctx = unsafe { app_from_raw(raw) };
   let camera = if (has_permission(ctx, "android.permission.CAMERA")) { 1 } else { 0 };
   let sound = if (has_permission(ctx, "android.permission.RECORD_AUDIO")) { 1 } else { 0 };
   return camera * 10 + sound;
 }
-pub function ask(ctx: usize): () { request_permissions(ctx, ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]); }
-pub function zone(ctx: usize): i32 { return utc_offset_ms(ctx, 1700000000000i64); }
-pub function tongues(ctx: usize): i32 {
+pub function ask(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; request_permissions(ctx, ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]); }
+pub function zone(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return utc_offset_ms(ctx, 1700000000000i64); }
+pub function tongues(raw: usize): i32 {
+  let ctx = unsafe { app_from_raw(raw) };
   let all = languages(ctx);
   if (all.len() != 2 || all[0] != "en-GB" || all[1] != "fr") { return 0; }
   return 2;
 }
-pub function away(ctx: usize): () { to_background(ctx); }
-pub function tool(ctx: usize): i32 { return if (program_path(ctx, "list") == "/data/app/x/lib/arm64/liblist.so") { 1 } else { 0 }; }
+pub function away(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; to_background(ctx); }
+pub function tool(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; return if (program_path(ctx, "list") == "/data/app/x/lib/arm64/liblist.so") { 1 } else { 0 }; }
 `
 	const check = androidBindingsMock + `
 enum { MAP = 400, ZONE, INTENT, FILES, NO_BACKUP, CACHE, RESOURCES, CONFIGURATION, LOCALES, INFO };

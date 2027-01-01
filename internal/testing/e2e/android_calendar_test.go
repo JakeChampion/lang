@@ -5,18 +5,21 @@ import "testing"
 // std/android/calendar against a mock JNI table: the events of the rows, an
 // app with no permission, and each call that Android refuses. The cursor closes each time.
 func TestAndroidCalendar(t *testing.T) {
-	const src = `import "std/android/calendar";
+	const src = `import "std/android";
+import "std/android/calendar";
 import "std/i64";
 function line(e: calendar.Event): string { return e.title + "|" + e.place + "|" + e.begin.to_string() + "|" + e.end.to_string() + "|" + e.all_day.to_string(); }
-pub function count(ctx: usize): i32 {
+pub function count(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(all) = calendar.events(ctx, 1798761600000i64, 1798848000000i64) else { return -1; };
   return all.len();
 }
-pub function same(ctx: usize): i32 {
+pub function same(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let all = calendar.events(ctx, 1798761600000i64, 1798848000000i64).unwrap_or([]);
   return if (all.map(line).join(",") == "Dentist|High Street|1798794000000|1798797600000|false,|High Street|1798761600000|1798848000000|true") { 1 } else { 0 };
 }
-pub function may(ctx: usize): i32 { return if (calendar.allowed(ctx)) { 1 } else { 0 }; }
+pub function may(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (calendar.allowed(ctx)) { 1 } else { 0 }; }
 `
 	const check = `
 #include <assert.h>

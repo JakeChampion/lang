@@ -58,14 +58,16 @@ func TestAndroidVPN(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/vpn";
 import "std/jni";
-pub function on_start(e: usize, service: usize): i32 { return vpn.started(unsafe { jni.env_from_raw(e) }, service, 0 as usize); }
+pub function on_start(e: usize, service: usize): i32 { return unsafe { vpn.started(jni.env_from_raw(e), jni.object_from_raw(service), 0 as usize) }; }
 pub function on_revoke(e: usize): () { vpn.revoked(unsafe { jni.env_from_raw(e) }); }
 pub function on_destroy(e: usize): () { vpn.destroyed(unsafe { jni.env_from_raw(e) }); }
 pub function on_result(e: usize, result: i32): () { vpn.answered(unsafe { jni.env_from_raw(e) }, result); }
-pub function ask(ctx: usize): i32 {
+pub function ask(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return match (vpn.prepare(ctx, 9)) { vpn.Given => 1, vpn.Asked => 2, vpn.Missing => 3 };
 }
-pub function named(ctx: usize, kind: i32, arg: usize): i32 {
+pub function named(raw: usize, kind: i32, arg: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return match (vpn.event(android.Posted(kind, arg))) {
     Some(vpn.Answered(yes)) => if (yes) { 1 } else { 2 },
     Some(vpn.Started(s)) => { vpn.release(ctx, s); 3 },
@@ -74,14 +76,15 @@ pub function named(ctx: usize, kind: i32, arg: usize): i32 {
     None => 0,
   };
 }
-pub function begin(ctx: usize): i32 { return if (vpn.start(ctx, "dev.fern.vpntest.Tunnel")) { 1 } else { 0 }; }
-pub function open(ctx: usize, service: usize, only: i32): i32 {
+pub function begin(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (vpn.start(ctx, "dev.fern.vpntest.Tunnel")) { 1 } else { 0 }; }
+pub function open(raw: usize, service: usize, only: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let s = vpn.Service { held: unsafe { jni.global_from_raw(service) } };
   let all = [vpn.Network { address: "0.0.0.0", bits: 0 }, vpn.Network { address: "::", bits: 0 }];
   let t = vpn.Tunnel { name: "Home", mtu: 1420, addresses: [vpn.Network { address: "10.0.0.2", bits: 32 }], routes: all, dns: ["10.0.0.1"], search: ["lan"], only: if (only == 1) { ["a.b"] } else { [] }, without: if (only == 1) { [] } else { ["gone", "c.d"] }, split: only == 1 };
   return vpn.establish(ctx, s, t).unwrap_or(-1);
 }
-pub function close(ctx: usize, service: usize): () { vpn.stop(ctx, vpn.Service { held: unsafe { jni.global_from_raw(service) } }); }
+pub function close(raw: usize, service: usize): () { let ctx = unsafe { android.app_from_raw(raw) }; vpn.stop(ctx, vpn.Service { held: unsafe { jni.global_from_raw(service) } }); }
 // Takes a packet from the descriptor, adds one to its bytes, and gives it back. It is the
 // length of the packet, 0 for no packet, and -1 after the end.
 pub function echo(fd: i32, mtu: i32): i32 {
@@ -104,7 +107,8 @@ pub function shut(fd: i32): () {
   if let Some(l) = vpn.link(fd, 1) { l.close(); }
 }
 pub function uptime(): i64 { return vpn.uptime_ms(); }
-pub function guard(ctx: usize, service: usize): i32 {
+pub function guard(raw: usize, service: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let s = vpn.Service { held: unsafe { jni.global_from_raw(service) } };
   let set = vpn.setting(ctx, s);
   return (if (vpn.protect(ctx, s, 33)) { 1 } else { 0 }) + (if (set.always) { 2 } else { 0 }) + (if (set.lockdown) { 4 } else { 0 });

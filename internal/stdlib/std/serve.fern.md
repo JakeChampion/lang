@@ -58,7 +58,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse>>
 
-<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>
+<<23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>
 
 <<24 function __tail_left(c: __Conns, at: i32): i32>>
 
@@ -112,7 +112,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<49 const LISTENER_INTEREST: i32>>
 
-<<50 function __stop_begin(stop: __Stop, sig: i32): __Stop>>
+<<50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop>>
 
 <<51 struct __Stop>>
 
@@ -187,6 +187,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/async";
+import "std/builder";
 import "std/number_parse";
 import "std/signal";
 import "core/error";
@@ -554,7 +555,7 @@ function __lent_to(own lent: __Lent, peer: Option[net.SocketAddr]): own __Lent {
   __Lent { host: lent.host.with_peer(peer) }
 }
 
-struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: usize, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
+struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
 
 // The open connections of each peer key, in an open-addressing table whose
 // size is a power of two. A zero key marks an empty slot, and no peer key is 0.
@@ -666,7 +667,7 @@ function __clock_tick(clk: __Clock): __Clock {
   __Clock { sec: sec, date: date, line: "Date: " + date + "\r\n" }
 }
 
-function __serve_wire(out: usize, method: string, version: string, answer: HttpResponse, keep_alive: bool, clk: __Clock): __Tail {
+function __serve_wire(out: builder.Builder, method: string, version: string, answer: HttpResponse, keep_alive: bool, clk: __Clock): __Tail {
   if !http.fields_ok(answer.headers) || !http.fields_ok(answer.trailers) {
     return __serve_wire(out, method, version, http.internal_error(""), keep_alive, clk);
   }
@@ -701,12 +702,12 @@ function __serve_wire(out: usize, method: string, version: string, answer: HttpR
   }
 }
 
-function __wire_missing_file(out: usize, method: string, version: string, keep_alive: bool, clk: __Clock): own __Tail {
+function __wire_missing_file(out: builder.Builder, method: string, version: string, keep_alive: bool, clk: __Clock): own __Tail {
   http.serialize_response_into(out, method, version, http.not_found(), keep_alive, clk.line);
   NoTail
 }
 
-function __wire_file(out: usize, method: string, version: string, resp: HttpResponse, path: string, body: __Spans, headless: bool, keep_alive: bool, clk: __Clock, date: string): own __Tail {
+function __wire_file(out: builder.Builder, method: string, version: string, resp: HttpResponse, path: string, body: __Spans, headless: bool, keep_alive: bool, clk: __Clock, date: string): own __Tail {
   match open_reader(path) {
     Ok(r) => {
       let ranges: i64[] = [];
@@ -729,7 +730,7 @@ function __wire_file(out: usize, method: string, version: string, resp: HttpResp
       match __range_tail(r, __Spans { ranges: ranges, seams: __from(body.seams, 1) }) {
         Some(t) => {
           http.serialize_response_head_into(out, version, resp, keep_alive, framing);
-          buf_push_bytes_range(out, body.seams[0], 0, body.seams[0].len());
+          out.push_bytes_range(body.seams[0], 0, body.seams[0].len());
           return t;
         },
         None => {
@@ -785,11 +786,11 @@ function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams:
 }
 ```
 
-### `23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...`
+### `23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...`
 
 ```fern
-<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>=
-function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: bool, keep_alive: bool, date: string): __Tail {
+<<23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>=
+function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: bool, keep_alive: bool, date: string): __Tail {
   if headless {
     http.serialize_response_head_into(out, version, resp, keep_alive, date);
     return NoTail;
@@ -1937,7 +1938,7 @@ function __serve_continue[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
     return __serve_next(c, at, opts);
   }
   c = __Conns { ...c, continued: c.continued.with(at, true), keep: c.keep.with(at, true) };
-  buf_push(c.out, "HTTP/1.1 100 Continue\r\n\r\n");
+  c.out.push("HTTP/1.1 100 Continue\r\n\r\n");
   let (sent_c, sent_how) = __serve_send_out(drv, c, at, opts);
   match sent_how {
     Partial => {
@@ -2988,23 +2989,23 @@ const OUT_HEAD: string = "\x00\x00\x00\x00\x00";
 
 const OUT_TAIL: string = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
 
-function __out_new(): usize {
-  let b: usize = buf_new(4096);
-  buf_push(b, OUT_HEAD);
+function __out_new(): builder.Builder {
+  let b: builder.Builder = builder.new(4096);
+  b.push(OUT_HEAD);
   b
 }
 
-function __out_reset(b: usize): () {
-  buf_clear(b);
-  buf_push(b, OUT_HEAD);
+function __out_reset(b: builder.Builder): () {
+  b.clear();
+  b.push(OUT_HEAD);
 }
 
 function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config): own (__Conns, __Sent) {
   match c.tls[at] {
     Secured(sess) => {
-      buf_push(c.out, OUT_TAIL);
-      let framed = buf_take_bytes(c.out);
-      buf_push(c.out, OUT_HEAD);
+      c.out.push(OUT_TAIL);
+      let framed = c.out.take_bytes();
+      c.out.push(OUT_HEAD);
       c = __Conns { ...c, tls: c.tls.with(at, Plain) };
       match sess.write_framed(framed) {
         Ok(step) => {
@@ -3018,8 +3019,8 @@ function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
     },
     _ => {}
   }
-  let n = tcp_send_buf(c.socks[at], c.out, OUT_HEAD.len());
-  if n >= buf_len(c.out) - OUT_HEAD.len() {
+  let n = tcp_send_buf(c.socks[at], c.out.raw(), OUT_HEAD.len());
+  if n >= c.out.len() - OUT_HEAD.len() {
     __out_reset(c.out);
     return (c, Whole);
   }
@@ -3031,8 +3032,8 @@ function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
   if n > 0 {
     sent += n;
   }
-  let rest = __bytes_from(buf_take_bytes(c.out), sent);
-  buf_push(c.out, OUT_HEAD);
+  let rest = __bytes_from(c.out.take_bytes(), sent);
+  c.out.push(OUT_HEAD);
   (__serve_pend(drv, c, at, rest, opts), Partial)
 }
 
@@ -3350,31 +3351,30 @@ function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: bool): o
 const LISTENER_INTEREST: i32 = 5;
 ```
 
-### `50 function __stop_begin(stop: __Stop, sig: i32): __Stop`
+### `50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop`
 
 ```fern
-<<50 function __stop_begin(stop: __Stop, sig: i32): __Stop>>=
-function __stop_begin(stop: __Stop, sig: i32): __Stop {
+<<50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop>>=
+function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop {
   if __serve_stopping(stop) {
     return stop;
   }
-  __Stop { ...stop, at: monotonic_ns(), sig: sig }
+  __Stop { ...stop, at: monotonic_ns(), sig: Some(sig) }
 }
 
 function __serve_stop_sources(drv: async.RealDriver, opts: Config): __Stop {
-  drv.watch_signal(15);
-  drv.watch_signal(2);
+  drv.watch_signal(signal.SIGTERM);
+  drv.watch_signal(signal.SIGINT);
   if opts.stop_with_parent && drv.watch_parent() == 0 - 3 {
-    return __stop_begin(__stop_none(), 15);
+    return __stop_begin(__stop_none(), signal.SIGTERM);
   }
   __stop_none()
 }
 
-function __stop_signal(fd: i32): i32 {
-  if fd == 0 - 15 || fd == 0 - 2 {
-    return 0 - fd;
-  }
-  0
+// The signal that stops the server, when the ready number `fd` is one.
+function __stop_signal(fd: i32): Option[signal.Signal] {
+  let sig = signal.of(-fd);
+  if sig == Some(signal.SIGTERM) || sig == Some(signal.SIGINT) { sig } else { None }
 }
 
 function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, own c: __Conns, opts: Config, stop: __Stop, accepting: bool, parked: i32): (__Conns, __Stop, bool, bool) {
@@ -3391,7 +3391,7 @@ function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, own c: __Co
 
 ```fern
 <<51 struct __Stop>>=
-struct __Stop { at: i64, sig: i32, closed: bool, aborted: bool }
+struct __Stop { at: i64, sig: Option[signal.Signal], closed: bool, aborted: bool }
 ```
 
 ### `52 function __stop_none(): __Stop`
@@ -3399,7 +3399,7 @@ struct __Stop { at: i64, sig: i32, closed: bool, aborted: bool }
 ```fern
 <<52 function __stop_none(): __Stop>>=
 function __stop_none(): __Stop {
-  __Stop { at: 0 - 1 as i64, sig: 0, closed: false, aborted: false }
+  __Stop { at: 0 - 1 as i64, sig: None, closed: false, aborted: false }
 }
 
 function __serve_stopping(stop: __Stop): bool {
@@ -3479,7 +3479,7 @@ function __stop_reason(stop: __Stop): string {
   if stop.aborted {
     return "drain-deadline";
   }
-  if stop.sig == 2 {
+  if stop.sig == Some(signal.SIGINT) {
     return "sigint";
   }
   "sigterm"
@@ -4084,7 +4084,7 @@ function __request_host(plat: platform.Host, req: HttpRequest, opts: Config): (p
 
 function __serve_park[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, at: i32, fl: __Flight, opts: Config): (__Conns, __Flights) {
   let fd = c.fds[at];
-  if buf_len(c.out) > OUT_HEAD.len() {
+  if c.out.len() > OUT_HEAD.len() {
     let sent = __serve_send_out(drv, c, at, opts);
     c = sent.0;
     match sent.1 {
@@ -4829,8 +4829,7 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       let fd = events[k];
       let readiness = events[k + 1];
       k += 2;
-      let sig = __stop_signal(fd);
-      if sig != 0 {
+      if let Some(sig) = __stop_signal(fd) {
         stop = __stop_begin(stop, sig);
         continue;
       }
@@ -4914,7 +4913,6 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       __shared_close(drv, lent.host.pool);
       __exporter_close(drv, ex);
       drv.close();
-      buf_free(conns.out);
       on_stop(__stop_reason(stop));
       return Ok(__stop_code(stop));
     }
@@ -5030,8 +5028,7 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       let fd = events[k];
       let readiness = events[k + 1];
       k += 2;
-      let sig = __stop_signal(fd);
-      if sig != 0 {
+      if let Some(sig) = __stop_signal(fd) {
         stop = __stop_begin(stop, sig);
         continue;
       }
@@ -5142,7 +5139,6 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       __quic_close(drv, conns.quic);
       __exporter_close(drv, ex);
       drv.close();
-      buf_free(conns.out);
       on_stop(__stop_reason(stop), st);
       return Ok(__stop_code(stop));
     }
@@ -5214,8 +5210,8 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
     __supervisor_release(shared, sup);
     return Ok(chld);
   }
-  drv.watch_signal(15);
-  drv.watch_signal(2);
+  drv.watch_signal(signal.SIGTERM);
+  drv.watch_signal(signal.SIGINT);
   let ex: Option[metrics.Exporter] = None;
   while true {
     let refork_ms = -1;
@@ -5272,11 +5268,10 @@ function __supervisor_events(sup: __Supervisor, events: i32[]): __Supervisor {
   while k + 1 < events.len() {
     let fd: i32 = events[k];
     k = k + 2;
-    let sig: i32 = __stop_signal(fd);
-    if sig != 0 {
+    if let Some(sig) = __stop_signal(fd) {
       sup = __supervisor_stop(sup, sig);
     }
-    if fd == -signal.sigchld() {
+    if fd == -signal.sigchld().number() {
       sup = __supervisor_reap(sup);
     }
     let pipe: i32 = __index_of_i32(sup.pipes, fd);
@@ -5344,8 +5339,8 @@ function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, 
     eprint("serve: supervision unavailable; serving single-process");
     __snapshot_pipe_close(snap);
     drv.unwatch_signal(signal.sigchld());
-    drv.unwatch_signal(15);
-    drv.unwatch_signal(2);
+    drv.unwatch_signal(signal.SIGTERM);
+    drv.unwatch_signal(signal.SIGINT);
     drv.close();
     __pool_close(sup.h3_free, h3_sock);
     let alone = sup;
@@ -5609,7 +5604,7 @@ function (s: __Supervisor) gave_up(): bool {
 }
 
 function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
-  let s: __Supervisor = __supervisor_stop(sup, 15);
+  let s: __Supervisor = __supervisor_stop(sup, signal.SIGTERM);
   let until: i64 = now_unix_ms() + 5000 as i64;
   while s.pids.len() > 0 {
     let left: i64 = until - now_unix_ms();
@@ -5620,7 +5615,7 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
     s = __supervisor_reap(s);
   }
   for pid in s.pids {
-    match signal.send(pid, 9) {
+    match signal.send(pid, signal.SIGKILL) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -5631,7 +5626,7 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
   }
 }
 
-function __supervisor_stop(sup: __Supervisor, sig: i32): __Supervisor {
+function __supervisor_stop(sup: __Supervisor, sig: signal.Signal): __Supervisor {
   if sup.stopping {
     return sup;
   }

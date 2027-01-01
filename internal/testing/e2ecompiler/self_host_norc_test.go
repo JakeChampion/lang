@@ -493,8 +493,8 @@ func TestSelfHostNoRCRefusesATupleThatIsKept(t *testing.T) {
 	}
 }
 
-// A C caller takes one result, so an exported function keeps its tuple in a
-// box, which a @norc function cannot make.
+// A C caller takes one result, so -export refuses a tuple. A component export
+// keeps its tuple in a box, which a @norc function cannot make.
 func TestSelfHostNoRCExportHasOneResult(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
@@ -514,9 +514,22 @@ function one(n: i32): i32 {
 		t.Errorf("export of a caller: %v\n%s", err, out)
 	}
 	out, err := cli.compileCmd("x86-64-linux", filepath.Join(dir, "two.so"), src, "-shared", "-export", "two").CombinedOutput()
-	const want = "a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"
-	if err == nil || !strings.Contains(string(out), want) {
+	if want := "fern: -export two: the result is (i32, i32); C code takes"; err == nil || !strings.Contains(string(out), want) {
 		t.Errorf("export of a tuple: %v\n%s", err, out)
+	}
+	component := filepath.Join(dir, "component.fern")
+	if err := os.WriteFile(component, []byte(`@export("demo:lib/api", "two")
+@norc
+function two(n: i32): (i32, i32) {
+  return (n, 1);
+}
+function main(): i32 { return 0; }
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = cli.compileCmd("wasm32-wasi", filepath.Join(dir, "two.wasm"), component).CombinedOutput()
+	if want := "a `@norc` function that is exported cannot return a tuple, because an export keeps its tuple in a box"; err == nil || !strings.Contains(string(out), want) {
+		t.Errorf("component export of a tuple: %v\n%s", err, out)
 	}
 }
 

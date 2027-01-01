@@ -1,4 +1,5 @@
 // Inert video handles keep these controls outside the codec ABI.
+import "std/android/native_window";
 import "./app";
 import "std/android";
 import "std/android/video";
@@ -15,7 +16,7 @@ function inert_player(): player.Player {
   let request = capabilities.Request { mime: "video/avc", width: 128, height: 128, encoder: false, frame_rate: 30, bitrate: 0, profile: 0, level: 0, color_format: 0 };
   let info = capabilities.CodecInfo { name: "inert lifecycle control", request: request, implementation: capabilities.Unknown, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] };
   let clock = playback_clock.Clock { media_us: 0i64, monotonic_ns: 1000000000i64, paused_ns: 1300000000i64, paused: true };
-  player.Player { reader: unsafe { extractor.extractor_from_raw(0 as usize, 0, 4096) }, decoder: unsafe { video.decoder_from_raw(0 as usize, 0 as usize, 4096, 16384) }, decoder_live: true, format: unsafe { video.codec_format_from_raw(0 as usize) }, info: info, request: request, policy: capabilities.PreferHardware, limits: frame.default_limits(), window: 0 as usize, clock: Some(clock), pending: None, paused: true, input_eos: false, output_eos: false, failed: false, config_next: 0, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 3i64, dropped_frames: 0i64 }
+  player.Player { reader: unsafe { extractor.extractor_from_raw(0 as usize, 0, 4096) }, decoder: unsafe { video.decoder_from_raw(0 as usize, 0 as usize, 4096, 16384) }, decoder_live: true, format: unsafe { video.codec_format_from_raw(0 as usize) }, info: info, request: request, policy: capabilities.PreferHardware, limits: frame.default_limits(), window: native_window.none(), clock: Some(clock), pending: None, paused: true, input_eos: false, output_eos: false, failed: false, config_next: 0, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 3i64, dropped_frames: 0i64 }
 }
 
 function close(s: app.App, code: i32): i32 {

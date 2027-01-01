@@ -1,4 +1,5 @@
 import "./passing";
+import "./sempair";
 import "./semrecords";
 import "./semtypes";
 import "./sourcepos";
@@ -10,9 +11,9 @@ import "std/array";
 
 // A struct with one integer field is a newtype. Its values are the integer
 // itself, so a newtype costs nothing at run time. The pass replaces the type in
-// each function, contract and schema of the module, and the construction and
-// the read of a newtype become copies. It runs before the passes that read
-// ownership, because an integer has no reference count.
+// each function, contract and schema of the module, and a use of a construction
+// or of a read of a newtype becomes a use of its operand. It runs before the
+// passes that read ownership, because an integer has no reference count.
 //
 // A slot of a closure environment holds 32 bits on wasm, and a `once` closure
 // gives its captures away by reference. A newtype in such a slot keeps its box:
@@ -526,12 +527,13 @@ function newtype_value(p: Plan, f: ssasem.Func, v: i32): bool {
   typeinfo.is_record(f.values[v]) && p.types.find(f.values[v]) >= 0
 }
 
-struct Code { values: typeinfo.Type[], insts: ssa.SInst[] }
+// `alias[v]` is the value that takes the place of v, or -1.
+struct Code { values: typeinfo.Type[], insts: ssa.SInst[], alias: i32[] }
 
 // The box of the newtype in the value v.
 function wrapped(own c: Code, v: i32, t: typeinfo.Type): Code {
   let id = c.values.len();
-  Code { values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ssa.no_inst(), kind_tag: ssa.RecordNewSem, result: id, args: [v] }) }
+  Code { ...c, values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ssa.no_inst(), kind_tag: ssa.RecordNewSem, result: id, args: [v] }) }
 }
 
 // `ins`, which gives a box of the newtype t, and the read of its field into the
@@ -540,7 +542,7 @@ function unwrapped(own c: Code, p: Plan, ins: ssa.SInst, t: typeinfo.Type): Code
   let id = c.values.len();
   let field = p.words[p.types.find(t)].name;
   let read = ssa.SInst { ...ssa.no_inst(), kind_tag: ssa.RecordGetSem, result: ins.result, args: [id], str: field };
-  Code { values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ins, result: id }).append(read) }
+  Code { ...c, values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ins, result: id }).append(read) }
 }
 
 function newtype_elem(p: Plan, t: typeinfo.Type): bool {
@@ -562,13 +564,13 @@ function swapped(own c: Code, ins: ssa.SInst): Code {
   let op = (kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst => ssa.SInst { ...ssa.no_inst(), kind_tag: kind, result: result, args: args };
   let insts = c.insts.append(op(ssa.ArrayGetSem, x, [arr, i])).append(op(ssa.ArrayGetSem, x + 1, [arr, j]));
   insts = insts.append(op(ssa.WithSem, x + 2, [arr, i, x + 1])).append(op(ssa.WithSem, ins.result, [x + 2, j, x]));
-  Code { values: c.values.append(elem).append(elem).append(ty), insts: insts }
+  Code { ...c, values: c.values.append(elem).append(elem).append(ty), insts: insts }
 }
 
 function rewrite_inst(own c: Code, p: Plan, f: ssasem.Func, ins: ssa.SInst): Code {
   let k = ins.kind_tag;
   if k == ssa.RecordNewSem && newtype_value(p, f, ins.result) || k == ssa.RecordGetSem && newtype_value(p, f, ins.args[0]) {
-    return Code { ...c, insts: c.insts.append(ssa.SInst { ...ins, kind_tag: ssa.CopyIns, args: [ins.args[0]], imm: 0, str: "" }) };
+    return Code { ...c, alias: c.alias.with(ins.result, ins.args[0]) };
   }
   if k == ssa.ArrSwapSem && newtype_elem(p, f.values[ins.result]) {
     return swapped(c, ins);
@@ -603,6 +605,21 @@ function rewrite_inst(own c: Code, p: Plan, f: ssasem.Func, ins: ssa.SInst): Cod
   Code { ...c, insts: c.insts.append(ins) }
 }
 
+// The value at the end of each chain of `alias`, for `n` values.
+function alias_ends(own alias: i32[], n: i32): i32[] {
+  for v in 0..alias.len() {
+    let end = alias[v];
+    while end >= 0 && alias[end] >= 0 {
+      end = alias[end];
+    }
+    alias = alias.with(v, end);
+  }
+  while alias.len() < n {
+    alias = alias.append(-1);
+  }
+  alias
+}
+
 // `changed` is false when f names no newtype.
 pub struct Rewritten { f: ssasem.Func, starts: Starts, changed: bool }
 
@@ -612,7 +629,7 @@ pub function rewrite(p: Plan, own starts: Starts, f: ssasem.Func): Rewritten {
   }
   starts = with_start(p, starts, f);
   // A value that the rewrite adds has its new type.
-  let c = Code { values: retype_all(p, f.values), insts: [] };
+  let c = Code { values: retype_all(p, f.values), insts: [], alias: util.minus_ones(f.graph.nvals) };
   let blocks: ssa.SBlock[] = [];
   for blk in f.graph.blocks {
     c = Code { ...c, insts: [] };
@@ -625,12 +642,9 @@ pub function rewrite(p: Plan, own starts: Starts, f: ssasem.Func): Rewritten {
   let envs = f.envs.map((row: ssasem.EnvRow): ssasem.EnvRow => ssasem.EnvRow { fn_ty: retype(p, row.fn_ty), env_ty: retype(p, row.env_ty) });
   let pieces = f.dbg_pieces.map((d: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...d, ty: retype(p, d.ty) });
   let t = tables_of(p, starts, f);
-  Rewritten {
-    f: ssasem.Func {
-      ...f, graph: ssa.SFunc { ...f.graph, nvals: c.values.len(), blocks: blocks }, values: c.values, source_positions: sourcepos.pad_values(f.source_positions, c.values.len()), params: retype_all(p, f.params), result: retype(p, f.result),
-      calls: calls, envs: ssasem.no_env_rows().with_all(envs).rows, dbg_pieces: pieces, records: t.records, enums: t.enums, schema_checked: false,
-    },
-    starts: starts,
-    changed: true,
-  }
+  let out = ssasem.Func {
+    ...f, graph: ssa.SFunc { ...f.graph, nvals: c.values.len(), blocks: blocks }, values: c.values, source_positions: sourcepos.pad_values(f.source_positions, c.values.len()), params: retype_all(p, f.params), result: retype(p, f.result),
+    calls: calls, envs: ssasem.no_env_rows().with_all(envs).rows, dbg_pieces: pieces, records: t.records, enums: t.enums, schema_checked: false,
+  };
+  Rewritten { f: sempair.aliased(out, alias_ends(c.alias, c.values.len())), starts: starts, changed: true }
 }

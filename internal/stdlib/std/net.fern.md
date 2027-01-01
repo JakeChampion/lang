@@ -133,6 +133,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/i32";
 import "std/errno";
 import "core/error";
@@ -1490,9 +1491,13 @@ pub function write(sock: Socket, data: u8[]): Result[i32, NetError] {
   __socket_count(tcp_send_bytes(sock, data))
 }
 
-// write_rest sends what a non-blocking socket takes now and returns the bytes it did not take, empty once all are sent.
-// Sends the bytes of the builder `b` of `buf_new` from `from` on, and gives
+// Sends the bytes of the builder `b` from `from` on, and gives
 // the number of bytes that the socket took. The builder keeps its bytes.
+pub function write_builder(sock: Socket, b: builder.Builder, from: i32): Result[i32, NetError] {
+  __socket_count(tcp_send_buf(sock, b.raw(), from))
+}
+
+// write_buf is write_builder for the handle of `buf_new`.
 pub function write_buf(sock: Socket, b: usize, from: i32): Result[i32, NetError] {
   __socket_count(tcp_send_buf(sock, b, from))
 }
@@ -1503,6 +1508,7 @@ pub function send_file(sock: Socket, fd: i32, max: i32): Result[i32, NetError] {
   __socket_count(tcp_sendfile(sock, fd, max))
 }
 
+// write_rest sends what a non-blocking socket takes now and returns the bytes it did not take, empty once all are sent.
 pub function write_rest(sock: Socket, data: u8[]): Result[u8[], NetError] {
   let n = tcp_send_bytes(sock, data);
   if n >= data.len() {
@@ -1519,10 +1525,9 @@ pub function write_rest(sock: Socket, data: u8[]): Result[u8[], NetError] {
   if n == 0 {
     return Ok(data);
   }
-  let b = buf_new(data.len() - n);
-  buf_push_bytes_range(b, data, n, data.len());
-  let rest = buf_take_bytes(b);
-  buf_free(b);
+  let b = builder.new(data.len() - n);
+  b.push_bytes_range(data, n, data.len());
+  let rest = b.take_bytes();
   Ok(rest)
 }
 ```

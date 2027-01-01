@@ -517,7 +517,7 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: jni.Env, ref: usize): Option[jni.Global] {
+function global(e: jni.Env, ref: jni.Object): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
   if kept.is_null() {
     jni.exception_clear(e);
@@ -528,7 +528,7 @@ function global(e: jni.Env, ref: usize): Option[jni.Global] {
 
 // Global references to the two objects and a thread for `worker`, or None
 // with none of them kept.
-function kept(e: jni.Env, adapter: usize, on_tag: usize, worker: usize): Option[Adapter] {
+function kept(e: jni.Env, adapter: jni.Object, on_tag: jni.Object, worker: jni.Object): Option[Adapter] {
   let Some(a) = global(e, adapter) else {
     return None;
   };
@@ -551,22 +551,22 @@ function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Re
   }
   let on_tag = new_object(e, c, activity, "dev.fern.android.NfcReader")?;
   let worker = new_object(e, c, activity, "dev.fern.android.NfcWork")?;
-  Ok(kept(e, adapter.raw(), on_tag.raw(), worker.raw()))
+  Ok(kept(e, adapter.object(), on_tag, worker))
 }
 
 // The NFC adapter of the phone, or None when the phone has none. Call it
 // on the loop thread.
-pub function open(ctx: usize): Option[Adapter] {
+pub function open(ctx: android.App): Option[Adapter] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
   defer c.release(e);
-  let Ok(a) = opened(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }) else {
+  let Ok(a) = opened(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }) else {
     return None;
   };
   a
@@ -574,12 +574,12 @@ pub function open(ctx: usize): Option[Adapter] {
 
 // Runs `call` with the classes of this module in a frame of local
 // references. It is false when `call` gives false or an error of Java.
-function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
+function with_classes(ctx: android.App, call: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
@@ -588,15 +588,15 @@ function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bo
 }
 
 // NFC is on in the settings of the phone.
-pub function enabled(ctx: usize, a: Adapter): bool {
+pub function enabled(ctx: android.App, a: Adapter): bool {
   with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => c.nfc_adapter.is_enabled(e, unsafe { bindings.nfc_adapter_from_raw(a.adapter.raw()) }))
 }
 
 // Starts the reader mode for the tags of `flags`, which is the sum of
 // `READ_` constants, `SKIP_NDEF` and `NO_SOUND`. Each tag that comes near
 // then gives a `Found` event. It is false when Android refuses.
-pub function listen(ctx: usize, a: Adapter, flags: i32): bool {
-  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+pub function listen(ctx: android.App, a: Adapter, flags: i32): bool {
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.nfc_adapter.enable_reader_mode(e, unsafe { bindings.nfc_adapter_from_raw(a.adapter.raw()) }, activity, unsafe { bindings.nfc_adapter_reader_callback_from_raw(a.on_tag.raw()) }, flags, unsafe { bindings.bundle_from_raw(0 as usize) })?;
     Ok(true)
@@ -604,8 +604,8 @@ pub function listen(ctx: usize, a: Adapter, flags: i32): bool {
 }
 
 // Stops the reader mode.
-pub function stop(ctx: usize, a: Adapter): () {
-  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+pub function stop(ctx: android.App, a: Adapter): () {
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   let stopped = with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.nfc_adapter.disable_reader_mode(e, unsafe { bindings.nfc_adapter_from_raw(a.adapter.raw()) }, activity)?;
     Ok(true)
@@ -614,7 +614,7 @@ pub function stop(ctx: usize, a: Adapter): () {
 
 // Stops the reader mode, ends the thread of the module after the
 // operations that wait, and deletes the references of the adapter.
-pub function shut(ctx: usize, a: Adapter): () {
+pub function shut(ctx: android.App, a: Adapter): () {
   stop(ctx, a);
   let e = android.env(ctx);
   a.work.end_thread(e);
@@ -667,7 +667,7 @@ function linked(e: jni.Env, t: Tag, tech: Tech): Result[Option[Link], jni.JavaEr
   if made == 0 as usize {
     return Ok(None);
   }
-  let Some(held) = global(e, made) else {
+  let Some(held) = global(e, unsafe { jni.object_from_raw(made) }) else {
     return Ok(None);
   };
   Ok(Some(Link { held: held, tech: tech }))
@@ -675,12 +675,12 @@ function linked(e: jni.Env, t: Tag, tech: Tech): Result[Option[Link], jni.JavaEr
 
 // A link to the technology `tech` of the tag `t`, or None when the tag
 // does not have that technology. Close it with `close`.
-pub function link(ctx: usize, t: Tag, tech: Tech): Option[Link] {
+pub function link(ctx: android.App, t: Tag, tech: Tech): Option[Link] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(l) = linked(e, t, tech) else {
     return None;
   };
@@ -689,7 +689,7 @@ pub function link(ctx: usize, t: Tag, tech: Tech): Option[Link] {
 
 // Deletes the reference of `t`. The links of the tag stay. Do not use `t`
 // after this call.
-pub function release(ctx: usize, t: Tag): () {
+pub function release(ctx: android.App, t: Tag): () {
   jni.delete_global_ref(android.env(ctx), t.held);
 }
 ```
@@ -741,22 +741,22 @@ function held_from(b: [u8]): jni.Global {
 // Sends the operation `op` of `l` with the number `arg` and the bytes
 // `data` to the thread of the module. It is false when the command did
 // not go.
-function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): bool {
+function post(ctx: android.App, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 8) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let array = jni.new_byte_array(e, HELD_SIZE + data.len());
   if jni.check(e).is_err() {
     return false;
   }
-  jni.set_byte_array_region(e, array.raw(), 0, held_bytes(l.held));
-  jni.set_byte_array_region(e, array.raw(), HELD_SIZE, data);
+  jni.set_byte_array_region(e, array.object(), 0, held_bytes(l.held));
+  jni.set_byte_array_region(e, array.object(), HELD_SIZE, data);
   if jni.check(e).is_err() {
     return false;
   }
-  a.work.send(e, op * TECH_ROOM + code(l.tech), arg, array.raw())
+  a.work.send(e, op * TECH_ROOM + code(l.tech), arg, array.object())
 }
 
 // The link is to a technology that exchanges bytes with the tag.
@@ -771,14 +771,14 @@ function exchanges(l: Link): bool {
 // Sends `bytes` to the tag of `l`. The answer of the tag comes as an
 // `Answer` event. The first operation of a link connects it. It is false
 // for an `Ndef` link and a `Formatable` link, which exchange no bytes.
-pub function transceive(ctx: usize, a: Adapter, l: Link, bytes: [u8]): bool {
+pub function transceive(ctx: android.App, a: Adapter, l: Link, bytes: [u8]): bool {
   exchanges(l) && post(ctx, a, OP_TRANSCEIVE, l, 0, bytes)
 }
 
 // Sets the time that an exchange of `l` waits for the tag, in
 // milliseconds. It is for an `IsoDep` link, and it is false for each
 // other link. A failure comes as a `Failed` event.
-pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): bool {
+pub function set_timeout(ctx: android.App, a: Adapter, l: Link, ms: i32): bool {
   match l.tech {
     IsoDep => post(ctx, a, OP_TIMEOUT, l, ms, []),
     _ => false,
@@ -789,14 +789,14 @@ pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): bool {
 // replaces the message of the tag, and a `Formatable` link formats the
 // tag with the message. `Done` comes with `Wrote` or `Formatted`. It is
 // false for each other link.
-pub function write(ctx: usize, a: Adapter, l: Link, message: [u8]): bool {
+pub function write(ctx: android.App, a: Adapter, l: Link, message: [u8]): bool {
   !exchanges(l) && post(ctx, a, OP_WRITE, l, 0, message)
 }
 
 // Makes the tag of the `Ndef` link `l` read-only. No command of the tag
 // can change it back. `Done` comes with `Locked`. It is false for each
 // other link.
-pub function lock(ctx: usize, a: Adapter, l: Link): bool {
+pub function lock(ctx: android.App, a: Adapter, l: Link): bool {
   match l.tech {
     Ndef => post(ctx, a, OP_LOCK, l, 0, []),
     _ => false,
@@ -805,7 +805,7 @@ pub function lock(ctx: usize, a: Adapter, l: Link): bool {
 
 // Closes the link after its operations that wait, and deletes its
 // reference. Do not use `l` after this call.
-pub function close(ctx: usize, a: Adapter, l: Link): () {
+pub function close(ctx: android.App, a: Adapter, l: Link): () {
   if !post(ctx, a, OP_CLOSE, l, 0, []) {
     jni.delete_global_ref(android.env(ctx), l.held);
   }
@@ -819,8 +819,8 @@ Android calls `onTagDiscovered` on a binder thread. Each read here is of data th
 ```fern
 <<reader callback>>=
 // The bytes of the Java byte[] `array`, or no bytes for null.
-function bytes_from(e: jni.Env, array: usize): u8[] {
-  if array == 0 as usize {
+function bytes_from(e: jni.Env, array: jni.Object): u8[] {
+  if array.is_null() {
     return [];
   }
   jni.byte_array_region(e, array, 0, jni.get_array_length(e, array))
@@ -833,10 +833,10 @@ function tech_names(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[
   if list.raw() == 0 as usize {
     return Ok(out);
   }
-  for k in 0..jni.get_array_length(e, list.raw()) {
-    let item = jni.get_object_array_element(e, list.raw(), k);
+  for k in 0..jni.get_array_length(e, list) {
+    let item = jni.get_object_array_element(e, list, k);
     jni.check(e)?;
-    let name = jni.string_of(e, item.raw());
+    let name = jni.string_of(e, item.object());
     jni.delete_local_ref(e, item);
     let parts: string[] = name.split(".");
     out = out.append(parts[parts.len() - 1]);
@@ -849,7 +849,7 @@ function type_a(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
   if of.is_null() {
     return Ok(None);
   }
-  Ok(Some(TypeA { atqa: bytes_from(e, c.nfc_a.get_atqa(e, of)?.raw()), sak: c.nfc_a.get_sak(e, of)? }))
+  Ok(Some(TypeA { atqa: bytes_from(e, c.nfc_a.get_atqa(e, of)?), sak: c.nfc_a.get_sak(e, of)? }))
 }
 
 function type_b(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeB], jni.JavaError] {
@@ -857,7 +857,7 @@ function type_b(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
   if of.is_null() {
     return Ok(None);
   }
-  Ok(Some(TypeB { application: bytes_from(e, c.nfc_b.get_application_data(e, of)?.raw()), protocol: bytes_from(e, c.nfc_b.get_protocol_info(e, of)?.raw()) }))
+  Ok(Some(TypeB { application: bytes_from(e, c.nfc_b.get_application_data(e, of)?), protocol: bytes_from(e, c.nfc_b.get_protocol_info(e, of)?) }))
 }
 
 function type_f(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeF], jni.JavaError] {
@@ -865,7 +865,7 @@ function type_f(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
   if of.is_null() {
     return Ok(None);
   }
-  Ok(Some(TypeF { manufacturer: bytes_from(e, c.nfc_f.get_manufacturer(e, of)?.raw()), system: bytes_from(e, c.nfc_f.get_system_code(e, of)?.raw()) }))
+  Ok(Some(TypeF { manufacturer: bytes_from(e, c.nfc_f.get_manufacturer(e, of)?), system: bytes_from(e, c.nfc_f.get_system_code(e, of)?) }))
 }
 
 function type_v(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeV], jni.JavaError] {
@@ -881,7 +881,7 @@ function dep(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[
   if of.is_null() {
     return Ok(None);
   }
-  Ok(Some(Dep { historical: bytes_from(e, c.iso_dep.get_historical_bytes(e, of)?.raw()), higher: bytes_from(e, c.iso_dep.get_hi_layer_response(e, of)?.raw()) }))
+  Ok(Some(Dep { historical: bytes_from(e, c.iso_dep.get_historical_bytes(e, of)?), higher: bytes_from(e, c.iso_dep.get_hi_layer_response(e, of)?) }))
 }
 
 function ultralight(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[i32, jni.JavaError] {
@@ -900,7 +900,7 @@ function stored(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
   let message: u8[] = [];
   let cached = c.ndef.get_cached_ndef_message(e, of)?;
   if !cached.is_null() {
-    message = bytes_from(e, c.ndef_message.to_byte_array(e, cached)?.raw());
+    message = bytes_from(e, c.ndef_message.to_byte_array(e, cached)?);
   }
   let kind = c.ndef.get_type(e, of)?;
   let capacity = c.ndef.get_max_size(e, of)?;
@@ -911,7 +911,7 @@ function stored(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
 
 // What Android keeps for the tag `tag`, with `t` as its reference.
 function seen(e: jni.Env, c: bindings.Classes, t: Tag, tag: bindings.Tag): Result[Seen, jni.JavaError] {
-  let id = bytes_from(e, c.tag.get_id(e, tag)?.raw());
+  let id = bytes_from(e, c.tag.get_id(e, tag)?);
   let techs = tech_names(e, c, tag)?;
   let a = type_a(e, c, tag)?;
   let b = type_b(e, c, tag)?;
@@ -925,23 +925,23 @@ function seen(e: jni.Env, c: bindings.Classes, t: Tag, tag: bindings.Tag): Resul
 
 // Sends the `Found` event of `tag`, with the global reference `held`. It
 // is false when the loop did not get the event.
-function found(e: jni.Env, held: jni.Global, tag: usize): bool {
+function found(e: jni.Env, held: jni.Global, tag: jni.Object): bool {
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
   defer c.release(e);
-  let Ok(s) = seen(e, c, Tag { held: held }, unsafe { bindings.tag_from_raw(tag) }) else {
+  let Ok(s) = seen(e, c, Tag { held: held }, unsafe { bindings.tag_from_raw(tag.raw()) }) else {
     return false;
   };
   send(e, Found(s))
 }
 
 @jni("dev.fern.android.NfcReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
-pub function tag_discovered(env: jni.Env, thiz: usize, tag: usize): () {
-  if android.live_loop(env) == 0 as usize || tag == 0 as usize || !jni.push_local_frame(env, 32) {
+pub function tag_discovered(env: jni.Env, thiz: jni.Object, tag: jni.Object): () {
+  if android.live_loop(env) == 0 as usize || tag.is_null() || !jni.push_local_frame(env, 32) {
     return;
   }
-  defer jni.pop_local_frame(env, 0 as usize);
+  defer jni.pop_local_frame(env, jni.null());
   let Some(held) = global(env, tag) else {
     return;
   };
@@ -963,7 +963,7 @@ struct Job { op: i32, link: Link, arg: i32, data: u8[] }
 
 function job_of(e: jni.Env, cmd: handler.Command): Option[Job] {
   let tech = tech_of(cmd.what % TECH_ROOM)?;
-  let bytes = bytes_from(e, cmd.obj.raw());
+  let bytes = bytes_from(e, cmd.obj.object());
   if jni.check(e).is_err() || bytes.len() < HELD_SIZE {
     return None;
   }
@@ -974,9 +974,9 @@ function job_of(e: jni.Env, cmd: handler.Command): Option[Job] {
 function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] {
   let array = jni.new_byte_array(e, bytes.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array.raw(), 0, bytes);
+  jni.set_byte_array_region(e, array.object(), 0, bytes);
   jni.check(e)?;
-  Ok(unsafe { jni.object_from_raw(array.raw()) })
+  Ok(array.object())
 }
 
 // The answer of the tag of `l` to `bytes`. It has one arm for each
@@ -1057,7 +1057,7 @@ function done(e: jni.Env, c: bindings.Classes, j: Job): Result[Option[Event], jn
   connected(e, c, j.link)?;
   if j.op == OP_TRANSCEIVE {
     let answer = exchange(e, c, j.link, java_bytes(e, j.data)?)?;
-    return Ok(Some(Answer(j.link, bytes_from(e, answer.raw()))));
+    return Ok(Some(Answer(j.link, bytes_from(e, answer))));
   }
   Ok(Some(Done(j.link, changed(e, c, j)?)))
 }
@@ -1100,11 +1100,11 @@ function run(e: jni.Env, j: Job): () {
 }
 
 @jni("dev.fern.android.NfcWork implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
-pub function work(env: jni.Env, thiz: usize, msg: usize): u8 {
+pub function work(env: jni.Env, thiz: jni.Object, msg: jni.Object): u8 {
   if !jni.push_local_frame(env, 32) {
     return 1u8;
   }
-  defer jni.pop_local_frame(env, 0 as usize);
+  defer jni.pop_local_frame(env, jni.null());
   if let Ok(cmd) = handler.command(env, msg) {
     if let Some(j) = job_of(env, cmd) {
       run(env, j);

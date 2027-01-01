@@ -9,10 +9,6 @@ import "./semwrites";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 
 pub struct Merged { f: ssasem.Func, merged: i32 }
 

@@ -227,7 +227,7 @@ pub struct Animation { frames: draw.Image[], delays_ms: i32[] }
 // The frames of the animated image in `bytes`, at most `most_bytes` bytes of
 // pixels of them. It is None for a still image, below API level 31, and
 // when the platform cannot decode two frames.
-pub function decode_frames(ctx: usize, bytes: [u8], most_bytes: i64): Option[Animation] {
+pub function decode_frames(ctx: android.App, bytes: [u8], most_bytes: i64): Option[Animation] {
   if android.sdk_version(ctx) < 31 {
     return None;
   }

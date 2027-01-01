@@ -6,10 +6,11 @@ import "testing"
 // contact with no name, an app with no permission, and each call that
 // Android refuses. The cursor closes each time.
 func TestAndroidContacts(t *testing.T) {
-	const src = `import "std/android/contacts";
-pub function count(ctx: usize): i32 { return contacts.names(ctx).len(); }
-pub function same(ctx: usize): i32 { return if (contacts.names(ctx).join(",") == "Ana,Bo") { 1 } else { 0 }; }
-pub function may(ctx: usize): i32 { return if (contacts.allowed(ctx)) { 1 } else { 0 }; }
+	const src = `import "std/android";
+import "std/android/contacts";
+pub function count(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return contacts.names(ctx).len(); }
+pub function same(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (contacts.names(ctx).join(",") == "Ana,Bo") { 1 } else { 0 }; }
+pub function may(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (contacts.allowed(ctx)) { 1 } else { 0 }; }
 `
 	const check = `
 #include <assert.h>

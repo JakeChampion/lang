@@ -8,15 +8,18 @@ import "std/android/launch";
 import "std/log";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-struct App { ctx: usize }
+struct App { ctx: android.App }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.joystick_events(ctx, true);
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   0 as usize
@@ -31,7 +34,7 @@ function draw(w: android.Window): () {
   android.post(f);
 }
 
-function pressure(ctx: usize): i32 {
+function pressure(ctx: android.App): i32 {
   let samples: f32[] = android.motion_axis(ctx, 0, android.AXIS_PRESSURE);
   if samples.len() == 0 {
     return -1;

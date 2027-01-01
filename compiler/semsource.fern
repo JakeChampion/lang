@@ -7245,21 +7245,23 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
 }
 
 function with_known_record(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, records: semrecords.with_record(out.records, out.memo.records.list[at]), seen_r: marked(out.seen_r, at) }
+  Schemas { ...out, records: semrecords.with_record_id(out.records, out.memo.records.list[at], at + 1), seen_r: marked(out.seen_r, at) }
 }
 
 function with_new_record(own out: Schemas, rec: semrecords.Record): Schemas {
   rec = semrecords.own_checked(rec);
-  Schemas { ...out, records: semrecords.with_record(out.records, rec), seen_r: marked(out.seen_r, out.memo.records.list.len()), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
+  let at = out.memo.records.list.len();
+  Schemas { ...out, records: semrecords.with_record_id(out.records, rec, at + 1), seen_r: marked(out.seen_r, at), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
 }
 
 function with_known_enum(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, out.memo.enums.list[at]), seen_e: marked(out.seen_e, at) }
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, out.memo.enums.list[at], at + 1), seen_e: marked(out.seen_e, at) }
 }
 
 function with_new_enum(own out: Schemas, e: semrecords.Enum): Schemas {
   e = semrecords.own_checked_enum(e);
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, e), seen_e: marked(out.seen_e, out.memo.enums.list.len()), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
+  let at = out.memo.enums.list.len();
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, e, at + 1), seen_e: marked(out.seen_e, at), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
 }
 
 function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
@@ -9615,7 +9617,7 @@ function without_norc_boxes(all: Produced[], mod: ast.Module): Produced[] {
   }
   for i in 0..mod.funcs.len() {
     if all[i].ok && norc.scalar_tuple(mod.funcs[i].ret_type) && norc.marked(mod, mod.funcs[i]) && builds_tuple(all[i].func) {
-      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"));
+      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because an export keeps its tuple in a box"));
     }
   }
   all
@@ -10239,21 +10241,19 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
           anchors = helper_anchors(anchors, helpers);
           p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
         }
-        let analysis = ssasem.analyze(p.func);
-        if !analysis.ok {
-          let why = "produced graph fails semantic verification: " + analysis.why;
-          let word = ssasem.outlived_owner_word(p.func);
-          if plan.lent >= 0 {
-            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
-            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
-          } else if word >= 0 {
-            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, word));
-            p = Produced { ...refuse(why), key: p.key, view_escape: WORD_STORED, view_store: stored };
+        // A later pass changes most graphs, so `analysed_rows` verifies each one
+        // after the last pass. This analysis finds the position of a stored view
+        // or of a stored owned word.
+        let word = ssasem.outlived_owner_word(p.func);
+        if plan.lent >= 0 || word >= 0 {
+          let analysis = ssasem.analyze(p.func);
+          if analysis.ok {
+            p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
           } else {
-            p = Produced { ...refuse(why), key: p.key };
+            let lent = plan.lent >= 0;
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, if lent { plan.lent } else { word }));
+            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { VIEW_STORED } else { WORD_STORED }, view_store: stored };
           }
-        } else {
-          p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
       }
     }
@@ -10558,7 +10558,11 @@ function analysed_rows(rows: Produced[]): Produced[] {
       match rows[i].analysis {
         None => {
           let analysis = ssasem.analyze(rows[i].func);
-          rows = rows.with(i, Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) });
+          rows = rows.with(i, if analysis.ok {
+            Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) }
+          } else {
+            Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: rows[i].key }
+          });
         },
         Some(_) => {}
       }
@@ -11052,9 +11056,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     i += 1;
   }
-  let records = sempair.laid_records(memo.records, laid).unwrap_or(memo.records);
-  let enums = sempair.laid_enums(memo.enums, laid).unwrap_or(memo.enums);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
+  let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {

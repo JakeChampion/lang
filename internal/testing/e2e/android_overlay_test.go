@@ -15,16 +15,17 @@ import "std/android/handler";
 import "std/android/overlay";
 import "std/jni";
 pub function on_connected(e: usize, service: usize): () {
-  overlay.connected(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
+  unsafe { overlay.connected(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, 0 as usize); }
 }
 pub function on_destroy(e: usize, service: usize): () {
-  overlay.destroyed(unsafe { jni.env_from_raw(e) }, service);
+  overlay.destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
 pub function on_message(e: usize, msg: usize): i32 {
-  return overlay.handled(unsafe { jni.env_from_raw(e) }, 0 as usize, msg) as i32;
+  return overlay.handled(unsafe { jni.env_from_raw(e) }, jni.null(), unsafe { jni.object_from_raw(msg) }) as i32;
 }
 // The handler of the overlay of the event, or 0 for no overlay.
-pub function on_event(ctx: usize, kind: i32, arg: usize): usize {
+pub function on_event(raw: usize, kind: i32, arg: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return match (overlay.event(ctx, android.Posted(kind, arg))) {
     Some(overlay.Ready(o)) => o.commands.held.raw(),
     Some(overlay.Gone) => 1 as usize,
@@ -34,10 +35,12 @@ pub function on_event(ctx: usize, kind: i32, arg: usize): usize {
 function of(view: usize, held: usize): overlay.Overlay {
   return overlay.Overlay { view: unsafe { jni.global_from_raw(view) }, commands: handler.Handler { held: unsafe { jni.global_from_raw(held) } } };
 }
-pub function paint(ctx: usize, view: usize, held: usize, color: i32): i32 {
+pub function paint(raw: usize, view: usize, held: usize, color: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (overlay.show(ctx, of(view, held), color)) { 1 } else { 0 };
 }
-pub function shut(ctx: usize, view: usize, held: usize): () {
+pub function shut(raw: usize, view: usize, held: usize): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   overlay.close(ctx, of(view, held));
 }
 `

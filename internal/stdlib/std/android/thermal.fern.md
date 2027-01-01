@@ -110,7 +110,7 @@ pub function level_of(number: i32): Level {
 ```fern
 <<status>>=
 // The thermal status of the device. `ctx` is the context of the app.
-pub function status(ctx: usize): Level {
+pub function status(ctx: android.App): Level {
   if android.sdk_version(ctx) < 30 {
     return Normal;
   }

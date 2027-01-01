@@ -1,15 +1,44 @@
 // __socket_from_fd makes a Socket for a descriptor number that the program
 // did not open as one. Only an unsafe block can call it.
 
+import "std/net";
+import "std/errno";
+
+function net_listen_any(port: i32): Socket {
+  return net_open(net.listen_with(port, net.listen_options()));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
 function main(): i32 {
-  let opened: Socket = tcp_listen(0);
+  let opened: Socket = net_listen_any(0);
   let n: i32 = opened.fd;
   let same: bool = false;
   let closed: i32 = 0 - 1;
   unsafe {
     let s: Socket = __socket_from_fd(n);
     same = s.fd == n;
-    closed = tcp_close(s);
+    closed = net_close(s);
   }
   print("same " + same.to_string());
   print("closed " + closed.to_string());

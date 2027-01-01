@@ -1,5 +1,6 @@
 // CommonMark 0.31.2 to HTML. The output is the output of cmark for the same
 // input and options.
+import "std/builder";
 import "std/i32";
 import "std/io_buffered";
 import "std/markdown/blocks";
@@ -29,7 +30,7 @@ pub function options(): Options {
 // overlong form, a surrogate or a code point above U+10FFFF.
 pub function validated(b: u8[]): u8[] {
   let n = b.len();
-  let out = buf_new(n + 16);
+  let out = builder.new(n + 16);
   let i = 0;
   let from = 0;
   let le = -1;
@@ -50,14 +51,13 @@ pub function validated(b: u8[]): u8[] {
       i += len;
       continue;
     }
-    buf_push_bytes_range(out, b, from, i);
-    buf_push(out, "�");
+    out.push_bytes_range(b, from, i);
+    out.push("�");
     i -= len;
     from = i;
   }
-  buf_push_bytes_range(out, b, from, n);
-  let text = buf_take_bytes(out);
-  buf_free(out);
+  out.push_bytes_range(b, from, n);
+  let text = out.take_bytes();
   text
 }
 
@@ -82,15 +82,14 @@ pub function inline_flags(o: Options): i32 {
 // The HTML of the CommonMark document `src`. As in cmark, the bytes of the
 // source that are not UTF-8 stay as they are.
 pub function to_html(src: u8[], o: Options): u8[] {
-  let b = buf_new(src.len() + src.len() / 4 + 64);
+  let b = builder.new(src.len() + src.len() / 4 + 64);
   render(b, src, o);
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  let out = b.take_bytes();
   out
 }
 
 // Writes the HTML of the CommonMark document `src` to the byte builder `out`.
-pub function render(out: usize, src: u8[], o: Options): () {
+pub function render(out: builder.Builder, src: u8[], o: Options): () {
   let d = blocks.parse_options(src, o.sourcepos, o.tables);
   let s = start(o);
   for r in 0..d.count() {
@@ -103,12 +102,12 @@ pub function render(out: usize, src: u8[], o: Options): () {
 // bytes or more.
 pub function write(w: io_buffered.BufWriter, src: u8[], part: i32, o: Options): Result[io_buffered.BufWriter, IoError] {
   let d = blocks.parse_options(src, o.sourcepos, o.tables);
-  let out = w.handle();
+  let out = w.pending();
   let s = start(o);
   let q = w;
   for r in 0..d.count() {
     s = step(out, d, r, s);
-    if buf_len(out) >= part {
+    if out.len() >= part {
       let Ok(next) = q.flush() else {
         return q.flush();
       };
@@ -140,23 +139,23 @@ function start(o: Options): State {
 // `sourcepos` is set, in the start tag `text` of the record `r`. The
 // attribute goes before the byte `at` of the tag.
 @inline
-function tag(out: usize, d: blocks.Doc, r: i32, s: State, text: string, at: i32): () {
+function tag(out: builder.Builder, d: blocks.Doc, r: i32, s: State, text: string, at: i32): () {
   if !s.o.sourcepos {
-    buf_push(out, text);
+    out.push(text);
     return;
   }
   let (sl, sc, el, ec) = d.span_of(r);
   positioned_tag(out, text, at, sl, sc, el, ec);
 }
 
-function positioned_tag(out: usize, text: string, at: i32, sl: i32, sc: i32, el: i32, ec: i32): () {
-  buf_push_range(out, text, 0, at);
-  buf_push(out, " data-sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
-  buf_push_range(out, text, at, text.len());
+function positioned_tag(out: builder.Builder, text: string, at: i32, sl: i32, sc: i32, el: i32, ec: i32): () {
+  out.push_range(text, 0, at);
+  out.push(" data-sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
+  out.push_range(text, at, text.len());
 }
 
 // Writes the record `r`.
-function step(out: usize, d: blocks.Doc, r: i32, s: State): State {
+function step(out: builder.Builder, d: blocks.Doc, r: i32, s: State): State {
   let k = d.kind(r);
   if k == blocks.PARAGRAPH {
     return paragraph(out, d, r, s);
@@ -167,13 +166,13 @@ function step(out: usize, d: blocks.Doc, r: i32, s: State): State {
   cr(out, s.open);
   if k == blocks.HEADING {
     let digit = 48 + d.value(r);
-    buf_push(out, "<h");
-    buf_push_byte(out, digit);
+    out.push("<h");
+    out.push_byte(digit);
     tag(out, d, r, s, ">", 0);
     let w = inlines.render(out, d, d.from(r), d.to(r), s.w);
-    buf_push(out, "</h");
-    buf_push_byte(out, digit);
-    buf_push(out, ">\n");
+    out.push("</h");
+    out.push_byte(digit);
+    out.push(">\n");
     return State { ...s, w: w, open: false };
   }
   if k == blocks.CODE {
@@ -181,8 +180,8 @@ function step(out: usize, d: blocks.Doc, r: i32, s: State): State {
   } else if k == blocks.HTML && s.o.unsafe_html {
     lines(out, d, d.from(r), d.to(r));
   } else if k == blocks.HTML {
-    buf_push(out, inlines.OMITTED);
-    buf_push_byte(out, 10);
+    out.push(inlines.OMITTED);
+    out.push_byte(10);
   } else if k == blocks.RULE {
     tag(out, d, r, s, "<hr />\n", 3);
   } else {
@@ -192,7 +191,7 @@ function step(out: usize, d: blocks.Doc, r: i32, s: State): State {
 }
 
 // Writes the start of a container.
-function enter(out: usize, d: blocks.Doc, r: i32, k: i32, s: State): State {
+function enter(out: builder.Builder, d: blocks.Doc, r: i32, k: i32, s: State): State {
   if k == blocks.QUOTE {
     tag(out, d, r, s, "<blockquote>\n", 11);
     return push(s, 0, false);
@@ -216,31 +215,31 @@ function push(s: State, v: i32, open: bool): State {
 }
 
 // Starts a new line of output when the output does not end with a line feed.
-function cr(out: usize, open: bool): () {
+function cr(out: builder.Builder, open: bool): () {
   if open {
-    buf_push_byte(out, 10);
+    out.push_byte(10);
   }
 }
 
 // Writes the end of a container.
-function leave(out: usize, d: blocks.Doc, r: i32, s: State): State {
+function leave(out: builder.Builder, d: blocks.Doc, r: i32, s: State): State {
   let k = d.value(r);
   if k == blocks.QUOTE {
     cr(out, s.open);
-    buf_push(out, "</blockquote>\n");
+    out.push("</blockquote>\n");
   } else if k == blocks.LIST {
     if d.has_flag(r, blocks.F_ORDERED) {
-      buf_push(out, "</ol>\n");
+      out.push("</ol>\n");
     } else {
-      buf_push(out, "</ul>\n");
+      out.push("</ul>\n");
     }
   } else {
-    buf_push(out, "</li>\n");
+    out.push("</li>\n");
   }
   State { ...s, open: false, depth: s.depth - 1 }
 }
 
-function list_start(out: usize, d: blocks.Doc, r: i32, s: State): () {
+function list_start(out: builder.Builder, d: blocks.Doc, r: i32, s: State): () {
   let start = d.value(r);
   if !d.has_flag(r, blocks.F_ORDERED) {
     tag(out, d, r, s, "<ul>\n", 3);
@@ -257,7 +256,7 @@ function task_marker(src: u8[], a: i32, e: i32): bool {
 }
 
 // A task marker can open the first paragraph of an ordered or unordered item.
-function task_prefix(out: usize, d: blocks.Doc, r: i32, o: Options): i32 {
+function task_prefix(out: builder.Builder, d: blocks.Doc, r: i32, o: Options): i32 {
   if !o.tasklist || r == 0 || d.kind(r - 1) != blocks.ITEM || d.from(r) >= d.to(r) {
     return 0;
   }
@@ -276,9 +275,9 @@ function task_prefix(out: usize, d: blocks.Doc, r: i32, o: Options): i32 {
     return 0;
   }
   if mark == 32 as u8 || mark == 9 as u8 {
-    buf_push(out, "<input type=\"checkbox\" disabled=\"\" /> ");
+    out.push("<input type=\"checkbox\" disabled=\"\" /> ");
   } else if mark == 120 as u8 || mark == 88 as u8 {
-    buf_push(out, "<input type=\"checkbox\" checked=\"\" disabled=\"\" /> ");
+    out.push("<input type=\"checkbox\" checked=\"\" disabled=\"\" /> ");
   } else {
     return 0;
   }
@@ -287,7 +286,7 @@ function task_prefix(out: usize, d: blocks.Doc, r: i32, o: Options): i32 {
 
 // A paragraph in an item of a tight list has no `<p>` tags. The text of a
 // paragraph does not end with a line feed.
-function paragraph(out: usize, d: blocks.Doc, r: i32, s: State): State {
+function paragraph(out: builder.Builder, d: blocks.Doc, r: i32, s: State): State {
   let from = d.from(r);
   let to = d.to(r);
   if s.o.tables {
@@ -315,9 +314,9 @@ function paragraph(out: usize, d: blocks.Doc, r: i32, s: State): State {
   paragraph_lines(out, d, r, s, from, to)
 }
 
-function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to: i32, width: i32): () {
+function table_tag(out: builder.Builder, d: blocks.Doc, r: i32, s: State, header: i32, to: i32, width: i32): () {
   if !s.o.sourcepos {
-    buf_push(out, "<table>\n");
+    out.push("<table>\n");
     return;
   }
   let stop = tables.limit(d, header, to, width);
@@ -332,10 +331,10 @@ function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to:
 
 // Paragraph segments omit leading whitespace. A top-level HTML block
 // following a table keeps that whitespace on every line.
-function table_html(out: usize, d: blocks.Doc, from: i32, to: i32, s: State): () {
+function table_html(out: builder.Builder, d: blocks.Doc, from: i32, to: i32, s: State): () {
   if !s.o.unsafe_html {
-    buf_push(out, inlines.OMITTED);
-    buf_push_byte(out, 10);
+    out.push(inlines.OMITTED);
+    out.push_byte(10);
     return;
   }
   if s.depth > 1 {
@@ -348,17 +347,17 @@ function table_html(out: usize, d: blocks.Doc, from: i32, to: i32, s: State): ()
     while a > 0 && (d.src[a - 1] == b' ' || d.src[a - 1] == b'\t') {
       a -= 1;
     }
-    buf_push_bytes_range(out, d.src, a, blocks.seg_end(seg));
-    buf_push_byte(out, 10);
+    out.push_bytes_range(d.src, a, blocks.seg_end(seg));
+    out.push_byte(10);
   }
 }
 
-function paragraph_lines(out: usize, d: blocks.Doc, r: i32, s: State, from: i32, to: i32): State {
+function paragraph_lines(out: builder.Builder, d: blocks.Doc, r: i32, s: State, from: i32, to: i32): State {
   if s.tight[s.depth - 1] == 1 {
-    let before = buf_len(out);
+    let before = out.len();
     let skip = task_prefix(out, d, r, s.o);
     let w = inlines.render_after(out, d, from, to, s.w, skip);
-    return State { ...s, w: w, open: s.open || buf_len(out) > before };
+    return State { ...s, w: w, open: s.open || out.len() > before };
   }
   cr(out, s.open);
   if s.o.sourcepos && to < d.to(r) {
@@ -372,23 +371,23 @@ function paragraph_lines(out: usize, d: blocks.Doc, r: i32, s: State, from: i32,
   }
   let skip = task_prefix(out, d, r, s.o);
   let w = inlines.render_after(out, d, from, to, s.w, skip);
-  buf_push(out, "</p>\n");
+  out.push("</p>\n");
   State { ...s, w: w, open: false }
 }
 
 // The lines `from` to `to`, each with a line feed after it.
-function lines(out: usize, d: blocks.Doc, from: i32, to: i32): () {
+function lines(out: builder.Builder, d: blocks.Doc, from: i32, to: i32): () {
   for k in from..to {
     let s = d.segs[k];
     for _ in 0..blocks.seg_pad(s) {
-      buf_push_byte(out, 32);
+      out.push_byte(32);
     }
-    buf_push_bytes_range(out, d.src, blocks.seg_start(s), blocks.seg_end(s));
-    buf_push_byte(out, 10);
+    out.push_bytes_range(d.src, blocks.seg_start(s), blocks.seg_end(s));
+    out.push_byte(10);
   }
 }
 
-function code(out: usize, d: blocks.Doc, r: i32, st: State): () {
+function code(out: builder.Builder, d: blocks.Doc, r: i32, st: State): () {
   let t = st.w.t;
   let from = d.from(r);
   let to = d.to(r);
@@ -400,22 +399,22 @@ function code(out: usize, d: blocks.Doc, r: i32, st: State): () {
   if lang.len() > 0 {
     tag(out, d, r, st, "<pre><code class=\"", 4);
     if lang.len() < 9 || __mismatch_bytes_str(lang, 0, "language-", 0, 9) < 9 {
-      buf_push(out, "language-");
+      out.push("language-");
     }
     inlines.escape(out, lang, 0, lang.len(), t);
-    buf_push(out, "\">");
+    out.push("\">");
   } else {
     tag(out, d, r, st, "<pre><code>", 4);
   }
   for k in from..to {
     let s = d.segs[k];
     for _ in 0..blocks.seg_pad(s) {
-      buf_push_byte(out, 32);
+      out.push_byte(32);
     }
     inlines.escape(out, d.src, blocks.seg_start(s), blocks.seg_end(s), t);
-    buf_push_byte(out, 10);
+    out.push_byte(10);
   }
-  buf_push(out, "</code></pre>\n");
+  out.push("</code></pre>\n");
 }
 
 // The first word of the info string of a fenced code block, which is on the

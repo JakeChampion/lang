@@ -70,6 +70,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/async";
 import "std/number_parse";
 import "std/rand";
+import "std/signal";
 import "std/time";
 import "std/worker";
 ```
@@ -264,11 +265,11 @@ impl async.Driver for Sim {
     self.readiness.set(kept);
     async.end_pairs(events, n)
   }
-  function (self: Sim) watch_signal(sig: i32): i32 {
-    self.watch(-sig, 1)
+  function (self: Sim) watch_signal(sig: signal.Signal): i32 {
+    self.watch(-sig.number(), 1)
   }
-  function (self: Sim) unwatch_signal(sig: i32): i32 {
-    self.unwatch(-sig)
+  function (self: Sim) unwatch_signal(sig: signal.Signal): i32 {
+    self.unwatch(-sig.number())
   }
   function (self: Sim) watch_parent(): i32 {
     0

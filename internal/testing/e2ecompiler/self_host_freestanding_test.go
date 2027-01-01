@@ -239,6 +239,82 @@ func TestSelfHostFreestandingRunsInEmbedder(t *testing.T) {
 	}
 }
 
+const freestandingStructsSrc = `import "std/ffi";
+@derive(ffi.CLayout)
+struct Handle { raw: usize }
+@derive(ffi.CLayout)
+struct Pair { a: i32, b: i64 }
+@derive(ffi.CLayout)
+struct Wide { a: i64, b: i64, c: i64 }
+function probe(a: usize, h: Handle): i32 { return (h.raw + a) as i32; }
+function sum(p: Pair, w: Wide, x: f64): i64 { return p.a as i64 + p.b + w.a + w.b + w.c + x as i64; }
+function make(a: i32, b: i64): Pair { return Pair { a: a + 1, b: b + 2 }; }
+function wrap(v: usize): Handle { return Handle { raw: v * 2 }; }
+function main(): i32 { return 0; }
+`
+
+// The x86-64 kernel starts a process with a stack that no call aligned, so
+// _start aligns it before it calls an export.
+const freestandingStructsEmbedder = `extern void __fern_heap_init(void *base, unsigned long len);
+struct Handle { unsigned long raw; };
+struct Pair { int a; long b; };
+struct Wide { long a, b, c; };
+extern int probe(unsigned long, struct Handle);
+extern long sum(struct Pair, struct Wide, double);
+extern struct Pair make(int, long);
+extern struct Handle wrap(unsigned long);
+static _Alignas(16) unsigned char heap[1 << 20];
+static void sys_exit(long code) {
+  EXIT_SYSCALL
+  for (;;) {}
+}
+#ifdef __x86_64__
+__attribute__((force_align_arg_pointer))
+#endif
+void _start(void) {
+  __fern_heap_init(heap, sizeof heap);
+  struct Handle hd = {41};
+  struct Pair p = {1, 2};
+  struct Wide w = {10, 20, 30};
+  struct Pair m = make(5, 6);
+  long ok = probe(1, hd) == 42 && sum(p, w, 100.5) == 163 && m.a == 6 && m.b == 8 && wrap(21).raw == 42;
+  sys_exit(ok ? 42 : 1);
+}
+`
+
+// An export of a freestanding artifact takes and gives a struct that derives
+// ffi.CLayout as the C convention of the target passes it.
+func TestSelfHostFreestandingExportTakesStructs(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-freestanding", "arm64-freestanding"} {
+		t.Run(target, func(t *testing.T) {
+			gcc, runner := freestandingTooling(t, cli, target)
+			dir := t.TempDir()
+			in := filepath.Join(dir, "lib.fern")
+			if err := os.WriteFile(in, []byte(freestandingStructsSrc), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			lib := filepath.Join(dir, "lib.s")
+			if msg, err := cli.compileCmd(target, lib, in, "-export", "probe,sum,make,wrap", "-emit", "asm").CombinedOutput(); err != nil {
+				t.Fatalf("emit: %v\n%s", err, msg)
+			}
+			cfile := filepath.Join(dir, "embedder.c")
+			if err := os.WriteFile(cfile, []byte(strings.Replace(freestandingStructsEmbedder, "EXIT_SYSCALL", freestandingExit[target], 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			bin := filepath.Join(dir, "embedder")
+			if out, err := exec.Command(gcc, "-nostdlib", "-static", "-ffreestanding", "-O1", "-o", bin, cfile, lib).CombinedOutput(); err != nil {
+				t.Fatalf("link the embedder: %v\n%s", err, out)
+			}
+			cmd := runner(bin)
+			out, _ := cmd.CombinedOutput()
+			if code := cmd.ProcessState.ExitCode(); code != 42 {
+				t.Errorf("exit %d, want 42\n%s", code, out)
+			}
+		})
+	}
+}
+
 // The C compiler for the target's ISA, and the way to run its output here.
 func freestandingTooling(t *testing.T, cli *selfHostCLI, target string) (string, func(string) *exec.Cmd) {
 	t.Helper()

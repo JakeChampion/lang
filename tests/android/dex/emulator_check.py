@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.dextest"
-WANT = ("dextest: activity class bound", "dextest: ping 42", "dextest: field 99", "dextest: string Fern ü", "dextest: parse 42", "dextest: value 7", "dextest: named worker 1", "dextest: wide 1234567890123 2", "dextest: range 45 3", "dextest: five calm 6", "dextest: inner 4 5", "dextest: overload 11 12")
+WANT = ("dextest: activity class bound", "dextest: ping 42", "dextest: field 99", "dextest: string Fern ü", "dextest: parse 42", "dextest: value 7", "dextest: named worker 1", "dextest: wide 1234567890123 2", "dextest: range 45 3", "dextest: five calm 6", "dextest: inner 4 5", "dextest: overload 11 12", "dextest: refused 0 java.lang.IllegalArgumentException: pick([BI)I does not fit the call: the arguments are (int, int)", "dextest: refused void false true")
 
 
 def adb(*args):

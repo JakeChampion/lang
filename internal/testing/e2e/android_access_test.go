@@ -14,18 +14,19 @@ func TestAndroidAccessTree(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function access_ctx(activity: usize): usize { return new_context(activity); }
-pub function message_fd(ctx: usize): i32 { unsafe { return Context.c_load_message_read(ctx); } }
-pub function reply_fd(ctx: usize): i32 { unsafe { return Context.c_load_reply_write(ctx); } }
-pub function ui_fd(ctx: usize): i32 { unsafe { return Context.c_load_ui_read(ctx); } }
-pub function publish(ctx: usize): () {
-  publish_tree(ctx, [AccessItem { id: 0, x: 0, y: 0, w: 100, h: 50, text: "Clock", actions: 0 }, AccessItem { id: 1, x: 0, y: 100, w: 200, h: 80, text: "Maps", actions: ACCESS_CLICK }]);
+pub function message_fd(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return Context.c_load_message_read(ctx.raw()); } }
+pub function reply_fd(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return Context.c_load_reply_write(ctx.raw()); } }
+pub function ui_fd(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return Context.c_load_ui_read(ctx.raw()); } }
+pub function publish(raw: usize): () {
+  let ctx = unsafe { app_from_raw(raw) };
+  publish_tree(ctx.raw(), [AccessItem { id: 0, x: 0, y: 0, w: 100, h: 50, text: "Clock", actions: 0 }, AccessItem { id: 1, x: 0, y: 100, w: 200, h: 80, text: "Maps", actions: ACCESS_CLICK }]);
 }
-pub function hover_at(ctx: usize, x: i32, y: i32): () { hover(ctx, 9, x, y); }
-pub function pump(ctx: usize): i32 { unsafe { return on_ui_request(Context.c_load_ui_read(ctx), 1, ctx); } }
-pub function provider(env: usize, thiz: usize): usize { return access_provider(unsafe { jni.env_from_raw(env) }, thiz); }
-pub function node(env: usize, thiz: usize, id: i32): usize { return access_node(unsafe { jni.env_from_raw(env) }, thiz, id); }
+pub function hover_at(raw: usize, x: i32, y: i32): () { let ctx = unsafe { app_from_raw(raw) }; hover(ctx.raw(), 9, x, y); }
+pub function pump(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return on_ui_request(Context.c_load_ui_read(ctx.raw()), 1, ctx.raw()); } }
+pub function provider(env: usize, thiz: usize): usize { return access_provider(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(thiz) }); }
+pub function node(env: usize, thiz: usize, id: i32): usize { return access_node(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(thiz) }, id); }
 pub function act(env: usize, thiz: usize, id: i32, action: i32, args: usize): i32 {
-  if (access_action(unsafe { jni.env_from_raw(env) }, thiz, id, action, args)) {
+  if (access_action(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(thiz) }, id, action, args)) {
     return 1;
   }
   return 0;
@@ -273,24 +274,25 @@ import "std/android/ime/access";
 import "std/jni";
 const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
-  return ime.input_view(unsafe { jni.env_from_raw(e) }, service, "dev.fern.imetest.Board", 240, 0 as usize);
+  return unsafe { ime.input_view(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, "dev.fern.imetest.Board", 240, 0 as usize) };
 }
 pub function on_destroy(e: usize, service: usize): () {
-  ime.destroyed(unsafe { jni.env_from_raw(e) }, service);
+  ime.destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
 pub function on_message(e: usize, service: usize, msg: usize): i32 {
-  return ime.message(unsafe { jni.env_from_raw(e) }, service, msg) as i32;
+  return ime.message(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, unsafe { jni.object_from_raw(msg) }) as i32;
 }
-pub function publish(ctx: usize, more: i32): i32 {
+pub function publish(raw: usize, more: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let key = android.AccessItem { id: 0, x: 0, y: 100, w: 90, h: 80, text: "e", actions: android.ACCESS_CLICK + android.ACCESS_KEY + android.ACCESS_LONG_CLICK };
   let menu = android.AccessItem { ...key, id: 1, x: 100, text: "Menu", actions: android.ACCESS_CLICK };
   return if (access.publish(ctx, KEYS, if (more != 0) { [key, menu] } else { [key] })) { 1 } else { 0 };
 }
-pub function provider(e: usize, view: usize): usize { return access.provider(unsafe { jni.env_from_raw(e) }, view); }
-pub function hovered(e: usize, view: usize, motion: usize): i32 { return access.hovered(unsafe { jni.env_from_raw(e) }, view, motion) as i32; }
-pub function node(e: usize, nodes: usize, id: i32): usize { return access.node(unsafe { jni.env_from_raw(e) }, nodes, id); }
-pub function focus(e: usize, nodes: usize, kind: i32): usize { return access.focus(unsafe { jni.env_from_raw(e) }, nodes, kind); }
-pub function act(e: usize, nodes: usize, id: i32, action: i32): i32 { return access.action(unsafe { jni.env_from_raw(e) }, nodes, id, action, 0 as usize) as i32; }
+pub function provider(e: usize, view: usize): usize { return access.provider(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(view) }); }
+pub function hovered(e: usize, view: usize, motion: usize): i32 { return access.hovered(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(view) }, unsafe { jni.object_from_raw(motion) }) as i32; }
+pub function node(e: usize, nodes: usize, id: i32): usize { return access.node(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(nodes) }, id); }
+pub function focus(e: usize, nodes: usize, kind: i32): usize { return access.focus(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(nodes) }, kind); }
+pub function act(e: usize, nodes: usize, id: i32, action: i32): i32 { return access.action(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(nodes) }, id, action, jni.null()) as i32; }
 // The id and the action of an event of the loop, or -1.
 pub function acted(kind: i32, arg: usize): i32 {
   return match (ime.event(android.Posted(kind, arg))) {

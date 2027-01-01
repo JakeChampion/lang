@@ -8,17 +8,6 @@ import "./semndlayout";
 import "./semarrayreport";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 
 pub struct Scaled { funcs: ssasem.Func[], rewritten: bool[], sites: semarrayreport.Site[] }
 

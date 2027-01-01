@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostTcpRecvIntoBytesX86_64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 
-	src := `function port_str(n: i32): string {
+	src := e2eharness.NetImports + e2eharness.NetCalls + `function port_str(n: i32): string {
     let s: string = "";
     let v: i32 = n;
     while (v > 0) {
@@ -24,25 +26,25 @@ func TestSelfHostTcpRecvIntoBytesX86_64(t *testing.T) {
 }
 
 function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 91; }
-    let port: i32 = tcp_local_port(fd);
+    let port: i32 = net_port(fd);
     if (port <= 0) { return 98; }
     print(port_str(port));
-    let c: Socket = tcp_accept(fd);
+    let c: Socket = net_accept(fd);
     if (c.fd < 0) { return 92; }
     let none: u8[] = [];
-    if (tcp_recv_into(c, none) != 0) { return 97; }
+    if (net_read(c, none) != 0) { return 97; }
     let req: u8[] = __alloc_u8(4096);
-    if (tcp_recv_into(c, req) != 5) { return 93; }
+    if (net_read(c, req) != 5) { return 93; }
     if (req[0] != 0) { return 81; }
     if (req[1] != 255) { return 82; }
     if (req[2] != 128) { return 83; }
     if (req[3] != 10) { return 84; }
     if (req[4] != 65) { return 85; }
-    if (tcp_recv_into(c, req) != 0) { return 86; }
-    tcp_close(c);
-    tcp_close(fd);
+    if (net_read(c, req) != 0) { return 86; }
+    net_close(c);
+    net_close(fd);
     return 42;
 }`
 

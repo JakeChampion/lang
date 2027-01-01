@@ -64,7 +64,7 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
   if !jni.push_local_frame(e, refs) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
@@ -83,17 +83,17 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
 // Shows the picker of folders. The result comes to onActivityResult of
 // the activity with the request code `request`. It is false when Android
 // shows no picker.
-pub function pick(ctx: usize, request: i32): bool {
+pub function pick(ctx: android.App, request: i32): bool {
   asked(ctx, request, "android.intent.action.OPEN_DOCUMENT_TREE", "")
 }
 
 // Shows the picker of files, for one file of the MIME type `mime`, such as
 // "text/plain" or "*/*". The result comes as that of `pick`.
-pub function pick_file(ctx: usize, mime: string, request: i32): bool {
+pub function pick_file(ctx: android.App, mime: string, request: i32): bool {
   asked(ctx, request, "android.intent.action.OPEN_DOCUMENT", mime)
 }
 
-function asked(ctx: usize, request: i32, action: string, mime: string): bool {
+function asked(ctx: android.App, request: i32, action: string, mime: string): bool {
   if android.detached(ctx) {
     return false;
   }
@@ -105,7 +105,7 @@ function asked(ctx: usize, request: i32, action: string, mime: string): bool {
       c.intent.add_category(e, intent, "android.intent.category.OPENABLE")?;
       c.intent.set_type(e, intent, mime)?;
     }
-    c.activity.start_activity_for_result(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, intent, request)?;
+    c.activity.start_activity_for_result(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, intent, request)?;
     Ok(true)
   }).unwrap_or(false)
 }
@@ -118,16 +118,16 @@ function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bi
 // `activity` got for the request of `pick` or `pick_file`. It keeps the
 // right to read the folder or the file, and sends its address to the loop. A person who chose nothing
 // gives no event.
-pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
-  if result != DONE || data == 0 as usize {
+pub function picked(e: jni.Env, activity: jni.Object, result: i32, data: jni.Object): () {
+  if result != DONE || data.is_null() {
     return;
   }
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => {
-    let uri = c.intent.get_data(e, unsafe { bindings.intent_from_raw(data) })?;
+    let uri = c.intent.get_data(e, unsafe { bindings.intent_from_raw(data.raw()) })?;
     if uri.is_null() {
       return Ok("");
     }
-    c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity)?, uri, READ)?;
+    c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity.raw())?, uri, READ)?;
     c.uri.to_string(e, uri)
   }).unwrap_or("");
   if address != "" {
@@ -146,9 +146,9 @@ pub function event(e: android.Event): Option[string] {
 
 // Gives the right to read `folder` back to Android. It can be the address
 // of a file.
-pub function drop(ctx: usize, folder: string): () {
+pub function drop(ctx: android.App, folder: string): () {
   let e = android.env(ctx);
-  let done = within(e, 16, (c: bindings.Classes): Result[(), jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx))?, c.uri.parse(e, folder)?, READ));
+  let done = within(e, 16, (c: bindings.Classes): Result[(), jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx).raw())?, c.uri.parse(e, folder)?, READ));
 }
 ```
 
@@ -184,10 +184,10 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor, before: 
 
 // The files and the folders in the folder with the number `id`, or in the
 // folder that the person chose for "".
-function children(ctx: usize, folder: string, id: string, before: string, most: i32): Option[File[]] {
+function children(ctx: android.App, folder: string, id: string, before: string, most: i32): Option[File[]] {
   let e = android.env(ctx);
   let found = within(e, 32, (c: bindings.Classes): Result[Option[File[]], jni.JavaError] => {
-    let resolver = resolver_of(e, c, android.activity_object(ctx))?;
+    let resolver = resolver_of(e, c, android.activity_object(ctx).raw())?;
     let tree = c.uri.parse(e, folder)?;
     let from = if id == "" { c.documents_contract.get_tree_document_id(e, tree)? } else { id };
     let list = c.documents_contract.build_child_documents_uri_using_tree(e, tree, from)?;
@@ -207,7 +207,7 @@ function children(ctx: usize, folder: string, id: string, before: string, most: 
 
 // The files of `folder`, an address that `event` gave, and of the folders
 // in it.
-pub function files(ctx: usize, folder: string): Option[File[]] {
+pub function files(ctx: android.App, folder: string): Option[File[]] {
   let out: File[] = [];
   let level = [("", "")];
   let depth = 0;
@@ -233,7 +233,7 @@ pub function files(ctx: usize, folder: string): Option[File[]] {
 
 // A descriptor to read the file with the number `id` of `folder`, or None
 // when Android does not open it. The caller closes the descriptor.
-pub function open(ctx: usize, folder: string, id: string): Option[i32] {
+pub function open(ctx: android.App, folder: string, id: string): Option[i32] {
   let e = android.env(ctx);
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => c.uri.to_string(e, c.documents_contract.build_document_uri_using_tree(e, c.uri.parse(e, folder)?, id)?))?;
   intents.open(ctx, address)

@@ -30,7 +30,7 @@ const udpSendBytesProgram = e2eharness.NetImports + e2eharness.NetCalls + `funct
     assert(net_count(net.send_to(fd, empty, net_address(addr, UDP_PORT))) == 0);
     assert(net_done(net.set_peer(fd, net_address(addr, UDP_PORT))) == 0);
     assert(net_count(net.send_to(fd, [0u8, 255u8], net_address(empty, 0))) == 2);
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     assert(data.len() == 8193 && retained.len() == 8193);
     for i in 0..8193 { assert(data[i] == (i % 256) as u8); }
     assert(addr[addr.len() - 1] == 1u8);

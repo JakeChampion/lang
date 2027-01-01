@@ -7881,12 +7881,12 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		return compPath
 	}
 
-	full := build("tcpfull", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
+	full := build("tcpfull", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
     if (s.fd < 0) { return 1; }
-    let c: Socket = tcp_accept(s);
-    tcp_close(c);
-    tcp_close(s);
+    let c: Socket = net_accept(s);
+    net_close(c);
+    net_close(s);
     return 0;
 }`)
 	printOut, err := exec.Command("wasm-tools", "print", full).CombinedOutput()
@@ -7902,14 +7902,14 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		}
 	}
 
-	echo := build("tcpecho", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
-    let c: Socket = tcp_accept(s);
+	echo := build("tcpecho", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
+    let c: Socket = net_accept(s);
     let d: u8[] = __alloc_u8(1024);
-    let n: i32 = tcp_recv_into(c, d);
-    if (n > 0) { tcp_send_bytes(c, d); }
-    tcp_close(c);
-    tcp_close(s);
+    let n: i32 = net_read(c, d);
+    if (n > 0) { net_write(c, d); }
+    net_close(c);
+    net_close(s);
     return 0;
 }`)
 	echoOut, err := exec.Command("wasm-tools", "print", echo).CombinedOutput()
@@ -7922,10 +7922,10 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		}
 	}
 
-	srv := build("tcplisten", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
+	srv := build("tcplisten", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }`)
 	if err := exec.Command("wasmtime", "run", "-S", "inherit-network", srv).Run(); err != nil {
@@ -7954,8 +7954,7 @@ func TestCmdLangComponentWrapCliTcpServerWithEnv(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "envecho.fern")
 	src := `import "std/time";
-import "std/net";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function port_from_env(): i32 {
     match (env("PORT")) {
         Some(s) => {
@@ -7975,17 +7974,17 @@ function port_from_env(): i32 {
 }
 
 function main(): i32 {
-    let sock = tcp_listen(port_from_env());
+    let sock = net_listen_any(port_from_env());
     if (sock.fd < 0) { return 1; }
-    let conn = tcp_accept(sock);
+    let conn = net_accept(sock);
     if (conn.fd < 0) { return 2; }
     let msg: u8[] = match (net.read_watched(conn, 1024, time.duration_millis(5000), 1)) {
         Ok(net.Chunk(b)) => b,
         _ => { return 4; },
     };
     match (net.write(conn, msg)) { Err(_) => { return 3; }, Ok(_) => {} }
-    tcp_close(conn);
-    tcp_close(sock);
+    net_close(conn);
+    net_close(sock);
     return 0;
 }`
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {

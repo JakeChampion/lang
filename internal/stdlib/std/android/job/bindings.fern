@@ -94,9 +94,9 @@ pub function (c: JobInfo_BuilderClass) release(e: jni.Env): () {
 pub function (c: JobInfo_BuilderClass) new(e: jni.Env, a0: i32, a1: ComponentName): Result[JobInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.raw());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 1, a1.object());
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(JobInfo_Builder { ref: got })
 }
@@ -104,8 +104,8 @@ pub function (c: JobInfo_BuilderClass) new(e: jni.Env, a0: i32, a1: ComponentNam
 // android.app.job.JobInfo.Builder.build()Landroid/app/job/JobInfo;
 pub function (c: JobInfo_BuilderClass) build(e: jni.Env, self: JobInfo_Builder): Result[JobInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(JobInfo { ref: got })
 }
@@ -114,8 +114,8 @@ pub function (c: JobInfo_BuilderClass) build(e: jni.Env, self: JobInfo_Builder):
 pub function (c: JobInfo_BuilderClass) set_minimum_latency(e: jni.Env, self: JobInfo_Builder, a0: i64): Result[JobInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_minimum_latency, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_minimum_latency, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(JobInfo_Builder { ref: got })
 }
@@ -124,8 +124,8 @@ pub function (c: JobInfo_BuilderClass) set_minimum_latency(e: jni.Env, self: Job
 pub function (c: JobInfo_BuilderClass) set_persisted(e: jni.Env, self: JobInfo_Builder, a0: bool): Result[JobInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.ref, c.id_set_persisted, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_persisted, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(JobInfo_Builder { ref: got })
 }
@@ -134,8 +134,8 @@ pub function (c: JobInfo_BuilderClass) set_persisted(e: jni.Env, self: JobInfo_B
 pub function (c: JobInfo_BuilderClass) set_required_network_type(e: jni.Env, self: JobInfo_Builder, a0: i32): Result[JobInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_set_required_network_type, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_required_network_type, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(JobInfo_Builder { ref: got })
 }
@@ -185,8 +185,8 @@ pub function (c: JobParametersClass) release(e: jni.Env): () {
 // android.app.job.JobParameters.getJobId()I
 pub function (c: JobParametersClass) get_job_id(e: jni.Env, self: JobParameters): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_job_id, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_job_id, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -239,8 +239,10 @@ pub function (c: JobSchedulerClass) release(e: jni.Env): () {
 pub function (c: JobSchedulerClass) cancel(e: jni.Env, self: JobScheduler, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.ref, c.id_cancel, args);
-  jni.free_buffer(args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_cancel, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -248,9 +250,9 @@ pub function (c: JobSchedulerClass) cancel(e: jni.Env, self: JobScheduler, a0: i
 // android.app.job.JobScheduler.schedule(Landroid/app/job/JobInfo;)I
 pub function (c: JobSchedulerClass) schedule(e: jni.Env, self: JobScheduler, a0: JobInfo): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 5, self.ref, c.id_schedule, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_schedule, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -304,10 +306,12 @@ pub function (c: JobServiceClass) release(e: jni.Env): () {
 // android.app.job.JobService.jobFinished(Landroid/app/job/JobParameters;Z)V
 pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0: JobParameters, a1: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  jni.invoke(e, 9, self.ref, c.id_job_finished, args);
-  jni.free_buffer(args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_job_finished, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -359,10 +363,10 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: Context, a1: string): R
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, s1.raw());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, s1.object());
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ComponentName { ref: got })
 }
@@ -414,9 +418,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }

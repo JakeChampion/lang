@@ -340,7 +340,7 @@ import "std/android/location";
 import "std/jni";
 
 @jni("dev.example.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
-pub function where_changed(env: jni.Env, thiz: usize, loc: usize): () {
+pub function where_changed(env: jni.Env, thiz: jni.Object, loc: jni.Object): () {
   location.changed(env, thiz, loc);
 }
 

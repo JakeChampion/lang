@@ -9,9 +9,6 @@ import "./semreserve";
 import "./optbisect";
 import "./ssabytes";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "std/string";
 
 pub struct Fused { funcs: ssasem.Func[], rewritten: bool[], pipelines: bool[], sites: semarrayreport.Site[], reserves: semarrayreport.Site[] }
