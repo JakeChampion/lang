@@ -49,7 +49,8 @@ function main(): i32 {
   let points = [0, 0, 10, 0, 10, 10, 0, 10, 4, 4, 4, 6, 6, 6, 6, 4];
   let triangles = tessellate.fill([], points, [0, 4], 0);
   if (triangles.len() != 3 * 8) { return 1; }
-  if (tessellate.fill([], points, [0], 0).len() != 3 * 10) { return 2; }
+  // The same points as one ring: a polygon of 8 points has 6 triangles.
+  if (tessellate.fill([], points, [0], 0).len() != 3 * 6) { return 2; }
   // A line with one small turn: two vertices at each point.
   let road = tessellate.stroke(tessellate.no_lines(), [0, 0, 100, 0, 200, 10], 0, 3, false, tessellate.Miter, tessellate.Butt);
   if (road.vertices.len() != 3 * 6 || road.indices.len() != 3 * 4) { return 3; }
