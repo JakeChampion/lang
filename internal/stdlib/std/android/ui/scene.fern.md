@@ -10,7 +10,7 @@ A node can have an action for a tap and an action for a long press. An `Action` 
 
 A node can be part of a group: a list that scrolls. The node draws only in the rows from `clip0` to `clip1` and in the columns from `left` to `right`, which are the edges of its list. `group_at` gives the group under a point.
 
-`access_items` gives one item for each node with an action, and one for each text in no such node. The text of an item is the description of the node, or the texts that the node holds. A node with a description and no action counts as a text. A service reaches only the nodes after the last barrier.
+`access_items` gives one item for each node with an action, and one for each text in no such node. The text of an item is the description of the node, or the texts that the node holds. A node with a description and no action counts as a text. A service reaches a node where a touch reaches it: a later barrier over the middle of the node hides it. On a screen with a barrier, a later node that acts hides each node that it covers. A dialog with a shade thus hides the screen behind it.
 
 `render` draws the nodes on a frame on the CPU. `raster` draws one node alone on a transparent frame. `std/android/ui/painter` keeps that image on the GPU under the `paint_key` of the node, and draws it again in each frame.
 
@@ -43,6 +43,7 @@ A color is a pixel word of `std/android/draw`. A `Label` has its text, its size 
 import "std/android";
 import "std/android/draw";
 import "std/android/text";
+import "std/array";
 import "std/f64";
 import "std/hash";
 import "std/option";
@@ -208,15 +209,31 @@ function within(r: (i32, i32, i32, i32), n: Node): bool {
   cx >= x && cx < x + w && cy >= y && cy < y + h
 }
 
-// The nodes that a service can reach: those after the last barrier.
+// The box `r` is in the box of node `n`.
+function covers(n: Node, r: (i32, i32, i32, i32)): bool {
+  let (x, y, w, h) = r;
+  x >= n.x && y >= n.y && x + w <= n.x + n.w && y + h <= n.y + n.h
+}
+
+// The nodes that a service can reach. A barrier hides itself and the nodes
+// before it that have their middle in its box. On a screen with a barrier,
+// a node that acts hides the nodes before it that are in its box.
 function reachable(ns: Node[]): Node[] {
-  let start = 0;
+  if !ns.any((n: Node): bool => n.barrier) {
+    return ns;
+  }
+  let over: Node[] = [];
+  let out: Node[] = [];
   for k in 0..ns.len() {
-    if ns[k].barrier {
-      start = k + 1;
+    let n = ns[ns.len() - 1 - k];
+    if !n.barrier && !over.any((o: Node): bool => if o.barrier { within(visible(o), n) } else { covers(o, visible(n)) }) {
+      out = out.append(n);
+    }
+    if n.barrier || n.acts() {
+      over = over.append(n);
     }
   }
-  ns.drop(start)
+  out.reverse()
 }
 
 // An id for the key `key`, which no id in `used` has.
