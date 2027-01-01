@@ -24,10 +24,10 @@ func ptySource(forks bool) string {
     let Ok(forked) = process.fork() else { return 20; };
     let process.InParent(pid) = forked else {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(21); } }
-        if (pty.new_session(0) != 0) {
+        if (pty.new_session(p.slave).is_err()) {
             exit(22);
         }
-        if (pty.new_session(0) >= 0) {
+        if (pty.new_session(p.slave).is_ok()) {
             exit(23);
         }
         let _ = process.exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
@@ -40,6 +40,7 @@ func ptySource(forks bool) string {
 	}
 	return `import "std/process";
 import "std/pty";
+import "std/result";
 function main(): i32 {
     let Ok(p) = pty.open() else { return 10; };
     if (!p.slave.isatty() || !p.r.isatty()) {
@@ -125,8 +126,8 @@ func TestInterpPty(t *testing.T) {
 	if code := runInterpExit(t, ptySource(false)); code != 7 {
 		t.Fatalf("exit = %d, want 7 — the code names the step (see ptySource)", code)
 	}
-	if code := runInterpExit(t, "import \"std/pty\";\nfunction main(): i32 { return 0 - pty.new_session(0); }\n"); code != 38 {
-		t.Fatalf("pty.new_session in the interpreter gave %d, want -38", -code)
+	if code := runInterpExit(t, "import \"std/errno\";\nimport \"std/io\";\nimport \"std/pty\";\nfunction main(): i32 { match (pty.new_session(io.stdin())) { Ok(_) => { return 0; }, Err(e) => { return errno.of(e); } } }\n"); code != 38 {
+		t.Fatalf("pty.new_session in the interpreter gave the error %d, want 38", code)
 	}
 }
 
