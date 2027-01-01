@@ -50601,6 +50601,11 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
     return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
   }
   let env = admission_env(mod, input);
+  let valued = with_const_types(mod, env);
+  if valued.funcs.len() > 0 {
+    mod = valued;
+    env = admission_env(mod, input);
+  }
   let sigs = env.sigs.sigs;
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let facts = pass_facts(mod, env, [], const_init(mod));
@@ -50660,6 +50665,32 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
   focus.names.len() == 0 || focus.find(fd.name) >= 0
+}
+
+// A const with no written type takes the type of its value, and a number
+// literal in the value takes its default type. The result has no function
+// when mod has no such const.
+function with_const_types(mod: ast.Module, env: ModuleEnv): ast.Module {
+  let funcs: ast.FuncDecl[] = [];
+  let changed = false;
+  for fd in mod.funcs {
+    let f = fd;
+    if fd.is_const && fd.ret_type == "" && fd.body.len() == 1 {
+      if let ast.StmtReturn(r) = fd.body[0] {
+        let s = build_func_scope(fd, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
+        let t = settled_literal_parts(check_expr(r.value, s));
+        if !type_contains_unknown(t) {
+          f = ast.FuncDecl { ...fd, ret_type: typeinfo.spelling(t) };
+          changed = true;
+        }
+      }
+    }
+    funcs = funcs.append(f);
+  }
+  if !changed {
+    return ast.Module { ...mod, funcs: [] };
+  }
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function prepared_module(filled: ast.Module): ast.Module {
