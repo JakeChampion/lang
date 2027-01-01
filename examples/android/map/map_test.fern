@@ -99,6 +99,14 @@ function main(): i32 {
     s = phone.rest(sim.tap(s, "Zürich"), p);
     held(near(middle(s), 8.548, 47.382) && sim.shows(s, "Switzerland"), f"the map is at {middle(s).0} {middle(s).1}")
   });
+  r = r.it("the map goes on to the place when the keyboard closes", (): test.TestOutcome => {
+    let p = phone.phone();
+    let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "zurich");
+    s = phone.tick(phone.tick(sim.tap(s, "Zürich"), p), p);
+    s = phone.tick(sim.resized(s, 1080, 1400), p);
+    s = phone.rest(sim.resized(s, 1080, 2000), p);
+    held(near(middle(s), 8.548, 47.382), f"the map is at {middle(s).0} {middle(s).1}")
+  });
   r = r.it("enter takes the first place", (): test.TestOutcome => {
     let p = phone.phone();
     let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "-33.9, 151.2");
