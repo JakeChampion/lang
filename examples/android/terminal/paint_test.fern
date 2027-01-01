@@ -263,6 +263,94 @@ function test_only_the_changed_rows(): test.TestOutcome {
   ])
 }
 
+// The place of the first pixel that is not the same in two frames, or "".
+function apart(a: draw.Frame, b: draw.Frame): string {
+  for y in 0..a.height() {
+    for x in 0..a.width() {
+      if a.pixel(x, y) != b.pixel(x, y) {
+        return f"{x},{y}";
+      }
+    }
+  }
+  ""
+}
+
+// The view `v` with the place of each row equal to its row.
+function in_order(v: view.View): view.View {
+  let rows: view.Row[] = [];
+  let places: i32[] = [];
+  for y in 0..v.rows.len() {
+    rows = rows.append(v.row(y));
+    places = places.append(y);
+  }
+  view.View { ...v, rows: rows, places: places }
+}
+
+// After each step of a program that scrolls, the picture that the painter
+// kept shows as a picture that it draws new in the order of the screen.
+function test_a_scroll_shows_as_a_new_picture(): test.TestOutcome {
+  let p = painter();
+  let th = view.theme();
+  let (f, want, seen) = (frame_for(p, 5, 8), frame_for(p, 5, 8), frame_for(p, 5, 8));
+  defer draw.release(f);
+  defer draw.release(want);
+  defer draw.release(seen);
+  let t = made(5, 8, "1\r\n22\r\n333\r\n\x1b[42m4\x1b[m\r\n5");
+  let v = view.new();
+  let back = 0;
+  let bad: string[] = [];
+  let all = true;
+  for step in ["", "\r\n6", "\r\n7\r\n\x1b[41m8\x1b[m", "\x1b[2;4r\x1b[4;1H\n9", "\x1b[2;1H\x1bM0", "\x1b[r\x1b[2;1H\x1b[L\x1b[4;3Hg", "\x1b[3;1H\x1b[2M", "\x1b[?1049h\x1b[H77\x1b[5;1H\n6", "\x1b[?1049l", "\x1b[2S", "up", "\r\n8", "down", "\r\n\x1b[?25l9", "\x1b[T\x1b[?25h"] {
+    if step == "up" {
+      back = 2;
+    } else if step == "down" {
+      back = 0;
+    } else {
+      t = t.feed(step.as_bytes());
+    }
+    v = v.update(t.screen, th, back);
+    p = p.paint(f, t.screen, th, v, view.cursor(t.screen, back), 8, 8, all);
+    p.show(seen, f, v, 8);
+    t = term.Term { ...t, screen: t.screen.shown() };
+    all = false;
+    let fresh = in_order(view.new().update(t.screen, th, back));
+    let q = painter().paint(want, t.screen, th, fresh, view.cursor(t.screen, back), 8, 8, true);
+    let at = apart(seen, want);
+    if at != "" {
+      bad = bad.append(f"after {step.replace("\x1b", "ESC")}: {at}");
+    }
+  }
+  saved(seen, "scroll");
+  test.assert_eq(bad.join("; "), "")
+}
+
+// A scroll of one line draws the row that comes in and the row that the
+// cursor left, and no other row.
+function test_a_scroll_draws_two_rows(): test.TestOutcome {
+  let p = painter();
+  let m = p.m;
+  let th = view.theme();
+  let f = frame_for(p, 4, 6);
+  defer draw.release(f);
+  let t = made(4, 6, "a\r\nb\r\nc\r\nd");
+  let v = view.new().update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
+  t = t.feed("\r\ne".as_bytes());
+  v = v.update(t.screen, th, 0);
+  p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
+  let shown = frame_for(p, 4, 6);
+  defer draw.release(shown);
+  p.show(shown, f, v, 8);
+  let rows: i32[] = [];
+  for y in 0..4 {
+    rows = rows.append(count_in(shown, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
+  }
+  let row = 6 * m.cw * m.ch;
+  test.assert_eq_array(rows, [row, row, 0, 0])
+}
+
 // The painter asks for a font only for a character that its fonts do not
 // have.
 function test_the_fonts_of_other_characters(): test.TestOutcome {
@@ -283,6 +371,8 @@ function main(): i32 {
   r = r.it("the backgrounds and the lines", test_the_backgrounds_and_the_lines);
   r = r.it("the cursor", test_the_cursor);
   r = r.it("only the changed rows", test_only_the_changed_rows);
+  r = r.it("a scroll shows as a new picture", test_a_scroll_shows_as_a_new_picture);
+  r = r.it("a scroll draws two rows", test_a_scroll_draws_two_rows);
   r = r.it("the fonts of other characters", test_the_fonts_of_other_characters);
   r.finish()
 }
