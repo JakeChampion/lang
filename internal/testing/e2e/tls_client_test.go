@@ -33,8 +33,6 @@ import (
 func TestTLSClientAgainstGo(t *testing.T) {
 	bin := buildFernCLI(t)
 	w := startTLSWorld(t)
-	// More than the window of a stream, so the client must open it again.
-	w.big = 4500000
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "tls_client.fern")
 	if err := os.WriteFile(srcPath, []byte(w.source(time.Minute)), 0o644); err != nil {
@@ -92,7 +90,8 @@ type tlsWorld struct {
 
 func startTLSWorld(t *testing.T) *tlsWorld {
 	t.Helper()
-	w := &tlsWorld{}
+	// More than the window of a stream, so the client must open it again.
+	w := &tlsWorld{big: 4500000}
 	ca := newTestCA(t, mustKey(t, "p384"), "Fern TLS Interop CA")
 	other := newTestCA(t, mustKey(t, "p256"), "Fern TLS Interop Other CA")
 	w.caFile = filepath.Join(t.TempDir(), "ca.pem")
