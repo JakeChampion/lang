@@ -271,7 +271,7 @@ Each is a bound with a test that crosses it.
     - **The wire (landed).** `std/quic/frames` read each varint through a
       cursor record and a result, and `std/quic/packet` each header field
       through a reader record. A varint is now a scalar read
-      (`frames.varint_at`, `varint_end`), a payload is read through one
+      (`frames.varint_at`), a payload is read through one
       record updated in place, and a header's fields are read by offset.
       421 to 385 allocations per request.
     - **Packet protection (first part landed).** `std/crypto/aes_gcm`

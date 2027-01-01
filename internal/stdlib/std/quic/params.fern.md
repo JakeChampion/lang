@@ -227,17 +227,17 @@ pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.Frame
 ```fern
 <<7 function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames.FrameError]>>=
 function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames.FrameError] {
-  let v = frames.varint_at(bytes, at);
-  if v < 0 {
+  let Some(read) = frames.varint_at(bytes, at) else {
     return Err(__bad(what + " cut short"));
-  }
-  Ok((v, frames.varint_end(bytes, at)))
+  };
+  Ok(read)
 }
 
 function __int(v: [u8], id: Param): Result[i64, frames.FrameError] {
-  let n = frames.varint_at(v, 0);
-  if n >= 0 && frames.varint_end(v, 0) == v.len() {
-    return Ok(n);
+  if let Some((n, end)) = frames.varint_at(v, 0) {
+    if end == v.len() {
+      return Ok(n);
+    }
   }
   Err(__bad("parameter " + id.code().to_string() + " is not one integer"))
 }

@@ -332,14 +332,16 @@ pub function put_varint_n(own out: u8[], v: i64, n: i32): u8[] {
   out
 }
 
-pub function varint_at(buf: [u8], at: i32): i64 {
+/// The integer at `at`, and the offset after it. `None` when the bytes end
+/// before the integer does.
+pub function varint_at(buf: [u8], at: i32): Option[(i64, i32)] {
   if at >= buf.len() {
-    return 0 - 1 as i64;
+    return None;
   }
   let first = buf[at] as i32;
   let n: i32 = 1 << (first >> 6);
   if at + n > buf.len() {
-    return 0 - 1 as i64;
+    return None;
   }
   let v = (first & 63) as i64;
   let i = 1;
@@ -347,11 +349,7 @@ pub function varint_at(buf: [u8], at: i32): i64 {
     v = v << 8 | buf[at + i] as i64;
     i += 1;
   }
-  v
-}
-
-pub function varint_end(buf: [u8], at: i32): i32 {
-  at + (1 << (buf[at] as i32 >> 6))
+  Some((v, at + n))
 }
 ```
 
@@ -566,11 +564,10 @@ function __int(own r: Reader, what: string): Reader {
   if !r.ok {
     return r;
   }
-  let v = varint_at(r.buf, r.at);
-  if v < 0 {
+  let Some((v, end)) = varint_at(r.buf, r.at) else {
     return __fail(r, what + " cut short");
-  }
-  Reader { ...r, at: varint_end(r.buf, r.at), n: v }
+  };
+  Reader { ...r, at: end, n: v }
 }
 
 function __take(own r: Reader, n: i64, what: string): Reader {
