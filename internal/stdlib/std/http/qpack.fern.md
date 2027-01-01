@@ -32,9 +32,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 pub function (e: QpackError) code(): i64>>
 
-<<9 const SHORT: i32>>
+<<9 enum Fault>>
 
-<<10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32]>>
+<<10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), Fault]>>
 
 <<11 struct Table>>
 
@@ -171,28 +171,24 @@ pub function (e: QpackError) message(): string {
 }
 ```
 
-### `9 const SHORT: i32`
+### `9 enum Fault`
 
 ```fern
-<<9 const SHORT: i32>>=
-const SHORT: i32 = 0;
-
-const TOO_BIG: i32 = 1;
-
-const BAD_HUFFMAN: i32 = 2;
-
-const TOO_LONG: i32 = 3;
+<<9 enum Fault>>=
+// Why an integer or a string does not read.
+@derive(cmp.Eq)
+enum Fault { Short, TooBig, BadHuffman, TooLong }
 
 const ENTRY_TOO_BIG: string = "an entry larger than the table's capacity";
 ```
 
-### `10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32]`
+### `10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), Fault]`
 
 ```fern
-<<10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32]>>=
-function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32] {
+<<10 function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), Fault]>>=
+function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), Fault] {
   if at >= buf.len() {
-    return Err(SHORT);
+    return Err(Short);
   }
   let limit = ((1 << prefix) - 1) as i64;
   let value = buf[at] as i64 & limit;
@@ -205,11 +201,11 @@ function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32] {
     let b = buf[i] as i64;
     i += 1;
     if shift > 56 {
-      return Err(TOO_BIG);
+      return Err(TooBig);
     }
     let part = (b & 127) << shift;
     if part > 4611686018427387903 as i64 - value {
-      return Err(TOO_BIG);
+      return Err(TooBig);
     }
     value += part;
     shift += 7;
@@ -217,20 +213,20 @@ function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32] {
       return Ok((value, i));
     }
   }
-  Err(SHORT)
+  Err(Short)
 }
 
-function __str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32), i32] {
+function __str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32), Fault] {
   if at >= buf.len() {
-    return Err(SHORT);
+    return Err(Short);
   }
   let coded = (buf[at] as i32 & 1 << prefix) != 0;
   let (n, from) = __int(buf, at, prefix)?;
   if n > __most_coded(room, coded) {
-    return Err(TOO_LONG);
+    return Err(TooLong);
   }
   if n > (buf.len() - from) as i64 {
-    return Err(SHORT);
+    return Err(Short);
   }
   let end = from + n as i32;
   if !coded {
@@ -245,10 +241,10 @@ function __str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32)
       return Ok((unsafe { string_from_bytes_unchecked(bytes) }, end));
     },
     Err(huffman.ExceedsRoom) => {
-      return Err(TOO_LONG);
+      return Err(TooLong);
     },
     Err(_) => {
-      return Err(BAD_HUFFMAN);
+      return Err(BadHuffman);
     }
   }
 }
@@ -263,17 +259,13 @@ function __most_coded(room: i64, coded: bool): i64 {
   (30 * room + 7) / 8
 }
 
-function __why(code: i32): string {
-  if code == SHORT {
-    return "truncated";
+function __why(fault: Fault): string {
+  match fault {
+    Short => "truncated",
+    TooBig => "an integer over 2^62",
+    BadHuffman => "a bad Huffman string",
+    TooLong => "a field section larger than allowed",
   }
-  if code == TOO_BIG {
-    return "an integer over 2^62";
-  }
-  if code == BAD_HUFFMAN {
-    return "a bad Huffman string";
-  }
-  "a field section larger than allowed"
 }
 ```
 
@@ -460,14 +452,12 @@ function __enc_str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, 
   }
 }
 
-function __enc_error(code: i32): Option[QpackError] {
-  if code == SHORT {
-    return None;
+function __enc_error(fault: Fault): Option[QpackError] {
+  match fault {
+    Short => None,
+    TooLong => Some(EncoderStreamError(ENTRY_TOO_BIG)),
+    TooBig | BadHuffman => Some(EncoderStreamError(__why(fault))),
   }
-  if code == TOO_LONG {
-    return Some(EncoderStreamError(ENTRY_TOO_BIG));
-  }
-  Some(EncoderStreamError(__why(code)))
 }
 
 function __enc_static(i: i64): Result[Field, Option[QpackError]] {
@@ -614,7 +604,7 @@ function (d: Decoder) __lines(section: [u8], from: i32, required: i64, base: i64
     let (f, next) = d.__line(section, at, required, base, d.max_list - total)?;
     total += __entry_size(f.name, f.value);
     if total > d.max_list {
-      return Err(DecompressionFailed(__why(TOO_LONG)));
+      return Err(DecompressionFailed(__why(TooLong)));
     }
     fields = fields.append(f);
     at = next;
@@ -842,7 +832,7 @@ pub function (e: Encoder) on_decoder_stream(bytes: [u8]): Result[Encoder, QpackE
         at = r.1;
       },
       Err(code) => {
-        if code != SHORT {
+        if code != Short {
           return Err(DecoderStreamError(__why(code)));
         }
         return Ok(Encoder { ...e, pending: __bytes_range(buf, at, buf.len()) });

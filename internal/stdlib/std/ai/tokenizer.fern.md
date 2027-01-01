@@ -146,7 +146,7 @@ struct Added { text: string, id: i32 }
 // and `joined[place]` is the token that the merge makes. `added` has the
 // longest text first. `late` has the added tokens that `encode` finds after
 // the normalizer, also with the longest text first.
-pub struct Tokenizer { pieces: u8[][], special: bool[], names: Map[string, i32], bytes: i32[], ends: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], late: Added[], steps: i32, words: i32, letters: i32[], numbers: i32[], spaces: i32[] }
+pub struct Tokenizer { pieces: u8[][], special: bool[], names: Map[string, i32], bytes: i32[], ends: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], late: Added[], steps: Steps, words: Split, letters: i32[], numbers: i32[], spaces: i32[] }
 
 // The number of tokens.
 pub function (t: Tokenizer) len(): i32 {
@@ -246,11 +246,8 @@ function flag(o: json.JsonObject, name: string, fallback: bool): bool {
 
 // What the normalizer does with the text: nothing, or NFC, or NFC with one
 // space for each run of white space and with small letters.
-const KEPT: i32 = 0;
-
-const COMPOSED: i32 = 1;
-
-const FOLDED: i32 = 2;
+@derive(cmp.Eq)
+enum Steps { Kept, Composed, Folded }
 
 // The field `name` of `o` when it is a string.
 function text_in(o: json.JsonObject, name: string): string {
@@ -280,13 +277,13 @@ function folds(steps: json.JsonValue[]): bool {
   pattern_in(space) == "\\s+" && text_in(space, "content") == " "
 }
 
-function normalizer(all: json.JsonObject): Result[i32, Error] {
+function normalizer(all: json.JsonObject): Result[Steps, Error] {
   let kind = kind_of(all.get("normalizer"));
   if kind == "null" {
-    return Ok(KEPT);
+    return Ok(Kept);
   }
   if kind == "NFC" {
-    return Ok(COMPOSED);
+    return Ok(Composed);
   }
   if kind != "Sequence" {
     return Err(Unsupported("normalizer", kind));
@@ -300,7 +297,7 @@ function normalizer(all: json.JsonObject): Result[i32, Error] {
   if !folds(steps) {
     return Err(Unsupported("normalizer", "a Sequence that is not NFC, Replace and Lowercase"));
   }
-  Ok(FOLDED)
+  Ok(Folded)
 }
 
 // A byte-level step must not add a space, and it must split the text.
@@ -320,13 +317,8 @@ function byte_level(v: json.JsonValue): Result[(), Error] {
 // How the pre-tokenizer splits the text into words: as GPT-2 does, or with
 // each digit apart before that, or with the pattern `SPLIT`, or with the
 // pattern `WORDS`.
-const AS_GPT2: i32 = 0;
-
-const EACH_DIGIT: i32 = 1;
-
-const AS_PATTERN: i32 = 2;
-
-const AS_WORDS: i32 = 3;
+@derive(cmp.Eq)
+enum Split { AsGpt2, EachDigit, AsPattern, AsWords }
 
 // The patterns of the Split step that the module has. Qwen has `SPLIT`,
 // and each match is one word.
@@ -351,7 +343,7 @@ function byte_level_words(v: json.JsonValue): Result[(), Error] {
 // How a Split step with a pattern of the module splits the text. The
 // byte-level step after `SPLIT` must not split the text again. The one
 // after `WORDS` does so, and it splits only the text of the two marks.
-function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result[i32, Error] {
+function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result[Split, Error] {
   let pattern = pattern_in(split);
   let behavior = text_in(split, "behavior");
   let invert = flag(split, "invert", false);
@@ -360,7 +352,7 @@ function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result
       return Err(Unsupported("pre_tokenizer", "Split into words that is not Removed with invert"));
     }
     byte_level_words(bytes)?;
-    return Ok(AS_WORDS);
+    return Ok(AsWords);
   }
   if pattern != SPLIT {
     return Err(Unsupported("pre_tokenizer", "Split with a pattern that the module does not have"));
@@ -375,12 +367,12 @@ function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result
   if flag(o, "use_regex", true) {
     return Err(Unsupported("pre_tokenizer", "Split and ByteLevel with use_regex"));
   }
-  Ok(AS_PATTERN)
+  Ok(AsPattern)
 }
 
 // The two steps of a Sequence must be Digits, with each digit apart, and
 // ByteLevel, or Split and ByteLevel.
-function two_steps(o: json.JsonObject): Result[i32, Error] {
+function two_steps(o: json.JsonObject): Result[Split, Error] {
   let Some(json.JArray(steps)) = o.get("pretokenizers") else {
     return Err(Missing("pre_tokenizer.pretokenizers"));
   };
@@ -398,11 +390,11 @@ function two_steps(o: json.JsonObject): Result[i32, Error] {
     return Err(Unsupported("pre_tokenizer", "Digits without individual_digits"));
   }
   byte_level_words(steps[1])?;
-  Ok(EACH_DIGIT)
+  Ok(EachDigit)
 }
 
 // How the pre-tokenizer splits the text into words.
-function pre_tokenizer(all: json.JsonObject): Result[i32, Error] {
+function pre_tokenizer(all: json.JsonObject): Result[Split, Error] {
   let Some(v) = all.get("pre_tokenizer") else {
     return Err(Missing("pre_tokenizer"));
   };
@@ -411,7 +403,7 @@ function pre_tokenizer(all: json.JsonObject): Result[i32, Error] {
   };
   if kind_of(Some(v)) != "Sequence" {
     byte_level_words(v)?;
-    return Ok(AS_GPT2);
+    return Ok(AsGpt2);
   }
   two_steps(o)
 }
@@ -625,7 +617,7 @@ function by_length(a: Added, b: Added): i32 {
 
 // The added tokens, the longest first, those that `encode` finds after the
 // normalizer, and which tokens are special.
-function added_of(items: json.JsonValue[], names: Map[string, i32], count: i32, steps: i32): Result[(Added[], Added[], bool[]), Error] {
+function added_of(items: json.JsonValue[], names: Map[string, i32], count: i32, steps: Steps): Result[(Added[], Added[], bool[]), Error] {
   let special: bool[] = [];
   for _ in 0..count {
     special = special.append(false);
@@ -745,42 +737,38 @@ function within(spans: i32[], cp: i32): bool {
   false
 }
 
-const SPACE: i32 = 0;
+// The class of a code point for the split of the text into words.
+@derive(cmp.Eq)
+enum Class { Space, Letter, Number, Other }
 
-const LETTER: i32 = 1;
-
-const NUMBER: i32 = 2;
-
-const OTHER: i32 = 3;
-
-function ascii_class(cp: i32): i32 {
+function ascii_class(cp: i32): Class {
   if cp == 32 || cp >= 9 && cp <= 13 {
-    return SPACE;
+    return Space;
   }
   if cp >= 97 && cp <= 122 || cp >= 65 && cp <= 90 {
-    return LETTER;
+    return Letter;
   }
   if cp >= 48 && cp <= 57 {
-    return NUMBER;
+    return Number;
   }
-  OTHER
+  Other
 }
 
 // The class of the code point `cp` for the split of the text into words.
-function (t: Tokenizer) class_of(cp: i32): i32 {
+function (t: Tokenizer) class_of(cp: i32): Class {
   if cp < 128 {
     return ascii_class(cp);
   }
   if within(t.letters, cp) {
-    return LETTER;
+    return Letter;
   }
   if within(t.numbers, cp) {
-    return NUMBER;
+    return Number;
   }
   if within(t.spaces, cp) {
-    return SPACE;
+    return Space;
   }
-  OTHER
+  Other
 }
 ```
 
@@ -850,7 +838,7 @@ function line_end(b: u8): bool {
 // pattern `SPLIT`. White space with a line end stops after its last line
 // end. Other white space before a word leaves its last character.
 function (t: Tokenizer) space_end(bytes: [u8], i: i32, to: i32): i32 {
-  let (end, last) = t.run(bytes, i, to, SPACE);
+  let (end, last) = t.run(bytes, i, to, Space);
   let k = end;
   while k > i {
     if line_end(bytes[k - 1]) {
@@ -866,7 +854,7 @@ function (t: Tokenizer) space_end(bytes: [u8], i: i32, to: i32): i32 {
 
 // The index after the characters of the class `class` from the index `i`.
 // It is `i` when the text has no such character there.
-function (t: Tokenizer) run_from(bytes: [u8], i: i32, to: i32, class: i32): i32 {
+function (t: Tokenizer) run_from(bytes: [u8], i: i32, to: i32, class: Class): i32 {
   let (end, _) = t.run(bytes, i, to, class);
   end
 }
@@ -876,7 +864,7 @@ function (t: Tokenizer) run_from(bytes: [u8], i: i32, to: i32, class: i32): i32 
 // the index after the white space.
 function (t: Tokenizer) marks_end(bytes: [u8], i: i32, to: i32): i32 {
   let marks = if bytes[i] == 32u8 { i + 1 } else { i };
-  let end = t.run_from(bytes, marks, to, OTHER);
+  let end = t.run_from(bytes, marks, to, Other);
   if end == marks {
     return t.space_end(bytes, i, to);
   }
@@ -897,12 +885,12 @@ function (t: Tokenizer) pattern_end(bytes: [u8], i: i32, to: i32): i32 {
   }
   let (cp, width) = char_at(bytes, i);
   let class = t.class_of(cp);
-  let j = if class == LETTER || class == NUMBER || line_end(bytes[i]) { i } else { i + width };
-  let letters = t.run_from(bytes, j, to, LETTER);
+  let j = if class == Letter || class == Number || line_end(bytes[i]) { i } else { i + width };
+  let letters = t.run_from(bytes, j, to, Letter);
   if letters > j {
     return letters;
   }
-  if class == NUMBER {
+  if class == Number {
     return i + width;
   }
   t.marks_end(bytes, i, to)
@@ -910,7 +898,7 @@ function (t: Tokenizer) pattern_end(bytes: [u8], i: i32, to: i32): i32 {
 
 // The index after the characters of the class `class` from the index
 // `i`, and the index of the last one of them.
-function (t: Tokenizer) run(bytes: [u8], i: i32, to: i32, class: i32): (i32, i32) {
+function (t: Tokenizer) run(bytes: [u8], i: i32, to: i32, class: Class): (i32, i32) {
   let last = i;
   while i < to {
     let (cp, width) = char_at(bytes, i);
@@ -933,7 +921,7 @@ function (t: Tokenizer) mark_end(bytes: [u8], i: i32, to: i32): i32 {
   }
   let (cp, width) = char_at(bytes, i);
   let class = t.class_of(cp);
-  if class == NUMBER {
+  if class == Number {
     return i + width;
   }
   t.run_from(bytes, i, to, class)
@@ -952,12 +940,12 @@ function (t: Tokenizer) word_end(bytes: [u8], i: i32, to: i32): i32 {
   if j < to {
     let (cp, _) = char_at(bytes, j);
     let class = t.class_of(cp);
-    if class != SPACE {
+    if class != Space {
       let (end, _) = t.run(bytes, j, to, class);
       return end;
     }
   }
-  let (end, last) = t.run(bytes, i, to, SPACE);
+  let (end, last) = t.run(bytes, i, to, Space);
   if end < to && last > i {
     return last;
   }
@@ -1024,18 +1012,16 @@ function (t: Tokenizer) word(bytes: [u8], from: i32, to: i32): i32[] {
 ```fern
 <<encode>>=
 function (t: Tokenizer) next_end(bytes: [u8], i: i32, to: i32): i32 {
-  if t.words == AS_PATTERN {
-    return t.pattern_end(bytes, i, to);
+  match t.words {
+    AsPattern => t.pattern_end(bytes, i, to),
+    AsWords => t.mark_end(bytes, i, to),
+    AsGpt2 | EachDigit => t.word_end(bytes, i, to),
   }
-  if t.words == AS_WORDS {
-    return t.mark_end(bytes, i, to);
-  }
-  t.word_end(bytes, i, to)
 }
 
 function (t: Tokenizer) space_at(bytes: [u8], i: i32): bool {
   let (cp, _) = char_at(bytes, i);
-  t.class_of(cp) == SPACE
+  t.class_of(cp) == Space
 }
 
 // `out` plus the tokens of the words of the bytes from `from` to `to`.
@@ -1043,7 +1029,7 @@ function (t: Tokenizer) split(own out: i32[], bytes: [u8], from: i32, to: i32): 
   let i = from;
   while i < to {
     let end = t.next_end(bytes, i, to);
-    if t.words != AS_WORDS || !t.space_at(bytes, i) {
+    if t.words != AsWords || !t.space_at(bytes, i) {
       out = out.concat(t.word(bytes, i, end));
     }
     i = end;
@@ -1054,14 +1040,14 @@ function (t: Tokenizer) split(own out: i32[], bytes: [u8], from: i32, to: i32): 
 // `out` plus the tokens of the bytes from `from` to `to`, which have no
 // added token.
 function (t: Tokenizer) plain(own out: i32[], bytes: [u8], from: i32, to: i32): i32[] {
-  if t.words != EACH_DIGIT {
+  if t.words != EachDigit {
     return t.split(out, bytes, from, to);
   }
   let start = from;
   let i = from;
   while i < to {
     let (cp, width) = char_at(bytes, i);
-    if t.class_of(cp) == NUMBER {
+    if t.class_of(cp) == Number {
       out = t.split(out, bytes, start, i);
       out = out.concat(t.word(bytes, i, i + width));
       start = i + width;
@@ -1072,12 +1058,12 @@ function (t: Tokenizer) plain(own out: i32[], bytes: [u8], from: i32, to: i32): 
 }
 
 // `text` after the steps of a normalizer.
-function normalized(text: string, steps: i32): string {
-  if steps == KEPT {
+function normalized(text: string, steps: Steps): string {
+  if steps == Kept {
     return text;
   }
   let whole = unicode.nfc(text);
-  if steps == COMPOSED {
+  if steps == Composed {
     return whole;
   }
   // The library has the same small letter for a capital sigma at each
@@ -1114,7 +1100,7 @@ function (t: Tokenizer) normal(own out: i32[], bytes: [u8], from: i32, to: i32):
   if from == to {
     return out;
   }
-  if t.steps == KEPT && t.late.len() == 0 {
+  if t.steps == Kept && t.late.len() == 0 {
     return t.plain(out, bytes, from, to);
   }
   let part: u8[] = [];
