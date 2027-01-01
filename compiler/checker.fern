@@ -2555,7 +2555,7 @@ function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i3
   let id = next_scope_id(q);
   // The cell gives up the table, so the arrays of the table grow in place.
   q.steps.set(None);
-  q.steps.set(Some(steps_with(if m.made.len() < MEMO_LIMIT { m } else { no_scope_steps() }, h, s.id, step, name, t, id)));
+  q.steps.set(Some(steps_with(m, h, s.id, step, name, t, id)));
   id
 }
 
@@ -2629,6 +2629,21 @@ struct QueryMemo {
 }
 
 const MEMO_LIMIT: i32 = 4096;
+
+// drop_full_memos empties a memo that has MEMO_LIMIT entries or more, so the
+// memos of a large module stay small. Only the start of a function calls it. A
+// nest of calls that loses its answers computes them again at each level.
+function drop_full_memos(q: Queries): () {
+  if q.size.get() >= MEMO_LIMIT {
+    q.memo.set(None);
+    q.size.set(0);
+  }
+  if let Some(m) = q.steps.get() {
+    if m.made.len() >= MEMO_LIMIT {
+      q.steps.set(None);
+    }
+  }
+}
 
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
@@ -2731,11 +2746,9 @@ function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type)
   (false, dest, false, false)
 }
 
-// memo_keep puts an answer that memo_read did not have in the memo. A full
-// memo starts again with no answer, so the memo of a large module stays small.
+// memo_keep puts an answer that memo_read did not have in the memo.
 function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): () {
-  let size = s.unions.queries.size.get();
-  let m = if size > 0 && size < MEMO_LIMIT { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
+  let m = s.unions.queries.memo.get().unwrap_or(empty_query_memo());
   if memo_large(m, c) {
     return;
   }
@@ -2750,7 +2763,7 @@ function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type,
   } else {
     s.unions.queries.memo.set(Some(memo_with(m, h, q, s.id, c, dest, t, found, held)));
   }
-  s.unions.queries.size.set(if size < MEMO_LIMIT { size + 1 } else { 1 });
+  s.unions.queries.size.set(s.unions.queries.size.get() + 1);
 }
 
 function memo_with(own m: QueryMemo, h: i32, q: MemoQuery, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): QueryMemo {
@@ -12935,6 +12948,7 @@ function const_tparams(fd: ast.FuncDecl): string[] {
 }
 
 function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: ast.TraitReq[]): Scope {
+  drop_full_memos(unions.queries);
   let fresh = new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs);
   let s = Scope { ...fresh, fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance, id: fresh.next_id() };
   if fd.impl_trait.len() > 0 && typeinfer.is_inherited_default(impls.list, trait_reqs, fd) {
@@ -14468,6 +14482,7 @@ function slice_escape_diags(fn: ast.FuncDecl, prepared: SlcFunction, sums: ViewS
 }
 
 function slc_walk_function(fn: ast.FuncDecl, prepared: SlcFunction, fixed_strings: string[], sums: ViewSum[], vix: ViewIndex): SlcWalk {
+  drop_full_memos(prepared.scope.unions.queries);
   let localarr: string[] = [];
   let held: string[] = [];
   let roots: i32[] = [];
@@ -48367,6 +48382,7 @@ function e065_stmts(stmts: ast.Stmt[], fname: string, ps: E065Params, str_ret_na
 }
 
 function e065_diags(efn: ast.FuncDecl, str_ret_names: string[], sums: ViewSum[], vix: ViewIndex, s: Scope): E065Walk {
+  drop_full_memos(s.unions.queries);
   let none: string[] = [];
   e065_stmts(efn.body, efn.name, e065_params(efn), str_ret_names, none, sums, vix, s, efn.ret_type == "str")
 }
@@ -50820,6 +50836,7 @@ function function_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[
       continue;
     }
     let fsc = functions[i - base].scope;
+    drop_full_memos(fsc.unions.queries);
     if !check_func_body(mod.funcs[i], fsc) {
       well_typed = false;
     }
@@ -50999,6 +51016,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
       continue;
     }
     let xsc = functions[xi - base].scope;
+    drop_full_memos(xsc.unions.queries);
     for param in xfn.params {
       let (pl, pc) = param_pos(param, xfn.line, xfn.col);
       body_diags = util.append_diags(body_diags, e045_annot_diags(param.type_name, pl, pc, xsc));
