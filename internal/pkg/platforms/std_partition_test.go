@@ -86,6 +86,7 @@ var stdlibModuleReach = map[string]string{
 	"std/android/keystore":                    "cabi",
 	"std/android/keystore/bindings":           "cabi",
 	"std/android/launch":                      "atomics,cabi,now",
+	"std/android/letters":                     "atomics,cabi,fs,now",
 	"std/android/location":                    "atomics,cabi,now",
 	"std/android/location/bindings":           "cabi",
 	"std/android/media":                       "atomics,cabi,now",

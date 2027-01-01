@@ -112,10 +112,10 @@ func TestAndroidGLCanvas(t *testing.T) {
 }
 
 // std/android/mesh draws polygons with a hole and in parts, inside bounds, at
-// a size and a turn. Its lines keep their width in pixels, have smooth edges
-// and have dashes. The canvas draws again after it.
+// a size and a turn. Its lines keep their width in pixels, have smooth edges,
+// dashes, and round ends and turns. The canvas draws again after it.
 func TestAndroidGLMesh(t *testing.T) {
-	runGLCheck(t, "tests/android/gl/mesh.fern", "1111")
+	runGLCheck(t, "tests/android/gl/mesh.fern", "11111")
 }
 
 // Two canvases of one context draw on two surfaces of different sizes in
@@ -164,6 +164,13 @@ func TestAndroidGLWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadCheck(t, src, "111111", append(os.Environ(), "LD_LIBRARY_PATH="+dir))
+}
+
+// std/android/letters draws a capital at two sizes, a word with the width of
+// its font, an outline around a letter, a letter that turns, a text from the
+// right to the left, and a letter with half the alpha.
+func TestAndroidGLLetters(t *testing.T) {
+	runGLCheck(t, "tests/android/gl/letters.fern", "111111")
 }
 
 // A canvas gives the number of its next frame and the times of a frame:
