@@ -151,6 +151,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "core/map";
+import "std/builder";
 import "std/i32";
 import "std/rand";
 import "std/string";
@@ -1023,15 +1024,14 @@ function __rx_advance(m: Match): i32 {
 
 ```fern
 <<14 function __rx_finish(h: usize): u8[]>>=
-function __rx_finish(h: usize): u8[] {
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+function __rx_finish(h: builder.Builder): u8[] {
+  let bytes = h.take_bytes();
   bytes
 }
 
 function __rx_bytes(text: string, lo: i32, hi: i32): u8[] {
-  let h = buf_new(hi - lo);
-  buf_push_range(h, text, lo, hi);
+  let h = builder.new(hi - lo);
+  h.push_range(text, lo, hi);
   __rx_finish(h)
 }
 ```
@@ -1042,7 +1042,7 @@ function __rx_bytes(text: string, lo: i32, hi: i32): u8[] {
 ```fern
 <<16 function __rx_replace_all_from(prog: RProg, text: string, repl: string, first: Option[RMatch]): u8[]>>=
 function __rx_replace_all_from(prog: Regex, text: string, repl: string, first: Option[Match]): u8[] {
-  let h = buf_new(text.len());
+  let h = builder.new(text.len());
   let rule = __rx_rule(prog);
   let mem: i32[] = [];
   let last = 0;
@@ -1051,12 +1051,12 @@ function __rx_replace_all_from(prog: Regex, text: string, repl: string, first: O
     let Some(m) = next else {
       break;
     };
-    buf_push_range(h, text, last, m.start);
-    buf_push(h, repl);
+    h.push_range(text, last, m.start);
+    h.push(repl);
     last = m.end;
     let nxt = __rx_advance(m);
     if m.end <= m.start && nxt <= text.len() && nxt > last {
-      buf_push_range(h, text, last, nxt);
+      h.push_range(text, last, nxt);
       last = nxt;
     }
     if nxt > text.len() {
@@ -1065,7 +1065,7 @@ function __rx_replace_all_from(prog: Regex, text: string, repl: string, first: O
     mem = __rx_next(prog, text, nxt, 1, rule, mem);
     next = __rx_match(mem);
   }
-  buf_push_range(h, text, last, text.len());
+  h.push_range(text, last, text.len());
   __rx_finish(h)
 }
 ```
@@ -1076,10 +1076,10 @@ function __rx_replace_all_from(prog: Regex, text: string, repl: string, first: O
 ```fern
 <<18 function __rx_replace_span(text: string, repl: string, m: RMatch): u8[]>>=
 function __rx_replace_span(text: string, repl: string, m: Match): u8[] {
-  let h = buf_new(text.len());
-  buf_push_range(h, text, 0, m.start);
-  buf_push(h, repl);
-  buf_push_range(h, text, m.end, text.len());
+  let h = builder.new(text.len());
+  h.push_range(text, 0, m.start);
+  h.push(repl);
+  h.push_range(text, m.end, text.len());
   __rx_finish(h)
 }
 ```
@@ -2800,7 +2800,7 @@ function __rx_group_ref(c: Captures, name: string): i32 {
   n
 }
 
-function __rx_expand_into(h: usize, tmpl: string, c: Captures): () {
+function __rx_expand_into(h: builder.Builder, tmpl: string, c: Captures): () {
   let lit = 0;
   let i = 0;
   while i < tmpl.len() {
@@ -2813,19 +2813,19 @@ function __rx_expand_into(h: usize, tmpl: string, c: Captures): () {
       i += 1;
       continue;
     }
-    buf_push_range(h, tmpl, lit, i);
+    h.push_range(tmpl, lit, i);
     if ref.0 == -2 {
-      buf_push_byte(h, 36);
+      h.push_byte(36);
     } else {
       let (lo, hi) = __rx_span(c, ref.0);
       if lo >= 0 {
-        buf_push_range(h, c.text, lo, hi);
+        h.push_range(c.text, lo, hi);
       }
     }
     i = ref.1;
     lit = i;
   }
-  buf_push_range(h, tmpl, lit, tmpl.len());
+  h.push_range(tmpl, lit, tmpl.len());
 }
 ```
 
@@ -2835,10 +2835,10 @@ function __rx_expand_into(h: usize, tmpl: string, c: Captures): () {
 ```fern
 <<34 function __rx_replace_capture(text: string, tmpl: string, c: RCaps): u8[]>>=
 function __rx_replace_capture(text: string, tmpl: string, c: Captures): u8[] {
-  let h = buf_new(text.len());
-  buf_push_range(h, text, 0, c.starts[0]);
+  let h = builder.new(text.len());
+  h.push_range(text, 0, c.starts[0]);
   __rx_expand_into(h, tmpl, c);
-  buf_push_range(h, text, c.ends[0], text.len());
+  h.push_range(text, c.ends[0], text.len());
   __rx_finish(h)
 }
 ```
@@ -2849,17 +2849,17 @@ function __rx_replace_capture(text: string, tmpl: string, c: Captures): u8[] {
 ```fern
 <<36 function __rx_replace_captures(text: string, tmpl: string, all: RCaps[]): u8[]>>=
 function __rx_replace_captures(text: string, tmpl: string, all: Captures[]): u8[] {
-  let h = buf_new(text.len());
+  let h = builder.new(text.len());
   let last = 0;
   let mi = 0;
   while mi < all.len() {
     let m = all[mi];
-    buf_push_range(h, text, last, m.starts[0]);
+    h.push_range(text, last, m.starts[0]);
     __rx_expand_into(h, tmpl, m);
     last = m.ends[0];
     mi += 1;
   }
-  buf_push_range(h, text, last, text.len());
+  h.push_range(text, last, text.len());
   __rx_finish(h)
 }
 ```
@@ -3726,7 +3726,7 @@ pub function (prog: Regex) captures_at(text: string, start: i32): Option[Capture
 // `tmpl` with each reference to a group made the text of that group, as
 // `replace_groups` expands it. A group that did not match is empty.
 pub function (c: Captures) expand_bytes(tmpl: string): u8[] {
-  let h = buf_new(tmpl.len());
+  let h = builder.new(tmpl.len());
   __rx_expand_into(h, tmpl, c);
   __rx_finish(h)
 }

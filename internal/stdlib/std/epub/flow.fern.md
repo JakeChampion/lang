@@ -129,6 +129,7 @@ true
 <<*>>=
 // This module gives the blocks of a content document of a book.
 import "core/cmp";
+import "std/builder";
 import "std/css";
 import "std/f64";
 import "std/option";
@@ -683,7 +684,7 @@ struct Walk {
   vertical: bool,
   slots: i32[],
   stack: Frame[],
-  h: usize,
+  h: builder.Builder,
   blocks: Block[],
   runs: Run[],
   inlines: Inline[],
@@ -2217,26 +2218,25 @@ function word_end(s: string, i: i32): i32 {
 // The text `s` with a capital at the start of each word. `word` tells
 // that the text before `s` ends in a word.
 function capitals(s: string, word: bool): string {
-  let h = buf_new(s.len());
+  let h = builder.new(s.len());
   let inside = word;
   let i = 0;
   while i < s.len() {
     let Some(pair) = utf8.decode_at(s, i) else {
-      buf_push_range(h, s, i, s.len());
+      h.push_range(s, i, s.len());
       break;
     };
     let c = pair.0 as char;
     let letter = c.is_alphanumeric() || pair.0 == 39;
     if letter && !inside {
-      buf_push(h, utf8.encode(c.to_upper()));
+      h.push(utf8.encode(c.to_upper()));
     } else {
-      buf_push_range(h, s, i, i + pair.1);
+      h.push_range(s, i, i + pair.1);
     }
     inside = letter;
     i += pair.1;
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 
@@ -2263,7 +2263,7 @@ function ends_word(s: string, before: bool): bool {
 // `w` with a run for the bytes of the buffer from `start`, when it has
 // some.
 function (own w: Walk) run(start: i32, node: i32, picture: i32): Walk {
-  let end = buf_len(w.h);
+  let end = w.h.len();
   if end == start {
     return w;
   }
@@ -2275,8 +2275,8 @@ function (own w: Walk) run(start: i32, node: i32, picture: i32): Walk {
 // the text that had it: it goes to the run before when that run has the
 // style and the link of that text, and else it is a run.
 function (own w: Walk) joined(): Walk {
-  let at = buf_len(w.h);
-  buf_push_byte(w.h, 32);
+  let at = w.h.len();
+  w.h.push_byte(32);
   let last = w.runs.len() - 1;
   if last >= w.first && w.runs[last].picture < 0 && w.runs[last].style == w.gap_style && w.runs[last].link == w.gap_link {
     let r = w.runs[last];
@@ -2311,12 +2311,12 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
     if space == SpaceWaits {
       w = w.joined();
     }
-    start = if start < 0 { buf_len(h) } else { start };
+    start = if start < 0 { h.len() } else { start };
     if space == OwnSpaceWaits {
-      buf_push_byte(h, 32);
+      h.push_byte(32);
     }
     let j = word_end(s, i).min(to);
-    buf_push_range(h, s, i, j);
+    h.push_range(s, i, j);
     space = AfterText;
     i = j;
   }
@@ -2351,8 +2351,8 @@ function (own w: Walk) kept(s: string, node: i32): Walk {
     return w;
   }
   let at = w.spaced();
-  let start = buf_len(at.h);
-  buf_push(at.h, s);
+  let start = at.h.len();
+  at.h.push(s);
   let next = Walk { ...at, space: if s[s.len() - 1] == 10u8 { LineStart } else { AfterText } };
   next.run(start, node, -1)
 }
@@ -2361,8 +2361,8 @@ function (own w: Walk) kept(s: string, node: i32): Walk {
 // `white-space: pre-line`. A space before it goes.
 function (own w: Walk) line_break(n: i32): Walk {
   let at = w.opened().styled();
-  let start = buf_len(at.h);
-  buf_push_byte(at.h, 10);
+  let start = at.h.len();
+  at.h.push_byte(10);
   let next = Walk { ...at, space: LineStart, word: false };
   next.run(start, n, -1)
 }
@@ -2544,8 +2544,8 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: Display
     return at.emitted(Picture, n, from, k).margin(m.bottom);
   }
   let at = with.opened().styled().spaced();
-  let start = buf_len(at.h);
-  buf_push(at.h, OBJECT);
+  let start = at.h.len();
+  at.h.push(OBJECT);
   let next = Walk { ...at, space: AfterText, word: false };
   next.run(start, n, k)
 }
@@ -2573,7 +2573,7 @@ function (w: Walk) in_ruby(): bool {
 // `w` in the element `n` of the top frame, which can be a `ruby` element
 // or an `rb` element.
 function (own w: Walk) based_at(d: xml.Document, n: i32): Walk {
-  let here = buf_len(w.h);
+  let here = w.h.len();
   if d.has_local(n, "ruby") {
     let count = w.starts.len();
     return Walk { ...w, bases: w.bases.append(Bases { depth: w.stack.len() - 1, first: count, next: count }), starts: w.starts.append(here) };
@@ -2603,7 +2603,7 @@ function trimmed(text: string): string {
 function (own w: Walk) noted(d: xml.Document, n: i32, transform: i32): Walk {
   let last = w.bases.len() - 1;
   let b = w.bases[last];
-  let here = buf_len(w.h);
+  let here = w.h.len();
   let from = w.starts[b.next];
   if b.next + 1 == w.starts.len() {
     w = Walk { ...w, starts: w.starts.append(here) };
@@ -2981,7 +2981,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     vertical: false,
     slots: none,
     stack: [],
-    h: buf_new(d.text.len()),
+    h: builder.new(d.text.len()),
     blocks: blocks,
     runs: runs,
     inlines: inlines,
@@ -3023,8 +3023,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let root = root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language);
   start = if fixed { start.on_sheet(root, o) } else { Walk { ...start, stack: [root] } };
   let w = start.walked(d, styles, d.top()).closed();
-  let text = buf_take(w.h);
-  buf_free(w.h);
+  let text = w.h.take();
   let (styles_of, small) = styles_with_marks(w.inlines);
   let noted = with_marks(text, w.runs, styles_of, small, rubies_of(text, w.rubies));
   Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical, areas: w.areas }

@@ -86,6 +86,7 @@ function main(): i32 {
 // This module reads EPUB books.
 import "core/cmp";
 import "core/error";
+import "std/builder";
 import "std/crypto";
 import "std/deflate";
 import "std/option";
@@ -155,7 +156,7 @@ function is_space(b: u8): bool {
 // `s` with each run of white space as one space, and with no white space
 // at its ends.
 function squeezed(s: string): string {
-  let h = buf_new(s.len());
+  let h = builder.new(s.len());
   let from = -1;
   let wrote = false;
   for i in 0..s.len() + 1 {
@@ -165,15 +166,14 @@ function squeezed(s: string): string {
     }
     if space && from >= 0 {
       if wrote {
-        buf_push(h, " ");
+        h.push(" ");
       }
-      buf_push(h, slice_unchecked(s, from, i));
+      h.push(slice_unchecked(s, from, i));
       wrote = true;
       from = -1;
     }
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 

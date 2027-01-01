@@ -11,6 +11,7 @@ const FramingAllocsRounds = 1000
 
 func FramingAllocsSource() string {
 	return fmt.Sprintf(`import "std/bench";
+import "std/builder";
 import "std/http";
 
 // keep stands for the handler a server hands the request to, so the parse
@@ -33,10 +34,10 @@ function parse_first(buf: u8[], limits: http.HttpLimits): http.HttpFramed {
   }
 }
 
-function serialize_once(out: usize, resp: HttpResponse): i32 {
+function serialize_once(out: builder.Builder, resp: HttpResponse): i32 {
   http.serialize_response_into(out, "GET", "HTTP/1.1", resp, true, "");
-  let n: i32 = buf_len(out);
-  buf_clear(out);
+  let n: i32 = out.len();
+  out.clear();
   return n;
 }
 
@@ -44,7 +45,7 @@ function main(): i32 {
   let buf: u8[] = "GET / HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n".bytes();
   let limits: http.HttpLimits = http.limits();
   let resp: HttpResponse = http.ok("hello");
-  let out: usize = buf_new(16);
+  let out: builder.Builder = builder.new(16);
   // The second parse keeps the header section, which costs allocations once.
   let f: http.HttpFramed = parse_once(buf, limits, http.framed_kept(parse_first(buf, limits)));
   let parsed: i32 = keep(f);
@@ -63,7 +64,6 @@ function main(): i32 {
     i = i + 1;
   }
   let a2: i64 = bench.alloc_count();
-  buf_free(out);
   eprint("parsed=" + parsed.to_string() + " wire=" + wire.to_string() + " parse=" + (a1 - a0).to_string() + " serialize=" + (a2 - a1).to_string());
   return 0;
 }

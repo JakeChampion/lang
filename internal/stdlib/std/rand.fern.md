@@ -58,6 +58,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies>>=
+import "std/builder";
 import "std/rand/pcg";
 pub use "std/rand/pcg".{rng_seed, rng_next, rng_below, rng_between};
 ```
@@ -191,7 +192,7 @@ pub function choice_seeded[T](xs: T[], seed: i64): Option[T] {
   Some(xs[pick.1])
 }
 
-pub function rng_fill(state: i64, h: usize, n: i32): i64 {
+pub function rng_fill(state: i64, h: builder.Builder, n: i32): i64 {
   let mult = pcg.mult();
   let inc = pcg.inc();
   let st = state as u64;
@@ -203,7 +204,7 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
     st = hi * mult + inc;
     let a = pcg.rotr32(((lo >> 18 as u64 ^ lo) >> 27 as u64) as u32, (lo >> 59 as u64) as u32);
     let b = pcg.rotr32(((hi >> 18 as u64 ^ hi) >> 27 as u64) as u32, (hi >> 59 as u64) as u32);
-    buf_push_u64(h, a as u64 | b as u64 << 32 as u64);
+    h.push_u64(a as u64 | b as u64 << 32 as u64);
     left -= 8;
   }
   if left <= 0 {
@@ -213,7 +214,7 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
   let v = tail.1;
   let k = 0;
   while k < left {
-    buf_push_byte(h, (v & 255 as u64) as i32);
+    h.push_byte((v & 255 as u64) as i32);
     v = v >> 8 as u64;
     k += 1;
   }
@@ -240,10 +241,9 @@ pub function rng_bytes(state: i64, n: i32): (i64, u8[]) {
   if n <= 0 {
     return (state, []);
   }
-  let h = buf_new(n);
+  let h = builder.new(n);
   let st = rng_fill(state, h, n);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let out = h.take_bytes();
   (st, out)
 }
 

@@ -187,6 +187,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/number_parse";
 import "std/time";
 import "core/map";
@@ -2480,10 +2481,9 @@ pub function serialize_response_to(method: string, version: string, resp: HttpRe
     body = resp.body_text_lossy();
     framing = "Content-Length: " + body.len().to_string() + "\r\n";
   }
-  let b = buf_new(256);
+  let b = builder.new(256);
   serialize_response_head_into(b, version, resp, keep_alive, framing);
-  let head = buf_take(b);
-  buf_free(b);
+  let head = b.take();
   if no_body || method == "HEAD" {
     return head;
   }
@@ -2515,12 +2515,12 @@ pub function serialize_response_to_bytes(method: string, version: string, resp: 
   if cap <= 2147483647 - 256 {
     cap += 256;
   }
-  let b = buf_new(cap);
+  let b = builder.new(cap);
   serialize_response_into(b, method, version, resp, keep_alive, "");
   __take_wire(b)
 }
 
-pub function serialize_response_into(b: usize, method: string, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
+pub function serialize_response_into(b: builder.Builder, method: string, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
   if bodiless(resp.status) {
     serialize_response_head_into(b, version, resp, keep_alive, fields);
     return;
@@ -2541,9 +2541,9 @@ pub function serialize_response_into(b: usize, method: string, version: string, 
   }
   let len = text.len() + body.len();
   serialize_response_head_sized_into(b, version, resp, keep_alive, fields, len);
-  assert(len <= 2147483647 - buf_len(b));
-  buf_push(b, text);
-  buf_push_bytes_range(b, body, 0, body.len());
+  assert(len <= 2147483647 - b.len());
+  b.push(text);
+  b.push_bytes_range(body, 0, body.len());
 }
 
 pub function bodiless(status: i32): bool {
@@ -2560,16 +2560,16 @@ pub function serialize_fields(fields: HeaderMap): string {
   out
 }
 
-pub function serialize_response_head_sized_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string, len: i32): () {
+pub function serialize_response_head_sized_into(b: builder.Builder, version: string, resp: HttpResponse, keep_alive: bool, fields: string, len: i32): () {
   __push_head(b, resp);
-  buf_push(b, fields);
+  b.push(fields);
   __push_length(b, len);
   __push_close(b, version, keep_alive);
 }
 
-pub function serialize_response_head_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
+pub function serialize_response_head_into(b: builder.Builder, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
   __push_head(b, resp);
-  buf_push(b, fields);
+  b.push(fields);
   __push_conn(b, version, resp, keep_alive);
 }
 ```
@@ -2578,58 +2578,57 @@ pub function serialize_response_head_into(b: usize, version: string, resp: HttpR
 
 ```fern
 <<52 function __push_head(b: usize, resp: HttpResponse): ()>>=
-function __push_head(b: usize, resp: HttpResponse): () {
-  buf_push(b, "HTTP/1.1 ");
+function __push_head(b: builder.Builder, resp: HttpResponse): () {
+  b.push("HTTP/1.1 ");
   io_buffered.buf_push_i64(b, resp.status as i64);
-  buf_push(b, " ");
-  buf_push(b, __http_reason(resp.status));
-  buf_push(b, "\r\n");
+  b.push(" ");
+  b.push(__http_reason(resp.status));
+  b.push("\r\n");
   let i = 0;
   while i < resp.headers.names.len() {
     let hname = resp.headers.names[i];
     if !hname.eq_ignore_ascii_case("content-length") && !hname.eq_ignore_ascii_case("connection") && !hname.eq_ignore_ascii_case("transfer-encoding") {
-      buf_push(b, hname);
-      buf_push(b, ": ");
-      buf_push(b, resp.headers.values[i]);
-      buf_push(b, "\r\n");
+      b.push(hname);
+      b.push(": ");
+      b.push(resp.headers.values[i]);
+      b.push("\r\n");
     }
     i += 1;
   }
 }
 
-function __push_length(b: usize, len: i32): () {
-  buf_push(b, "Content-Length: ");
+function __push_length(b: builder.Builder, len: i32): () {
+  b.push("Content-Length: ");
   io_buffered.buf_push_i64(b, len as i64);
-  buf_push(b, "\r\n");
+  b.push("\r\n");
 }
 
-function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: bool): () {
+function __push_conn(b: builder.Builder, version: string, resp: HttpResponse, keep_alive: bool): () {
   if resp.status == 101 {
-    buf_push(b, "Connection: Upgrade\r\n\r\n");
+    b.push("Connection: Upgrade\r\n\r\n");
     return;
   }
   __push_close(b, version, keep_alive);
 }
 
-function __push_close(b: usize, version: string, keep_alive: bool): () {
+function __push_close(b: builder.Builder, version: string, keep_alive: bool): () {
   if !keep_alive {
-    buf_push(b, "Connection: close\r\n\r\n");
+    b.push("Connection: close\r\n\r\n");
     return;
   }
   if __http10(version) {
-    buf_push(b, "Connection: keep-alive\r\n\r\n");
+    b.push("Connection: keep-alive\r\n\r\n");
     return;
   }
-  buf_push(b, "\r\n");
+  b.push("\r\n");
 }
 
 function __http10(version: string): bool {
   version.len() == 8 && version[7] == b'0'
 }
 
-function __take_wire(b: usize): u8[] {
-  let wire = buf_take_bytes(b);
-  buf_free(b);
+function __take_wire(b: builder.Builder): u8[] {
+  let wire = b.take_bytes();
   wire
 }
 ```

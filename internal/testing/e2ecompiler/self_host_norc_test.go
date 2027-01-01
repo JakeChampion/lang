@@ -528,7 +528,7 @@ function main(): i32 { return 0; }
 		t.Fatal(err)
 	}
 	out, err = cli.compileCmd("wasm32-wasi", filepath.Join(dir, "two.wasm"), component).CombinedOutput()
-	if want := "a `@norc` function that is exported cannot return a tuple"; err == nil || !strings.Contains(string(out), want) {
+	if want := "a `@norc` function that is exported cannot return a tuple, because an export keeps its tuple in a box"; err == nil || !strings.Contains(string(out), want) {
 		t.Errorf("component export of a tuple: %v\n%s", err, out)
 	}
 }
