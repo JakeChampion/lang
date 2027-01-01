@@ -1,0 +1,266 @@
+// The functions that monomorphization does not change. A type that names a
+// generic declaration can come into a body only through the name of a
+// declaration, or through a type that the body writes.
+import "./ast";
+import "./monofns";
+import "./typeinfo";
+import "./typeref";
+import "./util";
+
+// A builtin gives a value one of these types with no declaration for it.
+const BUILTIN_GENERICS: string[] = ["Option", "Result", "Map", "Cell"];
+
+// The functions of a module that a pass of monomorphization does not change and
+// that ask it for no instance, by position. `calls` is for the pass that clones
+// generic functions. `types` is for the passes that clone generic structs and
+// enums, and also has the functions that only call a generic function.
+pub struct Plain { calls: bool[], types: bool[] }
+
+pub function plain_funcs(mod: ast.Module): Plain {
+  let types: string[] = [];
+  for sd in mod.structs {
+    if sd.type_params.len() > 0 {
+      types = types.append(sd.name);
+    }
+  }
+  for ed in mod.enums {
+    if ed.type_params.len() > 0 {
+      types = types.append(ed.name);
+    }
+  }
+  for name in BUILTIN_GENERICS {
+    if util.has_str(types, name) {
+      let none = mod.funcs.map((_: ast.FuncDecl): bool => false);
+      return Plain { calls: none, types: none };
+    }
+  }
+  let generic = util.name_index(types);
+  let open = mod.funcs.map((fd: ast.FuncDecl): bool => generic_signature(fd, generic));
+  let typed = with_declared(types, mod, generic);
+  let called = typed;
+  for i in 0..mod.funcs.len() {
+    let fd = mod.funcs[i];
+    // The receiver of a method of a generic type comes from another name.
+    if open[i] && (fd.receiver_name.len() == 0 || !spells(fd.receiver_type, generic)) {
+      called = with_function(called, fd.name);
+      if signature_spells(fd, generic) {
+        typed = with_function(typed, fd.name);
+      }
+    }
+  }
+  let typed_names = util.name_index(typed);
+  let called_names = util.name_index(called);
+  let out = Plain { calls: [], types: [] };
+  for i in 0..mod.funcs.len() {
+    let calls = !open[i] && plain_body(mod.funcs[i].body, called_names);
+    out = Plain { calls: out.calls.append(calls), types: out.types.append(calls || !open[i] && plain_body(mod.funcs[i].body, typed_names)) };
+  }
+  out
+}
+
+function generic_signature(fd: ast.FuncDecl, generic: util.NameIndex): bool {
+  if fd.type_params.len() > 0 || fd.all_type_params.len() > 0 || monofns.is_array_fold(fd) || monofns.is_structural_assoc(fd) {
+    return true;
+  }
+  signature_spells(fd, generic)
+}
+
+function signature_spells(fd: ast.FuncDecl, generic: util.NameIndex): bool {
+  spells(fd.receiver_type, generic) || spells(fd.ret_type, generic) || sig_spells(fd.ret_sig, generic) || params_spell(fd.params, generic)
+}
+
+// The names that a call can use for the function `name`. The name of a folded
+// method ends with the name of the method.
+function with_function(own names: string[], name: string): string[] {
+  names = names.append(name);
+  let folded = name.starts_with("__");
+  for i in 0..name.len() {
+    if name[i] == b'.' || folded && name[i] == b'_' {
+      names = names.append(slice_unchecked(name, i + 1, name.len()).to_owned());
+    }
+  }
+  names
+}
+
+function with_declared(own names: string[], mod: ast.Module, generic: util.NameIndex): string[] {
+  for ed in mod.enums {
+    if ed.type_params.len() > 0 {
+      names = util.append_all(names, ed.variant_names);
+    }
+  }
+  for sd in mod.structs {
+    for f in sd.fields {
+      if spells(f.type_name, generic) || sig_spells(f.sig, generic) {
+        names = names.append(f.name);
+        if sd.enum_owner.len() > 0 {
+          names = util.append_all(names.append(sd.name), sd.variant_field_names);
+        }
+      }
+    }
+  }
+  for im in mod.impls {
+    if any_spells(im.assoc_values, generic) {
+      names = util.append_all(names, im.method_names);
+    }
+  }
+  for tr in mod.trait_reqs {
+    for fd in tr.req_sigs.concat(tr.assoc_sigs).concat(tr.default_sigs) {
+      if generic_signature(fd, generic) {
+        names = names.append(fd.name);
+      }
+    }
+  }
+  names
+}
+
+// text is one of names, or has a word that is one of names.
+function spells(text: string, names: util.NameIndex): bool {
+  if text.len() == 0 {
+    return false;
+  }
+  if names.has(text) {
+    return true;
+  }
+  let start = 0;
+  for i in 0..text.len() {
+    if !typeref.tv_word_char(text[i] as i32) {
+      if i > start && names.has(slice_unchecked(text, start, i).to_owned()) {
+        return true;
+      }
+      start = i + 1;
+    }
+  }
+  start > 0 && start < text.len() && names.has(slice_unchecked(text, start, text.len()).to_owned())
+}
+
+function any_spells(texts: string[], names: util.NameIndex): bool {
+  for t in texts {
+    if spells(t, names) {
+      return true;
+    }
+  }
+  false
+}
+
+function sig_spells(sig: Option[typeref.FnSig], names: util.NameIndex): bool {
+  if let Some(s) = sig { spells(s.ret, names) || any_spells(s.params, names) } else { false }
+}
+
+function params_spell(params: ast.ParamDecl[], names: util.NameIndex): bool {
+  for p in params {
+    if spells(p.type_name, names) || sig_spells(p.sig, names) {
+      return true;
+    }
+  }
+  false
+}
+
+function plain_body(body: ast.Stmt[], names: util.NameIndex): bool {
+  for st in body {
+    if !plain_stmt(st, names) {
+      return false;
+    }
+  }
+  true
+}
+
+function plain_stmt(st: ast.Stmt, names: util.NameIndex): bool {
+  match st {
+    ast.StmtVar(v) => plain_expr(v.init, names) && !spells(v.type_name, names) && !sig_spells(v.sig, names) && plain_destr(v.destr, names),
+    ast.StmtReturn(r) => plain_expr(r.value, names),
+    // The passes clear the marks that this statement and the next ones test.
+    ast.StmtExpr(x) => x.op == ast.NoOp && plain_expr(x.value, names),
+    ast.StmtIf(f) => !sugared(f.sugar) && plain_expr(f.cond, names) && plain_body(f.then_body, names) && plain_body(f.else_body, names),
+    ast.StmtWhile(w) => plain_expr(w.cond, names) && plain_body(w.body, names),
+    ast.StmtAssign(a) => plain_expr(a.value, names),
+    ast.StmtFor(f) => plain_expr(f.iter, names) && plain_destr(f.destr, names) && plain_body(f.body, names),
+    ast.StmtMatch(m) => plain_expr(m.scrutinee, names) && plain_arms(m.arms, names),
+    ast.StmtDefer(d) => plain_stmt(d.action, names),
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => true,
+  }
+}
+
+function sugared(s: ast.MatchSugar): bool {
+  s.tup.len() > 0 || s.strct.len() > 0 || s.lits.len() > 0 || s.arms.len() > 0
+}
+
+function plain_destr(d: ast.Destr, names: util.NameIndex): bool {
+  !spells(d.record, names) && !any_spells(d.fields, names)
+}
+
+function plain_arms(arms: ast.MatchArm[], names: util.NameIndex): bool {
+  for a in arms {
+    if a.alt_cont || !plain_pattern(a.pattern, names) || !plain_body(a.body, names) {
+      return false;
+    }
+    if let Some(g) = a.guard {
+      if !plain_expr(g, names) {
+        return false;
+      }
+    }
+  }
+  true
+}
+
+// An element pattern has no form here, because the parser lowers each one.
+function plain_pattern(p: ast.Pattern, names: util.NameIndex): bool {
+  match p {
+    ast.PatWildcard => true,
+    ast.PatLiteral(_) => true,
+    ast.PatVariant(v) => {
+      if v.elems.len() > 0 || spells(v.type_name, names) || any_spells(v.field_names, names) {
+        return false;
+      }
+      for n in v.nested {
+        if !plain_pattern(n, names) {
+          return false;
+        }
+      }
+      true
+    },
+  }
+}
+
+function plain_exprs(es: ast.Expr[], names: util.NameIndex): bool {
+  for e in es {
+    if !plain_expr(e, names) {
+      return false;
+    }
+  }
+  true
+}
+
+function plain_expr(e: ast.Expr, names: util.NameIndex): bool {
+  match e {
+    ast.ExprNumber(_) | ast.ExprString(_) | ast.ExprBool(_) | ast.ExprBytes(_) => true,
+    ast.ExprIdent(id) => !spells(id.name, names),
+    ast.ExprBinary(b) => plain_expr(b.left, names) && plain_expr(b.right, names),
+    ast.ExprUnary(u) => !spells(u.cast, names) && plain_expr(u.operand, names),
+    ast.ExprCall(c) => plain_expr(c.callee, names) && plain_exprs(c.args, names) && !any_spells(c.type_args, names),
+    ast.ExprArray(a) => !spells(a.elem_ty, names) && plain_exprs(a.elements, names),
+    ast.ExprTuple(t) => plain_exprs(t.elements, names),
+    ast.ExprIndex(x) => !x.unchecked && plain_expr(x.array, names) && plain_expr(x.index, names),
+    ast.ExprSlice(s) => plain_expr(s.array, names) && plain_expr(s.start, names) && plain_expr(s.end, names),
+    ast.ExprStructLit(s) => {
+      if spells(s.type_name, names) || spells(s.enum_owner, names) || spells(s.written, names) || any_spells(s.field_names, names) {
+        return false;
+      }
+      if let Some(base) = s.base {
+        if !plain_expr(base, names) {
+          return false;
+        }
+      }
+      plain_exprs(s.field_values, names)
+    },
+    ast.ExprFieldAccess(f) => !spells(f.field, names) && plain_expr(f.obj, names),
+    ast.ExprLambda(lm) => {
+      for cap in lm.captures {
+        if spells(typeinfo.spelling(cap.ty), names) {
+          return false;
+        }
+      }
+      !params_spell(lm.params, names) && !spells(lm.ret_type, names) && !sig_spells(lm.ret_sig, names) && plain_body(lm.body, names)
+    },
+    ast.ExprMapLit(_) | ast.ExprFString(_) | ast.ExprUnknown(_) | ast.ExprZero(_) => false,
+  }
+}
