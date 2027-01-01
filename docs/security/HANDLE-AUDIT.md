@@ -349,6 +349,7 @@ A use of a loan after the end of its value is `E050`.
 | A field taken by a `let` while the result of a lambda that reads the owner is live | `E051` | `diag_e051_field_taken_after_lambda_result` |
 | A field taken by a `let` after a `defer` that reads the owner, outside each loop or in the same round | `E051` | `diag_e051_field_taken_before_deferred_read`, `diag_e051_field_taken_in_round_of_deferred_read` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
+| A receiver that reads a part of the value that an argument of the call moves | `E051` | `diag_e051_receiver_part_of_a_moved_argument` |
 | Loans that end before an alias of the owner, or a field of the owner, moves | accepted | `handle_loans_end_before_the_move` |
 | A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
 | A field moved by a call while an alias holds the owner | `E050` | `diag_e050_field_arg_after_alias` |

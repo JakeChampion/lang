@@ -123,7 +123,9 @@ function test_text_fonts(): test.TestOutcome {
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (ZC) Tj ET", win), "true false"),
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", damaged), "false false"),
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", composite), "true false"),
-    // The module has no character map for this encoding.
+    // The character map of the encoding gives the identifier 4 to the
+    // code 0x23, and no identifier to the code 4.
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0023> Tj ET", other), "true false"),
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", other), "false false"),
     // An operator with no operand does nothing.
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td Tj Tf (C) Tj ET", win), "true false"),
@@ -229,6 +231,9 @@ function bare_composite(keys: string, below: string, more: string[]): string[] {
   out
 }
 
+// A character map with codes of 4 bytes.
+const FOUR: string = "1 begincodespacerange <81308130> <FE39FE39> endcodespacerange 1 begincidchar <81308130> 36 endcidchar";
+
 // A composite font with no font program has the glyphs of a substitute
 // font. The glyph of a code is the glyph of its text.
 function test_substitute_composite(): test.TestOutcome {
@@ -250,6 +255,11 @@ function test_substitute_composite(): test.TestOutcome {
     // The codes of a `UCS2` character map are characters.
     test.assert_eq(black("BT /F2 20 Tf 1 2 Td <0043> Tj ET", bare_composite("/Encoding /UniJIS-UCS2-H", "", []), sans(program), TWO), "10"),
     test.assert_eq(black("BT /F2 20 Tf 1 2 Td <0043> Tj ET", bare_composite("/Encoding /90ms-RKSJ-H", "", []), sans(program), TWO), "00"),
+    // The code 0x43 of a map of Shift-JIS has one byte.
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <43> Tj ET", bare_composite("/Encoding /90ms-RKSJ-H", "/DW 500", []), sans(program), TWO), "10"),
+    // A code of 4 bytes with the identifier 36, which is "C" in the
+    // collection of the font.
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <81308130> Tj ET", bare_composite("/Encoding 10 0 R", "/DW 500 /CIDSystemInfo << /Ordering (Japan1) >>", [stream_of(FOUR)]), sans(program), TWO), "10"),
     // The glyph "C" is 500 units wide in the substitute font. With the
     // width 250, it is from 1.5 to 5.5 units across the page.
     test.assert_eq(black(show, bare_composite(identity, "/W [5 [250]]", mapped), sans(program), across), "10"),

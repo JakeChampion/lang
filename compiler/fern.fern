@@ -9,6 +9,7 @@ import "./ast";
 import "./defaultargs";
 import "./astpasses";
 import "./astwalk";
+import "./lexical";
 import "./flatten";
 import "./asm_ir";
 import "./asm_arm64_ir";
@@ -1021,7 +1022,7 @@ function callback_refusal(m: ast.Module): string {
 function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
   if is_callback(f) {
     if let Some(k) = export_func_index(m, f.import_wit) {
-      if cabi.has_struct(m.funcs[k]) {
+      if cabi.entry_has_struct(m.funcs[k]) {
         return Some(m.funcs[k]);
       }
     }
@@ -1048,7 +1049,7 @@ function export_frames(m: ast.Module, names: string[], target: platforms.Target)
     };
     let t = m.funcs[k];
     let name = cabi.FRAME_PREFIX + t.name;
-    if t.all_type_params.len() == 0 && cabi.has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
+    if t.all_type_params.len() == 0 && cabi.entry_has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
       made = made.append(frame_func(m, t, target, name));
     }
   }
@@ -1343,9 +1344,7 @@ function norc_callees(m: ast.Module): string[] {
   let want = util.name_index(all);
   for fd in m.funcs {
     if norc.marked(m, fd) {
-      for st in fd.body {
-        sites = astwalk.collect_calls_stmt(st, want, sites);
-      }
+      sites = lexical.collect_calls(fd, want, sites);
     }
   }
   let out: string[] = [];
@@ -2321,6 +2320,12 @@ function export_arg(src: string, t: string): string {
   if t == "u8" || t == "bool" {
     return load + "    movzbl %al, %eax\n";
   }
+  if t == "i16" {
+    return load + "    movswq %ax, %rax\n";
+  }
+  if t == "u16" {
+    return load + "    movzwl %ax, %eax\n";
+  }
   load
 }
 
@@ -2413,6 +2418,8 @@ function export_arg_arm64(src: string, t: string, apple: bool): string {
     let load = "    ldr x16, ";
     if size == 4 {
       load = "    ldr w16, ";
+    } else if size == 2 {
+      load = "    ldrh w16, ";
     } else if size == 1 {
       load = "    ldrb w16, ";
     }
@@ -2436,6 +2443,12 @@ function export_widen_arm64(x: string, w: string, t: string): string {
   }
   if t == "u8" || t == "bool" {
     return "    and x16, " + x + ", #255\n";
+  }
+  if t == "i16" {
+    return "    sxth x16, " + w + "\n";
+  }
+  if t == "u16" {
+    return "    and x16, " + x + ", #65535\n";
   }
   if x == "x16" {
     return "";
@@ -3521,11 +3534,7 @@ function interrupt_entries(merged: ast.Module): string[] {
 function calls_user_run(merged: ast.Module): bool {
   let want = util.name_index(["__user_run"]);
   for fd in merged.funcs {
-    let calls: astwalk.CallSite[] = [];
-    for st in fd.body {
-      calls = astwalk.collect_calls_stmt(st, want, calls);
-    }
-    for c in calls {
+    for c in lexical.collect_calls(fd, want, []) {
       if !c.method && c.name == "__user_run" {
         return true;
       }

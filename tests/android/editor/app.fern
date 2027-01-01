@@ -11,10 +11,10 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @jni("dev.fern.editortest.Editor extends android.app.NativeActivity", "void onStart()")
 pub function on_start(env: jni.Env, thiz: jni.Object): () {
   let class = jni.find_class(env, "android/app/NativeActivity");
-  let done: usize = jni.call_nonvirtual_void_method_a(env, thiz, class.borrow(), jni.get_method_id(env, class.borrow(), "onStart", "()V"), jni.no_args());
+  let done = jni.call_super(env, thiz, class.borrow(), "onStart", "()V", []);
   let window = jni.call_object(env, thiz, "getWindow", "()Landroid/view/Window;", []);
-  let drawn = jni.call_void(env, window.object(), "takeSurface", "(Landroid/view/SurfaceHolder$Callback2;)V", [0 as usize]);
-  let read = jni.call_void(env, window.object(), "takeInputQueue", "(Landroid/view/InputQueue$Callback;)V", [0 as usize]);
+  let drawn = jni.call_void(env, window.object(), "takeSurface", "(Landroid/view/SurfaceHolder$Callback2;)V", [jni.Ref(jni.null())]);
+  let read = jni.call_void(env, window.object(), "takeInputQueue", "(Landroid/view/InputQueue$Callback;)V", [jni.Ref(jni.null())]);
   if let Err(why) = show_field(env, unsafe { bindings.activity_from_raw(thiz.raw()) }) {
     log.error("editortest: " + why.text);
   }

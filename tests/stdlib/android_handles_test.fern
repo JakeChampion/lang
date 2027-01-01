@@ -29,7 +29,7 @@ function test_no_arguments(): test.TestOutcome {
 }
 
 function test_argument_slots(): test.TestOutcome {
-  let args = jni.jvalues([5 as usize, 0 as usize]);
+  let args = jni.jvalues([jni.Int(5), jni.Ref(jni.null())]);
   let with_object = jni.jvalue_set_object(args, 1, unsafe { jni.object_from_raw(77 as usize) });
   let first = unsafe { __load_i64(with_object.raw()) };
   let second = unsafe { __load_i64(with_object.raw() + 8 as usize) };

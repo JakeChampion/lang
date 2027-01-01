@@ -83,6 +83,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "core/cmp";
+import "std/builder";
 import "std/i32";
 import "std/string";
 import "core/ops";
@@ -202,17 +203,16 @@ pub function (arr: string[]) join(sep: string): string {
     i += 1;
   }
   total = total + sep.len() as i64 * ((n - 1) as i64);
-  let b = buf_new(__alloc_len(total));
+  let b = builder.new(__alloc_len(total));
   i = 0;
   while i < n {
     if i > 0 {
-      buf_push(b, sep);
+      b.push(sep);
     }
-    buf_push(b, arr[i]);
+    b.push(arr[i]);
     i += 1;
   }
-  let out = buf_take(b);
-  buf_free(b);
+  let out = b.take();
   out
 }
 

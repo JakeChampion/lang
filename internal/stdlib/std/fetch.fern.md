@@ -163,6 +163,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module provides an HTTP client.
 
+import "std/builder";
 import "std/number_parse";
 import "std/unicode";
 // This module provides an HTTP client.
@@ -627,46 +628,45 @@ function __host_field(host: string, port: i32, tls: bool): string {
 // `after` is the count of the bytes of the body that follow `body`, in
 // later writes.
 function __wire(req: Request, t: __Target, body: u8[], after: i64): u8[] {
-  let b = buf_new(256 + body.len());
-  buf_push(b, req.method);
-  buf_push(b, " ");
+  let b = builder.new(256 + body.len());
+  b.push(req.method);
+  b.push(" ");
   if !t.direct && !t.tls {
-    buf_push(b, "http://");
-    buf_push(b, t.host_field);
+    b.push("http://");
+    b.push(t.host_field);
   }
-  buf_push(b, t.target);
-  buf_push(b, " HTTP/1.1\r\nHost: ");
-  buf_push(b, t.host_field);
-  buf_push(b, "\r\n");
+  b.push(t.target);
+  b.push(" HTTP/1.1\r\nHost: ");
+  b.push(t.host_field);
+  b.push("\r\n");
   let h = req.headers;
   let i = 0;
   while i < h.names.len() {
     if __sent(h, i) {
-      buf_push(b, h.names[i]);
-      buf_push(b, ": ");
-      buf_push(b, h.values[i]);
-      buf_push(b, "\r\n");
+      b.push(h.names[i]);
+      b.push(": ");
+      b.push(h.values[i]);
+      b.push("\r\n");
     }
     i += 1;
   }
   let length = body.len() as i64 + after;
   if __carries_length(req, length) {
-    buf_push(b, "Content-Length: ");
-    buf_push(b, length.to_string());
-    buf_push(b, "\r\n");
+    b.push("Content-Length: ");
+    b.push(length.to_string());
+    b.push("\r\n");
   }
   if __asks_codings(req) {
-    buf_push(b, "Accept-Encoding: gzip, zstd, br\r\n");
+    b.push("Accept-Encoding: gzip, zstd, br\r\n");
   }
   if __sends_proxy_auth(req, t) {
-    buf_push(b, "Proxy-Authorization: ");
-    buf_push(b, t.proxy_auth);
-    buf_push(b, "\r\n");
+    b.push("Proxy-Authorization: ");
+    b.push(t.proxy_auth);
+    b.push("\r\n");
   }
-  buf_push(b, "\r\n");
-  buf_push_bytes_range(b, body, 0, body.len());
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  b.push("\r\n");
+  b.push_bytes_range(body, 0, body.len());
+  let out = b.take_bytes();
   out
 }
 
@@ -2614,10 +2614,9 @@ function __open_head[T: Transport](tr: T, conn: __Conn, req: Request, t: __Targe
 }
 
 function __tail(buf: u8[], at: i32): u8[] {
-  let b = buf_new(buf.len() - at);
-  buf_push_bytes_range(b, buf, at, buf.len());
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  let b = builder.new(buf.len() - at);
+  b.push_bytes_range(buf, at, buf.len());
+  let out = b.take_bytes();
   out
 }
 
@@ -4397,10 +4396,9 @@ function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[(), 
   while at < payload.len() {
     let rest = payload;
     if at > 0 {
-      let b = buf_new(payload.len() - at);
-      buf_push_bytes_range(b, payload, at, payload.len());
-      rest = buf_take_bytes(b);
-      buf_free(b);
+      let b = builder.new(payload.len() - at);
+      b.push_bytes_range(payload, at, payload.len());
+      rest = b.take_bytes();
     }
     let n = tr.write(conn, rest);
     if n < 0 {

@@ -367,11 +367,7 @@ function made(ctx: android.App, e: jni.Env, class: string): Result[Player, jni.J
 function new_listener(ctx: android.App, e: jni.Env, class: string): Result[jni.Local, jni.JavaError] {
   let kind = jni.load_class(e, android.activity_object(ctx), class);
   jni.check(e)?;
-  let ctor = jni.get_method_id(e, kind.borrow(), "<init>", "()V");
-  jni.check(e)?;
-  let none_args = jni.jvalue_alloc(0);
-  let listener = jni.new_object_a(e, kind.borrow(), ctor, none_args);
-  jni.free_args(none_args);
+  let listener = jni.new_object(e, kind.borrow(), "()V", []);
   jni.check(e)?;
   Ok(listener)
 }

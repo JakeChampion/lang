@@ -53,7 +53,7 @@ pub function (c: ActivityClass) release(e: jni.Env): () {
 // android.app.Activity.getLocalClassName()Ljava/lang/String;
 pub function (c: ActivityClass) get_local_class_name(e: jni.Env, self: Activity): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_local_class_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_local_class_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -64,7 +64,7 @@ pub function (c: ActivityClass) get_local_class_name(e: jni.Env, self: Activity)
 // android.app.Activity.isFinishing()Z
 pub function (c: ActivityClass) is_finishing(e: jni.Env, self: Activity): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_finishing, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_finishing, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -117,7 +117,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
 pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): Result[PackageManager, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_manager, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_manager, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PackageManager { ref: got })
@@ -126,7 +126,7 @@ pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): R
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -181,7 +181,7 @@ pub function (c: PackageManagerClass) query_intent_activities(e: jni.Env, self: 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_query_intent_activities, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_query_intent_activities, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(List { ref: got })
@@ -249,7 +249,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -261,7 +261,7 @@ pub function (c: IntentClass) add_category(e: jni.Env, self: Intent, a0: string)
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_add_category, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_category, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -271,7 +271,7 @@ pub function (c: IntentClass) add_category(e: jni.Env, self: Intent, a0: string)
 pub function (c: IntentClass) add_flags(e: jni.Env, self: Intent, a0: i32): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_add_flags, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_flags, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -280,7 +280,7 @@ pub function (c: IntentClass) add_flags(e: jni.Env, self: Intent, a0: i32): Resu
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -291,7 +291,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
 // android.content.Intent.getFlags()I
 pub function (c: IntentClass) get_flags(e: jni.Env, self: Intent): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_flags, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_flags, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -350,7 +350,7 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: string, a1: string): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(ComponentName { ref: got })
@@ -359,7 +359,7 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: string, a1: string): Re
 // android.content.ComponentName.flattenToShortString()Ljava/lang/String;
 pub function (c: ComponentNameClass) flatten_to_short_string(e: jni.Env, self: ComponentName): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_flatten_to_short_string, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_flatten_to_short_string, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -420,7 +420,7 @@ pub function (c: PointClass) new(e: jni.Env, a0: i32, a1: i32): Result[Point, jn
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Point { ref: got })
@@ -431,7 +431,9 @@ pub function (c: PointClass) offset(e: jni.Env, self: Point, a0: i32, a1: i32): 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_offset, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_offset, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -439,25 +441,29 @@ pub function (c: PointClass) offset(e: jni.Env, self: Point, a0: i32, a1: i32): 
 
 // android.graphics.Point.x
 pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_x);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_x) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_x, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_x, value as usize);
+  }
   jni.check(e)
 }
 
 // android.graphics.Point.y
 pub function (c: PointClass) y(e: jni.Env, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_y);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_y) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: PointClass) set_y(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_y, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_y, value as usize);
+  }
   jni.check(e)
 }
 
@@ -513,7 +519,7 @@ pub function (c: SystemClockClass) uptime_millis(e: jni.Env): Result[i64, jni.Ja
     return Err(jni.absent("android.os.SystemClock.uptimeMillis"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 6, c.class.borrow(), id, args);
+  let got = unsafe { jni.invoke_static(e, 6, c.class.borrow(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -565,7 +571,7 @@ pub function (c: DateFormatClass) release(e: jni.Env): () {
 pub function (c: DateFormatClass) is24_hour_format(e: jni.Env, a0: Context): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 1, c.class.borrow(), c.id_is24_hour_format, args);
+  let got = unsafe { jni.invoke_static(e, 1, c.class.borrow(), c.id_is24_hour_format, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -627,7 +633,7 @@ pub function (c: FileClass) new(e: jni.Env, a0: Option[string], a1: string): Res
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(File { ref: got })
@@ -636,7 +642,7 @@ pub function (c: FileClass) new(e: jni.Env, a0: Option[string], a1: string): Res
 // java.io.File.getPath()Ljava/lang/String;
 pub function (c: FileClass) get_path(e: jni.Env, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_path, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_path, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -692,7 +698,7 @@ pub function (c: ListClass) release(e: jni.Env): () {
 pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -701,7 +707,7 @@ pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Obj
 // java.util.List.size()I
 pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_size, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_size, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -757,7 +763,7 @@ pub function (c: IntegerClass) parse_int(e: jni.Env, a0: string): Result[i32, jn
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_parse_int, args);
+  let got = unsafe { jni.invoke_static(e, 5, c.class.borrow(), c.id_parse_int, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -809,7 +815,7 @@ pub function (c: MathClass) release(e: jni.Env): () {
 pub function (c: MathClass) sqrt(e: jni.Env, a0: f64): Result[f64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_f64(args, 0, a0);
-  let got = jni.call_static_double_method_a(e, c.class.borrow(), c.id_sqrt, args);
+  let got = unsafe { jni.call_static_double_method_a(e, c.class.borrow(), c.id_sqrt, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got)
@@ -863,7 +869,7 @@ pub function (c: FloatClass) parse_float(e: jni.Env, a0: string): Result[f32, jn
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.call_static_float_method_a(e, c.class.borrow(), c.id_parse_float, args);
+  let got = unsafe { jni.call_static_float_method_a(e, c.class.borrow(), c.id_parse_float, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got)
@@ -913,7 +919,7 @@ pub function (c: SystemClass) release(e: jni.Env): () {
 
 // java.lang.System.out
 pub function (c: SystemClass) out(e: jni.Env): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_static_field(e, 0, c.class.borrow(), c.id_out);
+  let got = unsafe { jni.read_static_field(e, 0, c.class.borrow(), c.id_out) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }

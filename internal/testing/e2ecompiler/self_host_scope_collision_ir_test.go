@@ -15,7 +15,7 @@ function join(a: Ent[], b: Ent[]): Ent[] {
     while (i < b.len()) { out = out.append(b[i]); i = i + 1; }
     return out;
 }
-function g(n: Node, base: Ent[]): Ent[] {
+@noinline function g(n: Node, base: Ent[]): Ent[] {
     match (n) {
         NIf(f) => {
             let m: Ent[] = join(base, base);
