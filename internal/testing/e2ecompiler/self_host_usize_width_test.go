@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,7 +84,52 @@ func TestSelfHostWasmRefusesAUsizeLiteralPast32Bits(t *testing.T) {
 	if err == nil {
 		t.Fatalf("wasm32 accepted a usize literal past u32::MAX:\n%s", msg)
 	}
-	if want := "fern: error: literal 4294967296 does not fit in usize on wasm32"; !strings.Contains(string(msg), want) {
+	if want := "main.fern:2:18: error[E047]: literal 4294967296 does not fit in usize on wasm32, where usize is 32 bits"; !strings.Contains(string(msg), want) {
 		t.Fatalf("diagnostic %q does not say %q", msg, want)
+	}
+}
+
+func TestSelfHostUsizeLiteralRangeOfTheTarget(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const defs = "struct Box { v: usize }\nfunction id(n: usize): usize { n }\n"
+	for _, tc := range []struct{ name, top, body, literal string }{
+		{"local", "", "let a: usize = 4294967296; print(a.to_string());", "4294967296"},
+		{"suffix", "", "print((4_294_967_296usize).to_string());", "4_294_967_296"},
+		{"argument", "", "print(id(0x1_0000_0000).to_string());", "0x1_0000_0000"},
+		{"field", "", "print(Box { v: 0x1FFFFFFFF }.v.to_string());", "0x1FFFFFFFF"},
+		{"element", "", "let a: usize[] = [1, 4294967296]; print(a[1].to_string());", "4294967296"},
+		{"operand", "", "if id(1) == 4294967296 { print(\"x\"); }", "4294967296"},
+		{"pattern", "", "match id(1) { 4294967296 => print(\"x\"), _ => print(\"y\") }", "4294967296"},
+		{"lambda", "", "let g = (x: usize): usize => x + 4294967296; print(g(1).to_string());", "4294967296"},
+		{"constant", "const W: usize = 4294967296;\n", "print(W.to_string());", "4294967296"},
+		{"generic", "function g[T](x: T): usize { 4294967296 }\n", "print(g(true).to_string());", "4294967296"},
+		{"largest", "", "print(id(4294967295).to_string()); print(id(0xFFFF_FFFF).to_string());", ""},
+		{"unreached function", "function dead(): usize { 4294967296 }\n", "print(\"x\");", ""},
+		{"branch of another target", "", "if target_arch() != \"wasm32\" { print(id(4294967296).to_string()); }", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			prog := defs + tc.top + "function main(): i32 {\n  " + tc.body + "\n  0\n}\n"
+			if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runX86_64Bin(cli.runner, cli.bin, "-check", "-target", "x86-64-linux", src, cli.stdlib).CombinedOutput(); err != nil {
+				t.Fatalf("x86-64-linux: %v\n%s", err, out)
+			}
+			out, err := runX86_64Bin(cli.runner, cli.bin, "-check", "-target", "wasm32-wasi", src, cli.stdlib).CombinedOutput()
+			if tc.literal == "" {
+				if err != nil {
+					t.Fatalf("wasm32-wasi: %v\n%s", err, out)
+				}
+				return
+			}
+			at := strings.Index(prog, tc.literal)
+			line := strings.Count(prog[:at], "\n") + 1
+			col := at - strings.LastIndex(prog[:at], "\n")
+			want := fmt.Sprintf("main.fern:%d:%d: error[E047]: literal %s does not fit in usize on wasm32, where usize is 32 bits", line, col, tc.literal)
+			if err == nil || !strings.Contains(string(out), want) {
+				t.Fatalf("got %v\n%s\nwant %q", err, out, want)
+			}
+		})
 	}
 }
