@@ -3176,6 +3176,12 @@ func (c *checker) followLitReturn(ll *litLocal, vals []ast.Expr, sig *ast.FuncTy
 		return
 	}
 	ll.onFix = append(ll.onFix, func(w ast.NumberType) { fix(w) })
+	ll.onFloatFix = append(ll.onFloatFix, func(w ast.FloatType) {
+		for _, v := range vals {
+			c.promoteIntLiterals(v, w)
+		}
+		fix(w)
+	})
 }
 
 // noteLitFuncValue records the group of the open literal result of the
@@ -3270,6 +3276,18 @@ func paramInFuncType(t ast.Type, tp string) bool {
 	return false
 }
 
+// noteLitFuncArgs lets each argument of n at a parameter of function type keep
+// an open literal result. The callee of a method call names a function only
+// after the check of its receiver.
+func (c *checker) noteLitFuncArgs(n *ast.Call, s *scope) {
+	for i, a := range n.Args {
+		if c.funcParamAt(n, s, i) {
+			c.keepLitFuncValue(a)
+			c.noteLitFuncArg(a)
+		}
+	}
+}
+
 // noteLitFuncArg records a, an argument at a parameter of function type.
 func (c *checker) noteLitFuncArg(a ast.Expr) {
 	if c.litFuncArgs == nil {
@@ -3320,9 +3338,37 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 			c.fixLitLocal(ll, w, e.Pos())
 		}
 	case ast.FloatType:
-		if !w.Polymorphic && ll.float {
+		switch {
+		case !ll.float && !ll.fixed:
+			// Integer literals take the float that another argument binds.
+			if w.Polymorphic {
+				w = ast.FloatType{Width: 64}
+			}
+			ll.float = true
+			c.fixLitFloat(ll, w)
+		case !w.Polymorphic && ll.float:
 			c.fixLitFloat(ll, w)
 		}
+	}
+}
+
+// literalFuncResult reports an argument e that is a lambda with a result that
+// only literals give, where the result of the parameter type t is the type
+// parameter tp.
+func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
+	if ft, ok := t.(*ast.FuncType); ok && c.litFuncValues[e] != nil {
+		r, bare := ft.Result.(ast.ParamType)
+		return bare && r.Name == tp
+	}
+	return false
+}
+
+// defaultLitFuncFloat gives the open float result of the lambda value e its
+// default width when e is an argument beside a literal receiver. The receiver
+// then takes it.
+func (c *checker) defaultLitFuncFloat(e ast.Expr) {
+	if ll := c.litFuncValues[e]; ll != nil && ll.float {
+		c.settleLitFuncDefault(ll, e.Pos())
 	}
 }
 
@@ -3806,11 +3852,32 @@ func (c *checker) settleOtherArgs(fn *ast.FuncDecl, call *ast.Call, i int, tp st
 	}
 }
 
+// integerAtFloat reports whether the destination dest of a call of fn gives an
+// integer type to a part that is a float in want, the types of its type
+// parameters.
+func (c *checker) integerAtFloat(fn *ast.FuncDecl, dest ast.Type, want map[string]ast.Type) bool {
+	for tp, t := range want {
+		w, ok := c.genericResultBinding(fn.ReturnType, dest, tp)
+		if !ok {
+			w, ok = c.compositeResultBinding(fn.ReturnType, dest, tp)
+		}
+		if !ok {
+			continue
+		}
+		paths, _ := numberPartPaths(t, w, nil)
+		if slices.ContainsFunc(paths, func(p []int) bool { return isFloat(typeAt(t, p)) && isInteger(typeAt(w, p)) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // decideLitReceiver gives an open literal receiver the type that a typed
-// argument gives a type parameter of the receiver, such as the u8 of `y` in
-// `xs.has(y)` for `let xs = [250, 1];`. It returns the signature with that
-// type, or nil when the argument decides nothing.
-func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft *ast.FuncType, i int, at ast.Type, sub map[string]ast.Type) *ast.FuncType {
+// argument, or a float literal beside an integer literal, gives a type
+// parameter of the receiver, such as the u8 of `y` in `xs.has(y)` for
+// `let xs = [250, 1];`. It returns the signature with that type, or nil when
+// the argument decides nothing.
+func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft *ast.FuncType, i int, at, dest ast.Type, sub map[string]ast.Type) *ast.FuncType {
 	if fn == nil || sub == nil || i >= len(declared.Params) || len(n.Args) == 0 {
 		return nil
 	}
@@ -3824,7 +3891,7 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 		if isCompositeType(have) {
 			t = takeSettledParts(t, have)
 		}
-		if isPolymorphicNumeric(have) && settledNumeric(t) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
+		if isPolymorphicNumeric(have) && (settledNumeric(t) || !isFloat(have) && isFloat(t)) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
 			want[tp] = t
 		}
 	}
@@ -3836,6 +3903,11 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 		return nil
 	}
 	c.settleNumeric(n.Args[0], recv)
+	// The literals of the receiver stay integers where the destination dest gives
+	// an integer type. The destination then refuses the float argument only.
+	if !c.integerAtFloat(fn, dest, want) {
+		c.promoteIntLiterals(n.Args[0], recv)
+	}
 	for tp, t := range want {
 		sub[tp] = t
 	}

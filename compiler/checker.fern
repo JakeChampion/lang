@@ -59394,7 +59394,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   };
   let out = st;
   for a in c.args {
-    out = lit_seed_number_blocks(a, s, lit_seed_lambda_args(a, s, out));
+    out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
@@ -59411,6 +59411,59 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out
+}
+
+// lit_free_lambda_args is lit_seed_lambda_args for the call e that no
+// destination gives a type.
+function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let out = lit_seed_lambda_args(e, s, st);
+  if let ast.ExprCall(c) = e {
+    for a in c.args {
+      if let ast.ExprLambda(_) = a {
+        return lit_float_lambda_results(gcall_view(c, s), s, out);
+      }
+    }
+  }
+  out
+}
+
+// lit_float_lambda_results makes the integer literal result of each lambda
+// argument of c a float literal when a float argument binds its type
+// parameter, such as `() => 4` in `pick(Some(3.5), () => 4)`.
+function lit_float_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  let n = sig.param_type_names.len().min(c.args.len());
+  for k in 0..n {
+    for tp in sig.all_type_params {
+      if lit_func_param(sig, k, tp) {
+        let g = lit_func_group(c.args[k], lit_keyed(s, st));
+        for j in 0..n {
+          let bound = float_part_bound(c, sig, j, tp, s);
+          if g >= 0 && is_float(bound) {
+            st = lit_open_as_float(st, [g]);
+            if typeinfo.spelling(bound) == "f32" {
+              st = lit_fix(st, [g], bound);
+            }
+          }
+        }
+      }
+    }
+  }
+  st
+}
+
+// float_part_bound is the float type that argument k of c gives to tp in a
+// part of its type, as `Some(3.5)` does for `o: Option[T]`. It is unknown when
+// the argument gives none.
+function float_part_bound(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, s: Scope): typeinfo.Type {
+  if let Some(part) = typevar_part(sig_param_ref(sig, k), check_expr(c.args[k], s), tp) {
+    if is_float(part) {
+      return part;
+    }
+  }
+  t_unknown("no float part")
 }
 
 function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
@@ -64425,7 +64478,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if join_failed_arg(sig, c, k, s) {
         failed = true;
       } else if !binds_nothing(c.args[k], s) {
-        if !lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
+        if !lit_holds_int_literal(c.args[k]) && lit_func_group(c.args[k], s) < 0 && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
           return ByTyped;
         }
         bound = true;
@@ -64783,6 +64836,9 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   if lit_func_param(sig, k, tp) {
     let g = lit_func_group(c.args[k], s);
     if g >= 0 {
+      if is_float(w) {
+        out = lit_open_as_float(out, [g]);
+      }
       out = lit_fix(out, [g], w);
     }
     return out;
@@ -65309,7 +65365,7 @@ function lit_settled_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope, st:
 
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
-  out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
+  out = lit_free_lambda_args(ast.ExprCall(c), s, out);
   // An argument that reads a literal or holds an open generic call takes the
   // type of its parameter.
   let demand = false;
@@ -69380,7 +69436,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         }
       }
       // Each route below reads the lambda arguments, so they open here.
-      st = lit_seed_lambda_args(v.init, s, st);
+      st = lit_free_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
