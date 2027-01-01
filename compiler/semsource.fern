@@ -10173,6 +10173,11 @@ function with_params(held: i32[], more: i32[]): i32[] {
 // the storage of the view. `view_store` has the position.
 const VIEW_STORED: i32 = 3;
 
+// The `view_escape` of a body that reads a word, such as a handle, from a
+// value with a finalizer, and keeps the word past the block of that value.
+// `view_store` has the position.
+const WORD_STORED: i32 = 4;
+
 function anchor_module(all: Produced[], names: string[], verify: bool): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -10221,7 +10226,7 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
     if p.ok && !p.template {
       p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
       let plan = ssasem.merge_copies(p.func);
-      if !verify && plan.lent < 0 {
+      if !verify && plan.lent < 0 && ssasem.outlived_owner_word(p.func) < 0 {
         out = out.append(p);
         continue;
       }
@@ -10237,9 +10242,13 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
         let analysis = ssasem.analyze(p.func);
         if !analysis.ok {
           let why = "produced graph fails semantic verification: " + analysis.why;
+          let word = ssasem.outlived_owner_word(p.func);
           if plan.lent >= 0 {
             let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
             p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
+          } else if word >= 0 {
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, word));
+            p = Produced { ...refuse(why), key: p.key, view_escape: WORD_STORED, view_store: stored };
           } else {
             p = Produced { ...refuse(why), key: p.key };
           }
@@ -10880,7 +10889,7 @@ pub function build_module_with(mod: ast.Module, opts: BuildOpts): Built {
 
 function stores_view(all: Produced[]): bool {
   for p in all {
-    if p.view_escape == VIEW_STORED {
+    if p.view_escape == VIEW_STORED || p.view_escape == WORD_STORED {
       return true;
     }
   }
@@ -11081,7 +11090,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if kinds[i] > 0 && kinds[i] != VIEW_STORED {
+    if kinds[i] > 0 && kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
       let code = "E063";
       if kinds[i] == 2 {
         code = "E065";
@@ -11107,7 +11116,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let reported = util.name_index([]);
   for i in 0..kinds.len() {
-    if kinds[i] != VIEW_STORED {
+    if kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
       continue;
     }
     let fd = mod.funcs[i];
@@ -11120,6 +11129,17 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       continue;
     }
     reported = reported.added(key);
+    if kinds[i] == WORD_STORED {
+      out = out.append(util.Diag {
+        length: 0,
+        related: [],
+        code: "E112",
+        message: "a `usize` read from a value with `mem.Drop` outlives the block of that value, and `drop` can free what it names: declare the value in the block that uses the `usize`",
+        line: at.line, col: util.digits_to_i32(at.col),
+        fix: None,
+      });
+      continue;
+    }
     out = out.append(util.Diag {
       length: 0,
       related: [],
