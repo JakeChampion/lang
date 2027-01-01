@@ -232,7 +232,7 @@ const borrowedRebuildingWalkProg = `enum V { VI(i32), VS(string) }
 
 struct E { outer: Option[E], names: string[], values: V[] }
 
-function (e: E) slot_named(name: string): V {
+@noinline function (e: E) slot_named(name: string): V {
   let i = e.names.len() - 1;
   while (i >= 0) {
     if (e.names[i] == name) {
