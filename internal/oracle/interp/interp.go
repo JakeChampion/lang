@@ -1734,12 +1734,10 @@ func New() *Interp {
 	i.Builtins["sleep_ms"] = &Builtin{Fn: builtinSleepMS}
 	i.Builtins["sleep_ns"] = &Builtin{Fn: builtinSleepNS}
 	i.Builtins["proc_fork"] = &Builtin{Fn: builtinProcFork}
-	i.Builtins["proc_waitpid"] = &Builtin{Fn: builtinProcWaitpid}
 	i.Builtins["proc_waitpid_nohang"] = &Builtin{Fn: builtinProcWaitpidNohang}
 	i.Builtins["proc_waitpid_status"] = &Builtin{Fn: builtinProcWaitpidStatus}
 	i.Builtins["proc_wait_any"] = &Builtin{Fn: builtinProcWaitAny("proc_wait_any")}
 	i.Builtins["proc_wait_any_nohang"] = &Builtin{Fn: builtinProcWaitAny("proc_wait_any_nohang")}
-	i.Builtins["proc_exec"] = &Builtin{Fn: builtinProcExec}
 	i.Builtins["proc_exec_as"] = &Builtin{Fn: builtinProcExecAs}
 	i.Builtins["pipe"] = &Builtin{Fn: builtinPipe}
 	i.Builtins["pty_open"] = &Builtin{Fn: builtinPtyOpen}
@@ -3485,28 +3483,11 @@ func builtinProcFork(_ *Interp, args []Value) (Value, error) {
 	return Number(-38), nil
 }
 
-func builtinProcExec(_ *Interp, args []Value) (Value, error) {
-	if len(args) != 2 {
-		return nil, fmt.Errorf("proc_exec: expected 2 args, got %d", len(args))
-	}
-	return Number(-38), nil
-}
-
 func builtinProcExecAs(_ *Interp, args []Value) (Value, error) {
 	if len(args) != 3 {
 		return nil, fmt.Errorf("proc_exec_as: expected 3 args, got %d", len(args))
 	}
 	return Number(-38), nil
-}
-
-func builtinProcWaitpid(_ *Interp, args []Value) (Value, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("proc_waitpid: expected 1 arg, got %d", len(args))
-	}
-	if _, ok := args[0].(Number); !ok {
-		return nil, fmt.Errorf("proc_waitpid: expected number arg, got %T", args[0])
-	}
-	return Number(-10), nil
 }
 
 func builtinProcWaitpidNohang(_ *Interp, args []Value) (Value, error) {

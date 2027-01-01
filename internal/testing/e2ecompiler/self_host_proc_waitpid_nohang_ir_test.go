@@ -23,7 +23,7 @@ const procWaitpidNohangSelfHostSource = `function main(): i32 {
 
     // The blocking wait on -1 reaps whoever exits first and reports the
     // status without the pid; the probe below is how the pid comes back.
-    if (proc_waitpid(0 - 1) != 7) { return 4; }
+    if (proc_waitpid_status(0 - 1) != 7 << 8) { return 4; }
     if (proc_waitpid_nohang(kid) != 0 - 10) { return 5; }
 
     let k2: i32 = proc_fork();

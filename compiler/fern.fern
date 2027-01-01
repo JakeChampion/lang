@@ -46,6 +46,7 @@ import "./norc";
 import "./arm64_native";
 import "./x86_native";
 import "./elf";
+import "./sourcepos";
 import "./elfimage";
 import "./imagemanifest";
 import "./indexsign";
@@ -798,7 +799,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
   let end = arm64_native.arm64_code_len(p);
   let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, [], end);
   let dw: elf.DwSections = elf.dw_sections(
-    tv, end,
+    elf.DwText { vaddr: tv, len: end, address: 8 },
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,
@@ -917,27 +918,22 @@ function c_import_floats(f: ast.FuncDecl): i32 {
   n
 }
 
-function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: platforms.Target): string {
+function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
   let what = "@import " + f.name + ": ";
   if f.import_form.data && (f.params.len() > 0 || f.ret_type != "usize") {
     return what + "a declaration of a data symbol takes no parameters and returns usize, the address of the data";
   }
-  let floats = c_import_floats(f);
-  let ints = f.params.len() - floats;
-  if ints > 14 || floats > 8 {
-    return what + "a C import takes at most 14 integer parameters and 8 float parameters (it has " + util.i32_to_string(ints) + " and " + util.i32_to_string(floats) + ")";
-  }
-  let bad = cabi.refusal(f, structs, is_native_target(target), target);
+  let bad = cabi.refusal(f, structs);
   if bad.len() > 0 {
     return what + bad;
   }
   ""
 }
 
-pub function native_import_refusal(m: ast.Module, target: platforms.Target): string {
+pub function native_import_refusal(m: ast.Module): string {
   for f in m.funcs {
     if platforms.is_c_library(f.import_iface) {
-      let bad = c_import_refusal(f, m.structs, target);
+      let bad = c_import_refusal(f, m.structs);
       if bad.len() > 0 {
         return bad;
       }
@@ -1711,7 +1707,7 @@ function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, 
   if callback_bad.len() > 0 {
     return (m, none, callback_bad);
   }
-  let import_bad = native_import_refusal(m, target);
+  let import_bad = native_import_refusal(m);
   if import_bad.len() > 0 {
     return (m, none, import_bad);
   }
@@ -2651,10 +2647,27 @@ function sanitize_warning(target: platforms.Target): string {
   ""
 }
 
-function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): string {
-  let o = "    .file 1 \"" + remap_path(remaps, entry) + "\"\n";
-  for k in 0..files.len() {
-    o = o + "    .file " + util.i32_to_string(k + 2) + " \"" + remap_path(remaps, files[k]) + "\"\n";
+// What -g keeps of the source for `target`.
+pub function debug_rows(target: platforms.Target, on: bool): semsource.DebugRows {
+  if !on {
+    return semsource.NoRows;
+  }
+  match target {
+    platforms.X86LinuxTarget | platforms.Arm64LinuxTarget | platforms.Arm64AndroidTarget | platforms.Arm64DarwinTarget => semsource.VariableRows,
+    platforms.Wasm32WasiTarget | platforms.Wasm32WasiHttpTarget => semsource.LineRows,
+    platforms.Arm64FreestandingTarget | platforms.Arm64KernelTarget | platforms.X86AndroidTarget | platforms.X86FreestandingTarget | platforms.X86KernelTarget => semsource.NoRows,
+  }
+}
+
+// The source files and the compile directory that debug information names.
+function debug_sources(entry: string, files: string[], remaps: PathRemap[]): sourcepos.Sources {
+  sourcepos.Sources { files: util.append_all([entry], files).map((f: string): string => remap_path(remaps, f)), dir: remap_path(remaps, comp_dir()) }
+}
+
+function dw_file_table(sources: sourcepos.Sources): string {
+  let o = "";
+  for k in 0..sources.files.len() {
+    o += "    .file " + util.i32_to_string(k + 1) + " \"" + sources.files[k] + "\"\n";
   }
   o
 }
@@ -3045,6 +3058,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-tile-icon", "FILE", ["-apk"], "with -apk: the PNG of the icon of the Quick Settings tile, of which Android shows the shape in one colour (default: the icon of the app); the app has a @jni class that extends android.service.quicksettings.TileService"),
       sub_flag("-apk-dex", "FILES", ["-apk"], "with -apk: the comma-separated DEX files of Java libraries that the app calls, such as the output of tools/media3/fetch, after the DEX file of the @jni classes"),
       sub_flag("-apk-min-sdk", "LEVEL", ["-apk"], "with -apk: the lowest Android API level the app runs on (default 24)"),
+      sub_flag("-apk-abi", "NAMES", ["-apk"], "with -apk: the comma-separated ABIs to build, of arm64-v8a and x86_64 (default: the two)"),
       sub_flag("-apk-version-code", "N", ["-apk"], "with -apk: the version number of the app (android:versionCode), which must go up with each release that Google Play takes (default 1)"),
       sub_flag("-apk-version-name", "TEXT", ["-apk"], "with -apk: the version that the app shows to people (android:versionName, default 1.0)"),
       sub_flag("-apk-compress", "", ["-apk"], "with -apk: deflate the libraries, so the APK is smaller, and Android extracts them at install (default: store them, so Android maps them from the APK)"),
@@ -3138,7 +3152,7 @@ function flag_groups(): FlagGroup[] {
       CliFlag { ...cli_flag("-h", "", "print this help"), also: ["-help"] },
     ] },
     FlagGroup { title: "debug, size and sanitizers", flags: [
-      cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers"),
+      cli_flag("-g", "", "a symbol table and DWARF for debuggers and profilers; for WebAssembly, the names and the lines"),
       cli_flag("-sections", "", "Linux and Android executables: a section header that gives the range of the code, so that objdump -d reads the image"),
       cli_flag("-remap-path-prefix", "FROM=TO", "with -g: write TO for the FROM prefix of each source path and the compile directory; repeatable, the last match wins"),
       cli_flag("-backtrace", "", "walk the frames under a fatal abort's cause line (default FERN_BACKTRACE)"),
@@ -5991,7 +6005,7 @@ function lsp_no_answer(method: string): string {
   if method == "textDocument/semanticTokens/full" {
     return lsp.semantic_tokens([]);
   }
-  if method == "textDocument/documentSymbol" || method == "textDocument/inlayHint" || method == "textDocument/references" {
+  if method == "textDocument/inlayHint" || method == "textDocument/references" {
     return "[]";
   }
   "null"
@@ -6128,14 +6142,17 @@ function lsp_doc_modules(d: Doc, path: string): i32[] {
   out
 }
 
+// The declarations of the document, or null when its syntax errors leave none.
 function lsp_symbols(q: Asked): string {
   let out: string[] = [];
+  let broken = false;
   for m in lsp_doc_modules(q.d, q.path) {
+    broken = broken || parse_findings(lspquery.parsed_module(q.d.prog, m)).len() > 0;
     for sym in lspassist.symbols(q.d.prog, m) {
       out = out.append(lsp_symbol(q, sym));
     }
   }
-  lsp.json_array(out)
+  if broken && out.len() == 0 { lsp_no_answer("textDocument/documentSymbol") } else { lsp.json_array(out) }
 }
 
 function lsp_symbol(q: Asked, sym: lspassist.Symbol): string {
@@ -7284,10 +7301,10 @@ function cli_backend_refusal(backend: string, target: platforms.Target): string 
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, abis: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
 
 function is_android_flag(name: string): bool {
-  util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name)
+  util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-abi", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name)
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -7295,6 +7312,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-jni-java" => ApkOpts { ...o, jni_java: f.value },
     "-jni-dex" => ApkOpts { ...o, jni_dex: f.value },
     "-apk" => ApkOpts { ...o, out: f.value },
+    "-apk-abi" => ApkOpts { ...o, abis: f.value },
     "-apk-package" => ApkOpts { ...o, package: f.value },
     "-apk-label" => ApkOpts { ...o, label: f.value },
     "-apk-icon" => ApkOpts { ...o, icon: f.value },
@@ -7451,15 +7469,26 @@ function apk_key(path: string): (u8[], string) {
   }
 }
 
-// The library of the app for each Android ABI, built under `dir` with the
-// name lib<lib>.so, which is also its SONAME.
-// The arm64 build also writes the DEX file of the @jni classes, which is
-// empty when there is none.
 // The Android ABIs that -apk builds, each with its -target.
 function apk_abis(): (string, string)[] {
   [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")]
 }
 
+// The ABIs of the -apk-abi list, or each ABI for an empty list.
+function apk_abi_list(list: string): ((string, string)[], string) {
+  let all = apk_abis();
+  let names = list_names(list);
+  for name in names {
+    if !all.any((a: (string, string)): bool => a.0 == name) {
+      return ([], "fern: -apk-abi takes arm64-v8a and x86_64 (got \"" + name + "\")");
+    }
+  }
+  (if names.len() == 0 { all } else { all.filter((a: (string, string)): bool => util.has_str(names, a.0)) }, "")
+}
+
+// The library of the app for each of `abis`, built under `dir` with the name
+// lib<lib>.so, which is also its SONAME. The first build also writes the DEX
+// file of the @jni classes, which is empty when there is none.
 function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
@@ -8340,6 +8369,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     usb: or_text(o.usb, fern_toml.android(m, "usb")),
     aids: or_text(o.aids, fern_toml.android(m, "aids")),
     queries: or_text(o.queries, fern_toml.android(m, "queries")),
+    abis: or_text(o.abis, fern_toml.android(m, "abi")),
     config_changes: or_text(o.config_changes, fern_toml.android(m, "config_changes")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
@@ -8455,7 +8485,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     eprint(programs_bad);
     return 2;
   }
-  let abis = apk_abis();
+  let (abis, abis_bad) = apk_abi_list(o.abis);
+  if abis_bad.len() > 0 {
+    eprint(abis_bad);
+    return 2;
+  }
   let adb = "";
   if o.run {
     adb = find_on_path("adb");
@@ -8463,7 +8497,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
       eprint("fern: -apk-run: adb is not on PATH");
       return 1;
     }
-    let (device, abi_bad) = device_abi(adb);
+    let (device, abi_bad) = device_abi(adb, abis);
     if abi_bad.len() > 0 {
       eprint(abi_bad);
       return 1;
@@ -8695,10 +8729,10 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
 }
 
 // The ABI of the device that adb sees, with its -target.
-function device_abi(adb: string): ((string, string), string) {
+function device_abi(adb: string, abis: (string, string)[]): ((string, string), string) {
   let r = process.run_text(adb, ["shell", "getprop", "ro.product.cpu.abi"], "");
   let abi = strip_lines(r.stdout);
-  for a in apk_abis() {
+  for a in abis {
     if a.0 == abi {
       return (a, "");
     }
@@ -8706,7 +8740,7 @@ function device_abi(adb: string): ((string, string), string) {
   if r.exit_code != 0 {
     return (("", ""), "fern: -apk-run: adb found no device: " + strip_lines(r.stderr));
   }
-  (("", ""), "fern: -apk-run: the device ABI " + abi + " is not arm64-v8a or x86_64")
+  (("", ""), "fern: -apk-run: the APK has no library for the device ABI " + abi)
 }
 
 // Installs the APK at `path`, starts its activity, and shows the log lines
@@ -9032,7 +9066,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, window_content: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", abis: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, window_content: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",
@@ -9547,9 +9581,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let shared_roots = ready.shared_roots;
   let typed = ready.typed;
   let full = viewerase.erase_view_module(typed);
-  let debug_lines = emit_syms && (target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64AndroidTarget || target == platforms.Arm64DarwinTarget);
-  let opts = semsource.BuildOpts { ...semlower.build_opts(debug_lines, size, true, array_report), jobs: jobs };
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
+  let debug = debug_rows(target, emit_syms);
+  let debug_lines = debug != semsource.NoRows;
+  let opts = semsource.BuildOpts { ...semlower.build_opts(debug, size, true, array_report), jobs: jobs };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;
@@ -9569,7 +9604,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
@@ -9636,7 +9671,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, target) + out_asm;
@@ -9670,7 +9705,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if debug_lines {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if !emit_text {
       let prog = arm64_native.arm64_gas_program(out_asm);
@@ -9718,7 +9753,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   } else if target == platforms.Wasm32WasiTarget && emit == emitforms.CoreModuleForm {
     let wat = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wat), sub.switches));
+    image = util.to_u8(emitforms.core_binary(wat, sub));
   } else if target == platforms.Wasm32WasiTarget {
     let comp = emitforms.wasm_component(full, sub, world);
     pc = phasereport.mark(pc, "emit");
@@ -9738,7 +9773,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     if hwat.len() == 0 {
       return 2;
     }
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(hwat), sub.switches));
+    image = util.to_u8(emitforms.core_binary(hwat, sub));
   } else if target == platforms.Wasm32WasiHttpTarget {
     let hc = emitforms.wasm_http_component(full, sub);
     pc = phasereport.mark(pc, "emit");
@@ -9761,7 +9796,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, recs);
     pc = phasereport.mark(pc, "emit");
     if debug_lines && out_asm.len() > 0 {
-      out_asm = dw_file_table(entry_path, b.files, remaps) + out_asm;
+      out_asm = dw_file_table(sub.sources) + out_asm;
     }
     if shared && out_asm.len() > 0 {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, target) + out_asm;

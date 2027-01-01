@@ -1,0 +1,20 @@
+// A generic call of float literals takes its width from the destination, also
+// under an operator with an integer literal. A receiver of integer literals
+// keeps its integer type.
+import "std/option";
+
+function two[T](a: Option[T], f: () => T): T {
+  a.unwrap_or_else(f)
+}
+
+function main(): i32 {
+  let a: f32 = two(Some(3.5), () => 4.5) / 2;
+  let b: f32 = 1 + two(None, () => 4.5);
+  let c: f32[] = [two(Some(3.5), () => 4.5) * 2, 1];
+  print(f"{a} {b} {c[0]} {c[1]}");
+  let m = Some(3);
+  let n = m.unwrap_or(4) / 2;
+  let wide: i64 = Some(7).unwrap_or(4) / 2;
+  print(f"{n} {wide}");
+  0
+}

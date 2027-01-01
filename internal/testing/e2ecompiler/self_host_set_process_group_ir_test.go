@@ -84,9 +84,9 @@ const setProcessGroupSelfHostSource = `function main(): i32 {
         Ok(_) => {},
         Err(e) => { return 14; }
     }
-    // proc_waitpid reports a signal death as 128+signal.
-    let status: i32 = proc_waitpid(kid);
-    if (status != 137) { return 15; }
+    // The status word of a stop by signal 9.
+    let status: i32 = proc_waitpid_status(kid);
+    if (status != 9) { return 15; }
     return 0;
 }`
 

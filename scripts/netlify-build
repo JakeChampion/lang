@@ -9,7 +9,7 @@
 #   2. Stage web/ under site/public/playground/ so Astro serves it at
 #      /playground/ alongside the docs.
 #   3. Run `fern -doc` to emit the generated stdlib reference pages.
-#   4. npm install && astro build under site/ → site/dist/.
+#   4. npm ci && astro build under site/ → site/dist/.
 #
 # The wasm is compiled straight into the staging directory, not to
 # web/playground.wasm, so a deploy leaves the source tree as it was.
@@ -76,5 +76,5 @@ if [ -z "${SITE_URL:-}" ]; then
   fi
 fi
 
-npm install
+npm ci
 npm run build

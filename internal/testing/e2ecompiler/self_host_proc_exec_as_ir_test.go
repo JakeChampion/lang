@@ -21,7 +21,7 @@ var procExecAsPrograms = []struct {
         let rc: i32 = proc_exec_as("/bin/sh", ["myname", "-c", script], ["FERNX=42"]);
         return 71;
     }
-    return proc_waitpid(pid);
+    return proc_waitpid_status(pid) >> 8;
 }`,
 		29,
 	},
@@ -36,7 +36,7 @@ var procExecAsPrograms = []struct {
         let r2: i32 = proc_exec_as("/bin/sh", ["sh", "-c", "test -z \"${HOME+set}\" && exit 31"], []);
         return 72;
     }
-    return proc_waitpid(pid);
+    return proc_waitpid_status(pid) >> 8;
 }`,
 		31,
 	},

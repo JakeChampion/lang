@@ -120,7 +120,7 @@ struct State {
   escaping: string[],
   learned: string[],
   learned_types: typeinfo.Type[],
-  debug_lines: bool,
+  debug: DebugRows,
   narrowings: Narrowing[],
   dbg_vals: i32[],
   dbg_names: string[],
@@ -246,7 +246,7 @@ function replace(s: State, name: string, value: i32): State {
 }
 
 function note_binding(s: State, name: string, value: i32): State {
-  if !s.debug_lines {
+  if s.debug != VariableRows {
     return s;
   }
   let src = lexical.source_name(name);
@@ -6196,7 +6196,7 @@ function stmt(st: ast.Stmt, s: State): State {
   if !s.ok || !s.live {
     return s;
   }
-  if s.debug_lines {
+  if s.debug != NoRows {
     s = line_mark(st, s);
   }
   match st {
@@ -6716,7 +6716,7 @@ function refuse(why: string): Produced {
 // body found in a `dyn` type. unions and dyn_found keep the answers of
 // searches that each body can ask. derived_eq holds the key of each `eq` that
 // a derive wrote.
-struct Layout { debug_lines: bool, packs: bool, finalized: string[], derived_eq: util.NameIndex, range_proofs: bool, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo], boxes: Boxes }
+struct Layout { debug: DebugRows, packs: bool, finalized: string[], derived_eq: util.NameIndex, range_proofs: bool, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo], boxes: Boxes }
 
 // The instances of the generic `dyn` record. known has those that the build has
 // at its start, and met gets each other one that a body makes. A dyn call has
@@ -6749,7 +6749,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   let none: string[] = [];
   let no_types: typeinfo.Type[] = [];
   let unions = cell_new(no_unions());
-  Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }), boxes: Boxes { methods: dynbox.methods(funcs), known: boxed, met: cell_new(no_types) } }
+  Layout { debug: opts.debug, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }), boxes: Boxes { methods: dynbox.methods(funcs), known: boxed, met: cell_new(no_types) } }
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -6835,7 +6835,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], requested: util.name_index([]), foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
+    narrowings: [], debug: m.layout.debug, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
 }
 
@@ -9363,7 +9363,6 @@ function os_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "secret_unmap", params: [typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
     ssasem.Contract { name: "uname_field", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_string() },
     ssasem.Contract { name: "umask", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
-    ssasem.Contract { name: "proc_waitpid", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_waitpid_nohang", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_waitpid_status", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_new_session", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -9447,7 +9446,6 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "signal_taken", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_bool() },
     ssasem.Contract { name: "signal_disposition", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_mask", params: [typeinfo.t_i32(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: "proc_exec", params: [typeinfo.t_string(), strs], modes: [b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_exec_as", params: [typeinfo.t_string(), strs, strs], modes: [b, b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "pipe", params: [], modes: [], result: t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Pipe", args: [] })) },
     ssasem.Contract { name: "pty_open", params: [], modes: [], result: t_io_result(typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Pty", args: [] })) },
@@ -10184,14 +10182,14 @@ struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
 
 // The functions with the integer of each newtype in the place of its box
 // (semnewtype).
-function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug_lines: bool): Unwrapped {
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug: DebugRows): Unwrapped {
   let bodies: semnewtype.Member[] = [];
   for i in 0..all.len() {
     let p = all[i];
     let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
     bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
   }
-  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug_lines);
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug == VariableRows);
   if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
     for r in plan.refused {
       eprint("newtypes: boxed " + r);
@@ -10970,13 +10968,19 @@ pub function quick_passes(): PassSwitches {
   PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false }
 }
 
+// What a build keeps of the source for a debugger: nothing, the position of each
+// statement, or the variables also. A variable keeps its value alive, so some
+// passes do less for the code around it.
+@derive(cmp.Eq)
+pub enum DebugRows { NoRows, LineRows, VariableRows }
+
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
 // given has the keys of the functions that are not built.
-pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
+pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
 
 pub function plain_build(): BuildOpts {
-  BuildOpts { given: util.name_index([]), jobs: 1, debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  BuildOpts { given: util.name_index([]), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11003,7 +11007,7 @@ pub function check_bodies(mod: ast.Module, given: util.NameIndex): util.Diag[] {
   let built = produce_module(mod, false, opts);
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
-    built = produce_module(mod, false, BuildOpts { ...opts, debug_lines: true });
+    built = produce_module(mod, false, BuildOpts { ...opts, debug: VariableRows });
   }
   body_diags(mod, built)
 }
@@ -11088,7 +11092,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
   if verify && opts.passes.newtypes {
-    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug_lines);
+    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug);
     if !semnewtype.is_empty(plain.plan) {
       closed = plain.all;
       memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };

@@ -10,6 +10,8 @@ A grammar maps rule names to patterns and names a start rule. A match records it
 
 Grammar construction checks rule references before evaluation. A missing rule is a `GrammarError` that names it. A failed match records the furthest input position reached by the evaluator. A match that nests too deep stops the parse with a `PegError` whose `too_deep` is true. The limit is 2048 rule references, and less where the stack of the target is small, as on wasm.
 
+A parse keeps the result of each rule at each position. A choice that comes back to a position does not run the rule again, so the time does not double at each level of nesting. A kept result takes memory until the parse ends.
+
 ## Executable example
 
 ```fern test name=std-peg-example
@@ -47,17 +49,17 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function (e: PegError) message(): string>>
 
-<<7 struct PegState>>
+<<7 struct Search>>
 
-<<8 function __peg_fail(st: PegState, pos: i32): (i32, PegState)>>
+<<8 captures>>
 
-<<9 function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: strin...>>
+<<9 function __peg_run>>
 
 <<10 function __peg_check_refs(p: Pattern, rules: Map[string, Pattern]): Option[string]>>
 
 <<11 pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar, GrammarError]>>
 
-<<12 function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError]>>
+<<12 function __peg_result>>
 
 <<13 pub function parse(g: Grammar, input: string): Result[PegMatch, PegError]>>
 ```
@@ -152,220 +154,412 @@ pub function (e: GrammarError) to_string(): string {
 }
 ```
 
-### `7 struct PegState`
+### `7 struct Search`
+
+The results of the rules at one position are a list that starts at `head[pos]`.
+
+A left-recursive call fails while the same rule is active at the same position. A result that depends on such a failure is right only where the same rules are active. The parse keeps it only from the first rule that is active at the position, and only for such a call.
 
 ```fern
-<<7 struct PegState>>=
-struct PegState { tn: string[], ts: i32[], te: i32[], furthest: i32 }
-```
+<<7 struct Search>>=
+// A parse reads and writes one Search. results has PEG_ENTRY numbers for each
+// entry: the next entry of the position, the state, the end of the match, the
+// furthest position and the captures. caps has PEG_NODE numbers for each node.
+// Entry 0 and node 0 mean none.
+struct Search {
+  input: string,
+  rules: Map[string, Pattern],
+  furthest: Cell[i32],
+  // The least position of a left-recursive call since the last reset.
+  loop_at: Cell[i32],
+  head: Cell[i32[]],
+  results: Cell[i32[]],
+  rule: Cell[string[]],
+  caps: Cell[i32[]],
+  cap_name: Cell[string[]],
+}
 
-### `8 function __peg_fail(st: PegState, pos: i32): (i32, PegState)`
+const PEG_ENTRY: i32 = 5;
 
-```fern
-<<8 function __peg_fail(st: PegState, pos: i32): (i32, PegState)>>=
-function __peg_fail(st: PegState, pos: i32): (i32, PegState) {
-  if pos > st.furthest {
-    return (-1, PegState { ...st, furthest: pos });
+const PEG_STATE: i32 = 1;
+
+const PEG_END: i32 = 2;
+
+const PEG_FAR: i32 = 3;
+
+const PEG_CAPS: i32 = 4;
+
+// The states of an entry: it has no result, its rule is active, its result is
+// good for each call, and its result is good where no rule is active.
+const PEG_EMPTY: i32 = 0;
+
+const PEG_ACTIVE: i32 = 1;
+
+const PEG_DONE: i32 = 2;
+
+const PEG_OUTER: i32 = 3;
+
+const PEG_NODE: i32 = 3;
+
+const PEG_NO_LOOP: i32 = 2147483647;
+
+function __peg_search(g: Grammar, input: string): Search {
+  Search {
+    input: input,
+    rules: g.rules,
+    furthest: cell_new(0),
+    loop_at: cell_new(PEG_NO_LOOP),
+    head: cell_new([]),
+    results: cell_new([0, PEG_EMPTY, 0, 0, 0]),
+    rule: cell_new([""]),
+    caps: cell_new([0, 0, 0]),
+    cap_name: cell_new([""]),
   }
-  (-1, st)
+}
+
+// A cell gives up its array before a write, so the write is in place.
+function __peg_add_name(c: Cell[string[]], name: string): i32 {
+  let none: string[] = [];
+  let names = c.replace(none);
+  let n = names.len();
+  c.set(names.append(name));
+  n
+}
+
+function __peg_reach(s: Search, pos: i32): () {
+  if pos > s.furthest.get() {
+    s.furthest.set(pos);
+  }
+}
+
+function __peg_loop(s: Search, pos: i32): () {
+  if pos < s.loop_at.get() {
+    s.loop_at.set(pos);
+  }
 }
 
 // A match result of -1 is a failure that the caller can backtrack from. -2 is
 // the depth limit: it stops the parse, and no pattern can match after it.
-function __peg_too_deep(st: PegState, pos: i32): (i32, PegState) {
-  let (_, s2) = __peg_fail(st, pos);
-  (-2, s2)
+function __peg_fail(s: Search, pos: i32): (i32, i32) {
+  __peg_reach(s, pos);
+  (-1, 0)
 }
 
-function __peg_merge_furthest(keep: PegState, from: PegState): PegState {
-  if from.furthest > keep.furthest {
-    return PegState { ...keep, furthest: from.furthest };
-  }
-  keep
+function __peg_too_deep(s: Search, pos: i32): (i32, i32) {
+  __peg_reach(s, pos);
+  (-2, 0)
 }
 ```
 
-### `9 function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: strin...`
+### `8 captures`
+
+The captures of a match are a graph, because two matches can share the captures of one kept result. A leaf is one capture from `a` to `b`. Any other node is the captures of `a` and then those of `b`.
 
 ```fern
-<<9 function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: strin...>>=
-function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: string[], seen_p: i32[], room: i32): (i32, PegState) {
+<<8 captures>>=
+function __peg_node(s: Search, name: string, leaf: bool, a: i32, b: i32): i32 {
+  let id = __peg_add_name(s.cap_name, name);
+  let none: i32[] = [];
+  let caps = s.caps.replace(none);
+  s.caps.set(caps.append(if leaf { 1 } else { 0 }).append(a).append(b));
+  id
+}
+
+function __peg_join(s: Search, a: i32, b: i32): i32 {
+  if a == 0 {
+    return b;
+  }
+  if b == 0 {
+    return a;
+  }
+  __peg_node(s, "", false, a, b)
+}
+
+// __peg_leaves are the captures under root from left to right, or from right to
+// left. A capture that occurs again is there only the first time.
+function __peg_leaves(s: Search, root: i32, from_right: bool): i32[] {
+  let caps = s.caps.get();
+  let seen: bool[] = [];
+  for _ in 0..s.cap_name.get().len() {
+    seen = seen.append(false);
+  }
+  let out: i32[] = [];
+  let todo: i32[] = [root];
+  while todo.len() > 0 {
+    let n = todo[todo.len() - 1];
+    todo = todo.truncate(todo.len() - 1);
+    if n == 0 || seen[n] {
+      continue;
+    }
+    seen = seen.with(n, true);
+    let a = caps[n * PEG_NODE + 1];
+    let b = caps[n * PEG_NODE + 2];
+    if caps[n * PEG_NODE] == 1 {
+      out = out.append(n);
+    } else if from_right {
+      todo = todo.append(a).append(b);
+    } else {
+      todo = todo.append(b).append(a);
+    }
+  }
+  out
+}
+```
+
+### `9 function __peg_run`
+
+```fern
+<<9 function __peg_run>>=
+// __peg_entry is the entry of the rule name at pos, and whether no rule is
+// active there.
+function __peg_entry(s: Search, name: string, pos: i32): (i32, bool) {
+  let none: i32[] = [];
+  let head = s.head.replace(none);
+  while head.len() <= pos {
+    head = head.append(0);
+  }
+  let first = head[pos];
+  let at = 0;
+  let outer = true;
+  let results = s.results.get();
+  let rule = s.rule.get();
+  let e = first;
+  while e != 0 {
+    if results[e * PEG_ENTRY + PEG_STATE] == PEG_ACTIVE {
+      outer = false;
+    }
+    if at == 0 && rule[e] == name {
+      at = e;
+    }
+    e = results[e * PEG_ENTRY];
+  }
+  s.head.set(head);
+  (at, outer)
+}
+
+function __peg_add_entry(s: Search, name: string, pos: i32): i32 {
+  let at = __peg_add_name(s.rule, name);
+  let none: i32[] = [];
+  let head = s.head.replace(none);
+  let results = s.results.replace(none);
+  s.results.set(results.append(head[pos]).append(PEG_EMPTY).append(0).append(0).append(0));
+  s.head.set(head.with(pos, at));
+  at
+}
+
+function __peg_set_state(s: Search, at: i32, state: i32): () {
+  let none: i32[] = [];
+  let results = s.results.replace(none);
+  s.results.set(results.with(at * PEG_ENTRY + PEG_STATE, state));
+}
+
+// __peg_keep puts the result of a rule in its entry. state is the state that
+// the entry had before the call.
+function __peg_keep(s: Search, at: i32, pos: i32, outer: bool, state: i32, r: i32, caps: i32): () {
+  // A call at a later position cannot loop to this one.
+  let clean = s.loop_at.get() != pos;
+  if r == -2 || !clean && !outer {
+    __peg_set_state(s, at, state);
+    return;
+  }
+  let none: i32[] = [];
+  let b = at * PEG_ENTRY;
+  let results = s.results.replace(none);
+  let next = results.with(b + PEG_STATE, if clean { PEG_DONE } else { PEG_OUTER });
+  s.results.set(next.with(b + PEG_END, r).with(b + PEG_FAR, s.furthest.get()).with(b + PEG_CAPS, caps));
+}
+
+function __peg_run(s: Search, p: Pattern, pos: i32, depth: i32, room: i32): (i32, i32) {
   if room <= 0 {
-    return __peg_too_deep(st, pos);
+    return __peg_too_deep(s, pos);
   }
   match p {
-    PLit(s) => {
-      let n = s.len();
-      if pos + n > input.len() {
-        return __peg_fail(st, pos);
+    PLit(text) => {
+      let n = text.len();
+      if pos + n > s.input.len() {
+        return __peg_fail(s, pos);
       }
       let i = 0;
       while i < n {
-        if input[pos + i] != s[i] {
-          return __peg_fail(st, pos);
+        if s.input[pos + i] != text[i] {
+          return __peg_fail(s, pos);
         }
         i += 1;
       }
-      return (pos + n, st);
+      return (pos + n, 0);
     },
     PAny => {
-      if pos >= input.len() {
-        return __peg_fail(st, pos);
+      if pos >= s.input.len() {
+        return __peg_fail(s, pos);
       }
-      return (pos + 1, st);
+      return (pos + 1, 0);
     },
     PRange(lo, hi) => {
-      if pos >= input.len() {
-        return __peg_fail(st, pos);
+      if pos >= s.input.len() {
+        return __peg_fail(s, pos);
       }
-      let c = input[pos] as i32;
+      let c = s.input[pos] as i32;
       if c < lo || c > hi {
-        return __peg_fail(st, pos);
+        return __peg_fail(s, pos);
       }
-      return (pos + 1, st);
+      return (pos + 1, 0);
     },
     PSet(cs) => {
-      if pos >= input.len() {
-        return __peg_fail(st, pos);
+      if pos >= s.input.len() {
+        return __peg_fail(s, pos);
       }
-      let c = input[pos] as i32;
+      let c = s.input[pos] as i32;
       let i = 0;
       while i < cs.len() {
         if cs[i] as i32 == c {
-          return (pos + 1, st);
+          return (pos + 1, 0);
         }
         i += 1;
       }
-      return __peg_fail(st, pos);
+      return __peg_fail(s, pos);
     },
     PNotSet(cs) => {
-      if pos >= input.len() {
-        return __peg_fail(st, pos);
+      if pos >= s.input.len() {
+        return __peg_fail(s, pos);
       }
-      let c = input[pos] as i32;
+      let c = s.input[pos] as i32;
       let i = 0;
       while i < cs.len() {
         if cs[i] as i32 == c {
-          return __peg_fail(st, pos);
+          return __peg_fail(s, pos);
         }
         i += 1;
       }
-      return (pos + 1, st);
+      return (pos + 1, 0);
     },
     PSeq(ps) => {
       let cur = pos;
-      let s2 = st;
+      let caps = 0;
       let i = 0;
       while i < ps.len() {
-        let (r, s3) = __peg_run(g, ps[i], input, cur, s2, depth, seen_n, seen_p, room - 1);
+        let (r, c) = __peg_run(s, ps[i], cur, depth, room - 1);
         if r < 0 {
-          return (r, s3);
+          return (r, 0);
         }
         cur = r;
-        s2 = s3;
+        caps = __peg_join(s, caps, c);
         i += 1;
       }
-      return (cur, s2);
+      return (cur, caps);
     },
     PChoice(ps) => {
-      let s2 = st;
       let i = 0;
       while i < ps.len() {
-        let (r, s3) = __peg_run(g, ps[i], input, pos, s2, depth, seen_n, seen_p, room - 1);
+        let (r, c) = __peg_run(s, ps[i], pos, depth, room - 1);
         if r != -1 {
-          return (r, s3);
+          return (r, c);
         }
-        s2 = __peg_merge_furthest(s2, s3);
         i += 1;
       }
-      return __peg_fail(s2, pos);
+      return __peg_fail(s, pos);
     },
     PStar(sub) => {
       let cur = pos;
-      let s2 = st;
+      let caps = 0;
       while true {
-        let (r, s3) = __peg_run(g, sub, input, cur, s2, depth, seen_n, seen_p, room - 1);
+        let (r, c) = __peg_run(s, sub, cur, depth, room - 1);
         if r == -2 {
-          return (r, s3);
+          return (r, 0);
         }
         if r < 0 {
-          return (cur, __peg_merge_furthest(s2, s3));
+          return (cur, caps);
         }
+        caps = __peg_join(s, caps, c);
         if r == cur {
-          return (cur, s3);
+          return (cur, caps);
         }
         cur = r;
-        s2 = s3;
       }
     },
     PPlus(sub) => {
-      let (first, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
+      let (first, c) = __peg_run(s, sub, pos, depth, room - 1);
       if first < 0 {
-        return (first, s2);
+        return (first, 0);
       }
-      return __peg_run(g, PStar(sub), input, first, s2, depth, seen_n, seen_p, room - 1);
+      let (r, rest) = __peg_run(s, PStar(sub), first, depth, room - 1);
+      if r < 0 {
+        return (r, 0);
+      }
+      return (r, __peg_join(s, c, rest));
     },
     POpt(sub) => {
-      let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
+      let (r, c) = __peg_run(s, sub, pos, depth, room - 1);
       if r != -1 {
-        return (r, s2);
+        return (r, c);
       }
-      return (pos, __peg_merge_furthest(st, s2));
+      return (pos, 0);
     },
     PNot(sub) => {
-      let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if r >= 0 {
-        return __peg_fail(st, pos);
-      }
+      let furthest = s.furthest.get();
+      let (r, _) = __peg_run(s, sub, pos, depth, room - 1);
       if r == -2 {
-        return (r, s2);
+        return (r, 0);
       }
-      return (pos, st);
+      s.furthest.set(furthest);
+      if r >= 0 {
+        return __peg_fail(s, pos);
+      }
+      return (pos, 0);
     },
     PAnd(sub) => {
-      let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
+      let furthest = s.furthest.get();
+      let (r, _) = __peg_run(s, sub, pos, depth, room - 1);
       if r < 0 {
-        return (r, s2);
+        return (r, 0);
       }
-      return (pos, st);
+      s.furthest.set(furthest);
+      return (pos, 0);
     },
     PRef(name) => {
       if depth >= 2048 {
-        return __peg_too_deep(st, pos);
+        return __peg_too_deep(s, pos);
       }
-      let si = 0;
-      while si < seen_n.len() {
-        if seen_p[si] == pos && seen_n[si] == name {
-          return __peg_fail(st, pos);
+      let (at, outer) = __peg_entry(s, name, pos);
+      let state = PEG_EMPTY;
+      if at != 0 {
+        let b = at * PEG_ENTRY;
+        state = s.results.get()[b + PEG_STATE];
+        if state == PEG_ACTIVE {
+          __peg_loop(s, pos);
+          return __peg_fail(s, pos);
         }
-        si += 1;
-      }
-      match g.rules.get(name) {
-        Some(rp) => {
-          return __peg_run(g, rp, input, pos, st, depth + 1, seen_n.append(name), seen_p.append(pos), room - 1);
-        },
-        None => {
-          return __peg_fail(st, pos);
+        if state == PEG_DONE || state == PEG_OUTER && outer {
+          __peg_reach(s, s.results.get()[b + PEG_FAR]);
+          return (s.results.get()[b + PEG_END], s.results.get()[b + PEG_CAPS]);
         }
       }
+      let Some(body) = s.rules.get(name) else {
+        return __peg_fail(s, pos);
+      };
+      if at == 0 {
+        at = __peg_add_entry(s, name, pos);
+      }
+      let furthest = s.furthest.replace(0);
+      let loop_at = s.loop_at.replace(PEG_NO_LOOP);
+      __peg_set_state(s, at, PEG_ACTIVE);
+      let (r, c) = __peg_run(s, body, pos, depth + 1, room - 1);
+      __peg_keep(s, at, pos, outer, state, r, c);
+      __peg_loop(s, loop_at);
+      __peg_reach(s, furthest);
+      return (r, c);
     },
     PCap(name, sub) => {
-      let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
+      let (r, c) = __peg_run(s, sub, pos, depth, room - 1);
       if r < 0 {
-        return (r, s2);
+        return (r, 0);
       }
-      return (r, PegState {
-        tn: s2.tn.append(name),
-        ts: s2.ts.append(pos),
-        te: s2.te.append(r),
-        furthest: s2.furthest,
-      });
+      return (r, __peg_join(s, c, __peg_node(s, name, true, pos, r)));
     },
     PEof => {
-      if pos == input.len() {
-        return (pos, st);
+      if pos == s.input.len() {
+        return (pos, 0);
       }
-      return __peg_fail(st, pos);
+      return __peg_fail(s, pos);
     }
   }
 }
@@ -445,32 +639,39 @@ pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar
 }
 ```
 
-### `12 function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError]`
+### `12 function __peg_result`
 
 ```fern
-<<12 function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError]>>=
-function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError] {
-  let caps: Map[string, string] = map_new(8);
+<<12 function __peg_result>>=
+function __peg_result(s: Search, r: i32, caps: i32): Result[PegMatch, PegError] {
   if r < 0 {
-    return Err(PegError { furthest: st.furthest, too_deep: r == -2 });
+    return Err(PegError { furthest: s.furthest.get(), too_deep: r == -2 });
   }
-  let i = 0;
-  while i < st.tn.len() {
-    if st.ts[i] != st.te[i] && (!utf8.is_char_boundary(input, st.ts[i]) || !utf8.is_char_boundary(input, st.te[i])) {
-      let furthest = st.furthest;
-      if r > furthest {
-        furthest = r;
-      }
-      return Err(PegError { furthest: furthest, too_deep: false });
+  let nodes = s.caps.get();
+  let names = s.cap_name.get();
+  let last: Map[string, i32] = map_new(8);
+  for n in __peg_leaves(s, caps, true) {
+    let from = nodes[n * PEG_NODE + 1];
+    let to = nodes[n * PEG_NODE + 2];
+    if from != to && (!utf8.is_char_boundary(s.input, from) || !utf8.is_char_boundary(s.input, to)) {
+      __peg_reach(s, r);
+      return Err(PegError { furthest: s.furthest.get(), too_deep: false });
     }
-    i += 1;
+    if !last.contains(names[n]) {
+      last = last.insert(names[n], n);
+    }
   }
-  i = 0;
-  while i < st.tn.len() {
-    caps = caps.insert(st.tn[i], slice_unchecked(input, st.ts[i], st.te[i]) + "");
-    i += 1;
+  // A name has the place of its first capture and the text of its last one.
+  let out: Map[string, string] = map_new(8);
+  for n in __peg_leaves(s, caps, false) {
+    if out.contains(names[n]) {
+      continue;
+    }
+    if let Some(l) = last.get(names[n]) {
+      out = out.insert(names[n], slice_unchecked(s.input, nodes[l * PEG_NODE + 1], nodes[l * PEG_NODE + 2]) + "");
+    }
   }
-  Ok(PegMatch { pos: r, caps: caps })
+  Ok(PegMatch { pos: r, caps: out })
 }
 ```
 
@@ -501,18 +702,15 @@ pub function parse(g: Grammar, input: string): Result[PegMatch, PegError] {
 // whose too_deep is true: no choice, option, repetition or predicate continues
 // after it.
 pub function parse_with_depth(g: Grammar, input: string, depth: i32): Result[PegMatch, PegError] {
-  let tn: string[] = [];
-  let ts: i32[] = [];
-  let te: i32[] = [];
-  let st = PegState { tn: tn, ts: ts, te: te, furthest: 0 };
   let start = 0;
   if depth < 0 {
     start = 2048;
   } else if depth < 2048 {
     start = 2048 - depth;
   }
-  let (r, s2) = __peg_run(g, PRef(g.start), input, 0, st, start, [], [], __peg_frames());
-  __peg_result(r, s2, input)
+  let s = __peg_search(g, input);
+  let (r, caps) = __peg_run(s, PRef(g.start), 0, start, __peg_frames());
+  __peg_result(s, r, caps)
 }
 
 pub function parse_pattern(p: Pattern, input: string): Result[PegMatch, PegError] {

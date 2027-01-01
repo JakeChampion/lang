@@ -2,7 +2,6 @@
 dist/
 .astro/
 node_modules/
-package-lock.json
 
 # Auto-generated docs (`fern -doc` emits these; the docs workflow
 # regenerates them before each build). Committing them would put

@@ -173,7 +173,7 @@ func TestTerminalBuiltinsAreStdlibOnly(t *testing.T) {
 		{"termios_set(0, 0, [])", "terminal", "terminal.set_attributes(0, 0, [])"},
 		{"set_extproc(0, true)", "terminal", "terminal.set_external_processing(0, true)"},
 		{"pty_open()", "pty", "pty.open()"},
-		{"proc_new_session(0)", "pty", "pty.new_session(0)"},
+		{"proc_new_session(0)", "pty", "match pty.open() { Ok(p) => pty.new_session(p.slave), Err(e) => Err(e) }"},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -403,9 +403,7 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`environ()`, `process.environment`},
 		{`pipe()`, `process.new_pipe()`},
 		{`proc_fork()`, `process.fork()`},
-		{`proc_exec("p", [])`, `process.exec("p", [])`},
 		{`proc_exec_as("p", [], [])`, `process.exec_as("p", [], [])`},
-		{`proc_waitpid(1)`, `process.wait_for`},
 		{`proc_waitpid_nohang(1)`, `process.try_wait`},
 		{`proc_waitpid_status(1)`, `process.wait_for`},
 		{`proc_wait_any()`, `process.wait_any()`},

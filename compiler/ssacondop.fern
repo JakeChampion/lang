@@ -1,0 +1,155 @@
+// Fold the work on one side of a select into the select.
+//
+// An AArch64 conditional select can add one to its second operand, invert it
+// or negate it, and it can read zero in place of each operand. A select with
+// such a side then has no instruction for that side.
+import "./ir";
+import "./ssa";
+
+// What a side of a select is: `op` of `base`, and then a cast to 32 bits when
+// `cast` names one. A base of -1 is zero.
+struct Side { op: ssa.SelectOp, base: i32, constant: bool, cast: i32 }
+
+// The sides and the order of a folded select.
+struct Folded { form: ssa.SelectForm, cast: i32 }
+
+pub function folded(f: ssa.SFunc): ssa.SFunc {
+  if !has_select(f) {
+    return f;
+  }
+  let uses = ssa.use_counts(f);
+  let defs = ssa.inst_defs(f);
+  let facts = ssa.extension_facts(f);
+  let blocks = f.blocks;
+  let changed = false;
+  let next = f.nvals;
+  for bi in 0..f.blocks.len() {
+    let insts: ssa.SInst[] = [];
+    // The casts of a run of selects follow the run, which shares one compare.
+    let casts: ssa.SInst[] = [];
+    let edited = false;
+    for k in 0..f.blocks[bi].insts.len() {
+      let ins = f.blocks[bi].insts[k];
+      let is_select = ins.kind_tag == ssa.SelectIns;
+      if !is_select && casts.len() > 0 {
+        for cast in casts {
+          insts = insts.append(cast);
+        }
+        casts = [];
+      }
+      if !is_select || ins.imm != 0 || ins.args.len() != 3 {
+        insts = insts.append(ins);
+        continue;
+      }
+      let to = fold(defs, uses, facts, ins);
+      if to.cast >= 0 && read_in_run(f.blocks[bi], k) || !to.form.any {
+        insts = insts.append(ins);
+        continue;
+      }
+      edited = true;
+      if to.cast < 0 {
+        insts = insts.append(ssa.select_inst(ins, ins.result, to.form));
+        continue;
+      }
+      insts = insts.append(ssa.select_inst(ins, next, to.form));
+      casts = casts.append(ssa.SInst { ...defs[to.cast], result: ins.result, args: [next] });
+      next += 1;
+    }
+    for cast in casts {
+      insts = insts.append(cast);
+    }
+    if edited {
+      blocks = blocks.with(bi, ssa.SBlock { ...f.blocks[bi], insts: insts });
+      changed = true;
+    }
+  }
+  if changed { ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks, nvals: next }) } else { f }
+}
+
+function has_select(f: ssa.SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if ins.kind_tag == ssa.SelectIns {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// Whether a later select of the run of the select at `k` reads its result.
+function read_in_run(blk: ssa.SBlock, k: i32): bool {
+  for j in k + 1..blk.insts.len() {
+    if blk.insts[j].kind_tag != ssa.SelectIns {
+      return false;
+    }
+    for a in blk.insts[j].args {
+      if a == blk.insts[k].result {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function fold(defs: ssa.SInst[], uses: i32[], facts: i32[], ins: ssa.SInst): Folded {
+  let yes = side(defs, uses, ins.args[1]);
+  let no = side(defs, uses, ins.args[2]);
+  // One side has an operation. A side with an instruction goes first.
+  let flip = yes.op != ssa.PlainSelect && (no.op == ssa.PlainSelect || no.constant && !yes.constant);
+  let worked = if flip { yes } else { no };
+  let plain = if flip { no } else { yes };
+  let other = if flip { ins.args[2] } else { ins.args[1] };
+  // The cast also takes the plain side, so it must not change that side.
+  if worked.cast >= 0 && !ssa.cast_keeps(defs[worked.cast], facts, other) {
+    worked = Side { op: ssa.PlainSelect, base: if flip { ins.args[1] } else { ins.args[2] }, constant: false, cast: -1 };
+  }
+  let kept = if plain.op == ssa.PlainSelect { plain.base } else { other };
+  Folded { form: ssa.SelectForm { op: worked.op, flip: flip, kept: kept, worked: worked.base, any: worked.op != ssa.PlainSelect || worked.base < 0 || kept < 0 }, cast: worked.cast }
+}
+
+function side(defs: ssa.SInst[], uses: i32[], v: i32): Side {
+  let d = defs[v];
+  if ssa.is_known_int(d) {
+    let c = ssa.known_int(d);
+    if c == 0i64 {
+      return Side { op: ssa.PlainSelect, base: -1, constant: true, cast: -1 };
+    }
+    if c == 1i64 {
+      return Side { op: ssa.IncSelect, base: -1, constant: true, cast: -1 };
+    }
+    if c == -1i64 {
+      return Side { op: ssa.InvSelect, base: -1, constant: true, cast: -1 };
+    }
+  }
+  if uses[v] == 1 && ssa.is_word_cast(d) && uses[d.args[0]] == 1 {
+    let inner = operation(defs, d.args[0]);
+    if inner.op != ssa.PlainSelect {
+      return Side { ...inner, cast: v };
+    }
+  }
+  if uses[v] == 1 { operation(defs, v) } else { plain_side(v) }
+}
+
+function plain_side(v: i32): Side {
+  Side { op: ssa.PlainSelect, base: v, constant: false, cast: -1 }
+}
+
+function operation(defs: ssa.SInst[], v: i32): Side {
+  let d = defs[v];
+  if d.kind_tag != ssa.BinaryIns || d.args.len() != 2 {
+    return plain_side(v);
+  }
+  let right = defs[d.args[1]];
+  if d.ir_kind == ir.AddKind && ssa.is_known_int(right) && ssa.known_int(right) == 1i64 {
+    return Side { op: ssa.IncSelect, base: d.args[0], constant: false, cast: -1 };
+  }
+  if d.ir_kind == ir.XorKind && ssa.is_known_int(right) && ssa.known_int(right) == -1i64 {
+    return Side { op: ssa.InvSelect, base: d.args[0], constant: false, cast: -1 };
+  }
+  let left = defs[d.args[0]];
+  if d.ir_kind == ir.SubKind && ssa.is_known_int(left) && ssa.known_int(left) == 0i64 {
+    return Side { op: ssa.NegSelect, base: d.args[1], constant: false, cast: -1 };
+  }
+  plain_side(v)
+}

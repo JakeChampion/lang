@@ -931,15 +931,16 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 // A `.loc` row names the document line of a literate module, not its tangled line.
 // `inline` names the inlined call, for the assembler of this compiler only.
 pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
-  let row = "    .loc " + place(s, pos);
+  let row = "    .loc " + place(s.line_maps, pos);
   if s.var_rows && pos.scope > 0 {
     return row + " inline " + number_text(s, "i", s.inlines.base + pos.scope);
   }
   row
 }
 
-function place(s: EmitState, pos: sourcepos.SourcePos): string {
-  let (at, c) = util.doc_pos(s.line_maps, pos.line, util.digits_to_i32(pos.col));
+// The number of the file, the line and the column of a position.
+pub function place(maps: util.LineMap[], pos: sourcepos.SourcePos): string {
+  let (at, c) = util.doc_pos(maps, pos.line, util.digits_to_i32(pos.col));
   util.i32_to_string(util.pos_file_index(pos.line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c)
 }
 
@@ -961,7 +962,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
     let symbol = "__fn_" + sanitize_label(row.name);
     if s.var_rows {
       let above = if parent > 0 { number_text(s, "i", parent) } else { "0" };
-      s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
+      s = s.write("    .fern_inline " + above + " " + place(s.line_maps, row.call) + " " + symbol + "\n");
     }
     if rtprofile.on(s.profile) {
       let names = if s.inlines.names.has(symbol) { s.inlines.names } else { s.inlines.names.added(symbol) };
@@ -3366,13 +3367,11 @@ function builtin_i32_names(): string[] {
     "signal_mask",
     "signal_disposition",
     "proc_fork",
-    "proc_waitpid",
     "proc_waitpid_nohang",
     "proc_waitpid_status",
     "proc_new_session",
     "proc_wait_any",
     "proc_wait_any_nohang",
-    "proc_exec",
     "proc_exec_as",
     "f64_bits", "f32_bits",
     "__raw_alloc",
@@ -4459,9 +4458,6 @@ function direct_need_deps(name: string): string[] {
     || name == "str_replace"
     || name == "poll" || name == "proc_exec_as" || name == "task" || name == "set_args" {
     return heap;
-  }
-  if name == "proc_exec" {
-    return ["heap", "env"];
   }
   if name == "termios_get" {
     return ["heap", "arr_push_owned"];
@@ -6337,7 +6333,7 @@ pub function ssa_host_need(op: string): string {
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
     "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access",
     "chmod", "chmod_at", "truncate", "mknod", "chown_at", "set_file_times", "writer_set_times", "statfs", "map_file", "mounts", "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
-    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
+    "random_bytes", "random_bytes_u8", "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec_as",
   ];
   for x in fs {
     if x == op {
@@ -6565,6 +6561,37 @@ pub function before_immediates(imm: ssa.Imms, blk: ssa.SBlock, k: i32, stop: i32
     k -= 1;
   }
   k
+}
+
+// The one predecessor of `blk` when its flags are still set at the compare
+// with `b` in the last `n` instructions of `blk`, or -1. The predecessor must
+// end in a branch. Nothing on the edge or before these instructions may emit
+// code, except a constant that only the compare reads.
+pub function flags_reach(f: ssa.SFunc, blk_pos: i32[], slots: ssa.EdgeSlots, imm: ssa.Imms, uses: i32[], reg_of: i32[], blk: ssa.SBlock, n: i32, b: i32): i32 {
+  if n == 0 || blk.preds.len() != 1 {
+    return -1;
+  }
+  for k in 0..blk.insts.len() - n {
+    let ins = blk.insts[k];
+    if !immediate_inst(ins) || !imm.is_imm[ins.result] && !compare_constant(uses, ins, b) {
+      return -1;
+    }
+  }
+  let p = ssa.block_index(blk_pos, blk.preds[0]);
+  if p < 0 || f.blocks[p].term.kind_tag != ssa.BrIfTerm || ssa.edge_moves(f, blk_pos, slots, imm, reg_of, blk.preds[0], blk.id) {
+    return -1;
+  }
+  p
+}
+
+// Whether `ins` is the constant `b`, and only one instruction reads it.
+pub function compare_constant(uses: i32[], ins: ssa.SInst, b: i32): bool {
+  ins.result == b && (ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins) && uses[b] == 1
+}
+
+// Whether two compares read the same right operand.
+pub function same_right(imm: ssa.Imms, a: i32, b: i32): bool {
+  a == b || a >= 0 && b >= 0 && imm.konst[a] && imm.konst[b] && imm.value[a] == imm.value[b]
 }
 
 // A compare that a branch fuses, as the count of instructions it covers and

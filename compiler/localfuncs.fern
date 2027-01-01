@@ -5,7 +5,6 @@ import "./astwalk";
 import "./callsubst";
 import "./parser";
 import "./typeinfer";
-import "./monofns";
 import "./typeref";
 import "./astbuild";
 import "./util";
@@ -233,20 +232,13 @@ pub function nested_fn_late_captures(stmts: ast.Stmt[]): LateCapture[] {
   out
 }
 
-struct HlScope { names: string[], env: typeinfer.MEnv, fns: monofns.MFns, owner: string }
+struct HlScope { names: string[], env: typeinfer.MEnv, owner: string }
 
 function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
   let names = hl_append_str(hl_append_str(sc.names, ast.param_names(lam.params)), hl_collect_var_names(lam.body));
   let pe = typeinfer.me_env_from_params(lam.params);
   let env = typeinfer.MEnv { mnames: hl_append_str(sc.env.mnames, pe.mnames), mtypes: hl_append_str(sc.env.mtypes, pe.mtypes) };
   HlScope { ...sc, names: names, env: env }
-}
-
-function hl_var_type(v: ast.StmtVar, sc: HlScope): string {
-  if v.type_name.len() > 0 {
-    return v.type_name;
-  }
-  typeinfer.mono_infer(v.init, sc.env, sc.fns)
 }
 
 function hl_cap_type(sc: HlScope, name: string): string {
@@ -557,7 +549,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
             kept = ast.StmtVar(ast.StmtVar { ...v, init: init });
           }
           acc = added;
-          sc = HlScope { ...sc, env: sc.env.ebind(v.name, hl_var_type(v, sc)) };
+          sc = HlScope { ...sc, env: sc.env.ebind(v.name, if v.type_name.len() > 0 { v.type_name } else { v.init_ty }) };
           out = out.append(kept);
         }
       },
@@ -621,7 +613,6 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
 pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDecl) => ast.FuncDecl): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   let hoisted: ast.FuncDecl[] = [];
-  let fns = monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
     if !has_recursive_local(fn.body) {
@@ -642,7 +633,7 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     if fn.receiver_type.len() > 0 {
       owner = typeref.receiver_base(fn.receiver_type) + "$" + fn.name;
     }
-    let (fn_body, r_hoisted) = hl_rewrite(fn.body, HlScope { names: encl, env: env, fns: fns, owner: owner }, hoisted);
+    let (fn_body, r_hoisted) = hl_rewrite(fn.body, HlScope { names: encl, env: env, owner: owner }, hoisted);
     let h = hoisted.len();
     hoisted = r_hoisted;
     while h < hoisted.len() {

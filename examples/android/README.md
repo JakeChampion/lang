@@ -73,7 +73,7 @@ multiplies the score.
 
 [Fern 2048](twenty48/README.md) is a game. A swipe moves each tile of the
 board, and two equal tiles that meet become one. The player can undo the
-last 10 moves.
+last 10 moves. It has boards of three sizes and a board of the day.
 
 [Fern Blocks](blocks/README.md) is a game. Pieces of 3 to 5 blocks fall
 into a well, and a row with no gap goes away. A bomb takes the rows next

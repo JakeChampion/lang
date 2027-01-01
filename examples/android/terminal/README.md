@@ -91,7 +91,8 @@ The width data is that of `std/unicode`: the `Extend`, `ZWJ` and
 East_Asian_Width. A terminal reads the width of a character from a table of
 two levels that it makes from them.
 
-The scrollback keeps the lines that leave the top of the primary screen. It
+The scrollback keeps the lines that leave the top of the primary screen. Each
+line has a number, and `next` is the number of the next line. The scrollback
 drops its oldest line when it is full. The alternate screen gives it no
 line. A scroll region that does not start at the first row gives it no line.
 
@@ -203,9 +204,13 @@ place of the row `y`. `changed` tells for each place that `update` read the
 row there.
 
 The third argument is the number of lines of the scrollback above
-the screen. When only that number changes, the rows move, and `update` reads
-only the rows that come in. `update` reads each row after a new size. It also
-reads each row when the screen changes with such lines in the view.
+the screen. When that number changes, the rows move, and `update` reads
+only the rows that come in. `update` reads each row after a new size and
+after a change between the two screens.
+
+New output goes below the lines of the scrollback in view. The app adds the
+number of new lines to that third argument, so these lines stay at their rows.
+When no row and no cursor changed, the app does not draw on the window.
 
 `view.cursor` gives the column, the row and the shape of the cursor. The
 cursor is not shown when the program hid it, or when the lines of the

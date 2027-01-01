@@ -201,6 +201,19 @@ function test_body_trailers_interim(): test.TestOutcome {
   test.assert_eq(body + " | " + p.log, "6 | client headers 0 [:status=103 link=</a> ]; client headers 0 [:status=204 ]; client end 0; ")
 }
 
+// The status of a response is from 100 to 999, and 101 does not exist in
+// HTTP/3 (RFC 9114 section 4.5).
+function test_bad_status(): test.TestOutcome {
+  let out = "";
+  for status in ["200", "999", "099", "000", "101", "20", "2 0", "+20"] {
+    let p = linked();
+    p = flow(Link { ...p, log: "", c: p.c.send_headers(sid(0), get("/"), true) });
+    p = flow(Link { ...p, log: "", s: p.s.send_headers(sid(0), [qpack.field(":status", status)], true) });
+    out = out + count(p.log, "client headers 0 ");
+  }
+  test.assert_eq(out, "11000000")
+}
+
 function count(s: string, needle: string): string {
   let n = 0;
   let rest = s;
@@ -517,6 +530,7 @@ function main(): i32 {
   r = r.it("a request and its response", test_request_response);
   r = r.it("a response's header section and body go out as one write", test_send_section);
   r = r.it("a body and trailers a byte at a time, and an interim response", test_body_trailers_interim);
+  r = r.it("a status that is not valid", test_bad_status);
   r = r.it("HEAD and 304 responses carry no body", test_bodiless);
   r = r.it("malformed messages are stream errors", test_malformed);
   r = r.it("field values, names and request targets are checked", test_field_and_target_values);

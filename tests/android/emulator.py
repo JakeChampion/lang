@@ -53,6 +53,9 @@ PICKER_BUTTONS = [
 
 failures = []
 
+# The buttons of the installer of Android that let an installation go on.
+INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
+
 
 def adb(*args, check=True):
     return subprocess.run(["adb", *args], check=check, capture_output=True, text=True).stdout
@@ -265,6 +268,25 @@ def picker_button(found):
         for name, x, y in found:
             if re.fullmatch(pattern, name, re.IGNORECASE):
                 return name, x, y
+    return None
+
+
+def installer_point(xml, package):
+    """The middle of the first button that lets an installation go on, in a
+    window of another app than `package`, or None. The match ignores the
+    case of the text."""
+    try:
+        tree = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    for node in tree.iter("node"):
+        if node.get("package") == package or (node.get("text") or "").strip().lower() not in INSTALLER_BUTTONS:
+            continue
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if bounds:
+            x, y, right, bottom = map(int, bounds.groups())
+            if right > x and bottom > y:
+                return (x + right) // 2, (y + bottom) // 2
     return None
 
 

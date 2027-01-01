@@ -77,22 +77,23 @@ function emit_ccall_shim1(s: asmcore.EmitState, variant: string): asmcore.EmitSt
 }
 
 // The shim of a C call with float arguments: __c_callv(fn, ints, floats,
-// kind) loads the eight integer argument registers from `ints` and the eight
+// kind) loads the six integer argument registers from `ints` and the eight
 // vector argument registers from `floats`, as the System V ABI assigns them,
-// and calls fn. Unused registers get values the callee ignores. `kind` says
-// which register holds the result: 0 rax, 1 the f32 in xmm0, 2 the f64. Kind
-// 3 is a struct: rax, rdx, xmm0 and xmm1 go to words 0 to 3 of `floats`.
+// and calls fn. Unused registers get values the callee ignores. The low byte
+// of `kind` says which register holds the result: 0 rax, 1 the f32 in xmm0,
+// 2 the f64. Kind 3 is a struct: rax, rdx, xmm0 and xmm1 go to words 0 to 3
+// of `floats`. The bits above that byte count the stack words, which follow
+// the integer registers in `ints`.
 function emit_ccallv_shim(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("\n__fn___c_callv:\n    pushq %rbp\n    movq %rsp, %rbp\n");
   s = s.write("    movq 16(%rbp), %r11\n    movq 24(%rbp), %rax\n    movq 32(%rbp), %r10\n");
   for i in 0..8 {
     s = s.write("    movq " + util.i32_to_string(8 * i) + "(%r10), %xmm" + util.i32_to_string(i) + "\n");
   }
-  // Integers 6 to 13 go on the stack, in the order of the arguments.
-  s = s.write("    andq $-16, %rsp\n    subq $64, %rsp\n");
-  for i in 0..8 {
-    s = s.write("    movq " + util.i32_to_string(48 + 8 * i) + "(%rax), %r10\n    movq %r10, " + util.i32_to_string(8 * i) + "(%rsp)\n");
-  }
+  // The copy starts at the highest word, so that it touches each page of the
+  // stack in order.
+  s = s.write("    movl 40(%rbp), %ecx\n    shrl $8, %ecx\n    leaq 1(%rcx), %r10\n    andq $-2, %r10\n    shlq $3, %r10\n    andq $-16, %rsp\n    subq %r10, %rsp\n");
+  s = s.write(".Lfern_ccallv_word:\n    testq %rcx, %rcx\n    jz .Lfern_ccallv_regs\n    subq $1, %rcx\n    movq 48(%rax,%rcx,8), %r10\n    movq %r10, (%rsp,%rcx,8)\n    jmp .Lfern_ccallv_word\n.Lfern_ccallv_regs:\n");
   let regs: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
   for i in 0..6 {
     s = s.write("    movq " + util.i32_to_string(8 * i) + "(%rax), " + regs[i] + "\n");
@@ -104,7 +105,7 @@ function emit_ccallv_shim(s: asmcore.EmitState): asmcore.EmitState {
   if s.shared {
     s = s.write(busy_take_x86());
   }
-  s = s.write("    movl 40(%rbp), %ecx\n    cmpl $1, %ecx\n    jne .Lfern_ccallv_f64\n    movd %xmm0, %eax\n    jmp .Lfern_ccallv_done\n");
+  s = s.write("    movzbl 40(%rbp), %ecx\n    cmpl $1, %ecx\n    jne .Lfern_ccallv_f64\n    movd %xmm0, %eax\n    jmp .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_f64:\n    cmpl $2, %ecx\n    jne .Lfern_ccallv_struct\n    movq %xmm0, %rax\n    jmp .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_struct:\n    cmpl $3, %ecx\n    jne .Lfern_ccallv_done\n    movq 32(%rbp), %r10\n");
   s = s.write("    movq %rax, (%r10)\n    movq %rdx, 8(%r10)\n    movq %xmm0, 16(%r10)\n    movq %xmm1, 24(%r10)\n");
@@ -13958,6 +13959,24 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   s
 }
 
+// Whether the branch before `blk` left the flags that the test `fu` sets.
+function ssa_flags_kept(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, fu: SsaFuse): bool {
+  if !ssa_plain_compare(fu) {
+    return false;
+  }
+  let p = asmcore.flags_reach(f, fr.blk_pos, fr.slots, fr.imm, fr.uses, reg_of, blk, fu.n, fu.b);
+  if p < 0 {
+    return false;
+  }
+  let before = ssa_fuse(ssa_fuse_view(fr), f.blocks[p]);
+  ssa_plain_compare(before) && before.a == fu.a && before.narrow == fu.narrow && asmcore.same_right(fr.imm, before.b, fu.b)
+}
+
+// Whether the test is one `cmp` of two integer values.
+function ssa_plain_compare(fu: SsaFuse): bool {
+  fu.n > 0 && fu.tag != ir.NoKind && !fu.unique && !fu.test && fu.load_bits == 0 && fu.eq < 0 && !ssa.float_cmp(fu.tag)
+}
+
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: bool, target: asmcore.Lab): asmcore.EmitState {
   let tag = ssa.double_cmp(fu.tag);
   if !ssa.float_cmp(tag) || tag == ir.FgtKind || tag == ir.FgeKind {
@@ -14554,6 +14573,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
     let fu = ssa_fuse(ssa_fuse_view(fr), blk);
     fusions = ssa_retain_fusion(fusions, fu, s.retain_prepared);
+    let kept = split.early.len() == 0 && ssa_flags_kept(f, fr, reg_of, blk, fu);
     let ii = 0;
     let tailed = false;
     while ii < blk.insts.len() - fu.n {
@@ -14570,7 +14590,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
-      } else {
+      } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, SlowSaves { mask: cold.by_pos[pos + ii], base: fr.cold_base, save: save }, s);
       }
@@ -14584,7 +14604,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
       s = ssa_cold_save(s, mask, fr.cold_base, save, true);
     }
-    s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    if !kept {
+      s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    }
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if !tailed {
       let padded = after < f.blocks.len() && tops[after];
@@ -16844,10 +16866,6 @@ function emit_entry_runtime_part_4(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    .text\n");
     s = emit_runtime("__fern_worker_unmap", s);
   }
-  if s.has_need("proc_exec") {
-    s = s.write("    .text\n");
-    s = emit_runtime("__fern_proc_exec", s);
-  }
   s
 }
 
@@ -16863,7 +16881,7 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
   if s.any_need([
     "monotonic_ns", "now_unix_ms", "now_ns", "stat", "lstat", "dir_stat",
     "read_file", "read_file_bytes", "read_file_bytes_u8", "random_i32", "sleep_ms",
-    "sleep_ns", "set_file_times", "writer_set_times", "statfs", "poll", "proc_waitpid",
+    "sleep_ns", "set_file_times", "writer_set_times", "statfs", "poll",
     "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "disable_core_dumps", "worker_region", "worker_exit", "worker_unmap",
     "timer_fd", "tcp_listen", "tcp_local_port", "putchar",
     "udp_sendto_bytes", "udp_sendto_bytes_u8", "udp_sendmmsg", "udp_sendmmsg_u8", "udp_recvmmsg", "udp_recvmmsg_u8",

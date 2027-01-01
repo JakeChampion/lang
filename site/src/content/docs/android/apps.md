@@ -31,7 +31,7 @@ phones and on x86-64 emulators.
 | Breaker | A game: break a wall of bricks with a ball, and catch the items that fall | [`fern-breaker.apk`][breaker] | [`breaker`][breaker-src] |
 | Pinball | A game: a pinball table with two flippers, bumpers, targets, lanes and more than one ball | [`fern-pinball.apk`][pinball] | [`pinball`][pinball-src] |
 | Snake | A game: a snake that eats, grows and becomes faster, with a chain multiplier, red foods and rocks | [`fern-snake.apk`][snake] | [`snake`][snake-src] |
-| 2048 | A game: a swipe moves the tiles, and two equal tiles become one, with undo and a game that continues after a restart | [`fern-2048.apk`][twenty48] | [`twenty48`][twenty48-src] |
+| 2048 | A game: a swipe moves the tiles, and two equal tiles become one, with undo, boards of three sizes, a board of the day, and a game that continues after a restart | [`fern-2048.apk`][twenty48] | [`twenty48`][twenty48-src] |
 | Blocks | A game: pieces of 3 to 5 blocks fall into a well, a full row goes away, and a bomb takes the rows next to it | [`fern-blocks.apk`][blocks] | [`blocks`][blocks-src] |
 | Shooter | A game: a ship shoots waves of foes, with drops for its gun, shields, bombs, a chain multiplier and a boss | [`fern-shooter.apk`][shooter] | [`shooter`][shooter-src] |
 | Salvo | A game in 16-bit pixels: a ship flies through five stages with a beam that charges, a pod that it sends away, three lasers and a boss at each end | [`fern-salvo.apk`][salvo] | [`salvo`][salvo-src] |

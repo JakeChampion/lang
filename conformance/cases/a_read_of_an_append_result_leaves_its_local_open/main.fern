@@ -1,0 +1,54 @@
+// A read of an append result gives a wide unread part an i64, and it leaves the
+// local that the call starts from open for a later use.
+struct Bx[T] {
+  v: T,
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function show(a: u64): () {
+  print(a);
+}
+
+function calls(): () {
+  let a: u64 = ident([3].append(18000000000000000000)[1]);
+  print(a);
+  show(ident([3].append(18000000000000000001)[1]));
+}
+
+function unread_parts(big: u64): () {
+  print(big + [(3, 1)].append((6, 5000000000))[1].0);
+  let a: u64 = [(3, 1)].append((18000000000000000000, 5000000000))[1].0;
+  print(a);
+  print(big + [Bx { v: (1, 2) }].append(Bx { v: (7, 2) })[1].v.0);
+  show([Bx { v: (1, 2) }].append(Bx { v: (18000000000000000001, 5000000000) })[1].v.0);
+}
+
+function locals(big: u64): () {
+  let t = [3];
+  let a = t.append(1)[1];
+  let q: u64[] = t;
+  print(q[0] + big);
+  print(a + big);
+  let u = [5];
+  print(big + u.with(0, 9)[0]);
+  show(u[0]);
+  let w = [(3, 1)];
+  let b = [w.append((4, 2))[1].0, 8];
+  let r: (u64, i32)[] = w;
+  print(r[0].0 + b[0] + b[1] + big);
+  let x = [Bx { v: 3 }];
+  let d = x.append(Bx { v: 4 })[1];
+  let y: Bx[u64][] = x;
+  print(y[0].v + d.v + big);
+}
+
+function main(): i32 {
+  let big: u64 = 18000000000000000000;
+  calls();
+  unread_parts(big);
+  locals(big);
+  0
+}

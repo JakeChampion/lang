@@ -8,6 +8,8 @@ import "std/test";
 import "../arcade";
 import "../look";
 import "./board";
+import "./modes";
+import "./stats";
 import "./ui";
 
 const W: i32 = 1080;
@@ -31,7 +33,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32, g: board.Game): ui.View {
-  ui.View { page: page, game: g, time: REST, live: false, sure: false, scores: [18432, 6200, 940], place: -1, top: 0, sound: true }
+  ui.View { page: page, mode: modes.CLASSIC, game: g, time: REST, live: false, sure: false, scores: [18432, 6200, 940], place: -1, stats: stats.Stats { games: 42, wins: 9, moves: 31870, tile: 12 }, top: 0, sound: true }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -52,13 +54,13 @@ function colors_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): i
 
 // A point of the cell `c` that no digit covers, near its left side.
 function at(w: i32, h: i32, c: i32): i32[] {
-  let l = ui.layout(w, h, 0);
-  let p = ui.cell_corner(l, c);
+  let l = ui.layout(w, h, 0, 4);
+  let p = ui.cell_corner(l, 4, c);
   [p.0 + l.cell / 20, p.1 + l.cell / 2]
 }
 
 function game(cells: i32[]): board.Game {
-  let g = board.new_game(5);
+  let g = board.new_game(5, 4);
   board.Game { ...g, now: board.Position { ...g.now, cells: cells, score: 5124, moves: 340 }, past: [g.now] }
 }
 
@@ -67,25 +69,32 @@ function busy(): board.Game {
   game([1, 2, 3, 4, 8, 7, 6, 5, 9, 10, 11, 0, 17, 0, 0, 0])
 }
 
-// Tells that the board and its buttons are below the bar and on a window of
-// `w` by `h`.
-function fits(w: i32, h: i32): bool {
-  let l = ui.layout(w, h, 40);
-  let last = ui.cell_corner(l, 15);
+// Tells that a board of `n` by `n` and its buttons are below the bar and on a
+// window of `w` by `h`, and that the card is on the board.
+function fits(w: i32, h: i32, n: i32): bool {
+  let l = ui.layout(w, h, 40, n);
+  let last = ui.cell_corner(l, n, n * n - 1);
   let filled = last.0 + l.cell + l.gap == l.x0 + l.side && last.1 + l.cell + l.gap == l.y0 + l.side;
-  let board_fits = l.cell >= 20 && l.x0 >= 0 && l.y0 >= l.bar_y + arcade.dp(w, h, 50);
+  let board_fits = l.cell >= 20 && l.x0 >= 0 && l.bar_y >= 40 && l.y0 >= l.bar_y + arcade.dp(w, h, 70);
   let below = l.undo.y >= l.y0 + l.side && l.undo.y + l.undo.h <= h;
-  filled && board_fits && below && l.undo.x + l.undo.w < l.fresh.x && l.fresh.x + l.fresh.w <= w
+  filled && card_fits(l) && board_fits && below && l.undo.x + l.undo.w < l.fresh.x && l.fresh.x + l.fresh.w <= w
+}
+
+function card_fits(l: ui.Layout): bool {
+  let c = l.card;
+  c.x >= l.x0 && c.x + c.w <= l.x0 + l.side && c.y >= l.y0 && c.y + c.h <= l.y0 + l.side && l.card_undo.x + l.card_undo.w < l.card_next.x
 }
 
 function test_layout(): test.TestOutcome {
   let bad = "";
   for size in [[1080, 2400], [1080, 1920], [320, 480], [2400, 1080], [720, 3000], [1000, 1000]] {
-    if !fits(size[0], size[1]) {
-      bad += f" {size[0]}x{size[1]}";
+    for n in 3..6 {
+      if !fits(size[0], size[1], n) {
+        bad += f" {size[0]}x{size[1]}x{n}";
+      }
     }
   }
-  test.assert_eq(bad + ui.layout(W, H, 120).bar_y.to_string(), "120")
+  test.assert_eq(bad, "")
 }
 
 function test_title(): test.TestOutcome {
@@ -99,12 +108,12 @@ function test_title(): test.TestOutcome {
 function test_tiles(): test.TestOutcome {
   let g = busy();
   let points: i32[][] = [];
-  for c in 0..board.CELLS {
+  for c in 0..16 {
     points = points.append(at(W, H, c));
   }
   let got = colors_at("busy", W, H, view(arcade.PLAYING, g), points);
   let bad = "";
-  for c in 0..board.CELLS {
+  for c in 0..16 {
     let want = ui.empty_color();
     if g.now.cells[c] > 0 {
       want = ui.tile_color(g.now.cells[c]);
@@ -117,16 +126,20 @@ function test_tiles(): test.TestOutcome {
 }
 
 function test_tile_colors(): test.TestOutcome {
-  // Two powers below 2048 do not have the same color.
+  // No two tiles of a board of 4 by 4 have the same color.
   let bad = 0;
-  for a in 1..board.GOAL + 1 {
+  for a in 1..18 {
     for b in 1..a {
       if ui.tile_color(a) == ui.tile_color(b) {
         bad += 1;
       }
     }
   }
-  test.assert_eq(f"{bad} {ui.tile_color(board.GOAL) == look.red()} {ui.tile_color(board.MOST) == look.red()}", "0 true true")
+  test.assert_eq(f"{bad} {ui.tile_color(board.GOAL) == look.red()} {ui.tile_color(26) == ui.tile_color(17)}", "0 true true")
+}
+
+function test_numbers(): test.TestOutcome {
+  test.assert_eq(f"{ui.number(1)} {ui.number(13)} {ui.number(14)} {ui.number(17)} {ui.number(20)} {ui.number(26)}", "2 8192 16K 128K 1M 64M")
 }
 
 function test_move(): test.TestOutcome {
@@ -134,7 +147,7 @@ function test_move(): test.TestOutcome {
   // them.
   let g = board.moved(game([0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
   let new = g.fresh[0];
-  let l = ui.layout(W, H, 0);
+  let l = ui.layout(W, H, 0, 4);
   let p = [at(W, H, 0), at(W, H, 3), at(W, H, new)];
   let start = colors_at("move-start", W, H, ui.View { ...view(arcade.PLAYING, g), time: 0.0 }, p);
   let middle = colors_at("move-middle", W, H, ui.View { ...view(arcade.PLAYING, g), time: ui.SLIDE_S / 2.0 }, p);
@@ -147,7 +160,7 @@ function test_move(): test.TestOutcome {
 }
 
 function test_new_button(): test.TestOutcome {
-  let r = ui.layout(W, H, 0).fresh;
+  let r = ui.layout(W, H, 0, 4).fresh;
   let p = [[r.x + r.h / 2, r.y + r.h / 2]];
   let quiet = colors_at("new", W, H, view(arcade.PLAYING, busy()), p);
   let sure = colors_at("sure", W, H, ui.View { ...view(arcade.PLAYING, busy()), sure: true }, p);
@@ -157,14 +170,88 @@ function test_new_button(): test.TestOutcome {
 function test_cards(): test.TestOutcome {
   // The card of the tile 2048 and the card of the end show when the tiles
   // are at rest. No card is on a game in play.
-  let r = arcade.pause_card(W, H);
-  let p = [[r.x + arcade.dp(W, H, 40), r.y + r.h - arcade.dp(W, H, 10)]];
+  let r = ui.layout(W, H, 0, 4).card;
+  let p = [[r.x + arcade.dp(W, H, 40), r.y + arcade.dp(W, H, 10)]];
   let won = board.Game { ...busy(), state: board.WON };
   let over = board.Game { ...busy(), state: board.OVER };
   let a = colors_at("won", W, H, view(arcade.PLAYING, won), p)[0] == look.surface();
   let b = colors_at("over", W, H, view(arcade.PLAYING, over), p)[0] == look.surface();
   let c = colors_at("won-moves", W, H, ui.View { ...view(arcade.PLAYING, won), time: 0.0 }, p)[0] == look.surface();
   test.assert_eq(f"{a} {b} {c}", "true true false")
+}
+
+function test_gain(): test.TestOutcome {
+  // The score of a move shows in the place of the label for a time.
+  let g = board.moved(game([10, 10, 0, 3, 0, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let gone = board.gone_on(g);
+  let l = ui.layout(W, H, 0, 4);
+  let red = (name: string, time: f64): bool => {
+    let points: i32[][] = [];
+    for x in 0..60 {
+      for y in 0..20 {
+        points = points.append([l.x0 + x, l.bar_y + y]);
+      }
+    }
+    let n = 0;
+    for c in colors_at(name, W, H, ui.View { ...view(arcade.PLAYING, g), time: time }, points) {
+      if c == look.red() {
+        n += 1;
+      }
+    }
+    n > 0
+  };
+  test.assert_eq(f"{red("gain", 0.25)} {red("gain-end", ui.GAIN_S)} {ui.animates(g, 0.5)} {ui.animates(g, ui.GAIN_S)} {ui.animates(gone, 0.0)}", "true false true false false")
+}
+
+function test_sizes(): test.TestOutcome {
+  let bad = 0;
+  for mode in [modes.SMALL, modes.LARGE, modes.DAILY] {
+    let g = board.new_game(5, modes.side(mode));
+    let n = modes.side(mode);
+    let cells: i32[] = [];
+    for c in 0..n * n {
+      cells = cells.append(c + 1);
+    }
+    let l = ui.layout(W, H, 0, n);
+    let at = ui.cell_corner(l, n, n * n - 1);
+    let v = ui.View { ...view(arcade.PLAYING, board.Game { ...g, now: board.Position { ...g.now, cells: cells } }), mode: mode };
+    if colors_at(f"board-{mode}", W, H, v, [[at.0 + l.cell / 20, at.1 + l.cell / 2]])[0] != ui.tile_color(n * n) {
+      bad += 1;
+    }
+  }
+  test.assert_eq(bad, 0)
+}
+
+// Tells that each button of `all` is on a window of `w` by `h`, and that no
+// two of them share a point.
+function apart(w: i32, h: i32, all: ui.Button[]): bool {
+  for a in 0..all.len() {
+    let r = all[a].r;
+    if r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h {
+      return false;
+    }
+    for b in 0..a {
+      let q = all[b].r;
+      if r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h {
+        return false;
+      }
+    }
+  }
+  true
+}
+
+function test_buttons_do_not_touch(): test.TestOutcome {
+  let bad = "";
+  for size in [[1080, 2400], [1080, 1920], [320, 480], [2400, 1080], [720, 3000]] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, ui.STATS] {
+      for state in [board.PLAY, board.WON, board.OVER] {
+        if !apart(size[0], size[1], ui.buttons(size[0], size[1], view(page, board.Game { ...busy(), state: state }))) {
+          bad += f" {size[0]}-{page}-{state}";
+        }
+      }
+    }
+  }
+  test.assert_eq(bad, "")
 }
 
 function test_ended(): test.TestOutcome {
@@ -177,14 +264,14 @@ function test_ended(): test.TestOutcome {
 function test_small_and_wide_windows(): test.TestOutcome {
   let n = 0;
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
-    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.ENDED, arcade.SETTINGS, ui.STATS] {
       let c = colors_at(f"size-{size[0]}-{page}", size[0], size[1], view(page, busy()), [[0, 0]]);
       if c[0] == look.bg() {
         n += 1;
       }
     }
   }
-  test.assert_eq(n, 12)
+  test.assert_eq(n, 15)
 }
 
 function test_icon(): test.TestOutcome {
@@ -204,6 +291,10 @@ function main(): i32 {
   r = r.it("the title", test_title);
   r = r.it("the tiles", test_tiles);
   r = r.it("the colors of the tiles", test_tile_colors);
+  r = r.it("the numbers on the tiles", test_numbers);
+  r = r.it("the score of a move", test_gain);
+  r = r.it("the sizes of a board", test_sizes);
+  r = r.it("the buttons do not touch", test_buttons_do_not_touch);
   r = r.it("a move", test_move);
   r = r.it("the NEW button", test_new_button);
   r = r.it("the cards", test_cards);

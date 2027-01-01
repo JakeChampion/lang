@@ -20,7 +20,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/io\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		e2eharness.NetImports + e2eharness.NetCalls +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
@@ -63,7 +63,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
 		"    eprint(\"x\");\n" +
-		"    let rd: Reader = stdin();\n" +
+		"    let rd: Reader = io.stdin();\n" +
 		"    match (rd.read_chunk(64)) { Ok(_) => {}, Err(_) => {} }\n" +
 		"    let _ = rd.close();\n" +
 		"    return b.len();\n" +
@@ -166,7 +166,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_darwin_rb")
 
-	prog := "import \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/io\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		e2eharness.NetImports + e2eharness.NetCalls +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
@@ -199,7 +199,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
 		"    eprint(\"x\");\n" +
-		"    let rd: Reader = stdin();\n" +
+		"    let rd: Reader = io.stdin();\n" +
 		"    match (rd.read_chunk(64)) { Ok(_) => {}, Err(_) => {} }\n" +
 		"    let _ = rd.close();\n" +
 		"    return b.len();\n" +

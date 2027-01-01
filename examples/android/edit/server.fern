@@ -103,8 +103,8 @@ pub function closed(path: string): string {
   notice("textDocument/didClose", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "}}")
 }
 
-// Asks for the declarations of `path`. The server answers in order, so the
-// answer also tells that it has checked the last text.
+// Asks for the declarations of `path`. The problems of the last text can come
+// before the answer or after it.
 pub function (c: Client) outline(path: string): (Client, string) {
   c.ask(Outline, "textDocument/documentSymbol", "{\"textDocument\":{\"uri\":" + quote(uri(path)) + "}}")
 }
@@ -256,7 +256,8 @@ function problem(m: json.Document, n: i32): Problem {
 function reply(m: json.Document, result: i32, a: Ask): Answer {
   match a {
     Start => Ready,
-    Outline => Symbols(symbols(m, items(m, result), "")),
+    // The server answers null when syntax errors leave no declaration.
+    Outline => if result >= 0 && m.is_array(result) { Symbols(symbols(m, items(m, result), "")) } else { Nothing },
     Complete => Offers(items(m, member(m, result, "items")).map((n: i32): Offer => Offer { label: text_at(m, n, "label"), detail: text_at(m, n, "detail") })),
     Define => defined(m, result),
     Hover => Note(text_at(m, member(m, result, "contents"), "value")),

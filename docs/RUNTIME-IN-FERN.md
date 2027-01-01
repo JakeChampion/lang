@@ -21,8 +21,8 @@ opener, and the last leaf that had kept a register-ABI hand-asm
 `__fern_io_error` alive on arm64 (that copy is deleted; the bundle is the only
 one now), the two socket leaves that take only an fd (`tcp_close`,
 `tcp_accept`), `sleep_ms` + `poll` over the new `__syscall5`, and
-`proc_waitpid`, `timer_fd`, `tcp_listen`, `tcp_connect`, `tcp_recv`, and
-`proc_exec`. Each is ONE source across all three native
+`proc_waitpid_status`, `timer_fd`, `tcp_listen`, `tcp_connect`, `tcp_recv`, and
+`proc_exec_as`. Each is ONE source across all three native
 targets, with the syscall numbers, `AT_FDCWD`, open flag-sets and struct
 offsets coming from `asmcore.sysno` / `at_fdcwd` / `oflag` / `statoff` keyed
 by the target.
@@ -898,8 +898,8 @@ remainder splits three ways:
   attempts, a write, two read loops and a wait4, and every one of them is a
   three- or four-argument syscall the floor has had since the leaves. No
   primitive was added: `pipe2` and `dup3` are two `sysno` rows, `wait4` is the
-  call `proc_waitpid` already makes, envp comes from `__raw_environ()` as in
-  `proc_exec`, and the fork is the expression `rt_src_proc_fork` returns,
+  call `proc_waitpid_status` already makes, envp comes from `__raw_environ()` as in
+  `proc_exec_as`, and the fork is the expression `rt_src_proc_fork` returns,
   factored out as `fork_expr`. What made it look bigger than a leaf was its
   LENGTH, not its floor requirements.
 
@@ -951,7 +951,7 @@ leaf whose two targets disagree on the call itself, not just the number: Linux
 `select(0, NULL, NULL, NULL, &timeval)`, five arguments and microseconds rather
 than nanoseconds. `proc_fork` on arm64 Linux is its third consumer.
 
-`proc_waitpid` was the first leaf to need **no** per-target fork at all: `wait4`
+`proc_waitpid_status` was the first leaf to need **no** per-target fork at all: `wait4`
 takes four arguments everywhere and only the number moves. Its Darwin hand-asm
 carried a manual carry-flag check to turn `+errno` into `-errno`, which is not
 ported — `darwinize` already wraps every `__syscall*` with exactly that
@@ -994,7 +994,7 @@ have cost nothing, since `darwinize` already injects that fold around every
 to mark the child — and that is the entire content of the answer. A one-integer
 intrinsic cannot see a second return register.
 
-`proc_exec` has since moved too, and it is the one entry the audit table's
+`proc_exec_as` has since moved too, and it is the one entry the audit table's
 "args" column undersold: the syscall is a plain 3-argument `execve`, but the
 third argument is a `char **` the helper has to **build** — `__raw_alloc` for
 the array, a NUL-terminated copy of the path and of every element of the
@@ -1015,7 +1015,7 @@ hand-asm's `csel ... ge` did.
 All three are cheap to repeat, so they are worth naming.
 
 **Do not read arity off the registers a hand-asm body touches.** That gave
-the original `tcp_send` and `proc_exec` six arguments each; both used
+the original `tcp_send` and `proc_exec_as` six arguments each; both used
 three-argument syscalls, with extra registers serving their byte-copy loops.
 The later `tcp_send` move to six-argument `sendto` adds per-send SIGPIPE
 suppression, a separate requirement from that original audit.

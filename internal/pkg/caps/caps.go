@@ -111,7 +111,6 @@ var BuiltinCaps = map[string]string{
 
 	"subprocess":           "subprocess",
 	"proc_fork":            "subprocess",
-	"proc_waitpid":         "subprocess",
 	"proc_waitpid_nohang":  "subprocess",
 	"proc_waitpid_status":  "subprocess",
 	"proc_wait_any":        "subprocess",
@@ -120,7 +119,6 @@ var BuiltinCaps = map[string]string{
 	"__worker_exit":        "subprocess",
 	"__worker_reap":        "subprocess",
 	"__worker_unmap":       "subprocess",
-	"proc_exec":            "subprocess",
 	"proc_exec_as":         "subprocess",
 	"proc_new_session":     "subprocess",
 	"pty_open":             "subprocess",

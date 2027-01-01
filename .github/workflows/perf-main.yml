@@ -1,6 +1,6 @@
 name: Perf main
 
-# The Perf lane for each push to main, outside the suite of main.
+# The Perf lane for the newest main, outside the suite of main.
 #
 # scripts/rebank-main sets the baseline rows that main moved. It ran only as
 # the last job of the Perf lane in the suite of main (ci-main.yml). One suite
@@ -12,12 +12,11 @@ name: Perf main
 # This workflow measures main in about 15 minutes, and its rebank-main job
 # sets the rows. The suite of main still runs the Perf lane as a gate, and
 # records the reports.
+#
+# main-start.yml and the last job start the runs, as for ci-main.yml.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
-# One run is active and each push waits. main-newest.yml ends a run that has a
-# newer push behind it.
 concurrency:
   group: perf-main
   cancel-in-progress: false
@@ -29,6 +28,7 @@ permissions:
 jobs:
   newest:
     name: Newest
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/main-newest.yml
     permissions:
       actions: read
@@ -36,11 +36,18 @@ jobs:
   perf:
     name: Perf
     needs: newest
-    if: ${{ !cancelled() && needs.newest.outputs.superseded != 'true' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.newest.outputs.superseded != 'true' }}
     uses: ./.github/workflows/perf.yml
-    with:
-      record: false
     secrets: inherit
     # rebank-main pushes the commit that sets the rows.
     permissions:
       contents: write
+
+  next:
+    name: Next
+    needs: [newest, perf]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/main-next.yml
+    permissions:
+      actions: write
+      contents: read

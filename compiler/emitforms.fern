@@ -102,7 +102,7 @@ pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose
   if wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }
-  let core = stamped_core(watbin.wat_to_binary(wat), sub.switches);
+  let core = core_binary(wat, sub);
   let tbody = wit_decode.wit_section_body(watbin.hex_to_bytes(wit_proxy_world.proxy_world_payload()), 7);
   wit_compose.compose_http(tbody, core)
 }
@@ -132,14 +132,14 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
   let shape = wasm_ir.lowered_shape(full, sub.switches, util.append_all(sub.bodies, sub.extra));
   let framed = world.embedded && shape >= 0 && !declares_extern(full) && ap.asy.lifts.len() == 0;
   if framed && shape == 0 {
-    return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.PureFraming, sub)), sub.switches)), refused: "" };
+    return wit_compose.Composed { bytes: watbin.component_full(core_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.PureFraming, sub), sub)), refused: "" };
   }
   let core = wasm_ir.emit_core_or_error_sub(full, wasmframing.HostFraming, sub);
   if core.wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }
   if framed && wasm_ir.component_framable(core.needs) {
-    return wit_compose.Composed { bytes: framed_component(stamped_core(watbin.wat_to_binary(core.wat), sub.switches), shape), refused: "" };
+    return wit_compose.Composed { bytes: framed_component(core_binary(core.wat, sub), shape), refused: "" };
   }
   let tbody = wit_decode.wit_section_body(world.payload, 7);
   let exports: wit_compose.ExportDecl[] = [];
@@ -154,7 +154,7 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
       }
     }
   }
-  let c = wit_compose.compose_run_exports(tbody, stamped_core(watbin.wat_to_binary(core.wat), sub.switches), ap.asy, exports);
+  let c = wit_compose.compose_run_exports(tbody, core_binary(core.wat, sub), ap.asy, exports);
   if c.bytes.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "fern: -target wasm32-wasi: " + world.name + " cannot take this program: " + c.refused };
   }
@@ -338,12 +338,13 @@ function framed_component(core: i32[], shape: i32): i32[] {
   }
 }
 
-// A core module with the custom section `fern.build` appended: the build
-// manifest line that `fern -manifest` reads back. A component carries it in
-// its core module, so the component framing does not change.
-pub function stamped_core(core: i32[], sw: asmcore.Switches): i32[] {
+// The core module of `wat` with the custom section `fern.build` at its end: the
+// build manifest line that `fern -manifest` reads back. A component carries it
+// in its core module, so the component framing does not change.
+pub function core_binary(wat: string, sub: ircore.Sub): i32[] {
+  let core = watbin.wat_to_debug_binary(wat, sub.sources);
   let body = watbin.wname([], "fern.build");
-  for byte in asmcore.switches_manifest(sw) + "\n" {
+  for byte in asmcore.switches_manifest(sub.switches) + "\n" {
     body = body.append(byte as i32);
   }
   util.append_all(core, watbin.wsection(0, body))

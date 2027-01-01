@@ -2546,6 +2546,17 @@ pub function serialize_response_into(b: builder.Builder, method: string, version
   b.push_bytes_range(body, 0, body.len());
 }
 
+// The status that the three digits of `value` give, from 100 to 999.
+pub(package) function status_of(value: string): Option[i32] {
+  if value.len() != 3 || !value.is_digits() {
+    return None;
+  }
+  let Ok(n) = i32.from_text(value) else {
+    return None;
+  };
+  if n >= 100 { Some(n) } else { None }
+}
+
 pub function bodiless(status: i32): bool {
   status < 200 || status == 204 || status == 304
 }

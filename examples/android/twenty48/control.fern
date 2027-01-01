@@ -10,14 +10,19 @@ import "../arcade";
 import "../look";
 import "../scores";
 import "./board";
+import "./modes";
 import "./sound";
+import "./stats";
 import "./ui";
 
 // The input and output of the app. `read` gives "" for a file that does not
 // exist. `size` and `lock` take the pointer of a window. `request_frame`
 // asks for a Vsync event at the next frame of the display. `sound` plays a
 // sound of `board` for the largest power that the move made, and `quiet`
-// closes the audio stream. `random` gives the seed of a game.
+// closes the audio stream. `buzz` gives the short vibration of a key.
+// `random` gives the seed of a game. `today` gives the local day, counted from
+// 1970-01-01. `access` gives the items of the screen to an accessibility
+// service.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => (),
@@ -29,25 +34,42 @@ pub struct Device {
   request_frame: () => (),
   sound: (i32, i32) => (),
   quiet: () => (),
+  buzz: () => (),
   random: () => i32,
+  today: () => i32,
+  access: (android.AccessItem[]) => (),
 }
 
-// `time` is the seconds since the last move, and `last_ns` the time of the
-// last frame of its picture, or 0 before the first one. `live` tells that
-// the player can continue the game. `sure` tells that the next tap on the
-// NEW button starts a new game. `scores` is the table of the best scores,
-// and `place` the place in it of the game that ended. `top` is the height of
-// the part of the window that the system covers. `pressed` tells that a
-// finger is down and did not swipe, so its lift is a tap. `from_x` and
-// `from_y` are the place where it went down. `loaded` tells that the app
-// read its files. `asked` tells that a Vsync event comes. `shown` tells that
-// the window shows. `dirty` tells that the screen is not the picture of the
-// app.
+// The states of the finger on the window. DOWN: it did not move a tile, so
+// its lift can be a tap. MOVED: it moved the tiles in the direction
+// `last`. LIFTED: one of two fingers went up, so the place of the next event
+// is the start of a new swipe.
+const UP: i32 = 0;
+
+const DOWN: i32 = 1;
+
+const MOVED: i32 = 2;
+
+const LIFTED: i32 = 3;
+
+// `mode` is the board that the player chose, and `day` the day of the scores
+// of the board of the day. `time` is the seconds since the last move, and
+// `last_ns` the time of the last frame of its picture, or 0 before the first
+// one. `live` tells that the player can continue the game. `sure` tells that
+// the next press of the NEW button starts a new game. `scores` is the table of
+// the best scores, and `place` the place in it of the game that ended. `top`
+// is the height of the part of the window that the system covers. `finger` is
+// the state of the finger, and `from_x` and `from_y` are the start of its
+// swipe. `loaded` tells that the app read its files. `asked` tells that a
+// Vsync event comes. `shown` tells that the window shows. `dirty` tells that
+// the screen is not the picture of the app.
 pub struct App {
   dev: Device,
   window: usize,
   dir: string,
   page: i32,
+  mode: i32,
+  day: i32,
   game: board.Game,
   time: f64,
   last_ns: i64,
@@ -55,8 +77,10 @@ pub struct App {
   sure: bool,
   scores: i32[],
   place: i32,
+  stats: stats.Stats,
   top: i32,
-  pressed: bool,
+  finger: i32,
+  last: i32,
   from_x: f32,
   from_y: f32,
   sound: bool,
@@ -73,15 +97,19 @@ pub function new(dev: Device, dir: string): App {
     window: 0 as usize,
     dir: dir,
     page: arcade.TITLE,
-    game: board.new_game(1),
+    mode: modes.CLASSIC,
+    day: -1,
+    game: board.new_game(1, modes.side(modes.CLASSIC)),
     time: 0.0,
     last_ns: 0,
     live: false,
     sure: false,
     scores: [],
     place: -1,
+    stats: stats.none(),
     top: 0,
-    pressed: false,
+    finger: UP,
+    last: -1,
     from_x: 0.0f32,
     from_y: 0.0f32,
     sound: true,
@@ -91,9 +119,6 @@ pub function new(dev: Device, dir: string): App {
     dirty: true,
   }
 }
-
-// The text of the file of settings when the sound is off.
-const SOUND_OFF: string = "sound off\n";
 
 function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
@@ -127,14 +152,52 @@ pub function step(own s: App, e: android.Event): App {
 // The app with the values of its files. A game in the file continues.
 function loaded(own s: App): App {
   if s.loaded {
-    return s;
+    return today(s);
   }
-  let t = App { ...s, scores: scores.parse_scores(s.dev.read(s.dir + "/scores")), sound: s.dev.read(s.dir + "/settings") != SOUND_OFF, loaded: true };
-  if let Some(g) = board.parse(t.dev.read(t.dir + "/game")) {
-    log.info("2048: continued, score " + g.now.score.to_string());
-    return App { ...t, page: arcade.PLAYING, game: g, live: true };
+  let (sound, mode) = modes.parse_settings(read(s, "settings"));
+  let t = chosen(App { ...s, sound: sound, stats: stats.parse(read(s, "stats")), loaded: true }, mode);
+  if t.live {
+    log.info("2048: continued, score " + t.game.now.score.to_string());
+    return App { ...t, page: arcade.PLAYING };
   }
   t
+}
+
+function read(s: App, name: string): string {
+  s.dev.read(s.dir + "/" + name)
+}
+
+// The app with the board of `mode`, with its game and its scores from their
+// files. At a new day, the game and the scores of the day before end.
+function chosen(own s: App, mode: i32): App {
+  let text = read(s, modes.file("scores", mode));
+  let game = board.parse(read(s, modes.file("game", mode)), modes.side(mode));
+  let t = App { ...s, mode: mode, scores: scores.parse_scores(text), place: -1, live: false, sure: false, dirty: true };
+  if mode == modes.DAILY {
+    let day = t.dev.today();
+    t = App { ...t, day: day };
+    if modes.daily_day(text) != day {
+      if let Some(g) = game {
+        t = counted(t, g);
+        saved(t, modes.file("game", mode), "");
+      }
+      return App { ...t, scores: [] };
+    }
+  }
+  if let Some(g) = game {
+    return App { ...t, game: g, live: true };
+  }
+  t
+}
+
+// The app after the day changed: a page other than the page of the game has
+// the board of the new day.
+function today(own s: App): App {
+  if s.mode != modes.DAILY || s.page == arcade.PLAYING || s.day == s.dev.today() {
+    return s;
+  }
+  let mode = s.mode;
+  chosen(s, mode)
 }
 
 // The state after an event of the window.
@@ -169,10 +232,16 @@ function event(own s: App, e: android.Event): App {
     },
     android.Stop => {
       s.dev.quiet();
-      return App { ...s, shown: false, pressed: false };
+      return App { ...s, shown: false, finger: UP };
     },
     android.Touch(action, x, y) => {
       return touch(s, action, x, y);
+    },
+    android.Access(id, action) => {
+      if action == android.ACCESS_CLICK {
+        return accessed(s, id);
+      }
+      return s;
     },
     android.Key(code, action) => {
       return key(s, code, action);
@@ -188,25 +257,48 @@ function event(own s: App, e: android.Event): App {
 
 // The app with the game `g`, which goes in its file.
 function changed(own s: App, g: board.Game): App {
-  saved(s, "game", board.text(g));
+  saved(s, modes.file("game", s.mode), board.text(g));
   App { ...s, page: arcade.PLAYING, game: g, time: 0.0, last_ns: 0, live: true, sure: false, place: -1, dirty: true }
 }
 
-// A new game starts.
+// A new game starts. Each game of one day starts with the same board.
 function started(own s: App): App {
   log.info("2048: play");
-  let g = board.new_game(s.dev.random() as i64);
-  changed(s, g)
+  let t = today(App { ...s, page: arcade.TITLE });
+  let seed = t.dev.random() as i64;
+  if t.mode == modes.DAILY {
+    seed = modes.daily_seed(t.day);
+    saved(t, modes.file("scores", t.mode), scores_text(t, t.scores));
+  }
+  let g = board.new_game(seed, modes.side(t.mode));
+  changed(t, g)
 }
 
-// The score of the game goes in the table, and the game is not in its file.
+// The text of the file of the scores `table` of the mode.
+function scores_text(s: App, table: [i32]): string {
+  if s.mode == modes.DAILY {
+    return modes.daily_text(s.day, table);
+  }
+  scores.scores_text(table)
+}
+
+// The app with the game `g`, which ended, in its record.
+function counted(own s: App, g: board.Game): App {
+  let all = stats.counted(s.stats, g);
+  saved(s, "stats", stats.text(all));
+  App { ...s, stats: all }
+}
+
+// The score of the game goes in the table and in the record, and the game is
+// not in its file.
 function ranked(own s: App): App {
-  let score = s.game.now.score;
+  let g = s.game;
+  let score = g.now.score;
   let table = scores.ranked(s.scores, score);
-  saved(s, "scores", scores.scores_text(table));
-  saved(s, "game", "");
+  saved(s, modes.file("scores", s.mode), scores_text(s, table));
+  saved(s, modes.file("game", s.mode), "");
   log.info("2048: over, score " + score.to_string());
-  App { ...s, scores: table, place: scores.rank(table, score), live: false }
+  counted(App { ...s, scores: table, place: scores.rank(table, score), live: false }, g)
 }
 
 // A move in the direction `dir`.
@@ -219,27 +311,28 @@ function swiped(own s: App, dir: i32): App {
   if s.sound {
     s.dev.sound(sound.pick(g.sounds), board.largest_merge(g));
   }
+  if g.merged.len() > 0 {
+    s.dev.buzz();
+  }
   changed(s, g)
 }
 
 // The sound goes on or off, and the setting goes in its file.
 function toggled(own s: App): App {
   let on = !s.sound;
-  let text = SOUND_OFF;
   if on {
     log.info("2048: sound on");
-    text = "sound on\n";
   } else {
     log.info("2048: sound off");
     s.dev.quiet();
   }
-  saved(s, "settings", text);
+  saved(s, "settings", modes.settings_text(on, s.mode));
   App { ...s, sound: on, dirty: true }
 }
 
 function titled(own s: App): App {
   log.info("2048: title");
-  App { ...s, page: arcade.TITLE, sure: false, dirty: true }
+  today(App { ...s, page: arcade.TITLE, sure: false, dirty: true })
 }
 
 // The direction of a swipe by (`dx`, `dy`) pixels, or -1 when it is shorter
@@ -262,85 +355,187 @@ function swipe_dir(dx: f32, dy: f32, least: f32): i32 {
   board.UP
 }
 
-// A tap on the page of the game.
-function play_tap(own s: App, x: f32, y: f32): App {
-  let (w, h) = size(s);
-  let l = ui.layout(w, h, s.top);
-  if s.game.state == board.WON {
-    log.info("2048: gone on");
-    let g = board.gone_on(s.game);
-    return changed(s, g);
+// The player chose the board of `mode` on the title.
+function switched(own s: App, mode: i32): App {
+  log.info("2048: board " + modes.LABELS[mode]);
+  saved(s, "settings", modes.settings_text(s.sound, mode));
+  chosen(s, mode)
+}
+
+// The PLAY button: the game in the file continues, or a new one starts.
+function played(own s: App): App {
+  if !s.live {
+    return started(s);
   }
-  if look.contains(l.undo, x, y) {
-    if s.game.past.len() == 0 {
-      return App { ...s, sure: false, dirty: true };
-    }
+  log.info("2048: continued, score " + s.game.now.score.to_string());
+  App { ...s, page: arcade.PLAYING, dirty: true }
+}
+
+// A press of the NEW button. The first one only asks.
+function renewed(own s: App): App {
+  if s.sure {
+    return started(ranked(s));
+  }
+  log.info("2048: sure?");
+  App { ...s, sure: true, dirty: true }
+}
+
+// A press of the button `id`. 0 is a tap on no button.
+function pressed(own s: App, id: i32): App {
+  if s.page == arcade.PLAYING {
+    return play_pressed(s, id);
+  }
+  if id >= ui.MODE && id < ui.MODE + modes.LABELS.len() {
+    return switched(s, id - ui.MODE);
+  }
+  if id == ui.PLAY {
+    return played(s);
+  }
+  if id == ui.SOUND {
+    return toggled(s);
+  }
+  if id == ui.DONE {
+    return titled(s);
+  }
+  if id == ui.OPEN_SETTINGS {
+    log.info("2048: settings");
+    return App { ...s, page: arcade.SETTINGS, dirty: true };
+  }
+  if id == ui.OPEN_STATS {
+    log.info("2048: stats");
+    return App { ...s, page: ui.STATS, dirty: true };
+  }
+  s
+}
+
+// A press of the button `id` on the page of the game.
+function play_pressed(own s: App, id: i32): App {
+  if id == ui.NEW {
+    return renewed(s);
+  }
+  if id == ui.UNDO {
     log.info("2048: undo");
     let g = board.undone(s.game);
     return changed(s, g);
   }
-  if s.game.state == board.OVER {
+  if id == ui.GO_ON {
+    log.info("2048: gone on");
+    let g = board.gone_on(s.game);
+    return changed(s, g);
+  }
+  if id == ui.END {
     return App { ...ranked(s), page: arcade.ENDED, dirty: true };
   }
-  if look.contains(l.fresh, x, y) {
-    if s.sure {
-      return started(ranked(s));
-    }
-    log.info("2048: sure?");
-    return App { ...s, sure: true, dirty: true };
-  }
-  App { ...s, sure: false, dirty: true }
+  App { ...s, sure: false, dirty: s.dirty || s.sure }
 }
 
-// A tap at (`x`, `y`).
-function tap(own s: App, x: f32, y: f32): App {
-  if s.page == arcade.PLAYING {
-    return play_tap(s, x, y);
+// A press of the item `id` by an accessibility service. The item can be from
+// a screen that is gone, so a button that does not work now does nothing.
+function accessed(own s: App, id: i32): App {
+  if s.page == arcade.PLAYING && id >= ui.MOVE && id < ui.MOVE + 4 {
+    return swiped(s, id - ui.MOVE);
   }
   let (w, h) = size(s);
-  if s.page == arcade.SETTINGS {
-    if look.contains(arcade.sound_row(w, h), x, y) {
-      return toggled(s);
+  for b in ui.buttons(w, h, view(s)) {
+    if b.id == id {
+      return pressed(s, id);
     }
-    if look.contains(arcade.button(w, h), x, y) {
-      return titled(s);
-    }
-    return s;
   }
-  if s.page == arcade.TITLE && look.contains(arcade.settings_button(w, h), x, y) {
-    log.info("2048: settings");
-    return App { ...s, page: arcade.SETTINGS, dirty: true };
-  }
-  if s.live {
-    log.info("2048: continued, score " + s.game.now.score.to_string());
-    return App { ...s, page: arcade.PLAYING, dirty: true };
-  }
-  started(s)
+  s
 }
 
-// A finger on the window. A swipe on the page of the game is one move. The
-// lift of a finger that did not swipe is a tap.
+// The direction of the swipe of the finger to (`x`, `y`), or -1. A finger
+// that already moved the tiles must turn and go farther, so the end of one
+// swipe is not a second move.
+function turn(s: App, x: f32, y: f32): i32 {
+  let (w, h) = size(s);
+  let least = arcade.dp(w, h, 22);
+  if s.finger == MOVED {
+    least = arcade.dp(w, h, 48);
+  }
+  let dir = swipe_dir(x - s.from_x, y - s.from_y, least as f32);
+  if s.finger == MOVED && dir == s.last {
+    return -1;
+  }
+  dir
+}
+
+// Tells that a finger that moved the tiles still goes in the same direction,
+// more than it turns.
+function goes_on(s: App, x: f32, y: f32): bool {
+  let dx = x - s.from_x;
+  let dy = y - s.from_y;
+  let along = dx;
+  let across = dy.abs();
+  if s.last == board.LEFT {
+    along = -dx;
+  } else if s.last == board.DOWN {
+    along = dy;
+    across = dx.abs();
+  } else if s.last == board.UP {
+    along = -dy;
+    across = dx.abs();
+  }
+  along > 0.0f32 && along * 2.0f32 >= across
+}
+
+// A finger on the window. A swipe on the page of the game is one move, and a
+// turn of the finger is one more. A finger that went down and up on one
+// button, with no swipe, presses it.
 function touch(own s: App, action: i32, x: f32, y: f32): App {
   if s.window == 0 as usize {
     return s;
   }
   if action == 0 {
-    return App { ...s, pressed: true, from_x: x, from_y: y };
+    return App { ...s, finger: DOWN, from_x: x, from_y: y };
   }
-  if !s.pressed || action != 1 && action != 2 {
-    return App { ...s, pressed: s.pressed && action <= 2 };
+  if s.finger == UP || action == 5 {
+    return s;
   }
-  if s.page == arcade.PLAYING {
-    let (w, h) = size(s);
-    let dir = swipe_dir(x - s.from_x, y - s.from_y, arcade.dp(w, h, 22) as f32);
-    if dir >= 0 {
-      return swiped(App { ...s, pressed: false }, dir);
-    }
+  if action == 6 {
+    return App { ...s, finger: LIFTED };
   }
-  if action == 1 {
-    return tap(App { ...s, pressed: false }, x, y);
+  if action != 1 && action != 2 {
+    return App { ...s, finger: UP };
+  }
+  if s.finger == LIFTED && action == 2 {
+    // The direction -1 permits a swipe in each direction.
+    return App { ...s, finger: MOVED, last: -1, from_x: x, from_y: y };
+  }
+  let t = s;
+  if t.page == arcade.PLAYING && t.finger != LIFTED {
+    t = dragged(t, x, y);
+  }
+  if action == 2 {
+    return t;
+  }
+  if t.finger == DOWN {
+    return released(App { ...t, finger: UP }, x, y);
+  }
+  App { ...t, finger: UP }
+}
+
+// The app after the finger on the board went to (`x`, `y`).
+function dragged(own s: App, x: f32, y: f32): App {
+  let dir = turn(s, x, y);
+  if dir >= 0 {
+    return swiped(App { ...s, finger: MOVED, last: dir, from_x: x, from_y: y }, dir);
+  }
+  if s.finger == MOVED && goes_on(s, x, y) {
+    return App { ...s, from_x: x, from_y: y };
   }
   s
+}
+
+// The app after a finger that did not swipe went up at (`x`, `y`).
+function released(own s: App, x: f32, y: f32): App {
+  let (w, h) = size(s);
+  let v = view(s);
+  let id = ui.button_at(w, h, v, x, y);
+  if id != ui.button_at(w, h, v, s.from_x, s.from_y) {
+    id = 0;
+  }
+  pressed(s, id)
 }
 
 // The arrow keys move the tiles. The back key goes to the title, and it
@@ -371,7 +566,7 @@ function key(own s: App, code: i32, action: i32): App {
 // A frame of the display at `ns` nanoseconds: the tiles move by the time
 // since the last frame.
 function frame(own s: App, ns: i64): App {
-  if s.page != arcade.PLAYING || !ui.moves(s.game, s.time) {
+  if s.page != arcade.PLAYING || !ui.animates(s.game, s.time) {
     return s;
   }
   let dt = 1.0 / 60.0;
@@ -382,7 +577,7 @@ function frame(own s: App, ns: i64): App {
 }
 
 function view(s: App): ui.View {
-  ui.View { page: s.page, game: s.game, time: s.time, live: s.live, sure: s.sure, scores: s.scores, place: s.place, top: s.top, sound: s.sound }
+  ui.View { page: s.page, mode: s.mode, game: s.game, time: s.time, live: s.live, sure: s.sure, scores: s.scores, place: s.place, stats: s.stats, top: s.top, sound: s.sound }
 }
 
 function drawn(own s: App): App {
@@ -393,14 +588,18 @@ function drawn(own s: App): App {
   if f.width() == 0 {
     return s;
   }
-  ui.render(f, view(s));
+  let v = view(s);
+  ui.render(f, v);
   s.dev.post(f);
+  if !ui.moves(s.game, s.time) || s.page != arcade.PLAYING {
+    s.dev.access(ui.items(f.width(), f.height(), v));
+  }
   App { ...s, dirty: false }
 }
 
 // Tiles that move on a window that shows get each frame of the display.
 function framed(own s: App): App {
-  if s.asked || s.page != arcade.PLAYING || !ui.moves(s.game, s.time) || !s.shown || s.window == 0 as usize {
+  if s.asked || s.page != arcade.PLAYING || !ui.animates(s.game, s.time) || !s.shown || s.window == 0 as usize {
     return s;
   }
   s.dev.request_frame();

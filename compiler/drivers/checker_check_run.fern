@@ -302,6 +302,37 @@ function test_literal_instances(): test.TestOutcome {
   test.pass()
 }
 
+// The type arguments that the checker writes on the call that the function `fn`
+// of src returns.
+function returned_call_args(src: string, fn_name: string): string {
+  let mod = checker.annotate_module(parser.parse_module(lexer.tokenize(src)));
+  for fd in mod.funcs {
+    if fd.name != fn_name {
+      continue;
+    }
+    for st in fd.body {
+      if let ast.StmtReturn(r) = st {
+        if let ast.ExprCall(c) = r.value {
+          return c.type_args.join(", ");
+        }
+      }
+    }
+  }
+  "no such call"
+}
+
+function test_call_type_args(): test.TestOutcome {
+  let src = "function id[T](x: T): T { return x; } function same[T](x: T): T { return id(x); } function nested[T](x: T): T[] { return id([x]); } function main(): i32 { return id(same(1) + nested(2).len()); }";
+  let wants = [("same", "0_T"), ("nested", "0_T[]"), ("main", "i32")];
+  for (name, want) in wants {
+    let got = returned_call_args(src, name);
+    if got != want {
+      return test.fail("the call in " + name + " has the type arguments \"" + got + "\", want \"" + want + "\"");
+    }
+  }
+  test.pass()
+}
+
 function main(): i32 {
   let r = test.new("checker");
   r = r.it("statement types", test_statement_types);
@@ -311,5 +342,6 @@ function main(): i32 {
   r = r.it("let types", test_let_types);
   r = r.it("match and for types", test_head_types);
   r = r.it("literal instances", test_literal_instances);
+  r = r.it("call type arguments", test_call_type_args);
   r.finish()
 }

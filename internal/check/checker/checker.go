@@ -1533,10 +1533,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{},
 		Result: ast.NumberType{},
 	}
-	c.info.FuncSigs["proc_waitpid"] = &ast.FuncType{
-		Params: []ast.Type{ast.NumberType{}},
-		Result: ast.NumberType{},
-	}
 	c.info.FuncSigs["proc_waitpid_nohang"] = &ast.FuncType{
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.NumberType{},
@@ -1550,10 +1546,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Result: ast.NumberType{Width: 64, Signed: true},
 	}
 	c.info.FuncSigs["proc_wait_any_nohang"] = c.info.FuncSigs["proc_wait_any"]
-	c.info.FuncSigs["proc_exec"] = &ast.FuncType{
-		Params: []ast.Type{ast.StringType{}, ast.ArrayType{Elem: ast.StringType{}}},
-		Result: ast.NumberType{},
-	}
 	c.info.FuncSigs["proc_exec_as"] = &ast.FuncType{
 		Params: []ast.Type{ast.StringType{}, ast.ArrayType{Elem: ast.StringType{}}, ast.ArrayType{Elem: ast.StringType{}}},
 		Result: ast.NumberType{},
@@ -6436,6 +6428,9 @@ type checker struct {
 	// floatArms holds each part that settleArm settled as a branch of a
 	// float join. Its integer literal parts become floats.
 	floatArms map[ast.Expr]bool
+	// armLocals holds the integer literal local that gives a call or a read in
+	// such a branch its type.
+	armLocals map[ast.Expr]*litLocal
 	// keptInts holds each value that reads an integer literal local and that
 	// a float place did not make a float. It does not join a float branch.
 	keptInts map[ast.Expr]bool
@@ -6504,14 +6499,16 @@ type checker struct {
 	litFollowLeaders map[*ast.Call]map[int]*litLocal
 	litArraySteps    map[*ast.Call]litArrayStep
 	// openSteps holds the append and with calls that a read takes an element of.
-	openSteps         map[*ast.Call]bool
-	litIdents         map[*ast.Ident]*litLocal
-	litFloatIdents    map[*ast.Ident]*litLocal
-	litFloatFields    map[*ast.FieldAccess]*litLocal
-	litCompositeOf    map[*ast.Var][]*litLocal
-	litNestedOf       map[*ast.Var][]*litLocal
-	litFields         map[*ast.FieldAccess]*litLocal
-	settledReads      map[ast.Expr]ast.Type
+	openSteps      map[*ast.Call]bool
+	litIdents      map[*ast.Ident]*litLocal
+	litFloatIdents map[*ast.Ident]*litLocal
+	litFloatFields map[*ast.FieldAccess]*litLocal
+	litCompositeOf map[*ast.Var][]*litLocal
+	litNestedOf    map[*ast.Var][]*litLocal
+	litFields      map[*ast.FieldAccess]*litLocal
+	settledReads   map[ast.Expr]ast.Type
+	// readParts holds the results of litReadParts for the scan that runs now.
+	readParts         map[ast.Expr][]ast.Expr
 	litCompositeReads map[*ast.Ident]*ast.Var
 	openEnumLocals    map[*ast.Var]*scope
 	openCallLet       *ast.Call
@@ -11114,9 +11111,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"environ":                "process.environment from \"std/process\"",
 	"pipe":                   "process.new_pipe from \"std/process\"",
 	"proc_fork":              "process.fork from \"std/process\"",
-	"proc_exec":              "process.exec from \"std/process\"",
 	"proc_exec_as":           "process.exec_as from \"std/process\"",
-	"proc_waitpid":           "process.wait_for from \"std/process\"",
 	"proc_waitpid_nohang":    "process.try_wait from \"std/process\"",
 	"proc_waitpid_status":    "process.wait_for from \"std/process\"",
 	"proc_wait_any":          "process.wait_any from \"std/process\"",
@@ -16009,6 +16004,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		return nil
 	case *ast.Call:
+		// A second check sees the type that the local has now.
+		c.stampLocalStep(n)
 		c.keepLitFuncValue(n.Callee)
 		c.noteLitFuncArgs(n, s)
 		defer c.settleLitFuncArgs(n)
@@ -16978,7 +16975,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
-				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), destSub)
+				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -17219,7 +17216,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else {
 					n.TypeArgs = args
 				}
-				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				litFt := ft
+				if c.openReceiverBesideFunc(n, genericFn, declaredFt, recvIsArg0) {
+					// ft has the types of the receiver in place of the type parameters.
+					litFt = declaredFt
+				}
+				c.followLiteralTypeArgs(n, genericFn, litFt, argTypes, recvIsArg0, sub)
 				var result ast.Type
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
 					result = c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
@@ -18013,7 +18015,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
 			return nil
 		}
-		result = c.floatArmsType(result, n.Then, n.Else)
+		result = c.floatArmsType(want, result, n.Then, n.Else)
 		if isFloat(result) {
 			n.IsFloat = true
 		}
@@ -18022,7 +18024,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
 			result = own
-		} else if thenT, elseT := c.keptIntCallsOr(n.Then, result, nil), c.keptIntCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
+		} else if thenT, elseT := c.keptArmCallsOr(n.Then, result, nil), c.keptArmCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
 		}
@@ -18055,7 +18057,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !c.settleJoin(joined, bodies, result) {
 			return nil
 		}
-		result = c.floatArmsType(result, bodies...)
+		result = c.floatArmsType(want, result, bodies...)
 		for _, arm := range n.Arms {
 			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
 				own := c.armOwnType(arm.Body)
@@ -18933,6 +18935,9 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 	case *ast.FieldAccess, *ast.Index:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && len(locals) > 0 && c.readsLiteralPart(e)
+	case *ast.Call:
+		locals, open := c.litTreeLocals(e, nil)
+		return open && firstLocal(locals) != nil
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -19936,6 +19941,9 @@ func (c *checker) settleInt(e ast.Expr, hn ast.NumberType) {
 }
 
 func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
+	if c.unjoined[e] {
+		return
+	}
 	width := hn.NormalWidth()
 	isUnsigned := !hn.IsSigned()
 	switch x := e.(type) {
@@ -21570,6 +21578,15 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			call.TypeArgs[i] = want
 			continue
 		}
+		if !open && settledNumeric(want) && isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i])) && c.openBesideFunc(call, fn, tp) {
+			call.TypeArgs[i] = want
+			for j, p := range fn.Params {
+				if j < len(call.Args) && typeMentionsParam(p.Type, tp) {
+					c.settleBesideFunc(fn, call, j, tp, want)
+				}
+			}
+			continue
+		}
 		// A float of the receiver, or one that a read gives, keeps its type at an
 		// integer destination. The destination then refuses the result.
 		ofRecv := call.Method != nil && typeMentionsParam(fn.Params[0].Type, tp) && !c.integerReceiver(call, fn, tp)
@@ -21722,7 +21739,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	var leader *litLocal
 	kept := false
 	own := func(i int) ast.Type {
-		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault())
+		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault(), false)
 		if t == nil {
 			return types[i]
 		}
@@ -21754,7 +21771,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 		leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
 	}
 	// The type of the array follows the literal local.
-	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}); t != nil {
+	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}, false); t != nil {
 		return t
 	}
 	return first
@@ -21770,7 +21787,7 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 		if arm == nil {
 			continue
 		}
-		own := c.keptIntCallsOr(arm.Body, join, join)
+		own := c.keptArmCallsOr(arm.Body, join, join)
 		if first == nil {
 			first = own
 		} else if !ast.Equal(own, first) {
@@ -21784,7 +21801,16 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 // keptIntCallsOr is the type that keptIntCallsType gives e, or other when
 // that type is nil.
 func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
-	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault()); t != nil {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault(), false); t != nil {
+		return t
+	}
+	return other
+}
+
+// keptArmCallsOr is keptIntCallsOr for the branch e of a value if or match. A
+// branch converts a call that is a whole number value to a float.
+func (c *checker) keptArmCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault(), true); t != nil {
 		return t
 	}
 	return other
@@ -21793,8 +21819,9 @@ func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
 // keptIntCallsType is want with the type that keptIntCallType gives a generic
 // call that e yields, as a whole value or as a part of a tuple or array
 // literal. It also gives the literal group of that call. Each is nil when e
-// yields no such call.
-func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
+// yields no such call. arm is true for a branch of a value if or match, which
+// converts a call that is a whole number value.
+func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type, arm bool) (ast.Type, *litLocal) {
 	for _, leaf := range valueLeaves(e) {
 		switch x := leaf.(type) {
 		case *ast.TupleLit:
@@ -21805,7 +21832,7 @@ func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *
 			var leader *litLocal
 			elems := slices.Clone(wt.Elems)
 			for i, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open); t != nil {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open, arm); t != nil {
 					elems[i] = t
 					leader = cmp.Or(leader, ll)
 				} else if isFloat(wt.Elems[i]) && c.intLiteralTree(el) {
@@ -21823,12 +21850,15 @@ func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *
 				continue
 			}
 			for _, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wa.Elem, open); t != nil {
+				if t, ll := c.keptIntCallsType(el, wa.Elem, open, false); t != nil {
 					wa.Elem = t
 					return wa, ll
 				}
 			}
 		default:
+			if arm && isFloat(want) {
+				continue
+			}
 			if t, ll := c.keptIntCallType(leaf, want, open); t != nil {
 				return t, ll
 			}
@@ -22029,9 +22059,12 @@ func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[i
 // refusedBesideFunc does refuseFloatArgs for a function call in which a lambda
 // with a literal result also binds tp, such as `pick(Some(3.5), () => 4)`.
 func (c *checker) refusedBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
-	if call.Method != nil {
-		return false
-	}
+	return call.Method == nil && c.openBesideFunc(call, fn, tp) && c.refuseFloatArgs(call, fn, tp, want, refused)
+}
+
+// openBesideFunc reports that a lambda with a literal result binds the type
+// parameter tp of fn in call, and that each other argument that binds tp is open.
+func (c *checker) openBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string) bool {
 	beside := false
 	for j, p := range fn.Params {
 		if j >= len(call.Args) || !typeMentionsParam(p.Type, tp) {
@@ -22043,7 +22076,17 @@ func (c *checker) refusedBesideFunc(call *ast.Call, fn *ast.FuncDecl, tp string,
 			return false
 		}
 	}
-	return beside && c.refuseFloatArgs(call, fn, tp, want, refused)
+	return beside
+}
+
+// settleBesideFunc gives argument j of call, a literal or a lambda with a
+// literal result, the type want for the type parameter tp of fn.
+func (c *checker) settleBesideFunc(fn *ast.FuncDecl, call *ast.Call, j int, tp string, want ast.Type) {
+	if c.literalFuncResult(fn.Params[j].Type, tp, call.Args[j]) {
+		c.settleLitFuncValue(call.Args[j], &ast.FuncType{Result: want})
+		return
+	}
+	c.settleParamParts(fn, call, j, tp, want)
 }
 
 // floatArg is an argument j that gives a float literal where an integer

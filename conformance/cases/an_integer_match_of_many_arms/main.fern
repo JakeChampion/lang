@@ -1,0 +1,397 @@
+import "std/array";
+
+@noinline
+function dense(x: i32): string {
+  match x {
+    0 => "dense0",
+    1 => "dense1",
+    2 => "dense2",
+    3 => "dense3",
+    4 => "dense4",
+    5 => "dense5",
+    6 => "dense6",
+    7 => "dense7",
+    8 => "dense8",
+    9 => "dense9",
+    10 => "dense10",
+    11 => "dense11",
+    _ => "dense_",
+  }
+}
+
+@noinline
+function sparse(x: i32): string {
+  match x {
+    -2147483648 => "sparse0",
+    -900 => "sparse1",
+    1 => "sparse2",
+    100 => "sparse3",
+    1000 => "sparse4",
+    5000 => "sparse5",
+    7000 => "sparse6",
+    9000 => "sparse7",
+    12000 => "sparse8",
+    90000 => "sparse9",
+    1000000 => "sparse10",
+    2147483647 => "sparse11",
+    _ => "sparse_",
+  }
+}
+
+@noinline
+function mixed(x: i32): string {
+  match x {
+    40 => "mixed0",
+    41 => "mixed1",
+    42 => "mixed2",
+    43 => "mixed3",
+    44 => "mixed4",
+    45 => "mixed5",
+    -7 => "mixed6",
+    -6 => "mixed7",
+    1000 => "mixed8",
+    1001 => "mixed9",
+    1003 => "mixed10",
+    2000 => "mixed11",
+    3 | 5 | 7 | 9 => "mixed12",
+    600 | 601 | 602 | 603 | 604 | 605 => "mixed13",
+    _ => "mixed_",
+  }
+}
+
+@noinline
+function below(x: i32): string {
+  match x {
+    -6 => "below0",
+    -5 => "below1",
+    -4 => "below2",
+    -3 => "below3",
+    -2 => "below4",
+    -1 => "below5",
+    -20 => "below6",
+    -1000 => "below7",
+    _ => "below_",
+  }
+}
+
+@noinline
+function byte(x: u8): string {
+  match x {
+    0 => "byte0",
+    1 => "byte1",
+    2 => "byte2",
+    3 => "byte3",
+    4 => "byte4",
+    97 => "byte5",
+    98 => "byte6",
+    99 => "byte7",
+    100 => "byte8",
+    101 => "byte9",
+    102 => "byte10",
+    255 => "byte11",
+    _ => "byte_",
+  }
+}
+
+@noinline
+function half(x: i16): string {
+  match x {
+    -32768 => "half0",
+    -32767 => "half1",
+    -32766 => "half2",
+    -32765 => "half3",
+    -32764 => "half4",
+    -32763 => "half5",
+    0 => "half6",
+    32767 => "half7",
+    _ => "half_",
+  }
+}
+
+@noinline
+function uhalf(x: u16): string {
+  match x {
+    65535 => "uhalf0",
+    65534 => "uhalf1",
+    65533 => "uhalf2",
+    65532 => "uhalf3",
+    65531 => "uhalf4",
+    0 => "uhalf5",
+    1 => "uhalf6",
+    40000 => "uhalf7",
+    _ => "uhalf_",
+  }
+}
+
+@noinline
+function word(x: u32): string {
+  match x {
+    0 => "word0",
+    1 => "word1",
+    2147483647 => "word2",
+    2147483648 => "word3",
+    2147483649 => "word4",
+    4294967291 => "word5",
+    4294967292 => "word6",
+    4294967293 => "word7",
+    4294967294 => "word8",
+    4294967295 => "word9",
+    _ => "word_",
+  }
+}
+
+@noinline
+function wide(x: i64): string {
+  match x {
+    -9223372036854775808 => "wide0",
+    -9223372036854775807 => "wide1",
+    -1 => "wide2",
+    0 => "wide3",
+    1 => "wide4",
+    2 => "wide5",
+    3 => "wide6",
+    4 => "wide7",
+    5 => "wide8",
+    4294967296 => "wide9",
+    4294967297 => "wide10",
+    4294967298 => "wide11",
+    4294967299 => "wide12",
+    4294967300 => "wide13",
+    9223372036854775807 => "wide14",
+    _ => "wide_",
+  }
+}
+
+@noinline
+function uwide(x: u64): string {
+  match x {
+    0 => "uwide0",
+    1 => "uwide1",
+    2 => "uwide2",
+    3 => "uwide3",
+    4 => "uwide4",
+    5 => "uwide5",
+    4294967296 => "uwide6",
+    4294967301 => "uwide7",
+    9223372036854775806 => "uwide8",
+    9223372036854775807 => "uwide9",
+    _ => "uwide_",
+  }
+}
+
+// Each test has its own work, in the order of the tests.
+@noinline
+function ordered(x: i32, seen: Cell[i32]): i32 {
+  if x == 1 {
+    return 10;
+  }
+  if x == 2 {
+    return 20;
+  }
+  seen.set(seen.get() + 1);
+  if x == 3 {
+    return 30;
+  }
+  if x == 2 {
+    return 21;
+  }
+  if x != 4 {
+    if x == 5 {
+      return 50;
+    }
+    if x == 6 {
+      return 60;
+    }
+    if x == 7 {
+      return 70;
+    }
+    return 0;
+  }
+  40
+}
+
+// The arms move owned values, and each one changes the array in its own way.
+@noinline
+function step(own xs: string[], x: i32): string[] {
+  match x {
+    10 => xs.append("ten"),
+    11 => xs.with(0, "eleven"),
+    12 => [],
+    13 => xs.append("thirteen").append(xs[0]),
+    14 => { let t = xs; t.append("fourteen") },
+    15 => ["only"],
+    _ => xs,
+  }
+}
+
+// A loop with a state number, as a state machine has.
+@noinline
+function machine(n: i32): i32 {
+  let state = 0;
+  let sum = 0;
+  for i in 0..n {
+    match state {
+      0 => {
+        state = 3;
+        sum += 1;
+      },
+      1 => {
+        state = 4;
+        sum += i;
+      },
+      2 => {
+        state = 0;
+        sum *= 3;
+      },
+      3 => {
+        state = 5;
+      },
+      4 => {
+        if i % 2 == 0 {
+          continue;
+        }
+        state = 2;
+      },
+      5 => {
+        state = 1;
+        sum ^= 21;
+      },
+      _ => {
+        break;
+      }
+    }
+    sum %= 100003;
+  }
+  sum
+}
+
+// The first compare leaves the flags for the second one.
+@noinline
+function order(x: i64, y: i64): i32 {
+  if x == y {
+    return 0;
+  }
+  if x < y {
+    return -1;
+  }
+  1
+}
+
+@noinline
+function uorder(x: u32, y: u32): i32 {
+  if x == y { 0 } else if x < y { -1 } else { 1 }
+}
+
+@noinline
+function near(x: i32): i32 {
+  if x < 7000 {
+    return 1;
+  }
+  if x == 7000 {
+    return 2;
+  }
+  if x > 7001 {
+    return 3;
+  }
+  4
+}
+
+// The test of the loop is on the sign, and the first test of the body is on the
+// same value.
+@noinline
+function signs(xs: i32[], n: i32): i32 {
+  let sum = 0;
+  let i = 0;
+  let v = xs[0];
+  while v >= 0 {
+    if v > 0 {
+      sum = sum + v;
+    } else {
+      sum = sum + 1000;
+    }
+    i = i + 1;
+    v = xs[i % n];
+  }
+  sum
+}
+
+function main(): i32 {
+  print(f"{signs([0, 5, 0, 7, -1], 5)}");
+  let dense_in: i32[] = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  let dense_out = "";
+  for x in dense_in {
+    dense_out = dense_out + " " + dense(x);
+  }
+  print(dense_out);
+  let sparse_in: i32[] = [-2147483648, -2147483647, -901, -900, -899, 0, 1, 2, 99, 100, 101, 999, 1000, 1001, 4999, 5000, 5001, 6999, 7000, 7001, 8999, 9000, 9001, 11999, 12000, 12001, 89999, 90000, 90001, 999999, 1000000, 1000001, 2147483646, 2147483647];
+  let sparse_out = "";
+  for x in sparse_in {
+    sparse_out = sparse_out + " " + sparse(x);
+  }
+  print(sparse_out);
+  let mixed_in: i32[] = [-8, -7, -6, -5, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 39, 40, 41, 44, 45, 46, 599, 600, 601, 604, 605, 606, 999, 1000, 1001, 1002, 1003, 1004, 1999, 2000, 2001];
+  let mixed_out = "";
+  for x in mixed_in {
+    mixed_out = mixed_out + " " + mixed(x);
+  }
+  print(mixed_out);
+  let below_in: i32[] = [-2147483648, -2147483647, -1001, -1000, -999, -21, -20, -19, -7, -6, -5, -2, -1, 0, 2147483646, 2147483647];
+  let below_out = "";
+  for x in below_in {
+    below_out = below_out + " " + below(x);
+  }
+  print(below_out);
+  let byte_in: u8[] = [0, 1, 3, 4, 5, 96, 97, 98, 101, 102, 103, 254, 255];
+  let byte_out = "";
+  for x in byte_in {
+    byte_out = byte_out + " " + byte(x);
+  }
+  print(byte_out);
+  let half_in: i16[] = [-32768, -32767, -32764, -32763, -32762, -1, 0, 1, 32766, 32767];
+  let half_out = "";
+  for x in half_in {
+    half_out = half_out + " " + half(x);
+  }
+  print(half_out);
+  let uhalf_in: u16[] = [0, 1, 2, 32767, 32768, 32769, 39999, 40000, 40001, 65530, 65531, 65532, 65534, 65535];
+  let uhalf_out = "";
+  for x in uhalf_in {
+    uhalf_out = uhalf_out + " " + uhalf(x);
+  }
+  print(uhalf_out);
+  let word_in: u32[] = [0, 1, 2, 2147483646, 2147483647, 2147483648, 2147483649, 2147483650, 4294967290, 4294967291, 4294967292, 4294967294, 4294967295];
+  let word_out = "";
+  for x in word_in {
+    word_out = word_out + " " + word(x);
+  }
+  print(word_out);
+  let wide_in: i64[] = [-9223372036854775808, -9223372036854775807, -9223372036854775806, -4294967297, -4294967296, -4294967295, -1, 0, 1, 4, 5, 6, 4294967295, 4294967296, 4294967297, 4294967299, 4294967300, 4294967301, 4294967305, 4294967306, 4294967307, 9223372036854775806, 9223372036854775807];
+  let wide_out = "";
+  for x in wide_in {
+    wide_out = wide_out + " " + wide(x);
+  }
+  print(wide_out);
+  let uwide_in: u64[] = [0, 1, 4, 5, 6, 4294967295, 4294967296, 4294967297, 4294967300, 4294967301, 4294967302, 9223372036854775806, 9223372036854775807, 9223372036854775808, 9223372036854775810, 9223372036854775811, 9223372036854775812, 18446744073709551614, 18446744073709551615];
+  let uwide_out = "";
+  for x in uwide_in {
+    uwide_out = uwide_out + " " + uwide(x);
+  }
+  print(uwide_out);
+  let seen = cell_new(0);
+  let sum = 0;
+  for x in 0..9 {
+    sum = sum * 7 % 10007 + ordered(x, seen);
+  }
+  print(f"{sum} {seen.get()}");
+  let xs = ["a"];
+  let kept = xs;
+  for x in [10, 9, 13, 11, 14, 16, 10] {
+    xs = step(xs, x);
+  }
+  print(xs.join(",") + " " + kept.join(","));
+  print(step(step(xs, 12), 15).join(","));
+  print(f"{machine(5000)}");
+  print(f"{order(3, 3)} {order(-9223372036854775808, 9223372036854775807)} {order(5, 4)} {uorder(4000000000, 5)} {uorder(5, 4000000000)} {uorder(7, 7)}");
+  print(f"{near(6999)} {near(7000)} {near(7001)} {near(7002)}");
+  0
+}
