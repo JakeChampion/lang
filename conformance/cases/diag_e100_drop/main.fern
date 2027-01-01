@@ -1,0 +1,15 @@
+// spec: WK-01
+// A value with a `Drop` owns what its `drop` releases, so a copy in a worker
+// would be a second owner.
+
+import "std/builder";
+import "std/worker";
+
+function main(): i32 {
+    let b = builder.new(64);
+    let w = worker.spawn((): i32 => {
+        b.push("from the worker");
+        1
+    });
+    return w.join();
+}

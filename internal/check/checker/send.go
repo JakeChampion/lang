@@ -137,6 +137,8 @@ func (c *checker) paramBoundSend(name string) bool {
 	return false
 }
 
+const sendDropReason = "a value with a `Drop` owns what its `drop` releases, and a copy would make a second owner"
+
 func (c *checker) sendUnsafeStructReason(v ast.StructType, seen map[string]bool) string {
 	if v.Name == "Cell" {
 		return "a Cell is shared by aliasing"
@@ -149,6 +151,9 @@ func (c *checker) sendUnsafeStructReason(v ast.StructType, seen map[string]bool)
 	}
 	if sd, ok := c.info.Structs[v.Name]; ok && sd.MustConsume {
 		return "a @must_consume value carries an obligation that a copy would double"
+	}
+	if c.hasDropImpl(v.Name) {
+		return sendDropReason
 	}
 	seen[v.Name] = true
 	defer delete(seen, v.Name)
@@ -174,6 +179,9 @@ func (c *checker) sendUnsafeEnumReason(v ast.EnumType, seen map[string]bool) str
 	}
 	if ed, ok := c.info.Enums[v.Name]; ok && ed.MustConsume {
 		return "a @must_consume value carries an obligation that a copy would double"
+	}
+	if c.hasDropImpl(v.Name) {
+		return sendDropReason
 	}
 	seen[v.Name] = true
 	defer delete(seen, v.Name)
