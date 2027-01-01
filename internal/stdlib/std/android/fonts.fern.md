@@ -325,7 +325,7 @@ pub function italic(font: truetype.Font, found: Found, weight: i32, real: bool):
 
 // The font of the system that is nearest to `family` and `weight`. `ctx`
 // is the context of the app.
-pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
+pub function find(ctx: android.App, family: string, weight: i32): Option[Found] {
   if android.sdk_version(ctx) < 29 {
     return find_in(SYSTEM_DIR, family, weight);
   }
@@ -338,7 +338,7 @@ pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
 // The font of the system for italic text that is nearest to `family` and
 // `weight`, and true when the font has an italic design. A family with no
 // italic design gives its upright font and false.
-pub function find_italic(ctx: usize, family: string, weight: i32): Option[(Found, bool)] {
+pub function find_italic(ctx: android.App, family: string, weight: i32): Option[(Found, bool)] {
   if android.sdk_version(ctx) < 29 {
     return find_italic_in(SYSTEM_DIR, family, weight);
   }
@@ -355,8 +355,12 @@ function matched(family: string, weight: i32, italic: bool): Option[(Found, bool
   // text.
   let text = jni.cstr("A");
   let font = c_matcher_match(matcher, name, text, 1, 0 as usize);
-  jni.free_buffer(text);
-  jni.free_buffer(name);
+  unsafe {
+    jni.free_buffer(text);
+  }
+  unsafe {
+    jni.free_buffer(name);
+  }
   c_matcher_destroy(matcher);
   if font == 0 as usize {
     return None;
@@ -372,7 +376,7 @@ function matched(family: string, weight: i32, italic: bool): Option[(Found, bool
 
 // The fonts to try for the code point `cp` in `family` and `weight`, in
 // order. `ctx` is the context of the app.
-pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[] {
+pub function fallbacks(ctx: android.App, family: string, weight: i32, cp: i32): Found[] {
   if android.sdk_version(ctx) < 29 {
     let Ok(xml) = read_file(FONTS_XML) else {
       return [];
@@ -384,8 +388,12 @@ pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[
   c_matcher_set_style(matcher, weight, 0);
   let text = utf16_of(cp);
   let font = c_matcher_match(matcher, name, text, if cp >= 65536 { 2 } else { 1 }, 0 as usize);
-  jni.free_buffer(text);
-  jni.free_buffer(name);
+  unsafe {
+    jni.free_buffer(text);
+  }
+  unsafe {
+    jni.free_buffer(name);
+  }
   c_matcher_destroy(matcher);
   if font == 0 as usize {
     return [];
@@ -405,8 +413,9 @@ function utf16_of(cp: i32): usize {
     let v = cp - 65536;
     units = 55296 | v >> 10 | (56320 | v & 1023) << 16;
   }
-  let buf: usize = jni.jvalue_alloc(1);
+  let buf = jni.alloc_buffer(8);
   unsafe {
+    __store_i64(buf, 0i64);
     __store_i32(buf, units);
   }
   buf

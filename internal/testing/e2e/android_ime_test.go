@@ -20,92 +20,106 @@ func TestAndroidIme(t *testing.T) {
 import "std/android/ime";
 import "std/jni";
 const KEYS: string = "dev.fern.imetest.Keys";
-pub function make(e: usize, service: usize): usize {
-  return ime.input_view(unsafe { jni.env_from_raw(e) }, service, "dev.fern.imetest.Board", 240, 0 as usize);
+pub function make(e: usize, service: jni.Object): usize {
+  return unsafe { ime.input_view(unsafe { jni.env_from_raw(e) }, service, "dev.fern.imetest.Board", 240, 0 as usize) };
 }
-pub function on_start(e: usize, service: usize, info: usize, restarting: i32): () {
+pub function on_start(e: usize, service: jni.Object, info: jni.Object, restarting: i32): () {
   ime.started(unsafe { jni.env_from_raw(e) }, service, info, restarting as u8);
 }
 pub function on_finish(e: usize): () {
   ime.finished(unsafe { jni.env_from_raw(e) });
 }
-pub function on_config(e: usize, service: usize, config: usize): () {
+pub function on_config(e: usize, service: jni.Object, config: jni.Object): () {
   ime.configured(unsafe { jni.env_from_raw(e) }, service, config);
 }
-pub function on_select(e: usize, service: usize, start: i32, end: i32): () {
+pub function on_select(e: usize, service: jni.Object, start: i32, end: i32): () {
   ime.selected(unsafe { jni.env_from_raw(e) }, service, 4, 4, start, end, -1, -1);
 }
-pub function on_destroy(e: usize, service: usize): () {
+pub function on_destroy(e: usize, service: jni.Object): () {
   ime.destroyed(unsafe { jni.env_from_raw(e) }, service);
 }
-pub function on_message(e: usize, service: usize, msg: usize): i32 {
+pub function on_message(e: usize, service: jni.Object, msg: jni.Object): i32 {
   return ime.message(unsafe { jni.env_from_raw(e) }, service, msg) as i32;
 }
-pub function on_surface(e: usize, view: usize, holder: usize): () {
+pub function on_surface(e: usize, view: jni.Object, holder: jni.Object): () {
   ime.surface_created(unsafe { jni.env_from_raw(e) }, view, holder);
 }
-pub function on_size(e: usize, view: usize, holder: usize, width: i32, height: i32): () {
+pub function on_size(e: usize, view: jni.Object, holder: jni.Object, width: i32, height: i32): () {
   ime.surface_changed(unsafe { jni.env_from_raw(e) }, view, holder, 1, width, height);
 }
-pub function on_gone(e: usize, view: usize, holder: usize): () {
+pub function on_gone(e: usize, view: jni.Object, holder: jni.Object): () {
   ime.surface_destroyed(unsafe { jni.env_from_raw(e) }, view, holder);
 }
-pub function on_measure(e: usize, view: usize, width_spec: i32): () {
+pub function on_measure(e: usize, view: jni.Object, width_spec: i32): () {
   ime.measured(unsafe { jni.env_from_raw(e) }, view, width_spec, 0);
 }
-pub function on_insets(e: usize, view: usize, insets: usize): usize {
+pub function on_insets(e: usize, view: jni.Object, insets: jni.Object): usize {
   return ime.insets(unsafe { jni.env_from_raw(e) }, view, insets);
 }
-pub function on_touch(e: usize, view: usize, motion: usize): i32 {
+pub function on_touch(e: usize, view: jni.Object, motion: jni.Object): i32 {
   return ime.touched(unsafe { jni.env_from_raw(e) }, view, motion) as i32;
 }
 function flag(on: bool): i32 {
   return if (on) { 1 } else { 0 };
 }
-pub function do_commit(ctx: usize): i32 {
+pub function do_commit(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.commit(ctx, KEYS, "Hello"));
 }
-pub function do_compose(ctx: usize): i32 {
+pub function do_compose(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.compose(ctx, KEYS, "wor"));
 }
-pub function do_finish(ctx: usize): i32 {
+pub function do_finish(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.finish(ctx, KEYS));
 }
-pub function do_delete(ctx: usize, before: i32, after: i32): i32 {
+pub function do_delete(raw: usize, before: i32, after: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.delete(ctx, KEYS, before, after));
 }
-pub function do_replace(ctx: usize, before: i32, live: i32, composed: i32): i32 {
+pub function do_replace(raw: usize, before: i32, live: i32, composed: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.replace(ctx, KEYS, before, live, "now\nyes", if (composed != 0) { " and" } else { "" }));
 }
-pub function do_ask(ctx: usize, n: i32): i32 {
+pub function do_ask(raw: usize, n: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.ask_before(ctx, KEYS, n));
 }
-pub function do_act(ctx: usize, action: i32): i32 {
+pub function do_act(raw: usize, action: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let editor = ime.Editor { input_type: 1, options: action, restarting: false };
   let Some(a) = editor.action() else { return 0; };
   return flag(ime.act(ctx, KEYS, a));
 }
-pub function do_key(ctx: usize): i32 {
+pub function do_key(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.key(ctx, KEYS, 21));
 }
-pub function do_erase(ctx: usize): i32 {
+pub function do_erase(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.erase(ctx, KEYS));
 }
-pub function do_tap(ctx: usize): i32 {
+pub function do_tap(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.tap(ctx, KEYS));
 }
-pub function do_sound(ctx: usize, k: i32): i32 {
+pub function do_sound(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let sounds: ime.Sound[] = [ime.KeySound, ime.SpaceSound, ime.DeleteSound, ime.EnterSound];
   return flag(ime.sound(ctx, KEYS, sounds[k]));
 }
-pub function do_edit(ctx: usize, k: i32): i32 {
+pub function do_edit(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let edits: ime.Edit[] = [ime.SelectAll, ime.Cut, ime.Copy, ime.Paste, ime.Undo, ime.Redo];
   return flag(ime.edit(ctx, KEYS, edits[k]));
 }
-pub function do_bar(ctx: usize, light: i32): i32 {
+pub function do_bar(raw: usize, light: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (ime.light_bar(ctx, "dev.fern.imetest.Keys", light != 0)) { 1 } else { 0 };
 }
-pub function do_resize(ctx: usize, dp: i32): i32 {
+pub function do_resize(raw: usize, dp: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.resize(ctx, KEYS, dp));
 }
 pub function action_of(options: i32): i32 {
@@ -120,7 +134,8 @@ pub function action_of(options: i32): i32 {
   };
 }
 // The bytes of an asset, read with no activity: the count, and the sum.
-pub function asset_sum(ctx: usize): i32 {
+pub function asset_sum(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(bytes) = android.asset(ctx, "words.txt") else {
     return -1;
   };
@@ -130,10 +145,12 @@ pub function asset_sum(ctx: usize): i32 {
   }
   return bytes.len() * 1000 + sum;
 }
-pub function no_asset(ctx: usize): i32 {
+pub function no_asset(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(android.asset(ctx, "none.txt").is_none());
 }
-pub function do_hide(ctx: usize): i32 {
+pub function do_hide(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return flag(ime.hide(ctx, KEYS));
 }
 `

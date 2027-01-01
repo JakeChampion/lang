@@ -21,16 +21,18 @@ func TestAndroidIntents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/intents";
 import "std/jni";
-pub function on_new_intent(e: usize, activity: usize, intent: usize): () {
+pub function on_new_intent(e: usize, activity: jni.Object, intent: jni.Object): () {
   intents.arrived(unsafe { jni.env_from_raw(e) }, activity, intent);
 }
-pub function current(ctx: usize): usize {
+pub function current(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return match (intents.current(ctx)) {
     Some(i) => i.held.raw(),
     None => 0 as usize,
   };
 }
-pub function take(ctx: usize): usize {
+pub function take(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return match (intents.take(ctx)) {
     Some(i) => i.held.raw(),
     None => 0 as usize,
@@ -39,50 +41,59 @@ pub function take(ctx: usize): usize {
 pub function arrival(kind: i32): i32 {
   return bit(intents.event(android.Posted(kind, 0 as usize)), 1) + bit(intents.event(android.Resume), 2);
 }
-pub function took(ctx: usize): i32 {
+pub function took(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return intents.take_action(ctx).len();
 }
-pub function one_extra(ctx: usize): i32 {
+pub function one_extra(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return intents.current_extra(ctx, "note").len();
 }
 function bit(ok: bool, n: i32): i32 {
   return if (ok) { n } else { 0 };
 }
-pub function reads(ctx: usize, held: usize): i32 {
+pub function reads(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let i = intents.Intent { held: unsafe { jni.global_from_raw(held) } };
   let got = bit(intents.action(ctx, i) == "android.intent.action.VIEW", 1) + bit(intents.data(ctx, i) == "https://example.com/a", 2) + bit(intents.mime(ctx, i) == "text/plain", 4);
   got += bit(intents.extra(ctx, i, "note") == "hello", 8) + bit(intents.extra(ctx, i, "none") == "", 16);
   got += bit(intents.extra_uri(ctx, i, "stream") == "content://x/1", 32) + bit(intents.extra_uri(ctx, i, "none") == "", 64);
   return got + bit(intents.extra_int(ctx, i, "count", -1) == 7, 128) + bit(intents.extra_int(ctx, i, "none", -1) == -1, 256);
 }
-pub function blanks(ctx: usize, held: usize): i32 {
+pub function blanks(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let i = intents.Intent { held: unsafe { jni.global_from_raw(held) } };
   return bit(intents.action(ctx, i) == "", 1) + bit(intents.data(ctx, i) == "", 2) + bit(intents.mime(ctx, i) == "", 4);
 }
-pub function opened(ctx: usize, which: i32): i32 {
+pub function opened(raw: usize, which: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let uri = if (which == 0) { "content://x/1" } else if (which == 1) { "content://x/none" } else if (which == 2) { "content://x/denied" } else { "" };
   return match (intents.open(ctx, uri)) {
     Some(fd) => fd,
     None => -1,
   };
 }
-pub function names(ctx: usize, which: i32): i32 {
+pub function names(raw: usize, which: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let uri = if (which == 0) { "content://x/1" } else if (which == 1) { "content://x/none" } else if (which == 2) { "content://x/denied" } else { "" };
   let (name, kind) = intents.named(ctx, uri);
   return bit(name == "notes.txt", 1) + bit(kind == "text/plain", 2) + bit(name == "", 4) + bit(kind == "", 8);
 }
-pub function browsed(ctx: usize, which: i32): i32 {
+pub function browsed(raw: usize, which: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let uri = if (which == 0) { "https://example.com/a" } else if (which == 1) { "nobody://x" } else if (which == 2) { "not a link" } else { "" };
   return bit(intents.browse(ctx, uri), 1);
 }
-pub function asks(ctx: usize, which: i32): i32 {
+pub function asks(raw: usize, which: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   if (which == 0) {
     return bit(intents.start(ctx, "android.intent.action.SET_TIMER", "", [intents.Whole("length", 600), intents.Long("begin", 1798816500000i64), intents.Text("message", "Tea"), intents.Flag("skip", true)]), 1);
   }
   let uri = if (which == 1) { "tel:5550100" } else if (which == 2) { "nobody://x" } else { "not a link" };
   return bit(intents.start(ctx, if (which == 4) { "" } else { "android.intent.action.DIAL" }, uri, []), 1);
 }
-pub function drop(ctx: usize, held: usize): () {
+pub function drop(raw: usize, held: usize): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   intents.release(ctx, intents.Intent { held: unsafe { jni.global_from_raw(held) } });
 }
 `

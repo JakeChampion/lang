@@ -1,0 +1,9 @@
+// `android.App` holds the pointer of the app context that the loop of
+// `std/android` gives. Only `unsafe` code can make one from a number.
+
+import "std/android";
+
+function main(): i32 {
+  let forged = android.App { ptr: 4194304 as usize };
+  return android.density(forged);
+}

@@ -62,6 +62,7 @@ Each function that makes a glyph or a sprite takes the `Cache` and gives it back
 ```fern
 <<module introduction>>=
 // This module measures text and draws it with the fonts of the device.
+import "std/android";
 import "core/map";
 import "std/android/draw";
 import "std/android/fonts";
@@ -180,7 +181,7 @@ pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.F
 
 // The function for `covering` that gives the fallback order of the system
 // for `family`. `ctx` is the context of the app.
-pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.Found[] {
+pub function system_fallbacks(ctx: android.App, family: string): (i32, i32) => fonts.Found[] {
   (weight: i32, cp: i32): fonts.Found[] => fonts.fallbacks(ctx, family, weight, cp)
 }
 
@@ -365,7 +366,7 @@ pub function line(fs: Fonts, w: i32, px: i32): i32 {
 
 // The fonts of the family `family` on the device, one for each weight of
 // `ws`.
-pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
+pub function system(ctx: android.App, family: string, ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
@@ -375,7 +376,7 @@ pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
 
 // As `system`, with the fonts for italic text of the family after them,
 // one for each weight of `italic_ws`.
-pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_ws: i32[]): Fonts {
+pub function system_with_italics(ctx: android.App, family: string, ws: i32[], italic_ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));

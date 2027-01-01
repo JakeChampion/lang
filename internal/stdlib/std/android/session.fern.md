@@ -130,7 +130,7 @@ pub struct Session { obj: jni.Global, callback: jni.Global }
 const FRAME: i32 = 32;
 
 function end_frame(e: jni.Env): () {
-  let _ = jni.pop_local_frame(e, 0 as usize);
+  let _ = jni.pop_local_frame(e, jni.null());
 }
 
 function session_of(s: Session): bindings.MediaSession {
@@ -147,13 +147,13 @@ function attach(e: jni.Env, c: bindings.Classes, activity: bindings.Context, ses
   let handler = c.handler.new(e, looper)?;
   c.media_session.set_callback(e, session, unsafe { bindings.media_session_callback_from_raw(callback.raw()) }, handler)?;
   c.media_session.set_active(e, session, true)?;
-  Ok(Session { obj: jni.new_global_ref(e, session.raw()), callback: jni.new_global_ref(e, callback.raw()) })
+  Ok(Session { obj: jni.new_global_ref(e, session.object()), callback: jni.new_global_ref(e, callback) })
 }
 
 // An active session with the name `tag` and one callback of `class`, the
 // Java name of the app's @jni class that extends MediaSession.Callback. It
 // is None when Android gives no session.
-pub function new(ctx: usize, class: string, tag: string): Option[Session] {
+pub function new(ctx: android.App, class: string, tag: string): Option[Session] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, FRAME) {
     return None;
@@ -163,7 +163,7 @@ pub function new(ctx: usize, class: string, tag: string): Option[Session] {
     return None;
   };
   defer c.release(e);
-  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   let Ok(session) = c.media_session.new(e, activity, tag) else {
     return None;
   };
@@ -207,9 +207,9 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
   if array.is_null() {
     return Ok(());
   }
-  jni.set_int_array_region(e, array.raw(), 0, colors);
+  jni.set_int_array_region(e, array.object(), 0, colors);
   let config = c.bitmap_config.argb_8888(e)?;
-  let picture = c.bitmap.create_bitmap(e, unsafe { jni.object_from_raw(array.raw()) }, small.width, small.height, config)?;
+  let picture = c.bitmap.create_bitmap(e, array.object(), small.width, small.height, config)?;
   if picture.is_null() {
     return Ok(());
   }
@@ -233,7 +233,7 @@ function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: strin
 
 // Gives the session the track that plays: its title, its artist, its
 // album, its length in ms, and the picture of its album or None.
-pub function set_track(ctx: usize, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): () {
+pub function set_track(ctx: android.App, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): () {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, FRAME) {
     return;
@@ -253,14 +253,14 @@ function default_actions(): i64 {
 }
 
 // Gives the session the state of the player, with its default controls.
-pub function set_state(ctx: usize, s: Session, playing: bool, at_ms: i64): () {
+pub function set_state(ctx: android.App, s: Session, playing: bool, at_ms: i64): () {
   let state = if playing { bindings.PLAYBACK_STATE_STATE_PLAYING } else { bindings.PLAYBACK_STATE_STATE_PAUSED };
   let rate = if playing { 1.0f32 } else { 0.0f32 };
   set_transport(ctx, s, state, at_ms, rate, default_actions());
 }
 
 // Publishes the Android playback state, speed, and action flags.
-pub function set_transport(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64): () {
+pub function set_transport(ctx: android.App, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64): () {
   set_transport_actions(ctx, s, state, at_ms, rate, actions, []);
 }
 
@@ -279,7 +279,7 @@ function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builder
 }
 
 // Adds custom media controls to the published Android playback state.
-pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): () {
+pub function set_transport_actions(ctx: android.App, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): () {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, FRAME) {
     return;
@@ -299,7 +299,7 @@ pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i6
 // A global reference of the token of the session, for the notification of
 // a foreground service. The caller keeps it for the life of the session.
 // It is 0 when Android gives no token.
-pub function token(ctx: usize, s: Session): jni.Global {
+pub function token(ctx: android.App, s: Session): jni.Global {
   let e = android.env(ctx);
   let Ok(sessions) = bindings.media_session_class(e) else {
     return unsafe { jni.global_from_raw(0 as usize) };
@@ -311,13 +311,13 @@ pub function token(ctx: usize, s: Session): jni.Global {
   if local.is_null() {
     return unsafe { jni.global_from_raw(0 as usize) };
   }
-  let global = jni.new_global_ref(e, local.raw());
+  let global = jni.new_global_ref(e, local);
   let _ = jni.delete_local_ref(e, local.local());
   global
 }
 
 // Ends the session and frees it. Call it before Destroy.
-pub function close(ctx: usize, s: Session): () {
+pub function close(ctx: android.App, s: Session): () {
   let e = android.env(ctx);
   if let Ok(sessions) = bindings.media_session_class(e) {
     let _ = sessions.release_(e, session_of(s));

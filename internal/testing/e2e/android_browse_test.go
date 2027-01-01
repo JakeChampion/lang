@@ -13,20 +13,24 @@ func TestAndroidBrowse(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/browse";
 import "std/jni";
-pub function ask(e: usize, parent: usize, result: usize): () {
-  browse.children(unsafe { jni.env_from_raw(e) }, 77 as usize, parent, result);
+pub function ask(e: usize, parent: jni.Object, result: jni.Object): () {
+  browse.children(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(77 as usize) }, parent, result);
 }
-pub function reply(ctx: usize, held: usize): i32 {
+pub function reply(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let items = [browse.Item { id: "artist:1", title: "Band", subtitle: "3 albums", playable: false }, browse.Item { id: "track:9", title: "Song", subtitle: "Band", playable: true }];
   return if (browse.answer(ctx, browse.Request { held: unsafe { jni.global_from_raw(held) } }, items)) { 1 } else { 0 };
 }
-pub function parent_size(ctx: usize, held: usize): i32 {
+pub function parent_size(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return browse.parent(ctx, browse.Request { held: unsafe { jni.global_from_raw(held) } }).len();
 }
-pub function id_size(ctx: usize, held: usize): i32 {
+pub function id_size(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return browse.media_id(ctx, browse.MediaId { held: unsafe { jni.global_from_raw(held) } }).len();
 }
-pub function join(ctx: usize, held: usize, token: usize): i32 {
+pub function join(raw: usize, held: usize, token: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (browse.connect(ctx, browse.Service { held: unsafe { jni.global_from_raw(held) } }, unsafe { jni.global_from_raw(token) })) { 1 } else { 0 };
 }
 pub function kind(k: i32): i32 {

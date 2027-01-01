@@ -49,7 +49,7 @@ pub function (c: LooperClass) release(e: jni.Env): () {
 pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_main_looper, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Looper { ref: got })
 }
@@ -57,8 +57,8 @@ pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.Ja
 // android.os.Looper.quitSafely()V
 pub function (c: LooperClass) quit_safely(e: jni.Env, self: Looper): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_quit_safely, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_quit_safely, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -108,8 +108,8 @@ pub function (c: ThreadClass) release(e: jni.Env): () {
 // java.lang.Thread.start()V
 pub function (c: ThreadClass) start(e: jni.Env, self: Thread): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_start, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_start, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -167,9 +167,9 @@ pub function (c: HandlerThreadClass) new(e: jni.Env, a0: string): Result[Handler
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_object(args, 0, s0.object());
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(HandlerThread { ref: got })
 }
@@ -177,8 +177,8 @@ pub function (c: HandlerThreadClass) new(e: jni.Env, a0: string): Result[Handler
 // android.os.HandlerThread.getLooper()Landroid/os/Looper;
 pub function (c: HandlerThreadClass) get_looper(e: jni.Env, self: HandlerThread): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_looper, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_looper, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Looper { ref: got })
 }
@@ -232,10 +232,10 @@ pub function (c: HandlerClass) release(e: jni.Env): () {
 // android.os.Handler.<init>(Landroid/os/Looper;Landroid/os/Handler$Callback;)V
 pub function (c: HandlerClass) new(e: jni.Env, a0: Looper, a1: jni.Object): Result[Handler, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Handler { ref: got })
 }
@@ -243,8 +243,8 @@ pub function (c: HandlerClass) new(e: jni.Env, a0: Looper, a1: jni.Object): Resu
 // android.os.Handler.getLooper()Landroid/os/Looper;
 pub function (c: HandlerClass) get_looper(e: jni.Env, self: Handler): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_looper, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_looper, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Looper { ref: got })
 }
@@ -255,9 +255,9 @@ pub function (c: HandlerClass) obtain_message(e: jni.Env, self: Handler, a0: i32
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  jni.jvalue_set_int(args, 3, a3.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_obtain_message, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 3, a3);
+  let got = jni.invoke(e, 0, self.object(), c.id_obtain_message, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Message { ref: got })
 }
@@ -313,45 +313,45 @@ pub function (c: MessageClass) release(e: jni.Env): () {
 // android.os.Message.sendToTarget()V
 pub function (c: MessageClass) send_to_target(e: jni.Env, self: Message): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_send_to_target, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_send_to_target, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
 
 // android.os.Message.arg1
 pub function (c: MessageClass) arg1(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.ref, c.id_arg1);
+  let got = jni.read_field(e, 5, self.object(), c.id_arg1);
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_arg1(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.ref, c.id_arg1, value as usize);
+  jni.write_field(e, 5, self.object(), c.id_arg1, value as usize);
   jni.check(e)
 }
 
 // android.os.Message.obj
 pub function (c: MessageClass) obj(e: jni.Env, self: Message): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.ref, c.id_obj);
+  let got = jni.read_field(e, 0, self.object(), c.id_obj);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MessageClass) set_obj(e: jni.Env, self: Message, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.ref, c.id_obj, value.raw());
+  jni.write_field(e, 0, self.object(), c.id_obj, value.raw());
   jni.check(e)
 }
 
 // android.os.Message.what
 pub function (c: MessageClass) what(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.ref, c.id_what);
+  let got = jni.read_field(e, 5, self.object(), c.id_what);
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.ref, c.id_what, value as usize);
+  jni.write_field(e, 5, self.object(), c.id_what, value as usize);
   jni.check(e)
 }
 

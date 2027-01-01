@@ -87,8 +87,8 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ContentResolver { ref: got })
 }
@@ -96,10 +96,10 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_package_name, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_package_name, args);
+  jni.free_args(args);
   jni.check(e)?;
-  let text = jni.string_of(e, got);
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
@@ -153,11 +153,11 @@ pub function (c: Settings_GlobalClass) get_int(e: jni.Env, a0: ContentResolver, 
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, s1.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, s1.object());
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }

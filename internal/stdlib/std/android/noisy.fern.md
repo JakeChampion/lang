@@ -70,17 +70,17 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 
 // Registers one receiver of the app's @jni class. A successful registration
 // may return a null sticky intent.
-pub function start(ctx: usize, class: string): Option[Noisy] {
+pub function start(ctx: android.App, class: string): Option[Noisy] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
   defer c.release(e);
-  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   let Ok(context) = c.context.get_application_context(e, activity) else {
     return None;
   };
@@ -93,12 +93,12 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
   let Ok(filter) = c.intent_filter.new(e, ACTION) else {
     return None;
   };
-  let app = jni.new_global_ref(e, context.raw());
+  let app = jni.new_global_ref(e, context.object());
   if app.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let kept = jni.new_global_ref(e, receiver.raw());
+  let kept = jni.new_global_ref(e, receiver.object());
   if kept.is_null() {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, app);
@@ -113,14 +113,14 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
 }
 
 // Unregisters the receiver and releases the references retained by start.
-pub function stop(ctx: usize, n: Noisy): () {
+pub function stop(ctx: android.App, n: Noisy): () {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, n.context);
   defer jni.delete_global_ref(e, n.receiver);
   if !jni.push_local_frame(e, 32) {
     return;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.context_class(e) else {
     return;
   };
@@ -131,7 +131,7 @@ pub function stop(ctx: usize, n: Noisy): () {
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It runs on the main thread, and sends the broadcast to the
 // loop thread.
-pub function received(e: jni.Env, receiver: usize, intent: usize): () {
+pub function received(e: jni.Env, receiver: jni.Object, intent: jni.Object): () {
   let sent = android.tell(e, NOISY, 0 as usize);
 }
 ```

@@ -148,7 +148,7 @@ function value_count(kind: Kind): i32 {
   }
 }
 
-function manager_of(ctx: usize): usize {
+function manager_of(ctx: android.App): usize {
   unsafe {
     if android.sdk_version(ctx) < 26 {
       return c_manager();
@@ -158,12 +158,12 @@ function manager_of(ctx: usize): usize {
     if !jni.push_local_frame(e, 8) {
       return 0 as usize;
     }
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let Ok(c) = bindings.context_class(e) else {
       return 0 as usize;
     };
     defer c.release(e);
-    let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+    let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
     let Ok(name) = c.get_package_name(e, activity) else {
       return 0 as usize;
     };
@@ -174,14 +174,14 @@ function manager_of(ctx: usize): usize {
   }
 }
 
-pub function has(ctx: usize, kind: Kind): bool {
+pub function has(ctx: android.App, kind: Kind): bool {
   let m = manager_of(ctx);
   unsafe {
     return m != 0 as usize && c_default_sensor(m, kind_code(kind)) != 0 as usize;
   }
 }
 
-pub function start(ctx: usize, kinds: Kind[], period_us: i32): Option[Sensors] {
+pub function start(ctx: android.App, kinds: Kind[], period_us: i32): Option[Sensors] {
   let m = manager_of(ctx);
   if m == 0 as usize {
     return None;
@@ -267,10 +267,10 @@ pub function stop(s: Sensors): () {
 
 ```fern
 <<turn>>=
-function rotation(e: jni.Env, ctx: usize): Result[i32, jni.JavaError] {
+function rotation(e: jni.Env, ctx: android.App): Result[i32, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   let service = c.context.get_system_service(e, context, "window")?;
   let windows = unsafe { bindings.window_manager_from_raw(service.raw()) };
   if windows.is_null() {
@@ -280,12 +280,12 @@ function rotation(e: jni.Env, ctx: usize): Result[i32, jni.JavaError] {
 }
 
 // The quarters of a turn that the screen has now, from 0 to 3.
-pub function turn(ctx: usize): i32 {
+pub function turn(ctx: android.App): i32 {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 16) {
     return 0;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   rotation(e, ctx).unwrap_or(0)
 }
 

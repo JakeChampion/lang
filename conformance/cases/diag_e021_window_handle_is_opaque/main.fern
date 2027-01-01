@@ -1,5 +1,6 @@
 // `android.Window` holds an ANativeWindow pointer that its methods give to
-// the system. Only `std/android` can build one without an `unsafe` block.
+// the system. Only `std/android/native_window` can build one without an
+// `unsafe` block.
 
 import "std/android";
 

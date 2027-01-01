@@ -75,7 +75,9 @@ pub function begin(name: string): () {
   }
   let s = jni.cstr(name);
   c_begin(s);
-  jni.free_buffer(s);
+  unsafe {
+    jni.free_buffer(s);
+  }
 }
 
 // Stops the last section that started on this thread.
@@ -92,7 +94,9 @@ pub function counter(name: string, value: i64): () {
   }
   let s = jni.cstr(name);
   c_counter(s, value);
-  jni.free_buffer(s);
+  unsafe {
+    jni.free_buffer(s);
+  }
 }
 
 // The API level of the device.
@@ -110,7 +114,9 @@ function sdk(): i32 {
     }
     __free(buf, 96);
   }
-  jni.free_buffer(name);
+  unsafe {
+    jni.free_buffer(name);
+  }
   level
 }
 ```

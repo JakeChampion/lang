@@ -6,6 +6,7 @@
 // std/android/ble/peripheral has JNI methods, so a program for the host
 // cannot import this module. server_check.fern checks it in a shared
 // library.
+import "std/android";
 import "std/android/ble/peripheral";
 import "std/option";
 import "std/result";
@@ -100,7 +101,7 @@ pub function advert(services: uuid.Uuid[], name: bool): peripheral.Advert {
   }
 }
 
-function done(ctx: usize, s: peripheral.Server, c: simulator.Command): bool {
+function done(ctx: android.App, s: peripheral.Server, c: simulator.Command): bool {
   match c {
     simulator.Add(of) => peripheral.add(ctx, s, service(of)),
     simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
@@ -113,7 +114,7 @@ function done(ctx: usize, s: peripheral.Server, c: simulator.Command): bool {
 // Does the command of the simulator. `held` has the server from `Open` to
 // `Shut`. It is false when Android refuses the command, and when the app
 // has no server.
-pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simulator.Command): bool {
+pub function command(ctx: android.App, held: Cell[Option[peripheral.Server]], c: simulator.Command): bool {
   if let simulator.Open = c {
     shut(ctx, held);
     let made = peripheral.open(ctx);
@@ -131,7 +132,7 @@ pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simul
 }
 
 // Closes the server, if the app has one.
-pub function shut(ctx: usize, held: Cell[Option[peripheral.Server]]): () {
+pub function shut(ctx: android.App, held: Cell[Option[peripheral.Server]]): () {
   if let Some(s) = held.get() {
     peripheral.shut(ctx, s);
   }

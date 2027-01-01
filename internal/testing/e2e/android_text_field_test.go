@@ -13,15 +13,15 @@ func TestAndroidTextFieldRequests(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function field_ctx(activity: usize): usize { return new_context(activity); }
-pub function message_fd(ctx: usize): i32 { unsafe { return Context.c_load_message_read(ctx); } }
-pub function reply_fd(ctx: usize): i32 { unsafe { return Context.c_load_reply_write(ctx); } }
-pub function show(ctx: usize): () { show_field(ctx, "ab", 1, 2); }
-pub function set(ctx: usize): () { set_field(ctx, "xyz"); }
-pub function set_at(ctx: usize): () { set_field_at(ctx, "xyz", 1); }
-pub function show_lines(ctx: usize): () { show_field(ctx, "a", INPUT_LINES, 6); }
-pub function hide(ctx: usize): () { hide_field(ctx); }
-pub function pump(ctx: usize): i32 { unsafe { return on_ui_request(Context.c_load_ui_read(ctx), 1, ctx); } }
-pub function changed(env: usize, thiz: usize, editable: usize): () { text_changed(unsafe { jni.env_from_raw(env) }, thiz, editable); }
+pub function message_fd(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return Context.c_load_message_read(ctx.raw()); } }
+pub function reply_fd(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return Context.c_load_reply_write(ctx.raw()); } }
+pub function show(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; show_field(ctx.raw(), "ab", 1, 2); }
+pub function set(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; set_field(ctx.raw(), "xyz"); }
+pub function set_at(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; set_field_at(ctx.raw(), "xyz", 1); }
+pub function show_lines(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; show_field(ctx.raw(), "a", INPUT_LINES, 6); }
+pub function hide(raw: usize): () { let ctx = unsafe { app_from_raw(raw) }; hide_field(ctx.raw()); }
+pub function pump(raw: usize): i32 { let ctx = unsafe { app_from_raw(raw) }; unsafe { return on_ui_request(Context.c_load_ui_read(ctx.raw()), 1, ctx.raw()); } }
+pub function changed(env: usize, thiz: jni.Object, editable: jni.Object): () { text_changed(unsafe { jni.env_from_raw(env) }, thiz, editable); }
 `
 	const check = `#include <poll.h>
 #include <stdint.h>

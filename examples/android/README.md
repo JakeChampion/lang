@@ -144,7 +144,7 @@ Java class and the Java declaration:
 
 ```fern
 @jni("dev.fern.demo.Native", "int charCodeAt(String, int)")
-pub function char_code_at(env: jni.Env, thiz: usize, s: usize, i: i32): i32 {
+pub function char_code_at(env: jni.Env, thiz: jni.Object, s: jni.Object, i: i32): i32 {
 ```
 
 The function takes the `JNIEnv*` and the `jobject` (or the `jclass` of a
@@ -156,7 +156,7 @@ Fern function gets the Java value:
 
 | Java | Fern |
 |---|---|
-| a reference, such as `String`, `Object` or `int[]` | `usize`, or a struct with one `usize` field |
+| a reference, such as `String`, `Object` or `int[]` | `jni.Object`, a `usize`, or a struct with one `usize` field |
 | `bool` | `u8` |
 | `byte`, `char`, `short`, `int` | `i32` |
 | `long` | `i64` |
@@ -195,17 +195,18 @@ gets `classes.dex`, and a class that extends `android.app.NativeActivity` is
 its activity. `tests/android/dex` is an example that the emulator lane runs.
 
 To call back into the JVM, use `std/jni`. Its typed wrappers, such as
-`jni.get_version`, `jni.find_class` and `jni.get_int_field`, use
-`jni.call0/1/2/3`. The lookups take Fern strings, for example
+`jni.get_version`, `jni.find_class` and `jni.get_int_field`, take a
+`jni.Object` for each Java reference. A program cannot make a `jni.Object`
+from a number in safe code. The lookups take Fern strings, for example
 `jni.find_class(env, "java/lang/String")`. To return a Java string, use
-`jni.new_string(env, s).ref`. These functions free their temporary C copies.
-For a method that keeps a `const char*`, make it with `jni.cstr`, and free it
-with `jni.free_buffer`.
+`jni.new_string(env, s).raw()`. These functions free their temporary C copies.
+For a C function that keeps a `const char*`, make it with `jni.cstr`, and
+free it with `jni.free_buffer` in an `unsafe` block.
 
 A call that makes a local reference gives a `jni.Local`, or a `jni.LocalClass`
 for a class. Delete it with `jni.delete_local_ref` or `jni.delete_local_class`.
 These functions refuse each other kind of reference, such as an argument of
-the native method. The other calls take `.ref`, or `.borrow()` for a class.
+the native method. The other calls take `.object()`, or `.borrow()` for a class.
 
 To call a C function of an NDK library, such as `liblog.so` or
 `libandroid.so`, declare it with `@import("liblog.so", "__android_log_write")`
@@ -220,7 +221,7 @@ and returns the C types of the parameters and the result of `on_input`, as an
 To **invoke** a Java method, resolve a `jmethodID` with `jni.get_method_id`.
 Pack the arguments with `jni.jvalues`. Then call `jni.call_int_method_a`,
 `call_object_method_a` or another method of the fixed-arity
-`Call<Type>MethodA` family. Free the arguments with `jni.free_buffer`.
+`Call<Type>MethodA` family. Free the arguments with `jni.free_args`.
 
 ## 2. The Java side
 

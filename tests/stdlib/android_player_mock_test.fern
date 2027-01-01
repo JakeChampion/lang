@@ -48,7 +48,7 @@ function window(): usize;
 
 const CLASS: string = "dev.fern.playertest.Listener";
 
-function creation(ctx: usize): i32 {
+function creation(ctx: android.App): i32 {
   for error in [1, 2, 3, 4, 5, 6, 7, 8, 9, 17] {
     mode(error);
     let before = releases();
@@ -71,7 +71,7 @@ function creation(ctx: usize): i32 {
   0
 }
 
-function operations(ctx: usize): i32 {
+function operations(ctx: android.App): i32 {
   mode(0);
   let Some(p) = player.new(ctx, CLASS) else {
     return 201;
@@ -172,7 +172,7 @@ function operations(ctx: usize): i32 {
   0
 }
 
-function content_sources(ctx: usize): i32 {
+function content_sources(ctx: android.App): i32 {
   mode(0);
   let Some(p) = player.new(ctx, CLASS) else {
     return 301;
@@ -212,7 +212,7 @@ function content_sources(ctx: usize): i32 {
 
 // A target on a texture takes the video, gives the matrix and the time of
 // its frame, and releases both objects. A failed constructor leaks nothing.
-function targets(ctx: usize): i32 {
+function targets(ctx: android.App): i32 {
   mode(0);
   let Some(p) = player.new(ctx, CLASS) else {
     return 401;
@@ -257,7 +257,7 @@ function targets(ctx: usize): i32 {
 }
 
 function main(): i32 {
-  let ctx = context();
+  let ctx = unsafe { android.app_from_raw(context()) };
   let result = creation(ctx);
   if result != 0 {
     return result;

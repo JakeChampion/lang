@@ -7,24 +7,27 @@ import "testing"
 // a clip, clear on a device
 // with and with no clearPrimaryClip, and each call that Android refuses.
 func TestAndroidClipboard(t *testing.T) {
-	const src = `import "std/android/clipboard";
+	const src = `import "std/android";
+import "std/android/clipboard";
 import "std/option";
-pub function copy(ctx: usize): i32 { return if (clipboard.set_text(ctx, "note", "hello")) { 1 } else { 0 }; }
-pub function secret(ctx: usize): i32 { return if (clipboard.set_secret(ctx, "password", "hunter2")) { 1 } else { 0 }; }
-pub function has(ctx: usize): i32 { return if (clipboard.has_text(ctx)) { 1 } else { 0 }; }
-pub function paste(ctx: usize): i32 {
+pub function copy(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (clipboard.set_text(ctx, "note", "hello")) { 1 } else { 0 }; }
+pub function secret(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (clipboard.set_secret(ctx, "password", "hunter2")) { 1 } else { 0 }; }
+pub function has(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (clipboard.has_text(ctx)) { 1 } else { 0 }; }
+pub function paste(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   match (clipboard.text(ctx)) {
     Some(t) => { return if (t == "play") { 1 } else { -1 }; },
     None => { return 0; }
   }
 }
-pub function told(ctx: usize): i32 {
+pub function told(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   match (clipboard.about(ctx)) {
     Some(a) => { return (a.stamp as i32) * 2 + (if (a.secret) { 1 } else { 0 }); },
     None => { return -1; }
   }
 }
-pub function wipe(ctx: usize): i32 { return if (clipboard.clear(ctx)) { 1 } else { 0 }; }
+pub function wipe(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (clipboard.clear(ctx)) { 1 } else { 0 }; }
 `
 	const check = `
 #include <assert.h>

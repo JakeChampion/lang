@@ -36,11 +36,11 @@ function construct(e: jni.Env, cls: jni.Class, sig: string, values: usize[]): jn
   }
   let args = jni.jvalues(values);
   let result = jni.new_object_a(e, cls, method, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   if healthy(e, result.raw()) { result } else { unsafe { jni.local_from_raw(0 as usize) } }
 }
 
-function int_call(e: jni.Env, obj: usize, name: string, sig: string, values: usize[]): i32 {
+function int_call(e: jni.Env, obj: jni.Object, name: string, sig: string, values: usize[]): i32 {
   let cls = jni.get_object_class(e, obj);
   defer jni.delete_local_class(e, cls);
   let method = jni.get_method_id(e, cls.borrow(), name, sig);
@@ -49,22 +49,22 @@ function int_call(e: jni.Env, obj: usize, name: string, sig: string, values: usi
   }
   let args = jni.jvalues(values);
   let result = jni.call_int_method_a(e, obj, method, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   if jni.check(e).is_ok() { result } else { -1 }
 }
 
-function flag(e: jni.Env, obj: usize, name: string): bool {
+function flag(e: jni.Env, obj: jni.Object, name: string): bool {
   let cls = jni.get_object_class(e, obj);
   defer jni.delete_local_class(e, cls);
   let method = jni.get_method_id(e, cls.borrow(), name, "()Z");
   if jni.check(e).is_err() {
     return false;
   }
-  let value = jni.call_boolean_method_a(e, obj, method, 0 as usize);
+  let value = jni.call_boolean_method_a(e, obj, method, jni.no_args());
   jni.check(e).is_ok() && value != 0
 }
 
-pub function open(ctx: usize): bool {
+pub function open(ctx: android.App): bool {
   if android.detached(ctx) {
     return false;
   }
@@ -73,7 +73,7 @@ pub function open(ctx: usize): bool {
     if !jni.push_local_frame(e, 16) {
       return false;
     }
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let action = jni.new_string(e, "android.intent.action.OPEN_DOCUMENT");
     let intent = make(e, "android/content/Intent", "(Ljava/lang/String;)V", [action.raw()]);
     if intent.is_null() {
@@ -82,15 +82,15 @@ pub function open(ctx: usize): bool {
     let category = jni.new_string(e, "android.intent.category.OPENABLE");
     let mime = jni.new_string(e, "audio/*");
     let multiple = jni.new_string(e, "android.intent.extra.ALLOW_MULTIPLE");
-    return healthy(e, jni.call_object(e, intent.raw(), "addCategory", "(Ljava/lang/String;)" + INTENT, [category.raw()]).raw())
-      && healthy(e, jni.call_object(e, intent.raw(), "setType", "(Ljava/lang/String;)" + INTENT, [mime.raw()]).raw())
-      && healthy(e, jni.call_object(e, intent.raw(), "putExtra", "(Ljava/lang/String;Z)" + INTENT, [multiple.raw(), 1 as usize]).raw())
+    return healthy(e, jni.call_object(e, intent.object(), "addCategory", "(Ljava/lang/String;)" + INTENT, [category.raw()]).raw())
+      && healthy(e, jni.call_object(e, intent.object(), "setType", "(Ljava/lang/String;)" + INTENT, [mime.raw()]).raw())
+      && healthy(e, jni.call_object(e, intent.object(), "putExtra", "(Ljava/lang/String;Z)" + INTENT, [multiple.raw(), 1 as usize]).raw())
       && jni.call_void(e, android.activity_object(ctx), "startActivityForResult", "(" + INTENT + "I)V", [intent.raw(), REQUEST as usize]);
   }
 }
 
-pub function selected(e: jni.Env, result: i32, data: usize): () {
-  if result != -1 || data == 0 as usize {
+pub function selected(e: jni.Env, result: i32, data: jni.Object): () {
+  if result != -1 || data.is_null() {
     let sent = android.tell(e, SELECTED, 0 as usize);
     return;
   }
@@ -101,9 +101,9 @@ pub function selected(e: jni.Env, result: i32, data: usize): () {
 }
 
 // Use a Java thread because a document provider can wait for a file.
-pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: string): bool {
+pub function copy_later(ctx: android.App, intent: jni.Object, id: i32, limit: i32, dir: string): bool {
   let e = android.env(ctx);
-  defer jni.delete_global_ref(e, unsafe { jni.global_from_raw(intent) });
+  defer jni.delete_global_ref(e, unsafe { jni.global_from_raw(intent.raw()) });
   if dir.len() == 0 {
     return false;
   }
@@ -111,7 +111,7 @@ pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: str
     if !jni.push_local_frame(e, 24) {
       return false;
     }
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let activity = android.activity_object(ctx);
     let resolver = jni.call_object(e, activity, "getContentResolver", "()Landroid/content/ContentResolver;", []);
     if !healthy(e, resolver.raw()) {
@@ -119,11 +119,11 @@ pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: str
     }
     let callback = construct(e, jni.load_class(e, activity, CALLBACK).borrow(), "()V", []);
     let thread = make(e, "android/os/HandlerThread", "(Ljava/lang/String;)V", [jni.new_string(e, "Story Deck audio import").raw()]);
-    if callback.is_null() || thread.is_null() || !jni.call_void(e, thread.raw(), "start", "()V", []) {
+    if callback.is_null() || thread.is_null() || !jni.call_void(e, thread.object(), "start", "()V", []) {
       return false;
     }
-    defer flag(e, thread.raw(), "quitSafely");
-    let looper = jni.call_object(e, thread.raw(), "getLooper", "()Landroid/os/Looper;", []);
+    defer flag(e, thread.object(), "quitSafely");
+    let looper = jni.call_object(e, thread.object(), "getLooper", "()Landroid/os/Looper;", []);
     if !healthy(e, looper.raw()) {
       return false;
     }
@@ -131,19 +131,19 @@ pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: str
     if handler.is_null() {
       return false;
     }
-    let args = jni.new_object_array(e, 3, jni.find_class(e, "java/lang/Object").borrow(), 0 as usize);
+    let args = jni.new_object_array(e, 3, jni.find_class(e, "java/lang/Object").borrow(), jni.null());
     if !healthy(e, args.raw()) {
       return false;
     }
-    jni.set_object_array_element(e, args.raw(), 0, resolver.raw());
-    jni.set_object_array_element(e, args.raw(), 1, intent);
-    jni.set_object_array_element(e, args.raw(), 2, jni.new_string(e, dir).raw());
-    let message = jni.call_object(e, handler.raw(), "obtainMessage", "(IIILjava/lang/Object;)Landroid/os/Message;", [0 as usize, id as usize, limit as usize, args.raw()]);
-    return healthy(e, message.raw()) && jni.call_void(e, message.raw(), "sendToTarget", "()V", []);
+    jni.set_object_array_element(e, args.object(), 0, resolver.object());
+    jni.set_object_array_element(e, args.object(), 1, intent);
+    jni.set_object_array_element(e, args.object(), 2, jni.new_string(e, dir).object());
+    let message = jni.call_object(e, handler.object(), "obtainMessage", "(IIILjava/lang/Object;)Landroid/os/Message;", [0 as usize, id as usize, limit as usize, args.raw()]);
+    return healthy(e, message.raw()) && jni.call_void(e, message.object(), "sendToTarget", "()V", []);
   }
 }
 
-function name_of(e: jni.Env, resolver: usize, uri: usize): string {
+function name_of(e: jni.Env, resolver: jni.Object, uri: usize): string {
   let cols = jni.string_array(e, ["_display_name"]);
   defer jni.delete_local_ref(e, cols);
   let cursor = jni.call_object(e, resolver, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;", [uri, cols.raw(), 0 as usize, 0 as usize, 0 as usize]);
@@ -151,23 +151,23 @@ function name_of(e: jni.Env, resolver: usize, uri: usize): string {
     return "";
   }
   defer jni.delete_local_ref(e, cursor);
-  defer jni.call_void(e, cursor.raw(), "close", "()V", []);
-  if !flag(e, cursor.raw(), "moveToFirst") {
+  defer jni.call_void(e, cursor.object(), "close", "()V", []);
+  if !flag(e, cursor.object(), "moveToFirst") {
     return "";
   }
-  let name = jni.call_object(e, cursor.raw(), "getString", "(I)Ljava/lang/String;", [0 as usize]);
+  let name = jni.call_object(e, cursor.object(), "getString", "(I)Ljava/lang/String;", [0 as usize]);
   defer jni.delete_local_ref(e, name);
-  if healthy(e, name.raw()) { jni.string_of(e, name.raw()) } else { "" }
+  if healthy(e, name.raw()) { jni.string_of(e, name.object()) } else { "" }
 }
 
-function copy_bytes(e: jni.Env, input: usize, path: string, buffer: usize): bool {
+function copy_bytes(e: jni.Env, input: jni.Object, path: string, buffer: usize): bool {
   let input_class = jni.get_object_class(e, input);
   let read = jni.get_method_id(e, input_class.borrow(), "read", "([B)I");
   if jni.check(e).is_err() {
     return false;
   }
   let read_args = jni.jvalues([buffer]);
-  defer jni.free_buffer(read_args);
+  defer jni.free_args(read_args);
   let out = make(e, "java/io/FileOutputStream", "(Ljava/lang/String;)V", [jni.new_string(e, path).raw()]);
   if out.is_null() {
     return false;
@@ -182,17 +182,17 @@ function copy_bytes(e: jni.Env, input: usize, path: string, buffer: usize): bool
       break;
     } else {
       total += n as i64;
-      good = n > 0 && total <= api.MAX_CHAPTER_BYTES && jni.call_void(e, out.raw(), "write", "([BII)V", [buffer, 0 as usize, n as usize]);
+      good = n > 0 && total <= api.MAX_CHAPTER_BYTES && jni.call_void(e, out.object(), "write", "([BII)V", [buffer, 0 as usize, n as usize]);
     }
   }
-  let closed = jni.call_void(e, out.raw(), "close", "()V", []);
+  let closed = jni.call_void(e, out.object(), "close", "()V", []);
   good && closed && total > 0i64
 }
 
-function read_audio(e: jni.Env, resolver: usize, uri: usize, dir: string, buffer: usize): Option[api.LocalAudio] {
+function read_audio(e: jni.Env, resolver: jni.Object, uri: usize, dir: string, buffer: usize): Option[api.LocalAudio] {
   let title = name_of(e, resolver, uri);
   let kind = jni.call_object(e, resolver, "getType", "(Landroid/net/Uri;)Ljava/lang/String;", [uri]);
-  let mime = if healthy(e, kind.raw()) { jni.string_of(e, kind.raw()) } else { "" };
+  let mime = if healthy(e, kind.raw()) { jni.string_of(e, kind.object()) } else { "" };
   let lower = title.to_lower();
   let audio_mime = if lower.ends_with(".mp3") || mime == "audio/mp3" { "audio/mpeg" } else { mime };
   if !audio_mime.starts_with("audio/") {
@@ -202,27 +202,27 @@ function read_audio(e: jni.Env, resolver: usize, uri: usize, dir: string, buffer
   if !healthy(e, mode.raw()) {
     return None;
   }
-  defer jni.call_void(e, mode.raw(), "close", "()V", []);
+  defer jni.call_void(e, mode.object(), "close", "()V", []);
   let path = dir + "/story-import-" + base64.encode_url(rand.bytes(12));
-  if !copy_bytes(e, mode.raw(), path, buffer) {
+  if !copy_bytes(e, mode.object(), path, buffer) {
     let removed = filesystem.remove(path);
     return None;
   }
   Some(api.LocalAudio { path: path, title: if title.len() > 0 { title } else { "Audio file" }, mime: audio_mime, temporary: true })
 }
 
-function item_uri(e: jni.Env, clip: usize, index: i32): jni.Local {
+function item_uri(e: jni.Env, clip: jni.Object, index: i32): jni.Local {
   let item = jni.call_object(e, clip, "getItemAt", "(I)Landroid/content/ClipData$Item;", [index as usize]);
   if !healthy(e, item.raw()) {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  jni.call_object(e, item.raw(), "getUri", "()Landroid/net/Uri;", [])
+  jni.call_object(e, item.object(), "getUri", "()Landroid/net/Uri;", [])
 }
 
-function import_documents(e: jni.Env, resolver: usize, intent: usize, dir: string, limit: i32): (api.LocalAudio[], string) {
+function import_documents(e: jni.Env, resolver: jni.Object, intent: jni.Object, dir: string, limit: i32): (api.LocalAudio[], string) {
   let clip = jni.call_object(e, intent, "getClipData", "()Landroid/content/ClipData;", []);
   let many = healthy(e, clip.raw());
-  let n = if many { int_call(e, clip.raw(), "getItemCount", "()I", []) } else { 1 };
+  let n = if many { int_call(e, clip.object(), "getItemCount", "()I", []) } else { 1 };
   if n > limit {
     return ([], "Choose up to " + limit.to_string() + " audio files for this playlist.");
   }
@@ -236,8 +236,8 @@ function import_documents(e: jni.Env, resolver: usize, intent: usize, dir: strin
       if !jni.push_local_frame(e, 20) {
         break;
       }
-      defer jni.pop_local_frame(e, 0 as usize);
-      let uri = if many { item_uri(e, clip.raw(), i) } else { jni.call_object(e, intent, "getData", "()Landroid/net/Uri;", []) };
+      defer jni.pop_local_frame(e, jni.null());
+      let uri = if many { item_uri(e, clip.object(), i) } else { jni.call_object(e, intent, "getData", "()Landroid/net/Uri;", []) };
       if healthy(e, uri.raw()) {
         if let Some(audio) = read_audio(e, resolver, uri.raw(), dir, buffer.raw()) {
           files = files.append(audio);
@@ -253,18 +253,18 @@ function import_documents(e: jni.Env, resolver: usize, intent: usize, dir: strin
 }
 
 @jni("dev.fern.storydeck.AudioImport implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
-pub function handle_import_message(e: jni.Env, self: usize, message: usize): u8 {
+pub function handle_import_message(e: jni.Env, self: jni.Object, message: jni.Object): u8 {
   let cls = jni.get_object_class(e, message);
   let id = jni.get_int_field(e, message, jni.get_field_id(e, cls.borrow(), "arg1", "I"));
   let limit = jni.get_int_field(e, message, jni.get_field_id(e, cls.borrow(), "arg2", "I"));
   let args = jni.get_object_field(e, message, jni.get_field_id(e, cls.borrow(), "obj", "Ljava/lang/Object;"));
-  let dir = jni.string_of(e, jni.get_object_array_element(e, args.raw(), 2).raw());
-  let (files, note) = import_documents(e, jni.get_object_array_element(e, args.raw(), 0).raw(), jni.get_object_array_element(e, args.raw(), 1).raw(), dir, limit);
+  let dir = jni.string_of(e, jni.get_object_array_element(e, args.object(), 2).object());
+  let (files, note) = import_documents(e, jni.get_object_array_element(e, args.object(), 0).object(), jni.get_object_array_element(e, args.object(), 1).object(), dir, limit);
   let values = [id.to_string(), note];
   for audio in files {
     values = values.concat([audio.path, audio.title, audio.mime]);
   }
-  let ref = jni.new_global_ref(e, jni.string_array(e, values).raw());
+  let ref = jni.new_global_ref(e, jni.string_array(e, values).object());
   if !healthy(e, ref.raw()) || !android.tell(e, COPIED, ref.raw()) {
     for audio in files {
       let removed = filesystem.remove(audio.path);
@@ -274,14 +274,14 @@ pub function handle_import_message(e: jni.Env, self: usize, message: usize): u8 
   1u8
 }
 
-function text_at(e: jni.Env, result: usize, index: i32): string {
+function text_at(e: jni.Env, result: jni.Object, index: i32): string {
   let field = jni.get_object_array_element(e, result, index);
   defer jni.delete_local_ref(e, field);
-  jni.string_of(e, field.raw())
+  jni.string_of(e, field.object())
 }
 
-pub function read_result(e: jni.Env, ref: usize): (i32, api.LocalAudio[], string) {
-  defer jni.delete_global_ref(e, unsafe { jni.global_from_raw(ref) });
+pub function read_result(e: jni.Env, ref: jni.Object): (i32, api.LocalAudio[], string) {
+  defer jni.delete_global_ref(e, unsafe { jni.global_from_raw(ref.raw()) });
   let id = text_at(e, ref, 0).parse[i32]().unwrap_or(-1);
   let note = text_at(e, ref, 1);
   let files: api.LocalAudio[] = [];
