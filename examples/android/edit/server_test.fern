@@ -70,7 +70,7 @@ function test_pieces(): test.TestOutcome {
       at = to;
     }
     let got = lines(out);
-    if got != "ready\nproblems /p/a.fern 1:2-5 E001 true\nnothing\nsymbols" {
+    if got != "ready\nproblems /p/a.fern 1:2-5 E001 true\nnothing\nnothing" {
       return test.fail(f"in pieces of {size}: {got}");
     }
     if k.waits_for(server.Outline) || k.bytes.len() > 0 {
@@ -86,11 +86,14 @@ function test_units(): test.TestOutcome {
   test.assert_true(all == [0, 1, 3, 2, 6, 7])
 }
 
-// The next answers of the server until one of them is the answer to `a`.
-function asked(c: server.Client, a: server.Ask, child: process.Child): (server.Client, string) {
+// The next answers of the server until one of them is the answer to `a` and,
+// when the text is `fresh`, one has its problems. The two come in any order,
+// so the problems are first in the result.
+function asked(c: server.Client, a: server.Ask, fresh: bool, child: process.Child): (server.Client, string) {
+  let problems: server.Answer[] = [];
   let out: server.Answer[] = [];
   let k = c;
-  while k.waits_for(a) {
+  while k.waits_for(a) || fresh && problems.len() == 0 {
     let Ok(chunk) = child.stdout.read_chunk_bytes(65536) else {
       break;
     };
@@ -99,9 +102,18 @@ function asked(c: server.Client, a: server.Ask, child: process.Child): (server.C
     }
     let (next, answers) = k.take(chunk);
     k = next;
-    out = out.concat(answers);
+    for answer in answers {
+      match answer {
+        server.Problems(_, _) => {
+          problems = problems.append(answer);
+        },
+        _ => {
+          out = out.append(answer);
+        }
+      }
+    }
   }
-  (k, lines(out))
+  (k, lines(problems.concat(out)))
 }
 
 function test_compiler(): test.TestOutcome {
@@ -112,19 +124,19 @@ function test_compiler(): test.TestOutcome {
   let (c, hello) = server.client().start("/p");
   let (c2, outline) = c.outline("/p/a.fern");
   let first = child.stdin.write(hello + server.opened("/p/a.fern", d.text()) + outline);
-  let (c3, one) = asked(c2, server.Outline, child);
+  let (c3, one) = asked(c2, server.Outline, true, child);
   let fixed = d.replace(document.Pos { line: 3, col: 8 }, document.Pos { line: 3, col: 10 }, "p.");
   let (c4, offers) = c3.about(server.Complete, "/p/a.fern", fixed, document.Pos { line: 3, col: 10 });
   let second = child.stdin.write(server.changed("/p/a.fern", 2, fixed.text()) + offers);
-  let (c5, two) = asked(c4, server.Complete, child);
+  let (c5, two) = asked(c4, server.Complete, true, child);
   let (c6, define) = c5.about(server.Define, "/p/a.fern", fixed, document.Pos { line: 2, col: 18 });
   let third = child.stdin.write(define);
-  let (c7, three) = asked(c6, server.Define, child);
+  let (c7, three) = asked(c6, server.Define, false, child);
   let (c8, format) = c7.format("/p/a.fern");
   let fourth = child.stdin.write(server.changed("/p/a.fern", 3, "function  main( ): i32 {\n0\n}\n") + format);
-  let (_, four) = asked(c8, server.Format, child);
+  let (_, four) = asked(c8, server.Format, true, child);
   let _ = process.finish(child);
-  let want = "ready\nproblems /p/a.fern 3:8-9 P001 false\nsymbols\nproblems /p/a.fern 4:0-1 P001 false\noffers x:i32\nplace /p/a.fern 0:7\nproblems /p/a.fern\nformatted function main(): i32 {\n  0\n}\n";
+  let want = "problems /p/a.fern 3:8-9 P001 false\nready\nnothing\nproblems /p/a.fern 4:0-1 P001 false\noffers x:i32\nplace /p/a.fern 0:7\nproblems /p/a.fern\nformatted function main(): i32 {\n  0\n}\n";
   test.assert_eq(one + "\n" + two + "\n" + three + "\n" + four, want)
 }
 

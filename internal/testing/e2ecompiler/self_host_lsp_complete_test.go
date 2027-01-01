@@ -433,9 +433,18 @@ func TestSelfHostLSPDocumentSymbolsX86_64(t *testing.T) {
 	}
 	probeLSP(t, s, dir, []string{"decls.fern", "fields.fern", "variants.fern", "plain.fern", "more.fern", "chunks.fern.md", "main.fern"}, probes)
 
-	frames, _ := runLSP(t, s.selfHost(), session(lspMsg{"id": 2, "method": "textDocument/documentSymbol", "params": lspMsg{"textDocument": lspMsg{"uri": fileURI(filepath.Join(dir, "plain.fern"))}}}))
-	if got := string(response(t, frames, "2").Result); got != "[]" {
-		t.Errorf("symbols of a document not open = %s, want []", got)
+	// An empty list says that the document has no declarations. A document that
+	// is not open, or whose syntax errors leave no declaration, gives null.
+	plain, broken := fileURI(filepath.Join(dir, "plain.fern")), fileURI(filepath.Join(dir, "broken.fern"))
+	frames, _ := runLSP(t, s.selfHost(), session(
+		lspOpen(broken, "function main(): i32 {\n  0 * é\n}\n"),
+		lspMsg{"id": 2, "method": "textDocument/documentSymbol", "params": lspMsg{"textDocument": lspMsg{"uri": plain}}},
+		lspMsg{"id": 3, "method": "textDocument/documentSymbol", "params": lspMsg{"textDocument": lspMsg{"uri": broken}}},
+	))
+	for id, what := range map[string]string{"2": "not open", "3": "with a syntax error"} {
+		if got := string(response(t, frames, id).Result); got != "null" {
+			t.Errorf("symbols of a document %s = %s, want null", what, got)
+		}
 	}
 }
 
