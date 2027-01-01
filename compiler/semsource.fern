@@ -11644,12 +11644,14 @@ function with_reached(all: Produced[], usable: bool[], r: semreach.Reached): Pro
 }
 
 // The names of the declarations that are roots of the reach pass only because
-// the lowering selects its kernels after that pass. The place of each other
-// declaration has "".
+// the lowering selects its kernels and its release glue after that pass. The
+// place of each other declaration has "".
 pub function late_roots(mod: ast.Module, names: string[], opts: BuildOpts): string[] {
   let out: string[] = [];
+  let drops = drop_methods(mod);
   for i in 0..names.len() {
-    let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && flatten.is_runtime_helper_name(names[i]) && !entry_decl(mod.funcs[i], mod);
+    let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && !entry_decl(mod.funcs[i], mod)
+      && (flatten.is_runtime_helper_name(names[i]) || rooted_method(mod.funcs[i], drops));
     out = out.append(if late { names[i] } else { "" });
   }
   out

@@ -137,6 +137,72 @@ function main(): i32 {
 	}
 }
 
+// The image has the finalizer of a type only when the release glue calls it.
+// `text` makes a Gone, and nothing reaches `text`.
+func TestSelfHostImageHasOnlyTheCalledFinalizers(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	if len(runner) != 0 {
+		t.Skip("file-loading CLI test runs only natively (argv paths)")
+	}
+	dir := writeSelfHostAsmProject(t)
+	copySelfHostDriver(t, dir, "fern.fern")
+	driverBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
+	stdlib, err := filepath.Abs(filepath.Join("..", "..", "stdlib"))
+	if err != nil {
+		t.Fatalf("stdlib path: %v", err)
+	}
+
+	const src = `import "core/mem";
+import "std/builder";
+import "std/i32";
+struct Gone { n: i32 }
+impl mem.Drop for Gone {
+    function (self: Self) drop(): () { print("gone"); }
+}
+struct Inner { n: i32 }
+impl mem.Drop for Inner {
+    function (self: Self) drop(): () { print("inner " + self.n.to_string()); }
+}
+struct Outer { n: i32 }
+impl mem.Drop for Outer {
+    function (self: Self) drop(): () { let i = Inner { n: self.n }; print("outer " + i.n.to_string()); }
+}
+function text(): string {
+    let g = Gone { n: 1 };
+    let b = builder.new(8);
+    b.push("x");
+    return b.take() + g.n.to_string();
+}
+function main(): i32 {
+    let o = Outer { n: 7 };
+    return o.n - 7;
+}
+`
+	prog := filepath.Join(dir, "ts_called_finalizers.fern")
+	if err := os.WriteFile(prog, []byte(src), 0o644); err != nil {
+		t.Fatalf("write program: %v", err)
+	}
+	asmPath := filepath.Join(dir, "ts_called_finalizers.s")
+	if out, err := exec.Command(driverBin, "-target", "x86-64-linux", "-emit", "asm", "-o", asmPath, prog, stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("self-host compile failed: %v\n%s", err, out)
+	}
+	asmBytes, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatalf("read asm: %v", err)
+	}
+	asm := string(asmBytes)
+	for _, want := range []string{"__fn_Outer__drop", "__fn_Inner__drop"} {
+		if !strings.Contains(asm, "\n"+want+":") {
+			t.Errorf("the image does not have %s, and the release glue calls it", want)
+		}
+	}
+	for _, label := range []string{"__fn_Gone__drop", "__fn_builder__Builder__drop", "__fern_buf_free"} {
+		if strings.Contains(asm, "\n"+label+":") {
+			t.Errorf("the image has %s, and no function calls it", label)
+		}
+	}
+}
+
 func TestSelfHostTreeshakeKeepsMapKeyMethodsX86_64(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	if len(runner) != 0 {
