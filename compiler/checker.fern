@@ -61822,6 +61822,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     if ok && block_operand(root) {
       return lit_read_block_demand(root, lifted, s, st);
     }
+    if ok && lit_rooted_step(root) {
+      return lit_demand(root, unread_parts_from(lifted, check_expr(root, s)), s, st);
+    }
   }
   if let ast.ExprIndex(_) = e {
     st = lit_place_demand(e, want, s, st);
@@ -63451,8 +63454,8 @@ function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitIn
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
     // A generic call that only literals bind is not a typed element, and a
-    // read of its result is not one.
-    if seed || lit_holds_open_call(el, s) {
+    // read of its result is not one. A read of an append result is not one.
+    if seed || lit_holds_open_call(el, s) || reads_rooted_step(el) {
       continue;
     }
     let t = lit_sibling_type(el, s);
@@ -63814,7 +63817,7 @@ function lit_read_beside(e: ast.Expr, other: ast.Expr, right: bool, s: Scope, st
 // lit_open_beside gives the open local that e reads the number type of the
 // other operand, such as `i64` for `d + x` with `x: i64`.
 function lit_open_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if !lit_open_read(e, s) && !reads_literal_block(e, s) || float_open_tree(other, s) {
+  if !lit_open_read(e, s) && !reads_literal_block(e, s) && !reads_rooted_step(e) || float_open_tree(other, s) {
     return st;
   }
   let t = check_expr(other, s);
@@ -65901,7 +65904,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): bool {
   let (seed, ids) = lit_tree(arg, s, []);
-  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s)
+  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s) || reads_rooted_step(arg)
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -69813,6 +69816,20 @@ function lit_composite(e: ast.Expr): bool {
 // block. The value can be an array.
 function lit_array_read(e: ast.Expr): bool {
   (lit_field_or_index(e) || block_operand(e)) && lit_read_place(e)
+}
+
+// lit_rooted_step is lit_array_rooted for an append or a with call.
+function lit_rooted_step(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e { is_array_step(c) && lit_array_rooted(e) } else { false }
+}
+
+// reads_rooted_step is true for a read of a part of a lit_rooted_step, such as
+// `[3].append(5)[1]`.
+function reads_rooted_step(e: ast.Expr): bool {
+  if let ast.ExprIndex(ix) = e {
+    return lit_rooted_step(ix.array) || reads_rooted_step(ix.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e { reads_rooted_step(fa.obj) } else { false }
 }
 
 // lit_array_rooted is true for an array literal that has elements, and for an
