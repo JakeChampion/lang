@@ -534,6 +534,17 @@ It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.
 
+For some sounds, the model writes the same words again and again. In the
+test of 11 seconds, the medium model gave 82 tokens for the first 8.3
+seconds, and 16 tokens for the first 8.2 seconds. Such a text is slow, and
+the guess for the next text is then long. So the decoder stops when two
+things are true:
+
+- The last 8 tokens are also earlier in the text.
+- The text has more new tokens than a person can say in the new sound.
+
+The text then ends before the repeated words.
+
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
 one after the other. Each value of its attention to the encoder is then

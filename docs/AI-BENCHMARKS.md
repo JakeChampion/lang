@@ -680,8 +680,17 @@ the test does.
 | Longest wait from a sound to its text | 2.65 s |
 | Wait from the end of the speech to the last text | 0.95 s |
 
-The longest wait is one figure for the full recording. Its cause is not
-known. There is no figure for the battery or for the temperature.
+One more run on 2027-01-01, at the commit `d2008dd2`, had a full time of
+2.0 s. The longest wait was 2.83 s, and the wait from the end of the speech
+was 0.88 s. The text with the longest wait needed 1.36 s, and 1.01 s of that
+was for its tokens.
+
+The probable cause of the longest wait is a text of 82 tokens that the
+model makes after 8.3 seconds of this recording. That text repeats the same
+words. On the x86-64 container, it needed 3.2 s for its tokens. The
+decoder now stops such a text, which then needs 0.75 s there. No run on the
+phone has this change. There is no figure for the battery or for the
+temperature.
 
 Two runs of the same test with Parakeet TDT 0.6B v3 (Q8_0) on 2026-12-28,
 on the same phone:
@@ -695,6 +704,9 @@ on the same phone:
 | Full time of the text | 2.9 s | 2.8 s |
 | Longest wait from a sound to its text | 4.50 s | 4.40 s |
 | Wait from the end of the speech to the last text | 3.99 s | 3.84 s |
+
+One more run on 2027-01-01 had a full time of 2.6 s, a longest wait of
+4.27 s, and a wait of 3.46 s after the end of the speech.
 
 Parakeet reads all the sound of a part again for each text, so its waits
 are longer than those of Moonshine medium.
