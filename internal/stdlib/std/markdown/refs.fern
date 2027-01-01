@@ -3,6 +3,7 @@
 // text of a paragraph when the paragraph closes. The inline parser looks a
 // label up with `normalize`.
 import "core/map";
+import "std/builder";
 import "std/unicode";
 import "std/markdown/utf8";
 
@@ -232,7 +233,7 @@ pub function normalize(label: [u8]): string {
     return text;
   }
   let folded = text.case_fold();
-  let b = buf_new(folded.len());
+  let b = builder.new(folded.len());
   let gap = false;
   let any = false;
   for i in 0..folded.len() {
@@ -241,15 +242,14 @@ pub function normalize(label: [u8]): string {
       gap = any;
     } else {
       if gap {
-        buf_push_byte(b, 32);
+        b.push_byte(32);
         gap = false;
       }
-      buf_push_byte(b, c);
+      b.push_byte(c);
       any = true;
     }
   }
-  let out = buf_take(b);
-  buf_free(b);
+  let out = b.take();
   out
 }
 
@@ -257,7 +257,7 @@ pub function normalize(label: [u8]): string {
 // UTF-8 sequence starts is U+FFFD.
 function folded_text(label: [u8]): string {
   let n = label.len();
-  let b = buf_new(n);
+  let b = builder.new(n);
   let i = 0;
   while i < n {
     let len = 1;
@@ -265,17 +265,16 @@ function folded_text(label: [u8]): string {
       len = utf8.length(label, i, n);
     }
     if len < 0 {
-      buf_push(b, "�");
+      b.push("�");
       i += 1;
     } else {
       for k in i..i + len {
-        buf_push_byte(b, label[k] as i32);
+        b.push_byte(label[k] as i32);
       }
       i += len;
     }
   }
-  let out = buf_take(b);
-  buf_free(b);
+  let out = b.take();
   out
 }
 

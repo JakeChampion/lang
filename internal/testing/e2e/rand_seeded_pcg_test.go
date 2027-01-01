@@ -8,6 +8,7 @@ import "std/array";
 import "std/rand" as rand;
 import "std/i32";
 import "std/i64";
+import "std/builder";
 
 function main(): i32 {
     // PCG32 reference vectors for seed 42, computed independently from the
@@ -153,9 +154,9 @@ function main(): i32 {
     // rng_fill: the SAME stream rng_next gives, laid out eight bytes at a
     // time with the first draw in the low half. The loop is written out in
     // rng_fill for speed, so this is what keeps the two in agreement.
-    let fh: usize = buf_new(64);
+    let fh: builder.Builder = builder.new(64);
     let fst: i64 = rand.rng_fill(rand.rng_seed(4242 as i64), fh, 64);
-    let filled: u8[] = buf_take_bytes(fh);
+    let filled: u8[] = fh.take_bytes();
     if (filled.len() != 64) { return 27; }
     let dst: i64 = rand.rng_seed(4242 as i64);
     let word: i32 = 0;
@@ -203,7 +204,6 @@ function main(): i32 {
     let idle: i64 = rand.rng_seed(5 as i64);
     if (rand.rng_bytes(idle, 0).0 != idle) { return 35; }
     if (rand.rng_fill(idle, fh, 0 - 1) != idle) { return 36; }
-    buf_free(fh);
 
     // Seeded from the platform CSPRNG: two of them are not the same stream.
     let os1 = rand.rng_bytes(rand.rng_seed_from_os(), 32);

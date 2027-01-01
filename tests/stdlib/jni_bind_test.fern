@@ -112,14 +112,14 @@ function test_calls(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
   test.assert_eq(
     absent(text, [
-      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).raw();",
-      "jni.invoke(e, 9, self.object(), c.id_set_int, args);",
-      "let got = jni.invoke(e, 1, self.object(), c.id_match_, args);",
-      "let got = jni.call_float_method_a(e, self.object(), c.id_half, args);",
-      "let got = jni.call_double_method_a(e, self.object(), c.id_area, args);",
-      "let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);",
-      "let got = jni.read_field(e, 5, self.object(), c.id_x);",
-      "let got = jni.read_static_field(e, 6, c.class.borrow(), c.id_made);",
+      "let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args) }.raw();",
+      "unsafe {\n    jni.invoke(e, 9, self.object(), c.id_set_int, args);\n  }",
+      "let got = unsafe { jni.invoke(e, 1, self.object(), c.id_match_, args) };",
+      "let got = unsafe { jni.call_float_method_a(e, self.object(), c.id_half, args) };",
+      "let got = unsafe { jni.call_double_method_a(e, self.object(), c.id_area, args) };",
+      "let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args) };",
+      "let got = unsafe { jni.read_field(e, 5, self.object(), c.id_x) };",
+      "let got = unsafe { jni.read_static_field(e, 6, c.class.borrow(), c.id_made) };",
       "jni.jvalue_set_long(args, 1, a1);",
       "jni.jvalue_set_f32(args, 1, a1);",
       "let s0 = jni.checked_string(e, a0)?;",
@@ -152,9 +152,9 @@ function test_field_setters(): test.TestOutcome {
     absent(text, [
       // The setRatio field owns the set_ratio getter. The ratio setter gets a distinct name.
       "set_ratio_(e: jni.Env, self: Point, value: f32): Result[(), jni.JavaError] {\n  let Some(id) = c.id_ratio else {",
-      "jni.set_float_field(e, self.object(), id, value);",
-      "jni.set_static_double_field(e, c.class.borrow(), c.id_scale, value);",
-      "jni.write_field(e, 1, self.object(), c.id_set_ratio, jni.jbool(value));",
+      "  unsafe {\n    jni.set_float_field(e, self.object(), id, value);\n  }",
+      "  unsafe {\n    jni.set_static_double_field(e, c.class.borrow(), c.id_scale, value);\n  }",
+      "  unsafe {\n    jni.write_field(e, 1, self.object(), c.id_set_ratio, jni.jbool(value));\n  }",
     ]),
     "",
   )

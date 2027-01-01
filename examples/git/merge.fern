@@ -5,6 +5,7 @@
 // The merge holds its blobs and its trees in the store and writes no file.
 // A conflict leaves a file with conflict markers in the tree, and a
 // message for its path.
+import "std/builder";
 import "std/filesystem";
 import "../../coreutils/lib/canon";
 import "std/array";
@@ -298,11 +299,10 @@ pub function merge_text(o: Options, driver: string, marker: i32, inner: bool, ba
     }
     return Text { status: BINARY_CONFLICT, bytes: ours };
   }
-  let out = buf_new(ours.len() + theirs.len() + 64);
+  let out = builder.new(ours.len() + theirs.len() + 64);
   let m = linediff.Merge { diff: o.algo, level: linediff.Zealous, style: o.style, favor: if driver == "union" { linediff.Union } else { linediff.NoSide }, marker_size: marker, ours: l.ours, base: l.base, theirs: l.theirs };
   let n = linediff.merge(out, linediff.lines_of(base), linediff.lines_of(ours), linediff.lines_of(theirs), m);
-  let bytes = buf_take_bytes(out);
-  buf_free(out);
+  let bytes = out.take_bytes();
   Text { status: if n > 0 { CONFLICT } else { CLEAN }, bytes: bytes }
 }
 

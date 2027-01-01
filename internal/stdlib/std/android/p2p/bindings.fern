@@ -54,7 +54,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
@@ -63,7 +63,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // android.content.Context.getMainLooper()Landroid/os/Looper;
 pub function (c: ContextClass) get_main_looper(e: jni.Env, self: Context): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_main_looper, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_main_looper, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Looper { ref: got })
@@ -75,7 +75,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -86,7 +86,7 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_register_receiver, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_register_receiver, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -96,7 +96,9 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
 pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_unregister_receiver, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_unregister_receiver, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -194,7 +196,7 @@ pub function (c: IntentClass) release(e: jni.Env): () {
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -209,7 +211,7 @@ pub function (c: IntentClass) get_int_extra(e: jni.Env, self: Intent, a0: string
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_int_extra, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_int_extra, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -221,7 +223,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_parcelable_extra, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_parcelable_extra, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Parcelable { ref: got })
@@ -278,7 +280,7 @@ pub function (c: IntentFilterClass) release(e: jni.Env): () {
 // android.content.IntentFilter.<init>()V
 pub function (c: IntentFilterClass) new(e: jni.Env): Result[IntentFilter, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(IntentFilter { ref: got })
@@ -290,7 +292,9 @@ pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  jni.invoke(e, 9, self.object(), c.id_add_action, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_add_action, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -431,7 +435,9 @@ pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pMa
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_cancel_connect, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_cancel_connect, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -443,7 +449,9 @@ pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, 
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_object(args, 2, a2.object());
-  jni.invoke(e, 9, self.object(), c.id_connect, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_connect, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -454,7 +462,9 @@ pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pMa
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_discover_peers, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_discover_peers, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -466,7 +476,7 @@ pub function (c: WifiP2pManagerClass) initialize(e: jni.Env, self: WifiP2pManage
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_object(args, 2, a2.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_initialize, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_initialize, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(WifiP2pManager_Channel { ref: got })
@@ -477,7 +487,9 @@ pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pMana
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_remove_group, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_remove_group, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -488,7 +500,9 @@ pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: Wifi
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_stop_peer_discovery, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_stop_peer_discovery, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -662,7 +676,7 @@ pub function (c: WifiP2pConfigClass) release(e: jni.Env): () {
 // android.net.wifi.p2p.WifiP2pConfig.<init>()V
 pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(WifiP2pConfig { ref: got })
@@ -670,7 +684,7 @@ pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.
 
 // android.net.wifi.p2p.WifiP2pConfig.deviceAddress
 pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pConfig): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_address) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -680,7 +694,9 @@ pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pCon
 pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  }
   jni.check(e)
 }
 
@@ -733,7 +749,7 @@ pub function (c: WifiP2pDeviceListClass) release(e: jni.Env): () {
 // android.net.wifi.p2p.WifiP2pDeviceList.getDeviceList()Ljava/util/Collection;
 pub function (c: WifiP2pDeviceListClass) get_device_list(e: jni.Env, self: WifiP2pDeviceList): Result[Collection, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_device_list, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_device_list, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Collection { ref: got })
@@ -791,7 +807,7 @@ pub function (c: WifiP2pDeviceClass) release(e: jni.Env): () {
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceAddress
 pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_address) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -801,13 +817,15 @@ pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDev
 pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceName
 pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_name);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_name) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -817,19 +835,23 @@ pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice
 pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_name, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_name, text.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.status
 pub function (c: WifiP2pDeviceClass) status(e: jni.Env, self: WifiP2pDevice): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_status);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_status) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_status, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_status, value as usize);
+  }
   jni.check(e)
 }
 
@@ -885,37 +907,43 @@ pub function (c: WifiP2pInfoClass) release(e: jni.Env): () {
 
 // android.net.wifi.p2p.WifiP2pInfo.groupFormed
 pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
-  let got = jni.read_field(e, 1, self.object(), c.id_group_formed);
+  let got = unsafe { jni.read_field(e, 1, self.object(), c.id_group_formed) };
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
 
 pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
-  jni.write_field(e, 1, self.object(), c.id_group_formed, jni.jbool(value));
+  unsafe {
+    jni.write_field(e, 1, self.object(), c.id_group_formed, jni.jbool(value));
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.groupOwnerAddress
 pub function (c: WifiP2pInfoClass) group_owner_address(e: jni.Env, self: WifiP2pInfo): Result[InetAddress, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_group_owner_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_group_owner_address) };
   jni.check(e)?;
   Ok(InetAddress { ref: got })
 }
 
 pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_group_owner_address, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_group_owner_address, value.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.isGroupOwner
 pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
-  let got = jni.read_field(e, 1, self.object(), c.id_is_group_owner);
+  let got = unsafe { jni.read_field(e, 1, self.object(), c.id_is_group_owner) };
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
 
 pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
-  jni.write_field(e, 1, self.object(), c.id_is_group_owner, jni.jbool(value));
+  unsafe {
+    jni.write_field(e, 1, self.object(), c.id_is_group_owner, jni.jbool(value));
+  }
   jni.check(e)
 }
 
@@ -964,7 +992,7 @@ pub function (c: InetAddressClass) release(e: jni.Env): () {
 // java.net.InetAddress.getHostAddress()Ljava/lang/String;
 pub function (c: InetAddressClass) get_host_address(e: jni.Env, self: InetAddress): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_host_address, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_host_address, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -1017,7 +1045,7 @@ pub function (c: CollectionClass) release(e: jni.Env): () {
 // java.util.Collection.toArray()[Ljava/lang/Object;
 pub function (c: CollectionClass) to_array(e: jni.Env, self: Collection): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_to_array, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_to_array, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -1068,7 +1096,7 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -1122,7 +1150,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })

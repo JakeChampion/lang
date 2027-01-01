@@ -89,6 +89,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/http";
 import "std/headers";
 import "std/number_parse";
@@ -665,7 +666,7 @@ function __flush(c: Conn, h: Handlers): bool {
 ```fern
 <<16 struct __Reading>>=
 // message is the opcode of the message whose fragments arrive, or None between messages.
-struct __Reading { message: Option[Opcode], parts: usize, compressed: bool, need: i32, lo: i32, hi: i32, history: u8[], peer: Option[__Closed] }
+struct __Reading { message: Option[Opcode], parts: builder.Builder, compressed: bool, need: i32, lo: i32, hi: i32, history: u8[], peer: Option[__Closed] }
 
 struct __Closed { code: CloseCode, reason: string }
 
@@ -685,7 +686,7 @@ function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]] {
   let open = h.open;
   open(c);
   let none: u8[] = [];
-  let r = __Reading { message: None, parts: buf_new(1024), compressed: false, need: 0, lo: 128, hi: 191, history: none, peer: None };
+  let r = __Reading { message: None, parts: builder.new(1024), compressed: false, need: 0, lo: 128, hi: 191, history: none, peer: None };
   let s = body;
   let going = __flush(c, h);
   while going {
@@ -694,7 +695,6 @@ function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]] {
     s = step.1;
     going = step.2;
   }
-  buf_free(r.parts);
   let closed = h.close;
   let end = __ended(c, r);
   closed(c, end.code, end.reason);
@@ -791,10 +791,10 @@ function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, 
   let Some(opcode) = __message_opcode(r, f) else {
     return __violated(c, r, ProtocolFailure);
   };
-  if buf_len(r.parts) + f.payload.len() > c.opts.max_message {
+  if r.parts.len() + f.payload.len() > c.opts.max_message {
     return __violated(c, r, MessageTooBig);
   }
-  buf_push_bytes_range(r.parts, f.payload, 0, f.payload.len());
+  r.parts.push_bytes_range(f.payload, 0, f.payload.len());
   let next = __Reading { ...r, message: Some(opcode), compressed: r.compressed || f.rsv1 };
   if opcode == TextFrame && !next.compressed {
     let checked = __text_checked(next, f);
@@ -810,7 +810,7 @@ function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, 
 }
 
 function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: Opcode): (__Reading, bool) {
-  let data = buf_take_bytes(r.parts);
+  let data = r.parts.take_bytes();
   let history = r.history;
   if r.compressed {
     match __inflated(c, history, data) {

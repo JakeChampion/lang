@@ -55,7 +55,7 @@ pub function (c: ContextClass) get_external_files_dir(e: jni.Env, self: Context,
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_external_files_dir, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_external_files_dir, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(File { ref: got })
@@ -67,7 +67,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -123,7 +123,7 @@ pub function (c: DownloadManagerClass) release(e: jni.Env): () {
 pub function (c: DownloadManagerClass) enqueue(e: jni.Env, self: DownloadManager, a0: DownloadManager_Request): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 6, self.object(), c.id_enqueue, args);
+  let got = unsafe { jni.invoke(e, 6, self.object(), c.id_enqueue, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -133,7 +133,7 @@ pub function (c: DownloadManagerClass) enqueue(e: jni.Env, self: DownloadManager
 pub function (c: DownloadManagerClass) query(e: jni.Env, self: DownloadManager, a0: DownloadManager_Query): Result[Cursor, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_query, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_query, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Cursor { ref: got })
@@ -143,7 +143,7 @@ pub function (c: DownloadManagerClass) query(e: jni.Env, self: DownloadManager, 
 pub function (c: DownloadManagerClass) remove(e: jni.Env, self: DownloadManager, a0: jni.Object): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 5, self.object(), c.id_remove, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_remove, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -205,7 +205,7 @@ pub function (c: DownloadManager_RequestClass) release(e: jni.Env): () {
 pub function (c: DownloadManager_RequestClass) new(e: jni.Env, a0: Uri): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -220,7 +220,7 @@ pub function (c: DownloadManager_RequestClass) add_request_header(e: jni.Env, se
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_add_request_header, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_request_header, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -230,7 +230,7 @@ pub function (c: DownloadManager_RequestClass) add_request_header(e: jni.Env, se
 pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: jni.Env, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_allowed_network_types, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_allowed_network_types, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -249,7 +249,7 @@ pub function (c: DownloadManager_RequestClass) set_destination_in_external_files
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, s1.object());
   jni.jvalue_set_object(args, 2, s2.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_destination_in_external_files_dir, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_destination_in_external_files_dir, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -259,7 +259,7 @@ pub function (c: DownloadManager_RequestClass) set_destination_in_external_files
 pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: jni.Env, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_notification_visibility, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_notification_visibility, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -269,7 +269,7 @@ pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: jn
 pub function (c: DownloadManager_RequestClass) set_title(e: jni.Env, self: DownloadManager_Request, a0: jni.Object): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_title, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_title, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Request { ref: got })
@@ -322,7 +322,7 @@ pub function (c: DownloadManager_QueryClass) release(e: jni.Env): () {
 // android.app.DownloadManager.Query.<init>()V
 pub function (c: DownloadManager_QueryClass) new(e: jni.Env): Result[DownloadManager_Query, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Query { ref: got })
@@ -332,7 +332,7 @@ pub function (c: DownloadManager_QueryClass) new(e: jni.Env): Result[DownloadMan
 pub function (c: DownloadManager_QueryClass) set_filter_by_id(e: jni.Env, self: DownloadManager_Query, a0: jni.Object): Result[DownloadManager_Query, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_filter_by_id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_filter_by_id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(DownloadManager_Query { ref: got })
@@ -391,7 +391,9 @@ pub function (c: CursorClass) release(e: jni.Env): () {
 // android.database.Cursor.close()V
 pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_close, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_close, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -403,7 +405,7 @@ pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: str
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 5, self.object(), c.id_get_column_index, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_column_index, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -413,7 +415,7 @@ pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: str
 pub function (c: CursorClass) get_int(e: jni.Env, self: Cursor, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_int, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_int, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -423,7 +425,7 @@ pub function (c: CursorClass) get_int(e: jni.Env, self: Cursor, a0: i32): Result
 pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 6, self.object(), c.id_get_long, args);
+  let got = unsafe { jni.invoke(e, 6, self.object(), c.id_get_long, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -432,7 +434,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
 // android.database.Cursor.moveToFirst()Z
 pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_move_to_first, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_move_to_first, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -486,7 +488,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Uri { ref: got })
@@ -537,7 +539,7 @@ pub function (c: FileClass) release(e: jni.Env): () {
 // java.io.File.getAbsolutePath()Ljava/lang/String;
 pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_absolute_path, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_absolute_path, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });

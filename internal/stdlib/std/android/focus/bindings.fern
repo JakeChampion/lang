@@ -48,7 +48,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
@@ -60,7 +60,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -114,7 +114,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
@@ -165,7 +165,7 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -219,7 +219,7 @@ pub function (c: AudioManagerClass) release(e: jni.Env): () {
 pub function (c: AudioManagerClass) abandon_audio_focus_request(e: jni.Env, self: AudioManager, a0: AudioFocusRequest): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 5, self.object(), c.id_abandon_audio_focus_request, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_abandon_audio_focus_request, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -229,7 +229,7 @@ pub function (c: AudioManagerClass) abandon_audio_focus_request(e: jni.Env, self
 pub function (c: AudioManagerClass) request_audio_focus(e: jni.Env, self: AudioManager, a0: AudioFocusRequest): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 5, self.object(), c.id_request_audio_focus, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_request_audio_focus, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -365,7 +365,7 @@ pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): () {
 pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioFocusRequest_Builder { ref: got })
@@ -374,7 +374,7 @@ pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Resul
 // android.media.AudioFocusRequest.Builder.build()Landroid/media/AudioFocusRequest;
 pub function (c: AudioFocusRequest_BuilderClass) build(e: jni.Env, self: AudioFocusRequest_Builder): Result[AudioFocusRequest, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioFocusRequest { ref: got })
@@ -384,7 +384,7 @@ pub function (c: AudioFocusRequest_BuilderClass) build(e: jni.Env, self: AudioFo
 pub function (c: AudioFocusRequest_BuilderClass) set_audio_attributes(e: jni.Env, self: AudioFocusRequest_Builder, a0: AudioAttributes): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_audio_attributes, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_audio_attributes, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioFocusRequest_Builder { ref: got })
@@ -394,7 +394,7 @@ pub function (c: AudioFocusRequest_BuilderClass) set_audio_attributes(e: jni.Env
 pub function (c: AudioFocusRequest_BuilderClass) set_on_audio_focus_change_listener(e: jni.Env, self: AudioFocusRequest_Builder, a0: AudioManager_OnAudioFocusChangeListener): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_on_audio_focus_change_listener, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_on_audio_focus_change_listener, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioFocusRequest_Builder { ref: got })
@@ -490,7 +490,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
@@ -499,7 +499,7 @@ pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttr
 // android.media.AudioAttributes.Builder.build()Landroid/media/AudioAttributes;
 pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttributes_Builder): Result[AudioAttributes, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes { ref: got })
@@ -509,7 +509,7 @@ pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttr
 pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_content_type, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_content_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
@@ -519,7 +519,7 @@ pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self
 pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_usage, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_usage, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })

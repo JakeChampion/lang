@@ -171,10 +171,10 @@ int main(int argc, char **argv) {
 func TestJNIFloatFieldSetters(t *testing.T) {
 	const src = `import "std/jni";
 pub function set_all(env: usize): () {
-  jni.set_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(11 as usize) }, unsafe { jni.field_id_from_raw(21 as usize) }, 1.5f32);
-  jni.set_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(12 as usize) }, unsafe { jni.field_id_from_raw(22 as usize) }, -2.25);
-  jni.set_static_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(13 as usize) }, unsafe { jni.static_field_id_from_raw(23 as usize) }, 0.125f32);
-  jni.set_static_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(14 as usize) }, unsafe { jni.static_field_id_from_raw(24 as usize) }, 1e300);
+  unsafe { jni.set_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(11 as usize) }, unsafe { jni.field_id_from_raw(21 as usize) }, 1.5f32); }
+  unsafe { jni.set_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.object_from_raw(12 as usize) }, unsafe { jni.field_id_from_raw(22 as usize) }, -2.25); }
+  unsafe { jni.set_static_float_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(13 as usize) }, unsafe { jni.static_field_id_from_raw(23 as usize) }, 0.125f32); }
+  unsafe { jni.set_static_double_field(unsafe { jni.env_from_raw(env) }, unsafe { jni.class_from_raw(14 as usize) }, unsafe { jni.static_field_id_from_raw(24 as usize) }, 1e300); }
 }
 `
 	const check = `#include <stdint.h>

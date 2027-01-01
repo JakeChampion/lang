@@ -93,6 +93,7 @@ function main(): i32 {
 // This module reads XML documents.
 import "core/cmp";
 import "core/error";
+import "std/builder";
 import "std/encoding";
 import "std/i32";
 import "std/markdown/entities";
@@ -714,43 +715,43 @@ function html_index(s: string, a: i32, b: i32): i32 {
 }
 
 // Add the UTF-8 bytes of the character `c` to the buffer `h`.
-function push_character(h: usize, c: i32): () {
+function push_character(h: builder.Builder, c: i32): () {
   if c < 0x80 {
-    buf_push_byte(h, c);
+    h.push_byte(c);
   } else if c < 0x800 {
-    buf_push_byte(h, 0xC0 | c >> 6);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xC0 | c >> 6);
+    h.push_byte(0x80 | c & 63);
   } else if c < 0x10000 {
-    buf_push_byte(h, 0xE0 | c >> 12);
-    buf_push_byte(h, 0x80 | c >> 6 & 63);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xE0 | c >> 12);
+    h.push_byte(0x80 | c >> 6 & 63);
+    h.push_byte(0x80 | c & 63);
   } else {
-    buf_push_byte(h, 0xF0 | c >> 18);
-    buf_push_byte(h, 0x80 | c >> 12 & 63);
-    buf_push_byte(h, 0x80 | c >> 6 & 63);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xF0 | c >> 18);
+    h.push_byte(0x80 | c >> 12 & 63);
+    h.push_byte(0x80 | c >> 6 & 63);
+    h.push_byte(0x80 | c & 63);
   }
 }
 
 // Add the text of an entity to `h`. In the value of an attribute, each
 // white space character of the text is a space.
-function push_entity(h: usize, text: string, attribute: bool): () {
+function push_entity(h: builder.Builder, text: string, attribute: bool): () {
   if !attribute {
-    buf_push(h, text);
+    h.push(text);
     return;
   }
   for i in 0..text.len() {
     let b = text[i] as i32;
-    buf_push_byte(h, if b == 9 || b == 10 || b == 13 { 32 } else { b });
+    h.push_byte(if b == 9 || b == 10 || b == 13 { 32 } else { b });
   }
 }
 
 // Add the text of the entity reference `&s[a:b];` to `h`. The parser
 // accepted the reference, thus the entity has text.
-function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bool): () {
+function push_named(k: Known, s: string, a: i32, b: i32, h: builder.Builder, attribute: bool): () {
   let text = fixed(s, a, b);
   if text != "" {
-    buf_push(h, text);
+    h.push(text);
     return;
   }
   let index = declared(k.names, s, a, b);
@@ -760,13 +761,13 @@ function push_named(k: Known, s: string, a: i32, b: i32, h: usize, attribute: bo
   }
   let other = html_index(s, a, b);
   if other >= 0 {
-    buf_push(h, entities.ENTITY_VALUES[other]);
+    h.push(entities.ENTITY_VALUES[other]);
   }
 }
 
 // Add the text of the reference at `at` to `h`, and give the position
 // after the reference.
-function push_reference(k: Known, s: string, at: i32, to: i32, h: usize, attribute: bool): i32 {
+function push_reference(k: Known, s: string, at: i32, to: i32, h: builder.Builder, attribute: bool): i32 {
   if byte(s, at + 1) == 35 {
     let (end, c) = character(s, at + 2);
     if end < 0 {
@@ -787,7 +788,7 @@ function push_reference(k: Known, s: string, at: i32, to: i32, h: usize, attribu
 // names, and give the position after it. A carriage return and the line
 // feed after it are one line feed. In the value of an attribute, a white
 // space character is a space.
-function push_change(k: Known, s: string, at: i32, to: i32, h: usize, mode: i32): i32 {
+function push_change(k: Known, s: string, at: i32, to: i32, h: builder.Builder, mode: i32): i32 {
   let b = s[at] as i32;
   if b == 38 && mode != RAW {
     return push_reference(k, s, at, to, h, mode == VALUE);
@@ -795,7 +796,7 @@ function push_change(k: Known, s: string, at: i32, to: i32, h: usize, mode: i32)
   if b == 13 && at + 1 < to && s[at + 1] == 10u8 {
     return at + 1;
   }
-  buf_push_byte(h, if b == 38 { 38 } else if mode == VALUE { 32 } else { 10 });
+  h.push_byte(if b == 38 { 38 } else if mode == VALUE { 32 } else { 10 });
   at + 1
 }
 
@@ -813,15 +814,14 @@ const RAW: i32 = 2;
 function changed(k: Known, s: string, from: i32, to: i32, mode: i32): string {
   let view = s.as_bytes()[from:to];
   let size = to - from;
-  let h = buf_new(size);
+  let h = builder.new(size);
   let at = 0;
   while at < size {
     let stop = if mode == VALUE { __scan_set_bytes(view, at, VALUE_CHANGE) } else { __scan_set_bytes(view, at, TEXT_CHANGE) };
-    buf_push_range(h, s, from + at, from + stop);
+    h.push_range(s, from + at, from + stop);
     at = if stop < size { push_change(k, s, from + stop, to, h, mode) - from } else { size };
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 
@@ -2021,7 +2021,7 @@ function external(s: string, i: i32): External {
 // Add the character reference of the value of an entity at `at` to `h`.
 // The result is the position after it and the form that it gives the
 // entity. None is an error.
-function replaced_character(s: string, at: i32, to: i32, h: usize): Option[(i32, Form)] {
+function replaced_character(s: string, at: i32, to: i32, h: builder.Builder): Option[(i32, Form)] {
   let (end, c) = character(s, at + 2);
   if end < 0 || end > to {
     return None;
@@ -2033,11 +2033,11 @@ function replaced_character(s: string, at: i32, to: i32, h: usize): Option[(i32,
 // Add the text of the byte of `ENTITY_STOP` at `at` to `h`, in the value
 // of an entity that ends at `to`. The result is the position after it and
 // the form that it gives the entity. None is an error.
-function replaced(s: string, at: i32, to: i32, h: usize, spaces: bool): Option[(i32, Form)] {
+function replaced(s: string, at: i32, to: i32, h: builder.Builder, spaces: bool): Option[(i32, Form)] {
   let b = s[at] as i32;
   if b == 60 || b == 13 {
     if b == 60 || byte(s, at + 1) != 10 {
-      buf_push_byte(h, if b == 60 { 60 } else { 10 });
+      h.push_byte(if b == 60 { 60 } else { 10 });
     }
     return Some((at + 1, if b == 60 { MarkupForm } else { PlainForm }));
   }
@@ -2051,7 +2051,7 @@ function replaced(s: string, at: i32, to: i32, h: usize, spaces: bool): Option[(
   if end == at + 1 || end >= to || s[end] != 59u8 {
     return None;
   }
-  buf_push_range(h, s, at, end + 1);
+  h.push_range(s, at, end + 1);
   Some((end + 1, MarkupForm))
 }
 
@@ -2060,16 +2060,15 @@ function replaced(s: string, at: i32, to: i32, h: usize, spaces: bool): Option[(
 function replacement(s: string, a: i32, b: i32, spaces: bool): Option[(string, Form)] {
   let view = s.as_bytes()[a:b];
   let size = b - a;
-  let h = buf_new(size);
+  let h = builder.new(size);
   let at = 0;
   let form = PlainForm;
   while at < size {
     let stop = __scan_set_bytes(view, at, ENTITY_STOP);
-    buf_push_range(h, s, a + at, a + stop);
+    h.push_range(s, a + at, a + stop);
     at = stop;
     if at < size {
       let Some((next, part)) = replaced(s, a + at, b, h, spaces) else {
-        buf_free(h);
         return None;
       };
       if part != PlainForm {
@@ -2078,8 +2077,7 @@ function replacement(s: string, a: i32, b: i32, spaces: bool): Option[(string, F
       at = next - a;
     }
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   Some((out, form))
 }
 
@@ -2817,18 +2815,17 @@ pub function (d: Document) text(n: i32): string {
   if k != ELEMENT && k != DOCUMENT {
     return if k == TEXT || k == CDATA { d.value(n) } else { "" };
   }
-  let h = buf_new(64);
+  let h = builder.new(64);
   let at = n + SIZES[k];
   let end = d.after(n);
   while at < end {
     let kind = d.head(at) & KIND;
     if kind == TEXT || kind == CDATA {
-      buf_push(h, d.value(at));
+      h.push(d.value(at));
     }
     at += SIZES[kind];
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 

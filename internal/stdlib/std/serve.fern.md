@@ -58,7 +58,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse>>
 
-<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>
+<<23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>
 
 <<24 function __tail_left(c: __Conns, at: i32): i32>>
 
@@ -187,6 +187,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/async";
+import "std/builder";
 import "std/number_parse";
 import "std/signal";
 import "core/error";
@@ -554,7 +555,7 @@ function __lent_to(own lent: __Lent, peer: Option[net.SocketAddr]): own __Lent {
   __Lent { host: lent.host.with_peer(peer) }
 }
 
-struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: usize, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
+struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
 
 // The open connections of each peer key, in an open-addressing table whose
 // size is a power of two. A zero key marks an empty slot, and no peer key is 0.
@@ -666,7 +667,7 @@ function __clock_tick(clk: __Clock): __Clock {
   __Clock { sec: sec, date: date, line: "Date: " + date + "\r\n" }
 }
 
-function __serve_wire(out: usize, method: string, version: string, answer: HttpResponse, keep_alive: bool, clk: __Clock): __Tail {
+function __serve_wire(out: builder.Builder, method: string, version: string, answer: HttpResponse, keep_alive: bool, clk: __Clock): __Tail {
   if !http.fields_ok(answer.headers) || !http.fields_ok(answer.trailers) {
     return __serve_wire(out, method, version, http.internal_error(""), keep_alive, clk);
   }
@@ -701,12 +702,12 @@ function __serve_wire(out: usize, method: string, version: string, answer: HttpR
   }
 }
 
-function __wire_missing_file(out: usize, method: string, version: string, keep_alive: bool, clk: __Clock): own __Tail {
+function __wire_missing_file(out: builder.Builder, method: string, version: string, keep_alive: bool, clk: __Clock): own __Tail {
   http.serialize_response_into(out, method, version, http.not_found(), keep_alive, clk.line);
   NoTail
 }
 
-function __wire_file(out: usize, method: string, version: string, resp: HttpResponse, path: string, body: __Spans, headless: bool, keep_alive: bool, clk: __Clock, date: string): own __Tail {
+function __wire_file(out: builder.Builder, method: string, version: string, resp: HttpResponse, path: string, body: __Spans, headless: bool, keep_alive: bool, clk: __Clock, date: string): own __Tail {
   match open_reader(path) {
     Ok(r) => {
       let ranges: i64[] = [];
@@ -729,7 +730,7 @@ function __wire_file(out: usize, method: string, version: string, resp: HttpResp
       match __range_tail(r, __Spans { ranges: ranges, seams: __from(body.seams, 1) }) {
         Some(t) => {
           http.serialize_response_head_into(out, version, resp, keep_alive, framing);
-          buf_push_bytes_range(out, body.seams[0], 0, body.seams[0].len());
+          out.push_bytes_range(body.seams[0], 0, body.seams[0].len());
           return t;
         },
         None => {
@@ -785,11 +786,11 @@ function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams:
 }
 ```
 
-### `23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...`
+### `23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...`
 
 ```fern
-<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>=
-function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: bool, keep_alive: bool, date: string): __Tail {
+<<23 function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>=
+function __wire_chunks(out: builder.Builder, version: string, resp: HttpResponse, producer: ChunkProducer, headless: bool, keep_alive: bool, date: string): __Tail {
   if headless {
     http.serialize_response_head_into(out, version, resp, keep_alive, date);
     return NoTail;
@@ -1937,7 +1938,7 @@ function __serve_continue[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
     return __serve_next(c, at, opts);
   }
   c = __Conns { ...c, continued: c.continued.with(at, true), keep: c.keep.with(at, true) };
-  buf_push(c.out, "HTTP/1.1 100 Continue\r\n\r\n");
+  c.out.push("HTTP/1.1 100 Continue\r\n\r\n");
   let (sent_c, sent_how) = __serve_send_out(drv, c, at, opts);
   match sent_how {
     Partial => {
@@ -2988,23 +2989,23 @@ const OUT_HEAD: string = "\x00\x00\x00\x00\x00";
 
 const OUT_TAIL: string = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
 
-function __out_new(): usize {
-  let b: usize = buf_new(4096);
-  buf_push(b, OUT_HEAD);
+function __out_new(): builder.Builder {
+  let b: builder.Builder = builder.new(4096);
+  b.push(OUT_HEAD);
   b
 }
 
-function __out_reset(b: usize): () {
-  buf_clear(b);
-  buf_push(b, OUT_HEAD);
+function __out_reset(b: builder.Builder): () {
+  b.clear();
+  b.push(OUT_HEAD);
 }
 
 function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config): own (__Conns, __Sent) {
   match c.tls[at] {
     Secured(sess) => {
-      buf_push(c.out, OUT_TAIL);
-      let framed = buf_take_bytes(c.out);
-      buf_push(c.out, OUT_HEAD);
+      c.out.push(OUT_TAIL);
+      let framed = c.out.take_bytes();
+      c.out.push(OUT_HEAD);
       c = __Conns { ...c, tls: c.tls.with(at, Plain) };
       match sess.write_framed(framed) {
         Ok(step) => {
@@ -3018,8 +3019,8 @@ function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
     },
     _ => {}
   }
-  let n = tcp_send_buf(c.socks[at], c.out, OUT_HEAD.len());
-  if n >= buf_len(c.out) - OUT_HEAD.len() {
+  let n = tcp_send_buf(c.socks[at], c.out.raw(), OUT_HEAD.len());
+  if n >= c.out.len() - OUT_HEAD.len() {
     __out_reset(c.out);
     return (c, Whole);
   }
@@ -3031,8 +3032,8 @@ function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
   if n > 0 {
     sent += n;
   }
-  let rest = __bytes_from(buf_take_bytes(c.out), sent);
-  buf_push(c.out, OUT_HEAD);
+  let rest = __bytes_from(c.out.take_bytes(), sent);
+  c.out.push(OUT_HEAD);
   (__serve_pend(drv, c, at, rest, opts), Partial)
 }
 
@@ -4083,7 +4084,7 @@ function __request_host(plat: platform.Host, req: HttpRequest, opts: Config): (p
 
 function __serve_park[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, at: i32, fl: __Flight, opts: Config): (__Conns, __Flights) {
   let fd = c.fds[at];
-  if buf_len(c.out) > OUT_HEAD.len() {
+  if c.out.len() > OUT_HEAD.len() {
     let sent = __serve_send_out(drv, c, at, opts);
     c = sent.0;
     match sent.1 {
@@ -4912,7 +4913,6 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       __shared_close(drv, lent.host.pool);
       __exporter_close(drv, ex);
       drv.close();
-      buf_free(conns.out);
       on_stop(__stop_reason(stop));
       return Ok(__stop_code(stop));
     }
@@ -5139,7 +5139,6 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       __quic_close(drv, conns.quic);
       __exporter_close(drv, ex);
       drv.close();
-      buf_free(conns.out);
       on_stop(__stop_reason(stop), st);
       return Ok(__stop_code(stop));
     }

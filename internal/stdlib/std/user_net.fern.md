@@ -210,8 +210,7 @@ pub function (n: Net) peer(s: Socket): (u8[], i32) {
   let Some(l) = n.listener else {
     return ([0u8, 0u8, 0u8, 0u8], 0);
   };
-  let c = l.connections[s.id.slot];
-  (c.remote, c.remote_port)
+  l.peer(s.id)
 }
 
 // The port that the process listens on, or 0.

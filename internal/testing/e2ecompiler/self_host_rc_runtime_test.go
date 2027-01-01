@@ -430,11 +430,11 @@ func TestSelfHostRcStructArrayFieldDropX86_64(t *testing.T) {
 		src  string
 		exit int
 	}{
-		{"struct-arr-field-fresh-no-underflow", "struct E { v: i32 } struct H { es: E[] } function step(n: i32): i32 { let h = H { es: [E { v: n }, E { v: n + 1 }] }; return h.es[0].v; } function main(): i32 { let s = 0; let i = 0; while (i < 2000) { s = s + step(i); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
-		{"struct-arr-field-alias-no-underflow", "struct E { v: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } function wrapH(src: E[]): i32 { let h = H { es: src }; return h.es[0].v; } function main(): i32 { let shared: E[] = [E { v: id([3])[0] }, E { v: 4 }]; let s = 0; let i = 0; while (i < 2000) { s = s + wrapH(shared); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
-		{"struct-arr-field-callvalue-no-underflow", "struct E { v: i32 } struct H { es: E[] } function mk(n: i32): E[] { return [E { v: n }, E { v: n * 2 }]; } function step(n: i32): i32 { let h = H { es: mk(n) }; return h.es[1].v; } function main(): i32 { let s = 0; let i = 0; while (i < 2000) { s = s + step(i); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
+		{"struct-arr-field-fresh-no-underflow", "struct E { v: i32, w: i32 } struct H { es: E[] } function step(n: i32): i32 { let h = H { es: [E { v: n, w: 0 }, E { v: n + 1, w: 0 }] }; return h.es[0].v; } function main(): i32 { let s = 0; let i = 0; while (i < 2000) { s = s + step(i); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
+		{"struct-arr-field-alias-no-underflow", "struct E { v: i32, w: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } function wrapH(src: E[]): i32 { let h = H { es: src }; return h.es[0].v; } function main(): i32 { let shared: E[] = [E { v: id([3])[0], w: 0 }, E { v: 4, w: 0 }]; let s = 0; let i = 0; while (i < 2000) { s = s + wrapH(shared); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
+		{"struct-arr-field-callvalue-no-underflow", "struct E { v: i32, w: i32 } struct H { es: E[] } function mk(n: i32): E[] { return [E { v: n, w: 0 }, E { v: n * 2, w: 0 }]; } function step(n: i32): i32 { let h = H { es: mk(n) }; return h.es[1].v; } function main(): i32 { let s = 0; let i = 0; while (i < 2000) { s = s + step(i); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
 		{"enum-arr-field-no-underflow", "enum K { A(i32), B } struct G { ks: K[] } function step(n: i32): i32 { let g = G { ks: [A(n), B] }; return match (g.ks[0]) { A(x) => x, B => 0 }; } function main(): i32 { let s = 0; let i = 0; while (i < 2000) { s = s + step(i); i = i + 1; } return s - s + __rc_underflow_count(); }", 0},
-		{"struct-arr-field-value", "struct E { v: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } function main(): i32 { let h = H { es: [E { v: id([5])[0] }, E { v: 9 }] }; return h.es[0].v * 10 + h.es[1].v; }", 59},
+		{"struct-arr-field-value", "struct E { v: i32, w: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } function main(): i32 { let h = H { es: [E { v: id([5])[0], w: 0 }, E { v: 9, w: 0 }] }; return h.es[0].v * 10 + h.es[1].v; }", 59},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -446,7 +446,7 @@ func TestSelfHostRcStructArrayFieldDropX86_64(t *testing.T) {
 
 	t.Run("emits-struct-array-field-drop", func(t *testing.T) {
 		asm := cli.emit(t, "x86-64-linux",
-			"struct E { v: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } @noinline function boxed(h: H): H[] { return [h]; } function main(): i32 { let h = boxed(H { es: [E { v: id([1])[0] }] })[0]; h = boxed(H { es: [E { v: id([2])[0] }] })[0]; return h.es[0].v; }")
+			"struct E { v: i32, w: i32 } struct H { es: E[] } function id(xs: i32[]): i32[] { return xs; } @noinline function boxed(h: H): H[] { return [h]; } function main(): i32 { let h = boxed(H { es: [E { v: id([1])[0], w: 0 }] })[0]; h = boxed(H { es: [E { v: id([2])[0], w: 0 }] })[0]; return h.es[0].v; }")
 		body := asmFuncBody(t, asm, "__fn___sem_drop_H")
 		if n := strings.Count(body, "call __fn___fern_box_dec"); n < 2 {
 			t.Errorf("expected H's drop to release each element and then the buffer (__fern_box_dec at least twice), got %d:\n%s", n, body)

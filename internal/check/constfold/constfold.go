@@ -1126,24 +1126,55 @@ func PruneDeadArms(prog *ast.Program) {
 }
 
 func pruneLiteralIf(x *ast.If) {
-	b, ok := x.Cond.(*ast.BoolLit)
+	value, before, ok := decided(x.Cond)
 	if !ok {
 		return
 	}
-	if b.Value {
-		x.Else = nil
-		return
+	taken := x.Then
+	if !value {
+		switch live := x.Else.(type) {
+		case nil:
+			taken = &ast.Block{P: x.P}
+		case *ast.Block:
+			taken = live
+		default:
+			taken = &ast.Block{P: x.P, Stmts: []ast.Stmt{live}}
+		}
 	}
-	x.Cond = &ast.BoolLit{P: b.P, Value: true}
-	switch live := x.Else.(type) {
-	case nil:
-		x.Then = &ast.Block{P: x.P}
-	case *ast.Block:
-		x.Then = live
-	default:
-		x.Then = &ast.Block{P: x.P, Stmts: []ast.Stmt{live}}
+	if before != nil {
+		first := &ast.If{P: x.P, Cond: before, Then: &ast.Block{P: x.P}}
+		taken = &ast.Block{P: x.P, Stmts: []ast.Stmt{first, taken}}
 	}
+	x.Cond = &ast.BoolLit{P: x.Cond.Pos(), Value: true}
+	x.Then = taken
 	x.Else = nil
+}
+
+// decided gives the value of a condition that has one value for each run, such
+// as `n > 1 && false`, and the part that it evaluates first, if there is one.
+func decided(cond ast.Expr) (value bool, before ast.Expr, ok bool) {
+	cond = foldLiteralCond(cond)
+	if b, lit := cond.(*ast.BoolLit); lit {
+		return b.Value, nil, true
+	}
+	b, isBinary := cond.(*ast.Binary)
+	if !isBinary || b.Op != "&&" && b.Op != "||" {
+		return false, nil, false
+	}
+	stop := b.Op == "||"
+	if value, before, ok = decided(b.Left); ok {
+		if value == stop {
+			return value, before, true
+		}
+		if before == nil {
+			return decided(b.Right)
+		}
+		return false, nil, false
+	}
+	if value, before, ok = decided(b.Right); ok && value == stop && before == nil {
+		return stop, b.Left, true
+	}
+	return false, nil, false
 }
 
 func (s *substituter) visit(slot *ast.Expr, w *ast.ScopeWalker) bool {

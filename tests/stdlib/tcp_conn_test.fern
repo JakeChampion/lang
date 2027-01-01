@@ -1,15 +1,21 @@
-import "std/test";
+import "std/array";
+import "std/i32";
+import "std/i64";
 import "std/option";
 import "std/tcp/conn";
+import "std/test";
 
-// The peer is 10.0.2.2:40000, the connection 10.0.2.15:80. The peer's first
-// sequence number is 5000, the connection's 1000.
-function peer(flags: i32, seq: u32, ack: u32, payload: u8[]): conn.Segment {
-  conn.Segment { source: [10u8, 0u8, 2u8, 2u8], source_port: 40000, destination: [10u8, 0u8, 2u8, 15u8], port: 80, seq: seq, ack: ack, flags: flags, window: 65535, mss: 0, payload: payload }
+// The peer starts at the sequence number 5000, and the connection at 1000.
+const ISS: u32 = 1000;
+
+const PEER: u32 = 5000;
+
+function opts(): conn.Options {
+  conn.Options { mss: 1460, buffer: 65535, linger: 1000 }
 }
 
-function syn(mss: i32): conn.Segment {
-  conn.Segment { ...peer(conn.SYN, 5000 as u32, 0 as u32, []), mss: mss }
+function syn(mss: i32, scale: i32, window: i32): conn.Segment {
+  conn.Segment { ...conn.bare(conn.SYN, PEER, 0, window), mss: mss, scale: scale }
 }
 
 function bytes(n: i32, first: i32): u8[] {
@@ -20,374 +26,614 @@ function bytes(n: i32, first: i32): u8[] {
   out
 }
 
-function same(a: u8[], b: u8[]): bool {
-  if a.len() != b.len() {
-    return false;
+// A segment of the peer: `at` bytes after its SYN, for `acked` bytes after
+// the SYN of the connection.
+function peer(flags: i32, at: i32, acked: i32, data: u8[]): conn.Segment {
+  let n = data.len();
+  conn.Segment { ...conn.bare(flags | conn.ACK, PEER + 1 + at as u32, ISS + 1 + acked as u32, 65535), data: data, end: n }
+}
+
+function or_none(c: Option[conn.Connection]): conn.Connection {
+  c.unwrap_or(conn.none())
+}
+
+// The connection after the handshake.
+function open_with(s: conn.Segment, o: conn.Options): conn.Connection {
+  let c = or_none(conn.accept(s, ISS, o));
+  let (sent, _) = c.transmit(0);
+  let (up, _) = sent.receive(peer(0, 0, 0, []), 1).transmit(1);
+  up
+}
+
+function open(): conn.Connection {
+  open_with(syn(1460, -1, 65535), opts())
+}
+
+// What a segment is, in one line.
+function told(s: conn.Segment): string {
+  let names = [(conn.SYN, "S"), (conn.FIN, "F"), (conn.RST, "R"), (conn.PSH, "P"), (conn.ACK, "A")];
+  let flags = names.filter((n: (i32, string)): bool => s.has(n.0)).map((n: (i32, string)): string => n.1).join("");
+  f"{flags} {s.seq}+{s.end - s.start} a{s.ack} w{s.window}"
+}
+
+function all(list: conn.Segment[]): string {
+  list.map(told).join(", ")
+}
+
+function test_accept(): test.TestOutcome {
+  let c = or_none(conn.accept(syn(1000, 7, 65535), ISS, conn.options()));
+  let (d, out) = c.transmit(0);
+  if all(out) != "SA 1000+0 a5001 w65535" || out[0].mss != 1460 || out[0].scale != 3 {
+    return test.fail(f"{all(out)} {out[0].mss} {out[0].scale}");
   }
-  for i in 0..a.len() {
-    if a[i] != b[i] {
-      return false;
+  let (e, more) = d.receive(peer(0, 0, 0, []), 5).transmit(5);
+  // The first SYN-ACK told 65535 bytes, and the buffer has more.
+  test.assert_eq(f"{e.state} {all(more)}", "established A 1001+0 a5001 w32768")
+}
+
+function test_accept_refuses(): test.TestOutcome {
+  for flags in [conn.ACK, conn.SYN | conn.ACK, conn.SYN | conn.RST, conn.SYN | conn.FIN, 0] {
+    if conn.accept(conn.bare(flags, PEER, 0, 100), ISS, opts()).is_some() {
+      return test.fail(f"took a segment with the flags {flags}");
     }
-  }
-  true
-}
-
-// A connection after the handshake, with the peer's maximum segment size.
-function established(mss: i32): conn.Connection {
-  let Some(accepted) = conn.accept(syn(mss), 1000 as u32, 0i64) else {
-    return conn.none();
-  };
-  let (c, syn_ack) = accepted;
-  let (e, out) = c.receive(peer(conn.ACK, 5001 as u32, 1001 as u32, []), 1i64);
-  e
-}
-
-function test_accept_answers_a_syn(): test.TestOutcome {
-  let Some(accepted) = conn.accept(syn(1460), 1000 as u32, 0i64) else {
-    return test.fail("no connection");
-  };
-  let (c, s) = accepted;
-  if !c.state.eq(SynReceived) {
-    return test.fail("state " + c.state.to_string());
-  }
-  if s.flags != (conn.SYN | conn.ACK) {
-    return test.fail("flags " + s.flags.to_string());
-  }
-  if s.seq != 1000 as u32 || s.ack != 5001 as u32 {
-    return test.fail("seq " + s.seq.to_string() + " ack " + s.ack.to_string());
-  }
-  if s.mss != conn.MSS || s.window != conn.WINDOW {
-    return test.fail("mss " + s.mss.to_string() + " window " + s.window.to_string());
-  }
-  if s.source_port != 80 || s.port != 40000 || !same(s.destination, [10u8, 0u8, 2u8, 2u8]) {
-    return test.fail("the reply is not for the peer");
   }
   test.pass()
 }
 
-function test_accept_refuses_other_segments(): test.TestOutcome {
-  match conn.accept(peer(conn.ACK, 5000 as u32, 1 as u32, []), 1000 as u32, 0i64) {
-    Some(a) => {
-      return test.fail("an ACK was accepted");
-    },
-    None => {}
+function test_syn_again(): test.TestOutcome {
+  let (c, _) = or_none(conn.accept(syn(1460, -1, 65535), ISS, opts())).transmit(0);
+  let (d, out) = c.receive(syn(1460, -1, 65535), 50).transmit(50);
+  let (e, late) = d.transmit(50 + conn.RTO_MS);
+  test.assert_eq(f"{e.state} {all(out)} / {all(late)}", "syn-received SA 1000+0 a5001 w65535 / SA 1000+0 a5001 w65535")
+}
+
+function test_connect(): test.TestOutcome {
+  let (c, out) = conn.connect(ISS, conn.options()).transmit(0);
+  if all(out) != "S 1000+0 a0 w65535" || out[0].scale != 3 {
+    return test.fail(all(out));
   }
-  match conn.accept(peer(conn.SYN | conn.ACK, 5000 as u32, 1 as u32, []), 1000 as u32, 0i64) {
-    Some(a) => {
-      return test.fail("a SYN-ACK was accepted");
-    },
-    None => {
-      return test.pass();
+  let answer = conn.Segment { ...conn.bare(conn.SYN | conn.ACK, PEER, ISS + 1, 500), mss: 900, scale: 2 };
+  let (d, more) = c.receive(answer, 30).write(bytes(4, 1)).transmit(30);
+  test.assert_eq(f"{d.state} {all(more)}", "established PA 1001+4 a5001 w32768")
+}
+
+function test_connect_refused(): test.TestOutcome {
+  let (c, _) = conn.connect(ISS, opts()).transmit(0);
+  let (d, out) = c.receive(conn.bare(conn.ACK, PEER, 77, 500), 5).transmit(5);
+  if !(d.state == conn.SynSent) || all(out) != "R 77+0 a0 w0" {
+    return test.fail(f"{d.state} {all(out)}");
+  }
+  let e = d.receive(conn.bare(conn.RST | conn.ACK, 0, ISS, 0), 6);
+  if !(e.state == conn.SynSent) {
+    return test.fail("a reset for another segment closed it");
+  }
+  let f = e.receive(conn.bare(conn.RST | conn.ACK, 0, ISS + 1, 0), 6);
+  test.assert_true(f.is_closed() && f.end == conn.Refused)
+}
+
+function test_both_connect(): test.TestOutcome {
+  let (a, s) = conn.connect(ISS, opts()).transmit(0);
+  let (b, t) = conn.connect(PEER, opts()).transmit(0);
+  let (c, s2) = a.receive(t[0], 1).transmit(1);
+  let (d, t2) = b.receive(s[0], 1).transmit(1);
+  let e = c.receive(t2[0], 2);
+  let f = d.receive(s2[0], 2);
+  test.assert_eq(f"{e.state} {f.state} {all(s2)}", "established established SA 1000+0 a5001 w65535")
+}
+
+function test_data_in_order(): test.TestOutcome {
+  let c = open().receive(peer(conn.PSH, 0, 0, bytes(5, 1)), 10);
+  let at = c.due();
+  let (d, early) = c.transmit(10);
+  let (e, out) = d.transmit(at);
+  let (f, data) = e.read();
+  if at != 10 + conn.ACK_MS || early.len() != 0 || all(out) != "A 1001+0 a5006 w65530" {
+    return test.fail(f"{at} {all(early)} / {all(out)}");
+  }
+  if f.waiting() != 0 {
+    return test.fail("the bytes stay after the read");
+  }
+  test.assert_eq_array(data, bytes(5, 1))
+}
+
+function test_second_segment_is_acknowledged(): test.TestOutcome {
+  let c = open().receive(peer(0, 0, 0, bytes(5, 1)), 10).receive(peer(0, 5, 0, bytes(5, 6)), 11);
+  let (_, out) = c.transmit(11);
+  test.assert_eq(all(out), "A 1001+0 a5011 w65525")
+}
+
+function test_data_out_of_order(): test.TestOutcome {
+  let data = bytes(40, 1);
+  let c = open();
+  // The third, the second, the fourth and then the first ten bytes. Some
+  // segments have bytes that came before.
+  for (from, to) in [(20, 30), (10, 22), (25, 40), (20, 30)] {
+    c = c.receive(peer(0, from, 0, data.slice(from, to)), 10);
+  }
+  let (d, out) = c.transmit(10);
+  if all(out) != "A 1001+0 a5001 w65535, A 1001+0 a5001 w65535, A 1001+0 a5001 w65535, A 1001+0 a5001 w65535" || d.waiting() != 0 {
+    return test.fail(all(out));
+  }
+  let (e, last) = d.receive(peer(0, 0, 0, data.slice(0, 11)), 20).transmit(20);
+  if all(last) != "A 1001+0 a5041 w65495" {
+    return test.fail(all(last));
+  }
+  let (_, got) = e.read();
+  test.assert_eq_array(got, data)
+}
+
+function test_fin_out_of_order(): test.TestOutcome {
+  let c = open().receive(peer(conn.FIN, 3, 0, bytes(3, 4)), 10);
+  if c.finished() {
+    return test.fail("the FIN came before its data");
+  }
+  let (d, out) = c.receive(peer(0, 0, 0, bytes(3, 1)), 11).transmit(11);
+  let (e, got) = d.read();
+  if all(out) != "A 1001+0 a5001 w65535, A 1001+0 a5001 w65535" && !e.finished() {
+    return test.fail(f"{e.state} {all(out)}");
+  }
+  test.assert_eq_array(got, bytes(6, 1))
+}
+
+function test_window_of_this_end(): test.TestOutcome {
+  let c = open_with(syn(1460, -1, 65535), conn.Options { ...opts(), buffer: 100 });
+  // Only the bytes in the window count.
+  let (d, out) = c.receive(peer(0, 0, 0, bytes(120, 1)), 2).receive(peer(0, 100, 0, bytes(1, 1)), 3).transmit(3);
+  if d.waiting() != 100 || out.len() == 0 || told(out[0]) != "A 1001+0 a5101 w0" {
+    return test.fail(f"{d.waiting()} {all(out)}");
+  }
+  let (e, _) = d.read();
+  let (_, more) = e.transmit(4);
+  test.assert_eq(all(more), "A 1001+0 a5101 w100")
+}
+
+function test_segments_of_the_peer(): test.TestOutcome {
+  let c = open_with(syn(100, -1, 250), opts()).receive(conn.bare(conn.ACK, PEER + 1, ISS + 1, 250), 2).write(bytes(300, 0));
+  let (d, out) = c.transmit(10);
+  // The last 50 bytes of the window wait, because a small segment costs as
+  // much as a full one.
+  if all(out) != "A 1001+100 a5001 w65535, PA 1101+100 a5001 w65535" {
+    return test.fail(all(out));
+  }
+  let (_, more) = d.receive(peer(0, 0, 200, []), 20).transmit(20);
+  if out[1].payload() != bytes(100, 100) {
+    return test.fail("the second segment has other bytes");
+  }
+  test.assert_eq(all(more), "PA 1201+100 a5001 w65535")
+}
+
+function test_window_scale_of_the_peer(): test.TestOutcome {
+  let c = open_with(syn(1000, 4, 500), opts());
+  let (_, out) = c.receive(conn.bare(conn.ACK, PEER + 1, ISS + 1, 200), 2).write(bytes(8000, 0)).transmit(2);
+  test.assert_eq(out.len(), 3)
+}
+
+function test_closed_window(): test.TestOutcome {
+  let c = open_with(syn(1460, -1, 0), opts()).receive(conn.bare(conn.ACK, PEER + 1, ISS + 1, 0), 2).write(bytes(3, 1));
+  let (d, out) = c.transmit(2);
+  let at = d.due();
+  let (e, probe) = d.transmit(at);
+  if out.len() != 0 || all(probe) != "A 1000+0 a5001 w65535" {
+    return test.fail(f"{all(out)} / {all(probe)}");
+  }
+  // An answer with no room keeps the connection, for any time.
+  let now = at;
+  for _ in 0..30 {
+    now = e.due();
+    let (next, _) = e.receive(conn.bare(conn.ACK, PEER + 1, ISS + 1, 0), now).transmit(now);
+    e = next;
+  }
+  let (f, sent) = e.receive(conn.bare(conn.ACK, PEER + 1, ISS + 1, 50), now + 1).transmit(now + 1);
+  test.assert_eq(f"{f.state} {all(sent)}", "established PA 1001+3 a5001 w65535")
+}
+
+function test_part_acknowledged(): test.TestOutcome {
+  let (c, _) = open_with(syn(10, -1, 65535), opts()).write(bytes(30, 0)).transmit(10);
+  let d = c.receive(peer(0, 0, 14, []), 20);
+  if d.queued() != 16 {
+    return test.fail(f"{d.queued()} bytes wait");
+  }
+  let at = d.due();
+  let (_, out) = d.transmit(at);
+  test.assert_eq_array(out[0].payload(), bytes(16, 14).slice(0, 64.min(out[0].end - out[0].start)))
+}
+
+function test_ack_of_the_future(): test.TestOutcome {
+  let (c, out) = open().receive(peer(0, 0, 5, bytes(3, 1)), 10).transmit(10);
+  test.assert_eq(f"{c.waiting()} {all(out)}", "0 A 1001+0 a5001 w65535")
+}
+
+function test_timeouts(): test.TestOutcome {
+  let (c, _) = open().write(bytes(10, 1)).transmit(10);
+  let waits: i64[] = [];
+  let now = 10i64;
+  let last = "";
+  while !c.is_closed() {
+    let at = c.due();
+    waits = waits.append(at - now);
+    now = at;
+    let (next, out) = c.transmit(now);
+    c = next;
+    if out.len() > 0 {
+      last = all(out);
     }
   }
+  if last != "PA 1001+10 a5001 w65535" || !(c.end == conn.TimedOut) {
+    return test.fail(last);
+  }
+  test.assert_eq_array(waits, [200i64, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, 60000, 60000])
 }
 
-function test_handshake_completes_on_the_ack(): test.TestOutcome {
-  let c = established(1460);
-  if !c.state.eq(Established) {
-    return test.fail("state " + c.state.to_string());
+function test_fast_retransmit(): test.TestOutcome {
+  let (c, out) = open_with(syn(100, -1, 65535), opts()).write(bytes(1000, 0)).transmit(10);
+  if out.len() != 10 {
+    return test.fail(f"{out.len()} segments");
   }
-  if c.snd_una != 1001 as u32 || c.snd_nxt != 1001 as u32 || c.rcv_nxt != 5001 as u32 {
-    return test.fail("sequence numbers moved wrongly");
+  // The first and the fourth segment are lost.
+  let (d, two) = c.receive(peer(0, 0, 0, []), 20).receive(peer(0, 0, 0, []), 20).transmit(20);
+  let (e, three) = d.receive(peer(0, 0, 0, []), 21).transmit(21);
+  let (f, part) = e.receive(peer(0, 0, 300, []), 30).transmit(30);
+  let (g, end) = f.receive(peer(0, 0, 1000, []), 40).transmit(40);
+  if g.queued() != 0 || g.due() != conn.NEVER || end.len() != 0 {
+    return test.fail(f"{g.queued()} bytes wait");
   }
-  test.assert_eq(c.timer, 0i64)
+  test.assert_eq(f"{two.len()} / {all(three)} / {all(part)}", "0 / PA 1001+100 a5001 w65535 / PA 1301+100 a5001 w65535")
 }
 
-function test_a_repeated_syn_gets_the_syn_ack_again(): test.TestOutcome {
-  let Some(accepted) = conn.accept(syn(1460), 1000 as u32, 0i64) else {
-    return test.fail("no connection");
-  };
-  let (c, first) = accepted;
-  let (again, out) = c.receive(syn(1460), 50i64);
-  if out.len() != 1 || out[0].flags != (conn.SYN | conn.ACK) || out[0].seq != 1000 as u32 {
-    return test.fail("no second SYN-ACK");
-  }
-  test.assert_true(again.state.eq(SynReceived))
+// The connection to a peer with selective acknowledgements and segments of
+// 100 bytes, after the first `n` segments went out at the time 10. The round
+// trip is one millisecond.
+function sent_to_sack(n: i32): conn.Connection {
+  let c = open_with(conn.Segment { ...syn(100, -1, 65535), sacks: true }, opts());
+  let (d, _) = c.write(bytes(n * 100, 0)).transmit(10);
+  d
 }
 
-function test_data_in_order_is_received_and_acknowledged(): test.TestOutcome {
-  let c = established(1460);
-  let (d, out) = c.receive(peer(conn.ACK | conn.PSH, 5001 as u32, 1001 as u32, bytes(5, 1)), 2i64);
-  if out.len() != 1 || out[0].flags != conn.ACK || out[0].ack != 5006 as u32 || out[0].seq != 1001 as u32 {
-    return test.fail("no acknowledgement of five bytes");
-  }
-  let (e, data) = d.read();
-  if !same(data, bytes(5, 1)) {
-    return test.fail("read gave " + data.len().to_string() + " bytes");
-  }
-  if e.received.len() != 0 {
-    return test.fail("read did not take the bytes");
-  }
-  test.assert_eq(out[0].window, conn.WINDOW - 5)
+// The acknowledgement of `acked` bytes, with blocks that count from the
+// first byte of the connection.
+function sack(acked: i32, blocks: i32[]): conn.Segment {
+  conn.Segment { ...peer(0, 0, acked, []), sack: blocks.map((b: i32): u32 => ISS + 1 + b as u32) }
 }
 
-function test_data_out_of_order_is_dropped_with_a_duplicate_ack(): test.TestOutcome {
-  let c = established(1460);
-  let (d, out) = c.receive(peer(conn.ACK, 5011 as u32, 1001 as u32, bytes(5, 1)), 2i64);
-  if out.len() != 1 || out[0].ack != 5001 as u32 {
-    return test.fail("no duplicate acknowledgement");
-  }
-  if d.received.len() != 0 || d.rcv_nxt != 5001 as u32 {
-    return test.fail("the bytes ahead were taken");
-  }
-  let (e, out2) = d.receive(peer(conn.ACK, 5001 as u32, 1001 as u32, bytes(10, 1)), 3i64);
-  if out2.len() != 1 || out2[0].ack != 5011 as u32 {
-    return test.fail("the missing bytes were not taken");
-  }
-  test.assert_eq(e.received.len(), 10)
+// The places of the segments in the data, in segments of 100 bytes.
+function places(list: conn.Segment[]): string {
+  list.map((s: conn.Segment): string => f"{(s.seq - ISS - 1) as i32 / 100}").join(" ")
 }
 
-function test_write_sends_segments_of_the_peers_mss_within_its_window(): test.TestOutcome {
-  let c = established(4).write(bytes(10, 1));
-  let (d, out) = c.transmit(10i64);
-  if out.len() != 3 {
-    return test.fail("segments " + out.len().to_string() + ", want 3");
-  }
-  if out[0].payload.len() != 4 || out[1].payload.len() != 4 || out[2].payload.len() != 2 {
-    return test.fail("the segments do not follow the mss of 4");
-  }
-  if out[0].seq != 1001 as u32 || out[1].seq != 1005 as u32 || out[2].seq != 1009 as u32 {
-    return test.fail("the sequence numbers do not follow");
-  }
-  if out[0].flags != conn.ACK || out[2].flags != (conn.ACK | conn.PSH) {
-    return test.fail("PSH is not on the last segment alone");
-  }
-  if d.snd_nxt != 1011 as u32 || d.unacked.len() != 10 || d.unsent.len() != 0 {
-    return test.fail("the bytes are not in flight");
-  }
-  test.assert_eq(d.timer, 10i64 + conn.RTO_MS)
+function test_sack_permitted(): test.TestOutcome {
+  let (_, hello) = conn.connect(ISS, opts()).transmit(0);
+  let (_, plain) = or_none(conn.accept(syn(1460, -1, 65535), ISS, opts())).transmit(0);
+  let (_, answer) = or_none(conn.accept(conn.Segment { ...syn(1460, -1, 65535), sacks: true }, ISS, opts())).transmit(0);
+  test.assert_eq(f"{hello[0].sacks} {plain[0].sacks} {answer[0].sacks}", "true false true")
 }
 
-function test_the_peers_window_holds_bytes_back(): test.TestOutcome {
-  let c = established(1460).write(bytes(10, 1));
-  let (d, out) = c.receive(conn.Segment { ...peer(conn.ACK, 5001 as u32, 1001 as u32, []), window: 6 }, 2i64);
-  let (e, sent) = d.transmit(3i64);
-  if sent.len() != 1 || sent[0].payload.len() != 6 {
-    return test.fail("the window of 6 was not kept");
+function test_blocks(): test.TestOutcome {
+  let c = open_with(conn.Segment { ...syn(1460, -1, 65535), sacks: true }, opts());
+  // Two segments touch, so they are one block. The latest block is first.
+  for at in [10, 50, 30, 20] {
+    c = c.receive(peer(0, at, 0, bytes(if at == 20 { 5 } else { 10 }, at)), 5);
   }
-  let (f, acked) = e.receive(conn.Segment { ...peer(conn.ACK, 5001 as u32, 1007 as u32, []), window: 6 }, 4i64);
-  if f.snd_una != 1007 as u32 || f.unacked.len() != 0 {
-    return test.fail("the acknowledgement did not free the bytes");
+  let (d, out) = c.receive(peer(0, 25, 0, bytes(5, 25)), 5).transmit(5);
+  let blocks = out.map((s: conn.Segment): string => s.sack.map((v: u32): string => f"{v - PEER - 1}").join(" ")).join(", ");
+  if blocks != "10 40 50 60" {
+    return test.fail(blocks);
   }
-  let (g, rest) = f.transmit(5i64);
-  if rest.len() != 1 || rest[0].payload.len() != 4 || rest[0].seq != 1007 as u32 {
-    return test.fail("the rest did not follow the acknowledgement");
+  let (e, last) = d.receive(peer(0, 0, 0, bytes(10, 0)), 6).receive(peer(0, 40, 0, bytes(10, 40)), 6).transmit(6);
+  let (_, got) = e.read();
+  if last[0].sack.len() != 0 {
+    return test.fail("a block stays after its bytes are in order");
+  }
+  test.assert_eq_array(got, bytes(60, 0))
+}
+
+function test_more_blocks_than_one_segment_holds(): test.TestOutcome {
+  let c = open_with(conn.Segment { ...syn(1460, -1, 65535), sacks: true }, opts());
+  for i in 1..7 {
+    c = c.receive(peer(0, i * 10, 0, bytes(1, i)), 5);
+  }
+  let (_, out) = c.transmit(5);
+  test.assert_eq(out.map((s: conn.Segment): string => s.sack.step_by(2).map((v: u32): string => f"{v - PEER - 1}").join(" ")).join(", "), "60 50 40 30, 20 10")
+}
+
+function test_only_the_lost_parts_go_again(): test.TestOutcome {
+  // The segments 0 and 3 are lost.
+  let (c, two) = sent_to_sack(10).receive(sack(0, [100, 300]), 11).transmit(11);
+  let (d, out) = c.receive(sack(0, [400, 1000, 100, 300]), 11).transmit(11);
+  let (e, last) = d.receive(sack(1000, []), 12).transmit(12);
+  if e.queued() != 0 || e.due() != conn.NEVER {
+    return test.fail(f"{e.queued()} bytes wait");
+  }
+  test.assert_eq(f"{places(two)} / {places(out)} / {places(last)}", " / 0 3 / ")
+}
+
+function test_a_repair_that_is_lost(): test.TestOutcome {
+  let (c, first) = sent_to_sack(10).receive(sack(0, [100, 1000]), 11).transmit(11);
+  // Data that went after the repair arrives, and the repair does not.
+  let (d, fresh) = c.write(bytes(500, 0)).transmit(12);
+  let (_, again) = d.receive(sack(0, [100, 1400]), 13).transmit(13);
+  test.assert_eq(f"{places(first)} / {places(fresh)} / {places(again)}", "0 / 10 11 12 13 / 0 14")
+}
+
+function test_the_last_segments_are_lost(): test.TestOutcome {
+  let (c, _) = sent_to_sack(10).receive(sack(600, []), 11).transmit(11);
+  let at = c.due();
+  let (d, probe) = c.transmit(at);
+  let (_, rest) = d.receive(sack(600, [900, 1000]), at + 1).transmit(at + 1);
+  test.assert_eq(f"{at} {places(probe)} / {places(rest)}", "21 9 / 6 7")
+}
+
+function test_a_probe_for_each_acknowledgement(): test.TestOutcome {
+  let (c, _) = sent_to_sack(10).receive(sack(600, []), 11).transmit(11);
+  let (d, _) = c.transmit(c.due());
+  let (_, out) = d.transmit(d.due());
+  test.assert_eq(f"{d.due()} {places(out)}", "221 6")
+}
+
+// A peer can lose the data of a selective acknowledgement (RFC 2018).
+function test_a_timeout_sends_all_again(): test.TestOutcome {
+  let (c, _) = sent_to_sack(6).receive(sack(0, [100, 200]), 11).transmit(11);
+  let (d, _) = c.transmit(c.due());
+  let (e, first) = d.transmit(d.due());
+  let (_, next) = e.receive(sack(100, []), 500).transmit(500);
+  test.assert_eq(f"{places(first)} / {places(next)}", "0 / 1 2")
+}
+
+function test_blocks_outside_the_window(): test.TestOutcome {
+  let c = sent_to_sack(4);
+  // Blocks of old data, of data that did not go, and with no byte.
+  for b in [[-100, 0], [100, 500], [200, 200], [300, 200], [400, 900]] {
+    c = c.receive(sack(0, b), 11);
+  }
+  let (_, out) = c.transmit(11);
+  test.assert_eq(places(out), "")
+}
+
+function test_close(): test.TestOutcome {
+  let (c, out) = open().write(bytes(3, 1)).close().write(bytes(1, 9)).transmit(10);
+  if all(out) != "PA 1001+3 a5001 w65535, FA 1004+0 a5001 w65535" || !(c.state == conn.FinWait1) {
+    return test.fail(f"{c.state} {all(out)}");
+  }
+  let d = c.receive(peer(0, 0, 4, []), 20);
+  let first = d.state;
+  let (e, more) = d.receive(peer(conn.FIN, 0, 4, bytes(2, 1)), 30).transmit(30);
+  if all(more) != "A 1005+0 a5004 w65532" || !(e.state == conn.TimeWait) {
+    return test.fail(f"{first} {e.state} {all(more)}");
+  }
+  // The FIN comes again, and the answer too.
+  let (f, again) = e.receive(peer(conn.FIN, 2, 4, []), 40).transmit(40);
+  let (g, _) = f.transmit(1030);
+  test.assert_eq(f"{all(again)} {g.state} {g.end == conn.Finished}", "A 1005+0 a5004 w65532 closed true")
+}
+
+function test_peer_closes_first(): test.TestOutcome {
+  let (c, out) = open().receive(peer(conn.FIN, 0, 0, []), 10).transmit(10);
+  if all(out) != "A 1001+0 a5002 w65534" || !(c.state == conn.CloseWait) || !c.finished() {
+    return test.fail(f"{c.state} {all(out)}");
+  }
+  let (d, more) = c.write(bytes(2, 1)).close().transmit(20);
+  let state = d.state;
+  let e = d.receive(peer(0, 1, 3, []), 30);
+  test.assert_eq(f"{all(more)} {state} {e.state}", "PA 1001+2 a5002 w65534, FA 1003+0 a5002 w65534 last-ack closed")
+}
+
+function test_both_close(): test.TestOutcome {
+  let (c, _) = open().close().transmit(10);
+  let d = c.receive(peer(conn.FIN, 0, 0, []), 11);
+  let state = d.state;
+  let e = d.receive(peer(0, 1, 1, []), 12);
+  test.assert_eq(f"{state} {e.state}", "closing time-wait")
+}
+
+function test_lost_fin(): test.TestOutcome {
+  let (c, _) = open().write(bytes(3, 1)).close().transmit(10);
+  let d = c.receive(peer(0, 0, 3, []), 20);
+  let at = d.due();
+  let (e, out) = d.transmit(at);
+  let f = e.receive(peer(0, 0, 4, []), 900);
+  test.assert_eq(f"{all(out)} {f.state}", "FA 1004+0 a5001 w65535 fin-wait-2")
+}
+
+function test_resets(): test.TestOutcome {
+  let (c, out) = open().receive(conn.bare(conn.RST, PEER + 50, 0, 0), 10).transmit(10);
+  if c.is_closed() || all(out) != "A 1001+0 a5001 w65535" {
+    return test.fail(f"{c.state} {all(out)}");
+  }
+  let d = c.receive(conn.bare(conn.RST, PEER - 9, 0, 0), 11);
+  if d.is_closed() {
+    return test.fail("an old reset closed the connection");
+  }
+  let e = d.receive(conn.bare(conn.RST, PEER + 1, 0, 0), 12);
+  let (f, r) = open().abort();
+  let sent = r.map_or("none", told);
+  test.assert_eq(f"{e.end == conn.Reset} {f.end == conn.Aborted} {sent}", "true true RA 1001+0 a5001 w0")
+}
+
+function test_syn_in_a_connection(): test.TestOutcome {
+  let (c, out) = open().receive(conn.Segment { ...syn(1460, -1, 65535), seq: PEER + 20 }, 10).transmit(10);
+  test.assert_eq(f"{c.state} {all(out)}", "established A 1001+0 a5001 w65535")
+}
+
+function test_reset_for_a_stray(): test.TestOutcome {
+  let a = conn.reset(conn.bare(conn.ACK, 50, 60, 0)).map_or("none", told);
+  let b = conn.reset(conn.Segment { ...conn.bare(conn.FIN, 50, 0, 0), data: bytes(4, 1), end: 4 }).map_or("none", told);
+  let c = conn.reset(conn.bare(conn.RST, 50, 60, 0)).map_or("none", told);
+  test.assert_eq(f"{a}, {b}, {c}", "R 60+0 a0 w0, RA 0+0 a55 w0, none")
+}
+
+// A network that loses, repeats and delays segments. `seed` gives its
+// choices.
+struct Net { wire: (i64, i32, conn.Segment)[], seed: u64, loss: i32, sent: i32 }
+
+function (own n: Net) roll(limit: i32): (Net, i32) {
+  let s = n.seed * 6364136223846793005 + 1442695040888963407;
+  (Net { ...n, seed: s }, ((s >> 33) % (limit as u64)) as i32)
+}
+
+// Gives `list` to the network, for the end `to`.
+function (own n: Net) send(to: i32, list: conn.Segment[], now: i64): Net {
+  let loss = n.loss;
+  let net = n;
+  for s in list {
+    let (a, lost) = net.roll(100);
+    let (b, twice) = a.roll(100);
+    let (c, late) = b.roll(if loss == 0 { 1 } else { 20 });
+    net = Net { ...c, sent: c.sent + 1 };
+    // The payload has its own array, as a packet has.
+    let own_copy = conn.Segment { ...s, data: s.payload(), start: 0, end: s.end - s.start };
+    if lost >= loss {
+      net = Net { ...net, wire: net.wire.append((now + 10 + late as i64, to, own_copy)) };
+    }
+    if twice < loss / 2 {
+      net = Net { ...net, wire: net.wire.append((now + 40, to, own_copy)) };
+    }
+  }
+  net
+}
+
+// What the two ends of a run gave: the bytes that each one got, the time and
+// the number of segments.
+struct Run { a: conn.Connection, b: conn.Connection, got_a: u8[], got_b: u8[], now: i64, sent: i32 }
+
+function noise(n: i32, seed: i32): u8[] {
+  let out: u8[] = [];
+  let x = seed as u32;
+  for _ in 0..n {
+    x = x * 1103515245 + 12345;
+    out = out.append((x >> 16) as u8);
+  }
+  out
+}
+
+// Takes the segments for `to` that arrived.
+function delivered(own c: conn.Connection, wire: (i64, i32, conn.Segment)[], to: i32, now: i64): conn.Connection {
+  let out = c;
+  for (at, end, s) in wire {
+    if end == to && at <= now {
+      out = out.receive(s, now);
+    }
+  }
+  out
+}
+
+function read_into(own c: conn.Connection, own got: u8[]): (conn.Connection, u8[]) {
+  if c.waiting() == 0 {
+    return (c, got);
+  }
+  let (next, more) = c.read();
+  (next, got.concat(more))
+}
+
+// Runs two ends until both are closed. Each one sends its data and closes.
+function run(x: u8[], y: u8[], loss: i32, seed: u64, a_opts: conn.Options, b_opts: conn.Options): Run {
+  let net = Net { wire: [], seed: seed, loss: loss, sent: 0 };
+  // The sequence numbers wrap soon after the start.
+  let (a, hello) = conn.connect(4294967000, a_opts).write(x).close().transmit(0);
+  net = net.send(1, hello, 0);
+  let b = conn.none();
+  let opened = false;
+  let got_a: u8[] = [];
+  let got_b: u8[] = [];
+  let now = 0i64;
+  while !(a.is_closed() && opened && b.is_closed()) && now < 3600000 {
+    let next = a.due().min(b.due());
+    for (at, _, _) in net.wire {
+      next = next.min(at);
+    }
+    now = next.max(now + 1);
+    if !opened {
+      for (at, to, s) in net.wire {
+        if at <= now && to == 1 && !opened {
+          b = or_none(conn.accept(s, 4294960000, b_opts)).write(y).close();
+          opened = !b.is_closed();
+        }
+      }
+    }
+    a = delivered(a, net.wire, 0, now);
+    b = delivered(b, net.wire, 1, now);
+    net = Net { ...net, wire: net.wire.filter((w: (i64, i32, conn.Segment)): bool => w.0 > now) };
+    let (a2, ga) = read_into(a, got_a);
+    let (b2, gb) = read_into(b, got_b);
+    got_a = ga;
+    got_b = gb;
+    let (a3, to_b) = a2.transmit(now);
+    let (b3, to_a) = b2.transmit(now);
+    a = a3;
+    b = b3;
+    net = net.send(1, to_b, now).send(0, to_a, now);
+  }
+  Run { a: a, b: b, got_a: got_a, got_b: got_b, now: now, sent: net.sent }
+}
+
+function right(r: Run, x: u8[], y: u8[]): string {
+  if r.got_b != x || r.got_a != y {
+    return f"{r.got_b.len()} of {x.len()} and {r.got_a.len()} of {y.len()} bytes, {r.a.state} {r.b.state} at {r.now}";
+  }
+  if !(r.a.end == conn.Finished && r.b.end == conn.Finished) { f"the ends are {r.a.state} {r.b.state} at {r.now}" } else { "" }
+}
+
+function test_good_network(): test.TestOutcome {
+  let (x, y) = (noise(200000, 1), noise(3000, 2));
+  let r = run(x, y, 0, 1, opts(), opts());
+  let fault = right(r, x, y);
+  if fault != "" {
+    return test.fail(fault);
+  }
+  // 200 KB need 137 segments of data, and an acknowledgement for two of
+  // them. With a round trip of 20 ms, they arrive in six round trips.
+  if r.sent > 230 || r.now > 1250 { test.fail(f"{r.sent} segments in {r.now} ms") } else { test.pass() }
+}
+
+function test_bad_network(): test.TestOutcome {
+  for seed in 1..25 {
+    let (x, y) = (noise(1 + seed * 1500, seed), noise(seed * 997, seed + 50));
+    let small = conn.Options { mss: 200 + 37 * seed, buffer: 500 + 2900 * seed, linger: 120000 };
+    let r = run(x, y, seed * 3 % 31, seed as u64, small, conn.options());
+    let fault = right(r, x, y);
+    // The last acknowledgement can be lost for ever, so an end can time out.
+    if r.got_b != x || r.got_a != y {
+      return test.fail(f"seed {seed}: {fault}");
+    }
   }
   test.pass()
-}
-
-function test_an_ack_frees_part_of_the_bytes_in_flight(): test.TestOutcome {
-  let c = established(4).write(bytes(10, 1));
-  let (d, out) = c.transmit(10i64);
-  let (e, none) = d.receive(peer(conn.ACK, 5001 as u32, 1005 as u32, []), 20i64);
-  if none.len() != 0 {
-    return test.fail("a plain acknowledgement got a reply");
-  }
-  if e.snd_una != 1005 as u32 || !same(e.unacked, bytes(6, 5)) {
-    return test.fail("the first four bytes were not freed");
-  }
-  if e.timer != 20i64 + conn.RTO_MS {
-    return test.fail("the timer was not restarted for the rest");
-  }
-  let (f, done) = e.receive(peer(conn.ACK, 5001 as u32, 1011 as u32, []), 30i64);
-  test.assert_eq(f.timer, 0i64)
-}
-
-function test_an_ack_beyond_what_was_sent_only_gets_an_ack(): test.TestOutcome {
-  let c = established(1460);
-  let (d, out) = c.receive(peer(conn.ACK, 5001 as u32, 1500 as u32, []), 2i64);
-  if out.len() != 1 || out[0].flags != conn.ACK {
-    return test.fail("no acknowledgement");
-  }
-  test.assert_eq(d.snd_una.to_string(), "1001")
-}
-
-function test_retransmission_doubles_and_then_gives_up(): test.TestOutcome {
-  let c = established(1460).write(bytes(10, 1));
-  let (d, out) = c.transmit(0i64);
-  let (e, early) = d.transmit(conn.RTO_MS - 1i64);
-  if early.len() != 0 {
-    return test.fail("a retransmission before the timeout");
-  }
-  let (f, again) = e.transmit(conn.RTO_MS);
-  if again.len() != 1 || again[0].seq != 1001 as u32 || again[0].payload.len() != 10 {
-    return test.fail("no retransmission at the timeout");
-  }
-  if f.rto != 2i64 * conn.RTO_MS || f.timer != conn.RTO_MS + 2i64 * conn.RTO_MS {
-    return test.fail("the timeout did not double");
-  }
-  let now = f.timer;
-  let g = f;
-  let sent = 1;
-  while !g.is_closed() && sent < 20 {
-    let (next, more) = g.transmit(now);
-    g = next;
-    sent += more.len();
-    now = g.timer;
-  }
-  if !g.is_closed() {
-    return test.fail("the connection never gave up");
-  }
-  test.assert_eq(sent, 8)
-}
-
-function test_close_sends_a_fin_after_the_data_and_waits_for_the_peer(): test.TestOutcome {
-  let c = established(1460).write(bytes(3, 1)).close();
-  let (d, out) = c.transmit(0i64);
-  if out.len() != 2 || out[1].flags != (conn.FIN | conn.ACK) || out[1].seq != 1004 as u32 {
-    return test.fail("the FIN does not follow the data");
-  }
-  if !d.state.eq(FinWait1) || d.snd_nxt != 1005 as u32 {
-    return test.fail("state " + d.state.to_string());
-  }
-  let (e, none) = d.receive(peer(conn.ACK, 5001 as u32, 1005 as u32, []), 1i64);
-  if !e.state.eq(FinWait2) {
-    return test.fail("after the ACK of the FIN: " + e.state.to_string());
-  }
-  let (f, ack) = e.receive(peer(conn.FIN | conn.ACK, 5001 as u32, 1005 as u32, []), 2i64);
-  if !f.state.eq(TimeWait) || ack.len() != 1 || ack[0].ack != 5002 as u32 {
-    return test.fail("the peer's FIN was not acknowledged: " + f.state.to_string());
-  }
-  if !f.finished() {
-    return test.fail("not finished");
-  }
-  let (g, early) = f.transmit(2i64 + conn.TIME_WAIT_MS - 1i64);
-  if g.is_closed() {
-    return test.fail("TimeWait ended early");
-  }
-  let (h, late) = g.transmit(2i64 + conn.TIME_WAIT_MS);
-  test.assert_true(h.is_closed())
-}
-
-function test_a_simultaneous_close_passes_through_closing(): test.TestOutcome {
-  let c = established(1460).close();
-  let (d, out) = c.transmit(0i64);
-  let (e, ack) = d.receive(peer(conn.FIN | conn.ACK, 5001 as u32, 1001 as u32, []), 1i64);
-  if !e.state.eq(Closing) || ack.len() != 1 {
-    return test.fail("state " + e.state.to_string());
-  }
-  let (f, none) = e.receive(peer(conn.ACK, 5002 as u32, 1002 as u32, []), 2i64);
-  test.assert_true(f.state.eq(TimeWait))
-}
-
-function test_the_peer_closes_first(): test.TestOutcome {
-  let c = established(1460);
-  let (d, ack) = c.receive(peer(conn.FIN | conn.ACK, 5001 as u32, 1001 as u32, bytes(2, 1)), 1i64);
-  if !d.state.eq(CloseWait) || ack.len() != 1 || ack[0].ack != 5004 as u32 {
-    return test.fail("the FIN with data was not taken: " + d.state.to_string());
-  }
-  if !d.finished() || d.received.len() != 2 {
-    return test.fail("the data before the FIN was lost");
-  }
-  let (e, out) = d.write(bytes(4, 1)).close().transmit(2i64);
-  if out.len() != 2 || out[1].flags != (conn.FIN | conn.ACK) || !e.state.eq(LastAck) {
-    return test.fail("the response and the FIN were not sent: " + e.state.to_string());
-  }
-  let (f, none) = e.receive(peer(conn.ACK, 5004 as u32, 1006 as u32, []), 3i64);
-  test.assert_true(f.is_closed())
-}
-
-function test_data_after_the_peers_fin_is_only_acknowledged(): test.TestOutcome {
-  let c = established(1460);
-  let (d, ack) = c.receive(peer(conn.FIN | conn.ACK, 5001 as u32, 1001 as u32, []), 1i64);
-  let (e, out) = d.receive(peer(conn.ACK, 5002 as u32, 1001 as u32, bytes(3, 1)), 2i64);
-  if out.len() != 1 || out[0].ack != 5002 as u32 {
-    return test.fail("no acknowledgement");
-  }
-  test.assert_eq(e.received.len(), 0)
-}
-
-function test_a_reset_closes_the_connection(): test.TestOutcome {
-  let c = established(1460).write(bytes(3, 1));
-  let (d, out) = c.receive(peer(conn.RST, 5001 as u32, 1001 as u32, []), 1i64);
-  if out.len() != 0 || !d.is_closed() {
-    return test.fail("the reset was not taken");
-  }
-  let (e, more) = d.transmit(500i64);
-  test.assert_eq(more.len(), 0)
-}
-
-function test_write_after_close_is_dropped(): test.TestOutcome {
-  let c = established(1460).close().write(bytes(3, 1));
-  test.assert_eq(c.unsent.len(), 0)
-}
-
-function test_reset_for_a_stray_segment(): test.TestOutcome {
-  let Some(for_syn) = conn.reset(syn(0)) else {
-    return test.fail("no reset for a SYN");
-  };
-  if for_syn.flags != (conn.RST | conn.ACK) || for_syn.ack != 5001 as u32 || for_syn.seq != 0 as u32 {
-    return test.fail("the reset of a SYN does not acknowledge it");
-  }
-  if for_syn.source_port != 80 || for_syn.port != 40000 {
-    return test.fail("the reset is not addressed to the peer");
-  }
-  let Some(for_ack) = conn.reset(peer(conn.ACK, 5000 as u32, 777 as u32, bytes(2, 1))) else {
-    return test.fail("no reset for an ACK");
-  };
-  if for_ack.flags != conn.RST || for_ack.seq != 777 as u32 {
-    return test.fail("the reset of an ACK does not take its number");
-  }
-  match conn.reset(peer(conn.RST, 1 as u32, 0 as u32, [])) {
-    Some(r) => {
-      return test.fail("a reset got a reset");
-    },
-    None => {
-      return test.pass();
-    }
-  }
-}
-
-function test_matches_the_peer_alone(): test.TestOutcome {
-  let c = established(1460);
-  if !c.matches(peer(conn.ACK, 5001 as u32, 1001 as u32, [])) {
-    return test.fail("the peer's segment does not match");
-  }
-  let other = conn.Segment { ...peer(conn.ACK, 5001 as u32, 1001 as u32, []), source_port: 40001 };
-  test.assert_false(c.matches(other))
-}
-
-function test_sequence_numbers_wrap(): test.TestOutcome {
-  let Some(accepted) = conn.accept(conn.Segment { ...syn(1460), seq: 4294967295 as u32 }, 4294967294 as u32, 0i64) else {
-    return test.fail("no connection");
-  };
-  let (c, s) = accepted;
-  if s.ack != 0 as u32 {
-    return test.fail("the SYN at the top of the space is acknowledged with " + s.ack.to_string());
-  }
-  let (d, none) = c.receive(peer(conn.ACK, 0 as u32, 4294967295 as u32, []), 1i64);
-  if !d.state.eq(Established) {
-    return test.fail("state " + d.state.to_string());
-  }
-  let (e, out) = d.write(bytes(3, 1)).transmit(2i64);
-  if out.len() != 1 || out[0].seq != 4294967295 as u32 {
-    return test.fail("the data does not start at the top of the space");
-  }
-  let (f, done) = e.receive(peer(conn.ACK, 0 as u32, 2 as u32, []), 3i64);
-  test.assert_eq(f.unacked.len(), 0)
 }
 
 function main(): i32 {
-  let t = test.new("tcp_conn");
-  t = t.it("accept answers a SYN with a SYN-ACK", test_accept_answers_a_syn);
-  t = t.it("accept refuses other segments", test_accept_refuses_other_segments);
-  t = t.it("the handshake completes on the ACK", test_handshake_completes_on_the_ack);
-  t = t.it("a repeated SYN gets the SYN-ACK again", test_a_repeated_syn_gets_the_syn_ack_again);
-  t = t.it("data in order is received and acknowledged", test_data_in_order_is_received_and_acknowledged);
-  t = t.it("data out of order is dropped with a duplicate ACK", test_data_out_of_order_is_dropped_with_a_duplicate_ack);
-  t = t.it("write sends segments of the peer's mss within its window", test_write_sends_segments_of_the_peers_mss_within_its_window);
-  t = t.it("the peer's window holds bytes back", test_the_peers_window_holds_bytes_back);
-  t = t.it("an ACK frees part of the bytes in flight", test_an_ack_frees_part_of_the_bytes_in_flight);
-  t = t.it("an ACK beyond what was sent only gets an ACK", test_an_ack_beyond_what_was_sent_only_gets_an_ack);
-  t = t.it("retransmission doubles and then gives up", test_retransmission_doubles_and_then_gives_up);
-  t = t.it("close sends a FIN after the data and waits for the peer", test_close_sends_a_fin_after_the_data_and_waits_for_the_peer);
-  t = t.it("a simultaneous close passes through Closing", test_a_simultaneous_close_passes_through_closing);
-  t = t.it("the peer closes first", test_the_peer_closes_first);
-  t = t.it("data after the peer's FIN is only acknowledged", test_data_after_the_peers_fin_is_only_acknowledged);
-  t = t.it("a reset closes the connection", test_a_reset_closes_the_connection);
-  t = t.it("write after close is dropped", test_write_after_close_is_dropped);
-  t = t.it("reset for a stray segment", test_reset_for_a_stray_segment);
-  t = t.it("matches the peer alone", test_matches_the_peer_alone);
-  t = t.it("sequence numbers wrap", test_sequence_numbers_wrap);
+  let t = test.new("std/tcp/conn");
+  t = t.it("accept answers a SYN", test_accept);
+  t = t.it("accept refuses other segments", test_accept_refuses);
+  t = t.it("a SYN that comes again gets the SYN-ACK again", test_syn_again);
+  t = t.it("connect opens a connection", test_connect);
+  t = t.it("connect ends at a reset", test_connect_refused);
+  t = t.it("both ends connect", test_both_connect);
+  t = t.it("data in order", test_data_in_order);
+  t = t.it("the second segment gets an acknowledgement at once", test_second_segment_is_acknowledged);
+  t = t.it("data out of order waits for its turn", test_data_out_of_order);
+  t = t.it("a FIN out of order waits for its data", test_fin_out_of_order);
+  t = t.it("the window closes and opens", test_window_of_this_end);
+  t = t.it("segments have the size and the window of the peer", test_segments_of_the_peer);
+  t = t.it("the window scale of the peer", test_window_scale_of_the_peer);
+  t = t.it("a closed window gets probes", test_closed_window);
+  t = t.it("an acknowledgement of a part", test_part_acknowledged);
+  t = t.it("an acknowledgement of bytes that did not go", test_ack_of_the_future);
+  t = t.it("timeouts double, and the connection ends", test_timeouts);
+  t = t.it("three duplicates send a segment again", test_fast_retransmit);
+  t = t.it("selective acknowledgements need both ends", test_sack_permitted);
+  t = t.it("the blocks are the runs that wait", test_blocks);
+  t = t.it("many blocks take more than one segment", test_more_blocks_than_one_segment_holds);
+  t = t.it("only the lost parts go again", test_only_the_lost_parts_go_again);
+  t = t.it("a repair that is lost goes again", test_a_repair_that_is_lost);
+  t = t.it("a probe finds that the last segments are lost", test_the_last_segments_are_lost);
+  t = t.it("one acknowledgement permits one probe", test_a_probe_for_each_acknowledgement);
+  t = t.it("a timeout sends all again", test_a_timeout_sends_all_again);
+  t = t.it("blocks outside the window have no effect", test_blocks_outside_the_window);
+  t = t.it("close", test_close);
+  t = t.it("the peer closes first", test_peer_closes_first);
+  t = t.it("both ends close", test_both_close);
+  t = t.it("a lost FIN goes again", test_lost_fin);
+  t = t.it("a reset counts at its place only", test_resets);
+  t = t.it("a SYN in a connection", test_syn_in_a_connection);
+  t = t.it("a reset for a stray segment", test_reset_for_a_stray);
+  t = t.it("two ends on a good network", test_good_network);
+  t = t.it("two ends on a bad network", test_bad_network);
   t.finish()
 }

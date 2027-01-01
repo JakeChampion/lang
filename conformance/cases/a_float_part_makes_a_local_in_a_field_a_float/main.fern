@@ -1,0 +1,23 @@
+// A local of a generic call that a float part binds is a float, also in a
+// field of a struct literal that is an argument.
+struct Box[T] { v: T }
+
+function (self: Box[T]) get(): T {
+  self.v
+}
+
+function first[T](pair: (T, i32)): T {
+  pair.0
+}
+
+function inner[T](boxes: Box[T][]): T {
+  boxes[0].v
+}
+
+function main(): i32 {
+  let a = Box { v: { let b = Box { v: 2.5 }.get(); b } }.get();
+  let c = Box { v: { let d = first((1.5, 1)); d } }.get();
+  let e = Box { v: { let f = inner([Box { v: 6.5 }]); f } }.get();
+  let all = [a, c, e, 0.0];
+  ((all[0] + all[1]) * (all[2] + 4.0)) as i32
+}

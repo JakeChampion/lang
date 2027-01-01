@@ -340,6 +340,30 @@ function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handl
 	{"spread-field-update-base-read-later", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
 function eat(own c: Hs): i32 { return c.n; }
 function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; let n = eat(d); return n + c.hs.len(); }`), []string{"E051"}},
+	{"receiver-literal-updates-a-field", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return Hs { ...d, hs: d.hs.append(Handle { fd: 1 }) }.go(1); }`), nil},
+	{"receiver-literal-argument-reads-its-base", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return Hs { ...d, hs: d.hs.append(Handle { fd: 1 }) }.go(d.n); }`), []string{"E051"}},
+	{"receiver-reads-a-part-of-a-moved-argument", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return d.hs.joined(d); }`), []string{"E051"}},
+	{"argument-reads-a-part-of-a-moved-argument", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function (own c: Hs) go(x: i32): i32 { return c.n + x; }
+function (hs: Handle[]) joined(own c: Hs): i32 { return c.n + hs.len(); }
+function joined(hs: Handle[], own c: Hs): i32 { return c.n + hs.len(); }
+function pass(own c: Hs): Hs { return c; }
+function g(own c: Hs): i32 { let d = pass(c); return joined(d.hs, d); }`), []string{"E051"}},
 }
 
 var tupleProjectionCases = []struct {
@@ -2177,6 +2201,8 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"empty-array-column-of-each-row", "function main(): i32 { let p = [([], [1]), ([], [2])]; return 0; }\n", []string{"E020"}},
 		{"empty-array-beside-another-shape-is-only-e034", "function main(): i32 { let p = [([], 0), ([1], 1, 2)]; return 0; }\n", []string{"E034"}},
 		{"empty-array-in-each-branch", "function main(): i32 { let c = true; let p = if c { [] } else { [] }; for q in if c { [] } else { [] } { } return 0; }\n", []string{"E020", "E020"}},
+		{"empty-array-beside-an-element-with-an-error", "function main(): i32 { let p = [[], missing()]; let q = [Some([]), missing()][0]; return 0; }\n", []string{"E001", "E001"}},
+		{"empty-array-in-a-tuple-with-an-error", "function main(): i32 { let p = ([], missing()); return 0; }\n", []string{"E020", "E001"}},
 		{"empty-array-in-a-block-tail-and-a-lambda", "function main(): i32 { let p = { let z = 1; [] }; let f = () => []; return 0; }\n", []string{"E020", "E020"}},
 		{"empty-array-dropped", "function main(): i32 { []; Some([]); [].append(1); return 0; }\n", []string{"E020", "E020", "E055"}},
 		{"empty-array-read", "function main(): i32 { let x: i32 = [][0]; let n = ([], 1).1; return n; }\n", []string{"E020", "E020"}},

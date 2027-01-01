@@ -46,7 +46,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ContentResolver { ref: got })
@@ -101,7 +101,7 @@ pub function (c: ContentResolverClass) open_asset_file_descriptor(e: jni.Env, se
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_open_asset_file_descriptor, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_open_asset_file_descriptor, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AssetFileDescriptor { ref: got })
@@ -158,7 +158,9 @@ pub function (c: AssetFileDescriptorClass) release(e: jni.Env): () {
 // android.content.res.AssetFileDescriptor.close()V
 pub function (c: AssetFileDescriptorClass) close(e: jni.Env, self: AssetFileDescriptor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_close, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_close, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -167,7 +169,7 @@ pub function (c: AssetFileDescriptorClass) close(e: jni.Env, self: AssetFileDesc
 // android.content.res.AssetFileDescriptor.getDeclaredLength()J
 pub function (c: AssetFileDescriptorClass) get_declared_length(e: jni.Env, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 6, self.object(), c.id_get_declared_length, args);
+  let got = unsafe { jni.invoke(e, 6, self.object(), c.id_get_declared_length, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -176,7 +178,7 @@ pub function (c: AssetFileDescriptorClass) get_declared_length(e: jni.Env, self:
 // android.content.res.AssetFileDescriptor.getParcelFileDescriptor()Landroid/os/ParcelFileDescriptor;
 pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: jni.Env, self: AssetFileDescriptor): Result[ParcelFileDescriptor, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_parcel_file_descriptor, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_parcel_file_descriptor, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ParcelFileDescriptor { ref: got })
@@ -185,7 +187,7 @@ pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: jni.Env
 // android.content.res.AssetFileDescriptor.getStartOffset()J
 pub function (c: AssetFileDescriptorClass) get_start_offset(e: jni.Env, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 6, self.object(), c.id_get_start_offset, args);
+  let got = unsafe { jni.invoke(e, 6, self.object(), c.id_get_start_offset, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -239,7 +241,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Uri { ref: got })
@@ -290,7 +292,7 @@ pub function (c: ParcelFileDescriptorClass) release(e: jni.Env): () {
 // android.os.ParcelFileDescriptor.getFd()I
 pub function (c: ParcelFileDescriptorClass) get_fd(e: jni.Env, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_fd, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_fd, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)

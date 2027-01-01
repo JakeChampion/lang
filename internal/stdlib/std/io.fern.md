@@ -42,6 +42,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/utf8" as utf8;
 ```
 
@@ -60,25 +61,23 @@ pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
   if second.len() == 0 {
     return Ok(first);
   }
-  let b = buf_new(first.len() + second.len());
-  buf_push_bytes_range(b, first, 0, first.len());
-  buf_push_bytes_range(b, second, 0, second.len());
+  let b = builder.new(first.len() + second.len());
+  b.push_bytes_range(first, 0, first.len());
+  b.push_bytes_range(second, 0, second.len());
   while true {
     match r.read_chunk_bytes(4096) {
       Ok(chunk) => {
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(b, chunk, 0, chunk.len());
+        b.push_bytes_range(chunk, 0, chunk.len());
       },
       Err(e) => {
-        buf_free(b);
         return Err(e);
       }
     }
   }
-  let bytes = buf_take_bytes(b);
-  buf_free(b);
+  let bytes = b.take_bytes();
   Ok(bytes)
 }
 ```
@@ -104,7 +103,7 @@ pub function read_input_bytes(path: string): Result[u8[], IoError] {
 }
 
 pub function read_line(r: Reader): Result[Option[string], IoError] {
-  let b = buf_new(128);
+  let b = builder.new(128);
   let more = true;
   while more {
     match r.read_chunk_bytes(1) {
@@ -112,22 +111,19 @@ pub function read_line(r: Reader): Result[Option[string], IoError] {
         if byte.len() == 0 {
           more = false;
         } else {
-          buf_push_byte(b, byte[0] as i32);
+          b.push_byte(byte[0] as i32);
           more = byte[0] != 10;
         }
       },
       Err(e) => {
-        buf_free(b);
         return Err(e);
       }
     }
   }
-  if buf_len(b) == 0 {
-    buf_free(b);
+  if b.len() == 0 {
     return Ok(None);
   }
-  let bytes = buf_take_bytes(b);
-  buf_free(b);
+  let bytes = b.take_bytes();
   match utf8.from_bytes(bytes) {
     Ok(line) => {
       return Ok(Some(line));

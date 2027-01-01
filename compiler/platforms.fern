@@ -1,6 +1,7 @@
 import "./ast";
-import "./parser";
 import "./astwalk";
+import "./parser";
+import "./lexical";
 import "./util";
 import "std/string";
 import "core/cmp";
@@ -599,10 +600,7 @@ pub function enforce(mod: ast.Module, target: Target): Violation[] {
 
   for fi in 0..mod.funcs.len() {
     let fd = mod.funcs[fi];
-    let calls: astwalk.CallSite[] = [];
-    for bi in 0..fd.body.len() {
-      calls = astwalk.collect_calls_stmt(fd.body[bi], want, calls);
-    }
+    let calls = lexical.collect_calls(fd, want, []);
     let seen: string[] = [];
     for ci in 0..calls.len() {
       for gi in 0..forbidden.len() {
@@ -666,10 +664,7 @@ pub function reach(mod: ast.Module): string[] {
 
   let found: string[] = [];
   for fi in 0..mod.funcs.len() {
-    let calls: astwalk.CallSite[] = [];
-    for st in mod.funcs[fi].body {
-      calls = astwalk.collect_calls_stmt(st, want, calls);
-    }
+    let calls = lexical.collect_calls(mod.funcs[fi], want, []);
     for ci in 0..calls.len() {
       if !calls[ci].method {
         let cap = gated_capability(calls[ci].name);
