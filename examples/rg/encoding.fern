@@ -3,6 +3,7 @@
 //
 // ripgrep 14.1.0 decodes with encoding_rs, and the port decodes with
 // std/encoding, which gives the same text.
+import "std/builder";
 import "std/encoding" as whatwg;
 import "std/string";
 import "std/utf8";
@@ -96,10 +97,8 @@ function starts(bytes: string, at: i32, mark: u8[]): bool {
   true
 }
 
-function finish(h: usize): string {
-  let out = buf_take(h);
-  buf_free(h);
-  out
+function finish(h: builder.Builder): string {
+  h.take()
 }
 
 // The offset of the first byte of `text` that does not start a valid UTF-8
@@ -125,7 +124,7 @@ pub function lossy_utf8(text: string): string {
 
 // Display pattern bytes as ripgrep does in invalid UTF-8 diagnostics.
 pub function escaped(text: string): string {
-  let h = buf_new(text.len());
+  let h = builder.new(text.len());
   let start = 0;
   let i = 0;
   while i < text.len() {
@@ -140,32 +139,32 @@ pub function escaped(text: string): string {
         continue;
       }
     }
-    buf_push_range(h, text, start, i);
+    h.push_range(text, start, i);
     match byte {
       0u8 => {
-        buf_push(h, "\\0");
+        h.push("\\0");
       },
       9u8 => {
-        buf_push(h, "\\t");
+        h.push("\\t");
       },
       10u8 => {
-        buf_push(h, "\\n");
+        h.push("\\n");
       },
       13u8 => {
-        buf_push(h, "\\r");
+        h.push("\\r");
       },
       92u8 => {
-        buf_push(h, "\\\\");
+        h.push("\\\\");
       },
       _ => {
-        buf_push(h, "\\x");
-        buf_push_byte(h, HEX[byte as i32 >> 4] as i32);
-        buf_push_byte(h, HEX[byte as i32 & 15] as i32);
+        h.push("\\x");
+        h.push_byte(HEX[byte as i32 >> 4] as i32);
+        h.push_byte(HEX[byte as i32 & 15] as i32);
       }
     }
     i += 1;
     start = i;
   }
-  buf_push_range(h, text, start, i);
+  h.push_range(text, start, i);
   finish(h)
 }

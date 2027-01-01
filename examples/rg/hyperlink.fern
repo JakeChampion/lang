@@ -1,5 +1,6 @@
 // The hyperlinks of the rg port: the formats of --hyperlink-format, and the
 // links that ripgrep 14.1.0 writes around a file name.
+import "std/builder";
 import "std/string";
 import "std/utf8";
 
@@ -190,53 +191,51 @@ pub function encode(path: string): string {
   if i == path.len() {
     return path;
   }
-  let h = buf_new(path.len());
+  let h = builder.new(path.len());
   let start = 0;
   while i < path.len() {
-    buf_push_range(h, path, start, i);
+    h.push_range(path, start, i);
     let c = path[i] as i32;
-    buf_push_byte(h, 37);
-    buf_push_byte(h, HEX[c >> 4] as i32);
-    buf_push_byte(h, HEX[c & 15] as i32);
+    h.push_byte(37);
+    h.push_byte(HEX[c >> 4] as i32);
+    h.push_byte(HEX[c & 15] as i32);
     i += 1;
     start = i;
     while i < path.len() && safe_path_byte(path[i]) {
       i += 1;
     }
   }
-  buf_push_range(h, path, start, i);
-  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
-  buf_free(h);
-  out
+  h.push_range(path, start, i);
+  unsafe { string_from_bytes_unchecked(h.take_bytes()) }
 }
 
 // The escape that opens a link to the encoded path `path` at line `ln` and
 // column `col`. A line or a column of 0 is 1 in the link.
-pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): () {
-  buf_push(h, "\x1b]8;;");
+pub function push_open(h: builder.Builder, f: Format, path: string, ln: i32, col: i32): () {
+  h.push("\x1b]8;;");
   for p in f.parts {
     match p {
       "{host}" => {
-        buf_push(h, f.host);
+        h.push(f.host);
       },
       "{wslprefix}" => {
-        buf_push(h, f.wsl);
+        h.push(f.wsl);
       },
       "{path}" => {
-        buf_push(h, path);
+        h.push(path);
       },
       "{line}" => {
-        buf_push_decimal(h, ln.max(1) as u64);
+        h.push_decimal(ln.max(1) as u64);
       },
       "{column}" => {
-        buf_push_decimal(h, col.max(1) as u64);
+        h.push_decimal(col.max(1) as u64);
       },
       _ => {
-        buf_push_range(h, p, 1, p.len());
+        h.push_range(p, 1, p.len());
       }
     }
   }
-  buf_push(h, "\x1b\\");
+  h.push("\x1b\\");
 }
 
 pub const CLOSE: string = "\x1b]8;;\x1b\\";

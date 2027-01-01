@@ -1,6 +1,7 @@
 // The signatures of commits and tags (gpg-interface.c of git): the payload
 // and the signature of a signed object, and the check of the signature
 // with gpg, gpgsm or ssh-keygen.
+import "std/builder";
 import "std/filesystem";
 import "../../coreutils/lib/canon";
 import "std/array";
@@ -133,8 +134,8 @@ pub function split_tag(body: u8[], width: i32): (u8[], u8[], bool) {
 // signature when the commit has none (`parse_buffer_signed_by_header`).
 pub function split(body: u8[], width: i32): (u8[], u8[], bool) {
   let header = if width == objects.SHA1 { "gpgsig" } else { "gpgsig-sha256" };
-  let payload = buf_new(body.len());
-  let signature = buf_new(256);
+  let payload = builder.new(body.len());
+  let signature = builder.new(256);
   let in_signature = false;
   let saw = false;
   let other = false;
@@ -154,7 +155,7 @@ pub function split(body: u8[], width: i32): (u8[], u8[], bool) {
       other = false;
     }
     if sig >= 0 {
-      buf_push_bytes_range(signature, body, sig, next);
+      signature.push_bytes_range(body, sig, next);
       saw = true;
       in_signature = true;
     } else {
@@ -162,16 +163,14 @@ pub function split(body: u8[], width: i32): (u8[], u8[], bool) {
         next = body.len();
       }
       if !other {
-        buf_push_bytes_range(payload, body, line, next);
+        payload.push_bytes_range(body, line, next);
       }
       in_signature = false;
     }
     line = next;
   }
-  let p = buf_take_bytes(payload);
-  let s = buf_take_bytes(signature);
-  buf_free(payload);
-  buf_free(signature);
+  let p = payload.take_bytes();
+  let s = signature.take_bytes();
   (p, s, saw)
 }
 

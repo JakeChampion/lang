@@ -12,6 +12,7 @@
 //
 // With no file, pigz reads the standard input and writes the standard output.
 import "core/cmp";
+import "std/builder";
 import "std/filesystem";
 import "std/io";
 import "std/result";
@@ -748,7 +749,7 @@ function input_size(src: Source): i64 {
 }
 
 // Listing rows are stdio output. A failed write leaves the input status alone.
-struct ListingOutput { h: usize, cap: i32 }
+struct ListingOutput { h: builder.Builder, cap: i32 }
 
 function listing_writer(): ListingOutput {
   let w = stdout();
@@ -760,7 +761,7 @@ function listing_writer(): ListingOutput {
       cap = st.blksize as i32;
     }
   }
-  ListingOutput { h: buf_new(cap), cap: cap }
+  ListingOutput { h: builder.new(cap), cap: cap }
 }
 
 function write_listing(r: Run, bytes: u8[]): () {
@@ -771,11 +772,11 @@ function write_listing(r: Run, bytes: u8[]): () {
     }
     let pos = 0;
     while pos < bytes.len() {
-      if buf_len(w.h) == w.cap {
-        let _ = stdout().write_bytes(buf_take_bytes(w.h));
+      if w.h.len() == w.cap {
+        let _ = stdout().write_bytes(w.h.take_bytes());
       }
-      let end = pos + (w.cap - buf_len(w.h)).min(bytes.len() - pos);
-      buf_push_bytes_range(w.h, bytes, pos, end);
+      let end = pos + (w.cap - w.h.len()).min(bytes.len() - pos);
+      w.h.push_bytes_range(bytes, pos, end);
       pos = end;
     }
   }
@@ -848,8 +849,8 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
     return r;
   }
   let first = r.listing.first;
-  let rows = buf_new(256);
-  buf_push_bytes_range(rows, r.listing.text, 0, r.listing.text.len());
+  let rows = builder.new(256);
+  rows.push_bytes_range(r.listing.text, 0, r.listing.text.len());
   let clen = 0i64;
   let ulen = 0i64;
   let total = 0u32;
@@ -860,8 +861,8 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
     let comment = if m.form.is_zip() { d.comment } else { h.comment };
     gz.append_info(rows, first, r.o, src.path, h.name, h.stamp, r.clock, m.form, method, m.check, m.clen, m.ulen, i > 0, comment);
     first = false;
-    if buf_len(rows) >= 65536 {
-      write_listing(r, buf_take_bytes(rows));
+    if rows.len() >= 65536 {
+      write_listing(r, rows.take_bytes());
     }
     clen += m.clen;
     ulen += m.ulen;
@@ -872,8 +873,7 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
   if show_total {
     gz.append_total(rows, r.o, total, clen, ulen);
   }
-  let l = gz.Listing { first: first, text: buf_take_bytes(rows) };
-  buf_free(rows);
+  let l = gz.Listing { first: first, text: rows.take_bytes() };
   print_listing(Run { ...r, listing: l })
 }
 
@@ -1401,10 +1401,9 @@ function main(): i32 {
     },
   };
   if let Some(w) = listing_out {
-    if buf_len(w.h) > 0 {
-      let _ = stdout().write_bytes(buf_take_bytes(w.h));
+    if w.h.len() > 0 {
+      let _ = stdout().write_bytes(w.h.take_bytes());
     }
-    buf_free(w.h);
   }
   status
 }

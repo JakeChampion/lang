@@ -3,6 +3,7 @@
 //
 // A text that is valid UTF-8 is {"text":"..."}, and another is
 // {"bytes":"..."} in base64. The escapes are those of serde_json.
+import "std/builder";
 import "std/i64";
 import "std/i32";
 import "std/utf8" as utf8;
@@ -16,8 +17,8 @@ const B64: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 pub struct Counts { matches: i32, lines: i32, printed: i64, searched: i64, searches: i32, with_match: i32 }
 
 // Appends `text` from `lo` to `hi` as a JSON string.
-function push_string(h: usize, text: string, lo: i32, hi: i32): () {
-  buf_push_byte(h, 34);
+function push_string(h: builder.Builder, text: string, lo: i32, hi: i32): () {
+  h.push_byte(34);
   let done = lo;
   let i = lo;
   if hi - lo >= 32 {
@@ -37,19 +38,19 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): () {
     if b >= 32 && b != 34 && b != 92 {
       continue;
     }
-    buf_push_range(h, text, done, i);
+    h.push_range(text, done, i);
     push_escape(h, b);
     done = i + 1;
   }
-  buf_push_range(h, text, done, hi);
-  buf_push_byte(h, 34);
+  h.push_range(text, done, hi);
+  h.push_byte(34);
 }
 
 @noinline
-function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: i32): i32 {
+function push_block_escapes(h: builder.Builder, text: string, i: i32, done: i32, escapes: i32): i32 {
   while escapes != 0 {
     let at = i + escapes.trailing_zeros();
-    buf_push_range(h, text, done, at);
+    h.push_range(text, done, at);
     push_escape(h, text[at] as i32);
     done = at + 1;
     escapes = escapes & escapes - 1;
@@ -57,8 +58,8 @@ function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: 
   done
 }
 
-function push_escape(h: usize, b: i32): () {
-  buf_push_byte(h, 92);
+function push_escape(h: builder.Builder, b: i32): () {
+  h.push_byte(92);
   let escaped = match b {
     34 => 34,
     92 => 92,
@@ -70,12 +71,12 @@ function push_escape(h: usize, b: i32): () {
     _ => 0,
   };
   if escaped != 0 {
-    buf_push_byte(h, escaped);
+    h.push_byte(escaped);
     return;
   }
-  buf_push(h, "u00");
-  buf_push_byte(h, HEX[b >> 4] as i32);
-  buf_push_byte(h, HEX[b & 15] as i32);
+  h.push("u00");
+  h.push_byte(HEX[b >> 4] as i32);
+  h.push_byte(HEX[b & 15] as i32);
 }
 
 // Each full ASCII block is valid UTF-8. Only the suffix starting with the
@@ -108,16 +109,16 @@ function valid_field(text: string, lo: i32, hi: i32): bool {
 }
 
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
-function push_data(h: usize, text: string, lo: i32, hi: i32): () {
+function push_data(h: builder.Builder, text: string, lo: i32, hi: i32): () {
   if valid_field(text, lo, hi) {
-    buf_push(h, "{\"text\":");
+    h.push("{\"text\":");
     push_string(h, text, lo, hi);
   } else {
-    buf_push(h, "{\"bytes\":\"");
+    h.push("{\"bytes\":\"");
     push_base64(h, text, lo, hi);
-    buf_push(h, "\"");
+    h.push("\"");
   }
-  buf_push(h, "}");
+  h.push("}");
 }
 
 // Encode a whole three-byte group in the low four bytes, in output order.
@@ -131,10 +132,10 @@ function base64_group(text: string, i: i32): u64 {
     | B64[b2 & 63] as u64 << 24
 }
 
-function push_base64(h: usize, text: string, lo: i32, hi: i32): () {
+function push_base64(h: builder.Builder, text: string, lo: i32, hi: i32): () {
   let i = lo;
   while hi - i >= 6 {
-    buf_push_u64(h, base64_group(text, i) | base64_group(text, i + 3) << 32);
+    h.push_u64(base64_group(text, i) | base64_group(text, i + 3) << 32);
     i += 6;
   }
   while i < hi {
@@ -142,66 +143,64 @@ function push_base64(h: usize, text: string, lo: i32, hi: i32): () {
     let b0 = text[i] as i32;
     let b1 = if n > 1 { text[i + 1] as i32 } else { 0 };
     let b2 = if n > 2 { text[i + 2] as i32 } else { 0 };
-    buf_push_byte(h, B64[b0 >> 2] as i32);
-    buf_push_byte(h, B64[(b0 & 3) << 4 | b1 >> 4] as i32);
-    buf_push_byte(h, if n > 1 { B64[(b1 & 15) << 2 | b2 >> 6] as i32 } else { 61 });
-    buf_push_byte(h, if n > 2 { B64[b2 & 63] as i32 } else { 61 });
+    h.push_byte(B64[b0 >> 2] as i32);
+    h.push_byte(B64[(b0 & 3) << 4 | b1 >> 4] as i32);
+    h.push_byte(if n > 1 { B64[(b1 & 15) << 2 | b2 >> 6] as i32 } else { 61 });
+    h.push_byte(if n > 2 { B64[b2 & 63] as i32 } else { 61 });
     i += 3;
   }
 }
 
 // Serialize the path field once for all JSON records in a search.
 pub function path_field(name: string): string {
-  let h = buf_new(name.len());
-  buf_push(h, "\"path\":");
+  let h = builder.new(name.len());
+  h.push("\"path\":");
   push_data(h, name, 0, name.len());
-  let field = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
-  buf_free(h);
-  field
+  unsafe { string_from_bytes_unchecked(h.take_bytes()) }
 }
 
 // The message that starts the output of a file.
-pub function begin(h: usize, path: string): () {
-  buf_push(h, "{\"type\":\"begin\",\"data\":{");
-  buf_push(h, path);
-  buf_push(h, "}}\n");
+pub function begin(h: builder.Builder, path: string): () {
+  h.push("{\"type\":\"begin\",\"data\":{");
+  h.push(path);
+  h.push("}}\n");
 }
 
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match as byte offsets into `text`.
-pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): () {
+pub function line(h: builder.Builder, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): () {
   let stop = if end < text.len() { end + 1 } else { end };
-  buf_push(h, "{\"type\":\"");
-  buf_push(h, kind);
-  buf_push(h, "\",\"data\":{");
-  buf_push(h, path);
-  buf_push(h, ",\"lines\":");
+  h.push("{\"type\":\"");
+  h.push(kind);
+  h.push("\",\"data\":{");
+  h.push(path);
+  h.push(",\"lines\":");
   push_data(h, text, start, stop);
-  buf_push(h, ",\"line_number\":");
+  h.push(",\"line_number\":");
   if let Some(n) = ln {
-    buf_push_decimal(h, n as u64);
+    h.push_decimal(n as u64);
   } else {
-    buf_push(h, "null");
+    h.push("null");
   }
-  buf_push(h, ",\"absolute_offset\":");
-  buf_push_decimal(h, start as u64);
-  buf_push(h, ",\"submatches\":[");
+  h.push(",\"absolute_offset\":");
+  h.push_decimal(start as u64);
+  h.push(",\"submatches\":[");
   let k = 0;
   while k < spans.len() {
     if k > 0 {
-      buf_push(h, ",");
+      h.push(",");
     }
-    buf_push(h, "{\"match\":");
+    h.push("{\"match\":");
     push_data(h, text, spans[k], spans[k + 1]);
-    buf_push(h, ",\"start\":");
-    buf_push_decimal(h, (spans[k] - start) as u64);
-    buf_push(h, ",\"end\":");
-    buf_push_decimal(h, (spans[k + 1] - start) as u64);
-    buf_push(h, "}");
+    h.push(",\"start\":");
+    h.push_decimal((spans[k] - start) as u64);
+    h.push(",\"end\":");
+    h.push_decimal((spans[k + 1] - start) as u64);
+    h.push("}");
     k += 2;
   }
-  buf_push(h, "]}}\n");
+  h.push("]}}\n");
 }
 
 // A duration in seconds with six decimals, as ripgrep writes one.
@@ -223,36 +222,36 @@ function elapsed(nanos: i64, sorted: bool): string {
   "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}"
 }
 
-function push_count(h: usize, key: string, value: i64): () {
-  buf_push(h, key);
+function push_count(h: builder.Builder, key: string, value: i64): () {
+  h.push(key);
   if value < 0i64 {
-    buf_push_byte(h, 45);
-    buf_push_decimal(h, 0u64 - value as u64);
+    h.push_byte(45);
+    h.push_decimal(0u64 - value as u64);
   } else {
-    buf_push_decimal(h, value as u64);
+    h.push_decimal(value as u64);
   }
 }
 
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
-pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): () {
-  buf_push(h, "{\"type\":\"end\",\"data\":{");
-  buf_push(h, path);
-  buf_push(h, ",\"binary_offset\":");
+pub function end(h: builder.Builder, path: string, binary: i32, c: Counts, nanos: i64): () {
+  h.push("{\"type\":\"end\",\"data\":{");
+  h.push(path);
+  h.push(",\"binary_offset\":");
   if binary < 0 {
-    buf_push(h, "null");
+    h.push("null");
   } else {
-    buf_push_decimal(h, binary as u64);
+    h.push_decimal(binary as u64);
   }
-  buf_push(h, ",\"stats\":{\"elapsed\":");
-  buf_push(h, elapsed(nanos, false));
+  h.push(",\"stats\":{\"elapsed\":");
+  h.push(elapsed(nanos, false));
   push_count(h, ",\"searches\":", c.searches as i64);
   push_count(h, ",\"searches_with_match\":", c.with_match as i64);
   push_count(h, ",\"bytes_searched\":", c.searched);
   push_count(h, ",\"bytes_printed\":", c.printed);
   push_count(h, ",\"matched_lines\":", c.lines as i64);
   push_count(h, ",\"matches\":", c.matches as i64);
-  buf_push(h, "}}}\n");
+  h.push("}}}\n");
 }
 
 // The last message: the counts of all the files, the time of the searches
