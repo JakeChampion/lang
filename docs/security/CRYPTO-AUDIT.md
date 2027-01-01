@@ -17,6 +17,7 @@ No module defines a cipher, a hash or a signature scheme of its own.
 | `std/crypto` | HMAC and HKDF with SHA-256 or SHA-384, PBKDF2-HMAC-SHA256, HOTP and TOTP with SHA-256 | `crypto` | verification and parameter tests |
 | `std/crypto/scrypt` | scrypt (RFC 7914) | `scrypt` | invalid costs, block sizes and parallelism |
 | `std/crypto/aes_gcm` | AES-GCM with the processor's AES and carry-less multiply instructions | `aes_gcm` | a flipped tag, ciphertext or additional-data bit is refused, and a wrong key length is refused |
+| `std/crypto/blake2s` | RFC 7693, with a key or without one, and HMAC on it | `blake2s`, with the digests of the `hashlib` module of Python | sizes and keys out of range |
 | `std/crypto/chacha20poly1305` | RFC 8439 | `chacha20poly1305` | a flipped tag or ciphertext bit is refused, and a wrong key length is refused |
 | `std/crypto/x25519` | RFC 7748 | `x25519` | the low-order points answer an error |
 | `std/crypto/ed25519` | RFC 8032 | `ed25519` | a flipped signature bit, a flipped message, a non-canonical `S`, wrong lengths and undecodable keys are refused |
@@ -25,7 +26,8 @@ No module defines a cipher, a hash or a signature scheme of its own.
 | `std/crypto/mlkem768` | ML-KEM-768 (FIPS 203) | `mlkem768` | implicit rejection of a changed ciphertext, modulus and hash checks on the keys |
 | `std/crypto/mldsa` | ML-DSA-65 (FIPS 204) | `mldsa`, `wycheproof_mldsa65`, `acvp_mldsa65` | a changed message, context, signature or key is refused, and a private key with s1 or s2 out of range is refused |
 | `std/crypto/hpke` | HPKE base mode with X-Wing, MLKEM768-P256 or DHKEM(P-256), HKDF-SHA256 and ChaCha20-Poly1305 | `hpke` | invalid public keys, lengths and ciphertexts |
-| `std/noise` | the Noise Protocol Framework (revision 34): NN, NK, XX, IK and KK with `psk0` to `psk2`, 25519, ChaChaPoly or AESGCM, SHA256 | `noise`, with the 26 cacophony vectors of these protocols | names, keys, turns, lengths, damaged messages and the nonce limit |
+| `std/noise` | the Noise Protocol Framework (revision 34): NN, NK, XX, IK and KK with `psk0` to `psk2`, 25519, ChaChaPoly or AESGCM, SHA256 or BLAKE2s | `noise`, with 26 cacophony vectors for SHA256, and 7 vectors of a separate implementation for BLAKE2s | names, keys, turns, lengths, damaged messages and the nonce limit |
+| `std/wireguard` | the WireGuard protocol: handshakes, transport messages, timers and cookies, on `std/noise` | `wireguard`, with the messages of a separate implementation in both roles | each byte of a message changed, false lengths, replayed and old messages, wrong source addresses, and a network that loses messages |
 | `std/tls` | TLS 1.3 and client-side TLS 1.2 | the `tls_*` suites | the record, handshake and certificate suites refuse malformed and unauthenticated input |
 
 The random source is `random_bytes`, which reads the kernel's entropy service and never returns a short result ([ENTROPY.md](ENTROPY.md)).

@@ -1,0 +1,441 @@
+// Fern VPN: WireGuard tunnels with block lists, with no Java code.
+// page.fern has the program. This file gives it the phone: the service of
+// the VPN, the Quick Settings tile, the pickers, the clipboard and the
+// Keystore. The packets go through pump.fern, in a process of its own.
+import "std/android";
+import "std/android/clipboard";
+import "std/android/intents";
+import "std/android/keystore";
+import "std/android/launch";
+import "std/android/tile";
+import "std/android/ui/app";
+import "std/android/vpn";
+import "std/array";
+import "std/base64";
+import "std/clock";
+import "std/dns";
+import "std/filesystem";
+import "std/jni";
+import "std/kv";
+import "std/log";
+import "std/net";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "std/wireguard";
+import "std/wireguard/config";
+import "std/worker";
+import "files/apps";
+import "../document";
+import "./core";
+import "./names";
+import "./page";
+import "./pump";
+import "./resolver";
+import "./upstream";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// The request codes of onActivityResult.
+const CONSENT: i32 = 7501;
+
+const TUNNEL_FILE: i32 = 7502;
+
+const LIST_FILE: i32 = 7503;
+
+// The events of the loop for the document that a picker gave.
+const TUNNEL_PICKED: i32 = 1000;
+
+const LIST_PICKED: i32 = 1001;
+
+@jni("dev.fern.vpn.Main extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
+pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+  if request == CONSENT {
+    vpn.answered(env, result);
+  } else if request == TUNNEL_FILE {
+    document.picked(env, TUNNEL_PICKED, result, data);
+  } else if request == LIST_FILE {
+    document.picked(env, LIST_PICKED, result, data);
+  }
+}
+
+@jni("dev.fern.vpn.Main", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+  intents.arrived(env, thiz, intent);
+}
+
+const SERVICE: string = "dev.fern.vpn.Tunnel";
+
+@jni("dev.fern.vpn.Tunnel extends android.net.VpnService", "int onStartCommand(android.content.Intent, int, int)")
+pub function tunnel_started(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+  vpn.started(env, thiz, app_main_entry())
+}
+
+@jni("dev.fern.vpn.Tunnel", "void onRevoke()")
+pub function tunnel_revoked(env: jni.Env, thiz: usize): () {
+  vpn.revoked(env);
+}
+
+@jni("dev.fern.vpn.Tunnel", "void onDestroy()")
+pub function tunnel_destroyed(env: jni.Env, thiz: usize): () {
+  vpn.destroyed(env);
+}
+
+@jni("dev.fern.vpn.Switch extends android.service.quicksettings.TileService", "void onStartListening()")
+pub function tile_listening(env: jni.Env, thiz: usize): () {
+  tile.listening(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.vpn.Switch", "void onStopListening()")
+pub function tile_stopped(env: jni.Env, thiz: usize): () {
+  tile.stopped(env);
+}
+
+@jni("dev.fern.vpn.Switch", "void onClick()")
+pub function tile_clicked(env: jni.Env, thiz: usize): () {
+  tile.clicked(env);
+}
+
+@jni("dev.fern.vpn.Switch", "void onDestroy()")
+pub function tile_destroyed(env: jni.Env, thiz: usize): () {
+  tile.destroyed(env, thiz);
+}
+
+const PACKAGE: string = "dev.fern.vpn";
+
+// An MTU that also fits a path with a smaller one than Ethernet.
+const MTU: i32 = 1280;
+
+// The address of the DNS server of a phone with no tunnel, and an MTU that
+// has room for a large answer in one packet.
+const RESOLVER: string = "10.111.222.2";
+
+const ANSWER_MTU: i32 = 16384;
+
+// The ident of the loop for the reports of the pump.
+const REPORTS: i32 = android.IDENT_APP;
+
+// What the loop holds of the phone. `fd` is the descriptor of the
+// interface, or -1.
+struct Held { service: Cell[Option[vpn.Service]], fd: Cell[i32], tile: Cell[Option[tile.Tile]], look: Cell[tile.Look] }
+
+function found(host: string): Option[net.IpAddr] {
+  match dns.resolve(host) {
+    Ok(all) => if all.len() > 0 { Some(all[0]) } else { None },
+    Err(_) => None,
+  }
+}
+
+// The names of the block lists in `files`.
+function blocked(files: string[]): names.Names {
+  let out = names.none();
+  for f in files {
+    if let Ok(bytes) = filesystem.read_bytes(f) {
+      out = out.with_saved(bytes);
+    }
+  }
+  out
+}
+
+// The whole work of the process of the packets.
+function pumped(fd: i32, mtu: i32, way: page.Way, files: string[], box: worker.Outbox): () {
+  let Some(link) = vpn.link(fd, mtu) else {
+    return ();
+  };
+  let phone = pump.Phone {
+    fd: fd,
+    take: (): pump.Taken => match link.take() {
+      vpn.Packet(p) => pump.Packet(p),
+      vpn.Nothing => pump.Nothing,
+      vpn.Gone => pump.Gone,
+    },
+    give: (p: [u8]): bool => link.give(p),
+    uptime: vpn.uptime_ms,
+  };
+  match way {
+    page.Tunnelled(w) => {
+      tunnelled(w.conf, mtu, files, phone, box);
+    },
+    page.Direct(server) => {
+      resolver.run(blocked(files), phone, if server == "" { upstream.network } else { upstream.encrypted(server) }, box);
+    }
+  }
+}
+
+function tunnelled(conf: config.Config, mtu: i32, files: string[], phone: pump.Phone, box: worker.Outbox): () {
+  let peers = conf.peers((_: string): Option[net.IpAddr] => None);
+  let Ok(dev) = wireguard.device(conf.key, peers, mtu, vpn.uptime_ms(), clock.unix_millis()) else {
+    return ();
+  };
+  pump.run(core.core(dev, blocked(files)), conf, phone, found, box);
+}
+
+function started(fd: i32, mtu: i32, way: page.Way, files: string[]): worker.Service {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
+    pumped(fd, mtu, way, files, box);
+    n
+  });
+  s.request([])
+}
+
+// Ends the interface.
+function drop_interface(h: Held): () {
+  if let Some(link) = vpn.link(h.fd.get(), 0) {
+    link.close();
+  }
+  h.fd.set(-1);
+}
+
+function network_text(a: u8[]): string {
+  let ip: net.IpAddr = if a.len() == 4 { net.V4(a) } else { net.V6(a) };
+  ip.to_string()
+}
+
+// The interface for the configuration `c`. A tunnel that takes each packet
+// of IPv4 and has no address of IPv6 stops IPv6, which would go past it.
+function tunnel(c: config.Config, s: page.Setup): vpn.Tunnel {
+  let routes: vpn.Network[] = [];
+  for p in c.peers {
+    for a in p.allowed {
+      routes = routes.append(vpn.Network { address: network_text(a.address), bits: a.bits });
+    }
+  }
+  vpn.Tunnel {
+    name: s.name,
+    mtu: if c.mtu > 0 { c.mtu } else { MTU },
+    addresses: c.addresses.map((a: config.Address): vpn.Network => vpn.Network { address: a.ip.to_string(), bits: a.bits }),
+    routes: routes,
+    dns: c.dns.map((a: net.IpAddr): string => a.to_string()),
+    search: c.search,
+    only: s.only,
+    without: s.without,
+    split: !routes.any((r: vpn.Network): bool => r.bits == 0),
+  }
+}
+
+// The interface that takes only the DNS questions, for an address that no
+// server has.
+function questions(s: page.Setup): vpn.Tunnel {
+  vpn.Tunnel {
+    name: s.name,
+    mtu: ANSWER_MTU,
+    addresses: [vpn.Network { address: "10.111.222.1", bits: 32 }],
+    routes: [vpn.Network { address: RESOLVER, bits: 32 }],
+    dns: [RESOLVER],
+    search: [],
+    only: s.only,
+    without: s.without,
+    split: true,
+  }
+}
+
+// The process for a new interface. The old interface closes after the new
+// one opens.
+function opened(ctx: usize, h: Held, s: page.Setup): own Option[worker.Service] {
+  let Some(service) = h.service.get() else {
+    return None;
+  };
+  let t = match s.way {
+    page.Tunnelled(w) => tunnel(w.conf, s),
+    page.Direct(_) => questions(s),
+  };
+  let Some(fd) = vpn.establish(ctx, service, t) else {
+    return None;
+  };
+  drop_interface(h);
+  h.fd.set(fd);
+  let pump = started(fd, t.mtu, s.way, s.lists);
+  if !android.watch(pump.event_fd(), REPORTS) {
+    log.warn("vpn: the loop does not hear the pump");
+  }
+  log.info("vpn: the interface is open");
+  Some(pump)
+}
+
+function drop_service(ctx: usize, h: Held): () {
+  if let Some(s) = h.service.get() {
+    vpn.release(ctx, s);
+  }
+  h.service.set(None);
+}
+
+function closed(ctx: usize, h: Held): () {
+  drop_interface(h);
+  if let Some(s) = h.service.get() {
+    vpn.stop(ctx, s);
+    log.info("vpn: the service stops");
+  }
+  drop_service(ctx, h);
+}
+
+const KEY: string = "dev.fern.vpn.settings";
+
+// The settings of the file, which holds them with a key of the Keystore.
+function restored(ctx: usize): kv.Store {
+  let none = kv.empty("");
+  let Ok(file) = kv.open(android.data_dir(ctx) + "/vpn.kv") else {
+    return none;
+  };
+  let Ok(sealed) = base64.decode(file.text("sealed", "")) else {
+    return none;
+  };
+  if sealed.len() == 0 {
+    return none;
+  }
+  match keystore.open(android.env(ctx), KEY, sealed) {
+    Ok(clear) => kv.decode("", utf8.from_bytes_lossy(clear)).unwrap_or(none),
+    Err(e) => {
+      log.warn("vpn: the Keystore did not open the settings: " + e.message());
+      none
+    },
+  }
+}
+
+function save(ctx: usize, k: kv.Store): bool {
+  let e = android.env(ctx);
+  if keystore.ensure_key(e, KEY).is_err() {
+    return false;
+  }
+  let Ok(sealed) = keystore.seal(e, KEY, k.encode().bytes()) else {
+    return false;
+  };
+  kv.empty(android.data_dir(ctx) + "/vpn.kv").set("sealed", base64.encode(sealed)).save().is_ok()
+}
+
+// The most bytes of a file of the person.
+const MOST: i64 = 100000000;
+
+function picked(ctx: usize, kind: page.Kind, uri: usize): Option[page.Msg] {
+  if uri == 0 as usize {
+    return None;
+  }
+  match document.read(ctx, uri, android.cache_dir(ctx) + "/picked", MOST) {
+    Some((name, bytes)) => Some(page.Picked(kind, name, bytes)),
+    None => Some(page.Unread),
+  }
+}
+
+function drop_tile(ctx: usize, h: Held): () {
+  if let Some(t) = h.tile.get() {
+    tile.release(ctx, t);
+  }
+  h.tile.set(None);
+}
+
+function show_tile(ctx: usize, h: Held): () {
+  if let Some(t) = h.tile.get() {
+    let _ = tile.show(ctx, t, h.look.get());
+  }
+}
+
+function consent(ctx: usize): page.Consent {
+  match vpn.prepare(ctx, CONSENT) {
+    vpn.Given => page.Given,
+    vpn.Asked => page.Asked,
+    vpn.Missing => page.Missing,
+  }
+}
+
+function phone(ctx: usize, h: Held): page.Phone {
+  page.Phone {
+    me: PACKAGE,
+    dir: android.data_dir(ctx),
+    load: (): kv.Store => restored(ctx),
+    save: (k: kv.Store): bool => save(ctx, k),
+    consent: (): page.Consent => consent(ctx),
+    start: (): bool => vpn.start(ctx, SERVICE),
+    open: (s: page.Setup): own Option[worker.Service] => opened(ctx, h, s),
+    unwatch: (fd: i32): () => android.unwatch(fd),
+    close: (): () => closed(ctx, h),
+    pick: (k: page.Kind): bool => match k {
+      page.Tunnel => document.pick(ctx, "*/*", document.DOWNLOADS, TUNNEL_FILE),
+      page.List => document.pick(ctx, "*/*", document.DOWNLOADS, LIST_FILE),
+    },
+    paste: (): string => clipboard.text(ctx).unwrap_or(""),
+    apps: (): apps.App[] => apps.list(ctx),
+    tile: (ready: bool, on: bool, about: string): () => {
+      let state: tile.State = if !ready { tile.Unavailable } else if on { tile.Active } else { tile.Inactive };
+      h.look.set(tile.Look { state: state, label: "", subtitle: about });
+      show_tile(ctx, h);
+    },
+    system: (): () => { let _ = intents.start(ctx, "android.settings.VPN_SETTINGS", "", []); },
+  }
+}
+
+function service_message(ctx: usize, h: Held, e: vpn.Event): page.Msg {
+  match e {
+    vpn.Answered(yes) => page.Allowed(yes),
+    vpn.Started(s) => {
+      let rule = vpn.setting(ctx, s);
+      drop_service(ctx, h);
+      h.service.set(Some(s));
+      log.info("vpn: the service runs");
+      page.Started(page.Rule { always: rule.always, lockdown: rule.lockdown })
+    },
+    vpn.Revoked => page.Revoked,
+    vpn.Ended => page.Ended,
+  }
+}
+
+function tile_message(ctx: usize, h: Held, e: tile.Event): Option[page.Msg] {
+  match e {
+    tile.Listening(t) => {
+      drop_tile(ctx, h);
+      h.tile.set(Some(t));
+      show_tile(ctx, h);
+      None
+    },
+    tile.Stopped => {
+      drop_tile(ctx, h);
+      None
+    },
+    tile.Clicked => Some(page.Turn),
+    _ => None,
+  }
+}
+
+// The text that a different app shares. The intent gives it one time.
+function shared(ctx: usize): Option[page.Msg] {
+  let i = intents.take(ctx)?;
+  let text = intents.extra(ctx, i, "android.intent.extra.TEXT");
+  intents.release(ctx, i);
+  if text == "" { None } else { Some(page.Offered(text)) }
+}
+
+// The message of the event `e` of the phone.
+function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
+  if let Some(v) = vpn.event(e) {
+    return Some(service_message(ctx, h, v));
+  }
+  if let Some(t) = tile.event(e) {
+    return tile_message(ctx, h, t);
+  }
+  if intents.event(e) {
+    return shared(ctx);
+  }
+  match e {
+    android.Resume => shared(ctx),
+    android.Ready(REPORTS) => Some(page.Heard),
+    android.Posted(TUNNEL_PICKED, uri) => picked(ctx, page.Tunnel, uri),
+    android.Posted(LIST_PICKED, uri) => picked(ctx, page.List, uri),
+    _ => None,
+  }
+}
+
+function app_main(ctx: usize): usize {
+  let h = Held { service: cell_new(None), fd: cell_new(-1), tile: cell_new(None), look: cell_new(tile.Look { state: tile.Unavailable, label: "", subtitle: "" }) };
+  let sys = phone(ctx, h);
+  let program = page.program(sys).with_system((e: android.Event): Option[page.Msg] => heard(ctx, h, e));
+  let _ = app.run(ctx, page.start(sys), program);
+  drop_interface(h);
+  drop_service(ctx, h);
+  drop_tile(ctx, h);
+  log.info("vpn: closed");
+  0 as usize
+}

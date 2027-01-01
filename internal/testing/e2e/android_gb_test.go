@@ -140,7 +140,12 @@ func TestAndroidGbApk(t *testing.T) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	if !bytes.Contains(man, utf16le("android.permission.INTERNET")) || bytes.Count(man, utf16le("android.permission.")) != 1 {
-		t.Error("the manifest does not ask for the permission INTERNET only")
+	for _, s := range []string{"android.permission.INTERNET", "android.permission.VIBRATE"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest does not ask for %s", s)
+		}
+	}
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 2 {
+		t.Errorf("the manifest asks for %d permissions, want INTERNET and VIBRATE only", n)
 	}
 }

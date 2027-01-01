@@ -4,13 +4,15 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const tcpSendBufProgram = `import "std/bench";
+const tcpSendBufProgram = e2eharness.NetImports + e2eharness.NetCalls + `import "std/bench";
 function send_from(fd: Socket, b: usize, from: i32): () {
     let at: i32 = from;
     while (at < buf_len(b)) {
-        let n: i32 = tcp_send_buf(fd, b, at);
+        let n: i32 = net_count(net.write_buf(fd, b, at));
         assert(n > 0 && n <= buf_len(b) - at);
         at = at + n;
     }
@@ -25,11 +27,11 @@ function main(): i32 {
     fill(b);
     send_from(fd, b, 0);
     send_from(fd, b, 8000);
-    assert(tcp_send_buf(fd, b, 8193) == 0);
-    assert(tcp_send_buf(fd, b, 9000) == 0);
+    assert(net_count(net.write_buf(fd, b, 8193)) == 0);
+    assert(net_count(net.write_buf(fd, b, 9000)) == 0);
     buf_clear(b);
     assert(buf_len(b) == 0);
-    assert(tcp_send_buf(fd, b, 0) == 0);
+    assert(net_count(net.write_buf(fd, b, 0)) == 0);
     let a0: i64 = bench.alloc_count();
     fill(b);
     let a1: i64 = bench.alloc_count();

@@ -5,6 +5,15 @@
 // receive answers 0. A non-blocking listener with no connection pending
 // answers at once too.
 import "std/string";
+import "std/net";
+import "std/errno";
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return 0 - errno.to_host(e.errno()); }
+  }
+}
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
@@ -17,16 +26,16 @@ function main(): i32 {
   let n: i32 = tcp_recv_into(s, buf);
   print(f"received {n}: {buf[0]} {buf[1]} {buf[2]}");
 
-  print(f"non-blocking: {tcp_socket_ctl(s, 3, 1)}");
+  print(f"non-blocking: {net_done(net.set_nonblocking(s, true))}");
   print(f"nothing queued: {tcp_recv_into(s, buf) < 0}");
-  print(f"blocking: {tcp_socket_ctl(s, 3, 0)}");
+  print(f"blocking: {net_done(net.set_nonblocking(s, false))}");
   print(f"send: {tcp_send_bytes(c, "DE".bytes())}");
   n = tcp_recv_into(s, buf);
   print(f"received {n}: {buf[0]} {buf[1]}");
 
-  print(f"shutdown: {tcp_socket_ctl(c, 4, 1)}");
+  print(f"shutdown: {net_done(net.shutdown(c, net.Write))}");
   print(f"end of stream: {tcp_recv_into(s, buf)}");
-  print(f"non-blocking listener: {tcp_socket_ctl(ls, 3, 1)}");
+  print(f"non-blocking listener: {net_done(net.set_nonblocking(ls, true))}");
   print(f"nothing pending: {tcp_accept(ls).fd < 0}");
   print(f"close: {tcp_close(c)} {tcp_close(s)} {tcp_close(ls)}");
   return 0;

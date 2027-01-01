@@ -45,7 +45,9 @@ static uintptr_t global(uintptr_t env, uintptr_t obj) { globals++; return obj; }
 static void release(uintptr_t env, uintptr_t obj) { assert(obj == 10); globals--; }
 static void local(uintptr_t env, uintptr_t obj) { if (obj == 12) strings--; }
 static uintptr_t method(uintptr_t env, uintptr_t cls, const char *name, const char *sig) {
-  assert(cls == 10 && !strcmp(name, "getPackageName") && !strcmp(sig, "()Ljava/lang/String;")); return 11;
+  assert(cls == 10);
+  if (!strcmp(name, "getSystemService")) { assert(!strcmp(sig, "(Ljava/lang/String;)Ljava/lang/Object;")); return 13; }
+  assert(!strcmp(name, "getPackageName") && !strcmp(sig, "()Ljava/lang/String;")); return 11;
 }
 static uintptr_t object(uintptr_t env, uintptr_t obj, uintptr_t id, uintptr_t args) {
   assert(globals == 1 && obj == 1234 && id == 11); calls++; strings++; return 12;

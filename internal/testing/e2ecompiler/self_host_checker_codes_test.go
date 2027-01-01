@@ -305,6 +305,33 @@ struct Rd { c: Hs, ok: bool }
 function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
 function eat(own c: Hs): i32 { return c.n; }
 function g(own c: Hs): i32 { let r = rd(c); let n = eat(Hs { ...r.c, xs: r.c.xs.with(0, 1) }); return n + r.c.n; }`), []string{"E051"}},
+	{"spread-field-update", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; return eat(d); }`), nil},
+	{"spread-field-update-chain", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }).append(Handle { fd: 2 }), n: c.hs.len() }; return eat(d); }`), nil},
+	{"spread-field-update-two-fields", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }), more: c.more.truncate(0) }; return eat(d); }`), nil},
+	{"spread-field-update-borrowed-value", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(h) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-own-element", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(c.hs[0]) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-other-element", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(c.more[0]) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-of-other-field", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.more.append(Handle { fd: 1 }) }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-field-in-two-places", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }), more: c.hs }; return eat(d); }`), []string{"E051"}},
+	{"spread-field-update-base-read-later", ownReplacement(`struct Hs { hs: Handle[], more: Handle[], n: i32 }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs, h: Handle): i32 { let d = Hs { ...c, hs: c.hs.append(Handle { fd: 1 }) }; let n = eat(d); return n + c.hs.len(); }`), []string{"E051"}},
 }
 
 var tupleProjectionCases = []struct {
@@ -2141,6 +2168,14 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"empty-array-column-filled-by-a-later-row-ok", "function main(): i32 { let p = [([], []), ([1], []), ([], [2])]; let q = [[[]], [[1]]]; return 0; }\n", nil},
 		{"empty-array-column-of-each-row", "function main(): i32 { let p = [([], [1]), ([], [2])]; return 0; }\n", []string{"E020"}},
 		{"empty-array-beside-another-shape-is-only-e034", "function main(): i32 { let p = [([], 0), ([1], 1, 2)]; return 0; }\n", []string{"E034"}},
+		{"empty-array-in-each-branch", "function main(): i32 { let c = true; let p = if c { [] } else { [] }; for q in if c { [] } else { [] } { } return 0; }\n", []string{"E020", "E020"}},
+		{"empty-array-in-a-block-tail-and-a-lambda", "function main(): i32 { let p = { let z = 1; [] }; let f = () => []; return 0; }\n", []string{"E020", "E020"}},
+		{"empty-array-dropped", "function main(): i32 { []; Some([]); [].append(1); return 0; }\n", []string{"E020", "E020", "E055"}},
+		{"empty-array-read", "function main(): i32 { let x: i32 = [][0]; let n = ([], 1).1; return n; }\n", []string{"E020", "E020"}},
+		{"empty-array-in-a-branch-of-a-generic-argument", "function ident[T](x: T): T { return x; }\nfunction main(): i32 { let c = true; let p = ident(if c { [] } else { [] }); return 0; }\n", []string{"E040"}},
+		{"empty-array-in-a-part-of-a-generic-argument", "function ident[T](x: T): T { return x; }\nfunction main(): i32 { let p = ident((1, [])); ident(Some([])); return 0; }\n", []string{"E040", "E040"}},
+		{"empty-array-beside-a-typed-generic-argument-ok", "function two[T](x: T, y: T): T { return y; }\nfunction main(): i32 { let p = two(Some([]), Some([1])); return 0; }\n", nil},
+		{"empty-array-read-in-a-typed-destination-ok", "function main(): i32 { let p: i32[] = ([], 1).0; return p.len(); }\n", nil},
 		{"nonempty-array-ok", "function main(): i32 { let x = [1, 2]; return x[0]; }\n", nil},
 		{"and-on-ints", "function main(): i32 { if (1 && 2) { return 1; } return 0; }\n", []string{"E009"}},
 		{"not-on-int", "function main(): i32 { if (!5) { return 1; } return 0; }\n", []string{"E009"}},

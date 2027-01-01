@@ -529,6 +529,31 @@ function patient_service(): worker.Service {
   })
 }
 
+// A handler that waits on the stop descriptor sees nothing before the
+// cancel, and the cancel ends its wait. Else the worker ends with no `End`.
+function test_a_cancel_ends_a_wait(): test.TestOutcome {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], out: worker.Outbox): own i32 => {
+    let before = poll.wait([out.stop_fd()], 0);
+    let _ = out.emit([1 as u8]);
+    let after = poll.wait([out.stop_fd()], 60000);
+    if before >= 0 || after != 0 || !out.cancelled() {
+      exit(1);
+    }
+    n
+  });
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let (s1, _) = s.request([]).wait();
+  let (s2, event) = s1.cancel().wait_for(30000);
+  let ended = match event {
+    worker.End => true,
+    _ => false,
+  };
+  let _ = s2.stop();
+  test.assert_true(ended)
+}
+
 // The parent reads a part while the handler still works. A cancel ends the
 // request, and the same worker serves the next one. An engine with no
 // processes runs the handler at the request, so it has no work to cancel.
@@ -806,6 +831,7 @@ function main(): i32 {
   r = r.it("a service keeps a pool in its state", test_a_service_keeps_a_pool_in_its_state);
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
+  r = r.it("a cancel ends a wait of the handler", test_a_cancel_ends_a_wait);
   r = r.it("a service waits for an event for a time", test_a_service_waits_for_a_time);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);

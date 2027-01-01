@@ -1,0 +1,60 @@
+// A read of a composite literal can be the operand of an operator, and the
+// result can be an element of a second literal that the program reads. Each
+// literal takes the type of the place of the outer read.
+struct Two[T] { a: T, b: T }
+
+function pr[T](a: T, b: T): T {
+  a
+}
+
+function fl(a: f64): f64 {
+  a
+}
+
+function narrow(a: u8): u8 {
+  a
+}
+
+function ret(): f64 {
+  [-[-[2, 3][0]][0]][0]
+}
+
+function main(): i32 {
+  let c = args().len() > 5;
+  let a: f64 = [-[-[2, 3][0]][0]][0];
+  print(a / 4);
+  let b: f64 = [[2, 3][0] * 2][0] + 1;
+  print(b / 2);
+  let d: f64 = [-[2, 3][0] + 1][0];
+  print(d / 2);
+  let e: f64 = ([2, 3][0] + 1, 4).0;
+  print(e / 2);
+  let f: f64 = [if c { -[2, 3][0] } else { [4][0] + 1 }][0];
+  print(f / 2);
+  let g: f32 = [-[-[2, 3][1]][0]][0];
+  print(g / 2);
+  let h: u8 = [-[2, 3][0]][0];
+  print(h);
+  let i: u8 = [[200, 3][0] + 100][0];
+  print(i);
+  let j: i16 = [[2, 3][0] * 2][0] + 1;
+  print(j);
+  let k: u64 = [[2, 3][0] + 1][0];
+  print(k);
+  let l: i64 = [[[2, 3][0] % 2][0]][0];
+  print(l);
+  print(ret() / 4);
+  print(fl(-[2, 3][0]) / 4);
+  print(fl([2, 3][0] + 1) / 2);
+  print(fl([-[-[2, 3][0]][0]][0]) / 4);
+  print(fl(-(2, 3).0) / 4);
+  print(narrow(-[2, 3][0]));
+  print(narrow([2, 3][0] + 1));
+  print(pr([-[2, 3][0]][0], 2.5));
+  print(pr(2.5, [[2, 3][0] * 2][0] + 1));
+  let t = Two { a: [-[-[2, 3][0]][0]][0], b: 2.5 };
+  print(t.a / 4);
+  let u: f64[] = [[-[2, 3][0]][0], -[[4][0] + 1][0]];
+  print(u[1] / 2);
+  0
+}

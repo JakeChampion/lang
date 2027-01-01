@@ -1,7 +1,7 @@
 package e2eharness
 
-// UdpImports are the imports that UdpCalls needs.
-const UdpImports = `import "std/net";
+// NetImports are the imports that NetCalls needs.
+const NetImports = `import "std/net";
 import "std/errno";
 `
 
@@ -20,52 +20,52 @@ function udp_read(s: Socket, buf: u8[], from: u8[]): i32 {
 }
 `
 
-const UdpStdSend = UdpImports + UdpCalls + `
+const UdpStdSend = NetImports + NetCalls + `
 function udp_any(): Socket {
-    return udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
+    return net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8], 0)));
 }
 
 function udp_text(s: Socket, addr: u8[], port: i32, data: string): i32 {
-    return udp_count(net.send_to(s, data.bytes(), udp_address(addr, port)));
+    return net_count(net.send_to(s, data.bytes(), net_address(addr, port)));
 }
 
 function udp_read(s: Socket, buf: u8[], from: u8[]): i32 {
-    return udp_count(net.recv_into(s, buf, from));
+    return net_count(net.recv_into(s, buf, from));
 }
 `
 
-// UdpCalls gives the results of the UDP functions of std/net as numbers: a
+// NetCalls gives the results of the UDP functions of std/net as numbers: a
 // count, or the negated errno of the host. An open that fails is a Socket
-// with that errno as its descriptor. udp_address does not check the length
+// with that errno as its descriptor. net_address does not check the length
 // of ip, so a probe can send a wrong one to the host.
-const UdpCalls = `
-function udp_address(ip: u8[], port: i32): net.SocketAddr {
+const NetCalls = `
+function net_address(ip: u8[], port: i32): net.SocketAddr {
     if (ip.len() == 4) { return net.socket_addr(net.V4(ip), port); }
     return net.socket_addr(net.V6(ip), port);
 }
 
-function udp_errno(e: net.NetError): i32 {
+function net_errno(e: net.NetError): i32 {
     return 0 - errno.to_host(e.errno());
 }
 
-function udp_open(r: Result[Socket, net.NetError]): Socket {
+function net_open(r: Result[Socket, net.NetError]): Socket {
     match (r) {
         Ok(s) => { return s; },
-        Err(e) => { unsafe { return __socket_from_fd(udp_errno(e)); } },
+        Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } },
     }
 }
 
-function udp_count(r: Result[i32, net.NetError]): i32 {
+function net_count(r: Result[i32, net.NetError]): i32 {
     match (r) {
         Ok(n) => { return n; },
-        Err(e) => { return udp_errno(e); },
+        Err(e) => { return net_errno(e); },
     }
 }
 
-function udp_done(r: Result[(), net.NetError]): i32 {
+function net_done(r: Result[(), net.NetError]): i32 {
     match (r) {
         Ok(_) => { return 0; },
-        Err(e) => { return udp_errno(e); },
+        Err(e) => { return net_errno(e); },
     }
 }
 `
