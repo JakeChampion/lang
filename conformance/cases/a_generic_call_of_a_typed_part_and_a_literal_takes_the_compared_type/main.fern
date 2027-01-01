@@ -1,0 +1,25 @@
+// A generic call of a tuple with a typed part and an integer literal takes the
+// type of the value that it is compared with.
+import "core/cmp";
+
+function ident[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let f = true;
+  let x: i64 = 5000000000;
+  let k: u8 = 2;
+  print(ident((f, 5)) == (true, x));
+  print(ident((f, 5000000000)) == (true, x));
+  print(ident((5000000000, f)) == (x, true));
+  print(ident((f, 5000000000)) != (true, x));
+  print(ident((f, 5000000000)) == (f, x));
+  print(ident((k, 5000000000)) == (k, x));
+  print(ident((x, 5000000000)) == (x, x));
+  print((x, true) == ident((5000000000, f)));
+  let t = (true, x);
+  print(ident((f, 5000000000)) == t);
+  print(ident((f, 705032704)) == t);
+  0
+}
