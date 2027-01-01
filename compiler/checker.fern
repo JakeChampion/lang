@@ -20143,10 +20143,12 @@ function composite_parts(e: ast.Expr): ast.Expr[] {
 }
 
 // value_block_tier is the lowest tier of the values that the value block e
-// yields. It is 0 when one of them has a type of its own.
+// yields. It is 0 when one of them has a type of its own. A value that binds
+// nothing, such as `None`, does not count.
 function value_block_tier(e: ast.Expr, s: Scope): i32 {
-  let (values, ok) = scoped_leaves(signed_operand(e), s);
-  if !ok {
+  let (leaves, ok) = scoped_leaves(signed_operand(e), s);
+  let values = leaves.filter((v: ScopedLeaf) => !binds_nothing(v.value, v.scope));
+  if !ok || leaves.len() > 0 && values.len() == 0 {
     return 0;
   }
   let tier = 2;
@@ -24390,7 +24392,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   }
   let (leaves, block) = scoped_leaves(e, s);
   if block {
-    return leaves.len() > 0 && leaves.all((v: ScopedLeaf) => literal_parts_take(v.value, from, to, v.scope));
+    return leaves.len() > 0 && leaves.all((v: ScopedLeaf) => binds_nothing(v.value, v.scope) || literal_parts_take(v.value, from, to, v.scope));
   }
   // Arithmetic takes the type that each of its operands takes.
   if let ast.ExprUnary(u) = e {
@@ -61456,14 +61458,21 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
       return c.args.len() > 0 && lit_joins_args(rc, s, st);
     }
   }
-  wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_call(c, s)
+  wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_open(c.args, s, st)
 }
 
-// lit_typed_part_beside_call is true when an argument of c holds an open call
-// that gives a composite, and another is a composite literal with a typed part
-// and no such call, such as `two(ident((2, 1)), (q, 1))` with `q: i64`.
-function lit_typed_part_beside_call(c: ast.ExprCall, s: Scope): bool {
-  c.args.any((a: ast.Expr) => lit_composite(a) && !lit_holds_open_call(a, s) && holds_typed_part(a, s)) && c.args.any((a: ast.Expr) => lit_holds_open_call(a, s) && is_composite_type(check_expr(a, s)))
+// lit_typed_part_beside_open is true when a value of es holds an open call
+// that gives a composite, or builds a composite from an open local, and another
+// builds one with a typed part and no such call, such as the arguments of
+// `two(ident((2, 1)), (q, 1))` with `q: i64`.
+function lit_typed_part_beside_open(es: ast.Expr[], s: Scope, st: LitInfer): bool {
+  if es.len() < 2 {
+    return false;
+  }
+  let builds = (e: ast.Expr): bool => lit_composite(e) || is_struct_lit(e) || variant_value(e);
+  let from_local = (e: ast.Expr): bool => builds(e) && (builds_from_open_literal(e, s, st) || composite_parts(e).any((part: ast.Expr) => lit_float_local(part, s, st)));
+  es.any((e: ast.Expr) => builds(e) && !lit_holds_open_call(e, s) && holds_typed_part(e, s))
+    && es.any((e: ast.Expr) => lit_holds_open_call(e, s) && is_composite_type(check_expr(e, s)) || from_local(e))
 }
 
 // lit_takes_float_local is true when an argument of c is a float local of open
@@ -67532,6 +67541,9 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
     }
     return (types.append(unit), out, true);
   }
+  if empty_array_literal(v) {
+    return (types.append(t_array(t_unbound("empty array"))), out, true);
+  }
   if !literal_only(v) {
     if let ast.ExprCall(rc) = v {
       if lit_ctor_of_reads(v, cur) {
@@ -67742,7 +67754,7 @@ function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
   let open_call = (el: ast.Expr) => open_literal_call(el, s);
   let beside_float = arr.elements.any(open_call) && arr.elements.any((el: ast.Expr) => float_literal_tree(el) || lit_float_local(el, s, st));
   let whole_call = (el: ast.Expr) => lit_holds_open_call(el, s) && is_composite_type(check_expr(el, s));
-  if beside_float || arr.elements.any((el: ast.Expr) => holds_wide_part(el) || lit_open_composite_place(el, s, st) || whole_call(el)) {
+  if beside_float || lit_typed_part_beside_open(arr.elements, s, st) || arr.elements.any((el: ast.Expr) => holds_wide_part(el) || lit_open_composite_place(el, s, st) || whole_call(el)) {
     let (_, joined, found) = lit_composite_local(ast.ExprArray(arr), s, st);
     if found {
       return joined;

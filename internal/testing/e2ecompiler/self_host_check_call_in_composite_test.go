@@ -195,6 +195,48 @@ func TestSelfHostCheckConstructorOfACallInABranchAgreesWithGo(t *testing.T) {
 	})
 }
 
+// A branch such as `None` or `[]` gives no type to the generic call in another
+// branch, so a typed value beside the block gives it (#22369).
+func TestSelfHostCheckEmptyBranchBesideACallAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let w: i32 = 7;\n  let q: i64 = 7;\n  let u: u8 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"print(two(if w > 3 { Some(ident((30, 1))) } else { None }, Some((q, 1))).unwrap_or((1, 1)).0);",
+		"print(two(Some((q, 1)), if w > 3 { None } else { Some(ident((30, 1))) }).unwrap_or((1, 1)).0);",
+		"print(two(if w > 3 { [ident((30, 1))] } else { [] }, [(q, 1)])[0].0);",
+		"let r = [if w > 3 { [[ident(30)]] } else { [] }, [[q]]]; let v: i64[][][] = r;",
+		"let r = if w > 3 { [ident(30)] } else { [] }; let v: i64 = r[0] + 5000000000;",
+		"let r = if w > 3 { [ident((w, 1))] } else { [] }; let v: i64 = r[0].0;",
+		"print(two(if w > 3 { Some(ident((300, 1))) } else { None }, Some((u, 1))).unwrap_or((1, 1)).0);",
+		"print(two(if w > 3 { [ident((300, 1))] } else { [] }, [(u, 1)])[0].0);",
+		"print(two(if w > 3 { Some(ident((w, 1))) } else { None }, Some((q, 1))).unwrap_or((1, 1)).0);",
+	})
+}
+
+// An open local in a composite takes the type of the typed part beside it, also
+// when a read of the composite is its only use (#22352).
+func TestSelfHostCheckOpenLocalBesideATypedPartAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let p = 300;\n  let w: i32 = 7;\n  let q: i64 = 7;\n  let u: u8 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"print(two((p, 1), (q, 1)).0);",
+		"print(two((q, 1), (p, 1)).0);",
+		"print(two([p], [q])[0]);",
+		"print(two(Box { v: p }, Box { v: q }).v);",
+		"print([(p, 1), (q, 1)][0].0);",
+		"print([Box { v: p }, Box { v: q }][0].v);",
+		"print([(p, 1), (q, 1)][0].0 + 5000000000);",
+		"print(two((p, 1), (u, 1)).0);",
+		"print([(p, 1), (u, 1)][0].0);",
+		"print(two((p, w), (q, 1)).0);",
+		"print(two((w, 1), (q, 1)).0);",
+		"print([(w, 1), (q, 1)][0].0);",
+	})
+}
+
 // The type that a use gives to the result of a method sets the width of the
 // wide literals in the receiver.
 func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {

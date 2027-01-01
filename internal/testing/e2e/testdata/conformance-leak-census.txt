@@ -467,6 +467,7 @@ an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
 an_element_of_a_whole_bound_call_follows_its_use     0
+an_empty_branch_beside_a_generic_call_binds_nothing 0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
 an_ensures_clause_reads_the_arguments_as_given 0
@@ -532,6 +533,7 @@ an_open_float_call_result_follows_a_later_use 0
 an_open_float_literal_leads_a_generic_type_argument  0
 an_open_generic_call_in_a_part_takes_the_destination 0
 an_open_literal_array_receiver_takes_the_destination_of_its_method 0
+an_open_local_beside_a_typed_part_takes_its_type_at_a_read 0
 an_open_none_in_a_composite_local_with_no_use        0
 an_open_local_joined_with_a_literal_follows_its_first_use 0
 an_open_local_joined_with_a_typed_value_follows_it   0
