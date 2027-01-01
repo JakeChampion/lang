@@ -189,7 +189,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
     match filesystem.read(cachefile) {
       Ok(cached) => {
         eprint("cache-hit " + shard_ns);
-        match write_file(outpath, cached) {
+        match filesystem.write(outpath, cached) {
           Err(cwerr) => {
             eprint("per-module: unit write failed: " + outpath);
             return false;
@@ -202,7 +202,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
     }
   }
   let unit = emit_unit(v, midx, is_entry, shard_ns, extra, wlo, whi, target);
-  match write_file(outpath, unit) {
+  match filesystem.write(outpath, unit) {
     Err(werr) => {
       eprint("per-module: unit write failed: " + outpath);
       return false;
@@ -211,7 +211,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
   }
   if cachefile.len() > 0 {
     eprint("cache-miss " + shard_ns);
-    match write_file(cachefile, unit) {
+    match filesystem.write(cachefile, unit) {
       Err(cerr) => {
         eprint("per-module: cache write failed for " + shard_ns);
       },
@@ -521,7 +521,7 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
   write(unit);
   if cachefile.len() > 0 {
     eprint("cache-miss " + parts[pm_index].ns);
-    match write_file(cachefile, unit) {
+    match filesystem.write(cachefile, unit) {
       Err(werr) => {
         eprint("per-module: cache write failed for " + parts[pm_index].ns);
       },

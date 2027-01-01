@@ -124,7 +124,7 @@ pub function render(source: api.LocalAudio, title: string, dir: string, edit: Ed
       return Err("Could not render the selected audio. Check the trim and markers.");
     };
     let path = dir + "/story-edit-" + base64.encode_url(rand.bytes(12)) + ".wav";
-    if write_file_bytes(path, bytes).is_err() {
+    if filesystem.write_bytes(path, bytes).is_err() {
       let removed = filesystem.remove(path);
       discard(clip);
       return Err("Could not save the edited audio.");

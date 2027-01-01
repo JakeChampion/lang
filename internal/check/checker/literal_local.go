@@ -3427,6 +3427,23 @@ func (c *checker) readSource(e ast.Expr, path []int) (ast.Expr, []int) {
 	return e, path
 }
 
+// readsLiteralPart is true for a read of a tuple, array or struct literal, such
+// as `[x, 2][0]`, and for arithmetic on one.
+func (c *checker) readsLiteralPart(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.readsLiteralPart(x.Operand)
+	case *ast.Binary:
+		return c.readsLiteralPart(x.Left) || c.readsLiteralPart(x.Right)
+	}
+	source, path := c.readSource(e, nil)
+	switch source.(type) {
+	case *ast.ArrayLit, *ast.StructLit, *ast.TupleLit:
+		return len(path) > 0
+	}
+	return false
+}
+
 // readType is the type of e, a local, a literal, a generic call, a branch on
 // them or a chain of reads of one. It is nil for another value.
 func (c *checker) readType(e ast.Expr) ast.Type {
@@ -3946,6 +3963,10 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			}
 		}
 		if leader < 0 {
+			continue
+		}
+		if isFloat(sub[tp]) && !open[leader].float && c.readsLiteralPart(n.Args[leader]) {
+			// The check of the instance reports the integer that the read gives.
 			continue
 		}
 		if !isPolymorphicNumeric(sub[tp]) {

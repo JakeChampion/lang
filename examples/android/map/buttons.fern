@@ -1,0 +1,105 @@
+// The pictures of the round buttons on the map.
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "std/math";
+
+// A line with round ends.
+function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color: i32): () {
+  let n = (x1 - x0).abs().max((y1 - y0).abs()).max(1.0) as i32;
+  for k in 0..n + 1 {
+    let part = k as f64 / (n as f64);
+    f.disc((x0 + (x1 - x0) * part) as i32, (y0 + (y1 - y0) * part) as i32, r, color);
+  }
+}
+
+// An arrow that comes from the bottom and turns to the right by `degrees`, with
+// a ring at the turn for a roundabout.
+pub function turn(color: i32, degrees: f64, round: bool): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) as f64 * 0.34;
+    let r = ((s / 7.0) as i32).max(1);
+    let back = degrees.abs() > 170.0;
+    // The arrow goes to the middle of its box.
+    let a = degrees * math.PI / 180.0;
+    let (dx, dy) = (a.sin(), -a.cos());
+    let (cx, cy) = ((x + w / 2) as f64 - dx * s * 0.35, (y + h / 2) as f64 - s * (1.0 - (-dy).max(0.4)) / 2.0);
+    let shift = if back { s * 0.45 } else { 0.0 };
+    let (ex, ey) = (cx + dx * s - shift, cy + dy * s);
+    stroke(f, cx + shift, cy + s, cx + shift, cy, r, color);
+    if back {
+      for k in 0..17 {
+        let b = math.PI * (k as f64) / 16.0;
+        f.disc((cx + b.cos() * shift) as i32, (cy - b.sin() * shift) as i32, r, color);
+      }
+    }
+    stroke(f, cx - shift, cy, ex, ey, r, color);
+    for side in [-1.0, 1.0] {
+      let b = a + side * 2.45;
+      stroke(f, ex, ey, ex + b.sin() * s * 0.62, ey - b.cos() * s * 0.62, r, color);
+    }
+    if round {
+      f.disc(cx as i32, cy as i32, (s * 0.42) as i32, color);
+    }
+  }
+}
+
+// The side of an icon as a part of its box, in hundredths.
+const SIDE: i32 = 42;
+
+function bar(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, color: i32): () {
+  f.fill(x - w / 2, y - h / 2, w, h, color);
+}
+
+// A plus, or a minus.
+pub function zoom(color: i32, more: bool): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 9).max(2);
+    bar(f, x + w / 2, y + h / 2, s, t, color);
+    if more {
+      bar(f, x + w / 2, y + h / 2, t, s, color);
+    }
+  }
+}
+
+// A cross with a ring, which is filled while the map follows the phone.
+pub function locate(color: i32, back: i32, on: bool): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 10).max(2);
+    let (cx, cy) = (x + w / 2, y + h / 2);
+    bar(f, cx, cy, s * 13 / 10, t, color);
+    bar(f, cx, cy, t, s * 13 / 10, color);
+    f.disc(cx, cy, s / 2, color);
+    f.disc(cx, cy, s / 2 - t, back);
+    f.disc(cx, cy, if on { s * 3 / 10 } else { s / 7 }, color);
+  }
+}
+
+// The needle of a compass. Its red half points to the north of a map that
+// turned by `turn` radians.
+pub function compass(turn: f64, grey: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let long = w.min(h) as f64 * 0.3;
+    let (cx, cy) = ((x + w / 2) as f64, (y + h / 2) as f64);
+    let n = long as i32;
+    for k in -n..n + 1 {
+      let part = k as f64 / long;
+      let r = ((1.0 - part.abs()) * long * 0.34).max(1.0) as i32;
+      let color = if k < 0 { draw.rgb(217, 48, 37) } else { grey };
+      f.disc((cx - turn.sin() * (k as f64)) as i32, (cy + turn.cos() * (k as f64)) as i32, r, color);
+    }
+  }
+}
+
+// Three lines.
+pub function menu(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) * SIDE / 100;
+    let t = (s / 9).max(2);
+    for k in -1..2 {
+      bar(f, x + w / 2, y + h / 2 + k * s * 4 / 10, s, t, color);
+    }
+  }
+}

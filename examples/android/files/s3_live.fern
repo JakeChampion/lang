@@ -68,7 +68,7 @@ function test_round_trip(): test.TestOutcome {
     data = data.concat(data);
   }
   let sent = data.take(size);
-  let wrote = write_file_bytes(dir + "/up.bin", sent).is_ok();
+  let wrote = filesystem.write_bytes(dir + "/up.bin", sent).is_ok();
   let name = "live/Ünï up + (1) & 50%.bin";
   let up = copied(store.Local, dir + "/up.bin", remote, name);
   let listed = store.list(remote, "live").unwrap_or([]);

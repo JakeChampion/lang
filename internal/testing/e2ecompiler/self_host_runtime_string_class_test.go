@@ -7,7 +7,7 @@ import "std/i32";
 
 function main(): i32 {
     let path: string = "/tmp/fern_string_class_test.txt";
-    match (write_file(path, "abcdefgh")) {
+    match (filesystem.write(path, "abcdefgh")) {
         Ok(_) => {},
         Err(_) => { return 1; }
     }

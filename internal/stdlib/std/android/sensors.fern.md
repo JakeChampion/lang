@@ -8,6 +8,8 @@ This module reads the motion, position and environment sensors of the phone, thr
 
 A `Reading` has the kind of its sensor, its values and its time on the monotonic clock in nanoseconds. The values of a kind are those of `ASensorEvent` of the NDK. For example the accelerometer gives the acceleration with gravity on the axes x, y and z, in m/s². The light sensor gives one value in lux.
 
+The axes of a reading are those of the phone when the person holds it high. They stay there when the screen turns. `turn` gives the quarters of a turn that the screen has now. `turned` gives the values of a reading on the axes of the screen.
+
 `stop` turns the sensors off and frees the queue. A sensor that stays on uses power, so stop the sensors at each Pause, and start them again at the Resume.
 
 ## Contracts
@@ -27,6 +29,8 @@ Call each function on the loop thread, with the context that `launch.start` gave
 <<C functions>>
 
 <<queue>>
+
+<<turn>>
 ```
 
 ### `module introduction`
@@ -38,6 +42,7 @@ import "core/cmp";
 import "std/android";
 import "std/android/sensors/bindings";
 import "std/jni";
+import "std/result";
 ```
 
 ### `kinds`
@@ -252,6 +257,50 @@ pub function stop(s: Sensors): () {
   unsafe {
     let gone: i32 = c_destroy_queue(s.manager, s.queue);
     __free(s.events, EVENT_SIZE * BATCH);
+  }
+}
+```
+
+### `turn`
+
+`Display.getRotation` counts the quarters of a turn of the picture on the phone. After one quarter, the right side of the phone is the top of the picture.
+
+```fern
+<<turn>>=
+function rotation(e: jni.Env, ctx: usize): Result[i32, jni.JavaError] {
+  let c = bindings.classes(e)?;
+  defer c.release(e);
+  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let service = c.context.get_system_service(e, context, "window")?;
+  let windows = unsafe { bindings.window_manager_from_raw(service.raw()) };
+  if windows.is_null() {
+    return Ok(0);
+  }
+  c.display.get_rotation(e, c.window_manager.get_default_display(e, windows)?)
+}
+
+// The quarters of a turn that the screen has now, from 0 to 3.
+pub function turn(ctx: usize): i32 {
+  let e = android.env(ctx);
+  if !jni.push_local_frame(e, 16) {
+    return 0;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  rotation(e, ctx).unwrap_or(0)
+}
+
+// The values `values` of the axes x, y and z on the axes of a screen with
+// `quarters` quarters of a turn.
+pub function turned(values: f32[], quarters: i32): f32[] {
+  if values.len() < 3 {
+    return values;
+  }
+  let (x, y) = (values[0], values[1]);
+  match quarters {
+    1 => [-y, x, values[2]],
+    2 => [-x, -y, values[2]],
+    3 => [y, -x, values[2]],
+    _ => values,
   }
 }
 ```

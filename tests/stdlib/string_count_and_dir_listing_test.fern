@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 
 function test_string_count_pass(): test.TestOutcome {
@@ -43,19 +44,19 @@ function test_dir_listing_pass(r: test.TestRunner): test.TestRunner {
   if dir == "" {
     return rr;
   }
-  match write_file(dir + "/zebra.txt", "z") {
+  match filesystem.write(dir + "/zebra.txt", "z") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match write_file(dir + "/alpha.txt", "a") {
+  match filesystem.write(dir + "/alpha.txt", "a") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match write_file(dir + "/mid.txt", "m") {
+  match filesystem.write(dir + "/mid.txt", "m") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -87,13 +88,13 @@ function test_dir_listing_extra_file_fails(r: test.TestRunner): test.TestRunner 
   if dir == "" {
     return rr;
   }
-  match write_file(dir + "/a.txt", "") {
+  match filesystem.write(dir + "/a.txt", "") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match write_file(dir + "/b.txt", "") {
+  match filesystem.write(dir + "/b.txt", "") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },

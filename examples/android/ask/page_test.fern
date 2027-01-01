@@ -241,11 +241,11 @@ function test_copy_load_and_answer(): test.TestOutcome {
 function test_stop_and_ask_again(): test.TestOutcome {
   let hold = new_dir("held") + "/hold";
   let s = ready_on(held(hold));
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   s = ask(s, "What is a fern?");
   let button = sim.shows(s, "Stop");
   s = until(sim.tap(s, "Stop"), page.READY);
-  let released = write_file(hold, "");
+  let released = filesystem.write(hold, "");
   let first = s.shell.app;
   s = until(ask(s, "Why?"), page.READY);
   let second = s.shell.app;
@@ -263,7 +263,7 @@ function test_a_wrong_file(): test.TestOutcome {
     if f.name == library.WEIGHTS {
       bytes = bytes.with(bytes.len() - 1, bytes[bytes.len() - 1] ^ 1 as u8);
     }
-    let wrote = write_file_bytes(shared + "/" + f.name, bytes);
+    let wrote = filesystem.write_bytes(shared + "/" + f.name, bytes);
   }
   let s = started(page.Dirs { model: new_dir("private"), shared: shared, talks: "" });
   let steps = 0;
@@ -287,9 +287,9 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
         return -1i64;
       }
       let file = if name == library.BLOCKS { library.WEIGHTS } else { name };
-      let wrote = write_file_bytes(shared + "/" + file, filesystem.read_bytes(fixture_dir() + "/" + file).unwrap_or([]));
-      let noted = write_file(shared + "/.wifi", wifi.to_string());
-      let asked = write_file(shared + "/.asked", filesystem.read(shared + "/.asked").unwrap_or("") + address + "\n");
+      let wrote = filesystem.write_bytes(shared + "/" + file, filesystem.read_bytes(fixture_dir() + "/" + file).unwrap_or([]));
+      let noted = filesystem.write(shared + "/.wifi", wifi.to_string());
+      let asked = filesystem.write(shared + "/.asked", filesystem.read(shared + "/.asked").unwrap_or("") + address + "\n");
       7i64
     },
     remove: (id: i64): () => {
@@ -379,7 +379,7 @@ function test_models(): test.TestOutcome {
 // model deletes.
 function test_delete_the_model(): test.TestOutcome {
   let private = new_dir("private");
-  let stale = write_file(private + "/" + library.WEIGHTS, "the weights of an early build");
+  let stale = filesystem.write(private + "/" + library.WEIGHTS, "the weights of an early build");
   let s = until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, page.system(page.no_fetch())), page.READY);
   let weights = home_of(private) + "/" + library.WEIGHTS;
   let copied = [filesystem.metadata(private + "/" + library.WEIGHTS).is_ok().to_string(), filesystem.metadata(weights).is_ok().to_string()];
@@ -402,7 +402,7 @@ function test_delete_the_model(): test.TestOutcome {
 function test_the_model_of_an_earlier_build(): test.TestOutcome {
   let private = new_dir("private");
   let put = library.fixture().copy(fixture_dir(), private);
-  let _ = write_file(private + "/mark", "1");
+  let _ = filesystem.write(private + "/mark", "1");
   let s = until(started(page.Dirs { model: private, shared: "", talks: "" }), page.READY);
   let got = [s.shell.app.loaded, filesystem.metadata(private).is_ok().to_string(), filesystem.read(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
   s = sim.event(s, android.Destroy);
@@ -416,11 +416,11 @@ function pretend(root: string, m: library.Model): () {
   let made = filesystem.make_directories(dir);
   let lines: string[] = [];
   for f in m.files.files {
-    let _ = write_file(dir + "/" + f.name, "");
+    let _ = filesystem.write(dir + "/" + f.name, "");
     let _ = filesystem.resize(dir + "/" + f.name, f.size);
     lines = lines.append(f.sha256 + "  " + f.name);
   }
-  let _ = write_file(dir + "/installed.sha256", lines.join("\n") + "\n");
+  let _ = filesystem.write(dir + "/installed.sha256", lines.join("\n") + "\n");
 }
 
 // The phone keeps two models. "Use" loads the other model with no download
@@ -685,7 +685,7 @@ function test_progress(): test.TestOutcome {
 function test_conversation(): test.TestOutcome {
   let hold = new_dir("held") + "/hold";
   let s = ready_on(held(hold));
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   s = until(sim.tap(ask(s, "What is a fern?"), "Stop"), page.READY);
   let first = s.shell.app.answer;
   s = until(sim.tap(ask(s, "Why?"), "Stop"), page.READY);
@@ -785,7 +785,7 @@ function test_tables_and_code(): test.TestOutcome {
 function test_the_list_of_conversations(): test.TestOutcome {
   let talks = new_dir("listed");
   let offer = new_dir("offer") + "/text";
-  let sys = page.System { ...searches(""), share: (text: string): bool => write_file(offer, text).is_ok() };
+  let sys = page.System { ...searches(""), share: (text: string): bool => filesystem.write(offer, text).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
   s = until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.READY);
   s = sim.tap(s, page.TALKS_LABEL);
@@ -841,7 +841,7 @@ function test_the_hint_shows(): test.TestOutcome {
 function test_copy_again_and_edit(): test.TestOutcome {
   let clip = new_dir("clip") + "/text";
   let offer = new_dir("offer") + "/text";
-  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): bool => write_file(clip, text).is_ok(), share: (text: string): bool => write_file(offer, text).is_ok() };
+  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): bool => filesystem.write(clip, text).is_ok(), share: (text: string): bool => filesystem.write(offer, text).is_ok() };
   let question = "What is the capital of France?";
   let s = until(ask(ready_on(sys), question), page.READY);
   s = sim.frame(sim.tap(s, page.COPY_LABEL));
@@ -856,7 +856,7 @@ function test_copy_again_and_edit(): test.TestOutcome {
   let edit = s.shell.app.draft + "|" + s.shell.app.prompt + "|" + sim.shows(s, "Paris.").to_string();
   s = until(sim.tap(s, "Ask"), page.READY);
   s = until(ask(s, "And of France again?"), page.READY);
-  let wrote = write_file(clip, "");
+  let wrote = filesystem.write(clip, "");
   s = sim.frame(sim.hold(s, "Paris."));
   let held = filesystem.read(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
   s = sim.event(s, android.Destroy);
@@ -1045,11 +1045,11 @@ function lines(p: page.Page): string {
 // The next question has no search, and the model reads the first turn.
 function test_search(): test.TestOutcome {
   let hold = new_dir("search") + "/hold";
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   let s = until(ask(ready_on(searches(hold)), "What is the weather in Boston?"), page.SEARCHING);
   s = sim.after(s, 30i64);
   let waits = [s.shell.app.note, s.shell.app.thought, s.shell.app.answer, sim.shows(s, "Stop").to_string(), sim.shows(s, "Searched the web: Boston weather").to_string(), sim.shows(s, "I must search.").to_string()];
-  let released = write_file(hold, "");
+  let released = filesystem.write(hold, "");
   s = until(until(s, page.WRITING), page.READY);
   let first = [s.shell.app.answer, s.shell.app.steps.len().to_string(), sim.shows(s, "It snows in Boston.").to_string(), sim.shows(s, "Searched the web: Boston weather").to_string(), sim.shows(s, "I have the results.").to_string()];
   s = until(ask(s, "What is the capital of France?"), page.READY);
@@ -1064,12 +1064,12 @@ function test_search(): test.TestOutcome {
 // the next question gets its own search.
 function test_stop_a_search(): test.TestOutcome {
   let hold = new_dir("stopped") + "/hold";
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   let s = until(ask(ready_on(searches(hold)), "Is it cold in Boston?"), page.SEARCHING);
   s = sim.after(sim.tap(sim.after(s, 30i64), "Stop"), 30i64);
   let stopped = [s.shell.app.phase.to_string(), s.shell.app.note, sim.shows(s, "Ask").to_string()];
   s = until(ask(s, "And the weather in Boston?"), page.SEARCHING);
-  let released = write_file(hold, "");
+  let released = filesystem.write(hold, "");
   s = until(until(s, page.WRITING), page.READY);
   let p = s.shell.app;
   let got = stopped.concat([p.answer, p.sought.len().to_string(), p.steps.len().to_string()]);
@@ -1230,7 +1230,7 @@ function test_corrections(): test.TestOutcome {
 function test_copy(): test.TestOutcome {
   let talks = new_dir("copy from");
   let file = new_dir("copy file") + "/copy";
-  let sys = page.System { ...searches(""), keep: (name: string, text: string): bool => name.starts_with(store.COPY_NAME) && write_file(file, text).is_ok() };
+  let sys = page.System { ...searches(""), keep: (name: string, text: string): bool => name.starts_with(store.COPY_NAME) && filesystem.write(file, text).is_ok() };
   let s = until(ask(ready_in(talks, sys), "I am vegetarian."), page.READY);
   s = sim.frame(sim.tap(settings(s, page.SAVE_COPY_LABEL), page.SAVE_COPY_LABEL));
   let kept = sim.shows(s, page.NOTE_KEPT).to_string();
@@ -1256,7 +1256,7 @@ function test_copy(): test.TestOutcome {
 // the task tells the model so.
 function test_actions(): test.TestOutcome {
   let asked = new_dir("asked") + "/action";
-  let sys = page.System { ...searches(""), act: (a: actions.Action): bool => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
+  let sys = page.System { ...searches(""), act: (a: actions.Action): bool => filesystem.write(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
   let s = until(ask(ready_in(new_dir("actions"), sys), "Set a timer for ten minutes."), page.READY);
   let p = s.shell.app;
   let done = [p.answer, lines(p), filesystem.read(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
@@ -1434,11 +1434,11 @@ function test_the_file_of_the_reading(): test.TestOutcome {
   let file = home_of(s.shell.app.dirs.model) + "/" + files.START;
   let got: string[] = [];
   for msg in [page.Suggesting, page.Name("Ada"), page.Notes("Be brief."), page.Remembering] {
-    let _ = write_file(file, "read");
+    let _ = filesystem.write(file, "read");
     s = sim.send(s, msg);
     got = got.append(filesystem.metadata(file).is_ok().to_string());
   }
-  let _ = write_file(file, "read");
+  let _ = filesystem.write(file, "read");
   s = sim.send(sim.send(s, page.Forget), page.Forget);
   got = got.append(filesystem.metadata(file).is_ok().to_string());
   s = sim.event(s, android.Destroy);
@@ -1451,7 +1451,7 @@ function test_sources(): test.TestOutcome {
   let talks = new_dir("sources");
   let opened = new_dir("opened") + "/link";
   let calls = cell_new(0);
-  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): bool => write_file(opened, link).is_ok() };
+  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): bool => filesystem.write(opened, link).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the weather in Boston?"), page.SEARCHING);
   let during = sim.shows(s, page.SOURCES_LABEL).to_string();
   s = until(until(s, page.WRITING), page.READY);
@@ -1629,7 +1629,7 @@ function waits_first(hold: string, late: bool): page.System {
 function stopped_notes(late: bool): string {
   let hold = new_dir("held-notes") + "/hold";
   let s = ready_on(waits_first(hold, late));
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   let lines: string[] = [];
   for i in 0..30 {
     let words: string[] = [];
@@ -1641,7 +1641,7 @@ function stopped_notes(late: bool): string {
   s = until(sim.after(sim.send(s, page.Filed("manual.txt", lines.join("\n"))), 30i64), page.NOTING);
   let during = [s.shell.app.note, sim.shows(s, "Stop").to_string()];
   s = until(sim.tap(s, "Stop"), page.READY);
-  let released = write_file(hold, "");
+  let released = filesystem.write(hold, "");
   let p = s.shell.app;
   let got = [during.join("|"), p.note, p.notes.len().to_string(), p.digest, p.draft, p.file, p.past.len().to_string()];
   s = sim.event(s, android.Destroy);
@@ -1720,8 +1720,8 @@ function test_voice(): test.TestOutcome {
   let log = new_dir("voice") + "/log";
   let sys = page.System {
     ...page.system(page.no_fetch()),
-    say: (text: string): bool => write_file(log, "say " + text).is_ok(),
-    hush: (): bool => write_file(log, "hush").is_ok(),
+    say: (text: string): bool => filesystem.write(log, "say " + text).is_ok(),
+    hush: (): bool => filesystem.write(log, "hush").is_ok(),
   };
   let s = until(ask(ready_on(sys), "What is a fern?"), page.READY);
   let none = sim.shows(s, page.READ_LABEL).to_string();
@@ -1745,7 +1745,7 @@ function test_voice(): test.TestOutcome {
 
 // Adds `line` to the file `log`.
 function logged(log: string, line: string): bool {
-  write_file(log, filesystem.read(log).unwrap_or("") + line + "\n").is_ok()
+  filesystem.write(log, filesystem.read(log).unwrap_or("") + line + "\n").is_ok()
 }
 
 // The page of `s` after some steps of the loop.
@@ -1832,14 +1832,14 @@ function test_speech(): test.TestOutcome {
     ...page.system(page.no_fetch()),
     hears: true,
     listen: (): i32 => filesystem.read(answer).unwrap_or("").parse[i32]().unwrap_or(page.LISTEN_STARTED),
-    deafen: (): bool => write_file(log, "stop").is_ok(),
+    deafen: (): bool => filesystem.write(log, "stop").is_ok(),
   };
   let s = sim.after(sim.type_in(ready_on(sys), "prompt", "What is"), 30i64);
   let shown = sim.shows(s, page.SPEAK_LABEL).to_string();
-  let _ = write_file(answer, page.LISTEN_ASKED.to_string());
+  let _ = filesystem.write(answer, page.LISTEN_ASKED.to_string());
   s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
   let asked = [s.shell.app.note, (s.shell.app.ear == page.EAR_QUIET).to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
-  let _ = write_file(answer, page.LISTEN_STARTED.to_string());
+  let _ = filesystem.write(answer, page.LISTEN_STARTED.to_string());
   s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
   let listens = [s.shell.app.note, sim.shows(s, page.HEAR_STOP_LABEL).to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
   s = sim.send(s, page.Hearing("a"));
@@ -1886,7 +1886,7 @@ function test_speech_model(): test.TestOutcome {
   let tiny = filesystem.read_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
   let f = page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
-      let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { SPEECH_WORDS.bytes() } else { tiny });
+      let put = filesystem.write_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { SPEECH_WORDS.bytes() } else { tiny });
       7i64
     },
     state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
@@ -1971,11 +1971,11 @@ function test_entries(): test.TestOutcome {
   let speaks = state_of(s);
   s = sim.send(s, page.Heard("Why?"));
   // An answer that the model writes ends, and the app keeps it.
-  let holds = write_file(hold, "1");
+  let holds = filesystem.write(hold, "1");
   s = sim.tap(s, "Ask");
   let busy = sim.shows(s, "Stop").to_string();
   s = until(sim.send(s, page.New(true)), page.READY);
-  let released = write_file(hold, "");
+  let released = filesystem.write(hold, "");
   let after = state_of(s) + "|" + store.load(talks, 2).unwrap_or([]).len().to_string();
   s = sim.send(s, page.New(false));
   let stops = state_of(s);

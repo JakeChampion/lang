@@ -67,7 +67,7 @@ func TestSelfHostLSPWorkspaceX86_64(t *testing.T) {
 	t.Run("dependency-package-buffer-overrides-disk", func(t *testing.T) {
 		dir := t.TempDir()
 		const appMain = "import \"helper\";\nfunction main(): i32 {\n  let r: i32 = helper.save(\"x\");\n  return r;\n}\n"
-		const reachesFS = "pub function save(s: string): i32 {\n  let _ = write_file(\"/tmp/fern-e2e.txt\", s);\n  return 0;\n}\n"
+		const reachesFS = "import \"std/filesystem\";\npub function save(s: string): i32 {\n  let _ = filesystem.write(\"/tmp/fern-e2e.txt\", s);\n  return 0;\n}\n"
 		const reachesNothing = "pub function save(s: string): i32 {\n  return s.len();\n}\n"
 		writeTree(t, dir, map[string]string{
 			"app/fern.toml":    "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", capabilities = [\"net\"] }\n",
@@ -76,7 +76,7 @@ func TestSelfHostLSPWorkspaceX86_64(t *testing.T) {
 			"helper/lib.fern":  reachesFS,
 		})
 		mainURI, libURI := fileURI(filepath.Join(dir, "app", "main.fern")), fileURI(filepath.Join(dir, "helper", "lib.fern"))
-		if ds := run(t, lspOpen(libURI, reachesFS), lspOpen(mainURI, appMain))[libURI]; len(ds) != 1 || ds[0].Code != "E070" || ds[0].Range.Start.Line != 0 {
+		if ds := run(t, lspOpen(libURI, reachesFS), lspOpen(mainURI, appMain))[libURI]; len(ds) != 1 || ds[0].Code != "E070" || ds[0].Range.Start.Line != 1 {
 			t.Fatalf("helper as on disk = %+v, want its E070 at save", ds)
 		}
 		got := run(t, lspOpen(libURI, reachesNothing), lspOpen(mainURI, appMain))

@@ -37,7 +37,8 @@ name: Android
 # tests/android/notify checks std/android/notify: a channel, a notification
 # with a progress bar in the list of the notification manager, and its cancel.
 # tests/android/sensors checks std/android/sensors: readings of the
-# accelerometer through the Ready event of the loop.
+# accelerometer through the Ready event of the loop, and the motor of
+# std/android/vibrator.
 # tests/android/clipboard checks std/android/clipboard: a text and a secret
 # that the app puts on the clipboard and reads back, and the clear.
 # tests/android/location checks std/android/location: a fix of the place
@@ -109,6 +110,11 @@ name: Android
 # the pages of a book with touches and a key, opens a part from the table
 # of contents, makes the text larger, and requires the same place after
 # the next start.
+# examples/android/map is a map of vector tiles on the GPU: its check
+# requires the sea and the land on the screen, the times of the frames of a
+# fling, the pin of a search, the blue dot at the place of the emulator, a
+# map file from a different app after a restart, and the voice of a trip in
+# the town of its tests.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the
 # phone makes, and requires that the stream stops when the app leaves the
@@ -284,7 +290,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-playertest.apk -apk-package dev.fern.playertest -apk-min-sdk 26 -apk-permission INTERNET,READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-cleartext tests/android/player/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-focustest.apk -apk-package dev.fern.focustest -apk-min-sdk 28 tests/android/focus/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-notifytest.apk -apk-package dev.fern.notifytest -apk-permission POST_NOTIFICATIONS tests/android/notify/app.fern
-          ./bin/fern -apk build/android-stopwatch/fern-sensortest.apk -apk-package dev.fern.sensortest tests/android/sensors/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-sensortest.apk -apk-package dev.fern.sensortest -apk-permission VIBRATE tests/android/sensors/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-clipboardtest.apk -apk-package dev.fern.clipboardtest -apk-label "Fern Clipboard Test" tests/android/clipboard/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
@@ -320,6 +326,8 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-gb.apk examples/android/gb/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-scan.apk examples/android/scan/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-read.apk examples/android/read/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-map.apk examples/android/map/app.fern
+          ./bin/fern -run examples/android/map/town_file.fern build/android-stopwatch/fern-town.pmtiles
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-papertest.apk -apk-package dev.fern.papertest -apk-label "Fern Paper Test" tests/android/wallpaper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
@@ -437,6 +445,7 @@ jobs:
             build/android-stopwatch/fern-gb.apk
             build/android-stopwatch/fern-scan.apk
             build/android-stopwatch/fern-read.apk
+            build/android-stopwatch/fern-map.apk
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-papertest.apk
             build/android-stopwatch/fern-tune.apk
@@ -555,6 +564,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/video/source/bindings.spec | diff -u internal/stdlib/std/android/video/source/bindings.fern - || echo "bindings of std/android/video/source" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/video/capabilities/bindings.spec | diff -u internal/stdlib/std/android/video/capabilities/bindings.fern - || echo "bindings of std/android/video/capabilities" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/sensors/bindings.spec | diff -u internal/stdlib/std/android/sensors/bindings.fern - || echo "bindings of std/android/sensors" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/vibrator/bindings.spec | diff -u internal/stdlib/std/android/vibrator/bindings.fern - || echo "bindings of std/android/vibrator" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/service/bindings.spec | diff -u internal/stdlib/std/android/service/bindings.fern - || echo "bindings of std/android/service" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/session/bindings.spec | diff -u internal/stdlib/std/android/session/bindings.fern - || echo "bindings of std/android/session" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/shortcuts/bindings.spec | diff -u internal/stdlib/std/android/shortcuts/bindings.fern - || echo "bindings of std/android/shortcuts" >> build/android-stopwatch/emulator/failed
@@ -595,6 +605,7 @@ jobs:
             python3 examples/android/gb/emulator_check.py build/android-stopwatch/fern-gb.apk build/android-stopwatch/emulator/gb || echo "examples/android/gb" >> build/android-stopwatch/emulator/failed
             python3 examples/android/scan/emulator_check.py build/android-stopwatch/fern-scan.apk build/android-stopwatch/emulator/scan || echo "examples/android/scan" >> build/android-stopwatch/emulator/failed
             python3 examples/android/read/emulator_check.py build/android-stopwatch/fern-read.apk build/android-stopwatch/emulator/read || echo "examples/android/read" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/map/emulator_check.py build/android-stopwatch/fern-map.apk build/android-stopwatch/fern-town.pmtiles build/android-stopwatch/emulator/map || echo "examples/android/map" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper build/android-stopwatch/fern-papertest.apk || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
             python3 tests/android/wallpaper/emulator_check.py build/android-stopwatch/fern-papertest.apk build/android-stopwatch/emulator/wallpaper build/android-stopwatch/fern-fluid.apk || echo "tests/android/wallpaper" >> build/android-stopwatch/emulator/failed

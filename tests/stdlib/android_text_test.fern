@@ -134,6 +134,10 @@ function test_wrap_counts_characters_of_more_than_one_byte(): test.TestOutcome {
   test.assert_eq(got + " " + ranges(text.wrap_ranges(f, 0, 10, words, word)) + " " + text.wrap(f, 0, 10, words, word).join("|"), "0-2 3-7 ÁÁ|Á ÁÁ 0-4 5-9 ÁÁÁÁ|ÁÁÁÁ")
 }
 
+function test_spans_cut_by_the_index_of_a_character(): test.TestOutcome {
+  test.assert_eq(text.spans("Áb …c", [(0, 2), (3, 5), (2, 2), (4, 1)]).join("|"), "Áb|…c||")
+}
+
 // The test font with U+05D0, the Hebrew letter alef, in place of U+00C1:
 // the start, the end and the delta of the fourth segment of its cmap.
 function alef_font(): u8[] {
@@ -400,7 +404,7 @@ function test_emoji_sequences(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let plain = text.from_faces([face], [400]);
@@ -434,7 +438,7 @@ function test_hidden_characters(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);
@@ -454,6 +458,7 @@ function main(): i32 {
   r = r.it("wrap breaks at spaces and line feeds", test_wrap_breaks_at_spaces);
   r = r.it("wrap_ranges keeps the place of each character", test_wrap_ranges_keeps_the_place_of_each_character);
   r = r.it("wrap counts a character of more than one byte as one place", test_wrap_counts_characters_of_more_than_one_byte);
+  r = r.it("spans cuts a text by the index of each character", test_spans_cut_by_the_index_of_a_character);
   r = r.it("letters and span take characters", test_letters_and_span);
   r = r.it("a fallback font draws a character that the face does not have", test_fallback_takes_a_font_that_has_the_character);
   r = r.it("a run of Arabic letters is shaped", test_arabic_is_shaped);

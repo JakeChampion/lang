@@ -1,0 +1,338 @@
+# Android GPU meshes
+
+This module draws triangles from memory of the GPU on a canvas of `std/android/gl`. It draws the polygons and the lines that `std/tessellate` makes, for example the tiles of a map.
+
+## Model
+
+A `Mesh` has vertices and triangles in the memory of the GPU. The app sends them one time, and each frame then draws them at a different place, with a different size or with a different turn. Thus a frame costs the CPU a few calls for each mesh.
+
+A `Painter` has the two programs that draw: `fill` draws polygons and `line` draws lines. `begin` starts the draws of a painter, and `finish` gives the canvas its own state again.
+
+A matrix of 16 numbers puts the units of a mesh on the window. It is in the order of OpenGL: column after column. The result has the place -1 to 1 from the left to the right and from the bottom to the top. `flat` makes the matrix for a move, a size and a turn.
+
+`line` gives a line its width in pixels, so the width does not change with the size of the mesh. Its edges are smooth over one pixel. The edges of a polygon are not smooth, so an app draws a thin line of the same colour around a polygon that needs it.
+
+A `Bounds` is a rectangle in the units of the mesh. Nothing shows outside it. A tile of a map has shapes that go past its edge. With the bounds of the tile, each pixel belongs to one tile only.
+
+## Contracts
+
+Call each function on the loop thread, while the context of the canvas is current. Call no function of the canvas between `begin` and `finish`. Free each mesh and the painter before `close` of the canvas.
+
+The points of a mesh are between -32,768 and 32,767. A colour is a pixel word of `std/android/draw`.
+
+## Module assembly
+
+```fern
+<<*>>=
+<<module introduction>>
+
+<<C functions>>
+
+<<shaders>>
+
+<<meshes>>
+
+<<drawing>>
+```
+
+### `module introduction`
+
+```fern
+<<module introduction>>=
+// This module draws triangles from the memory of the GPU on a canvas.
+import "std/android/gl";
+import "std/f64";
+import "std/tessellate";
+```
+
+### `C functions`
+
+```fern
+<<C functions>>=
+@import("libGLESv2.so", "glGenBuffers")
+function gl_gen_buffers(n: i32, out: usize): ();
+
+@import("libGLESv2.so", "glDeleteBuffers")
+function gl_delete_buffers(n: i32, ids: usize): ();
+
+@import("libGLESv2.so", "glBindBuffer")
+function gl_bind_buffer(target: i32, id: i32): ();
+
+@import("libGLESv2.so", "glBufferData")
+function gl_buffer_data(target: i32, size: usize, data: usize, use_as: i32): ();
+
+@import("libGLESv2.so", "glDrawElements")
+function gl_draw_elements(mode: i32, count: i32, kind: i32, from: usize): ();
+
+@import("libGLESv2.so", "glUseProgram")
+function gl_use_program(program: i32): ();
+
+@import("libGLESv2.so", "glDeleteProgram")
+function gl_delete_program(program: i32): ();
+
+@import("libGLESv2.so", "glUniformMatrix4fv")
+function gl_uniform_matrix(location: i32, count: i32, transpose: i32, value: usize): ();
+
+@import("libGLESv2.so", "glUniform2f")
+function gl_uniform2f(location: i32, a: f32, b: f32): ();
+
+@import("libGLESv2.so", "glUniform3f")
+function gl_uniform3f(location: i32, a: f32, b: f32, c: f32): ();
+
+@import("libGLESv2.so", "glUniform4f")
+function gl_uniform4f(location: i32, a: f32, b: f32, c: f32, d: f32): ();
+
+@import("libGLESv2.so", "glVertexAttribPointer")
+function gl_attrib_pointer(index: i32, size: i32, kind: i32, normalized: i32, stride: i32, offset: usize): ();
+
+@import("libGLESv2.so", "glEnableVertexAttribArray")
+function gl_enable_attrib(index: i32): ();
+
+@import("libGLESv2.so", "glDisableVertexAttribArray")
+function gl_disable_attrib(index: i32): ();
+
+@import("libGLESv2.so", "glScissor")
+function gl_scissor(x: i32, y: i32, width: i32, height: i32): ();
+```
+
+### `shaders`
+
+The fragment shaders multiply the colour by 0 outside the bounds. A shader that throws a pixel away is slow on the GPU of a phone. The GPU then cannot find the hidden pixels before it runs the shader.
+
+The line program moves each vertex by the half width and half a pixel more. The number `v_px` is that distance in pixels, so the alpha goes from 1 to 0 over the last pixel. On a map that leans, a part that is far away has a larger `w`, and its line has fewer pixels.
+
+```fern
+<<shaders>>=
+const FILL_VERTEX: string = "attribute vec2 a_pos;\nuniform mat4 u_matrix;\nvarying vec2 v_at;\nvoid main() {\n  v_at = a_pos;\n  gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);\n}\n";
+
+const FILL_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  gl_FragColor = u_color * (on.x * on.y);\n}\n";
+
+const LINE_VERTEX: string = "attribute vec2 a_pos;\nattribute vec2 a_way;\nattribute float a_along;\nattribute vec2 a_side;\nuniform mat4 u_matrix;\nuniform vec3 u_width;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  v_at = a_pos + a_way * u_width.x;\n  v_tag = vec3(a_along, a_side / 127.0);\n  gl_Position = u_matrix * vec4(v_at, 0.0, 1.0);\n  v_px = u_width.y * u_width.z / gl_Position.w;\n}\n";
+
+const LINE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nuniform vec3 u_dash;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  float a = clamp((1.0 - length(v_tag.yz)) * v_px, 0.0, 1.0);\n  if (u_dash.y > 0.0) {\n    float t = mod(v_tag.x, u_dash.y);\n    a *= clamp(min(t, u_dash.x - t) * u_dash.z + 0.5, 0.0, 1.0);\n  }\n  gl_FragColor = u_color * (a * on.x * on.y);\n}\n";
+```
+
+### `meshes`
+
+```fern
+<<meshes>>=
+// The buffers of the vertices and of the triangles, the count of the indexes,
+// and the bytes of a vertex. The ids are 0 for a mesh with no triangle.
+pub struct Mesh { vertices: i32, triangles: i32, count: i32, stride: i32 }
+
+const ARRAY: i32 = 34962;
+
+const ELEMENTS: i32 = 34963;
+
+// The buffer of the words `words`, which stays bound to no target.
+function buffer(target: i32, words: [i32]): i32 {
+  unsafe {
+    let size = 4 * words.len();
+    let data: usize = __alloc(size.max(8));
+    gl_gen_buffers(1, data);
+    let id = __load_i32(data);
+    for i in 0..words.len() {
+      __store_i32(data + (4 * i) as usize, words[i]);
+    }
+    gl_bind_buffer(target, id);
+    // The data does not change after this, and frames draw it many times.
+    gl_buffer_data(target, size as usize, data, 35044);
+    gl_bind_buffer(target, 0);
+    __free(data, size.max(8));
+    id
+  }
+}
+
+function mesh(words: [i32], indices: [i32], stride: i32): Mesh {
+  if indices.len() == 0 {
+    return Mesh { vertices: 0, triangles: 0, count: 0, stride: stride };
+  }
+  Mesh { vertices: buffer(ARRAY, words), triangles: buffer(ELEMENTS, indices), count: indices.len(), stride: stride }
+}
+
+// The mesh of polygons. `points` has the x and the y of each point, in turn,
+// and `indices` the triangles of `tessellate.fill`.
+pub function polygons(points: [i32], indices: [i32]): Mesh {
+  let words: i32[] = [];
+  for i in 0..points.len() / 2 {
+    words = words.append(points[2 * i] & 65535 | points[2 * i + 1] << 16);
+  }
+  mesh(words, indices, 4)
+}
+
+// The mesh of the lines of `tessellate.stroke`.
+pub function lines(l: tessellate.Lines): Mesh {
+  mesh(l.vertices, l.indices, 12)
+}
+
+// Frees the buffers of a mesh.
+pub function free(m: Mesh): () {
+  if m.count == 0 {
+    return;
+  }
+  unsafe {
+    let ids: usize = __alloc(8);
+    __store_i32(ids, m.vertices);
+    __store_i32(ids + 4 as usize, m.triangles);
+    gl_delete_buffers(2, ids);
+    __free(ids, 8);
+  }
+}
+```
+
+### `drawing`
+
+```fern
+<<drawing>>=
+struct FillPlaces { program: i32, matrix: i32, color: i32, bounds: i32 }
+
+struct LinePlaces { program: i32, matrix: i32, color: i32, bounds: i32, width: i32, dash: i32 }
+
+// The programs that draw meshes.
+pub opaque struct Painter { fill: FillPlaces, line: LinePlaces }
+
+// A rectangle in the units of a mesh. A point at x1 or y1 is outside it.
+pub struct Bounds { x0: f64, y0: f64, x1: f64, y1: f64 }
+
+// The triangles of a mesh from the index `from`.
+pub struct Part { from: i32, count: i32 }
+
+// How a line looks. `width` is in pixels, and `unit` is the units of the mesh
+// in one pixel at the middle of the window. A dash has `on` units with the
+// colour and then `off` units with none. With `off` 0 there are no dashes.
+pub struct Pen { width: f64, unit: f64, on: f64, off: f64 }
+
+// The programs, or None when the GPU does not compile them. The triangles have
+// indexes of 32 bits, which need OpenGL ES 3.
+pub function painter(): Option[Painter] {
+  if gl.version() < 3 {
+    return None;
+  }
+  let f = gl.program(FILL_VERTEX, FILL_FRAGMENT, ["a_pos"]);
+  let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_along", "a_side"]);
+  if f == 0 || l == 0 {
+    // 0 is not a program, and its delete does nothing.
+    gl_delete_program(f);
+    gl_delete_program(l);
+    return None;
+  }
+  let fill = FillPlaces { program: f, matrix: gl.uniform(f, "u_matrix"), color: gl.uniform(f, "u_color"), bounds: gl.uniform(f, "u_bounds") };
+  let line = LinePlaces { program: l, matrix: gl.uniform(l, "u_matrix"), color: gl.uniform(l, "u_color"), bounds: gl.uniform(l, "u_bounds"), width: gl.uniform(l, "u_width"), dash: gl.uniform(l, "u_dash") };
+  Some(Painter { fill: fill, line: line })
+}
+
+// Frees the programs.
+pub function (p: Painter) close(): () {
+  gl_delete_program(p.fill.program);
+  gl_delete_program(p.line.program);
+}
+
+// Starts draws on the whole canvas.
+pub function (p: Painter) begin(c: gl.Canvas): () {
+  gl_scissor(0, 0, c.width(), c.height());
+  gl_enable_attrib(1);
+}
+
+// Gives the canvas its state again.
+pub function (p: Painter) finish(c: gl.Canvas): () {
+  gl_disable_attrib(1);
+  gl_disable_attrib(2);
+  gl_disable_attrib(3);
+  gl_bind_buffer(ARRAY, 0);
+  gl_bind_buffer(ELEMENTS, 0);
+  c.resume();
+}
+
+// All the triangles of a mesh.
+pub function (m: Mesh) all(): Part {
+  Part { from: 0, count: m.count }
+}
+
+const SHORT: i32 = 5122;
+
+const BYTE: i32 = 5120;
+
+const UNSIGNED_INT: i32 = 5125;
+
+const TRIANGLES: i32 = 4;
+
+function set_matrix(place: i32, m: [f64]): () {
+  unsafe {
+    let data: usize = __alloc(64);
+    for i in 0..16 {
+      __store_i32(data + (4 * i) as usize, f32_bits(m[i] as f32));
+    }
+    gl_uniform_matrix(place, 1, 0, data);
+    __free(data, 64);
+  }
+}
+
+// The colour with each channel times its alpha and `alpha`.
+function set_color(place: i32, color: i32, alpha: f64): () {
+  let k = (color >> 24 & 255) as f64 / 255.0 * alpha;
+  let part = (shift: i32): f32 => ((color >> shift & 255) as f64 / 255.0 * k) as f32;
+  gl_uniform4f(place, part(0), part(8), part(16), k as f32);
+}
+
+function set_bounds(place: i32, b: Bounds): () {
+  gl_uniform4f(place, b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32);
+}
+
+// Draws the part `at` of a mesh of polygons.
+pub function (p: Painter) fill(m: Mesh, at: Part, matrix: [f64], b: Bounds, color: i32, alpha: f64): () {
+  if at.count <= 0 || m.count == 0 {
+    return;
+  }
+  gl_use_program(p.fill.program);
+  set_matrix(p.fill.matrix, matrix);
+  set_bounds(p.fill.bounds, b);
+  set_color(p.fill.color, color, alpha);
+  gl_disable_attrib(1);
+  gl_disable_attrib(2);
+  gl_disable_attrib(3);
+  gl_bind_buffer(ARRAY, m.vertices);
+  gl_attrib_pointer(0, 2, SHORT, 0, m.stride, 0 as usize);
+  draw(m, at);
+}
+
+function draw(m: Mesh, at: Part): () {
+  gl_bind_buffer(ELEMENTS, m.triangles);
+  gl_draw_elements(TRIANGLES, at.count, UNSIGNED_INT, (4 * at.from) as usize);
+}
+
+// Draws the part `at` of a mesh of lines. A line that is thinner than one
+// pixel has the width of one pixel and less colour.
+pub function (p: Painter) line(m: Mesh, at: Part, matrix: [f64], b: Bounds, pen: Pen, color: i32, alpha: f64): () {
+  if at.count <= 0 || m.count == 0 || pen.width <= 0.0 {
+    return;
+  }
+  let half = pen.width.max(1.0) / 2.0 + 0.5;
+  gl_use_program(p.line.program);
+  set_matrix(p.line.matrix, matrix);
+  set_bounds(p.line.bounds, b);
+  set_color(p.line.color, color, alpha * pen.width.min(1.0));
+  // The w of the middle of the window is 1.
+  gl_uniform3f(p.line.width, (half * pen.unit / 4096.0) as f32, half as f32, 1.0 as f32);
+  gl_uniform3f(p.line.dash, pen.on as f32, if pen.off > 0.0 { (pen.on + pen.off) as f32 } else { 0.0 as f32 }, (1.0 / pen.unit) as f32);
+  gl_bind_buffer(ARRAY, m.vertices);
+  gl_attrib_pointer(0, 2, SHORT, 0, m.stride, 0 as usize);
+  gl_attrib_pointer(1, 2, SHORT, 0, m.stride, 4 as usize);
+  gl_attrib_pointer(2, 1, SHORT, 0, m.stride, 8 as usize);
+  gl_attrib_pointer(3, 2, BYTE, 0, m.stride, 10 as usize);
+  gl_enable_attrib(1);
+  gl_enable_attrib(2);
+  gl_enable_attrib(3);
+  draw(m, at);
+}
+
+// The matrix that puts the point `x`, `y` of a mesh at the middle of a window
+// of `width` by `height`, with `size` pixels for each unit, turned by `turn`
+// radians to the right.
+pub function flat(x: f64, y: f64, size: f64, turn: f64, width: i32, height: i32): f64[] {
+  let (c, s) = (turn.cos() * size, turn.sin() * size);
+  let (w, h) = (2.0 / (width as f64), 2.0 / (height as f64));
+  let (a, b) = (c * w, -s * h);
+  let (d, e) = (-s * w, -c * h);
+  [a, b, 0.0, 0.0, d, e, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -(a * x + d * y), -(b * x + e * y), 0.0, 1.0]
+}
+```

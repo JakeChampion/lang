@@ -74,7 +74,7 @@ function main(): i32 {
   let d: string = "";
   match (filesystem.make_temporary_directory("lst")) { Ok(p) => { d = p; }, Err(_) => { return 1; } }
   let f: string = d + "/f";
-  match (write_file(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
+  match (filesystem.write(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
   let l: string = d + "/l";
   match (filesystem.symlink(f, l)) { Ok(_) => {}, Err(_) => { return 3; } }
   match (filesystem.link_metadata(f)) { Ok(s) => { if (!s.is_file) { return 4; } }, Err(_) => { return 5; } }

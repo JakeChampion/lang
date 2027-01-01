@@ -1,0 +1,139 @@
+// Draws the map on an offscreen canvas and reads the pixels back. It is a
+// shared object: check() gives one digit for each check that passes.
+// internal/testing/e2e loads it with Mesa's OpenGL ES on the host. With MAP_PNG
+// set to a directory, it writes the pictures there as PNG files.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/gl";
+import "std/android/testkit";
+import "std/android/text";
+import "std/clock";
+import "std/filesystem";
+import "std/i32";
+import "std/option";
+import "std/png";
+import "std/result";
+import "std/truetype";
+import "./archive";
+import "./camera";
+import "./graph";
+import "./look";
+import "./stage";
+import "./style";
+
+const W: i32 = 1080;
+
+const H: i32 = 2000;
+
+const DENSITY: f64 = 2.625;
+
+const FONTS: string = "examples/android/paper/testfonts/Roboto-";
+
+function faces(): text.Fonts {
+  let all: truetype.Font[] = [];
+  for n in ["Regular", "Medium", "Bold"] {
+    if let Some(f) = truetype.parse(filesystem.read_bytes(FONTS + n + ".ttf").unwrap_or([])) {
+      all = all.append(f);
+    }
+  }
+  text.from_faces(all, [400, 500, 700])
+}
+
+function saved(f: draw.Frame, name: string): () {
+  if let Some(out) = env("MAP_PNG") {
+    let _ = testkit.save_png(f, out + "/" + name + ".png");
+  }
+}
+
+// A map with the place of the longitude and the latitude in the middle.
+function at(longitude: f64, latitude: f64, zoom: f64, lean: f64, dark: bool): look.Look {
+  let (x, y) = camera.place_of(longitude, latitude);
+  let v = camera.View { width: W, height: H, tile: 512.0 * DENSITY };
+  let cam = camera.Camera { x: x, y: y, zoom: zoom, turn: 0.0, lean: lean }.held(v);
+  look.Look { cam: cam, view: v, dark: dark, density: DENSITY, tag: "en", marks: look.Marks { me: None, pin: None } }
+}
+
+// The picture after the stage has each tile and each name.
+function picture(st: stage.Stage, c: gl.Canvas, l: look.Look, fresh: bool, name: string): draw.Frame {
+  stage.show(st, l);
+  stage.draw_map(st, c, l, fresh);
+  let n = 0;
+  while stage.busy(st) && n < 500 {
+    stage.draw_map(st, c, l, false);
+    n += 1;
+  }
+  let f = c.read();
+  saved(f, name);
+  f
+}
+
+// Whether the pixel at the place of the longitude and the latitude has the
+// colour.
+function shows(f: draw.Frame, l: look.Look, longitude: f64, latitude: f64, color: i32): bool {
+  let (x, y) = camera.place_of(longitude, latitude);
+  let s = l.cam.spot(l.view, x, y);
+  testkit.near(f.pixel(s.x as i32, s.y as i32), color, 3)
+}
+
+// Whether the sea is blue and the land is not, in the Bay of Biscay, in Spain
+// and in France.
+function seas(f: draw.Frame, l: look.Look): bool {
+  let sea = style.sea(l.dark);
+  shows(f, l, -6.0, 45.5, sea) && !shows(f, l, -4.0, 40.0, sea) && !shows(f, l, 2.0, 47.0, sea)
+}
+
+// Each check is a digit of the result:
+// 1. The sea and the land are at their places.
+// 2. The names show.
+// 3. The same is true for a dark map that leans.
+// 4. The place of the phone and the pin show.
+// 5. The map is the same after the system took the memory.
+// 6. The line of a trip and the arrow of the car show, and the line goes away.
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(W, H) else {
+    return 0;
+  };
+  let world = archive.open(archive.Path("examples/android/map/assets/world.pmtiles"));
+  let st = stage.new(stage.Source { world: world, regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let out = 0;
+  let day = at(0.0, 44.0, 4.0, 0.0, false);
+  let first = picture(st, c, day, true, "day");
+  out = 10 * out + (if seas(first, day) { 1 } else { 0 });
+  let (names, tiles) = stage.counts(st);
+  out = 10 * out + (if names > 10 && tiles > 1 { 1 } else { 0 });
+  let night = at(0.0, 44.0, 4.0, 0.9, true);
+  let second = picture(st, c, night, false, "night");
+  out = 10 * out + (if seas(second, night) { 1 } else { 0 });
+  let (mx, my) = camera.place_of(0.0, 44.0);
+  let (px, py) = camera.place_of(-6.0, 45.5);
+  let marked = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 90000.0, heading: None }), pin: Some((px, py)) } };
+  let third = picture(st, c, marked, false, "marks");
+  let s = day.cam.spot(day.view, px, py);
+  let red = third.pixel(s.x as i32, (s.y - 12.0 * DENSITY) as i32);
+  out = 10 * out + (if testkit.near(third.pixel(W / 2, H / 2), draw.rgb(66, 133, 244), 3) && testkit.near(red, draw.rgb(217, 48, 37), 3) { 1 } else { 0 });
+  let _ = picture(st, c, at(100.0, -30.0, 5.0, 0.0, false), false, "south");
+  let all = stage.counts(st).1;
+  stage.spare(st);
+  let shown = stage.counts(st).1;
+  out = 10 * out + (if shown > 0 && shown < all { 1 } else { 0 });
+  stage.trim(st);
+  let fourth = picture(st, c, day, false, "again");
+  out = 10 * out + (if testkit.differ(first, fourth, 3) < 200 { 1 } else { 0 });
+  let world_at = (longitude: f64, latitude: f64): i32[] => {
+    let (x, y) = camera.place_of(longitude, latitude);
+    [(x * graph.WORLD) as i32, (y * graph.WORLD) as i32]
+  };
+  stage.show_way(st, world_at(-6.0, 45.5).concat(world_at(0.0, 44.0)).concat(world_at(2.0, 47.0)));
+  let drive = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 0.0, heading: Some(0.0) }), pin: None } };
+  let fifth = picture(st, c, drive, false, "way");
+  let blue = draw.rgb(74, 144, 255);
+  let between = (my + camera.place_of(0.0, 47.0).1) / 2.0;
+  let on = shows(fifth, day, 1.0, camera.degrees_of(0.0, between).1, blue);
+  stage.show_way(st, []);
+  let sixth = picture(st, c, day, false, "no-way");
+  out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && testkit.differ(first, sixth, 3) < 200 { 1 } else { 0 });
+  for f in [first, second, third, fourth, fifth, sixth] {
+    draw.release(f);
+  }
+  out
+}

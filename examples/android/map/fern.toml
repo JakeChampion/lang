@@ -1,0 +1,25 @@
+# The settings of `fern -apk` for the map. Build it with
+#   fern -apk map.apk examples/android/map/app.fern
+[package]
+name = "map"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.map"
+label = "Fern Map"
+icon = "icon.png"
+min_sdk = 26
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
+# The app gets the map of an area from a server (INTERNET).
+#
+# A foreground service keeps the fixes on during a drive, while the window is
+# away. Its notification shows the next step.
+permissions = ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_LOCATION", "INTERNET", "POST_NOTIFICATIONS"]
+assets = ["assets/places.txt", "assets/world.pmtiles"]
+
+# Another app gives the app a map file, with "open with". Android knows no type
+# for such a file, so most apps give it as a file of bytes.
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = ["scheme:content", "mime:application/octet-stream", "mime:application/vnd.pmtiles"]

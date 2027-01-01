@@ -1,3 +1,4 @@
+import "std/string";
 import "std/test";
 import "std/strdist" as strdist;
 
@@ -47,11 +48,32 @@ function test_similarity(): test.TestOutcome {
   test.assert_eq_f64_near(strdist.similarity("kitten", "sitting"), 0.5714, 0.001)
 }
 
+function errors(text: string, name: string, most: i32): string {
+  let n = strdist.typed(text).errors(name.bytes(), 0, name.len(), most);
+  if n > most { "-" } else { f"{n}" }
+}
+
+// A whole name, its start, each kind of error, letters with two to four bytes,
+// more errors than the limit, and empty texts.
+function test_typed(): test.TestOutcome {
+  let got = [errors("paris", "paris", 2), errors("par", "paris", 2), errors("pairs", "paris", 2), errors("pxris", "paris", 2), errors("pris", "paris", 2), errors("paaris", "paris", 2), errors("мосвка", "москва", 2), errors("東都", "東京都", 2), errors("a😀c", "a😃c", 2), errors("london", "paris", 2), errors("", "paris", 2), errors("pa", "", 2), errors("pa", "", 1)];
+  test.assert_eq(got.join(" "), "0 0 1 1 1 1 1 1 1 - 0 2 -")
+}
+
+// The text after `from` in the middle of a larger text, and only to `to`.
+function test_typed_part(): test.TestOutcome {
+  let s = "new york city".bytes();
+  let t = strdist.typed("yrok");
+  test.assert_eq(f"{t.errors(s, 4, 13, 1)} {t.errors(s, 4, 6, 2)} {strdist.typed("a".repeat(100)).errors("a".repeat(70).bytes(), 0, 70, 2)}", "1 2 0")
+}
+
 function main(): i32 {
   let r = test.new("std/strdist");
   r = r.it("levenshtein basic", test_levenshtein_basic);
   r = r.it("levenshtein reference", test_levenshtein_reference);
   r = r.it("codepoint aware", test_codepoint_aware);
   r = r.it("similarity", test_similarity);
+  r = r.it("a typed text with errors", test_typed);
+  r = r.it("a typed text in a part of a text", test_typed_part);
   r.finish()
 }

@@ -1,0 +1,32 @@
+// The motor of the phone of Fern GB, with no phone.
+import "std/test";
+import "./shake";
+
+// The orders for the phone of a motor that is on in the frames of `on`, each
+// 16 ms after the last one, as `frame:order`.
+function orders(count: i32, on: (i32) => bool): string {
+  let m = shake.OFF;
+  let out = "";
+  for k in 0..count {
+    let (next, order) = shake.next(m, on(k), 1000i64 + k as i64 * 16000000i64);
+    m = next;
+    if order != shake.NO_ORDER {
+      out += f"{k}:{order} ";
+    }
+  }
+  out
+}
+
+function test_orders(): test.TestOutcome {
+  let short = orders(20, (k: i32): bool => k == 2);
+  // A soft shake is on in each second frame.
+  let soft = orders(100, (k: i32): bool => k < 50 && k % 2 == 0);
+  let long = orders(400, (k: i32): bool => true);
+  test.assert_eq(f"{short}|{soft}|{long}", "2:4000 6:0 |0:4000 52:0 |0:4000 188:4000 376:4000 ")
+}
+
+function main(): i32 {
+  let r = test.new("gb shake");
+  r = r.it("the orders for the motor", test_orders);
+  r.finish()
+}

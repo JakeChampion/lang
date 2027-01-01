@@ -120,7 +120,7 @@ function selection(dir: string): string {
 // Keeps `name` as the model that reads the pictures.
 pub function select(dir: string, name: string): bool {
   let part = selection(dir) + ".part";
-  dir != "" && write_file(part, name).is_ok() && filesystem.replace(part, selection(dir)).is_ok()
+  dir != "" && filesystem.write(part, name).is_ok() && filesystem.replace(part, selection(dir)).is_ok()
 }
 
 // The model of `have` that reads the pictures: the selection of the

@@ -116,7 +116,7 @@ function __sent_after_head(n: sim_fetch.Net): (u8[], i32) {
 function test_file_body_sent_in_pieces(): test.TestOutcome {
   let path = __scratch("upload.bin");
   let data = __pattern(150000);
-  if let Err(e) = write_file_bytes(path, data) {
+  if let Err(e) = filesystem.write_bytes(path, data) {
     return test.fail("write_file_bytes failed");
   }
   let d = sim.new(1);
@@ -142,7 +142,7 @@ function test_file_body_sent_in_pieces(): test.TestOutcome {
 function test_file_ranges_body(): test.TestOutcome {
   let path = __scratch("ranges.bin");
   let data = __pattern(4000);
-  if let Err(e) = write_file_bytes(path, data) {
+  if let Err(e) = filesystem.write_bytes(path, data) {
     return test.fail("write_file_bytes failed");
   }
   let d = sim.new(1);
@@ -166,7 +166,7 @@ function test_file_ranges_body(): test.TestOutcome {
 
 function test_empty_file_body(): test.TestOutcome {
   let path = __scratch("empty.bin");
-  if let Err(e) = write_file(path, "") {
+  if let Err(e) = filesystem.write(path, "") {
     return test.fail("write_file failed");
   }
   let d = sim.new(1);
@@ -189,7 +189,7 @@ function test_file_body_refused_before_the_dial(): test.TestOutcome {
     return test.fail(__message(missing));
   }
   let path = __scratch("short.bin");
-  if let Err(e) = write_file(path, "0123456789") {
+  if let Err(e) = filesystem.write(path, "0123456789") {
     return test.fail("write_file failed");
   }
   let none: u8[] = [];

@@ -145,7 +145,8 @@ function main(): i32 { match (filesystem.remove("/nonexistent-xyz")) { Ok(_) => 
 		},
 		{
 			"write_file",
-			`function main(): i32 { match (write_file("/tmp/fern-lockin-wf", "x")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.write("/tmp/fern-lockin-wf", "x")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
 			"__fn___fern_write_file",
 			[]string{"\n__fern_write_file:"},
 		},
@@ -237,7 +238,7 @@ function main(): i32 {
     match (filesystem.metadata("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.read("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.remove("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
-    match (write_file("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
+    match (filesystem.write("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (filesystem.make_temporary_directory("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.entries("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.remove_tree("/nope-parent/deep/tree")) { Err(_) => { r = r + 1; }, Ok(_) => {} }

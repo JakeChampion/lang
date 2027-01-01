@@ -13,7 +13,7 @@ const fsOpsRoundTripSrc = `import "std/filesystem";
 function main(): i32 {
     match (filesystem.make_temporary_directory("fsops-native")) {
         Ok(dir) => {
-            match (write_file(dir + "/probe.txt", "hello")) { Err(e) => { return 10; }, Ok(_) => { } }
+            match (filesystem.write(dir + "/probe.txt", "hello")) { Err(e) => { return 10; }, Ok(_) => { } }
             match (filesystem.metadata(dir + "/probe.txt")) {
                 Ok(fs) => {
                     if (fs.is_file) {
@@ -179,7 +179,7 @@ function main(): i32 {
         Ok(fs) => { if (fs.is_dir) { } else { return 17; } },
         Err(e) => { return 18; }
     }
-    match (write_file("f.txt", "hi")) { Err(e) => { return 19; }, Ok(_) => { } }
+    match (filesystem.write("f.txt", "hi")) { Err(e) => { return 19; }, Ok(_) => { } }
     match (filesystem.make_directories("f.txt/inner")) { Ok(_) => { return 20; }, Err(e) => { } }
     return 0;
 }`

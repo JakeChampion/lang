@@ -96,7 +96,7 @@ const END: string = ".rows";
 pub function write(dir: string, name: string, data: u8[]): bool {
   let path = dir + "/" + name + END;
   let made = filesystem.make_directories(dir);
-  write_file_bytes(path + ".part", data).is_ok() && filesystem.replace(path + ".part", path).is_ok()
+  filesystem.write_bytes(path + ".part", data).is_ok() && filesystem.replace(path + ".part", path).is_ok()
 }
 
 // The records of all the files of `dir`, for rows of `width` bytes.

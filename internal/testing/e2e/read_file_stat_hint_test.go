@@ -125,7 +125,7 @@ function fail(step: string, n: i32): i32 {
 function round_trips(n: i32): bool {
     let want: string = body(n);
     if (want.len() != n) { return false; }
-    match (write_file("size.bin", want)) { Ok(_) => {}, Err(_) => { return false; } }
+    match (filesystem.write("size.bin", want)) { Ok(_) => {}, Err(_) => { return false; } }
     let got: string = match (filesystem.read("size.bin")) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
     if (got.len() != n) { return false; }
     if (sum_bytes(got) != sum_bytes(want)) { return false; }

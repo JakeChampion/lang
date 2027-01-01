@@ -21,8 +21,8 @@ function has(names: string[], want: string): bool {
 
 function main(): i32 {
     match (filesystem.make_directories("d")) { Err(_) => { return 1; }, Ok(_) => {} }
-    match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
-    match (write_file("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
+    match (filesystem.write("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
+    match (filesystem.write("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
     let all: string[] = [];
     match (filesystem.all_entries("d")) { Ok(ns) => { all = ns; }, Err(_) => { return 4; } }
     let plain: string[] = [];
@@ -117,7 +117,7 @@ func TestWASMReadDirAll(t *testing.T) {
 const readDirAllWithRemoveSource = `import "std/filesystem";
 function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (write_file("d/a.txt", "x")) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.write("d/a.txt", "x")) { Ok(_) => {}, Err(_) => { return 2; } }
     let all: string[] = [];
     match (filesystem.all_entries("d")) { Ok(es) => { all = es; }, Err(_) => { return 3; } }
     // a.txt, sub, "." and "..".

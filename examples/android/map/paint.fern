@@ -1,0 +1,61 @@
+// The frames of the map on the GPU.
+import "std/android/gl";
+import "std/android/mesh";
+import "std/array";
+import "./build";
+import "./camera";
+import "./style";
+
+// A tile in the memory of the GPU.
+pub struct Ready { tile: camera.Tile, solid: mesh.Mesh, lines: mesh.Mesh, parts: build.Part[], labels: build.Label[], bytes: i64 }
+
+pub function ready(t: camera.Tile, b: build.Built): Ready {
+  Ready { tile: t, solid: mesh.polygons(b.points, b.solid), lines: mesh.lines(b.lines), parts: b.parts, labels: b.labels, bytes: build.size(b) }
+}
+
+pub function free(r: Ready): () {
+  mesh.free(r.solid);
+  mesh.free(r.lines);
+}
+
+// A tile of the window, and the tile that draws it. That one is the same tile,
+// or a tile above it until the same tile is ready.
+pub struct Shown { tile: camera.Tile, from: Ready }
+
+// The part of the tile `from` that the tile `t` covers.
+pub function bounds(t: camera.Tile, from: camera.Tile): mesh.Bounds {
+  let n = t.z - from.z;
+  let side = camera.EXTENT / ((1 << n) as f64);
+  let (x, y) = ((t.x - (from.x << n)) as f64 * side, (t.y - (from.y << n)) as f64 * side);
+  mesh.Bounds { x0: x, y0: y, x1: x + side, y1: y + side }
+}
+
+// Draws the tiles. `density` is the pixels of one dp.
+pub function frame(c: gl.Canvas, p: mesh.Painter, cam: camera.Camera, v: camera.View, shown: Shown[], dark: bool, density: f64): () {
+  c.clear(style.sea(dark));
+  let boxes = shown.map((s: Shown): mesh.Bounds => bounds(s.tile, s.from.tile));
+  let places = shown.map((s: Shown): f64[] => cam.matrix(v, camera.Tile { ...s.from.tile, copy: s.tile.copy }));
+  let groups = style.groups();
+  p.begin(c);
+  for pass in style.passes() {
+    if cam.zoom >= pass.low {
+      let color = if dark { pass.dark } else { pass.light };
+      let width = if pass.stops.len() > 0 { style.width_at(pass.stops, cam.zoom) * density } else { 0.0 };
+      for i in 0..shown.len() {
+        let r = shown[i].from;
+        let at = r.parts[pass.group];
+        let part = mesh.Part { from: at.from, count: at.count };
+        match groups[pass.group].shape {
+          style.Solid => {
+            p.fill(r.solid, part, places[i], boxes[i], color, 1.0);
+          },
+          style.Edge | style.Way => {
+            let unit = cam.unit(v, r.tile.z);
+            p.line(r.lines, part, places[i], boxes[i], mesh.Pen { width: width, unit: unit, on: pass.on * width * unit, off: pass.off * width * unit }, color, 1.0);
+          }
+        }
+      }
+    }
+  }
+  p.finish(c);
+}

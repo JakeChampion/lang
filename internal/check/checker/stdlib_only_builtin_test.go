@@ -284,6 +284,16 @@ func TestXattrBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
+// A program keeps a secret in pages of its own through std/crypto/secret.
+func TestSecretPageBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, call := range []string{"secret_map(4096i64)", "secret_lock(0i64, 4096i64)", "secret_unmap(0i64, 4096i64)"} {
+		err := checkSource(t, "function main(): i32 { unsafe { let _ = "+call+"; } return 0; }")
+		if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "secret.new from \"std/crypto/secret\"") {
+			t.Errorf("%s: want E097 naming secret.new, got %v", call, err)
+		}
+	}
+}
+
 // A program reads the facts of a file system, and changes its entries, through
 // std/filesystem.
 func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
@@ -310,6 +320,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`open_writer("p")`, `filesystem.writer("p")`},
 		{`read_file("p")`, `filesystem.read("p")`},
 		{`read_file_bytes("p")`, `filesystem.read_bytes("p")`},
+		{`write_file("p", "x")`, `filesystem.write("p", "x")`},
+		{`write_file_bytes("p", [1u8])`, `filesystem.write_bytes("p", [1u8])`},
 		{`stat("p")`, `filesystem.metadata("p")`},
 		{`lstat("p")`, `filesystem.link_metadata("p")`},
 		{`rename("p", "q")`, `filesystem.replace("p", "q")`},

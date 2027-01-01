@@ -54,7 +54,7 @@ function stdlib_root(): string {
         return "";
       }
     }
-    match write_file(path, a.1) {
+    match filesystem.write(path, a.1) {
       Ok(_) => {},
       Err(e) => {
         eprint("fern: cannot write " + path + ": " + e.message());

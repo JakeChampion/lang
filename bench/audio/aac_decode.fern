@@ -128,7 +128,7 @@ function main(): i32 {
     let Ok(bytes) = dump(input, header.config) else {
       return 4;
     };
-    return match write_file_bytes(argv[3], bytes) { Ok(_) => 0, Err(_) => 6 };
+    return match filesystem.write_bytes(argv[3], bytes) { Ok(_) => 0, Err(_) => 6 };
   }
   measure(input, header.config, rounds)
 }

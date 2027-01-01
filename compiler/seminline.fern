@@ -103,7 +103,8 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passin
   let rounds = unrolled_all(done.out, rewrite, sp);
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
-  let scalars = scalar_all(rounds, names, rewrite, unnamed, modes);
+  let gone = spliced_away(sp, ctors, calls, call_counts(callees_of_all(rounds.funcs, ix), none_of(rounds.funcs.len())));
+  let scalars = scalar_all(without_spliced(rounds, ix, gone, rewrite, unnamed), names, rewrite, unnamed, modes);
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
@@ -1341,6 +1342,30 @@ function spliced_away(sp: Spliceable, ctors: bool[], calls: i32[], left: i32[]):
     out = out.append((sp.leaves[i] || sp.once[i] || ctors[i]) && calls[i] > 0 && left[i] == 0);
   }
   out
+}
+
+// Empties each body that is spliced into every caller and that nothing names,
+// so that the stages after this one do not read its uses.
+function without_spliced(own out: Inlined, ix: util.NameIndex, gone: bool[], rewrite: bool[], unnamed: bool[]): Inlined {
+  let refs = sempair.refs_of(out.funcs, ix, rewrite);
+  for i in 0..gone.len() {
+    if gone[i] && rewrite[i] && unnamed[i] && refs.calls[i] == 0 && !refs.other[i] {
+      out = Inlined { ...out, funcs: out.funcs.with(i, without_body(out.funcs[i])), rewritten: out.rewritten.with(i, true) };
+    }
+  }
+  out
+}
+
+// `f` with its parameters and no other instruction.
+function without_body(f: ssasem.Func): ssasem.Func {
+  let insts: ssa.SInst[] = [];
+  for ins in f.graph.blocks[f.graph.entry].insts {
+    if ins.kind_tag == ssa.ParamIns {
+      insts = insts.append(ins);
+    }
+  }
+  let entry = ssa.SBlock { id: 0, insts: insts, term: ssa.t_unreachable(), preds: [] };
+  ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: [entry], entry: 0 } }
 }
 
 struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: bool[], once: bool[], shared: bool[], small: bool[], inlinable: bool[], calls: i32[], unnamed: bool[], always: bool[], cycle: i32[], size: bool }

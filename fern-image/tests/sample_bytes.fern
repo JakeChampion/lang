@@ -57,7 +57,7 @@ function emit(path: string): i32 {
       }
     }
   }
-  if let Err(_) = write_file_bytes(path + ".raw", output) {
+  if let Err(_) = filesystem.write_bytes(path + ".raw", output) {
     return 7;
   }
   0

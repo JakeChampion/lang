@@ -170,19 +170,19 @@ function test_temp_file_refuses_a_separator(): test.TestOutcome {
 function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
   match filesystem.make_temporary_directory("readdir-fixture") {
     Ok(dir) => {
-      match write_file(dir + "/a.txt", "a") {
+      match filesystem.write(dir + "/a.txt", "a") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write a failed");
         }
       }
-      match write_file(dir + "/b.txt", "b") {
+      match filesystem.write(dir + "/b.txt", "b") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write b failed");
         }
       }
-      match write_file(dir + "/c.txt", "c") {
+      match filesystem.write(dir + "/c.txt", "c") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write c failed");
@@ -218,13 +218,13 @@ function test_remove_file_removes_a_single_file(): test.TestOutcome {
     Ok(dir) => {
       let keep = dir + "/keep.txt";
       let doomed = dir + "/doomed.txt";
-      match write_file(keep, "keep") {
+      match filesystem.write(keep, "keep") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write keep failed");
         }
       }
-      match write_file(doomed, "doomed") {
+      match filesystem.write(doomed, "doomed") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write doomed failed");
@@ -290,7 +290,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
           return test.fail("create_dir_all returned Err");
         }
       }
-      match write_file(leaf + "/deep.txt", "deep") {
+      match filesystem.write(leaf + "/deep.txt", "deep") {
         Ok(_) => {},
         Err(_) => {
           match filesystem.remove_tree(dir) {
@@ -355,7 +355,7 @@ function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
 function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestOutcome {
   match filesystem.make_temporary_directory("mkdirp-leaf") {
     Ok(dir) => {
-      let made = filesystem.make_directories(dir + "/leaf").is_ok() && write_file(dir + "/leaf/f", "x").is_ok();
+      let made = filesystem.make_directories(dir + "/leaf").is_ok() && filesystem.write(dir + "/leaf/f", "x").is_ok();
       match filesystem.remove_tree(dir) {
         Ok(_) => {},
         Err(_) => {}
@@ -372,7 +372,7 @@ function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
   match filesystem.make_temporary_directory("mkdirp-notdir") {
     Ok(dir) => {
       let blocker = dir + "/blocker";
-      match write_file(blocker, "x") {
+      match filesystem.write(blocker, "x") {
         Ok(_) => {},
         Err(_) => {
           match filesystem.remove_tree(dir) {

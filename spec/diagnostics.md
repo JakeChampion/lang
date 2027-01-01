@@ -188,6 +188,7 @@ language does not have. It is deleted.
 | `E109` | a cell that borrows its content leaves the function | `diag_e109` |
 | `E110` | a pattern binds a name that has the form of a constant name, and the file declares no such constant | `diag_e110` |
 | `E111` | the `Result` of a call that is a whole statement is unused | `diag_e111` |
+| `E112` | a `usize` read from a value with `mem.Drop` outlives the block of that value | `diag_e112` |
 | `P001` | Unexpected token (parse error) | `diag_p001` |
 | `P002` | Numeric literal error | `diag_p002` |
 | `P003` | Left-hand side of assignment is not assignable | `diag_p003` |

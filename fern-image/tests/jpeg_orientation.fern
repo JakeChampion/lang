@@ -53,7 +53,7 @@ function emit(path: string): i32 {
       let Ok(admitted) = plan else {
         return 5;
       };
-      if let Err(_) = write_file_bytes(path + ".pixels.raw", image.data) {
+      if let Err(_) = filesystem.write_bytes(path + ".pixels.raw", image.data) {
         return 6;
       }
       print(f"orientation {path} ok {image.layout.width} {image.layout.height} {image.layout.stride} {channels} {image.layout.bytes} {admitted.input_bytes} {admitted.planned_bytes} {polls.get()}");

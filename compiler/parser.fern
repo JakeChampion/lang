@@ -3860,7 +3860,7 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     NoTail | ValueTail => None,
   };
   if let Some(void_tail) = void_branches {
-    let (body, bp) = parse_block_body_mode(p, true, false, void_tail);
+    let (body, bp) = parse_block_body_nested(p, true, false, void_tail);
     return LetElseTail { else_body: else_body, rest: body, value_local: "", par: bp };
   }
   let rest: ast.Stmt[] = [];
@@ -6028,7 +6028,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, Par) {
       }
       telem_empty = true;
       telem_after_comma = true;
-      if td == 1 {
+      if topen == "(" {
         top_comma = true;
       }
       tbuf += ", ";
@@ -9669,7 +9669,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     let nothing: string[] = [];
     parsed = consttable.substitute_const_refs(parsed, consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] }));
     parsed = consttable.rewrite_assoc_const_reads(parsed, parsed.imports.map((im: ast.Import): string => ast.import_qualifier(im)));
-    parsed = ast.Module { ...parsed, funcs: typeinfer.settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
+    parsed = ast.Module { ...parsed, substituted_consts: inferred };
     parsed = traitparams.desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = labels.resolve_labels_module(assocproj.resolve_assoc_projections(parsed));

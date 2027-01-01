@@ -121,7 +121,7 @@ function run(argv: string[]): Result[i32, string] {
     }
     output = file_encoder.encode(source, mode, size, selected_threads()?)?;
   }
-  write_file_bytes(argv[3], output).map_err((e: IoError): string => e.message())?;
+  filesystem.write_bytes(argv[3], output).map_err((e: IoError): string => e.message())?;
   Ok(0)
 }
 

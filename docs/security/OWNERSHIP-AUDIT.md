@@ -297,6 +297,11 @@ Each `set` and each `replace` must give the cell an owned value.
 No run can read a name that shares the content after the call.
 
 The key of a `replace` that a match or a for-each takes carries `!`, and the walk reads that key.
+
+A `replace` can be the argument of an `own` parameter or an `own` receiver (`lu_taken_arg`, [#22378](https://github.com/JakeChampion/lang/issues/22378)).
+The statement must then not read the content before the `replace`, and no name in the statement can share the content.
+A name that the code makes after the call has the new content only, so it does not share the old content (`lu_made_after`).
+This is true for the one binding of a name, when the call is not in a loop.
 The case `own_cell_gives_its_content_to_replace` runs the valid forms.
 The normative case for the forms that stay refused is `diag_e051_cell_gives_its_content_only_when_it_owns_it`.
 

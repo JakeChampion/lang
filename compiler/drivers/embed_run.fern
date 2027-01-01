@@ -27,25 +27,25 @@ function tree(): string {
       return "";
     }
   }
-  match write_file(dir + "/z.txt", "ZZZ") {
+  match filesystem.write(dir + "/z.txt", "ZZZ") {
     Ok(u) => {},
     Err(e) => {
       return "";
     }
   }
-  match write_file(dir + "/a.txt", "AAA") {
+  match filesystem.write(dir + "/a.txt", "AAA") {
     Ok(u) => {},
     Err(e) => {
       return "";
     }
   }
-  match write_file(dir + "/sub/b.txt", "BB") {
+  match filesystem.write(dir + "/sub/b.txt", "BB") {
     Ok(u) => {},
     Err(e) => {
       return "";
     }
   }
-  match write_file_bytes(dir + "/blob.bin", blob()) {
+  match filesystem.write_bytes(dir + "/blob.bin", blob()) {
     Ok(u) => {},
     Err(e) => {
       return "";

@@ -25,7 +25,7 @@ import "std/filetime";
 function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
-    match (write_file(%[1]q, "one\n")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write(%[1]q, "one\n")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.replace(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.read(%[2]q)) { Ok(s) => { if (s != "one\n") { return 3; } }, Err(_) => { return 4; } }
     match (filesystem.read(%[1]q)) { Ok(_) => { return 5; }, Err(_) => {} }
@@ -33,7 +33,7 @@ function main(): i32 {
     match (filesystem.replace(%[3]q, %[4]q)) { Ok(_) => { return 6; }, Err(_) => {} }
     // An existing destination is REPLACED, not refused: that is what makes
     // mv over an existing file one step rather than two.
-    match (write_file(%[4]q, "two\n")) { Ok(_) => {}, Err(_) => { return 7; } }
+    match (filesystem.write(%[4]q, "two\n")) { Ok(_) => {}, Err(_) => { return 7; } }
     match (filesystem.replace(%[4]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 8; } }
     match (filesystem.read(%[2]q)) { Ok(s) => { if (s != "two\n") { return 9; } }, Err(_) => { return 10; } }
     match (filesystem.read(%[4]q)) { Ok(_) => { return 11; }, Err(_) => {} }

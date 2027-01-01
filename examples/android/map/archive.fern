@@ -1,0 +1,87 @@
+// The files with the tiles of the map: a world with few details that is a part
+// of the app, and the regions that the person adds.
+import "std/filesystem";
+import "std/i32";
+import "std/i64";
+import "std/json";
+import "std/option";
+import "std/pmtiles";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "./camera";
+
+// Where the bytes of a file are.
+pub enum File { Bytes(u8[]), Path(string) }
+
+// `credit` names who made the data, from the text in the file.
+pub struct MapFile { file: File, archive: pmtiles.Archive, credit: string }
+
+// The most bytes of a tile.
+const MOST: i32 = 16777216;
+
+// The `n` bytes of the file from `at`.
+function bytes_at(f: File, at: i64, n: i32): Result[u8[], IoError] {
+  match f {
+    Bytes(all) => {
+      let from = at.max(0i64).min(all.len() as i64) as i32;
+      Ok(all.slice(from, (from as i64 + n as i64).min(all.len() as i64) as i32))
+    },
+    Path(name) => {
+      let r = filesystem.reader(name)?;
+      let _ = r.seek(at, 0)?;
+      let data = r.read_chunk_bytes(n);
+      let _ = r.close();
+      data
+    },
+  }
+}
+
+// The map in the file, or None for a file that is not an archive of vector
+// tiles.
+pub function open(f: File): Option[MapFile] {
+  let read = (at: i64, n: i32): Result[u8[], IoError] => bytes_at(f, at, n);
+  let a = pmtiles.open(read, MOST).ok()?;
+  match a.header.kind {
+    pmtiles.Mvt => Some(MapFile { file: f, archive: a, credit: credit(a.metadata(read, MOST).unwrap_or([])) }),
+    _ => None,
+  }
+}
+
+// The text of `attribution` in the metadata, without the marks of HTML.
+function credit(metadata: u8[]): string {
+  let Ok(d) = json.parse_document(utf8.from_bytes_lossy(metadata)) else {
+    return "";
+  };
+  let Some(n) = d.get(d.root(), "attribution") else {
+    return "";
+  };
+  plain(d.as_string(n).unwrap_or(""))
+}
+
+// The text with no tag of HTML.
+pub function plain(s: string): string {
+  let out = "";
+  for part in s.split("<") {
+    out += if out.len() == 0 && !s.starts_with("<") { part } else { part.split_once(">").unwrap_or(("", "")).1 };
+  }
+  out.replace("&copy;", "©").replace("&amp;", "&").trim().to_owned()
+}
+
+// The bytes of a tile, or None when the file does not have it.
+pub function (m: MapFile) tile(t: camera.Tile): (MapFile, Option[u8[]]) {
+  let (next, data) = m.archive.tile((at: i64, n: i32): Result[u8[], IoError] => bytes_at(m.file, at, n), t.z, t.x, t.y);
+  (MapFile { ...m, archive: next }, data.unwrap_or(None))
+}
+
+// Whether the file can have the tile, by the rectangle in its header.
+pub function (m: MapFile) covers(t: camera.Tile): bool {
+  let h = m.archive.header;
+  if t.z > h.max_zoom || t.z < h.min_zoom {
+    return false;
+  }
+  let (x0, y0) = camera.place_of(h.west, h.north);
+  let (x1, y1) = camera.place_of(h.east, h.south);
+  let side = (1 << t.z) as f64;
+  (t.x + 1) as f64 > x0 * side && t.x as f64 < x1 * side && (t.y + 1) as f64 > y0 * side && t.y as f64 < y1 * side
+}

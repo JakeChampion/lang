@@ -1,0 +1,164 @@
+// The file with the roads of a map file. The app makes it one time for each map
+// file, and reads it for each trip.
+import "core/map";
+import "std/array";
+import "std/binary";
+import "std/filesystem";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "std/mvt";
+import "./archive";
+import "./camera";
+import "./graph";
+import "./hierarchy";
+import "./roads";
+import "./trip";
+
+// The first word of a file. Another form of the file gets another number.
+const MARK: i32 = 1380926001;
+
+const SUFFIX: string = ".roads";
+
+// The lowest level whose tiles have all the roads.
+pub const LEAST: i32 = 14;
+
+// The most tiles that the app looks at. The Netherlands has about 90,000.
+const MOST: f64 = 1000000.0;
+
+// The path of the roads of the map file `map`.
+pub function path_of(map: string): string {
+  map.strip_suffix(".pmtiles").unwrap_or(map) + SUFFIX
+}
+
+// Writes an array: its length and then its numbers.
+function put(w: Writer, words: [i32]): Result[(), IoError] {
+  let out = binary.append_u32_le([], words.len() as u32);
+  for v in words {
+    out = binary.append_u32_le(out, v as u32);
+    if out.len() >= 1048576 {
+      w.write_bytes(out)?;
+      out = out.take(0);
+    }
+  }
+  w.write_bytes(out)
+}
+
+// Writes the roads `r` of a map file with `bytes` bytes to `path`. A write that
+// stops leaves no file.
+pub function write(path: string, bytes: i64, r: trip.Ways): bool {
+  let part = path + ".part";
+  let done = written(part, bytes, r).is_ok() && filesystem.replace(part, path).is_ok();
+  if !done {
+    let _ = filesystem.remove(part);
+  }
+  done
+}
+
+function written(path: string, bytes: i64, r: trip.Ways): Result[(), IoError] {
+  let w = filesystem.writer(path)?;
+  let done = all_put(w, bytes, r);
+  let closed = w.close();
+  done?;
+  closed
+}
+
+function all_put(w: Writer, bytes: i64, r: trip.Ways): Result[(), IoError] {
+  let (g, c) = (r.graph, r.car);
+  for part in [[MARK, (bytes >> 32) as i32, bytes as i32], g.xs, g.ys, g.from, g.to, g.kinds, g.labels, g.starts, g.points, g.tiles, c.starts, c.ends, c.costs, c.ways, c.mids] {
+    put(w, part)?;
+  }
+  let sizes: i32[] = [];
+  let text: u8[] = [];
+  for s in g.texts {
+    sizes = sizes.append(s.len());
+    text = binary.append_bytes(text, s.as_bytes());
+  }
+  put(w, sizes)?;
+  w.write_bytes(text)
+}
+
+// The next array of a file.
+function get(r: Reader): Result[i32[], IoError] {
+  let head = r.read_chunk_bytes(4)?;
+  let out: i32[] = [];
+  let left = if head.len() < 4 { 0 } else { binary.u32_le_at(head, 0) as i32 };
+  while left > 0 {
+    let data = r.read_chunk_bytes(4 * left.min(262144))?;
+    if data.len() < 4 {
+      return Ok([]);
+    }
+    for i in 0..data.len() / 4 {
+      out = out.append(binary.u32_le_at(data, 4 * i) as i32);
+    }
+    left -= data.len() / 4;
+  }
+  Ok(out)
+}
+
+// The roads in the file at `path`, which belong to a map file with `bytes`
+// bytes, or None.
+pub function read(path: string, bytes: i64): Option[trip.Ways] {
+  let r = filesystem.reader(path).ok()?;
+  let out = all_got(r, bytes);
+  let _ = r.close();
+  out.ok()?
+}
+
+// The arrays of the graph and of the hierarchy, in the order of `all_put`.
+const PARTS: i32 = 14;
+
+function all_got(r: Reader, bytes: i64): Result[Option[trip.Ways], IoError] {
+  if get(r)? != [MARK, (bytes >> 32) as i32, bytes as i32] {
+    return Ok(None);
+  }
+  let p: i32[][] = [];
+  for _i in 0..PARTS {
+    p = p.append(get(r)?);
+  }
+  let sizes = get(r)?;
+  let texts: string[] = [];
+  let text = r.read_chunk_bytes(sizes.fold(0, (a: i32, b: i32): i32 => a + b).max(1))?;
+  let at = 0;
+  for n in sizes {
+    texts = texts.append(utf8.from_bytes_lossy(text.slice(at, at + n)));
+    at += n;
+  }
+  let g = graph.Graph { xs: p[0], ys: p[1], from: p[2], to: p[3], kinds: p[4], labels: p[5], starts: p[6], points: p[7], tiles: p[8], texts: texts };
+  Ok(Some(trip.Ways { graph: g, car: hierarchy.Hierarchy { starts: p[9], ends: p[10], costs: p[11], ways: p[12], mids: p[13] } }))
+}
+
+// The roads of a map file, or None for a file with no roads or with a map that
+// has too few details.
+pub function make(own m: archive.MapFile): Option[trip.Ways] {
+  let h = m.archive.header;
+  let z = h.max_zoom.min(graph.LEVEL);
+  if z < LEAST {
+    return None;
+  }
+  let across = (1 << z) as f64;
+  let (x0, y0) = camera.place_of(h.west, h.north);
+  let (x1, y1) = camera.place_of(h.east, h.south);
+  if (x1 - x0) * (y1 - y0) * across * across > MOST {
+    return None;
+  }
+  let b = graph.builder();
+  for x in (x0 * across) as i32..(x1 * across) as i32 + 1 {
+    for y in (y0 * across) as i32..(y1 * across) as i32 + 1 {
+      let (next, data) = m.tile(camera.Tile { z: z, x: x, y: y, copy: 0 });
+      m = next;
+      if let Ok(layers) = mvt.decode(data.unwrap_or([])) {
+        for l in layers {
+          if l.name == "roads" {
+            b = b.with_tile(z, x, y, roads.pieces(l));
+          }
+        }
+      }
+    }
+  }
+  let g = b.finished();
+  if g.from.len() == 0 { None } else { Some(trip.ready(g)) }
+}

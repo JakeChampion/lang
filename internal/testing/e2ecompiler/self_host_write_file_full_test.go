@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-const selfHostWriteFileFullSource = `function main(): i32 {
-    match (write_file("/dev/full", "hello")) {
+const selfHostWriteFileFullSource = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("/dev/full", "hello")) {
         Ok(_) => { print("ok"); return 1; },
         Err(e) => { print("err"); return 0; }
     }

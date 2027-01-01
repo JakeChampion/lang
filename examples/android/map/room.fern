@@ -1,0 +1,57 @@
+// The room on a window that the names take.
+import "std/array";
+import "std/f64";
+import "std/i32";
+
+// A rectangle on the window.
+pub struct Box { x0: f64, y0: f64, x1: f64, y1: f64 }
+
+// The boxes of the names, by the squares of the window that they touch.
+pub opaque struct Grid { across: i32, down: i32, side: f64, cells: i32[][], boxes: Box[] }
+
+// The side of a square in pixels.
+const SIDE: f64 = 96.0;
+
+// A window with no boxes.
+pub function grid(width: i32, height: i32): Grid {
+  let (across, down) = (width / (SIDE as i32) + 1, height / (SIDE as i32) + 1);
+  let cells: i32[][] = [];
+  for _i in 0..across * down {
+    cells = cells.append([]);
+  }
+  Grid { across: across, down: down, side: SIDE, cells: cells, boxes: [] }
+}
+
+// The numbers of the squares that a box touches.
+function (g: Grid) squares(b: Box): i32[] {
+  let clip = (a: f64, n: i32): i32 => (a / g.side).floor().max(0.0).min((n - 1) as f64) as i32;
+  let out: i32[] = [];
+  for row in clip(b.y0, g.down)..clip(b.y1, g.down) + 1 {
+    for col in clip(b.x0, g.across)..clip(b.x1, g.across) + 1 {
+      out = out.append(row * g.across + col);
+    }
+  }
+  out
+}
+
+// Whether no box of the grid touches `b`.
+pub function (g: Grid) free(b: Box): bool {
+  for k in g.squares(b) {
+    for i in g.cells[k] {
+      let o = g.boxes[i];
+      if b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1 {
+        return false;
+      }
+    }
+  }
+  true
+}
+
+pub function (own g: Grid) with_box(b: Box): Grid {
+  let ks = g.squares(b);
+  let Grid { across, down, side, cells, boxes } = g;
+  for k in ks {
+    cells = cells.with(k, cells[k].append(boxes.len()));
+  }
+  Grid { across: across, down: down, side: side, cells: cells, boxes: boxes.append(b) }
+}
