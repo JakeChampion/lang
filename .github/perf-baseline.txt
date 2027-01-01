@@ -61,12 +61,12 @@ x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
 x86_64/deflate_decode.ir	23114276
-x86_64/deflate_decode.text	14263
+x86_64/deflate_decode.text	14001
 x86_64/deflate_encode.ir	35256233
-x86_64/deflate_encode.text	7404
+x86_64/deflate_encode.text	7142
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13050096
-x86_64/http_hello.text	18769
+x86_64/http_hello.text	17646
 x86_64/http_hello.ir	19868352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
@@ -74,7 +74,7 @@ x86_64/map_int.text	5415
 x86_64/map_int.ir	21723642
 x86_64/map_probe_chain.text	5421
 x86_64/map_probe_chain.ir	210514352
-x86_64/map_string.text	6976
+x86_64/map_string.text	6714
 x86_64/map_string.ir	42201494	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62112979
@@ -106,9 +106,9 @@ x86_64/struct_drop.text	2828
 x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1215
 x86_64/tokenize.ir	27500112
-x86_64/utf8_ingest_unchecked.text	10048
+x86_64/utf8_ingest_unchecked.text	9193
 x86_64/utf8_ingest_unchecked.ir	1446537
-x86_64/utf8_ingest_validated.text	10704
+x86_64/utf8_ingest_validated.text	9849
 x86_64/utf8_ingest_validated.ir	2838975
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -140,12 +140,12 @@ aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1373
 aarch64/closure_call.ir	36426191
 aarch64/deflate_decode.ir	21703510
-aarch64/deflate_decode.text	14861
+aarch64/deflate_decode.text	14590
 aarch64/deflate_encode.ir	35811384
-aarch64/deflate_encode.text	7833
+aarch64/deflate_encode.text	7562
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
-aarch64/http_hello.text	19975
+aarch64/http_hello.text	18977
 aarch64/http_hello.ir	21588520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
@@ -153,7 +153,7 @@ aarch64/map_int.text	5274
 aarch64/map_int.ir	19683195
 aarch64/map_probe_chain.text	5284
 aarch64/map_probe_chain.ir	183341328
-aarch64/map_string.text	6905
+aarch64/map_string.text	6634
 aarch64/map_string.ir	39348358	2
 aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
@@ -185,9 +185,9 @@ aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1479
 aarch64/tokenize.ir	27840123
-aarch64/utf8_ingest_unchecked.text	10417
+aarch64/utf8_ingest_unchecked.text	9454
 aarch64/utf8_ingest_unchecked.ir	1620470
-aarch64/utf8_ingest_validated.text	11169
+aarch64/utf8_ingest_validated.text	10206
 aarch64/utf8_ingest_validated.ir	3565131
 x86_64/perceus_cfold.text	2259
 x86_64/perceus_cfold.ir	34567730
@@ -195,9 +195,9 @@ x86_64/perceus_deriv.text	3032
 x86_64/perceus_deriv.ir	50525532
 x86_64/perceus_nqueens.text	1559
 x86_64/perceus_nqueens.ir	59561468
-x86_64/perceus_rbtree.text	2557
+x86_64/perceus_rbtree.text	2507
 x86_64/perceus_rbtree.ir	24362700
-x86_64/perceus_rbtree_ck.text	2861
+x86_64/perceus_rbtree_ck.text	2811
 x86_64/perceus_rbtree_ck.ir	30357957
 aarch64/perceus_cfold.text	2520
 aarch64/perceus_cfold.ir	38445681
@@ -205,13 +205,13 @@ aarch64/perceus_deriv.text	3368
 aarch64/perceus_deriv.ir	56588487
 aarch64/perceus_nqueens.text	1808
 aarch64/perceus_nqueens.ir	65130359
-aarch64/perceus_rbtree.text	2954
+aarch64/perceus_rbtree.text	2908
 aarch64/perceus_rbtree.ir	21792589
-aarch64/perceus_rbtree_ck.text	3267
+aarch64/perceus_rbtree_ck.text	3221
 aarch64/perceus_rbtree_ck.ir	27882133
 x86_64/video_qtrle.text 5152
 x86_64/video_qtrle.ir 1237450828
-aarch64/video_qtrle.text 6045
+aarch64/video_qtrle.text 5774
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	1702
 x86_64/hex_encode.ir	34304821
@@ -228,9 +228,9 @@ x86_64/base64_decode.text	2881
 x86_64/base64_decode.ir	262813819
 aarch64/base64_decode.text	2976
 aarch64/base64_decode.ir	197210549
-x86_64/gather_many.text	6832
+x86_64/gather_many.text	6570
 x86_64/gather_many.ir	32556459
-aarch64/gather_many.text	7344
+aarch64/gather_many.text	7073
 aarch64/gather_many.ir	36942453
 aarch64/hex_decode.ir	81269930
 aarch64/utf8_validate.text	2771

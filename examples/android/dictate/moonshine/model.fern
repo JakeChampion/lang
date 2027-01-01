@@ -1027,12 +1027,36 @@ function (c: Side) cut(own d: Decoder, count: i32): Decoder {
   Decoder { ...d, tokens: count }
 }
 
+// The model is in a loop when it repeats this many tokens.
+const LOOP: i32 = 8;
+
+// The number of tokens of `out` before a loop, or -1 with no loop. In a
+// loop, the last LOOP tokens are also earlier in `out`.
+pub function before_loop(out: [i32]): i32 {
+  let n = out.len();
+  for first in 0..n - 2 * LOOP + 1 {
+    let same = 0;
+    while same < LOOP && out[first + same] == out[n - LOOP + same] {
+      same += 1;
+    }
+    if same == LOOP {
+      let back = 0;
+      while back < first && out[first - back - 1] == out[n - LOOP - back - 1] {
+        back += 1;
+      }
+      return n - LOOP - back;
+    }
+  }
+  -1
+}
+
 // The tokens that the decoder `d` gives from its first token, as
 // `tokens_of` gives them. `guess` has the tokens that are probable: the
 // tokens of the same speech with less audio. The decoder reads the guess
 // in one pass, and it keeps the tokens to the first one that is
-// different. It makes the tokens after that one at a time.
-pub function (m: Model) tokens_after(own d: Decoder, guess: i32[], most: i32): Result[i32[], string] {
+// different. It makes the tokens after that one at a time. A person cannot
+// say more than `said` tokens, so a loop after that many ends the tokens.
+pub function (m: Model) tokens_after(own d: Decoder, guess: i32[], most: i32, said: i32): Result[i32[], string] {
   if guess.len() == 0 || most <= 0 {
     return m.tokens_of(d, most);
   }
@@ -1053,6 +1077,12 @@ pub function (m: Model) tokens_after(own d: Decoder, guess: i32[], most: i32): R
     out = out.append(token);
     if made >= most {
       break;
+    }
+    if out.len() > said {
+      let keep = before_loop(out);
+      if keep >= 0 {
+        return Ok(out.slice(0, keep));
+      }
     }
     let (next, scores) = m.step(d, token)?;
     d = next;
