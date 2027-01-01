@@ -59,46 +59,15 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   let entry = at[f.entry];
   let dm = ssa.dominance(f, at);
   let idom = dm.idom;
-  let first_child = util.minus_ones(n);
-  let next_sibling = util.minus_ones(n);
-  let bi = 0;
-  while bi < n {
-    if bi != entry && idom[bi] >= 0 {
-      next_sibling = next_sibling.with(bi, first_child[idom[bi]]);
-      first_child = first_child.with(idom[bi], bi);
-    }
-    bi += 1;
-  }
-  let pre = util.minus_ones(n);
-  let post = util.minus_ones(n);
-  let clock = 0;
-  let block = entry;
-  pre = pre.with(entry, clock);
-  clock += 1;
-  // Consume the child list on descent and follow the parent on ascent.
-  while true {
-    let c = first_child[block];
-    if c >= 0 {
-      first_child = first_child.with(block, next_sibling[c]);
-      pre = pre.with(c, clock);
-      clock += 1;
-      block = c;
-    } else {
-      post = post.with(block, clock);
-      clock += 1;
-      if block == entry {
-        break;
-      }
-      block = idom[block];
-    }
-  }
-  let by_clock = util.minus_ones(clock);
+  let clock = ssa.dominator_clock(idom, entry);
+  let pre = clock.pre;
+  let by_clock = util.minus_ones(clock.ticks);
   for bi in 0..n {
     if pre[bi] >= 0 {
       by_clock = by_clock.with(pre[bi], bi);
     }
   }
-  Dom { pre: pre, post: post, idom: idom, by_clock: by_clock, postorder: dm.postorder }
+  Dom { pre: pre, post: clock.post, idom: idom, by_clock: by_clock, postorder: dm.postorder }
 }
 
 // The blocks that the entry reaches, in reverse postorder.
