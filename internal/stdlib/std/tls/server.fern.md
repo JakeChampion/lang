@@ -275,6 +275,7 @@ function __record(s: Session, record: [u8], now: i64): Result[Step, tls.Failure]
 
 ```fern
 <<8 pub function (s: Session) write(data: [u8]): Result[Step, tls.TlsError]>>=
+// The records of data. No bytes give no record.
 pub function (s: Session) write(data: [u8]): Result[Step, tls.TlsError] {
   let step = __step(s.server.write(data))?;
   Ok(Step { session: Session { ...s, server: step.server }, output: step.output, data: [], closed: false, rekeyed: __no_keys() })
