@@ -16,6 +16,6 @@
 # a pull request that leaves the certifier as it is. rebank-main sets them.
 x86_64/fern_main.unproved	179	0
 wasm32/checker.unproved	42	0
-x86_64/checker.refuted	9333	0
-x86_64/checker.weakened	507	0
+x86_64/checker.refuted	9369	0
+x86_64/checker.weakened	508	0
 x86_64/checker.missed	28	0

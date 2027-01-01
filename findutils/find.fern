@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/process";
 import "std/string";
 import "std/utf8";
@@ -413,9 +414,8 @@ struct Trace { prev_depth: i32, visits: i64[], wins: i64[] }
 
 // The bytes of a buffer as text, kept as they are: a file name need not be
 // UTF-8. The buffer is freed.
-function take_text(h: usize): string {
-  let b = buf_take_bytes(h);
-  buf_free(h);
+function take_text(h: builder.Builder): string {
+  let b = h.take_bytes();
   unsafe { string_from_bytes_unchecked(b) }
 }
 
@@ -1582,11 +1582,11 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   }
   let w = ps.writers[0];
   if f == "/dev/stderr" {
-    w = Out { sink: Direct(stderr()), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
+    w = Out { sink: Direct(stderr()), h: builder.new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
   } else if f != "/dev/stdout" {
     match filesystem.writer(f) {
       Ok(fw) => {
-        w = Out { sink: Direct(fw), h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
+        w = Out { sink: Direct(fw), h: builder.new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
       },
       Err(e) => {
         fail(q(f) + ": " + why(e));
@@ -3039,7 +3039,7 @@ function round_digits(ds: string, keep: i32): (string, bool) {
   if !up {
     return (kept, false);
   }
-  let h = buf_new(keep + 1);
+  let h = builder.new(keep + 1);
   let carry = 1;
   let digits: i32[] = [];
   let i = kept.len() - 1;
@@ -3050,15 +3050,14 @@ function round_digits(ds: string, keep: i32): (string, bool) {
     i -= 1;
   }
   if carry == 1 {
-    buf_push_byte(h, 49);
+    h.push_byte(49);
   }
   let k = digits.len() - 1;
   while k >= 0 {
-    buf_push_byte(h, 48 + digits[k]);
+    h.push_byte(48 + digits[k]);
     k -= 1;
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   (out, carry == 1)
 }
 
@@ -3141,8 +3140,8 @@ function time_dir(c: i32): bool {
 }
 
 function str_of_byte(c: i32): string {
-  let h = buf_new(1);
-  buf_push_byte(h, c);
+  let h = builder.new(1);
+  h.push_byte(c);
   let s = take_text(h);
   s
 }
@@ -3298,10 +3297,10 @@ function has_flag(p: Piece, c: string): bool {
 }
 
 function repeat_byte(c: i32, n: i32): string {
-  let h = buf_new(if n > 0 { n } else { 1 });
+  let h = builder.new(if n > 0 { n } else { 1 });
   let i = 0;
   while i < n {
-    buf_push_byte(h, c);
+    h.push_byte(c);
     i += 1;
   }
   let s = take_text(h);
@@ -3780,7 +3779,7 @@ function mode_string(m: u32): string {
 // that holds the writer.
 enum Sink { Direct(Writer), Listed(Cell[gnu.Stdio]) }
 
-struct Out { sink: Sink, h: usize, kind: i32, name: string, err: Cell[Option[IoError]] }
+struct Out { sink: Sink, h: builder.Builder, kind: i32, name: string, err: Cell[Option[IoError]] }
 
 const OUT_STDOUT: i32 = 0;
 
@@ -3797,9 +3796,9 @@ function write_out(o: Out, n: i32): () {
   if n == 0 {
     return;
   }
-  let bytes = buf_take_bytes(o.h);
+  let bytes = o.h.take_bytes();
   if n < bytes.len() {
-    buf_push_bytes_range(o.h, bytes, n, bytes.len());
+    o.h.push_bytes_range(bytes, n, bytes.len());
   }
   if let Some(_) = o.err.get() {
     return;
@@ -3852,12 +3851,12 @@ function flush_stream(o: Out): () {
     }
     stream.set(gnu.Stdio { ...s, err: None });
   } else {
-    write_out(o, buf_len(o.h));
+    write_out(o, o.h.len());
   }
 }
 
 function settle(o: Out): () {
-  let n = buf_len(o.h);
+  let n = o.h.len();
   if o.kind == OUT_STDERR {
     write_out(o, n);
   } else if o.kind == OUT_STDOUT {
@@ -3913,23 +3912,23 @@ function emit_line(r: Run, dest: i32, s: string, end: i32): () {
     list_field(r.outs, o, stream, if end == 0 { "\x00" } else { "\n" }, 0);
     return;
   }
-  buf_push(o.h, s);
-  buf_push_byte(o.h, end);
+  o.h.push(s);
+  o.h.push_byte(end);
   settle(o);
 }
 
 // The bytes of a name in -ls: C escapes for control bytes, and a backslash
 // before a space, a quote and a backslash.
 function ls_quote(s: string): string {
-  let h = buf_new(s.len() + 8);
+  let h = builder.new(s.len() + 8);
   let i = 0;
   while i < s.len() {
     let c = s[i] as i32;
     if c == 32 || c == 34 || c == 92 {
-      buf_push_byte(h, 92);
-      buf_push_byte(h, c);
+      h.push_byte(92);
+      h.push_byte(c);
     } else if c >= 33 && c < 127 {
-      buf_push_byte(h, c);
+      h.push_byte(c);
     } else {
       let letter = match c {
         8 => 98,
@@ -3939,13 +3938,13 @@ function ls_quote(s: string): string {
         13 => 114,
         _ => 0,
       };
-      buf_push_byte(h, 92);
+      h.push_byte(92);
       if letter > 0 {
-        buf_push_byte(h, letter);
+        h.push_byte(letter);
       } else {
-        buf_push_byte(h, 48 + c / 64);
-        buf_push_byte(h, 48 + c / 8 % 8);
-        buf_push_byte(h, 48 + c % 8);
+        h.push_byte(48 + c / 64);
+        h.push_byte(48 + c / 8 % 8);
+        h.push_byte(48 + c % 8);
       }
     }
     i += 1;
@@ -4069,7 +4068,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
       if let Listed(stream) = o.sink {
         list_result(r.outs, o, stream, stream.get().fwrite_bytes(piece.text), FORMAT_STAGE);
       } else {
-        buf_push_bytes_range(h, piece.text, 0, piece.text.len());
+        h.push_bytes_range(piece.text, 0, piece.text.len());
       }
       continue;
     }
@@ -4084,7 +4083,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
     if let Listed(stream) = o.sink {
       list_field(r.outs, o, stream, s, FORMAT_STAGE);
     } else {
-      buf_push(h, s);
+      h.push(s);
     }
   }
   settle(o);
@@ -4615,17 +4614,20 @@ function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[(), IoError] 
 }
 
 function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.Outcome): Run {
-  if res.errno != 0 {
-    let keep = r.status;
-    let r1 = report(r, q(cmd) + ": " + errno.text(res.errno));
-    return Run { ...r1, status: if spec.plus { 1 } else { keep } };
-  }
-  if res.signal != 0 {
+  let end = match res {
+    cmdline.Ended(_, end) => end,
+    cmdline.NotStarted(f) => {
+      let keep = r.status;
+      let r1 = report(r, q(cmd) + ": " + errno.text(f.errno));
+      return Run { ...r1, status: if spec.plus { 1 } else { keep } };
+    },
+  };
+  if let Some(sig) = end.signal() {
     let keep2 = r.status;
-    let r2 = report(r, q(cmd) + " terminated by signal " + res.signal.to_string());
+    let r2 = report(r, q(cmd) + " terminated by signal " + sig.number().to_string());
     return Run { ...r2, status: if spec.plus { 1 } else { keep2 } };
   }
-  if res.code != 0 && spec.plus {
+  if end != process.Exited(0) && spec.plus {
     return Run { ...r, status: 1 };
   }
   r
@@ -4669,7 +4671,11 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
   let res = run_traced(p, argv, dir, spec.ask);
   let r2 = exec_outcome(r, spec, argv[0], res);
   exit_trace(p, res);
-  set_ok(r2, res.errno == 0 && res.signal == 0 && res.code == 0)
+  let ok = match res {
+    cmdline.Ended(_, end) => end == process.Exited(0),
+    cmdline.NotStarted(_) => false,
+  };
+  set_ok(r2, ok)
 }
 
 // A command, with the trace of -D exec before it starts.
@@ -4687,10 +4693,17 @@ function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Ou
 // The trace of -D exec after a command ends. A command that could not
 // start ends with status 1, as GNU's child does. A signal has no trace.
 function exit_trace(p: Prog, res: cmdline.Outcome): () {
-  if (p.o.dbg & D_EXEC) != 0 && res.signal == 0 {
-    let code = if res.errno != 0 { 1 } else { res.code };
-    dbg_out("DebugExec: process (PID=" + res.pid.to_string() + ") terminated with exit status: " + code.to_string() + "\n");
+  if (p.o.dbg & D_EXEC) == 0 {
+    return;
   }
+  let (pid, code) = match res {
+    cmdline.Ended(pid, process.Exited(code)) => (pid.number(), code),
+    cmdline.Ended(_, _) => {
+      return;
+    },
+    cmdline.NotStarted(f) => (f.pid.map_or(-1, (pid: process.Pid): i32 => pid.number()), 1),
+  };
+  dbg_out("DebugExec: process (PID=" + pid.to_string() + ") terminated with exit status: " + code.to_string() + "\n");
 }
 
 function add_to_batch(p: Prog, own r0: Run, x: i32, dir: string, arg: string): Run {
@@ -5391,7 +5404,7 @@ function main(): i32 {
     paths = paths.append(argv[i]);
     i += 1;
   }
-  let stdout_out = Out { sink: Direct(stdout()), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
+  let stdout_out = Out { sink: Direct(stdout()), h: builder.new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while ps.i < ps.argv.len() {
     ps = parse_one(ps);
@@ -5489,14 +5502,11 @@ function finish(r: Run, cleanup: bool): i32 {
         status = 1;
       }
     }
-    if o.kind != OUT_STDOUT {
-      buf_free(o.h);
-    }
+    if o.kind != OUT_STDOUT {}
     k += 1;
   }
   let so = r.outs[0];
   flush_stream(so);
-  buf_free(so.h);
   if let Some(e2) = so.err.get() {
     if !cleanup {
       gnu.error("write error: " + why(e2));

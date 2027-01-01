@@ -4,6 +4,7 @@ import "std/string";
 import "./lib/gnu";
 import "./lib/signals";
 import "std/signal";
+import "std/errno";
 
 function help_text(): string {
   let out = "";
@@ -137,9 +138,12 @@ function run_list(args: string[], table: bool): i32 {
 }
 
 function send(pid: i32, what: signals.Operand): Result[(), IoError] {
+  let Some(to) = signal.target_of(pid) else {
+    return Err(Other("", "No such process", errno.ESRCH));
+  };
   match what {
-    signals.Exit => signal.probe(pid),
-    signals.Sent(sig) => signal.send(pid, sig),
+    signals.Exit => signal.probe(to),
+    signals.Sent(sig) => signal.send_to(to, sig),
   }
 }
 

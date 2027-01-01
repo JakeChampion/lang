@@ -120,3 +120,165 @@ function main(): i32 {
 		`let n: u8 = 1; let q: u8 = two(Some(3), () => 4) << n;`,
 	})
 }
+
+// A literal that an i32 cannot hold also follows the type that the call
+// settles, and so does a literal beside a local in the other argument.
+func TestSelfHostCheckWideLambdaResultAgreesWithGo(t *testing.T) {
+	before := `import "std/option";
+struct W[T] { v: T }
+function (w: W[T]) or(f: () => T): T { if true { w.v } else { f() } }
+function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function id[T](x: T): T { x }
+function main(): i32 {
+  let x: i32 = 3;
+  let y: u8 = 3; let z: f32 = 3.5;
+  `
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		`let q = two(Some(3), () => 5000000000);`,
+		`let q: i64 = two(Some(3), () => 5000000000);`,
+		`let q: u64 = two(Some(3), () => 5000000000);`,
+		`let q: u8 = two(Some(3), () => 5000000000);`,
+		`let q: i32 = two(Some(3), () => 5000000000);`,
+		`let q: f32 = two(Some(3), () => 5000000000);`,
+		`let q: f64 = two(Some(3.5), () => 5000000000);`,
+		`let q = two(Some(3.5), () => 5000000000);`,
+		`let q = two(Some(z), () => 5000000000);`,
+		`let q: u64 = two(Some(3), () => 5000000000) + 1;`,
+		`let q: u64[] = [two(Some(3), () => 5000000000)];`,
+		`let q = two(Some(3), () => 5000000000) + 1;`,
+		`let q = [two(Some(3), () => 5000000000)];`,
+		`let q = [1, two(Some(3), () => 5000000000)];`,
+		`let q: u64 = Some(3).unwrap_or_else(() => 5000000000);`,
+		`let q = Some(3).unwrap_or_else(() => 5000000000);`,
+		`let q = Some(x).unwrap_or_else(() => 5000000000);`,
+		`let q: u64 = two(Some(5000000000), () => 4);`,
+		`let q = two(Some(5000000000), () => 4);`,
+		`let m = Some(3); let q = two(m, () => 5000000000);`,
+		`let m = Some(3); let q: u64 = two(m, () => 5000000000);`,
+		`let q = two(Some(3), () => 5000000000); let r: i64 = q;`,
+		`let q = two(Some(3), () => 5000000000); let r = q;`,
+		`let f = () => 5000000000; let q = two(Some(3), f);`,
+		`let f = () => 5000000000; let q: u64 = f();`,
+		`let q = two(Some(3), () => -5000000000);`,
+		`let q: u64 = two(Some(3), () => -5000000000);`,
+		`let q = two(Some(3), () => if x > 1 { 4 } else { 5000000000 });`,
+		`let q: u64 = two(Some(3), () => if x > 1 { 4 } else { 5000000000 });`,
+		`let q = two(None, () => 5000000000);`,
+		`let q: u64 = two(None, () => 5000000000);`,
+		`let q = id(two(Some(3), () => 5000000000));`,
+		`let q: u64 = id(two(Some(3), () => 5000000000));`,
+		`let q = W { v: 3 }.or(() => 5000000000);`,
+		`let q: u64 = W { v: 3 }.or(() => 5000000000);`,
+		`print(two(Some(3), () => 5000000000));`,
+		`print(two(Some(3), () => 5000000000).to_string());`,
+		`let q = two(Some(3), () => 5000000000) > 4;`,
+		`let q = (two(Some(3), () => 5000000000), 1);`,
+		`let q: (u64, i32) = (two(Some(3), () => 5000000000), 1);`,
+		`let m = Some(3); let q = two(m, () => 4);`,
+		`let m = Some(3); let q: u8 = two(m, () => 4);`,
+		`let m = Some(3); let q = two(m, () => 4); let r: Option[u8] = m;`,
+		`let m = Some(3); let q = two(m, () => 4); let r: u8 = q;`,
+		`let m = Some(3); let q = m.unwrap_or_else(() => 5000000000);`,
+		`let m = Some(3); let q: u64 = m.unwrap_or_else(() => 5000000000);`,
+		`let m = 3; let q = two(Some(m), () => 5000000000);`,
+		`let m = 3; let q: u64 = two(Some(m), () => 5000000000);`,
+		`let g = (f: () => u64): u64 => f(); let q = g(() => 5000000000);`,
+		`let g = (f: () => i32): i32 => f(); let q = g(() => 5000000000);`,
+		`let q = (() => 5000000000)();`,
+		`let q: u64 = (() => 5000000000)();`,
+		`let q = Some(3).map((v) => 5000000000);`,
+		`let q: Option[u64] = Some(3).map((v) => 5000000000);`,
+		`let q = Some(3).map((v) => 5000000000).unwrap_or(4);`,
+		`let q: u64 = Some(3).map((v) => 5000000000).unwrap_or(4);`,
+		`let q = [1, 2].map((v) => 5000000000);`,
+		`let q: u64[] = [1, 2].map((v) => 5000000000);`,
+		`let q = [1, 2].fold(0, (a, b) => 5000000000);`,
+		`let q: u64 = [1, 2].fold(0, (a, b) => 5000000000);`,
+		`let q = two(Some((3, 1)), () => (5000000000, 1));`,
+		`let q: (u64, i32) = two(Some((3, 1)), () => (5000000000, 1));`,
+		`let m = (3, 1); let q = two(Some(m.0), () => 5000000000);`,
+		`let m = [3]; let q = two(Some(m[0]), () => 5000000000);`,
+		`let m = [3]; let q = two(Some(m[0]), () => 4); let r: u8[] = m;`,
+		`let m = W { v: 3 }; let q = m.or(() => 5000000000);`,
+		`let m = W { v: 3 }; let q = two(Some(m.v), () => 4); let r: u8 = m.v;`,
+		`let m = Some(3.5); let q = two(m, () => 4.5); let r: f32 = q;`,
+		`let m = Some(3.5); let q = two(m, () => 4.5); let r: Option[f32] = m;`,
+		`let m = Some(3); let q = two(m, () => 4); let r: Option[u8] = m; let s: u8 = q;`,
+		`let m = Some(3); let q = two(m, () => 4) + y;`,
+		`let m = Some(3); let q = two(m, () => 4) + 1; let r: u8 = q;`,
+		`let m = Some(3); let q = two(m, () => 4); let s = two(m, () => 5000000000);`,
+		`let m = Some(3); let q: u8 = two(m, () => 4); let s: i32 = two(m, () => 4);`,
+	})
+}
+
+// A minus before a call with a lambda argument, and a literal local beside
+// one, take the number type of the destination.
+func TestSelfHostCheckLambdaCallBesideLiteralLocalAgreesWithGo(t *testing.T) {
+	before := `import "std/option";
+struct W[T] { v: T }
+function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function id[T](x: T): T { x }
+function main(): i32 {
+  let x: i32 = 3;
+  let y: u8 = 3;
+  `
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		`let q: u8 = -two(Some(3), () => 4);`,
+		`let q: u8[] = [-two(Some(3), () => 4)];`,
+		`let q: u8[] = [-Some(3).unwrap_or(4)];`,
+		`let q: u8[] = [-id(3)];`,
+		`let q: u8[] = [1, -two(Some(3), () => 4)];`,
+		`let q: u8[] = [-(two(Some(3), () => 4) + 1)];`,
+		`let q: i16[] = [-two(Some(3), () => 4)];`,
+		`let q: f32[] = [-two(Some(3.5), () => 4.5)];`,
+		`let q: (u8, i32) = (-two(Some(3), () => 4), 1);`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: u8 = k + two(Some(3), () => 4);`,
+		`let k = 2; let q: u8 = id(3) + k;`,
+		`let k = 2; let q: u8 = Some(3).unwrap_or(4) + k;`,
+		`let k = 2; let q: u8[] = [two(Some(3), () => 4) + k];`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) * k + 1;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k; let r: u8 = k;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k; let r: i32 = k;`,
+		`let k = 2; let r: i32 = k; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: i64 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: f32 = two(Some(3.5), () => 4.5) + k;`,
+		`let k = 2.5; let q: f32 = two(Some(3.5), () => 4.5) + k;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k * 2;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + id(k);`,
+		`let t = (1, 2); let q: u8 = two(Some(3), () => 4) + t.0;`,
+		`let k = 2; let j = 3; let q: u8 = two(Some(k), () => j) + k;`,
+		`let k = 2; let q: u8 = two(Some(k), () => 4) + 1;`,
+		`let k = 2; let q = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q = two(Some(3), () => 4) + k; let r: u8 = q;`,
+		`let k = 300; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = 5000000000; let q: u64 = two(Some(3), () => 4) + k;`,
+		`let k = 5000000000; let q: i32 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: f32 = two(Some(3), () => 4) + k;`,
+		`let k = 2.5; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: bool = two(Some(3), () => 4) + k;`,
+		`let k = 2; let q: u8 = -(two(Some(3), () => 4) + k);`,
+		`let k = 2; let q: u8 = k - two(Some(k), () => k);`,
+		`let k = 2; let b: i64 = k; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = 2; let b: u8 = k; let q: u8 = two(Some(3), () => 4) + k;`,
+		`let k = [2]; let q: u8 = two(Some(3), () => 4) + k[0];`,
+		`let k = W { v: 2 }; let q: u8 = two(Some(3), () => 4) + k.v;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k + y;`,
+		`let k = 2; let q: u8 = two(Some(3), () => 4) + k + x;`,
+		`let k = two(Some(3), () => 4); let q: u8 = two(Some(3), () => 4) + k;`,
+		`let q: u8 = -two(Some(x), () => 4);`,
+		`let q: u8 = - -two(Some(3), () => 4);`,
+		`let q: u8 = -two(Some(300), () => 4);`,
+		`let q: bool = -two(Some(3), () => 4);`,
+		`let q: u8 = -id(two(Some(3), () => 4));`,
+		`let q: Option[u8] = Some(-two(Some(3), () => 4));`,
+		`let q: u8 = if x > 1 { -two(Some(3), () => 4) } else { 1 };`,
+		`let q: u8 = (() => 4)() + 1; let k = 2; let r: u8 = k + (() => 4)();`,
+		`let q: f32 = -id(3);`,
+		`let q: f32 = -Some(3).unwrap_or(4);`,
+		`let q: f32 = -(3);`,
+		`let q: f32 = two(Some(3), () => 4);`,
+		`let q: u8 = id(id(two(Some(3), () => 4))) + 1;`,
+		`let q: u8[] = [-id(two(Some(3), () => 4)), 1];`,
+	})
+}

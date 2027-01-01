@@ -46,7 +46,7 @@ func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
 		{"signal_ignore", "10", "signal.ignore(signal.sigusr1())"},
 		{"signal_mask", "0, 0 as i64", "signal.blocked()"},
 		{"signal_raise", "10", "signal.raise(signal.sigusr1())"},
-		{"signal_send", "1, 0", "signal.probe(1)"},
+		{"signal_send", "1, 0", "signal.probe(signal.OwnGroup)"},
 		{"signal_taken", "10", "signal.taken(signal.sigusr1())"},
 	} {
 		t.Run(tc.builtin, func(t *testing.T) {
@@ -372,8 +372,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 // A program controls a process through std/process.
 func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{
-		{`process_alive(1)`, `process.is_alive(1)`},
-		{`set_process_group(0, 0)`, `process.set_group(0, 0)`},
+		{`process_alive(1)`, `process.pid_of(1)`},
+		{`set_process_group(0, 0)`, `process.set_group(None, None)`},
 		{`priority()`, `process.niceness()`},
 		{`set_priority(5)`, `process.set_niceness(5)`},
 		{`rlimit_nofile()`, `process.max_open_files()`},
@@ -386,11 +386,11 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`proc_fork()`, `process.fork()`},
 		{`proc_exec("p", [])`, `process.exec("p", [])`},
 		{`proc_exec_as("p", [], [])`, `process.exec_as("p", [], [])`},
-		{`proc_waitpid(1)`, `process.wait_code(1)`},
-		{`proc_waitpid_nohang(1)`, `process.wait_code_now(1)`},
-		{`proc_waitpid_status(1)`, `process.wait_status(1)`},
+		{`proc_waitpid(1)`, `process.wait_for`},
+		{`proc_waitpid_nohang(1)`, `process.try_wait`},
+		{`proc_waitpid_status(1)`, `process.wait_for`},
 		{`proc_wait_any()`, `process.wait_any()`},
-		{`proc_wait_any_nohang()`, `process.wait_any_now()`},
+		{`proc_wait_any_nohang()`, `process.try_wait_any()`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

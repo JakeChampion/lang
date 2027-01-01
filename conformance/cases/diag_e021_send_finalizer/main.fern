@@ -1,0 +1,13 @@
+// spec: WK-01
+// The result of a worker is a copy in the heap of the parent, so a Builder
+// cannot be the result.
+
+import "std/builder";
+import "std/worker";
+
+function main(): i32 {
+    let w = worker.spawn((): builder.Builder => builder.new(64));
+    let b = w.join();
+    b.push("text");
+    return b.len();
+}

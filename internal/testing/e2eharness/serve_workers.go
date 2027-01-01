@@ -154,9 +154,9 @@ func ParentGoneProbe() string {
 import "std/async";
 import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid != 0) {
-        print(pid.to_string());
+    let Ok(forked) = process.fork() else { return 1; };
+    if let process.InParent(pid) = forked {
+        print(pid.number().to_string());
         return 0;
     }
     clock.sleep_millis(500 as i64);

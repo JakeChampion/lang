@@ -1,3 +1,5 @@
+import "std/builder";
+
 pub function s_ifmt(): u32 {
   0xf000 as u32
 }
@@ -92,10 +94,9 @@ pub function type_name(mode: u32, size: i64): string {
 }
 
 pub function type_letter(mode: u32): string {
-  let h = buf_new(1);
-  buf_push_byte(h, type_letter_byte(mode));
-  let letter = buf_take(h);
-  buf_free(h);
+  let h = builder.new(1);
+  h.push_byte(type_letter_byte(mode));
+  let letter = h.take();
   letter
 }
 

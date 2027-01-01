@@ -82,6 +82,7 @@ import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
+import "std/errno";
 import "std/process";
 
 function blank_line_map(src: string): bool[] {
@@ -812,11 +813,11 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
 // the loader enters at _start.
 function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
-  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_vaddr_pie(false));
+  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_off_kernel());
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "assembler", p.unknown);
   }
-  let tv = base + elf.elf_text_vaddr_pie(false) as i64;
+  let tv = base + elf.elf_text_off_kernel() as i64;
   let dv = base + elf.elf_data_vaddr_kernel(p.asm.text.len()) as i64;
   let gap = elf.elf_executable_relro_gap(p.relro_pad, elf.elf_page_align());
   p = arm64_native.arm64_relro_gap(p, gap);
@@ -6120,17 +6121,22 @@ function exec_and_wait(path: string, argv: string[]): i32 {
   for i in 1..argv.len() {
     rest = rest.append(argv[i]);
   }
-  let pid = process.fork();
-  if pid < 0 {
-    eprint("fern: -run: cannot start " + path + " (fork failed: " + util.i32_to_string(-pid) + ")");
-    return 1;
-  }
-  if pid == 0 {
-    let rc = process.exec(path, rest);
-    eprint("fern: -run: cannot execute " + path + " (" + util.i32_to_string(-rc) + ")");
+  let forked = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      eprint("fern: -run: cannot start " + path + " (fork failed: " + util.i32_to_string(errno.of(e)) + ")");
+      return 1;
+    },
+  };
+  let process.InParent(pid) = forked else {
+    let why = process.exec(path, rest);
+    eprint("fern: -run: cannot execute " + path + " (" + util.i32_to_string(errno.of(why)) + ")");
     exit(127);
+  };
+  match process.wait_for(pid) {
+    Ok(end) => end.code(),
+    Err(e) => -errno.of(e),
   }
-  process.wait_code(pid)
 }
 
 function run_built(target: platforms.Target, out: string, prog_args: string[], qemu: string): i32 {
@@ -6961,13 +6967,6 @@ function coverage_refusal(cover_on: bool, command: Command, target: platforms.Ta
 // An x86 Android executable uses PIE, like its ARM counterpart.
 function executable_pie(pie: bool, target: platforms.Target, shared: bool): bool {
   pie || target == platforms.X86AndroidTarget && !shared
-}
-
-function x86_executable_page_align(target: platforms.Target): i32 {
-  if target == platforms.X86AndroidTarget {
-    return elf.elf_x86_android_page_align();
-  }
-  elf.elf_x86_page_align()
 }
 
 function shared_refusal(shared: bool, target: platforms.Target, out_path: string, emit: emitforms.Form): string {
@@ -9365,7 +9364,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.arm64_elf_binary_pie(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
+      image = elfimage.arm64_android_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
       if image.len() == 0 {
         return 2;
       }
@@ -9489,7 +9488,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, x86_executable_page_align(target));
+      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, target == platforms.X86AndroidTarget);
       if image.len() == 0 {
         return 2;
       }

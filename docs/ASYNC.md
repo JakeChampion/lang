@@ -94,6 +94,10 @@ one `poll` for a read-only set, or a reactor made for the call, and the
 machine's monotonic clock decides `until`. Nothing outside a task
 answers `Cancelled`.
 
+`clock.sleep_millis` and `clock.sleep_nanos` also park a task, so the other
+tasks run during a sleep. In a cancelled task they return at once. Such a
+task can test `async.task_cancelled()` to stop its work.
+
 A deadline is an instant. So only the code that makes a deadline from a
 duration reads a clock, and it reads the clock that it was given.
 A handler takes the instant from its platform (`plat.instant()`, or the

@@ -526,17 +526,15 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
       None => {}
     }
   }
-  let pid = process.fork();
-  if pid == 0 {
-    process.exec(s.strip_program, [dest]);
-    exit(127);
-  }
-  if pid < 0 {
+  let Ok(forked) = process.fork() else {
     w = gnu.error_out(w, "fork system call failed");
     return StripOut { status: 1, out: w };
-  }
-  let status = process.wait_code(pid);
-  if status == 0 {
+  };
+  let process.InParent(pid) = forked else {
+    let _ = process.exec(s.strip_program, [dest]);
+    exit(127);
+  };
+  if let Ok(process.Exited(0)) = process.wait_for(pid) {
     return StripOut { status: 0, out: w };
   }
   w = gnu.error_out(w, "strip process terminated abnormally");

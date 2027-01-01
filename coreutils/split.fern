@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/errno";
 import "std/string";
@@ -439,11 +440,11 @@ function suffix_needed(n: u64, base: i32): i32 {
   w
 }
 
-struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: i32 }
+struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: Option[process.Pid] }
 
 function out_new(s: Settings, sfx: Suffix, to_stdout: bool): Out {
   let so = gnu.out_with(65536);
-  Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: 0 }
+  Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: None }
 }
 
 function out_name(own o: Out): (string, Out) {
@@ -496,7 +497,7 @@ function out_end(own o: Out): Out {
   if !o.open {
     return o;
   }
-  let ended = Out { ...o, w: io_buffered.buf_writer_new(stdout(), 0), open: false, pid: 0 };
+  let ended = Out { ...o, w: io_buffered.buf_writer_new(stdout(), 0), open: false, pid: None };
   if let Err(e) = o.w.close() {
     write_failed(o.s, o.so, o.name, e);
   }
@@ -515,10 +516,9 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   if lo == 0 && hi == bytes.len() {
     return bytes;
   }
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(bytes, lo, hi);
+  let out = h.take_bytes();
   out
 }
 
@@ -529,11 +529,10 @@ function join_bytes(left: u8[], right: u8[]): u8[] {
   if right.len() == 0 {
     return left;
   }
-  let h = buf_new(left.len() + right.len());
-  buf_push_bytes_range(h, left, 0, left.len());
-  buf_push_bytes_range(h, right, 0, right.len());
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(left.len() + right.len());
+  h.push_bytes_range(left, 0, left.len());
+  h.push_bytes_range(right, 0, right.len());
+  let out = h.take_bytes();
   out
 }
 
@@ -691,18 +690,17 @@ function drop_spool(path: string): () {
 function sized(s: Src, r: Reader): (Src, i64) {
   let (first, rest) = src_read(s, read_size());
   if first.len() > 0 && first.len() < read_size() {
-    let h = buf_new(first.len());
-    buf_push_bytes_range(h, first, 0, first.len());
-    while buf_len(h) < read_size() {
-      let (chunk, next) = src_read(rest, read_size() - buf_len(h));
+    let h = builder.new(first.len());
+    h.push_bytes_range(first, 0, first.len());
+    while h.len() < read_size() {
+      let (chunk, next) = src_read(rest, read_size() - h.len());
       rest = next;
       if chunk.len() == 0 {
         break;
       }
-      buf_push_bytes_range(h, chunk, 0, chunk.len());
+      h.push_bytes_range(chunk, 0, chunk.len());
     }
-    first = buf_take_bytes(h);
-    buf_free(h);
+    first = h.take_bytes();
   }
   if rest.eof {
     return (src_mem(r, s.name, first), first.len() as i64);
@@ -877,11 +875,11 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
 
 function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, bool) {
   let input = src;
-  let h = buf_new(prefix.len());
-  buf_push_bytes_range(h, prefix, 0, prefix.len());
+  let h = builder.new(prefix.len());
+  h.push_bytes_range(prefix, 0, prefix.len());
   let eof = false;
-  while buf_len(h) as u64 < budget {
-    let left = budget - buf_len(h) as u64;
+  while h.len() as u64 < budget {
+    let left = budget - h.len() as u64;
     let want = read_size();
     if left < want as u64 {
       want = left as i32;
@@ -892,13 +890,12 @@ function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Sr
       eof = true;
       break;
     }
-    buf_push_bytes_range(h, r.0, 0, r.0.len());
+    h.push_bytes_range(r.0, 0, r.0.len());
     if __memchr_bytes(r.0, sep, 0) >= 0 {
       break;
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   (bytes, input, eof)
 }
 
@@ -1041,7 +1038,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     return split_round_one(s, out, input);
   }
   let ws: Writer[] = [];
-  let pids: i32[] = [];
+  let pids: Option[process.Pid][] = [];
   let names: string[] = [];
   let live: bool[] = [];
   let i = 0 as u64;
@@ -1052,7 +1049,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     names = names.append(name);
     if s.elide {
       ws = ws.append(stdout());
-      pids = pids.append(0);
+      pids = pids.append(None);
       live = live.append(false);
     } else {
       out = out_verbose(out, name);
@@ -1065,7 +1062,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   }
   let n = names.len();
   let slot = 0;
-  let share_buf = buf_new(round_block());
+  let share_buf = builder.new(round_block());
   while true {
     let rd: (u8[], Src) = src_read(input, round_block());
     input = rd.1;
@@ -1095,10 +1092,10 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
         if e > 0 {
           from = ends[e - 1];
         }
-        buf_push_bytes_range(share_buf, buf, from, ends[e]);
+        share_buf.push_bytes_range(buf, from, ends[e]);
         e += n;
       }
-      let share = buf_take_bytes(share_buf);
+      let share = share_buf.take_bytes();
       let target = (slot + k) % n;
       if !live[target] {
         out = out_verbose(out, names[target]);
@@ -1112,7 +1109,6 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     }
     slot = (slot + completed) % n;
   }
-  buf_free(share_buf);
   let c = 0;
   while c < n {
     if live[c] {
@@ -1215,15 +1211,15 @@ function fail(so: io_buffered.BufWriter, msg: string, status: i32): () {
   exit(status);
 }
 
-struct Piece { w: Writer, pid: i32 }
+struct Piece { w: Writer, pid: Option[process.Pid] }
 
 function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
   if !s.filter {
-    return Piece { w: open_out(name), pid: 0 };
+    return Piece { w: open_out(name), pid: None };
   }
   if target_os() == "wasi" {
     fail(so, "--filter is not supported on this system", 1);
-    return Piece { w: stdout(), pid: 0 };
+    return Piece { w: stdout(), pid: None };
   } else {
     return spawn_filter(s, so, name);
   }
@@ -1238,25 +1234,31 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   }
   let p = open_pipe(so);
   let ep = open_pipe(so);
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = process.fork();
+  if let Ok(process.InChild) = forked {
     let _ = p.r.dup_onto(0);
     if s.sigpipe_default {
       let _ = signal.default(signal.SIGPIPE);
     }
-    let rc = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
-    let _ = ep.w.write((-rc).to_string());
+    let why = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
+    let _ = ep.w.write(errno.of(why).to_string());
     exit(127);
   }
-  if pid < 0 {
-    fail(so, "fork system call failed: " + errno.text(-pid), 1);
+  if let Err(e) = forked {
+    fail(so, "fork system call failed: " + gnu.io_error_text(e), 1);
   }
   let _ = p.r.close();
   let _ = ep.w.close();
   let en = exec_errno(ep.r);
   let _ = ep.r.close();
+  let pid = match forked {
+    Ok(process.InParent(child)) => Some(child),
+    _ => None,
+  };
   if en != 0 {
-    process.wait_status(pid);
+    if let Some(child) = pid {
+      let _ = process.wait_for(child);
+    }
     fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
   Piece { w: p.w, pid: pid }
@@ -1303,28 +1305,30 @@ function with_file(envp: string[], name: string): string[] {
   out.append("FILE=" + name)
 }
 
-function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  if pid <= 0 {
-    return;
-  }
+function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: Option[process.Pid]): () {
   if target_os() != "wasi" {
-    reap(s, so, name, pid);
+    if let Some(child) = pid {
+      reap(s, so, name, child);
+    }
   }
 }
 
-function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  let st = process.wait_status(pid);
-  if st < 0 {
-    fail(so, "waiting for child process: " + errno.text(-st), 1);
-  }
-  if let Some(sig) = signal.of(st & 127) {
+function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: process.Pid): () {
+  let end = match process.wait_for(pid) {
+    Ok(e) => e,
+    Err(e) => {
+      fail(so, "waiting for child process: " + gnu.io_error_text(e), 1);
+      return;
+    },
+  };
+  if let Some(sig) = end.signal() {
     if sig != signal.SIGPIPE {
       let signame = signals.name(sig).unwrap_or(sig.number().to_string());
       fail(so, "with FILE=" + gnu.quotef(name) + ", signal " + signame + " from command: " + s.command, 128 + sig.number());
     }
     return;
   }
-  let code = st >> 8 & 255;
+  let code = end.code();
   if code != 0 {
     fail(so, "with FILE=" + gnu.quotef(name) + ", exit " + code.to_string() + " from command: " + s.command, code);
   }

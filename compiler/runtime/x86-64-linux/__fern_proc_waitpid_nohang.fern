@@ -7,10 +7,5 @@ function __fern_proc_waitpid_nohang(pid: i32): i32 {
   if rc == 0 {
     return -1;
   }
-  let w = __load_i32(st);
-  let sig = w & 127;
-  if sig != 0 {
-    return sig + 128;
-  }
-  w >> 8 & 255
+  __load_i32(st)
 }

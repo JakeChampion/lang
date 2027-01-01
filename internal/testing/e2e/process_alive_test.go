@@ -14,16 +14,16 @@ function main(): i32 {
     // pid 1 exists on any system this runs on. When the caller is not root
     // the kernel answers EPERM, which is still a live process — a helper
     // that only accepted a zero return would fail here and nowhere else.
-    if (!process.is_alive(1)) { return 1; }
+    let Some(first) = process.pid_of(1) else { return 5; };
+    if (!process.is_alive(first)) { return 1; }
 
     // Above the kernel's own pid ceiling: ESRCH, and never a live process.
-    if (process.is_alive(4194304)) { return 2; }
+    let Some(none) = process.pid_of(4194304) else { return 6; };
+    if (process.is_alive(none)) { return 2; }
 
-    // kill(2) reads these as process GROUPS, not processes. Passing one
-    // through would answer a different question and report the caller's own
-    // group as alive.
-    if (process.is_alive(0)) { return 3; }
-    if (process.is_alive(0 - 1)) { return 4; }
+    // kill(2) reads these as process GROUPS, not processes.
+    if let Some(_) = process.pid_of(0) { return 3; }
+    if let Some(_) = process.pid_of(0 - 1) { return 4; }
     return 0;
 }
 `

@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/i64";
 import "std/option";
@@ -301,25 +302,23 @@ function read_block(r: Reader, n: i32): Result[u8[], IoError] {
   if second.len() == 0 {
     return Ok(first);
   }
-  let h = buf_new(n);
-  buf_push_bytes_range(h, first, 0, first.len());
-  buf_push_bytes_range(h, second, 0, second.len());
-  while buf_len(h) < n {
-    match r.read_chunk_bytes(n - buf_len(h)) {
+  let h = builder.new(n);
+  h.push_bytes_range(first, 0, first.len());
+  h.push_bytes_range(second, 0, second.len());
+  while h.len() < n {
+    match r.read_chunk_bytes(n - h.len()) {
       Ok(chunk) => {
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
       },
       Err(e) => {
-        buf_free(h);
         return Err(e);
       }
     }
   }
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let bytes = h.take_bytes();
   Ok(bytes)
 }
 
@@ -419,7 +418,7 @@ function decimal_width(value: u64): i32 {
   width
 }
 
-struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: bool, out: usize, output_size: i32, write_failed: bool, padding: i32, next_decimal: u64 }
+struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: bool, out: builder.Builder, out_made: bool, output_size: i32, write_failed: bool, padding: i32, next_decimal: u64 }
 
 function shared_stdin(inputs: Input[]): bool {
   inputs[0].name == "-" && inputs[1].name == "-"
@@ -442,15 +441,15 @@ function output_block_size(): i32 {
 }
 
 function flush_line(run: Run): Run {
-  let n = buf_len(run.out);
+  let n = run.out.len();
   if n <= run.output_size {
     return run;
   }
-  let bytes = buf_take_bytes(run.out);
+  let bytes = run.out.take_bytes();
   let count = n;
   if run.output_size > 0 {
     count = (n - 1) / run.output_size * run.output_size;
-    buf_push_bytes_range(run.out, bytes, count, n);
+    run.out.push_bytes_range(bytes, count, n);
   }
   if let Err(_) = stdout().write_bytes(bytes[:count]) {
     return Run { ...run, write_failed: true };
@@ -459,8 +458,7 @@ function flush_line(run: Run): Run {
 }
 
 function finish_output(run: Run): () {
-  let bytes = buf_take_bytes(run.out);
-  buf_free(run.out);
+  let bytes = run.out.take_bytes();
   if bytes.len() > 0 {
     if let Err(e) = stdout().write_bytes(bytes) {
       if !run.write_failed && !shared_stdin(run.inputs) {
@@ -476,47 +474,47 @@ function finish_output(run: Run): () {
 
 // Write one three-column octal byte, followed by its visible form for -b.
 // The first visible byte of -lb has a four-column field.
-function push_byte_field(out: usize, c: u8, show: bool, pad: bool): () {
-  buf_push_byte(out, if c >= 64u8 { 48 + (c >> 6u8) as i32 } else { 32 });
-  buf_push_byte(out, if c >= 8u8 { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
-  buf_push_byte(out, 48 + (c & 7u8) as i32);
+function push_byte_field(out: builder.Builder, c: u8, show: bool, pad: bool): () {
+  out.push_byte(if c >= 64u8 { 48 + (c >> 6u8) as i32 } else { 32 });
+  out.push_byte(if c >= 8u8 { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
+  out.push_byte(48 + (c & 7u8) as i32);
   if !show {
     return;
   }
-  buf_push(out, " ");
-  let start = buf_len(out);
+  out.push(" ");
+  let start = out.len();
   let v = c as i32;
   if v >= 128 {
-    buf_push(out, "M-");
+    out.push("M-");
     v -= 128;
   }
   if v < 32 || v == 127 {
-    buf_push(out, "^");
+    out.push("^");
     v = if v == 127 { 63 } else { v + 64 };
   }
-  buf_push_byte(out, v);
+  out.push_byte(v);
   if pad {
-    buf_push_range(out, "    ", 0, 4 - (buf_len(out) - start));
+    out.push_range("    ", 0, 4 - (out.len() - start));
   }
 }
 
 // report gives the first difference, at byte `at` of line `line`.
 function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
-  buf_push(run.out, run.inputs[0].name);
-  buf_push(run.out, " ");
-  buf_push(run.out, run.inputs[1].name);
+  run.out.push(run.inputs[0].name);
+  run.out.push(" ");
+  run.out.push(run.inputs[1].name);
   // GNU diffutils configured with --disable-nls uses the POSIX wording.
-  buf_push(run.out, if cfg.print_bytes { " differ: byte " } else { " differ: char " });
-  buf_push_decimal(run.out, at);
-  buf_push(run.out, ", line ");
-  buf_push_decimal(run.out, line);
+  run.out.push(if cfg.print_bytes { " differ: byte " } else { " differ: char " });
+  run.out.push_decimal(at);
+  run.out.push(", line ");
+  run.out.push_decimal(line);
   if cfg.print_bytes {
-    buf_push(run.out, " is ");
+    run.out.push(" is ");
     push_byte_field(run.out, a, true, false);
-    buf_push(run.out, " ");
+    run.out.push(" ");
     push_byte_field(run.out, b, true, false);
   }
-  buf_push(run.out, "\n");
+  run.out.push("\n");
   flush_line(run)
 }
 
@@ -527,14 +525,14 @@ function verbose_line(cfg: Cfg, run: Run, a: u8, b: u8, at: u64): Run {
   }
   if run.padding > 0 {
     // offset_width caps the largest offset at the signed file-size limit.
-    buf_push_range(run.out, "                   ", 0, run.padding);
+    run.out.push_range("                   ", 0, run.padding);
   }
-  buf_push_decimal(run.out, at);
-  buf_push(run.out, " ");
+  run.out.push_decimal(at);
+  run.out.push(" ");
   push_byte_field(run.out, a, cfg.print_bytes, true);
-  buf_push(run.out, " ");
+  run.out.push(" ");
   push_byte_field(run.out, b, cfg.print_bytes, false);
-  buf_push(run.out, "\n");
+  run.out.push("\n");
   flush_line(run)
 }
 
@@ -558,7 +556,7 @@ function compare_span(cfg: Cfg, run: Run, own a: u8[], b: u8[], n: i32): Run {
     let off = done + k;
     if !run.differ {
       if !cfg.quiet && !cfg.null_output {
-        run = Run { ...run, out: buf_new(0), output_size: output_block_size() };
+        run = Run { ...run, out_made: true, output_size: output_block_size() };
       }
       run = Run { ...run, differ: true };
     }
@@ -609,7 +607,7 @@ function at_eof(cfg: Cfg, run: Run, name: string): i32 {
 }
 
 function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
-  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: 0 as usize, output_size: 0, write_failed: false, padding: width - 1, next_decimal: 10u64 };
+  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: builder.new(0), out_made: false, output_size: 0, write_failed: false, padding: width - 1, next_decimal: 10u64 };
   let status = 0;
   // Even a zero-byte read can report an input error.
   while true {
@@ -634,7 +632,7 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
       break;
     }
   }
-  if run.out != 0 as usize {
+  if run.out_made {
     finish_output(run);
   }
   status

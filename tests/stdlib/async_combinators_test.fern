@@ -452,15 +452,36 @@ function parked_for(n: i64): i64 {
   n
 }
 
-// `async.park_until` parks a task, so a race does not wait for the long
-// wait.
+function slept_millis(n: i64): i64 {
+  clock.sleep_millis(n);
+  n
+}
+
+function slept_nanos(n: i64): i64 {
+  clock.sleep_nanos(n * 1000000);
+  n
+}
+
 function test_park_until_parks_a_task(): test.TestOutcome {
+  race_ends_first(parked_for)
+}
+
+function test_sleep_millis_parks_a_task(): test.TestOutcome {
+  race_ends_first(slept_millis)
+}
+
+function test_sleep_nanos_parks_a_task(): test.TestOutcome {
+  race_ends_first(slept_nanos)
+}
+
+// `waits` parks a task, so a race does not wait for the long wait.
+function race_ends_first(waits: (i64) => i64): test.TestOutcome {
   if !async.parks() {
     return test.pass();
   }
   let start = clock.instant();
-  let first = async.block_on(async.race([async.spawn((): i64 => parked_for(5)), async.spawn((): i64 => parked_for(3000))]));
-  let second = async.block_on(async.race([async.spawn((): i64 => parked_for(3000)), async.spawn((): i64 => parked_for(5))]));
+  let first = async.block_on(async.race([async.spawn((): i64 => waits(5)), async.spawn((): i64 => waits(3000))]));
+  let second = async.block_on(async.race([async.spawn((): i64 => waits(3000)), async.spawn((): i64 => waits(5))]));
   if first != Some((0, 5)) {
     return test.fail("the race did not answer the short wait in the first place");
   }
@@ -470,8 +491,7 @@ function test_park_until_parks_a_task(): test.TestOutcome {
   test.assert_elapsed_lt(start, ms(2000))
 }
 
-// A cancelled task does not wait in `async.park_until`, so a deadline ends a
-// task that waits.
+// A cancelled task does not wait, so a deadline ends a task that waits.
 function test_cancelled_task_does_not_park(): test.TestOutcome {
   if !async.parks() {
     return test.pass();
@@ -481,7 +501,7 @@ function test_cancelled_task_does_not_park(): test.TestOutcome {
   let slow: async.Future[i32] = async.spawn((): i32 => {
     let one = async.park_until(clock.instant().add(ms(3000)));
     naps.set(naps.get() + 1);
-    let two = async.park_until(clock.instant().add(ms(3000)));
+    clock.sleep_millis(3000);
     naps.set(naps.get() + 1);
     7
   });
@@ -523,6 +543,8 @@ function main(): i32 {
   r = r.it("sim: gather and race", test_sim_gather_and_race);
   r = r.it("parks agrees with a parked task", test_parks_agrees);
   r = r.it("park_until parks a task", test_park_until_parks_a_task);
+  r = r.it("sleep_millis parks a task", test_sleep_millis_parks_a_task);
+  r = r.it("sleep_nanos parks a task", test_sleep_nanos_parks_a_task);
   r = r.it("a cancelled task does not park", test_cancelled_task_does_not_park);
   r.finish()
 }

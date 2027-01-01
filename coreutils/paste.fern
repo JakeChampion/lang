@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/io_buffered";
@@ -89,9 +90,9 @@ function collapse(list: string): u32[] {
   out
 }
 
-function put_delimiter(h: usize, word: u32): () {
+function put_delimiter(h: builder.Builder, word: u32): () {
   while word != 0u32 {
-    buf_push_byte(h, (word as u8) as i32);
+    h.push_byte((word as u8) as i32);
     word >>= 8u32;
   }
 }
@@ -207,13 +208,13 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
       let j = __memchr_bytes(chunk, term, pos);
       if single_byte {
         if pending_term {
-          buf_push_byte(h, delims[0] as i32);
+          h.push_byte(delims[0] as i32);
         }
         // A final record terminator stays a terminator at EOF.
         pending_term = chunk[chunk.len() - 1] as i32 == term;
         let end = chunk.len() - (if pending_term { 1 } else { 0 });
         if j < 0 || j >= end || delims[0] as i32 == term {
-          buf_push_bytes_range(h, chunk, 0, end);
+          h.push_bytes_range(chunk, 0, end);
         } else {
           if table.len() == 0 {
             table = __alloc_u8(256);
@@ -225,10 +226,10 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
           if pending_term {
             chunk = chunk.truncate(end);
           }
-          buf_push_bytes_mapped(h, chunk, table);
+          h.push_bytes_mapped(chunk, table);
         }
         pos = chunk.len();
-        if buf_len(h) >= block_size() {
+        if h.len() >= block_size() {
           o = gnu.flush(o);
         }
         continue;
@@ -244,7 +245,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
           if !first_line {
             let word = delims[di];
             if word != 0u32 {
-              buf_push_byte(h, (word as u8) as i32);
+              h.push_byte((word as u8) as i32);
               if word > 255u32 {
                 put_delimiter(h, word >> 8u32);
               }
@@ -257,25 +258,25 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
           first_line = false;
           in_line = true;
         }
-        buf_push_bytes_range(h, chunk, pos, end);
+        h.push_bytes_range(chunk, pos, end);
       }
       pos = end;
       if terminated {
         pos += 1;
         in_line = false;
       }
-      if buf_len(h) >= block_size() {
+      if h.len() >= block_size() {
         o = gnu.flush(o);
       }
     }
-    buf_push_byte(h, term);
+    h.push_byte(term);
     if read_error.len() > 0 {
       o = gnu.error_out(o, read_error);
     }
     if !is_stdin {
       let _ = r.close();
     }
-    if buf_len(h) >= block_size() {
+    if h.len() >= block_size() {
       o = gnu.flush(o);
     }
   }
@@ -369,7 +370,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
             produced = true;
             somedone = true;
             if emitted < offsets[i] {
-              buf_push_bytes_range(h, separators, emitted, offsets[i]);
+              h.push_bytes_range(separators, emitted, offsets[i]);
               emitted = offsets[i];
             }
             let upto = w;
@@ -377,14 +378,14 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
               upto = w + 1;
               took_term = true;
             }
-            buf_push_bytes_range(h, ck, cp, upto);
+            h.push_bytes_range(ck, cp, upto);
             poss = poss.with(k, w + 1);
           }
         }
       }
       if live[i] && !whole {
         while poss[k] >= chunks[k].len() && !eofs[k] {
-          if buf_len(h) >= block_size() {
+          if h.len() >= block_size() {
             o = gnu.flush(o);
           }
           let piece: u8[] = [];
@@ -414,7 +415,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
           produced = true;
           somedone = true;
           if emitted < offsets[i] {
-            buf_push_bytes_range(h, separators, emitted, offsets[i]);
+            h.push_bytes_range(separators, emitted, offsets[i]);
             emitted = offsets[i];
           }
           let reading = true;
@@ -423,7 +424,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
               if eofs[k] {
                 reading = false;
               } else {
-                if buf_len(h) >= block_size() {
+                if h.len() >= block_size() {
                   o = gnu.flush(o);
                 }
                 let more: u8[] = [];
@@ -457,11 +458,11 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
                   upto = j + 1;
                   took_term = true;
                 }
-                buf_push_bytes_range(h, chunks[k], poss[k], upto);
+                h.push_bytes_range(chunks[k], poss[k], upto);
                 poss = poss.with(k, j + 1);
                 reading = false;
               } else {
-                buf_push_bytes_range(h, chunks[k], poss[k], chunks[k].len());
+                h.push_bytes_range(chunks[k], poss[k], chunks[k].len());
                 poss = poss.with(k, chunks[k].len());
               }
             }
@@ -486,28 +487,28 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
         }
         if i + 1 == files.len() {
           if somedone {
-            buf_push_bytes_range(h, separators, emitted, offsets[i]);
-            buf_push_byte(h, term);
+            h.push_bytes_range(separators, emitted, offsets[i]);
+            h.push_byte(term);
           }
         }
       } else {
         if i + 1 == files.len() {
           if !took_term {
-            buf_push_byte(h, term);
+            h.push_byte(term);
           }
         } else {
           let end = offsets[i + 1];
           if end == emitted + 1 {
-            buf_push_byte(h, separators[emitted] as i32);
+            h.push_byte(separators[emitted] as i32);
           } else if end > emitted {
-            buf_push_bytes_range(h, separators, emitted, end);
+            h.push_bytes_range(separators, emitted, end);
           }
           emitted = end;
         }
       }
       i += 1;
     }
-    if buf_len(h) >= block_size() {
+    if h.len() >= block_size() {
       o = gnu.flush(o);
     }
   }

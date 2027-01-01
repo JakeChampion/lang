@@ -929,7 +929,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
       if out.stderr.len() > 0 {
         now = State { ...now, warnings: now.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) };
       }
-      status = out.status;
+      status = out.exit.code();
     },
     Err(e) => {
       now = State { ...now, warnings: now.warnings.append(filterproc.cannot_start(line, e)) };
@@ -1469,11 +1469,11 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
       direct = false;
     }
   }
-  let ran = if direct { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
+  let ran = if direct { process.run(line, [], file) } else { process.run("/bin/sh", ["-c", line, line], file) };
   let _ = filesystem.remove(file);
   let _ = workdir.change(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
-  let (out, signal) = match ran {
+  let out = match ran {
     Ok(done) => done,
     Err(e) => {
       return (bytes, false, [filterproc.cannot_start(line, e), "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
@@ -1483,13 +1483,11 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   if out.stderr.len() > 0 {
     warnings = warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) });
   }
-  if out.status == 0 {
+  if out.exit == process.Exited(0) {
     return (out.stdout, true, warnings, "");
   }
-  if signal != 0 && signal != 2 && signal != 3 && signal != 13 {
-    warnings = warnings.append("error: " + line + " died of signal " + signal.to_string() + "\n");
-  }
-  (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "")
+  warnings = warnings.concat(filterproc.died(line, Ok(out.exit)));
+  (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.exit.code().to_string() + "\n").append(failed), "")
 }
 
 // Convert a stored blob to the working-tree bytes supplied to a display driver.

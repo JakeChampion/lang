@@ -222,11 +222,10 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
 }
 
 function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32, hi: i32, target: platforms.Target, cache_dir: string): i32 {
-  let pid = process.fork();
-  if pid < 0 {
+  let Ok(forked) = process.fork() else {
     return -1;
-  }
-  if pid == 0 {
+  };
+  let process.InParent(pid) = forked else {
     let argv: string[] = [
       entry_path, "-per-module-emit-all", "-out-dir", tmp,
       "-unit-range", util.i32_to_string(lo) + ":" + util.i32_to_string(hi),
@@ -236,10 +235,13 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
       argv = argv.append("-cache-dir");
       argv = argv.append(cache_dir);
     }
-    let rc = process.exec(self_exe, argv);
+    let _ = process.exec(self_exe, argv);
     exit(127);
+  };
+  match process.wait_for(pid) {
+    Ok(end) => end.code(),
+    Err(_) => -1,
   }
-  process.wait_code(pid)
 }
 
 function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {

@@ -102,7 +102,7 @@ pub function render(out: builder.Builder, src: u8[], o: Options): () {
 // bytes or more.
 pub function write(w: io_buffered.BufWriter, src: u8[], part: i32, o: Options): Result[io_buffered.BufWriter, IoError] {
   let d = blocks.parse_options(src, o.sourcepos, o.tables);
-  let out = w.pending();
+  let out = w.handle();
   let s = start(o);
   let q = w;
   for r in 0..d.count() {

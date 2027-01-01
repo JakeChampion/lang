@@ -10,9 +10,15 @@ This module runs a program as a child process, and collects all of its standard 
 
 ## Contracts
 
-`run` gives the bytes of the standard output and of the standard error, and the exit status: the exit code, or 128 and the number of the signal that stopped the child. It reads the pipes to their end, so the output has no limit of size. `run_with_signal` also returns the terminating signal number, or zero for an ordinary exit. This distinguishes an explicit exit code such as 137 from termination by signal 9. The function needs fork and exec, so it works only on a target with processes.
+`run` gives the bytes of the standard output and of the standard error, and how the child ended. It reads the pipes to their end, so the output has no limit of size. The function needs fork and exec, so it works only on a target with processes.
 
-`spawn` starts a child that runs while the caller writes to its standard input and reads its standard output. The child shares the standard error of the caller. `finish` closes the two pipes and waits for the child, and gives the exit status and the terminating signal as `run_with_signal` does. `wait` waits with the pipes open, and `close` then closes them. A write to a child that has closed its standard input raises SIGPIPE unless the caller ignores that signal.
+An `Exit` is how a process ended: `Exited` with its exit code, or `Killed` with the signal that stopped it. `Dumped` is a stop by a signal that also made a core dump. Thus an exit with the code 137 is not the same value as a stop by SIGKILL. `code` gives the one number that a shell gives for both: the exit code, or 128 and the number of the signal.
+
+A `Pid` is the identifier of a process, and it is 1 or more. Thus a caller cannot give the number 0 or a negative number, which the kernel reads as a group or as each process.
+
+A wait fails when the process has no such child. The kernel removes a child without a wait when the caller ignores the signal for the exit of a child.
+
+`spawn` starts a child that runs while the caller writes to its standard input and reads its standard output. The child shares the standard error of the caller. `finish` closes the two pipes and waits for the child, and gives its `Exit`. `wait` waits with the pipes open, and `close` then closes them. A write to a child that has closed its standard input raises SIGPIPE unless the caller ignores that signal.
 
 ## Executable example
 
@@ -35,7 +41,10 @@ function main(): i32 {
 // standard output and its standard error. It also controls a process: its
 // group, its niceness, its limit of open files and its core dumps.
 import "std/string";
+import "core/cmp";
 import "std/errno";
+import "std/process/child";
+pub use "std/process/child".{Pid, pid_of, Exit, is_alive, set_group, Forked, fork, wait_for, try_wait, wait_any, try_wait_any};
 
 <<the search of the program>>
 
@@ -50,9 +59,9 @@ import "std/errno";
 
 ```fern
 <<the search of the program>>=
-// The output of a child: its standard output, its standard error, and its
-// exit status.
-pub struct Output { stdout: u8[], stderr: u8[], status: i32 }
+// The output of a child: its standard output, its standard error, and how it
+// ended.
+pub struct Output { stdout: u8[], stderr: u8[], exit: child.Exit }
 
 // Keep PATH order. An existing file may fail to execute, for example
 // when its interpreter is missing. The child then tries the next entry.
@@ -99,14 +108,9 @@ The child moves the file to its standard input and the pipes to its standard out
 ```fern
 <<the run>>=
 // run runs `program` with the arguments `args`, and gives its output and
-// its exit status. The standard input of the child is the file `input`, or
+// how it ended. The standard input of the child is the file `input`, or
 // /dev/null when `input` is "". The argument 0 of the child is `program`.
 pub function run(program: string, args: string[], input: string): Result[Output, IoError] {
-  let (output, _) = run_with_signal(program, args, input)?;
-  Ok(output)
-}
-
-pub function run_with_signal(program: string, args: string[], input: string): Result[(Output, i32), IoError] {
   let paths = program_paths(program)?;
   let source = open_reader(if input == "" { "/dev/null" } else { input })?;
   defer source.close();
@@ -114,8 +118,7 @@ pub function run_with_signal(program: string, args: string[], input: string): Re
 }
 
 pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
-  let (output, _) = __proc_run(program_paths(program)?, program, args, source)?;
-  Ok(output)
+  __proc_run(program_paths(program)?, program, args, source)
 }
 
 // Set up all three pipes, releasing any already opened if the next fails.
@@ -144,25 +147,23 @@ function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   }
 }
 
-function __proc_run(paths: string[], program: string, args: string[], source: Reader): Result[(Output, i32), IoError] {
+function __proc_run(paths: string[], program: string, args: string[], source: Reader): Result[Output, IoError] {
   let (out, err, status) = __proc_pipes()?;
   defer out.r.close();
   defer err.r.close();
   defer status.r.close();
-  let pid = proc_fork();
-  if pid == 0 {
+  let forked = child.fork();
+  if let Ok(child.InChild) = forked {
     __proc_child(paths, [program].concat(args), source, out.w, Some(err.w), status.w);
   }
   let _ = out.w.close();
   let _ = err.w.close();
   let _ = status.w.close();
-  if pid < 0 {
-    return Err(Other("fork", program, -pid));
-  }
+  let pid = __child_of(forked)?;
   await_start(pid, status.r, program)?;
   let (stdout, stderr) = __proc_drain(out.r, err.r);
-  let (code, signal) = wait_pid(pid);
-  Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal))
+  let exit = child.wait_for(pid)?;
+  Ok(Output { stdout: stdout, stderr: stderr, exit: exit })
 }
 
 // The child: it moves its streams, and runs the program. With no `err`,
@@ -228,12 +229,12 @@ pub(package) function fail_child(status: Writer, step: string, code: i32): () {
 
 // await_start reads the pipe of the status to its end. It reaps a child
 // that sent an error, and gives that error.
-pub(package) function await_start(pid: i32, status: Reader, program: string): Result[(), IoError] {
+function await_start(pid: child.Pid, status: Reader, program: string): Result[(), IoError] {
   let failed = __proc_read_all(status);
   if failed.len() < 4 {
     return Ok(());
   }
-  wait_pid(pid);
+  let _ = child.wait_for(pid);
   let code = failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24;
   // The child wrote the name of the step from a string of this program.
   Err(__proc_error(unsafe { string_from_bytes_range_unchecked(failed, 4, failed.len()) }, code, program))
@@ -246,7 +247,7 @@ function __proc_exec(paths: string[], argv: string[], envp: string[]): i32 {
   let denied = false;
   let rc = errno.ENOENT;
   for path in paths {
-    rc = -proc_exec_as(path, argv, envp);
+    rc = errno.of(exec_as(path, argv, envp));
     if rc == errno.EACCES {
       denied = true;
     } else if rc != errno.ENOENT && rc != errno.ENOTDIR {
@@ -323,31 +324,6 @@ function __proc_chunk(r: Reader): u8[] {
     Err(_) => [],
   }
 }
-
-// wait_pid waits for the child `pid`. It gives the exit code, or 128 and
-// the number of the signal that stopped the child, and that number or zero.
-pub(package) function wait_pid(pid: i32): (i32, i32) {
-  let w = proc_waitpid_status(pid);
-  while w == -4 {
-    w = proc_waitpid_status(pid);
-  }
-  if w < 0 {
-    return (127, 0);
-  }
-  let signal = w & 127;
-  if signal == 0 { (w >> 8 & 255, 0) } else { (128 + signal, signal) }
-}
-
-// try_wait_pid gives the exit status of the child `pid` when it stopped,
-// and None while it runs. The status is the exit code, or 128 and the
-// number of the signal that stopped the child.
-pub(package) function try_wait_pid(pid: i32): Option[i32] {
-  let status = proc_waitpid_nohang(pid);
-  if status == -1 {
-    return None;
-  }
-  Some(if status < 0 { 127 } else { status })
-}
 ```
 
 ### The child that runs beside the caller
@@ -358,7 +334,7 @@ The pipes close on `exec`, so the child holds only its own ends, and the end of 
 <<the child that runs beside the caller>>=
 // A child that `spawn` started: the caller writes to `stdin` and reads
 // `stdout` while it runs.
-pub struct Child { pid: i32, stdin: Writer, stdout: Reader }
+pub struct Child { pid: child.Pid, stdin: Writer, stdout: Reader }
 
 // spawn starts `program` with the arguments `args` and pipes to its
 // standard input and its standard output. The argument 0 of the child is
@@ -366,44 +342,48 @@ pub struct Child { pid: i32, stdin: Writer, stdout: Reader }
 pub function spawn(program: string, args: string[]): Result[Child, IoError] {
   let paths = program_paths(program)?;
   let (input, output, status) = __proc_pipes()?;
-  let pid = proc_fork();
-  if pid == 0 {
+  let forked = child.fork();
+  if let Ok(child.InChild) = forked {
     __proc_child(paths, [program].concat(args), input.r, output.w, None, status.w);
   }
   let _ = input.r.close();
   let _ = output.w.close();
   let _ = status.w.close();
-  if pid < 0 {
-    let _ = input.w.close();
-    let _ = output.r.close();
-    let _ = status.r.close();
-    return Err(Other("fork", program, -pid));
-  }
-  let started = await_start(pid, status.r, program);
+  let started = started(forked, status.r, program);
   let _ = status.r.close();
-  if let Err(e) = started {
-    let _ = input.w.close();
-    let _ = output.r.close();
-    return Err(e);
+  match started {
+    Ok(pid) => {
+      return Ok(Child { pid: pid, stdin: input.w, stdout: output.r });
+    },
+    Err(e) => {
+      let _ = input.w.close();
+      let _ = output.r.close();
+      return Err(e);
+    }
   }
-  Ok(Child { pid: pid, stdin: input.w, stdout: output.r })
 }
 
-// finish closes the pipes of `c`, waits for it, and gives its exit status
-// and the signal that stopped it, or zero.
-pub function finish(own c: Child): (i32, i32) {
+// The child of `forked`, after its program started.
+pub(package) function started(forked: Result[child.Forked, IoError], status: Reader, program: string): Result[child.Pid, IoError] {
+  let pid = __child_of(forked)?;
+  await_start(pid, status, program)?;
+  Ok(pid)
+}
+
+// finish closes the pipes of `c`, waits for it, and gives its end.
+pub function finish(own c: Child): Result[child.Exit, IoError] {
   let pid = c.pid;
   close(c);
-  wait_pid(pid)
+  child.wait_for(pid)
 }
 
-// wait waits for `c` with its pipes open, and gives the same values as
+// wait waits for `c` with its pipes open, and gives the same value as
 // `finish`.
-pub function wait(c: Child): (i32, i32) {
-  wait_pid(c.pid)
+pub function wait(c: Child): Result[child.Exit, IoError] {
+  child.wait_for(c.pid)
 }
 
-// close closes the pipes of a child that `wait` gave the status of.
+// close closes the pipes of a child that `wait` gave the end of.
 pub function close(own c: Child): () {
   let _ = c.stdin.close();
   let _ = c.stdout.close();
@@ -416,22 +396,12 @@ A program reaches these builtins only through this module. They are reserved for
 
 A shell sends a signal to all processes of a group. A niceness is a number from -20 to 19. A process with a higher number gets less time from the processor.
 
+An Android app that targets API 29 or later cannot call `exec` on a file that it wrote: the kernel gives `EACCES`. The dynamic loader of the system can start such a file, so `exec` and `exec_as` try `/system/bin/linker64 PATH ARGS` when the kernel refuses an executable ELF file. `run`, `spawn` and `std/pty` start their children in the same way. Each executable that Fern builds for Android has the tables that the loader asks for.
+
 A core dump holds the memory of a process. `disable_dumps` calls `prctl(PR_SET_DUMPABLE, 0)` on Linux and Android, and sets the core size limit to zero on macOS.
 
 ```fern
 <<the control of a process>>=
-// A process with the id `pid` exists. The caller can have no permission to
-// send a signal to it. A `pid` of zero or less gives false.
-pub function is_alive(pid: i32): bool {
-  process_alive(pid)
-}
-
-// Moves the process `pid` to the group `group`. Zero as `pid` is the
-// caller, and zero as `group` is a group with the id of the process.
-pub function set_group(pid: i32, group: i32): Result[(), IoError] {
-  set_process_group(pid, group)
-}
-
 // The niceness of the caller.
 pub function niceness(): i32 {
   priority()
@@ -456,52 +426,74 @@ pub function reader_on(fd: i32): Result[Reader, IoError] {
   reader_from_fd(fd)
 }
 
-// Makes a child that is a copy of the caller. It gives 0 in the child, the id
-// of the child in the caller, or a negative error number.
-pub function fork(): i32 {
-  proc_fork()
+// The child of a `fork`, in the parent.
+function __child_of(forked: Result[child.Forked, IoError]): Result[child.Pid, IoError] {
+  match forked? {
+    child.InParent(pid) => {
+      return Ok(pid);
+    },
+    child.InChild => {
+      exit(127);
+    }
+  }
 }
 
 // Replaces the caller with the program at `path`, whose argument 0 is `path`.
-// It returns only when it fails, with a negative error number.
-pub function exec(path: string, args: string[]): i32 {
-  proc_exec(path, args)
+// It returns only when it fails, with the error.
+pub function exec(path: string, args: string[]): IoError {
+  exec_as(path, [path].concat(args), environ())
 }
 
 // The same as `exec`, with all the arguments in `argv` and the environment in
-// `envp`.
-pub function exec_as(path: string, argv: string[], envp: string[]): i32 {
-  proc_exec_as(path, argv, envp)
+// `envp`. Argument 0 is `path` when the loader of Android starts the program.
+pub function exec_as(path: string, argv: string[], envp: string[]): IoError {
+  let rc = proc_exec_as(path, argv, envp);
+  if target_os() == "android" && rc == -errno.EACCES && __proc_is_program(path) {
+    rc = proc_exec_as(LOADER, [LOADER, __proc_absolute(path)].concat(argv[1:]), envp);
+  }
+  __exec_error(path, -rc)
 }
 
-// Waits for the child `pid`, or for any child when `pid` is -1. The exit code,
-// 128 and the number of the signal that stopped the child, or a negative error
-// number.
-pub function wait_code(pid: i32): i32 {
-  proc_waitpid(pid)
+// The dynamic loader of a 64-bit Android.
+const LOADER: string = "/system/bin/linker64";
+
+// An ELF file that the system lets someone run.
+function __proc_is_program(path: string): bool {
+  let Ok(facts) = stat(path) else {
+    return false;
+  };
+  if !facts.is_file || (facts.mode as i32 & 73) == 0 {
+    return false;
+  }
+  let Ok(file) = open_reader(path) else {
+    return false;
+  };
+  defer file.close();
+  let Ok(head) = file.read_chunk_bytes(4) else {
+    return false;
+  };
+  head == [127 as u8, 69, 76, 70]
 }
 
-// The same as `wait_code`, but it gives -1 at once when the child runs.
-pub function wait_code_now(pid: i32): i32 {
-  proc_waitpid_nohang(pid)
+// The loader refuses a relative path.
+function __proc_absolute(path: string): string {
+  if path.starts_with("/") {
+    return path;
+  }
+  let Ok(here) = getcwd() else {
+    return "/proc/self/cwd/" + path;
+  };
+  here + "/" + path
 }
 
-// Waits for the child `pid` and gives the status word of the kernel, or a
-// negative error number.
-pub function wait_status(pid: i32): i32 {
-  proc_waitpid_status(pid)
-}
-
-// Waits for the next child that stops. The id is in the high 32 bits and the
-// status word of the kernel is in the low 32 bits. A negative value is an error
-// number.
-pub function wait_any(): i64 {
-  proc_wait_any()
-}
-
-// The same as `wait_any`, but it gives 0 at once when each child runs.
-pub function wait_any_now(): i64 {
-  proc_wait_any_nohang()
+function __exec_error(path: string, code: i32): IoError {
+  if code == errno.ENOENT {
+    return NotFound(path);
+  }
+  if code == errno.EACCES {
+    return PermissionDenied(path);
+  }
+  Other(path, errno.text(code), code)
 }
 
 // Runs `program` with the arguments `args`, writes the text `input` to its

@@ -1,5 +1,6 @@
 // The command lines of find's -exec family and of xargs: how many
 // arguments fit in one, how to run one, and how to ask before it runs.
+import "std/builder";
 import "std/filesystem";
 import "std/string";
 import "std/errno";
@@ -24,8 +25,11 @@ pub struct Spec { words: string[], offsets: i32[][], plus: bool, dir: bool, ask:
 // bytes of the whole command line.
 pub struct Batch { args: string[], size: i64, dir: string, limit: i64 }
 
-// How a command ended. `errno` is set when it could not start.
-pub struct Outcome { code: i32, signal: i32, errno: i32, pid: i32 }
+// Why a command did not start: an error number, and the process that could not
+// run it. There is no process when the system refused one.
+pub struct Failure { errno: i32, pid: Option[process.Pid] }
+
+pub enum Outcome { Ended(process.Pid, process.Exit), NotStarted(Failure) }
 
 // The standard input of a command: the one of the program, none, /dev/null
 // or the terminal.
@@ -109,18 +113,17 @@ pub function fill_template(word: string, offsets: [i32], width: i32, value: stri
   if offsets.len() == 1 && word.len() == width {
     return value;
   }
-  let h = buf_new(capacity);
+  let h = builder.new(capacity);
   let start = 0;
   for at in offsets {
     if start < at {
-      buf_push_range(h, word, start, at);
+      h.push_range(word, start, at);
     }
-    buf_push(h, value);
+    h.push(value);
     start = at + width;
   }
-  buf_push_range(h, word, start, word.len());
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  h.push_range(word, start, word.len());
+  let bytes = h.take_bytes();
   unsafe { string_from_bytes_unchecked(bytes) }
 }
 
@@ -236,7 +239,7 @@ pub function check_path_for_execdir(name: string): () {
 // after it is taken from a command that reads the rest.
 pub function read_reply(): Option[string] {
   let rd = stdin();
-  let h = buf_new(16);
+  let h = builder.new(16);
   let got = false;
   loop {
     match rd.read_chunk_bytes(1) {
@@ -248,15 +251,14 @@ pub function read_reply(): Option[string] {
         if b[0] == 10u8 {
           break;
         }
-        buf_push_byte(h, b[0] as i32);
+        h.push_byte(b[0] as i32);
       },
       Err(_) => {
         break;
       }
     }
   }
-  let b = buf_take_bytes(h);
-  buf_free(h);
+  let b = h.take_bytes();
   let s = unsafe { string_from_bytes_unchecked(b) };
   if !got {
     return None;
@@ -288,37 +290,54 @@ pub function ask(argv: string[], arg: string): bool {
 // `envp` is the environment of the command.
 pub function run(argv: string[], dir: string, close_stdin: bool, envp: string[]): Outcome {
   let mode = if close_stdin { STDIN_CLOSE } else { STDIN_KEEP };
-  let pid = start(argv, dir, mode, envp);
-  if pid.1 != 0 {
-    return Outcome { code: 1, signal: 0, errno: pid.1, pid: pid.0 };
+  let pid = match start(argv, dir, mode, envp) {
+    Ok(child) => child,
+    Err(f) => {
+      return NotStarted(f);
+    },
+  };
+  match process.wait_for(pid) {
+    Ok(end) => {
+      return Ended(pid, end);
+    },
+    Err(e) => {
+      gnu.error("error waiting for " + gnu.quotef(argv[0]) + ": " + gnu.io_error_text(e));
+      exit(1);
+    }
   }
-  wait(pid.0)
 }
 
 // Starts a command with the environment `envp`. The result is its process,
-// or the error that stopped it from starting.
-pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[]): (i32, i32) {
+// or the failure that stopped it from starting.
+pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[]): Result[process.Pid, Failure] {
   let ep = match process.new_pipe() {
     Ok(made) => made,
     Err(e) => {
-      return (-1, errno.of(e));
+      return Err(Failure { errno: errno.of(e), pid: None });
     },
   };
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = process.fork();
+  if let Ok(process.InChild) = forked {
     child(argv, dir, stdin_mode, envp, ep.w);
-  }
-  if pid < 0 {
-    return (-1, -pid);
   }
   let _ = ep.w.close();
   let failed = read_errno(ep.r);
   let _ = ep.r.close();
-  if failed != 0 {
-    process.wait_status(pid);
-    return (pid, failed);
+  match forked {
+    Ok(process.InParent(pid)) => {
+      if failed != 0 {
+        let _ = process.wait_for(pid);
+        return Err(Failure { errno: failed, pid: Some(pid) });
+      }
+      return Ok(pid);
+    },
+    Ok(process.InChild) => {
+      exit(1);
+    },
+    Err(e) => {
+      return Err(Failure { errno: errno.of(e), pid: None });
+    }
   }
-  (pid, 0)
 }
 
 // xargs --open-tty in the child. When the terminal does not open, GNU
@@ -400,18 +419,4 @@ function read_errno(r: Reader): i32 {
     i += 1;
   }
   v
-}
-
-// Waits for a process and says how it ended.
-pub function wait(pid: i32): Outcome {
-  let st = process.wait_status(pid);
-  Outcome { ...outcome_of(st), pid: pid }
-}
-
-pub function outcome_of(st: i32): Outcome {
-  let sig = st & 127;
-  if sig != 0 {
-    return Outcome { code: 128 + sig, signal: sig, errno: 0, pid: 0 };
-  }
-  Outcome { code: st >> 8 & 255, signal: 0, errno: 0, pid: 0 }
 }

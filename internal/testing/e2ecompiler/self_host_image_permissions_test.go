@@ -257,6 +257,18 @@ func TestSelfHostImagePermissions(t *testing.T) {
 					if code.Vaddr+code.Memsz > data.Vaddr {
 						t.Errorf("code [%#x,%#x) overlaps data at %#x", code.Vaddr, code.Vaddr+code.Memsz, data.Vaddr)
 					}
+					if strings.HasSuffix(tc.target, "-android") {
+						// The loader of Android protects a PT_GNU_RELRO range before the
+						// startup relocates it. The writable constant segment has the range.
+						if relro != nil {
+							t.Fatal("an Android executable has PT_GNU_RELRO")
+						}
+						for _, p := range f.Progs {
+							if p.Type == elf.PT_LOAD && p.Flags == elf.PF_R|elf.PF_W && p != data {
+								relro = p
+							}
+						}
+					}
 					if relro == nil {
 						t.Fatal("no PT_GNU_RELRO")
 					}
