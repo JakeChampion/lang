@@ -15,20 +15,8 @@ import (
 // androidNumberParams lists each `usize` parameter of a safe public function
 // of std/android and std/jni. Each one is a value, not an address.
 var androidNumberParams = map[string]string{
-	"std/android.fern.md tell arg":                "the argument of a command",
-	"std/jni.fern.md set_boolean_field value":     "a Java primitive",
-	"std/jni.fern.md set_byte_field value":        "a Java primitive",
-	"std/jni.fern.md set_char_field value":        "a Java primitive",
-	"std/jni.fern.md set_short_field value":       "a Java primitive",
-	"std/jni.fern.md set_int_field value":         "a Java primitive",
-	"std/jni.fern.md set_long_field value":        "a Java primitive",
-	"std/jni.fern.md set_static_long_field value": "a Java primitive",
-	"std/jni.fern.md jvalue_set_int v":            "a Java primitive",
-	"std/jni.fern.md write_field value":           "a Java primitive",
-	"std/jni.fern.md write_static_field value":    "a Java primitive",
-	"std/jni.fern.md jvalues args":                "untyped jvalue slots (#22457)",
-	"std/jni.fern.md call_object values":          "untyped jvalue slots (#22457)",
-	"std/jni.fern.md call_void values":            "untyped jvalue slots (#22457)",
+	"std/android.fern.md tell arg":     "the argument of a command",
+	"std/jni.fern.md jvalue_set_int v": "a Java primitive",
 }
 
 var (

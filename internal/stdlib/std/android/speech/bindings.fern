@@ -47,7 +47,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
@@ -101,7 +101,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
@@ -152,7 +152,7 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -217,7 +217,9 @@ pub function (c: SpeechRecognizerClass) release(e: jni.Env): () {
 // android.speech.SpeechRecognizer.cancel()V
 pub function (c: SpeechRecognizerClass) cancel(e: jni.Env, self: SpeechRecognizer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_cancel, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_cancel, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -235,7 +237,7 @@ pub function (c: SpeechRecognizerClass) create_on_device_speech_recognizer(e: jn
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), id, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(SpeechRecognizer { ref: got })
@@ -245,7 +247,7 @@ pub function (c: SpeechRecognizerClass) create_on_device_speech_recognizer(e: jn
 pub function (c: SpeechRecognizerClass) create_speech_recognizer(e: jni.Env, a0: Context): Result[SpeechRecognizer, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_speech_recognizer, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_create_speech_recognizer, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(SpeechRecognizer { ref: got })
@@ -254,7 +256,9 @@ pub function (c: SpeechRecognizerClass) create_speech_recognizer(e: jni.Env, a0:
 // android.speech.SpeechRecognizer.destroy()V
 pub function (c: SpeechRecognizerClass) destroy(e: jni.Env, self: SpeechRecognizer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_destroy, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_destroy, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -272,7 +276,7 @@ pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jn
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 1, c.class.borrow(), id, args);
+  let got = unsafe { jni.invoke_static(e, 1, c.class.borrow(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -282,7 +286,7 @@ pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jn
 pub function (c: SpeechRecognizerClass) is_recognition_available(e: jni.Env, a0: Context): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 1, c.class.borrow(), c.id_is_recognition_available, args);
+  let got = unsafe { jni.invoke_static(e, 1, c.class.borrow(), c.id_is_recognition_available, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -292,7 +296,9 @@ pub function (c: SpeechRecognizerClass) is_recognition_available(e: jni.Env, a0:
 pub function (c: SpeechRecognizerClass) set_recognition_listener(e: jni.Env, self: SpeechRecognizer, a0: RecognitionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_recognition_listener, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_recognition_listener, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -302,7 +308,9 @@ pub function (c: SpeechRecognizerClass) set_recognition_listener(e: jni.Env, sel
 pub function (c: SpeechRecognizerClass) start_listening(e: jni.Env, self: SpeechRecognizer, a0: Intent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_start_listening, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_start_listening, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -311,7 +319,9 @@ pub function (c: SpeechRecognizerClass) start_listening(e: jni.Env, self: Speech
 // android.speech.SpeechRecognizer.stopListening()V
 pub function (c: SpeechRecognizerClass) stop_listening(e: jni.Env, self: SpeechRecognizer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_stop_listening, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_stop_listening, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -408,7 +418,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -423,7 +433,7 @@ pub function (c: IntentClass) put_extra_string_string(e: jni.Env, self: Intent, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_put_extra_string_string, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_extra_string_string, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -436,7 +446,7 @@ pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, 0, self.object(), c.id_put_extra_string_boolean, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_extra_string_boolean, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -490,7 +500,7 @@ pub function (c: BundleClass) get_string_array_list(e: jni.Env, self: Bundle, a0
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_string_array_list, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_string_array_list, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
@@ -544,7 +554,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 pub function (c: ArrayListClass) get(e: jni.Env, self: ArrayList, a0: i32): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -553,7 +563,7 @@ pub function (c: ArrayListClass) get(e: jni.Env, self: ArrayList, a0: i32): Resu
 // java.util.ArrayList.size()I
 pub function (c: ArrayListClass) size(e: jni.Env, self: ArrayList): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_size, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_size, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -606,7 +616,7 @@ pub function (c: AtomicReferenceClass) release(e: jni.Env): () {
 // java.util.concurrent.atomic.AtomicReference.get()Ljava/lang/Object;
 pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -616,7 +626,9 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
 pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_set, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

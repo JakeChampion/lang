@@ -52,7 +52,7 @@ pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_object(args, 2, a2.object());
   jni.jvalue_set_int(args, 3, a3 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PendingIntent { ref: got })
@@ -65,7 +65,7 @@ pub function (c: PendingIntentClass) get_broadcast(e: jni.Env, a0: Context, a1: 
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_object(args, 2, a2.object());
   jni.jvalue_set_int(args, 3, a3 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_broadcast, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_broadcast, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PendingIntent { ref: got })
@@ -119,7 +119,7 @@ pub function (c: AppWidgetManagerClass) release(e: jni.Env): () {
 pub function (c: AppWidgetManagerClass) get_instance(e: jni.Env, a0: Context): Result[AppWidgetManager, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AppWidgetManager { ref: got })
@@ -130,7 +130,9 @@ pub function (c: AppWidgetManagerClass) update_app_widget(e: jni.Env, self: AppW
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_update_app_widget, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_update_app_widget, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -187,7 +189,7 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: string, a1: string): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(ComponentName { ref: got })
@@ -240,7 +242,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
 pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): Result[PackageManager, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_manager, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_manager, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PackageManager { ref: got })
@@ -249,7 +251,7 @@ pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): R
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -311,7 +313,7 @@ pub function (c: IntentClass) release(e: jni.Env): () {
 pub function (c: IntentClass) new_intent(e: jni.Env, a0: Intent): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new_intent, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new_intent, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -323,7 +325,7 @@ pub function (c: IntentClass) new_string(e: jni.Env, a0: string): Result[Intent,
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new_string, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new_string, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -332,7 +334,7 @@ pub function (c: IntentClass) new_string(e: jni.Env, a0: string): Result[Intent,
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -346,7 +348,7 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -361,7 +363,7 @@ pub function (c: IntentClass) set_class_name(e: jni.Env, self: Intent, a0: strin
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_class_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_class_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -415,7 +417,7 @@ pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_launch_intent_for_package, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_launch_intent_for_package, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -474,7 +476,7 @@ pub function (c: RemoteViewsClass) new(e: jni.Env, a0: string, a1: i32): Result[
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(RemoteViews { ref: got })
@@ -485,7 +487,9 @@ pub function (c: RemoteViewsClass) set_on_click_pending_intent(e: jni.Env, self:
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_set_on_click_pending_intent, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_on_click_pending_intent, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -496,7 +500,9 @@ pub function (c: RemoteViewsClass) set_text_view_text(e: jni.Env, self: RemoteVi
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1);
-  jni.invoke(e, 9, self.object(), c.id_set_text_view_text, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_text_view_text, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

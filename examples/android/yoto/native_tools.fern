@@ -19,16 +19,8 @@ function healthy(e: jni.Env, obj: usize): bool {
 }
 
 function network_flag(e: jni.Env, capabilities: jni.Object, name: string, value: i32): bool {
-  let cls = jni.get_object_class(e, capabilities);
-  defer jni.delete_local_class(e, cls);
-  let method = jni.get_method_id(e, cls.borrow(), name, "(I)Z");
-  if jni.check(e).is_err() {
-    return false;
-  }
-  let args = jni.jvalues([value as usize]);
-  let found = jni.call_boolean_method_a(e, capabilities, method, args);
-  jni.free_args(args);
-  jni.check(e).is_ok() && found != 0
+  let found = jni.call_boolean(e, capabilities, name, "(I)Z", [jni.Int(value)]);
+  jni.check(e).is_ok() && found
 }
 
 pub function on_wifi(ctx: android.App): bool {
@@ -38,7 +30,7 @@ pub function on_wifi(ctx: android.App): bool {
   let e = android.env(ctx);
   let service = jni.new_string(e, "connectivity");
   defer jni.delete_local_ref(e, service);
-  let manager = jni.call_object(e, android.activity_object(ctx), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [service.raw()]);
+  let manager = jni.call_object(e, android.activity_object(ctx), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [jni.Ref(service.object())]);
   if !healthy(e, manager.raw()) {
     return false;
   }
@@ -48,7 +40,7 @@ pub function on_wifi(ctx: android.App): bool {
     return false;
   }
   defer jni.delete_local_ref(e, network);
-  let caps = jni.call_object(e, manager.object(), "getNetworkCapabilities", "(Landroid/net/Network;)Landroid/net/NetworkCapabilities;", [network.raw()]);
+  let caps = jni.call_object(e, manager.object(), "getNetworkCapabilities", "(Landroid/net/Network;)Landroid/net/NetworkCapabilities;", [jni.Ref(network.object())]);
   if !healthy(e, caps.raw()) {
     return false;
   }
@@ -62,18 +54,15 @@ function create(e: jni.Env, cls: jni.Class): jni.Local {
   if !healthy(e, cls.raw()) {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  jni.new_object_a(e, cls, jni.get_method_id(e, cls, "<init>", "()V"), jni.no_args())
+  jni.new_object(e, cls, "()V", [])
 }
 
-function adapter(e: jni.Env, activity: usize): jni.Local {
+function adapter(e: jni.Env, activity: jni.Object): jni.Local {
   let cls = jni.find_class(e, "android/nfc/NfcAdapter");
   if !healthy(e, cls.raw()) {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let get = jni.get_static_method_id(e, cls.borrow(), "getDefaultAdapter", "(Landroid/content/Context;)Landroid/nfc/NfcAdapter;");
-  let args = jni.jvalues([activity]);
-  let obj = jni.call_static_object_method_a(e, cls.borrow(), get, args);
-  jni.free_args(args);
+  let obj = jni.call_static_object(e, cls.borrow(), "getDefaultAdapter", "(Landroid/content/Context;)Landroid/nfc/NfcAdapter;", [jni.Ref(activity)]);
   jni.delete_local_class(e, cls);
   if healthy(e, obj.raw()) { obj } else { unsafe { jni.local_from_raw(0 as usize) } }
 }
@@ -81,17 +70,16 @@ function adapter(e: jni.Env, activity: usize): jni.Local {
 pub function scan(ctx: android.App, enabled: bool): bool {
   let e = android.env(ctx);
   let activity = android.activity_object(ctx);
-  let nfc = adapter(e, activity.raw());
+  let nfc = adapter(e, activity);
   if nfc.is_null() {
     return false;
   }
   defer jni.delete_local_ref(e, nfc);
   if !enabled {
-    return jni.call_void(e, nfc.object(), "disableReaderMode", "(Landroid/app/Activity;)V", [activity.raw()]);
+    return jni.call_void(e, nfc.object(), "disableReaderMode", "(Landroid/app/Activity;)V", [jni.Ref(activity)]);
   }
   let adapter_class = jni.get_object_class(e, nfc.object());
-  let enabled_check = jni.get_method_id(e, adapter_class.borrow(), "isEnabled", "()Z");
-  let switched_on = jni.call_boolean_method_a(e, nfc.object(), enabled_check, jni.no_args()) != 0;
+  let switched_on = jni.call_boolean(e, nfc.object(), "isEnabled", "()Z", []);
   jni.delete_local_class(e, adapter_class);
   if !healthy(e, nfc.raw()) || !switched_on {
     return false;
@@ -101,18 +89,15 @@ pub function scan(ctx: android.App, enabled: bool): bool {
   if !healthy(e, reader.raw()) {
     return false;
   }
-  let ok = jni.call_void(e, nfc.object(), "enableReaderMode", "(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V", [activity.raw(), reader.raw(), 15 as usize, 0 as usize]);
+  let ok = jni.call_void(e, nfc.object(), "enableReaderMode", "(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V", [jni.Ref(activity), jni.Ref(reader.object()), jni.Int(15), jni.Ref(jni.null())]);
   jni.delete_local_ref(e, reader);
   jni.delete_local_class(e, cls);
   ok
 }
 
-function ndef_message(e: jni.Env, tag: usize): jni.Local {
+function ndef_message(e: jni.Env, tag: jni.Object): jni.Local {
   let cls = jni.find_class(e, "android/nfc/tech/Ndef");
-  let get = jni.get_static_method_id(e, cls.borrow(), "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;");
-  let args = jni.jvalues([tag]);
-  let tech = jni.call_static_object_method_a(e, cls.borrow(), get, args);
-  jni.free_args(args);
+  let tech = jni.call_static_object(e, cls.borrow(), "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;", [jni.Ref(tag)]);
   if !healthy(e, tech.raw()) {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
@@ -147,7 +132,7 @@ function tag_id(e: jni.Env, tag: jni.Object): string {
 @jni("dev.fern.storydeck.CardReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
 pub function discovered(e: jni.Env, reader: jni.Object, tag: jni.Object): () {
   let uid = tag_id(e, tag);
-  let message = ndef_message(e, tag.raw());
+  let message = ndef_message(e, tag);
   if !healthy(e, message.raw()) {
     publish_scan(e, uid + "|");
     return;
@@ -194,11 +179,11 @@ pub function record(ctx: android.App): Result[Recorder, string] {
   defer jni.delete_local_class(e, cls);
   let dest = jni.new_string(e, path);
   defer jni.delete_local_ref(e, dest);
-  let started = jni.call_void(e, obj.object(), "setAudioSource", "(I)V", [1 as usize])
-    && jni.call_void(e, obj.object(), "setOutputFormat", "(I)V", [2 as usize])
-    && jni.call_void(e, obj.object(), "setAudioEncoder", "(I)V", [3 as usize])
-    && jni.call_void(e, obj.object(), "setOutputFile", "(Ljava/lang/String;)V", [dest.raw()])
-    && jni.call_void(e, obj.object(), "setMaxDuration", "(I)V", [3600000 as usize])
+  let started = jni.call_void(e, obj.object(), "setAudioSource", "(I)V", [jni.Int(1)])
+    && jni.call_void(e, obj.object(), "setOutputFormat", "(I)V", [jni.Int(2)])
+    && jni.call_void(e, obj.object(), "setAudioEncoder", "(I)V", [jni.Int(3)])
+    && jni.call_void(e, obj.object(), "setOutputFile", "(Ljava/lang/String;)V", [jni.Ref(dest.object())])
+    && jni.call_void(e, obj.object(), "setMaxDuration", "(I)V", [jni.Int(3600000)])
     && jni.call_void(e, obj.object(), "prepare", "()V", [])
     && jni.call_void(e, obj.object(), "start", "()V", []);
   if !started {
@@ -231,8 +216,8 @@ pub function official_app(ctx: android.App): bool {
   }
   let pkg = jni.new_string(e, "com.yotoplay.yoto");
   let target = jni.new_string(e, "com.yotoplay.yoto.SplashActivity");
-  let configured = jni.call_object(e, intent.object(), "setClassName", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", [pkg.raw(), target.raw()]);
-  let launched = healthy(e, configured.raw()) && jni.call_void(e, activity, "startActivity", "(Landroid/content/Intent;)V", [intent.raw()]);
+  let configured = jni.call_object(e, intent.object(), "setClassName", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", [jni.Ref(pkg.object()), jni.Ref(target.object())]);
+  let launched = healthy(e, configured.raw()) && jni.call_void(e, activity, "startActivity", "(Landroid/content/Intent;)V", [jni.Ref(intent.object())]);
   for ref in [target, pkg, configured, intent] {
     jni.delete_local_ref(e, ref);
   }
