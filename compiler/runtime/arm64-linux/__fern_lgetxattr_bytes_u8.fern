@@ -21,17 +21,25 @@ function __fern_lgetxattr_bytes_u8(path: string, name: string): Result[i32[], Io
     i += 1;
   }
   __raw_store8(pathz, plen, 0);
-  let buf = __raw_alloc(65536);
-  let n = __syscall4(9, pathz as i64, namez as i64, buf as i64, 65536) as i32;
+  // The kernel allocates and clears a buffer of this size on each call.
+  let cap = 1024;
+  let buf = __raw_alloc(cap);
+  let n = __syscall4(9, pathz as i64, namez as i64, buf as i64, cap as i64) as i32;
+  if n == -34 {
+    let small = __raw_string(buf, cap);
+    cap = 65536;
+    buf = __raw_alloc(cap);
+    n = __syscall4(9, pathz as i64, namez as i64, buf as i64, cap as i64) as i32;
+  }
   let namez_own = __raw_string(namez, nlen + 1);
   let pathz_own = __raw_string(pathz, plen + 1);
   if n < 0 {
-    let buf_own = __raw_string(buf, 65536);
+    let buf_own = __raw_string(buf, cap);
     return Err(__fern_io_error(-n, __fern_path_copy(pathz_own, plen)));
   }
   let b = __raw_arr_box((n + 7) / 8);
   __store_i64(b, n as i64);
   __memcpy(b + 8, buf, n);
-  let buf_own = __raw_string(buf, 65536);
+  let buf_own = __raw_string(buf, cap);
   Ok(__raw_array(b))
 }
