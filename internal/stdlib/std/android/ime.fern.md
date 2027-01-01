@@ -365,11 +365,10 @@ const WORDS: i32 = 8;
 // The table of the class `class`, which this call makes when `make` is
 // true and the class has none. It is 0 when there is none.
 function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
-  let field = jni.get_static_field_id(e, class, "fern", "J");
+  let table = jni.static_long_field(e, class, "fern") as usize;
   if jni.check(e).is_err() {
     return 0 as usize;
   }
-  let table = jni.get_static_long_field(e, class, field);
   if table != 0 as usize || !make {
     return table;
   }
@@ -379,7 +378,7 @@ function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
       __store_i64(table + (k * 8) as usize, 0i64);
     }
   }
-  let set: usize = jni.set_static_long_field(e, class, field, table);
+  let set = jni.set_static_field(e, class, "fern", "J", jni.Long(table as i64));
   table
 }
 
@@ -486,15 +485,10 @@ function density(e: jni.Env, service: jni.Object): f32 {
   if jni.check(e).is_err() || metrics.is_null() {
     return 1.0 as f32;
   }
-  let class = jni.get_object_class(e, metrics.object());
-  let field = jni.get_field_id(e, class.borrow(), "density", "F");
-  let b: usize = jni.delete_local_class(e, class);
-  if jni.check(e).is_err() {
-    return 1.0 as f32;
-  }
-  let got = jni.get_float_field(e, metrics.object(), field);
-  let c: usize = jni.delete_local_ref(e, metrics);
-  got
+  let got = jni.float_field(e, metrics.object(), "density");
+  let known = jni.check(e).is_ok();
+  let b: usize = jni.delete_local_ref(e, metrics);
+  if known { got } else { 1.0f32 }
 }
 
 // Lets the window of the view go, after the loop gets its
@@ -516,11 +510,10 @@ function view_of(e: jni.Env, service: jni.Object, class_name: string, table: usi
   if jni.check(e).is_err() || class.is_null() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let Some(field) = jni.optional_static_field_id(e, class.borrow(), "fern", "J") else {
+  if !jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(table as i64)) {
     let dropped: usize = jni.delete_local_class(e, class);
     return unsafe { jni.local_from_raw(0 as usize) };
-  };
-  let set: usize = jni.set_static_long_field(e, class.borrow(), field, table);
+  }
   let made = jni.new_object(e, class.borrow(), VIEW_CTOR, [jni.Ref(service)]);
   let dropped: usize = jni.delete_local_class(e, class);
   if jni.check(e).is_err() {
@@ -565,13 +558,9 @@ pub unsafe function input_view(e: jni.Env, service: jni.Object, view_class: stri
 
 // The number of the int field `name` of `obj`, or 0.
 function int_field(e: jni.Env, obj: jni.Object, name: string): i32 {
-  let class = jni.get_object_class(e, obj);
-  let field = jni.get_field_id(e, class.borrow(), name, "I");
-  let dropped: usize = jni.delete_local_class(e, class);
-  if jni.check(e).is_err() {
-    return 0;
-  }
-  jni.get_int_field(e, obj, field)
+  let got = jni.int_field(e, obj, name);
+  let known = jni.check(e).is_ok();
+  if known { got } else { 0 }
 }
 
 // The onStartInputView of the service, with its EditorInfo.
@@ -913,11 +902,9 @@ function cursor_of(e: jni.Env, ic: jni.Object): i32 {
   if jni.check(e).is_err() || got.is_null() {
     return -1;
   }
-  let of = jni.get_object_class(e, got.object());
-  let place = (name: string): i32 => jni.get_int_field(e, got.object(), jni.get_field_id(e, of.borrow(), name, "I"));
-  let start = place("selectionStart");
-  let same = start == place("selectionEnd");
-  let from = place("startOffset");
+  let start = jni.int_field(e, got.object(), "selectionStart");
+  let same = start == jni.int_field(e, got.object(), "selectionEnd");
+  let from = jni.int_field(e, got.object(), "startOffset");
   if jni.check(e).is_ok() && same && start >= 0 && from >= 0 { from + start } else { -1 }
 }
 
@@ -1333,7 +1320,7 @@ function give_items(e: jni.Env, table: usize, text: string): () {
     if jni.check(e).is_err() || class.is_null() {
       return;
     }
-    let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), table);
+    let set = jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(table as i64));
     let nodes = jni.new_object(e, class.borrow(), "()V", []);
     if jni.check(e).is_err() || nodes.is_null() {
       return;

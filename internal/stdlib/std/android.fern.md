@@ -3759,9 +3759,8 @@ function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: bool
     return;
   }
   let class = held.borrow();
-  let id = jni.get_static_field_id(e, class, "fern", "J");
-  if last && jni.get_static_long_field(e, class, id) == ctx {
-    let f: usize = jni.set_static_long_field(e, class, id, 0 as usize);
+  if last && jni.static_long_field(e, class, "fern") as usize == ctx {
+    let cleared = jni.set_static_field(e, class, "fern", "J", jni.Long(0i64));
   }
   jni.delete_global_class(e, held);
 }
@@ -3770,7 +3769,7 @@ function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: bool
 // field `fern`.
 function static_context(env: jni.Env, thiz: jni.Object): usize {
   let class = jni.get_object_class(env, thiz);
-  let ctx = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
+  let ctx = jni.static_long_field(env, class.borrow(), "fern") as usize;
   let a: usize = jni.delete_local_class(env, class);
   ctx
 }
@@ -3899,7 +3898,7 @@ function context_object(e: jni.Env, obj: jni.Object, name: string, ctx: usize): 
     return (unsafe { jni.local_from_raw(0 as usize) }, unsafe { jni.global_class_from_raw(0 as usize) });
   }
   let it = new_plain(e, class.borrow());
-  let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), ctx);
+  let set = jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(ctx as i64));
   let global = jni.new_global_class(e, class.borrow());
   let a: usize = jni.delete_local_class(e, class);
   (it, global)
@@ -4424,7 +4423,7 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
     let delegate = new_plain(e, delegate_class.borrow());
     let provider = new_plain(e, tree_class.borrow());
     for class in [delegate_class, tree_class] {
-      let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), ctx);
+      let set = jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(ctx as i64));
     }
     views.set_accessibility_delegate(e, view, unsafe { bindings.view_accessibility_delegate_from_raw(delegate.raw()) })?;
     let at = new_tree(activity.raw(), jni.new_global_ref(e, view.object()), jni.new_global_ref(e, provider.object()), false);

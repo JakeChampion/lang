@@ -199,7 +199,7 @@ gets `classes.dex`, and a class that extends `android.app.NativeActivity` is
 its activity. `tests/android/dex` is an example that the emulator lane runs.
 
 To call back into the JVM, use `std/jni`. Its typed wrappers, such as
-`jni.get_version`, `jni.find_class` and `jni.get_int_field`, take a
+`jni.get_version`, `jni.find_class` and `jni.int_field`, take a
 `jni.Object` for each Java reference. A program cannot make a `jni.Object`
 from a number in safe code. The lookups take Fern strings, for example
 `jni.find_class(env, "java/lang/String")`. To return a Java string, use

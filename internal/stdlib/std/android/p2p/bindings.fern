@@ -684,7 +684,7 @@ pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.
 
 // android.net.wifi.p2p.WifiP2pConfig.deviceAddress
 pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pConfig): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_address) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -694,7 +694,9 @@ pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pCon
 pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  }
   jni.check(e)
 }
 
@@ -805,7 +807,7 @@ pub function (c: WifiP2pDeviceClass) release(e: jni.Env): () {
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceAddress
 pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_address) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -815,13 +817,15 @@ pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDev
 pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_address, text.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceName
 pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_device_name);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_device_name) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -831,19 +835,23 @@ pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice
 pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_device_name, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_device_name, text.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.status
 pub function (c: WifiP2pDeviceClass) status(e: jni.Env, self: WifiP2pDevice): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_status);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_status) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_status, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_status, value as usize);
+  }
   jni.check(e)
 }
 
@@ -899,37 +907,43 @@ pub function (c: WifiP2pInfoClass) release(e: jni.Env): () {
 
 // android.net.wifi.p2p.WifiP2pInfo.groupFormed
 pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
-  let got = jni.read_field(e, 1, self.object(), c.id_group_formed);
+  let got = unsafe { jni.read_field(e, 1, self.object(), c.id_group_formed) };
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
 
 pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
-  jni.write_field(e, 1, self.object(), c.id_group_formed, jni.jbool(value));
+  unsafe {
+    jni.write_field(e, 1, self.object(), c.id_group_formed, jni.jbool(value));
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.groupOwnerAddress
 pub function (c: WifiP2pInfoClass) group_owner_address(e: jni.Env, self: WifiP2pInfo): Result[InetAddress, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_group_owner_address);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_group_owner_address) };
   jni.check(e)?;
   Ok(InetAddress { ref: got })
 }
 
 pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_group_owner_address, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_group_owner_address, value.raw());
+  }
   jni.check(e)
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.isGroupOwner
 pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo): Result[bool, jni.JavaError] {
-  let got = jni.read_field(e, 1, self.object(), c.id_is_group_owner);
+  let got = unsafe { jni.read_field(e, 1, self.object(), c.id_is_group_owner) };
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
 
 pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: bool): Result[(), jni.JavaError] {
-  jni.write_field(e, 1, self.object(), c.id_is_group_owner, jni.jbool(value));
+  unsafe {
+    jni.write_field(e, 1, self.object(), c.id_is_group_owner, jni.jbool(value));
+  }
   jni.check(e)
 }
 

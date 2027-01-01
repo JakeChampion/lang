@@ -289,7 +289,7 @@ pub function (c: NotificationClass) release(e: jni.Env): () {
 
 // android.app.Notification.category
 pub function (c: NotificationClass) category(e: jni.Env, self: Notification): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_category);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_category) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -299,43 +299,51 @@ pub function (c: NotificationClass) category(e: jni.Env, self: Notification): Re
 pub function (c: NotificationClass) set_category(e: jni.Env, self: Notification, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_category, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_category, text.raw());
+  }
   jni.check(e)
 }
 
 // android.app.Notification.contentIntent
 pub function (c: NotificationClass) content_intent(e: jni.Env, self: Notification): Result[PendingIntent, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_content_intent);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_content_intent) };
   jni.check(e)?;
   Ok(PendingIntent { ref: got })
 }
 
 pub function (c: NotificationClass) set_content_intent(e: jni.Env, self: Notification, value: PendingIntent): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_content_intent, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_content_intent, value.raw());
+  }
   jni.check(e)
 }
 
 // android.app.Notification.extras
 pub function (c: NotificationClass) extras(e: jni.Env, self: Notification): Result[Bundle, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_extras);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_extras) };
   jni.check(e)?;
   Ok(Bundle { ref: got })
 }
 
 pub function (c: NotificationClass) set_extras(e: jni.Env, self: Notification, value: Bundle): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_extras, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_extras, value.raw());
+  }
   jni.check(e)
 }
 
 // android.app.Notification.flags
 pub function (c: NotificationClass) flags(e: jni.Env, self: Notification): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_flags);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_flags) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: NotificationClass) set_flags(e: jni.Env, self: Notification, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_flags, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_flags, value as usize);
+  }
   jni.check(e)
 }
 
@@ -855,13 +863,15 @@ pub function (c: ApplicationInfoClass) release(e: jni.Env): () {
 
 // android.content.pm.ApplicationInfo.flags
 pub function (c: ApplicationInfoClass) flags(e: jni.Env, self: ApplicationInfo): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_flags);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_flags) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: ApplicationInfoClass) set_flags(e: jni.Env, self: ApplicationInfo, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_flags, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_flags, value as usize);
+  }
   jni.check(e)
 }
 
@@ -911,7 +921,7 @@ pub function (c: PackageItemInfoClass) release(e: jni.Env): () {
 
 // android.content.pm.PackageItemInfo.name
 pub function (c: PackageItemInfoClass) name(e: jni.Env, self: PackageItemInfo): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_name);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_name) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -921,13 +931,15 @@ pub function (c: PackageItemInfoClass) name(e: jni.Env, self: PackageItemInfo): 
 pub function (c: PackageItemInfoClass) set_name(e: jni.Env, self: PackageItemInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_name, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_name, text.raw());
+  }
   jni.check(e)
 }
 
 // android.content.pm.PackageItemInfo.packageName
 pub function (c: PackageItemInfoClass) package_name(e: jni.Env, self: PackageItemInfo): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_package_name);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_package_name) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -937,7 +949,9 @@ pub function (c: PackageItemInfoClass) package_name(e: jni.Env, self: PackageIte
 pub function (c: PackageItemInfoClass) set_package_name(e: jni.Env, self: PackageItemInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_package_name, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_package_name, text.raw());
+  }
   jni.check(e)
 }
 
@@ -1120,13 +1134,15 @@ pub function (c: ResolveInfoClass) load_label(e: jni.Env, self: ResolveInfo, a0:
 
 // android.content.pm.ResolveInfo.activityInfo
 pub function (c: ResolveInfoClass) activity_info(e: jni.Env, self: ResolveInfo): Result[ActivityInfo, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_activity_info);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_activity_info) };
   jni.check(e)?;
   Ok(ActivityInfo { ref: got })
 }
 
 pub function (c: ResolveInfoClass) set_activity_info(e: jni.Env, self: ResolveInfo, value: ActivityInfo): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_activity_info, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_activity_info, value.raw());
+  }
   jni.check(e)
 }
 

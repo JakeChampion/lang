@@ -1006,69 +1006,6 @@ int main(int c, char** v){
 	}
 }
 
-func TestStdJNIFieldAccessors(t *testing.T) {
-	gcc, err := exec.LookPath("gcc")
-	if err != nil {
-		t.Skip("gcc not on PATH")
-	}
-	if runtime.GOARCH != "amd64" {
-		t.Skip("host is not amd64")
-	}
-	src := `import "std/jni";
-function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }); }
-function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }); }
-function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }).raw(); }
-function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }, v); }
-function g_sint(env: usize, cls: usize, j: usize): i32 { return jni.get_static_int_field(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.static_field_id_from_raw(0 as usize) }); }
-function arrlen(env: usize, cls: usize, j: usize, a: usize): i32 { return jni.get_array_length(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(a) }); }
-function main(): i32 { return 0; }`
-	exps := []string{"g_int", "g_long", "g_obj", "s_int", "g_sint", "arrlen"}
-	so := selfHostSharedX86(t, src, exps...)
-	dir := t.TempDir()
-	soPath := filepath.Join(dir, "libfern.so")
-	if err := os.WriteFile(soPath, so, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	loader := `#include <dlfcn.h>
-#include <stdio.h>
-static long fld;
-static long g100(void*e,long o,long f){(void)e;(void)o;(void)f;return fld;}
-static long g101(void*e,long o,long f){(void)e;(void)o;(void)f;return 0x1ffffffffL;}
-static long g95(void*e,long o,long f){(void)e;(void)o;(void)f;return 0xABC;}
-static long s109(void*e,long o,long f,long v){(void)e;(void)o;(void)f;fld=v;return 0;}
-static long g150(void*e,long c,long f){(void)e;(void)c;(void)f;return 555;}
-static long g171(void*e,long a){(void)e;(void)a;return 7;}
-int main(int c, char** v){
-  void* h = dlopen(v[1], RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
-  void* t[256]={0};
-  t[100]=(void*)g100; t[101]=(void*)g101; t[95]=(void*)g95;
-  t[109]=(void*)s109; t[150]=(void*)g150; t[171]=(void*)g171;
-  void* tp=t; void* env=&tp; long L=(long)env;
-  fld=42;
-  if(((int(*)(long,long,long))dlsym(h,"g_int"))(0,0,L)!=42) return 1;
-  if(((unsigned long(*)(long,long,long))dlsym(h,"g_long"))(0,0,L)!=0x1ffffffffUL) return 2;
-  if(((unsigned long(*)(long,long,long))dlsym(h,"g_obj"))(0,0,L)!=0xABC) return 3;
-  ((unsigned long(*)(long,long,long,long))dlsym(h,"s_int"))(0,0,L,99);
-  if(fld!=99) return 4;
-  if(((int(*)(long,long,long))dlsym(h,"g_sint"))(0,0,L)!=555) return 5;
-  if(((int(*)(long,long,long,long))dlsym(h,"arrlen"))(0,0,L,0)!=7) return 6;
-  return 42;
-}`
-	cPath := filepath.Join(dir, "loader.c")
-	if err := os.WriteFile(cPath, []byte(loader), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ld := filepath.Join(dir, "loader")
-	if out, err := exec.Command(gcc, cPath, "-ldl", "-o", ld).CombinedOutput(); err != nil {
-		t.Fatalf("gcc loader: %v\n%s", err, out)
-	}
-	cmd := exec.Command(ld, soPath)
-	out, _ := cmd.CombinedOutput()
-	if code := cmd.ProcessState.ExitCode(); code != 42 {
-		t.Fatalf("field accessor dispatch = %d, want 42 (out=%q)", code, out)
-	}
-}
-
 func TestAsBytesInSharedLib(t *testing.T) {
 	gcc, err := exec.LookPath("gcc")
 	if err != nil {
@@ -1123,9 +1060,9 @@ func TestStdJNIFloatFieldAccessors(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function p_float(env: usize, cls: usize, j: usize): i32 { return (jni.get_float_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) * (4.0 as f32)) as i32; }
-function p_double(env: usize, cls: usize, j: usize): i32 { return (jni.get_double_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) * 4.0) as i32; }
-function p_sdouble(env: usize, cls: usize, j: usize): i32 { return (jni.get_static_double_field(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.static_field_id_from_raw(0 as usize) }) * 4.0) as i32; }
+function p_float(env: usize, cls: usize, j: usize): i32 { return (unsafe { jni.get_float_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) } * (4.0 as f32)) as i32; }
+function p_double(env: usize, cls: usize, j: usize): i32 { return (unsafe { jni.get_double_field(unsafe { jni.env_from_raw(j) }, jni.null(), unsafe { jni.field_id_from_raw(0 as usize) }) } * 4.0) as i32; }
+function p_sdouble(env: usize, cls: usize, j: usize): i32 { return (unsafe { jni.get_static_double_field(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(0 as usize) }, unsafe { jni.static_field_id_from_raw(0 as usize) }) } * 4.0) as i32; }
 function main(): i32 { return 0; }`
 	exps := []string{"p_float", "p_double", "p_sdouble"}
 	so := selfHostSharedX86(t, src, exps...)
@@ -1862,8 +1799,8 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 	for _, tc := range []struct{ name, expr, want string }{
 		{"a static method on an object", "jni.call_object_method_a(e, o, jni.get_static_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.MethodId, got jni.StaticMethodId"},
 		{"a method on a class", "jni.call_static_object_method_a(e, c, jni.get_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.StaticMethodId, got jni.MethodId"},
-		{"a method as a field", "jni.get_object_field(e, o, jni.get_method_id(e, c, \"m\", \"()V\"))", "expected jni.FieldId, got jni.MethodId"},
-		{"a static field on an object", "jni.get_object_field(e, o, jni.get_static_field_id(e, c, \"m\", \"I\"))", "expected jni.FieldId, got jni.StaticFieldId"},
+		{"a method as a field", "unsafe { jni.read_field(e, 0, jni.null(), jni.get_method_id(e, c, \"m\", \"()V\")) }", "expected jni.FieldId, got jni.MethodId"},
+		{"a static field on an object", "unsafe { jni.read_field(e, 0, jni.null(), jni.get_static_field_id(e, c, \"m\", \"I\")) }", "expected jni.FieldId, got jni.StaticFieldId"},
 		{"an object as a class", "jni.alloc_object(e, o)", "expected jni.Class, got usize"},
 		{"a member that a device can lack", "jni.call_object_method_a(e, o, jni.optional_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.MethodId, got Option[jni.MethodId]"},
 		{"an object as the environment", "jni.alloc_object(o, c)", "expected jni.Env, got usize"},
@@ -1881,6 +1818,7 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 		{"a number as an argument", "jni.call_void(e, unsafe { jni.object_from_raw(o) }, \"setTag\", \"(Ljava/lang/Object;)V\", [4194304 as usize]) as usize", "expected jni.Value, got usize"},
 		{"a number in a jvalue array", "jni.jvalues([o]).raw()", "expected jni.Value, got usize"},
 		{"a raw call in safe code", "jni.call_object_method_a(e, unsafe { jni.object_from_raw(o) }, jni.get_method_id(e, c, \"m\", \"()V\"), jni.no_args()).raw()", "unsafe function \"jni.call_object_method_a\" is called outside an unsafe block"},
+		{"a raw read of a field in safe code", "jni.read_field(e, 0, jni.null(), jni.get_field_id(e, c, \"m\", \"I\"))", "unsafe function \"jni.read_field\" is called outside an unsafe block"},
 		{"a local class deleted as an object", "jni.delete_local_ref(e, l)", "expected jni.Local, got jni.LocalClass"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")

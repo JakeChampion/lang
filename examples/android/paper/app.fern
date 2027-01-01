@@ -541,8 +541,7 @@ function default_allowed(ctx: android.App): string[] {
 // whose global reference Filter.fern holds. A PendingIntent cannot go in a
 // file, so the intents last as long as the process.
 function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
-  let field = jni.get_static_field_id(e, class, "fern", "J");
-  let map = jni.get_static_long_field(e, class, field);
+  let map = jni.static_long_field(e, class, "fern") as usize;
   if map != 0 as usize {
     return map;
   }
@@ -552,7 +551,7 @@ function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
   }
   let global = jni.new_global_ref(e, fresh.object());
   drop(e, fresh.local());
-  let set = jni.set_static_long_field(e, class, field, global.raw());
+  let set = jni.set_static_field(e, class, "fern", "J", jni.Long(global.raw() as i64));
   global.raw()
 }
 
@@ -737,7 +736,7 @@ function send_held(ctx: android.App, e: jni.Env, j: bindings.Classes, key: strin
   if failed(e) || class.is_null() {
     return false;
   }
-  let map = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  let map = jni.static_long_field(e, class.borrow(), "fern") as usize;
   jni.delete_local_class(e, class);
   if map == 0 as usize {
     return false;
@@ -792,9 +791,8 @@ pub function stopper_unbind(env: jni.Env, thiz: jni.Object, intent: jni.Object):
 // reference that the field held.
 function set_stopper(env: jni.Env, thiz: jni.Object, service: usize): () {
   let class = jni.get_object_class(env, thiz);
-  let field = jni.get_static_field_id(env, class.borrow(), "fern", "J");
-  let old = jni.get_static_long_field(env, class.borrow(), field);
-  let set = jni.set_static_long_field(env, class.borrow(), field, service);
+  let old = jni.static_long_field(env, class.borrow(), "fern") as usize;
+  let set = jni.set_static_field(env, class.borrow(), "fern", "J", jni.Long(service as i64));
   if old != 0 as usize {
     let gone = jni.delete_global_ref(env, unsafe { jni.global_from_raw(old) });
   }
@@ -807,7 +805,7 @@ function stopper(ctx: android.App, e: jni.Env): usize {
   if failed(e) || class.is_null() {
     return 0 as usize;
   }
-  let service = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  let service = jni.static_long_field(e, class.borrow(), "fern") as usize;
   jni.delete_local_class(e, class);
   service
 }
@@ -1011,7 +1009,7 @@ function stop_ask(ctx: android.App, pkg: string, what: string, seq: i32): () {
   let class = jni.load_class(e, act, "dev.fern.paper.Press");
   if !failed(e) && !class.is_null() {
     let text = jni.new_string(e, [count, what, pkg, host, name, label].join("\n"));
-    let set = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), jni.new_global_ref(e, text.object()).raw());
+    let set = jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(jni.new_global_ref(e, text.object()).raw() as i64));
     drop(e, text);
     let task = jni.new_object(e, class.borrow(), "()V", []);
     if !failed(e) && !task.is_null() {
@@ -1031,9 +1029,8 @@ function stop_ask(ctx: android.App, pkg: string, what: string, seq: i32): () {
 @jni("dev.fern.paper.Press implements java.lang.Runnable", "void run()")
 pub function press_run(env: jni.Env, thiz: jni.Object): () {
   let own_class = jni.get_object_class(env, thiz);
-  let field = jni.get_static_field_id(env, own_class.borrow(), "fern", "J");
-  let held = jni.get_static_long_field(env, own_class.borrow(), field);
-  let set = jni.set_static_long_field(env, own_class.borrow(), field, 0 as usize);
+  let held = jni.static_long_field(env, own_class.borrow(), "fern") as usize;
+  let set = jni.set_static_field(env, own_class.borrow(), "fern", "J", jni.Long(0i64));
   jni.delete_local_class(env, own_class);
   if held == 0 as usize {
     return;
@@ -1055,7 +1052,7 @@ pub function press_run(env: jni.Env, thiz: jni.Object): () {
   }
   let class = if obj != 0 as usize { jni.load_class(env, unsafe { jni.object_from_raw(obj) }, "dev.fern.paper.Stopper") } else { unsafe { jni.local_class_from_raw(0 as usize) } };
   if !failed(env) && !class.is_null() {
-    let service = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
+    let service = jni.static_long_field(env, class.borrow(), "fern") as usize;
     jni.delete_local_class(env, class);
     if service != 0 as usize {
       if let Ok(j) = bindings.classes(env) {

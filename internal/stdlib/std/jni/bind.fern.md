@@ -799,7 +799,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
   if slot == 7 || slot == 8 {
     let prefix = if m.is_static { "jni.set_static_" } else { "jni.set_" };
     let suffix = if slot == 7 { "float_field" } else { "double_field" };
-    out += "  " + prefix + suffix + "(e, " + dest + ", value);\n";
+    out += "  unsafe {\n    " + prefix + suffix + "(e, " + dest + ", value);\n  }\n";
   } else {
     let value = "value as usize";
     if is_string(kind) {
@@ -811,7 +811,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
       value = "jni.jbool(value)";
     }
     let write = if m.is_static { "jni.write_static_field" } else { "jni.write_field" };
-    out += "  " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n";
+    out += "  unsafe {\n    " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n  }\n";
   }
   out + "  jni.check(e)\n}\n\n"
 }
@@ -820,7 +820,7 @@ function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, boun
   let t = type_name(c.name);
   let out = "// " + java_name(c.name) + "." + m.java + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, [], bound) + "): Result[" + fern_type(kind, bound) + ", jni.JavaError] {\n";
-  out += absent_lines(c, m) + "  let got = " + call_start(m, kind) + target(m) + ", " + id_value(m) + ");\n";
+  out += absent_lines(c, m) + "  let got = unsafe { " + call_start(m, kind) + target(m) + ", " + id_value(m) + ") };\n";
   out + ending(kind, bound)
 }
 

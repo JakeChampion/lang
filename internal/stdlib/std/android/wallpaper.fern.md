@@ -384,11 +384,10 @@ const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 // The table of the engine class `class`, which this call makes when
 // `make` is true and the class has none. It is 0 when there is none.
 function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
-  let field = jni.get_static_field_id(e, class, "fern", "J");
+  let table = jni.static_long_field(e, class, "fern") as usize;
   if jni.check(e).is_err() {
     return 0 as usize;
   }
-  let table = jni.get_static_long_field(e, class, field);
   if table != 0 as usize || !make {
     return table;
   }
@@ -398,7 +397,7 @@ function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
       __store_i64(table + (k * 8) as usize, 0i64);
     }
   }
-  let set: usize = jni.set_static_long_field(e, class, field, table);
+  let set = jni.set_static_field(e, class, "fern", "J", jni.Long(table as i64));
   table
 }
 

@@ -441,25 +441,29 @@ pub function (c: PointClass) offset(e: jni.Env, self: Point, a0: i32, a1: i32): 
 
 // android.graphics.Point.x
 pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_x);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_x) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_x, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_x, value as usize);
+  }
   jni.check(e)
 }
 
 // android.graphics.Point.y
 pub function (c: PointClass) y(e: jni.Env, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_y);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_y) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: PointClass) set_y(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_y, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_y, value as usize);
+  }
   jni.check(e)
 }
 
@@ -915,7 +919,7 @@ pub function (c: SystemClass) release(e: jni.Env): () {
 
 // java.lang.System.out
 pub function (c: SystemClass) out(e: jni.Env): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_static_field(e, 0, c.class.borrow(), c.id_out);
+  let got = unsafe { jni.read_static_field(e, 0, c.class.borrow(), c.id_out) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }

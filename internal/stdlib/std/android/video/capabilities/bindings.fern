@@ -300,25 +300,29 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_format_supported(e: j
 
 // android.media.MediaCodecInfo.CodecCapabilities.colorFormats
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_color_formats);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_color_formats) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_color_formats, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_color_formats, value.raw());
+  }
   jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.profileLevels
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_profile_levels);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_profile_levels) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_profile_levels, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_profile_levels, value.raw());
+  }
   jni.check(e)
 }
 
@@ -368,25 +372,29 @@ pub function (c: MediaCodecInfo_CodecProfileLevelClass) release(e: jni.Env): () 
 
 // android.media.MediaCodecInfo.CodecProfileLevel.level
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_level);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_level) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_level, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_level, value as usize);
+  }
   jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecProfileLevel.profile
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_profile);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_profile) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_profile, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_profile, value as usize);
+  }
   jni.check(e)
 }
 

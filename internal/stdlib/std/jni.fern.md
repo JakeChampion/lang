@@ -20,6 +20,8 @@ A global reference to an object is a `Global`, one to a class is a `GlobalClass`
 
 An argument of a Java method is a `Value`: a reference, a boolean, an int and so on. `call_object` and its family find a method by its name and its signature. Each one compares the kinds of the arguments, and the kind of the result, with the signature. A call that does not fit throws an `IllegalArgumentException` in place of the call. The comparison does not know the class of a reference, so the program makes sure of that class.
 
+A field has a name and a type too. `int_field`, `object_field` and their family read a field, and `set_field` writes a `Value` to one. Each one finds the field by its name, and compares its type with the kind of the value. A function that takes a field ID cannot compare them, so it is `unsafe`.
+
 The functions that take the ID of a method, such as `call_int_method_a`, are `unsafe`, because an ID does not have the signature. Use them only where the cost of the lookup matters, and in the code that `std/jni/bind` writes.
 
 Each type that holds a pointer, a reference or an ID of the JVM is opaque. A function of this module that calls the JVM gives one. A program that has a raw value from the JVM builds one with the `unsafe` function of the type, such as `local_from_raw`. That program is then responsible for the value. `raw` reads the value.
@@ -697,83 +699,27 @@ pub function is_instance_of(env: Env, obj: Object, clazz: Class): i32 {
   (call2(env, 32, obj.ref, clazz.ref) & 255 as usize) as i32
 }
 
-pub function get_object_field(env: Env, obj: Object, field: FieldId): Local {
-  Local { ref: call2(env, 95, obj.ref, field.id) }
-}
-
-pub function get_boolean_field(env: Env, obj: Object, field: FieldId): i32 {
-  (call2(env, 96, obj.ref, field.id) & 255 as usize) as i32
-}
-
-pub function get_byte_field(env: Env, obj: Object, field: FieldId): i32 {
-  call2(env, 97, obj.ref, field.id) as i32
-}
-
-pub function get_char_field(env: Env, obj: Object, field: FieldId): i32 {
-  call2(env, 98, obj.ref, field.id) as i32
-}
-
-pub function get_short_field(env: Env, obj: Object, field: FieldId): i32 {
-  call2(env, 99, obj.ref, field.id) as i32
-}
-
-pub function get_int_field(env: Env, obj: Object, field: FieldId): i32 {
-  call2(env, 100, obj.ref, field.id) as i32
-}
-
-pub function get_long_field(env: Env, obj: Object, field: FieldId): usize {
-  call2(env, 101, obj.ref, field.id)
-}
-
-pub function get_float_field(env: Env, obj: Object, field: FieldId): f32 {
+pub unsafe function get_float_field(env: Env, obj: Object, field: FieldId): f32 {
   call2_f32(env, 102, obj.ref, field.id)
 }
 
-pub function get_double_field(env: Env, obj: Object, field: FieldId): f64 {
+pub unsafe function get_double_field(env: Env, obj: Object, field: FieldId): f64 {
   call2_f64(env, 103, obj.ref, field.id)
 }
 
-pub function set_object_field(env: Env, obj: Object, field: FieldId, value: Object): usize {
-  call3(env, 104, obj.ref, field.id, value.ref)
-}
-
-pub function set_boolean_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 105, obj.ref, field.id, value)
-}
-
-pub function set_byte_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 106, obj.ref, field.id, value)
-}
-
-pub function set_char_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 107, obj.ref, field.id, value)
-}
-
-pub function set_short_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 108, obj.ref, field.id, value)
-}
-
-pub function set_int_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 109, obj.ref, field.id, value)
-}
-
-pub function set_long_field(env: Env, obj: Object, field: FieldId, value: usize): usize {
-  call3(env, 110, obj.ref, field.id, value)
-}
-
-pub function set_float_field(env: Env, obj: Object, field: FieldId, value: f32): () {
+pub unsafe function set_float_field(env: Env, obj: Object, field: FieldId, value: f32): () {
   call_with_float(env, 111, obj.ref, field.id, f32_bits(value) as i64);
 }
 
-pub function set_double_field(env: Env, obj: Object, field: FieldId, value: f64): () {
+pub unsafe function set_double_field(env: Env, obj: Object, field: FieldId, value: f64): () {
   call_with_float(env, 112, obj.ref, field.id, f64_bits(value));
 }
 
-pub function set_static_float_field(env: Env, clazz: Class, field: StaticFieldId, value: f32): () {
+pub unsafe function set_static_float_field(env: Env, clazz: Class, field: StaticFieldId, value: f32): () {
   call_with_float(env, 161, clazz.ref, field.id, f32_bits(value) as i64);
 }
 
-pub function set_static_double_field(env: Env, clazz: Class, field: StaticFieldId, value: f64): () {
+pub unsafe function set_static_double_field(env: Env, clazz: Class, field: StaticFieldId, value: f64): () {
   call_with_float(env, 162, clazz.ref, field.id, f64_bits(value));
 }
 
@@ -792,33 +738,17 @@ function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64):
     __free(floats, 80);
   }
 }
-
-pub function get_static_object_field(env: Env, clazz: Class, field: StaticFieldId): Local {
-  Local { ref: call2(env, 145, clazz.ref, field.id) }
-}
 ```
 
 ### `4 pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32`
 
 ```fern
 <<4 pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32>>=
-pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32 {
-  call2(env, 150, clazz.ref, field.id) as i32
-}
-
-pub function get_static_long_field(env: Env, clazz: Class, field: StaticFieldId): usize {
-  call2(env, 151, clazz.ref, field.id)
-}
-
-pub function set_static_long_field(env: Env, clazz: Class, field: StaticFieldId, value: usize): usize {
-  call3(env, 160, clazz.ref, field.id, value)
-}
-
-pub function get_static_float_field(env: Env, clazz: Class, field: StaticFieldId): f32 {
+pub unsafe function get_static_float_field(env: Env, clazz: Class, field: StaticFieldId): f32 {
   call2_f32(env, 152, clazz.ref, field.id)
 }
 
-pub function get_static_double_field(env: Env, clazz: Class, field: StaticFieldId): f64 {
+pub unsafe function get_static_double_field(env: Env, clazz: Class, field: StaticFieldId): f64 {
   call2_f64(env, 153, clazz.ref, field.id)
 }
 
@@ -1220,6 +1150,13 @@ function kinds(values: Value[]): string {
   "(" + out.join(", ") + ")"
 }
 
+// Throws an IllegalArgumentException with the message `text`.
+function refuse(env: Env, text: string): () {
+  let class = find_class(env, "java/lang/IllegalArgumentException");
+  throw_new(env, class.borrow(), text);
+  delete_local_class(env, class);
+}
+
 // A method that takes the arguments in `args`.
 struct Ready { method: usize, args: Args }
 
@@ -1229,9 +1166,7 @@ struct Ready { method: usize, args: Args }
 // `values` and `results`.
 function ready(env: Env, lookup: i32, clazz: Class, name: string, sig: string, results: string, values: Value[]): Option[Ready] {
   if !fits(sig, values, results) {
-    let refused = find_class(env, "java/lang/IllegalArgumentException");
-    throw_new(env, refused.borrow(), name + sig + " does not fit the call: the arguments are " + kinds(values) + ", and the result type must start with one of " + results);
-    delete_local_class(env, refused);
+    refuse(env, name + sig + " does not fit the call: the arguments are " + kinds(values) + ", and the result type must start with one of " + results);
     return None;
   }
   let method = member_id(env, lookup, clazz.ref, name, sig);
@@ -1368,6 +1303,157 @@ pub function call_static_int(env: Env, clazz: Class, name: string, sig: string, 
 
 pub function call_static_long(env: Env, clazz: Class, name: string, sig: string, values: Value[]): i64 {
   call_static_entry(env, 134, "J", clazz, name, sig, values) as i64
+}
+
+// The functions from here find a field by its name and its type. After an
+// exception, such as that of a field that the class does not have, the
+// result is null, false or 0, and the exception stays pending. But
+// `set_field` and `set_static_field` clear it.
+
+// Reads the field `name` of `target` through the entry `index`. `clazz` is
+// the class that has the field, and `lookup` the entry that finds it.
+function read_named(env: Env, index: i32, target: usize, lookup: i32, clazz: Class, name: string, sig: string): usize {
+  let id = member_id(env, lookup, clazz.ref, name, sig);
+  if id == 0 as usize {
+    return 0 as usize;
+  }
+  call2(env, index, target, id)
+}
+
+// Reads the field `name` of `obj`. `place` is the place of its kind in
+// `RESULTS`.
+function read_of_object(env: Env, place: i32, obj: Object, name: string, sig: string): usize {
+  let class = get_object_class(env, obj);
+  let got = read_named(env, GET_FIELD + place, obj.ref, GET_FIELD_ID, class.borrow(), name, sig);
+  delete_local_class(env, class);
+  got
+}
+
+function read_of_class(env: Env, place: i32, clazz: Class, name: string, sig: string): usize {
+  read_named(env, GET_STATIC_FIELD + place, clazz.ref, GET_STATIC_FIELD_ID, clazz, name, sig)
+}
+
+// True when `sig` is the type of an object or an array. If not, it throws.
+function is_object_type(env: Env, name: string, sig: string): bool {
+  if sig.starts_with("L") || sig.starts_with("[") {
+    return true;
+  }
+  refuse(env, "the type " + sig + " of the field " + name + " is not that of an object");
+  false
+}
+
+// The object in the field `name` of `obj`. `sig` is the type of the field.
+pub function object_field(env: Env, obj: Object, name: string, sig: string): Local {
+  if !is_object_type(env, name, sig) {
+    return Local { ref: 0 as usize };
+  }
+  Local { ref: read_of_object(env, 0, obj, name, sig) }
+}
+
+pub function boolean_field(env: Env, obj: Object, name: string): bool {
+  (read_of_object(env, 1, obj, name, "Z") & 255 as usize) != 0 as usize
+}
+
+pub function int_field(env: Env, obj: Object, name: string): i32 {
+  read_of_object(env, 5, obj, name, "I") as i32
+}
+
+pub function long_field(env: Env, obj: Object, name: string): i64 {
+  read_of_object(env, 6, obj, name, "J") as i64
+}
+
+pub function float_field(env: Env, obj: Object, name: string): f32 {
+  let class = get_object_class(env, obj);
+  let id = member_id(env, GET_FIELD_ID, class.ref, name, "F");
+  delete_local_class(env, class);
+  if id == 0 as usize { 0.0f32 } else { call2_f32(env, GET_FIELD + 7, obj.ref, id) }
+}
+
+pub function double_field(env: Env, obj: Object, name: string): f64 {
+  let class = get_object_class(env, obj);
+  let id = member_id(env, GET_FIELD_ID, class.ref, name, "D");
+  delete_local_class(env, class);
+  if id == 0 as usize { 0.0 } else { call2_f64(env, GET_FIELD + 8, obj.ref, id) }
+}
+
+// The object in the static field `name` of `clazz`, of the type `sig`.
+pub function static_object_field(env: Env, clazz: Class, name: string, sig: string): Local {
+  if !is_object_type(env, name, sig) {
+    return Local { ref: 0 as usize };
+  }
+  Local { ref: read_of_class(env, 0, clazz, name, sig) }
+}
+
+pub function static_int_field(env: Env, clazz: Class, name: string): i32 {
+  read_of_class(env, 5, clazz, name, "I") as i32
+}
+
+pub function static_long_field(env: Env, clazz: Class, name: string): i64 {
+  read_of_class(env, 6, clazz, name, "J") as i64
+}
+
+// The place in `RESULTS` of the type that starts with the letter `c`. An
+// array is an object.
+function place_of(c: u8): i32 {
+  for i in 0..RESULTS.len() {
+    if RESULTS[i] == c {
+      return i;
+    }
+  }
+  0
+}
+
+// Writes `value` to the field `name` of `target`, of the type `sig`, as
+// `set_field` tells. `first` is the entry of the setter for an object.
+function write_named(env: Env, first: i32, target: usize, lookup: i32, clazz: Class, name: string, sig: string, value: Value): bool {
+  let id = 0 as usize;
+  if sig.len() > 0 && takes(sig[0], value) {
+    id = member_id(env, lookup, clazz.ref, name, sig);
+  } else {
+    refuse(env, "the field " + name + " of the type " + sig + " does not take the value " + kinds([value]));
+  }
+  if id == 0 as usize {
+    exception_describe(env);
+    clear_if_thrown(env);
+    return false;
+  }
+  let index = first + place_of(sig[0]);
+  match value {
+    Ref(o) => {
+      call3(env, index, target, id, o.ref);
+    },
+    Bool(b) => {
+      call3(env, index, target, id, jbool(b));
+    },
+    Int(n) => {
+      call3(env, index, target, id, n as usize);
+    },
+    Long(n) => {
+      call3(env, index, target, id, n as usize);
+    },
+    Float(x) => {
+      call_with_float(env, index, target, id, f32_bits(x) as i64);
+    },
+    Double(x) => {
+      call_with_float(env, index, target, id, f64_bits(x));
+    }
+  }
+  true
+}
+
+// Writes `value` to the field `name` of `obj`. `sig` is the type of the
+// field. It is false, and it clears the exception, when the value does not
+// fit that type or `obj` has no such field. The log then has the exception.
+pub function set_field(env: Env, obj: Object, name: string, sig: string, value: Value): bool {
+  let class = get_object_class(env, obj);
+  let done = write_named(env, SET_FIELD, obj.ref, GET_FIELD_ID, class.borrow(), name, sig, value);
+  delete_local_class(env, class);
+  done
+}
+
+// Writes `value` to the static field `name` of `clazz`, as `set_field` does.
+pub function set_static_field(env: Env, clazz: Class, name: string, sig: string, value: Value): bool {
+  write_named(env, SET_STATIC_FIELD, clazz.ref, GET_STATIC_FIELD_ID, clazz, name, sig, value)
 }
 
 // The class `name`, in the Java form "a.b.C", loaded through the class
@@ -1627,20 +1713,20 @@ pub unsafe function invoke_static(env: Env, result: i32, clazz: Class, method: S
 }
 
 // Reads the field `field` of `obj`, which is not a float or a double.
-pub function read_field(env: Env, result: i32, obj: Object, field: FieldId): usize {
+pub unsafe function read_field(env: Env, result: i32, obj: Object, field: FieldId): usize {
   call2(env, GET_FIELD + result, obj.ref, field.id)
 }
 
-pub function read_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId): usize {
+pub unsafe function read_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId): usize {
   call2(env, GET_STATIC_FIELD + result, clazz.ref, field.id)
 }
 
 // Writes the field `field` of `obj`, which is not a float or a double.
-pub function write_field(env: Env, result: i32, obj: Object, field: FieldId, value: usize): () {
+pub unsafe function write_field(env: Env, result: i32, obj: Object, field: FieldId, value: usize): () {
   call3(env, SET_FIELD + result, obj.ref, field.id, value);
 }
 
-pub function write_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId, value: usize): () {
+pub unsafe function write_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId, value: usize): () {
   call3(env, SET_STATIC_FIELD + result, clazz.ref, field.id, value);
 }
 

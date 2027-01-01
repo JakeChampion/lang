@@ -749,7 +749,7 @@ pub function (c: Bitmap_ConfigClass) release(e: jni.Env): () {
 
 // android.graphics.Bitmap.Config.ARGB_8888
 pub function (c: Bitmap_ConfigClass) argb_8888(e: jni.Env): Result[Bitmap_Config, jni.JavaError] {
-  let got = jni.read_static_field(e, 0, c.class.borrow(), c.id_argb_8888);
+  let got = unsafe { jni.read_static_field(e, 0, c.class.borrow(), c.id_argb_8888) };
   jni.check(e)?;
   Ok(Bitmap_Config { ref: got })
 }

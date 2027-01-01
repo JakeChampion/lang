@@ -37,8 +37,7 @@ function closed(e: jni.Env, object: jni.Object, name: string): () {
 // A white ARGB_8888 bitmap of `w` by `h` pixels, or null.
 function bitmap(e: jni.Env, w: i32, h: i32): jni.Local {
   let config_class = jni.find_class(e, "android/graphics/Bitmap$Config");
-  let field = jni.get_static_field_id(e, config_class.borrow(), "ARGB_8888", "Landroid/graphics/Bitmap$Config;");
-  let config = jni.get_static_object_field(e, config_class.borrow(), field);
+  let config = jni.static_object_field(e, config_class.borrow(), "ARGB_8888", "Landroid/graphics/Bitmap$Config;");
   let class = jni.find_class(e, "android/graphics/Bitmap");
   let out = jni.call_static_object(e, class.borrow(), "createBitmap", "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;", [jni.Int(w), jni.Int(h), jni.Ref(config.object())]);
   if jni.check(e).is_err() || out.is_null() {

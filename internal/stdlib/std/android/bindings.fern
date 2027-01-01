@@ -523,7 +523,7 @@ pub function (c: ApplicationInfoClass) release(e: jni.Env): () {
 
 // android.content.pm.ApplicationInfo.nativeLibraryDir
 pub function (c: ApplicationInfoClass) native_library_dir(e: jni.Env, self: ApplicationInfo): Result[string, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_native_library_dir);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_native_library_dir) };
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
@@ -533,7 +533,9 @@ pub function (c: ApplicationInfoClass) native_library_dir(e: jni.Env, self: Appl
 pub function (c: ApplicationInfoClass) set_native_library_dir(e: jni.Env, self: ApplicationInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.object(), c.id_native_library_dir, text.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_native_library_dir, text.raw());
+  }
   jni.check(e)
 }
 
@@ -1026,61 +1028,71 @@ pub function (c: ConfigurationClass) get_locales(e: jni.Env, self: Configuration
 
 // android.content.res.Configuration.densityDpi
 pub function (c: ConfigurationClass) density_dpi(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_density_dpi);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_density_dpi) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: ConfigurationClass) set_density_dpi(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_density_dpi, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_density_dpi, value as usize);
+  }
   jni.check(e)
 }
 
 // android.content.res.Configuration.fontScale
 pub function (c: ConfigurationClass) font_scale(e: jni.Env, self: Configuration): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_font_scale);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_font_scale) };
   jni.check(e)?;
   Ok(got)
 }
 
 pub function (c: ConfigurationClass) set_font_scale(e: jni.Env, self: Configuration, value: f32): Result[(), jni.JavaError] {
-  jni.set_float_field(e, self.object(), c.id_font_scale, value);
+  unsafe {
+    jni.set_float_field(e, self.object(), c.id_font_scale, value);
+  }
   jni.check(e)
 }
 
 // android.content.res.Configuration.screenHeightDp
 pub function (c: ConfigurationClass) screen_height_dp(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_screen_height_dp);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_screen_height_dp) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: ConfigurationClass) set_screen_height_dp(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_screen_height_dp, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_screen_height_dp, value as usize);
+  }
   jni.check(e)
 }
 
 // android.content.res.Configuration.screenWidthDp
 pub function (c: ConfigurationClass) screen_width_dp(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_screen_width_dp);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_screen_width_dp) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: ConfigurationClass) set_screen_width_dp(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_screen_width_dp, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_screen_width_dp, value as usize);
+  }
   jni.check(e)
 }
 
 // android.content.res.Configuration.uiMode
 pub function (c: ConfigurationClass) ui_mode(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_ui_mode);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_ui_mode) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: ConfigurationClass) set_ui_mode(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_ui_mode, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_ui_mode, value as usize);
+  }
   jni.check(e)
 }
 
@@ -1812,28 +1824,28 @@ pub function (c: InsetsClass) release(e: jni.Env): () {
 
 // android.graphics.Insets.bottom
 pub function (c: InsetsClass) bottom(e: jni.Env, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_bottom);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_bottom) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 // android.graphics.Insets.left
 pub function (c: InsetsClass) left(e: jni.Env, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_left);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_left) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 // android.graphics.Insets.right
 pub function (c: InsetsClass) right(e: jni.Env, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_right);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_right) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 // android.graphics.Insets.top
 pub function (c: InsetsClass) top(e: jni.Env, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_top);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_top) };
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -2037,25 +2049,29 @@ pub function (c: WindowManager_LayoutParamsClass) release(e: jni.Env): () {
 
 // android.view.WindowManager.LayoutParams.preferredDisplayModeId
 pub function (c: WindowManager_LayoutParamsClass) preferred_display_mode_id(e: jni.Env, self: WindowManager_LayoutParams): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_preferred_display_mode_id);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_preferred_display_mode_id) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: WindowManager_LayoutParamsClass) set_preferred_display_mode_id(e: jni.Env, self: WindowManager_LayoutParams, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_preferred_display_mode_id, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_preferred_display_mode_id, value as usize);
+  }
   jni.check(e)
 }
 
 // android.view.WindowManager.LayoutParams.screenBrightness
 pub function (c: WindowManager_LayoutParamsClass) screen_brightness(e: jni.Env, self: WindowManager_LayoutParams): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_screen_brightness);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_screen_brightness) };
   jni.check(e)?;
   Ok(got)
 }
 
 pub function (c: WindowManager_LayoutParamsClass) set_screen_brightness(e: jni.Env, self: WindowManager_LayoutParams, value: f32): Result[(), jni.JavaError] {
-  jni.set_float_field(e, self.object(), c.id_screen_brightness, value);
+  unsafe {
+    jni.set_float_field(e, self.object(), c.id_screen_brightness, value);
+  }
   jni.check(e)
 }
 
@@ -2527,7 +2543,7 @@ pub function (c: Build_VERSIONClass) release(e: jni.Env): () {
 
 // android.os.Build.VERSION.SDK_INT
 pub function (c: Build_VERSIONClass) sdk_int(e: jni.Env): Result[i32, jni.JavaError] {
-  let got = jni.read_static_field(e, 5, c.class.borrow(), c.id_sdk_int);
+  let got = unsafe { jni.read_static_field(e, 5, c.class.borrow(), c.id_sdk_int) };
   jni.check(e)?;
   Ok(got as i32)
 }

@@ -34,14 +34,13 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
     return None;
   }
   jni.set_byte_array_region(e, bytes.object(), 0, data);
-  let bounds = jni.get_field_id(e, options.borrow(), "inJustDecodeBounds", "Z");
-  jni.set_boolean_field(e, opts.object(), bounds, 1 as usize);
+  jni.set_field(e, opts.object(), "inJustDecodeBounds", "Z", jni.Bool(true));
   let ignored = bitmap(e, factory.borrow(), bytes.object(), data.len(), opts.object());
   if jni.check(e).is_err() {
     return None;
   }
-  let w = jni.get_int_field(e, opts.object(), jni.get_field_id(e, options.borrow(), "outWidth", "I"));
-  let h = jni.get_int_field(e, opts.object(), jni.get_field_id(e, options.borrow(), "outHeight", "I"));
+  let w = jni.int_field(e, opts.object(), "outWidth");
+  let h = jni.int_field(e, opts.object(), "outHeight");
   if w < 1 || h < 1 || w > 8192 || h > 8192 {
     return None;
   }
@@ -49,9 +48,8 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   while w.max(h) / sample > limit.max(1).min(480) {
     sample *= 2;
   }
-  jni.set_boolean_field(e, opts.object(), bounds, 0 as usize);
-  let sampling = jni.get_field_id(e, options.borrow(), "inSampleSize", "I");
-  jni.set_int_field(e, opts.object(), sampling, sample as usize);
+  jni.set_field(e, opts.object(), "inJustDecodeBounds", "Z", jni.Bool(false));
+  jni.set_field(e, opts.object(), "inSampleSize", "I", jni.Int(sample));
   let image = bitmap(e, factory.borrow(), bytes.object(), data.len(), opts.object());
   if jni.check(e).is_err() || image.is_null() {
     return None;

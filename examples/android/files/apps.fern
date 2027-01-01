@@ -53,8 +53,8 @@ function size_of(path: string): i64 {
 }
 
 // The text of the field `name` of the object `obj`.
-function text_field(e: jni.Env, obj: jni.Object, class: jni.Class, name: string): string {
-  let value = jni.get_object_field(e, obj, jni.get_field_id(e, class, name, "Ljava/lang/String;"));
+function text_field(e: jni.Env, obj: jni.Object, name: string): string {
+  let value = jni.object_field(e, obj, name, "Ljava/lang/String;");
   if jni.check(e).is_err() {
     return "";
   }
@@ -63,12 +63,11 @@ function text_field(e: jni.Env, obj: jni.Object, class: jni.Class, name: string)
 
 // One app from its ApplicationInfo.
 function app_of(e: jni.Env, manager: jni.Object, info: jni.Object): App {
-  let class = jni.get_object_class(e, info);
-  let package = text_field(e, info, class.borrow(), "packageName");
-  let path = text_field(e, info, class.borrow(), "sourceDir");
-  let flags = jni.get_int_field(e, info, jni.get_field_id(e, class.borrow(), "flags", "I"));
+  let package = text_field(e, info, "packageName");
+  let path = text_field(e, info, "sourceDir");
+  let flags = jni.int_field(e, info, "flags");
   let splits: string[] = [];
-  let parts = jni.get_object_field(e, info, jni.get_field_id(e, class.borrow(), "splitSourceDirs", "[Ljava/lang/String;"));
+  let parts = jni.object_field(e, info, "splitSourceDirs", "[Ljava/lang/String;");
   if jni.check(e).is_ok() && !parts.is_null() {
     for i in 0..jni.get_array_length(e, parts.object()) {
       let part = jni.get_object_array_element(e, parts.object(), i);
@@ -81,7 +80,7 @@ function app_of(e: jni.Env, manager: jni.Object, info: jni.Object): App {
   let version = "";
   let about = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.Ref(jni.new_string(e, package).object()), jni.Int(0)]);
   if jni.check(e).is_ok() && !about.is_null() {
-    version = text_field(e, about.object(), jni.get_object_class(e, about.object()).borrow(), "versionName");
+    version = text_field(e, about.object(), "versionName");
   }
   let size = size_of(path);
   for s in splits {

@@ -254,8 +254,8 @@ const SIGNING_CERTIFICATES: i32 = 0x08000000;
 
 // The SHA-256 sum of the first certificate of the package information
 // `info`, or "" when the information has none.
-function signer_of(e: jni.Env, info: jni.Object, class: jni.Class): string {
-  let signing = jni.get_object_field(e, info, jni.get_field_id(e, class, "signingInfo", "Landroid/content/pm/SigningInfo;"));
+function signer_of(e: jni.Env, info: jni.Object): string {
+  let signing = jni.object_field(e, info, "signingInfo", "Landroid/content/pm/SigningInfo;");
   if jni.check(e).is_err() || signing.is_null() {
     return "";
   }
@@ -284,10 +284,9 @@ pub function installed(ctx: android.App, package: string): Option[(string, i64, 
   if jni.check(e).is_err() || info.is_null() {
     return None;
   }
-  let class = jni.get_object_class(e, info.object());
-  let name = jni.string_of(e, jni.get_object_field(e, info.object(), jni.get_field_id(e, class.borrow(), "versionName", "Ljava/lang/String;")).object());
+  let name = jni.string_of(e, jni.object_field(e, info.object(), "versionName", "Ljava/lang/String;").object());
   let code = jni.call_long(e, info.object(), "getLongVersionCode", "()J", []);
-  Some((name, code as i64, signer_of(e, info.object(), class.borrow())))
+  Some((name, code, signer_of(e, info.object())))
 }
 
 // The name of the file of an intent: the name that its provider gives,

@@ -327,37 +327,43 @@ pub function (c: MessageClass) send_to_target(e: jni.Env, self: Message): Result
 
 // android.os.Message.arg1
 pub function (c: MessageClass) arg1(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_arg1);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_arg1) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_arg1(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_arg1, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_arg1, value as usize);
+  }
   jni.check(e)
 }
 
 // android.os.Message.obj
 pub function (c: MessageClass) obj(e: jni.Env, self: Message): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_obj);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_obj) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
 
 pub function (c: MessageClass) set_obj(e: jni.Env, self: Message, value: jni.Object): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.object(), c.id_obj, value.raw());
+  unsafe {
+    jni.write_field(e, 0, self.object(), c.id_obj, value.raw());
+  }
   jni.check(e)
 }
 
 // android.os.Message.what
 pub function (c: MessageClass) what(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_what);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_what) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
-  jni.write_field(e, 5, self.object(), c.id_what, value as usize);
+  unsafe {
+    jni.write_field(e, 5, self.object(), c.id_what, value as usize);
+  }
   jni.check(e)
 }
 

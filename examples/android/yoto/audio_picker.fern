@@ -227,10 +227,9 @@ function import_documents(e: jni.Env, resolver: jni.Object, intent: jni.Object, 
 
 @jni("dev.fern.storydeck.AudioImport implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
 pub function handle_import_message(e: jni.Env, self: jni.Object, message: jni.Object): u8 {
-  let cls = jni.get_object_class(e, message);
-  let id = jni.get_int_field(e, message, jni.get_field_id(e, cls.borrow(), "arg1", "I"));
-  let limit = jni.get_int_field(e, message, jni.get_field_id(e, cls.borrow(), "arg2", "I"));
-  let args = jni.get_object_field(e, message, jni.get_field_id(e, cls.borrow(), "obj", "Ljava/lang/Object;"));
+  let id = jni.int_field(e, message, "arg1");
+  let limit = jni.int_field(e, message, "arg2");
+  let args = jni.object_field(e, message, "obj", "Ljava/lang/Object;");
   let dir = jni.string_of(e, jni.get_object_array_element(e, args.object(), 2).object());
   let (files, note) = import_documents(e, jni.get_object_array_element(e, args.object(), 0).object(), jni.get_object_array_element(e, args.object(), 1).object(), dir, limit);
   let values = [id.to_string(), note];

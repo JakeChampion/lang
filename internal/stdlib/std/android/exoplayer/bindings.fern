@@ -1532,14 +1532,14 @@ pub function (c: VideoSizeClass) release(e: jni.Env): () {
 
 // androidx.media3.common.VideoSize.height
 pub function (c: VideoSizeClass) height(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_height);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_height) };
   jni.check(e)?;
   Ok(got as i32)
 }
 
 // androidx.media3.common.VideoSize.width
 pub function (c: VideoSizeClass) width(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_width);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_width) };
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1588,7 +1588,7 @@ pub function (c: PlaybackExceptionClass) release(e: jni.Env): () {
 
 // androidx.media3.common.PlaybackException.errorCode
 pub function (c: PlaybackExceptionClass) error_code(e: jni.Env, self: PlaybackException): Result[i32, jni.JavaError] {
-  let got = jni.read_field(e, 5, self.object(), c.id_error_code);
+  let got = unsafe { jni.read_field(e, 5, self.object(), c.id_error_code) };
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -1701,7 +1701,7 @@ pub function (c: CueGroupClass) release(e: jni.Env): () {
 
 // androidx.media3.common.text.CueGroup.cues
 pub function (c: CueGroupClass) cues(e: jni.Env, self: CueGroup): Result[jni.Object, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_cues);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_cues) };
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -1758,35 +1758,35 @@ pub function (c: CueClass) release(e: jni.Env): () {
 
 // androidx.media3.common.text.Cue.bitmap
 pub function (c: CueClass) bitmap(e: jni.Env, self: Cue): Result[Bitmap, jni.JavaError] {
-  let got = jni.read_field(e, 0, self.object(), c.id_bitmap);
+  let got = unsafe { jni.read_field(e, 0, self.object(), c.id_bitmap) };
   jni.check(e)?;
   Ok(Bitmap { ref: got })
 }
 
 // androidx.media3.common.text.Cue.bitmapHeight
 pub function (c: CueClass) bitmap_height(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_bitmap_height);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_bitmap_height) };
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.line
 pub function (c: CueClass) line(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_line);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_line) };
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.position
 pub function (c: CueClass) position(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_position);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_position) };
   jni.check(e)?;
   Ok(got)
 }
 
 // androidx.media3.common.text.Cue.size
 pub function (c: CueClass) size(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
-  let got = jni.get_float_field(e, self.object(), c.id_size);
+  let got = unsafe { jni.get_float_field(e, self.object(), c.id_size) };
   jni.check(e)?;
   Ok(got)
 }
