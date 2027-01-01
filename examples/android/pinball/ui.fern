@@ -62,9 +62,10 @@ function dots(p: Pen, x1: f64, y1: f64, x2: f64, y2: f64, r: f64, gap: f64, colo
   if n < 1 {
     n = 1;
   }
+  let dot = draw.dot_of(len(p, r));
   for k in 0..n + 1 {
     let t = k as f64 / (n as f64);
-    p.f.disc(px(p, x1 + dx * t), py(p, y1 + dy * t), len(p, r), color);
+    p.f.stamp(dot, px(p, x1 + dx * t), py(p, y1 + dy * t), color);
   }
 }
 

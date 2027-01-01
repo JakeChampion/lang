@@ -16,6 +16,8 @@ An `Image` holds 4 bytes for each pixel, red, green, blue and alpha, row by row 
 
 Text uses the Fern raster of DejaVu Sans Mono in `std/android/font`. Each glyph pixel has a coverage from 0 to 15, and the text color blends over the frame by that coverage. `scale` draws each raster pixel as a square of `scale` by `scale` pixels.
 
+`disc` finds the edge of its disc on each call. A program that draws many discs of one radius makes one `Dot` with `dot_of`, and draws it at each place with `stamp`. This is much faster for small discs.
+
 ## Contracts
 
 The pixels of a frame are valid until the window is posted. A rectangle or text outside the frame is not drawn.
@@ -43,6 +45,7 @@ The pixels of a frame are valid until the window is posted. A rectangle or text 
 // Android window.
 import "std/android/font";
 import "std/f64";
+import "std/i32";
 import "std/i64";
 import "std/string";
 import "std/utf8";
@@ -360,8 +363,8 @@ pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i
 // `mix_word` of `color` over each of the `n` pixels at `to`, by the coverage
 // in `cov` from the index `from`. The weight of a coverage a is k + (k >> 7),
 // with k = (a * ca * 257 + 32768) >> 16 for the alpha ca of `color`. It is
-// 256 for a k of 255, so the pixel takes `color`. A step does 16 pixels on
-// lanes of 16 bits, and k is (p + (p >> 8) + 128) >> 8 for p = a * ca.
+// 256 for a k of 255, so the pixel takes `color`. A load of `cov` gives up to
+// 16 pixels, and a step does 4 of them.
 function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): () {
   let ca = alpha_of(color);
   let r = color & 255;
@@ -369,35 +372,56 @@ function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): () {
   let b = color >> 16 & 255;
   let part = __u16x8_of(r, g, b, 255, r, g, b, 255);
   let alpha = __u16x8_splat(ca);
-  let half = __u16x8_splat(128);
-  let all = __u16x8_splat(256);
   let four = __u8x16_splat(4 as u8);
   let first = __u8x16_of(0 as u8, 0 as u8, 0 as u8, 0 as u8, 1 as u8, 1 as u8, 1 as u8, 1 as u8, 2 as u8, 2 as u8, 2 as u8, 2 as u8, 3 as u8, 3 as u8, 3 as u8, 3 as u8);
+  let blocks = n / 16;
+  let whole = if cov.len() < 16 { 0 } else { n / 4 };
   unsafe {
-    for j in 0..n / 16 {
+    for j in 0..blocks {
       let c = __u8x16_load_view(cov, from + j * 16);
       let pick = first;
       for q in 0..4 {
-        let at = to + (j * 64 + q * 16) as usize;
-        let a = __u8x16_swizzle(c, pick);
+        mask_four(to + (j * 64 + q * 16) as usize, __u8x16_swizzle(c, pick), part, alpha);
         pick += four;
-        let d = __u8x16_load_ptr(at);
-        let p = __u8x16_widen_lo(a) * alpha;
-        let k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
-        let w = k + __u16x8_shr(k, 7);
-        let lo = __u16x8_shr(part * w + __u8x16_widen_lo(d) * (all - w), 8);
-        p = __u8x16_widen_hi(a) * alpha;
-        k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
-        w = k + __u16x8_shr(k, 7);
-        let hi = __u16x8_shr(part * w + __u8x16_widen_hi(d) * (all - w), 8);
-        __u8x16_store(at, __u16x8_narrow(lo, hi));
       }
     }
-    for i in n / 16 * 16..n {
+    if blocks * 4 < whole {
+      // The load ends at the end of `cov` when 16 bytes do not follow.
+      let want = from + blocks * 16;
+      let have = want.min(cov.len() - 16);
+      let c = __u8x16_load_view(cov, have);
+      let pick = first + __u8x16_splat((want - have) as u8);
+      for q in blocks * 4..whole {
+        mask_four(to + (q * 16) as usize, __u8x16_swizzle(c, pick), part, alpha);
+        pick += four;
+      }
+    }
+    for i in whole * 4..n {
       let at = to + (i * 4) as usize;
       let k = cov[from + i] as i32 * ca * 257 + 32768 >> 16;
       __store_i32(at, mix_word(color, __load_i32(at), k + (k >> 7)));
     }
+  }
+}
+
+// Blends the color `part` over the 4 pixels at `at`, on lanes of 16 bits. `a`
+// has the coverage of a pixel in each of its 4 bytes. The k of `mask_row` is
+// (p + (p >> 8) + 128) >> 8 for p = a * alpha.
+@inline
+unsafe function mask_four(at: usize, a: u8x16, part: u16x8, alpha: u16x8): () {
+  let half = __u16x8_splat(128);
+  let all = __u16x8_splat(256);
+  let d = unsafe { __u8x16_load_ptr(at) };
+  let p = __u8x16_widen_lo(a) * alpha;
+  let k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
+  let w = k + __u16x8_shr(k, 7);
+  let lo = __u16x8_shr(part * w + __u8x16_widen_lo(d) * (all - w), 8);
+  p = __u8x16_widen_hi(a) * alpha;
+  k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
+  w = k + __u16x8_shr(k, 7);
+  let hi = __u16x8_shr(part * w + __u8x16_widen_hi(d) * (all - w), 8);
+  unsafe {
+    __u8x16_store(at, __u16x8_narrow(lo, hi));
   }
 }
 
@@ -515,6 +539,31 @@ function put(f: Frame, x: i32, y: i32, color: i32, a: i32): () {
 // takes the part of `color` that the disc covers.
 pub function (f: Frame) disc(cx: i32, cy: i32, r: i32, color: i32): () {
   f.ring(cx, cy, r, r, color);
+}
+
+// A disc of one radius that a program draws at many places, for example the
+// dots of a dotted line. `cover` has the coverage of each pixel of its box,
+// which is `2 * r` pixels high and `wide` pixels wide. `wide` is a multiple of
+// 4, which is the number of pixels of one step of `mask_row`.
+pub opaque struct Dot { r: i32, wide: i32, cover: u8[] }
+
+// The dot of radius `r`. It has no pixels for a radius below 1.
+pub function dot_of(r: i32): Dot {
+  let high = 2 * r.max(0);
+  let wide = (high + 3) / 4 * 4;
+  let out: u8[] = [];
+  for y in 0..high {
+    let dy = y as f64 + 0.5 - r as f64;
+    for x in 0..wide {
+      out = out.append((cover(squared_at(x, r, dy * dy).sqrt(), r as f64) * 17) as u8);
+    }
+  }
+  Dot { r: r.max(0), wide: wide, cover: out }
+}
+
+// Draws `d` around cx and cy, as `disc` draws a disc of its radius.
+pub function (f: Frame) stamp(d: Dot, cx: i32, cy: i32, color: i32): () {
+  f.mask(cx - d.r, cy - d.r, d.wide, 2 * d.r, d.cover, color);
 }
 
 // Fills the band of `width` pixels inside the circle of radius `r` around cx
