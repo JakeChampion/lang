@@ -465,25 +465,36 @@ function test_battery(): test.TestOutcome {
   test.assert_eq(got + bus.read(other.g, 0x200001, 1).to_string(), "false true 16383 false truefalse 5")
 }
 
+// The lines of a board with a serial memory: the address for a write of two
+// bytes, the values of the data and of the clock there, and the address and the
+// value for a read.
+struct Board { at: i32, data: i32, clock: i32, from: i32, bit: i32 }
+
+const SEGA: Board = Board { at: 0x200000, data: 1, clock: 2, from: 0x200000, bit: 1 };
+
+function wires(m: drive.Machine, b: Board, data: i32, clock: i32): () {
+  bus.write(m.g, b.at, 2, data * b.data | clock * b.clock);
+}
+
 // Sends the bits of `v` on the serial line, or 8 high bits to read a byte. The
 // result is the byte on the line and then the bit after it.
-function clocked(m: drive.Machine, v: i32, last: i32): i32 {
+function clocked(m: drive.Machine, b: Board, v: i32, last: i32): i32 {
   let got = 0;
   for bit in [v >> 7, v >> 6, v >> 5, v >> 4, v >> 3, v >> 2, v >> 1, v, last] {
-    bus.write(m.g, 0x200001, 1, bit & 1);
-    bus.write(m.g, 0x200001, 1, bit & 1 | 2);
-    got = got << 1 | bus.read(m.g, 0x200001, 1) & 1;
-    bus.write(m.g, 0x200001, 1, bit & 1);
+    wires(m, b, bit & 1, 0);
+    wires(m, b, bit & 1, 1);
+    got = got << 1 | (if (bus.read(m.g, b.from, 2) & b.bit) == 0 { 0 } else { 1 });
+    wires(m, b, bit & 1, 0);
   }
   got
 }
 
 // The data goes down or up while the clock is high.
-function marked(m: drive.Machine, from: i32): () {
-  for v in [from, from | 2, 3 - from] {
-    bus.write(m.g, 0x200001, 1, v);
-  }
-  bus.write(m.g, 0x200001, 1, 1 - from);
+function marked(m: drive.Machine, b: Board, from: i32): () {
+  wires(m, b, from, 0);
+  wires(m, b, from, 1);
+  wires(m, b, 1 - from, 1);
+  wires(m, b, 1 - from, 0);
 }
 
 // The header asks for the memory with a serial line. The program writes 4
@@ -496,23 +507,123 @@ function test_serial(): test.TestOutcome {
   let m = started(rom);
   defer drive.release(m);
   let got = drive.unsaved(m).to_string() + " ";
-  marked(m, 1);
+  marked(m, SEGA, 1);
   for v in [6 * 2, 0x11, 0xA5, 0x33] {
-    got += (clocked(m, v, 1) & 1).to_string();
+    got += (clocked(m, SEGA, v, 1) & 1).to_string();
   }
-  marked(m, 0);
+  marked(m, SEGA, 0);
   got += " " + drive.unsaved(m).to_string() + " ";
   let file = drive.saved(m);
   let other = started(rom);
   defer drive.release(other);
   got += file.len().to_string() + " " + drive.restore(other, file).to_string() + " ";
-  marked(other, 1);
-  got += (clocked(other, 4 * 2 | 1, 1) & 1).to_string() + " ";
+  marked(other, SEGA, 1);
+  got += (clocked(other, SEGA, 4 * 2 | 1, 1) & 1).to_string() + " ";
   for last in [0, 0, 0, 1] {
-    got += (clocked(other, 0xFF, last) >> 1).to_hex() + " ";
+    got += (clocked(other, SEGA, 0xFF, last) >> 1).to_hex() + " ";
   }
-  marked(other, 0);
+  marked(other, SEGA, 0);
   test.assert_eq(got, "false 0000 true 128 true 0 33 ff 11 a5 ")
+}
+
+const ARTS: Board = Board { at: 0x200000, data: 0x80, clock: 0x40, from: 0x200000, bit: 0x80 };
+
+const JAM: Board = Board { at: 0x200000, data: 1, clock: 2, from: 0x200000, bit: 2 };
+
+const ACCLAIM: Board = Board { at: 0x200000, data: 1, clock: 0x100, from: 0x200000, bit: 1 };
+
+const CODEMASTERS: Board = Board { at: 0x300000, data: 1, clock: 2, from: 0x380000, bit: 0x80 };
+
+// A ROM of the product `code`, whose header tells no memory.
+function product(size: i32, code: string): u8[] {
+  let rom = testrom.drive(size, JAPAN, IDLE, BACK, BACK);
+  let bytes = code.as_bytes();
+  for k in 0..bytes.len() {
+    rom = rom.with(0x180 + k, bytes[k]);
+  }
+  rom
+}
+
+// Writes two bytes after the bytes of `address`, and reads them after those of
+// `again`. The result is the size of the memory, the answers and the bytes.
+function carried(m: drive.Machine, b: Board, address: [i32], again: [i32], turn: i32): string {
+  let got = drive.saved(m).len().to_string() + " ";
+  marked(m, b, 1);
+  for v in address {
+    got += (clocked(m, b, v, 1) & 1).to_string();
+  }
+  got += (clocked(m, b, 0x5A, 1) & 1).to_string() + (clocked(m, b, 0xC3, 1) & 1).to_string() + " ";
+  marked(m, b, 0);
+  marked(m, b, 1);
+  for v in again {
+    got += (clocked(m, b, v, 1) & 1).to_string();
+  }
+  if again.len() > 0 {
+    marked(m, b, 1);
+  }
+  got += (clocked(m, b, turn, 1) & 1).to_string() + " ";
+  got += (clocked(m, b, 0xFF, 0) >> 1).to_hex() + " " + (clocked(m, b, 0xFF, 1) >> 1).to_hex();
+  marked(m, b, 0);
+  got
+}
+
+// The code of the product tells the serial memory and the lines of its board.
+function test_products(): test.TestOutcome {
+  let out: string[] = [];
+  let arts = started(product(0x10000, "GM T-50396 -00"));
+  defer drive.release(arts);
+  out = out.append(carried(arts, ARTS, [0x20], [], 0x21));
+  let jam = started(product(0x10000, "GM T-081326-00"));
+  defer drive.release(jam);
+  out = out.append(carried(jam, JAM, [0xA0, 0x84], [0xA0, 0x84], 0xA1));
+  let club = started(product(0x10000, "GM T-081276-00"));
+  defer drive.release(club);
+  out = out.append(carried(club, ACCLAIM, [0xA0, 0x84], [0xA0, 0x84], 0xA1));
+  let turbo = started(product(0x10000, "GM T-120096-50"));
+  defer drive.release(turbo);
+  let fresh = drive.saved(turbo);
+  out = out.append(fresh[0x3F0].to_string() + " " + fresh[0x3FF].to_string());
+  out = out.append(carried(turbo, CODEMASTERS, [0xA6, 0x84], [0xA6, 0x84], 0xA7));
+  out = out.append(drive.saved(turbo)[0x384].to_string());
+  test.assert_eq(
+    out.join(", "),
+    "128 000 0 5a c3, 256 0000 000 5a c3, 256 0000 000 5a c3, 80 55, 1024 0000 000 5a c3, 90",
+  )
+}
+
+// A large ROM has its bytes at the address of the serial memory. The program
+// asks for the memory before it reads it.
+function test_large(): test.TestOutcome {
+  let m = started(product(0x210000, "GM T-81576 -00").with(0x200001, 0x77u8));
+  defer drive.release(m);
+  let got = bus.read(m.g, 0x200001, 1).to_hex() + " ";
+  bus.write(m.g, 0xA130F1, 1, 1);
+  got += carried(m, ACCLAIM, [0xA0, 0x17, 0x3F], [0xA0, 0x17, 0x3F], 0xA1) + " ";
+  let file = drive.saved(m);
+  got += file[0x173F].to_hex() + " " + file[0x1700].to_hex() + " ";
+  bus.write(m.g, 0xA130F1, 1, 0);
+  test.assert_eq(got + bus.read(m.g, 0x200001, 1).to_hex(), "77 8192 00000 0000 5a ff 5a c3 77")
+}
+
+// Two products came with a serial memory or with a battery. The header of the
+// second kind tells its place. A byte for a different device gets no answer.
+function test_kinds(): test.TestOutcome {
+  let rom = product(0x10000, "GM T-12053 -00");
+  let serial = started(rom);
+  defer drive.release(serial);
+  let got = drive.saved(serial).len().to_string();
+  let head = [0x52, 0x41, 0xF8, 0x20, 0, 0x20, 0, 1, 0, 0x20, 0x3F, 0xFF];
+  for k in 0..head.len() {
+    rom = rom.with(0x1B0 + k, head[k] as u8);
+  }
+  let battery = started(rom);
+  defer drive.release(battery);
+  got += " " + drive.saved(battery).len().to_string();
+  got += " " + drive.resume(battery, drive.snapshot(serial)).to_string();
+  let jam = started(product(0x10000, "GM T-81033 -00"));
+  defer drive.release(jam);
+  marked(jam, JAM, 1);
+  test.assert_eq(got + " " + (clocked(jam, JAM, 0x50, 1) & 1).to_string(), "128 16383 false 1")
 }
 
 // The program counts at FF0000. The count goes on from a state, and a machine
@@ -570,6 +681,9 @@ function main(): i32 {
   r = r.it("the banks of a cartridge", test_banks);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("the memory with a serial line", test_serial);
+  r = r.it("the serial memory of each product", test_products);
+  r = r.it("the serial memory behind a large ROM", test_large);
+  r = r.it("the kinds of memory of one product", test_kinds);
   r = r.it("a state of the machine", test_state);
   r = r.it("the machine in the app", test_console);
   r.finish()
