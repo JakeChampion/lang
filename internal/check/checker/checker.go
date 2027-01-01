@@ -6554,6 +6554,7 @@ type checker struct {
 	openBinders       map[*ast.Var]openBinder
 	openBinderReads   map[*ast.Ident]*ast.Var
 	letJoins          map[*ast.Ident]bool
+	wideRecvs         []wideRecv
 	openUsePassedOver bool
 	litDefaulting     bool
 	current           *ast.FuncDecl
@@ -10158,6 +10159,10 @@ func (c *checker) unknownMethodMessage(typeName, method string, recv ast.Type) s
 }
 
 func (c *checker) errUnknownMethod(n *ast.FieldAccess, namespace string, recv ast.Type) {
+	if w := c.wideReceiver(recv, n.Target); w != nil {
+		c.settleNumeric(n.Target, w)
+		recv = w
+	}
 	e := c.report(c.currentModule(), n.P, "E043", c.unknownMethodMessage(namespace, n.Field, recv))
 	if e == nil {
 		return
@@ -12314,8 +12319,12 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if n.WasAnnotated {
 			c.markReadCallArgs(n.Init)
 		}
-		reported := len(c.errors)
+		reported, recvs := len(c.errors), len(c.wideRecvs)
 		got := c.checkExpr(n.Init, s)
+		if n.Type == nil && len(c.wideRecvs) > recvs {
+			c.settleWideReceivers(recvs)
+			got = c.postSettleType(n.Init, got)
+		}
 		if !n.WasAnnotated && len(c.errors) > reported {
 			// A type from an earlier check of a value that now fails is not kept.
 			n.Type = nil
@@ -16537,13 +16546,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							tt = w
 						}
 					}
-					w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target}))
-					if w == nil && callExpected == nil {
-						w = c.wideReadJoin(tt, fa.Target)
-					}
-					if w != nil {
-						c.settleNumeric(fa.Target, w)
-						tt = w
+					if w := c.wideReceiver(tt, fa.Target); w != nil {
+						step := litArrayStepArg(n, fa) >= 0
+						if sig := c.info.FuncSigs[mangled]; !step && sig != nil && containsParamType(sig.Result) {
+							c.wideRecvs = append(c.wideRecvs, wideRecv{fa.Target, tt, w})
+						} else if !step || callExpected == nil {
+							c.settleNumeric(fa.Target, w)
+							tt = w
+						}
 					}
 					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{

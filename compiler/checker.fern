@@ -26481,13 +26481,19 @@ function reads_value_block(e: ast.Expr): bool {
   false
 }
 
-// reads_literal_block is reads_value_block for a block with a branch of literals.
+// reads_literal_block is true for an element, a field or the result of a
+// method of a value block with a branch of literals.
 function reads_literal_block(e: ast.Expr, s: Scope): bool {
   if let ast.ExprIndex(ix) = e {
     return lit_literal_block(ix.array, s);
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_literal_block(fa.obj, s);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return lit_literal_block(fa.obj, s);
+    }
   }
   false
 }
@@ -27083,7 +27089,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprCall(c) = e {
-    return call_diags_call(c, s, check_call_expr(c, s), dest);
+    return read_diags_at(e, dest, call_diags_call(c, s, check_call_expr(c, s), dest), s);
   }
   if let ast.ExprIdent(id) = e {
     if let typeinfo.TypeFunc(df) = dest {
@@ -27168,11 +27174,25 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
   read_diags_at(e, dest, call_diags(e, s), s)
 }
 
+// receiver_call_diags are the diagnostics of the method call e on a literal
+// at dest. The literals of the receiver must fit the type that gives dest.
+function receiver_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  let (obj, given) = receiver_giving(e, dest, s);
+  let of_receiver = util.append_diags(dest_value_diags(obj, given, s), dest_call_diags(obj, given, s));
+  if of_receiver.len() > 0 { of_receiver } else { call_diags(settle_before_annotate(e, dest, s), s) }
+}
+
 // read_diags_at is own, the diagnostics of e. When e is a read of a composite
-// literal that gives dest, its literals must fit dest and not the type that
+// literal, or a method call on a literal, that gives dest, its literals must fit dest and not the type that
 // the composite literal has alone.
 function read_diags_at(e: ast.Expr, dest: typeinfo.Type, own: util.Diag[], s: Scope): util.Diag[] {
-  if own.len() == 0 || !own.all((d: util.Diag) => d.code == "E047") || !reads_literal_at(e, dest, s) {
+  if own.len() == 0 || !own.all((d: util.Diag) => d.code == "E047") {
+    return own;
+  }
+  if let ast.ExprCall(c) = e {
+    return if literal_receiver_call(c) && type_eq(check_expr(e, s), dest) { receiver_call_diags(e, dest, s) } else { own };
+  }
+  if !reads_literal_at(e, dest, s) {
     return own;
   }
   dest_read_diags(e, dest, s)
@@ -52928,8 +52948,15 @@ function args_need_param_types(args: ast.Expr[]): bool {
   false
 }
 
-// lit_read_operand is true for a read of a composite literal, and for an
-// operator on such a read, such as `-[2, 3][0]`.
+// literal_receiver_call is true for a method call on a composite literal, a
+// read of one, or a value block.
+function literal_receiver_call(c: ast.ExprCall): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee { lit_read_place(fa.obj) } else { false }
+}
+
+// lit_read_operand is true for a read of a composite literal, for a
+// literal_receiver_call, and for an operator on such a read, such as
+// `-[2, 3][0]`.
 function lit_read_operand(e: ast.Expr): bool {
   if let ast.ExprUnary(u) = e {
     return u.op == ast.NegOp && lit_read_operand(u.operand);
@@ -52942,6 +52969,9 @@ function lit_read_operand(e: ast.Expr): bool {
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_read_place(fa.obj);
+  }
+  if let ast.ExprCall(c) = e {
+    return literal_receiver_call(c);
   }
   false
 }
@@ -53029,9 +53059,29 @@ function all_int_literal_trees(es: ast.Expr[]): bool {
   true
 }
 
+// held_element_type is the type that the elements of an array of the element
+// type elem take from the elements that are not literals, such as the local `t`
+// of `[t, Bx { v: 50 }]`. It is unknown when each element is a literal.
+function held_element_type(elements: ast.Expr[], elem: typeinfo.Type, s: Scope): typeinfo.Type {
+  let held = t_unknown("each element is a literal");
+  for element in elements {
+    if !literal_only(element) {
+      let et = check_expr(element, s);
+      if type_eq(et, elem) || !untyped_number_value(element, s) {
+        return elem;
+      }
+      if is_unknown(held) {
+        held = et;
+      }
+    }
+  }
+  held
+}
+
 function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   if let typeinfo.TypeArray(at) = check_expr(ast.ExprArray(a), s) {
-    let typed = !untyped_number_value(ast.ExprArray(a), s);
+    let want = held_element_type(a.elements, at.elem, s);
+    let typed = !is_unknown(want);
     let els: ast.Expr[] = [];
     for element in a.elements {
       let settled = element;
@@ -53047,8 +53097,8 @@ function settle_array_struct_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       if is_float(at.elem) {
         settled = settle_float_block(settled, at.elem, s);
       }
-      if typed && !is_primitive_type(at.elem) && !type_eq(et, at.elem) && literal_parts_take(element, et, at.elem, s) {
-        settled = settle_struct_literals(settle_at(settled, at.elem, s), at.elem);
+      if typed && !is_primitive_type(want) && !type_eq(et, want) && literal_parts_take(element, et, want, s) {
+        settled = settle_struct_literals(settle_at(settled, want, s), want);
       }
       els = els.append(settled);
     }
@@ -53172,8 +53222,8 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprIdent(ast.ExprIdent { ...id, ty: type_to_irtag(it) }), ty: it, known: true };
     },
     ast.ExprBinary(b) => {
-      let lta = annotate_typed(b.left, s);
-      let rta = annotate_typed(b.right, s);
+      let lta = annotate_typed(operand_before_annotate(b.left, b.right, s), s);
+      let rta = annotate_typed(operand_before_annotate(b.right, b.left, s), s);
       let left = lta.e;
       let right = rta.e;
       let lt = typed_type(lta, b.left, s);
@@ -54635,6 +54685,18 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   if reads && !narrow || block_operand(e) && (float_array_type(t) || yields_wide_part(e, s) || yields_narrow_part(e, t, s)) {
     return settle_at(e, t, s);
   }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if lit_read_operand(fa.obj) {
+        let (obj, given) = receiver_giving(e, t, s);
+        if is_unknown(given) {
+          return e;
+        }
+        let callee = ast.ExprFieldAccess { ...fa, obj: settle_lit_read_at(settle_before_annotate(obj, given, s), given, s) };
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee) });
+      }
+    }
+  }
   let (read, obj, obj_want) = lit_read_base(e, t, s);
   if read {
     let settled = settle_before_annotate(obj, obj_want, s);
@@ -54703,6 +54765,18 @@ function bound_call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
     }
   }
   call_param_types(c, s)
+}
+
+// operand_before_annotate is the operand e, where a method call on a literal
+// has the number type of the operand beside it.
+function operand_before_annotate(e: ast.Expr, beside: ast.Expr, s: Scope): ast.Expr {
+  if let ast.ExprCall(c) = e {
+    if literal_receiver_call(c) {
+      let want = check_expr(beside, s);
+      return if settled_number(want) { settle_before_annotate(e, want, s) } else { e };
+    }
+  }
+  e
 }
 
 // args_before_annotate is the arguments of c, each given the type of its
@@ -61374,7 +61448,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   st = lit_walk_block_once(e, !settled_number(want), s, st);
   if settled_type(want) {
-    st = lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st));
+    st = lit_block_receiver_demand(e, want, s, lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st)));
   }
   if (is_integer(want) || is_float(want)) && !lit_field_or_index(e) {
     st = lit_open_leaves(e, want, s, st);
@@ -61466,9 +61540,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       return lit_demand(root, lifted, s, st);
     }
     if ok && block_operand(root) {
-      // The place gives a wide literal of a branch its type before the join does.
-      let (joined, found) = lit_block_demand(root, lifted, s, LitInfer { ...st, open_wide: true });
-      return if found { LitInfer { ...joined, open_wide: st.open_wide } } else { lit_demand(root, lifted, s, st) };
+      return lit_read_block_demand(root, lifted, s, st);
     }
   }
   if let ast.ExprIndex(_) = e {
@@ -61554,6 +61626,42 @@ function lit_float_operands_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, s
 // method call reads, such as the value type of `m` in `m.get(1).unwrap_or(0)`.
 function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if lit_marked_method(e, s) { lit_type_demand(check_expr(e, s), want, st) } else { st }
+}
+
+// lit_read_block_demand gives the type want to the value block e that a read
+// or a method call takes a value from. A wide literal of a branch takes the
+// type before the branches join.
+function lit_read_block_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let (joined, found) = lit_block_demand(e, want, s, LitInfer { ...st, open_wide: true });
+  if found { LitInfer { ...joined, open_wide: st.open_wide } } else { lit_demand(e, want, s, st) }
+}
+
+// receiver_giving is the receiver of the method call e and the type of the
+// receiver that makes the call give want. The type is unknown for any other
+// value.
+function receiver_giving(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typeinfo.Type) {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return (fa.obj, method_receiver_giving(fa.field, read_place_type(fa.obj, s), want, s));
+    }
+  }
+  (e, t_unknown("no receiver"))
+}
+
+// lit_block_receiver_demand gives the value block that the method call e has
+// as its receiver the type that makes the call give want.
+function lit_block_receiver_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return st;
+  };
+  if !lit_literal_block(fa.obj, s) {
+    return st;
+  }
+  let (block, given) = receiver_giving(e, want, s);
+  if is_unknown(given) { st } else { lit_read_block_demand(block, given, s, st) }
 }
 
 // lit_map_receiver_demand gives a map literal in receiver position the type
@@ -63828,7 +63936,7 @@ function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
 function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   let t = lit_place_type(fa.obj, s);
   if is_unknown(t) {
-    t = check_expr(fa.obj, s);
+    t = read_place_type(fa.obj, s);
   }
   if let typeinfo.TypeArray(a) = t {
     return array_method_sig(s, fa.field, a.view);
