@@ -445,9 +445,13 @@ func (c *checker) settleLitArrayStepByHint(call *ast.Call, hint ast.Type, s *sco
 	if f, float := want.Elem.(ast.FloatType); ok && float && !f.Polymorphic {
 		return want
 	}
-	if !ok || !integer || w.Polymorphic {
-		lit, _ := litStepRoot(step.recv).(*ast.ArrayLit)
-		floats := lit != nil && holdsFloatLiteral(lit)
+	lit, _ := litStepRoot(step.recv).(*ast.ArrayLit)
+	floats := lit != nil && holdsFloatLiteral(lit)
+	if ok && isCompositeType(want.Elem) && !holdsPolymorphicNumeric(want) && !containsParamType(want) {
+		return want
+	}
+	// An integer destination refuses an array with a float literal.
+	if !ok || !integer || w.Polymorphic || floats {
 		have := c.litStepArgType(step.arg, s)
 		if _, float := have.(ast.FloatType); have != nil && (!float || floats) {
 			return ast.ArrayType{Elem: have}

@@ -9219,7 +9219,10 @@ function map_method_arg_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, method: s
 
 function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, msig: MethodSig, args: typeinfo.Type[], s: Scope, dest: typeinfo.Type): util.Diag[] {
   let out: util.Diag[] = [];
-  if c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len() {
+  // The body of a derived method has no position, and its receiver has no type
+  // arguments.
+  let derived = c.line == 0 && c.col == 0;
+  if derived || c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len() {
     return out;
   }
   let rref = typeref.parse_type_ref(msig.receiver_type);
@@ -11993,21 +11996,22 @@ function method_arg_refused(c: ast.ExprCall, mi: i32, msig: MethodSig, rmb: Meth
 // arguments have the derived trait: Box[i32[]] has no derived to_debug.
 function derived_receiver_diags(recv: typeinfo.Type, msig: MethodSig, method: string, s: Scope, ln: i32, cl: i32): util.Diag[] {
   let out: util.Diag[] = [];
-  if msig.impl_trait.len() == 0 || !s.bare_generic_receiver(msig.receiver_type) {
-    return out;
-  }
-  let tps = struct_type_params(s, msig.receiver_type);
+  let owner = util.base_type_name(msig.receiver_type);
+  let tps = struct_type_params(s, owner);
   if tps.len() == 0 {
-    tps = union_type_params(s, msig.receiver_type);
+    tps = union_type_params(s, owner);
+  }
+  if msig.impl_trait.len() == 0 || tps.len() == 0 {
+    return out;
   }
   let args = applied_type_args(recv);
   for sd in s.structs.structs {
-    if sd.name == msig.receiver_type || sd.enum_owner == msig.receiver_type {
+    if sd.name == owner || sd.enum_owner == owner {
       for derive in sd.derives {
         if typeref.derive_simple_name(derive) == msig.impl_trait {
           for i in 0..args.len() {
             if i < tps.len() && !is_unknown(args[i]) && !is_type_variable(args[i]) {
-              out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(msig.receiver_type) + "." + method, args[i], s, ln, cl));
+              out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(owner) + "." + method, args[i], s, ln, cl));
             }
           }
           return out;
@@ -51166,6 +51170,29 @@ function module_env(mod: ast.Module): ModuleEnv {
   module_env_with_file(mod, "")
 }
 
+// with_derived_receivers spells the receiver of each derived method on a
+// generic type in full, such as `Box[T]` for `Box`, so that the receiver binds
+// the type parameters that an argument also names.
+function with_derived_receivers(methods: MethodSig[], structs: StructSig[], unions: UnionSig[]): MethodSig[] {
+  let struct_at = util.name_index(structs.map((sig: StructSig): string => sig.name));
+  let union_at = util.name_index(unions.map((sig: UnionSig): string => sig.name));
+  let out: MethodSig[] = [];
+  for m in methods {
+    let tps: string[] = [];
+    if m.impl_trait.len() > 0 {
+      let si = struct_at.find(m.receiver_type);
+      let ui = union_at.find(m.receiver_type);
+      if si >= 0 {
+        tps = structs[si].type_params;
+      } else if ui >= 0 {
+        tps = unions[ui].type_params;
+      }
+    }
+    out = out.append(if tps.len() > 0 { MethodSig { ...m, receiver_type: derive.applied_type(m.receiver_type, tps), all_type_params: tps } } else { m });
+  }
+  out
+}
+
 function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let rnames = resource_names(mod);
   let structs = collect_struct_sigs(builtinenums.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
@@ -51176,7 +51203,7 @@ function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let union_names = union_sig_names(unions);
   let tn = with_spellings(type_names(type_head_names(structs, union_names), union_names, rnames), mod);
   let sigs = collect_func_sigs(mod.funcs, tn);
-  let methods = collect_method_sigs(mod.funcs, tn);
+  let methods = with_derived_receivers(collect_method_sigs(mod.funcs, tn), structs, unions);
   if entry_file.len() > 0 {
     let named: MethodSig[] = [];
     for m in methods {
@@ -61839,13 +61866,28 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   }
   if let ast.ExprCall(c) = e {
     let (recv, arg, step) = array_step(c);
-    if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem)) || empty_array_rooted(recv)) {
+    if step && settled_type(wa.elem) && float_root_at_integer(recv, wa, s) {
+      // The array keeps its floats, and the destination refuses it.
+      return lit_expr(e, s, st);
+    }
+    if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
       let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
       return LitInfer { ...out, pargs: out.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
   lit_other_demand(e, typeinfo.TypeArray(wa), s, st)
+}
+
+// float_root_at_integer is true when the array literal that the steps of e
+// start from has a float at an integer part of want.
+function float_root_at_integer(e: ast.Expr, want: typeinfo.TypeArray, s: Scope): bool {
+  let root = array_step_root(e);
+  let ast.ExprArray(_) = root else {
+    return false;
+  };
+  let dest = typeinfo.TypeArray(want);
+  !type_eq(float_parts_kept(check_expr(root, s), dest).0, dest)
 }
 
 // typed_lead is the join of the typed integer elements of the array literal
@@ -62001,6 +62043,17 @@ function lit_takes_compared(e: ast.Expr, s: Scope): bool {
   !is_integer(t) && !is_float(t) && holds_number(t)
 }
 
+// lit_call_side is the marked type of a generic call that only literals bind,
+// such as `ident(Box { v: 3 })`. It is false for each other value.
+function lit_call_side(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if !lit_whole_call_value(e, s) {
+    return (t_unknown("not a call"), st, false);
+  }
+  let (t, next, found) = lit_join_part(e, s, st);
+  let marked = lit_struct_marked(t);
+  (marked, next, found && lit_marked(marked))
+}
+
 // lit_link_sides links the open number parts of two values that take one
 // type, such as `t` and `w` in `t == w`. A typed part of one value gives its
 // type to the open part of a local in the other. An integer part of a local
@@ -62011,13 +62064,24 @@ function lit_link_sides(a: ast.Expr, b: ast.Expr, s: Scope, st: LitInfer): LitIn
   if !lit_marked(at) && !lit_marked(bt) {
     return st;
   }
+  let from = st;
   if is_unknown(at) {
-    return lit_typed_parts(bt, a, s, st);
+    let (ct, next, found) = lit_call_side(a, s, st);
+    if !found {
+      return lit_typed_parts(bt, a, s, st);
+    }
+    at = ct;
+    from = next;
   }
   if is_unknown(bt) {
-    return lit_typed_parts(at, b, s, st);
+    let (ct, next, found) = lit_call_side(b, s, from);
+    if !found {
+      return lit_typed_parts(at, b, s, from);
+    }
+    bt = ct;
+    from = next;
   }
-  let (linked, joined) = lit_link_values(at, bt, st.parent.len(), st);
+  let (linked, joined) = lit_link_values(at, bt, from.parent.len(), from);
   if joined { linked } else { st }
 }
 
