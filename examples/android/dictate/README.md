@@ -534,9 +534,9 @@ It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.
 
-For some sounds, the model writes the same words again and again. In the
-test of 11 seconds, the medium model gave 82 tokens for the first 8.3
-seconds, and 16 tokens for the first 8.2 seconds. Such a text is slow, and
+For some sounds, the model writes the same words again and again. The test
+has 11 seconds of speech. The medium model gave 16 tokens for its first 8.2
+seconds, and 82 tokens for its first 8.3 seconds. Such a text is slow, and
 the guess for the next text is then long. So the decoder stops when two
 things are true:
 
