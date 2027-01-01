@@ -189,9 +189,9 @@ function float_operands_agree(a: typeinfo.Type, b: typeinfo.Type): bool {
 // int_beside_float_literal is true when an integer operand faces a float
 // literal that reads no local. The integer cannot take that open float type,
 // as in settled_operands. In a part of a composite, a local does not settle it.
-function int_beside_float_literal(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): bool {
-  is_integer(lt) && is_poly_float(rt) && !float_place_tree(b.right)
-    || is_integer(rt) && is_poly_float(lt) && !float_place_tree(b.left)
+function int_beside_float_literal(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): bool {
+  is_integer(lt) && is_poly_float(rt) && !float_place_value(b.right, s)
+    || is_integer(rt) && is_poly_float(lt) && !float_place_value(b.left, s)
     || int_part_meets_open_float(lt, rt)
 }
 
@@ -213,19 +213,44 @@ function int_part_meets_open_float(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function settled_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
-  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_tree(b.left)) && ast.is_unsettled_int_literal(b.right)) {
+  if is_float(lt) && (!is_poly_float(lt) && lit_read_number_side(b.right, s) || (!is_poly_float(lt) || float_place_value(b.left, s)) && ast.is_unsettled_int_literal(b.right)) {
     return (lt, lt);
   }
-  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_tree(b.right)) && ast.is_unsettled_int_literal(b.left)) {
+  if is_float(rt) && (!is_poly_float(rt) && lit_read_number_side(b.left, s) || (!is_poly_float(rt) || float_place_value(b.right, s)) && ast.is_unsettled_int_literal(b.left)) {
     return (rt, rt);
   }
   (lt, rt)
 }
 
-// An open float type at a float_place_tree comes from a float literal local,
-// and an integer literal beside it takes that type.
-function float_place_tree(e: ast.Expr): bool {
-  ast.float_place_tree(e)
+// float_place_value is true for a value of an open float type that comes from a
+// float literal local. The value is a read of the local, or a call that takes
+// the local, or arithmetic on one. An integer literal beside it takes that type.
+function float_place_value(e: ast.Expr, s: Scope): bool {
+  if ast.float_place_tree(e) {
+    return true;
+  }
+  let value = signed_operand(e);
+  if let ast.ExprBinary(b) = value {
+    return ast.has_float_form(b.op) && (float_place_value(b.left, s) || float_place_value(b.right, s));
+  }
+  let ast.ExprCall(c) = value else {
+    return false;
+  };
+  if ast.is_value_block(c) {
+    return false;
+  }
+  let from = (a: ast.Expr): bool => float_place_value(a, s) && holds_open_float(check_expr(a, s));
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if from(fa.obj) {
+      return true;
+    }
+  }
+  c.args.any(from)
+}
+
+// holds_open_float is true when t is an open float type, or has one as a part.
+function holds_open_float(t: typeinfo.Type): bool {
+  is_poly_float(t) || typeinfo.children(t).any(holds_open_float)
 }
 
 function float_result(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
@@ -24010,9 +24035,11 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     }
   }
   if b.op == ast.EqOp || b.op == ast.NeOp {
-    let eq_widths: bool = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
+    let (sl, sr) = settled_operands(b, blt, brt, s);
+    let literal_settles = (is_integer(blt) || is_integer(brt)) && float_operands_agree(sl, sr);
+    let eq_widths: bool = literal_settles || (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
       || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt) && !float_literal_decides(b, blt, brt, s)
-      && !int_beside_float_literal(b, blt, brt);
+      && !int_beside_float_literal(b, blt, brt, s);
     if pattern_part_test(b) {
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
     } else if (holds_open_enum(blt, s) || holds_open_array(b.left)) && (holds_open_enum(brt, s) || holds_open_array(b.right)) {
@@ -60561,7 +60588,7 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): bool {
   if !value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) {
     return false;
   }
-  if lit_call_beside_float(st, e, s) || float_call_beside_int(e, s) {
+  if lit_call_beside_float(st, e, s) || float_call_beside_int(st, e, s) {
     return true;
   }
   for k in ids {
@@ -60587,19 +60614,20 @@ function lit_call_beside_float(st: LitInfer, e: ast.Expr, s: Scope): bool {
 
 // float_call_beside_int is true when an operator in e has a float leaf on
 // one side, such as a generic call that float literals bind, and an integer
-// literal on the other, such as `id(2.5) + 1`. The operator refuses the two.
-function float_call_beside_int(e: ast.Expr, s: Scope): bool {
+// literal on the other, such as `id(2.5) + 1`. The operator refuses the two,
+// unless the call takes a float literal local.
+function float_call_beside_int(st: LitInfer, e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return float_call_beside_int(u.operand, s);
+    return float_call_beside_int(st, u.operand, s);
   }
   let ast.ExprBinary(b) = e else {
     return false;
   };
-  let float = (x: ast.Expr) => float_value_leaf(x, s);
+  let float = (x: ast.Expr) => float_value_leaf(x, s) && !lit_call_of_float_local(x, s, st);
   if int_literal_tree(b.right) && value_leaf_any(b.left, float) || int_literal_tree(b.left) && value_leaf_any(b.right, float) {
     return true;
   }
-  float_call_beside_int(b.left, s) || float_call_beside_int(b.right, s)
+  float_call_beside_int(st, b.left, s) || float_call_beside_int(st, b.right, s)
 }
 
 // float_value_leaf is true for a float literal tree, and for a generic call
@@ -61866,7 +61894,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if (is_integer(want) || is_float(want)) && open_tree(e, s) || is_float(want) && float_open_tree(e, s) {
     // A call acts as its literal arguments. Beside a float, an integer literal is E009, so the tree takes no demand.
-    if is_float(want) && value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => int_value_leaf(x, s)) {
+    // The float of a local gives its type to the integer literal.
+    let of_local = value_leaf_any(e, (x: ast.Expr) => lit_call_of_float_local(x, s, st));
+    if is_float(want) && !of_local && value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => int_value_leaf(x, s)) {
       return lit_expr(e, s, st);
     }
     return demand_open(e, want, s, st);
@@ -63086,6 +63116,22 @@ function lit_float_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
     return lit_float_group(st, [lit_id(s.lookup(id.name))]);
   }
   false
+}
+
+// lit_call_of_float_local is true for a call that takes a local of float
+// literals, or a part of one, as its receiver or as an argument.
+function lit_call_of_float_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let from = (a: ast.Expr): bool => lit_call_of_float_local(a, s, st)
+    || lit_type_ids(lit_marked_local_type(lit_marked_place_type(a, s, st), s, st), []).any((id: i32) => lit_float_group(st, [id]));
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if from(fa.obj) {
+      return true;
+    }
+  }
+  c.args.any(from)
 }
 
 function lit_open_local_arg(c: ast.ExprCall, s: Scope, st: LitInfer): bool {

@@ -1,0 +1,16 @@
+// An integer literal beside a call that takes a float literal local has the
+// type of that local, in arithmetic and in a comparison.
+import "std/option";
+
+function main(): i32 {
+  let m = Some(3.5);
+  let a = m.unwrap_or(4.5) + 1;
+  let b = (1 + m.unwrap_or(4.5)) * 2 - 1;
+  let c = -m.unwrap_or(4.5) + 1;
+  print(f"{a} {b} {c} {m.unwrap_or(4.5) < 4}");
+  let n = Some(4.0);
+  let d = n.unwrap_or(1.5) / 8;
+  let e: f32 = d;
+  print(f"{e} {n.unwrap_or(1.5) == 4} {5 != n.unwrap_or(1.5)}");
+  0
+}
