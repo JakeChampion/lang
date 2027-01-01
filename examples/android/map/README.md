@@ -220,9 +220,10 @@ A download from a daily build of Protomaps, on the network of the cloud server:
 
 All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.
 The app makes a large tile in steps, over more than one frame. `docs/WORKERS.md`
-has the cost of a worker for a tile. The app frees the
-tiles that it did not use when they need more than 128 MB. The APK for arm64
-and x86-64 has 8.6 MB.
+has the cost of a worker for a tile. The app frees the tiles that it did not use
+when they need more than 128 MB, and when the phone has not much memory. It frees
+all of them when its window does not show. The APK for arm64 and x86-64 has
+8.6 MB.
 
 No phone ran the app yet. The app writes these lines to logcat. They give the
 times of a cold start and of a frame:

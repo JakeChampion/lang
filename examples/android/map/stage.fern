@@ -128,6 +128,11 @@ pub function trim(st: Stage): () {
   st.show.set(Show { ...s, tools: None, memory: names.memory(), busy: true });
 }
 
+// Frees the tiles that the last frame did not use.
+pub function spare(st: Stage): () {
+  st.show.set(st.show.replace(empty()).evicted(0i64));
+}
+
 function freed(own s: Show): Show {
   for e in s.tiles.entries() {
     paint.free(e.1.ready);
@@ -246,14 +251,14 @@ function nearest(l: look.Look, most: i32): camera.Tile[] {
 
 // Frees the tiles that are not of the last frame, the oldest first, until the
 // rest is in the budget.
-function (own s: Show) evicted(): Show {
-  if s.bytes <= BUDGET {
+function (own s: Show) evicted(budget: i64): Show {
+  if s.bytes <= budget {
     return s;
   }
   let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let old = cmp.sort_by(tiles.entries().filter((e: (i64, Kept)): bool => e.1.used < frame), (a: (i64, Kept), b: (i64, Kept)): i32 => if a.1.used < b.1.used { -1 } else if a.1.used > b.1.used { 1 } else { 0 });
   for e in old {
-    if bytes > BUDGET {
+    if bytes > budget {
       bytes -= e.1.ready.bytes;
       paint.free(e.1.ready);
       tiles = tiles.remove(e.0);
@@ -346,7 +351,7 @@ pub function draw_map(st: Stage, c: gl.Canvas, l: look.Look, fresh: bool): () {
   let now = st.now();
   let ms = (now - s.last) as f64 / 1.0e6;
   let (next, shown) = Show { ...s, frame: s.frame + 1i64, last: now }.gathered(st, l);
-  st.show.set(next.painted(c, l, shown, ms, st.find).evicted());
+  st.show.set(next.painted(c, l, shown, ms, st.find).evicted(BUDGET));
 }
 
 // Draws the tiles and then the names.

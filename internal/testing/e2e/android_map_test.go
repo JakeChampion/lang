@@ -61,7 +61,7 @@ func TestAndroidMapHierarchy(t *testing.T) {
 // dark map that leans, the marks, the map after the system took the memory, and
 // the line of a trip.
 func TestAndroidMapGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/map/gpu_test.fern", "111111")
+	runGLCheck(t, "examples/android/map/gpu_test.fern", "1111111")
 }
 
 // fern -apk builds the map from the [android] table of its fern.toml: the

@@ -246,8 +246,8 @@ function system(ctx: usize, g: Guide, e: android.Event): Option[map.Msg] {
     Some(voice.Done) | None => {}
   }
   if let android.Posted(kind, level) = e {
-    if kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN {
-      return Some(map.Trim);
+    if kind == android.MEMORY && level as i32 >= android.TRIM_RUNNING_LOW {
+      return Some(map.Trim(level as i32 >= android.TRIM_UI_HIDDEN));
     }
   }
   None
@@ -271,7 +271,7 @@ function device(ctx: usize, st: stage.Stage, g: Guide): map.Device {
       log.info(f"map: {fs.len()} map files");
     },
     show_way: (points: i32[]): () => stage.show_way(st, points),
-    trim: (): () => stage.trim(st),
+    trim: (all: bool): () => if all { stage.trim(st) } else { stage.spare(st) },
     busy: (): bool => stage.busy(st),
   }
 }

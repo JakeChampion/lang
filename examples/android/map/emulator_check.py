@@ -205,6 +205,8 @@ def check_drive(out, town):
         print(f"drive: the voice says {m!r}", flush=True)
     if not wait_for(TURN):
         fail("the app did not read the next turn")
+    if not read_until(lambda: find(out, "drive-turn", "Turn left onto E9"), bool):
+        fail("the tree of the screen does not have the next turn")
     service = adb("shell", "dumpsys", "activity", "services", PACKAGE, check=False)
     if "isForeground=true" not in service:
         fail("the service of the drive is not in the foreground")

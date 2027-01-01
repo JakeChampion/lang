@@ -40,7 +40,7 @@ pub function device(p: Phone): map.Device {
     languages: ["de-CH"],
     show: (_l: look.Look): () => {},
     show_regions: (fs: archive.MapFile[]): () => p.shown.set(fs.len()),
-    trim: (): () => {},
+    trim: (_all: bool): () => {},
     busy: (): bool => false,
   }
 }

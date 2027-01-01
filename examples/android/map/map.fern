@@ -53,7 +53,7 @@ pub struct Device {
   show: (look.Look) => (),
   show_regions: (archive.MapFile[]) => (),
   show_way: (i32[]) => (),
-  trim: () => (),
+  trim: (bool) => (),
   busy: () => bool,
 }
 
@@ -125,7 +125,8 @@ pub enum Msg {
   Look,
   Got(i32, getting.Outcome),
   Drop,
-  Trim,
+  // The system needs memory. True when the window does not show.
+  Trim(bool),
 }
 
 // The most places that a search shows.
@@ -493,7 +494,7 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     Moved(f) => m.moved(dev, f),
     Resumed => m.resumed(dev),
     Paused => m.paused(dev),
-    Trim => m,
+    Trim(_) => m,
     Copy(_, name) => Model { ...m, page: Maps, note: "The app copies " + name + "." }.resumed(dev),
     Copied(fd, path, there) => m.copied(dev, fd, path, there),
     Show(i) => m.shown(dev, i),
@@ -807,8 +808,8 @@ function update(own m: Model, msg: Msg, dev: Device): own Model {
     Copied(_, _, _) | Delete(_) | Got(_, _) => {
       dev.show_regions(files(next.regions));
     },
-    Trim => {
-      dev.trim();
+    Trim(all) => {
+      dev.trim(all);
     },
     _ => {}
   }
