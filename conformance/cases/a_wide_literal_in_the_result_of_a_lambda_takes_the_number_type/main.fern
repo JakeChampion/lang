@@ -1,0 +1,20 @@
+// A literal that an i32 cannot hold, in the result of a lambda argument, takes
+// the number type that the call settles.
+import "std/option";
+
+function two[T](a: Option[T], f: () => T): T {
+  a.unwrap_or_else(f)
+}
+
+function main(): i32 {
+  let m = Some(3);
+  let a: u64 = two(None, () => 18000000000000000000);
+  let b = two(None, () => 5000000000);
+  let c: u64[] = [two(Some(3), () => 5000000000), two(None, () => 6000000000)];
+  let d: f64 = two(None, () => 5000000000);
+  let e = two(m, () => 5000000000);
+  let f: u64 = Some(7).unwrap_or_else(() => 5000000000);
+  let g: u64 = two(None, () => 5000000000) + 1;
+  print(f"{a} {b} {c[0]} {c[1]} {d} {e} {f} {g}");
+  0
+}

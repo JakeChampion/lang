@@ -78,6 +78,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<dependencies 2>>=
 import "core/cmp";
 import "core/mem";
+import "std/async/park";
+pub use "std/async/park".{Wake, in_task, task_cancelled, park_until};
 import "std/number_parse";
 import "std/signal/names";
 import "std/string";
@@ -92,7 +94,7 @@ import "std/time";
 @must_consume
 pub enum Future[T] {
   Ready(T),
-  Pending(Wait, once (Wake) => Future[T]),
+  Pending(Wait, once (park.Wake) => Future[T]),
   Cancelled,
 }
 
@@ -101,9 +103,6 @@ pub enum Future[T] {
 // An interest from `counted` also holds the close count of its descriptor
 // number.
 pub struct Wait { set: i32[], until: Option[time.Instant] }
-
-// `Woke` holds the index of the pair that became ready.
-pub enum Wake { Woke(i32), TimedOut, Cancelled }
 
 pub trait Driver {
   function (self: Self) watch(fd: i32, interest: i32): i32;
@@ -559,14 +558,14 @@ function __gather[T](own fl: __Flat[T]): Future[T[]] {
     return Future.Cancelled;
   }
   if s.pending > 0 {
-    return Pending(__union(fl, None), once (wake: Wake): Future[T[]] => __gather_woken(fl, wake));
+    return Pending(__union(fl, None), once (wake: park.Wake): Future[T[]] => __gather_woken(fl, wake));
   }
   let none: T[] = [];
   Ready(__values_into(fl.tree, none))
 }
 
-function __gather_woken[T](own fl: __Flat[T], wake: Wake): Future[T[]] {
-  if let Wake.Cancelled = wake {
+function __gather_woken[T](own fl: __Flat[T], wake: park.Wake): Future[T[]] {
+  if let park.Wake.Cancelled = wake {
     let dropped = __cancel_flat(fl);
     return Future.Cancelled;
   }
@@ -594,11 +593,11 @@ function __race[T](own fl: __Flat[T]): Future[(i32, T)] {
   if __sum(fl.tree).pending == 0 {
     return Future.Cancelled;
   }
-  Pending(__union(fl, None), once (wake: Wake): Future[(i32, T)] => __race_woken(fl, wake))
+  Pending(__union(fl, None), once (wake: park.Wake): Future[(i32, T)] => __race_woken(fl, wake))
 }
 
-function __race_woken[T](own fl: __Flat[T], wake: Wake): Future[(i32, T)] {
-  if let Wake.Cancelled = wake {
+function __race_woken[T](own fl: __Flat[T], wake: park.Wake): Future[(i32, T)] {
+  if let park.Wake.Cancelled = wake {
     let dropped = __cancel_flat(fl);
     return Future.Cancelled;
   }
@@ -616,11 +615,11 @@ function __deadline[T](until: time.Instant, own fl: __Flat[T]): Future[Option[T]
   if __sum(fl.tree).pending == 0 {
     return Ready(__slots(fl.tree));
   }
-  Pending(__union(fl, Some(until)), once (wake: Wake): Future[Option[T][]] => __deadline_woken(until, fl, wake))
+  Pending(__union(fl, Some(until)), once (wake: park.Wake): Future[Option[T][]] => __deadline_woken(until, fl, wake))
 }
 
-function __deadline_woken[T](until: time.Instant, own fl: __Flat[T], wake: Wake): Future[Option[T][]] {
-  if let Wake.Cancelled = wake {
+function __deadline_woken[T](until: time.Instant, own fl: __Flat[T], wake: park.Wake): Future[Option[T][]] {
+  if let park.Wake.Cancelled = wake {
     let dropped = __cancel_flat(fl);
     return Future.Cancelled;
   }
@@ -770,7 +769,7 @@ function __cancel_but_first_from[T](own t: __Tree[T], base: i32, own won: Option
           }
         },
         Pending(w, k) => {
-          match k(Wake.Cancelled) {
+          match k(park.Wake.Cancelled) {
             _ => {}
           }
         },
@@ -800,7 +799,7 @@ function __cancel_slots_into[T](own t: __Tree[T], own out: Option[T][]): Option[
           return out.append(Some(v));
         },
         Pending(w, k) => {
-          match k(Wake.Cancelled) {
+          match k(park.Wake.Cancelled) {
             _ => {}
           }
         },
@@ -831,7 +830,7 @@ function __cancel_all[T](own t: __Tree[T]): i32 {
         Pending(w, k) => {
           // The future of a continuation that is resumed with Cancelled
           // holds nothing, so it ends here.
-          match k(Wake.Cancelled) {
+          match k(park.Wake.Cancelled) {
             _ => {}
           }
           return 1;
@@ -898,7 +897,7 @@ function __slots_of[T](t: __Tree[T], own set: i32[]): i32[] {
 }
 
 // Hands `wake`, a wake of `__union(fl, …)`, to the inputs it concerns.
-function __step[T](own fl: __Flat[T], wake: Wake): __Flat[T] {
+function __step[T](own fl: __Flat[T], wake: park.Wake): __Flat[T] {
   match wake {
     Woke(at) => {
       if at >= 0 && at < __sum(fl.tree).span {
@@ -972,7 +971,7 @@ function __woke_leaf[T](span: i32, own f: Future[T], at: i32, base: i32, own set
   match f {
     Pending(w, k) => {
       if at < w.set.len() / 2 {
-        return __placed(span, k(Woke(at)), base, set);
+        return __placed(span, k(park.Woke(at)), base, set);
       }
       return __Stepped { tree: Leaf(span, Pending(w, k)), set: set, grew: false };
     },
@@ -1007,7 +1006,7 @@ function __timed_leaf[T](span: i32, own f: Future[T], due: time.Instant, base: i
   match f {
     Pending(w, k) => {
       if __is_due(w.until, due) {
-        return __placed(span, k(TimedOut), base, set);
+        return __placed(span, k(park.TimedOut), base, set);
       }
       return __Stepped { tree: Leaf(span, Pending(w, k)), set: set, grew: false };
     },
@@ -1132,7 +1131,7 @@ pub function task_start[T](t: Task[T]): TaskStatus[T] {
 
 // Cancelled runs the task on to its end with every wait answering Cancelled
 // and none parking, so a cancelled task always answers Done.
-pub function task_resume[T](t: Task[T], wake: Wake): TaskStatus[T] {
+pub function task_resume[T](t: Task[T], wake: park.Wake): TaskStatus[T] {
   __task_expect(t.shared.get().phase, ParkedTask);
   __task_wake(t.id, wake);
   __task_ran(t, 2)
@@ -1141,7 +1140,7 @@ pub function task_resume[T](t: Task[T], wake: Wake): TaskStatus[T] {
 // Resumes a parked task with Cancelled and takes its status. The task runs
 // to its end, so its `defer` blocks run and its record is released.
 pub function task_cancel[T](t: Task[T]): () {
-  match task_resume(t, Wake.Cancelled) {
+  match task_resume(t, park.Wake.Cancelled) {
     Done(_) => {},
     Suspended(_) => {}
   }
@@ -1172,26 +1171,14 @@ function __task_ran[T](t: Task[T], mode: i32): TaskStatus[T] {
   st
 }
 
-pub function in_task(): bool {
-  unsafe {
-    return __task_cur() != 0;
-  }
-}
-
 pub function parks(): bool {
-  match task_start(task_new((): bool => in_task())) {
+  match task_start(task_new((): bool => park.in_task())) {
     Done(ran) => {
       return ran;
     },
     Suspended(w) => {
       return true;
     }
-  }
-}
-
-pub function task_cancelled(): bool {
-  unsafe {
-    return __task_cancelled() != 0;
   }
 }
 
@@ -1210,7 +1197,7 @@ function __task_future[T](t: Task[T], st: TaskStatus[T]): Future[T] {
     },
     Suspended(w) => {
       let step = t.shared.get().step;
-      return Pending(w, (wake: Wake): Future[T] => __task_woken(t, step, wake));
+      return Pending(w, (wake: park.Wake): Future[T] => __task_woken(t, step, wake));
     }
   }
 }
@@ -1219,16 +1206,16 @@ function __task_future[T](t: Task[T], st: TaskStatus[T]): Future[T] {
 // task's present wait, and does not resume the task a second time. A copy
 // that is polled after the task ended has no value to give: task_resume
 // stops the program with a message.
-function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
+function __task_woken[T](t: Task[T], step: i32, wake: park.Wake): Future[T] {
   let now = t.shared.get();
   if now.phase == CancelledTask {
     return Future.Cancelled;
   }
   if now.phase == ParkedTask && now.step != step {
-    return Pending(now.wait, (later: Wake): Future[T] => __task_woken(t, now.step, later));
+    return Pending(now.wait, (later: park.Wake): Future[T] => __task_woken(t, now.step, later));
   }
   let st = task_resume(t, wake);
-  if let Wake.Cancelled = wake {
+  if let park.Wake.Cancelled = wake {
     match st {
       Done(_) => {},
       Suspended(_) => {}
@@ -1239,7 +1226,7 @@ function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
   __task_future(t, st)
 }
 
-function __task_wake(id: i32, wake: Wake): () {
+function __task_wake(id: i32, wake: park.Wake): () {
   unsafe {
     match wake {
       Woke(at) => {
@@ -1332,7 +1319,7 @@ pub function call_start[A, B, T](f: (A, B) => T, a: A, b: B): CallStatus[A, B, T
   }
 }
 
-pub function call_resume[A, B, T](c: Call[A, B, T], wake: Wake): TaskStatus[T] {
+pub function call_resume[A, B, T](c: Call[A, B, T], wake: park.Wake): TaskStatus[T] {
   // Stops the program for a call that ended: its record is released, or
   // holds a different task. There is no message, as for __task_expect.
   unsafe {
@@ -1347,7 +1334,7 @@ pub function call_resume[A, B, T](c: Call[A, B, T], wake: Wake): TaskStatus[T] {
 // Resumes a parked call with Cancelled and takes its status, as task_cancel
 // does for a task.
 pub function call_cancel[A, B, T](c: Call[A, B, T]): () {
-  match call_resume(c, Wake.Cancelled) {
+  match call_resume(c, park.Wake.Cancelled) {
     Done(_) => {},
     Suspended(_) => {}
   }
@@ -1398,7 +1385,7 @@ pub function wait[T](own f: Future[T]): Option[T] {
       Pending(w, k) => {
         let wake = __park(w.set, w.until);
         cur = k(wake);
-        if let Wake.Cancelled = wake {
+        if let park.Wake.Cancelled = wake {
           return None;
         }
       }
@@ -1410,7 +1397,7 @@ pub function wait[T](own f: Future[T]): Option[T] {
 // resumed with Cancelled, which releases what it holds.
 pub function cancel[T](own f: Future[T]): () {
   if let Pending(w, k) = f {
-    match k(Wake.Cancelled) {
+    match k(park.Wake.Cancelled) {
       _ => {}
     }
   }
@@ -1430,7 +1417,7 @@ pub function block_on[T](own f: Future[T]): Option[T] {
       Pending(w, k) => {
         let wake = wait_any(w.set, w.until);
         cur = k(wake);
-        if let Wake.Cancelled = wake {
+        if let park.Wake.Cancelled = wake {
           return None;
         }
       }
@@ -1443,12 +1430,12 @@ pub function block_on[T](own f: Future[T]): Option[T] {
 // and its scheduler's clock decides `until`. Outside one the machine's
 // monotonic clock does, and nothing answers Cancelled. On a kernel target the
 // pairs name IRQ lines, and the machine's wait is the idle loop of chunk 32.
-pub function wait_any(set: i32[], until: Option[time.Instant]): Wake {
+pub function wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   if has_hole(set) {
     let c = compact(set);
     return __uncompacted(c.at, wait_any(c.set, until));
   }
-  if in_task() {
+  if park.in_task() {
     return __park(set, until);
   }
   if target_os() == "kernel" {
@@ -1458,30 +1445,23 @@ pub function wait_any(set: i32[], until: Option[time.Instant]): Wake {
   }
 }
 
-// Parks the calling task until the clock of its scheduler reaches `until`.
-// Outside a task nothing parks, and the answer is Cancelled.
-pub function park_until(until: time.Instant): Wake {
-  let none: i32[] = [];
-  __park(none, Some(until))
-}
-
 // The wake of a wait on a compacted set, with the pair index that `at` gives
 // in the set before compaction.
-function __uncompacted(at: i32[], wake: Wake): Wake {
+function __uncompacted(at: i32[], wake: park.Wake): park.Wake {
   match wake {
     Woke(i) => {
-      return Woke(at[i]);
+      return park.Woke(at[i]);
     },
     TimedOut => {
-      return TimedOut;
+      return park.TimedOut;
     },
     Cancelled => {
-      return Wake.Cancelled;
+      return park.Wake.Cancelled;
     }
   }
 }
 
-function __host_wait_any(set: i32[], until: Option[time.Instant]): Wake {
+function __host_wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   let left = __host_left_ns(until);
   let woke = __block(set, __host_timeout_ms(until, left));
   // A wait has 2^31-1 ms at most. A deadline past that waits again.
@@ -1490,9 +1470,9 @@ function __host_wait_any(set: i32[], until: Option[time.Instant]): Wake {
     woke = __block(set, __host_timeout_ms(until, left));
   }
   if woke >= 0 {
-    return Woke(woke);
+    return park.Woke(woke);
   }
-  TimedOut
+  park.TimedOut
 }
 
 // The nanoseconds from now to the deadline, or 0 for no deadline.
@@ -1511,39 +1491,12 @@ function __host_timeout_ms(until: Option[time.Instant], left: i64): i32 {
   -1
 }
 
-function __park(set: i32[], until: Option[time.Instant]): Wake {
+function __park(set: i32[], until: Option[time.Instant]): park.Wake {
   if has_hole(set) {
     let c = compact(set);
     return __uncompacted(c.at, __park(c.set, until));
   }
-  unsafe {
-    if __task_cur() == 0 {
-      return Wake.Cancelled;
-    }
-    let stored = set;
-    let marked: i32 = 0 - 1;
-    if let Some(at) = until {
-      stored = set.append(__sec_word(at.sec)).append(at.nsec);
-      marked = 1;
-    }
-    let word = __task_park(stored, marked);
-    if word >= 0 {
-      return Woke(word);
-    }
-    if word == 0 - 2 {
-      return Wake.Cancelled;
-    }
-    return TimedOut;
-  }
-}
-
-// The seconds of a deadline as one word of a wait set. An instant past the
-// range of the word is the last instant of the range, which no clock reaches.
-function __sec_word(sec: i64): i32 {
-  if sec > 2147483647 {
-    return 2147483647;
-  }
-  sec as i32
+  park.park(set, until)
 }
 
 // `ns` in whole milliseconds for a wait: a partial millisecond rounds up, and a
@@ -1738,10 +1691,10 @@ pub function irq(id: i32): Future[i32] {
     eprint("std/async: IRQ line " + id.to_string() + " is outside the IRQ region of " + IRQ_LINES.to_string() + " lines\n");
     exit(134);
   }
-  Pending(Wait { set: [id, 1], until: None }, (wake: Wake): Future[i32] => __irq_woken(id, wake))
+  Pending(Wait { set: [id, 1], until: None }, (wake: park.Wake): Future[i32] => __irq_woken(id, wake))
 }
 
-function __irq_woken(id: i32, wake: Wake): Future[i32] {
+function __irq_woken(id: i32, wake: park.Wake): Future[i32] {
   match wake {
     Woke(at) => {
       return Ready(id);
@@ -1757,21 +1710,21 @@ function __irq_woken(id: i32, wake: Wake): Future[i32] {
 
 // Woke(i) for the first pair of `set` whose line has fired, with its bit
 // cleared. With no pair the wait ends at once, as the hosted wait does.
-function __irq_wait_any(set: i32[], until: Option[time.Instant]): Wake {
+function __irq_wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   if let Some(at) = until {
     eprint("std/async: a kernel has no clock, so a wait cannot have a deadline\n");
     exit(134);
   }
   let n = set.len() / 2;
   if n <= 0 {
-    return TimedOut;
+    return park.TimedOut;
   }
   __irq_mask();
   while true {
     let hit = __irq_take(set, n);
     if hit >= 0 {
       __irq_unmask();
-      return Woke(hit);
+      return park.Woke(hit);
     }
     __irq_wait();
   }

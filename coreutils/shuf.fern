@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/u64";
@@ -375,8 +376,8 @@ function read_fatal(e: IoError): () {
   exit(1);
 }
 
-function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): () {
-  buf_push_bytes_range(h, bytes, lo, hi);
+function push_bytes(h: builder.Builder, bytes: u8[], lo: i32, hi: i32): () {
+  h.push_bytes_range(bytes, lo, hi);
 }
 
 function slurp(r: Reader, size: i64): u8[] {
@@ -384,24 +385,22 @@ function slurp(r: Reader, size: i64): u8[] {
   if size >= 0i64 && size <= 2147483647 as i64 {
     capacity = size as i32;
   }
-  let b = buf_new(capacity);
+  let b = builder.new(capacity);
   while true {
     match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
         if chunk.len() == 0 {
           break;
         }
-        buf_push_bytes_range(b, chunk, 0, chunk.len());
+        b.push_bytes_range(chunk, 0, chunk.len());
       },
       Err(e) => {
-        buf_free(b);
         read_fatal(e);
         return [];
       }
     }
   }
-  let bytes = buf_take_bytes(b);
-  buf_free(b);
+  let bytes = b.take_bytes();
   bytes
 }
 
@@ -432,17 +431,17 @@ function split_lines(bytes: u8[], term: i32): u64[] {
   lines
 }
 
-function push_line(h: usize, bytes: u8[], v: u64, term: string): () {
+function push_line(h: builder.Builder, bytes: u8[], v: u64, term: string): () {
   let end = line_start(v) + line_len(v);
   if end < bytes.len() {
     push_bytes(h, bytes, line_start(v), end + 1);
     return;
   }
   push_bytes(h, bytes, line_start(v), end);
-  buf_push(h, term);
+  h.push(term);
 }
 
-function push_record(h: usize, line: u8[], term: i32): () {
+function push_record(h: builder.Builder, line: u8[], term: i32): () {
   let end = line.len();
   if end > 0 && line[end - 1] as i32 == term {
     end -= 1;
@@ -653,22 +652,22 @@ function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], h
   let i = 0;
   if a.range {
     while i as u64 < head {
-      buf_push_decimal(h, a.lo + perm[i]);
-      buf_push(h, term);
+      h.push_decimal(a.lo + perm[i]);
+      h.push(term);
       o = gnu.settle(o);
       i += 1;
     }
   } else if a.echo {
     while i as u64 < head {
-      buf_push(h, src.echo[perm[i] as i32]);
-      buf_push(h, term);
+      h.push(src.echo[perm[i] as i32]);
+      h.push(term);
       o = gnu.settle(o);
       i += 1;
     }
   } else if src.boxed {
     while i as u64 < head {
       push_record(h, src.held[perm[i] as i32], a.term);
-      buf_push(h, term);
+      h.push(term);
       o = gnu.settle(o);
       i += 1;
     }
@@ -697,14 +696,14 @@ function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Line
     }
     let j = got.0;
     if a.range {
-      buf_push_decimal(h, a.lo + j);
-      buf_push(h, term);
+      h.push_decimal(a.lo + j);
+      h.push(term);
     } else if a.echo {
-      buf_push(h, src.echo[j as i32]);
-      buf_push(h, term);
+      h.push(src.echo[j as i32]);
+      h.push(term);
     } else if src.boxed {
       push_record(h, src.held[j as i32], a.term);
-      buf_push(h, term);
+      h.push(term);
     } else {
       push_line(h, src.bytes, src.spans[j as i32], term);
     }

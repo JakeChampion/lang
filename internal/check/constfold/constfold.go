@@ -1185,6 +1185,9 @@ func (s *substituter) visit(slot *ast.Expr, w *ast.ScopeWalker) bool {
 		}
 		return false
 	case *ast.Call:
+		if w.IsBound(calleeName(x)) {
+			return true
+		}
 		if s.targetOS != "" && isTargetCall(x, targetOSBuiltin) {
 			*slot = &ast.StringLit{P: x.P, Value: s.targetOS}
 			return false

@@ -91,11 +91,38 @@ function smoothed(c: gl.Canvas, bg: i32): bool {
   sharp && mixed && s.id == t.id && gl.most_side() >= 2048
 }
 
+// One draw of two pieces of a texture of a red, a green and a blue pixel
+// shows each piece at its place and size, in the rows of the clip and the
+// columns of the canvas only. A draw of no pieces shows nothing, and a part
+// of the texture draws as before after them.
+function pieces(c: gl.Canvas, bg: i32): bool {
+  let (red, green, blue) = (draw.rgb(255, 0, 0), draw.rgb(0, 255, 0), draw.rgb(0, 0, 255));
+  let fr = draw.offscreen(3, 1);
+  fr.store(0, 0, 1, 1, red);
+  fr.store(1, 0, 1, 1, green);
+  fr.store(2, 0, 1, 1, blue);
+  let t = gl.texture(fr);
+  draw.release(fr);
+  let first = gl.Piece { from: gl.Part { x: 1, y: 0, w: 1, h: 1 }, to: gl.Part { x: 0, y: 0, w: 4, h: 6 } };
+  let second = gl.Piece { from: gl.Part { x: 2, y: 0, w: 1, h: 1 }, to: gl.Part { x: 6, y: 1, w: 6, h: 7 } };
+  c.clear(bg);
+  c.draw_pieces(t, [], 0, 8);
+  c.columns(0, 10).draw_pieces(t, [first, second], 0, 5);
+  c.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 12, y: 5, w: 2, h: 2 }, 1.0, gl.no_fade(), 0, 8);
+  let f = c.read();
+  gl.free(t);
+  let ok = near(f.pixel(0, 0), green) && near(f.pixel(3, 4), green) && near(f.pixel(4, 0), bg) && near(f.pixel(0, 5), bg);
+  let next = near(f.pixel(6, 0), bg) && near(f.pixel(6, 1), blue) && near(f.pixel(9, 4), blue) && near(f.pixel(10, 4), bg) && near(f.pixel(9, 5), bg);
+  let after = near(f.pixel(12, 5), red) && near(f.pixel(13, 6), red) && near(f.pixel(11, 5), bg) && near(f.pixel(14, 5), bg) && near(f.pixel(12, 7), bg);
+  draw.release(f);
+  ok && next && after
+}
+
 // Each check is a digit of the result: the clear colour, a premultiplied
 // texture over it, a stretched part, the alpha ramp, the row clip, the
 // layer at half alpha, the texture drawn again on a new surface after the
 // canvas left the first one and a texture with new pixels and a texture
-// with the LINEAR filter, glyphs from two pages of an atlas, an
+// with the LINEAR filter and pieces of a texture in one draw, glyphs from two pages of an atlas, an
 // external texture in the rectangle that `fit` gives, and a draw after
 // OpenGL ES calls of the app and `resume`.
 pub function check(): i32 {
@@ -149,7 +176,7 @@ pub function check(): i32 {
   k.clear(bg);
   k.draw(t, 0, 0, 1.0, 0, 8);
   let g = k.read();
-  if !off.attached() && k.attached() && g.width() == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) && smoothed(k, bg) {
+  if !off.attached() && k.attached() && g.width() == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) && smoothed(k, bg) && pieces(k, bg) {
     n += 1000000;
   }
   draw.release(g);

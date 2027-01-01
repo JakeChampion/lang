@@ -16910,7 +16910,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
-				c.defaultLitFuncFloat(n.Args[i])
+				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), destSub)
 				if isCompositeType(at) {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -20907,6 +20907,12 @@ func (c *checker) paramExprs(t ast.Type, tp string, es []ast.Expr) []ast.Expr {
 		if tt.Name == tp {
 			return es
 		}
+	case *ast.FuncType:
+		var out []ast.Expr
+		for _, e := range es {
+			out = append(out, c.openFuncResult(t, tp, e)...)
+		}
+		return out
 	case ast.ArrayType:
 		return c.paramExprs(tt.Elem, tp, arrayElemExprs(es))
 	case ast.SliceType:
@@ -22374,6 +22380,9 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 					break
 				}
 				parts, ok := c.paramBoundParts(p.Type, call.Args[i], tp)
+				if vals := c.openFuncResult(p.Type, tp, call.Args[i]); vals != nil {
+					parts, ok = vals, true
+				}
 				if ok && slices.ContainsFunc(parts, func(e ast.Expr) bool { return c.unsettledIntLitExceeds(e, false, t) }) {
 					return true
 				}

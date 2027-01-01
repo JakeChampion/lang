@@ -241,7 +241,7 @@ function __proc_exec(paths: string[], argv: string[], envp: string[]): i32 {
   let denied = false;
   let rc = errno.ENOENT;
   for path in paths {
-    rc = -proc_exec_as(path, argv, envp);
+    rc = -exec_as(path, argv, envp);
     if rc == errno.EACCES {
       denied = true;
     } else if rc != errno.ENOENT && rc != errno.ENOTDIR {
@@ -419,6 +419,8 @@ A program reaches these builtins only through this module. They are reserved for
 
 A shell sends a signal to all processes of a group. A niceness is a number from -20 to 19. A process with a higher number gets less time from the processor.
 
+An Android app that targets API 29 or later cannot call `exec` on a file that it wrote: the kernel gives `EACCES`. The dynamic loader of the system can start such a file, so `exec` and `exec_as` try `/system/bin/linker64 PATH ARGS` when the kernel refuses an executable ELF file. `run`, `spawn` and `std/pty` start their children in the same way. Each executable that Fern builds for Android has the tables that the loader asks for.
+
 A core dump holds the memory of a process. `disable_dumps` calls `prctl(PR_SET_DUMPABLE, 0)` on Linux and Android, and sets the core size limit to zero on macOS.
 
 ```fern
@@ -468,13 +470,49 @@ pub function fork(): i32 {
 // Replaces the caller with the program at `path`, whose argument 0 is `path`.
 // It returns only when it fails, with a negative error number.
 pub function exec(path: string, args: string[]): i32 {
-  proc_exec(path, args)
+  exec_as(path, [path].concat(args), environ())
 }
 
 // The same as `exec`, with all the arguments in `argv` and the environment in
-// `envp`.
+// `envp`. Argument 0 is `path` when the loader of Android starts the program.
 pub function exec_as(path: string, argv: string[], envp: string[]): i32 {
-  proc_exec_as(path, argv, envp)
+  let rc = proc_exec_as(path, argv, envp);
+  if target_os() == "android" && rc == -errno.EACCES && __proc_is_program(path) {
+    return proc_exec_as(LOADER, [LOADER, __proc_absolute(path)].concat(argv[1:]), envp);
+  }
+  rc
+}
+
+// The dynamic loader of a 64-bit Android.
+const LOADER: string = "/system/bin/linker64";
+
+// An ELF file that the system lets someone run.
+function __proc_is_program(path: string): bool {
+  let Ok(facts) = stat(path) else {
+    return false;
+  };
+  if !facts.is_file || (facts.mode as i32 & 73) == 0 {
+    return false;
+  }
+  let Ok(file) = open_reader(path) else {
+    return false;
+  };
+  defer file.close();
+  let Ok(head) = file.read_chunk_bytes(4) else {
+    return false;
+  };
+  head == [127 as u8, 69, 76, 70]
+}
+
+// The loader refuses a relative path.
+function __proc_absolute(path: string): string {
+  if path.starts_with("/") {
+    return path;
+  }
+  let Ok(here) = getcwd() else {
+    return "/proc/self/cwd/" + path;
+  };
+  here + "/" + path
 }
 
 // Waits for the child `pid`, or for any child when `pid` is -1. The exit code,
