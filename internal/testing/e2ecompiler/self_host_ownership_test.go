@@ -474,7 +474,7 @@ func TestSelfHostOwnershipInference(t *testing.T) {
 		if exit != 0 {
 			t.Fatalf("exit = %d, want 0\n%s", exit, stderr)
 		}
-		censusWithin(t, "modes-program", stderr, 27)
+		censusWithin(t, "modes-program", stderr, 28)
 	})
 }
 
@@ -621,6 +621,7 @@ function slot_or_new(s: Slot, k: i32): Slot {
     return Slot { tab: cell_new(none), n: k };
 }
 function main(): i32 {
+    let unit: i32 = args().len();
     let total: i32 = 0;
     let i: i32 = 0;
     while (i < 6) { total = total + reads_only(make(i)); i = i + 1; }
@@ -642,7 +643,7 @@ function main(): i32 {
     if (q.text != "y" || q.n != 5) { return 7; }
     let t: Tree = Fork(Tip(1), Fork(Tip(2), Tip(3)));
     if (depth(t) != 5) { return 4; }
-    t = pick(t, Tip(9), 1);
+    t = pick(t, Tip(9), unit);
     if (depth(t) != 5) { return 5; }
     let visit: (Tree) => i32 = one_node;
     if (depth(t) > 99) { visit = depth; }
@@ -654,10 +655,10 @@ function main(): i32 {
     let w: i32 = 0;
     while (c.pos < 3) { w = w + reads_only(c.peek()); c = c.advance(); }
     if (w != 6) { return 6; }
-    let sl: Sealer = sealer_or_new(Sealer { key: __alloc_u8(32), n: 4, a: 0, b: 0, c: 0 }, 1);
+    let sl: Sealer = sealer_or_new(Sealer { key: __alloc_u8(32), n: 4, a: 0, b: 0, c: 0 }, unit);
     if (sealed_len(sl, __alloc_u8(12)) != 32) { return 11; }
     let one: i32[] = [1];
-    let slot: Slot = slot_or_new(Slot { tab: cell_new(one), n: 2 }, 1);
+    let slot: Slot = slot_or_new(Slot { tab: cell_new(one), n: 2 }, unit);
     let m: i32 = 0;
     while (m < 5) { m = m + slot_push(slot, m); }
     if (m != 6 || slot.tab.get().len() != 4 || slot.tab.get()[3] != 4) { return 13; }

@@ -29,15 +29,16 @@ func TestSelfHostSSALowWordIndex(t *testing.T) {
 
 function main(): i32 {
   let w: u8[] = [10, 20, 30];
+  let one: i32 = args().len();
 `
 	cases := []struct {
 		name, body string
 		code       int
 	}{
-		{"in_range", "return at(w, 0 - 1, 3) + put([1, 2, 3], 1, 0 - 1)[2] + count(5u32) as i32;", 42},
-		{"negative", "return at(w, 0 - 5, 3);", 134},
-		{"overflow", "return at(w, 2147483647, 1);", 134},
-		{"negative_store", "return put([1, 2, 3], 0 - 2147483647, 2)[0];", 134},
+		{"in_range", "return at(w, one - 2, one + 2) + put([1, 2, 3], one, one - 2)[2] + count((one + 4) as u32) as i32;", 42},
+		{"negative", "return at(w, one - 6, one + 2);", 134},
+		{"overflow", "return at(w, one + 2147483646, one);", 134},
+		{"negative_store", "return put([1, 2, 3], one - 2147483647 - 1, one + 1)[0];", 134},
 	}
 	sext := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`\bmovslq\b`),
