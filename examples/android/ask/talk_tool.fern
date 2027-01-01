@@ -20,6 +20,7 @@ import "std/filesystem";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/cli";
+import "std/io";
 import "std/number_parse";
 import "./answer";
 import "./talk";
@@ -29,7 +30,7 @@ import "./websearch";
 const USAGE: string = "usage: talk_tool [--plain] [--next] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...";
 
 function show(text: string): () {
-  let _ = stdout().write(text);
+  let _ = io.stdout().write(text);
 }
 
 // The result of the use `u`. For a function that needs the network, it

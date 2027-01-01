@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/io";
 import "std/unicode";
 import "std/string";
 import "std/array";
@@ -59,7 +60,7 @@ function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suff
   h.push(suffix);
   h.push_byte(10);
   let bytes = h.take_bytes();
-  let w = stderr();
+  let w = io.stderr();
   let _ = w.write_bytes(bytes);
   p
 }

@@ -5,6 +5,7 @@
 
 import "std/filesystem";
 import "core/map";
+import "std/io";
 
 function close_all(own ws: Writer[]): i32 {
   let n = 0;
@@ -29,7 +30,7 @@ function opened(path: string): Writer {
       return w;
     },
     Err(_) => {
-      return stdout();
+      return io.stdout();
     }
   }
 }

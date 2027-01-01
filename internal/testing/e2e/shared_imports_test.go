@@ -71,10 +71,18 @@ func buildImportLib(t *testing.T, target, src string, exports ...string) (string
 
 func buildImportLibFlags(t *testing.T, target, src string, flags []string, exports ...string) (string, []byte) {
 	t.Helper()
+	return buildImportLibModules(t, target, map[string]string{"lib.fern": src}, flags, exports...)
+}
+
+// files has the source of lib.fern, and of each module that it imports.
+func buildImportLibModules(t *testing.T, target string, files map[string]string, flags []string, exports ...string) (string, []byte) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "lib.fern")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	so := filepath.Join(dir, "libimp.so")
 	args := append([]string{}, flags...)
@@ -532,6 +540,11 @@ func TestSharedCImportsStackArgs(t *testing.T) {
 // A non-empty clib is the C source of libmix.so, which src may import.
 func runImportLoader(t *testing.T, src, clib string) {
 	t.Helper()
+	runImportLoaderModules(t, map[string]string{"lib.fern": src}, clib)
+}
+
+func runImportLoaderModules(t *testing.T, files map[string]string, clib string) {
+	t.Helper()
 	type leg struct {
 		target     string
 		cc, runner string
@@ -557,7 +570,7 @@ func runImportLoader(t *testing.T, src, clib string) {
 			if l.target == "arm64-linux" {
 				e2eharness.Arm64CLibc(t, l.cc)
 			}
-			so, out := buildImportLib(t, l.target, src, "check")
+			so, out := buildImportLibModules(t, l.target, files, nil, "check")
 			if so == "" {
 				t.Fatalf("build: %s", out)
 			}
@@ -959,6 +972,123 @@ function main(): i32 {
 // A C import takes and returns a bool as the C _Bool.
 func TestSharedCImportsBool(t *testing.T) {
 	runImportLoader(t, boolSrc, boolLib)
+}
+
+const nestedLib = `#include <stddef.h>
+#include <stdint.h>
+struct point { int32_t x; uint8_t y; };
+struct span { uint8_t tag; struct point from; uint8_t mid; struct point to; double w; };
+struct tagged { struct point p; uint8_t t; };
+struct pairf { float a; float b; };
+struct rectf { struct pairf o; struct pairf s; };
+struct mixed { struct pairf o; int32_t n; };
+int64_t span_layout(void) {
+  return sizeof(struct span) * 100000000 + offsetof(struct span, from) * 1000000 + offsetof(struct span, mid) * 10000 + offsetof(struct span, to) * 100 + offsetof(struct span, w);
+}
+int64_t span_swap(struct span* s) {
+  int ok = s->tag == 9 && s->from.x == -1 && s->from.y == 2 && s->mid == 3 && s->to.x == 4 && s->to.y == 255 && s->w == 0.5;
+  struct point p = s->from; s->from = s->to; s->to = p; s->w = 2.5;
+  return ok;
+}
+struct tagged tagged_next(struct tagged t) { struct tagged r = { { t.p.x + 1, (uint8_t)(t.p.y + 1) }, (uint8_t)(t.t + 1) }; return r; }
+struct rectf rect_turn(struct rectf r) { struct rectf q = { { r.s.b, r.o.a }, { r.o.b, r.s.a } }; return q; }
+struct mixed mixed_next(struct mixed m) { struct mixed r = { { m.o.b, m.o.a }, m.n + 1 }; return r; }
+struct span span_grow(struct span s, int32_t by) { s.from.x += by; s.to.x += by; s.w += by; return s; }
+`
+
+const nestedSrc = `import "std/ffi";
+import "./inner";
+
+@derive(ffi.CLayout)
+struct Span { tag: u8, from: inner.Point, mid: u8, to: inner.Point, w: f64 }
+
+@derive(ffi.CLayout)
+struct Tagged { p: inner.Point, t: u8 }
+
+@derive(ffi.CLayout)
+struct RectF { o: PairF, s: PairF }
+
+@derive(ffi.CLayout)
+struct Mixed { o: PairF, n: i32 }
+
+@derive(ffi.CLayout)
+struct PairF { a: f32, b: f32 }
+
+@import("libmix.so", "span_layout")
+function c_span_layout(): i64;
+
+@import("libmix.so", "span_swap")
+function c_span_swap(p: usize): i64;
+
+@import("libmix.so", "tagged_next")
+function c_tagged_next(t: Tagged): Tagged;
+
+@import("libmix.so", "rect_turn")
+function c_rect_turn(r: RectF): RectF;
+
+@import("libmix.so", "mixed_next")
+function c_mixed_next(m: Mixed): Mixed;
+
+@import("libmix.so", "span_grow")
+function c_span_grow(s: Span, by: i32): Span;
+
+function memory(): i32 {
+  let n = 0;
+  let layout = Span.c_size() as i64 * 100000000 + Span.c_offset_from() as i64 * 1000000 + Span.c_offset_mid() as i64 * 10000 + Span.c_offset_to() as i64 * 100 + Span.c_offset_w() as i64;
+  if (layout == c_span_layout() && Span.c_align() as i32 == 8 && Tagged.c_size() as i32 == 12) {
+    n += 1;
+  }
+  let p = unsafe { __alloc(Span.c_size() as i32) };
+  let s = Span { tag: 9, from: inner.Point { x: -1, y: 2 }, mid: 3, to: inner.Point { x: 4, y: 255 }, w: 0.5 };
+  unsafe {
+    s.c_store(p);
+  }
+  if (c_span_swap(p) == 1) {
+    n += 10;
+  }
+  unsafe {
+    let back = Span.c_load(p);
+    Span.c_store_to(p, inner.Point { x: 77, y: 7 });
+    let to = Span.c_load_to(p);
+    if (back.from.x == 4 && back.from.y == 255 && back.to.x == -1 && back.w == 2.5 && to.x == 77 && to.y == 7 && Span.c_load_w(p) == 2.5) {
+      n += 100;
+    }
+    __free(p, Span.c_size() as i32);
+  }
+  n
+}
+
+// Each check is a digit of the result: the layout agrees with C, C reads what
+// Fern writes, Fern reads what C writes, and a struct by value in registers of
+// each kind, and in memory.
+pub function check(): i32 {
+  let n = memory();
+  let t = c_tagged_next(Tagged { p: inner.Point { x: -1, y: 255 }, t: 8 });
+  let r = c_rect_turn(RectF { o: PairF { a: 1.0, b: 2.0 }, s: PairF { a: 3.0, b: 4.0 } });
+  let m = c_mixed_next(Mixed { o: PairF { a: 1.5, b: 2.5 }, n: 41 });
+  if (t.p.x == 0 && t.p.y == 0 && t.t == 9 && r.o.a == 4.0 && r.o.b == 1.0 && r.s.a == 2.0 && r.s.b == 3.0 && m.o.a == 2.5 && m.o.b == 1.5 && m.n == 42) {
+    n += 1000;
+  }
+  let g = c_span_grow(Span { tag: 1, from: inner.Point { x: 2, y: 3 }, mid: 4, to: inner.Point { x: 5, y: 6 }, w: 7.0 }, 10);
+  if (g.tag == 1 && g.from.x == 12 && g.from.y == 3 && g.mid == 4 && g.to.x == 15 && g.to.y == 6 && g.w == 17.0) {
+    n += 10000;
+  }
+  return n;
+}
+
+function main(): i32 {
+  return 0;
+}
+`
+
+// A field of a C layout can be a struct with a C layout, also one that a later
+// line or another module declares.
+func TestSharedCImportsNestedStruct(t *testing.T) {
+	runImportLoaderModules(t, map[string]string{"lib.fern": nestedSrc, "inner.fern": `import "std/ffi";
+
+@derive(ffi.CLayout)
+pub struct Point { x: i32, y: u8 }
+`}, nestedLib)
 }
 
 const bytesDataLib = `#include <stddef.h>

@@ -20,6 +20,7 @@ import "std/crypto";
 import "std/crypto/chacha20poly1305";
 import "std/filemode";
 import "std/hex";
+import "std/io";
 import "std/option";
 import "std/path";
 import "std/rand";
@@ -71,7 +72,7 @@ function read_named(name: string, stdin_used: bool, limit: i32, open_failed: str
     return Err("standard input is used for multiple purposes");
   }
   let r = if name == "-" {
-    stdin()
+    io.stdin()
   } else {
     match filesystem.reader(name) {
       Ok(r) => r,
@@ -414,7 +415,7 @@ struct Sink {
 }
 
 function sink_to(path: string, armor: bool): Sink {
-  let w = if path == "" || path == "-" { Some(stdout()) } else { None };
+  let w = if path == "" || path == "-" { Some(io.stdout()) } else { None };
   Sink { path: path, w: w, temp: "", armor: armor, started: false, pending: [], fail: None, hold: false, held: [] }
 }
 
@@ -1024,15 +1025,15 @@ function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[c
 // that it is text, and any output when the input is the terminal too, so
 // that it does not mix with a prompt.
 function holds_for_terminal(o: cli.Opts, stdin_used: bool): bool {
-  if o.output != "" && o.output != "-" || !stdout().isatty() {
+  if o.output != "" && o.output != "-" || !io.stdout().isatty() {
     return false;
   }
-  o.decrypt && o.output == "" || stdin_used && stdin().isatty()
+  o.decrypt && o.output == "" || stdin_used && io.stdin().isatty()
 }
 
 // age's check that a decryption to a terminal is text.
 function checks_text(o: cli.Opts): bool {
-  o.decrypt && o.output == "" && stdout().isatty()
+  o.decrypt && o.output == "" && io.stdout().isatty()
 }
 
 // age's bufferTerminalInput: the input that a user types at the terminal, up
@@ -1041,7 +1042,7 @@ function buffer_terminal(): Result[source.Raw, cli.Fatal] {
   let end = (source.ARMOR_FOOTER + "\n").as_bytes();
   let buf: u8[] = [];
   while !contains(buf, end) {
-    match stdin().read_chunk_bytes(512) {
+    match io.stdin().read_chunk_bytes(512) {
       Ok(b) => {
         if b.len() == 0 {
           break;
@@ -1318,7 +1319,7 @@ function finish(failed: Option[cli.Fatal]): i32 {
 // The input file, or the standard input for "" and "-".
 function open_input(name: string): Result[source.Raw, cli.Fatal] {
   if name == "" || name == "-" {
-    return Ok(source.open_raw(stdin(), STDIN_NAME));
+    return Ok(source.open_raw(io.stdin(), STDIN_NAME));
   }
   match filesystem.reader(name) {
     Ok(r) => Ok(source.open_raw(r, name)),
@@ -1328,7 +1329,7 @@ function open_input(name: string): Result[source.Raw, cli.Fatal] {
 
 // age refuses to write a binary file to a terminal unless "-o -" asks for it.
 function terminal_refusal(o: cli.Opts): Option[cli.Fatal] {
-  if o.output != "" || o.decrypt || o.armor || !stdout().isatty() {
+  if o.output != "" || o.decrypt || o.armor || !io.stdout().isatty() {
     return None;
   }
   Some(cli.Fatal { msg: "refusing to output binary to the terminal", hints: ["did you mean to use -a/--armor?", "force anyway with \"-o -\""] })
@@ -1420,7 +1421,7 @@ function run(argv: string[], o: cli.Opts): i32 {
       return report(f);
     },
   };
-  if o.decrypt && (name == "" || name == "-") && stdin().isatty() {
+  if o.decrypt && (name == "" || name == "-") && io.stdin().isatty() {
     input = match buffer_terminal() {
       Ok(raw) => raw,
       Err(f) => {

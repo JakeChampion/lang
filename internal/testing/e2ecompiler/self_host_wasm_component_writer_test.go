@@ -16,23 +16,29 @@ func TestSelfHostWasmComponentWriter(t *testing.T) {
 	dir := t.TempDir()
 	fernBin := buildLangBinForInterp(t)
 	cases := []struct{ name, src string }{
-		{"stdout", `function main(): i32 {
-    let w: Writer = stdout();
+		{"stdout", `import "std/io";
+
+function main(): i32 {
+    let w: Writer = io.stdout();
     match (w.write("ok\n")) { Err(_) => { return 3; }, Ok(_) => {} }
     return 0;
 }
 `},
-		{"stderr", `function main(): i32 {
-    let w: Writer = stderr();
+		{"stderr", `import "std/io";
+
+function main(): i32 {
+    let w: Writer = io.stderr();
     let _ = w.write("err\n");
     return 7;
 }
 `},
-		{"mixed", `function main(): i32 {
-    let w: Writer = stdout();
+		{"mixed", `import "std/io";
+
+function main(): i32 {
+    let w: Writer = io.stdout();
     let _ = w.write("one\n");
     print("two");
-    let e: Writer = stderr();
+    let e: Writer = io.stderr();
     let _ = e.write("three\n");
     return 0;
 }

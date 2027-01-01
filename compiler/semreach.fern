@@ -155,15 +155,15 @@ function universe(funcs: ssasem.Func[], usable: bool[]): Universe {
       let records = funcs[i].records;
       let enums = funcs[i].enums;
       for k in semrecords.unread_from(read, records.start)..records.list.len() {
-        if semrecords.place_of(met_records, records.ids[k]) < 0 {
+        if semrecords.place_of(met_records, records.list[k].id) < 0 {
           u = with_record(u, records.list[k]);
-          met_records = semrecords.with_place(met_records, records.ids[k], 0);
+          met_records = semrecords.with_place(met_records, records.list[k].id, 0);
         }
       }
       for k in semrecords.unread_from(read, enums.start)..enums.list.len() {
-        if semrecords.place_of(met_enums, enums.ids[k]) < 0 {
+        if semrecords.place_of(met_enums, enums.list[k].id) < 0 {
           u = with_enum(u, enums.list[k]);
-          met_enums = semrecords.with_place(met_enums, enums.ids[k], 0);
+          met_enums = semrecords.with_place(met_enums, enums.list[k].id, 0);
         }
       }
       read = semrecords.with_read(read, records, enums);

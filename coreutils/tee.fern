@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/signal";
 import "./lib/gnu";
 
@@ -129,7 +130,7 @@ function open_out(name: string, append: bool): Result[Writer, IoError] {
 
 function open_outs(files: string[], append: bool, mode: i32): Copy {
   let outs: Out[] = [];
-  outs = outs.append(Out { w: stdout(), name: "standard output", live: true, is_file: false });
+  outs = outs.append(Out { w: io.stdout(), name: "standard output", live: true, is_file: false });
   let c = Copy { outs: outs, mode: mode, live: 1, ok: true };
   let i = 0;
   while i < files.len() {
@@ -194,7 +195,7 @@ pub function main(): i32 {
   }
 
   let c = open_outs(g.operands(), append, mode);
-  let r = stdin();
+  let r = io.stdin();
   while c.live > 0 {
     match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {

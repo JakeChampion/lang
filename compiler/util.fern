@@ -430,6 +430,16 @@ pub function (ix: NameIndex) added(name: string): NameIndex {
   NameIndex { names: names, head: head, next: next }
 }
 
+pub function (ix: NameIndex) added_all(names: string[]): NameIndex {
+  if ix.names.len() + names.len() > ix.head.len() {
+    return name_index(append_all(ix.names, names));
+  }
+  for name in names {
+    ix = ix.added(name);
+  }
+  ix
+}
+
 // The places of `names` in an order that puts each function after the
 // functions that `calls`, its call names, reach, except in a cycle. One name
 // can stand for many functions.

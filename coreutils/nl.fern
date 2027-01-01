@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/i64";
@@ -592,7 +593,7 @@ function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffer
 
 function proc_file(path: string, st: State, o: Opts, w: io_buffered.BufWriter): Emit {
   if path == "-" {
-    return proc_reader(stdin(), path, st, o, w);
+    return proc_reader(io.stdin(), path, st, o, w);
   }
   match filesystem.reader(path) {
     Ok(f) => {

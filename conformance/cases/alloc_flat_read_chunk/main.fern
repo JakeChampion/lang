@@ -19,6 +19,7 @@
 
 import "std/i32";
 import "std/i64";
+import "std/io";
 
 function rounds(r: Reader, size: i32, n: i32): i32 {
     let acc: i32 = 0;
@@ -37,7 +38,7 @@ function rounds(r: Reader, size: i32, n: i32): i32 {
 }
 
 function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = io.stdin();
     let warm: i32 = rounds(r, 16, 1);
     let b0: i64 = __heap_bump_bytes();
     let x1: i32 = rounds(r, 16, 20);

@@ -197,13 +197,17 @@ function main(): i32 { match (filesystem.remove_tree("/nonexistent-fern-xyz")) {
 		},
 		{
 			"reader_read_chunk",
-			`function main(): i32 { let r: Reader = stdin(); return match (r.read_chunk(4096)) { Ok(c) => c.len(), Err(e) => 0 }; }`,
+			`import "std/io";
+
+function main(): i32 { let r: Reader = io.stdin(); return match (r.read_chunk(4096)) { Ok(c) => c.len(), Err(e) => 0 }; }`,
 			"__fn___fern_reader_read_chunk",
 			[]string{"\n__fern_reader_read_chunk:", ".Lirc_none", ".Lirc_ret"},
 		},
 		{
 			"reader_close",
-			`function main(): i32 { let r: Reader = stdin(); let _ = r.close(); return 7; }`,
+			`import "std/io";
+
+function main(): i32 { let r: Reader = io.stdin(); let _ = r.close(); return 7; }`,
 			"__fn___fern_reader_close",
 			[]string{"\n__fern_reader_close:"},
 		},

@@ -1,0 +1,42 @@
+// The receiver of an append or a with call can be a value block or a read of a
+// composite literal. Its literals and literal locals take the type of the place.
+struct Bx[T] {
+  v: T,
+}
+
+function reads(big: u64): () {
+  let t = [3];
+  let a: u64[] = [t, [50]][1].append(18000000000000000000);
+  print(a[0] + a[1]);
+  print(t[0] + big);
+  let b: u64[] = ([3], 1).0.with(0, 18000000000000000001);
+  print(b[0]);
+  let d: u64[] = Bx { v: [4] }.v.append(1).append(18000000000000000002);
+  print(d[0] + d[2]);
+  let e: f32[] = [[3.5], [5.25]][1].append(1.5);
+  print(e[0] + e[1]);
+  let f = [[7], [8]][0].append(big);
+  print(f[0] + f[1]);
+  let u = [5];
+  let g = [u, [6]][1].append(1)[0];
+  print(g + big);
+  print(u[0] + big);
+}
+
+function blocks(c: bool, big: u64): () {
+  let t = [3];
+  let a: u64[] = (if c { t } else { [50] }).append(18000000000000000000);
+  print(a[0] + a[1]);
+  let b = (if c { [4] } else { [51] }).append(1);
+  print(b[0] + big);
+  let d = match c { true => [5], false => [52] }.append(big);
+  print(d[0] + d[1]);
+}
+
+function main(): i32 {
+  let big: u64 = 18000000000000000000;
+  reads(big);
+  blocks(true, big);
+  blocks(false, big);
+  0
+}

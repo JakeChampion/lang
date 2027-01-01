@@ -29,6 +29,19 @@ function count(f: draw.Frame, color: i32): i32 {
   n
 }
 
+// A shape on some rows of a frame does not go out of them, and the rows that
+// are not in the frame do not count.
+function test_rows(): test.TestOutcome {
+  let f = frame(6, 8);
+  defer free_frame(f);
+  let white = draw.rgb(255, 255, 255);
+  f.rows(2, 3).fill(0, -4, 6, 20, white);
+  let inside = count(f, white);
+  let edges = [f.pixel(0, 1) == white, f.pixel(0, 2) == white, f.pixel(5, 4) == white, f.pixel(5, 5) == white];
+  let heights = [f.rows(-2, 3).height(), f.rows(6, 9).height(), f.rows(9, 2).height(), f.rows(3, -1).height()];
+  test.assert_eq(f"{inside} {edges[0]} {edges[1]} {edges[2]} {edges[3]} {heights[0]} {heights[1]} {heights[2]} {heights[3]}", "18 false true true false 1 2 0 0")
+}
+
 // The disc covers about pi (r - 0.5)^2 pixels fully, has a smooth edge, and
 // leaves the pixels outside it alone.
 function test_disc(): test.TestOutcome {
@@ -1071,6 +1084,7 @@ function test_shapes_every_pixel(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/android/draw");
   r = r.it("rgb packs red, green and blue", test_rgb);
+  r = r.it("rows of a frame clip what is drawn on them", test_rows);
   r = r.it("a disc has a smooth edge", test_disc);
   r = r.it("a large disc clips to the frame", test_large_disc_clips);
   r = r.it("a ring leaves its middle alone", test_ring);

@@ -2820,14 +2820,14 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
     cur = wm.mins;
     lit_dest = wm.ty;
   }
-  if lit_dest.len() == 0 {
+  let gi = typeinfer.gstruct_index(gstructs, s.type_name);
+  if gi >= 0 && lit_dest.len() == 0 {
     if let Some(base) = s.base {
       let bm = typeinfer.mg_ty(typeinfer.mono_infer(base, env, funcs), gstructs, cur);
       cur = bm.mins;
       lit_dest = bm.ty;
     }
   }
-  let gi = typeinfer.gstruct_index(gstructs, s.type_name);
   if gi >= 0 && lit_dest.len() == 0 {
     // The fields give the instance, and the instance gives each field its type.
     let key = infer_lit_key(gstructs[gi], s.field_names, s.field_values, env, funcs);

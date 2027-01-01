@@ -3,6 +3,7 @@ import "std/filesystem";
 import "std/errno";
 import "./lib/gnu";
 import "./lib/bre";
+import "std/io";
 
 function opt_before(): i32 {
   1
@@ -295,7 +296,7 @@ function tac_file(path: string, o: Out, s: Settings): Out {
   let out = o;
   let is_stdin = path == "-";
   let name = path;
-  let r = stdin();
+  let r = io.stdin();
   if is_stdin {
     name = "standard input";
   } else {
@@ -388,7 +389,7 @@ pub function main(): i32 {
   if files.len() == 0 {
     files = files.append("-");
   }
-  let out = Out { w: stdout(), buf: builder.new(write_size()), ok: true };
+  let out = Out { w: io.stdout(), buf: builder.new(write_size()), ok: true };
   let read_stdin = false;
   let i = 0;
   while i < files.len() {
@@ -402,7 +403,7 @@ pub function main(): i32 {
     write_out(out, out.buf.take_bytes());
   }
   if read_stdin {
-    if let Err(e) = stdin().close() {
+    if let Err(e) = io.stdin().close() {
       out = fail(out, "-: " + gnu.io_error_text(e));
     }
   }

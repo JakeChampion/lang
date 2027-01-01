@@ -10,7 +10,7 @@ import (
 
 const IOTextReadErrorProgram = `import "std/io";
 function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = io.stdin();
     match (r.close()) { Err(_) => { return 1; }, Ok(_) => {} }
     match (io.read_all_stdin()) {
         Ok(_) => { return 2; },

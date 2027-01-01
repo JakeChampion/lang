@@ -50,6 +50,36 @@ function with_id(own m: Met, id: i32, t: typeinfo.Type): Met {
   Met { ...m, ids: m.ids.append(id), types: m.types.append(t) }
 }
 
+function held(t: typeinfo.Type, id: i32, field: typeinfo.Type): semrecords.Record {
+  semrecords.Record { ty: t, fields: [semrecords.Field { name: "f", ty: field }], views: false, nests_func: false, declared: [], secret: false, flat: false, checked: false, id: id, needs: semrecords.unknown_needs() }
+}
+
+// The needs of a schema must be met by the table that holds it, and not only
+// by the table that gave them.
+function needs_faults(): string[] {
+  let inner: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Inner", args: [] });
+  let outer: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Outer", args: [] });
+  let none = semrecords.no_enums();
+  let part = held(inner, 1, typeinfo.t_bool());
+  let whole = held(outer, 2, typeinfo.TypeArray(typeinfo.TypeArray { elem: inner, view: false }));
+  let both = semrecords.records_of([whole, part]);
+  let known = semrecords.with_needs(whole, both, none);
+  let out: string[] = [];
+  if semrecords.needs_known(whole.needs) || !semrecords.needs_known(known.needs) || known.needs.len() != 1 || known.needs[0] != 1 {
+    out = out.append("needs of a schema");
+  }
+  if semrecords.needs_known(semrecords.with_needs(whole, semrecords.records_of([whole]), none).needs) {
+    out = out.append("needs with no schema");
+  }
+  if semrecords.verify(semrecords.records_of([known, part]), none) != "" {
+    out = out.append("needs that are met");
+  }
+  if semrecords.verify(semrecords.records_of([known]), none) != "missing nested record schema" {
+    out = out.append("needs that are not met: " + semrecords.verify(semrecords.records_of([known]), none));
+  }
+  out
+}
+
 function main(): i32 {
   let built = semsource.build_module(parser.parse_module(lexer.tokenize(args()[1])));
   let records = Met { ids: [], types: [], shared: 0 };
@@ -59,19 +89,18 @@ function main(): i32 {
       continue;
     }
     let f = p.func;
-    if f.records.ids.len() != f.records.list.len() || f.enums.ids.len() != f.enums.list.len() {
-      print("a table has no id for an entry");
-      return 1;
-    }
     for i in 0..f.records.list.len() {
-      records = with_id(records, f.records.ids[i], f.records.list[i].ty);
+      records = with_id(records, f.records.list[i].id, f.records.list[i].ty);
     }
     for i in 0..f.enums.list.len() {
-      enums = with_id(enums, f.enums.ids[i], f.enums.list[i].ty);
+      enums = with_id(enums, f.enums.list[i].id, f.enums.list[i].ty);
     }
   }
   if records.shared == 0 || enums.shared == 0 {
     print("no two functions share an id");
+  }
+  for n in needs_faults() {
+    print(n);
   }
   let places = semrecords.with_place(semrecords.with_place([], 0, 5), 3, 7);
   if semrecords.place_of(places, 0) != -1 || semrecords.place_of(places, 2) != -1 || semrecords.place_of(places, 3) != 7 || semrecords.place_of(places, 9) != -1 {

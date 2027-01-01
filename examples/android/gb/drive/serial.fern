@@ -1,9 +1,8 @@
-// The memory with a serial line of some cartridges of the Mega Drive console:
-// 128 bytes behind one line for the data and one for the clock.
+// The memory with a serial line of some cartridges of the Mega Drive console.
+// It is behind one line for the data and one for the clock.
 import "../block";
+import "./chips";
 import "./state";
-
-pub const BYTES: i32 = 128;
 
 // The bits of the lines: the data and the clock from the program, and the
 // data from the memory.
@@ -13,8 +12,8 @@ const CLOCK: i32 = 2;
 
 const OUT: i32 = 4;
 
-// What the memory waits for: a start, an address, or a byte to keep. It can
-// also give its bytes.
+// What the memory waits for: a start, its first byte, or a byte to keep. It
+// can also give its bytes.
 const IDLE: i32 = 0;
 
 const NAMED: i32 = 1;
@@ -26,6 +25,14 @@ const GIVES: i32 = 3;
 // The memory gives its bytes after the clock that ends the address.
 const TURNS: i32 = 4;
 
+// The memory waits for the high byte or the low byte of an address.
+const HIGH: i32 = 5;
+
+const LOW: i32 = 6;
+
+// The first byte for a memory with a separate address starts with these bits.
+const DEVICE: i32 = 0xA;
+
 function get(g: block.Block, word: i32): i32 {
   block.get(g, word)
 }
@@ -34,24 +41,64 @@ function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
-// The new memory is full of ones, and its line is high.
-pub function start(g: block.Block): () {
-  for k in 0..BYTES {
-    block.set_byte(g, state.SAVE + k, 0xFF);
+// The line of the new memory is high.
+pub function start(g: block.Block, c: chips.Chip): () {
+  set(g, state.WIRE_LINES, c.lines);
+  set(g, state.WIRE_SIZE, c.size);
+  set(g, state.WIRE_GROUP, c.group);
+  set(g, state.WIRE_ADDRESS, c.address);
+  let text = c.text.as_bytes();
+  for k in 0..c.size {
+    block.set_byte(g, state.SAVE + k, if text.len() == 0 { 0xFF } else { text[k % text.len()] as i32 });
   }
   set(g, state.WIRES, DATA | CLOCK | OUT);
 }
 
-// The program reads the line of the data.
-pub function read(g: block.Block): i32 {
-  get(g, state.WIRES) >> 2
+// The page where the program reads the data. A few boards use a page of their
+// own for it.
+function shows(lines: i32): i32 {
+  if lines >> 16 == 0x30 { 0x38 } else { lines >> 16 }
 }
 
-// The program sets the two lines. The data changes at a high clock only for a
-// start or for an end.
-pub function write(g: block.Block, v: i32): () {
+// The program reads a byte from `page`. Nothing drives the other lines of that
+// page of its own, so they are high.
+pub function read(g: block.Block, page: i32): i32 {
+  let lines = get(g, state.WIRE_LINES);
+  if page != shows(lines) {
+    return 0;
+  }
+  let bit = lines >> 8 & 15;
+  let rest = if page == 0x38 { 0x7F } else { 0 };
+  rest | get(g, state.WIRES) >> 2 << bit
+}
+
+// The program writes the two bytes `v` in `page`, or only one of them: bit 1
+// of `halves` is for the even address, and bit 0 for the odd one.
+pub function write(g: block.Block, page: i32, v: i32, halves: i32): () {
+  let lines = get(g, state.WIRE_LINES);
+  if page != lines >> 16 {
+    return;
+  }
+  let data = lines & 15;
+  let clock = lines >> 4 & 15;
   let old = get(g, state.WIRES);
-  set(g, state.WIRES, old & OUT | v & (DATA | CLOCK));
+  // The processor puts a single byte on both halves of the bus. Only a board
+  // with one line in each half looks at the address.
+  let both = clock < 8 || halves == 3;
+  let next = old & (DATA | CLOCK);
+  if both || halves == 1 {
+    next = next & CLOCK | v >> data & 1;
+  }
+  if both || halves == 2 {
+    next = next & DATA | (v >> clock & 1) << 1;
+  }
+  move(g, old, next);
+}
+
+// The two lines change from `old` to `v`. The data changes at a high clock
+// only for a start or for an end.
+function move(g: block.Block, old: i32, v: i32): () {
+  set(g, state.WIRES, old & OUT | v);
   let changed = (old ^ v) & (DATA | CLOCK);
   if (changed & CLOCK) != 0 {
     if (v & CLOCK) != 0 {
@@ -94,7 +141,7 @@ function fall(g: block.Block): () {
   if get(g, state.WIRE_BITS) == 8 {
     if get(g, state.WIRE_MODE) == GIVES {
       send(g, 1);
-      set(g, state.WIRE_AT, get(g, state.WIRE_AT) + 1 & BYTES - 1);
+      set(g, state.WIRE_AT, get(g, state.WIRE_AT) + 1 & get(g, state.WIRE_SIZE) - 1);
     } else {
       send(g, 0);
       took(g, get(g, state.WIRE_BYTE));
@@ -113,16 +160,55 @@ function fall(g: block.Block): () {
   }
 }
 
-// The memory has the byte `v`: the address with the direction in its last bit,
-// or a byte to keep. The next byte goes in the same group of 4 bytes.
+// The memory has the byte `v` from the program.
 function took(g: block.Block, v: i32): () {
-  if get(g, state.WIRE_MODE) == NAMED {
-    set(g, state.WIRE_AT, v >> 1);
-    set(g, state.WIRE_MODE, if (v & 1) == 0 { KEEPS } else { TURNS });
-    return;
-  }
   let at = get(g, state.WIRE_AT);
+  match get(g, state.WIRE_MODE) {
+    NAMED => {
+      named(g, v);
+    },
+    HIGH => {
+      turn(g, v << 8 | at & 0xFF, LOW);
+    },
+    LOW => {
+      turn(g, at & ~0xFF | v, KEEPS);
+    },
+    _ => {
+      keep(g, at, v);
+    }
+  }
+}
+
+// The memory has the address `at`, and then waits for `mode`.
+function turn(g: block.Block, at: i32, mode: i32): () {
+  set(g, state.WIRE_AT, at & get(g, state.WIRE_SIZE) - 1);
+  set(g, state.WIRE_MODE, mode);
+}
+
+// The first byte has the direction in its last bit. Before it is the address
+// of the smallest memory, or the bits above the next byte of the address. A
+// byte for a different device gets no answer.
+function named(g: block.Block, v: i32): () {
+  let at = get(g, state.WIRE_AT);
+  let form = get(g, state.WIRE_ADDRESS);
+  if form != 0 && v >> 4 != DEVICE {
+    set(g, state.WIRE_MODE, IDLE);
+    send(g, 1);
+  } else if (v & 1) != 0 {
+    turn(g, first(form, at, v), TURNS);
+  } else {
+    turn(g, first(form, at, v), if form == 0 { KEEPS } else if form == 1 { LOW } else { HIGH });
+  }
+}
+
+function first(form: i32, at: i32, v: i32): i32 {
+  if form == 0 { v >> 1 } else if form == 1 { (v >> 1 & 7) << 8 | at & 0xFF } else { at }
+}
+
+// The memory keeps `v` at `at`. The next byte goes in the same group.
+function keep(g: block.Block, at: i32, v: i32): () {
   block.set_byte(g, state.SAVE + at, v);
   set(g, state.RAM_DIRTY, 1);
-  set(g, state.WIRE_AT, at & ~3 | at + 1 & 3);
+  let last = get(g, state.WIRE_GROUP) - 1;
+  set(g, state.WIRE_AT, at & ~last | at + 1 & last);
 }

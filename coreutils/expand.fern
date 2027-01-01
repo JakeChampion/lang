@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/array";
+import "std/io";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/bre";
@@ -126,7 +127,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
   let have_reader = false;
   let is_stdin = false;
   let name = "";
-  let r = stdin();
+  let r = io.stdin();
   let chunk: u8[] = [];
   let pos = 0;
   let tabat = -1;
@@ -152,7 +153,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
             fi += 1;
             is_stdin = name == "-";
             if is_stdin {
-              r = stdin();
+              r = io.stdin();
               have_reader = true;
             } else {
               let opened = false;
@@ -205,7 +206,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
           } else {
             if !is_stdin {
               let _ = r.close();
-              r = stdin();
+              r = io.stdin();
             }
             have_reader = false;
             // Each operand starts a new decoder, even when the line continues.

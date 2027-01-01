@@ -1,5 +1,7 @@
 // An arm of the match reads t after the literal takes it, so t is live and
 // the literal is borrowed.
+import "std/io";
+
 struct Queue { out: Writer, n: i32 }
 
 function wrap(own q: Queue): Option[Queue] {
@@ -19,5 +21,5 @@ function step(own q: Queue): i32 {
 }
 
 function main(): i32 {
-  return step(Queue { out: stdout(), n: 1 });
+  return step(Queue { out: io.stdout(), n: 1 });
 }

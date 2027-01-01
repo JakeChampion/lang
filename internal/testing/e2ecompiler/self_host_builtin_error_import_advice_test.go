@@ -32,7 +32,7 @@ func builtinErrorAdviceCases() []builtinErrorAdviceCase {
 		}
 	}
 	cases = append(cases, builtinErrorAdviceCase{"read-chunk",
-		`function main(): i32 { match (stdin().read_chunk(16)) { Ok(_) => {}, Err(e) => { print(e.message()); } } return 0; }`,
+		`function probe(r: Reader): i32 { match (r.read_chunk(16)) { Ok(_) => {}, Err(e) => { print(e.message()); } } return 0; }`,
 		"no method \"message\" on IoError — add `import \"core/error\"`"})
 	return cases
 }

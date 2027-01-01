@@ -13,7 +13,9 @@ var tryBindingReclaimCases = []struct {
 	stdin     []byte
 	want      int
 }{
-	{"read_chunk", `function drain(r: Reader): Result[i32, IoError] {
+	{"read_chunk", `import "std/io";
+
+function drain(r: Reader): Result[i32, IoError] {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 24) {
@@ -24,7 +26,7 @@ var tryBindingReclaimCases = []struct {
     return Ok(acc);
 }
 function main(): i32 {
-    match (drain(stdin())) { Ok(n) => { return n % 101; }, Err(e) => { return 9; } }
+    match (drain(io.stdin())) { Ok(n) => { return n % 101; }, Err(e) => { return 9; } }
 }
 `, bytes.Repeat([]byte{'x'}, 24*1024), 24 * 1024 % 101},
 	{"user_option", `import "std/i32";

@@ -10,9 +10,10 @@ import (
 )
 
 const HTTPByteSerializationProgram = `import "std/http";
+import "std/io";
 import "std/stream";
 function emit(data: u8[]): () {
-    let w = stdout();
+    let w = io.stdout();
     match (w.write_bytes(data)) { Err(_) => { assert(false); }, Ok(_) => {} }
 }
 function producer(data: u8[]): HttpResponse {

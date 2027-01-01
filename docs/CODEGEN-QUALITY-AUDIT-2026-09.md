@@ -3,6 +3,9 @@
 Status: [record] measurement snapshot of the machine code Fern emitted in
 September 2026 and its gap to other languages; Tier A of §6 has landed.
 
+`docs/benchmarks/compilers-2027-01-01/` has a later comparison with the other
+compilers. The emitter of this audit does not exist now.
+
 This record cites historical source paths. Some files no longer exist in the current tree.
 
 What machine code Fern actually emits, how it ranks against other languages,

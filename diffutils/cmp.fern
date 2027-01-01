@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/i64";
+import "std/io";
 import "std/option";
 import "std/string";
 import "std/terminal";
@@ -253,7 +254,7 @@ function trouble(msg: string): () {
 
 function open_input(cfg: Cfg, name: string): Input {
   if name == "-" {
-    return Input { name: name, r: stdin() };
+    return Input { name: name, r: io.stdin() };
   }
   match filesystem.reader(name) {
     Ok(r) => {
@@ -264,7 +265,7 @@ function open_input(cfg: Cfg, name: string): Input {
         exit(EXIT_TROUBLE);
       }
       trouble(name + ": " + gnu.io_error_text(e));
-      return Input { name: name, r: stdin() };
+      return Input { name: name, r: io.stdin() };
     }
   }
 }
@@ -429,7 +430,7 @@ function output_block_size(): i32 {
   if terminal.is_terminal(1) {
     return 0;
   }
-  if let Ok(st) = stdout().stat() {
+  if let Ok(st) = io.stdout().stat() {
     if st.blksize > 0 && st.blksize <= 2147483647 {
       if target_os() == "linux" && st.blksize > 8192 {
         return 8192;
@@ -451,7 +452,7 @@ function flush_line(run: Run): Run {
     count = (n - 1) / run.output_size * run.output_size;
     run.out.push_bytes_range(bytes, count, n);
   }
-  if let Err(_) = stdout().write_bytes(bytes[:count]) {
+  if let Err(_) = io.stdout().write_bytes(bytes[:count]) {
     return Run { ...run, write_failed: true };
   }
   run
@@ -460,7 +461,7 @@ function flush_line(run: Run): Run {
 function finish_output(run: Run): () {
   let bytes = run.out.take_bytes();
   if bytes.len() > 0 {
-    if let Err(e) = stdout().write_bytes(bytes) {
+    if let Err(e) = io.stdout().write_bytes(bytes) {
       if !run.write_failed && !shared_stdin(run.inputs) {
         trouble("standard output: " + gnu.io_error_text(e));
       }
@@ -650,7 +651,7 @@ function same_file(s0: Option[FileStat], s1: Option[FileStat]): bool {
 }
 
 function stdout_is_null(): bool {
-  let Ok(out) = stdout().stat() else {
+  let Ok(out) = io.stdout().stat() else {
     return false;
   };
   if !filetype.is_chr(out.mode) {

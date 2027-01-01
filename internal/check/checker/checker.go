@@ -4644,6 +4644,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 		}
 	}
+	cl := newClayouts(prog)
 	for _, sd := range prog.Structs {
 		if len(sd.Derives) == 0 {
 			continue
@@ -4670,7 +4671,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				types[i] = f.Type
 			}
 			if kind == "CLayout" {
-				c.deriveCLayout(prog, sd, dn, recvType)
+				c.deriveCLayout(prog, cl, sd, dn, recvType)
 				continue
 			}
 			if kind == "Arbitrary" && !hasStdProp(prog) {
@@ -8671,7 +8672,7 @@ func (c *checker) implements(t ast.Type, trait string) bool {
 // parameters their traits. With no impl, a type parameter has each trait.
 func (c *checker) implementsWithin(t ast.Type, trait string, in *ast.ImplDecl) bool {
 	if trait == SendTrait {
-		return c.sendUnsafeReason(t, map[string]bool{}) == ""
+		return c.sendUnsafeReason(t, nil, map[string]bool{}) == ""
 	}
 	if param, isParam := t.(ast.ParamType); isParam {
 		return in == nil || slices.ContainsFunc(c.expandTraitRequirements(in.Bounds[param.Name], in.BoundArgs[param.Name], t),
@@ -11056,6 +11057,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_exclusive":         "filesystem.new_writer from \"std/filesystem\"",
 	"open_reader_with":       "filesystem.reader_with from \"std/filesystem\"",
 	"open_writer_with":       "filesystem.writer_with from \"std/filesystem\"",
+	"stdin":                  "io.stdin from \"std/io\"",
+	"stdout":                 "io.stdout from \"std/io\"",
+	"stderr":                 "io.stderr from \"std/io\"",
 	"open_reader":            "filesystem.reader from \"std/filesystem\"",
 	"open_writer":            "filesystem.writer from \"std/filesystem\"",
 	"read_file":              "filesystem.read from \"std/filesystem\"",
@@ -16411,6 +16415,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if recvHint != nil {
 				c.setElemHintFor(fa.Target, recvHint)
 				c.expectedType = recvHint
+			} else if want := c.stepChainHint(n, fa, callExpected, s); want != nil {
+				c.expectedType = want
 			} else if want := c.receiverExpected(n, fa, callExpected, s); want != nil {
 				c.expectedType = want
 			}
@@ -16420,6 +16426,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 				c.elemHint = nil
 				c.settleNumeric(fa.Target, recvHint)
+				tt = c.postSettleType(fa.Target, tt)
+			} else if want := c.stepReceiverType(n, fa, tt, callExpected, s); want != nil {
+				c.settleNumeric(fa.Target, want)
 				tt = c.postSettleType(fa.Target, tt)
 			}
 			if nt, ok := tt.(ast.NumberType); ok && nt.Polymorphic {
@@ -16605,6 +16614,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if !step {
 							c.followLitReceiver(n, fa.Target, tt, s)
 						} else {
+							if _, known := c.litArraySteps[n]; !known {
+								c.followStepReceiver(n, fa.Target, at)
+							}
 							c.promoteIntLiterals(n.Args[len(n.Args)-1], at.Elem)
 						}
 					}

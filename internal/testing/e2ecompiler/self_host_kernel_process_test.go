@@ -516,8 +516,8 @@ function main(): i32 {
   }
   ok("out", filesystem.make_directories("/out"));
   ok("output", filesystem.write("/out/result.txt", "made on fernos"));
-  // The 18 MiB kernel heap fits the chunks and one exact-sized copy. It does
-  // not fit a copy that grows.
+  // The 18 MiB kernel heap fits the chunks and one copy, and not a second copy.
+  // The size classes make the chunks 7.4 MiB and a copy 7 MiB.
   let large = __alloc_u8(6291457);
   for i in 0..large.len() {
     large = large.with(i, (i % 251) as u8);

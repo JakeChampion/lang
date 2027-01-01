@@ -13,10 +13,11 @@ import (
 // moves it above the standard descriptors. The program that the child runs
 // must find none of the moved descriptors open.
 const openCloexecSource = `import "std/filesystem";
+import "std/io";
 import "std/process";
 
 function main(): i32 {
-    let _ = stdin().close();
+    let _ = io.stdin().close();
     let Ok(r) = filesystem.reader("/dev/null") else { return 10; };
     if (r.fd < 3) {
         return 11;

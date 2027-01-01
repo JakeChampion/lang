@@ -255,6 +255,15 @@ pub function release(f: Frame): () {
   }
 }
 
+// The `h` rows of `f` from the row `y`, as a frame on the same pixels. A
+// shape on it does not go out of those rows. A part outside `f` has no rows.
+// Do not give the result to `release`.
+pub function (f: Frame) rows(y: i32, h: i32): Frame {
+  let y0 = clamp(y, 0, f.height);
+  let y1 = clamp(y + h, y0, f.height);
+  Frame { ...f, bits: f.bits + (y0 * f.stride * 4) as usize, height: y1 - y0 }
+}
+
 // Copies `src` with its top left corner at x and y, with no blend. The part
 // outside the frame is not written.
 pub function (f: Frame) blit(src: Frame, x: i32, y: i32): () {

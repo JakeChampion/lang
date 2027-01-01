@@ -16,7 +16,8 @@ import (
 )
 
 func TestSelfHostPNGFilters(t *testing.T) {
-	const source = `import "std/png";
+	const source = `import "std/io";
+import "std/png";
 import "std/binary";
 import "std/deflate";
 function main(): i32 {
@@ -33,7 +34,7 @@ function main(): i32 {
         match (png.encode_rgb8_with_options(width, 5, pixels, opts)) {
           Ok(image) => {
             let frame: u8[] = binary.append_bytes(binary.append_u32_be([], image.len() as u32), image);
-            match (stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 1; }, }
+            match (io.stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 1; }, }
           },
           Err(_) => { return 2; },
         }
@@ -51,7 +52,7 @@ function main(): i32 {
       match (png.encode_rgba8_with_options(width, 5, pixels, png.Options { filter: filter, compression: png.Compression.Balanced })) {
         Ok(image) => {
           let frame: u8[] = binary.append_bytes(binary.append_u32_be([], image.len() as u32), image);
-          match (stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 1; }, }
+          match (io.stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 1; }, }
         },
         Err(_) => { return 2; },
       }
@@ -70,7 +71,7 @@ function main(): i32 {
     }
     let compressed: u8[] = deflate.deflate_fast(raw);
     let frame: u8[] = binary.append_bytes(binary.append_u32_be([], compressed.len() as u32), compressed);
-    match (stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 3; }, }
+    match (io.stdout().write_bytes(frame)) { Ok(_) => {}, Err(_) => { return 3; }, }
   }
   return 0;
 }`

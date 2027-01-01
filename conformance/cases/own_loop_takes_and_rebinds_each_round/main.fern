@@ -1,6 +1,8 @@
 // A loop may take a value out of a local each round when it gives the local
 // a new value before the next round. The else arm of a let-else reads the
 // local whole: its pattern did not take the payload. (#13936)
+import "std/io";
+
 struct A { items: Writer[], n: i32 }
 
 struct B { w: Writer }
@@ -14,7 +16,7 @@ function step(own a: A, k: i32): Option[V] {
 function chained(own a: A, ks: i32[]): V {
   let found: Option[V] = step(a, 0);
   let Some(cur) = found else {
-    return B(B { w: stdout() });
+    return B(B { w: io.stdout() });
   };
   let i: i32 = 0;
   while (i < ks.len()) {
@@ -22,7 +24,7 @@ function chained(own a: A, ks: i32[]): V {
       return cur;
     };
     let Some(out) = step(av, ks[i]) else {
-      return B(B { w: stdout() });
+      return B(B { w: io.stdout() });
     };
     cur = out;
     i = i + 1;
@@ -37,7 +39,7 @@ function rounds(own cur: V, ks: i32[]): V {
       return cur;
     };
     let Some(out) = step(av, ks[i]) else {
-      return B(B { w: stdout() });
+      return B(B { w: io.stdout() });
     };
     cur = out;
     i = i + 1;
@@ -56,7 +58,7 @@ function main(): i32 {
     return 2;
   };
   print(f"{ca.n}");
-  let b: V = rounds(B(B { w: stdout() }), [1]);
+  let b: V = rounds(B(B { w: io.stdout() }), [1]);
   let B(bb) = b else {
     return 3;
   };

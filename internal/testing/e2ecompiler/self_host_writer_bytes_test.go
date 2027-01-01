@@ -17,7 +17,7 @@ func TestSelfHostWriterBytes(t *testing.T) {
 	t.Run("interp", func(t *testing.T) {
 		testWriterBytesInterpreter(t, cli.bin, cli.runner, cli.stdlib)
 	})
-	source := strings.Replace(e2eharness.WriterBytesProgram, "let closed = stderr();", "let closed = stdout();", 1)
+	source := strings.Replace(e2eharness.WriterBytesProgram, "let closed = io.stderr();", "let closed = io.stdout();", 1)
 	src := filepath.Join(t.TempDir(), "writer.fern")
 	if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestSelfHostWriterBytes(t *testing.T) {
 
 func writerBytesOpenProgram(t *testing.T) string {
 	t.Helper()
-	source, _, ok := strings.Cut(e2eharness.WriterBytesProgram, " let closed = stderr();")
+	source, _, ok := strings.Cut(e2eharness.WriterBytesProgram, " let closed = io.stderr();")
 	if !ok {
 		t.Fatal("missing boundary before closed-descriptor cases")
 	}
@@ -101,7 +101,7 @@ func testWriterBytesComponents(t *testing.T, compiler string, runner []string, s
 		t.Run("component/"+stream, func(t *testing.T) {
 			dir := t.TempDir()
 			src, bin := filepath.Join(dir, "writer.fern"), filepath.Join(dir, "writer.wasm")
-			text := strings.Replace(source, "let w = stdout();", "let w = "+stream+"();", 1)
+			text := strings.Replace(source, "let w = io.stdout();", "let w = io."+stream+"();", 1)
 			if err := os.WriteFile(src, []byte(text), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -147,7 +147,7 @@ func TestSelfHostArm64DarwinWriterBytes(t *testing.T) {
 		testWriterBytesInterpreter(t, cli, nil, stdlib)
 	})
 	src := filepath.Join(dir, "writer.fern")
-	if err := os.WriteFile(src, []byte(strings.Replace(e2eharness.WriterBytesProgram, "let closed = stderr();", "let closed = stdout();", 1)), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(strings.Replace(e2eharness.WriterBytesProgram, "let closed = io.stderr();", "let closed = io.stdout();", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, checked := range []bool{true, false} {

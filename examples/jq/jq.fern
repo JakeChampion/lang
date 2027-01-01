@@ -458,7 +458,7 @@ function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): 
     buf += "\x00";
   }
   if o.unbuffered || buf.len() >= 65536 {
-    let _ = stdout().write(buf);
+    let _ = io.stdout().write(buf);
     buf = "";
   }
   eval.St { ...s, out: buf, last: kind }
@@ -466,7 +466,7 @@ function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): 
 
 function flush(own st: eval.St): own eval.St {
   if st.out.len() > 0 {
-    let _ = stdout().write(st.out);
+    let _ = io.stdout().write(st.out);
   }
   eval.St { ...st, out: "" }
 }
@@ -648,9 +648,9 @@ function line_end(s: string, from: i32): i32 {
 }
 
 function print_raw(s: string): () {
-  let _ = stdout().write(s);
+  let _ = io.stdout().write(s);
 }
 
 function eprint_raw(s: string): () {
-  let _ = stderr().write(s);
+  let _ = io.stderr().write(s);
 }

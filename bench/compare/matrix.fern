@@ -1,0 +1,29 @@
+function main(): i32 {
+  let n = 400;
+  let a: f64[] = [];
+  let b: f64[] = [];
+  let c: f64[] = [];
+  for i in 0..n * n {
+    a = a.append((i % 7) as f64);
+    b = b.append((i % 5) as f64);
+    c = c.append(0.0);
+  }
+  for rep in 0..4 {
+    for i in 0..n {
+      for k in 0..n {
+        let x = a[i * n + k];
+        let j = 0;
+        while j < n {
+          c = c.with(i * n + j, c[i * n + j] + x * b[k * n + j]);
+          j += 1;
+        }
+      }
+    }
+  }
+  let t = 0.0;
+  for i in 0..n * n {
+    t += c[i];
+  }
+  print(f"{t as i64}");
+  0
+}

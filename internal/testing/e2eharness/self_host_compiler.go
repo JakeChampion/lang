@@ -308,6 +308,26 @@ func SelfHostCLI(t testing.TB) string {
 	return currentCLIPath
 }
 
+// SelfBuiltCLI is the CLI that the current compiler builds, as `make build`
+// installs it. SelfHostCLI is the same program built by the pinned stage0, so
+// its machine code does not have the current optimisations.
+func SelfBuiltCLI(t testing.TB) string {
+	t.Helper()
+	compiler := SelfHostCLI(t)
+	key := "self-built-" + fileSHA256(t, compiler)
+	path, err := selfHostDriverBinCache.get(key, func() (string, error) {
+		return cachedBinary(t, "drv-"+key, key+".driverbin", func(binPath string) error {
+			dir := WriteSelfHostAsmProject(t)
+			CopySelfHostDriver(t, dir, "fern.fern")
+			return CompileWithSelfHost(t, compiler, HostSelfHostTarget(), filepath.Join(dir, "fern.fern"), binPath, DriverBuildWeightMB("fern.fern"))
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func WarmSelfHostCLI(t testing.TB) {
 	t.Helper()
 	if HostSelfHostTarget() != "" {

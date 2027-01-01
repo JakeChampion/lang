@@ -12,6 +12,7 @@ import (
 func writeSomeSource(path string) string {
 	return fmt.Sprintf(`import "std/filesystem";
 import "std/i64";
+import "std/io";
 
 function main(): i32 {
     match (filesystem.writer(%[1]q)) {
@@ -41,7 +42,7 @@ function main(): i32 {
     }
     // A stdio Writer answers the same way; the bytes go to the test's
     // stdout, which is a pipe.
-    match (stdout().write_some("ok\n")) {
+    match (io.stdout().write_some("ok\n")) {
         Err(_) => { return 10; },
         Ok(n) => { if (n != 3 as i64) { return 11; } }
     }

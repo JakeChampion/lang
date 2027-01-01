@@ -60,6 +60,7 @@ function main(): i32 {
 // output must match the native targets and the loop must allocate nothing.
 const lentWindowProg = `import "std/i32";
 import "std/i64";
+import "std/io";
 
 @noinline function shape(d: [u8]): i32 {
   return d.len() * 1000000 + (d[0] as i32) * 1000 + (d[d.len() - 1] as i32);
@@ -123,7 +124,7 @@ const SPACE: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
 }
 
 @noinline function put(d: [u8]): i32 {
-  match (stdout().write_bytes(d)) {
+  match (io.stdout().write_bytes(d)) {
     Ok(_) => { return 0; },
     Err(_) => { return 1; },
   }

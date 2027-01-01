@@ -58,7 +58,7 @@ pub struct App {
   top: i32,
   right: i32,
   bottom: i32,
-  // The picture of the terminal, of the size of the window. `fresh` tells
+  // The picture of the terminal (paint.fern), of the size of the window. `fresh` tells
   // that it does not have the rows of the last view.
   picture: Option[draw.Frame],
   fresh: bool,
@@ -263,7 +263,7 @@ function drawn(own a: App): App {
   if f.width() == 0 {
     return a;
   }
-  f.blit(picture, 0, 0);
+  a.painter.show(f, picture, a.view, a.top);
   a.dev.post(f);
   a
 }

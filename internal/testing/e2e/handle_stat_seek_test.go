@@ -12,6 +12,7 @@ import (
 
 func handleStatSeekSource(path, out, app string) string {
 	return fmt.Sprintf(`import "std/filesystem";
+import "std/io";
 function main(): i32 {
     match (filesystem.reader(%[1]q)) {
         Err(_) => { return 30; },
@@ -50,7 +51,7 @@ function main(): i32 {
             let _ = r.close();
         }
     }
-    match (stdin().seek(0 as i64, 1)) {
+    match (io.stdin().seek(0 as i64, 1)) {
         Ok(_) => { return 15; },
         Err(e) => {
             match (e) {
@@ -59,11 +60,11 @@ function main(): i32 {
             }
         }
     }
-    match (stdin().stat()) {
+    match (io.stdin().stat()) {
         Err(_) => { return 18; },
         Ok(st) => { if (st.is_file) { return 19; } if (st.is_dir) { return 20; } }
     }
-    match (stdout().stat()) {
+    match (io.stdout().stat()) {
         Err(_) => { return 21; },
         Ok(st) => { if (st.is_file) { return 22; } if (st.is_dir) { return 23; } }
     }
@@ -130,7 +131,7 @@ function main(): i32 {
         Err(_) => { return 71; },
         Ok(s) => { if (s != "helloXYZ") { return 72; } }
     }
-    match (stdout().seek(0 as i64, 1)) {
+    match (io.stdout().seek(0 as i64, 1)) {
         Ok(_) => { return 73; },
         Err(e) => {
             match (e) {
@@ -142,7 +143,7 @@ function main(): i32 {
     // 5 is EINVAL on every target, and it beats a pipe's ESPIPE because
     // the kernel checks the whence first. (3 and 4, SEEK_DATA and
     // SEEK_HOLE, are seek_hole_test.go's.)
-    match (stdout().seek(0 as i64, 5)) {
+    match (io.stdout().seek(0 as i64, 5)) {
         Ok(_) => { return 80; },
         Err(e) => {
             match (e) {
@@ -188,7 +189,7 @@ function main(): i32 {
             let _ = w.close();
         }
     }
-    match (stdout().flags()) {
+    match (io.stdout().flags()) {
         Err(_) => { return 99; },
         Ok(_) => {}
     }
@@ -212,8 +213,8 @@ function main(): i32 {
             if (t) { return 103; }
         }
     }
-    if (stdout().isatty()) { return 104; }
-    if (stdin().isatty()) { return 105; }
+    if (io.stdout().isatty()) { return 104; }
+    if (io.stdin().isatty()) { return 105; }
     return 0;
 }
 `, path, out, app)
@@ -279,6 +280,7 @@ func TestInterpHandleStatSeek(t *testing.T) {
 
 func handleStatSeekWasmSource() string {
 	return `import "std/filesystem";
+import "std/io";
 function main(): i32 {
     match (filesystem.reader("hello.txt")) {
         Err(_) => { return 30; },
@@ -325,7 +327,7 @@ function main(): i32 {
             let _ = r.close();
         }
     }
-    match (stdin().seek(0 as i64, 1)) {
+    match (io.stdin().seek(0 as i64, 1)) {
         Ok(_) => { return 15; },
         Err(e) => {
             match (e) {
@@ -334,11 +336,11 @@ function main(): i32 {
             }
         }
     }
-    match (stdin().stat()) {
+    match (io.stdin().stat()) {
         Err(_) => { return 18; },
         Ok(st) => { if (st.is_file || st.is_dir || st.size != 0 as i64) { return 19; } }
     }
-    match (stdout().stat()) {
+    match (io.stdout().stat()) {
         Err(_) => { return 21; },
         Ok(st) => { if (st.is_file || st.is_dir || st.size != 0 as i64) { return 22; } }
     }
@@ -402,7 +404,7 @@ function main(): i32 {
         Err(_) => { return 71; },
         Ok(s) => { if (s != "helloXYZ") { return 72; } }
     }
-    match (stdout().seek(0 as i64, 1)) {
+    match (io.stdout().seek(0 as i64, 1)) {
         Ok(_) => { return 73; },
         Err(e) => {
             match (e) {
@@ -414,7 +416,7 @@ function main(): i32 {
     // 5 is EINVAL on every target, and it beats a pipe's ESPIPE because
     // the kernel checks the whence first. (3 and 4, SEEK_DATA and
     // SEEK_HOLE, are seek_hole_test.go's.)
-    match (stdout().seek(0 as i64, 5)) {
+    match (io.stdout().seek(0 as i64, 5)) {
         Ok(_) => { return 80; },
         Err(e) => {
             match (e) {
@@ -460,7 +462,7 @@ function main(): i32 {
             let _ = w.close();
         }
     }
-    match (stdout().flags()) {
+    match (io.stdout().flags()) {
         Err(_) => { return 99; },
         Ok(_) => {}
     }
@@ -475,22 +477,24 @@ function main(): i32 {
             if (t) { return 101; }
         }
     }
-    if (stdout().isatty()) { return 104; }
-    if (stdin().isatty()) { return 105; }
+    if (io.stdout().isatty()) { return 104; }
+    if (io.stdin().isatty()) { return 105; }
     return 0;
 }
 `
 }
 
-const handleFlagsPreview1Source = `function main(): i32 {
-    match (stdout().flags()) {
+const handleFlagsPreview1Source = `import "std/io";
+
+function main(): i32 {
+    match (io.stdout().flags()) {
         Err(_) => { return 1; },
         Ok(f) => {
             if ((f & 2 as i64) == 0 as i64) { return 2; }
             if ((f & 4 as i64) != 0 as i64) { return 3; }
         }
     }
-    match (stdin().flags()) {
+    match (io.stdin().flags()) {
         Err(_) => { return 4; },
         Ok(f) => { if ((f & 1 as i64) == 0 as i64) { return 5; } }
     }
@@ -498,9 +502,11 @@ const handleFlagsPreview1Source = `function main(): i32 {
 }
 `
 
-const handleIsattyPreview1Source = `function main(): i32 {
-    if (stdout().isatty()) { return 1; }
-    if (stdin().isatty()) { return 2; }
+const handleIsattyPreview1Source = `import "std/io";
+
+function main(): i32 {
+    if (io.stdout().isatty()) { return 1; }
+    if (io.stdin().isatty()) { return 2; }
     return 0;
 }
 `

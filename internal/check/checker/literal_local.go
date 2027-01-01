@@ -474,6 +474,56 @@ func (c *checker) settleLitArrayStepByHint(call *ast.Call, hint ast.Type, s *sco
 	return want
 }
 
+// stepReceiverType is the type that an append or a with call gives its receiver
+// of the open type recv, a value block or a read of a composite literal: the
+// typed destination hint, or an array of the type of a typed argument. The
+// result is nil when neither gives a type.
+func (c *checker) stepReceiverType(call *ast.Call, fa *ast.FieldAccess, recv, hint ast.Type, s *scope) ast.Type {
+	at := litArrayStepArg(call, fa)
+	have, array := recv.(ast.ArrayType)
+	if at < 0 || !array || !holdsPolymorphicNumeric(have) || readsLocal(litStepRoot(fa.Target)) {
+		return nil
+	}
+	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) && sameNumberKind(have.Elem, want.Elem) {
+		return want
+	}
+	if elem := c.litStepArgType(call.Args[at], s); elem != nil && sameNumberKind(have.Elem, elem) {
+		return ast.ArrayType{Elem: elem}
+	}
+	return nil
+}
+
+// stepChainHint is the type that an append or a with call gives a receiver that
+// is such a call too, when the chain starts from a value block or from a read of
+// a composite literal. The inner call gets the type before its check.
+func (c *checker) stepChainHint(call *ast.Call, fa *ast.FieldAccess, hint ast.Type, s *scope) ast.Type {
+	at, root := litArrayStepArg(call, fa), litStepRoot(fa.Target)
+	if at < 0 || root == fa.Target || readsLocal(root) {
+		return nil
+	}
+	switch root.(type) {
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr, *ast.Index, *ast.FieldAccess:
+	default:
+		return nil
+	}
+	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) {
+		return want
+	}
+	if elem := c.litStepArgType(call.Args[at], s); elem != nil {
+		return ast.ArrayType{Elem: elem}
+	}
+	return nil
+}
+
+// sameNumberKind is true for two integer types and for two float types.
+func sameNumberKind(a, b ast.Type) bool {
+	_, af := a.(ast.FloatType)
+	_, bf := b.(ast.FloatType)
+	_, ai := a.(ast.NumberType)
+	_, bi := b.(ast.NumberType)
+	return af && bf || ai && bi
+}
+
 // litStepArgType is the element type that the stored argument of an append
 // or a with call gives a literal array: the type of a typed argument, or i64
 // for an integer literal that does not fit i32. The result is nil for another
@@ -3751,6 +3801,13 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, s
 // a value of type t, such as the `xs` of `id(xs)` or `(xs, 1).0`.
 func (c *checker) readsOpenParts(e ast.Expr, t ast.Type) bool {
 	reads := false
+	c.visitOpenParts(e, t, func([]int, *litLocal) { reads = true })
+	return reads
+}
+
+// visitOpenParts calls visit for each open literal local that gives a number
+// part of e, a value of type t, with the path of that part.
+func (c *checker) visitOpenParts(e ast.Expr, t ast.Type, visit func([]int, *litLocal)) {
 	for _, path := range numberPaths(t, nil) {
 		c.walkLitInitParts(e, path, func(part ast.Expr, rest []int) {
 			var ll *litLocal
@@ -3759,10 +3816,33 @@ func (c *checker) readsOpenParts(e ast.Expr, t ast.Type) bool {
 			} else if id, ok := part.(*ast.Ident); ok {
 				ll = cmp.Or(c.litIdents[id], c.litFloatIdents[id])
 			}
-			reads = reads || ll != nil && !ll.fixed
+			if ll != nil && !ll.fixed {
+				visit(path, ll)
+			}
 		})
 	}
-	return reads
+}
+
+// followStepReceiver gives an append or a with call the type of its receiver
+// recv, a value block or a read, after the uses settle the literal locals in
+// recv.
+func (c *checker) followStepReceiver(call *ast.Call, recv ast.Expr, t ast.ArrayType) {
+	c.visitOpenParts(recv, t, func(path []int, ll *litLocal) {
+		c.onLitSettled = append(c.onLitSettled, func() {
+			var w ast.Type = ll.width
+			if ll.float {
+				w = ll.fwidth
+			}
+			want := withTypeAt(t, path, w).(ast.ArrayType)
+			if !ll.fixed || ast.Equal(t, want) {
+				return
+			}
+			t = want
+			c.settleNumeric(recv, t)
+			c.settleNumeric(call.Args[len(call.Args)-1], t.Elem)
+			c.stampLitArrayStep(call, t)
+		})
+	})
 }
 
 // buildsFromLitLocal is true for a composite literal or a variant that has an

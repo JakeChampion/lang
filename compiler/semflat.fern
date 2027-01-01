@@ -187,7 +187,7 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
     s = nested(s, c.result, true, why);
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
-    let id = f.records.ids[i];
+    let id = f.records.list[i].id;
     if semrecords.place_of(s.met_records, id) >= 0 {
       continue;
     }
@@ -202,7 +202,7 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
-    let id = f.enums.ids[i];
+    let id = f.enums.list[i].id;
     if semrecords.place_of(s.met_enums, id) >= 0 {
       continue;
     }
@@ -275,7 +275,7 @@ pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: str
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let r = f.records.list[at];
-      let id = f.records.ids[at];
+      let id = f.records.list[at].id;
       if semrecords.place_of(met, id) >= 0 || ssasem.has_finalizer(f, r.ty) {
         continue;
       }

@@ -1,5 +1,7 @@
 // The loop sets `s` from a literal based on the borrowed parameter `b`. Thus
 // `s` can hold the reader of `b`, and it cannot go to an `own` parameter.
+import "std/io";
+
 struct S { r: Reader, open: bool, n: i32 }
 
 function close_it(own s: S): S {
@@ -17,7 +19,7 @@ function f(own s0: S, b: S): S {
 }
 
 function main(): i32 {
-  let b = S { r: stdin(), open: false, n: 0 };
-  let s = f(S { r: stdin(), open: false, n: 0 }, b);
+  let b = S { r: io.stdin(), open: false, n: 0 };
+  let s = f(S { r: io.stdin(), open: false, n: 0 }, b);
   return s.n;
 }

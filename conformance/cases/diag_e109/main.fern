@@ -6,6 +6,7 @@
 // call made from a borrowed argument borrows too.
 
 import "std/filesystem";
+import "std/io";
 struct Pool { live: Cell[Writer[]] }
 
 struct Slot { held: Cell[Writer] }
@@ -22,7 +23,7 @@ function shut(own w: Writer): i32 {
 }
 
 function close_slot(slot: Cell[Writer]): i32 {
-  let old = slot.replace(stdout());
+  let old = slot.replace(io.stdout());
   return shut(old);
 }
 
@@ -97,7 +98,7 @@ function through_an_alias(path: string): Result[i32, IoError] {
 
 function after_a_set_of_a_live_local(path: string): Result[i32, IoError] {
   let w = filesystem.writer(path)?;
-  let c = cell_new(stdout());
+  let c = cell_new(io.stdout());
   c.set(w);
   let n = close_slot(c);
   w.write("late")?;

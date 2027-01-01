@@ -3,6 +3,8 @@
 // literal replaces that field, and its field values run before it takes the
 // base.
 
+import "std/io";
+
 struct Ask { purpose: string }
 
 struct Log { out: Writer, asks: Ask[], n: i32 }
@@ -29,7 +31,7 @@ function stored(own l: Log): Log {
 }
 
 function main(): i32 {
-  let a = returned(Log { out: stdout(), asks: [], n: 0 }, "first");
+  let a = returned(Log { out: io.stdout(), asks: [], n: 0 }, "first");
   let b = bound(a, "second");
   let c = stored(b);
   print(c.asks.len());

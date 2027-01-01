@@ -10,11 +10,12 @@ import (
 )
 
 const selfHostFdSaferSrc = `import "std/filesystem";
+import "std/io";
 function main(): i32 {
     match (filesystem.writer("alias.out")) {
         Ok(w) => {
             let refused: bool = false;
-            match (stdout().write("TO-STDOUT\n")) {
+            match (io.stdout().write("TO-STDOUT\n")) {
                 Err(e) => { refused = true; },
                 Ok(_) => { }
             }

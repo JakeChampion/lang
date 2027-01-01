@@ -247,11 +247,11 @@ function read_input(files: string[]): Result[u8[], string] {
 }
 
 function write_out(s: string): () {
-  let _ = stdout().write(s);
+  let _ = io.stdout().write(s);
 }
 
 function write_err(s: string): () {
-  let _ = stderr().write(s);
+  let _ = io.stderr().write(s);
 }
 
 // The text of the C library for an error.
@@ -287,7 +287,7 @@ function main(): i32 {
       return 1;
     }
   }
-  let w = io_buffered.buf_writer_new(stdout(), 65536);
+  let w = io_buffered.buf_writer_new(io.stdout(), 65536);
   let done = if c.format == "html" {
     match markdown.write(w, text, 65536, c.o) {
       Ok(rest) => rest.flush(),
