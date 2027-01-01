@@ -380,7 +380,7 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 	if want, ok := hint.(ast.ArrayType); ok {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, want))
 	}
-	if t := c.litStepArgType(call.Args[at], s); t != nil {
+	if t := c.litStepArgType(call, call.Args[at], s); t != nil {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
@@ -428,7 +428,7 @@ func (c *checker) settleLitMapByCall(call *ast.Call, fa *ast.FieldAccess, hint a
 		fallthrough
 	case "insert", "set":
 		for i := range min(len(call.Args), 2) {
-			if t := c.litStepArgType(call.Args[i], s); t != nil {
+			if t := c.litStepArgType(call, call.Args[i], s); t != nil {
 				args[i] = t
 			}
 		}
@@ -456,7 +456,7 @@ func (c *checker) settleLitArrayStepByHint(call *ast.Call, hint ast.Type, s *sco
 	}
 	// An integer destination refuses an array with a float literal.
 	if !ok || !integer || w.Polymorphic || floats {
-		have := c.litStepArgType(step.arg, s)
+		have := c.litStepArgType(call, step.arg, s)
 		if _, float := have.(ast.FloatType); have != nil && (!float || floats) {
 			return ast.ArrayType{Elem: have}
 		}
@@ -487,7 +487,13 @@ func (c *checker) stepReceiverType(call *ast.Call, fa *ast.FieldAccess, recv, hi
 	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) && sameNumberKind(have.Elem, want.Elem) {
 		return want
 	}
-	if elem := c.litStepArgType(call.Args[at], s); elem != nil && sameNumberKind(have.Elem, elem) {
+	if isCompositeType(have.Elem) {
+		if elem := c.litStepArgParts(call.Args[at], s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
+			return ast.ArrayType{Elem: elem}
+		}
+		return nil
+	}
+	if elem := c.litStepArgType(call, call.Args[at], s); elem != nil && sameNumberKind(have.Elem, elem) {
 		return ast.ArrayType{Elem: elem}
 	}
 	return nil
@@ -509,7 +515,7 @@ func (c *checker) stepChainHint(call *ast.Call, fa *ast.FieldAccess, hint ast.Ty
 	if want, ok := hint.(ast.ArrayType); ok && settledNumeric(want.Elem) {
 		return want
 	}
-	if elem := c.litStepArgType(call.Args[at], s); elem != nil {
+	if elem := c.litStepArgType(call, call.Args[at], s); elem != nil {
 		return ast.ArrayType{Elem: elem}
 	}
 	return nil
@@ -524,14 +530,144 @@ func sameNumberKind(a, b ast.Type) bool {
 	return af && bf || ai && bi
 }
 
+// readsStep is true for a read of an element of an append or a with call, such
+// as `[3].append(5)[1]`, and for a read of a part of that element.
+func readsStep(e ast.Expr) bool { return readStep(e) != nil }
+
+// readStep is the append or with call that e reads an element of, or nil.
+func readStep(e ast.Expr) *ast.Call {
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		return readStep(x.Target)
+	case *ast.Index:
+		if litStepRoot(x.Array) == x.Array {
+			return readStep(x.Array)
+		}
+		call, _ := x.Array.(*ast.Call)
+		return call
+	}
+	return nil
+}
+
+// stepReadHint is the type that the array of the read x must have for the read
+// to yield want, when x reads an element of an append or a with call. A call
+// on a local that is already checked keeps its type.
+func stepReadHint(x *ast.Index, want ast.Type) ast.Type {
+	if want == nil || holdsPolymorphicNumeric(want) || containsParamType(want) {
+		return want
+	}
+	if _, checked := readStep(x).Callee.(*ast.Ident); checked && readsLocal(litStepRoot(readStep(x))) {
+		return nil
+	}
+	return ast.ArrayType{Elem: want}
+}
+
+// stepFieldHint is the type that the object of the field read n must have for
+// the field to have the type want, when the object is an element of an append
+// or a with call. The stored argument of the call gives the other parts.
+func (c *checker) stepFieldHint(n *ast.FieldAccess, want ast.Type, s *scope) ast.Type {
+	ix, ok := n.Target.(*ast.Index)
+	if !ok || !settledNumeric(want) {
+		return nil
+	}
+	call, ok := ix.Array.(*ast.Call)
+	if !ok || litStepRoot(call) == ix.Array {
+		return nil
+	}
+	t := c.typeWithField(c.checkExpr(call.Args[len(call.Args)-1], s), n.Field, want)
+	if t == nil {
+		return nil
+	}
+	return defaultIntegerParts(t)
+}
+
+// settleReadStep gives the append or with call that e reads an element of the
+// type that makes the read yield want. The local that a chain starts from gives
+// the type to its calls.
+func (c *checker) settleReadStep(e ast.Expr, want ast.Type) {
+	if t := c.stepPart(e); want == nil || t == nil || !holdsPolymorphicNumeric(t) {
+		return
+	}
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		c.settleReadStep(x.Target, c.typeWithField(c.stepPart(x.Target), x.Field, want))
+	case *ast.Index:
+		if c.stepPart(x.Array) != nil {
+			c.settleReadStep(x.Array, ast.ArrayType{Elem: want})
+		} else if !readsLocal(litStepRoot(x.Array)) {
+			c.settleLitArrayStepCall(x.Array, ast.ArrayType{Elem: want})
+		}
+	}
+}
+
+// stepPart is the type of the checked read e of an element of an append or a
+// with call, or of a part of that element. It is nil for another value.
+func (c *checker) stepPart(e ast.Expr) ast.Type {
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		switch t := c.stepPart(x.Target).(type) {
+		case ast.TupleType:
+			if i, err := strconv.Atoi(x.Field); err == nil && i >= 0 && i < len(t.Elems) {
+				return t.Elems[i]
+			}
+		case ast.StructType:
+			sd, ok := c.info.Structs[t.Name]
+			if !ok || len(sd.TypeParams) != len(t.Args) {
+				return nil
+			}
+			sub := map[string]ast.Type{}
+			for i, tp := range sd.TypeParams {
+				sub[tp] = t.Args[i]
+			}
+			if decl := structFieldDeclType(sd, x.Field); decl != nil {
+				return substituteType(decl, sub)
+			}
+		}
+	case *ast.Index:
+		if call, ok := x.Array.(*ast.Call); ok && litStepRoot(call) != x.Array && len(call.TypeArgs) == 1 {
+			return call.TypeArgs[0]
+		}
+		t, _ := c.stepPart(x.Array).(ast.ArrayType)
+		return t.Elem
+	}
+	return nil
+}
+
+// keepStepsOpen keeps the integer literals of the append and with calls that e
+// is a chain of without a type, unless the chain starts from a local. The place
+// of a read of e gives the type to them.
+func (c *checker) keepStepsOpen(e ast.Expr) {
+	if readsLocal(litStepRoot(e)) {
+		return
+	}
+	for {
+		call, ok := e.(*ast.Call)
+		if !ok {
+			return
+		}
+		fa, ok := call.Callee.(*ast.FieldAccess)
+		if !ok || litArrayStepArg(call, fa) < 0 {
+			return
+		}
+		if c.openSteps == nil {
+			c.openSteps = map[*ast.Call]bool{}
+		}
+		c.openSteps[call] = true
+		e = fa.Target
+	}
+}
+
 // litStepArgType is the element type that the stored argument of an append
 // or a with call gives a literal array: the type of a typed argument, or i64
 // for an integer literal that does not fit i32. The result is nil for another
-// argument.
-func (c *checker) litStepArgType(arg ast.Expr, s *scope) ast.Type {
+// argument, and for an integer literal of a call in openSteps.
+func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Type {
 	t := c.checkExpr(arg, s)
 	if settledNumeric(t) {
 		return t
+	}
+	if c.openSteps[call] {
+		return nil
 	}
 	if nt, ok := t.(ast.NumberType); ok && nt.Polymorphic {
 		if def := c.polymorphicIntDefault(arg); def.Width == 64 {
@@ -2184,6 +2320,11 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(step.arg, path[1:], visit)
 			return
 		}
+		if litStepRoot(x) != e && len(path) > 0 && len(x.Args) > 1 && !readsLocal(litStepRoot(x)) {
+			c.walkLitInitParts(x.Args[0], path, visit)
+			c.walkLitInitParts(x.Args[len(x.Args)-1], path[1:], visit)
+			return
+		}
 		if fn, tp, k := c.litCallParamAt(x, path); fn != nil {
 			parts, _ := typeParamArgParts(fn, x, tp)
 			for _, a := range parts {
@@ -2808,11 +2949,12 @@ func (c *checker) settleLitArrayStepCall(e ast.Expr, hint ast.Type) {
 	if !ok || !isArray || len(call.TypeArgs) != 1 || len(call.Args) < 2 {
 		return
 	}
+	root := litStepRoot(call)
 	step, isStep := c.litArraySteps[call]
-	if !isStep {
+	if !isStep && (root == e || readsLocal(root)) {
 		return
 	}
-	if step.recv != nil {
+	if !isStep || step.recv != nil {
 		c.settleNumeric(call.Args[0], want)
 		c.settleNumeric(call.Args[len(call.Args)-1], want.Elem)
 		c.stampLitArrayStep(call, want)

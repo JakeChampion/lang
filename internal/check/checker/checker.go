@@ -6501,8 +6501,10 @@ type checker struct {
 	litFollowCalls map[*ast.Call]bool
 	// litFollowLeaders holds, for each type parameter index of such a call,
 	// the literal group that the type argument follows.
-	litFollowLeaders  map[*ast.Call]map[int]*litLocal
-	litArraySteps     map[*ast.Call]litArrayStep
+	litFollowLeaders map[*ast.Call]map[int]*litLocal
+	litArraySteps    map[*ast.Call]litArrayStep
+	// openSteps holds the append and with calls that a read takes an element of.
+	openSteps         map[*ast.Call]bool
 	litIdents         map[*ast.Ident]*litLocal
 	litFloatIdents    map[*ast.Ident]*litLocal
 	litFloatFields    map[*ast.FieldAccess]*litLocal
@@ -15914,6 +15916,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		return ast.ArrayType{Elem: elemT}
 	case *ast.Index:
 		c.markReadJoins(n.Array, s)
+		if readsStep(n) {
+			c.keepStepsOpen(n.Array)
+			c.expectedType = stepReadHint(n, c.expectedType)
+		}
 		at := c.checkExpr(n.Array, s)
 		it := c.settleIndexOperand(n.Idx, c.checkExpr(n.Idx, s))
 		if nt, ok := it.(ast.NumberType); ok {
@@ -16891,6 +16897,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if openRecv == nil && !containsParamType(ft.Params[i]) {
 							c.markLetJoins(n.Args[i])
 						}
+					} else if readsStep(n.Args[i]) {
+						c.expectedType = pt
 					} else if _, isFn := pt.(*ast.FuncType); isFn {
 						if _, isName := n.Args[i].(*ast.Ident); isName {
 							// A function value binds its result. The
@@ -16949,7 +16957,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
 				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), destSub)
-				if isCompositeType(at) {
+				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
 						at = w
@@ -18531,7 +18539,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		// The type that the field must have is not the type of its object.
-		c.expectedType = nil
+		c.expectedType = c.stepFieldHint(n, c.expectedType, s)
 		c.markReadJoins(n.Target, s)
 		ft := c.fieldAccessType(n, s, c.checkExpr(n.Target, s))
 		c.noteLitField(n, ft, s)
@@ -20652,6 +20660,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 				return call.TypeArgs[i]
 			}
 		}
+		if t := c.stepPart(x); t != nil && !holdsPolymorphicNumeric(t) {
+			return t
+		}
 	case *ast.FieldAccess:
 		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
@@ -20666,6 +20677,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return t
 		}
 		if t := c.litPlaceType(x, prior); t != nil {
+			return t
+		}
+		if t := c.stepPart(x); t != nil && !holdsPolymorphicNumeric(t) {
 			return t
 		}
 	case *ast.NumberLit:
@@ -22438,6 +22452,10 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
+			if step, ok := x.(*ast.Call); ok && litStepRoot(step) != x {
+				held := append(arrayElemExprs(step.Args[:1]), step.Args[0], step.Args[len(step.Args)-1])
+				return slices.ContainsFunc(held, func(e ast.Expr) bool { return c.unsettledIntLitExceeds(e, false, t) })
+			}
 			if slices.ContainsFunc(c.wholeBoundReadParts(x), func(p ast.Expr) bool { return c.unsettledIntLitExceeds(p, false, t) }) {
 				return true
 			}
