@@ -482,6 +482,16 @@ Each of them gives the messages for the socket, and `receive` also gives the IP 
 `std/wireguard/config` reads the configuration file that a server gives.
 `std/crypto/blake2s` has the digest that the protocol uses, and `std/noise` has the handshake.
 
+`std/ip/packet` reads and writes IP packets in memory: IPv4 and IPv6, with TCP, UDP and ICMP.
+`packet.parse` gives a TCP segment, a datagram or an ICMP message, and `packet.append_tcp`, `packet.append_udp` and `packet.append_icmp` write one.
+`packet.refusal` gives the answer that tells a sender that a host refuses its packet.
+
+`std/tcp/conn` is a TCP connection with no input and no output of its own.
+`conn.connect` and `conn.accept` give a `Connection`.
+`Connection.receive` takes a segment from the network, and `Connection.transmit` gives the segments that the network must get at this time.
+`Connection.write` and `Connection.read` move the bytes of the stream, and `Connection.due` is the time of the next `transmit`.
+`std/tcp` serves such connections on a network device of a kernel.
+
 `convert.TryFrom[T, E]` and `convert.TryInto[T, E]` preserve the concrete error type `E` in their results.
 Use an error type that implements `error.Error` and `cmp.Display`.
 The conversion traits do not convert errors to strings.
