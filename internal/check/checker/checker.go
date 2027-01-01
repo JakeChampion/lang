@@ -13484,12 +13484,10 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
-// receiverWidensFirst reports whether the wide literals in the receiver recv
-// give its type before the method name takes its type arguments. This is so
-// when the type expected of the result cannot give another width. For a
-// receiver that is a method call, a field or an element, it is also so when
-// that type gives none.
-func (c *checker) receiverWidensFirst(recv ast.Expr, name string, expected ast.Type) bool {
+// receiverWidensFirst reports whether the wide literals in the receiver of the
+// method name give its type before the method takes its type arguments. This is
+// so when the type expected of the result cannot give them another width.
+func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 	fn, sig := c.info.GenericFuncs[name], c.info.FuncSigs[name]
 	if fn == nil || sig == nil {
 		return false
@@ -13503,21 +13501,12 @@ func (c *checker) receiverWidensFirst(recv ast.Expr, name string, expected ast.T
 	}
 	bound := map[string]ast.Type{}
 	bindOpenParams(sig.Result, expected, params, bound)
-	gives, refuses := false, false
+	refuses := false
 	for _, t := range bound {
 		mapNumberParts(t, func(part ast.Type) ast.Type {
-			// An i32 can be the default of a literal argument.
-			number := isInteger(part) || isFloat(part)
-			gives = gives || number && !isPolymorphicNumeric(part) && !ast.Equal(part, i32Type)
-			refuses = refuses || !number && !containsParamType(part)
+			refuses = refuses || !isInteger(part) && !isFloat(part) && !containsParamType(part)
 			return part
 		})
-	}
-	switch x := recv.(type) {
-	case *ast.Call:
-		return refuses || x.Method != nil && !gives
-	case *ast.FieldAccess, *ast.Index:
-		return !gives
 	}
 	return refuses
 }
@@ -16429,7 +16418,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if holdsPolymorphicNumeric(tt) && c.receiverWidensFirst(fa.Target, mangled, callExpected) {
+					if holdsPolymorphicNumeric(tt) && c.receiverWidensFirst(mangled, callExpected) {
 						if w := c.widenGenericValue(fa.Target, tt); w != nil {
 							tt = w
 						}
@@ -19489,6 +19478,10 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
+		if isCompositeType(hint) {
+			c.settleGenericCallByHint(ix, hint)
+			c.settleWholeElement(ix, hint)
+		}
 	}
 	switch hn := hint.(type) {
 	case ast.NumberType:
@@ -21042,6 +21035,17 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	}
 	if call, fn, declared := c.genericCallProjection(e); call != nil {
 		return c.callBoundParts(pt, call, fn, declared, tp)
+	}
+	if reads := c.wholeBoundReadParts(e); len(reads) > 0 {
+		var out []ast.Expr
+		for _, read := range reads {
+			got, ok := c.paramBoundParts(pt, read, tp)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, got...)
+		}
+		return out, true
 	}
 	var parts []ast.Expr
 	var types []ast.Type
