@@ -57897,6 +57897,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     }
   }
   s = lit_keyed(s, st);
+  c = gcall_view(c, s);
   if !lit_call_memoed(c, s) {
     return lit_call_local_once(c, s, st);
   }
@@ -57929,7 +57930,6 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
   let no_names: string[] = [];
   let no_types: typeinfo.Type[] = [];
   let none = t_unknown("not a literal call local");
-  c = gcall_view(c, s);
   if c.type_args.len() > 0 {
     return (none, st, false, no_names, no_types);
   }
@@ -61833,12 +61833,23 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
     if c.args.len() > 0 && reaches_wide_part(fa.obj) {
       return true;
     }
+  }
+  lit_chain_joins_args(c, s, st)
+}
+
+// lit_chain_joins_args is lit_joins_args for a receiver that reaches no wide
+// part. Then no receiver below it reaches one.
+function lit_chain_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  if literal_insert(c) {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
     // A wide or a typed part decides the same part of the receiver alone.
     if c.args.any((a: ast.Expr) => holds_wide_part(a) || (lit_composite(a) || is_struct_lit(a)) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
       return true;
     }
     if let ast.ExprCall(rc) = fa.obj {
-      return c.args.len() > 0 && lit_joins_args(rc, s, st);
+      return c.args.len() > 0 && lit_chain_joins_args(rc, s, st);
     }
   }
   wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_open(c.args, s, st)

@@ -156,6 +156,9 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 		{"a closure in a tuple", "ident((f, ", "f", "))"},
 		{"an unwrapped string", "Some(", "\"a\"", ").unwrap_or(\"b\")"},
 		{"a method of a struct literal", "ident(Box { v: ", "\"a\"", " }.get())"},
+		{"a method of a struct literal with no call around it", "Box { v: ", "\"a\"", " }.get()"},
+		{"a field of a tuple in a call", "ident((", "\"a\"", ", 1).0)"},
+		{"a method of an array literal", "[", "\"a\"", "].first().unwrap_or(\"b\")"},
 		{"a match in a call", "ident(match Some(", "\"a\"", ") { Some(x) => x, None => \"b\" })"},
 		{"a block with a local", "{ let a = Box { v: ", "\"a\"", " }.get(); a }"},
 		{"a chain of method calls", "", "ident(Box { v: \"a\" })", ".me().me()"},
@@ -165,7 +168,7 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			nest := strings.Repeat(tc.open, depth) + tc.inner + strings.Repeat(tc.end, depth)
 			src := filepath.Join(t.TempDir(), "main.fern")
-			body := "import \"std/option\";\nfunction ident[T](x: T): T { x }\nstruct Box[T] { v: T }\nfunction (self: Box[T]) me(): Box[T] { self }\nfunction (self: Box[T]) get(): T { self.v }\nenum Wrap[T] { One(T), Pair(T, i32) }\n" +
+			body := "import \"std/array\";\nimport \"std/option\";\nfunction ident[T](x: T): T { x }\nstruct Box[T] { v: T }\nfunction (self: Box[T]) me(): Box[T] { self }\nfunction (self: Box[T]) get(): T { self.v }\nenum Wrap[T] { One(T), Pair(T, i32) }\n" +
 				"function main(): i32 {\n  let k = [1, 2];\n  let f = () => k.len();\n  let n: i64 = 2;\n  let x = " + nest + ";\n  f()\n}\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
