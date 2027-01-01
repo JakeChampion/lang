@@ -5024,6 +5024,19 @@ function (s: Scope) bare_generic_receiver(spelling: string): bool {
   struct_type_params(s, spelling).len() > 0 || union_type_params(s, spelling).len() > 0
 }
 
+// The spelling of a declared receiver in the body of its method. A receiver
+// spelled `Box` for a generic `Box[T]` is `Box[T]` there.
+function (s: Scope) receiver_instance(spelling: string): string {
+  if !s.bare_generic_receiver(spelling) {
+    return spelling;
+  }
+  let tps = struct_type_params(s, spelling);
+  if tps.len() == 0 {
+    tps = union_type_params(s, spelling);
+  }
+  derive.applied_type(spelling, tps)
+}
+
 // A struct literal receiver checked against the receiver `m` declares, as an
 // argument is checked against its parameter.
 function (s: Scope) receiver_literal_diags(obj: ast.Expr, recv: typeinfo.Type, m: MethodSig): util.Diag[] {
@@ -13114,7 +13127,7 @@ function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, 
     s = s.with_ret_type(func_ret_type(fd, tps, rigid, s.type_names()));
   }
   if fd.receiver_name.len() > 0 {
-    s = s.bind(fd.receiver_name, type_from_name_subst(fd.receiver_type, tps, rigid, s.type_names()));
+    s = s.bind(fd.receiver_name, type_from_name_subst(s.receiver_instance(fd.receiver_type), tps, rigid, s.type_names()));
   }
   for param in fd.params {
     s = s.bind(param.name, param_decl_type(param, tps, rigid, s.type_names()));
@@ -54391,7 +54404,7 @@ function annotate_match_stmt(m: ast.StmtMatch, s: Scope): ast.Stmt {
     }
     narms = narms.append(ast.MatchArm { ...arm, pattern: pattern, body: annotate_block(arm.body, asc), guard: g });
   }
-  ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee.e, arms: narms })
+  ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee.e, arms: narms, scrutinee_ty: checked_spelling(whole) })
 }
 
 function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
@@ -54457,7 +54470,7 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
       if let Some(lowered) = iterator_lowering(fr, it, s) {
         return annotate_bound(lowered, s).0;
       }
-      return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, iterable_binding(fr, it, s).scope) });
+      return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, iterable_binding(fr, it, s).scope), iter_ty: checked_spelling(it) });
     },
     _ => {
       return st;
@@ -72279,7 +72292,7 @@ function struct_record_source(st: ast.Stmt): Option[ast.StmtMatch] {
   if let ast.StmtIf(f) = st {
     let sg = f.sugar;
     if sg.arms.len() > 0 {
-      return Some(ast.StmtMatch { scrutinee: sg.scrut, arms: sg.arms, sugar: [], line: sg.line, col: sg.col, origin: sg.origin, else_chained: sg.else_chained, arms_open: sg.arms_open });
+      return Some(ast.StmtMatch { scrutinee: sg.scrut, arms: sg.arms, sugar: [], line: sg.line, col: sg.col, origin: sg.origin, else_chained: sg.else_chained, arms_open: sg.arms_open, scrutinee_ty: "" });
     }
   }
   None
