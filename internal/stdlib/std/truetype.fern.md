@@ -2881,21 +2881,32 @@ function with_dense(own xs: u16[], b: [u8], at: i32, cover: bool, room: i32): (u
   let first = u16_at(b, at + 4);
   let last = u16_at(b, at + (if format == 1 { 2 + 2 * n } else { 6 * n }));
   let d = Dense { first: first, count: last - first + 1, at: xs.len() };
-  if d.count < 1 || d.at + d.count > room {
+  let step = if cover { 1 } else { 0 };
+  if d.count < 1 || d.at + d.count > room || !in_order(b, at, n, step) {
     return (xs, NOT_DENSE);
   }
-  xs = with_zeros(xs, d.count);
   let next = first;
-  let step = if cover { 1 } else { 0 };
   for k in 0..n {
     let (lo, hi, v) = range_of(b, at, k, step);
-    if lo < next || hi < lo || hi > last || v + step * (hi - lo) > 65535 {
-      return (xs.slice(0, d.at), NOT_DENSE);
-    }
-    xs = with_range(xs, d.at + lo - first, hi - lo + 1, v, step);
+    xs = with_values_of(with_zeros(xs, lo - next), hi - lo + 1, v, step);
     next = hi + 1;
   }
   (xs, d)
+}
+
+// Whether the `n` ranges of the table at `at` are in the order of their
+// glyphs, and each value is 16 bits. The check comes before a write, because
+// a font can have many tables that are not correct.
+function in_order(b: [u8], at: i32, n: i32, step: i32): bool {
+  let next = 0;
+  for k in 0..n {
+    let (lo, hi, v) = range_of(b, at, k, step);
+    if lo < next || hi < lo || v + step * (hi - lo) > 65535 {
+      return false;
+    }
+    next = hi + 1;
+  }
+  true
 }
 
 // `xs` with `n` zeros after its values.
@@ -2906,10 +2917,11 @@ function with_zeros(own xs: u16[], n: i32): u16[] {
   xs
 }
 
-// `xs` with `n` values from `at`: `v`, and `step` more for each one after it.
-function with_range(own xs: u16[], at: i32, n: i32, v: i32, step: i32): u16[] {
+// `xs` with `n` values after its values: `v`, and `step` more for each one
+// after it.
+function with_values_of(own xs: u16[], n: i32, v: i32, step: i32): u16[] {
   for k in 0..n {
-    xs = xs.with(at + k, (v + step * k) as u16);
+    xs = xs.append((v + step * k) as u16);
   }
   xs
 }
