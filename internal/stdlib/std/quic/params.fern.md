@@ -20,7 +20,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 pub const ORIGINAL_DESTINATION_CONNECTION_ID: i64>>
+<<3 pub enum Param>>
 
 <<4 pub function defaults(): Params>>
 
@@ -30,13 +30,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames.FrameError]>>
 
-<<8 pub function server_only(id: i64): bool>>
+<<8 pub function (id: Param) server_only(): bool>>
 
-<<9 function __is_cid(id: i64): bool>>
+<<9 function __one(p: Params, id: Param, v: [u8]): Result[Params, frames.FrameError]>>
 
 <<10 pub function encode(p: Params, server: bool): u8[]>>
 
-<<11 function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[]>>
+<<11 function __put_int(own out: u8[], id: Param, v: i64, unset: i64): u8[]>>
 ```
 
 ### `module introduction`
@@ -50,49 +50,90 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "core/cmp";
 import "std/quic/frames";
 import "std/array";
 import "std/option";
 import "std/i64";
 ```
 
-### `3 pub const ORIGINAL_DESTINATION_CONNECTION_ID: i64`
+### `3 pub enum Param`
 
 ```fern
-<<3 pub const ORIGINAL_DESTINATION_CONNECTION_ID: i64>>=
-pub const ORIGINAL_DESTINATION_CONNECTION_ID: i64 = 0;
+<<3 pub enum Param>>=
+// The parameters of RFC 9000 section 18.2.
+@derive(cmp.Eq)
+pub enum Param {
+  OriginalDestinationConnectionId,
+  MaxIdleTimeout,
+  StatelessResetToken,
+  MaxUdpPayloadSize,
+  InitialMaxData,
+  InitialMaxStreamDataBidiLocal,
+  InitialMaxStreamDataBidiRemote,
+  InitialMaxStreamDataUni,
+  InitialMaxStreamsBidi,
+  InitialMaxStreamsUni,
+  AckDelayExponent,
+  MaxAckDelay,
+  DisableActiveMigration,
+  PreferredAddress,
+  ActiveConnectionIdLimit,
+  InitialSourceConnectionId,
+  RetrySourceConnectionId,
+}
 
-pub const MAX_IDLE_TIMEOUT: i64 = 1;
+/// The parameter with the identifier n, or None for one that has no name here.
+/// An endpoint ignores such a parameter.
+// A table with one row for each parameter.
+// fern-lint: allow cyclomatic-complexity
+pub function param(n: i64): Option[Param] {
+  match n {
+    0 => Some(OriginalDestinationConnectionId),
+    1 => Some(MaxIdleTimeout),
+    2 => Some(StatelessResetToken),
+    3 => Some(MaxUdpPayloadSize),
+    4 => Some(InitialMaxData),
+    5 => Some(InitialMaxStreamDataBidiLocal),
+    6 => Some(InitialMaxStreamDataBidiRemote),
+    7 => Some(InitialMaxStreamDataUni),
+    8 => Some(InitialMaxStreamsBidi),
+    9 => Some(InitialMaxStreamsUni),
+    10 => Some(AckDelayExponent),
+    11 => Some(MaxAckDelay),
+    12 => Some(DisableActiveMigration),
+    13 => Some(PreferredAddress),
+    14 => Some(ActiveConnectionIdLimit),
+    15 => Some(InitialSourceConnectionId),
+    16 => Some(RetrySourceConnectionId),
+    _ => None,
+  }
+}
 
-pub const STATELESS_RESET_TOKEN: i64 = 2;
-
-pub const MAX_UDP_PAYLOAD_SIZE: i64 = 3;
-
-pub const INITIAL_MAX_DATA: i64 = 4;
-
-pub const INITIAL_MAX_STREAM_DATA_BIDI_LOCAL: i64 = 5;
-
-pub const INITIAL_MAX_STREAM_DATA_BIDI_REMOTE: i64 = 6;
-
-pub const INITIAL_MAX_STREAM_DATA_UNI: i64 = 7;
-
-pub const INITIAL_MAX_STREAMS_BIDI: i64 = 8;
-
-pub const INITIAL_MAX_STREAMS_UNI: i64 = 9;
-
-pub const ACK_DELAY_EXPONENT: i64 = 10;
-
-pub const MAX_ACK_DELAY: i64 = 11;
-
-pub const DISABLE_ACTIVE_MIGRATION: i64 = 12;
-
-pub const PREFERRED_ADDRESS: i64 = 13;
-
-pub const ACTIVE_CONNECTION_ID_LIMIT: i64 = 14;
-
-pub const INITIAL_SOURCE_CONNECTION_ID: i64 = 15;
-
-pub const RETRY_SOURCE_CONNECTION_ID: i64 = 16;
+/// The identifier of a parameter on the wire.
+// A table with one row for each parameter.
+// fern-lint: allow cyclomatic-complexity
+pub function (id: Param) code(): i64 {
+  match id {
+    OriginalDestinationConnectionId => 0,
+    MaxIdleTimeout => 1,
+    StatelessResetToken => 2,
+    MaxUdpPayloadSize => 3,
+    InitialMaxData => 4,
+    InitialMaxStreamDataBidiLocal => 5,
+    InitialMaxStreamDataBidiRemote => 6,
+    InitialMaxStreamDataUni => 7,
+    InitialMaxStreamsBidi => 8,
+    InitialMaxStreamsUni => 9,
+    AckDelayExponent => 10,
+    MaxAckDelay => 11,
+    DisableActiveMigration => 12,
+    PreferredAddress => 13,
+    ActiveConnectionIdLimit => 14,
+    InitialSourceConnectionId => 15,
+    RetrySourceConnectionId => 16,
+  }
+}
 
 pub struct Params {
   original_destination_connection_id: Option[u8[]],
@@ -157,23 +198,25 @@ function __bad(reason: string): frames.FrameError {
 <<6 pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError]>>=
 pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError] {
   let p = defaults();
-  let seen: i64[] = [];
+  let seen: Param[] = [];
   let at = 0;
   while at < bytes.len() {
-    let (id, a) = __varint(bytes, at, "parameter id")?;
+    let (n, a) = __varint(bytes, at, "parameter id")?;
     let (len, b) = __varint(bytes, a, "parameter length")?;
     if len > (bytes.len() - b) as i64 {
-      return Err(__bad("parameter " + id.to_string() + " of " + len.to_string() + " bytes past the end"));
+      return Err(__bad("parameter " + n.to_string() + " of " + len.to_string() + " bytes past the end"));
     }
-    let n = len as i32;
-    if id <= RETRY_SOURCE_CONNECTION_ID {
+    at = b + len as i32;
+    if let Some(id) = param(n) {
       if seen.contains(id) {
-        return Err(__bad("parameter " + id.to_string() + " sent twice"));
+        return Err(__bad("parameter " + n.to_string() + " sent twice"));
+      }
+      if id.server_only() && !from_server {
+        return Err(__bad("a client sent parameter " + n.to_string() + ", which only a server may"));
       }
       seen = seen.append(id);
-      p = __one(p, id, bytes[b:b + n], from_server)?;
+      p = __one(p, id, bytes[b:at])?;
     }
-    at = b + n;
   }
   Ok(p)
 }
@@ -191,122 +234,84 @@ function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames
   Ok((v, frames.varint_end(bytes, at)))
 }
 
-function __int(v: [u8], id: i64): Result[i64, frames.FrameError] {
+function __int(v: [u8], id: Param): Result[i64, frames.FrameError] {
   let n = frames.varint_at(v, 0);
   if n >= 0 && frames.varint_end(v, 0) == v.len() {
     return Ok(n);
   }
-  Err(__bad("parameter " + id.to_string() + " is not one integer"))
+  Err(__bad("parameter " + id.code().to_string() + " is not one integer"))
 }
 
-function __cid(v: [u8], id: i64): Result[Option[u8[]], frames.FrameError] {
+function __cid(v: [u8], id: Param): Result[u8[], frames.FrameError] {
   if v.len() > 20 {
-    return Err(__bad("parameter " + id.to_string() + " is a connection id of " + v.len().to_string() + " bytes"));
+    return Err(__bad("parameter " + id.code().to_string() + " is a connection id of " + v.len().to_string() + " bytes"));
   }
-  Ok(Some(__copy(v)))
+  Ok(__copy(v))
+}
+```
+
+### `8 pub function (id: Param) server_only(): bool`
+
+```fern
+<<8 pub function (id: Param) server_only(): bool>>=
+pub function (id: Param) server_only(): bool {
+  id == OriginalDestinationConnectionId || id == StatelessResetToken || id == PreferredAddress || id == RetrySourceConnectionId
+}
+```
+
+### `9 function __one(p: Params, id: Param, v: [u8]): Result[Params, frames.FrameError]`
+
+```fern
+<<9 function __one(p: Params, id: Param, v: [u8]): Result[Params, frames.FrameError]>>=
+// A table with one row for each parameter.
+// fern-lint: allow cyclomatic-complexity
+function __one(p: Params, id: Param, v: [u8]): Result[Params, frames.FrameError] {
+  match id {
+    OriginalDestinationConnectionId => Ok(Params { ...p, original_destination_connection_id: Some(__cid(v, id)?) }),
+    MaxIdleTimeout => Ok(Params { ...p, max_idle_timeout: __int(v, id)? }),
+    StatelessResetToken => Ok(Params { ...p, stateless_reset_token: Some(__sized(v, v.len() == 16, "stateless reset token")?) }),
+    MaxUdpPayloadSize => {
+      let n = __int(v, id)?;
+      __ranged(Params { ...p, max_udp_payload_size: n }, n >= 1200, "max_udp_payload_size", n)
+    },
+    InitialMaxData => Ok(Params { ...p, initial_max_data: __int(v, id)? }),
+    InitialMaxStreamDataBidiLocal => Ok(Params { ...p, initial_max_stream_data_bidi_local: __int(v, id)? }),
+    InitialMaxStreamDataBidiRemote => Ok(Params { ...p, initial_max_stream_data_bidi_remote: __int(v, id)? }),
+    InitialMaxStreamDataUni => Ok(Params { ...p, initial_max_stream_data_uni: __int(v, id)? }),
+    InitialMaxStreamsBidi => Ok(Params { ...p, initial_max_streams_bidi: __streams(v, id)? }),
+    InitialMaxStreamsUni => Ok(Params { ...p, initial_max_streams_uni: __streams(v, id)? }),
+    AckDelayExponent => {
+      let n = __int(v, id)?;
+      __ranged(Params { ...p, ack_delay_exponent: n }, n <= 20, "ack_delay_exponent", n)
+    },
+    MaxAckDelay => {
+      let n = __int(v, id)?;
+      __ranged(Params { ...p, max_ack_delay: n }, n < 16384, "max_ack_delay", n)
+    },
+    DisableActiveMigration => if v.len() == 0 { Ok(Params { ...p, disable_active_migration: true }) } else { Err(__bad("disable_active_migration with a value")) },
+    PreferredAddress => Ok(Params { ...p, preferred_address: Some(__sized(v, v.len() >= 41, "preferred address")?) }),
+    ActiveConnectionIdLimit => {
+      let n = __int(v, id)?;
+      __ranged(Params { ...p, active_connection_id_limit: n }, n >= 2, "active_connection_id_limit", n)
+    },
+    InitialSourceConnectionId => Ok(Params { ...p, initial_source_connection_id: Some(__cid(v, id)?) }),
+    RetrySourceConnectionId => Ok(Params { ...p, retry_source_connection_id: Some(__cid(v, id)?) }),
+  }
 }
 
-function __one(p: Params, id: i64, v: [u8], from_server: bool): Result[Params, frames.FrameError] {
-  if server_only(id) && !from_server {
-    return Err(__bad("a client sent parameter " + id.to_string() + ", which only a server may"));
+function __sized(v: [u8], ok: bool, name: string): Result[u8[], frames.FrameError] {
+  if !ok {
+    return Err(__bad("a " + name + " of " + v.len().to_string() + " bytes"));
   }
-  if __is_cid(id) {
-    return __cid_param(p, id, v);
-  }
-  if id == STATELESS_RESET_TOKEN || id == PREFERRED_ADDRESS || id == DISABLE_ACTIVE_MIGRATION {
-    return __byte_param(p, id, v);
-  }
+  Ok(__copy(v))
+}
+
+function __streams(v: [u8], id: Param): Result[i64, frames.FrameError] {
   let n = __int(v, id)?;
-  if id >= INITIAL_MAX_DATA && id <= INITIAL_MAX_STREAMS_UNI {
-    return __flow(p, id, n);
-  }
-  __timing(p, id, n)
-}
-```
-
-### `8 pub function server_only(id: i64): bool`
-
-```fern
-<<8 pub function server_only(id: i64): bool>>=
-pub function server_only(id: i64): bool {
-  id == ORIGINAL_DESTINATION_CONNECTION_ID || id == STATELESS_RESET_TOKEN || id == PREFERRED_ADDRESS || id == RETRY_SOURCE_CONNECTION_ID
-}
-```
-
-### `9 function __is_cid(id: i64): bool`
-
-```fern
-<<9 function __is_cid(id: i64): bool>>=
-function __is_cid(id: i64): bool {
-  id == ORIGINAL_DESTINATION_CONNECTION_ID || id == INITIAL_SOURCE_CONNECTION_ID || id == RETRY_SOURCE_CONNECTION_ID
-}
-
-function __cid_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameError] {
-  let c = __cid(v, id)?;
-  if id == ORIGINAL_DESTINATION_CONNECTION_ID {
-    return Ok(Params { ...p, original_destination_connection_id: c });
-  }
-  if id == INITIAL_SOURCE_CONNECTION_ID {
-    return Ok(Params { ...p, initial_source_connection_id: c });
-  }
-  Ok(Params { ...p, retry_source_connection_id: c })
-}
-
-function __byte_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameError] {
-  if id == STATELESS_RESET_TOKEN {
-    if v.len() != 16 {
-      return Err(__bad("a stateless reset token of " + v.len().to_string() + " bytes"));
-    }
-    return Ok(Params { ...p, stateless_reset_token: Some(__copy(v)) });
-  }
-  if id == PREFERRED_ADDRESS {
-    if v.len() < 41 {
-      return Err(__bad("a preferred address of " + v.len().to_string() + " bytes"));
-    }
-    return Ok(Params { ...p, preferred_address: Some(__copy(v)) });
-  }
-  if v.len() != 0 {
-    return Err(__bad("disable_active_migration with a value"));
-  }
-  Ok(Params { ...p, disable_active_migration: true })
-}
-
-function __flow(p: Params, id: i64, n: i64): Result[Params, frames.FrameError] {
-  if id == INITIAL_MAX_DATA {
-    return Ok(Params { ...p, initial_max_data: n });
-  }
-  if id == INITIAL_MAX_STREAM_DATA_BIDI_LOCAL {
-    return Ok(Params { ...p, initial_max_stream_data_bidi_local: n });
-  }
-  if id == INITIAL_MAX_STREAM_DATA_BIDI_REMOTE {
-    return Ok(Params { ...p, initial_max_stream_data_bidi_remote: n });
-  }
-  if id == INITIAL_MAX_STREAM_DATA_UNI {
-    return Ok(Params { ...p, initial_max_stream_data_uni: n });
-  }
   if n > 1152921504606846976 {
     return Err(__bad("a stream limit over 2^60"));
   }
-  if id == INITIAL_MAX_STREAMS_BIDI {
-    return Ok(Params { ...p, initial_max_streams_bidi: n });
-  }
-  Ok(Params { ...p, initial_max_streams_uni: n })
-}
-
-function __timing(p: Params, id: i64, n: i64): Result[Params, frames.FrameError] {
-  if id == MAX_IDLE_TIMEOUT {
-    return Ok(Params { ...p, max_idle_timeout: n });
-  }
-  if id == MAX_UDP_PAYLOAD_SIZE {
-    return __ranged(Params { ...p, max_udp_payload_size: n }, n >= 1200, "max_udp_payload_size", n);
-  }
-  if id == ACK_DELAY_EXPONENT {
-    return __ranged(Params { ...p, ack_delay_exponent: n }, n <= 20, "ack_delay_exponent", n);
-  }
-  if id == MAX_ACK_DELAY {
-    return __ranged(Params { ...p, max_ack_delay: n }, n < 16384, "max_ack_delay", n);
-  }
-  __ranged(Params { ...p, active_connection_id_limit: n }, n >= 2, "active_connection_id_limit", n)
+  Ok(n)
 }
 
 function __ranged(p: Params, ok: bool, name: string, n: i64): Result[Params, frames.FrameError] {
@@ -325,51 +330,51 @@ pub function encode(p: Params, server: bool): u8[] {
   let d = defaults();
   let out: u8[] = [];
   if server {
-    out = __put_bytes(out, ORIGINAL_DESTINATION_CONNECTION_ID, p.original_destination_connection_id);
+    out = __put_bytes(out, OriginalDestinationConnectionId, p.original_destination_connection_id);
   }
-  out = __put_int(out, MAX_IDLE_TIMEOUT, p.max_idle_timeout, d.max_idle_timeout);
+  out = __put_int(out, MaxIdleTimeout, p.max_idle_timeout, d.max_idle_timeout);
   if server {
-    out = __put_bytes(out, STATELESS_RESET_TOKEN, p.stateless_reset_token);
+    out = __put_bytes(out, StatelessResetToken, p.stateless_reset_token);
   }
-  out = __put_int(out, MAX_UDP_PAYLOAD_SIZE, p.max_udp_payload_size, d.max_udp_payload_size);
-  out = __put_int(out, INITIAL_MAX_DATA, p.initial_max_data, d.initial_max_data);
-  out = __put_int(out, INITIAL_MAX_STREAM_DATA_BIDI_LOCAL, p.initial_max_stream_data_bidi_local, d.initial_max_stream_data_bidi_local);
-  out = __put_int(out, INITIAL_MAX_STREAM_DATA_BIDI_REMOTE, p.initial_max_stream_data_bidi_remote, d.initial_max_stream_data_bidi_remote);
-  out = __put_int(out, INITIAL_MAX_STREAM_DATA_UNI, p.initial_max_stream_data_uni, d.initial_max_stream_data_uni);
-  out = __put_int(out, INITIAL_MAX_STREAMS_BIDI, p.initial_max_streams_bidi, d.initial_max_streams_bidi);
-  out = __put_int(out, INITIAL_MAX_STREAMS_UNI, p.initial_max_streams_uni, d.initial_max_streams_uni);
-  out = __put_int(out, ACK_DELAY_EXPONENT, p.ack_delay_exponent, d.ack_delay_exponent);
-  out = __put_int(out, MAX_ACK_DELAY, p.max_ack_delay, d.max_ack_delay);
+  out = __put_int(out, MaxUdpPayloadSize, p.max_udp_payload_size, d.max_udp_payload_size);
+  out = __put_int(out, InitialMaxData, p.initial_max_data, d.initial_max_data);
+  out = __put_int(out, InitialMaxStreamDataBidiLocal, p.initial_max_stream_data_bidi_local, d.initial_max_stream_data_bidi_local);
+  out = __put_int(out, InitialMaxStreamDataBidiRemote, p.initial_max_stream_data_bidi_remote, d.initial_max_stream_data_bidi_remote);
+  out = __put_int(out, InitialMaxStreamDataUni, p.initial_max_stream_data_uni, d.initial_max_stream_data_uni);
+  out = __put_int(out, InitialMaxStreamsBidi, p.initial_max_streams_bidi, d.initial_max_streams_bidi);
+  out = __put_int(out, InitialMaxStreamsUni, p.initial_max_streams_uni, d.initial_max_streams_uni);
+  out = __put_int(out, AckDelayExponent, p.ack_delay_exponent, d.ack_delay_exponent);
+  out = __put_int(out, MaxAckDelay, p.max_ack_delay, d.max_ack_delay);
   if p.disable_active_migration {
-    out = frames.put_varint(frames.put_varint(out, DISABLE_ACTIVE_MIGRATION), 0 as i64);
+    out = frames.put_varint(frames.put_varint(out, DisableActiveMigration.code()), 0 as i64);
   }
   if server {
-    out = __put_bytes(out, PREFERRED_ADDRESS, p.preferred_address);
+    out = __put_bytes(out, PreferredAddress, p.preferred_address);
   }
-  out = __put_int(out, ACTIVE_CONNECTION_ID_LIMIT, p.active_connection_id_limit, d.active_connection_id_limit);
-  out = __put_bytes(out, INITIAL_SOURCE_CONNECTION_ID, p.initial_source_connection_id);
+  out = __put_int(out, ActiveConnectionIdLimit, p.active_connection_id_limit, d.active_connection_id_limit);
+  out = __put_bytes(out, InitialSourceConnectionId, p.initial_source_connection_id);
   if server {
-    out = __put_bytes(out, RETRY_SOURCE_CONNECTION_ID, p.retry_source_connection_id);
+    out = __put_bytes(out, RetrySourceConnectionId, p.retry_source_connection_id);
   }
   out
 }
 ```
 
-### `11 function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[]`
+### `11 function __put_int(own out: u8[], id: Param, v: i64, unset: i64): u8[]`
 
 ```fern
-<<11 function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[]>>=
-function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[] {
+<<11 function __put_int(own out: u8[], id: Param, v: i64, unset: i64): u8[]>>=
+function __put_int(own out: u8[], id: Param, v: i64, unset: i64): u8[] {
   if v == unset {
     return out;
   }
-  frames.put_varint(frames.put_varint(frames.put_varint(out, id), frames.varint_len(v) as i64), v)
+  frames.put_varint(frames.put_varint(frames.put_varint(out, id.code()), frames.varint_len(v) as i64), v)
 }
 
-function __put_bytes(own out: u8[], id: i64, v: Option[u8[]]): u8[] {
+function __put_bytes(own out: u8[], id: Param, v: Option[u8[]]): u8[] {
   match v {
     Some(b) => {
-      return frames.put_varint(frames.put_varint(out, id), b.len() as i64).concat(b);
+      return frames.put_varint(frames.put_varint(out, id.code()), b.len() as i64).concat(b);
     },
     None => {
       return out;

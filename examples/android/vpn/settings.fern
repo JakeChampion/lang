@@ -1,0 +1,161 @@
+// What the app keeps: the tunnels of the person, the apps that use them,
+// and the block lists. A tunnel has a private key, so app.fern encrypts
+// the file with a key of the Android Keystore.
+import "core/cmp";
+import "std/array";
+import "std/i32";
+import "std/kv";
+import "std/net";
+import "std/result";
+import "std/string";
+import "std/wireguard/config";
+
+// A tunnel: the name that the person sees, and the text of its
+// configuration.
+@secret
+pub struct Tunnel { id: i32, name: string, text: string }
+
+// The apps that use the tunnel: each one, only those of the list, or each
+// one but those.
+@derive(cmp.Eq)
+pub enum Scope { Every, Only, Without }
+
+// A block list. `source` is its link, or "" for a list from a file. `count`
+// is the number of its names.
+pub struct List { id: i32, name: string, source: string, count: i32, on: bool }
+
+// `chosen` is the id of the tunnel that the switch turns on, or 0 for none:
+// then the VPN takes only the DNS questions. They go to the server of the
+// link `doh`, or for "" to the servers of the network.
+@secret
+pub struct Settings { tunnels: Tunnel[], chosen: i32, scope: Scope, packages: string[], lists: List[], doh: string }
+
+pub function empty(): Settings {
+  Settings { tunnels: [], chosen: 0, scope: Every, packages: [], lists: [], doh: "" }
+}
+
+pub function (s: Settings) tunnel(id: i32): Option[Tunnel] {
+  for t in s.tunnels {
+    if t.id == id {
+      return Some(t);
+    }
+  }
+  None
+}
+
+// The id for a new tunnel or a new list.
+function free_id(ids: i32[]): i32 {
+  let most = 0;
+  for id in ids {
+    most = most.max(id);
+  }
+  most + 1
+}
+
+// The name of a tunnel from the name of its file.
+pub function name_of(file: string): string {
+  let plain = file.remove_suffix(".conf").trim();
+  if plain.len() == 0 { "Tunnel" } else { plain }
+}
+
+// The settings with a new tunnel, which is then the chosen one, or the
+// reason why `text` is no configuration.
+pub function (s: Settings) with_tunnel(name: string, text: string): Result[Settings, string] {
+  let conf = config.parse(text).map_err((e: config.ConfigError): string => e.message())?;
+  if conf.peers.len() == 0 {
+    return Err("the file has no [Peer] section");
+  }
+  if conf.addresses.len() == 0 {
+    return Err("the file has no Address");
+  }
+  let id = free_id(s.tunnels.map((t: Tunnel): i32 => t.id));
+  Ok(Settings { ...s, tunnels: s.tunnels.append(Tunnel { id: id, name: name_of(name), text: text }), chosen: id })
+}
+
+pub function (s: Settings) without_tunnel(id: i32): Settings {
+  let left = s.tunnels.filter((t: Tunnel): bool => t.id != id);
+  let chosen = if s.chosen == id { 0 } else { s.chosen };
+  Settings { ...s, tunnels: left, chosen: chosen }
+}
+
+pub function (s: Settings) renamed(id: i32, name: string): Settings {
+  Settings { ...s, tunnels: s.tunnels.map((t: Tunnel): Tunnel => if t.id == id { Tunnel { ...t, name: name } } else { t }) }
+}
+
+// What the person must do before the VPN has an effect, or "".
+pub function (s: Settings) missing(): string {
+  if s.chosen > 0 || s.doh != "" || s.lists.any((l: List): bool => l.on) { "" } else { "Add a block list or a tunnel, or choose an encrypted DNS server." }
+}
+
+// The id that the next list gets.
+pub function (s: Settings) next_list(): i32 {
+  free_id(s.lists.map((l: List): i32 => l.id))
+}
+
+// The settings with the list `l`, in the place of an earlier one with its id.
+pub function (s: Settings) with_list(l: List): Settings {
+  if s.lists.any((x: List): bool => x.id == l.id) {
+    return Settings { ...s, lists: s.lists.map((x: List): List => if x.id == l.id { l } else { x }) };
+  }
+  Settings { ...s, lists: s.lists.append(l) }
+}
+
+pub function (s: Settings) without_list(id: i32): Settings {
+  Settings { ...s, lists: s.lists.filter((l: List): bool => l.id != id) }
+}
+
+// Puts the app `package` in the list of the apps, or takes it out.
+pub function (s: Settings) with_app_turned(package: string): Settings {
+  if s.packages.contains(package) {
+    return Settings { ...s, packages: s.packages.filter((p: string): bool => p != package) };
+  }
+  Settings { ...s, packages: s.packages.append(package) }
+}
+
+// The apps for the interface: the only ones, and those without it. The app
+// itself, `me`, is always without it. Its messages to the server would
+// else go into the tunnel that they carry.
+pub function (s: Settings) apps(me: string): (string[], string[]) {
+  let others = s.packages.filter((p: string): bool => p != me);
+  match s.scope {
+    Every => ([], [me]),
+    Only => if others.len() == 0 { ([], [me]) } else { (others, []) },
+    Without => ([], others.append(me)),
+  }
+}
+
+function scope_number(s: Scope): i64 {
+  match s {
+    Every => 0,
+    Only => 1,
+    Without => 2,
+  }
+}
+
+pub function (s: Settings) saved(): kv.Store {
+  let k = kv.empty("").set_int("chosen", s.chosen as i64).set_int("scope", scope_number(s.scope)).set("apps", s.packages.join(" ")).set("doh", s.doh);
+  k = k.set("tunnels", s.tunnels.map((t: Tunnel): string => t.id.to_string()).join(" ")).set("lists", s.lists.map((l: List): string => l.id.to_string()).join(" "));
+  for t in s.tunnels {
+    k = k.set(f"tunnel.{t.id}.name", t.name).set(f"tunnel.{t.id}.text", t.text);
+  }
+  for l in s.lists {
+    k = k.set(f"list.{l.id}.name", l.name).set(f"list.{l.id}.source", l.source).set_int(f"list.{l.id}.count", l.count as i64).set_flag(f"list.{l.id}.on", l.on);
+  }
+  k
+}
+
+function words(text: string): string[] {
+  text.split(" ").filter((w: string): bool => w.len() > 0)
+}
+
+pub function restored(k: kv.Store): Settings {
+  let ids = (key: string): i32[] => words(k.text(key, "")).map((w: string): i32 => w.parse[i32]().unwrap_or(0));
+  let tunnels = ids("tunnels").map((id: i32): Tunnel => Tunnel { id: id, name: k.text(f"tunnel.{id}.name", ""), text: k.text(f"tunnel.{id}.text", "") });
+  let lists = ids("lists").map((id: i32): List => List { id: id, name: k.text(f"list.{id}.name", ""), source: k.text(f"list.{id}.source", ""), count: k.int(f"list.{id}.count", 0) as i32, on: k.flag(f"list.{id}.on", true) });
+  let scope: Scope = match k.int("scope", 0) {
+    1 => Only,
+    2 => Without,
+    _ => Every,
+  };
+  Settings { tunnels: tunnels, chosen: k.int("chosen", 0) as i32, scope: scope, packages: words(k.text("apps", "")), lists: lists, doh: k.text("doh", "") }
+}

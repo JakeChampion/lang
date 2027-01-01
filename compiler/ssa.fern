@@ -11511,7 +11511,7 @@ function tagged_view_release(name: string): bool {
 // A view in the frame of its function, which the register backends build
 // with an immortal count (`str_slice frame:N`, `raw_string frame:N`).
 function frame_view(ins: SInst): bool {
-  ins.kind_tag == StrViewIns && ins.imm >= 1
+  ins.kind_tag == StrViewIns && ins.imm >= 1 || ins.kind_tag == FrameAreaIns
 }
 
 function frame_view_at(defs: SInst[], v: i32): bool {
@@ -11524,6 +11524,15 @@ function tagged_frame_view(defs: SInst[], v: i32): bool {
   }
   let d = defs[v];
   d.kind_tag == BinaryIns && d.ir_kind == ir.AddKind && d.args.len() == 2 && frame_view_at(defs, d.args[0]) && const_is(defs, d.args[1], 2i64)
+}
+
+// A record in an area of the frame.
+function frame_record(defs: SInst[], v: i32): bool {
+  if v < 0 || v >= defs.len() {
+    return false;
+  }
+  let d = defs[v];
+  d.kind_tag == BinaryIns && d.ir_kind == ir.AddKind && d.args.len() == 2 && frame_view_at(defs, d.args[0])
 }
 
 // Which calls may be tail calls: none when `on` is false, and none that
@@ -11566,7 +11575,7 @@ function frame_view_calls(f: SFunc): bool[] {
 
 function reads_frame_view(defs: SInst[], ins: SInst): bool {
   for a in ins.args {
-    if frame_view_at(defs, a) || tagged_frame_view(defs, a) {
+    if frame_view_at(defs, a) || tagged_frame_view(defs, a) || frame_record(defs, a) {
       return true;
     }
   }

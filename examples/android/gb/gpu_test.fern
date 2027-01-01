@@ -6,6 +6,7 @@ import "std/android/draw";
 import "std/android/gl";
 import "std/android/testkit";
 import "../gpu";
+import "../look";
 import "./console";
 import "./demo";
 import "./panel";
@@ -53,8 +54,29 @@ function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, m: console.Consol
   (drawn, ok)
 }
 
-// One digit for each look of the display, and one for a picture with other
-// colours under the same frame of the app, in the same two textures.
+// The pixels of the canvas that are not black and not white, with stripes of
+// one pixel in a picture of 4 by 4 that gets `side` by `side` pixels.
+function mixed(g: gpu.Gpu, over: draw.Frame, side: i32): (gpu.Gpu, bool) {
+  let small = draw.offscreen(4, 4);
+  for y in 0..4 {
+    small.fill(0, y, 4, 1, if y % 2 == 0 { draw.rgb(255, 255, 255) } else { draw.rgb(0, 0, 0) });
+  }
+  over.store(0, 0, W, H, 0);
+  let drawn = g.draw(draw.rgb(0, 0, 0), over, true, Some(small), look.Rect { x: 0, y: 0, w: side, h: side });
+  let got = drawn.canvas.read();
+  let grey = false;
+  for y in 0..side {
+    let level = got.pixel(1, y) & 255;
+    grey = grey || level > TOLERANCE && level < 255 - TOLERANCE;
+  }
+  draw.release(got);
+  draw.release(small);
+  (drawn, grey)
+}
+
+// One digit for each look of the display, one for a picture with other
+// colours under the same frame of the app, in the same two textures, and one
+// for a picture that mixes its pixels when they cannot all be of one size.
 pub function check(): i32 {
   let Some(c) = gl.open_offscreen(W, H) else {
     return 9;
@@ -76,6 +98,11 @@ pub function check(): i32 {
   let (last, ok) = same(g, over, small, m, view(m, 2, 1), false);
   if ok && last.over.id == g.over.id && last.small.id == g.small.id && g.small.id != 0 {
     n += place;
+  }
+  let (soft, grey) = mixed(last, over, 6);
+  let (sharp, still) = mixed(soft, over, 8);
+  if grey && !still {
+    n += place * 10;
   }
   draw.release(over);
   draw.release(small);

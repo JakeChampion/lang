@@ -16,6 +16,7 @@ import "./backup";
 import "./cheats";
 import "./demo";
 import "./free";
+import "./gun";
 import "./keys";
 import "./meter";
 import "./panel";
@@ -113,7 +114,9 @@ pub struct Device {
 // buttons. `waits` is the button that waits for its key, or -1. `felt`
 // tells that the phone vibrates at each button and with the motor of a
 // cartridge. `motor` is the motor of the phone, `sensing` tells that a sensor
-// of the phone is on, and `tilt` which of its axes turn round. `turns` is the
+// of the phone is on, and `tilt` which of its axes turn round. `gun` tells
+// that the consoles have a light gun, `aim` where it points, and `pull` the
+// seconds that its trigger stays down after the finger lifts. `turns` is the
 // way that the
 // screen turns. `high` and `broad` are the places of the buttons on a high
 // and on a wide window, and `group` the buttons that the person moves, or
@@ -177,6 +180,9 @@ pub struct App {
   motor: shake.Motor,
   sensing: bool,
   tilt: i32,
+  gun: bool,
+  aim: gun.Aim,
+  pull: f64,
   turns: i32,
   high: panel.Tweak[],
   broad: panel.Tweak[],
@@ -227,7 +233,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, motor: shake.OFF, sensing: false, tilt: 0, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
+  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, motor: shake.OFF, sensing: false, tilt: 0, gun: false, aim: gun.AWAY, pull: 0.0, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
 }
 
 // The most ROMs that the list keeps.
@@ -276,7 +282,7 @@ function setting(text: string, name: string, other: i32): i32 {
 // The settings go in their file.
 function kept(s: App): () {
   if s.dir.len() > 0 {
-    s.dev.write(s.dir + "/settings", "sound " + (if s.sound { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if s.felt { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if s.soft { "1" } else { "0" }) + "\nahead " + s.ahead.to_string() + "\ntimes " + (if s.times { "1" } else { "0" }) + "\ntilt " + s.tilt.to_string() + "\n");
+    s.dev.write(s.dir + "/settings", "sound " + (if s.sound { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if s.felt { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if s.soft { "1" } else { "0" }) + "\nahead " + s.ahead.to_string() + "\ntimes " + (if s.times { "1" } else { "0" }) + "\ntilt " + s.tilt.to_string() + "\ngun " + (if s.gun { "1" } else { "0" }) + "\n");
   }
 }
 
@@ -289,7 +295,7 @@ function choice(text: string, name: string, count: i32): i32 {
 // The app with the settings of the text of their file.
 function settled(own s: App, text: string): App {
   let speed = setting(text, "speed", 3);
-  App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1, tilt: choice(text, "tilt", TILTS.len()) }
+  App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1, tilt: choice(text, "tilt", TILTS.len()), gun: choice(text, "gun", 2) == 1 }
 }
 
 // The capital letter or the digit of the character `c`, or 0 for a
@@ -371,7 +377,7 @@ function held(own s: App): App {
       console.press(m, 0);
     }
   }
-  App { ...s, last_ns: 0, touched: 0, typed: 0, tilted: 0, rewound: false, fast: s.fast != ((all_held(s) & keys.FAST) != 0) }
+  App { ...s, last_ns: 0, touched: 0, aim: gun.AWAY, pull: 0.0, typed: 0, tilted: 0, rewound: false, fast: s.fast != ((all_held(s) & keys.FAST) != 0) }
 }
 
 // The game that runs has the small picture of the file `bytes`.
@@ -1313,7 +1319,39 @@ function play_touch(own s: App, action: i32, x: f32, y: f32): App {
   if (touched & ~s.touched) != 0 {
     feel(s);
   }
+  if s.gun {
+    s = aimed(s, panel.aimed(l, points));
+  }
   pressed(App { ...s, touched: touched }, before)
+}
+
+// The seconds that the trigger of the light gun stays down at least. A game
+// looks at it one time for each picture, and a tap can be shorter.
+const PULL: f64 = 0.08;
+
+// The light gun points at the place `at` of the picture, in parts of 1, and a
+// finger there holds its trigger. With no finger, it points where it did.
+function aimed(own s: App, at: (f32, f32)): App {
+  let (x, y) = at;
+  let Some(m) = s.machine else {
+    return s;
+  };
+  if x < 0.0f32 {
+    return App { ...s, aim: gun.Aim { ...s.aim, fires: false } };
+  }
+  let px = (x * (console.width(m) as f32)) as i32;
+  let py = (y * (console.height(m) as f32)) as i32;
+  App { ...s, aim: gun.Aim { x: px, y: py, fires: true }, pull: if s.aim.fires { s.pull } else { PULL } }
+}
+
+// The console gets the light gun for a frame of `dt` seconds.
+function pointed(own s: App, m: console.Console, dt: f64): App {
+  if !s.gun {
+    console.point(m, gun.NONE);
+    return s;
+  }
+  console.point(m, gun.word(gun.Aim { ...s.aim, fires: s.aim.fires || s.pull > 0.0 }));
+  App { ...s, pull: if s.pull > 0.0 { s.pull - dt } else { 0.0 } }
 }
 
 // The sound goes on or off.
@@ -1333,7 +1371,7 @@ function toggled(own s: App): App {
 const SPEEDS: i32[] = [2, 3, 4, 8];
 
 // The settings, in the order of their rows.
-const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES", "RUN AHEAD", "TIMES", "TILT"];
+const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES", "RUN AHEAD", "TIMES", "TILT", "LIGHT GUN"];
 
 // The pictures that the display is early.
 const AHEADS: string[] = ["OFF", "1", "2"];
@@ -1346,7 +1384,7 @@ const TURNS: string[] = ["AUTO", "HIGH", "WIDE"];
 
 // The value of each setting.
 function values(s: App): string[] {
-  [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }, TILTS[s.tilt]]
+  [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }, TILTS[s.tilt], if s.gun { "ON" } else { "OFF" }]
 }
 
 // The speed after `speed`.
@@ -1411,6 +1449,9 @@ function set_next(own s: App, row: i32): App {
     },
     12 => {
       s = App { ...s, tilt: (s.tilt + 1) % TILTS.len() };
+    },
+    13 => {
+      s = App { ...s, gun: !s.gun, aim: gun.AWAY, pull: 0.0 };
     },
     _ => {
       s = App { ...s, soft: !s.soft };
@@ -2108,7 +2149,7 @@ function frame(own s: App, ns: i64): App {
   let dt = since(s.last_ns, ns);
   console.time(m, s.dev.wall(), s.dev.zone());
   let before = console.frames(m);
-  s = sensed(s, m);
+  s = pointed(sensed(s, m), m, dt);
   ran(s, m, dt);
   if before < 60 && console.frames(m) >= 60 {
     log.info("gb: running");
@@ -2388,6 +2429,7 @@ function stepped(m: console.Console, other: Option[console.Console], p: party.Pa
   let now = p.clock + (p.steps / 60) as i64;
   console.time(m, now, p.zone);
   let Some(o) = other else {
+    console.point(m, gun.NONE);
     console.press_two(m, one, two);
     console.run(m, STEP);
     return;
@@ -2488,15 +2530,23 @@ function render(f: draw.Frame, s: App): () {
   ui.render(f, v);
 }
 
-// The picture of the machine at its own size, for a GPU to make larger.
-function shot(s: App, m: console.Console, v: ui.View): draw.Frame {
-  let (small, _) = arcade.sized(s.small, console.width(m), console.height(m));
-  if early(s) {
-    console.ahead(m, s.ahead, (): () => ui.picture(small, m, v));
-  } else {
-    ui.picture(small, m, v);
-  }
+// The last picture of the machine at its own size, in the frame `old` or in
+// one of the correct size.
+function copied(old: Option[draw.Frame], m: console.Console, v: ui.View): draw.Frame {
+  let (w, h) = console.dots(m);
+  let (small, _) = arcade.sized(old, w, h);
+  ui.picture(small, m, v);
   small
+}
+
+// The picture of the machine at its own size, for a GPU to make larger.
+function shot(s: App, m: console.Console, v: ui.View): Option[draw.Frame] {
+  if !early(s) {
+    return Some(copied(s.small, m, v));
+  }
+  let small = cell_new(s.small);
+  console.ahead(m, s.ahead, (): () => small.set(Some(copied(small.get(), m, v))));
+  small.get()
 }
 
 // The GPU shows the frame of the app over the picture of the machine. The
@@ -2517,7 +2567,7 @@ function layered(own s: App): App {
   let shown: Option[draw.Frame] = None;
   if to.w > 0 {
     if let Some(m) = s.machine {
-      small = Some(shot(s, m, v));
+      small = shot(s, m, v);
       shown = small;
     }
   }

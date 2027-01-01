@@ -1,0 +1,39 @@
+// The light gun of a console. A finger on the picture points the gun and pulls
+// its trigger. A machine keeps the gun in one word of its memory.
+
+// The word of a console with no gun.
+pub const NONE: i32 = 0;
+
+const HERE: i32 = 1 << 30;
+
+const FIRES: i32 = 1 << 29;
+
+const ASIDE: i32 = 1 << 28;
+
+// The gun points at the pixel at `x` and `y` of the picture, or past the
+// picture for an `x` below 0.
+pub struct Aim { x: i32, y: i32, fires: bool }
+
+pub const AWAY: Aim = Aim { x: -1, y: 0, fires: false };
+
+pub function word(a: Aim): i32 {
+  let at = if a.x < 0 { ASIDE } else { a.y << 9 | a.x };
+  HERE | at | (if a.fires { FIRES } else { 0 })
+}
+
+pub function fires(word: i32): bool {
+  (word & FIRES) != 0
+}
+
+// The gun points at the picture.
+pub function on_picture(word: i32): bool {
+  (word & (HERE | ASIDE)) == HERE
+}
+
+pub function x(word: i32): i32 {
+  word & 511
+}
+
+pub function y(word: i32): i32 {
+  word >> 9 & 511
+}

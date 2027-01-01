@@ -1,0 +1,270 @@
+// Two WireGuard devices and a bad network between them. The bytes of the
+// input are the events: packets to send, messages to carry, repeat, change,
+// cut or lose, bytes from a stranger, and time.
+import "std/array";
+import "std/crypto/x25519";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/utf8";
+import "std/wireguard";
+import "std/wireguard/config";
+
+const MOST_EVENTS: i32 = 400;
+
+const MOST_FLIGHTS: i32 = 64;
+
+const LONGEST_BODY: i32 = 255;
+
+// A message on the network, for the first device or the second one.
+struct Flight { to: i32, bytes: u8[] }
+
+// `sent` has the length of each packet, `seen` the times that it came out at
+// the other side, and `strange` counts the packets that no device sent.
+struct Link { ends: Option[wireguard.Device][], flights: Flight[], now: i64, sent: i32[], seen: i32[], strange: i32 }
+
+// The events, which are read from the front.
+struct Events { raw: u8[], at: i32 }
+
+function (own e: Events) next(): (Events, i32) {
+  let b = if e.at < e.raw.len() { e.raw[e.at] as i32 } else { 0 };
+  (Events { ...e, at: e.at + 1 }, b)
+}
+
+function (own e: Events) taken(n: i32): (Events, u8[]) {
+  let end = (e.at + n).min(e.raw.len());
+  let part = e.raw.slice(e.at.min(end), end);
+  (Events { ...e, at: end }, part)
+}
+
+function mixed(seed: i32, n: i32): u8[] {
+  let out: u8[] = [];
+  let x = seed as u32 * 2654435769u32 | 1u32;
+  for _ in 0..n {
+    x = x ^ x << 13;
+    x = x ^ x >> 17;
+    x = x ^ x << 5;
+    out = out.append((x >> 11) as u8);
+  }
+  out
+}
+
+// The address of a device on the network.
+function place(end: i32): u8[] {
+  [192u8, 0u8, 2u8, (end + 1) as u8, 0xcau8, 0x6cu8]
+}
+
+function public(key: [u8]): u8[] {
+  match x25519.public_key(key) {
+    Ok(p) => p,
+    Err(_) => [],
+  }
+}
+
+function device(end: i32): Option[wireguard.Device] {
+  let other = public(mixed(2 - end, 32));
+  let network = wireguard.Network { address: [10u8, 0u8, 0u8, (2 - end) as u8], bits: 32 };
+  let keepalive = if end == 0 { 25000i64 } else { 0i64 };
+  let peer = wireguard.Peer { ...wireguard.peer(other, place(1 - end)), shared: mixed(9, 32), allowed: [network], keepalive: keepalive };
+  match wireguard.device(mixed(end + 1, 32), [peer], 1420, 0, 1700000000000) {
+    Ok(d) => Some(d.with_random(mixed(end + 5, 16384))),
+    Err(_) => None,
+  }
+}
+
+// Packet `id` from a device. Its bytes follow from its number and its length.
+function packet(end: i32, id: i32, body: i32): u8[] {
+  let n = 24 + body;
+  let head = [0x45u8, 0u8, (n >> 8) as u8, n as u8, 0u8, 7u8, 0u8, 0u8, 64u8, 17u8, 0u8, 0u8];
+  head.concat([10u8, 0u8, 0u8, (end + 1) as u8, 10u8, 0u8, 0u8, (2 - end) as u8]).concat([(id >> 24) as u8, (id >> 16) as u8, (id >> 8) as u8, id as u8]).concat(mixed(id, body))
+}
+
+// Runs one call of a device, and puts its messages on the network.
+function (own l: Link) with_end(end: i32, call: (own wireguard.Device) => own (wireguard.Device, wireguard.Output)): Link {
+  let (taken, rest) = l.ends.swap_at(end, None);
+  let Some(d) = taken else {
+    return Link { ...l, ends: rest };
+  };
+  let (d2, out) = call(d);
+  let flights = l.flights;
+  for m in out.datagrams {
+    flights = flights.append(Flight { to: 1 - end, bytes: m.bytes });
+  }
+  if flights.len() > MOST_FLIGHTS {
+    flights = flights.drop(flights.len() - MOST_FLIGHTS);
+  }
+  let l2 = Link { ...l, ends: rest.with(end, Some(d2)), flights: flights };
+  match out.packet {
+    Some(p) => l2.came(end, p.data.slice(p.start, p.end)),
+    None => l2,
+  }
+}
+
+// Checks a packet that a device gave.
+function (own l: Link) came(end: i32, got: u8[]): Link {
+  let id = if got.len() < 24 { -1 } else { got[20] as i32 << 24 | got[21] as i32 << 16 | got[22] as i32 << 8 | got[23] as i32 };
+  if id < 0 || id >= l.sent.len() || got != packet(1 - end, id, l.sent[id]) {
+    return Link { ...l, strange: l.strange + 1 };
+  }
+  Link { ...l, seen: l.seen.with(id, l.seen[id] + 1) }
+}
+
+function (own l: Link) says(end: i32, body: i32): Link {
+  let (id, now) = (l.sent.len(), l.now);
+  let bytes = packet(end, id, body);
+  let l2 = Link { ...l, sent: l.sent.append(body), seen: l.seen.append(0) };
+  l2.with_end(end, (own d: wireguard.Device) => d.send(bytes, now))
+}
+
+function (own l: Link) gets(end: i32, bytes: u8[]): Link {
+  let now = l.now;
+  l.with_end(end, (own d: wireguard.Device) => d.receive(place(1 - end), bytes.slice(0, bytes.len()), now))
+}
+
+function (l: Link) due(end: i32): i64 {
+  match l.ends[end] {
+    Some(d) => d.due(),
+    None => wireguard.NEVER,
+  }
+}
+
+// Does the work of the timers up to `end`. Each call must set a later time,
+// so a device that asks for the same time again and again gives no result.
+function (own l: Link) waits(end: i64): Link {
+  let l2 = l;
+  while l2.due(0).min(l2.due(1)) <= end {
+    let now = l2.due(0).min(l2.due(1)).max(l2.now);
+    l2 = Link { ...l2, now: now };
+    for side in 0..2 {
+      l2 = l2.with_end(side, (own d: wireguard.Device) => d.tick(now));
+    }
+  }
+  Link { ...l2, now: end }
+}
+
+function (own l: Link) without(i: i32): Link {
+  Link { ...l, flights: l.flights.slice(0, i).concat(l.flights.drop(i + 1)) }
+}
+
+// Carries message `i`, and keeps a copy of it on the network when `again`.
+function (own l: Link) carries(i: i32, again: bool): Link {
+  if i < 0 || i >= l.flights.len() {
+    return l;
+  }
+  let Flight { to, bytes } = l.flights[i];
+  let l2 = if again { l } else { l.without(i) };
+  l2.gets(to, bytes)
+}
+
+// Changes one byte of the oldest message.
+function (own l: Link) changes(at: i32, mask: i32): Link {
+  if l.flights.len() == 0 || l.flights[0].bytes.len() == 0 {
+    return l;
+  }
+  let Flight { to, bytes } = l.flights[0];
+  let k = at % bytes.len();
+  Link { ...l, flights: l.flights.with(0, Flight { to: to, bytes: bytes.with(k, bytes[k] ^ mask as u8) }) }
+}
+
+function (own l: Link) cuts(n: i32): Link {
+  if l.flights.len() == 0 {
+    return l;
+  }
+  let Flight { to, bytes } = l.flights[0];
+  Link { ...l, flights: l.flights.with(0, Flight { to: to, bytes: bytes.slice(0, n.min(bytes.len())) }) }
+}
+
+function (own l: Link) loads(end: i32, loaded: bool): Link {
+  l.with_end(end, (own d: wireguard.Device) => (d.with_load(loaded), wireguard.Output { packet: None, datagrams: [], event: wireguard.Quiet }))
+}
+
+// Runs one event with its number and its two bytes.
+function (own l: Link) event(kind: i32, x: i32, y: i32): Link {
+  let (end, now, last) = (x & 1, l.now, l.flights.len() - 1);
+  match kind {
+    0 => l.says(end, y),
+    1 => l.carries(0, false),
+    2 => l.carries(last, false),
+    3 => l.carries(0, true),
+    4 => if last >= 0 { l.without(0) } else { l },
+    5 => l.changes(x, y),
+    6 => l.cuts(x),
+    7 => l.waits(now + x as i64 * 20),
+    8 => l.waits(now + x as i64 * 1000),
+    9 => l.loads(end, (y & 1) == 1),
+    _ => l.with_end(end, (own d: wireguard.Device) => d.connect(0, now)),
+  }
+}
+
+// Runs the network with no faults until packet `id` comes out, or for 300
+// seconds.
+function (own l: Link) settles(id: i32): (Link, bool) {
+  let l2 = l;
+  let end = l2.now + 300000;
+  while l2.seen[id] == 0 && l2.now < end {
+    if l2.flights.len() > 0 {
+      l2 = l2.carries(0, false);
+    } else {
+      let at = l2.due(0).min(l2.due(1)).max(l2.now + 1).min(end);
+      l2 = l2.waits(at);
+    }
+  }
+  let good = l2.seen[id] > 0;
+  (l2, good)
+}
+
+// What a run gives: the count of the packets, of those that came out, of
+// those that came out more than one time and of those that no device sent,
+// and whether each device got a packet after the faults ended.
+pub function summary(raw: u8[]): string {
+  let e = Events { raw: raw, at: 0 };
+  let l = Link { ends: [device(0), device(1)], flights: [], now: 0, sent: [], seen: [], strange: 0 };
+  let events = 0;
+  while e.at < e.raw.len() && events < MOST_EVENTS {
+    let (e2, kind) = e.next();
+    let (e3, x) = e2.next();
+    e = e3;
+    events += 1;
+    if kind % 12 == 11 {
+      let (e4, bytes) = e.taken(x);
+      e = e4;
+      l = l.gets(kind / 12 & 1, bytes);
+    } else {
+      let (e4, y) = e.next();
+      e = e4;
+      l = l.event(kind % 12, x, y);
+    }
+  }
+  l = Link { ...l.loads(0, false).loads(1, false), flights: [] };
+  // A device gives up after 90 seconds, and a lost session after 180.
+  let calm = l.now + 200000;
+  l = l.waits(calm);
+  let alive = true;
+  for end in 0..2 {
+    let id = l.sent.len();
+    let (l2, good) = l.says(end, LONGEST_BODY).settles(id);
+    l = l2;
+    alive = alive && good;
+  }
+  let came = l.seen.filter((n: i32): bool => n > 0).len();
+  let repeated = l.seen.filter((n: i32): bool => n > 1).len();
+  f"wireguard {l.sent.len()} {came} {repeated} {l.strange} {alive}"
+}
+
+// What the reader of the files gives. Each address and each network has a
+// size that its address permits, and the peers make a device.
+pub function config_summary(raw: u8[]): string {
+  let text = utf8.from_bytes_lossy(raw[0:raw.len()]);
+  match config.parse(text) {
+    Ok(c) => {
+      let sized = c.addresses.all((a: config.Address): bool => a.bits >= 0 && a.bits <= 8 * a.ip.bytes().len());
+      let peers = c.peers((_: string) => None);
+      let made = match wireguard.device(c.key, peers, 1420, 0, 1700000000000) {
+        Ok(d) => if d.due() >= 0 { "device" } else { "late" },
+        Err(e) => e.message(),
+      };
+      f"wireguard-config ok {c.addresses.len()} {c.dns.len()} {c.peers.len()} {c.ignored.len()} {sized} {made}"
+    },
+    Err(e) => f"wireguard-config refused {e}",
+  }
+}

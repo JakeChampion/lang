@@ -495,7 +495,9 @@ function test_work(): test.TestOutcome {
     test.assert_eq(work_of(large) < 4000i64, true),
     // A fill of more than `MAX_EDGES` lines has no pixel.
     test.assert_eq(vector.fill(many, vector.NonZero, ALL).coverage.len(), 0),
-    test.assert_eq(work_of(many), 2i64 * (vector.MAX_EDGES as i64 + 2i64)),
+    // The count of the lines stops at the first line past the limit.
+    test.assert_eq(work_of(many), 2i64 * (vector.MAX_EDGES as i64 + 1i64)),
+    test.assert_eq(vector.fill_with(many, vector.NonZero, ALL, 100i64).1, 102i64),
     // The stroke of the line has 4 edges.
     test.assert_eq(unlike(inked, ink(line, vector.pen(2.0)), 0) + " " + made.to_string() + " " + strokes.to_string(), " 4 24"),
     test.assert_eq(blank.coverage.len().to_string() + " " + (more == strokes).to_string(), "0 true"),

@@ -4,6 +4,8 @@
 import "std/hash/crc32";
 import "std/array";
 import "../block";
+import "../fine";
+import "../gun";
 import "./bus";
 import "./cart";
 import "./cpu";
@@ -38,7 +40,9 @@ pub function title(rom: [u8]): Result[string, string] {
 // second, or why it cannot run the ROM.
 pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   let h = cart.header(rom)?;
-  let g = block.make(cart.block_bytes(h, rom), state.SIZE);
+  let bytes = cart.block_bytes(h, rom);
+  let g = block.make(bytes + fine.BYTES, state.WHOLE);
+  block.set(g, state.SIZE, bytes);
   cart.insert(g, h, rom);
   bus.start(g);
   ppu.start(g);
@@ -51,7 +55,7 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
 
 // Gives the memory of the machine back. No call can use `m` after.
 pub function release(m: Machine): () {
-  block.release(m.g, state.SIZE);
+  block.release(m.g, state.WHOLE);
 }
 
 // The buttons of the bits `keys` are down on the first pad, those of `two` on
@@ -59,7 +63,27 @@ pub function release(m: Machine): () {
 // bit 15 to the bit 4, they are B, Y, Select, Start, up, down, left,
 // right, A, X, L and R.
 pub function press(m: Machine, keys: i32, two: i32): () {
-  block.set(m.g, state.KEYS, keys | two << 16);
+  let second = if block.get(m.g, state.GUN) == gun.NONE { two } else { gun_bits(m.g, keys) };
+  block.set(m.g, state.KEYS, keys | second << 16);
+}
+
+// The bits of the light gun: the trigger, the button of the cursor, the
+// fast fire, the pause, and a point past the picture. Select and Start of
+// the first pad are the cursor and the pause. The low byte tells that a gun
+// is in the port.
+function gun_bits(g: block.Block, keys: i32): i32 {
+  let w = block.get(g, state.GUN);
+  let fire = if gun.fires(w) { 0x8000 } else { 0 };
+  let past = if gun.on_picture(w) { 0 } else { 0x0200 };
+  fire | (keys & 0x2000) << 1 | keys & 0x1000 | past | 0xFF
+}
+
+// The light gun in the second port, in the form of gun.fern.
+pub function point(m: Machine, word: i32): () {
+  if word != block.get(m.g, state.GUN) {
+    block.set(m.g, state.GUN, word);
+    press(m, block.get(m.g, state.KEYS) & 0xFFFF, 0);
+  }
 }
 
 // The time of the main clock, in ticks.
@@ -148,6 +172,20 @@ pub function pixel(m: Machine, x: i32, y: i32): i32 {
   block.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2)
 }
 
+// The size of the last whole picture with all its dots. A line of the modes 5
+// and 6 has 512.
+pub function dots(m: Machine): (i32, i32) {
+  let (w, h) = fine.size(ppu.fine_of(m.g));
+  if w == 0 { (state.LCD_W, state.LCD_H) } else { (w, h) }
+}
+
+// The colour of one of those dots, as `pixel` gives it.
+pub function dot(m: Machine, x: i32, y: i32): i32 {
+  let f = ppu.fine_of(m.g);
+  let (w, _) = fine.size(f);
+  if w == 0 { pixel(m, x, y) } else { fine.dot(f, x, y) }
+}
+
 // The frames of sound that wait, left then right.
 pub function sound(m: Machine): i32[] {
   block.drain(m.g, state.SOUND, dsp.WAITING)
@@ -210,11 +248,16 @@ pub function resume(m: Machine, bytes: [u8]): bool {
     }
   }
   let rate = block.get(m.g, dsp.RATE);
+  let whole = block.get(m.g, state.WHOLE);
+  let gun = block.get(m.g, state.GUN);
   block.put(m.g, 0, bytes[0:state.ROM]);
   if two {
     block.put(m.g, block.get(m.g, state.OTHER), bytes[state.ROM:]);
   }
   block.set(m.g, dsp.RATE, rate);
+  block.set(m.g, state.WHOLE, whole);
+  block.set(m.g, state.GUN, gun);
+  fine.clear(ppu.fine_of(m.g));
   block.set(m.g, state.RAM_DIRTY, 1);
   true
 }

@@ -2,6 +2,7 @@
 // display and two sound chips. It does no I/O, so the host tests it.
 import "std/hash/crc32";
 import "../block";
+import "../fine";
 import "../sega/cpu" as sound_cpu;
 import "../sega/psg";
 import "../sega/state" as pair;
@@ -35,7 +36,9 @@ pub function title(rom: [u8]): Result[string, string] {
 // second, or why it cannot run the ROM.
 pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   let h = cart.header(rom)?;
-  let g = block.make(state.ROM + cart.rom_bytes(rom), state.SIZE);
+  let bytes = state.ROM + cart.rom_bytes(rom);
+  let g = block.make(bytes + fine.BYTES, state.WHOLE);
+  block.set(g, state.SIZE, bytes);
   block.set(g, pair.KIND, pair.DRIVE);
   cart.insert(g, h, rom);
   for page in 0..64 {
@@ -53,7 +56,7 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
 
 // Gives the memory of the machine back. No call can use `m` after.
 pub function release(m: Machine): () {
-  block.release(m.g, state.SIZE);
+  block.release(m.g, state.WHOLE);
 }
 
 // The picture on a television has always the same size, and a narrower or a
@@ -169,6 +172,25 @@ pub function pixel(m: Machine, x: i32, y: i32): i32 {
   block.half(m.g, state.FRONT + (py * state.LCD_W + px) * 2)
 }
 
+// The size of the last whole picture with all its lines. A program that shows
+// two half pictures has twice the lines.
+pub function dots(m: Machine): (i32, i32) {
+  let (w, h) = fine.size(vdp.fine_of(m.g));
+  (width(m), if w == 0 { height(m) } else { height(m) * 2 })
+}
+
+// The colour of one of those dots, as `pixel` gives it.
+pub function dot(m: Machine, x: i32, y: i32): i32 {
+  let f = vdp.fine_of(m.g);
+  let (w, h) = fine.size(f);
+  if w == 0 {
+    return pixel(m, x, y);
+  }
+  let px = x - (width(m) - w) / 2;
+  let py = y - (height(m) * 2 - h) / 2;
+  if px < 0 || px >= w || py < 0 || py >= h { 0x8000 } else { fine.dot(f, px, py) }
+}
+
 // The output of the console lets no steady level through. `n` is the side.
 function centered(g: block.Block, n: i32, v: i32): i32 {
   let level = block.get(g, state.LEVELS + n);
@@ -247,8 +269,11 @@ pub function resume(m: Machine, bytes: [u8]): bool {
     return false;
   }
   let rate = block.get(m.g, psg.RATE);
+  let whole = block.get(m.g, state.WHOLE);
   block.put(m.g, 0, bytes);
   block.set(m.g, psg.RATE, rate);
+  block.set(m.g, state.WHOLE, whole);
+  fine.clear(vdp.fine_of(m.g));
   block.set(m.g, fm.RATE, rate);
   block.set(m.g, state.RAM_DIRTY, 1);
   true

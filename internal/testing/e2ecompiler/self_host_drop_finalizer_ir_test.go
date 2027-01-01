@@ -364,6 +364,40 @@ function main(): i32 {
     return 0;
 }
 `, "branch\ndrop\ndrop\ni\n= 1\narms\ndrop\ndrop\ndrop\nm\n= 2\nturns\ndrop\ndrop\nl\n= 3\nwide\ndrop\ndrop\nc\n= 4\nresult\ndrop\nr\n= 5\ntwo\ndrop\ndrop\nt\n= 6"},
+	{"record-in-the-frame-drops-at-each-exit", `import "core/mem";
+struct Gate { id: i32 }
+impl mem.Drop for Gate {
+    function (self: Gate) drop(): () { print("drop " + self.id.to_string()); }
+}
+@noinline function early(n: i32): i32 {
+    let g: Gate = Gate { id: n };
+    if (n > 2) { return g.id * 10; }
+    print("late");
+    return g.id;
+}
+@noinline function keep(g: Gate): i32 { return g.id; }
+@noinline function escapes(n: i32): i32 {
+    let g: Gate = Gate { id: n };
+    let k = keep(g);
+    print("kept");
+    return k;
+}
+function main(): i32 {
+    let total: i32 = 0;
+    for i in 0..3 {
+        let g: Gate = Gate { id: i };
+        total += g.id;
+    }
+    print("= " + total.to_string());
+    print("= " + early(1).to_string());
+    print("= " + early(5).to_string());
+    print("= " + escapes(9).to_string());
+    let a: Gate = Gate { id: 100 };
+    let b: Gate = Gate { id: 200 };
+    print("= " + (a.id + b.id).to_string());
+    return 0;
+}
+`, "drop 0\ndrop 1\ndrop 2\n= 3\nlate\ndrop 1\n= 1\ndrop 5\n= 50\ndrop 9\nkept\n= 9\ndrop 100\ndrop 200\n= 300"},
 	{"handle-outlives-call-result-and-payload", `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {

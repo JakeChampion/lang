@@ -595,7 +595,7 @@ function __map(fields: qpack.Field[]): HeaderMap {
 // __response_section encodes a response's header section, adding the coded
 // date line and content-length when the response has none, without building
 // its field list.
-function __response_section(enc: qpack.Encoder, resp: HttpResponse, length: i64, date_line: [u8]): u8[] {
+function __response_section(enc: qpack.Encoder, resp: HttpResponse, length: Option[i64], date_line: [u8]): u8[] {
   let names = resp.headers.names;
   let room = date_line.len() + 32;
   for i in 0..names.len() {
@@ -615,8 +615,10 @@ function __response_section(enc: qpack.Encoder, resp: HttpResponse, length: i64,
   if !has_date {
     out = out.concat(date_line);
   }
-  if !has_length && length >= 0 && !http.bodiless(resp.status) {
-    out = enc.put_length(out, length);
+  if let Some(n) = length {
+    if !has_length && !http.bodiless(resp.status) {
+      out = enc.put_length(out, n);
+    }
   }
   out
 }
@@ -675,14 +677,14 @@ function (c: Conn) __respond_with(id: frames.StreamId, resp: HttpResponse, bytes
     n = 0;
   }
   let whole = resp.trailers.names.len() == 0;
-  let sent = Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, n as i64, c.date_line), bytes[0:n], whole) }.__applied(time.instant_from_nanos(0));
+  let sent = Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, Some(n as i64), c.date_line), bytes[0:n], whole) }.__applied(time.instant_from_nanos(0));
   if whole {
     return sent;
   }
   sent.end(id, resp.trailers)
 }
 
-pub function (c: Conn) respond_head(id: frames.StreamId, resp: HttpResponse, length: i64): Conn {
+pub function (c: Conn) respond_head(id: frames.StreamId, resp: HttpResponse, length: Option[i64]): Conn {
   Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, length, c.date_line), [], false) }.__applied(time.instant_from_nanos(0))
 }
 

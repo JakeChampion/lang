@@ -1,0 +1,56 @@
+// A task holds a record with a finalizer across a park. The task resumes
+// deeper in the stack than it started, so its frame moves. The record must
+// not be in that frame.
+import "core/mem";
+import "std/async";
+import "std/clock";
+import "std/time";
+
+struct Gate { id: i32 }
+
+impl mem.Drop for Gate {
+  function (self: Gate) drop(): () {
+    print("drop " + self.id.to_string());
+  }
+}
+
+function nap(ms: i64): () {
+  let none: i32[] = [];
+  let wake = async.wait_any(none, Some(clock.instant().add(time.duration_millis(ms))));
+}
+
+function work(n: i32): i32 {
+  let g = Gate { id: n };
+  nap(1);
+  return g.id * 2;
+}
+
+// Each level keeps `guard` in its frame while the task below it resumes.
+function resume_at(depth: i32, own f: async.Future[i32], guard: i64): i64 {
+  if (depth > 0) {
+    let inner = resume_at(depth - 1, f, guard + 1);
+    return inner + guard;
+  }
+  match (async.block_on(f)) {
+    Some(n) => {
+      return n as i64 + guard;
+    },
+    None => {}
+  }
+  return guard - 1;
+}
+
+function main(): i32 {
+  let total: i64 = 0;
+  let want: i64 = 0;
+  for depth in 0..6 {
+    let f = async.spawn((): i32 => work(depth + 100));
+    total += resume_at(depth, f, 1000);
+    want += (depth as i64 + 100) * 2;
+    for level in 0..depth + 1 {
+      want += 1000 + level as i64;
+    }
+  }
+  print(total == want);
+  return 0;
+}

@@ -74,6 +74,8 @@ function fake(l: Log, name: string): control.Device {
     fetched: (title: string): u8[] => [],
     forget: (id: i64): () => {},
     phone: (): string => name,
+    shake: (ms: i32): () => {},
+    sense: (kind: i32): f32[] => [],
   }
 }
 

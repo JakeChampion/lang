@@ -53,6 +53,11 @@ pub function press(m: Machine, keys: i32, two: i32): () {
   block.set(m.g, state.KEYS, keys | two << 8);
 }
 
+// The light gun in the second port, in the form of gun.fern.
+pub function point(m: Machine, word: i32): () {
+  block.set(m.g, state.GUN, word);
+}
+
 // The machine runs for `seconds` seconds, to the end of an instruction.
 pub function run(m: Machine, seconds: f64): () {
   let clock = if block.get(m.g, state.SLOW) != 0 { state.CLOCK_50 } else { state.CLOCK };
@@ -186,10 +191,12 @@ pub function resume(m: Machine, bytes: [u8]): bool {
     }
   }
   let rate = block.get(m.g, apu.RATE);
+  let gun = block.get(m.g, state.GUN);
   let codes = block.take(m.g, state.CODES, state.RAM - state.CODES);
   block.put(m.g, 0, bytes);
   block.put(m.g, state.CODES, codes);
   block.set(m.g, apu.RATE, rate);
+  block.set(m.g, state.GUN, gun);
   extra.start(m.g);
   block.set(m.g, state.RAM_DIRTY, 1);
   true

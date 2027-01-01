@@ -307,7 +307,7 @@ The third machine does not have these parts:
 - A cartridge with a different chip. The list shows the number of the
   chip, and the machine does not start.
 - The sound that the chip VRC7 of one cartridge adds.
-- The disk drive and the light gun.
+- The disk drive.
 - The colours of one television. The machine makes its colours from the
   signal of the console, so they can be different from those of other
   emulators.
@@ -317,7 +317,7 @@ The third machine does not have these parts:
 | Part | What it does |
 |---|---|
 | Processor | Each instruction of the 65C816, with its two widths of a register, the decimal numbers and the interrupts. Each read and each write takes the time of its part of the address space. |
-| Display | The modes 0 to 7 with the scroll of a column, the turned background, the objects, the windows, the sums of colours and the mosaic effect. It draws one line at a time. It has the limits of 32 objects and of 34 tiles on a line. |
+| Display | The modes 0 to 7 with the scroll of a column, the turned background, the objects, the windows, the sums of colours and the mosaic effect. It draws one line at a time. It has the limits of 32 objects and of 34 tiles on a line. A GPU shows all of the 512 dots of a line in the modes 5 and 6, and all lines of two half pictures. |
 | Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
 | Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
 | Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
@@ -333,10 +333,8 @@ The fourth machine does not have these parts:
   the name of the chip, and the machine does not start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
-- All of the 512 dots of a line in the modes 5 and 6. A pixel of the
-  display is the mean of two dots.
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
-- The mouse and the light gun.
+- The mouse.
 
 ## What the fifth machine has
 
@@ -368,7 +366,7 @@ The fifth machine does not have these parts:
 |---|---|
 | Main processor | Each instruction of the 68000, with its flags and its time. |
 | Sound processor | The Z80 of the fifth machine, with its window to the ROM and the time that it waits there. |
-| Display | The two planes with the scroll of lines and columns, the window, the sprites with the limits of a line, the shadow and the light, and the pictures of 256 and 320 dots. It has the pictures of 224 and 240 lines, and those with two fields. |
+| Display | The two planes with the scroll of lines and columns, the window, the sprites with the limits of a line, the shadow and the light, and the pictures of 256 and 320 dots. It has the pictures of 224 and 240 lines. A GPU shows all lines of a picture with two fields, such as that of two players in one game. |
 | Copies | The copies from the ROM and the memory, the fill, and the copy in the memory of the display. |
 | Sound | The chip YM2612 with its six channels, its samples and its timers, and the chip of the fifth machine. |
 | Pad | The six buttons and MODE. |
@@ -406,6 +404,23 @@ No free document tells each direction of these sensors, and no test with a
 console was possible. If a game moves the wrong way, change TILT in the
 settings. FLIP X turns left and right round, and also the direction of a turn.
 FLIP Y turns up and down round.
+
+## The light gun
+
+Some games of the NES and the SNES are for a light gun. Put the setting
+LIGHT GUN to ON before you start such a game. Then tap the target on the
+picture. A finger on the picture points the gun and holds its trigger.
+
+- The gun is in the second port of the console. The first pad stays.
+- On the SNES, the button Start is also the pause button of the gun, and
+  Select is also its cursor button. A game can ask you to shoot at the middle
+  of the picture first. Do this, because the game measures the gun with it.
+- Put the setting to OFF for the other games. A game for two pads can take
+  the gun for the second pad.
+- A game of two persons on two phones has no light gun.
+
+The gun of the NES looks for bright pixels near its point while the display
+draws them, as the gun of the console does.
 
 ## The settings
 
@@ -492,10 +507,12 @@ run of characters.
 | `sega/cpu.fern`, `sega/bus.fern`, `sega/state.fern` | The processor, the address space with the ports, and the block of memory of the fifth machine. |
 | `sega/vdp.fern`, `sega/classic.fern`, `sega/psg.fern` | The display, its first modes, and the sound of the fifth machine. |
 | `sega/cart.fern` | The header and the mark of a ROM of the fifth machine, and the places of its banks. |
+| `fine.fern` | The picture with 512 dots in a line, or with the lines of two half pictures, for the fourth and the sixth machine. |
 | `drive/drive.fern` | The sixth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `drive/cpu.fern`, `drive/bus.fern`, `drive/port.fern`, `drive/state.fern` | The main processor, its address space, that of the sound processor with the ports of both, and the block of memory of the sixth machine. |
 | `drive/vdp.fern`, `drive/rows.fern`, `drive/fm.fern` | The display with its copies, the line of the picture, and the FM sound of the sixth machine. |
 | `drive/cart.fern`, `drive/serial.fern` | The header of a ROM of the sixth machine, its banks, and its memory with that of a serial line. |
+| `gun.fern` | The point and the trigger of the light gun, in one word. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
 | `meter.fern` | The times of the line of TIMES. |
@@ -603,7 +620,10 @@ the display, the sound and the chip MMC3. It passed 48 of them. The other
 two test the first revision of the MMC3, and the colours of one console
 when its power comes on.
 
-It ran 24 games and tools from the Homebrew Hub for 1500 frames, with the
+The program Zap Ruder of Damian Yerrick found the light gun at its place on its
+menu. Its tests of the two axes, the trigger and a ball also found it.
+
+The third machine ran 24 games and tools from the Homebrew Hub for 1500 frames, with the
 same buttons as the emulator Nestopia. Most of their pictures were the
 same in each dot. The others were a frame apart, or had numbers that the
 game takes at random. Those ROM files are not in the repository.

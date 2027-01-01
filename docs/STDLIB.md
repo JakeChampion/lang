@@ -473,7 +473,14 @@ It finds paper that has the brightness of the table.
 A responder opens a group socket with `mdns.open`, sends `mdns.announce`, and answers queries with `mdns.serve` or `mdns.answer_next`.
 The message functions `browse_query`, `announcement`, `goodbye`, `response_to`, `legacy_response` and `sightings` open no socket, so they also work on WASI.
 The responder does not probe for a name that is in use.
-`std/dns` has the SRV and TXT record types, and `dns.decode_mdns` reads a message whose class fields hold the cache-flush bit.
+`std/dns` has the SRV and TXT record types, and `dns.decode_mdns` reads a message whose class fields hold the cache-flush bit. `dns.forward` sends the bytes of a question to the name servers of the system as they are, for a program that answers questions for others.
+
+`std/wireguard` is the WireGuard protocol with no input and no output of its own.
+`wireguard.device(key, peers, mtu, now, wall)` gives a `Device`, and the caller moves bytes between it, a UDP socket and a TUN device.
+`Device.send` takes an IP packet, `Device.receive` takes a message from the socket, and `Device.tick` does the work of the timers.
+Each of them gives the messages for the socket, and `receive` also gives the IP packet of a peer.
+`std/wireguard/config` reads the configuration file that a server gives.
+`std/crypto/blake2s` has the digest that the protocol uses, and `std/noise` has the handshake.
 
 `convert.TryFrom[T, E]` and `convert.TryInto[T, E]` preserve the concrete error type `E` in their results.
 Use an error type that implements `error.Error` and `cmp.Display`.

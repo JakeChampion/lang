@@ -480,6 +480,7 @@ wavpack_smoke 12
 webp 17
 wide_numerics 18
 wider_array_contains_count 4
+wireguard 160
 worker 46
 wycheproof_aes_gcm 42
 wycheproof_chacha20poly1305 29

@@ -190,9 +190,9 @@ func TestAndroidPaperGPU(t *testing.T) {
 
 // The GPU of Fern GB draws the page of the game in each look of the
 // display, and a picture with other colours in the same textures, as the
-// CPU draws them.
+// CPU draws them. It mixes the pixels of a picture that they do not fit.
 func TestAndroidGbGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/gb/gpu_test.fern", "1111")
+	runGLCheck(t, "examples/android/gb/gpu_test.fern", "11111")
 }
 
 // The GPU of the remote desktop client draws the picture of the host, at
