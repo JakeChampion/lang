@@ -236,7 +236,7 @@ function lift_prod_host(op: ir.Op, lv: LiftVals): LiftVals {
     return lift_pop_push(lv, 0, ssa.SymAddrIns, 1, "__fern_arr_push_shared");
   }
   if kind == ir.LoadI64Kind || kind == ir.LoadPtrKind {
-    return lift_pop_push_kind(lv, 1, ssa.LdAtIns, 0, "", kind);
+    return lift_pop_push(lv, 1, ssa.LdAtIns, 0, "");
   }
   let unary_load = unary_load_name(op);
   if unary_load != "" {
@@ -247,9 +247,10 @@ function lift_prod_host(op: ir.Op, lv: LiftVals): LiftVals {
     if !stored.ok {
       return stored;
     }
-    let last = stored.insts.len() - 1;
-    let mark = if kind == ir.StoreI32Kind { "i32" } else { "" };
-    stored = LiftVals { ...stored, insts: stored.insts.with(last, ssa.SInst { ...stored.insts[last], str: mark, ir_kind: kind }) };
+    if kind == ir.StoreI32Kind {
+      let last = stored.insts.len() - 1;
+      stored = LiftVals { ...stored, insts: stored.insts.with(last, ssa.SInst { ...stored.insts[last], str: "i32" }) };
+    }
     return lift_pop_push(stored, 0, ssa.ConstIntIns, 0, "");
   }
   if kind == ir.RawArrBoxKind {
