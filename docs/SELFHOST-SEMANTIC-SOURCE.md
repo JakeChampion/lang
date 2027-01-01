@@ -62,6 +62,11 @@ Unsupported constructs refuse the whole function with a reason.
     and true when nothing builds its siblings. An `Option` or a `Result` that a built-in
     makes, such as the `Some` of a map lookup, has all its variants built.
     So a server that never calls `with_tls` links no TLS.
+  - A field, a parameter, a result and a local that hold an enum, an `Option`
+    or a `Result` have the variant that they hold as their value. That variant
+    decides a test before the variants that the program builds do. So a field
+    that is always `None` has no `Some` arm, although the program builds a
+    `Some` of the same type for other fields.
   - Roots are the tree-shaker's (`main`, exports, Drop
     finalizers, async entries), plus the runtime helpers and live map keys'
     `hash` and `eq`. A derived method is not a root: a call, a dyn arm or a
