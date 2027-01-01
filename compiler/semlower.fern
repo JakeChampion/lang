@@ -706,7 +706,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   for i in 0..bodies.len() {
     declarations = declarations.append(built.names[i]);
   }
-  let reached = semhelperreach.select(kept.result.bodies, semsource.late_roots(mod, declarations, opts), kept.result.extra, kept_origins);
+  let reached = semhelperreach.select(kept.result.bodies, semsource.late_candidates(mod, declarations, opts), kept.result.extra, kept_origins);
   let live = kept.result.bodies;
   for i in 0..live.len() {
     if !reached.declared[i] {
