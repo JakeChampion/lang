@@ -1,9 +1,12 @@
 package e2ecompiler
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/textproto"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -143,6 +147,98 @@ func parseLSPFrames(t *testing.T, out []byte) []lspFrame {
 		out = rest[n:]
 	}
 	return frames
+}
+
+// lspTalk is a server that gets each message after the test read the answer to
+// the one before.
+type lspTalk struct {
+	t      *testing.T
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	frames chan lspFrame
+}
+
+func startLSP(t *testing.T, cmd *exec.Cmd) lspTalk {
+	t.Helper()
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	talk := lspTalk{t: t, cmd: cmd, in: in, frames: make(chan lspFrame, 64)}
+	go func() {
+		defer close(talk.frames)
+		r := textproto.NewReader(bufio.NewReader(out))
+		for {
+			head, err := r.ReadMIMEHeader()
+			if err != nil {
+				return
+			}
+			n, err := strconv.Atoi(head.Get("Content-Length"))
+			if err != nil {
+				return
+			}
+			body := make([]byte, n)
+			var f lspFrame
+			if _, err := io.ReadFull(r.R, body); err != nil || json.Unmarshal(body, &f) != nil {
+				return
+			}
+			talk.frames <- f
+		}
+	}()
+	talk.send(lspInitialize())
+	talk.next()
+	return talk
+}
+
+func (l lspTalk) send(m lspMsg) {
+	l.t.Helper()
+	if _, err := l.in.Write(lspFrameBytes(l.t, m)); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l lspTalk) next() lspFrame {
+	l.t.Helper()
+	select {
+	case f, ok := <-l.frames:
+		if !ok {
+			l.t.Fatal("the server ended its output")
+		}
+		return f
+	case <-time.After(2 * time.Minute):
+		l.t.Fatal("the server sent nothing for two minutes")
+	}
+	panic("unreachable")
+}
+
+func (l lspTalk) publish() lspPublish {
+	l.t.Helper()
+	ps := publishes(l.t, []lspFrame{l.next()})
+	if len(ps) != 1 {
+		l.t.Fatal("the next frame has no diagnostics")
+	}
+	return ps[0]
+}
+
+// end finishes the session and gives the exit status.
+func (l lspTalk) end() int {
+	l.t.Helper()
+	for _, m := range lspShutdownExit() {
+		l.send(m)
+	}
+	for range l.frames {
+	}
+	_ = l.cmd.Wait()
+	return l.cmd.ProcessState.ExitCode()
 }
 
 func lspInitialize() lspMsg {
@@ -445,31 +541,79 @@ func TestSelfHostLSPDocumentSyncX86_64(t *testing.T) {
 	fixed := "import \"./lib\";\nfunction main(): i32 {\n  return lib.one();\n}\n"
 	alsoFine := "import \"./lib\";\nfunction main(): i32 {\n  return lib.one() + 1;\n}\n"
 	untitled := "untitled:Untitled-1"
-	sf, code := runLSP(t, s.selfHost(), session(
-		lspOpen(uri, broken),
-		lspChange(uri, fixed),
-		lspChange(uri, fixed),
-		lspChange(uri, alsoFine),
-		lspChange(uri, broken),
-		lspClose(uri),
-		lspOpen(uri, broken),
-		lspOpen(untitled, "function main(): i32 {\n  return u;\n}\n"),
-	))
 	e001 := []placed{{span(2, 21, 2, 22), 1, "fern", "E001"}}
-	wantURIs := []string{uri, uri, uri, uri, uri, untitled}
-	want := [][]placed{e001, {}, e001, {}, e001, {{span(1, 9, 1, 10), 1, "fern", "E001"}}}
-	got := publishes(t, sf)
-	var gotURIs []string
-	for _, p := range got {
-		gotURIs = append(gotURIs, p.URI)
+	talk := startLSP(t, s.selfHost())
+	for i, step := range []struct {
+		msg  lspMsg
+		uri  string
+		want []placed
+	}{
+		{lspOpen(uri, broken), uri, e001},
+		{lspChange(uri, fixed), uri, []placed{}},
+		{lspChange(uri, fixed), "", nil},
+		{lspChange(uri, alsoFine), "", nil},
+		{lspChange(uri, broken), uri, e001},
+		{lspClose(uri), uri, []placed{}},
+		{lspOpen(uri, broken), uri, e001},
+		{lspOpen(untitled, "function main(): i32 {\n  return u;\n}\n"), untitled, []placed{{span(1, 9, 1, 10), 1, "fern", "E001"}}},
+	} {
+		talk.send(step.msg)
+		if step.uri == "" {
+			continue
+		}
+		got := talk.publish()
+		if g := placements([]lspPublish{got}); got.URI != step.uri || !reflect.DeepEqual(g, [][]placed{step.want}) {
+			t.Errorf("step %d published %s %+v\nwant %s %+v", i, got.URI, g, step.uri, step.want)
+		}
 	}
-	if !reflect.DeepEqual(gotURIs, wantURIs) {
-		t.Errorf("published for %v\nwant          %v", gotURIs, wantURIs)
+	if code := talk.end(); code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
 	}
-	if g := placements(got); !reflect.DeepEqual(g, want) {
-		t.Errorf("published %+v\nwant      %+v", g, want)
+}
+
+// Changes that arrive together get one check, of the last text. The response
+// to shutdown comes after it.
+func TestSelfHostLSPChecksTheLastTextX86_64(t *testing.T) {
+	s := buildLSPServers(t)
+	uri := fileURI(filepath.Join(t.TempDir(), "main.fern"))
+	text := func(value string) string { return "function main(): i32 {\n  return " + value + ";\n}\n" }
+	msgs := []lspMsg{lspOpen(uri, text("first"))}
+	for range 50 {
+		msgs = append(msgs, lspChange(uri, text("1")), lspChange(uri, text("x")))
+	}
+	frames, code := runLSP(t, s.selfHost(), session(append(msgs, lspChange(uri, text("1 + z")))...))
+	want := [][]placed{{{span(1, 13, 1, 14), 1, "fern", "E001"}}}
+	if got := placements(publishes(t, frames)); !reflect.DeepEqual(got, want) {
+		t.Errorf("published %+v\nwant      %+v", got, want)
 	}
 	if code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
+	}
+	if last := frames[len(frames)-1]; string(last.ID) != "999" {
+		t.Errorf("the last frame is %+v, want the response to shutdown", last)
+	}
+}
+
+// A request and a change do not wait for the check that runs.
+func TestSelfHostLSPAnswersBesideACheckX86_64(t *testing.T) {
+	s := buildLSPServers(t)
+	dir := t.TempDir()
+	uri := fileURI(filepath.Join(dir, "main.fern"))
+	slow := "import \"std/fetch\";\nfunction main(): i32 {\n  let _ = fetch.get(\"http://127.0.0.1/\");\n  return x;\n}\n"
+	small := "function main(): i32 {\n  return y;\n}\n"
+	talk := startLSP(t, s.selfHost())
+	talk.send(lspOpen(uri, slow))
+	time.Sleep(200 * time.Millisecond)
+	talk.send(lspFormat(7, uri))
+	if f := talk.next(); string(f.ID) != "7" {
+		t.Errorf("the first frame is %+v, want the response to the request", f)
+	}
+	talk.send(lspChange(uri, small))
+	got := placements([]lspPublish{talk.publish()})
+	if want := [][]placed{{{span(1, 9, 1, 10), 1, "fern", "E001"}}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("published %+v, want only the finding of the second text %+v", got, want)
+	}
+	if code := talk.end(); code != 0 {
 		t.Errorf("exit after shutdown = %d, want 0", code)
 	}
 }

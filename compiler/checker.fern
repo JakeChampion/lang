@@ -29273,24 +29273,32 @@ pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.
   match type_pass(mod, input) {
     Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
     Open(o) => {
-      // An instance that the limits refuse can have no end, so `next` waits.
-      if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
-        return after_gate(named_diags(mod, open_diags(o)), o.typed, next);
-      }
-      let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
-      let rest = worker.spawn((): util.Diag[] => open_diags(beside));
-      let made = next(o.typed);
-      let diags: util.Diag[] = [];
-      match rest.outcome() {
-        Joined(more) => {
-          diags = more;
+      let (diags, made) = open_beside(o, input, next);
+      match made {
+        Some(_) => {
+          let found = filter_build_gate(named_diags(mod, diags));
+          (found, if found.len() == 0 { made } else { None })
         },
-        Ended(end) => {
-          exit(worker.end_status(end));
-        }
+        None => after_gate(named_diags(mod, diags), o.typed, next),
       }
-      let found = filter_build_gate(named_diags(mod, diags));
-      (found, if found.len() == 0 { Some(made) } else { None })
+    },
+  }
+}
+
+// The diagnostics of open_diags, and the value of `next` when it ran beside
+// them.
+function open_beside[T](o: OpenCheck, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  // An instance that the limits refuse can have no end, so `next` waits.
+  if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
+    return (open_diags(o), None);
+  }
+  let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
+  let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+  let made = next(o.typed);
+  match rest.outcome() {
+    Joined(diags) => (diags, Some(made)),
+    Ended(end) => {
+      exit(worker.end_status(end));
     },
   }
 }
@@ -51417,6 +51425,23 @@ function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
   ModuleEnv { ...env, sigs: SigTable { ...env.sigs, raw_allowed: false } }
 }
 
+// What check_module_gated gives, and the value of `next` for a well-typed
+// module.
+pub function check_module_beside[T](raw_mod: ast.Module, input: GateInput, next: (ast.Module) => T): (ModuleTypes, Option[T]) {
+  let (mt, made) = match type_pass(raw_mod, input) {
+    Closed(closed) => (closed, None),
+    Open(o) => {
+      let (diags, early) = open_beside(o, input, next);
+      (open_types(o, diags), early)
+    },
+  };
+  let named = ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) };
+  if !named.all_well_typed {
+    return (named, None);
+  }
+  (named, if made.is_some() { made } else { Some(next(named.typed)) })
+}
+
 pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let mt = checked_module(raw_mod, input);
   ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) }
@@ -51557,11 +51582,12 @@ enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   match type_pass(raw_mod, input) {
     Closed(mt) => mt,
-    Open(o) => {
-      let diags = open_diags(o);
-      ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
-    },
+    Open(o) => open_types(o, open_diags(o)),
   }
+}
+
+function open_types(o: OpenCheck, diags: util.Diag[]): ModuleTypes {
+  ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
 }
 
 function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
