@@ -72,6 +72,13 @@ func TestAndroidGbCheats(t *testing.T) {
 	runAppSuite(t, gbApp, "cheats_test.fern")
 }
 
+// shake_test.fern checks the orders that the motor of the phone gets for the
+// motor of a cartridge.
+func TestAndroidGbShake(t *testing.T) {
+	t.Parallel()
+	runAppSuite(t, gbApp, "shake_test.fern")
+}
+
 // party_test.fern runs two apps side by side: they find each other, compare
 // the code, and run the consoles of both persons with a cable or with two
 // pads. It uses the network of the host also.

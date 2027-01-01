@@ -1,9 +1,11 @@
 // The cartridge of Fern GB: the header of a ROM, and the chip of the
 // cartridge that puts the banks of the ROM and of its memory in the
 // address space. It knows the cartridges with no chip and those with the
-// chips MBC1, MBC2, MBC3 and MBC5. An MBC3 can have a clock.
+// chips MBC1, MBC2, MBC3, MBC5 and MBC7. An MBC3 can have a clock, and an
+// MBC5 a motor. tilt.fern has the parts of an MBC7.
 import "std/string";
 import "./mem";
+import "./tilt";
 
 // The chips.
 pub const PLAIN: i32 = 0;
@@ -15,6 +17,8 @@ pub const MBC2: i32 = 2;
 pub const MBC3: i32 = 3;
 
 pub const MBC5: i32 = 5;
+
+pub const MBC7: i32 = 7;
 
 // What the header of a ROM tells. `ram` is the count of the bytes of the
 // memory of the cartridge, and `battery` tells that the memory stays when
@@ -50,7 +54,7 @@ pub const CLOCK_BYTES: i32 = 48;
 // does not know.
 function mapper_of(kind: i32): i32 {
   // The first type, the last type and the chip of each range of types.
-  let ranges = [0x00, 0x00, PLAIN, 0x08, 0x09, PLAIN, 0x01, 0x03, MBC1, 0x05, 0x06, MBC2, 0x0F, 0x13, MBC3, 0x19, 0x1E, MBC5];
+  let ranges = [0x00, 0x00, PLAIN, 0x08, 0x09, PLAIN, 0x01, 0x03, MBC1, 0x05, 0x06, MBC2, 0x0F, 0x13, MBC3, 0x19, 0x1E, MBC5, 0x22, 0x22, MBC7];
   for k in 0..ranges.len() / 3 {
     if kind >= ranges[k * 3] && kind <= ranges[k * 3 + 1] {
       return ranges[k * 3 + 2];
@@ -60,13 +64,16 @@ function mapper_of(kind: i32): i32 {
 }
 
 function has_battery(kind: i32): bool {
-  kind == 0x03 || kind == 0x06 || kind == 0x09 || kind == 0x0F || kind == 0x10 || kind == 0x13 || kind == 0x1B || kind == 0x1E
+  kind == 0x03 || kind == 0x06 || kind == 0x09 || kind == 0x0F || kind == 0x10 || kind == 0x13 || kind == 0x1B || kind == 0x1E || kind == 0x22
 }
 
 // The bytes of the memory of a cartridge with the size code `code`.
 function ram_bytes(mapper: i32, code: i32): i32 {
   if mapper == MBC2 {
     return 512;
+  }
+  if mapper == MBC7 {
+    return 256;
   }
   let sizes = [0, 2048, 8192, 32768, 131072, 65536];
   if code < 0 || code >= sizes.len() {
@@ -140,6 +147,9 @@ pub function insert(g: mem.Gb, h: Header, rom: [u8]): () {
   mem.set(g, mem.BANK_LOW, 1);
   mem.set(g, mem.COLOR, if h.color { 1 } else { 0 });
   mem.set(g, HAS_CLOCK, if h.clock { 1 } else { 0 });
+  if h.mapper == MBC7 {
+    tilt.start(g);
+  }
   // The memory of a new cartridge has the value FF in each byte.
   for k in 0..h.ram {
     mem.poke(g, mem.ERAM + k, 0xFF);
@@ -191,6 +201,9 @@ function low_bank(mapper: i32, a: i32, now: i32, v: i32): i32 {
     }
     return now & 0xFF | (v & 1) << 8;
   }
+  if mapper == MBC7 {
+    return v & 0x7F;
+  }
   let bits = v;
   if mapper == MBC1 {
     bits = v & 0x1F;
@@ -201,6 +214,31 @@ function low_bank(mapper: i32, a: i32, now: i32, v: i32): i32 {
     return 1;
   }
   bits
+}
+
+// The high bits of the number of a bank after a write of `v`. An MBC7 has
+// its second switch there. A cartridge with a motor has the motor at the bit
+// 3.
+function high_bank(g: mem.Gb, mapper: i32, v: i32): i32 {
+  if mapper == MBC7 {
+    return v;
+  }
+  if mapper == MBC1 {
+    return v & 3;
+  }
+  let kind = mem.peek(g, mem.ROM + 0x147);
+  if kind >= 0x1C && kind <= 0x1E {
+    mem.set(g, mem.MOTOR, if (v & 8) != 0 { 3 } else { mem.get(g, mem.MOTOR) & 2 });
+    return v & 7;
+  }
+  v & 0x0F
+}
+
+// The motor of the cartridge ran after the last call.
+pub function shook(g: mem.Gb): bool {
+  let now = mem.get(g, mem.MOTOR);
+  mem.set(g, mem.MOTOR, if (now & 1) != 0 { 3 } else { 0 });
+  now != 0
 }
 
 // The memory of the cartridge is on after a write of `v` to its register.
@@ -216,7 +254,7 @@ function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): () {
     return;
   }
   if a < 0x6000 {
-    mem.set(g, mem.BANK_HIGH, if mapper == MBC1 { v & 3 } else { v & 0x0F });
+    mem.set(g, mem.BANK_HIGH, high_bank(g, mapper, v));
   } else if mapper == MBC1 {
     mem.set(g, mem.BANK_MODE, v & 1);
   } else if mapper == MBC3 {
@@ -272,6 +310,9 @@ pub function ram_at(g: mem.Gb, a: i32): i32 {
 
 // The byte of the memory of the cartridge at the address `a`.
 pub function ram(g: mem.Gb, a: i32): i32 {
+  if mem.get(g, mem.MAPPER) == MBC7 {
+    return tilt.read(g, a);
+  }
   let word = clock_word(g);
   if word >= 0 {
     return mem.get(g, CAUGHT + word);
@@ -287,6 +328,10 @@ pub function ram(g: mem.Gb, a: i32): i32 {
 }
 
 pub function set_ram(g: mem.Gb, a: i32, v: i32): () {
+  if mem.get(g, mem.MAPPER) == MBC7 {
+    tilt.write(g, a, v);
+    return;
+  }
   let word = clock_word(g);
   let at = ram_at(g, a);
   if word >= 0 {

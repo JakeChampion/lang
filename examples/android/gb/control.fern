@@ -22,6 +22,7 @@ import "./panel";
 import "./party";
 import "./patch";
 import "./roam";
+import "./shake";
 import "./slots";
 import "./tape";
 import "./typing";
@@ -46,7 +47,10 @@ import "./ui";
 // get the file at an address, with a name and a title, and gives the ID of
 // the download or -1. `progress` tells how far a download is, `fetched`
 // gives the bytes of a file that came, and `forget` removes a download and
-// its file. `phone` is the name of the phone.
+// its file. `phone` is the name of the phone. `shake` runs the motor of the
+// phone for a count of milliseconds, and 0 stops it. `sense` turns on a sensor
+// of the phone, one of those of console.fern, and gives its last values on the
+// axes of the screen, or no value. NO_SENSOR turns the sensor off.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => (),
@@ -81,6 +85,8 @@ pub struct Device {
   fetched: (string) => u8[],
   forget: (i64) => (),
   phone: () => string,
+  shake: (i32) => (),
+  sense: (i32) => f32[],
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -105,7 +111,10 @@ pub struct Device {
 // that a keyboard or a controller holds. `tilted` are those that the sticks
 // of a controller hold, and `codes` the keys that the person gave the
 // buttons. `waits` is the button that waits for its key, or -1. `felt`
-// tells that the phone vibrates at each button, and `turns` which way the
+// tells that the phone vibrates at each button and with the motor of a
+// cartridge. `motor` is the motor of the phone, `sensing` tells that a sensor
+// of the phone is on, and `tilt` which of its axes turn round. `turns` is the
+// way that the
 // screen turns. `high` and `broad` are the places of the buttons on a high
 // and on a wide window, and `group` the buttons that the person moves, or
 // -1. `pressed` tells that a finger
@@ -165,6 +174,9 @@ pub struct App {
   codes: i32[],
   waits: i32,
   felt: bool,
+  motor: shake.Motor,
+  sensing: bool,
+  tilt: i32,
   turns: i32,
   high: panel.Tweak[],
   broad: panel.Tweak[],
@@ -215,7 +227,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
+  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, motor: shake.OFF, sensing: false, tilt: 0, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
 }
 
 // The most ROMs that the list keeps.
@@ -264,7 +276,7 @@ function setting(text: string, name: string, other: i32): i32 {
 // The settings go in their file.
 function kept(s: App): () {
   if s.dir.len() > 0 {
-    s.dev.write(s.dir + "/settings", "sound " + (if s.sound { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if s.felt { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if s.soft { "1" } else { "0" }) + "\nahead " + s.ahead.to_string() + "\ntimes " + (if s.times { "1" } else { "0" }) + "\n");
+    s.dev.write(s.dir + "/settings", "sound " + (if s.sound { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if s.felt { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if s.soft { "1" } else { "0" }) + "\nahead " + s.ahead.to_string() + "\ntimes " + (if s.times { "1" } else { "0" }) + "\ntilt " + s.tilt.to_string() + "\n");
   }
 }
 
@@ -277,7 +289,7 @@ function choice(text: string, name: string, count: i32): i32 {
 // The app with the settings of the text of their file.
 function settled(own s: App, text: string): App {
   let speed = setting(text, "speed", 3);
-  App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1 }
+  App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1, tilt: choice(text, "tilt", TILTS.len()) }
 }
 
 // The capital letter or the digit of the character `c`, or 0 for a
@@ -1009,7 +1021,7 @@ pub function timeout(s: App): i32 {
 // the next frame of the machine.
 pub function step(own s: App, e: android.Event): App {
   let start = s.dev.now();
-  let t = framed(drawn(woken(event(s, e))));
+  let t = framed(rested(drawn(woken(event(s, e)))));
   match e {
     android.Vsync(_) => if t.times && t.page == ui.PLAY { timed(t, start) } else { t },
     _ => t,
@@ -1065,7 +1077,7 @@ function event(own s: App, e: android.Event): App {
       return sticks(s);
     },
     android.Vsync(ns) => {
-      return frame(linked(App { ...s, asked: false }), ns);
+      return shaken(frame(linked(App { ...s, asked: false }), ns), ns);
     },
     _ => {
       return window_event(s, e);
@@ -1321,17 +1333,20 @@ function toggled(own s: App): App {
 const SPEEDS: i32[] = [2, 3, 4, 8];
 
 // The settings, in the order of their rows.
-const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES", "RUN AHEAD", "TIMES"];
+const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES", "RUN AHEAD", "TIMES", "TILT"];
 
 // The pictures that the display is early.
 const AHEADS: string[] = ["OFF", "1", "2"];
+
+// The axes of the sensor of a cartridge that turn round.
+const TILTS: string[] = ["PLAIN", "FLIP X", "FLIP Y", "FLIP BOTH"];
 
 // The ways that the screen turns: as the phone tells, high or wide.
 const TURNS: string[] = ["AUTO", "HIGH", "WIDE"];
 
 // The value of each setting.
 function values(s: App): string[] {
-  [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }]
+  [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }, TILTS[s.tilt]]
 }
 
 // The speed after `speed`.
@@ -1393,6 +1408,9 @@ function set_next(own s: App, row: i32): App {
     },
     11 => {
       s = App { ...s, times: !s.times, meter: meter.new() };
+    },
+    12 => {
+      s = App { ...s, tilt: (s.tilt + 1) % TILTS.len() };
     },
     _ => {
       s = App { ...s, soft: !s.soft };
@@ -2014,6 +2032,51 @@ function wound(own s: App, m: console.Console): App {
   App { ...s, tape: tape.recorded(s.tape, console.snapshot(m)), beats: RECORD_BEATS - 1 }
 }
 
+// The cartridge of `m` gets the values of its sensor from the phone. Two
+// phones that play together do not have the same values, so they give none.
+function sensed(own s: App, m: console.Console): App {
+  let kind = console.sensor(m);
+  if kind == console.NO_SENSOR {
+    return s;
+  }
+  console.sensed(m, s.dev.sense(kind), (s.tilt & 1) != 0, (s.tilt & 2) != 0);
+  App { ...s, sensing: true }
+}
+
+// The machine runs, and the person sees it.
+function playing(s: App): bool {
+  s.page == ui.PLAY && !s.away && !s.rewound && s.machine.is_some()
+}
+
+// The motor of the phone follows that of the cartridge at the time `ns`.
+function shaken(own s: App, ns: i64): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  if !playing(s) {
+    return s;
+  }
+  let (motor, order) = shake.next(s.motor, console.shook(m) && s.felt, ns);
+  if order != shake.NO_ORDER {
+    s.dev.shake(order);
+  }
+  App { ...s, motor: motor }
+}
+
+// The motor and the sensor of the phone stop while the machine waits.
+function rested(own s: App): App {
+  if playing(s) {
+    return s;
+  }
+  if s.motor.stop_at != 0i64 {
+    s.dev.shake(0);
+  }
+  if s.sensing {
+    let off = s.dev.sense(console.NO_SENSOR);
+  }
+  App { ...s, motor: shake.OFF, sensing: false }
+}
+
 // The seconds from the frame of the display at `last` to the one at `ns`.
 // The first frame after a stop has the time of one frame.
 function since(last: i64, ns: i64): f64 {
@@ -2045,6 +2108,7 @@ function frame(own s: App, ns: i64): App {
   let dt = since(s.last_ns, ns);
   console.time(m, s.dev.wall(), s.dev.zone());
   let before = console.frames(m);
+  s = sensed(s, m);
   ran(s, m, dt);
   if before < 60 && console.frames(m) >= 60 {
     log.info("gb: running");

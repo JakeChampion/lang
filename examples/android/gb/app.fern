@@ -13,6 +13,8 @@ import "std/android/draw";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/property";
+import "std/android/sensors";
+import "std/android/vibrator";
 import "std/clock";
 import "std/io";
 import "std/jni";
@@ -23,6 +25,7 @@ import "std/result";
 import "../document";
 import "../gpu";
 import "../look";
+import "./console";
 import "./control";
 import "./party";
 import "./wire";
@@ -205,7 +208,56 @@ function zone(ctx: usize, at: Cell[(i64, i32)]): i32 {
   now
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
+// The sensor of the phone that is on: its kind in console.fern, its queue,
+// its last values on the axes of the screen, and the turn of the screen with
+// the time of the last look at it.
+struct Sense { kind: i32, queue: Option[sensors.Sensors], values: f32[], turn: i32, looked: i64 }
+
+const NO_SENSE: Sense = Sense { kind: 0, queue: None, values: [], turn: 0, looked: 0i64 };
+
+// The time between two values of a sensor, in microseconds.
+const SENSE_US: i32 = 16000;
+
+// The time between two looks at the turn of the screen, in nanoseconds.
+const LOOK_NS: i64 = 500000000i64;
+
+// The sensor `kind` is on, and the last one is off. The result is the last
+// values of the sensor.
+function sense(ctx: usize, held: Cell[Sense], kind: i32): f32[] {
+  let now = held.get();
+  if now.kind != kind {
+    if let Some(q) = now.queue {
+      sensors.stop(q);
+    }
+    let queue: Option[sensors.Sensors] = None;
+    if kind != console.NO_SENSOR {
+      queue = sensors.start(ctx, [[sensors.Accelerometer, sensors.Gyroscope, sensors.Light][kind - 1]], SENSE_US);
+      log.info("gb: sensor " + kind.to_string() + " " + queue.is_some().to_string());
+    }
+    now = Sense { ...NO_SENSE, kind: kind, queue: queue };
+    held.set(now);
+  }
+  now.values
+}
+
+// The values that came with the event `e` go in `held`.
+function sensed(ctx: usize, held: Cell[Sense], e: android.Event): () {
+  let now = held.get();
+  let Some(q) = now.queue else {
+    return;
+  };
+  let all = sensors.event(q, e);
+  if all.len() == 0 {
+    return;
+  }
+  let at = clock.monotonic_nanos();
+  if at - now.looked > LOOK_NS {
+    now = Sense { ...now, turn: sensors.turn(ctx), looked: at };
+  }
+  held.set(Sense { ...now, values: sensors.turned(all[all.len() - 1].values, now.turn) });
+}
+
+function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen], held: Cell[Sense]): control.Device {
   let floor = cell_new(0);
   let zoned = cell_new((0i64, 0));
   control.Device {
@@ -242,6 +294,8 @@ function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Scree
     fetched: (name: string): u8[] => filesystem.read_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
     forget: (id: i64): () => download.remove(ctx, id),
     phone: (): string => property.get("ro.product.model").unwrap_or("PHONE"),
+    shake: (ms: i32): () => { let runs = vibrator.vibrate(ctx, ms); },
+    sense: (kind: i32): f32[] => sense(ctx, held, kind),
   }
 }
 
@@ -331,7 +385,8 @@ struct Shell { app: control.App, net: wire.Net }
 
 // The network goes to the app before a frame of the display, and it gets the
 // orders of the app after each event.
-function shell_step(ctx: usize, screen: Cell[gpu.Screen], own s: Shell, e: android.Event): Shell {
+function shell_step(ctx: usize, screen: Cell[gpu.Screen], held: Cell[Sense], own s: Shell, e: android.Event): Shell {
+  sensed(ctx, held, e);
   if let android.WindowDestroyed(_) = e {
     gpu.closed(screen);
   }
@@ -365,10 +420,12 @@ function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.no_buffered());
   let screen = gpu.screen();
-  let first = Shell { app: control.new(device(ctx, stream, screen), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
-  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, screen, s, e), (s: Shell): i32 => control.timeout(s.app));
+  let held = cell_new(NO_SENSE);
+  let first = Shell { app: control.new(device(ctx, stream, screen, held), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
+  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, screen, held, s, e), (s: Shell): i32 => control.timeout(s.app));
   gpu.closed(screen);
   quiet(stream);
+  let off = sense(ctx, held, console.NO_SENSOR);
   log.info("gb: destroyed");
   0 as usize
 }

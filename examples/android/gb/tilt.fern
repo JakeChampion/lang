@@ -1,0 +1,190 @@
+// The chip MBC7 of Fern GB: a sensor that tells how the person holds the
+// console, and a memory of 256 bytes with a serial line. Both are at the
+// addresses from A000 to AFFF.
+import "./mem";
+
+// The words of the chip. A cartridge with an MBC7 has no clock, so the chip
+// uses the words of the clock.
+// The level of the sensor now, on the axes x and y.
+const LEVEL: i32 = mem.CLOCK_WORDS;
+
+// The level that the program caught, or BLANK.
+const CAUGHT: i32 = mem.CLOCK_WORDS + 2;
+
+// The lines of the memory: what the program wrote last, and the bit that the
+// memory sends.
+const LINES: i32 = mem.CLOCK_WORDS + 4;
+
+const OUT: i32 = mem.CLOCK_WORDS + 5;
+
+// The bits of a command that came, and their count. The count is DONE after
+// a command, until the program releases the memory.
+const BITS: i32 = mem.CLOCK_WORDS + 6;
+
+const COUNT: i32 = mem.CLOCK_WORDS + 7;
+
+// The bits that the memory sends yet, and the word that they come from.
+const LEFT: i32 = mem.CLOCK_WORDS + 8;
+
+const UNIT: i32 = mem.CLOCK_WORDS + 9;
+
+// 1 while the program can change the memory.
+const OPEN: i32 = mem.CLOCK_WORDS + 10;
+
+// The value of an axis after the program cleared it.
+const BLANK: i32 = 0x8000;
+
+// The value of an axis of a console that lies flat, and its change for the
+// whole weight of the sensor.
+const CENTRE: i32 = 0x81D0;
+
+const WEIGHT: f32 = 112.0f32;
+
+const DONE: i32 = -1;
+
+// The lines: the memory listens, the clock, and the bit for the memory.
+const LISTENS: i32 = 0x80;
+
+const CLOCK: i32 = 0x40;
+
+// The bits of a whole command: a 1, two bits of the command and 8 bits of
+// the address. A command that stores has 16 bits more.
+const SHORT: i32 = 11;
+
+const LONG: i32 = 27;
+
+pub function start(g: mem.Gb): () {
+  for k in 0..2 {
+    mem.set(g, LEVEL + k, CENTRE);
+    mem.set(g, CAUGHT + k, BLANK);
+  }
+  mem.set(g, OUT, 1);
+}
+
+// The parts `x` and `y` of the weight of the sensor push to the right and to
+// the top of the console. Its left side is down for an `x` of 1.
+pub function held(g: mem.Gb, x: f32, y: f32): () {
+  mem.set(g, LEVEL, CENTRE + (x * WEIGHT) as i32);
+  mem.set(g, LEVEL + 1, CENTRE - (y * WEIGHT) as i32);
+}
+
+// The chip answers after the program wrote to its two switches.
+function awake(g: mem.Gb): bool {
+  mem.get(g, mem.RAM_ON) == 1 && mem.get(g, mem.BANK_HIGH) == 0x40
+}
+
+pub function read(g: mem.Gb, a: i32): i32 {
+  if !awake(g) || a >= 0xB000 {
+    return 0xFF;
+  }
+  let part = a >> 4 & 15;
+  match part {
+    2 | 3 | 4 | 5 => mem.get(g, CAUGHT + part / 2 - 1) >> (part & 1) * 8 & 0xFF,
+    6 => 0,
+    8 => mem.get(g, LINES) & 0xC2 | mem.get(g, OUT),
+    _ => 0xFF,
+  }
+}
+
+pub function write(g: mem.Gb, a: i32, v: i32): () {
+  if !awake(g) || a >= 0xB000 {
+    return;
+  }
+  let part = a >> 4 & 15;
+  if part == 0 && v == 0x55 {
+    caught(g, BLANK, BLANK);
+  } else if part == 1 && v == 0xAA && mem.get(g, CAUGHT) == BLANK {
+    caught(g, mem.get(g, LEVEL), mem.get(g, LEVEL + 1));
+  } else if part == 8 {
+    lines(g, v);
+  }
+}
+
+function caught(g: mem.Gb, x: i32, y: i32): () {
+  mem.set(g, CAUGHT, x);
+  mem.set(g, CAUGHT + 1, y);
+}
+
+// The program sets the lines of the memory to `v`. The memory works when the
+// line of the clock goes up.
+function lines(g: mem.Gb, v: i32): () {
+  let rises = (v & CLOCK) != 0 && (mem.get(g, LINES) & CLOCK) == 0;
+  mem.set(g, LINES, v);
+  if (v & LISTENS) == 0 {
+    mem.set(g, BITS, 0);
+    mem.set(g, COUNT, 0);
+    mem.set(g, LEFT, 0);
+    mem.set(g, OUT, 1);
+  } else if rises && mem.get(g, LEFT) > 0 {
+    let left = mem.get(g, LEFT) - 1;
+    mem.set(g, LEFT, left);
+    mem.set(g, OUT, word(g, mem.get(g, UNIT)) >> left & 1);
+  } else if rises {
+    got(g, v >> 1 & 1);
+  }
+}
+
+// The word `unit` of the memory, with its low byte first.
+function word(g: mem.Gb, unit: i32): i32 {
+  mem.peek(g, mem.ERAM + unit * 2) | mem.peek(g, mem.ERAM + unit * 2 + 1) << 8
+}
+
+// The memory gets the bit `bit` of a command, which starts with a 1.
+function got(g: mem.Gb, bit: i32): () {
+  let count = mem.get(g, COUNT);
+  if count == DONE || count == 0 && bit == 0 {
+    return;
+  }
+  let bits = mem.get(g, BITS) << 1 | bit;
+  mem.set(g, BITS, bits);
+  mem.set(g, COUNT, count + 1);
+  if count + 1 == SHORT {
+    short(g, bits >> 6 & 15, bits & 0x7F);
+  } else if count + 1 == LONG {
+    stored(g, bits >> 24 & 3, bits >> 16 & 0x7F, bits & 0xFFFF);
+  }
+}
+
+// The command `op` with the address `unit` came. The two high bits of `op`
+// are the command. When they are 0, the other two tell it.
+function short(g: mem.Gb, op: i32, unit: i32): () {
+  let kind = op >> 2;
+  // These two commands wait for 16 bits more.
+  if kind == 1 || op == 1 {
+    return;
+  }
+  mem.set(g, COUNT, DONE);
+  if kind == 2 {
+    mem.set(g, UNIT, unit);
+    mem.set(g, LEFT, 16);
+    mem.set(g, OUT, 0);
+  } else if kind == 3 {
+    put(g, unit, unit + 1, 0xFFFF);
+  } else if op == 2 {
+    put(g, 0, 128, 0xFFFF);
+  } else {
+    mem.set(g, OPEN, op / 3);
+  }
+}
+
+// The command `kind` stores `v` in the word `unit`, or in each word.
+function stored(g: mem.Gb, kind: i32, unit: i32, v: i32): () {
+  mem.set(g, COUNT, DONE);
+  if kind == 1 {
+    put(g, unit, unit + 1, v);
+  } else {
+    put(g, 0, 128, v);
+  }
+}
+
+// The words from `from` to the one before `to` become `v`.
+function put(g: mem.Gb, from: i32, to: i32, v: i32): () {
+  if mem.get(g, OPEN) == 0 {
+    return;
+  }
+  for unit in from..to {
+    mem.poke(g, mem.ERAM + unit * 2, v & 0xFF);
+    mem.poke(g, mem.ERAM + unit * 2 + 1, v >> 8);
+  }
+  mem.set(g, mem.RAM_DIRTY, 1);
+}

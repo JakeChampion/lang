@@ -132,7 +132,8 @@ pub const SEND_LEFT: i32 = 163;
 // The 16 bits that each of the two machines sends.
 pub const SENT: i32 = 164;
 
-// spin.fern names the words from 170 to 192.
+// spin.fern names the words from 170 to 192, and motion.fern those from 194
+// to 200.
 
 // The byte offset of the cycles of an access to each region of the
 // address space: 16 bytes for an access that follows the one before it,

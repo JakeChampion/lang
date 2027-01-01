@@ -187,8 +187,12 @@ pub const WINDOW_SHOWN: i32 = 102;
 // already.
 pub const LAST_LINE: i32 = 120;
 
-// The clock of a cartridge. cart.fern names the words from 104 to 119.
+// The clock of a cartridge. cart.fern names the words from 104 to 117.
 pub const CLOCK_WORDS: i32 = 104;
+
+// The bit 0 tells that the motor runs, and the bit 1 that it ran after the
+// last `cart.shook`.
+pub const MOTOR: i32 = 119;
 
 // Three rows of 160 bytes that the display uses while it draws a line.
 pub const LINE: i32 = 0x0200;
