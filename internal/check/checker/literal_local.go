@@ -1242,6 +1242,21 @@ func (c *checker) litPlaceType(e ast.Expr, prior ast.Type) ast.Type {
 	return typeAt(decl.Type, path)
 }
 
+// tryPayloadArg gives the type argument of the operand enum that is the
+// payload of the checked `?` e, and that enum. The index is -1 when the
+// payload is not a type parameter.
+func (c *checker) tryPayloadArg(e *ast.TryOp) (int, ast.EnumType) {
+	src, ok := e.SrcEnum.(ast.EnumType)
+	if !ok {
+		return -1, src
+	}
+	payload, ok := c.info.TryShapes[src.Name].Ok.(ast.ParamType)
+	if !ok || c.info.Enums[src.Name] == nil {
+		return -1, src
+	}
+	return slices.Index(c.info.Enums[src.Name].TypeParams, payload.Name), src
+}
+
 // litPlacePath is the local that e reads a part of, and the path of that
 // part in the type of the local. An array element has the step 0.
 func (c *checker) litPlacePath(e ast.Expr) (*ast.Ident, []int) {
@@ -1276,6 +1291,13 @@ func (c *checker) litPlace(e ast.Expr) (*ast.Ident, []int, ast.Type, []string) {
 		if at, ok := tmpl.(ast.ArrayType); ok {
 			return litPlaceStep(id, path, at.Elem, owner)
 		}
+	case *ast.TryOp:
+		id, path, tmpl, owner := c.litPlace(x.Inner)
+		i, _ := c.tryPayloadArg(x)
+		if id == nil || tmpl != nil || i < 0 {
+			return nil, nil, nil, nil
+		}
+		return id, append(path, i), nil, owner
 	case *ast.FieldAccess:
 		id, path, tmpl, owner := c.litPlace(x.Target)
 		if id == nil {
@@ -2327,7 +2349,7 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(x.Base, path, visit)
 		}
 		return
-	case *ast.Index, *ast.FieldAccess:
+	case *ast.Index, *ast.FieldAccess, *ast.TryOp:
 		if parts := c.litCompositeReadParts(e); len(parts) > 0 {
 			for _, part := range parts {
 				c.walkLitInitParts(part, path, visit)
@@ -2509,6 +2531,13 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litIdents[x]; ll != nil {
 			return append(acc, ll), true
 		}
+	case *ast.TryOp:
+		if i, src := c.tryPayloadArg(x); i >= 0 {
+			if parts := c.litTagParts(x.Inner, len(src.Args)); i < len(parts) && parts[i] != nil && !parts[i].float {
+				return append(acc, parts[i]), true
+			}
+		}
+		return c.litReadLocals(x, acc, false)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
 			return append(acc, ll), true
@@ -2580,7 +2609,9 @@ func (c *checker) litReadLocals(e ast.Expr, acc []*litLocal, float bool) ([]*lit
 		return acc, false
 	}
 	locals, open := c.litPartLocalsAll([]argPart{{arg: source, path: path}}, nil, float)
-	if _, call := source.(*ast.Call); !open || call && len(locals) == 0 {
+	_, call := source.(*ast.Call)
+	_, literal := c.info.EnumConstructions[source]
+	if !open || call && !literal && len(locals) == 0 {
 		return acc, false
 	}
 	return append(acc, locals...), true
@@ -2612,6 +2643,11 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		if acc, open := c.litReadLocals(x, acc, true); open {
+			return acc, true
+		}
+		return c.litFloatCallLocals(x, acc)
+	case *ast.TryOp:
 		if acc, open := c.litReadLocals(x, acc, true); open {
 			return acc, true
 		}
@@ -3833,7 +3869,7 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 			return nil
 		}
 	case *ast.Binary, *ast.Unary, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
-	case *ast.FieldAccess, *ast.Index:
+	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 	default:
 		return nil
 	}
@@ -3863,6 +3899,12 @@ func (c *checker) readSource(e ast.Expr, path []int) (ast.Expr, []int) {
 			return nil, nil
 		}
 		return c.readSource(x.Array, append([]int{0}, path...))
+	case *ast.TryOp:
+		i, _ := c.tryPayloadArg(x)
+		if i < 0 {
+			return nil, nil
+		}
+		return c.readSource(x.Inner, append([]int{i}, path...))
 	case *ast.FieldAccess:
 		if k, err := strconv.Atoi(x.Field); err == nil {
 			return c.readSource(x.Target, append([]int{k}, path...))
@@ -3886,8 +3928,9 @@ func (c *checker) readSource(e ast.Expr, path []int) (ast.Expr, []int) {
 	return e, path
 }
 
-// readsLiteralPart is true for a read of a tuple, array or struct literal, such
-// as `[x, 2][0]`, and for arithmetic on one.
+// readsLiteralPart is true for a read of a tuple, array or struct literal or of
+// a constructor call, such as `[x, 2][0]` and `Some(x)?`, and for arithmetic on
+// one.
 func (c *checker) readsLiteralPart(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Unary:
@@ -3896,6 +3939,9 @@ func (c *checker) readsLiteralPart(e ast.Expr) bool {
 		return c.readsLiteralPart(x.Left) || c.readsLiteralPart(x.Right)
 	}
 	source, path := c.readSource(e, nil)
+	if _, ok := c.info.EnumConstructions[source]; ok {
+		return len(path) > 0
+	}
 	switch source.(type) {
 	case *ast.ArrayLit, *ast.StructLit, *ast.TupleLit:
 		return len(path) > 0
@@ -4767,7 +4813,7 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 			}
 			return
 		}
-	case *ast.Call, *ast.Index, *ast.FieldAccess:
+	case *ast.Call, *ast.Index, *ast.FieldAccess, *ast.TryOp:
 		if cast := c.numericCasts[x]; cast != nil && isFloat(cast.Target) {
 			cast.Target = ast.FloatType{Width: hf.NormalWidth()}
 			return
@@ -4791,7 +4837,7 @@ func (c *checker) noteArmLocals(e ast.Expr) {
 	case *ast.Binary:
 		c.noteArmLocals(x.Left)
 		c.noteArmLocals(x.Right)
-	case *ast.Call, *ast.Index, *ast.FieldAccess:
+	case *ast.Call, *ast.Index, *ast.FieldAccess, *ast.TryOp:
 		if locals, open := c.litTreeLocals(x, nil); open && len(locals) > 0 {
 			if c.armLocals == nil {
 				c.armLocals = map[ast.Expr]*litLocal{}
