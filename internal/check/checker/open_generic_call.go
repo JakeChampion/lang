@@ -754,14 +754,19 @@ func (c *checker) mayLeaveTypeParamOpen(call *ast.Call, s *scope) bool {
 }
 
 // givesOpenCall reports that e is a call that leaves a type parameter open,
-// or an array, a tuple or a value block that gives such a call as a value. It
-// is true for each operand of `?`, which can be a method call.
+// or an array, a tuple, a value block or a sign that gives such a call as a
+// value. It is true for each operand of `?`, which can be a method call.
 func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *ast.Call:
 		return c.leavesTypeParamOpen(n, s)
 	case *ast.TryOp:
 		return true
+	case *ast.Unary:
+		if call, ok := n.Operand.(*ast.Call); ok {
+			return c.mayLeaveTypeParamOpen(call, s)
+		}
+		return c.givesOpenCall(n.Operand, s)
 	case *ast.IfExpr:
 		return c.givesOpenCall(n.Then, s) || c.givesOpenCall(n.Else, s)
 	case *ast.MatchExpr:

@@ -169,6 +169,7 @@ a_record_text_grows_only_where_no_other_holder_sees_it 0
 a_record_lent_to_a_function_that_parks_survives 4
 # The blocks are the pool of the task runtime (asmcore.rt_src_task).
 a_record_with_a_finalizer_survives_a_park 4
+a_sign_operand_takes_the_type_of_its_place 0
 a_struct_at_its_last_use_keeps_the_arrays_of_its_other_holders 0
 a_struct_literal_infers_from_an_array_of_open_values 0
 a_struct_literal_joins_integer_and_float_fields 0
