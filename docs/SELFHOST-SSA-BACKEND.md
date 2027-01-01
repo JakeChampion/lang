@@ -554,6 +554,11 @@ A slot of a closure environment holds 32 bits on wasm. A captured struct of 64
 bits keeps its box in the environment, and the body of the closure reads the
 number. The environment of a `once` closure keeps the box for each width.
 
+With `-g`, a binding keeps the type that the program gives it
+(`ssasem.DebugName`), and the function keeps a schema for that type. So a
+debugger shows `StreamId`, `Option[StreamId]` and the members of each.
+`TestDWARFNewtypeVars` pins this.
+
 `FERN_DEBUG_NO_NEWTYPES=1` turns the pass off. `TestSelfHostNewtypes` pins the
 values and the allocations on three targets.
 

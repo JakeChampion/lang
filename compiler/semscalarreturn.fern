@@ -1842,7 +1842,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
   }
   // A binding of `p` goes on as the pieces that hold its parts.
   let dbg_vals: i32[] = [];
-  let dbg_names: string[] = [];
+  let dbg_names: ssasem.DebugName[] = [];
   let gone = __alloc_bool(f.graph.nvals).with(p, true);
   let dbg_pieces = ssasem.pieces_kept(f.dbg_pieces, gone);
   dbg_pieces = ssasem.repieced(dbg_pieces, moved_all(map, ssasem.piece_values(dbg_pieces)));
@@ -1851,7 +1851,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       dbg_vals = dbg_vals.append(moved(map, f.dbg_vals[i]));
       dbg_names = dbg_names.append(f.dbg_names[i]);
     } else {
-      dbg_pieces = dbg_pieces.append(ssasem.DebugPieces { name: f.dbg_names[i], ty: f.params[p], values: consecutive(p, types.len()) });
+      dbg_pieces = dbg_pieces.append(ssasem.DebugPieces { binding: f.dbg_names[i], ty: f.params[p], values: consecutive(p, types.len()) });
     }
   }
   let nvals = if joined { f.graph.nvals + extra + 1 } else { f.graph.nvals + extra };

@@ -107,7 +107,8 @@ zero wraps to the type's maximum.
 ```
 
 A `usize` literal can be anything up to `u64::MAX`; on wasm32 one past
-`u32::MAX` does not fit and the wasm backend refuses it. A cast into
+`u32::MAX` does not fit, and a build for that target gives E047 at the
+literal if the program reaches it. A cast into
 `usize` extends the source to 64 bits by its own signedness and wraps
 that to the pointer width. A checked cast (`as? usize`) accepts only
 values representable at that width. For example, `4294967296u64 as? usize`

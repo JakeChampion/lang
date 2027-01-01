@@ -14,10 +14,12 @@ import (
 
 // jobsProg is large enough for each of four processes to emit a part of it.
 // The functions share strings and constant arrays across the parts. Each one
-// calls the clock, which has a different runtime body on Darwin.
+// calls the clock, which has a different runtime body on Darwin. The first
+// function reads the allocation count and the last one makes a record.
 func jobsProg(n int) string {
 	var b strings.Builder
-	b.WriteString("const TABLE: i32[] = [3, 1, 4, 1, 5, 9, 2, 6];\n")
+	b.WriteString("const TABLE: i32[] = [3, 1, 4, 1, 5, 9, 2, 6];\nstruct Quad { a: i64, b: i64, c: i64, d: i64 }\n")
+	b.WriteString("@noinline function allocs(): i64 { return __heap_alloc_count(); }\n")
 	for i := 0; i < n; i++ {
 		fmt.Fprintf(&b, `@noinline function part_%d(xs: i32[], name: string): string {
   let total = 0;
@@ -31,7 +33,10 @@ func jobsProg(n int) string {
 }
 `, i, i%7+2, i+1, i%50, i, i%9, i)
 	}
+	b.WriteString("@noinline function quad(i: i32): Quad { return Quad { a: i as i64, b: 2i64, c: 3i64, d: 4i64 }; }\n")
+	b.WriteString("@noinline function via(f: (i32) => Quad, i: i32): i64 { return f(i).c; }\n")
 	b.WriteString("function main(): i32 {\n  let xs = [5, 12, 7, 30, 41, 18];\n  let n = 0;\n")
+	b.WriteString("  if (allocs() < 0i64 || via(quad, 1) != 3i64) { return 1; }\n")
 	for i := 0; i < n; i++ {
 		fmt.Fprintf(&b, "  n += part_%d(xs, \"a\").len();\n", i)
 	}
@@ -135,6 +140,12 @@ func TestSelfHostJobsKeepTheDiagnostics(t *testing.T) {
 			}
 			return "struct Level[T] { v: T }\nfunction deep[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  return deep(Level[T] { v: x }, n - 1);\n}\nfunction start(): i32 { return deep(1, 3); }\n"
 		}), []string{"E107"}},
+		{"instance body", badJobsProg(700, func(i int) string {
+			if i != 350 {
+				return ""
+			}
+			return "function wrong[T](x: T): T { let n: string = x; return x; }\nfunction start(): i32 { return wrong(1); }\n"
+		}), []string{"E003"}},
 	}
 	for _, p := range progs {
 		src := filepath.Join(dir, p.name+".fern")
@@ -160,6 +171,37 @@ func TestSelfHostJobsKeepTheDiagnostics(t *testing.T) {
 				if many, got := run(jobs); many != one || got != status {
 					t.Errorf("%s %s: -jobs %s changes the diagnostics (exit %d and %d):\n%s\nwant:\n%s", p.name, form[0], jobs, status, got, many, one)
 				}
+			}
+		}
+	}
+}
+
+// TestSelfHostJobsKeepTheLaneRefusal compiles two functions that the emitter
+// refuses, far from each other. Each count of processes reports the first one.
+func TestSelfHostJobsKeepTheLaneRefusal(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "lanes.fern")
+	prog := badJobsProg(400, func(i int) string {
+		if i != 20 && i != 380 {
+			return ""
+		}
+		return fmt.Sprintf("@noinline function late_%d(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, v: f64x2): f64 { return __f64x2_lane(v, 1) + ((a + h) as f64); }\n", i)
+	})
+	call := func(i int) string {
+		return fmt.Sprintf("  if (late_%d(1, 2, 3, 4, 5, 6, 7, 8, __f64x2_splat(0.5)) < 0.0) { return 2; }\n", i)
+	}
+	prog = strings.Replace(prog, "  let n = 0;\n", "  let n = 0;\n"+call(20)+call(380), 1)
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		want := "fern: error: late_20: parameter 8: a lane value crosses a call only as one of the first "
+		for _, jobs := range []string{"1", "2", "4"} {
+			cmd := exec.Command(h.cli, "-jobs", jobs, "-target", target, "-o", filepath.Join(dir, "lanes"), src, h.stdlib)
+			out, _ := cmd.CombinedOutput()
+			if got := string(out); !strings.HasPrefix(got, want) || strings.Count(got, "\n") != 1 || cmd.ProcessState.ExitCode() != 3 {
+				t.Errorf("%s -jobs %s: exit %d, output %q, want one line with %q", target, jobs, cmd.ProcessState.ExitCode(), got, want)
 			}
 		}
 	}

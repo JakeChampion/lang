@@ -606,7 +606,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
   // A debug binding on a value of the body has no one value in the copies, so it goes.
   let inner = body_values(g, c);
   let dbg: i32[] = [];
-  let dbg_names: string[] = [];
+  let dbg_names: ssasem.DebugName[] = [];
   for di in 0..cp.values.dbg_vals.len() {
     let v = cp.values.dbg_vals[di];
     if !is_marked(inner, v) {

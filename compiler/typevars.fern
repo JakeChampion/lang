@@ -335,7 +335,7 @@ function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
       return ast.ExprSlice(ast.ExprSlice { ...sl, ty: typeref.subst_ty(sl.ty, vars, cts) });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: typeref.subst_ty(fa.ty, vars, cts) });
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: typeref.subst_ty(fa.ty, vars, cts), obj_ty: typeref.subst_ty(fa.obj_ty, vars, cts) });
     },
     ast.ExprArray(ar) => {
       return ast.ExprArray(ast.ExprArray { ...ar, elem_ty: typeref.subst_ty(ar.elem_ty, vars, cts) });
