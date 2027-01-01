@@ -24505,7 +24505,7 @@ function literal_written_type(e: ast.Expr, t: typeinfo.Type): typeinfo.Type {
 // literal_parts_take is true when e of the type from can take the type to, and only its number literals change type.
 function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if type_eq(from, to) {
-    return true;
+    return coercible(from, to, s);
   }
   if int_literal_tree(e) || float_settled_tree(e) {
     return is_integer(to) || is_float(to);
