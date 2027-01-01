@@ -5,8 +5,6 @@ import "./typeinfo";
 import "./sourcepos";
 import "./util";
 import "./ir";
-import "./ir";
-import "./ir";
 
 pub struct Counted { f: ssasem.Func, changed: bool }
 

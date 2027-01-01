@@ -4,6 +4,6 @@
 import "std/android/audio";
 
 function main(): i32 {
-  let d = unsafe { audio.driven(48000, 2, 4194304 as usize, 0 as usize) };
+  let d = audio.driven(48000, 2, 4194304 as usize, 0 as usize);
   if d.start() { 0 } else { 1 }
 }

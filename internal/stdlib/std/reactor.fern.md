@@ -51,6 +51,8 @@ function main(): i32 {
 ```fern
 <<module introduction>>=
 // This module keeps a set of descriptors and reports the ones that are ready.
+
+import "std/signal";
 ```
 
 ### `the set`
@@ -96,13 +98,13 @@ pub function (r: Reactor) close(): i32 {
 <<signals>>=
 // Watches the signal `sig`. The descriptor that `unwatch_signal` takes, or a
 // negative error number.
-pub function (r: Reactor) watch_signal(sig: i32): i32 {
-  reactor_ctl(r.token, 4, sig, 0)
+pub function (r: Reactor) watch_signal(sig: signal.Signal): i32 {
+  reactor_ctl(r.token, 4, sig.number(), 0)
 }
 
 // Stops the watch of the signal `sig`. `fd` is the value from `watch_signal`.
-pub function (r: Reactor) unwatch_signal(sig: i32, fd: i32): i32 {
-  reactor_ctl(r.token, 5, sig, fd)
+pub function (r: Reactor) unwatch_signal(sig: signal.Signal, fd: i32): i32 {
+  reactor_ctl(r.token, 5, sig.number(), fd)
 }
 
 // Sends the exit of the parent process to this process as the signal 15.

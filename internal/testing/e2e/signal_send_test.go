@@ -15,7 +15,7 @@ function main(): i32 {
     // and signal 0 delivers nothing. The Ok proves the pid reaches the kernel
     // unfiltered: process_alive answers false for this same argument, because
     // a liveness question is about one process and this is not one.
-    match (signal.send(0, 0)) {
+    match (signal.probe(0)) {
         Ok(_) => {},
         Err(_) => { return 1; }
     }
@@ -24,7 +24,7 @@ function main(): i32 {
     // kill(2) returns has a named IoError variant, so each arrives as
     // Other(path, strerror, errno) — and the path is empty, because the primitive
     // never saw the text a caller parsed the pid out of.
-    match (signal.send(4194304, 0)) {
+    match (signal.probe(4194304)) {
         Ok(_) => { return 2; },
         Err(e) => {
             match (e) {
@@ -37,22 +37,8 @@ function main(): i32 {
         }
     }
 
-    // An impossible signal number against a target that DOES exist: EINVAL.
-    // The target has to exist for this to be portable - Linux looks the pid
-    // up first and answers ESRCH for a bad signal to a missing process, where
-    // Darwin validates the signal first and answers EINVAL (measured, both).
-    match (signal.send(0, 12345)) {
-        Ok(_) => { return 6; },
-        Err(e) => {
-            match (e) {
-                Other(p, msg, _) => {
-                    if (p.len() != 0) { return 7; }
-                    if (msg != "Invalid argument") { return 8; }
-                },
-                _ => { return 9; }
-            }
-        }
-    }
+    // A number that is no signal does not reach a send.
+    if let Some(_) = signal.of(12345) { return 6; }
     return 0;
 }
 `
@@ -69,7 +55,7 @@ function main(): i32 {
         // child that outlives the sleep is not read as a clean exit.
         exit(70);
     }
-    match (signal.send(pid, 9)) {
+    match (signal.send(pid, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }

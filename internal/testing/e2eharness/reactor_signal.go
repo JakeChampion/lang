@@ -51,21 +51,22 @@ function parent_exit(drv: async.RealDriver): i32 {
 	if mode == "wasm" {
 		deliver = ""
 	}
-	body := `    if (drv.watch_signal(sigusr1()) != 0) { return fail(2); }
+	body := `    if (drv.watch_signal(signal.sigusr1()) != 0) { return fail(2); }
     if (drv.wait(2, Some(time.duration_millis(20))).len() != 0) { return fail(3); }
     if (deliver() != 0) { return fail(4); }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(2000)));
-    if (got.len() < 2 || got[0] != 0 - sigusr1() || got[1] != 1) { return fail(5); }
+    if (got.len() < 2 || got[0] != -signal.sigusr1().number() || got[1] != 1) { return fail(5); }
     if (drv.wait(2, Some(time.duration_millis(20))).len() != 0) { return fail(6); }
     if (deliver() != 0) { return fail(4); }
     got = drv.wait(2, Some(time.duration_millis(2000)));
-    if (got.len() < 2 || got[0] != 0 - sigusr1()) { return fail(7); }
-    if (drv.unwatch_signal(sigusr1()) != 0) { return fail(8); }
-    if (drv.watch_signal(sigusr1()) != 0) { return fail(9); }
-    if (drv.unwatch_signal(sigusr1()) != 0) { return fail(10); }
+    if (got.len() < 2 || got[0] != -signal.sigusr1().number()) { return fail(7); }
+    if (drv.unwatch_signal(signal.sigusr1()) != 0) { return fail(8); }
+    if (drv.watch_signal(signal.sigusr1()) != 0) { return fail(9); }
+    if (drv.unwatch_signal(signal.sigusr1()) != 0) { return fail(10); }
 `
 	imports := `import "core/int";
 import "std/async";
+import "std/signal";
 import "std/time";
 `
 	switch mode {
@@ -79,7 +80,7 @@ import "std/time";
 		body += `    if (drv.watch_parent() != 0) { return fail(12); }
 `
 	case "wasm":
-		body = `    if (drv.watch_signal(10) != 0 - 58) { return fail(1); }
+		body = `    if (drv.watch_signal(signal.sigusr1()) != 0 - 58) { return fail(1); }
     if (drv.watch_parent() != 0 - 58) { return fail(12); }
 `
 	}
@@ -89,11 +90,6 @@ function fail(n: i32): i32 {
     return n;
 }
 ` + deliver + `
-
-function sigusr1(): i32 {
-    if (target_os() == "darwin") { return 30; }
-    return 10;
-}
 
 function main(): i32 {
     let drv: async.RealDriver = async.real_driver();

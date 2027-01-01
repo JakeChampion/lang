@@ -1,60 +1,97 @@
+import "core/cmp";
+import "std/option";
 import "std/string";
 import "std/array";
 import "std/i32";
 import "std/u8";
 import "std/signal";
 
-pub function names(): string[] {
+function names(): string[] {
   if target_os() == "darwin" {
     return ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "EMT", "FPE", "KILL", "BUS", "SEGV", "SYS", "PIPE", "ALRM", "TERM", "URG", "STOP", "TSTP", "CONT", "CHLD", "TTIN", "TTOU", "IO", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "INFO", "USR1", "USR2"];
   }
   ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM", "STKFLT", "CHLD", "CONT", "STOP", "TSTP", "TTIN", "TTOU", "URG", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "POLL", "PWR", "SYS"]
 }
 
-pub function rt_min(): i32 {
+function rt_min(): i32 {
   if target_os() == "darwin" {
     return 0;
   }
   34
 }
 
-pub function rt_max(): i32 {
+function rt_max(): i32 {
   if target_os() == "darwin" {
     return 0;
   }
   64
 }
 
-pub function highest(): i32 {
+function highest(): i32 {
   if rt_max() != 0 {
     return rt_max();
   }
   names().len()
 }
 
-pub function name(n: i32): string {
-  if n == 0 {
-    return "EXIT";
+// What a SIGNAL operand names. The number 0, or EXIT, is no signal: a send of
+// it only asks whether the process can get one.
+@derive(cmp.Eq)
+pub enum Operand { Exit, Sent(signal.Signal) }
+
+// The signals of the host in the order of their numbers.
+pub function all(): signal.Signal[] {
+  let out: signal.Signal[] = [];
+  for n in 1..highest() + 1 {
+    if let Some(sig) = signal.of(n) {
+      out = out.append(sig);
+    }
   }
+  out
+}
+
+// The real-time signals of the host.
+pub function realtime(): signal.Signal[] {
+  let lo = rt_min();
+  if lo == 0 { [] } else { all().filter((s: signal.Signal): bool => s.number() >= lo) }
+}
+
+pub function (o: Operand) number(): i32 {
+  match o {
+    Exit => 0,
+    Sent(sig) => sig.number(),
+  }
+}
+
+pub function (o: Operand) label(): Option[string] {
+  match o {
+    Exit => Some("EXIT"),
+    Sent(sig) => name(sig),
+  }
+}
+
+// The name of `sig` with no SIG, or None for a number that has no name.
+pub function name(sig: signal.Signal): Option[string] {
+  let n = sig.number();
   let ns = names();
-  if n >= 1 && n <= ns.len() {
-    return ns[n - 1];
+  if n <= ns.len() {
+    return Some(ns[n - 1]);
   }
   let lo = rt_min();
   let hi = rt_max();
   if lo == 0 || n < lo || n > hi {
-    return "";
+    return None;
   }
   if n == lo {
-    return "RTMIN";
+    return Some("RTMIN");
   }
   if n == hi {
-    return "RTMAX";
+    return Some("RTMAX");
   }
   if n - lo <= hi - n {
-    return "RTMIN+" + (n - lo).to_string();
+    return Some("RTMIN+" + (n - lo).to_string());
   }
-  "RTMAX-" + (hi - n).to_string()
+  Some("RTMAX-" + (hi - n).to_string())
 }
 
 function descriptions(): string[] {
@@ -64,16 +101,14 @@ function descriptions(): string[] {
   ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/breakpoint trap", "Aborted", "Bus error", "Floating point exception", "Killed", "User defined signal 1", "Segmentation fault", "User defined signal 2", "Broken pipe", "Alarm clock", "Terminated", "Stack fault", "Child exited", "Continued", "Stopped (signal)", "Stopped", "Stopped (tty input)", "Stopped (tty output)", "Urgent I/O condition", "CPU time limit exceeded", "File size limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window changed", "I/O possible", "Power failure", "Bad system call"]
 }
 
-pub function description(n: i32): string {
+pub function (o: Operand) description(): string {
   let dar = target_os() == "darwin";
-  if n == 0 {
-    if dar {
-      return "Unknown signal: 0";
-    }
-    return "Unknown signal 0";
-  }
+  let Sent(sig) = o else {
+    return if dar { "Unknown signal: 0" } else { "Unknown signal 0" };
+  };
+  let n = sig.number();
   let ds = descriptions();
-  if n >= 1 && n <= ds.len() {
+  if n <= ds.len() {
     if dar {
       return ds[n - 1] + ": " + n.to_string();
     }
@@ -100,15 +135,10 @@ function alternate_values(): i32[] {
   [6, 29, 17]
 }
 
-pub function number(s: string): i32 {
-  if s.len() == 0 {
-    return 0;
-  }
-  let bare = upper(s);
-  if bare.starts_with("SIG") {
-    bare = slice_unchecked(bare, 3, bare.len()) + "";
-  }
-  table_number(bare)
+// The signal with the name `bare`, or None when the host does not have it. The
+// name has capital letters and no SIG.
+pub function named(bare: string): Option[signal.Signal] {
+  signal.of(table_number(bare))
 }
 
 function table_number(bare: string): i32 {
@@ -178,7 +208,13 @@ function str2signum(bare: string): i32 {
   -1
 }
 
-pub function operand2sig(operand: string): i32 {
+pub function operand2sig(operand: string): Option[Operand] {
+  let n = operand_number(operand);
+  if n == 0 { Some(Exit) } else { signal.of(n).map((s: signal.Signal): Operand => Sent(s)) }
+}
+
+// The number of the signal that `operand` names, or -1.
+function operand_number(operand: string): i32 {
   if operand.len() == 0 {
     return -1;
   }
@@ -244,11 +280,11 @@ function realtime_number(bare: string): i32 {
   n
 }
 
-pub function die_of(sig: i32): () {
+pub function die_of(sig: signal.Signal): () {
   let _ = signal.default(sig);
-  signal.unblock(signal.bit(sig));
+  signal.unblock(signal.set_of([sig]));
   let _ = signal.raise(sig);
-  exit(128 + sig);
+  exit(128 + sig.number());
 }
 
 function upper(s: string): string {

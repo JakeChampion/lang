@@ -6,7 +6,6 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
 import "std/string";
 
 // A dyn call has one test for each arm. A call with many arms goes to a

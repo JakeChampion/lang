@@ -39,15 +39,12 @@ function interrupted(r: Reader): i32 {
 }
 
 function main(): i32 {
-    let usr1: i32 = 10;
-    if (target_os() == "darwin") { usr1 = 30; }
+    let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     if (signal.disposition(usr1) != Some(signal.Caught)) { return 11; }
     if (signal.taken(usr1)) { return 12; }
     // The kernel's EINVAL for what cannot be caught, and for no signal.
-    if (!refused(signal.catch_interrupting(9), 22)) { return 13; }
-    if (!refused(signal.catch_interrupting(0), 22)) { return 14; }
-    if (!refused(signal.catch_interrupting(65), 22)) { return 15; }
+    if (!refused(signal.catch_interrupting(signal.SIGKILL), 22)) { return 13; }
     let r: Reader = stdin();
     print("ready");
     let rc: i32 = interrupted(r);
@@ -79,8 +76,7 @@ import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    let usr1: i32 = 10;
-    if (target_os() == "darwin") { usr1 = 30; }
+    let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     let pid: i32 = process.fork();
     if (pid < 0) { return 11; }
@@ -91,7 +87,7 @@ function main(): i32 {
     print("ready");
     if (process.wait_code(pid) != 0 - 4) { return 12; }
     if (!signal.taken(usr1)) { return 13; }
-    match (signal.send(pid, 9)) {
+    match (signal.send(pid, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 14; }
     }
@@ -281,9 +277,9 @@ func TestWASMSignalCatchInterruptingTakesNothing(t *testing.T) {
 import "std/signal";
 function main(): i32 {
     let n: i32 = 40;
-    if (signal.catch_interrupting(2).is_err()) { return 1; }
+    if (signal.catch_interrupting(signal.SIGINT).is_err()) { return 1; }
     n = n + 1;
-    if (signal.taken(2)) { return 2; }
+    if (signal.taken(signal.SIGINT)) { return 2; }
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -293,7 +289,7 @@ function main(): i32 {
 
 func TestWASMSignalCatchInterruptingCapability(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/signal";
-function main(): i32 { let _ = signal.catch_interrupting(2); return 0; }`)
+function main(): i32 { let _ = signal.catch_interrupting(signal.SIGINT); return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

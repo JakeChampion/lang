@@ -5,9 +5,6 @@ import "./ssasem";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 
 pub function shared_quotients(f: ssasem.Func): ssasem.Func {
   let divisor = shared_divisors(f);

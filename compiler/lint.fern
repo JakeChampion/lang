@@ -8,6 +8,7 @@ import "./printer";
 import "./typeinfo";
 import "./util";
 import "core/cmp";
+import "std/array";
 import "std/string";
 import "std/option";
 
@@ -22,6 +23,10 @@ pub const MODERN: string = "modern-form";
 pub const UNREACHABLE: string = "unreachable-code";
 
 pub const ADDRESS: string = "address-field";
+
+pub const IMPORTS: string = "duplicate-import";
+
+const RULES: string[] = [COMPLEXITY, RISK, MODERN, UNREACHABLE, ADDRESS, IMPORTS];
 
 const DEFAULT_MAX: i32 = 10;
 
@@ -50,14 +55,15 @@ pub struct Config {
   modern: Severity,
   unreachable: Severity,
   address: Severity,
+  imports: Severity,
 }
 
 pub function default_config(): Config {
-  Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn, address: Allow }
+  Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn, address: Allow, imports: Warn }
 }
 
 pub function known_rules(): string {
-  "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE + ", " + ADDRESS
+  "known rules: " + RULES.join(", ")
 }
 
 function parse_severity(v: string): Option[Severity] {
@@ -75,11 +81,11 @@ function severity_name(sev: Severity): string {
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
 function option_rule_error(dotted: string, rule: string): string {
-  if rule == MODERN || rule == UNREACHABLE || rule == ADDRESS {
-    return "lint option " + dotted + ": " + rule + " has no options";
+  if !util.has_str(RULES, rule) {
+    return "unknown lint rule \"" + rule + "\" (" + known_rules() + ")";
   }
   if rule != COMPLEXITY && rule != RISK {
-    return "unknown lint rule \"" + rule + "\" (" + known_rules() + ")";
+    return "lint option " + dotted + ": " + rule + " has no options";
   }
   ""
 }
@@ -133,6 +139,9 @@ pub function set_pair(c: Config, key: string, value: string): (Config, string) {
   if key == ADDRESS {
     return (Config { ...c, address: sev }, "");
   }
+  if key == IMPORTS {
+    return (Config { ...c, imports: sev }, "");
+  }
   if key != COMPLEXITY {
     return (c, "unknown lint rule \"" + key + "\" (" + known_rules() + ")");
   }
@@ -152,6 +161,8 @@ pub function rules_listing(): string {
     + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n"
     + ADDRESS + "  [allow]\n"
     + "    a public struct with a `usize` field that is not `opaque`, so another module can build it with a forged address\n"
+    + IMPORTS + "  [warn]\n"
+    + "    an import that the file already has\n"
 }
 
 pub function score(fd: ast.FuncDecl): i32 {
@@ -444,7 +455,7 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
       continue;
     }
     for r in names {
-      if !util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE, ADDRESS], r) {
+      if !util.has_str(RULES, r) {
         sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "`allow` names no such lint rule: \"" + r + "\"", known_rules())) };
         continue;
       }
@@ -590,6 +601,9 @@ pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comm
   }
   if c.address != Allow {
     out = address_findings(c, file, m, sup, out);
+  }
+  if c.imports != Allow {
+    out = import_findings(c, file, m, sup, out);
   }
   let cf = cover_of(cover, file);
   if c.risk != Allow && cf >= 0 {
@@ -764,6 +778,21 @@ function address_findings(c: Config, file: string, m: ast.Module, sup: Suppressi
         out = out.append(Finding { rule: ADDRESS, severity: c.address, file: file, line: sd.line, col: sd.col, msg: "public struct " + sd.name + " has the `usize` field " + f.name + " and is not opaque: another module can build it with a forged address", help: "write `pub opaque struct`, and give it an `unsafe` function that builds it from the number", value: 0 });
         break;
       }
+    }
+  }
+  out
+}
+
+// One finding for each import of a path that an earlier import of the file
+// gives the same name. A re-export can add names, so it does not count.
+function import_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+  for i in 1..m.imports.len() {
+    let im = m.imports[i];
+    if im.line == 0 || im.is_reexport || allows(sup, IMPORTS, im.line) {
+      continue;
+    }
+    if m.imports.slice(0, i).any((e: ast.Import): bool => !e.is_reexport && e.line > 0 && e.path == im.path && e.alias == im.alias) {
+      out = out.append(Finding { rule: IMPORTS, severity: c.imports, file: file, line: im.line, col: im.col, msg: "the file already imports \"" + im.path + "\"", help: "delete it", value: 0 });
     }
   }
   out

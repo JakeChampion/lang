@@ -1432,6 +1432,9 @@ type StructLit struct {
 	// VariantModule is the module of `mod.V { … }` when mod gives two enums
 	// that declare V.
 	VariantModule string
+	// ConstModule is the module of the const whose initializer wrote the
+	// literal. Each read of the const copies the literal into its own module.
+	ConstModule string
 }
 
 type TupleLit struct {

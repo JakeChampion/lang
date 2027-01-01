@@ -9,7 +9,6 @@ import "./sourcepos";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
 
 pub struct Threaded { f: ssasem.Func, changed: i32 }
 

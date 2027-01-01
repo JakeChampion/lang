@@ -354,7 +354,7 @@ function expr_field_access_left(a: ast.ExprFieldAccess, b: ast.ExprFieldAccess, 
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.const_read != b.const_read || a.display != b.display || a.field != b.field || a.ty != b.ty {
+  if a.line != b.line || a.col != b.col || a.const_read != b.const_read || a.display != b.display || a.field != b.field || a.ty != b.ty || a.obj_ty != b.obj_ty {
     return -1;
   }
   expr_left(a.obj, b.obj, left - 1)

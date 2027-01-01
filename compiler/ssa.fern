@@ -6,7 +6,6 @@ import "./util";
 import "./ssafixed";
 import "./ir";
 import "std/string";
-import "core/cmp";
 
 // `ir_kind` is the IR kind of a lifted binary or lane instruction. It is
 // `ir.NoKind` when the instruction has no IR kind. `counted` marks a load that gives its

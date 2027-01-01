@@ -13,14 +13,6 @@ import "./ownership";
 import "./ssabytes";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "std/string";
 import "std/option";
 
