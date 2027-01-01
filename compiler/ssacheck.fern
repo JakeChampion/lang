@@ -113,16 +113,15 @@ function values_read(f: ssa.SFunc): bool[] {
       work = work.append(ssa.term_read(b.term));
     }
   }
-  let k = 0;
-  while k < work.len() {
-    let v = work[k];
+  while work.len() > 0 {
+    let v = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
     if !read[v] {
       read = read.with(v, true);
       if phi[v] >= 0 {
         work = util.append_all(work, phis[phi[v]].args);
       }
     }
-    k += 1;
   }
   read
 }
