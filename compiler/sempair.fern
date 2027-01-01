@@ -3251,35 +3251,45 @@ function spliced_modes(modes: passing.Mode[], at: i32, parts: typeinfo.Type[]): 
 // A record, or a variant of an enum, whose fields of scalar records or Options
 // are laid out in its own box, each as its parts. `flat` marks those fields, and
 // `at` is where each old field starts in `laid`.
-struct Relay { key: string, old: semrecords.Field[], flat: bool[], parts: typeinfo.Type[][], payloads: typeinfo.Type[][], laid: semrecords.Field[], at: i32[] }
+struct Relay { ty: typeinfo.Type, name: string, old: semrecords.Field[], flat: bool[], parts: typeinfo.Type[][], payloads: typeinfo.Type[][], laid: semrecords.Field[], at: i32[] }
 
-pub struct Layout { keys: util.NameIndex, list: Relay[] }
+// The layouts of the boxes in `list`. Those of the type `types.types[i]` start
+// at `start[i]` and are together.
+pub struct Layout { types: semtypes.TypeIndex, start: i32[], list: Relay[] }
 
 pub function no_layout(): Layout {
-  Layout { keys: util.name_index([]), list: [] }
+  Layout { types: semtypes.no_types(), start: [], list: [] }
 }
 
-function laid_index(lay: Layout, t: typeinfo.Type): i32 {
-  if lay.list.len() == 0 {
-    return -1;
+function layout_of(list: Relay[]): Layout {
+  let types = semtypes.no_types();
+  let start: i32[] = [];
+  for k in 0..list.len() {
+    if k == 0 || !semtypes.equal(list[k - 1].ty, list[k].ty) {
+      types = semtypes.with_type(types, list[k].ty);
+      start = start.append(k);
+    }
   }
-  if let typeinfo.TypeStruct(_) = t {
-    return lay.keys.find(ssasem.type_key(t));
-  }
-  -1
+  Layout { types: types, start: start, list: list }
 }
 
-// The key in a Layout of variant `name` of enum `t`. No record has such a key.
-function variant_box(t: typeinfo.Type, name: string): string {
-  ssasem.type_key(t) + "::" + name
+// The entries of `lay.list` for the type t.
+function boxes_of(lay: Layout, t: typeinfo.Type): (i32, i32) {
+  let at = lay.types.find(t);
+  if at < 0 {
+    return (0, 0);
+  }
+  (lay.start[at], if at + 1 < lay.start.len() { lay.start[at + 1] } else { lay.list.len() })
 }
 
-function laid_variant(lay: Layout, t: typeinfo.Type, name: string): i32 {
-  if lay.list.len() == 0 {
-    return -1;
-  }
-  if let typeinfo.TypeUnion(_) = t {
-    return lay.keys.find(variant_box(t, name));
+// The entry for the variant `name` of the type t, or for a record with the
+// name "". It is -1 without one.
+function box_index(lay: Layout, t: typeinfo.Type, name: string): i32 {
+  let (from, to) = boxes_of(lay, t);
+  for k in from..to {
+    if lay.list[k].name == name {
+      return k;
+    }
   }
   -1
 }
@@ -3287,10 +3297,10 @@ function laid_variant(lay: Layout, t: typeinfo.Type, name: string): i32 {
 // The laid-out record or variant that `ins` builds, or -1.
 function built_index(f: ssasem.Func, lay: Layout, ins: ssa.SInst): i32 {
   if ins.kind_tag == ssa.RecordNewSem {
-    return laid_index(lay, f.values[ins.result]);
+    return box_index(lay, f.values[ins.result], "");
   }
   if ins.kind_tag == ssa.VariantNewSem {
-    return laid_variant(lay, f.values[ins.result], ins.str);
+    return box_index(lay, f.values[ins.result], ins.str);
   }
   -1
 }
@@ -3301,10 +3311,10 @@ function read_index(f: ssasem.Func, lay: Layout, ins: ssa.SInst): i32 {
     return -1;
   }
   if ins.kind_tag == ssa.RecordGetSem {
-    return laid_index(lay, f.values[ins.args[0]]);
+    return box_index(lay, f.values[ins.args[0]], "");
   }
   if ins.kind_tag == ssa.VariantGetSem {
-    return laid_variant(lay, f.values[ins.args[0]], ins.str);
+    return box_index(lay, f.values[ins.args[0]], ins.str);
   }
   -1
 }
@@ -3349,7 +3359,6 @@ pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[])
 function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let seen = union_members(funcs);
   let list: Relay[] = [];
-  let keys: string[] = [];
   let read: i32[] = [];
   for i in 0..funcs.len() {
     if !rewrite[i] {
@@ -3363,10 +3372,11 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
         continue;
       }
       seen = util.grown(seen, key);
-      let r = relay_of(f, rec.fields, key);
-      if laid_candidate(f, rec) && util.any_true(r.flat) {
-        list = list.append(r);
-        keys = keys.append(key);
+      if laid_candidate(f, rec) {
+        let r = relay_of(f, rec.fields, rec.ty, "");
+        if util.any_true(r.flat) {
+          list = list.append(r);
+        }
       }
     }
     for at in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
@@ -3381,12 +3391,11 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
       }
       for r in variant_relays(f, e) {
         list = list.append(r);
-        keys = keys.append(r.key);
       }
     }
     read = semrecords.with_read(read, f.records, f.enums);
   }
-  Layout { keys: util.name_index(keys), list: list }
+  layout_of(list)
 }
 
 // The keys of the records that are members of a union. A union reads the
@@ -3433,7 +3442,7 @@ function variant_relays(f: ssasem.Func, e: semrecords.Enum): Relay[] {
   }
   let out: Relay[] = [];
   for v in e.variants {
-    let r = relay_of(f, v.fields, variant_box(e.ty, v.name));
+    let r = relay_of(f, v.fields, e.ty, v.name);
     if util.any_true(r.flat) && (!returns || r.parts[0].len() == 1 && fits_part(r.parts[0][0])) {
       out = out.append(r);
     }
@@ -3441,7 +3450,7 @@ function variant_relays(f: ssasem.Func, e: semrecords.Enum): Relay[] {
   out
 }
 
-function relay_of(f: ssasem.Func, fields: semrecords.Field[], key: string): Relay {
+function relay_of(f: ssasem.Func, fields: semrecords.Field[], ty: typeinfo.Type, name: string): Relay {
   let flat: bool[] = [];
   let parts: typeinfo.Type[][] = [];
   let payloads: typeinfo.Type[][] = [];
@@ -3451,7 +3460,7 @@ function relay_of(f: ssasem.Func, fields: semrecords.Field[], key: string): Rela
     parts = parts.append(p);
     payloads = payloads.append(semscalarreturn.option_payload(f, fl.ty));
   }
-  Relay { key: key, old: fields, flat: flat, parts: parts, payloads: payloads, laid: fields, at: [] }
+  Relay { ty: ty, name: name, old: fields, flat: flat, parts: parts, payloads: payloads, laid: fields, at: [] }
 }
 
 // Drops every record and variant that code outside these bodies could see: one
@@ -3469,17 +3478,16 @@ function unexposed(lay0: Layout, funcs: ssasem.Func[], ix: util.NameIndex, rewri
 
 function unexposed_in(lay0: Layout, f: ssasem.Func, ix: util.NameIndex, rewrite: bool[]): Layout {
   let lay = lay0;
-  let seen = util.name_index([]);
+  let seen = semtypes.no_types();
   for b in f.graph.blocks {
     for ins in b.insts {
       if !exposes(ins, ix, rewrite) {
         continue;
       }
       for t in operand_types(f, ins) {
-        let key = ssasem.type_key(t);
-        if !seen.has(key) {
-          seen = util.grown(seen, key);
-          lay = without_boxes(lay, reached_boxes(f, t));
+        if seen.find(t) < 0 {
+          seen = semtypes.with_type(seen, t);
+          lay = without_boxes(lay, with_held(semtypes.no_types(), f, t).types);
         }
       }
     }
@@ -3519,35 +3527,18 @@ function operand_types(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type[] {
   out
 }
 
-// The keys of the records and variants a value of type `t0` can hold. A function or a
-// dynamic value hides nothing here: its body, or the conversion to it, is
-// one of these bodies.
-function reached_boxes(f: ssasem.Func, t0: typeinfo.Type): string[] {
-  let out: string[] = [];
-  let seen = util.name_index([]);
-  let work: typeinfo.Type[] = [t0];
-  while work.len() > 0 {
-    let next: typeinfo.Type[] = [];
-    for t in work {
-      let key = ssasem.type_key(t);
-      if seen.has(key) {
-        continue;
-      }
-      seen = util.grown(seen, key);
-      if semrecords.find(f.records, t) >= 0 {
-        out = out.append(key);
-      }
-      let e = semrecords.find_enum(f.enums, t);
-      if e >= 0 {
-        for v in f.enums.list[e].variants {
-          out = out.append(variant_box(t, v.name));
-        }
-      }
-      next = util.append_all(next, held_types(f, t));
-    }
-    work = next;
+// `seen` with t and the types of the values that a value of type t can hold. A
+// function or a dynamic value hides nothing here: its body, or the conversion
+// to it, is one of these bodies.
+function with_held(own seen: semtypes.TypeIndex, f: ssasem.Func, t: typeinfo.Type): semtypes.TypeIndex {
+  if seen.find(t) >= 0 {
+    return seen;
   }
-  out
+  seen = semtypes.with_type(seen, t);
+  for x in held_types(f, t) {
+    seen = with_held(seen, f, x);
+  }
+  seen
 }
 
 function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -3592,12 +3583,12 @@ function variant_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   out
 }
 
-function without_boxes(lay: Layout, keys: string[]): Layout {
+function without_boxes(lay: Layout, types: typeinfo.Type[]): Layout {
   let list = lay.list;
-  for key in keys {
-    let r = lay.keys.find(key);
-    if r >= 0 {
-      list = list.with(r, Relay { ...list[r], flat: __alloc_bool(list[r].flat.len()) });
+  for t in types {
+    let (from, to) = boxes_of(lay, t);
+    for k in from..to {
+      list = list.with(k, Relay { ...list[k], flat: __alloc_bool(list[k].flat.len()) });
     }
   }
   Layout { ...lay, list: list }
@@ -3692,14 +3683,12 @@ function without_field(lay: Layout, fl: FieldRef): Layout {
 // one field per part, named after it.
 function settled(lay: Layout): Layout {
   let list: Relay[] = [];
-  let keys: string[] = [];
   for r in lay.list {
     if util.any_true(r.flat) {
       list = list.append(laid_relay(r));
-      keys = keys.append(r.key);
     }
   }
-  Layout { keys: util.name_index(keys), list: list }
+  layout_of(list)
 }
 
 function laid_relay(r: Relay): Relay {
@@ -3828,43 +3817,34 @@ function with_laid_shapes(f: ssasem.Func, lay: Layout): ssasem.Func {
 
 // `records` with each record that `lay` lays out, or None without one.
 pub function laid_records(records: semrecords.Records, lay: Layout): Option[semrecords.Records] {
-  let list: semrecords.Record[] = [];
-  let changed = false;
-  for rec in records.list {
-    let r = laid_index(lay, rec.ty);
-    if r >= 0 {
-      list = list.append(semrecords.Record { ...rec, fields: lay.list[r].laid, declared: rec.fields, checked: false });
-      changed = true;
-    } else {
-      list = list.append(rec);
-    }
+  if !records.list.any((rec: semrecords.Record): bool => box_index(lay, rec.ty, "") >= 0) {
+    return None;
   }
-  if changed { Some(semrecords.records_of(list)) } else { None }
+  let list: semrecords.Record[] = [];
+  for rec in records.list {
+    let r = box_index(lay, rec.ty, "");
+    list = list.append(if r >= 0 { semrecords.Record { ...rec, fields: lay.list[r].laid, declared: rec.fields, checked: false } } else { rec });
+  }
+  Some(semrecords.records_of(list))
 }
 
 // `enums` with each variant that `lay` lays out, or None without one.
 pub function laid_enums(enums: semrecords.Enums, lay: Layout): Option[semrecords.Enums] {
-  let list: semrecords.Enum[] = [];
-  let changed = false;
-  for e in enums.list {
-    let next = laid_enum(e, lay);
-    changed = changed || next.is_some();
-    list = list.append(next.unwrap_or(e));
+  if !enums.list.any((e: semrecords.Enum): bool => lay.types.find(e.ty) >= 0) {
+    return None;
   }
-  if changed { Some(semrecords.enums_of(list)) } else { None }
+  let list: semrecords.Enum[] = [];
+  for e in enums.list {
+    list = list.append(if lay.types.find(e.ty) >= 0 { laid_enum(e, lay) } else { e });
+  }
+  Some(semrecords.enums_of(list))
 }
 
-function laid_enum(e: semrecords.Enum, lay: Layout): Option[semrecords.Enum] {
+function laid_enum(e: semrecords.Enum, lay: Layout): semrecords.Enum {
   let variants: semrecords.Variant[] = [];
-  let changed = false;
   for v in e.variants {
-    let r = laid_variant(lay, e.ty, v.name);
-    if r >= 0 {
-      variants = variants.append(semrecords.Variant { ...v, fields: lay.list[r].laid });
-      changed = true;
-    } else {
-      variants = variants.append(v);
-    }
+    let r = box_index(lay, e.ty, v.name);
+    variants = variants.append(if r >= 0 { semrecords.Variant { ...v, fields: lay.list[r].laid } } else { v });
   }
-  if changed { Some(semrecords.own_checked_enum(semrecords.Enum { ...e, variants: variants })) } else { None }
+  semrecords.own_checked_enum(semrecords.Enum { ...e, variants: variants })
 }
