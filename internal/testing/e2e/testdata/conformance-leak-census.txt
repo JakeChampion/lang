@@ -414,6 +414,7 @@ a_wide_literal_branch_takes_a_float_place            0
 a_wide_literal_in_a_join_of_literals_only_keeps_its_type 0
 a_wide_literal_in_a_receiver_widens_the_method      0
 a_wide_literal_in_a_variant_of_a_generic_call_takes_the_type_of_its_destination 0
+a_wide_literal_receiver_gives_its_type_to_the_argument 0
 a_wide_literal_tree_takes_the_type_of_its_destination 0
 a_wide_use_widens_a_call_of_a_none_element          0
 a_written_tuple_type_argument_names_a_type_parameter 0

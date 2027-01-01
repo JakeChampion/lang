@@ -61339,6 +61339,10 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
     return false;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
+    // A wide part of the receiver gives its type to the arguments.
+    if c.args.len() > 0 && reaches_wide_part(fa.obj) {
+      return true;
+    }
     // A wide or a typed part decides the same part of the receiver alone.
     if c.args.any((a: ast.Expr) => holds_wide_part(a) || lit_composite(a) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
       return true;
@@ -67781,7 +67785,7 @@ function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
 
 // wide_part_call is true for a call of a function with an argument that
 // holds_wide_part takes. The call joins that part with the same part of each
-// other argument. The receiver of a method keeps its type.
+// other argument. lit_joins_args does this for the receiver of a method.
 function wide_part_call(c: ast.ExprCall): bool {
   if let ast.ExprIdent(_) = c.callee { c.args.any(holds_wide_part) } else { false }
 }
@@ -67794,6 +67798,21 @@ function holds_wide_part(e: ast.Expr): bool {
     parts = if variant_value(e) { c.args } else { [] };
   }
   parts.any((part: ast.Expr) => wide_int_tree(part) || holds_wide_part(part))
+}
+
+// reaches_wide_part is true when the value e holds_wide_part, or comes from a
+// call on such a value, such as `id(Some(5000000000))`.
+function reaches_wide_part(e: ast.Expr): bool {
+  if holds_wide_part(e) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return reaches_wide_part(fa.obj);
+  }
+  !ast.is_value_block(c) && c.args.any(reaches_wide_part)
 }
 
 function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {

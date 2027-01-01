@@ -1,0 +1,33 @@
+// A wide literal in the receiver of a method call gives its type to a small
+// literal argument, in each place that the call can stand.
+import "std/option";
+
+enum Opt[T] { Has(T), Non }
+
+function (self: Opt[T]) or(d: T): T {
+  match self { Has(v) => v, Non => d }
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function wide(x: u64): string {
+  x.to_string()
+}
+
+function main(): i32 {
+  print(Some(5000000000).unwrap_or(1));
+  print(Some(5000000000).unwrap_or(1).to_string());
+  print(Some(5000000000).unwrap_or(1) + 1);
+  print(ident(Some(5000000000).unwrap_or(1)));
+  print((Some(5000000000).unwrap_or(1), 1).0);
+  print(Some(-5000000000).unwrap_or(1));
+  print(Some(Some(5000000000).unwrap_or(1)).unwrap_or(1));
+  print(wide(Some(5000000000).unwrap_or(1)));
+  let open = 3;
+  print(Some(5000000000).unwrap_or(open));
+  print(Has(5000000000).or(1));
+  print(Has(Has(5000000000).or(1)).or(1));
+  0
+}
