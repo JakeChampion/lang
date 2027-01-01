@@ -870,9 +870,10 @@ uses 16 KiB, because an Android kernel can use 16 KiB pages
 
 ### A signal number is the number of the host
 
-`RealDriver.watch_signal` and the helpers of `std/signal` take the signal
-number of the host, with no conversion. A caller gets a number that differs
-between Linux and Darwin from `target_os()`, as `signal.sigchld()` does. On
+`RealDriver.watch_signal` and the helpers of `std/signal` take a
+`signal.Signal`, which holds the signal number of the host. `signal.of` gives
+the signal of a number with no conversion. For a number that differs between
+Linux and Darwin there is a function, for example `signal.sigchld()`. On
 arm64-darwin the reactor ignores a watched signal, but it leaves the
 child-exit signal at its default action, because Darwin reaps each child
 itself when that signal is ignored.

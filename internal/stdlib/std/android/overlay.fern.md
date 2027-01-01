@@ -72,7 +72,7 @@ pub struct Overlay { view: jni.Global, commands: handler.Handler }
 pub enum Event { Ready(Overlay), Gone }
 
 // The event of this module in the event `e` of the loop, or None.
-pub function event(ctx: usize, e: android.Event): Option[Event] {
+pub function event(ctx: android.App, e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
@@ -126,7 +126,7 @@ function added(e: jni.Env, c: bindings.Classes, service: bindings.Context): Resu
   c.view.set_visibility(e, view, bindings.VIEW_GONE)?;
   let windows = c.context.get_system_service(e, service, WINDOW)?;
   c.view_manager.add_view(e, unsafe { bindings.view_manager_from_raw(windows.raw()) }, view, unsafe { bindings.view_group_layout_params_from_raw(layout(e, c)?.raw()) })?;
-  let held = jni.new_global_ref(e, view.raw());
+  let held = jni.new_global_ref(e, view.object());
   if held.is_null() {
     removed(e, c, view)?;
     return Err(jni.JavaError { text: "view reference is null" });
@@ -141,17 +141,17 @@ function removed(e: jni.Env, c: bindings.Classes, view: bindings.View): Result[(
 
 // The onServiceConnected of the service. `thread_main` is the entry of the
 // loop of the app, as `launch.start` takes it.
-pub function connected(e: jni.Env, service: usize, thread_main: usize): () {
+pub unsafe function connected(e: jni.Env, service: jni.Object, thread_main: usize): () {
   if android.service_ended(e, service) || !jni.push_local_frame(e, 32) {
     return;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     log.warn("overlay: no classes");
     return;
   };
   defer c.release(e);
-  match added(e, c, unsafe { bindings.context_from_raw(service) }) {
+  match added(e, c, unsafe { bindings.context_from_raw(service.raw()) }) {
     Ok(view) => {
       android.start_alone(e, service, thread_main, android.HOLDER_OVERLAY);
       if !android.tell(e, READY, view.raw()) {
@@ -167,7 +167,7 @@ pub function connected(e: jni.Env, service: usize, thread_main: usize): () {
 
 // The onDestroy of the service: it tells the loop, lets the loop go, and
 // calls the onDestroy of Service.
-pub function destroyed(e: jni.Env, service: usize): () {
+pub function destroyed(e: jni.Env, service: jni.Object): () {
   let sent = android.tell(e, GONE, 0 as usize);
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_OVERLAY, false);
@@ -175,7 +175,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
   if jni.check(e).is_err() {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
   let checked = jni.check(e).is_ok();
   let dropped: usize = jni.delete_local_class(e, class);
 }
@@ -190,12 +190,12 @@ const PAINT: i32 = 1;
 const REMOVE: i32 = 2;
 
 // The handler that runs the commands of an overlay on the main thread.
-function receiver(ctx: usize, e: jni.Env): Result[handler.Handler, jni.JavaError] {
+function receiver(ctx: android.App, e: jni.Env): Result[handler.Handler, jni.JavaError] {
   if !jni.push_local_frame(e, 32) {
     return Err(jni.JavaError { text: "no local frame" });
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  made(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })
+  defer jni.pop_local_frame(e, jni.null());
+  made(e, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) })
 }
 
 function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jni.JavaError] {
@@ -203,20 +203,20 @@ function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jn
   defer c.release(e);
   let loader = c.context.get_class_loader(e, context)?;
   let callback = c.class.new_instance(e, c.class_loader.load_class(e, loader, "dev.fern.android.Overlay")?)?;
-  handler.new(e, callback.raw())
+  handler.new(e, callback)
 }
 
 // Makes the overlay `o` show `color`, which is 0xAARRGGBB. An alpha of 0
 // hides the window. It is false when the command did not go.
-pub function show(ctx: usize, o: Overlay, color: i32): bool {
-  o.commands.send(android.env(ctx), PAINT, color, o.view.raw())
+pub function show(ctx: android.App, o: Overlay, color: i32): bool {
+  o.commands.send(android.env(ctx), PAINT, color, o.view.object())
 }
 
 // Removes the window of `o` and deletes its references. Do not use `o`
 // after this call.
-pub function close(ctx: usize, o: Overlay): () {
+pub function close(ctx: android.App, o: Overlay): () {
   let e = android.env(ctx);
-  let sent = o.commands.send(e, REMOVE, 0, o.view.raw());
+  let sent = o.commands.send(e, REMOVE, 0, o.view.object());
   o.commands.close(e);
   jni.delete_global_ref(e, o.view);
 }
@@ -226,7 +226,7 @@ pub function close(ctx: usize, o: Overlay): () {
 
 ```fern
 <<the main thread>>=
-function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
+function obeyed(e: jni.Env, msg: jni.Object): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
   let view = unsafe { bindings.view_from_raw(m.obj.raw()) };
   let c = bindings.classes(e)?;
@@ -244,11 +244,11 @@ function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
 // The handleMessage of the callback, on the main thread. It gives 1, as the
 // message needs no other handler.
 @jni("dev.fern.android.Overlay implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
-pub function handled(e: jni.Env, callback: usize, msg: usize): u8 {
+pub function handled(e: jni.Env, callback: jni.Object, msg: jni.Object): u8 {
   if !jni.push_local_frame(e, 32) {
     return 1u8;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   if let Err(err) = obeyed(e, msg) {
     log.warn("overlay: " + err.message());
   }

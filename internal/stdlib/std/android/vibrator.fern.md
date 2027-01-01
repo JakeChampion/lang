@@ -40,10 +40,10 @@ The system service `vibrator` is the `Vibrator` of the phone. `Vibrator.vibrate`
 
 ```fern
 <<the motor>>=
-function asked(e: jni.Env, ctx: usize, ms: i64): Result[bool, jni.JavaError] {
+function asked(e: jni.Env, ctx: android.App, ms: i64): Result[bool, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   let service = c.context.get_system_service(e, context, "vibrator")?;
   let motor = unsafe { bindings.vibrator_from_raw(service.raw()) };
   if motor.is_null() || !c.vibrator.has_vibrator(e, motor)? {
@@ -59,17 +59,17 @@ function asked(e: jni.Env, ctx: usize, ms: i64): Result[bool, jni.JavaError] {
 
 // Runs the motor for `ms` milliseconds. It gives `false` for a phone with no
 // motor, and for an app without the permission.
-pub function vibrate(ctx: usize, ms: i32): bool {
+pub function vibrate(ctx: android.App, ms: i32): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 16) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   asked(e, ctx, ms as i64).unwrap_or(false)
 }
 
 // Stops the motor.
-pub function stop(ctx: usize): () {
+pub function stop(ctx: android.App): () {
   let stopped = vibrate(ctx, 0);
 }
 ```

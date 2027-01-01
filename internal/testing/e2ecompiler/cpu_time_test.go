@@ -21,9 +21,11 @@ func cpuTime(t *testing.T, name string, args ...string) time.Duration {
 
 // compilerTime is the cpuTime of the compiler cli in one process. A large
 // program starts more processes and a small one does not, so their cost would
-// look like growth.
+// look like growth. It certifies each function again: the saved verdicts of an
+// earlier round would hide the time of the certifier.
 func compilerTime(t *testing.T, cli string, args ...string) time.Duration {
 	t.Helper()
+	t.Setenv("FERN_RC_CERTIFY_MEMO", "0")
 	return cpuTime(t, cli, append([]string{"-jobs", "1"}, args...)...)
 }
 

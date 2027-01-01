@@ -8,7 +8,6 @@ import "./sourcepos";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
 
 // A loop can access `a[i + c]`, where `i` counts up from `lo` while
 // `i < hi`, or down from `hi` while `i > lo`, and `c` is a sum of constants

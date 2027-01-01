@@ -54,16 +54,18 @@ struct Media {
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @jni("dev.fern.storydeck.MainActivity extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
 @jni("dev.fern.storydeck.MainActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+pub function activity_result(env: jni.Env, thiz: jni.Object, request: i32, result: i32, data: jni.Object): () {
   if request == audio_picker.REQUEST {
     audio_picker.selected(env, result, data);
   }
@@ -73,73 +75,73 @@ pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i3
 function app_main_entry(): usize;
 
 @jni("dev.fern.storydeck.MediaControls extends android.media.session.MediaSession$Callback", "void onPlay()")
-pub function media_play(env: jni.Env, thiz: usize): () {
+pub function media_play(env: jni.Env, thiz: jni.Object): () {
   media_session.play(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onPause()")
-pub function media_pause(env: jni.Env, thiz: usize): () {
+pub function media_pause(env: jni.Env, thiz: jni.Object): () {
   media_session.pause(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSkipToNext()")
-pub function media_next(env: jni.Env, thiz: usize): () {
+pub function media_next(env: jni.Env, thiz: jni.Object): () {
   media_session.next(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSkipToPrevious()")
-pub function media_previous(env: jni.Env, thiz: usize): () {
+pub function media_previous(env: jni.Env, thiz: jni.Object): () {
   media_session.previous(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onStop()")
-pub function media_stop(env: jni.Env, thiz: usize): () {
+pub function media_stop(env: jni.Env, thiz: jni.Object): () {
   media_session.stop(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onRewind()")
-pub function media_rewind(env: jni.Env, thiz: usize): () {
+pub function media_rewind(env: jni.Env, thiz: jni.Object): () {
   let sent = android.tell(env, MEDIA_REWIND, 0 as usize);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onCustomAction(java.lang.String, android.os.Bundle)")
-pub function media_custom(env: jni.Env, thiz: usize, action: usize, extras: usize): () {
+pub function media_custom(env: jni.Env, thiz: jni.Object, action: jni.Object, extras: jni.Object): () {
   if jni.string_of(env, action) == MEDIA_REWIND_ACTION {
     media_rewind(env, thiz);
   }
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSeekTo(long)")
-pub function media_seek(env: jni.Env, thiz: usize, ms: i64): () {
+pub function media_seek(env: jni.Env, thiz: jni.Object, ms: i64): () {
   media_session.seek_to(env, ms);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onPlayFromMediaId(java.lang.String, android.os.Bundle)")
-pub function media_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): () {
+pub function media_play_from(env: jni.Env, thiz: jni.Object, id: jni.Object, extras: jni.Object): () {
   browse.play_from(env, id);
 }
 
 @jni("dev.fern.storydeck.CarBrowse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
-pub function car_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
+pub function car_root(env: jni.Env, thiz: jni.Object, client: jni.Object, uid: i32, hints: jni.Object): usize {
   let name = jni.string_of(env, client);
   if name == "com.google.android.projection.gearhead" || name == "com.android.car.media" || name == "com.google.android.car.media" || name == "dev.fern.storydeck" {
-    return browse.root(env, thiz, app_main_entry());
+    return unsafe { browse.root(env, thiz, app_main_entry()) };
   }
   0 as usize
 }
 
 @jni("dev.fern.storydeck.CarBrowse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function car_children(env: jni.Env, thiz: usize, parent: usize, request: usize): () {
+pub function car_children(env: jni.Env, thiz: jni.Object, parent: jni.Object, request: jni.Object): () {
   browse.children(env, thiz, parent, request);
 }
 
 @jni("dev.fern.storydeck.CarBrowse", "void onDestroy()")
-pub function car_destroy(env: jni.Env, thiz: usize): () {
+pub function car_destroy(env: jni.Env, thiz: jni.Object): () {
   browse.destroyed(env, thiz);
 }
 
 @jni("dev.fern.storydeck.Playing extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function playing_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function playing_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
@@ -161,8 +163,8 @@ function media_buttons(playing: bool): service.MediaButton[] {
 }
 
 @jni("dev.fern.storydeck.Playing", "int onStartCommand(android.content.Intent, int, int)")
-pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  if intent != 0 as usize {
+pub function playing_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
+  if !intent.is_null() {
     let action = android.intent_action(env, intent);
     if action == MEDIA_PLAY_ACTION {
       media_session.play(env);
@@ -182,43 +184,43 @@ pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i3
     }
   }
   let result = service.command_media(env, thiz, intent, media_notice("Story Deck", "Playback"), media_buttons(true));
-  if intent != 0 as usize {
+  if !intent.is_null() {
     let sent = android.tell(env, MEDIA_READY, 0 as usize);
   }
   result
 }
 
 @jni("dev.fern.storydeck.AudioFocus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_changed(env: jni.Env, thiz: usize, change: i32): () {
+pub function focus_changed(env: jni.Env, thiz: jni.Object, change: i32): () {
   focus.changed(env, thiz, change);
 }
 
 @jni("dev.fern.storydeck.PhoneListener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function prepared(env: jni.Env, listener: usize, media: usize): () {
+pub function prepared(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.prepared(env, listener, media);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "void onCompletion(android.media.MediaPlayer)")
-pub function completed(env: jni.Env, listener: usize, media: usize): () {
+pub function completed(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.completed(env, listener, media);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "boolean onError(android.media.MediaPlayer, int, int)")
-pub function failed(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function failed(env: jni.Env, listener: jni.Object, media: jni.Object, what: i32, extra: i32): u8 {
   player.failed(env, listener, media, what, extra)
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "boolean onInfo(android.media.MediaPlayer, int, int)")
-pub function media_info(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function media_info(env: jni.Env, listener: jni.Object, media: jni.Object, what: i32, extra: i32): u8 {
   player.info(env, listener, media, what, extra)
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function seeked(env: jni.Env, listener: usize, media: usize): () {
+pub function seeked(env: jni.Env, listener: jni.Object, media: jni.Object): () {
   player.seeked(env, listener, media);
 }
 
-function open_stream(ctx: usize, address: string): Option[player.Player] {
+function open_stream(ctx: android.App, address: string): Option[player.Player] {
   let Some(media) = player.new(ctx, LISTENER) else {
     return None;
   };
@@ -229,14 +231,14 @@ function open_stream(ctx: usize, address: string): Option[player.Player] {
   Some(media)
 }
 
-function open_browser(ctx: usize, address: string): bool {
+function open_browser(ctx: android.App, address: string): bool {
   let e = android.env(ctx);
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, address);
   let args = jni.jvalues([text.raw()]);
   let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   let text_ref = jni.delete_local_ref(e, text);
   let uri_ref = jni.delete_local_class(e, uri_class);
   if jni.check(e).is_err() || uri.is_null() {
@@ -247,7 +249,7 @@ function open_browser(ctx: usize, address: string): bool {
   let action = jni.new_string(e, "android.intent.action.VIEW");
   let init = jni.jvalues([action.raw(), uri.raw()]);
   let intent = jni.new_object_a(e, intent_class.borrow(), ctor, init);
-  jni.free_buffer(init);
+  jni.free_args(init);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
   let class_ref = jni.delete_local_class(e, intent_class);
@@ -259,7 +261,7 @@ function open_browser(ctx: usize, address: string): bool {
   ok
 }
 
-function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, media: Media): Option[deck.Msg] {
+function car_event(ctx: android.App, event: android.Event, catalog: offline.Catalog, media: Media): Option[deck.Msg] {
   if let Some(focus.Loss) | Some(focus.Duck) = focus.event(event) {
     return Some(deck.PhoneControl(api.Pause));
   }
@@ -316,7 +318,7 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
   None
 }
 
-function release_audio(ctx: usize, media: Media): () {
+function release_audio(ctx: android.App, media: Media): () {
   if let Some(held) = media.awake.get() {
     service.release_awake(ctx, held);
     media.awake.set(None);
@@ -326,7 +328,7 @@ function release_audio(ctx: usize, media: Media): () {
   }
 }
 
-function release_media(ctx: usize, media: Media): () {
+function release_media(ctx: android.App, media: Media): () {
   release_audio(ctx, media);
   if media.showing.get() {
     service.stop(ctx, PLAYING);
@@ -334,7 +336,7 @@ function release_media(ctx: usize, media: Media): () {
   }
 }
 
-function start_audio(ctx: usize, audio: player.Player, media: Media): bool {
+function start_audio(ctx: android.App, audio: player.Player, media: Media): bool {
   if let Some(held) = media.focus {
     if !focus.request(ctx, held) {
       return false;
@@ -343,7 +345,7 @@ function start_audio(ctx: usize, audio: player.Player, media: Media): bool {
   player.playing(ctx, audio) || player.start(ctx, audio)
 }
 
-function publish_media(ctx: usize, model: deck.Model, media: Media): () {
+function publish_media(ctx: android.App, model: deck.Model, media: Media): () {
   let Some(session) = media.session else {
     return;
   };
@@ -406,7 +408,7 @@ function publish_media(ctx: usize, model: deck.Model, media: Media): () {
   }
 }
 
-function native_action(ctx: usize, model: deck.Model, recorder: Cell[Option[native_tools.Recorder]], picker: Cell[Option[(i32, i32)]]): deck.Model {
+function native_action(ctx: android.App, model: deck.Model, recorder: Cell[Option[native_tools.Recorder]], picker: Cell[Option[(i32, i32)]]): deck.Model {
   let Some(action) = model.tools_page.action else {
     return model;
   };
@@ -468,7 +470,7 @@ function native_action(ctx: usize, model: deck.Model, recorder: Cell[Option[nati
   deck.tools_update(model, state)
 }
 
-function pin_shortcut(ctx: usize, m: deck.Model): deck.Model {
+function pin_shortcut(ctx: android.App, m: deck.Model): deck.Model {
   let action = m.shortcut;
   if action.len() == 0 {
     return m;
@@ -497,7 +499,8 @@ function pin_shortcut(ctx: usize, m: deck.Model): deck.Model {
   deck.shortcut_result_notice(m, shortcuts.pin(ctx, shortcuts.Shortcut { id: id, label: label, action: action }))
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let dir = android.no_backup_dir(ctx);
   let env = android.env(ctx);
   let saved = session.load(dir, env);
@@ -562,7 +565,7 @@ function app_main(ctx: usize): usize {
       }
       if kind == native_tools.SCANNED {
         let e = android.env(ctx);
-        let address = jni.string_of(e, ref);
+        let address = jni.string_of(e, unsafe { jni.object_from_raw(ref) });
         jni.delete_global_ref(e, unsafe { jni.global_from_raw(ref) });
         return Some(deck.ReadPhysicalTag(address));
       }
@@ -573,7 +576,7 @@ function app_main(ctx: usize): usize {
           if ref == 0 as usize {
             return Some(deck.AudioImported(id, [], ""));
           }
-          if audio_picker.copy_later(ctx, ref, id, limit, cache) {
+          if audio_picker.copy_later(ctx, unsafe { jni.object_from_raw(ref) }, id, limit, cache) {
             return Some(deck.AudioImportStarted(id));
           }
           return Some(deck.AudioImported(id, [], "Could not start the audio import. Try again."));
@@ -582,7 +585,7 @@ function app_main(ctx: usize): usize {
         return None;
       }
       if kind == audio_picker.COPIED {
-        let (id, files, note) = audio_picker.read_result(android.env(ctx), ref);
+        let (id, files, note) = audio_picker.read_result(android.env(ctx), unsafe { jni.object_from_raw(ref) });
         return Some(deck.AudioImported(id, files, note));
       }
     }

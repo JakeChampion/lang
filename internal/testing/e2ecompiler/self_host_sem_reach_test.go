@@ -348,7 +348,7 @@ func TestSelfHostSemReachCapture(t *testing.T) {
 
 const semReachTransportProg = `struct Cfg { loud: bool, n: i32 }
 
-struct Job { id: i32 }
+struct Job { id: i32, step: i32 }
 
 @noinline function audit(c: Cfg): i32 {
   let t: i32 = 0;
@@ -364,7 +364,7 @@ struct Job { id: i32 }
   let t: i32 = 0;
   let i: i32 = 0;
   while (i < j.id) {
-    t = t + i * 5 + 2;
+    t = t + i * j.step + 2;
     i = i + 1;
   }
   return t;
@@ -386,7 +386,7 @@ function main(): i32 {
   let c: Cfg = made((): Cfg => Cfg { loud: LOUD, n: args().len() + 2 });
   let jobs: Job[] = [];
   if (JOBS) {
-    jobs = jobs.append(Job { id: c.n });
+    jobs = jobs.append(Job { id: c.n, step: 5 });
   }
   let r: i32 = drain(jobs);
   if (c.loud) {

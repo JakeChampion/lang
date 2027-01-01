@@ -46,18 +46,18 @@ The field counts its cursor in UTF-16 code units. `set_text_at` takes a count of
 <<field>>=
 // Shows the keyboard for a field that holds `text`, with the input type
 // `input` and the action key `action`.
-pub function show(ctx: usize, text: string, input: i32, action: i32): () {
-  android.show_field(ctx, text, input, action);
+pub function show(ctx: android.App, text: string, input: i32, action: i32): () {
+  android.show_field(ctx.raw(), text, input, action);
 }
 
 // Gives the field the text `text`, for a change that the app made.
-pub function set_text(ctx: usize, text: string): () {
-  android.set_field(ctx, text);
+pub function set_text(ctx: android.App, text: string): () {
+  android.set_field(ctx.raw(), text);
 }
 
 // Gives the field the text `text` with the cursor before the character
 // `cursor`, for a change that the app made.
-pub function set_text_at(ctx: usize, text: string, cursor: i32): () {
+pub function set_text_at(ctx: android.App, text: string, cursor: i32): () {
   let units = 0;
   let k = 0;
   for c in text.chars() {
@@ -70,12 +70,12 @@ pub function set_text_at(ctx: usize, text: string, cursor: i32): () {
     }
     k += 1;
   }
-  android.set_field_at(ctx, text, units);
+  android.set_field_at(ctx.raw(), text, units);
 }
 
 // Hides the keyboard and takes the focus from the field.
-pub function hide(ctx: usize): () {
-  android.hide_field(ctx);
+pub function hide(ctx: android.App): () {
+  android.hide_field(ctx.raw());
 }
 ```
 
@@ -86,18 +86,18 @@ The field calls these methods on the UI thread.
 ```fern
 <<watcher>>=
 @jni("dev.fern.android.TextField implements android.text.TextWatcher, android.widget.TextView$OnEditorActionListener", "void beforeTextChanged(java.lang.CharSequence, int, int, int)")
-pub function before_change(env: jni.Env, thiz: usize, s: usize, start: i32, count: i32, after: i32): () {}
+pub function before_change(env: jni.Env, thiz: jni.Object, s: jni.Object, start: i32, count: i32, after: i32): () {}
 
 @jni("dev.fern.android.TextField", "void onTextChanged(java.lang.CharSequence, int, int, int)")
-pub function on_change(env: jni.Env, thiz: usize, s: usize, start: i32, before: i32, count: i32): () {}
+pub function on_change(env: jni.Env, thiz: jni.Object, s: jni.Object, start: i32, before: i32, count: i32): () {}
 
 @jni("dev.fern.android.TextField", "void afterTextChanged(android.text.Editable)")
-pub function after_change(env: jni.Env, thiz: usize, editable: usize): () {
+pub function after_change(env: jni.Env, thiz: jni.Object, editable: jni.Object): () {
   android.text_changed(env, thiz, editable);
 }
 
 @jni("dev.fern.android.TextField", "boolean onEditorAction(android.widget.TextView, int, android.view.KeyEvent)")
-pub function editor_action(env: jni.Env, thiz: usize, view: usize, action: i32, event: usize): u8 {
+pub function editor_action(env: jni.Env, thiz: jni.Object, view: jni.Object, action: i32, event: jni.Object): u8 {
   if android.text_action(env, thiz, action) {
     return 1u8;
   }

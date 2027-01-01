@@ -24,7 +24,7 @@ func buildWasiSocketCensusComponent(t *testing.T, src string) string {
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
 	cmd := runX86_64Bin(runner, bin)
 	cmd.Env = append(os.Environ(), "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
-	cmd.Stdin = strings.NewReader(src)
+	cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(src))
 	wat, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("self-host TCP census: %v", err)
@@ -42,13 +42,13 @@ func TestSelfHostWasmSocketSetupReclaimsOnError(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
 	for _, tc := range []struct{ name, prelude, expr string }{
-		{"listen", "", "tcp_listen(0).fd"},
-		{"connect", "", "tcp_connect_with([0u8, 0u8, 0u8, 0u8], 1, false).fd"},
+		{"listen", e2eharness.NetImports + e2eharness.NetCalls, "net_listen_any(0).fd"},
+		{"connect", e2eharness.NetImports + e2eharness.NetCalls, "net_dial([0u8, 0u8, 0u8, 0u8], 1, false).fd"},
 		{"udp", e2eharness.UdpRawSend + e2eharness.UDPSendOnce, "send_once([127u8, 0u8, 0u8, 1u8], 1, \"x\")"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(tc.prelude + "function main(): i32 { return " + tc.expr + "; }")
+			cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(tc.prelude + "function main(): i32 { return " + tc.expr + "; }"))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("self-host socket probe: %v", err)
@@ -68,13 +68,13 @@ func TestSelfHostWasmSocketCloseZeroHandles(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
 	for _, tc := range []struct{ name, expr string }{
-		{"listen", "tcp_listen(0)"},
-		{"connect", "tcp_connect_with([0u8, 0u8, 0u8, 0u8], 1, false)"},
-		{"accept", "tcp_accept(stdin_socket())"},
+		{"listen", "net_listen_any(0)"},
+		{"connect", "net_dial([0u8, 0u8, 0u8, 0u8], 1, false)"},
+		{"accept", "net_accept(stdin_socket())"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(e2eharness.WasiSocketCloseProbe(tc.expr))
+			cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(e2eharness.WasiSocketCloseProbe(tc.expr)))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("self-host socket probe: %v", err)
@@ -109,14 +109,14 @@ func TestSelfHostWasmSocketGuestStorage(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct{ name, expr string }{
-		{"listen", "tcp_listen(0)"},
-		{"connect", "tcp_connect_with(any, 1, false)"},
-		{"accept", "tcp_accept(stdin_socket())"},
-		{"port", "tcp_local_port(stdin_socket())"},
+		{"listen", "net_listen_any(0)"},
+		{"connect", "net_dial(any, 1, false)"},
+		{"accept", "net_accept(stdin_socket())"},
+		{"port", "net_port(stdin_socket())"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(e2eharness.WasiSocketStorageProbe(tc.expr, tc.name != "port"))
+			cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(e2eharness.WasiSocketStorageProbe(tc.expr, tc.name != "port", 1)))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("self-host socket probe: %v", err)

@@ -11,13 +11,16 @@ import "std/worker";
 struct App { started: bool, sum: Option[worker.Worker[i64]], name: Option[worker.Worker[string]], polls: i32 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let last: App = android.run(ctx, App { started: false, sum: None, name: None, polls: 0 }, (own s: App, e: android.Event): App => step(ctx, s, e), (s: App): i32 => timeout(s));
   close(last);
   0 as usize
@@ -49,7 +52,7 @@ function resolved(host: string): string {
   }
 }
 
-function step(ctx: usize, own s: App, e: android.Event): App {
+function step(ctx: android.App, own s: App, e: android.Event): App {
   match e {
     android.Resume => {
       if s.started {
@@ -103,7 +106,7 @@ function poll_name(own w: worker.Worker[string]): Option[worker.Worker[string]] 
   }
 }
 
-function finish_when_done(ctx: usize, own s: App): App {
+function finish_when_done(ctx: android.App, own s: App): App {
   if s.started && s.sum.is_none() && s.name.is_none() {
     log.warn("workertest: done");
     android.finish(ctx);

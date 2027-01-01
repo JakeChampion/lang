@@ -16,16 +16,19 @@ import "./content_read";
 import "./audio_content";
 import "std/clock";
 
-pub struct App { ctx: usize, playback: Option[player.Player], fd: i32, content: Option[source.Source], sound: Option[audio_path.State], audio_reader: Option[Reader], content_audio: Option[audio_content.Input], stage: i32, resume_ns: i64, started_ns: i64, done: bool, lifecycle_pause_ns: Option[i64], lifecycle_was_playing: bool }
+pub struct App { ctx: android.App, playback: Option[player.Player], fd: i32, content: Option[source.Source], sound: Option[audio_path.State], audio_reader: Option[Reader], content_audio: Option[audio_content.Input], stage: i32, resume_ns: i64, started_ns: i64, done: bool, lifecycle_pause_ns: Option[i64], lifecycle_was_playing: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let last = android.run(ctx, App { ctx: ctx, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: clock.monotonic_nanos(), done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 5);
   let _ = cleanup(last);
   0 as usize
@@ -98,7 +101,7 @@ function start_file(own s: App, window: android.Window, path: string): App {
   let env = android.env(s.ctx);
   let api = android.sdk_version(s.ctx);
   let fd = match roundtrip.open_file(path, false) { Ok(value) => value, Err(e) => { return fail(s, e); } };
-  let p = match player.open(env, api, fd, 0i64, roundtrip.length(fd), window.raw(), capabilities.PreferHardware, frame.default_limits()) {
+  let p = match player.open(env, api, fd, 0i64, roundtrip.length(fd), window, capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value, Err(e) => { roundtrip.close_file(fd); return fail(s, e); },
   };
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
@@ -142,7 +145,7 @@ function start_content(own s: App, window: android.Window, uri: string, native_a
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };
   log.warn("videotest: native content bytes=" + checked.bytes.to_string() + " sha256=" + checked.digest);
-  let p = match player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window.raw(), capabilities.PreferHardware, frame.default_limits()) {
+  let p = match player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window, capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value,
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };

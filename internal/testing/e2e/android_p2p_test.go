@@ -6,8 +6,10 @@ import "testing"
 // that fails deletes the global references that it made, and stop deletes
 // the rest.
 func TestAndroidWifiDirect(t *testing.T) {
-	const src = `import "std/android/p2p";
-pub function direct(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/p2p";
+pub function direct(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(p) = p2p.start(ctx, "dev.fern.walkie.Direct") else { return 0; };
   if (!p2p.discover(ctx, p) || !p2p.connect(ctx, p, "02:00:00:00:00:01")) { return 2; }
   p2p.stop(ctx, p);

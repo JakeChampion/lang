@@ -40,7 +40,7 @@ struct Reply { code: i32, text: string }
 function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while rest.len() > 0 {
-    let sent = tcp_send_bytes(sock, rest);
+    let sent = net.write(sock, rest).unwrap_or(0);
     if sent <= 0 {
       return false;
     }
@@ -303,14 +303,14 @@ function session[T](s: Server, work: (Conn) => Result[(Conn, T), string]): Resul
       Ok(c) => work(c),
       Err(e) => Err(e),
     };
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return match out {
       Ok(pair) => Ok(pair.1),
       Err(e) => Err(e),
     };
   }
   if let Err(e) = agreed(plain(sock)) {
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return Err(e);
   }
   match client.over(sock, settings(s, roots_of(s)), time.duration_seconds(WAIT_SECONDS)) {
@@ -344,7 +344,7 @@ pub function fingerprint(s: Server): string {
     none = none.append(0u8);
   }
   if agreed(plain(sock)).is_err() {
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return "";
   }
   match client.over(sock, settings(s, verify.pinned([none])), time.duration_seconds(WAIT_SECONDS)) {
@@ -425,7 +425,7 @@ function on_data[T](c: Conn, s: Server, own sock: Socket, work: (Link) => Result
   }
   if !secure {
     let out = work(plain_link(sock));
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return match out {
       Ok(pair) => Ok(pair.1),
       Err(e) => Err(e),
@@ -474,11 +474,11 @@ function fetched(c: Conn, s: Server, command: string, most: i32): Result[(Conn, 
   let (c1, sock) = passive(c, s)?;
   let asked = ask(c1, command);
   let Ok((c2, first)) = asked else {
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return Err(asked.err().unwrap_or(""));
   };
   if first.code != 150 && first.code != 125 {
-    let closed = tcp_close(sock);
+    let _ = net.close(sock);
     return Ok((c2, first, []));
   }
   let got = on_data(c2, s, sock, (link: Link): Result[(Link, u8[]), string] => drained(link, most))?;
@@ -666,11 +666,11 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(),
     let (c2, sock) = passive(now, s)?;
     let asked = ask(c2, "STOR " + full(s, path));
     let Ok((c3, first)) = asked else {
-      let closed = tcp_close(sock);
+      let _ = net.close(sock);
       return Err(asked.err().unwrap_or(""));
     };
     if first.code != 150 && first.code != 125 {
-      let closed = tcp_close(sock);
+      let _ = net.close(sock);
       return Err(refusal(first.code, first.text));
     }
     let sent = on_data(c3, s, sock, (link: Link): Result[(Link, bool), string] => Ok((put(link, data)?, true)))?;

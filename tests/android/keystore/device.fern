@@ -22,7 +22,7 @@ function aliases(): Alias[] {
 }
 
 // The lines of one run: the API level, one line for each step, and `done`.
-pub function lines(ctx: usize): string[] {
+pub function lines(ctx: android.App): string[] {
   let e = android.env(ctx);
   let keys = android.no_backup_dir(ctx);
   let data = android.data_dir(ctx);

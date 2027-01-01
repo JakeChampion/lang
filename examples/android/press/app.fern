@@ -14,11 +14,13 @@ import "./pixels";
 import "./press";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @jni("dev.fern.press.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
+pub function activity_result(env: jni.Env, thiz: jni.Object, request: i32, result: i32, data: jni.Object): () {
   if request == device.REQUEST {
     device.picked(env, result, data);
   }
@@ -32,7 +34,7 @@ const MOST_FRAME_BYTES: i64 = 201326592i64;
 
 // The message for the image of the document `uri`. An image of more than
 // image.MAX_PIXELS pixels opens at the largest size that has fewer.
-function opened(ctx: usize, uri: usize, dir: string): press.Msg {
+function opened(ctx: android.App, uri: usize, dir: string): press.Msg {
   let (name, bytes) = match device.read(ctx, uri, dir) {
     Ok(got) => got,
     Err(note) => {
@@ -61,7 +63,8 @@ function opened(ctx: usize, uri: usize, dir: string): press.Msg {
   press.Opened(press.Picked { name: name, bytes: bytes.len(), image: img, preview: preview, frames: [], delays: [] })
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let dir = android.cache_dir(ctx);
   let d = press.Device {
     pick: (): bool => device.pick(ctx),

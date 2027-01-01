@@ -112,7 +112,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<49 const LISTENER_INTEREST: i32>>
 
-<<50 function __stop_begin(stop: __Stop, sig: i32): __Stop>>
+<<50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop>>
 
 <<51 struct __Stop>>
 
@@ -3350,31 +3350,30 @@ function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: bool): o
 const LISTENER_INTEREST: i32 = 5;
 ```
 
-### `50 function __stop_begin(stop: __Stop, sig: i32): __Stop`
+### `50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop`
 
 ```fern
-<<50 function __stop_begin(stop: __Stop, sig: i32): __Stop>>=
-function __stop_begin(stop: __Stop, sig: i32): __Stop {
+<<50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop>>=
+function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop {
   if __serve_stopping(stop) {
     return stop;
   }
-  __Stop { ...stop, at: monotonic_ns(), sig: sig }
+  __Stop { ...stop, at: monotonic_ns(), sig: Some(sig) }
 }
 
 function __serve_stop_sources(drv: async.RealDriver, opts: Config): __Stop {
-  drv.watch_signal(15);
-  drv.watch_signal(2);
+  drv.watch_signal(signal.SIGTERM);
+  drv.watch_signal(signal.SIGINT);
   if opts.stop_with_parent && drv.watch_parent() == 0 - 3 {
-    return __stop_begin(__stop_none(), 15);
+    return __stop_begin(__stop_none(), signal.SIGTERM);
   }
   __stop_none()
 }
 
-function __stop_signal(fd: i32): i32 {
-  if fd == 0 - 15 || fd == 0 - 2 {
-    return 0 - fd;
-  }
-  0
+// The signal that stops the server, when the ready number `fd` is one.
+function __stop_signal(fd: i32): Option[signal.Signal] {
+  let sig = signal.of(-fd);
+  if sig == Some(signal.SIGTERM) || sig == Some(signal.SIGINT) { sig } else { None }
 }
 
 function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, own c: __Conns, opts: Config, stop: __Stop, accepting: bool, parked: i32): (__Conns, __Stop, bool, bool) {
@@ -3391,7 +3390,7 @@ function __serve_pass_end[D: async.Driver](drv: D, listener: Socket, own c: __Co
 
 ```fern
 <<51 struct __Stop>>=
-struct __Stop { at: i64, sig: i32, closed: bool, aborted: bool }
+struct __Stop { at: i64, sig: Option[signal.Signal], closed: bool, aborted: bool }
 ```
 
 ### `52 function __stop_none(): __Stop`
@@ -3399,7 +3398,7 @@ struct __Stop { at: i64, sig: i32, closed: bool, aborted: bool }
 ```fern
 <<52 function __stop_none(): __Stop>>=
 function __stop_none(): __Stop {
-  __Stop { at: 0 - 1 as i64, sig: 0, closed: false, aborted: false }
+  __Stop { at: 0 - 1 as i64, sig: None, closed: false, aborted: false }
 }
 
 function __serve_stopping(stop: __Stop): bool {
@@ -3479,7 +3478,7 @@ function __stop_reason(stop: __Stop): string {
   if stop.aborted {
     return "drain-deadline";
   }
-  if stop.sig == 2 {
+  if stop.sig == Some(signal.SIGINT) {
     return "sigint";
   }
   "sigterm"
@@ -4829,8 +4828,7 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       let fd = events[k];
       let readiness = events[k + 1];
       k += 2;
-      let sig = __stop_signal(fd);
-      if sig != 0 {
+      if let Some(sig) = __stop_signal(fd) {
         stop = __stop_begin(stop, sig);
         continue;
       }
@@ -5030,8 +5028,7 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       let fd = events[k];
       let readiness = events[k + 1];
       k += 2;
-      let sig = __stop_signal(fd);
-      if sig != 0 {
+      if let Some(sig) = __stop_signal(fd) {
         stop = __stop_begin(stop, sig);
         continue;
       }
@@ -5214,8 +5211,8 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
     __supervisor_release(shared, sup);
     return Ok(chld);
   }
-  drv.watch_signal(15);
-  drv.watch_signal(2);
+  drv.watch_signal(signal.SIGTERM);
+  drv.watch_signal(signal.SIGINT);
   let ex: Option[metrics.Exporter] = None;
   while true {
     let refork_ms = -1;
@@ -5272,11 +5269,10 @@ function __supervisor_events(sup: __Supervisor, events: i32[]): __Supervisor {
   while k + 1 < events.len() {
     let fd: i32 = events[k];
     k = k + 2;
-    let sig: i32 = __stop_signal(fd);
-    if sig != 0 {
+    if let Some(sig) = __stop_signal(fd) {
       sup = __supervisor_stop(sup, sig);
     }
-    if fd == -signal.sigchld() {
+    if fd == -signal.sigchld().number() {
       sup = __supervisor_reap(sup);
     }
     let pipe: i32 = __index_of_i32(sup.pipes, fd);
@@ -5344,8 +5340,8 @@ function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, 
     eprint("serve: supervision unavailable; serving single-process");
     __snapshot_pipe_close(snap);
     drv.unwatch_signal(signal.sigchld());
-    drv.unwatch_signal(15);
-    drv.unwatch_signal(2);
+    drv.unwatch_signal(signal.SIGTERM);
+    drv.unwatch_signal(signal.SIGINT);
     drv.close();
     __pool_close(sup.h3_free, h3_sock);
     let alone = sup;
@@ -5609,7 +5605,7 @@ function (s: __Supervisor) gave_up(): bool {
 }
 
 function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
-  let s: __Supervisor = __supervisor_stop(sup, 15);
+  let s: __Supervisor = __supervisor_stop(sup, signal.SIGTERM);
   let until: i64 = now_unix_ms() + 5000 as i64;
   while s.pids.len() > 0 {
     let left: i64 = until - now_unix_ms();
@@ -5620,7 +5616,7 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
     s = __supervisor_reap(s);
   }
   for pid in s.pids {
-    match signal.send(pid, 9) {
+    match signal.send(pid, signal.SIGKILL) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -5631,7 +5627,7 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
   }
 }
 
-function __supervisor_stop(sup: __Supervisor, sig: i32): __Supervisor {
+function __supervisor_stop(sup: __Supervisor, sig: signal.Signal): __Supervisor {
   if sup.stopping {
     return sup;
   }

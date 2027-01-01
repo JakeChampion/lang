@@ -62,7 +62,7 @@ pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i
 function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while rest.len() > 0 {
-    let sent = tcp_send_bytes(sock, rest);
+    let sent = net.write(sock, rest).unwrap_or(0);
     if sent <= 0 {
       return false;
     }
@@ -670,7 +670,7 @@ pub function fingerprint(s: Server): string {
     Ok(made) => made.1,
     Err(_) => "",
   };
-  let closed = tcp_close(sock);
+  let _ = net.close(sock);
   out
 }
 
@@ -706,7 +706,7 @@ pub function with_sftp[T](s: Server, work: (Conn) => Result[T, string]): Result[
       out = Err(e);
     }
   }
-  let closed = tcp_close(sock);
+  let _ = net.close(sock);
   out
 }
 

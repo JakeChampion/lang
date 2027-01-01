@@ -3,12 +3,15 @@ package e2e
 import "testing"
 
 func TestAndroidLauncherShortcuts(t *testing.T) {
-	const src = `import "std/android/shortcuts";
-pub function publish(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/shortcuts";
+pub function publish(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let items = [shortcuts.Shortcut { id: "a", label: "A", action: "play" }, shortcuts.Shortcut { id: "b", label: "B", action: "open" }];
   return if (shortcuts.set(ctx, items)) { 1 } else { 0 };
 }
-pub function pin(ctx: usize): i32 {
+pub function pin(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let item = shortcuts.Shortcut { id: "p", label: "Pin", action: "play" };
   return if (shortcuts.pin(ctx, item)) { 1 } else { 0 };
 }

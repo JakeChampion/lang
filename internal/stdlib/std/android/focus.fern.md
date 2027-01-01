@@ -103,7 +103,7 @@ const USAGE_VOICE_COMMUNICATION: i32 = 2;
 const CONTENT_SPEECH: i32 = 1;
 
 // Promote only the references that survive the local frame.
-function keep(e: jni.Env, obj: usize): Result[jni.Global, jni.JavaError] {
+function keep(e: jni.Env, obj: jni.Object): Result[jni.Global, jni.JavaError] {
   let ref = jni.new_global_ref(e, obj);
   if ref.is_null() {
     jni.check(e)?;
@@ -130,47 +130,47 @@ function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: 
   let configured = c.audio_focus_request_builder.set_audio_attributes(e, builder, attributes)?;
   let ready = c.audio_focus_request_builder.set_on_audio_focus_change_listener(e, configured, unsafe { bindings.audio_manager_on_audio_focus_change_listener_from_raw(listener.raw()) })?;
   let request = c.audio_focus_request_builder.build(e, ready)?;
-  let m = keep(e, manager.raw())?;
+  let m = keep(e, manager)?;
   errdefer jni.delete_global_ref(e, m);
-  let r = keep(e, request.raw())?;
+  let r = keep(e, request.object())?;
   errdefer jni.delete_global_ref(e, r);
-  let l = keep(e, listener.raw())?;
+  let l = keep(e, listener)?;
   Ok(Focus { manager: m, request: r, listener: l })
 }
 
 // A focus request with one listener of `class`, the Java name of the app's
 // @jni class that implements OnAudioFocusChangeListener. It is None when
 // the phone has no audio manager.
-pub function new(ctx: usize, class: string): Option[Focus] {
+pub function new(ctx: android.App, class: string): Option[Focus] {
   made(ctx, class, GAIN_TRANSIENT, USAGE_VOICE_COMMUNICATION, CONTENT_SPEECH)
 }
 
 // A focus request for music with one listener of `class`. The request is
 // not transient: a different app that plays stops until the person starts
 // it again.
-pub function music(ctx: usize, class: string): Option[Focus] {
+pub function music(ctx: android.App, class: string): Option[Focus] {
   made(ctx, class, GAIN, USAGE_MEDIA, CONTENT_MUSIC)
 }
 
-function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Option[Focus] {
+function made(ctx: android.App, class: string, gain: i32, purpose: i32, kind: i32): Option[Focus] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 64) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
-  let Ok(f) = make_focus(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class, gain, purpose, kind) else {
+  defer jni.pop_local_frame(e, jni.null());
+  let Ok(f) = make_focus(e, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, class, gain, purpose, kind) else {
     return None;
   };
   Some(f)
 }
 
 // Asks for the focus. It is false when Android refuses, as during a call.
-pub function request(ctx: usize, f: Focus): bool {
+pub function request(ctx: android.App, f: Focus): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 64) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.audio_manager_class(e) else {
     return false;
   };
@@ -182,12 +182,12 @@ pub function request(ctx: usize, f: Focus): bool {
 }
 
 // Gives the focus back.
-pub function release(ctx: usize, f: Focus): () {
+pub function release(ctx: android.App, f: Focus): () {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 64) {
     return;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.audio_manager_class(e) else {
     return;
   };
@@ -196,7 +196,7 @@ pub function release(ctx: usize, f: Focus): () {
 }
 
 // Gives the focus back and frees the request. Call it before Destroy.
-pub function close(ctx: usize, f: Focus): () {
+pub function close(ctx: android.App, f: Focus): () {
   release(ctx, f);
   let e = android.env(ctx);
   jni.delete_global_ref(e, f.listener);
@@ -207,7 +207,7 @@ pub function close(ctx: usize, f: Focus): () {
 // The onAudioFocusChange of the app's listener: `env`, `listener` and
 // `change` are its arguments. It runs on the UI thread, and sends the change
 // to the loop thread.
-pub function changed(e: jni.Env, listener: usize, change: i32): () {
+pub function changed(e: jni.Env, listener: jni.Object, change: i32): () {
   let sent = android.tell(e, CHANGED, code_of(change));
 }
 ```

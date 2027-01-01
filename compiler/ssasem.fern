@@ -10,28 +10,6 @@ import "./typeinfo";
 import "./byteconst";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "std/string";
 import "std/option";
 
@@ -53,9 +31,13 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   None
 }
 
+// A source binding. `source` is the type that the program gives it, which can
+// name a newtype that its value no longer does (semnewtype).
+pub struct DebugName { name: string, source: typeinfo.Type }
+
 // A source binding that a pass split into parts: values[k] holds part k of
 // a value of type `ty`.
-pub struct DebugPieces { name: string, ty: typeinfo.Type, values: i32[] }
+pub struct DebugPieces { binding: DebugName, ty: typeinfo.Type, values: i32[] }
 
 // The values of each row of `rows`, in order. A pass renames this list the
 // way it renames `dbg_vals`, and `repieced` puts it back.
@@ -123,7 +105,7 @@ pub struct Func {
   finalizers: Finalizer[],
   map_module: bool,
   dbg_vals: i32[],
-  dbg_names: string[],
+  dbg_names: DebugName[],
   dbg_pieces: DebugPieces[],
   source_positions: sourcepos.SourceInfo,
   schema_checked: bool,

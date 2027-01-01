@@ -881,6 +881,10 @@ function shared_export_refusal(merged: ast.Module, names: string[]): string {
     if jni.len() > 0 {
       return "-export " + n + ": " + jni;
     }
+    let shape = cabi.entry_refusal(merged.funcs[k], merged.structs);
+    if shape.len() > 0 {
+      return "-export " + n + ": " + shape;
+    }
   }
   ""
 }
@@ -1025,6 +1029,44 @@ function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
   None
 }
 
+// The function `name`, which takes a register frame and calls `t`.
+function frame_func(m: ast.Module, t: ast.FuncDecl, target: platforms.Target, name: string): ast.FuncDecl {
+  let gen = parser.parse_module(lexer.tokenize(cabi.frame_body(t, m.structs, target, name)));
+  ast.FuncDecl { ...gen.funcs[0], module: t.module, stdlib: t.stdlib, line: t.line, col: t.col }
+}
+
+// The module with a frame function for each function of `names` that has a
+// struct in its signature. The C entry of such an export calls it.
+function export_frames(m: ast.Module, names: string[], target: platforms.Target): ast.Module {
+  if !is_native_target(target) && !is_freestanding(target) {
+    return m;
+  }
+  let made: ast.FuncDecl[] = [];
+  for n in names {
+    let Some(k) = export_func_index(m, n) else {
+      continue;
+    };
+    let t = m.funcs[k];
+    let name = cabi.FRAME_PREFIX + t.name;
+    if t.all_type_params.len() == 0 && cabi.has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
+      made = made.append(frame_func(m, t, target, name));
+    }
+  }
+  if made.len() == 0 {
+    return m;
+  }
+  ast.Module { ...m, funcs: m.funcs.concat(made) }
+}
+
+// The function that the C entry of `f` calls: the frame function of `f`,
+// where it has one.
+function entry_target(merged: ast.Module, f: ast.FuncDecl): ast.FuncDecl {
+  if let Some(k) = export_func_index(merged, cabi.FRAME_PREFIX + f.name) {
+    return merged.funcs[k];
+  }
+  f
+}
+
 // The module where the callback declaration of a target with a struct in its
 // signature names a function that takes a register frame and calls the target.
 function callback_frames(m: ast.Module, target: platforms.Target): ast.Module {
@@ -1039,8 +1081,7 @@ function callback_frames(m: ast.Module, target: platforms.Target): ast.Module {
       let name = cabi.FRAME_PREFIX + t.name;
       if !util.has_str(names, name) {
         names = names.append(name);
-        let gen = parser.parse_module(lexer.tokenize(cabi.frame_body(t, m.structs, target, name)));
-        made = made.append(ast.FuncDecl { ...gen.funcs[0], module: t.module, stdlib: t.stdlib, line: t.line, col: t.col });
+        made = made.append(frame_func(m, t, target, name));
       }
       funcs = funcs.append(ast.FuncDecl { ...f, import_wit: name });
     } else {
@@ -1667,7 +1708,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
 // or the first refusal of either.
-function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, java_dir: string): (ast.Module, JniMethod[], string) {
+function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, exports: string[], java_dir: string): (ast.Module, JniMethod[], string) {
   let none: JniMethod[] = [];
   let callback_bad = callback_refusal(m);
   if callback_bad.len() > 0 {
@@ -1677,7 +1718,7 @@ function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, 
   if import_bad.len() > 0 {
     return (m, none, import_bad);
   }
-  let imported = native_imports(callback_frames(m, target), target, shared);
+  let imported = native_imports(export_frames(callback_frames(m, target), exports, target), target, shared);
   let (jni, jni_bad) = jni_build_methods(imported, target, shared, java_dir);
   if jni_bad.len() > 0 {
     return (imported, jni, jni_bad);
@@ -2140,7 +2181,9 @@ function shared_exports(merged: ast.Module, shared: bool, export_list: string, j
       continue;
     };
     let f = merged.funcs[k];
-    merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: f.name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    for entry in util.distinct([f.name, entry_target(merged, f).name]) {
+      merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: entry, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    }
   }
   (merged, roots, "")
 }
@@ -2162,7 +2205,7 @@ function export_entries(merged: ast.Module, names: string[], arm64: bool, harden
     let Some(k) = export_func_index(merged, n) else {
       continue;
     };
-    let f = merged.funcs[k];
+    let f = entry_target(merged, merged.funcs[k]);
     let unshared = norc.marked(merged, f);
     if arm64 {
       out += export_entry_arm64(f, n, harden, true, unshared, false);
@@ -2182,7 +2225,7 @@ pub function freestanding_exports(merged: ast.Module, names: string[], arm64: bo
     let Some(k) = export_func_index(merged, n) else {
       continue;
     };
-    let f = merged.funcs[k];
+    let f = entry_target(merged, merged.funcs[k]);
     if arm64 {
       out += "    .globl " + n + "\n    .type " + n + ", %function\n" + n + ":\n" + export_entry_arm64(f, n, false, false, false, false);
     } else {
@@ -8805,6 +8848,59 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ra
   run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.off())
 }
 
+// What the steps between the check and the plan read apart from the module.
+struct PrepareSteps { target: platforms.Target, shared: bool, emit: emitforms.Form, export_list: string, jni: JniMethod[], pkg_findings: Finding[], cover_on: bool, files: string[], entry_path: string, optimize: bool, unread_at: util.NameIndex }
+
+// The module for the plan. The steps stop at the first findings with an error,
+// and at `refused`. `unread_reached` says that a function is in the program but
+// the gate did not read its body.
+struct Prepared { findings: Finding[][], refused: string, unread_reached: bool, merged: ast.Module, typed: ast.Module, shared_roots: string[], clock: phasereport.Clock }
+
+// The gate can refuse `merged` after these steps, so they report nothing.
+function prepare(steps: PrepareSteps, merged: ast.Module, clock: phasereport.Clock): Prepared {
+  let target = steps.target;
+  let shared = steps.shared;
+  let out = Prepared { findings: [errors_of(executable_entry_diags(merged, target, shared, steps.emit))], refused: "", unread_reached: false, merged: merged, typed: merged, shared_roots: [], clock: clock };
+  if has_error(out.findings[0]) {
+    return out;
+  }
+  merged = constfold.prune_literal_branches(constfold.fold_target_name(merged, target));
+  let (exported, shared_roots, export_bad) = shared_exports(merged, shared || is_freestanding(target), steps.export_list, steps.jni);
+  if export_bad.len() > 0 {
+    return Prepared { ...out, refused: export_bad };
+  }
+  merged = provider_entries(exported, target);
+  let capabilities = errors_of(typed_capability_diags(merged, merged, target));
+  out = Prepared { ...out, findings: out.findings.append(capabilities).append(steps.pkg_findings), shared_roots: shared_roots };
+  if has_error(capabilities) || has_error(steps.pkg_findings) {
+    return out;
+  }
+  let annotated = errors_of(annotated_diags(merged));
+  out = Prepared { ...out, findings: out.findings.append(annotated) };
+  if has_error(annotated) {
+    return out;
+  }
+  merged = constfold.fold_module(merged);
+  if steps.cover_on {
+    merged = cover.instrument(merged, steps.files, steps.entry_path);
+  }
+  if steps.optimize {
+    merged = constfold.elide_asserts(merged);
+  }
+  merged = treeshake.treeshake(merged);
+  if treeshake.first_at(merged, steps.unread_at).len() > 0 {
+    return Prepared { ...out, unread_reached: true };
+  }
+  let reached_bad = reached_native_refusal(merged, target, shared);
+  if reached_bad.len() > 0 {
+    return Prepared { ...out, refused: reached_bad };
+  }
+  if !shared {
+    merged = callback_exports(merged);
+  }
+  Prepared { ...out, merged: merged, typed: astpasses.module_with_builtins_typed(merged) }
+}
+
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
@@ -9121,7 +9217,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   let pkg_findings = package_findings(merged, pkgs, target);
-  let (bound, jni, bind_bad) = native_bindings(merged, target, shared, apk_opts.jni_java);
+  let export_names: string[] = if shared || is_freestanding(target) { shared_export_names(export_list, []) } else { [] };
+  let (bound, jni, bind_bad) = native_bindings(merged, target, shared, export_names, apk_opts.jni_java);
   if bind_bad.len() > 0 {
     eprint("fern: " + bind_bad);
     return 2;
@@ -9133,63 +9230,31 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     merged = treeshake.without_bodies(merged, unread);
   }
   let unread_at = treeshake.source_keys(merged, unread);
-  let gate_result = checker.build_gate(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs });
-  pc = phasereport.mark(pc, "check");
-  if eprint_findings(st, errors_of(gate_result.diags), entry_path, b.files, b.maps) {
+  let steps = PrepareSteps { target: target, shared: shared, emit: emit, export_list: export_list, jni: jni, pkg_findings: pkg_findings, cover_on: cover_on, files: b.files, entry_path: entry_path, optimize: optimize, unread_at: unread_at };
+  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.mark(pc, "check")));
+  if eprint_findings(st, errors_of(gate_diags), entry_path, b.files, b.maps) {
     return 1;
   }
-  merged = gate_result.typed;
-  if eprint_findings(st, errors_of(executable_entry_diags(merged, target, shared, emit)), entry_path, b.files, b.maps) {
+  let Some(ready) = passed else {
     return 1;
+  };
+  for fs in ready.findings {
+    if eprint_findings(st, fs, entry_path, b.files, b.maps) {
+      return 1;
+    }
   }
-
-  merged = constfold.fold_target_name(merged, target);
-  merged = constfold.prune_literal_branches(merged);
-
-  let (exported_module, shared_roots, export_bad) = shared_exports(merged, shared || is_freestanding(target), export_list, jni);
-  if export_bad.len() > 0 {
-    eprint("fern: " + export_bad);
+  if ready.refused.len() > 0 {
+    eprint("fern: " + ready.refused);
     return 2;
   }
-  merged = provider_entries(exported_module, target);
-  if eprint_findings(st, errors_of(typed_capability_diags(merged, merged, target)), entry_path, b.files, b.maps) {
-    return 1;
+  pc = phasereport.mark(ready.clock, "prepare");
+  if ready.unread_reached {
+    return run_gated(av, embedded_root, fetcher, raw_floor, false, pc);
   }
-
-  if eprint_findings(st, pkg_findings, entry_path, b.files, b.maps) {
-    return 1;
-  }
-
-  if eprint_findings(st, errors_of(annotated_diags(merged)), entry_path, b.files, b.maps) {
-    return 1;
-  }
-
-  merged = constfold.fold_module(merged);
-
-  if cover_on {
-    merged = cover.instrument(merged, b.files, entry_path);
-  }
-
-  if optimize {
-    merged = constfold.elide_asserts(merged);
-  }
-
-  merged = treeshake.treeshake(merged);
-  if treeshake.first_at(merged, unread_at).len() > 0 {
-    return run_gated(av, embedded_root, fetcher, raw_floor, false, phasereport.mark(pc, "prepare"));
-  }
-  let reached_bad = reached_native_refusal(merged, target, shared);
-  if reached_bad.len() > 0 {
-    eprint("fern: " + reached_bad);
-    return 2;
-  }
-  if !shared {
-    merged = callback_exports(merged);
-  }
-
-  let typed = astpasses.module_with_builtins_typed(merged);
+  merged = ready.merged;
+  let shared_roots = ready.shared_roots;
+  let typed = ready.typed;
   let full = viewerase.erase_view_module(typed);
-  pc = phasereport.mark(pc, "prepare");
   let debug_lines = emit_syms && (target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64AndroidTarget || target == platforms.Arm64DarwinTarget);
   let opts = semlower.build_opts(debug_lines, size, true, array_report);
   let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };

@@ -32,31 +32,32 @@ import "std/jni";
 function c_note(kind: i32, arg: usize, name: usize): ();
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe { launch.start(activity, app_main_entry()); }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
 pub function tile_added(e: usize, service: usize): () {
-  tile.added(unsafe { jni.env_from_raw(e) }, service, app_main_entry());
+  unsafe { tile.added(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, app_main_entry()); }
 }
 
 pub function tile_destroyed(e: usize, service: usize): () {
-  tile.destroyed(unsafe { jni.env_from_raw(e) }, service);
+  tile.destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
 
-struct App { ctx: usize }
+struct App { ctx: android.App }
 
-function note(ctx: usize, kind: i32, arg: usize): () {
+function note(ctx: android.App, kind: i32, arg: usize): () {
   let name = jni.cstr(android.activity_name(ctx));
   unsafe {
     c_note(kind, arg, name);
   }
-  jni.free_buffer(name);
+  unsafe { jni.free_buffer(name); }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   note(ctx, 100, 0 as usize);
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   unsafe {

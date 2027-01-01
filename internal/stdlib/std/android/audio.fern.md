@@ -1130,7 +1130,7 @@ const DRIVEN_BURSTS: i32 = 2;
 // rate, which `rate` of the stream gives. `entry` is the C entry of the
 // function of the app, from `@callback`, and the function gets `user`. A
 // stream whose `raw` is 0 did not open.
-pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven {
+pub unsafe function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven {
   let count = channels.max(1).min(2);
   let none = Driven { ptr: 0 as usize, rate: 0, channels: count, burst: 0 };
   if entry == 0 as usize {

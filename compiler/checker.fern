@@ -11425,7 +11425,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 })
   } else {
     let owner = ast.ExprIdent(ast.ExprIdent { name: sl.enum_owner, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
-    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false })
+    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false, obj_ty: "" })
   };
   Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" })
 }
@@ -15946,6 +15946,30 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "vsock_connect" {
     return "net.connect_vsock from \"std/net\"";
+  }
+  if name == "tcp_listen" {
+    return "net.listen_with from \"std/net\"";
+  }
+  if name == "tcp_listen_with" {
+    return "net.listen_at from \"std/net\"";
+  }
+  if name == "tcp_connect_with" {
+    return "net.connect from \"std/net\"";
+  }
+  if name == "tcp_accept" {
+    return "net.accept from \"std/net\"";
+  }
+  if name == "tcp_local_port" {
+    return "net.local_port from \"std/net\"";
+  }
+  if name == "tcp_recv_into" {
+    return "net.read from \"std/net\"";
+  }
+  if name == "tcp_send_bytes" {
+    return "net.write from \"std/net\"";
+  }
+  if name == "tcp_close" {
+    return "net.close from \"std/net\"";
   }
   if name == "tcp_accept_with" {
     return "net.accept_with from \"std/net\"";
@@ -22476,7 +22500,7 @@ function display_rewrite(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr
   }
   let ln = expr_line(c.args[0]);
   let cl = expr_col(c.args[0]);
-  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true });
+  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: "" });
   [ast.ExprCall(ast.ExprCall { callee: callee, args: [], line: ln, col: cl, type_args: [], ty: "string" })]
 }
 
@@ -27277,14 +27301,14 @@ function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option
   let col = expr_col(fr.iter);
   let subject = fr.iter;
   if sub.via_iter {
-    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" });
+    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: line, col: col, type_args: [], ty: "" });
   }
   Some(rangeloops.iterator_loop(fr, subject, col))
 }
 
 function probe_method(t: typeinfo.Type, name: string, s: Scope): typeinfo.Type {
   let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   check_expr(call, s.bind("__for_iter", t))
 }
 
@@ -28776,6 +28800,45 @@ pub function build_gate(mod: ast.Module, input: GateInput): GateResult {
   GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed }
 }
 
+// The build gate of a module, with the result of `next` for a module that
+// passes it. `next` can run on a module that the gate then refuses: for a large
+// module, a worker checks the ownership rules and the instances beside it. So
+// `next` must accept each module that has its types, and it must not report.
+pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let constants = const_init_diags(mod);
+  if constants.len() > 0 {
+    return (constants, None);
+  }
+  match type_pass(mod, input) {
+    Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
+    Open(o) => {
+      // An instance that the limits refuse can have no end, so `next` waits.
+      if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
+        return after_gate(named_diags(mod, open_diags(o)), o.typed, next);
+      }
+      let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
+      let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+      let made = next(o.typed);
+      let diags: util.Diag[] = [];
+      match rest.outcome() {
+        Joined(more) => {
+          diags = more;
+        },
+        Ended(status) => {
+          exit(status);
+        }
+      }
+      let found = filter_build_gate(named_diags(mod, diags));
+      (found, if found.len() == 0 { Some(made) } else { None })
+    },
+  }
+}
+
+function after_gate[T](diags: util.Diag[], typed: ast.Module, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+  let found = filter_build_gate(diags);
+  (found, if found.len() == 0 { Some(next(typed)) } else { None })
+}
+
 function filter_build_gate(diags: util.Diag[]): util.Diag[] {
   let out: util.Diag[] = [];
   for diag in diags {
@@ -29970,7 +30033,7 @@ function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclD
       }
       field = d.fields[i];
     }
-    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" });
     if b.nested.len() > 0 {
       defs = ocl_destr_defs(b.nested[0], part, defs);
     } else {
@@ -50897,13 +50960,17 @@ function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
 
 pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let mt = checked_module(raw_mod, input);
-  if mt.diags.len() == 0 {
-    return mt;
+  ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) }
+}
+
+function named_diags(raw_mod: ast.Module, diags: util.Diag[]): util.Diag[] {
+  if diags.len() == 0 {
+    return diags;
   }
   let mangled = util.name_index(imported_decl_names(raw_mod));
   let named: util.Diag[] = [];
   let keys: string[] = [];
-  for d in mt.diags {
+  for d in diags {
     let nd = source_named_diag(d, mangled);
     named = named.append(nd);
     keys = keys.append(f"{nd.line}:{nd.col}:{nd.code}:{nd.message}");
@@ -50917,7 +50984,7 @@ pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTy
       once = once.append(named[i]);
     }
   }
-  ModuleTypes { ...mt, diags: once }
+  once
 }
 
 // source_named_diag spells each name an imported module declares as its
@@ -51022,13 +51089,29 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   pass_diags(parts, ownership)
 }
 
+// A module whose functions have their types, before the ownership rules and
+// the checks of its instances.
+struct OpenCheck { work: PassWork, parts: PassParts, typed: ast.Module, made: Clones, costs: i32[], sigs: FuncSig[] }
+
+enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
+
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
+  match type_pass(raw_mod, input) {
+    Closed(mt) => mt,
+    Open(o) => {
+      let diags = open_diags(o);
+      ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
+    },
+  }
+}
+
+function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
   let mod = prepared_module(filled);
   let reserved = reserved_name_diags(mod);
   if reserved.len() > 0 {
     let no_sigs: FuncSig[] = [];
-    return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
+    return Closed(ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod });
   }
   let env = admission_env(mod, input);
   let valued = with_const_types(mod, env);
@@ -51040,7 +51123,7 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let facts = pass_facts(mod, env, [], const_init(mod));
   if facts.const_inits.diags.len() > 0 {
-    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod };
+    return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod });
   }
   let functions = view_functions(mod, env, 0, mod.funcs.len());
   let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
@@ -51051,46 +51134,35 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
     if parts.owned {
       ownership = own_pass(own_setup(mod, env, typed.funcs), work, no_clones(), costs).functions;
     }
-    return pass_types(parts, ownership, sigs, typed);
+    return Closed(pass_types(parts, ownership, sigs, typed));
   }
+  Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env), costs: costs, sigs: sigs })
+}
+
+// The diagnostics of the ownership rules and of the instances.
+function open_diags(o: OpenCheck): util.Diag[] {
+  let mod = o.work.mod;
+  let made = o.made;
   // One setup has the facts for the ownership rules of the functions and of
   // their instances. No function names an instance, so the instances do not
   // change the facts of the functions.
-  let made = instantiated_clones(mod, filled, env);
-  let cmod = mod;
-  let cenv = env;
   if made.funcs.len() > 0 {
-    let funcs = mod.funcs;
-    for cl in made.funcs {
-      funcs = funcs.append(cl);
+    mod = ast.Module { ...mod, funcs: util.append_all(mod.funcs, made.funcs) };
+  }
+  let own = own_pass(own_setup(mod, admission_env(mod, o.work.input), o.typed.funcs), PassWork { ...o.work, lends: o.parts.lends }, made, o.costs);
+  let diags = pass_diags(o.parts, own.functions);
+  if diags.len() > 0 || made.refused.len() == 0 {
+    return if diags.len() > 0 { diags } else { own.clones };
+  }
+  // Only the type limit diagnostics are true: the calls with no instance are
+  // calls of the generic functions.
+  let limit: util.Diag[] = [];
+  for d in own.clones {
+    if d.code == "E106" {
+      limit = limit.append(d);
     }
-    cmod = ast.Module { ...mod, funcs: funcs };
-    cenv = admission_env(cmod, input);
   }
-  let own = own_pass(own_setup(cmod, cenv, typed.funcs), PassWork { ...work, lends: parts.lends }, made, costs);
-  let mt = pass_types(parts, own.functions, sigs, typed);
-  if mt.diags.len() > 0 {
-    return mt;
-  }
-  let found = own.clones;
-  if made.refused.len() > 0 {
-    // Only the type limit diagnostics are true: the calls with no instance
-    // are calls of the generic functions.
-    let limit: util.Diag[] = [];
-    for d in found {
-      if d.code == "E106" {
-        limit = limit.append(d);
-      }
-    }
-    if limit.len() == 0 {
-      limit = [refused_diag(mod, made.refused)];
-    }
-    return ModuleTypes { ...mt, all_well_typed: false, diags: limit };
-  }
-  if found.len() == 0 {
-    return mt;
-  }
-  ModuleTypes { ...mt, all_well_typed: false, diags: found }
+  if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }
 }
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
@@ -53108,7 +53180,17 @@ function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Ty
     }
   }
   member = s.resolved_member(member, receiver);
-  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: receiver_spelling(receiver) }), ty: ft, known: true }
+}
+
+// The spelling of the type t of a receiver, for the monomorphiser. A declared
+// type parameter has its name. A type with an unknown part has no spelling.
+function receiver_spelling(t: typeinfo.Type): string {
+  let named = named_tparams(t);
+  if type_contains_unknown(named) {
+    return "";
+  }
+  typeinfo.spelling(named)
 }
 
 // annotate_read is annotate_typed for a value that no destination settles
@@ -53303,14 +53385,14 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
   }
-  if open_type_argument(c, s) {
-    c = ast.ExprCall { ...c, type_args: [] };
-  } else if !held_open_call_type(e, s).1 {
-    return e;
-  }
   let Some(sig) = free_generic_sig(c, s) else {
     return e;
   };
+  if open_type_argument(c, s) {
+    c = ast.ExprCall { ...c, type_args: [] };
+  } else if !held_open_call_type(e, s).1 && (c.type_args.len() > 0 || !any_generic_call_value(c.args, s)) {
+    return e;
+  }
   let (bn, bt) = call_type_bindings(sig, c, s);
   let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
   let spelled = spelled_type_args(sig, names, own_params_named(types, s));
@@ -54935,7 +55017,7 @@ function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   let out: ast.Expr[] = [];
   for i in 0..n {
     if let ast.ExprIdent(id) = e {
-      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false }));
+      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" }));
     } else {
       out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
     }
@@ -56350,7 +56432,7 @@ function qualified_variant_ref(id: ast.ExprIdent, want: typeinfo.Type, s: Scope)
   if member.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { ...id, name: s.settled_variant(id.name) });
   }
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util.NameIndex): ast.Expr {
@@ -58062,11 +58144,13 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     }
   }
   c = gcall_view(c, s);
-  let (seed, _) = lit_call_tree(c, s, []);
+  // The group of a lambda argument is known only in the scope of st.
+  let ks = if holds_lambda(c.args) { lit_keyed(s, st) } else { s };
+  let (seed, _) = lit_call_tree(c, ks, []);
   let Some(sig) = gcall_sig(c, s) else {
     return st;
   };
-  if !seed && !lit_bound_typevar(sig, c, sig.ret_type_name, s) {
+  if !seed && !lit_bound_typevar(sig, c, sig.ret_type_name, ks) {
     return st;
   }
   let out = st;
@@ -58713,9 +58797,15 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
 }
 
 // call_keeps_float is true for a generic call that only literals bind and
-// that a float literal makes a float, where w is an integer type.
+// that a float literal makes a float, where w is an integer type. So it is for
+// a float call with a lambda argument, whose literal result can bind it too.
 function call_keeps_float(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
-  is_integer(w) && !is_poly_int(w) && open_literal_call(e, s) && is_float(check_expr(e, s))
+  is_integer(w) && !is_poly_int(w) && (open_literal_call(e, s) || lambda_call(signed_operand(e))) && is_float(check_expr(e, s))
+}
+
+// lambda_call is true for a call with a lambda argument.
+function lambda_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e { holds_lambda(c.args) } else { false }
 }
 
 // lit_part_ctor_dests gives each constructor call of literals in the array or
@@ -59393,17 +59483,17 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // each value block that is an argument too.
 function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprUnary(u) = e {
-    return lit_seed_lambda_args(u.operand, s, st);
+    return lit_free_lambda_args(u.operand, s, st);
   }
   if let ast.ExprBinary(b) = e {
-    return lit_seed_lambda_args(b.right, s, lit_seed_lambda_args(b.left, s, st));
+    return lit_free_lambda_args(b.right, s, lit_free_lambda_args(b.left, s, st));
   }
   let ast.ExprCall(c) = e else {
     return st;
   };
   let out = st;
   for a in c.args {
-    out = lit_seed_number_blocks(a, s, lit_seed_lambda_args(a, s, out));
+    out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
@@ -59420,6 +59510,60 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out
+}
+
+// lit_free_lambda_args is lit_seed_lambda_args for the call e that no
+// destination gives a type.
+function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let out = lit_seed_lambda_args(e, s, st);
+  if let ast.ExprCall(c) = e {
+    if holds_lambda(c.args) {
+      return lit_float_lambda_results(gcall_view(c, s), s, out);
+    }
+  }
+  out
+}
+
+// holds_lambda is true when one of es is a lambda.
+function holds_lambda(es: ast.Expr[]): bool {
+  for e in es {
+    if let ast.ExprLambda(_) = e {
+      return true;
+    }
+  }
+  false
+}
+
+// lit_float_lambda_results makes the integer literal result of each lambda
+// argument of c a float literal when a float argument binds its type
+// parameter, such as `() => 4` in `pick(Some(3.5), () => 4)`.
+function lit_float_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  let n = sig.param_type_names.len().min(c.args.len());
+  for k in 0..n {
+    for tp in sig.all_type_params {
+      if lit_func_param(sig, k, tp) {
+        let g = lit_func_group(c.args[k], lit_keyed(s, st));
+        for j in 0..n {
+          if let Some(bound) = typevar_part(sig_param_ref(sig, j), check_expr(c.args[j], s), tp) {
+            let held = lit_id(bound);
+            if g >= 0 && held >= 0 && lit_float_group(st, [held]) {
+              // A local of float literals keeps its width open.
+              st = lit_link(lit_open_as_float(st, [g]), [g, held]);
+            } else if g >= 0 && is_float(bound) {
+              st = lit_open_as_float(st, [g]);
+              if typeinfo.spelling(bound) == "f32" {
+                st = lit_fix(st, [g], bound);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  st
 }
 
 function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
@@ -59555,7 +59699,7 @@ function lit_element_path(e: ast.Expr): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
-  let opened = lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st));
+  let opened = lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
     return (false, ids, opened);
@@ -59738,7 +59882,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
   if gives_composite(e, s) {
     return (false, [], st);
   }
-  let opened = lit_open_call_parts(e, s, lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st)));
+  let opened = lit_open_call_parts(e, s, lit_seed_number_blocks(e, s, lit_free_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
   if !seed || lit_float_mix(opened, e, ids, s) {
     return (false, ids, st);
@@ -64434,7 +64578,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if join_failed_arg(sig, c, k, s) {
         failed = true;
       } else if !binds_nothing(c.args[k], s) {
-        if !lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
+        if !lit_holds_int_literal(c.args[k]) && lit_func_group(c.args[k], s) < 0 && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
           return ByTyped;
         }
         bound = true;
@@ -64479,11 +64623,24 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
       st = lit_first_demand(c.args[k], w, s, st);
+    } else if lit_func_param(sig, k, tp) && settled_type(w) && lambda_literals_take(c.args[k], w, s) {
+      let want = function_with_result(check_expr(c.args[k], s), w);
+      st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
     } else {
       st = lit_part_demand(c, sig, k, tp, w, names, types, s, st);
     }
   }
   st
+}
+
+// lambda_literals_take is true when e is a lambda with no written result type
+// that returns only composite literals, and each of them can take the type w.
+function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
+  let ast.ExprLambda(lm) = e else {
+    return false;
+  };
+  let values = lit_returned_values(lm.body, []);
+  lm.ret_type.len() == 0 && values.len() > 0 && values.all((v: ast.Expr) => (number_composite_literal(v) || number_variant_literal(v)) && literal_parts_take(v, check_expr(v, s), w, s))
 }
 
 // gcall_arg_types is types, the types that the call c gives the type
@@ -64792,6 +64949,9 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   if lit_func_param(sig, k, tp) {
     let g = lit_func_group(c.args[k], s);
     if g >= 0 {
+      if is_float(w) {
+        out = lit_open_as_float(out, [g]);
+      }
       out = lit_fix(out, [g], w);
     }
     return out;
@@ -65124,6 +65284,31 @@ function literal_arg_type(holes: typeinfo.Type, at: typeinfo.Type, held: typeinf
   if open && !wide { held } else { at }
 }
 
+// lit_settled_lambda is t, the type of the argument e, with the number that the
+// literal result of the lambda e has, when its group is settled.
+function lit_settled_lambda(e: ast.Expr, t: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  let ast.ExprLambda(_) = e else {
+    return t;
+  };
+  let g = lit_func_group(e, lit_keyed(s, st));
+  if g < 0 {
+    return t;
+  }
+  let held = st.width_types[st.width[lit_find(st, g)]];
+  if settled_number(held) { function_with_result(t, held) } else { t }
+}
+
+// function_result is the result type of the function type t. It is unknown for
+// any other type.
+function function_result(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeFunc(ft) = t { ft.ret_type } else { t_unknown("not a function") }
+}
+
+// function_with_result is the function type t with the result type r.
+function function_with_result(t: typeinfo.Type, r: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeFunc(ft) = t { typeinfo.TypeFunc(typeinfo.TypeFunc { ...ft, ret_type: r }) } else { t }
+}
+
 // lit_typed_receiver gives a literal receiver the type that a typed argument
 // gives a type parameter of the receiver, such as `u8[]` for `xs` in
 // `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): bool => a > 3)`.
@@ -65165,14 +65350,19 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
-    let at = check_expr(c.args[k], ts);
+    let at = lit_settled_lambda(c.args[k], check_expr(c.args[k], ts), s, st);
     // An open argument decides nothing, unless a literal in it needs 64 bits.
-    if !type_eq(at, typeinfo.t_i64()) && lit_open_arg(c.args[k], s) {
+    let result = function_result(at);
+    let floats = is_float(result) && lit_func_group(c.args[k], lit_keyed(s, st)) >= 0;
+    if !type_eq(at, typeinfo.t_i64()) && !floats && lit_open_arg(c.args[k], s) {
       continue;
     }
     let pref = typeref.parse_type_ref(ms.param_type_names[k]);
     let held = if hn.len() == tps.len() { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
-    if !type_eq(at, held) {
+    if floats && is_integer(function_result(held)) {
+      // A float literal result makes the integer literals of the receiver floats.
+      at = function_with_result(at, settled_literal(result));
+    } else if !type_eq(at, held) {
       let holes = if literal_parts_take(c.args[k], at, held, ts) { t_unbound("literal") } else { literal_holes(c.args[k], at, ts) };
       at = literal_arg_type(holes, at, held);
       // An argument that takes the type of the receiver decides nothing.
@@ -65318,7 +65508,7 @@ function lit_settled_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope, st:
 
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
-  out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
+  out = lit_free_lambda_args(ast.ExprCall(c), s, out);
   // An argument that reads a literal or holds an open generic call takes the
   // type of its parameter.
   let demand = false;
@@ -69406,7 +69596,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         }
       }
       // Each route below reads the lambda arguments, so they open here.
-      st = lit_seed_lambda_args(v.init, s, st);
+      st = lit_free_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, true, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -69723,7 +69913,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
-  st = lit_seed_lambda_args(a.value, s, st);
+  st = lit_free_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if seed {
     let marked = lit_call_literals(a.value, s, seeded, tk);
@@ -70473,6 +70663,11 @@ function lit_settle_part_arg(e: ast.Expr, t: typeinfo.Type): ast.Expr {
       return lit_settle_entries(e, m);
     }
   }
+  if let ast.ExprLambda(lm) = e {
+    if let typeinfo.TypeFunc(ft) = t {
+      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(ft.ret_type) });
+    }
+  }
   lit_settle_yielded(settle_struct_literals(settle_float_literals(settle_wide_literals(e, t), t), t), t)
 }
 
@@ -70562,6 +70757,10 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
   }
   // Arithmetic over a call or a value block settles each operand. The call has its own site.
   if let ast.ExprBinary(b) = e {
+    // An operator does not take a float literal and an integer literal.
+    if lit_arg_holds_float(b.left) != lit_arg_holds_float(b.right) {
+      return e;
+    }
     if !int_literal_tree(e) && !float_literal_tree(e) {
       return ast.binary(b.op, lit_settle_arg(b.left, tag), lit_settle_arg(b.right, tag), b.line, b.col, b.ty);
     }
@@ -70575,6 +70774,27 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
     return literals.settle_float_expr(e);
   }
   literals.settle_int_tree(e, tag)
+}
+
+// lit_arg_holds_float is true when the argument e holds a float literal.
+function lit_arg_holds_float(e: ast.Expr): bool {
+  if int_literal_tree(e) {
+    return false;
+  }
+  if float_literal_tree(e) {
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    return lit_arg_holds_float(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_arg_holds_float(b.left) || lit_arg_holds_float(b.right);
+  }
+  let values = lit_read_values(e);
+  if values.len() > 0 {
+    return values.any(lit_arg_holds_float);
+  }
+  literals.branch_leaves(e, []).0.any(lit_arg_holds_float)
 }
 
 // lit_number_branch is true for a value block with a branch that yields a
@@ -70899,7 +71119,7 @@ function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
   if want.is_tuple {
     let elems: ast.Expr[] = [];
     for i in 0..want.args.len() {
-      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false });
+      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false, obj_ty: "" });
       elems = elems.append(lit_float_read(part, want.args[i]));
     }
     return ast.ExprTuple(ast.ExprTuple { elements: elems, line: expr_line(e), col: expr_col(e) });

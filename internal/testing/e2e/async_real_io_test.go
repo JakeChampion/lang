@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestAsyncGatherFileFds(t *testing.T) {
@@ -90,7 +92,7 @@ func TestAsyncWaitAnyTwoInterestsOnOneDescriptor(t *testing.T) {
 	src := fmt.Sprintf(`import "std/async";
 import "std/clock";
 import "std/time";
-
+`+e2eharness.NetImports+e2eharness.NetCalls+`
 function soon(): Option[time.Instant] {
     return Some(clock.instant().add(time.duration_millis(2000)));
 }
@@ -105,7 +107,7 @@ function index(w: async.Wake): i32 {
 }
 
 function main(): i32 {
-    let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], %d, false);
+    let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], %d, false);
     if (c.fd < 0) { return 81; }
     let rw: i32[] = [c.fd, 1, c.fd, 2];
     let wr: i32[] = [c.fd, 2, c.fd, 1];

@@ -53,7 +53,7 @@ const CONTACTS: string = "content://com.android.contacts/contacts";
 const NAME: string = "display_name";
 
 // The app can read the contacts.
-pub function allowed(ctx: usize): bool {
+pub function allowed(ctx: android.App): bool {
   android.has_permission(ctx, PERMISSION)
 }
 
@@ -68,8 +68,8 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
   Ok(out)
 }
 
-function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni.JavaError] {
-  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })?;
+function read(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[string[], jni.JavaError] {
+  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) })?;
   if resolver.is_null() {
     return Ok([]);
   }
@@ -87,7 +87,7 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni
 
 // The name of each contact, in the order of the provider. A contact with
 // no name is not there.
-pub function names(ctx: usize): string[] {
+pub function names(ctx: android.App): string[] {
   if !allowed(ctx) {
     return [];
   }
@@ -95,7 +95,7 @@ pub function names(ctx: usize): string[] {
   if !jni.push_local_frame(e, 32) {
     return [];
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return [];
   };

@@ -9,41 +9,44 @@ import "std/clock";
 
 const CLASS: string = "dev.fern.playertest.Listener";
 
-struct App { ctx: usize, media: Option[player.Player], window: Option[android.Window], uri: string, error_uri: string, phase: i32, round: i32, paused_ms: i64, wait_ns: i64, deadline_ns: i64, timestamps: i32, rendered: bool, done: bool, sped_ns: i64 }
+struct App { ctx: android.App, media: Option[player.Player], window: Option[android.Window], uri: string, error_uri: string, phase: i32, round: i32, paused_ms: i64, wait_ns: i64, deadline_ns: i64, timestamps: i32, rendered: bool, done: bool, sped_ns: i64 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
 @jni("dev.fern.playertest.Listener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function prepared(env: jni.Env, thiz: usize, mp: usize): () {
+pub function prepared(env: jni.Env, thiz: jni.Object, mp: jni.Object): () {
   player.prepared(env, thiz, mp);
 }
 
 @jni("dev.fern.playertest.Listener", "void onCompletion(android.media.MediaPlayer)")
-pub function completed(env: jni.Env, thiz: usize, mp: usize): () {
+pub function completed(env: jni.Env, thiz: jni.Object, mp: jni.Object): () {
   player.completed(env, thiz, mp);
 }
 
 @jni("dev.fern.playertest.Listener", "boolean onError(android.media.MediaPlayer, int, int)")
-pub function failed(env: jni.Env, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function failed(env: jni.Env, thiz: jni.Object, mp: jni.Object, what: i32, extra: i32): u8 {
   player.failed(env, thiz, mp, what, extra)
 }
 
 @jni("dev.fern.playertest.Listener", "boolean onInfo(android.media.MediaPlayer, int, int)")
-pub function info(env: jni.Env, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function info(env: jni.Env, thiz: jni.Object, mp: jni.Object, what: i32, extra: i32): u8 {
   player.info(env, thiz, mp, what, extra)
 }
 
 @jni("dev.fern.playertest.Listener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function seeked(env: jni.Env, thiz: usize, mp: usize): () {
+pub function seeked(env: jni.Env, thiz: jni.Object, mp: jni.Object): () {
   player.seeked(env, thiz, mp);
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let uri = intents.current_extra(ctx, "uri");
   let error_uri = intents.current_extra(ctx, "error_uri");
   let first = App { ctx: ctx, media: None, window: None, uri: uri, error_uri: if error_uri.len() == 0 { uri + ".missing" } else { error_uri }, phase: 0, round: 0, paused_ms: 0i64, wait_ns: 0i64, deadline_ns: clock.monotonic_nanos() + 30000000000i64, timestamps: 0, rendered: false, done: false, sped_ns: 0i64 };

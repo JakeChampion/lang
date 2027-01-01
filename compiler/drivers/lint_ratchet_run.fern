@@ -31,7 +31,7 @@ function main(): i32 {
   let av = args();
   let limit = lint.default_config().max;
   // The limit 0 gives the score of each function that has no `allow`.
-  let cfg = lint.Config { ...lint.default_config(), max: 0, unreachable: lint.Allow };
+  let cfg = lint.Config { ...lint.default_config(), max: 0 };
   let no_cover: coverreport.File[] = [];
   let out = "";
   for i in 1..av.len() {
@@ -57,7 +57,7 @@ function main(): i32 {
             worst = fd.value;
             worst_name = fd.msg.split("`")[1];
           }
-        } else {
+        } else if fd.rule == lint.DIRECTIVE {
           problems = problems + "directive " + f + ":" + util.i32_to_string(fd.line) + ": " + fd.msg + "\n";
         }
       }

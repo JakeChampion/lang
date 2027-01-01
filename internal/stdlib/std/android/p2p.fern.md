@@ -128,7 +128,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: jni.Env, ref: usize): Option[jni.Global] {
+function global(e: jni.Env, ref: jni.Object): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
   if kept.is_null() {
     jni.exception_clear(e);
@@ -138,7 +138,7 @@ function global(e: jni.Env, ref: usize): Option[jni.Global] {
 }
 
 // Global references to the three objects, or None with none of them kept.
-function kept(e: jni.Env, manager: usize, channel: usize, receiver: usize): Option[Manager] {
+function kept(e: jni.Env, manager: jni.Object, channel: jni.Object, receiver: jni.Object): Option[Manager] {
   let Some(m) = global(e, manager) else {
     return None;
   };
@@ -175,7 +175,7 @@ function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
   }
   let receiver = new_receiver(e, c, activity, class)?;
   let filter = filter(e, c)?;
-  let Some(p) = kept(e, manager.raw(), channel.raw(), receiver.raw()) else {
+  let Some(p) = kept(e, manager.object(), channel.object(), receiver.object()) else {
     return Ok(None);
   };
   let Ok(_) = c.context.register_receiver(e, activity, receiver, filter) else {
@@ -188,17 +188,17 @@ function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 // Starts Wi-Fi Direct and registers the receiver `class`, the Java name of
 // the app's @jni subclass of BroadcastReceiver. It is None when the device
 // has no Wi-Fi Direct. Call it on the loop thread.
-pub function start(ctx: usize, class: string): Option[Manager] {
+pub function start(ctx: android.App, class: string): Option[Manager] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
   defer c.release(e);
-  let Ok(p) = registered(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class) else {
+  let Ok(p) = registered(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, class) else {
     return None;
   };
   p
@@ -206,7 +206,7 @@ pub function start(ctx: usize, class: string): Option[Manager] {
 
 // Looks for peers. Peers events follow. It is false when Android
 // refuses, for example without the permission.
-pub function discover(ctx: usize, p: Manager): bool {
+pub function discover(ctx: android.App, p: Manager): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.wifi_p2p_manager_class(e) else {
     return false;
@@ -227,18 +227,18 @@ function invite(e: jni.Env, p: Manager, address: string): Result[(), jni.JavaErr
 
 // Invites the peer with the MAC address `address`. A Group event
 // follows when the other user accepts.
-pub function connect(ctx: usize, p: Manager, address: string): bool {
+pub function connect(ctx: android.App, p: Manager, address: string): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 8) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   invite(e, p, address).is_ok()
 }
 
 // Leaves the group and stops looking for peers. Each step runs even
 // when the step before it fails.
-pub function leave(ctx: usize, p: Manager): () {
+pub function leave(ctx: android.App, p: Manager): () {
   let e = android.env(ctx);
   let Ok(c) = bindings.wifi_p2p_manager_class(e) else {
     return;
@@ -250,7 +250,7 @@ pub function leave(ctx: usize, p: Manager): () {
 }
 
 // Leaves the group and unregisters the receiver. Call it before Destroy.
-pub function stop(ctx: usize, p: Manager): () {
+pub function stop(ctx: android.App, p: Manager): () {
   leave(ctx, p);
   let e = android.env(ctx);
   defer release(e, p);
@@ -258,25 +258,25 @@ pub function stop(ctx: usize, p: Manager): () {
     return;
   };
   defer c.release(e);
-  let removed = c.unregister_receiver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, unsafe { bindings.broadcast_receiver_from_raw(p.receiver.raw()) });
+  let removed = c.unregister_receiver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, unsafe { bindings.broadcast_receiver_from_raw(p.receiver.raw()) });
 }
 
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It sends the state, the peers or the group to the loop
 // thread.
-pub function received(e: jni.Env, receiver: usize, intent: usize): () {
-  if android.live_loop(e) == 0 as usize || intent == 0 as usize {
+pub function received(e: jni.Env, receiver: jni.Object, intent: jni.Object): () {
+  if android.live_loop(e) == 0 as usize || intent.is_null() {
     return;
   }
   if !jni.push_local_frame(e, 32) {
     return;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return;
   };
   defer c.release(e);
-  let sent = broadcast(e, c, unsafe { bindings.intent_from_raw(intent) });
+  let sent = broadcast(e, c, unsafe { bindings.intent_from_raw(intent.raw()) });
 }
 
 function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[(), jni.JavaError] {
@@ -330,8 +330,8 @@ function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDevic
   }
   let devices = c.collection.to_array(e, c.wifi_p2p_device_list.get_device_list(e, list)?)?;
   let out = "";
-  for k in 0..jni.get_array_length(e, devices.raw()) {
-    let d = unsafe { bindings.wifi_p2p_device_from_raw(jni.get_object_array_element(e, devices.raw(), k).raw()) };
+  for k in 0..jni.get_array_length(e, devices) {
+    let d = unsafe { bindings.wifi_p2p_device_from_raw(jni.get_object_array_element(e, devices, k).raw()) };
     let line = device_line(e, c, d);
     jni.delete_local_ref(e, d.local());
     out += line?;

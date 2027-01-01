@@ -2110,14 +2110,11 @@ function units_of(f: ssasem.Func, base: bool[], a: ssasem.Analysis, defs: ssa.SI
     i += 1;
   }
   let takes = tuple_takes(f, a, owned, defs);
-  let flows = Flows { direct: ssalive.compute_checked(f.graph, a.parents), bare: ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), retainable_reads(f, a, defs)), firm: [] };
+  let flows = Flows { direct: parent_flow(f, a), bare: cell_new(None), firm: [] };
   let held = held_elements(f, a, owned, defs, sup, flows);
-  let asked = twin_holds(f, a, defs, owned, held, flows.bare);
+  let asked = twin_holds(f, a, defs, owned, held, flows);
   let past = takes_past_holds(f, a, owned, asked, defs, consts);
-  let own_uses = flows.bare;
-  if count_true(past.taken) > 0 {
-    own_uses = ssalive.compute_checked(f.graph, util.empty_i32_lists(f.graph.nvals));
-  }
+  let own_uses = if count_true(past.taken) > 0 { kept_flow(f, a, util.empty_i32_lists(f.graph.nvals), []) } else { a.flow };
   let added = false;
   let grew = true;
   while grew {
@@ -2214,7 +2211,7 @@ function anchor_live_at(f: ssasem.Func, a: ssasem.Analysis, live: ssalive.Flow, 
   false
 }
 
-function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: bool[], held: bool[], bare: ssalive.Flow): bool[] {
+function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: bool[], held: bool[], flows: Flows): bool[] {
   let out = held;
   let reads = field_reads(f, owned);
   for bi in 0..f.graph.blocks.len() {
@@ -2223,7 +2220,7 @@ function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned
       if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 && ins.result >= 0 && ins.args[0] < reads.len() {
         for first in reads[ins.args[0]] {
           if first != ins.result && defs[first].imm == ins.imm && defs[first].str == ins.str {
-            out = holds_off(f, a, defs, bare, first, ins.result, bi, pos, out);
+            out = holds_off(f, a, defs, flows, first, ins.result, bi, pos, out);
           }
         }
       }
@@ -2233,11 +2230,11 @@ function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned
   out
 }
 
-function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bare: ssalive.Flow, first: i32, r: i32, bi: i32, pos: i32, own out: bool[]): bool[] {
+function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, first: i32, r: i32, bi: i32, pos: i32, own out: bool[]): bool[] {
   let k = a.anchored.start[first];
   while k < a.anchored.start[first + 1] {
     let w = a.anchored.at[k];
-    if w != r && !out[w] && retainable_read(f, a, defs, w) && (ssalive.live_out_has(bare, bi, w) || ssasem.read_after(a.uses, bi, pos, w)) {
+    if w != r && !out[w] && retainable_read(f, a, defs, w) && (ssalive.live_out_has(bare_flow(f, a, defs, flows), bi, w) || ssasem.read_after(a.uses, bi, pos, w)) {
       out = out.with(w, true);
     }
     k += 1;
@@ -2358,7 +2355,7 @@ function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned:
     if w != s && !held[w] && !owned[w] && retainable_read(f, a, defs, w) {
       let live = false;
       if flows.firm.len() > 0 {
-        live = in_hand(a, flows, w, bi, pos, si) || si < 0 && (util.has_i32(args, w) || lends_view_of(f, a, args, w)) && !ssasem.used_after(a, bi, pos, s);
+        live = in_hand(f, a, defs, flows, w, bi, pos, si) || si < 0 && (util.has_i32(args, w) || lends_view_of(f, a, args, w)) && !ssasem.used_after(a, bi, pos, s);
       } else if si >= 0 {
         live = ssalive.live_in_has(a.flow, si, w);
       } else {
@@ -2373,8 +2370,8 @@ function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned:
   out
 }
 
-function in_hand(a: ssasem.Analysis, flows: Flows, w: i32, bi: i32, pos: i32, si: i32): bool {
-  if live_past(a, flows.bare, w, bi, pos, si) {
+function in_hand(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, w: i32, bi: i32, pos: i32, si: i32): bool {
+  if live_past(a, bare_flow(f, a, defs, flows), w, bi, pos, si) {
     return true;
   }
   let k = a.anchored.start[w];
@@ -2434,7 +2431,40 @@ function holds_settled(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], fl
 
 // firm is the holds of a first pass. When it is set, a read is in hand only
 // through its own uses and the reads anchored to it that firm does not hold.
-struct Flows { direct: ssalive.Flow, bare: ssalive.Flow, firm: bool[] }
+// bare has the flow of the own uses after the first question to bare_flow.
+struct Flows { direct: ssalive.Flow, bare: Cell[Option[ssalive.Flow]], firm: bool[] }
+
+// The flow of f with `dependencies`. It takes the definition sites from a when
+// its verifier found them.
+function kept_flow(f: ssasem.Func, a: ssasem.Analysis, dependencies: i32[][], keep: bool[]): ssalive.Flow {
+  if a.facts.checked {
+    return ssalive.compute_checked_with_sites(f.graph, dependencies, keep, a.facts.at, a.facts.defs, a.facts.positions);
+  }
+  ssalive.compute_checked_kept(f.graph, dependencies, keep)
+}
+
+// The flow of the retainable reads through their own uses only.
+function bare_flow(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows): ssalive.Flow {
+  if let Some(known) = flows.bare.get() {
+    return known;
+  }
+  let flow = kept_flow(f, a, util.empty_i32_lists(f.graph.nvals), retainable_reads(f, a, defs));
+  flows.bare.set(Some(flow));
+  flow
+}
+
+// The flow in which a use of a value is also a use of its parents. That is the
+// flow of a when no parent has a parent of its own.
+function parent_flow(f: ssasem.Func, a: ssasem.Analysis): ssalive.Flow {
+  for v in 0..a.parents.len() {
+    for p in a.parents[v] {
+      if a.parents[p].len() > 0 {
+        return kept_flow(f, a, a.parents, []);
+      }
+    }
+  }
+  a.flow
+}
 
 function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: bool[], owned: bool[], own out: bool[], sup: SupplyTable): bool[] {
   let last = no_last_reads(f.graph.nvals);
@@ -2462,7 +2492,7 @@ function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: F
   let donor = ssasem.update_base(ins);
   if donor >= 0 && donor < owned.len() && owned[donor] {
     for w in outliving(f, a, defs, owned, out, flows, donor, bi, pos, -1, []) {
-      if ssalive.live_out_has(flows.bare, bi, w) || ssasem.read_after(a.uses, bi, pos, w) {
+      if ssalive.live_out_has(bare_flow(f, a, defs, flows), bi, w) || ssasem.read_after(a.uses, bi, pos, w) {
         out = out.with(w, true);
       }
     }
@@ -3405,7 +3435,7 @@ pub function grow_holds(f: ssasem.Func, p: Plan, grows: GrowTable): bool[] {
   for k in 0..at_value.len() {
     let bi = at_block[k];
     let v = at_value[k];
-    let kids = outliving(f, a, p.defs, p.owned, out, Flows { direct: a.flow, bare: a.flow, firm: [] }, v, bi, at_pos[k], -1, f.graph.blocks[bi].insts[at_pos[k]].args);
+    let kids = outliving(f, a, p.defs, p.owned, out, Flows { direct: a.flow, bare: cell_new(None), firm: [] }, v, bi, at_pos[k], -1, f.graph.blocks[bi].insts[at_pos[k]].args);
     if kids.len() == 0 {
       continue;
     }

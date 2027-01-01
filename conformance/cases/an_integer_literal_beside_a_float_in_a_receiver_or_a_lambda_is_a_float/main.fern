@@ -1,0 +1,23 @@
+// An integer literal takes the float that binds the same type parameter in a
+// receiver, in a composite or in the result of a lambda.
+import "std/option";
+struct W[T] { v: T }
+function (w: W[T]) or(f: () => T, left: bool): T { if left { w.v } else { f() } }
+function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function main(): i32 {
+  let a: u8 = Some(3).unwrap_or_else(() => 4);
+  let b: u8 = W { v: 250 }.or(() => 251, false);
+  let c: f64 = W { v: 3.5 }.or(() => 4, false);
+  let d = W { v: 3.5 }.or(() => 4, false);
+  let f = Some(3).unwrap_or(4.5);
+  let g: f32 = Some(3).unwrap_or(4.5);
+  let h = Some((3.5, 1)).unwrap_or((4, 1)).0;
+  let i = Some([3.5]).unwrap_or([4])[0];
+  let j = two(Some(3.5), () => 4);
+  let k: f64 = two(Some(3.5), () => 4);
+  let l = two(Some(3), () => 4.5);
+  let empty: Option[f64] = None;
+  let m = empty.unwrap_or_else(() => 4);
+  print(f"{a} {b} {c} {d} {f} {g} {h} {i} {j} {k} {l} {m} {c / 8.0} {d / 8.0}");
+  return 0;
+}

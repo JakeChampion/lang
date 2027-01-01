@@ -777,6 +777,53 @@ func TestSelfHostCheckLiteralReadUnderAnOperatorAgreesWithGo(t *testing.T) {
 	})
 }
 
+// An operator with a float read on one side and an integer literal on the
+// other is E009 in an argument of a generic call also.
+func TestSelfHostCheckFloatReadBesideAnIntegerLiteralAgreesWithGo(t *testing.T) {
+	before := "function pr[T](a: T, b: T): T { a }\nfunction one[T](a: T): T { a }\nfunction fl(a: f64): f64 { a }\nfunction main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let z = pr(2.5, [2.5, 3][0] + 1);",
+		"let z = pr(2.5, -[2.5, 3][0] + 1);",
+		"let z = pr(2.5, [[2.5, 3][0]][0] + 1);",
+		"let z = pr([2.5, 3][0] + 1, 2.5);",
+		"let z = pr(2.5, [2.5, 3][0] + [2, 3][0]);",
+		"let z = pr(2.5, [-[2.5, 3][0]][0] + 1);",
+		"let z = one([2.5, 3][0] + 1);",
+		"let z = one([2.5, 3][0] * 2.0);",
+		"let z = one([2, 3][0] + 1);",
+		"let z = pr(2.5, [2, 3][0] + 1);",
+		"let z = one(if true { [2.5, 3][0] } else { 1 });",
+		"let z = one(if true { 2.5 } else { 1 });",
+		"let z = one(2.5 + 1);",
+		"let z = pr(2.5, (2.5, 3).0 + 1);",
+		"let z = pr(2.5, [2, 3][0] + 1.5);",
+		"let z = one(1 + [2.5, 3][0] * 2);",
+		"let z = one(-([2.5, 3][0] + 1));",
+		"let z = one([[2.5, 3][0] + 1][0]);",
+		"let x = 2.5; let z = one(x + 1);",
+		"let x = 2.5; let z = pr(2.5, x + 1);",
+		"let x = 2.5; let z = one([x, 3][0] + 1);",
+		"let x = 1; let z = one([2.5, 3][0] + x);",
+		"let z = one((if true { 2.5 } else { 1 }) + 1);",
+		"let z = one((if true { 2 } else { 1 }) + 1.5);",
+		"let z = one((if true { 2 } else { 1 }) + 1);",
+		"let z = pr(1.5, (if true { 2 } else { 1 }) + 1);",
+		"let z = one(fl(1.0) + 1);",
+		"let z = one(one(2.5) + 1);",
+		"let z = one(one(2) + 1.5);",
+		"let z = pr(2.5, one(2) + 1);",
+		"let z = one([2.5, 3][0] + 1.5);",
+		"let z = one([2.5, 3][0] - [1.5, 2][1]);",
+		"let z = one(([2.5, 3][0] + 1.5) * 2);",
+		"let z = pr(1, [2, 3][0] + 1);",
+		"let z: f32 = pr(2.5, [2.5, 3][0] + 1);",
+		"let z = one(-[2.5, 3][0]) + 1;",
+		"let z = [one([2.5, 3][0] + 1)];",
+		"let z = pr(2.5f32, [2.5, 3][0] + 1);",
+		"let z = pr(2.5, [2.5, 3][0] + 1f64);",
+	})
+}
+
 func TestSelfHostCheckLiteralBesideALocalAgreesWithGo(t *testing.T) {
 	before := "import \"core/cmp\";\n" +
 		"@derive(cmp.Eq)\n" +

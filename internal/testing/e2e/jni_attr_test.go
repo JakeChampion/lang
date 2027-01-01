@@ -478,7 +478,7 @@ pub function twice(env: jni.Env, cls: jni.Class, s: Text, n: i32): Text {
   if (env.is_null() || cls.is_null() || !found.is_some() || found.unwrap_or(env).raw() != env.raw()) {
     return Text { ref: 0 as usize };
   }
-  let text = jni.string_of(env, s.ref);
+  let text = jni.string_of(env, unsafe { jni.object_from_raw(s.ref) });
   return Text { ref: jni.new_string(env, text + text + n.to_string()).raw() };
 }
 `

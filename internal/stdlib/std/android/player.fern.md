@@ -269,7 +269,7 @@ function begin(e: jni.Env): bool {
 }
 
 function end(e: jni.Env): () {
-  let _ = jni.pop_local_frame(e, 0 as usize);
+  let _ = jni.pop_local_frame(e, jni.null());
 }
 
 // True when the call of a wrapper did not throw.
@@ -301,12 +301,12 @@ function attributes(e: jni.Env, c: bindings.Classes): Result[bindings.AudioAttri
 }
 
 // Gives the player `mp` the listener and the audio attributes of a film.
-function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listener: usize): Result[bool, jni.JavaError] {
-  c.media_player.set_on_prepared_listener(e, mp, unsafe { bindings.media_player_on_prepared_listener_from_raw(listener) })?;
-  c.media_player.set_on_completion_listener(e, mp, unsafe { bindings.media_player_on_completion_listener_from_raw(listener) })?;
-  c.media_player.set_on_error_listener(e, mp, unsafe { bindings.media_player_on_error_listener_from_raw(listener) })?;
-  c.media_player.set_on_info_listener(e, mp, unsafe { bindings.media_player_on_info_listener_from_raw(listener) })?;
-  c.media_player.set_on_seek_complete_listener(e, mp, unsafe { bindings.media_player_on_seek_complete_listener_from_raw(listener) })?;
+function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listener: jni.Object): Result[bool, jni.JavaError] {
+  c.media_player.set_on_prepared_listener(e, mp, unsafe { bindings.media_player_on_prepared_listener_from_raw(listener.raw()) })?;
+  c.media_player.set_on_completion_listener(e, mp, unsafe { bindings.media_player_on_completion_listener_from_raw(listener.raw()) })?;
+  c.media_player.set_on_error_listener(e, mp, unsafe { bindings.media_player_on_error_listener_from_raw(listener.raw()) })?;
+  c.media_player.set_on_info_listener(e, mp, unsafe { bindings.media_player_on_info_listener_from_raw(listener.raw()) })?;
+  c.media_player.set_on_seek_complete_listener(e, mp, unsafe { bindings.media_player_on_seek_complete_listener_from_raw(listener.raw()) })?;
   let attrs = attributes(e, c)?;
   if attrs.is_null() {
     return Ok(false);
@@ -318,7 +318,7 @@ function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listene
 // A player whose listener is a new object of `class`, the Java name of the
 // app's @jni class that implements the listeners. None when the class or
 // the player cannot be made.
-pub function new(ctx: usize, class: string): Option[Player] {
+pub function new(ctx: android.App, class: string): Option[Player] {
   let e = android.env(ctx);
   if !begin(e) {
     return None;
@@ -328,7 +328,7 @@ pub function new(ctx: usize, class: string): Option[Player] {
     return None;
   };
   defer c.release(e);
-  let Ok(listener) = new_listener(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class) else {
+  let Ok(listener) = new_listener(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, class) else {
     return None;
   };
   if listener.is_null() {
@@ -340,18 +340,18 @@ pub function new(ctx: usize, class: string): Option[Player] {
   if mp.is_null() {
     return None;
   }
-  match wire(e, c, mp, listener.raw()) {
+  match wire(e, c, mp, listener) {
     Ok(true) => {},
     _ => {
       let _ = c.media_player.release_(e, mp);
       return None;
     }
   }
-  retain(ctx, e, c.media_player, mp, listener.raw())
+  retain(ctx, e, c.media_player, mp, listener)
 }
 
-function retain(ctx: usize, e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer, listener: usize): Option[Player] {
-  let obj = jni.new_global_ref(e, mp.raw());
+function retain(ctx: android.App, e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer, listener: jni.Object): Option[Player] {
+  let obj = jni.new_global_ref(e, mp.object());
   if cleared(e) || obj.is_null() {
     let _ = players.release_(e, mp);
     return None;
@@ -393,7 +393,7 @@ function valid_uri(uri: string): bool {
 
 // Prepares a path, file URI, HTTP address, or granted content URI.
 // Prepared or Failed follows. An immediate failure returns false.
-pub function open(ctx: usize, p: Player, uri: string): bool {
+pub function open(ctx: android.App, p: Player, uri: string): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -419,7 +419,7 @@ pub function open(ctx: usize, p: Player, uri: string): bool {
   if parsed.is_null() {
     return false;
   }
-  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   done(players.set_data_source(e, java_player(p), activity, parsed)) && done(players.prepare_async(e, java_player(p)))
 }
 
@@ -434,7 +434,7 @@ function set_surface(e: jni.Env, p: Player, surface: usize): bool {
 
 // Shows the video on window `w`. It gives the window up as the target of
 // lock first.
-pub function show(ctx: usize, p: Player, w: android.Window): bool {
+pub function show(ctx: android.App, p: Player, w: android.Window): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -472,7 +472,7 @@ function (c: TargetClasses) release(e: jni.Env): () {
 }
 
 // A target on the external texture with the id `texture_id`, or None.
-pub function target(ctx: usize, texture_id: i32): Option[Target] {
+pub function target(ctx: android.App, texture_id: i32): Option[Target] {
   let e = android.env(ctx);
   if !begin(e) {
     return None;
@@ -497,12 +497,12 @@ pub function target(ctx: usize, texture_id: i32): Option[Target] {
     let _ = c.textures.release_(e, st);
     return None;
   }
-  let saved_st = jni.new_global_ref(e, st.raw());
+  let saved_st = jni.new_global_ref(e, st.object());
   if cleared(e) || saved_st.is_null() {
     release_target(e, c, st.raw(), surface.raw());
     return None;
   }
-  let saved_surface = jni.new_global_ref(e, surface.raw());
+  let saved_surface = jni.new_global_ref(e, surface.object());
   if cleared(e) || saved_surface.is_null() {
     jni.delete_global_ref(e, saved_st);
     release_target(e, c, st.raw(), surface.raw());
@@ -517,7 +517,7 @@ function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize)
 }
 
 // Shows the video on the target in place of the window.
-pub function show_target(ctx: usize, p: Player, t: Target): bool {
+pub function show_target(ctx: android.App, p: Player, t: Target): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -550,7 +550,7 @@ pub function (f: TargetFrame) held(): bool {
 }
 
 // Takes the newest frame of the video into the texture of `t`.
-pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
+pub function next_frame(ctx: android.App, t: Target): Option[TargetFrame] {
   let e = android.env(ctx);
   if !begin(e) {
     return None;
@@ -568,10 +568,10 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
   if cleared(e) || array.is_null() {
     return None;
   }
-  if !done(textures.get_transform_matrix(e, texture, unsafe { jni.object_from_raw(array.raw()) })) {
+  if !done(textures.get_transform_matrix(e, texture, array.object())) {
     return None;
   }
-  let matrix = jni.float_array_region(e, array.raw(), 0, 16);
+  let matrix = jni.float_array_region(e, array.object(), 0, 16);
   if cleared(e) {
     return None;
   }
@@ -582,7 +582,7 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
 }
 
 // Releases the Surface and the SurfaceTexture of `t`.
-pub function close_target(ctx: usize, t: Target): () {
+pub function close_target(ctx: android.App, t: Target): () {
   let e = android.env(ctx);
   if !begin(e) {
     return;
@@ -597,7 +597,7 @@ pub function close_target(ctx: usize, t: Target): () {
 }
 
 // Takes the video off the window, so the app can lock it again.
-pub function hide(ctx: usize, p: Player): () {
+pub function hide(ctx: android.App, p: Player): () {
   let e = android.env(ctx);
   if !begin(e) {
     return;
@@ -606,7 +606,7 @@ pub function hide(ctx: usize, p: Player): () {
   let ok = set_surface(e, p, 0 as usize);
 }
 
-pub function start(ctx: usize, p: Player): bool {
+pub function start(ctx: android.App, p: Player): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -619,7 +619,7 @@ pub function start(ctx: usize, p: Player): bool {
   done(players.start(e, java_player(p)))
 }
 
-pub function pause(ctx: usize, p: Player): bool {
+pub function pause(ctx: android.App, p: Player): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -638,7 +638,7 @@ pub function pause(ctx: usize, p: Player): bool {
 pub enum SeekMode { Exact, Sync }
 
 // Moves to `ms` milliseconds from the start. Seeked follows.
-pub function seek(ctx: usize, p: Player, ms: i64, mode: SeekMode): bool {
+pub function seek(ctx: android.App, p: Player, ms: i64, mode: SeekMode): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -658,7 +658,7 @@ pub function seek(ctx: usize, p: Player, ms: i64, mode: SeekMode): bool {
   done(players.seek_to(e, java_player(p), ms, code))
 }
 
-pub function position_ms(ctx: usize, p: Player): i64 {
+pub function position_ms(ctx: android.App, p: Player): i64 {
   let e = android.env(ctx);
   if !begin(e) {
     return 0i64;
@@ -675,7 +675,7 @@ pub function position_ms(ctx: usize, p: Player): i64 {
 }
 
 // The length of the stream, or 0 when it has none, as a live stream.
-pub function duration_ms(ctx: usize, p: Player): i64 {
+pub function duration_ms(ctx: android.App, p: Player): i64 {
   let e = android.env(ctx);
   if !begin(e) {
     return 0i64;
@@ -691,7 +691,7 @@ pub function duration_ms(ctx: usize, p: Player): i64 {
   }
 }
 
-pub function playing(ctx: usize, p: Player): bool {
+pub function playing(ctx: android.App, p: Player): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -725,7 +725,7 @@ function anchor_of(e: jni.Env, players: bindings.MediaPlayerClass, stamps: bindi
 
 // The platform's media and system time anchor, or None when it is unknown.
 // An anchor does not establish the clock rate or physical output latency.
-pub function timestamp(ctx: usize, p: Player): Option[Timestamp] {
+pub function timestamp(ctx: android.App, p: Player): Option[Timestamp] {
   let e = android.env(ctx);
   if !begin(e) {
     return None;
@@ -746,7 +746,7 @@ pub function timestamp(ctx: usize, p: Player): Option[Timestamp] {
 }
 
 // True when the prepared player selected a sound track.
-pub function has_audio(ctx: usize, p: Player): bool {
+pub function has_audio(ctx: android.App, p: Player): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -766,12 +766,12 @@ pub function has_audio(ctx: usize, p: Player): bool {
 // to the first one that Android does not give.
 function sound_tracks(e: jni.Env, tracks: bindings.MediaPlayer_TrackInfoClass, infos: jni.Object): i32[] {
   let out: i32[] = [];
-  let n = jni.get_array_length(e, infos.raw());
+  let n = jni.get_array_length(e, infos);
   if cleared(e) {
     return out;
   }
   for i in 0..n {
-    let info = jni.get_object_array_element(e, infos.raw(), i);
+    let info = jni.get_object_array_element(e, infos, i);
     if cleared(e) || info.is_null() {
       return out;
     }
@@ -787,7 +787,7 @@ function sound_tracks(e: jni.Env, tracks: bindings.MediaPlayer_TrackInfoClass, i
 
 // The index of each sound track of the prepared player, in the order of
 // the file.
-pub function audio_tracks(ctx: usize, p: Player): i32[] {
+pub function audio_tracks(ctx: android.App, p: Player): i32[] {
   let e = android.env(ctx);
   if !begin(e) {
     return [];
@@ -811,7 +811,7 @@ pub function audio_tracks(ctx: usize, p: Player): i32[] {
 }
 
 // Plays the track with the index `index`.
-pub function select_track(ctx: usize, p: Player, index: i32): bool {
+pub function select_track(ctx: android.App, p: Player, index: i32): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -826,7 +826,7 @@ pub function select_track(ctx: usize, p: Player, index: i32): bool {
 
 // Plays at `rate` times the normal speed, from 0.25 to 4.0, with
 // PlaybackParams. False for a rate out of that range.
-pub function set_speed(ctx: usize, p: Player, rate: f32): bool {
+pub function set_speed(ctx: android.App, p: Player, rate: f32): bool {
   if !(rate >= 0.25f32 && rate <= 4.0f32) {
     return false;
   }
@@ -856,7 +856,7 @@ pub function set_speed(ctx: usize, p: Player, rate: f32): bool {
 }
 
 // The width and the height of the video, or 0 and 0 for audio.
-pub function video_size(ctx: usize, p: Player): (i32, i32) {
+pub function video_size(ctx: android.App, p: Player): (i32, i32) {
   let e = android.env(ctx);
   if !begin(e) {
     return (0, 0);
@@ -873,7 +873,7 @@ pub function video_size(ctx: usize, p: Player): (i32, i32) {
 
 // Stops the stream and takes the video off the window. The player keeps its
 // listeners, and `open` plays the next stream.
-pub function stop(ctx: usize, p: Player): () {
+pub function stop(ctx: android.App, p: Player): () {
   let e = android.env(ctx);
   if !begin(e) {
     return;
@@ -888,7 +888,7 @@ pub function stop(ctx: usize, p: Player): () {
 }
 
 // Sets the gain of both audio channels. A gain of 1 is the original level.
-pub function set_volume(ctx: usize, p: Player, gain: f32): bool {
+pub function set_volume(ctx: android.App, p: Player, gain: f32): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -903,7 +903,7 @@ pub function set_volume(ctx: usize, p: Player, gain: f32): bool {
 
 // Gives the player `next`, which must be prepared, to the player `p`, so
 // it starts with no gap when `p` completes. None takes it away.
-pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
+pub function set_next(ctx: android.App, p: Player, next: Option[Player]): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -921,7 +921,7 @@ pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
 }
 
 // Stops the player and frees it and its listener.
-pub function close(ctx: usize, p: Player): () {
+pub function close(ctx: android.App, p: Player): () {
   let e = android.env(ctx);
   if !begin(e) {
     return;
@@ -943,7 +943,7 @@ Each native method of the app's listener calls one of these with its `JNIEnv` an
 
 ```fern
 <<the listener>>=
-function post(e: jni.Env, mp: usize, c: Change): () {
+function post(e: jni.Env, mp: jni.Object, c: Change): () {
   if !begin(e) {
     return;
   }
@@ -952,31 +952,31 @@ function post(e: jni.Env, mp: usize, c: Change): () {
     return;
   };
   defer players.release(e);
-  let (kind, arg) = posted(c, android.sender_slot(e, session_of(e, players, unsafe { bindings.media_player_from_raw(mp) })));
+  let (kind, arg) = posted(c, android.sender_slot(e, session_of(e, players, unsafe { bindings.media_player_from_raw(mp.raw()) })));
   let sent = android.tell(e, kind, arg);
 }
 
-pub function prepared(e: jni.Env, listener: usize, mp: usize): () {
+pub function prepared(e: jni.Env, listener: jni.Object, mp: jni.Object): () {
   post(e, mp, Prepared);
 }
 
-pub function completed(e: jni.Env, listener: usize, mp: usize): () {
+pub function completed(e: jni.Env, listener: jni.Object, mp: jni.Object): () {
   post(e, mp, Completed);
 }
 
-pub function failed(e: jni.Env, listener: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function failed(e: jni.Env, listener: jni.Object, mp: jni.Object, what: i32, extra: i32): u8 {
   post(e, mp, Failed(what, extra));
   1u8
 }
 
-pub function info(e: jni.Env, listener: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function info(e: jni.Env, listener: jni.Object, mp: jni.Object, what: i32, extra: i32): u8 {
   if let Some(c) = info_change(what) {
     post(e, mp, c);
   }
   0u8
 }
 
-pub function seeked(e: jni.Env, listener: usize, mp: usize): () {
+pub function seeked(e: jni.Env, listener: jni.Object, mp: jni.Object): () {
   post(e, mp, Seeked);
 }
 ```

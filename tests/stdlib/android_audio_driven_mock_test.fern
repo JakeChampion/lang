@@ -103,7 +103,7 @@ function word(state: usize, at: usize): i64 {
 // A stream with no function does not open.
 function needs_a_function(): bool {
   let before = mock_opened();
-  let d = audio.driven(48000, 2, 0 as usize, 0 as usize);
+  let d = unsafe { audio.driven(48000, 2, 0 as usize, 0 as usize) };
   d.raw() == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before
 }
 
@@ -141,7 +141,7 @@ function reports_its_device(d: audio.Driven): bool {
 // A rate of 0 takes the rate of the device, and a stream has at most two
 // channels.
 function takes_the_device_rate(state: usize): bool {
-  let d = audio.driven(0, 5, render_entry(), state);
+  let d = unsafe { audio.driven(0, 5, render_entry(), state) };
   let ok = d.rate() == 48000 && d.channels() == 2;
   d.close();
   ok && mock_closed() == 1
@@ -152,7 +152,7 @@ function main(): i32 {
     return 1;
   }
   let state = new_state(3i64);
-  let d = audio.driven(48000, 2, render_entry(), state);
+  let d = unsafe { audio.driven(48000, 2, render_entry(), state) };
   if !opens_for_low_latency(d) {
     return 2;
   }

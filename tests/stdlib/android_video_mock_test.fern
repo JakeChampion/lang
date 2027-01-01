@@ -1,3 +1,4 @@
+import "std/android/native_window";
 import "std/android/video";
 import "std/video/frame";
 
@@ -70,7 +71,7 @@ function exact_format(d: video.Decoder): i32 {
 function output_limits(config: video.Config, limits: frame.Limits): i32 {
   for window in [0 as usize, 123 as usize] {
     mode(0);
-    let Ok(d) = video.open_named(config, window, "c2.android.avc.decoder", limits) else {
+    let Ok(d) = video.open_named(config, unsafe { native_window.from_raw(window) }, "c2.android.avc.decoder", limits) else {
       return 101;
     };
     let exact = exact_format(d);
@@ -99,7 +100,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
   for full in [false, true] {
     mode(10);
     output_fields(if full { 1 } else { 2 });
-    let Ok(d) = video.open_named(config, 123 as usize, "c2.vendor.avc.decoder", limits) else {
+    let Ok(d) = video.open_named(config, unsafe { native_window.from_raw(123 as usize) }, "c2.vendor.avc.decoder", limits) else {
       return 181;
     };
     for _ in 0..128 {
@@ -143,7 +144,7 @@ function main(): i32 {
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   for failure in 1..5 {
     mode(failure);
-    match video.open(config, 123 as usize, limits) {
+    match video.open(config, unsafe { native_window.from_raw(123 as usize) }, limits) {
       Err(_) => {},
       _ => {
         return 1;
@@ -154,13 +155,13 @@ function main(): i32 {
     }
   }
   mode(0);
-  match video.open(config, 0 as usize, limits) {
+  match video.open(config, native_window.none(), limits) {
     Err(frame.Header) => {},
     _ => {
       return 3;
     }
   }
-  let Ok(d) = video.open(config, 123 as usize, limits) else {
+  let Ok(d) = video.open(config, unsafe { native_window.from_raw(123 as usize) }, limits) else {
     return 4;
   };
   match d.input(0i64) {
@@ -260,7 +261,7 @@ function main(): i32 {
     return 29;
   }
   mode(5);
-  let Ok(last) = video.open(config, 123 as usize, limits) else {
+  let Ok(last) = video.open(config, unsafe { native_window.from_raw(123 as usize) }, limits) else {
     return 30;
   };
   match last.close() {

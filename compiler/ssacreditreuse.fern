@@ -25,7 +25,7 @@ function failed(c: Context, why: string): Context {
   Context { ...c, error: why }
 }
 
-function calc(c: Context, op: i32, a: i32, b: i32): Context {
+function calc(c: Context, op: guard.GuardOp, a: i32, b: i32): Context {
   if c.error != "" {
     return c;
   }
@@ -38,9 +38,9 @@ function literal(c: Context, value: i32): Context {
 }
 
 function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
-  let out = calc(c, 2, a, b);
-  out = calc(out, 1, 1, out.temp);
-  out = calc(out, 4, path, out.temp);
+  let out = calc(c, guard.GuardEq, a, b);
+  out = calc(out, guard.GuardSub, 1, out.temp);
+  out = calc(out, guard.GuardMask, path, out.temp);
   if out.error == "" && !guard.is_constant(out.arena, out.temp, 0) {
     return failed(out, why);
   }
@@ -48,13 +48,13 @@ function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
 }
 
 function positive(c: Context, path: i32, number: i32, why: string): Context {
-  let out = calc(c, 3, 0, number);
+  let out = calc(c, guard.GuardLess, 0, number);
   equal(out, path, out.temp, 1, why)
 }
 
 function available(c: Context, id: i32): Context {
   let slot = util.index_of_i32(c.ids, id);
-  if slot < 0 || c.values[slot].kind < 0 {
+  if slot < 0 || c.values[slot].kind == phi.NoValue {
     return failed(c, "undefined reuse operand");
   }
   equal(c, c.state.path, c.values[slot].available, 1, "unavailable reuse operand")
@@ -62,12 +62,12 @@ function available(c: Context, id: i32): Context {
 
 function mask(c: Context, identity: i32, root: i32): Context {
   let out = literal(c, root);
-  out = calc(out, 2, identity, out.temp);
-  calc(out, 4, c.state.path, out.temp)
+  out = calc(out, guard.GuardEq, identity, out.temp);
+  calc(out, guard.GuardMask, c.state.path, out.temp)
 }
 
 function parent(c: Context, v: phi.Value): Context {
-  if v.kind != 1 {
+  if v.kind != phi.ReferenceValue {
     return failed(c, "parent reference required");
   }
   let out = mask(c, v.identity, 1);
@@ -76,12 +76,12 @@ function parent(c: Context, v: phi.Value): Context {
   out = mask(out, v.identity, 2);
   let fresh = out.temp;
   out = positive(out, fresh, out.state.parents[1], "fresh parent used before allocation");
-  out = calc(out, 0, old, fresh);
+  out = calc(out, guard.GuardAdd, old, fresh);
   equal(out, out.state.path, out.temp, 1, "parent reference required")
 }
 
 function child(c: Context, v: phi.Value): Context {
-  if v.kind != 1 {
+  if v.kind != phi.ReferenceValue {
     return failed(c, "flat child reference required");
   }
   let out = c;
@@ -90,14 +90,14 @@ function child(c: Context, v: phi.Value): Context {
   while root <= 5 && out.error == "" {
     out = mask(out, v.identity, root);
     let path = out.temp;
-    out = calc(out, 0, total, path);
+    out = calc(out, guard.GuardAdd, total, path);
     total = out.temp;
     let count = out.state.children[root - 3];
     for slot in 0..4 {
       out = literal(out, root);
-      out = calc(out, 2, out.state.contents[slot], out.temp);
-      out = calc(out, 4, out.temp, out.state.credits[slot]);
-      out = calc(out, 0, count, out.temp);
+      out = calc(out, guard.GuardEq, out.state.contents[slot], out.temp);
+      out = calc(out, guard.GuardMask, out.temp, out.state.credits[slot]);
+      out = calc(out, guard.GuardAdd, count, out.temp);
       count = out.temp;
     }
     out = positive(out, path, count, "child used after final credit or anchor");
@@ -113,7 +113,7 @@ function reference_copy(c: Context, v: phi.Value): Context {
   while root <= 5 && out.error == "" {
     out = mask(out, v.identity, root);
     let path = out.temp;
-    out = calc(out, 0, total, path);
+    out = calc(out, guard.GuardAdd, total, path);
     total = out.temp;
     let saved = out.state.path;
     out = Context { ...out, state: State { ...out.state, path: path } };
@@ -141,10 +141,10 @@ function drop_children(c: Context, v: phi.Value): Context {
     while root <= 5 && out.error == "" {
       out = mask(out, out.state.contents[slot], root);
       let path = out.temp;
-      out = calc(out, 0, covered, path);
+      out = calc(out, guard.GuardAdd, covered, path);
       covered = out.temp;
       out = equal(out, path, out.state.credits[slot], 1, "children-only drop with stale slot");
-      out = calc(out, 1, out.state.credits[slot], path);
+      out = calc(out, guard.GuardSub, out.state.credits[slot], path);
       out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
       root += 1;
     }
@@ -155,16 +155,16 @@ function drop_children(c: Context, v: phi.Value): Context {
 }
 
 function old_parent_on_path(c: Context, v: phi.Value): bool {
-  if v.kind != 1 {
+  if v.kind != phi.ReferenceValue {
     return false;
   }
   let out = mask(c, v.identity, 1);
-  out = calc(out, 2, out.temp, out.state.path);
+  out = calc(out, guard.GuardEq, out.temp, out.state.path);
   out.error == "" && guard.is_constant(out.arena, out.temp, 1)
 }
 
 function narrow_number(v: phi.Value): bool {
-  v.kind == 0 || v.kind == 3
+  v.kind == phi.ScalarValue || v.kind == phi.NumberValue
 }
 
 function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall] {
@@ -185,7 +185,7 @@ function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
   }
   let condition = c.values[op.args[0]];
   let code = c.values[op.args[1]];
-  if condition.kind != 0 || !narrow_number(code) {
+  if condition.kind != phi.ScalarValue || !narrow_number(code) {
     return failed(c, "scalar call requires Boolean and narrowed i32 operands");
   }
   let out = c;
@@ -193,7 +193,7 @@ function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
   for input in [0, 1] {
     out = mask(out, condition.identity, input);
     let path = out.temp;
-    out = calc(out, 0, covered, path);
+    out = calc(out, guard.GuardAdd, covered, path);
     covered = out.temp;
     if call.exits[input] {
       out = equal(out, path, 0, 1, "scalar call may exit with unproved caller obligations");
@@ -222,8 +222,8 @@ function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
   }
   out = mask(out, donor.identity, 1);
   let old = out.temp;
-  out = calc(out, 4, out.state.path, id);
-  out = calc(out, 0, old, out.temp);
+  out = calc(out, guard.GuardMask, out.state.path, id);
+  out = calc(out, guard.GuardAdd, old, out.temp);
   out = equal(out, out.state.path, out.temp, 1, "invalid storage donor generation");
   out = equal(out, old, out.state.parents[0], 1, "storage transfer requires one old parent credit");
   out = equal(out, old, out.unique, 1, "storage transfer requires unique parent");
@@ -234,7 +234,7 @@ function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
       out = with_contents(out, slot, cleared);
     }
   }
-  out = calc(out, 1, out.state.parents[0], old);
+  out = calc(out, guard.GuardSub, out.state.parents[0], old);
   out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
   let shape = guard.select(out.arena, old, 0, out.state.shapes[0]);
   if out.error == "" {
@@ -254,10 +254,10 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     return out;
   }
   let op = ssa.SInst { ...physical, result: util.index_of_i32(c.ids, physical.result), args: args };
-  let kind = -1;
+  let kind = phi.NoValue;
   let identity = 0;
   if op.kind_tag == ssa.ParamIns && op.args.len() == 0 && op.imm >= 0 && op.imm < 2 && op.str == "" {
-    kind = 1;
+    kind = phi.ReferenceValue;
     let root = 1;
     if op.imm == 1 {
       root = 3;
@@ -265,48 +265,48 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     out = literal(out, root);
     identity = out.temp;
   } else if op.kind_tag == ssa.ConstIntIns && op.args.len() == 0 && op.str == "" {
-    kind = 0;
+    kind = phi.ScalarValue;
     out = literal(out, op.imm);
     identity = out.temp;
   } else if op.kind_tag == ssa.ShapeAddrIns && op.args.len() == 0 && op.imm == 0 && op.str == shape {
-    kind = 2;
+    kind = phi.ShapeValue;
   } else if op.kind_tag == ssa.CopyIns && op.args.len() == 1 && op.imm == 0 && op.str == "" {
     let v = out.values[op.args[0]];
     kind = v.kind;
     identity = v.identity;
-    if kind == 1 {
+    if kind == phi.ReferenceValue {
       out = reference_copy(out, v);
     }
   } else if op.kind_tag == ssa.BinaryIns && op.args.len() == 2 && op.ir_kind == ir.AddKind && op.imm == 0 {
     if !narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]]) {
       return failed(out, "integer add requires numeric operands");
     }
-    kind = 4;
+    kind = phi.SumValue;
   } else if op.kind_tag == ssa.UnaryIns && op.args.len() == 1 && ssa.cast_target(op) == "i32" && op.imm == 0 {
     let v = out.values[op.args[0]];
-    if !narrow_number(v) && v.kind != 4 {
+    if !narrow_number(v) && v.kind != phi.SumValue {
       return failed(out, "integer cast requires numeric operand");
     }
-    kind = 3;
+    kind = phi.NumberValue;
   } else if op.kind_tag == ssa.BinaryIns && op.args.len() == 2 && op.ir_kind == ir.GtSKind && op.imm == 0 {
     if !narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]]) {
       return failed(out, "signed comparison requires narrowed numeric operands");
     }
     let p = guard.predicate(out.arena, op.result + 1);
     out = arena_result(out, p);
-    kind = 0;
+    kind = phi.ScalarValue;
     identity = match p { Ok(value) => value.id, Err(_) => -1 };
   } else if op.kind_tag == ssa.BinaryIns && op.args.len() == 2 && (op.ir_kind == ir.EqKind || op.ir_kind == ir.NeKind) {
     let a = out.values[op.args[0]];
     let b = out.values[op.args[1]];
-    kind = 0;
-    if a.kind == 0 && b.kind == 0 {
-      out = calc(out, 2, a.identity, b.identity);
+    kind = phi.ScalarValue;
+    if a.kind == phi.ScalarValue && b.kind == phi.ScalarValue {
+      out = calc(out, guard.GuardEq, a.identity, b.identity);
       identity = out.temp;
-    } else if a.kind == 1 && b.kind == 0 || a.kind == 0 && b.kind == 1 {
+    } else if a.kind == phi.ReferenceValue && b.kind == phi.ScalarValue || a.kind == phi.ScalarValue && b.kind == phi.ReferenceValue {
       let ref = a;
       let scalar = b;
-      if a.kind == 0 {
+      if a.kind == phi.ScalarValue {
         ref = b;
         scalar = a;
       }
@@ -320,7 +320,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       return failed(out, "unsupported pointer comparison");
     }
     if op.ir_kind == ir.NeKind {
-      out = calc(out, 1, 1, identity);
+      out = calc(out, guard.GuardSub, 1, identity);
       identity = out.temp;
     }
   } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && !old_parent_on_path(out, out.values[op.args[0]]) && fields.len() > 0 && op.str == "" {
@@ -330,24 +330,24 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     for field in fields {
       if field.offset == op.imm {
         out = mask(out, base.identity, field.root);
-        out = calc(out, 0, covered, out.temp);
+        out = calc(out, guard.GuardAdd, covered, out.temp);
         covered = out.temp;
       }
     }
     out = equal(out, out.state.path, covered, 1, "missing scalar child field layout");
-    kind = 3;
+    kind = phi.NumberValue;
   } else if op.kind_tag == ssa.LdAtIns && op.args.len() == 1 && (op.imm == 0 || op.imm == 8) && op.str == "" {
     let base = out.values[op.args[0]];
     out = parent(out, base);
-    kind = 1;
+    kind = phi.ReferenceValue;
     let p = 0;
     while p < 2 && out.error == "" {
       out = mask(out, base.identity, p + 1);
       let path = out.temp;
       let slot = p * 2 + op.imm / 8;
       out = equal(out, path, out.state.credits[slot], 1, "load from stale or uninitialized slot");
-      out = calc(out, 4, path, out.state.contents[slot]);
-      out = calc(out, 0, identity, out.temp);
+      out = calc(out, guard.GuardMask, path, out.state.contents[slot]);
+      out = calc(out, guard.GuardAdd, identity, out.temp);
       identity = out.temp;
       p += 1;
     }
@@ -355,13 +355,13 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     let base = out.values[op.args[0]];
     let source = out.values[op.args[1]];
     out = parent(out, base);
-    if op.imm == ssa.tag_offset() && source.kind == 2 {
+    if op.imm == ssa.tag_offset() && source.kind == phi.ShapeValue {
       out = literal(out, 2);
       out = equal(out, out.state.path, base.identity, out.temp, "only fresh shape initialization admitted");
       out = equal(out, out.state.path, out.state.shapes[1], 0, "duplicate shape initialization");
-      out = calc(out, 0, out.state.shapes[1], out.state.path);
+      out = calc(out, guard.GuardAdd, out.state.shapes[1], out.state.path);
       out = Context { ...out, state: State { ...out.state, shapes: out.state.shapes.with(1, out.temp) } };
-    } else if (op.imm == 0 || op.imm == 8) && source.kind == 0 {
+    } else if (op.imm == 0 || op.imm == 8) && source.kind == phi.ScalarValue {
       out = equal(out, out.state.path, source.identity, 0, "only null slot clearing admitted");
       out = equal(out, out.state.path, base.identity, 1, "only old-parent clearing admitted");
       out = equal(out, out.state.path, out.unique, 1, "clearing shared parent slot");
@@ -372,9 +372,9 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       while root <= 5 && out.error == "" {
         out = mask(out, out.state.contents[slot], root);
         let path = out.temp;
-        out = calc(out, 0, transferred, path);
+        out = calc(out, guard.GuardAdd, transferred, path);
         transferred = out.temp;
-        out = calc(out, 0, out.state.children[root - 3], path);
+        out = calc(out, guard.GuardAdd, out.state.children[root - 3], path);
         out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
         root += 1;
       }
@@ -383,9 +383,9 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       if out.error == "" {
         out = with_contents(out, slot, contents);
       }
-      out = calc(out, 1, out.state.credits[slot], out.state.path);
+      out = calc(out, guard.GuardSub, out.state.credits[slot], out.state.path);
       out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
-    } else if (op.imm == 0 || op.imm == 8) && source.kind == 1 {
+    } else if (op.imm == 0 || op.imm == 8) && source.kind == phi.ReferenceValue {
       out = child(out, source);
       let p = 0;
       while p < 2 && out.error == "" {
@@ -399,10 +399,10 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
         let root = 3;
         while root <= 5 && out.error == "" {
           out = mask(out, source.identity, root);
-          out = calc(out, 4, path, out.temp);
+          out = calc(out, guard.GuardMask, path, out.temp);
           let consume = out.temp;
           out = positive(out, consume, out.state.children[root - 3], "slot store without local child credit");
-          out = calc(out, 1, out.state.children[root - 3], consume);
+          out = calc(out, guard.GuardSub, out.state.children[root - 3], consume);
           out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
           root += 1;
         }
@@ -410,7 +410,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
         if out.error == "" {
           out = with_contents(out, slot, contents);
         }
-        out = calc(out, 0, out.state.credits[slot], path);
+        out = calc(out, guard.GuardAdd, out.state.credits[slot], path);
         out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
         p += 1;
       }
@@ -419,22 +419,22 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     }
   } else if let Some(call) = scalar_callee(calls, op) {
     out = scalar_call(out, op, call);
-    kind = 0;
+    kind = phi.ScalarValue;
   } else if op.kind_tag == ssa.CallIns && op.str == "__fern_alloc_reuse" && op.args.len() == 2 && ssa.plain_imm(op) == 0 {
     let donor = out.values[op.args[0]];
     let words = out.values[op.args[1]];
-    if donor.kind != 1 || words.kind != 0 {
+    if donor.kind != phi.ReferenceValue || words.kind != phi.ScalarValue {
       return failed(out, "invalid reuse allocation operands");
     }
     out = reuse_donor(out, donor, composed);
     out = literal(out, 2);
     out = equal(out, out.state.path, words.identity, out.temp, "parent allocation size mismatch");
     out = equal(out, out.state.path, out.state.allocated, 0, "extra parent allocation");
-    out = calc(out, 0, out.state.allocated, out.state.path);
+    out = calc(out, guard.GuardAdd, out.state.allocated, out.state.path);
     out = Context { ...out, state: State { ...out.state, allocated: out.temp } };
-    out = calc(out, 0, out.state.parents[1], out.state.path);
+    out = calc(out, guard.GuardAdd, out.state.parents[1], out.state.path);
     out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(1, out.temp) } };
-    kind = 1;
+    kind = phi.ReferenceValue;
     out = literal(out, 2);
     identity = out.temp;
   } else if op.kind_tag == ssa.CallIns && op.args.len() == 1 {
@@ -442,35 +442,35 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     if op.str == "__fern_rc_is_unique" && (op.imm == 0 || ssa.aligned_count(op)) {
       out = parent(out, v);
       out = equal(out, out.state.path, v.identity, 1, "only old-parent uniqueness admitted");
-      kind = 0;
+      kind = phi.ScalarValue;
       identity = out.unique;
     } else if op.str == drop && op.imm == 0 {
       out = drop_children(out, v);
-      kind = 0;
+      kind = phi.ScalarValue;
     } else if op.str == release && ssa.plain_imm(op) == 0 {
       out = parent(out, v);
       out = equal(out, out.state.path, v.identity, 1, "only old-parent release admitted");
       let slot = 0;
       while slot < 2 {
         out = equal(out, out.state.path, out.state.credits[slot], 1, "parent release with stale slot");
-        out = calc(out, 4, out.state.path, out.unique);
-        out = calc(out, 1, out.state.credits[slot], out.temp);
+        out = calc(out, guard.GuardMask, out.state.path, out.unique);
+        out = calc(out, guard.GuardSub, out.state.credits[slot], out.temp);
         out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
         slot += 1;
       }
-      out = calc(out, 1, out.state.parents[0], out.state.path);
+      out = calc(out, guard.GuardSub, out.state.parents[0], out.state.path);
       out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
-      kind = 0;
+      kind = phi.ScalarValue;
     } else if op.str == "__fern_rc_dec" && op.imm == 0 && old_parent_on_path(out, v) {
       out = parent(out, v);
       out = equal(out, out.state.path, out.unique, 0, "shallow parent release requires shared parent");
-      out = calc(out, 1, out.state.parents[0], out.state.path);
+      out = calc(out, guard.GuardSub, out.state.parents[0], out.state.path);
       out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
-      kind = 1;
+      kind = phi.ReferenceValue;
       identity = v.identity;
     } else if op.str == "__fern_rc_inc" && (op.imm == 0 || ssa.aligned_count(op)) || op.str == "__fern_rc_dec" && op.imm == 0 {
       out = child(out, v);
-      kind = 1;
+      kind = phi.ReferenceValue;
       identity = v.identity;
       let root = 3;
       while root <= 5 && out.error == "" {
@@ -478,15 +478,15 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
         let path = out.temp;
         let local = out.state.children[root - 3];
         if op.str == "__fern_rc_inc" {
-          out = calc(out, 0, local, path);
+          out = calc(out, guard.GuardAdd, local, path);
           out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
         } else {
-          out = calc(out, 3, 0, local);
-          out = calc(out, 4, path, out.temp);
+          out = calc(out, guard.GuardLess, 0, local);
+          out = calc(out, guard.GuardMask, path, out.temp);
           let consume = out.temp;
-          out = calc(out, 1, local, consume);
+          out = calc(out, guard.GuardSub, local, consume);
           out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
-          out = calc(out, 1, path, consume);
+          out = calc(out, guard.GuardSub, path, consume);
           let from_slot = out.temp;
           if root == 3 {
             out = equal(out, from_slot, 0, 1, "incoming child release without local credit");
@@ -497,7 +497,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
             out = literal(out, root);
             out = equal(out, from_slot, out.state.contents[slot], out.temp, "slot release identity mismatch");
             out = equal(out, from_slot, out.state.credits[slot], 1, "duplicate slot release");
-            out = calc(out, 1, out.state.credits[slot], from_slot);
+            out = calc(out, guard.GuardSub, out.state.credits[slot], from_slot);
             out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
           }
         }
@@ -523,15 +523,15 @@ function outgoing(c: Context, term: ssa.STerm): Outgoing {
   if term.kind_tag == ssa.BrIfTerm {
     c = available(c, term.cond);
     let condition_slot = util.index_of_i32(c.ids, term.cond);
-    if c.error == "" && c.values[condition_slot].kind != 0 {
+    if c.error == "" && c.values[condition_slot].kind != phi.ScalarValue {
       c = failed(c, "scalar reuse condition required");
     }
     if c.error == "" {
       let condition = c.values[condition_slot].identity;
-      c = calc(c, 4, condition, c.state.path);
+      c = calc(c, guard.GuardMask, condition, c.state.path);
       let yes = c.temp;
-      c = calc(c, 1, 1, condition);
-      c = calc(c, 4, c.temp, c.state.path);
+      c = calc(c, guard.GuardSub, 1, condition);
+      c = calc(c, guard.GuardMask, c.temp, c.state.path);
       targets = [term.t, term.f];
       paths = [yes, c.temp];
     }
@@ -619,8 +619,8 @@ function joined(a: guard.Arena, old: i32[], current: i32[], path: i32): Numbers 
   let arena = a;
   let values = old;
   for i in 0..old.len() {
-    let masked: guard.Built = match guard.combine(arena, 4, path, current[i]) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
-    let sum: guard.Built = match guard.combine(masked.arena, 0, old[i], masked.id) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
+    let masked: guard.Built = match guard.combine(arena, guard.GuardMask, path, current[i]) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
+    let sum: guard.Built = match guard.combine(masked.arena, guard.GuardAdd, old[i], masked.id) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
     arena = sum.arena;
     values = values.with(i, sum.id);
   }
@@ -628,7 +628,7 @@ function joined(a: guard.Arena, old: i32[], current: i32[], path: i32): Numbers 
 }
 
 function merged(c: Context, old: State, path: i32): Context {
-  let out = calc(c, 4, old.path, path);
+  let out = calc(c, guard.GuardMask, old.path, path);
   out = equal(out, 1, out.temp, 0, "overlapping reuse edges");
   let parents = joined(out.arena, old.parents, c.state.parents, path);
   let children = joined(parents.arena, old.children, c.state.children, path);
@@ -641,10 +641,10 @@ function merged(c: Context, old: State, path: i32): Context {
     }
   }
   out = Context { ...out, arena: shapes.arena };
-  out = calc(out, 4, path, c.state.allocated);
-  out = calc(out, 0, old.allocated, out.temp);
+  out = calc(out, guard.GuardMask, path, c.state.allocated);
+  out = calc(out, guard.GuardAdd, old.allocated, out.temp);
   let allocated = out.temp;
-  out = calc(out, 0, old.path, path);
+  out = calc(out, guard.GuardAdd, old.path, path);
   Context { ...out, state: State { path: out.temp, parents: parents.values, children: children.values, contents: contents.values, credits: credits.values, shapes: shapes.values, allocated: allocated } }
 }
 
@@ -684,7 +684,7 @@ function returned(c: Context, value: i32, composed: bool): Context {
     for slot in p * 2..p * 2 + 2 {
       c = equal(c, path, c.state.credits[slot], 1, "result has stale or uninitialized slot");
     }
-    c = calc(c, 1, c.state.parents[p], path);
+    c = calc(c, guard.GuardSub, c.state.parents[p], path);
     c = Context { ...c, state: State { ...c.state, parents: c.state.parents.with(p, c.temp) } };
     p += 1;
   }
@@ -744,7 +744,7 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
   for b in f.blocks {
     for op in b.insts {
       ids = ids.append(op.result);
-      values = values.append(phi.Value { kind: -1, identity: 0, available: 0 });
+      values = values.append(phi.Value { kind: phi.NoValue, identity: 0, available: 0 });
     }
   }
   let incoming: Incoming[] = [];

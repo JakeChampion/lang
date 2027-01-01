@@ -1,4 +1,5 @@
 // This host benchmark reads mocked MediaCodec video output formats.
+import "std/android/native_window";
 import "std/android/video";
 import "std/video/frame";
 import "std/bench";
@@ -45,7 +46,7 @@ pub function main(): i32 {
   for profile in [0, 1] {
     mode(10);
     let config = video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [0, 0, 0, 1, 103], [0, 0, 0, 1, 103]);
-    let Ok(d) = video.open_named(config, 123 as usize, "c2.vendor.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 64 }) else {
+    let Ok(d) = video.open_named(config, unsafe { native_window.from_raw(123 as usize) }, "c2.vendor.avc.decoder", frame.Limits { max_pixels: 128, max_packet_bytes: 64 }) else {
       return 1;
     };
     if profile == 1 {

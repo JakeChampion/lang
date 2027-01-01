@@ -1,0 +1,8 @@
+13:33: error[E009]: operator "+" requires float, got i32
+14:28: error[E009]: operator "+" requires float, got i32
+15:28: error[E009]: operator "+" requires float, got i32
+16:32: error[E009]: operator "*" requires float, got i32
+17:33: error[E009]: operator "+" requires float, got i32
+18:27: error[E009]: operator "+" requires float, got i32
+19:26: error[E009]: operator "-" requires float, got i32
+20:28: error[E009]: operator "+" requires float, got i32

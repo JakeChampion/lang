@@ -47,7 +47,6 @@ import "std/system";
 import "std/terminal";
 import "std/workdir";
 import "std/xattr";
-import "std/option";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -2676,6 +2675,21 @@ function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: i
   (ok, next)
 }
 
+function lane_kind_code(kind: typeinfo.LaneKind): i64 {
+  match kind {
+    FloatLane => 0i64,
+    SignedLane => 1i64,
+    UnsignedLane => 2i64,
+  }
+}
+
+function lane_kind_of(code: i64): typeinfo.LaneKind {
+  if code == 0i64 {
+    return FloatLane;
+  }
+  if code == 1i64 { SignedLane } else { UnsignedLane }
+}
+
 function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   if let VHandle(value) = v {
     let handle = interpheap.NativeHandle { reader: value.r, writer: value.w, directory: value.d };
@@ -2703,6 +2717,26 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
         let root = interpheap.allocate_closure(heap, code, captured.text, captured.edges);
         cell_bits_text(h, 70, edges.len() as i64);
         return (true, edges.append(root));
+      },
+      // A capture can be a type, or a slot with no value.
+      VType(t) => {
+        buf_push_byte(h, 84);
+        cell_name_text(h, t.name);
+        return (true, edges);
+      },
+      VErr(e) => {
+        cell_bits_text(h, 69, if e.abort { 1i64 } else { 0i64 });
+        cell_name_text(h, e.msg);
+        return (true, edges);
+      },
+      VLanes(l) => {
+        cell_bits_text(h, 76, l.width as i64);
+        cell_word_text(h, lane_kind_code(l.kind));
+        cell_word_text(h, l.bits.len() as i64);
+        for bits in l.bits {
+          cell_word_text(h, bits);
+        }
+        return (true, edges);
       },
       _ => {}
     }
@@ -2751,7 +2785,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
     },
     VStruct(st) => {
       if let Some(end) = st.end {
-        buf_push_byte(h, 69);
+        buf_push_byte(h, 68);
         cell_word_text(h, edges.len() as i64);
         edges = edges.append(end);
       }
@@ -2952,7 +2986,23 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let values = cell_parts_value(s, at, edges, heap, keys.seen);
     return Got { value: VMap(VMap { keys: keys.values, values: values.values, key: cell_key(heap, keyed) }), seen: values.seen };
   }
+  if tag == 84 {
+    return Got { value: VType(VType { name: cell_name_value(s, at) }), seen: seen };
+  }
   if tag == 69 {
+    let abort = cell_word_value(s, at) != 0i64;
+    return Got { value: VErr(VErr { msg: cell_name_value(s, at), abort: abort }), seen: seen };
+  }
+  if tag == 76 {
+    let width = cell_word_value(s, at) as i32;
+    let kind = lane_kind_of(cell_word_value(s, at));
+    let bits: i64[] = [];
+    for _ in 0..cell_word_value(s, at) as i32 {
+      bits = bits.append(cell_word_value(s, at));
+    }
+    return Got { value: VLanes(VLanes { width: width, kind: kind, bits: bits }), seen: seen };
+  }
+  if tag == 68 {
     let end = edges[cell_word_value(s, at) as i32];
     let got = cell_compound_value(s, at, edges, heap, seen, keyed);
     if let VStruct(sv) = got.value {
@@ -4583,16 +4633,52 @@ function call_host_clock(name: string, args: Value[]): Value {
 
 // The previous mask, or -22 (EINVAL) for a `how` the host does not know.
 function signal_mask_by_how(how: i32, mask: i64): i64 {
-  if how == 0 {
-    return signal.block(mask);
+  let set = signals_of(mask);
+  let before = if how == 0 {
+    signal.block(set)
+  } else if how == 1 {
+    signal.unblock(set)
+  } else if how == 2 {
+    signal.set_blocked(set)
+  } else {
+    return -(errno.EINVAL as i64);
+  };
+  mask_of(before)
+}
+
+// The signals of a mask that has the bit N - 1 for the signal N.
+function signals_of(mask: i64): signal.Set {
+  let out: signal.Signal[] = [];
+  for n in 0..64 {
+    if (mask >> n as i64 & 1i64) != 0i64 {
+      if let Some(sig) = signal.of(n + 1) {
+        out = out.append(sig);
+      }
+    }
   }
-  if how == 1 {
-    return signal.unblock(mask);
+  signal.set_of(out)
+}
+
+function mask_of(set: signal.Set): i64 {
+  let mask = 0i64;
+  for n in 0..64 {
+    if let Some(sig) = signal.of(n + 1) {
+      if set.has(sig) {
+        mask |= 1i64 << n as i64;
+      }
+    }
   }
-  if how == 2 {
-    return signal.set_blocked(mask);
+  mask
+}
+
+function send_signal(pid: i32, number: i32): Value {
+  if number == 0 {
+    return void_result_value(signal.probe(pid));
   }
-  -(22 as i64)
+  match signal.of(number) {
+    Some(sig) => void_result_value(signal.send(pid, sig)),
+    None => void_result_value(Err(IoError.Other("", "Invalid argument", errno.EINVAL))),
+  }
 }
 
 // The status that a signal builtin gives: 0, or the negative of an error number.
@@ -4605,17 +4691,23 @@ function status_of(r: Result[(), IoError]): i32 {
 
 // The number that `signal_disposition` gives, or -22 (EINVAL) for a signal
 // that the host does not have.
-function disposition_code(sig: i32): i32 {
+function disposition_code(sig: signal.Signal): i32 {
   match signal.disposition(sig) {
     Some(signal.Default) => 0,
     Some(signal.Ignored) => 1,
     Some(signal.Caught) => 2,
-    None => -22,
+    None => -errno.EINVAL,
   }
 }
 
 function call_host_signal(name: string, args: Value[]): Value {
-  let sig = arg_i32(args, 0);
+  let number = arg_i32(args, 0);
+  if name == "signal_mask" {
+    return v_int64(signal_mask_by_how(number, arg_i64(args, 1)));
+  }
+  let Some(sig) = signal.of(number) else {
+    return if name == "signal_taken" { v_bool(false) } else { v_int(-errno.EINVAL) };
+  };
   match name {
     "signal_ignore" => v_int(status_of(signal.ignore(sig))),
     "signal_default" => v_int(status_of(signal.default(sig))),
@@ -4624,7 +4716,6 @@ function call_host_signal(name: string, args: Value[]): Value {
     "signal_disposition" => v_int(disposition_code(sig)),
     "signal_raise" => v_int(status_of(signal.raise(sig))),
     "signal_taken" => v_bool(signal.taken(sig)),
-    "signal_mask" => v_int64(signal_mask_by_how(sig, arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
   }
 }
@@ -4640,10 +4731,10 @@ function reactor_by_op(r: reactor.Reactor, op: i32, fd: i32, arg: i32): i32 {
     return r.close();
   }
   if op == 4 {
-    return r.watch_signal(fd);
+    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => r.watch_signal(sig));
   }
   if op == 5 {
-    return r.unwatch_signal(fd, arg);
+    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => r.unwatch_signal(sig, arg));
   }
   if op == 6 {
     return r.watch_parent();
@@ -4997,25 +5088,28 @@ function call_host_udp(name: string, args: Value[]): Value {
 
 function call_host_tcp_open(name: string, args: Value[]): Value {
   if name == "tcp_listen" {
-    return socket_number(tcp_listen(arg_i32(args, 0)));
+    return opened_socket(net.listen_with(arg_i32(args, 0), net.listen_options()));
   }
   if name == "tcp_listen_with" {
-    return socket_number(tcp_listen_with(arg_bytes(args, 0), arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
+    return opened_socket(net.listen_at(arg_addr(args, 0), net.ListenOptions { backlog: arg_i32(args, 2), reuse_port: arg_bool(args, 3) }));
   }
-  socket_number(tcp_connect_with(arg_bytes(args, 0), arg_i32(args, 1), arg_bool(args, 2)))
+  if arg_bool(args, 2) {
+    return opened_socket(net.connect_start(arg_addr(args, 0)));
+  }
+  opened_socket(net.connect(arg_addr(args, 0)))
 }
 
 function call_host_tcp_io(name: string, args: Value[]): Value {
   let sock = host_socket(args, 0);
   if name == "tcp_send_bytes" {
-    return v_int(tcp_send_bytes(sock, arg_bytes(args, 1)));
+    return v_int(net_count(net.write(sock, arg_bytes(args, 1))));
   }
   if name == "tcp_send_buf" {
     return v_int(net_count(net.write_buf(sock, buf_handle_of(arg_at(args, 1)), arg_i32(args, 2))));
   }
   if name == "tcp_recv_into" {
     let buf = arg_bytes(args, 1);
-    let n = tcp_recv_into(sock, buf);
+    let n = net_count(net.read(sock, buf));
     arr_fill(arg_at(args, 1), bytes_as_i64s(buf));
     return v_int(n);
   }
@@ -5096,7 +5190,7 @@ function shutdown_of(how: i32): net.Shutdown {
 function call_host_tcp_fd(name: string, args: Value[]): Value {
   let sock = host_socket(args, 0);
   if name == "tcp_accept" {
-    return socket_number(tcp_accept(sock));
+    return opened_socket(net.accept(sock));
   }
   if name == "tcp_accept_with" {
     return opened_socket(net.accept_with(sock, arg_bool(args, 1)));
@@ -5107,7 +5201,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
     }
   }
   match name {
-    "tcp_local_port" => v_int(tcp_local_port(sock)),
+    "tcp_local_port" => v_int(net_count(net.local_port(sock))),
     "tcp_pollable" => v_int(poll.socket(sock.fd).token),
     "tcp_socket_ctl" => call_host_socket_ctl(sock, arg_i32(args, 1), arg_i32(args, 2)),
     _ => v_err("undefined function: " + name),
@@ -5195,7 +5289,7 @@ function call_host_proc(name: string, args: Value[]): Value {
     return v_bool(process.is_alive(arg_i32(args, 0)));
   }
   if name == "signal_send" {
-    return void_result_value(signal.send(arg_i32(args, 0), arg_i32(args, 1)));
+    return send_signal(arg_i32(args, 0), arg_i32(args, 1));
   }
   if name == "set_process_group" {
     return void_result_value(process.set_group(arg_i32(args, 0), arg_i32(args, 1)));
@@ -13625,7 +13719,7 @@ function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult 
     if !receiver_has_method(env.funcs, iv, "iter") {
       return step_stop(env, v_err("for-in iter is not iterable"));
     }
-    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   }
   let base = env.depth;
   let step = eval_stmt(rangeloops.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });

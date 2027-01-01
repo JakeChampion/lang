@@ -7,14 +7,17 @@ import "std/string";
 
 pub struct Field { name: string, ty: typeinfo.Type }
 
-// declared is the fields as written when fields holds some of them in parts, and empty otherwise.
+// declared is the fields as written when fields holds some of them in parts or as
+// the integer of a newtype, and empty otherwise.
 // `secret` marks a record of a `@secret` struct, whose drop wipes the
 // numeric arrays that it holds alone and its scalar fields.
 // `flat` marks a record whose arrays semflat plans to lay out flat.
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
 pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool }
 
-pub struct Records { list: Record[], names: util.NameIndex, start: Start }
+// Two entries with the same id in `ids`, not 0, have the same type. This applies
+// to all the tables of a module.
+pub struct Records { list: Record[], ids: i32[], names: util.NameIndex, start: Start }
 
 // The first `len` entries of a table, which are the same entries in each table
 // whose start has this `id`. A table of its own has the id 0. Two starts with
@@ -50,12 +53,16 @@ pub function records_of(list: Record[]): Records {
   for r in list {
     names = names.append(record_name(r));
   }
-  Records { list: list, names: util.name_index(names), start: own_start() }
+  Records { list: list, ids: __alloc_i32(list.len()), names: util.name_index(names), start: own_start() }
 }
 
 // `records` with `r` at its end.
 pub function with_record(own records: Records, r: Record): Records {
-  Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start }
+  with_record_id(records, r, 0)
+}
+
+pub function with_record_id(own records: Records, r: Record, id: i32): Records {
+  Records { list: records.list.append(r), ids: records.ids.append(id), names: records.names.added(record_name(r)), start: records.start }
 }
 
 pub function no_records(): Records {
@@ -155,20 +162,40 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 // and is empty for all others. A change to its type or variants must clear it.
 pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex }
 
-// `types` has the type of each enum of `list`.
-pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
+// `types` has the type of each enum of `list`. `ids` is as in Records.
+pub struct Enums { list: Enum[], ids: i32[], types: semtypes.TypeIndex, start: Start }
 
 pub function enums_of(list: Enum[]): Enums {
-  Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
+  Enums { list: list, ids: __alloc_i32(list.len()), types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
 }
 
 pub function no_enums(): Enums {
-  Enums { list: [], types: semtypes.no_types(), start: own_start() }
+  Enums { list: [], ids: [], types: semtypes.no_types(), start: own_start() }
 }
 
 // `enums` with `e` at its end.
 pub function with_enum(own enums: Enums, e: Enum): Enums {
-  Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
+  with_enum_id(enums, e, 0)
+}
+
+pub function with_enum_id(own enums: Enums, e: Enum, id: i32): Enums {
+  Enums { list: enums.list.append(e), ids: enums.ids.append(id), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
+}
+
+// The place that with_place gave to the id, or -1.
+pub function place_of(places: i32[], id: i32): i32 {
+  if id < places.len() { places[id] - 1 } else { -1 }
+}
+
+// `places` with the place `at` for the id. The id 0 gets no place.
+pub function with_place(own places: i32[], id: i32, at: i32): i32[] {
+  if id == 0 {
+    return places;
+  }
+  while places.len() <= id {
+    places = places.append(0);
+  }
+  places.with(id, at + 1)
 }
 
 pub function no_names(): util.NameIndex {
@@ -250,35 +277,35 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): b
 }
 
 function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
-  if typeinfo.is_cell(ty) {
-    return resolved(typeinfo.cell_elem(ty), records, enums);
+  match ty {
+    typeinfo.TypeStruct(s) => {
+      if typeinfo.is_cell(ty) {
+        return resolved(typeinfo.cell_elem(ty), records, enums);
+      }
+      return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
+    },
+    typeinfo.TypeEnv(env) => {
+      return find(records, ty) >= 0 && resolved_all(env.captures, records, enums);
+    },
+    typeinfo.TypeUnion(u) => {
+      return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);
+    },
+    typeinfo.TypeArray(a) => {
+      return resolved(a.elem, records, enums);
+    },
+    typeinfo.TypeTuple(t) => {
+      return resolved_all(t.elements, records, enums);
+    },
+    typeinfo.TypeMap(m) => {
+      return resolved(m.key, records, enums) && resolved(m.value, records, enums);
+    },
+    typeinfo.TypeFunc(f) => {
+      return resolved_all(f.param_types, records, enums) && resolved(f.ret_type, records, enums);
+    },
+    typeinfo.TypeI32(_) | typeinfo.TypeBool(_) | typeinfo.TypeString(_) | typeinfo.TypeFloat(_) | typeinfo.TypeLanes(_) | typeinfo.TypeDyn(_) | typeinfo.TypeHandle(_) | typeinfo.TypeDescriptor(_) | typeinfo.TypeVoid(_) | typeinfo.TypeUnknown(_) | typeinfo.TypeVar(_) | typeinfo.TypeUnbound(_) | typeinfo.TypePending(_) | typeinfo.TypeErased(_) | typeinfo.TypeNever(_) | typeinfo.TypeConst(_) => {
+      return true;
+    }
   }
-  if let typeinfo.TypeStruct(s) = ty {
-    return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
-  }
-  if let typeinfo.TypeEnv(env) = ty {
-    return find(records, ty) >= 0 && resolved_all(env.captures, records, enums);
-  }
-  if let typeinfo.TypeUnion(u) = ty {
-    return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);
-  }
-  resolved_structural(ty, records, enums)
-}
-
-function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums): bool {
-  if let typeinfo.TypeArray(a) = ty {
-    return resolved(a.elem, records, enums);
-  }
-  if let typeinfo.TypeTuple(t) = ty {
-    return resolved_all(t.elements, records, enums);
-  }
-  if let typeinfo.TypeMap(m) = ty {
-    return resolved(m.key, records, enums) && resolved(m.value, records, enums);
-  }
-  if let typeinfo.TypeFunc(f) = ty {
-    return resolved_all(f.param_types, records, enums) && resolved(f.ret_type, records, enums);
-  }
-  true
 }
 
 function own_fields_error(fields: Field[], variant: bool): string {

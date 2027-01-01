@@ -46,8 +46,8 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
 }
@@ -99,9 +99,9 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
 }
@@ -151,8 +151,8 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -212,10 +212,10 @@ pub function (c: TextToSpeechClass) release(e: jni.Env): () {
 // android.speech.tts.TextToSpeech.<init>(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V
 pub function (c: TextToSpeechClass) new(e: jni.Env, a0: Context, a1: TextToSpeech_OnInitListener): Result[TextToSpeech, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(TextToSpeech { ref: got })
 }
@@ -223,9 +223,9 @@ pub function (c: TextToSpeechClass) new(e: jni.Env, a0: Context, a1: TextToSpeec
 // android.speech.tts.TextToSpeech.setLanguage(Ljava/util/Locale;)I
 pub function (c: TextToSpeechClass) set_language(e: jni.Env, self: TextToSpeech, a0: Locale): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 5, self.ref, c.id_set_language, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = jni.invoke(e, 5, self.object(), c.id_set_language, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -233,9 +233,9 @@ pub function (c: TextToSpeechClass) set_language(e: jni.Env, self: TextToSpeech,
 // android.speech.tts.TextToSpeech.setOnUtteranceProgressListener(Landroid/speech/tts/UtteranceProgressListener;)I
 pub function (c: TextToSpeechClass) set_on_utterance_progress_listener(e: jni.Env, self: TextToSpeech, a0: UtteranceProgressListener): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 5, self.ref, c.id_set_on_utterance_progress_listener, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = jni.invoke(e, 5, self.object(), c.id_set_on_utterance_progress_listener, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -243,8 +243,8 @@ pub function (c: TextToSpeechClass) set_on_utterance_progress_listener(e: jni.En
 // android.speech.tts.TextToSpeech.shutdown()V
 pub function (c: TextToSpeechClass) shutdown(e: jni.Env, self: TextToSpeech): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, c.id_shutdown, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_shutdown, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -254,12 +254,12 @@ pub function (c: TextToSpeechClass) speak(e: jni.Env, self: TextToSpeech, a0: jn
   let s3 = jni.checked_string(e, a3)?;
   defer jni.delete_local_ref(e, s3);
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_object(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.jvalue_set_int(args, 2, a2.raw());
-  jni.jvalue_set_int(args, 3, s3.raw());
-  let got = jni.invoke(e, 5, self.ref, c.id_speak, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 2, a2.object());
+  jni.jvalue_set_object(args, 3, s3.object());
+  let got = jni.invoke(e, 5, self.object(), c.id_speak, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -267,8 +267,8 @@ pub function (c: TextToSpeechClass) speak(e: jni.Env, self: TextToSpeech, a0: jn
 // android.speech.tts.TextToSpeech.stop()I
 pub function (c: TextToSpeechClass) stop(e: jni.Env, self: TextToSpeech): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_stop, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_stop, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -322,9 +322,9 @@ pub function (c: LocaleClass) for_language_tag(e: jni.Env, a0: string): Result[L
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_object(args, 0, s0.object());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_for_language_tag, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Locale { ref: got })
 }
@@ -333,7 +333,7 @@ pub function (c: LocaleClass) for_language_tag(e: jni.Env, a0: string): Result[L
 pub function (c: LocaleClass) get_default(e: jni.Env): Result[Locale, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Locale { ref: got })
 }
@@ -502,8 +502,8 @@ pub function (c: AtomicReferenceClass) release(e: jni.Env): () {
 // java.util.concurrent.atomic.AtomicReference.get()Ljava/lang/Object;
 pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -511,9 +511,9 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
 // java.util.concurrent.atomic.AtomicReference.set(Ljava/lang/Object;)V
 pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  jni.invoke(e, 9, self.object(), c.id_set, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
