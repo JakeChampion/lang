@@ -126,7 +126,15 @@ func writeApkFile(t *testing.T, path, text string) {
 func TestApkAbi(t *testing.T) {
 	dir := t.TempDir()
 	app := filepath.Join(dir, "app.fern")
-	writeApkFile(t, app, "pub function ANativeActivity_onCreate(a: usize, b: usize, c: usize): () {\n}\n")
+	writeApkFile(t, app, `import "std/jni";
+
+pub function ANativeActivity_onCreate(a: usize, b: usize, c: usize): () {
+}
+
+@jni("dev.fern.app.Alarm extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
+pub function alarm(env: jni.Env, thiz: jni.Object, context: jni.Object, intent: jni.Object): () {
+}
+`)
 	build := func(out string, flags ...string) (*zip.Reader, string) {
 		args := append([]string{"-apk", out, "-apk-key", filepath.Join(dir, "key.pem")}, flags...)
 		cmd := exec.Command(e2eharness.SelfHostCLI(t), append(args, app, e2eharness.SelfHostStdlibRoot(t))...)
