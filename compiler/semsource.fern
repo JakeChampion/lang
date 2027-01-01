@@ -851,8 +851,8 @@ struct CarriedStructs { variants: util.NameIndex, structs: util.NameIndex }
 struct UnionFacts { carried: CarriedStructs, layout: semrecords.EnumLayout }
 
 // The names of the variants of a type that a value can have, and of those
-// that hold a `never` field.
-struct ArmNames { inhabited: util.NameIndex, absent: util.NameIndex }
+// that hold a `never` field. `bare` is set when no variant has a field.
+struct ArmNames { inhabited: util.NameIndex, absent: util.NameIndex, bare: bool }
 
 // The facts of each union of the module that a body asked about, by its name,
 // and the names of each matched type. `matched` has the name of the union of
@@ -908,7 +908,7 @@ function names_of(variants: semrecords.Variant[]): ArmNames {
       absent = absent.append(v.name);
     }
   }
-  ArmNames { inhabited: util.name_index(inhabited), absent: util.name_index(absent) }
+  ArmNames { inhabited: util.name_index(inhabited), absent: util.name_index(absent), bare: variants.all((v: semrecords.Variant): bool => v.fields.len() == 0) }
 }
 
 function carried_structs(s: State, owner: string): CarriedStructs {
@@ -2256,12 +2256,7 @@ function word_equality(s: State, key: string, t: typeinfo.Type): bool {
       return false;
     }
   }
-  for v in declared_variants(s, t) {
-    if v.fields.len() > 0 {
-      return false;
-    }
-  }
-  true
+  arm_names(s, t, semrecords.OwnVariants).bare
 }
 
 // `a` compared with `b`, two values that word_equality accepts, by OP_EQ or
