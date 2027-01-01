@@ -28797,7 +28797,7 @@ pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.
       }
       let found = filter_build_gate(named_diags(mod, diags));
       (found, if found.len() == 0 { Some(made) } else { None })
-    }
+    },
   }
 }
 
@@ -51068,7 +51068,7 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
     Open(o) => {
       let diags = open_diags(o);
       ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
-    }
+    },
   }
 }
 
