@@ -3149,7 +3149,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
-      cli_flag("-jobs", "N", "the largest number of processes that check the program and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
+      cli_flag("-jobs", "N", "the largest number of processes that check the program, lower it, and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
       sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
       sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
@@ -9262,7 +9262,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let typed = ready.typed;
   let full = viewerase.erase_view_module(typed);
   let debug_lines = emit_syms && (target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64AndroidTarget || target == platforms.Arm64DarwinTarget);
-  let opts = semlower.build_opts(debug_lines, size, true, array_report);
+  let opts = semsource.BuildOpts { ...semlower.build_opts(debug_lines, size, true, array_report), jobs: jobs };
   let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {

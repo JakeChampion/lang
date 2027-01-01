@@ -10998,10 +10998,10 @@ pub function quick_passes(): PassSwitches {
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
-pub struct BuildOpts { debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
+pub struct BuildOpts { jobs: i32, debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
 
 pub function plain_build(): BuildOpts {
-  BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  BuildOpts { jobs: 1, debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
 }
 
 pub function build_module(mod: ast.Module): Built {
