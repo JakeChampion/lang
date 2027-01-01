@@ -11773,9 +11773,9 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: bool): asmcore.Em
     s = s.write(rt_frame(s));
     s = s.write("    mov x29, sp\n");
     s = s.write("    stp x19, x20, [sp, #-16]!\n");
-    s = s.write("    mov x19, x0\n");
-    s = s.write("    cmp x19, #16\n");
-    s = s.write("    b.hs .Lbufnew_cap\n");
+    s = s.write("    mov w19, w0\n");
+    s = s.write("    cmp w19, #16\n");
+    s = s.write("    b.ge .Lbufnew_cap\n");
     s = s.write("    mov x19, #16\n");
     s = s.write(".Lbufnew_cap:\n");
     s = s.write("    mov x0, #32\n");

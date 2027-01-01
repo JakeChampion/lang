@@ -8282,7 +8282,7 @@ pub function buf_helpers(needs: string[]): string {
   if need(needs, "buf_new") {
     o += "  (func $__fern_buf_new (param $cap i32) (result i32)\n";
     o += "    (local $h i32)\n";
-    o += "    (if (i32.lt_u (local.get $cap) (i32.const 16)) (then (local.set $cap (i32.const 16))))\n";
+    o += "    (if (i32.lt_s (local.get $cap) (i32.const 16)) (then (local.set $cap (i32.const 16))))\n";
     o += "    (local.set $h (call $__fern_str_box (i32.const 16)))\n";
     o += "    (i32.store (local.get $h) (call $__fern_str_box (i32.add (i32.const 4) (local.get $cap))))\n";
     o += "    (i32.store (i32.add (local.get $h) (i32.const 4)) (i32.const 0))\n";
