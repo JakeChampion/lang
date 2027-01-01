@@ -1,0 +1,202 @@
+// The check of one SSA graph, for the switch that checks each pass. Each fault
+// names the instruction that shows it.
+
+import "./ssa";
+import "./ssalive";
+import "./ssadeps";
+import "./util";
+
+// The place of the definition of each value: the index of its block, and its
+// index in the block.
+struct Defs { block: i32[], pos: i32[] }
+
+// The first fault of f, or "".
+pub function fault(f: ssa.SFunc): string {
+  let why = shape_fault(f);
+  if why != "" {
+    return why;
+  }
+  let at = ssa.block_positions(f);
+  why = ssalive.graph_error_at(f, at);
+  if why != "" {
+    return why;
+  }
+  let read = values_read(f);
+  why = use_fault(f, at, defs_of(f), read);
+  if why != "" {
+    return why;
+  }
+  class_fault(f, read)
+}
+
+// The fault why, with the instruction that shows it.
+pub function here(b: ssa.SBlock, ins: ssa.SInst, why: string): string {
+  why + ": " + ssa.inst_text(ins) + " in b" + b.id.to_string()
+}
+
+// The faults that one instruction shows, and the second definition of a value.
+function shape_fault(f: ssa.SFunc): string {
+  let seen = __alloc_bool(f.nvals);
+  for b in f.blocks {
+    let regular = false;
+    for ins in b.insts {
+      let why = inst_fault(f, b, ins, regular);
+      if why == "" && ins.result >= 0 {
+        if seen[ins.result] {
+          why = "second definition";
+        }
+        seen = seen.with(ins.result, true);
+      }
+      if why != "" {
+        return here(b, ins, why);
+      }
+      regular = regular || ins.kind_tag != ssa.PhiIns;
+    }
+  }
+  ""
+}
+
+function inst_fault(f: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, regular: bool): string {
+  if ins.result < -1 || ins.result >= f.nvals {
+    return "result out of range";
+  }
+  for a in ins.args {
+    if a < 0 || a >= f.nvals {
+      return "operand out of range";
+    }
+  }
+  if ins.kind_tag == ssa.ParamIns && (b.id != f.entry || ins.imm < 0 || ins.imm >= f.nparams) {
+    return "parameter out of place";
+  }
+  if ins.kind_tag != ssa.PhiIns {
+    return "";
+  }
+  if regular || ins.result < 0 {
+    return "phi out of place";
+  }
+  if ins.args.len() != b.preds.len() { "phi with a wrong number of inputs" } else { "" }
+}
+
+function defs_of(f: ssa.SFunc): Defs {
+  let block = util.minus_ones(f.nvals);
+  let pos = util.minus_ones(f.nvals);
+  for bi in 0..f.blocks.len() {
+    let insts = f.blocks[bi].insts;
+    for k in 0..insts.len() {
+      if insts[k].result >= 0 {
+        block = block.with(insts[k].result, bi);
+        pos = pos.with(insts[k].result, k);
+      }
+    }
+  }
+  Defs { block: block, pos: pos }
+}
+
+// The values that an instruction other than a phi reads, directly or through
+// phis. The lift joins a slot at each merge, also where a path does not set it,
+// and a phi that nothing reads can have such an input.
+function values_read(f: ssa.SFunc): bool[] {
+  let read = __alloc_bool(f.nvals);
+  let phi = util.minus_ones(f.nvals);
+  let phis: ssa.SInst[] = [];
+  let work: i32[] = [];
+  for b in f.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.PhiIns {
+        phi = phi.with(ins.result, phis.len());
+        phis = phis.append(ins);
+      } else {
+        work = util.append_all(work, ins.args);
+      }
+    }
+    if ssa.term_read(b.term) >= 0 {
+      work = work.append(ssa.term_read(b.term));
+    }
+  }
+  let k = 0;
+  while k < work.len() {
+    let v = work[k];
+    if !read[v] {
+      read = read.with(v, true);
+      if phi[v] >= 0 {
+        work = util.append_all(work, phis[phi[v]].args);
+      }
+    }
+    k += 1;
+  }
+  read
+}
+
+// A phi that no instruction reads.
+function unread(ins: ssa.SInst, read: bool[]): bool {
+  ins.kind_tag == ssa.PhiIns && !read[ins.result]
+}
+
+// The first use that no definition dominates. An input of a phi is a use at
+// the end of its predecessor. A block that the entry does not reach has no
+// faults.
+function use_fault(f: ssa.SFunc, at: i32[], d: Defs, read: bool[]): string {
+  let dom = ssadeps.dominates_at(f, at);
+  for bi in 0..f.blocks.len() {
+    let b = f.blocks[bi];
+    if dom.pre[bi] < 0 {
+      continue;
+    }
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      if unread(ins, read) {
+        continue;
+      }
+      for i in 0..ins.args.len() {
+        let from = if ins.kind_tag == ssa.PhiIns { at[b.preds[i]] } else { bi };
+        let end = if ins.kind_tag == ssa.PhiIns { f.blocks[from].insts.len() } else { k };
+        if dom.pre[from] >= 0 && !defined(d, dom, ins.args[i], from, end) {
+          return here(b, ins, "v" + ins.args[i].to_string() + " is used before its definition");
+        }
+      }
+    }
+    let last = ssa.term_read(b.term);
+    if last >= 0 && !defined(d, dom, last, bi, b.insts.len()) {
+      return "v" + last.to_string() + " is used before its definition: the end of b" + b.id.to_string();
+    }
+  }
+  ""
+}
+
+function defined(d: Defs, dom: ssadeps.Dom, v: i32, bi: i32, pos: i32): bool {
+  let from = d.block[v];
+  if from == bi { d.pos[v] < pos } else { from >= 0 && ssadeps.dom_holds(dom, bi, from) }
+}
+
+// A phi or a copy that joins a vector with a word. The allocator infers the
+// other classes from the uses of a value.
+function class_fault(f: ssa.SFunc, read: bool[]): string {
+  let lanes = ssa.lane_values(f);
+  if lanes.len() == 0 {
+    return "";
+  }
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PhiIns || ins.kind_tag == ssa.CopyIns) && ins.result >= 0 && lanes[ins.result] && !unread(ins, read) && ins.args.any((a: i32): bool => !lanes[a]) {
+        return here(b, ins, "a vector joins a word");
+      }
+    }
+  }
+  ""
+}
+
+// f with one use of a value that no instruction defines before it, or f when
+// no instruction has an operand and a result.
+pub function planted(f: ssa.SFunc): ssa.SFunc {
+  for bi in 0..f.blocks.len() {
+    let b = f.blocks[bi];
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      if ins.kind_tag != ssa.PhiIns && ins.result >= 0 && ins.args.len() > 0 {
+        let bad = ssa.SInst { ...ins, args: ins.args.with(0, ins.result) };
+        return ssa.SFunc { ...f, blocks: f.blocks.with(bi, ssa.SBlock { ...b, insts: b.insts.with(k, bad) }) };
+      }
+    }
+  }
+  f
+}

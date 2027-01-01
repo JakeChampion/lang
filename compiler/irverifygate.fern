@@ -7,6 +7,7 @@ import "./irverifyclass";
 import "./irverifyrc";
 import "./irverifystack";
 import "./ssa";
+import "./ssaform";
 import "./ssadeps";
 import "./ssa_lift";
 import "./rcsigs";
@@ -213,25 +214,25 @@ function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate)
 // model, and the counting of the body is the same.
 pub function certify_body_or_refuse(fn_name: string, formed: ssa.SFunc, r: irtables.Lowered, g: Gate): i32 {
   if r.unsuspended.ops.len() > 0 {
-    return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
+    return certify_ops_or_refuse(fn_name, r, r.unsuspended.ops, r.unsuspended.n_locals, g);
   }
   certify_or_refuse(fn_name, formed, r.ops, g)
 }
 
 pub function certify_lowered_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
   if r.unsuspended.ops.len() > 0 {
-    return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
+    return certify_ops_or_refuse(fn_name, r, r.unsuspended.ops, r.unsuspended.n_locals, g);
   }
-  certify_ops_or_refuse(fn_name, r.ops, r.n_params, r.n_locals, g)
+  certify_ops_or_refuse(fn_name, r, r.ops, r.n_locals, g)
 }
 
-pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
+function certify_ops_or_refuse(fn_name: string, r: irtables.Lowered, ops: ir.Op[], n_locals: i32, g: Gate): i32 {
   if g.certify == util.CertifyOff {
     return 0;
   }
-  match ssa_lift.lift_from_ir_prod(fn_name, n_params, n_locals, ops, false) {
+  match ssa_lift.lift_with_lanes(fn_name, r.n_params, n_locals, ops, false, r.v128_slots, r.f32_params) {
     Ok(lifted) => {
-      return certify_or_refuse(fn_name, ssa.form(lifted.func).f, ops, g);
+      return certify_or_refuse(fn_name, ssaform.form(lifted.func).f, ops, g);
     },
     Err(message) => {
       if g.census != 0 as usize {

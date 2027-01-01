@@ -174,6 +174,7 @@ jobs:
       - name: go test (self-host, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/4)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/4"
@@ -196,6 +197,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/4"
@@ -236,6 +238,7 @@ jobs:
       - name: go test (self-host -sanitize, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/4)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/4"
@@ -247,6 +250,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/4"
@@ -297,6 +301,7 @@ jobs:
       - name: go test (self-host arm64, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/2)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/2"
@@ -333,6 +338,7 @@ jobs:
       - name: go test (self-host wasm, seeds ${{ needs.window.outputs.base }}+)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           SELFHOST_DIFF_SEEDS: "${{ env.SEED_WINDOW }}"
@@ -374,6 +380,7 @@ jobs:
       - name: go test (self-host arm64 -sanitize, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/2)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/2"
@@ -408,6 +415,7 @@ jobs:
       - name: go test (self-host wasm -sanitize, seeds ${{ needs.window.outputs.base }}+)
         env:
           FERN_SELFHOST_DIFF: "1"
+          FERN_DEBUG_CHECK_PASSES: "1"
           FERN_FINDINGS: ${{ runner.temp }}/findings.jsonl
           DIFF_ORACLE_SEED_BASE: "${{ needs.window.outputs.base }}"
           SELFHOST_DIFF_SEEDS: "${{ env.SEED_WINDOW }}"

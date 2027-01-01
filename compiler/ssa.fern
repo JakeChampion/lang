@@ -308,6 +308,15 @@ function inst_detail(ins: SInst): string {
   out
 }
 
+// inst_text is one instruction as print_func writes it.
+pub function inst_text(ins: SInst): string {
+  let out = "v" + util.i32_to_string(ins.result) + " = " + kind_name(ins.kind_tag) + inst_detail(ins);
+  for a in ins.args {
+    out = out + " v" + util.i32_to_string(a);
+  }
+  out
+}
+
 pub function print_func(f: SFunc): string {
   let out = "func " + f.name + " {\n";
   for bi in 0..f.blocks.len() {
@@ -315,10 +324,7 @@ pub function print_func(f: SFunc): string {
     out = out + "  b" + util.i32_to_string(blk.id) + ":\n";
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
-      out = out + "    v" + util.i32_to_string(ins.result) + " = " + kind_name(ins.kind_tag) + inst_detail(ins);
-      for ai in 0..ins.args.len() {
-        out = out + " v" + util.i32_to_string(ins.args[ai]);
-      }
+      out = out + "    " + inst_text(ins);
       out += "\n";
     }
     if blk.term.kind_tag == UnreachableTerm {
@@ -6823,7 +6829,7 @@ function leaf_index(leaves: Leaves, name: string, argc: i32): i32 {
 // becomes a copy of the constant after the phis of its block.
 // merge_duplicates sees the copies of a constant as one value, but not a phi
 // of them.
-function constant_phis(f: SFunc): SFunc {
+pub function constant_phis(f: SFunc): SFunc {
   if !any_phi(f) {
     return f;
   }
@@ -7122,7 +7128,7 @@ function identity_repl(n: i32): i32[] {
 // in its block when the two have the same operands. A literal of the same value
 // counts as the same operand. One multiply can then make both halves, and the
 // second literal is dead.
-function share_product_operands(f: SFunc): SFunc {
+pub function share_product_operands(f: SFunc): SFunc {
   if !has_binary(f, ir.MulhiUKind) && !has_binary(f, ir.MulhiSKind) {
     return f;
   }
@@ -7152,7 +7158,7 @@ function share_product_operands(f: SFunc): SFunc {
 
 // x * 2^k and 2^k * x are x << k. A block that makes the high half of a
 // product keeps its multiplies, so that one multiply can make both halves.
-function shifted_products(f: SFunc): SFunc {
+pub function shifted_products(f: SFunc): SFunc {
   if !has_binary(f, ir.MulKind) {
     return f;
   }
@@ -7469,7 +7475,7 @@ function has_f32_reads(f: SFunc): bool {
 // before them is redundant. On an f32 made from bits x, they take x directly:
 // the bits are x sign-extended, and the splat is an i32x4 splat of x. The bits
 // of an f32x4 lane are the signed i32x4 lane.
-function fold_f32_round_trips(f: SFunc): SFunc {
+pub function fold_f32_round_trips(f: SFunc): SFunc {
   if !has_f32_reads(f) {
     return f;
   }
@@ -7517,7 +7523,7 @@ function f32_unary(d: SInst, kind: ir.OpKind): bool {
 
 // A splat of zero has the same bits for each type and width of lane. One form
 // for each of them lets the equal ones merge.
-function zero_splats(f: SFunc): SFunc {
+pub function zero_splats(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let blocks = f.blocks;
   let nvals = f.nvals;
@@ -7565,7 +7571,7 @@ function lane_broadcast(k: i32): string {
 // in each place, or the half of each 64-bit lane beside a zero, which is a
 // shift by 32. `from` has the four 32-bit lanes of each value that a permute
 // makes, as 4 times a value plus the lane of it, or -1 for zero.
-function fold_lane_shuffles(f: SFunc): SFunc {
+pub function fold_lane_shuffles(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let from: i32[][] = [];
   let blocks = f.blocks;
@@ -7638,7 +7644,7 @@ function permuted_lanes(ins: SInst, a: i32[], b: i32[]): i32[] {
 // A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
 // A float register holds a scalar in lane 0, so the splat of a scalar gives
 // the scalar itself.
-function drop_replaced_splats(f: SFunc): SFunc {
+pub function drop_replaced_splats(f: SFunc): SFunc {
   let defs: SInst[] = [];
   let blocks = f.blocks;
   for bi in 0..blocks.len() {
@@ -7667,7 +7673,7 @@ function drop_replaced_splats(f: SFunc): SFunc {
 
 // x + 0, x - 0, x | 0, x ^ 0, x & -1, x shifted by 0 and x * 1 are x.
 // x & 0 is 0 and x | -1 is -1.
-function fold_identities(f: SFunc): Formed {
+pub function fold_identities(f: SFunc): Formed {
   if !identity_candidates(f) {
     return Formed { f: f, repl: [] };
   }
@@ -10352,7 +10358,7 @@ function formed_by(f: SFunc, repl: i32[]): Formed {
   Formed { f: f, repl: flat }
 }
 
-function compose_repl(a: i32[], b: i32[]): i32[] {
+pub function compose_repl(a: i32[], b: i32[]): i32[] {
   if a.len() == 0 {
     return b;
   }
@@ -10370,44 +10376,11 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
   out
 }
 
-pub function form(f: SFunc): Formed {
-  let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
-  let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(drop_replaced_splats(fold_f32_round_trips(merged.f))))));
-  let shared = share_shape_loads(plain.f);
-  let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
-  let extended = fold_extensions(unwrapped.f);
-  let g = signed_conversions(extended.f);
-  let bytes = fold_sum_access(g);
-  if bytes.repl.len() > 0 {
-    g = prune_dead(bytes.f);
-  }
-  let t = thread_bool_joins(g);
-  if t.changed {
-    g = prune_dead(t.f);
-  }
-  let fw = thread_forwarding(g);
-  g = fw.f;
-  let trimmed: i32[] = [];
-  if fw.changed {
-    // A join that lost a predecessor can be left with one value on every edge.
-    let pruned = prune_trivial_phis(prune_dead(g));
-    g = pruned.f;
-    trimmed = pruned.repl;
-  }
-  g = constant_switches(switch_or_chains(g).f).f;
-  let dominated = merge_duplicates(fold_lane_shuffles(zero_splats(g)), true);
-  // An unsigned group check reads only the low half of its first index.
-  let grouped = drop_low_wraps(zero_extended_reads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
-  let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
-  Formed { f: unsigned_range_branches(hoisted.f), repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) }
-}
-
 // When n is not negative, a test that a value is in [0, n) is one unsigned
 // compare. A negative value is above each such n as an unsigned number. The
 // pass fuses the two signed tests of `a >= 0 && a < n` and of
 // `a < 0 || a >= n` where they are a branch over two blocks.
-function unsigned_range_branches(f: SFunc): SFunc {
+pub function unsigned_range_branches(f: SFunc): SFunc {
   if !has_upper_blocks(f) {
     return f;
   }
@@ -10701,7 +10674,7 @@ function same_edge_values(e: SBlock, x: i32, y: i32): bool {
 // a mask. A record keeps an i32 field in a word, and the code extends the low
 // half with the sign. The narrow load is next to the load of the word, so it
 // reads the same memory. Each target stores a word with its low byte first.
-function narrow_field_loads(f: SFunc): SFunc {
+pub function narrow_field_loads(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let n = narrow_parts(f, defs);
   if !n.found {
@@ -10961,7 +10934,7 @@ function word_constant(defs: SInst[], v: i32): i64 {
 // A load at the end of a block, which only one side of the branch reads,
 // moves to that side. A match loads each binding of a pattern before it
 // tests the nested patterns, and the side that fails reads none of them.
-function sink_loads(f: SFunc): SFunc {
+pub function sink_loads(f: SFunc): SFunc {
   let g = f;
   for round in 0..8 {
     let next = sink_round(g);
@@ -11287,7 +11260,7 @@ function literal_values(f: SFunc): bool[] {
 // A retain or a release of a literal does nothing, and a uniqueness test of
 // one is false. The retain and the release go, and the test becomes 0. A
 // branch on the test goes to its false side, past the drop that it guards.
-function literal_counts(f: SFunc): SFunc {
+pub function literal_counts(f: SFunc): SFunc {
   if !has_literal_counts(f) {
     return f;
   }
@@ -11367,7 +11340,7 @@ function has_literal_counts(f: SFunc): bool {
 // found null on each path into the block. Nor does the release of a view the
 // function builds in its own frame, where its count is immortal. The
 // instruction goes.
-function drop_inert_counts(f: SFunc): SFunc {
+pub function drop_inert_counts(f: SFunc): SFunc {
   let scan = inert_count_scan(f);
   if !scan.counts {
     return f;
@@ -11862,7 +11835,7 @@ pub function fold_lane_identities(f: SFunc): SFunc {
   SFunc { ...f, blocks: blocks }
 }
 
-function without_lines(f: SFunc): SFunc {
+pub function without_lines(f: SFunc): SFunc {
   if !has_kind(f, LineIns) {
     return f;
   }
@@ -11894,7 +11867,7 @@ function slot_text(text: string): string {
   "slot:" + text
 }
 
-function slot_calls(f: SFunc): SFunc {
+pub function slot_calls(f: SFunc): SFunc {
   if !has_kind(f, CallIndIns) {
     return f;
   }
@@ -11985,7 +11958,7 @@ function reads_own_slot(ins: SInst, env_of: i32[], uses: i32[]): bool {
   ins.kind_tag == CallIndIns && ins.args.len() > 1 && env_of[ins.args[0]] == ins.args[1] && uses[ins.args[0]] == 1
 }
 
-function share_shape_loads(f: SFunc): Formed {
+pub function share_shape_loads(f: SFunc): Formed {
   let stored = __alloc_bool(f.nvals);
   let loads = 0;
   for blk in f.blocks {
@@ -14171,7 +14144,7 @@ function has_signed_read(f: SFunc): bool {
 // A read of an i32 element or of a lane whose uses read only its own bits does
 // not extend the sign. On x86-64 a load with a sign takes one more cycle, and
 // a lane needs one more instruction.
-function zero_extended_reads(f: SFunc): SFunc {
+pub function zero_extended_reads(f: SFunc): SFunc {
   if !has_signed_read(f) {
     return f;
   }

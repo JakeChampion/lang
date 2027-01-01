@@ -1,6 +1,7 @@
 import "../ir";
 import "../ast";
 import "../ssa";
+import "../ssaform";
 import "./liftedinst";
 import "../util";
 
@@ -294,7 +295,7 @@ function main(): i32 {
   failures = check(!has(so, 3), "the sum that each reader replaced goes", failures);
   failures = check(read_of(so, 8).args[0] == 7 && read_of(so, 8).imm == 0, "a read at a sum of two values stays", failures);
   failures = check(read_of(so, 11).args[0] == 10 && read_of(so, 11).imm == 0 && has(so, 10), "a read at a sum with 12 stays", failures);
-  let nulls = ssa.form(counted_nulls()).f;
+  let nulls = ssaform.form(counted_nulls()).f;
   failures = check(!has(nulls, 2), "a count taken on a constant null goes", failures);
   failures = check(!has(nulls, 3), "a count given back on a constant null goes", failures);
   failures = check(has(nulls, 4), "a count given back on a parameter stays", failures);
