@@ -2868,20 +2868,11 @@ function (m: Media) keyword(name: string): Option[string] {
 // A value of a media feature: its kind, its number, and the position
 // after it in the text. A length is in CSS pixels, and a resolution is in
 // dots for each CSS pixel.
-struct Quantity { kind: i32, v: f64, end: i32 }
+struct Quantity { kind: Measure, v: f64, end: i32 }
 
-const Q_NONE: i32 = 0;
-
-const Q_NUMBER: i32 = 1;
-
-const Q_LENGTH: i32 = 2;
-
-const Q_RATIO: i32 = 3;
-
-const Q_RESOLUTION: i32 = 4;
-
-// A percentage in the arguments of a colour function.
-const Q_PERCENT: i32 = 5;
+// `Percentage` is only in the arguments of a colour function.
+@derive(cmp.Eq)
+enum Measure { NoValue, Count, Pixels, Ratio, Resolution, Percentage }
 
 // The features that have a range, in the order that `ranged` reads.
 const RANGED: string[] = ["width", "height", "device-width", "device-height", "aspect-ratio", "device-aspect-ratio", "color", "color-index", "monochrome", "resolution"];
@@ -2910,16 +2901,16 @@ function (m: Media) count_of(k: i32): i32 {
 // The value of the feature `k` of `RANGED`.
 function (m: Media) ranged(k: i32): Quantity {
   if k < 4 {
-    return Quantity { kind: Q_LENGTH, v: m.length_of(k), end: 0 };
+    return Quantity { kind: Pixels, v: m.length_of(k), end: 0 };
   }
   if k < 6 {
     let v = if k == 4 { ratio(m.width, m.height) } else { ratio(m.device_width, m.device_height) };
-    return Quantity { kind: Q_RATIO, v: v, end: 0 };
+    return Quantity { kind: Ratio, v: v, end: 0 };
   }
   if k < 9 {
-    return Quantity { kind: Q_NUMBER, v: m.count_of(k) as f64, end: 0 };
+    return Quantity { kind: Count, v: m.count_of(k) as f64, end: 0 };
   }
-  Quantity { kind: Q_RESOLUTION, v: m.resolution, end: 0 }
+  Quantity { kind: Resolution, v: m.resolution, end: 0 }
 }
 
 // The units of a length, and then the units of a resolution.
@@ -3005,13 +2996,13 @@ function unit_of(s: string, from: i32, to: i32): i32 {
 function (m: Media) measured(v: f64, s: string, from: i32, to: i32): Quantity {
   let k = unit_of(s, from, to);
   if k < 0 {
-    return Quantity { kind: Q_NONE, v: 0.0, end: to };
+    return Quantity { kind: NoValue, v: 0.0, end: to };
   }
   if k < U_RESOLUTION {
-    return Quantity { kind: Q_LENGTH, v: v * m.pixels(k), end: to };
+    return Quantity { kind: Pixels, v: v * m.pixels(k), end: to };
   }
   let dots = if k < 17 { v } else if k == 17 { v / 96.0 } else { v * 2.54 / 96.0 };
-  Quantity { kind: Q_RESOLUTION, v: dots, end: to }
+  Quantity { kind: Resolution, v: dots, end: to }
 }
 
 // The name `s[from:to]` in lower case.
@@ -3043,8 +3034,8 @@ function more_digits(s: string, at: i32, start: u64): u64 {
 
 // The number at `at` when it has 15 digits at the most and no exponent.
 // One division of two numbers that are exact gives such a number. `kind`
-// is `Q_NUMBER`, and `end` is the position after the number. `kind` is
-// `Q_NONE` for a different number, and when no number is at `at`.
+// is `Count`, and `end` is the position after the number. `kind` is
+// `NoValue` for a different number, and when no number is at `at`.
 @inline
 function plain_number(s: string, at: i32): Quantity {
   let b = byte(s, at);
@@ -3056,16 +3047,16 @@ function plain_number(s: string, at: i32): Quantity {
   let n = (all >> 56u64) as i32;
   let end = if dotted { from + n + 1 } else { from + n };
   if n == 0 || n > 15 || exponent_at(s, end) {
-    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+    return Quantity { kind: NoValue, v: 0.0, end: at };
   }
   let size = ((all & LOW56) as i64) as f64 / POWERS[n - n1];
-  Quantity { kind: Q_NUMBER, v: if b == 45 { -size } else { size }, end: end }
+  Quantity { kind: Count, v: if b == 45 { -size } else { size }, end: end }
 }
 
 // The number of the token at `at`, which is a number or a dimension.
 function number_at(s: string, at: i32): Option[f64] {
   let q = plain_number(s, at);
-  if q.kind == Q_NONE {
+  if q.kind == NoValue {
     return slice_unchecked(s, at, number_end(s, at)).parse[f64]().ok();
   }
   Some(q.v)
@@ -3076,12 +3067,12 @@ function over(s: string, v: f64, slash: i32): Quantity {
   let at = skip(s, slash + 1);
   let t = token(s, at);
   let Some(w) = number_at(s, at) else {
-    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+    return Quantity { kind: NoValue, v: 0.0, end: at };
   };
   if low(t) != T_NUMBER || w <= 0.0 {
-    return Quantity { kind: Q_NONE, v: 0.0, end: high(t) };
+    return Quantity { kind: NoValue, v: 0.0, end: high(t) };
   }
-  Quantity { kind: Q_RATIO, v: v / w, end: high(t) }
+  Quantity { kind: Ratio, v: v / w, end: high(t) }
 }
 
 // The quantity at `at` in `s[:to]`: a number, a number with a unit, or
@@ -3090,10 +3081,10 @@ function (m: Media) quantity(s: string, at: i32, to: i32): Quantity {
   let t = token(s, at);
   let k = low(t);
   if at >= to || k != T_NUMBER && k != T_DIMENSION {
-    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+    return Quantity { kind: NoValue, v: 0.0, end: at };
   }
   let Some(v) = number_at(s, at) else {
-    return Quantity { kind: Q_NONE, v: 0.0, end: high(t) };
+    return Quantity { kind: NoValue, v: 0.0, end: high(t) };
   };
   if k == T_DIMENSION {
     return m.measured(v, s, number_end(s, at), high(t));
@@ -3102,7 +3093,7 @@ function (m: Media) quantity(s: string, at: i32, to: i32): Quantity {
   if slash < to && byte(s, slash) == 47 {
     return over(s, v, slash);
   }
-  Quantity { kind: Q_NUMBER, v: v, end: high(t) }
+  Quantity { kind: Count, v: v, end: high(t) }
 }
 ```
 
@@ -3154,11 +3145,11 @@ function ordered(a: f64, op: i32, b: f64): bool {
 
 // Can a feature of the kind `kind` compare with `q`? A length compares
 // with the number 0, and a ratio compares with a number.
-function comparable(kind: i32, q: Quantity): bool {
+function comparable(kind: Measure, q: Quantity): bool {
   if q.kind == kind {
     return true;
   }
-  q.kind == Q_NUMBER && (kind == Q_RATIO || kind == Q_LENGTH && q.v == 0.0)
+  q.kind == Count && (kind == Ratio || kind == Pixels && q.v == 0.0)
 }
 
 // The value of `feature op q` for the feature `k` of `RANGED`.
@@ -3244,7 +3235,7 @@ function (m: Media) range_before(s: string, from: i32, to: i32): i32 {
   let op = operator(s, skip(s, q.end));
   let at = skip(s, high(op));
   let t = token(s, at);
-  if q.kind == Q_NONE || low(op) < 0 || low(t) != T_IDENT || at >= to {
+  if q.kind == NoValue || low(op) < 0 || low(t) != T_IDENT || at >= to {
     return V_UNKNOWN;
   }
   let Some(k) = RANGED.index_of(lowered(s, at, high(t))) else {
@@ -4058,7 +4049,7 @@ pub function length(text: string): Option[Length] {
   let q = plain_number(text, from);
   let key = unit_key(text, q.end, to);
   let percent = to == q.end + 1 && byte(text, q.end) == 37;
-  if q.kind == Q_NONE || q.end < to && key == 0u32 && !percent {
+  if q.kind == NoValue || q.end < to && key == 0u32 && !percent {
     return if is_letter(byte(text, from)) { None } else { token_length(text) };
   }
   if key != 0u32 {
@@ -4339,18 +4330,18 @@ function ends_argument(s: string, i: i32): bool {
 }
 
 // The argument at `at` of a colour function, which ends at `to`: a
-// number, a percentage or an angle in degrees. `kind` is `Q_NUMBER` or
-// `Q_PERCENT`, and `end` is the position after the argument. `kind` is
-// `Q_NONE` for an argument that needs its tokens.
+// number, a percentage or an angle in degrees. `kind` is `Count` or
+// `Percentage`, and `end` is the position after the argument. `kind` is
+// `NoValue` for an argument that needs its tokens.
 function plain_argument(text: string, at: i32, to: i32): Quantity {
   let q = plain_number(text, at);
   let b = byte(text, q.end);
   let angle = (b | 32) == 100 && to - q.end >= 3 && letters_are(text, q.end, "deg");
   let after = if b == 37 { q.end + 1 } else if angle { q.end + 3 } else { q.end };
-  if q.kind == Q_NONE || after < to && !ends_argument(text, after) {
-    return Quantity { ...q, kind: Q_NONE, end: to };
+  if q.kind == NoValue || after < to && !ends_argument(text, after) {
+    return Quantity { ...q, kind: NoValue, end: to };
   }
-  Quantity { ...q, kind: if b == 37 { Q_PERCENT } else { Q_NUMBER }, end: after }
+  Quantity { ...q, kind: if b == 37 { Percentage } else { Count }, end: after }
 }
 
 // The white space at `at` with one `,` or one `/` in it: 1 for a comma, 2
@@ -4378,13 +4369,13 @@ function comma(s: u64): i32 {
 // The bit `k` when the argument `q` is a percentage.
 @inline
 function percent_bit(q: Quantity, k: i32): i32 {
-  if q.kind == Q_PERCENT { 1 << k } else { 0 }
+  if q.kind == Percentage { 1 << k } else { 0 }
 }
 
 // Is each of the four arguments a number or a percentage?
 @inline
 function numbered(a: Quantity, b: Quantity, c: Quantity, d: Quantity): bool {
-  a.kind != Q_NONE && b.kind != Q_NONE && c.kind != Q_NONE && d.kind != Q_NONE
+  a.kind != NoValue && b.kind != NoValue && c.kind != NoValue && d.kind != NoValue
 }
 
 // Are the three separators white space or a comma, with a `/` only
@@ -4406,7 +4397,7 @@ function plain_arguments(text: string, from: i32, to: i32): Arguments {
   let c = plain_argument(text, high(s2), to);
   let s3 = separator(text, c.end);
   let more = high(s3) < to;
-  let d = if more { plain_argument(text, high(s3), to) } else { Quantity { kind: Q_NUMBER, v: 0.0, end: to } };
+  let d = if more { plain_argument(text, high(s3), to) } else { Quantity { kind: Count, v: 0.0, end: to } };
   Arguments {
     v0: a.v,
     v1: b.v,
