@@ -4838,12 +4838,24 @@ function executable_entry_diags(mod: ast.Module, target: platforms.Target, share
 }
 
 function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
+  check_bodies(b, entry_path, target, target_given, jobs, gate_reads_all())
+}
+
+function gate_reads_all(): bool {
+  util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL")
+}
+
+// Without `all`, the check does not read the body of a standard library
+// function that the program cannot reach.
+function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32, all: bool): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if entry_diags.len() > 0 {
     return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false };
   }
-  let mt = checker.check_module_gated(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: [], jobs: jobs });
+  let unread: bool[] = if all { [] } else { treeshake.unreached(merged) };
+  let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
+  let mt = checker.check_module_gated(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs });
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(checked_target_diags(merged, mt, target));
@@ -4855,6 +4867,9 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
     if has_error(bounds) {
       return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
+    if treeshake.reaches_any(mt.typed, unread) {
+      return check_bodies(b, entry_path, target, target_given, jobs, true);
+    }
     let views = errors_of(semlower.body_diags(mt.typed));
     if views.len() > 0 {
       return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
@@ -4862,7 +4877,7 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
     return Checked { findings: util.append_all(fs, todo_warnings(merged.todo_sites, entry_path)), entry: entry_path, files: b.files, maps: b.maps, ok: true };
   }
   if mt.diags.len() == 0 {
-    fs = util.append_all(fs, errors_of(checker.ill_typed_hint(merged)));
+    fs = util.append_all(fs, errors_of(checker.ill_typed_hint(read)));
   }
   Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false }
 }
@@ -9231,7 +9246,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
   merged = bound;
   let unread: bool[] = [];
-  if lean && !cover_on && !shared && !util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL") {
+  if lean && !cover_on && !shared && !gate_reads_all() {
     unread = treeshake.unreached(merged);
     merged = treeshake.without_bodies(merged, unread);
   }
