@@ -9,6 +9,7 @@ import (
 
 const ringDriverProbe = `import "std/clock";
 import "std/async";
+import "std/net";
 import "std/time";
 import "std/i32";
 
@@ -54,7 +55,7 @@ function main(): i32 {
   print("watched anew " + (back.len() == 2 && back[0] == a.fd).to_string());
   tcp_recv_into(a, buf);
   print("drained " + pairs(d, 100).len().to_string());
-  tcp_socket_ctl(c, 4, 1);
+  let _ = net.shutdown(c, net.Write);
   let half: i32[] = pairs(d, 2000);
   print("half-closed readable, not hung up " + (half.len() == 2 && half[0] == a.fd && half[1] == 1).to_string());
   print("end of stream " + tcp_recv_into(a, buf).to_string());
@@ -175,6 +176,7 @@ func TestRingDriverArm64(t *testing.T) {
 
 const ringRecvProbe = `import "std/clock";
 import "std/async";
+import "std/net";
 import "std/time";
 import "std/i32";
 
@@ -224,7 +226,7 @@ function main(): i32 {
     a = tcp_accept(ln);
     tries = tries + 1;
   }
-  tcp_socket_ctl(a, 3, 1);
+  let _ = net.set_nonblocking(a, true);
   d.watch(a.fd, 9);
   let buf: u8[] = __alloc_u8(4096);
   tcp_send_bytes(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
@@ -256,7 +258,7 @@ function main(): i32 {
       ai = tcp_accept(ln);
       t = t + 1;
     }
-    tcp_socket_ctl(ai, 3, 1);
+    let _ = net.set_nonblocking(ai, true);
     forty = forty.append(ci);
     accs = accs.append(ai);
     i = i + 1;
@@ -307,7 +309,7 @@ function main(): i32 {
     waits = waits + 1;
   }
   print("forty streams whole " + whole.to_string() + " out of order " + bad.to_string());
-  tcp_socket_ctl(c, 4, 1);
+  let _ = net.shutdown(c, net.Write);
   pairs(d, 2000);
   print("end of stream " + d.recv_into(a, buf).to_string());
   for s in accs {
@@ -372,6 +374,7 @@ func TestRingRecvArm64(t *testing.T)  { runRingRecvProbe(t, "arm64-linux") }
 
 const ringZcProbe = `import "std/clock";
 import "std/async";
+import "std/net";
 import "std/time";
 import "std/i32";
 
@@ -436,7 +439,7 @@ function main(): i32 {
     a = tcp_accept(ln);
     tries = tries + 1;
   }
-  tcp_socket_ctl(a, 3, 1);
+  let _ = net.set_nonblocking(a, true);
   d.watch(a.fd, 8);
   let data: u8[] = pattern(32768);
   print("whole " + send(d, a, c, data, 0));

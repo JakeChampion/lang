@@ -1,3 +1,6 @@
+import "std/net";
+import "std/result";
+
 struct Holder { bytes: u8[] }
 
 enum Packet { Bytes(u8[]), Empty }
@@ -47,7 +50,7 @@ function written(fd: Socket, bytes: u8[]): bool {
   if (held[0] != 0u8 || view[0] != 0u8) {
     return false;
   }
-  let n = tcp_addr_into(fd, false, bytes);
+  let n = net.addr_into(fd, false, bytes).unwrap_or(0);
   return n == 19 && bytes[0] != 0u8 && held[0] == bytes[0] && view[0] == bytes[0];
 }
 

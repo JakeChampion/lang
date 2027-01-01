@@ -10284,13 +10284,18 @@ func (c *checker) receiverDeclares(name, tp string) bool {
 // receiverArgsCapture reports receiver type arguments of a call of the generic
 // method name that name a type parameter of that method. Put into the
 // parameter types, such an argument would read as the method's own when the
-// call binds its type parameters.
+// call binds its type parameters. It also reports an argument that holds an
+// array with no element type, because an argument of the call can give that
+// type.
 func (c *checker) receiverArgsCapture(name string, typeArgs []ast.Type) bool {
 	fn := c.info.GenericFuncs[name]
 	if fn == nil {
 		return false
 	}
 	for _, ta := range typeArgs {
+		if holdsOpenArrayPart(ta) {
+			return true
+		}
 		for _, tp := range fn.TypeParams {
 			if typeMentionsParam(ta, tp) {
 				return true
@@ -10521,9 +10526,24 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	if _, isMutator := pureCollectionMutators[id.Name]; !isMutator {
 		return
 	}
-	c.errfCode(id.P, "E055",
+	c.errUnusedCollection(id.P, call.Method.Field)
+}
+
+func (c *checker) errUnusedCollection(pos ast.Position, method string) {
+	c.errfCode(pos, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
-		call.Method.Field, call.Method.Field)
+		method, method)
+}
+
+// An append or a with call on an empty array literal has no resolved method.
+func (c *checker) errDroppedOpenArray(e ast.Expr) {
+	if call, ok := e.(*ast.Call); ok {
+		if fa, ok := call.Callee.(*ast.FieldAccess); ok && litArrayStepArg(call, fa) >= 0 {
+			c.errUnusedCollection(fa.P, fa.Field)
+			return
+		}
+	}
+	c.errOpenArray(e.Pos())
 }
 
 func (c *checker) needCoreMap(pos ast.Position) {
@@ -10931,6 +10951,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
+	"tcp_accept_with":        "net.accept_with from \"std/net\"",
+	"tcp_addr_into":          "net.addr_into from \"std/net\"",
+	"tcp_send_buf":           "net.write_buf from \"std/net\"",
+	"tcp_sendfile":           "net.send_file from \"std/net\"",
+	"tcp_socket_ctl":         "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"",
 	"udp_bind":               "net.udp_socket from \"std/net\"",
 	"udp_bind_shared":        "net.udp_socket_shared from \"std/net\"",
 	"udp_bind_with":          "net.udp_socket_with from \"std/net\"",
@@ -12294,8 +12319,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				}
 				return
 			}
-			if holdsOpenArray(got) && openArrayLit(n.Init) {
-				c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
+			if c.keepsOpenArray(got, n.Init) {
+				c.errOpenArray(n.P)
 				s.poisonVar(n.Name, n)
 				return
 			}
@@ -12394,8 +12419,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			s.poisonAll(n.Names)
 			return
 		}
-		if holdsOpenArray(tup) && openArrayLit(n.Init) {
-			c.errfCode(n.P, "E020", "empty array literal needs a type annotation")
+		if c.keepsOpenArray(tup, n.Init) {
+			c.errOpenArray(n.P)
 			s.poisonAll(n.Names)
 			return
 		}
@@ -12425,6 +12450,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 	case *ast.ExprStmt:
 		// No use settles a value that the statement drops.
 		t := c.checkExpr(n.Expr, s)
+		if t != nil && c.keepsOpenArray(t, n.Expr) {
+			c.errDroppedOpenArray(n.Expr)
+		}
 		c.promoteIntLiterals(n.Expr, t)
 		c.checkUnusedCollectionResult(n.Expr)
 		c.checkDiscardedResult(n.Expr, t)
@@ -13351,6 +13379,9 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		return
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	if c.keepsOpenArray(tagT, n.Tag) {
+		c.errOpenArray(n.Tag.Pos())
+	}
 	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
 			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
@@ -14465,6 +14496,9 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		return nil
 	}
 	tagT = c.widenGenericScrutinee(n.Tag, tagT)
+	if c.keepsOpenArray(tagT, n.Tag) {
+		c.errOpenArray(n.Tag.Pos())
+	}
 	c.followLitScrutinee(n.Tag, tagT, s, func(t ast.Type) {
 		for _, arm := range n.Arms {
 			c.settleLitPattern(arm.Literal, arm.RangeHi, arm.TupleElems, arm.VariantName, arm.Bindings, arm.FieldNames, arm.Payloads, t)
@@ -15832,6 +15866,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errfCode(n.Idx.Pos(), "E034", "index must be an integer, got %s", it)
 		}
 		if arr, ok := at.(ast.ArrayType); ok {
+			if arr.Elem == nil && !readsLocal(n.Array) {
+				c.errOpenArray(n.Array.Pos())
+			}
 			n.ElemType = arr.Elem
 			return arr.Elem
 		}
@@ -16352,6 +16389,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(fa.Target.Pos(), "E038", "an interpolated value of type %s does not implement `Display` — %s", tt, displayHint(tt))
 				return ast.StringType{}
 			}
+			if len(n.Args) == 0 && c.keepsOpenArray(tt, fa.Target) {
+				// An argument can give the element type.
+				c.errOpenArray(litStepRoot(fa.Target).Pos())
+				return nil
+			}
 			if at, ok := tt.(ast.ArrayType); ok && (at.Elem == nil || litArrayStepArg(n, fa) < 0 && holdsOpenArray(tt) && openArrayLit(fa.Target)) {
 				for _, arg := range n.Args {
 					c.checkExpr(arg, s)
@@ -16360,7 +16402,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return tt
 				}
 				if !readsLocal(litStepRoot(fa.Target)) {
-					c.errfCode(litStepRoot(fa.Target).Pos(), "E020", "empty array literal needs a type annotation")
+					c.errOpenArray(litStepRoot(fa.Target).Pos())
 				}
 				return nil
 			}
@@ -18421,6 +18463,13 @@ func (c *checker) fieldAccessType(n *ast.FieldAccess, s *scope, tt ast.Type) ast
 		if idx >= len(tup.Elems) {
 			c.errfCode(n.P, "E046", "tuple has %d elements; index %d is out of range", len(tup.Elems), idx)
 			return nil
+		}
+		for i, elem := range tup.Elems {
+			// No use of the read gives the type of another part.
+			if i != idx && holdsOpenArrayPart(elem) && !readsLocal(n.Target) {
+				c.errOpenArray(n.Target.Pos())
+				return nil
+			}
 		}
 		return tup.Elems[idx]
 	}

@@ -88,11 +88,16 @@ func TestLocalSocketBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
-// A program reaches UDP through std/net.
-func TestUdpBuiltinsAreStdlibOnly(t *testing.T) {
+// A program reaches these socket builtins through std/net.
+func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
 	const params = "s: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
 	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
 	for _, tc := range []struct{ call, wrapper string }{
+		{"tcp_accept_with(s, true).fd", "net.accept_with(s, true)"},
+		{"tcp_addr_into(s, true, b)", "net.addr_into(s, true, b)"},
+		{"tcp_send_buf(s, 0 as usize, 0)", "net.write_buf(s, 0 as usize, 0)"},
+		{"tcp_sendfile(s, 0, 1)", "net.send_file(s, 0, 1)"},
+		{"tcp_socket_ctl(s, 1, 1)", "net.set_nodelay(s, true)"},
 		{"udp_bind(a, 0).fd", "net.udp_socket(a)"},
 		{"udp_bind_shared(a, 0).fd", "net.udp_socket_shared(a)"},
 		{"udp_bind_with(a, 0, true).fd", "net.udp_socket_with(a, true)"},

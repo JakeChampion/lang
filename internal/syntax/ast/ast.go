@@ -1095,8 +1095,9 @@ func Equal(a, b Type) bool {
 		y, ok := b.(ConstArg)
 		return ok && x.Value == y.Value
 	case ArrayType:
+		// The type of an empty array literal has no element type.
 		y, ok := b.(ArrayType)
-		return ok && Equal(x.Elem, y.Elem)
+		return ok && (x.Elem == nil && y.Elem == nil || Equal(x.Elem, y.Elem))
 	case StreamType:
 		y, ok := b.(StreamType)
 		return ok && Equal(x.Elem, y.Elem)

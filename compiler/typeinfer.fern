@@ -938,7 +938,7 @@ function stamped_type(tag: string): string {
 }
 
 function compound_receiver(e: ast.Expr): bool {
-  if let ast.ExprCall(_) | ast.ExprFieldAccess(_) | ast.ExprIndex(_) = e { true } else { false }
+  if let ast.ExprCall(_) | ast.ExprFieldAccess(_) | ast.ExprIndex(_) | ast.ExprStructLit(_) | ast.ExprTuple(_) | ast.ExprArray(_) = e { true } else { false }
 }
 
 // The name of a receiver that has its type. No source can write it.

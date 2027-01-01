@@ -1,13 +1,28 @@
 // A send on a non-blocking socket takes what the socket accepts now and
 // answers that count, or -EAGAIN when it accepts nothing, on every target
 // (#13329). tcp_send_bytes fills a socket whose peer is not reading until it
-// stalls before the end of an 8 MiB payload. tcp_send_buf sends the rest from
+// stalls before the end of an 8 MiB payload. net.write_buf sends the rest from
 // where the count left off, waiting on the reactor between attempts while the
 // peer drains, and every byte arrives in order.
 import "std/reactor";
 import "std/errno";
+import "std/net";
 import "std/hash/crc32";
 import "std/string";
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return 0 - errno.to_host(e.errno()); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return 0 - errno.to_host(e.errno()); }
+  }
+}
 
 function block(): u8[] {
   let out: usize = buf_new(65521);
@@ -55,7 +70,7 @@ function main(): i32 {
   let ls: Socket = tcp_listen_with(lo, 0, 16, false);
   let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
   let s: Socket = tcp_accept(ls);
-  print(f"non-blocking: {tcp_socket_ctl(c, 3, 1)} {tcp_socket_ctl(s, 3, 1)}");
+  print(f"non-blocking: {net_done(net.set_nonblocking(c, true))} {net_done(net.set_nonblocking(s, true))}");
 
   let total: i32 = 8388608;
   let b: u8[] = block();
@@ -87,7 +102,7 @@ function main(): i32 {
   let watching: bool = true;
   while (rx.got < total && tx.failed == 0) {
     if (tx.sent < total) {
-      tx = sent(tx, tcp_send_buf(c, payload, tx.sent));
+      tx = sent(tx, net_count(net.write_buf(c, payload, tx.sent)));
     } else if (watching) {
       r.unwatch(c.fd);
       watching = false;
@@ -103,7 +118,7 @@ function main(): i32 {
   print(f"received: {rx.got} crc32 agrees {rx.crc.finish() == want.finish()}");
 
   print(f"close sender: {r.close()} {tcp_close(c)}");
-  print(f"blocking: {tcp_socket_ctl(s, 3, 0)}");
+  print(f"blocking: {net_done(net.set_nonblocking(s, false))}");
   print(f"end of stream: {tcp_recv_into(s, buf)}");
   print(f"close: {tcp_close(s)} {tcp_close(ls)}");
   return 0;

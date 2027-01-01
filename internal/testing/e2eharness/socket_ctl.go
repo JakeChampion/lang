@@ -2,13 +2,13 @@ package e2eharness
 
 func SocketCtlProbe() string {
 	return `import "core/int";
-
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
 }
 
-// lo4_at reads the sender record tcp_addr_into writes: family 4, then
+// lo4_at reads the sender record net.addr_into writes: family 4, then
 // 127.0.0.1 and twelve zero bytes, then the port.
 function lo4_at(rec: u8[], port: i32): bool {
     if (rec.len() != 19 || rec[0] != 4u8 || rec[1] != 127u8 || rec[4] != 1u8) { return false; }
@@ -37,55 +37,54 @@ function main(): i32 {
     if (c.fd < 0) { return fail(4); }
     let a: Socket = tcp_accept(ln);
     if (a.fd < 0) { return fail(5); }
-    if (tcp_socket_ctl(a, 2, 1) != 0) { return fail(7); }
+    if (net_done(net.set_keepalive(a, true)) != 0) { return fail(7); }
     if (target_os() == "wasi") {
         // wasi:sockets has no no-delay switch.
-        if (tcp_socket_ctl(a, 1, 1) != 0 - 58) { return fail(6); }
+        if (net_done(net.set_nodelay(a, true)) != 0 - 58) { return fail(6); }
     } else {
-        if (tcp_socket_ctl(a, 1, 1) != 0) { return fail(6); }
+        if (net_done(net.set_nodelay(a, true)) != 0) { return fail(6); }
     }
-    if (tcp_socket_ctl(c, 3, 1) != 0) { return fail(8); }
+    if (net_done(net.set_nonblocking(c, true)) != 0) { return fail(8); }
     let nothing: u8[] = [0u8, 0u8];
     if (tcp_recv_into(c, nothing) >= 0) { return fail(9); }
-    if (tcp_socket_ctl(c, 3, 0) != 0) { return fail(10); }
+    if (net_done(net.set_nonblocking(c, false)) != 0) { return fail(10); }
     if (tcp_send_bytes(a, [104u8, 105u8]) != 2) { return fail(11); }
-    if (tcp_socket_ctl(a, 4, 1) != 0) { return fail(12); }
+    if (net_done(net.shutdown(a, net.Write)) != 0) { return fail(12); }
     let got: u8[] = [0u8, 0u8, 0u8, 0u8];
     if (tcp_recv_into(c, got) != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(13); }
     if (tcp_recv_into(c, got) != 0) { return fail(14); }
-    if (tcp_socket_ctl(a, 19, 0) >= 0) { return fail(15); }
-    // tcp_addr_into answers the local address, or the peer's, as the
+    // net.addr_into gives the local address, or the peer's, as the
     // 19-byte sender record: the accepted side is 127.0.0.1 at the
     // listener's port, its peer 127.0.0.1 at the dialler's port. A
     // listener has no peer, and a record shorter than 19 bytes is refused.
     let rec: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-    if (tcp_addr_into(a, false, rec) != 19 || !lo4_at(rec, port)) { return fail(29); }
-    if (tcp_addr_into(a, true, rec) != 19 || !lo4_at(rec, tcp_local_port(c))) { return fail(30); }
-    if (tcp_addr_into(ln, true, rec) >= 0) { return fail(31); }
-    if (tcp_addr_into(a, false, [0u8, 0u8]) >= 0) { return fail(32); }
-    // tcp_accept_with hands the connection back non-blocking when asked, as
+    if (net_count(net.addr_into(a, false, rec)) != 19 || !lo4_at(rec, port)) { return fail(29); }
+    if (net_count(net.addr_into(a, true, rec)) != 19 || !lo4_at(rec, tcp_local_port(c))) { return fail(30); }
+    if (net_count(net.addr_into(ln, true, rec)) >= 0) { return fail(31); }
+    if (net_count(net.addr_into(a, false, [0u8, 0u8])) >= 0) { return fail(32); }
+    // net.accept_with hands the connection back non-blocking when asked, as
     // accept4 does: an empty receive answers at once, and the bytes the
     // peer then sends arrive once the socket is blocking again.
     let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(33); }
-    let a2: Socket = tcp_accept_with(ln, true);
+    let a2: Socket = net_open(net.accept_with(ln, true));
     if (a2.fd < 0) { return fail(34); }
     if (tcp_recv_into(a2, nothing) >= 0) { return fail(35); }
-    if (tcp_socket_ctl(a2, 3, 0) != 0) { return fail(36); }
+    if (net_done(net.set_nonblocking(a2, false)) != 0) { return fail(36); }
     if (tcp_send_bytes(c2, [111u8, 107u8]) != 2) { return fail(37); }
     if (tcp_recv_into(a2, got) != 2 || got[0] != 111u8 || got[1] != 107u8) { return fail(38); }
     tcp_close(c2);
     tcp_close(a2);
-    // Op 8 steers the listener's SO_REUSEPORT group by CPU: attached on
+    // steer_by_cpu steers the listener's SO_REUSEPORT group by CPU: attached on
     // Linux (-ENOPROTOOPT where the host lacks the option, as qemu-user
     // does), -ENOTSUP on Darwin and on wasm.
     if (target_os() == "linux") {
-        let steered: i32 = tcp_socket_ctl(ln, 8, 0);
+        let steered: i32 = net_done(net.steer_by_cpu(ln));
         if (steered != 0 && steered != 0 - 92) { return fail(16); }
     } else if (target_os() == "wasi") {
-        if (tcp_socket_ctl(ln, 8, 0) != 0 - 58) { return fail(16); }
+        if (net_done(net.steer_by_cpu(ln)) != 0 - 58) { return fail(16); }
     } else {
-        if (tcp_socket_ctl(ln, 8, 0) != 0 - 45) { return fail(16); }
+        if (net_done(net.steer_by_cpu(ln)) != 0 - 45) { return fail(16); }
     }
     tcp_close(c);
     tcp_close(a);
