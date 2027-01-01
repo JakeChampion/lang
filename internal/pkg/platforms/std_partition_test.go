@@ -79,6 +79,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/image":                       "atomics,cabi,now",
 	"std/android/ime":                         "atomics,cabi,now",
 	"std/android/ime/access":                  "atomics,cabi,now",
+	"std/android/installer":                   "atomics,cabi,fs,fsdir,fsinfo,fsmode,fsnode,fsrename,fssync,log,now,random",
+	"std/android/installer/bindings":          "cabi",
 	"std/android/intents":                     "atomics,cabi,now",
 	"std/android/intents/bindings":            "cabi",
 	"std/android/job":                         "atomics,cabi,log,now",
