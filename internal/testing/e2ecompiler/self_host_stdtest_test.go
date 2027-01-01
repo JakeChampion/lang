@@ -953,6 +953,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"digest_sha256", langSrcAbs(t, "tests/stdlib/digest_sha256_test.fern"), ""},
 		{"digest_sha384", langSrcAbs(t, "tests/stdlib/digest_sha384_test.fern"), ""},
 		{"digest_sha512", langSrcAbs(t, "tests/stdlib/digest_sha512_test.fern"), ""},
+		{"blake2s", langSrcAbs(t, "tests/stdlib/blake2s_test.fern"), ""},
 		{"digest_blake2b", langSrcAbs(t, "tests/stdlib/digest_blake2b_test.fern"), ""},
 		{"digest_sm3", langSrcAbs(t, "tests/stdlib/digest_sm3_test.fern"), ""},
 		{"chacha20poly1305", langSrcAbs(t, "tests/stdlib/chacha20poly1305_test.fern"), ""},

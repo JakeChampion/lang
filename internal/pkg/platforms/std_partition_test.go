@@ -297,6 +297,7 @@ var stdlibModuleReach = map[string]string{
 	"std/crypto/aes":                          "",
 	"std/crypto/aes_gcm":                      "",
 	"std/crypto/argon2id":                     "",
+	"std/crypto/blake2s":                      "",
 	"std/crypto/chacha20poly1305":             "random",
 	"std/crypto/ecdsa":                        "",
 	"std/crypto/ed25519":                      "",
