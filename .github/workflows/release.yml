@@ -295,6 +295,8 @@ jobs:
           ./bin/fern -apk dist/apk/fern-read.apk -apk-key "$key" examples/android/read/app.fern
           ./bin/fern -apk dist/apk/fern-map.apk -apk-key "$key" examples/android/map/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
+          scripts/fern-embed-stage build/embed
+          ./bin/fern -O -embed build/embed -apk dist/apk/fern-edit.apk -apk-key "$key" examples/android/edit/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
           ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
           ./bin/fern -apk dist/apk/fern-dictate.apk -apk-key "$key" examples/android/dictate/app.fern
@@ -440,6 +442,7 @@ jobs:
             | Press, an image converter           | `fern-press.apk`       |
             | Photos, a photo gallery             | `fern-photos.apk`      |
             | A terminal emulator                 | `fern-terminal.apk`    |
+            | An editor that runs Fern programs   | `fern-edit.apk`        |
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | Breaker, a game of bricks           | `fern-breaker.apk`     |

@@ -1,0 +1,138 @@
+// The programs that the editor starts: the language server of the compiler
+// on two pipes, and a build or a run on a pseudo-terminal. It makes no
+// Android call, so the host tests it with the compiler of the host.
+import "std/array";
+import "std/errno";
+import "std/poll";
+import "std/process";
+import "std/pty";
+import "std/string";
+
+// `fern` is the compiler, `target` the target of the programs that it
+// builds, `root` the directory of the projects, and `cache` a directory that
+// the app can write.
+pub struct Kit { fern: string, target: string, root: string, cache: string }
+
+const ROWS: i32 = 40;
+
+const COLS: i32 = 80;
+
+function (k: Kit) environment(): string[] {
+  ["FERN_CACHE_DIR=" + k.cache, "HOME=" + k.root, "TERM=dumb"]
+}
+
+// The file of the program that `build` makes.
+function (k: Kit) program(): string {
+  k.cache + "/program"
+}
+
+pub function (k: Kit) serve(): Result[process.Child, IoError] {
+  let c = process.spawn_in(k.fern, ["-lsp"], k.environment(), k.root)?;
+  c.stdin.set_nonblocking(true)?;
+  Ok(c)
+}
+
+// Starts a build of the program whose main file is `path`.
+pub function (k: Kit) build(path: string): Result[pty.Child, IoError] {
+  pty.spawn_in(k.fern, ["-target", k.target, "-o", k.program(), path], k.environment(), k.root, ROWS, COLS)
+}
+
+// Starts the program of the last build. A system that does not let an app
+// start a file that it wrote gets the interpreter of the compiler in its
+// place, for the same main file `path`. The result tells if it is the
+// interpreter.
+pub function (k: Kit) start(path: string): Result[(pty.Child, bool), IoError] {
+  match pty.spawn_in(k.program(), [], k.environment(), k.root, ROWS, COLS) {
+    Ok(c) => Ok((c, false)),
+    Err(e) => if errno.of(e) == errno.EACCES { k.interpret(path) } else { Err(e) },
+  }
+}
+
+// Starts the interpreter on the main file `path`.
+function (k: Kit) interpret(path: string): Result[(pty.Child, bool), IoError] {
+  Ok((pty.spawn_in(k.fern, ["-interp", path], k.environment(), k.root, ROWS, COLS)?, true))
+}
+
+// Sends `bytes` to the server. A server whose pipe is full can wait for a
+// reader of its own output, so this reads that output. The result has it.
+pub function tell(c: process.Child, bytes: u8[]): u8[] {
+  let out: u8[] = [];
+  let at = 0;
+  while at < bytes.len() {
+    match c.stdin.write_some_bytes(bytes[at:bytes.len()]) {
+      Ok(n) => {
+        at += n as i32;
+      },
+      Err(e) => {
+        if errno.of(e) != errno.EAGAIN {
+          break;
+        }
+        if poll.wait([c.stdout.fd], 20) == 0 {
+          let more = heard(c);
+          if more.len() == 0 {
+            break;
+          }
+          out = out.concat(more);
+        }
+      }
+    }
+  }
+  out
+}
+
+// The next bytes of the server, or none at the end of its output.
+pub function heard(c: process.Child): u8[] {
+  match c.stdout.read_chunk_bytes(65536) {
+    Ok(chunk) => chunk,
+    Err(_) => [],
+  }
+}
+
+// What a program on a terminal wrote that a console with no cursor shows:
+// the text with no escape sequences and no carriage returns.
+pub function plain(text: string): string {
+  let out: u8[] = [];
+  let b = text.as_bytes();
+  let i = 0;
+  while i < b.len() {
+    if b[i] == 27 as u8 {
+      i = escape_end(b, i);
+      continue;
+    }
+    if b[i] >= 32 as u8 || b[i] == 10 as u8 || b[i] == 9 as u8 {
+      out = out.append(b[i]);
+    }
+    i += 1;
+  }
+  unsafe { string_from_bytes_unchecked(out) }
+}
+
+// The index after the escape sequence at `from`.
+function escape_end(b: [u8], from: i32): i32 {
+  if from + 1 >= b.len() || b[from + 1] != '[' as u8 {
+    return (from + 2).min(b.len());
+  }
+  let i = from + 2;
+  while i < b.len() && (b[i] < 64 as u8 || b[i] > 126 as u8) {
+    i += 1;
+  }
+  (i + 1).min(b.len())
+}
+
+// The bytes of `b` before a character that has no end yet.
+pub function whole(b: u8[]): i32 {
+  let n = b.len();
+  let k = 1;
+  while k <= 3 && k <= n {
+    let c = b[n - k] as i32;
+    if c >= 192 {
+      let size = if c >= 240 { 4 } else if c >= 224 { 3 } else { 2 };
+      return if size > k { n - k } else { n };
+    }
+    if c < 128 {
+      return n;
+    }
+    k += 1;
+  }
+  n
+}

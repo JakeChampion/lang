@@ -1,0 +1,110 @@
+// Runs the compiler of the environment variable FERN as the app does.
+import "std/filesystem";
+import "std/process";
+import "std/pty";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "./tools";
+
+// A compiler, and a directory with a program.
+function kit(fern: string, source: string): tools.Kit {
+  let dir = filesystem.make_temporary_directory("edit").unwrap_or("/tmp");
+  let _ = filesystem.write_bytes(dir + "/a.fern", source.bytes());
+  tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, root: dir, cache: dir }
+}
+
+// All the output of `c` after the line `input`, and its status.
+function ended(own c: pty.Child, input: string): string {
+  if input != "" {
+    let _ = c.input.write(input);
+  }
+  let all: u8[] = [];
+  while true {
+    let chunk = pty.read(c, 4096);
+    if chunk.len() == 0 {
+      break;
+    }
+    all = all.concat(chunk);
+  }
+  let (status, _) = pty.wait(c);
+  pty.close(c);
+  tools.plain(utf8.from_bytes_lossy(all)) + "status " + status.to_string()
+}
+
+function built(k: tools.Kit): string {
+  match k.build(k.root + "/a.fern") {
+    Ok(c) => ended(c, ""),
+    Err(e) => "no build: " + e.message(),
+  }
+}
+
+function run(k: tools.Kit, input: string): string {
+  match k.start(k.root + "/a.fern") {
+    Ok((c, slow)) => ended(c, input) + (if slow { " by the interpreter" } else { "" }),
+    Err(e) => "no start: " + e.message(),
+  }
+}
+
+const GREET: string = "import \"std/io\";\nimport \"std/string\";\n\nfunction main(): i32 {\n  let Ok(Some(name)) = io.read_line(stdin()) else {\n    return 1;\n  };\n  print(\"Hello, \" + name.trim());\n  3\n}\n";
+
+function test_run(): test.TestOutcome {
+  let k = kit(env("FERN").unwrap_or(""), GREET);
+  let out = built(k) + "; " + run(k, "Ada\n");
+  // The system does not let this file run.
+  let _ = filesystem.remove_tree(k.cache + "/program");
+  let _ = filesystem.write_bytes(k.cache + "/program", "no program".bytes());
+  out = out + "; " + run(k, "Ben\n");
+  let _ = filesystem.remove_tree(k.root);
+  test.assert_eq(out, "status 0; Ada\nHello, Ada\nstatus 3; Ben\nHello, Ben\nstatus 3 by the interpreter")
+}
+
+function test_errors(): test.TestOutcome {
+  let k = kit(env("FERN").unwrap_or(""), "function main(): i32 {\n  missing()\n}\n");
+  let out = built(k);
+  let _ = filesystem.remove_tree(k.root);
+  test.assert_contains_all(out, ["a.fern:2:3: error[E0", "missing", "status 1"])
+}
+
+function test_plain(): test.TestOutcome {
+  let out = tools.plain("a\x1b[1;31mb\x1b[0mc\r\nd\x1b") + "|" + tools.plain("\x1b[2") + "|é\tx";
+  test.assert_eq(out, "abc\nd||é\tx")
+}
+
+// A character whose bytes come in two pieces waits for its end.
+function test_whole(): test.TestOutcome {
+  let out = "";
+  for s in ["a", "é", "€", "😀"] {
+    let b = s.bytes();
+    for n in 1..b.len() + 1 {
+      out += tools.whole(b.slice(0, n)).to_string();
+    }
+    out += " ";
+  }
+  test.assert_eq(out, "1 02 003 0004 ")
+}
+
+// A server that writes while it reads stops when nobody reads its output.
+function test_tell(): test.TestOutcome {
+  let Ok(c) = process.spawn("cat", []) else {
+    return test.fail("no cat");
+  };
+  let _ = c.stdin.set_nonblocking(true);
+  let bytes = "a line of text\n".repeat(100000).bytes();
+  let back = tools.tell(c, bytes);
+  while back.len() < bytes.len() {
+    back = back.concat(tools.heard(c));
+  }
+  let _ = process.finish(c);
+  test.assert_eq(back.len(), bytes.len())
+}
+
+function main(): i32 {
+  let r = test.new("the programs of the editor");
+  r = r.it("builds a program and runs it", test_run);
+  r = r.it("shows the errors of a build", test_errors);
+  r = r.it("takes the escapes out of the output", test_plain);
+  r = r.it("keeps a character whole", test_whole);
+  r = r.it("writes much to a server", test_tell);
+  r.finish()
+}

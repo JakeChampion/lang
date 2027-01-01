@@ -1,0 +1,139 @@
+// The editor as a program of std/android/ui: it does what page.fern asks
+// with the functions of a phone. The tests give it a phone of their own.
+import "std/android";
+import "std/android/draw";
+import "std/android/ui";
+import "std/array";
+import "./document";
+import "./page";
+import "./view";
+
+// What the editor needs of a phone. `tell` gives what the server wrote in
+// the meantime. `read` gives None for a file that the app cannot read, and
+// `write` gives false for one that it cannot write. `build` and `start` give
+// "" or the cause of a failure.
+pub struct Phone {
+  root: string,
+  files: () => string[],
+  read: (string) => Option[string],
+  write: (string, string) => bool,
+  remove: (string) => (),
+  serve: () => (),
+  tell: (string) => u8[],
+  unserve: () => (),
+  build: (string) => string,
+  start: (string) => string,
+  feed: (string) => (),
+  stop: () => (),
+  keys: (string, i32, bool) => (),
+  copy: (string) => (),
+  paste: () => string,
+  meta: () => i32,
+  heard: (android.Event) => Option[page.Msg],
+}
+
+// Does `d`. The result is the message with its answer.
+function done(p: Phone, d: page.Do): Option[page.Msg] {
+  match d {
+    page.Scan => {
+      return Some(page.Scanned(p.files()));
+    },
+    page.Fetch(path, at) => {
+      let Some(text) = p.read(path) else {
+        return Some(page.Missing(path));
+      };
+      return Some(page.Fetched(path, text, at));
+    },
+    page.Keep(path, text) => {
+      return if p.write(path, text) { None } else { Some(page.Unsaved(path)) };
+    },
+    page.Erase(path) => {
+      p.remove(path);
+    },
+    page.Clip(text) => {
+      p.copy(text);
+    },
+    page.Unclip => {
+      return Some(page.Unclipped(p.paste()));
+    },
+    page.Keys(text, caret) => {
+      p.keys(text, caret, false);
+    },
+    page.Raise(text, caret) => {
+      p.keys(text, caret, true);
+    },
+    _ => {
+      return worked(p, d);
+    }
+  }
+  None
+}
+
+function refused(why: string): Option[page.Msg] {
+  if why == "" { None } else { Some(page.Refused(why)) }
+}
+
+// Does `d`, which is about a program.
+function worked(p: Phone, d: page.Do): Option[page.Msg] {
+  match d {
+    page.Serve => {
+      p.serve();
+    },
+    page.Tell(bytes) => {
+      let early = p.tell(bytes);
+      return if early.len() == 0 { None } else { Some(page.Heard(early)) };
+    },
+    page.Unserve => {
+      p.unserve();
+    },
+    page.Build(path) => {
+      return refused(p.build(path));
+    },
+    page.Start(path) => {
+      return refused(p.start(path));
+    },
+    page.Feed(line) => {
+      p.feed(line);
+    },
+    page.Stop => {
+      p.stop();
+    },
+    _ => {}
+  }
+  None
+}
+
+// Does all that the state asks, and all that the answers ask.
+pub function effects(m: page.Model, p: Phone): page.Model {
+  let out = m;
+  while out.todo.len() > 0 {
+    let todo = out.todo;
+    out = page.Model { ...out, todo: [] };
+    for d in todo {
+      if let Some(answer) = done(p, d) {
+        out = page.step(out, answer);
+      }
+    }
+  }
+  out
+}
+
+// The first state, with the files of the phone.
+pub function start(p: Phone): page.Model {
+  effects(page.start(p.root), p)
+}
+
+// The message for an event that no field takes.
+function heard(p: Phone, e: android.Event): Option[page.Msg] {
+  match e {
+    android.Text(t) => Some(page.Typed(t)),
+    android.Char(c) => Some(page.Char(c)),
+    android.Key(code, 0) => Some(page.Key(code, p.meta())),
+    _ => p.heard(e),
+  }
+}
+
+pub function program(p: Phone): ui.Program[page.Model, page.Msg] {
+  let base = ui.program((m: page.Model, s: ui.Screen): ui.El[page.Msg] => view.view(m, s), (own m: page.Model, msg: page.Msg): own page.Model => page.step(m, msg)).with_fixed_font();
+  base.with_effects((own m: page.Model): own page.Model => effects(m, p)).with_tick((m: page.Model): i32 => page.wait(m), page.Beat).with_system((e: android.Event): Option[page.Msg] => heard(p, e)).with_back((m: page.Model): Option[page.Msg] => if m.path == "" { None } else { Some(page.Back) }).with_theme((dark: bool): ui.Theme => ui.seeded(draw.rgb(58, 92, 170), dark))
+}

@@ -1,0 +1,40 @@
+import "std/string";
+import "std/test";
+import "./colors";
+
+function name(i: colors.Ink): string {
+  match i {
+    colors.Plain => "",
+    colors.Keyword => "k",
+    colors.Type => "t",
+    colors.Call => "c",
+    colors.Number => "n",
+    colors.Text => "s",
+    colors.Comment => "#",
+    colors.Sign => "",
+  }
+}
+
+// The line with each coloured span as `k[let]`.
+function shown(line: string): string {
+  let out = "";
+  let at = 0;
+  for s in colors.spans(line) {
+    out += line.slice_snap(at, s.from);
+    let t = line.slice_snap(s.from, s.to);
+    out += if name(s.ink) == "" { t } else { name(s.ink) + "[" + t + "]" };
+    at = s.to;
+  }
+  out + line.slice_snap(at, line.len())
+}
+
+function main(): i32 {
+  let r = test.new("the colours of a line");
+  r = r.it("colours words, types and calls", (): test.TestOutcome => test.assert_eq(shown("  let x: Option[i32] = f(Some(y));"), "  k[let] x: t[Option][t[i32]] = c[f](t[Some](y));"));
+  r = r.it("knows a number from a range", (): test.TestOutcome => test.assert_eq(shown("for i in 0..10 { 1.5f64 + 0xff_u8 }"), "k[for] i k[in] n[0]..n[10] { n[1.5f64] + n[0xff_u8] }"));
+  r = r.it("ends a text at its quote", (): test.TestOutcome => test.assert_eq(shown("a(\"x \\\" // y\", '\\'', f\"{n}\") // é"), "c[a](s[\"x \\\" // y\"], s['\\''], s[f\"{n}\"]) #[// é]"));
+  r = r.it("ends a format text after its values", (): test.TestOutcome => test.assert_eq(shown("f\"a {b.join(\",\")} c\" + d"), "s[f\"a {b.join(\",\")} c\"] + d"));
+  r = r.it("takes a text with no end", (): test.TestOutcome => test.assert_eq(shown("\"abc\\"), "s[\"abc\\]"));
+  r = r.it("colours an attribute", (): test.TestOutcome => test.assert_eq(shown("@derive(cmp.Eq)"), "k[@derive](cmp.t[Eq])"));
+  r.finish()
+}

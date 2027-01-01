@@ -1,0 +1,19 @@
+# The settings of `fern -apk` for Fern Edit. Build it with
+#   scripts/fern-embed-stage build/embed
+#   fern -O -embed build/embed -apk edit.apk examples/android/edit/app.fern
+[package]
+name = "edit"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.edit"
+label = "Fern Edit"
+# Android keeps the activity when the theme of the system changes, or
+# when a phone folds: the app draws again with the images that it has.
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
+icon = "icon.png"
+min_sdk = 30
+compress = true
+assets = ["samples/hello.fern", "samples/guess.fern", "samples/life.fern"]
+# The compiler with its language server and its standard library.
+programs = ["../../../compiler/fern_main.fern"]
