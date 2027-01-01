@@ -1,6 +1,9 @@
 # Runtime helpers in Fern — migration design (issue #2649)
 
-Status: [tracker] (2026-07) **the Tier-0–2 helper migration is complete** — the
+Status: [reference] which runtime helpers are Fern source and which stay
+hand-written. Issue #2649 is closed. The slice sections are history, and the
+AST emitters that they name are deleted. **The Tier-0–2 helper migration is
+complete** — the
 byte-building Tier-2 set (`str_concat`, `i32_to_string`,
 `str_to_upper`/`_lower`, `str_repeat`, `str_replace`,
 `string_from_bytes`, `str_split`) now lowers as Fern functions via the
@@ -57,8 +60,7 @@ true and beside the point. All it cost was an `exit` row in `asmcore.sysno`
 intrinsic, no new IR op, no new backend code. Before reaching for a primitive,
 check whether the floor already says the thing.
 
-What remains hand-written — and what keeps
-[#2649](https://github.com/JakeChampion/lang/issues/2649) open — is the
+What remains hand-written is the
 core allocator and the array MUTATORS (`__fern_alloc`, `__fern_arr_push`),
 the net/proc/timer leaves (audited below),
 and the per-backend wasm helper bundles. Three helpers stay hand-written on
@@ -301,9 +303,9 @@ The counter-lesson from the same slice: `O_DIRECTORY` differs between the two
 **Linux** arches too (65536 on x86-64, 16384 on arm64 — an arch-specific
 override), so a Darwin-vs-Linux fork is not always the right shape for a
 table. Every wrong value there is a silent wrong FLAG, not a rejected
-constant: 65536 on arm64 Linux is `O_RDONLY|O_DIRECT`, EINVAL on `/tmp`. This is the architecture document the end goal of
-[#2649](https://github.com/JakeChampion/lang/issues/2649) needs as more helpers
-move; see the "Slice 1 / Slice 2 (landed)" sections at the end for what the
+constant: 65536 on arm64 Linux is `O_RDONLY|O_DIRECT`, EINVAL on `/tmp`.
+
+See the "Slice 1 / Slice 2 (landed)" sections at the end for what the
 first migrations actually took, which was simpler than first proposed. The near-term stepping stone it references
 (declarative `runtime_need_deps` table + transitive closure +
 the symbol-closure link check) has already landed (PRs #2650, #3697); this
@@ -378,12 +380,11 @@ executes the immediate, transitive and duplicate-root cases, including
 `buf_text → buf → heap` and the shared dependencies of `str_split`.
 
 The table still describes the dependencies of hand-written helpers. Retiring
-it requires the runtime call graph described below; this change does not
-complete #2649.
+it requires the runtime call graph described below.
 
 ### WebAssembly runtime source units
 
-`compiler/runtime/wasm/` contains ordinary Fern source for fifteen WebAssembly helpers.
+`compiler/runtime/wasm/` contains ordinary Fern source for the WebAssembly helpers.
 The source bundle registers them for both WASI targets.
 The emitter selects declarations through `rtmodule` and its normal tree shaker.
 `Sub.rt_lower` consumes that module and the ordinary function emitter writes its bodies.
@@ -439,8 +440,8 @@ They also check empty inputs, length boundaries, aliases, allocation counts,
 the signed sum boundary and the sum after 32-bit wraparound.
 
 The string-reduction source files define the string sum and BSD checksum.
-They decode owned strings, borrowed descriptors and frame windows before the loop.
-The tests check all three layouts directly and execute a borrowed string view.
+They read an owned string and a view through one `[data, len]` box (`WASM-STRING-BOX.md`).
+The tests check each form directly and execute a borrowed string view.
 Empty views use an invalid data pointer to detect an accidental byte read.
 
 The WebAssembly function emitter also replaces an `if` whose sole effect is
@@ -457,13 +458,11 @@ and frame-form string views. The general `raw_alloc`, `raw_arr_box` and
 owning `raw_string` operations still lack selector arms.
 Most native runtime sources therefore cannot compile for WebAssembly yet.
 
-The string layout also differs. Native `raw_string` creates a box that points
-to raw bytes. A WebAssembly owned string contains its length and bytes in
-one block. A shared implementation must preserve ownership and aliasing across
-this difference. User-facing raw-memory capabilities remain target-gated.
+A string is a `[data, len]` box on each target (`WASM-STRING-BOX.md`), so the
+layout is not a gap. User-facing raw-memory capabilities remain target-gated.
 
 The syscall sources need separate WASI implementations. A Linux syscall number
-does not identify a WASI import. These gaps keep #2649 open.
+does not identify a WASI import.
 
 The principled end-state: **write the helpers as ordinary Fern functions in a
 `runtime` module compiled through the same pipeline.** Then
@@ -604,8 +603,8 @@ with the expanded set.
 
 ## Constraints the migration must hold
 
-- **Byte-identical self-host fixpoint.** `TestSelfHostLoadFixpointX86_64` /
-  `…ModloadFixpoint…` require `compiler(compiler)` to be stable. Moving a
+- **Byte-identical self-host fixpoint.** The fixpoint gates
+  (`docs/TEST-GATES.md`) require `compiler(compiler)` to be stable. Moving a
   helper changes the emitted bytes of *every* program (including the compiler
   binary), so each slice must re-establish the fixpoint, and the differential
   oracles must show the new emission is correct, not merely stable.
@@ -1046,8 +1045,8 @@ primitives can address, not what they were named for.
 2. **Symbol closure** — `internal/testing/e2e/runtime_helper_closure_test.go` must
    still pass: the emitted runtime stays symbol-closed whether a helper comes
    from asm or from compiled Fern.
-3. **Fixpoint** — re-establish `TestSelfHostLoadFixpointX86_64` +
-   `…Modload…`.
+3. **Fixpoint** — re-establish the fixpoint gates of
+   `docs/TEST-GATES.md`.
 4. **The helper's own behaviour** — an e2e test exercising the operation the
    helper backs (e.g. `2 ** 10`, `xs.sum()`), proving the Fern implementation
    is correct, not just present.

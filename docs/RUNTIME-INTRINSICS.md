@@ -448,10 +448,6 @@ box. None needs anything beyond the table above.
 
 Recognition mirrors the existing bare-name runtime calls:
 
-- **AST** (`asm.fern` / `asm_arm64.fern`): a new arm in `try_emit_builtin`
-  matching the `__raw_*` names, emitting the single instruction inline (no
-  `call`, except `__raw_alloc`/`__raw_string` which `call __fern_alloc`). Args
-  arrive on the operand stack as usual.
 - **IR** (`asm_ir.fern` / `asm_arm64_ir.fern`): a new `ir.Op` per intrinsic
   (`raw_store8`, `raw_load8`, `raw_store_ptr`, `raw_load_ptr`, `raw_alloc`,
   `raw_string`), produced by `irlower` for the matching `ExprCall`, emitted by

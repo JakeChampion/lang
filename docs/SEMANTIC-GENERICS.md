@@ -1,9 +1,6 @@
 # Generics at the semantic boundary
 
-Status: [reference] how the typed lowering compiles a generic body once per instantiation; passages on the AST lowering's erased bodies predate its deletion.
-
-A generic declaration is compiled two ways in this repository, and the two
-answer the reference-counting question differently.
+Status: [reference] how the typed lowering compiles a generic body once per instantiation.
 
 `docs/SELFHOST-SEMANTIC-SOURCE.md` holds the census; this file holds the rule.
 
@@ -18,14 +15,11 @@ and every one of its callers threads the accumulator by REPLACEMENT:
 
     acc = visit_stmt(st, acc)
 
-The AST lowering (`irlower.fern`) compiles ONE body for every `T`. An erased
+The deleted AST lowering compiled ONE body for every `T`. An erased
 `T` is one machine word — pointer-shaped or i32 — and nothing at run time
-tells the two apart, so that body may emit neither retain nor release on it:
+tells the two apart, so that body could emit neither retain nor release on it:
 `__fern_rc_dec` on an erased word decrements a refcount at one instantiation
-and an integer at another. `erased_passthrough_safe` and `erased_widenable`
-are the whole of what the backends do with such a word, and the invariant
-behind them is that an erased slot is pointer-shaped or i32 and never a bare
-wide scalar. That path is unchanged by anything below.
+and an integer at another. That limit is the reason for the rule below.
 
 ## The rule: the boundary instantiates
 

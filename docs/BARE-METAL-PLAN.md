@@ -1,11 +1,10 @@
 # Bare metal: hosts, guests, drivers, kernels
 
-Status: [plan] the scope is decided and the sequencing below is accepted. The
-guest posture is built: the compiler emits a freestanding artifact (#14245, the
-port of epic #6506's codegen half). Milestones 1 and 2 run on qemu in CI: a
-kernel image on each ISA boots, takes timer interrupts and stops the VM. The
-rest is not built. Epic #14248 tracks the work, with one sub-issue for each
-piece and each milestone.
+Status: [reference] the design of the guest, driver and kernel postures, and the
+record of how each part was built. Epic #14248 is complete: its six milestones
+run on qemu, and the last one is the compiler that compiles itself on the
+kernel. "Sequencing" lists each step with its test. The parts that are not
+built are in "What is not built".
 
 This plan names historical or proposed source paths. The reference documentation identifies current files.
 
@@ -18,9 +17,8 @@ the artifact rather than always a guest inside one.
 
 The long-term goal that anchors this is **an entire operating system written from
 the ground up in Fern** — see the north-star section below for what it demands and
-why the memory model makes it coherent rather than fantasy. It is unscheduled, and
-deliberately so; it earns its place here as the thing the design must not
-foreclose on, not as work in flight.
+why the memory model makes it coherent rather than fantasy. The six milestones of
+epic #14248 are the first version of it.
 
 That is a widening of `docs/LANGUAGE-DIRECTION.md`'s positioning, which already
 said general-purpose but drew its examples from CLI tools, edge handlers and the
@@ -667,10 +665,9 @@ three deltas to that plan:
 ## The north star: an operating system written in Fern
 
 The long-term goal is a complete OS built from the ground up in Fern — bootloader,
-kernel, drivers, filesystem, userspace. It is not scheduled and nothing here
-depends on it, but it is the right thing to design against, because it is a
-**forcing function with an unambiguous finish line**: the self-host compiler
-running *on* FernOS, compiling Fern. Nothing gets to be hand-waved past that test.
+kernel, drivers, filesystem, userspace. Its finish line is the self-host compiler
+running *on* FernOS, compiling Fern. `TestSelfHostKernelSelfCompilesOnQemu`
+reaches that line each night in `fernos-nightly.yml`.
 
 ### The memory model and the OS design agree — which is why this is coherent
 
@@ -781,6 +778,8 @@ check time, in the same mechanism that enforces the OS boundary today.
 
 ### Milestones, each producing something that runs
 
+All six are done. "Sequencing" names the test of each one.
+
 1. Boot to a serial "hello" on a microVM (Firecracker or QEMU `microvm`), and on
    qemu-virt for arm64 — proves entry, layout, MMIO (#14260).
 2. Interrupts and a timer tick — proves the handler rule under real preemption
@@ -791,9 +790,8 @@ check time, in the same mechanism that enforces the OS boundary today.
 5. A filesystem and an ELF loader (#14264).
 6. The self-host compiler runs on it (#14265).
 
-Step 4 is where the design either holds or does not, and it is reachable long
-before anything resembling a usable OS. Worth getting to early for that reason
-alone.
+Step 4 is the test of the memory model: two preempted processes with separate
+heaps and non-atomic reference counts.
 
 **Start on a microVM.** The most active TamaGo targets are Firecracker, Cloud
 Hypervisor and QEMU `microvm`. Their device model is small: a serial port and
@@ -1127,6 +1125,15 @@ and three `mmap` reservations at start.
    items of #14263 under the local APIC timer.
 29. Beside those: the panic scope is decided (#14257, see the north-star
    section).
+
+## What is not built
+
+- A filesystem that writes one file in place. The root goes to the disk as one
+  cpio archive (step 26).
+- An `arm64-fernos` user environment over the system calls of FernOS. A user
+  process is a static Linux program.
+- A scheduler on more than one core. The second core runs only `@norc` code,
+  and core 0 answers its events (step 25).
 
 ## Prior art: TamaGo, GoTEE and eggshell
 

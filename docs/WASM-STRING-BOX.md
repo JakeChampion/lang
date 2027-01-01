@@ -1,7 +1,8 @@
 # A wasm string is a `[data, len]` box
 
-Status: [plan] for #15740. The owner chose this shape on 2026-11-23. Phases
-1, 2 and 3 are done (see "Phase 3 at its end"). Phase 4 remains.
+Status: [record] done: all four phases landed, and #15740 is closed. The owner
+chose this shape on 2026-11-23. The phase sections keep the plan and the state
+at the end of each phase.
 
 ## The decision
 

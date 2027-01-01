@@ -164,7 +164,7 @@ at their source with tests:
    and stranded the source. The ordered map only escaped because its
    single-payload enum is owned-by-default. An `own` parameter now seeds
    the fresh set in `findReturnsFreshBox` and stays fresh through owned
-   rebinds. Pinned by `own_accumulator_fresh_return_test.go` and the
+   rebinds. Pinned by the
    `rc_own_accumulator_recursion` e2e census (x86-64 and wasm).
 7. **RC leak: a fresh call result stored into a variant payload through a
    borrowed parameter was stranded at rc 2** — `inferParamCountedRetain`
@@ -174,7 +174,7 @@ at their source with tests:
    the store under exactly `emitEnumNew`'s inc gate (payload-carrying
    variant, rc-eligible enum, no consuming-match-reuse site), and a
    variant construction counts as a fresh box in `returnsOwnBox`. Pinned
-   by `variant_payload_counted_retain_test.go` and the
+   by the
    `rc_variant_payload_arg_temp` e2e census. String-keyed inserts into
    both maps now leak zero blocks.
 8. **RC leak: a loop counter passed as an argument stranded the call's
@@ -209,8 +209,7 @@ in a payload position; and instantiated the free generics a generic-struct
 method reaches with the struct's own type variables (`node_insert__K__V`),
 so every chain below `insert` dangled. Its rc lowering also returned a
 match-bound array payload without a transfer retain (a use-after-free in the
-vector's leaf descent under FERN_SANITIZE=1). Those live in
-`compiler/parser.fern` / `irlower.fern`, with rows in
+vector's leaf descent under FERN_SANITIZE=1). The rows are in
 `internal/testing/e2ecompiler/self_host_generic_ctor_ir_test.go` (x86-64 and wasm
 legs), `self_host_stdlib_modules_ir_test.go` (all five modules through the
 self-host loader), and `self_host_arr_return_transfer_ir_test.go`. The
