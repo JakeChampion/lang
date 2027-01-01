@@ -291,16 +291,51 @@ function prune_stmt(s: ast.Stmt, a: i32): (ast.Stmt, i32, bool) {
   }
 }
 
+// Decided is a condition that has one value for each run. `before` is the part
+// that the condition evaluates first, if there is one.
+struct Decided { value: bool, before: Option[ast.Expr] }
+
+// decided finds the value of a condition such as `n > 1 && false`.
+function decided(cond: ast.Expr): Option[Decided] {
+  if let ast.ExprBool(lit) = cond {
+    return Some(Decided { value: lit.value, before: None });
+  }
+  let ast.ExprBinary(b) = cond else {
+    return None;
+  };
+  // The value of one side that decides `&&` or `||`.
+  let stop = b.op == ast.OrOp;
+  if b.op != ast.AndOp && !stop {
+    return None;
+  }
+  if let Some(l) = decided(b.left) {
+    if l.value == stop {
+      return Some(l);
+    }
+    return if l.before.is_none() { decided(b.right) } else { None };
+  }
+  if let Some(r) = decided(b.right) {
+    if r.value == stop && r.before.is_none() {
+      return Some(Decided { value: stop, before: Some(b.left) });
+    }
+  }
+  None
+}
+
 function pruned_if(f: ast.StmtIf): ast.Stmt {
   let cond = fold_expr(f.cond);
   let none: ast.Stmt[] = [];
-  if let ast.ExprBool(lit) = cond {
-    if lit.value {
-      return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false });
-    }
-    return ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false });
+  let Some(d) = decided(cond) else {
+    return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) });
+  };
+  let taken: ast.Stmt[] = [];
+  if let Some(before) = d.before {
+    taken = taken.append(ast.StmtIf(ast.StmtIf { ...f, cond: before, then_body: none, else_body: none, else_chained: false }));
   }
-  ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) })
+  for st in prune_block(if d.value { f.then_body } else { f.else_body }) {
+    taken = taken.append(st);
+  }
+  ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: taken, else_body: none, else_chained: false })
 }
 
 const TARGET_OS_BUILTIN: string = "target_os";
