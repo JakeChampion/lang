@@ -120,3 +120,41 @@ func TestOpenCallInArgumentPartTakesTheResultType(t *testing.T) {
 		})
 	}
 }
+
+// Each case gives a result type and a value at it. want is the first error.
+var openCallErrorPlaceCases = []struct{ name, ret, value, want string }{
+	{"array-open-first", `El[Msg]`, `rows([text("x"), e])`, `error[E034]: array element: expected El[Msg], got El[i32]`},
+	{"array-open-last", `El[Msg]`, `rows([e, text("x")])`, `error[E002]: return value: expected El[Msg], got El[i32]`},
+	{"two-number", `El[Msg]`, `two(text("x"), 3)`, `error[E038]: argument 2 to "two": expected El[Msg], got i32`},
+	{"two-nested", `El[Msg]`, `two(rows([text("x")]), 3)`, `error[E038]: argument 2 to "two": expected El[Msg], got i32`},
+	{"two-struct", `El[Msg]`, `two(text("x"), e)`, `error[E038]: argument 2 to "two": expected El[Msg], got El[i32]`},
+	{"two-open-last", `El[Msg]`, `two(e, text("x"))`, `error[E002]: return value: expected El[Msg], got El[i32]`},
+	{"call-long-tuple", `(El[Msg], i32)`, `id((text("x"), 1, 2))`, `error[E002]: return value: expected (El[Msg], i32), got (El[Msg], i32, i32)`},
+	{"call-short-tuple", `(El[Msg], i32, i32)`, `id((text("x"), 1))`, `error[E002]: return value: expected (El[Msg], i32, i32), got (El[Msg], i32)`},
+	{"short-tuple", `(El[Msg], i32, i32)`, `(text("x"), 1)`, `error[E002]: return value: expected (El[Msg], i32, i32), got (El[Msg], i32)`},
+	{"no-tuple", `i32`, `id((text("x"), 1))`, `error[E040]: could not infer type parameter M for text`},
+}
+
+func TestOpenCallArgumentKeepsThePlaceOfAnError(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	for _, tc := range openCallErrorPlaceCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			prog := "function v(e: El[i32]): " + tc.ret + " { return " + tc.value + "; }\nfunction main(): i32 { 0 }\n"
+			if err := os.WriteFile(src, []byte(openCallPartPrelude+prog), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for name, cmd := range map[string]*exec.Cmd{
+				"self-host": runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib),
+				"oracle":    exec.Command(oracle, "-check", src),
+			} {
+				stdout, stderr, code := runInterpCLI(t, cmd, "")
+				_, first, _ := strings.Cut(stdout+stderr, ": ")
+				if code == 0 || !strings.HasPrefix(first, tc.want) {
+					t.Errorf("%s: exit %d, want %q; output:\n%s%s", name, code, tc.want, stdout, stderr)
+				}
+			}
+		})
+	}
+}

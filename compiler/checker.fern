@@ -8094,7 +8094,7 @@ function sig_call_type(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
   if !generic && !inferred {
     return sig.ret_type;
   }
-  let walk = walk_call_bindings(sig, c, s);
+  let walk = walk_call_bindings_at(sig, c, dest, s);
   if generic {
     let (rtv, rtv_bound) = ret_typevar_arg_type(sig, c, s, walk);
     if rtv_bound && !mentions_foreign_type_variable(rtv, s) {
@@ -8589,11 +8589,21 @@ function walk_call_bindings(sig: FuncSig, c: ast.ExprCall, s: Scope): ArgWalk {
   walk_call_bindings_with(sig, c, s, true)
 }
 
+// walk_call_bindings_at is walk_call_bindings for a call at the destination
+// type dest. An argument with an open call binds the type that it has there.
+function walk_call_bindings_at(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ArgWalk {
+  walk_bindings(sig, c, dest, s, true)
+}
+
 // walk_call_bindings_with is walk_call_bindings. When open_args_bind is
 // false, an argument that is an open call binds nothing, also when its type
 // variables have the names of type parameters of the caller. A later
 // argument can then bind the parameter.
 function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_args_bind: bool): ArgWalk {
+  walk_bindings(sig, c, t_unknown("no destination"), s, open_args_bind)
+}
+
+function walk_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Scope, open_args_bind: bool): ArgWalk {
   let (wn, wt) = written_type_bindings(sig, c, s);
   let tiers: i32[] = [];
   for _ in wn {
@@ -8621,7 +8631,11 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
     if !binds_nothing(c.args[i], s) {
       let pref = sig_param_ref(sig, i);
       let at = open_parts_unbound(c.args[i], open_call_at(c.args[i], sig.param_types[i], s), s);
-      let skip = open_call_arg(c.args[i], at, s) || !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
+      let (settled, given) = open_argument_at(sig, c.args[i], i, at, dest, w, s);
+      if given {
+        at = settled;
+      }
+      let skip = !given && open_call_arg(c.args[i], at, s) || !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
       if !skip {
         // A composite that holds a local decides only a parameter that no earlier argument bound.
         let first = gc_bind_param(pref, at, sig.type_params, s.type_names(), [], []).0.all((name: string) => !util.has_str(w.names, name));
@@ -8640,6 +8654,47 @@ function walk_call_bindings_with(sig: FuncSig, c: ast.ExprCall, s: Scope, open_a
     labels = labels.with(i, label);
   }
   ArgWalk { ...w, labels: labels }
+}
+
+// open_argument_at is the type that the argument arg of parameter i takes at
+// the destination dest of its call, when arg gives an open call. at is its
+// type with no destination. The bindings of w come from earlier arguments.
+function open_argument_at(sig: FuncSig, arg: ast.Expr, i: i32, at: typeinfo.Type, dest: typeinfo.Type, w: ArgWalk, s: Scope): (typeinfo.Type, bool) {
+  if is_unknown(dest) || !(type_contains_unknown(at) || open_first_element(arg, s)) || !generic_call_value(arg, s) {
+    return (at, false);
+  }
+  let (names, types) = bindings_from_result(sig, dest, s, w.names, w.types);
+  let want = type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names());
+  if type_contains_unknown(want) {
+    return (at, false);
+  }
+  for place in [want, dest_param_type(sig, i, dest, s)] {
+    let settled = unread_parts_from(type_at(arg, place, s), place);
+    if !type_contains_unknown(settled) {
+      return (settled, true);
+    }
+  }
+  (at, false)
+}
+
+// open_call_refuses is true when the open call arg cannot have the type at
+// that earlier arguments give parameter i, and can have the one that the
+// destination dest of the call gives it.
+function open_call_refuses(sig: FuncSig, arg: ast.Expr, i: i32, at: typeinfo.Type, dest: typeinfo.Type, s: Scope): bool {
+  if is_unknown(dest) || !generic_call_value(arg, s) || !type_contains_unknown(type_at(arg, at, s)) {
+    return false;
+  }
+  let given = dest_param_type(sig, i, dest, s);
+  !type_contains_unknown(given) && !type_contains_unknown(type_at(arg, given, s))
+}
+
+// open_first_element is true for an array literal that starts with an open
+// value. That value gives the array its element type.
+function open_first_element(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 1 && direct_open_call(a.elements[0], s);
+  }
+  false
 }
 
 // bind_whole_arg binds from each part of an argument. A typed argument
@@ -23025,7 +23080,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   let given: string[] = [];
   let walk = ArgWalk { names: [], types: [], tiers: [], labels: [] };
   if sig.all_type_params.len() > 0 && (arity_matches || bind_dests) {
-    walk = walk_call_bindings(sig, c, s);
+    walk = walk_call_bindings_at(sig, c, dest, s);
     let (names, types) = walk.settled(sig, s);
     cbn = names;
     inferred_types = types;
@@ -23048,7 +23103,10 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       dests = argument_dests_from_bindings(sig, c, dest, s, dests, cbn, cbt);
     }
     for ai in 0..dests.len().min(c.args.len()) {
-      if walk.literal_refused(sig, ai) || float_in_integer(c.args[ai], dests[ai], s) {
+      if open_call_refuses(sig, c.args[ai], ai, dests[ai], dest, s) {
+        // An open call that an earlier argument refuses takes its type from the destination of this call.
+        dests = dests.with(ai, dest_param_type(sig, ai, dest, s));
+      } else if walk.literal_refused(sig, ai) || float_in_integer(c.args[ai], dests[ai], s) {
         dests = dests.with(ai, t_unknown("a literal binding refuses the argument"));
       }
     }
@@ -23068,6 +23126,9 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   for ai in 0..c.args.len().min(sig.param_types.len()) {
     let before = out.len();
     let at = type_at(c.args[ai], sig.param_types[ai], s);
+    if ai < dests.len() && (type_contains_unknown(at) && generic_call_value(c.args[ai], s) || open_first_element(c.args[ai], s)) {
+      at = type_at(c.args[ai], dests[ai], s);
+    }
     out = util.append_diags(out, dest_value_diags(c.args[ai], sig.param_types[ai], s));
     let bound_checked = param_has_bindings(sig, ai, cbn);
     if bound_checked && ai < sig.param_type_names.len() {
@@ -25676,13 +25737,11 @@ function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
       if !open_call(plain) {
         return plain;
       }
-      if dt.elements.len() == tup.elements.len() {
-        let elems: typeinfo.Type[] = [];
-        for i in 0..tup.elements.len() {
-          elems = elems.append(type_at(tup.elements[i], dt.elements[i], s));
-        }
-        return whole_open_call(bounded_type(t_tuple(elems)));
+      let elems: typeinfo.Type[] = [];
+      for i in 0..tup.elements.len() {
+        elems = elems.append(type_at(tup.elements[i], dest_slot(dt.elements, i), s));
       }
+      return whole_open_call(bounded_type(t_tuple(elems)));
     }
   }
   if let ast.ExprArray(arr) = e {
@@ -27046,13 +27105,11 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
       return large;
     }
     if let typeinfo.TypeTuple(dt) = dest {
-      if dt.elements.len() == tup.elements.len() {
-        let out: util.Diag[] = [];
-        for i in 0..tup.elements.len() {
-          out = util.append_diags(out, dest_call_diags(tup.elements[i], dt.elements[i], s));
-        }
-        return out;
+      let out: util.Diag[] = [];
+      for i in 0..tup.elements.len() {
+        out = util.append_diags(out, dest_call_diags(tup.elements[i], dest_slot(dt.elements, i), s));
       }
+      return out;
     }
   }
   if let ast.ExprArray(la) = e {
