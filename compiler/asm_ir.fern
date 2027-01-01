@@ -2033,7 +2033,8 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq $231, %rax\n");
   s = s.syscall(231);
   s = s.write(".Lbt_hex:\n");
-  s = s.write("    subq $32, %rsp\n");
+  s = s.write("    subq $" + util.i32_to_string(asmcore.frame_line_bytes(s)) + ", %rsp\n");
+  s = s.write("    movq %rsi, 24(%rsp)\n");
   s = s.write("    movl $0x78302020, (%rsp)\n");
   s = s.write("    movb $10, 20(%rsp)\n");
   s = s.write("    movl $16, %ecx\n");
@@ -2051,12 +2052,20 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    shrq $4, %rsi\n");
   s = s.write("    decl %ecx\n");
   s = s.write("    jnz .Lbt_hloop\n");
+  if s.frame_names == "" {
+    s = s.write("    movq $21, %rdx\n");
+  } else {
+    s = s.write("    movq 24(%rsp), %rax\n    decq %rax\n    leaq .Lframe_names(%rip), %rsi\n    leaq .Lframe_first(%rip), %rdi\n    leaq 20(%rsp), %r8\n    call __fn___fern_frame_name.r\n    leaq 20(%rax), %rdx\n");
+  }
   s = s.write("    movq $1, %rax\n");
+  s = s.write("    movl $2, %edi\n");
   s = s.write("    movq %rsp, %rsi\n");
-  s = s.write("    movq $21, %rdx\n");
   s = s.syscall(1);
-  s = s.write("    addq $32, %rsp\n");
+  s = s.write("    addq $" + util.i32_to_string(asmcore.frame_line_bytes(s)) + ", %rsp\n");
   s = s.write("    ret\n");
+  if s.frame_names != "" {
+    s = emit_runtime("__fern_frame_name", s.write(s.frame_names + "    .text\n"));
+  }
   s
 }
 
@@ -15750,8 +15759,10 @@ function emit_module_funcs(mod: ast.Module, all_funcs: ast.FuncDecl[], s: asmcor
   let fabi = asmcore.unit_float_abi(mod, lo, hh, cache, ssa_nargs());
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
   let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, rules: vgate.rules, globl_defs: globl_defs };
+  s = asmcore.open_frame_names(s);
   s = emit_bodies(work, vgate, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
+  s = ircore.with_frame_names(s, mod.funcs, cache);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
   s

@@ -229,7 +229,7 @@ func TestSelfHostSanitizeExitDrawsNoLeakVerdict(t *testing.T) {
 	}
 }
 
-var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}\n)+`)
+var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}( \S+)?\n)+`)
 
 func TestSelfHostSanitizeReportCarriesBacktrace(t *testing.T) {
 	cli := buildSelfHostCLI(t)
@@ -283,7 +283,7 @@ function main(): i32 {
 }
 `
 
-var sanFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})$`)
+var sanFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: \S+)?$`)
 
 // A -g build resolves the frames of a raw memory report to the line of the
 // access and to the line of the call that led to it.
