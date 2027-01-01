@@ -36,7 +36,7 @@ function tile_at(z: i32, longitude: f64, latitude: f64, tag: string): (build.Bui
   let (x, y) = camera.place_of(longitude, latitude);
   let across = (1 << z) as f64;
   let (col, row) = ((x * across) as i32, (y * across) as i32);
-  let t = build.tile(bytes_of(camera.Tile { z: z, x: col, y: row, copy: 0 }), style.groups(), z, tag);
+  let t = build.tile(bytes_of(camera.Tile { z: z, x: col, y: row, copy: 0 }), style.Protomaps, z, tag);
   (t, (x * across - col as f64) * camera.EXTENT, (y * across - row as f64) * camera.EXTENT)
 }
 
@@ -100,6 +100,37 @@ function test_bends(): test.TestOutcome {
   test.assert_eq(f"{fits([(0.0, 0.0), (600.0, 0.0)])} {fits(bend)} {fits(steps)} {fits(round)}", "true true false false")
 }
 
+// A layer of a tile. Each feature has its shape, its keys with their values, and
+// its commands.
+function layer(name: string, features: (i32, (string, string)[], i32[])[]): u8[] {
+  let (keys, values, out) = ([] as u8[], [] as u8[], [] as u8[]);
+  let n = 0;
+  let packed = (ns: i32[]): u8[] => ns.flat_map((v: i32): u8[] => protobuf.encode_varint(v as i64));
+  for (shape, pairs, commands) in features {
+    let tags: i32[] = [];
+    for (k, v) in pairs {
+      keys = keys.concat(protobuf.string_field(3, k));
+      values = values.concat(protobuf.bytes_field(4, protobuf.string_field(1, v)));
+      tags = tags.append(n).append(n);
+      n += 1;
+    }
+    out = out.concat(protobuf.bytes_field(2, protobuf.bytes_field(2, packed(tags)).concat(protobuf.varint_field(3, shape as i64)).concat(protobuf.bytes_field(4, packed(commands)))));
+  }
+  protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.string_field(1, name)).concat(out).concat(keys).concat(values).concat(protobuf.varint_field(5, 4096i64)))
+}
+
+// A lake, a road, a railway in a tunnel, a border, and the names of a town and of
+// the road.
+function open_tile(): u8[] {
+  let line = [9, 200, 2000, 10, 7000, 0];
+  let lake = layer("water", [(3, [("class", "lake")], [9, 0, 0, 26, 200, 0, 0, 200, 199, 0, 15])]);
+  let roads = layer("transportation", [(2, [("class", "primary")], line), (2, [("class", "rail"), ("brunnel", "tunnel")], line)]);
+  let border = layer("boundary", [(2, [("admin_level", "2")], line)]);
+  let places = layer("place", [(1, [("class", "city"), ("name", "City"), ("name:de", "Stadt")], [9, 2000, 2000])]);
+  let names = layer("transportation_name", [(2, [("class", "primary"), ("name", "Road")], line)]);
+  lake.concat(roads).concat(border).concat(places).concat(names)
+}
+
 function main(): i32 {
   let r = test.new("map tiles");
   r = r.it("land and sea are at their places", (): test.TestOutcome => {
@@ -118,7 +149,7 @@ function main(): i32 {
   });
   r = r.it("each group of the style has its triangles", (): test.TestOutcome => {
     let (t, _, _) = tile_at(4, 10.0, 50.0, "en");
-    let whole = t.parts.len() == style.groups().len();
+    let whole = t.parts.len() == style.groups(style.Protomaps).len();
     for p in t.parts {
       whole = whole && p.count % 3 == 0;
     }
@@ -143,8 +174,8 @@ function main(): i32 {
   r = r.it("a tile that is not whole has no triangles", (): test.TestOutcome => {
     let all = bytes_of(camera.Tile { z: 0, x: 0, y: 0, copy: 0 });
     for bad in [[], [255u8, 255u8, 255u8], all.slice(0, all.len() / 2)] {
-      let t = build.tile(bad, style.groups(), 0, "en");
-      if t.parts.len() != style.groups().len() || t.solid.len() > 0 || t.labels.len() > 0 {
+      let t = build.tile(bad, style.Protomaps, 0, "en");
+      if t.parts.len() != style.groups(style.Protomaps).len() || t.solid.len() > 0 || t.labels.len() > 0 {
         return test.fail(f"{bad.len()} bytes give a tile");
       }
     }
@@ -154,12 +185,18 @@ function main(): i32 {
     // A ring of `water` with the corner at 3, in a tile of 2 units.
     let ring = (x: i32): u8[] => protobuf.varint_field(3, 3i64).concat(protobuf.bytes_field(4, [9, 2, 2, 18, x * 2, 0, 0, x * 2, 15].flat_map((n: i32): u8[] => protobuf.encode_varint(n as i64))));
     let water = (x: i32): u8[] => protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.string_field(1, "water")).concat(protobuf.varint_field(5, 2i64)).concat(protobuf.bytes_field(2, ring(x))));
-    let near = build.tile(water(2), style.groups(), 5, "en");
-    let far = build.tile(water(536870900), style.groups(), 5, "en");
+    let near = build.tile(water(2), style.Protomaps, 5, "en");
+    let far = build.tile(water(536870900), style.Protomaps, 5, "en");
     test.assert_true(near.solid.len() == 3 && near.points == [2048, 2048, 6144, 2048, 6144, 6144] && far.solid.len() == 3 && far.points == [2048, 2048, 32767, 2048, 32767, 32767])
   });
+  r = r.it("a tile of OpenMapTiles has the same groups", (): test.TestOutcome => {
+    let t = build.tile(open_tile(), style.OpenMapTiles, 14, "de");
+    let count = (group: i32): i32 => t.parts[group].count;
+    let land = covers(t, style.EARTH, 3000.0, 2000.0) && covers(t, style.WATER, 50.0, 20.0) && !covers(t, style.WATER, 3000.0, 2000.0);
+    test.assert_eq(f"{t.parts.len() == style.groups(style.Protomaps).len()} {land} {count(style.MAJOR) > 0} {count(style.RAIL)} {count(style.COUNTRY) > 0} {t.labels.map((l: build.Label): string => l.text).join(",")}", "true true true 0 true Stadt,Road")
+  });
   r = r.it("a railway below the streets does not show", (): test.TestOutcome => {
-    let t = build.tile(lines(), style.groups(), 14, "en");
+    let t = build.tile(lines(), style.Protomaps, 14, "en");
     let (rail, road) = (t.parts[style.RAIL].count, t.parts[style.MAJOR].count);
     test.assert_true(rail > 0 && rail == road && t.labels.len() == 1 && has_name(t, "Road"))
   });

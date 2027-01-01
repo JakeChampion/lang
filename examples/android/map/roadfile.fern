@@ -1,5 +1,6 @@
-// The file with the roads of a map file. The app makes it one time for each map
-// file, and reads it for each trip.
+// The files with the roads of a map file: one with the graph, and one with the
+// order of its nodes for each way to travel. The app makes each one at the first
+// trip that needs it, and reads it for the trips after that.
 import "core/map";
 import "std/array";
 import "std/binary";
@@ -15,11 +16,13 @@ import "./archive";
 import "./camera";
 import "./graph";
 import "./hierarchy";
+import "./modes";
 import "./roads";
+import "./store";
 import "./trip";
 
 // The first word of a file. Another form of the file gets another number.
-const MARK: i32 = 1380926001;
+const MARK: i32 = 1380926002;
 
 const SUFFIX: string = ".roads";
 
@@ -29,9 +32,22 @@ pub const LEAST: i32 = 14;
 // The most tiles that the app looks at. The Netherlands has about 90,000.
 const MOST: f64 = 1000000.0;
 
-// The path of the roads of the map file `map`.
+// The path of the graph of the map file `map`.
 pub function path_of(map: string): string {
   map.strip_suffix(".pmtiles").unwrap_or(map) + SUFFIX
+}
+
+// The path of the order of the nodes for one way to travel.
+pub function net_path(map: string, who: modes.Profile): string {
+  path_of(map) + "-" + who.mode.label().to_ascii_lower()
+}
+
+// Removes the files with the roads of the map file `map`.
+pub function forget(map: string): () {
+  store.remove(path_of(map));
+  for who in modes.profiles() {
+    store.remove(net_path(map, who));
+  }
 }
 
 // Writes an array: its length and then its numbers.
@@ -47,28 +63,39 @@ function put(w: Writer, words: [i32]): Result[(), IoError] {
   w.write_bytes(out)
 }
 
-// Writes the roads `r` of a map file with `bytes` bytes to `path`. A write that
-// stops leaves no file.
-pub function write(path: string, bytes: i64, r: trip.Ways): bool {
+// The first array of a file. `bytes` is the size of the map file.
+function mark(bytes: i64): i32[] {
+  [MARK, (bytes >> 32) as i32, bytes as i32]
+}
+
+// Writes a file with `put_all`. A write that stops leaves no file.
+function write(path: string, bytes: i64, put_all: (Writer) => Result[(), IoError]): bool {
   let part = path + ".part";
-  let done = written(part, bytes, r).is_ok() && filesystem.replace(part, path).is_ok();
+  let done = written(part, bytes, put_all).is_ok() && filesystem.replace(part, path).is_ok();
   if !done {
     let _ = filesystem.remove(part);
   }
   done
 }
 
-function written(path: string, bytes: i64, r: trip.Ways): Result[(), IoError] {
+function written(path: string, bytes: i64, put_all: (Writer) => Result[(), IoError]): Result[(), IoError] {
   let w = filesystem.writer(path)?;
-  let done = all_put(w, bytes, r);
+  let done = match put(w, mark(bytes)) {
+    Ok(_) => put_all(w),
+    Err(e) => Err(e),
+  };
   let closed = w.close();
   done?;
   closed
 }
 
-function all_put(w: Writer, bytes: i64, r: trip.Ways): Result[(), IoError] {
-  let (g, c) = (r.graph, r.car);
-  for part in [[MARK, (bytes >> 32) as i32, bytes as i32], g.xs, g.ys, g.from, g.to, g.kinds, g.labels, g.starts, g.points, g.tiles, c.starts, c.ends, c.costs, c.ways, c.mids] {
+// Writes the roads of a map file with `bytes` bytes to `path`.
+pub function write_graph(path: string, bytes: i64, g: graph.Graph): bool {
+  write(path, bytes, (w: Writer): Result[(), IoError] => put_graph(w, g))
+}
+
+function put_graph(w: Writer, g: graph.Graph): Result[(), IoError] {
+  for part in [g.xs, g.ys, g.from, g.to, g.kinds, g.labels, g.starts, g.points, g.tiles] {
     put(w, part)?;
   }
   let sizes: i32[] = [];
@@ -79,6 +106,18 @@ function all_put(w: Writer, bytes: i64, r: trip.Ways): Result[(), IoError] {
   }
   put(w, sizes)?;
   w.write_bytes(text)
+}
+
+// Writes the order of the nodes for one way to travel to `path`.
+pub function write_net(path: string, bytes: i64, n: hierarchy.Hierarchy): bool {
+  write(path, bytes, (w: Writer): Result[(), IoError] => put_net(w, n))
+}
+
+function put_net(w: Writer, n: hierarchy.Hierarchy): Result[(), IoError] {
+  for part in [n.starts, n.ends, n.costs, n.ways, n.mids] {
+    put(w, part)?;
+  }
+  Ok(())
 }
 
 // The next array of a file.
@@ -99,26 +138,29 @@ function get(r: Reader): Result[i32[], IoError] {
   Ok(out)
 }
 
-// The roads in the file at `path`, which belong to a map file with `bytes`
-// bytes, or None.
-pub function read(path: string, bytes: i64): Option[trip.Ways] {
+// Reads the file at `path` with `get_all`, or gives None for a file that belongs
+// to another map file than the one with `bytes` bytes.
+function read[T](path: string, bytes: i64, get_all: (Reader) => Result[T, IoError]): Option[T] {
   let r = filesystem.reader(path).ok()?;
-  let out = all_got(r, bytes);
+  let out: Option[T] = if get(r).unwrap_or([]) == mark(bytes) { get_all(r).ok() } else { None };
   let _ = r.close();
-  out.ok()?
+  out
 }
 
-// The arrays of the graph and of the hierarchy, in the order of `all_put`.
-const PARTS: i32 = 14;
+function get_some(r: Reader, count: i32): Result[i32[][], IoError] {
+  let out: i32[][] = [];
+  for _i in 0..count {
+    out = out.append(get(r)?);
+  }
+  Ok(out)
+}
 
-function all_got(r: Reader, bytes: i64): Result[Option[trip.Ways], IoError] {
-  if get(r)? != [MARK, (bytes >> 32) as i32, bytes as i32] {
-    return Ok(None);
-  }
-  let p: i32[][] = [];
-  for _i in 0..PARTS {
-    p = p.append(get(r)?);
-  }
+pub function read_graph(path: string, bytes: i64): Option[graph.Graph] {
+  read(path, bytes, get_graph)
+}
+
+function get_graph(r: Reader): Result[graph.Graph, IoError] {
+  let p = get_some(r, 9)?;
   let sizes = get(r)?;
   let texts: string[] = [];
   let text = r.read_chunk_bytes(sizes.fold(0, (a: i32, b: i32): i32 => a + b).max(1))?;
@@ -127,13 +169,21 @@ function all_got(r: Reader, bytes: i64): Result[Option[trip.Ways], IoError] {
     texts = texts.append(utf8.from_bytes_lossy(text.slice(at, at + n)));
     at += n;
   }
-  let g = graph.Graph { xs: p[0], ys: p[1], from: p[2], to: p[3], kinds: p[4], labels: p[5], starts: p[6], points: p[7], tiles: p[8], texts: texts };
-  Ok(Some(trip.Ways { graph: g, car: hierarchy.Hierarchy { starts: p[9], ends: p[10], costs: p[11], ways: p[12], mids: p[13] } }))
+  Ok(graph.Graph { xs: p[0], ys: p[1], from: p[2], to: p[3], kinds: p[4], labels: p[5], starts: p[6], points: p[7], tiles: p[8], texts: texts })
+}
+
+pub function read_net(path: string, bytes: i64): Option[hierarchy.Hierarchy] {
+  read(path, bytes, get_net)
+}
+
+function get_net(r: Reader): Result[hierarchy.Hierarchy, IoError] {
+  let p = get_some(r, 5)?;
+  Ok(hierarchy.Hierarchy { starts: p[0], ends: p[1], costs: p[2], ways: p[3], mids: p[4] })
 }
 
 // The roads of a map file, or None for a file with no roads or with a map that
 // has too few details.
-pub function make(own m: archive.MapFile): Option[trip.Ways] {
+pub function make(own m: archive.MapFile): Option[graph.Graph] {
   let h = m.archive.header;
   let z = h.max_zoom.min(graph.LEVEL);
   if z < LEAST {
@@ -160,5 +210,5 @@ pub function make(own m: archive.MapFile): Option[trip.Ways] {
     }
   }
   let g = b.finished();
-  if g.from.len() == 0 { None } else { Some(trip.ready(g)) }
+  if g.from.len() == 0 { None } else { Some(trip.netted(g)) }
 }

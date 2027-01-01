@@ -1,0 +1,317 @@
+// The map and the routes from the internet, with a server on this machine: the
+// tiles on demand, the answers of the route servers, and the whole way in the app.
+import "std/android";
+import "std/android/ui/sim";
+import "std/array";
+import "std/clock";
+import "std/fetch";
+import "std/filesystem";
+import "std/http";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/platform";
+import "std/result";
+import "std/serve";
+import "std/signal";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/worker";
+import "./camera";
+import "./cloud";
+import "./drive";
+import "./guide";
+import "./journey";
+import "./map";
+import "./modes";
+import "./online";
+import "./phone";
+import "./server";
+import "./transit";
+
+const PORT: i32 = 24249;
+
+const HOME: string = "http://127.0.0.1:24249";
+
+// An encoded line through places in millionths of a degree.
+function encoded(places: (i32, i32)[]): string {
+  let out: u8[] = [];
+  let (a, b) = (0, 0);
+  for (latitude, longitude) in places {
+    for d in [latitude - a, longitude - b] {
+      let v = if d < 0 { (-d - 1) * 2 + 1 } else { d * 2 };
+      while v >= 32 {
+        out = out.append(((v & 31 | 32) + 63) as u8);
+        v >>= 5;
+      }
+      out = out.append((v + 63) as u8);
+    }
+    a = latitude;
+    b = longitude;
+  }
+  utf8.from_bytes_lossy(out).replace("\\", "\\\\")
+}
+
+// Three streets around a block of about 1.1 km. The point at the corner is there
+// two times.
+const BLOCK: (i32, i32)[] = [(1000, 1000), (1000, 6000), (1000, 6000), (6000, 6000)];
+
+function trip_text(seconds: i32, name: string, toll: bool): string {
+  "{\"summary\":{\"time\":" + f"{seconds}.4,\"has_toll\":{toll}" + "},\"legs\":[{\"shape\":\"" + encoded(BLOCK) + "\",\"maneuvers\":[{\"type\":1,\"street_names\":[\"Short Street\"],\"begin_shape_index\":0},{\"type\":15,\"street_names\":[\"" + name + "\"],\"begin_shape_index\":2},{\"type\":27,\"begin_shape_index\":2},{\"type\":26,\"roundabout_exit_count\":2,\"sign\":{\"exit_toward_elements\":[{\"text\":\"Harbour\"}]},\"begin_shape_index\":2},{\"type\":4,\"begin_shape_index\":3}]}]}"
+}
+
+function road_answer(name: string): string {
+  "{\"trip\":" + trip_text(300, name, false) + ",\"alternates\":[{\"trip\":" + trip_text(420, "Toll Road", true) + "}]}"
+}
+
+function stop(name: string, latitude: string, longitude: string): string {
+  "{\"name\":\"" + name + "\",\"lat\":" + latitude + ",\"lon\":" + longitude + ",\"tz\":\"Europe/Amsterdam\",\"track\":\"4\"}"
+}
+
+// A connection with a walk and a train. The walk has no line.
+function connection(hour: string, cancelled: bool): string {
+  let walk = "{\"mode\":\"WALK\",\"duration\":240,\"distance\":310,\"startTime\":\"2027-07-01T" + hour + ":00:00Z\",\"endTime\":\"2027-07-01T" + hour + ":04:00Z\",\"from\":" + stop("START", "0.001", "0.001") + ",\"to\":" + stop("Central", "0.002", "0.001") + ",\"legGeometry\":{\"points\":\"\",\"precision\":6}}";
+  let train = "{\"mode\":\"REGIONAL_RAIL\",\"displayName\":\"IC 7\",\"headsign\":\"Harbour\",\"cancelled\":" + f"{cancelled}" + ",\"duration\":1200,\"startTime\":\"2027-07-01T" + hour + ":05:00Z\",\"endTime\":\"2027-07-01T" + hour + ":25:00Z\",\"from\":" + stop("Central", "0.002", "0.001") + ",\"to\":" + stop("East", "0.006", "0.006") + ",\"legGeometry\":{\"points\":\"" + encoded([(2000, 1000), (6000, 6000)]) + "\",\"precision\":6}}";
+  "{\"duration\":1500,\"startTime\":\"2027-07-01T" + hour + ":00:00Z\",\"endTime\":\"2027-07-01T" + hour + ":25:00Z\",\"legs\":[" + walk + "," + train + "]}"
+}
+
+function transit_answer(): string {
+  "{\"itineraries\":[" + connection("08", true) + "," + connection("09", false) + "," + connection("22", false) + "]}"
+}
+
+function steps(p: guide.Plan): string {
+  p.trip.steps.map((s: guide.Step): string => f"{p.trip.metres[s.point].round() as i32} {drive.action(s)}" + (if s.number == "" { "" } else { f" [{s.number}]" })).join(", ")
+}
+
+function test_roads(): test.TestOutcome {
+  let all = online.plans(road_answer("Long Road"));
+  if all.len() != 2 {
+    return test.fail(f"{all.len()} plans");
+  }
+  let none = [online.plans("no JSON"), online.plans("{\"trip\":{}}"), online.plans(road_answer("x").replace("\"begin_shape_index\":3", "\"begin_shape_index\":9").take(700))].all((p: guide.Plan[]): bool => p.len() == 0);
+  test.assert_eq(f"{steps(all[0])}; {all[0].note} {all[0].trip.seconds}; {all[1].note} {all[1].trip.seconds}; {none}", "0 start on Short Street, 557 turn left onto Long Road, 557 at the roundabout, take the second exit onto Harbour, 1113 you arrive; via Short Street 300; via Short Street · toll 420; true")
+}
+
+function test_transit(): test.TestOutcome {
+  let all = transit.plans(transit_answer());
+  if all.len() != 2 {
+    return test.fail(f"{all.len()} plans");
+  }
+  test.assert_eq(f"{all[0].note}; {all[1].note}; {steps(all[0])}", "11:00 – 11:25 · IC 7; 00:00 – 00:25 · IC 7; 0 walk to Central [4 min, 300 m], 111 take the train IC 7 to Harbour [11:05 from Central, track 4], 824 get off at East [11:25], 824 you arrive [11:25]")
+}
+
+function test_address(): test.TestOutcome {
+  let e = online.Ends { x0: 67108864.0, y0: 67108864.0, heading: Some(0.0), x1: 67108864.0, y1: 67108864.0 };
+  let a = online.address("http://s/route", modes.Cycle, e);
+  let b = transit.address("http://s/plan", e);
+  test.assert_true(a.contains("%22heading%22%3A90") && a.contains("bicycle") && a.starts_with("http://s/route?json=%7B") && b.starts_with("http://s/plan?fromPlace=") && b.contains("&toPlace="))
+}
+
+// The server of the tiles and of the routes. The tile 7/1/1 is empty and the tile
+// 7/2/2 gives an error.
+function serve_all(): string {
+  let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, _h: platform.Host): HttpResponse => match req.path.split("?")[0] {
+    "/stop" => {
+      let _ = signal.raise(signal.SIGTERM);
+      http.text(200, "")
+    },
+    "/source" => http.text(200, "{\"tiles\":[\"" + HOME + "/day/{z}/{x}/{y}\"]}"),
+    "/day/7/1/1" => http.text(204, ""),
+    "/day/7/2/2" => http.text(500, "error"),
+    "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
+    "/plan" => http.text(200, transit_answer()),
+    _ => http.text(200, "tile " + req.path),
+  };
+  match serve.run(PORT, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
+    Ok(_) => "",
+    Err(e) => e.message(),
+  }
+}
+
+function up(): bool {
+  for _ in 0..50 {
+    if server.answer(HOME + "/").is_some() {
+      return true;
+    }
+    clock.sleep_millis(100i64);
+  }
+  false
+}
+
+function with_server(run: () => test.TestOutcome): test.TestOutcome {
+  let w = worker.spawn((): string => serve_all());
+  let out = if up() { run() } else { test.fail("the server does not start") };
+  let _ = server.answer(HOME + "/stop");
+  let _ = w.join();
+  out
+}
+
+function tile(x: i32): camera.Tile {
+  camera.Tile { z: 7, x: x, y: x, copy: 0 }
+}
+
+// Lets the workers work until they have nothing to do, or a pause starts.
+function settled(own w: cloud.Crew, c: cloud.Cloud): own cloud.Crew {
+  let out = w;
+  let n = 0;
+  while n < 1000 && out.wait(c) >= 0 && out.wait(c) < 1000 {
+    let (next, _) = out.worked(c);
+    out = next;
+    clock.sleep_millis(5i64);
+    n += 1;
+  }
+  out
+}
+
+function text(c: cloud.Cloud, x: i32): string {
+  if !cloud.has(c, tile(x)) {
+    return "none";
+  }
+  match cloud.read(c, tile(x)) {
+    Some(b) => "'" + utf8.from_bytes_lossy(b) + "'",
+    None => "lost",
+  }
+}
+
+function test_tiles(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
+  let time = cell_new(1000000000i64);
+  let c = cloud.new(HOME + "/source", dir, (): i64 => time.get());
+  let w = cloud.crew(c);
+  let before = text(c, 5);
+  let idle = w.wait(c);
+  cloud.want(c, [tile(5), tile(1), tile(6), tile(7), tile(8), tile(9)]);
+  w = settled(w, c);
+  let got = [5, 1, 6, 7, 8, 9].map((x: i32): string => text(c, x)).join(" ");
+  // An error starts a pause, and the tile comes after it or not at all.
+  cloud.want(c, [tile(2)]);
+  w = settled(w, c);
+  let pause = w.wait(c);
+  cloud.want(c, [tile(3)]);
+  w = settled(w, c);
+  let held = text(c, 3);
+  time.set(time.get() + 11000000000i64);
+  let (after, again) = w.worked(c);
+  cloud.want(c, [tile(3)]);
+  w = settled(after, c);
+  // A person who turns the internet off keeps the tiles that are there.
+  cloud.allow(c, false);
+  cloud.want(c, [tile(4)]);
+  w = settled(w, c);
+  let off = text(c, 4);
+  // The next run of the app has the tiles with no request.
+  let next = cloud.new("http://127.0.0.1:1/", dir, (): i64 => 0i64);
+  test.assert_eq(f"{before} {idle}; {got}; {pause > 9000} {held} {again} {text(c, 3)}; {off} {text(next, 5)}", "none -1; 'tile /day/7/5/5' '' 'tile /day/7/6/6' 'tile /day/7/7/7' 'tile /day/7/8/8' 'tile /day/7/9/9'; true none true 'tile /day/7/3/3'; none 'tile /day/7/5/5'")
+}
+
+// The oldest tiles go away first, and the address of the tiles stays.
+function test_tidy(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-tidy").unwrap_or("");
+  for name in ["1-0-0.mvt", "1-0-1.mvt", "source.json"] {
+    let _ = filesystem.write(dir + "/" + name, "0".repeat(1000));
+  }
+  clock.sleep_millis(1100i64);
+  let _ = filesystem.write(dir + "/1-1-0.mvt", "0".repeat(1000));
+  cloud.tidied(dir, 1500i64);
+  let names = filesystem.entries(dir).unwrap_or([]);
+  test.assert_eq(f"{names.len()} {names.contains("source.json")} {names.contains("1-1-0.mvt")}", "2 true true")
+}
+
+// The card of a place near the phone, in an app with the servers.
+function card(p: phone.Phone): sim.Sim[map.Model, map.Msg] {
+  let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "0.006, 0.006");
+  let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.001, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
+  phone.rest(sim.jobs_done(sim.send(sim.tap(phone.rest(sim.enter(s), p), "Route"), fix)), p)
+}
+
+function online_phone(): phone.Phone {
+  phone.Phone { ...phone.phone(), servers: journey.Servers { roads: HOME + "/route", transit: HOME + "/plan" } }
+}
+
+function all(s: sim.Sim[map.Model, map.Msg]): string {
+  sim.texts(s).join(" | ")
+}
+
+function test_app(): test.TestOutcome {
+  let p = online_phone();
+  let s = card(p);
+  let out: string[] = [];
+  let need = (what: string, ok: bool): string => if ok { "" } else { what + ": " };
+  out = out.append(need("the two ways of a car", all(s).contains("5 min") && all(s).contains("7 min") && all(s).contains("toll") && all(s).contains("Valhalla")));
+  let first = p.way.get();
+  s = phone.rest(sim.send(s, map.Plan(1)), p);
+  out = out.append(need("the second way", s.shell.app.journey.line().map((t: guide.Trip): bool => t.seconds == 420).unwrap_or(false) && first > 0));
+  s = phone.rest(sim.jobs_done(sim.send(s, map.By(3))), p);
+  s = sim.tap(s, "Steps");
+  out = out.append(need("the bicycle", sim.shows(s, "Turn left onto Bike Way")));
+  s = phone.rest(sim.jobs_done(sim.send(sim.back(s), map.By(1))), p);
+  out = out.append(need("the train", all(s).contains("11:00 – 11:25 · IC 7") && all(s).contains("transitous.org/sources") && !sim.shows(s, "Start")));
+  s = sim.tap(s, "Steps");
+  out = out.append(need("the steps of the train", all(s).contains("11:05 from Central, track 4")));
+  // The server knows no way on foot, and the phone has no map file.
+  s = phone.rest(sim.jobs_done(sim.send(sim.back(s), map.By(2))), p);
+  out = out.append(need("no way", sim.shows(s, "There is no way from here to this place.")));
+  // The plans of the car are there with no new question.
+  s = sim.send(s, map.By(0));
+  out = out.append(need("the car again", sim.shows(s, "Start") && !s.shell.app.journey.ask));
+  // A different start has no drive.
+  s = sim.type_in(sim.tap(s, "Change the start"), "search", "0.001, 0.002");
+  s = phone.rest(sim.jobs_done(sim.enter(s)), p);
+  out = out.append(need("a different start", all(s).contains("From 0.001") && !sim.shows(s, "Start") && all(s).contains("5 min")));
+  s = phone.rest(sim.jobs_done(sim.tap(sim.tap(s, "Change the start"), "My place")), p);
+  out = out.append(need("the phone again", sim.shows(s, "Start") && sim.shows(s, "From My place")));
+  let bad = out.filter((t: string): bool => t != "");
+  if bad.len() == 0 { test.pass() } else { test.fail(bad.join("") + all(s)) }
+}
+
+// With no permission for the internet, the app asks no server. The setting stays
+// after a restart.
+function test_offline(): test.TestOutcome {
+  let p = online_phone();
+  let s = sim.tap(sim.tap(phone.app(p), "Map files"), "Use the internet, on");
+  s = sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p)));
+  if s.shell.app.online {
+    return test.fail("the setting is lost");
+  }
+  let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.001, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
+  s = sim.type_in(sim.tap(sim.back(s), "Search"), "search", "0.006, 0.006");
+  s = sim.jobs_done(sim.send(sim.tap(phone.rest(sim.enter(s), p), "Route"), fix));
+  let car = all(s).contains("No map file has the streets");
+  s = sim.jobs_done(sim.send(s, map.By(1)));
+  held(car && all(s).contains("Public transport needs the internet."), all(s))
+}
+
+// The app gets the tiles while its clock goes on, and tells the map to draw.
+function test_app_tiles(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
+  let p = phone.phone();
+  let c = cloud.new(HOME + "/source", dir, (): i64 => p.time.get());
+  let s = phone.app(phone.Phone { ...p, cloud: Some(c) });
+  let credit = all(s).contains("OpenFreeMap © OpenMapTiles Data from OpenStreetMap");
+  cloud.want(c, [tile(5)]);
+  let n = 0;
+  while !cloud.has(c, tile(5)) && n < 400 {
+    s = phone.tick(s, p);
+    clock.sleep_millis(5i64);
+    n += 1;
+  }
+  held(credit && text(c, 5) == "'tile /day/7/5/5'" && p.drawn.get() > 0, f"{credit} {text(c, 5)} {p.drawn.get()}")
+}
+
+function held(ok: bool, what: string): test.TestOutcome {
+  if ok { test.pass() } else { test.fail(what) }
+}
+
+function main(): i32 {
+  let r = test.new("map online");
+  r = r.it("the ways on the roads of an answer", test_roads);
+  r = r.it("the connections of an answer", test_transit);
+  r = r.it("the questions for the servers", test_address);
+  r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
+  r = r.it("the old tiles go away", test_tidy);
+  r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
+  r = r.it("a phone that does not use the internet", test_offline);
+  r = r.it("the app gets the tiles that the map needs", (): test.TestOutcome => with_server(test_app_tiles));
+  r.finish()
+}

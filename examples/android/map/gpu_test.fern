@@ -82,6 +82,13 @@ function seas(f: draw.Frame, l: look.Look): bool {
   shows(f, l, -6.0, 45.5, sea) && !shows(f, l, -4.0, 40.0, sea) && !shows(f, l, 2.0, 47.0, sea)
 }
 
+// Whether two pictures show the same map. The order in which the tiles are ready
+// gives each letter its place in the glyph atlas. Another place changes the
+// colours at the edge of a letter by less than 10.
+function same(a: draw.Frame, b: draw.Frame): bool {
+  testkit.differ(a, b, 12) < 200
+}
+
 // Each check is a digit of the result:
 // 1. The sea and the land are at their places.
 // 2. The names show.
@@ -94,7 +101,7 @@ pub function check(): i32 {
     return 0;
   };
   let world = archive.open(archive.Path("examples/android/map/assets/world.pmtiles"));
-  let st = stage.new(stage.Source { world: world, regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let st = stage.new(stage.Source { world: world, regions: [] }, None, (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
   let out = 0;
   let day = at(0.0, 44.0, 4.0, 0.0, false);
   let first = picture(st, c, day, true, "day");
@@ -118,7 +125,7 @@ pub function check(): i32 {
   out = 10 * out + (if shown > 0 && shown < all { 1 } else { 0 });
   stage.trim(st);
   let fourth = picture(st, c, day, false, "again");
-  out = 10 * out + (if testkit.differ(first, fourth, 3) < 200 { 1 } else { 0 });
+  out = 10 * out + (if same(first, fourth) { 1 } else { 0 });
   let world_at = (longitude: f64, latitude: f64): i32[] => {
     let (x, y) = camera.place_of(longitude, latitude);
     [(x * graph.WORLD) as i32, (y * graph.WORLD) as i32]
@@ -131,7 +138,7 @@ pub function check(): i32 {
   let on = shows(fifth, day, 1.0, camera.degrees_of(0.0, between).1, blue);
   stage.show_way(st, []);
   let sixth = picture(st, c, day, false, "no-way");
-  out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && testkit.differ(first, sixth, 3) < 200 { 1 } else { 0 });
+  out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && same(first, sixth) { 1 } else { 0 });
   for f in [first, second, third, fourth, fifth, sixth] {
     draw.release(f);
   }

@@ -621,6 +621,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
 | Four functions stop before they make a closure or walk a body when the answer is empty | `compiler/drivers/checker_check_run.fern` | 65,649,134,349 | 65,266,097,590 | -0.58% |
 | The same change | The program that imports `std/fetch` | 44,493,810,934 | 44,378,741,744 | -0.26% |
+| The certifier finds the reads of a load in an index, and not in a scan of the body for each store | The program that imports `std/fetch` | 44,444,502,284 | 43,833,731,793 | -1.37% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,001,904,688 | 65,992,901,065 | -0.01% |
 
 Negative results:
 

@@ -108,8 +108,8 @@ glyph with `std/truetype`. It draws a page of a PDF file with
 
 [Fern Map](map/README.md) is a map of vector tiles. It makes the triangles of
 each tile with `std/tessellate`, and the GPU draws them at any size, turn and
-lean. It has a map of the world and a search for places, and it needs no
-network.
+lean. It gets the tiles on demand and keeps them. It finds the way by car, by
+public transport, on foot and by bicycle. With a map file it needs no network.
 
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
 reader. It reads a tag and the loyalty card of a second phone, and it

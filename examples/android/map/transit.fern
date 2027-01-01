@@ -1,0 +1,142 @@
+// The ways by public transport, from a server with the timetables: Transitous,
+// which runs MOTIS.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/time";
+import "std/tz";
+import "std/url";
+import "./drive";
+import "./guide";
+import "./online";
+import "./server";
+
+const SOURCE: string = "Timetables: Transitous. Their makers are at transitous.org/sources";
+
+// The most connections that the app shows.
+const MOST: i32 = 3;
+
+// The address of the question for the next connections.
+pub function address(base: string, e: online.Ends): string {
+  let place = (x: f64, y: f64): string => {
+    let (latitude, longitude) = online.degrees(x, y);
+    latitude.to_string_prec(6) + "," + longitude.to_string_prec(6)
+  };
+  base + "?" + url.query_encode([("fromPlace", place(e.x0, e.y0)), ("toPlace", place(e.x1, e.y1))])
+}
+
+// The word for a vehicle.
+function vehicle(mode: string): string {
+  match mode {
+    "SUBWAY" => "metro",
+    "TRAM" => "tram",
+    "BUS" | "COACH" => "bus",
+    "FERRY" => "ferry",
+    "AIRPLANE" => "flight",
+    _ => if mode.contains("RAIL") || mode == "LONG_DISTANCE" || mode == "SUBURBAN" { "train" } else { "line" },
+  }
+}
+
+// The clock time at a stop, in the time zone of the stop.
+function clock_at(text: string, zone: string): string {
+  let Ok(t) = tz.zoned_parse_rfc3339(text) else {
+    return "";
+  };
+  let d = match tz.iana_zone(zone) {
+    Ok(z) => z.at(t.timestamp).to_datetime(),
+    Err(_) => t.to_datetime(),
+  };
+  let two = (n: i32): string => if n < 10 { f"0{n}" } else { f"{n}" };
+  two(d.time.hour) + ":" + two(d.time.minute)
+}
+
+// The name of a stop, or "" for the two ends of the way.
+function stop_name(o: online.Item): string {
+  let n = o.text("name");
+  if n == "START" || n == "END" { "" } else { n }
+}
+
+// The steps of a leg that starts at the point `from` and ends at `to`.
+function steps_of(l: online.Item, from: i32, to: i32, metres: f64): Option[guide.Step[]] {
+  let (a, b) = (l.get("from")?, l.get("to")?);
+  let mode = l.text("mode");
+  if mode == "WALK" {
+    let seconds = l.number("duration")? as i32;
+    return Some([guide.Step { turn: guide.Foot, name: stop_name(b), number: drive.time(seconds) + ", " + drive.distance(metres, false), point: from }]);
+  }
+  let line = [l.text("displayName"), l.text("routeShortName")].fold("", (out: string, s: string): string => if out != "" { out } else { s });
+  let sign = l.text("headsign");
+  let track = a.text("track");
+  let name = vehicle(mode) + (if line == "" { "" } else { " " + line }) + (if sign == "" { "" } else { " to " + sign });
+  let leave = clock_at(l.text("startTime"), a.text("tz")) + " from " + stop_name(a) + (if track == "" { "" } else { ", track " + track });
+  Some([guide.Step { turn: guide.Board, name: name, number: leave, point: from }, guide.Step { turn: guide.Alight, name: stop_name(b), number: clock_at(l.text("endTime"), b.text("tz")), point: to }])
+}
+
+// The path with the line of a leg, or with its first stop when it has no line.
+function (own p: online.Path) with_leg(l: online.Item): Option[online.Path] {
+  let shape = l.get("legGeometry")?;
+  let text = shape.text("points");
+  if text != "" {
+    return Some(p.with_line(text, shape.number("precision").unwrap_or(6.0) as i32));
+  }
+  let a = l.get("from")?;
+  Some(p.to(a.number("lat")?, a.number("lon")?))
+}
+
+// The name of the line of a leg, or that of its vehicle.
+function line_of(l: online.Item): string {
+  let name = l.text("displayName");
+  if name == "" { vehicle(l.text("mode")) } else { name }
+}
+
+// The plan of one connection, or None when a part of it does not run.
+function plan_in(o: online.Item): Option[guide.Plan] {
+  let p = online.no_path();
+  let steps: guide.Step[] = [];
+  let legs = o.all("legs");
+  let rides = legs.filter((l: online.Item): bool => l.text("mode") != "WALK");
+  if rides.len() == 0 || rides.any((l: online.Item): bool => l.yes("cancelled")) {
+    return None;
+  }
+  for l in legs {
+    let before = p.at.len();
+    p = p.with_leg(l)?;
+    let (from, to) = (p.at[before], p.at[p.at.len() - 1]);
+    steps = steps.concat(steps_of(l, from, to, l.number("distance").unwrap_or(p.metres[to] - p.metres[from]))?);
+  }
+  if p.points.len() < 4 {
+    return None;
+  }
+  let begin = clock_at(o.text("startTime"), legs[0].get("from")?.text("tz"));
+  let end = clock_at(o.text("endTime"), legs[legs.len() - 1].get("to")?.text("tz"));
+  let last = guide.Step { turn: guide.Arrive, name: "", number: end, point: p.points.len() / 2 - 1 };
+  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps.append(last), seconds: o.number("duration")? as i32 };
+  Some(guide.Plan { trip: trip, note: begin + " – " + end + " · " + rides.map(line_of).join(", "), source: SOURCE })
+}
+
+// The connections of an answer, the first one first.
+pub function plans(text: string): guide.Plan[] {
+  let out: guide.Plan[] = [];
+  let Some(top) = online.item(text) else {
+    return out;
+  };
+  for o in top.all("itineraries") {
+    if let Some(p) = plan_in(o) {
+      out = out.append(p);
+    }
+  }
+  out.take(MOST)
+}
+
+// Asks the server at `base` for the connections from now on.
+pub function ask(base: string, e: online.Ends): Result[guide.Plan[], online.Fault] {
+  let Some((200, text)) = server.answer(address(base, e)) else {
+    return Err(online.Silent);
+  };
+  let all = plans(text);
+  if all.len() == 0 { Err(online.NoWay) } else { Ok(all) }
+}

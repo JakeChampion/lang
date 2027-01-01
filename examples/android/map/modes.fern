@@ -1,0 +1,46 @@
+// The ways to travel: by car, by public transport, on foot and by bicycle.
+import "core/cmp";
+import "./roads";
+
+@derive(cmp.Eq)
+pub enum Mode { Drive, Transit, Walk, Cycle }
+
+// The order on the screen.
+pub const ALL: Mode[] = [Drive, Transit, Walk, Cycle];
+
+pub function (m: Mode) label(): string {
+  match m {
+    Drive => "Drive",
+    Transit => "Transit",
+    Walk => "Walk",
+    Cycle => "Cycle",
+  }
+}
+
+// How a mode uses the roads of a map file. `ahead` and `back` are the bits of a
+// road that permit its two directions. `main` is the bit of a road that is a part
+// of a large net. `speeds` has the usual speed on each class of road in km/h, and
+// `link` the one on a road between two large roads. `turn` is the time to turn
+// back, in tenths of a second.
+pub struct Profile { mode: Mode, ahead: i32, back: i32, main: i32, speeds: f64[], link: f64, turn: i32 }
+
+// The profile of a mode, or None for one that needs more than roads.
+pub function (m: Mode) profile(): Option[Profile] {
+  match m {
+    Drive => Some(Profile { mode: m, ahead: roads.CAR, back: roads.CAR_BACK, main: 4096, speeds: [105.0, 85.0, 55.0, 48.0, 40.0, 28.0, 10.0, 12.0], link: 45.0, turn: 600 }),
+    Cycle => Some(Profile { mode: m, ahead: roads.BIKE, back: roads.BIKE_BACK, main: 8192, speeds: [1.0, 1.0, 13.0, 14.0, 15.0, 16.0, 14.0, 13.0, 18.0], link: 13.0, turn: 100 }),
+    Walk => Some(Profile { mode: m, ahead: roads.FOOT, back: roads.FOOT, main: 16384, speeds: [1.0, 1.0, 4.7, 4.8, 4.9, 5.0, 5.0, 5.0, 4.9, 5.0, 2.5], link: 4.7, turn: 0 }),
+    Transit => None,
+  }
+}
+
+// The profiles whose roads a map file has.
+pub function profiles(): Profile[] {
+  let out: Profile[] = [];
+  for m in ALL {
+    if let Some(p) = m.profile() {
+      out = out.append(p);
+    }
+  }
+  out
+}
