@@ -239,6 +239,11 @@ function test_mp4(): test.TestOutcome {
   test.assert_eq(show(tags.read(file)) + " / " + show(tags.mp4(moov)) + " / " + show(tags.read(cut)), "Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|0")
 }
 
+// A track item with no room for the binary number has the number as a text.
+function test_mp4_text_track(): test.TestOutcome {
+  test.assert_eq(tags.mp4(metadata(item(bytes_of("trkn"), bytes_of("7")))).track, 7)
+}
+
 // An Ogg page with the packets `packets`, each of less than 255 bytes.
 function page(packets: u8[][]): u8[] {
   let head: u8[] = joined([bytes_of("OggS"), [0u8, 0u8], wire.put_le([], 0u64, 8), wire.put_le([], 7u64, 4), wire.put_le([], 0u64, 4), wire.put_le([], 0u64, 4), [packets.len() as u8]]);
@@ -707,6 +712,7 @@ function main(): i32 {
   r = r.it("a FLAC file has Vorbis comments", test_flac);
   r = r.it("a WAV file has an INFO list or an id3 chunk", test_wav);
   r = r.it("an MP4 file has items in an ilst box", test_mp4);
+  r = r.it("an MP4 track item can be a text", test_mp4_text_track);
   r = r.it("an Ogg file has Vorbis comments in its second packet", test_ogg);
   r = r.it("a file holds the picture of its album", test_pictures);
   r = r.it("a genre is a text or a number of the ID3v1 list", test_genres);
