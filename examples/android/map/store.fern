@@ -1,6 +1,7 @@
 // The map files of the app: the files of one directory with the suffix
 // .pmtiles.
 import "std/filesystem";
+import "std/i32";
 import "std/option";
 import "std/path";
 import "std/process";
@@ -26,6 +27,17 @@ pub function maps(dir: string): string[] {
 pub function path_for(dir: string, name: string): string {
   let base = path.stem(name).unwrap_or("");
   dir + "/" + (if base.len() > 0 { base.replace("/", "-") } else { "map" }) + SUFFIX
+}
+
+// A name like `name` that no map file of `dir` has.
+pub function free_name(dir: string, name: string): string {
+  let out = name;
+  let n = 1;
+  while filesystem.metadata(path_for(dir, out)).is_ok() {
+    n += 1;
+    out = f"{name} {n}";
+  }
+  out
 }
 
 // Copies the file of the descriptor `fd` to `to`, and tells whether the file is

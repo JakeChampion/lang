@@ -112,36 +112,16 @@ pub function layer(streets: Street[]): mvt.Layer {
   mvt.decode(tile(streets)).unwrap_or([])[0]
 }
 
-function fixed(n: i64, size: i32): u8[] {
-  let out: u8[] = [];
-  for k in 0..size {
-    out = out.append((n >> 8 * k & 255i64) as u8);
-  }
-  out
-}
+const NOWHERE: pmtiles.Span = pmtiles.Span { offset: 0i64, len: 0i64 };
 
-// The sides of the tile in degrees, in ten millionths.
-const WEST: i64 = 0i64;
-
-const EAST: i64 = 109863i64;
-
-const SOUTH: i64 = -109863i64;
-
-const NORTH: i64 = 0i64;
+// The side of the tile in degrees.
+const SIDE: f64 = 0.0109863;
 
 // The bytes of a map file with the tile of the town.
 pub function file(): u8[] {
   let data = tile(town());
-  let root = protobuf.encode_varint(1i64).concat(protobuf.encode_varint(pmtiles.tile_id(graph.LEVEL, MIDDLE, MIDDLE))).concat(protobuf.encode_varint(1i64)).concat(protobuf.encode_varint(data.len() as i64)).concat(protobuf.encode_varint(1i64));
-  let about = "{\"attribution\":\"Fern Town\"}".bytes();
-  let spans: u8[] = [];
-  let from = pmtiles.HEADER_LEN;
-  for n in [root.len(), about.len(), 0, data.len()] {
-    spans = spans.concat(fixed(from as i64, 8)).concat(fixed(n as i64, 8));
-    from += n;
-  }
-  let z = graph.LEVEL as u8;
-  let counts = fixed(1i64, 8).concat(fixed(1i64, 8)).concat(fixed(1i64, 8));
-  let box = [1u8, 1u8, 1u8, 1u8, z, z].concat(fixed(WEST, 4)).concat(fixed(SOUTH, 4)).concat(fixed(EAST, 4)).concat(fixed(NORTH, 4)).append(z).concat(fixed((WEST + EAST) / 2i64, 4)).concat(fixed((SOUTH + NORTH) / 2i64, 4));
-  "PMTiles".bytes().append(3u8).concat(spans).concat(counts).concat(box).concat(root).concat(about).concat(data)
+  let z = graph.LEVEL;
+  let h = pmtiles.Header { root: NOWHERE, metadata: NOWHERE, leaves: NOWHERE, tiles: NOWHERE, directories: pmtiles.Plain, contents: pmtiles.Plain, kind: pmtiles.Mvt, min_zoom: z, max_zoom: z, west: 0.0, south: -SIDE, east: SIDE, north: 0.0, center_zoom: z, center_longitude: SIDE / 2.0, center_latitude: -SIDE / 2.0 };
+  let tiles = pmtiles.Directory { ids: [pmtiles.tile_id(z, MIDDLE, MIDDLE)], runs: [1], lens: [data.len()], offsets: [0i64] };
+  pmtiles.head(h, tiles, "{\"attribution\":\"Fern Town\"}".bytes()).concat(data)
 }

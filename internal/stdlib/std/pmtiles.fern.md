@@ -1,6 +1,6 @@
 # PMTiles archives
 
-This module reads the tiles of a map from one PMTiles file of version 3.
+This module reads the tiles of a map from one PMTiles file of version 3. It also writes the parts of such a file that are not tiles.
 
 ## Model
 
@@ -12,7 +12,11 @@ The header has 127 bytes, and the root directory is in the first 16,384 bytes of
 
 `open` takes a function that reads a part of the file, and so does `Archive.tile`. `Archive.tile` gives the bytes of one tile, and `None` when the archive does not have it. It also gives the archive back, with the directories that it read. An archive holds no function, so an app can keep it in a `Cell`.
 
+`Archive.find` gives the place of a tile in the archive and does not read the tile. Thus a program can copy the tiles of one region out of a large archive on a server. `head` gives the bytes that a new archive has before its tiles. The tiles follow it, as they were in the old archive.
+
 ## Contracts
+
+`head` takes the tiles as a `Directory`, in which the ids go up. It makes runs and leaf directories only from that directory: the caller joins equal tiles. It puts the directories and the metadata in the gzip format, and does not use the spans of the header that it gets.
 
 A tile is not compressed when `Archive.tile` gives it. The archive keeps the last leaf directories, so tiles that are near need one read each. It keeps no tile.
 
@@ -55,6 +59,8 @@ function main(): i32 {
 <<directories>>
 
 <<archives>>
+
+<<new archives>>
 ```
 
 ### `module introduction`
@@ -67,6 +73,7 @@ import "core/error";
 import "std/array";
 import "std/brotli";
 import "std/deflate";
+import "std/f64";
 import "std/i32";
 import "std/i64";
 import "std/option";
@@ -514,11 +521,11 @@ function (a: Archive) contents(read: (i64, i32) => Result[u8[], IoError], at: Sp
   Ok(Some(plain(part(read, a.header.tiles, at)?, a.header.contents, a.most)?))
 }
 
-// The bytes of a tile without their compression, or None when the archive
-// does not have the tile. The archive that comes back keeps the directories
-// that this call read.
-pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32, x: i32, y: i32): (Archive, Result[Option[u8[]], TileError]) {
-  let id = tile_id(z, x, y);
+// The place of the tile with the id `id`, from the start of the tiles, or None
+// when the archive does not have it. The place is that of the data as it is in
+// the file. The archive that comes back keeps the directories that this call
+// read.
+pub function (a: Archive) find(read: (i64, i32) => Result[u8[], IoError], id: i64): (Archive, Result[Option[Span], TileError]) {
   let entries = a.root;
   let now = a;
   for _level in 0..LEVELS + 1 {
@@ -527,8 +534,7 @@ pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32
         return (now, Ok(None));
       },
       TileAt(at) => {
-        let data = now.contents(read, at);
-        return (now, data);
+        return (now, Ok(Some(at)));
       },
       LeafAt(at) => {
         let (next, found) = now.leaf(read, at);
@@ -547,10 +553,169 @@ pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32
   (now, Err(Damaged))
 }
 
+// The bytes of a tile without their compression, or None when the archive
+// does not have the tile. The archive that comes back keeps the directories
+// that this call read.
+pub function (a: Archive) tile(read: (i64, i32) => Result[u8[], IoError], z: i32, x: i32, y: i32): (Archive, Result[Option[u8[]], TileError]) {
+  let (now, found) = a.find(read, tile_id(z, x, y));
+  match found {
+    Ok(Some(at)) => {
+      let data = now.contents(read, at);
+      (now, data)
+    },
+    Ok(None()) => (now, Ok(None)),
+    Err(e) => (now, Err(e)),
+  }
+}
+
 // The JSON text about the archive, `most` bytes at most. It has the names of
 // the layers and the text about the owner of the data that an app must show.
 pub function (a: Archive) metadata(read: (i64, i32) => Result[u8[], IoError], most: i32): Result[u8[], TileError] {
   let whole = Span { offset: 0i64, len: a.header.metadata.offset + a.header.metadata.len };
   plain(part(read, whole, a.header.metadata)?, a.header.directories, most)
+}
+```
+
+### `new archives`
+
+A reader gets the header and the root directory with one read of 16,384 bytes, so the root must fit in them. When it does not, the entries go to leaf directories, and the root has one entry for each leaf.
+
+```fern
+<<new archives>>=
+// The most bytes of the header and the root directory together.
+const FRONT: i32 = 16384;
+
+// The entries of the first leaves that `head` tries.
+const LEAF_ENTRIES: i32 = 4096;
+
+// Adds a number with 7 bits in a byte, the lowest first.
+function with_number(own out: u8[], n: i64): u8[] {
+  let rest = n;
+  while rest >= 128i64 {
+    out = out.append((rest & 127i64 | 128i64) as u8);
+    rest >>= 7;
+  }
+  out.append(rest as u8)
+}
+
+// The bytes of the entries from `from` to `to`, with no compression.
+function encoded(d: Directory, from: i32, to: i32): u8[] {
+  let out = with_number([], (to - from) as i64);
+  let last = 0i64;
+  for k in from..to {
+    out = with_number(out, d.ids[k] - last);
+    last = d.ids[k];
+  }
+  for k in from..to {
+    out = with_number(out, d.runs[k] as i64);
+  }
+  for k in from..to {
+    out = with_number(out, d.lens[k] as i64);
+  }
+  let end = -1i64;
+  for k in from..to {
+    out = with_number(out, if d.offsets[k] == end { 0i64 } else { d.offsets[k] + 1i64 });
+    end = d.offsets[k] + d.lens[k] as i64;
+  }
+  out
+}
+
+// The root directory and the leaf directories of the entries `d`.
+function divided(d: Directory): (u8[], u8[]) {
+  let count = d.ids.len();
+  let root = deflate.gzip(encoded(d, 0, count));
+  let leaves: u8[] = [];
+  let size = LEAF_ENTRIES;
+  while root.len() > FRONT - HEADER_LEN {
+    let tops = Directory { ids: [], runs: [], lens: [], offsets: [] };
+    leaves = [];
+    for k in 0..(count + size - 1) / size {
+      let leaf = deflate.gzip(encoded(d, k * size, ((k + 1) * size).min(count)));
+      let Directory { ids, runs, lens, offsets } = tops;
+      tops = Directory { ids: ids.append(d.ids[k * size]), runs: runs.append(0), lens: lens.append(leaf.len()), offsets: offsets.append(leaves.len() as i64) };
+      leaves = leaves.concat(leaf);
+    }
+    root = deflate.gzip(encoded(tops, 0, tops.ids.len()));
+    size *= 2;
+  }
+  (root, leaves)
+}
+
+// Adds the lowest `size` bytes of `n`, the lowest first.
+function with_low_first(own out: u8[], n: i64, size: i32): u8[] {
+  for k in 0..size {
+    out = out.append((n >> 8 * k & 255i64) as u8);
+  }
+  out
+}
+
+// How many tiles the entries have, how many parts of data, and whether the
+// data is in the order of the entries. The number of parts is 0, which tells
+// that it is not known, when the data is not in that order.
+function counted(d: Directory): (i64, i64, bool) {
+  let (tiles, parts, end, clustered) = (0i64, 0i64, 0i64, true);
+  for k in 0..d.ids.len() {
+    tiles += d.runs[k] as i64;
+    if d.offsets[k] >= end {
+      parts += 1i64;
+      clustered = clustered && d.offsets[k] == end;
+      end = d.offsets[k] + d.lens[k] as i64;
+    }
+  }
+  (tiles, if clustered { parts } else { 0i64 }, clustered)
+}
+
+function compression_code(c: Compression): u8 {
+  match c {
+    Plain => 1u8,
+    Gzip => 2u8,
+    Brotli => 3u8,
+    Zstd => 4u8,
+    UnknownKind => 0u8,
+  }
+}
+
+function kind_code(k: TileKind): u8 {
+  match k {
+    Mvt => 1u8,
+    Png => 2u8,
+    Jpeg => 3u8,
+    Webp => 4u8,
+    Avif => 5u8,
+    OtherTile => 0u8,
+  }
+}
+
+// The bytes of a new archive before its tiles. `h` gives the kind, the
+// compression and the bounds of the tiles. `tiles` has the entries of all
+// tiles, with offsets from the start of the tiles, and no leaf. `metadata` is
+// the JSON text about the archive, with no compression.
+pub function head(h: Header, tiles: Directory, metadata: u8[]): u8[] {
+  let (root, leaves) = divided(tiles);
+  let about = deflate.gzip(metadata);
+  let size = tiles.lens.len();
+  let (addressed, parts, clustered) = counted(tiles);
+  let data = 0i64;
+  for k in 0..size {
+    data = data.max(tiles.offsets[k] + tiles.lens[k] as i64);
+  }
+  let out = "PMTiles".bytes().append(3u8);
+  let at = HEADER_LEN as i64;
+  for len in [root.len() as i64, about.len() as i64, leaves.len() as i64, data] {
+    out = with_low_first(with_low_first(out, at, 8), len, 8);
+    at += len;
+  }
+  for n in [addressed, size as i64, parts] {
+    out = with_low_first(out, n, 8);
+  }
+  out = out.append(if clustered { 1u8 } else { 0u8 }).append(compression_code(Gzip)).append(compression_code(h.contents)).append(kind_code(h.kind)).append(h.min_zoom as u8).append(h.max_zoom as u8);
+  for d in [h.west, h.south, h.east, h.north] {
+    out = with_low_first(out, (d * 10000000.0).round() as i64, 4);
+  }
+  out = out.append(h.center_zoom as u8);
+  for d in [h.center_longitude, h.center_latitude] {
+    out = with_low_first(out, (d * 10000000.0).round() as i64, 4);
+  }
+  out.concat(root).concat(about).concat(leaves)
 }
 ```

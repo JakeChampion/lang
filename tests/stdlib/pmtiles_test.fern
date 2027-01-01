@@ -196,6 +196,118 @@ function test_damage(): test.TestOutcome {
   test.assert_eq(f"{seen == 6 * file.len()} {circle.len()} {round.starts_with("pmtiles: the archive has damage")}", "true 5 true")
 }
 
+// An archive of `count` tiles of the level 9. The data of a tile is its number.
+// Each fifth tile is the same as the one before it, and each seventh one is not
+// there.
+function made(count: i32): u8[] {
+  let (ids, runs, lens, offsets) = ([] as i64[], [] as i32[], [] as i32[], [] as i64[]);
+  let data: u8[] = [];
+  for k in 0..count {
+    let n = ids.len();
+    if k % 7 == 6 {
+      continue;
+    }
+    if k % 5 == 4 && k % 7 != 0 {
+      runs = runs.with(n - 1, runs[n - 1] + 1);
+      continue;
+    }
+    let bytes = word(f"{k}");
+    ids = ids.append(tile_number(k));
+    runs = runs.append(1);
+    lens = lens.append(bytes.len());
+    offsets = offsets.append(data.len() as i64);
+    data = data.concat(bytes);
+  }
+  pmtiles.head(NINE, pmtiles.Directory { ids: ids, runs: runs, lens: lens, offsets: offsets }, word("about")).concat(data)
+}
+
+const NOWHERE: pmtiles.Span = pmtiles.Span { offset: 0i64, len: 0i64 };
+
+const NINE: pmtiles.Header = pmtiles.Header { root: NOWHERE, metadata: NOWHERE, leaves: NOWHERE, tiles: NOWHERE, directories: pmtiles.Plain, contents: pmtiles.Plain, kind: pmtiles.Mvt, min_zoom: 9, max_zoom: 9, west: -12.5, south: 1.0, east: 2.25, north: 3.5, center_zoom: 9, center_longitude: -0.1, center_latitude: 51.5 };
+
+function tile_number(k: i32): i64 {
+  pmtiles.tile_id(9, 0, 0) + k as i64
+}
+
+// How many of the tiles of `made` are right.
+function right(file: u8[], count: i32): i32 {
+  let read = reader(file, cell_new(0));
+  let Ok(opened) = pmtiles.open(read, 100) else {
+    return -1;
+  };
+  let a = opened;
+  let out = 0;
+  for k in 0..count {
+    let (z, x, y) = pmtiles.tile_of(tile_number(k));
+    let (next, got) = a.tile(read, z, x, y);
+    a = next;
+    let want = if k % 7 == 6 { "none" } else if k % 5 == 4 && k % 7 != 0 { f"{k - 1}" } else { f"{k}" };
+    out += if said(got) == want { 1 } else { 0 };
+  }
+  out
+}
+
+function test_head(): test.TestOutcome {
+  let file = made(40);
+  let Ok(h) = pmtiles.header(file) else {
+    return test.fail("no header");
+  };
+  let read = reader(file, cell_new(0));
+  let about = match pmtiles.open(read, 100) {
+    Ok(a) => utf8.from_bytes_lossy(a.metadata(read, 100).unwrap_or([])),
+    Err(e) => e.message(),
+  };
+  test.assert_eq(f"{right(file, 40)} {right(made(0), 1)} {h.leaves.len} {about} {h.west} {h.north} {h.center_longitude} {h.max_zoom}", "40 0 0 about -12.5 3.5 -0.1 9")
+}
+
+// The entries of 4000 tiles whose places do not repeat need more than the
+// 16,384 bytes of the front of the file, so they go to leaves.
+function test_leaves(): test.TestOutcome {
+  let (ids, runs, lens, offsets) = ([] as i64[], [] as i32[], [] as i32[], [] as i64[]);
+  let random = 1i64;
+  for k in 0..4000 {
+    random = random * 16807i64 % 2147483647i64;
+    ids = ids.append(tile_number(3 * k));
+    runs = runs.append(1);
+    lens = lens.append((random % 9000i64) as i32 + 1);
+    offsets = offsets.append(random);
+  }
+  let file = pmtiles.head(NINE, pmtiles.Directory { ids: ids, runs: runs, lens: lens, offsets: offsets }, word("about"));
+  let read = reader(file, cell_new(0));
+  let Ok(opened) = pmtiles.open(read, 20000) else {
+    return test.fail("the archive does not open");
+  };
+  let a = opened;
+  let good = 0;
+  for k in 0..4000 {
+    let (next, got) = a.find(read, ids[k]);
+    a = next;
+    if let Ok(Some(s)) = got {
+      good += if s.offset == offsets[k] && s.len == lens[k] as i64 { 1 } else { 0 };
+    }
+  }
+  let none = match a.find(read, tile_number(1)).1 {
+    Ok(None()) => true,
+    _ => false,
+  };
+  let h = a.header;
+  test.assert_eq(f"{good} {none} {h.root.offset + h.root.len <= 16384i64} {h.leaves.len > 0i64}", "4000 true true true")
+}
+
+function test_find(): test.TestOutcome {
+  let calls = cell_new(0);
+  let read = reader(archive(2, 2), calls);
+  let Ok(a) = pmtiles.open(read, 100) else {
+    return test.fail("the archive does not open");
+  };
+  let places = [0i64, 2i64, 4i64].map((id: i64): string => match a.find(read, id).1 {
+    Ok(Some(s)) => f"{s.offset > 0i64} {s.len > 0i64}",
+    Ok(None()) => "none",
+    Err(e) => e.message(),
+  });
+  test.assert_eq(places.join(","), "false true,true true,none")
+}
+
 function main(): i32 {
   let r = test.new("std/pmtiles");
   r = r.it("the ids of tiles", test_ids);
@@ -203,5 +315,8 @@ function main(): i32 {
   r = r.it("an archive", test_archive);
   r = r.it("files that the module refuses", test_refused);
   r = r.it("archives with damage", test_damage);
+  r = r.it("a new archive gives the tiles that it got", test_head);
+  r = r.it("a new archive with leaf directories", test_leaves);
+  r = r.it("the place of a tile", test_find);
   r.finish()
 }

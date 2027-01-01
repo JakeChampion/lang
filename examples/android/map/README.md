@@ -1,12 +1,12 @@
 # Fern Map
 
 Fern Map is a map of vector tiles for Android (#20871). It draws the map on
-the GPU, and it needs no network. All of its code is Fern: the archive of the
+the GPU, and it needs no network after it has its map files. All of its code is Fern: the archive of the
 tiles, the decoder, the triangles, the letters and the gestures. The app uses
 no map library.
 
 The app has a map of the whole world with few details. A person adds a region
-with streets as a file. In such a region, the app finds the way for a car, and
+with streets, from a server or as a file. In such a region, the app finds the way for a car, and
 it tells the driver each turn.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
@@ -41,6 +41,10 @@ The app needs Android 8 or later.
 | `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
 | `places.fern` | The search. |
 | `store.fern` | The directory with the map files of the app. |
+| `area.fern` | The tiles of an area in a large archive, and the map file that they make. |
+| `getting.fern` | The states of a download, and its work. |
+| `server.fern` | The parts of a file on a web server. |
+| `download.fern` | The page of a download. |
 | `roads.fern` | The roads of one tile, cut at the places where they meet. |
 | `graph.fern` | The roads of all the tiles of a file as one graph. |
 | `hierarchy.fern` | The order of the nodes of the graph, and the search for the fastest way. |
@@ -51,6 +55,7 @@ The app needs Android 8 or later.
 | `drive.fern` | The place of the car on its trip, and the words of the voice. |
 | `journey.fern` | The states of a trip, and the work that finds it. |
 | `panel.fern` | The rows of a trip on the screen. |
+| `phone.fern` | The simulated phone of the tests. |
 | `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
 
 These modules of the standard library do the work:
@@ -125,8 +130,33 @@ found the right street for all 107 fixes, and the nearest street was right for
 
 A region is a [PMTiles](https://github.com/protomaps/PMTiles) file, version 3,
 with Mapbox vector tiles. The app knows the layers of the
-[Protomaps basemap](https://docs.protomaps.com/basemaps/layers). The `pmtiles`
-tool takes a region out of a daily build of that map:
+[Protomaps basemap](https://docs.protomaps.com/basemaps/layers).
+
+### Get it in the app
+
+Show the area on the map. Select `Map files`, and then `Get the area on the
+map`. Type the address of a large PMTiles file on a web server, and the app
+tells the size of the area. `Get the map` starts the download.
+
+The app reads only the parts of the large file that the area needs, with range
+requests. It puts the tiles in a new map file, with all their zooms. Equal tiles
+are in the file one time.
+
+- The app gets the map of at most 600,000 tiles at a time.
+- A download that stops keeps its bytes, and `Go on` continues from them. This
+  is also true after a restart of the app. Android can stop the app when its
+  window is away.
+- The parts of two versions of a file do not fit together. When the file on the
+  server changed, the app tells it, and the download must start again.
+
+The app has no address of its own. Protomaps makes a
+[build of the whole world](https://maps.protomaps.com/builds/) each day, and
+keeps it for about a week. Protomaps asks people not to link to these files
+from an app. Put a file on a server of your own for more than a test.
+
+### Give it a file
+
+The `pmtiles` tool takes a region out of such a build:
 
 ```sh
 pmtiles extract https://build.protomaps.com/DATE.pmtiles london.pmtiles --bbox=-0.52,51.28,0.34,51.70
@@ -135,6 +165,8 @@ pmtiles extract https://build.protomaps.com/DATE.pmtiles london.pmtiles --bbox=-
 Put the file on the phone. Open it in the files app of the phone, and select
 Fern Map. The app copies the file, and it reads only the tiles that the window
 needs.
+
+### Who made the map
 
 The bar at the bottom of the map names the makers of the data. The app reads
 this text from `attribution` in the file, thus a file with OpenStreetMap data
@@ -175,6 +207,14 @@ To make the larger graph needs 240 MB of memory. In this region, 970 searches
 between random places took 0.1 ms on average, and 0.44 ms at most. The full trip from Amsterdam to Den Haag, with its line and its steps,
 takes 3.2 ms.
 
+A download from a daily build of Protomaps, on the
+network of the cloud server:
+
+| Area | Tiles | Map file | Find the tiles | Get them |
+|---|---|---|---|---|
+| The middle of Utrecht | 98 | 8.0 MB | 2.9 s, 11 requests | 0.9 s, 3 requests |
+| The Netherlands | 210,765 | 2.0 GB | 5.3 s, 19 requests | not measured |
+
 All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.
 The app makes a large tile in steps, over more than one frame. It frees the
 tiles that it did not use when they need more than 128 MB. The APK for arm64
@@ -200,6 +240,7 @@ The second line comes at the start of the next movement.
 | `build_test.fern` | The land and the sea at their places, the languages of the names, damaged tiles, and the room of the names. |
 | `places_test.fern` | The search. |
 | `map_test.fern` | The app on a simulated phone. |
+| `download_test.fern` | The map file of an area, a download that stops and goes on, the answers of a server, and a download in the app. |
 | `hierarchy_test.fern` | The fastest ways, against a plain search on random graphs. |
 | `route_test.fern` | The roads of a tile, the trips and their steps, the file of the roads, the road of a car, and a drive. |
 | `gpu_test.fern` | The pixels of the map and of the line of a trip, with the OpenGL ES of Mesa. |
@@ -219,4 +260,4 @@ voice must read the next turn.
 - A search in the names of a region, such as its streets.
 - Icons for the points of interest. The map shows their names.
 - Terrain, satellite pictures and 3D buildings.
-- A download of a region in the app.
+- A download that goes on while the window of the app is away for a long time.

@@ -44,6 +44,13 @@ func TestAndroidMapRoute(t *testing.T) {
 	runAppSuite(t, mapApp, "route_test.fern")
 }
 
+// download_test.fern gets the map of an area from an archive: the tiles of the
+// new file, a download that stops and goes on, the answers of a server, and the
+// whole way in the app.
+func TestAndroidMapDownload(t *testing.T) {
+	runAppSuite(t, mapApp, "download_test.fern")
+}
+
 // hierarchy_test.fern compares the shortest routes of the contraction hierarchy
 // with those of a plain search, on random graphs.
 func TestAndroidMapHierarchy(t *testing.T) {
@@ -83,12 +90,12 @@ func TestAndroidMapApk(t *testing.T) {
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.map", "Fern Map", "dev.fern.map.Main", "android.intent.action.VIEW", "application/vnd.pmtiles", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "dev.fern.map.Drive", "android.permission.FOREGROUND_SERVICE_LOCATION"} {
+	for _, s := range []string{"dev.fern.map", "Fern Map", "dev.fern.map.Main", "android.intent.action.VIEW", "application/vnd.pmtiles", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "dev.fern.map.Drive", "android.permission.FOREGROUND_SERVICE_LOCATION", "android.permission.INTERNET"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	if n := bytes.Count(man, utf16le("android.permission.")); n != 5 {
-		t.Errorf("the manifest names %d permissions, want 5", n)
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 6 {
+		t.Errorf("the manifest names %d permissions, want 6", n)
 	}
 }
