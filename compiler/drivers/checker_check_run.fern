@@ -156,12 +156,12 @@ function test_module_verdicts(): test.TestOutcome {
   test.pass()
 }
 
-// The type that the checker writes on the receiver of the call that `main`
-// returns in src.
-function returned_receiver_type(src: string): string {
+// The type that the checker writes on the receiver of the call or of the field
+// read that the function `name` returns in src.
+function returned_receiver_type(src: string, name: string): string {
   let mod = checker.annotate_module(parser.parse_module(lexer.tokenize(src)));
   for fd in mod.funcs {
-    if fd.name != "main" {
+    if fd.name != name {
       continue;
     }
     for st in fd.body {
@@ -171,6 +171,9 @@ function returned_receiver_type(src: string): string {
             return fa.obj_ty;
           }
         }
+        if let ast.ExprFieldAccess(fa) = r.value {
+          return fa.obj_ty;
+        }
       }
     }
   }
@@ -178,13 +181,21 @@ function returned_receiver_type(src: string): string {
 }
 
 function test_receiver_types(): test.TestOutcome {
-  let plain = returned_receiver_type("function (s: string) size(): i32 { return 2; } function main(): i32 { let v: string = \"ab\"; return v.size(); }");
+  let plain = returned_receiver_type("function (s: string) size(): i32 { return 2; } function main(): i32 { let v: string = \"ab\"; return v.size(); }", "main");
   if plain != "string" {
     return test.fail("the receiver of v.size() has the type \"" + plain + "\", want \"string\"");
   }
-  let generic = returned_receiver_type("struct Box[T] { v: T } function (b: Box[T]) held(): T { return b.v; } function main(): i32 { let b = Box { v: 7 }; return b.held(); }");
+  let generic = returned_receiver_type("struct Box[T] { v: T } function (b: Box[T]) held(): T { return b.v; } function main(): i32 { let b = Box { v: 7 }; return b.held(); }", "main");
   if generic != "Box[i32]" {
     return test.fail("the receiver of b.held() has the type \"" + generic + "\", want \"Box[i32]\"");
+  }
+  let template = returned_receiver_type("struct Box[T] { v: T } function unbox[T](b: Box[T]): T { return b.v; } function main(): i32 { return unbox(Box { v: 7 }); }", "unbox");
+  if template != "Box[0_T]" {
+    return test.fail("the receiver of b.v in a generic function has the type \"" + template + "\", want \"Box[0_T]\"");
+  }
+  let elements = returned_receiver_type("function count[T](xs: T[]): i32 { return xs.len(); } function main(): i32 { return count([1, 2]); }", "count");
+  if elements != "0_T[]" {
+    return test.fail("the receiver of xs.len() in a generic function has the type \"" + elements + "\", want \"0_T[]\"");
   }
   test.pass()
 }
