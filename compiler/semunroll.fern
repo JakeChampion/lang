@@ -5,17 +5,6 @@ import "./sourcepos";
 import "./typeinfo";
 import "./util";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 
 // A counted loop that runs straight through, with a constant start, bound and
 // step on an i32 induction variable, becomes straight-line code. Each copy of

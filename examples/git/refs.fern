@@ -17,7 +17,6 @@ import "./config";
 import "./dircache";
 import "./filterproc";
 import "../../coreutils/lib/pwdb";
-import "../../coreutils/lib/canon";
 import "./objects";
 import "./store";
 
