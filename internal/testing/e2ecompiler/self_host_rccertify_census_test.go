@@ -869,6 +869,7 @@ function map_inc(own xs: List): List {
   }
 }
 
+@noinline
 function build(n: i32): List {
   if (n == 0) { return Nil; }
   return Cons(n, build(n - 1));
