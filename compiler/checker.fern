@@ -21830,6 +21830,19 @@ function float_operands(e: ast.Expr): ast.Expr[] {
   []
 }
 
+// float_leaves adds to acc the operands of the arithmetic e, and of each
+// operand that is arithmetic too.
+function float_leaves(e: ast.Expr, own acc: ast.Expr[]): ast.Expr[] {
+  let operands = float_operands(e);
+  if operands.len() == 0 {
+    return acc.append(e);
+  }
+  for operand in operands {
+    acc = float_leaves(operand, acc);
+  }
+  acc
+}
+
 function vb_numeric_recovery(body: ast.Stmt[], want: typeinfo.Type, s: Scope): bool {
   if !is_integer(want) && !is_float(want) {
     return false;
@@ -61934,8 +61947,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       }
     }
   }
-  if is_float(want) && lit_open_call_arithmetic(e, s) {
-    return lit_float_operands_demand(e, want, s, st);
+  let (arithmetic, open) = lit_arithmetic_demand(e, want, s, st);
+  if open {
+    return arithmetic;
   }
   if is_float(want) && lit_local_in_float_block(e, s, st) {
     return lit_other_demand(e, want, s, st);
@@ -62081,6 +62095,30 @@ function lit_call_operands(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     return st;
   }
   if lit_open_call_arithmetic(e, s) { lit_operands_beside(e, s, st, k) } else { st }
+}
+
+// lit_arithmetic_demand gives the float type want to the operands of the
+// arithmetic e on a generic call that only integer literals bind. It is false
+// when e is not such arithmetic, or when want is not a float.
+function lit_arithmetic_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): (LitInfer, bool) {
+  if !is_float(want) || float_operands(e).len() == 0 {
+    return (st, false);
+  }
+  let open = lit_open_call_arithmetic(e, s);
+  let negation = float_operands(e).len() == 1;
+  if settled_number(want) && number_lambda_call(e) && (negation || literal_lambda_args(e, s)) {
+    // The literal result of a lambda has a group only in the scope of seeded.
+    let seeded = lit_seed_lambda_args(e, s, st);
+    if !open && !lit_open_call_arithmetic(e, lit_keyed(s, seeded)) {
+      return (st, false);
+    }
+    // The leaves take want with no new question for each operator.
+    for leaf in float_leaves(e, []) {
+      seeded = lit_demand(leaf, want, s, seeded);
+    }
+    return (seeded, true);
+  }
+  if open { (lit_float_operands_demand(e, want, s, st), true) } else { (st, false) }
 }
 
 // lit_float_operands_demand gives the float type want to each operand of the
@@ -63638,6 +63676,23 @@ function number_lambda_call(e: ast.Expr): bool {
   false
 }
 
+// literal_lambda_args is true when each lambda argument of a call in the
+// arithmetic e returns only literals. An integer literal local that a lambda
+// returns does not become a float beside an operator.
+function literal_lambda_args(e: ast.Expr, s: Scope): bool {
+  let operand = signed_operand(e);
+  if let ast.ExprBinary(b) = operand {
+    return literal_lambda_args(b.left, s) && literal_lambda_args(b.right, s);
+  }
+  if let ast.ExprLambda(lm) = operand {
+    return lit_literal_returns_in(lm.body, s);
+  }
+  if let ast.ExprCall(c) = operand {
+    return ast.is_value_block(c) || c.args.all((a: ast.Expr): bool => literal_lambda_args(a, s));
+  }
+  true
+}
+
 // float_root_at_integer is true when the array literal that the steps of e
 // start from has a float at an integer part of want.
 function float_root_at_integer(e: ast.Expr, want: typeinfo.TypeArray, s: Scope): bool {
@@ -63732,11 +63787,54 @@ function lit_demand_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer)
   if type_eq(t, typeinfo.t_i32()) && lit_integer_read(other, s) { st } else { demand_typed(e, t, s, st) }
 }
 
+// lit_lambda_call_beside gives the type that the operand e takes from the other
+// operand: that of its first leaf with a settled number type. It is None when e
+// does not hold a generic call that only integer literals and the literal result
+// of a lambda bind.
+function lit_lambda_call_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): Option[typeinfo.Type] {
+  if !number_lambda_call(e) {
+    return None;
+  }
+  for leaf in float_leaves(other, []) {
+    let t = check_expr(leaf, s);
+    if settled_number(t) && !lit_open_leaf(leaf, s, st) {
+      return if lit_lambda_arithmetic(e, s, st) { Some(t) } else { None };
+    }
+  }
+  None
+}
+
+// lit_open_leaf is true when only literals give the operand e its type. The
+// literal result of a lambda in e is open only after the lambda is seeded.
+function lit_open_leaf(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  if open_tree(e, s) {
+    return true;
+  }
+  if !number_lambda_call(e) {
+    return false;
+  }
+  let at = lit_keyed(s, lit_seed_lambda_args(e, s, st));
+  open_tree(e, at) || !settled_number(check_expr(e, at))
+}
+
+// lit_lambda_arithmetic is true for a generic call that only integer literals
+// and the literal result of a lambda bind, such as `two(None, () => 4)`, and
+// for arithmetic on one. That result has a group only after the lambda is seeded.
+function lit_lambda_arithmetic(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  number_lambda_call(e) && literal_lambda_args(e, s) && (lit_open_integer(e, s) || lit_open_integer(e, lit_keyed(s, lit_seed_lambda_args(e, s, st))))
+}
+
 // lit_binary infers the operands of b. opened is true when the walk of an outer
 // operator opened the calls that the operands read.
 function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): LitInfer {
   if !ast.gives_integer(b.op) && !ast.is_comparison(b.op) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
+  }
+  if let Some(t) = lit_lambda_call_beside(b.left, b.right, s, st) {
+    return lit_operand(b.right, s, lit_demand(b.left, t, s, st));
+  }
+  if let Some(t) = lit_lambda_call_beside(b.right, b.left, s, st) {
+    return lit_demand(b.right, t, s, lit_operand(b.left, s, st));
   }
   if ast.is_comparison(b.op) {
     let (joined, found) = lit_compared_join(b, s, st);
@@ -64146,8 +64244,9 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
   if is_float(want) && keeps_integer(e) {
     return lit_expr(e, s, st);
   }
-  if is_float(want) && lit_open_call_arithmetic(e, s) {
-    return lit_float_operands_demand(e, want, s, st);
+  let (arithmetic, open) = lit_arithmetic_demand(e, want, s, st);
+  if open {
+    return arithmetic;
   }
   let (seed, ids, at) = lit_whole_tree_at(e, s, gcall_linked(e, s, st));
   if seed {
@@ -67215,7 +67314,7 @@ function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, s
     if let Some(inner) = nested_branch_value(r.value) {
       return lit_float_call_tails(inner.body, want, lambda_body_scope(inner, cur), st);
     }
-    if !float_literal_tree(r.value) && float_open_tree(r.value, cur) {
+    if !float_literal_tree(r.value) && (float_open_tree(r.value, cur) || lit_lambda_arithmetic(r.value, cur, st)) {
       return demand_open(r.value, want, cur, st);
     }
     return st;
