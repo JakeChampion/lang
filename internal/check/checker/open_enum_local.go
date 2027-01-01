@@ -317,6 +317,15 @@ func (c *checker) markLetJoins(e ast.Expr) {
 	}
 }
 
+// markReadJoins is markLetJoins for the array or tuple literal e that a read
+// takes a part of. The place of the read decides the type of the join.
+func (c *checker) markReadJoins(e ast.Expr) {
+	switch e.(type) {
+	case *ast.ArrayLit, *ast.TupleLit:
+		c.markLetJoins(e)
+	}
+}
+
 // markReadCallArgs is markLetJoins for the arguments of the call that a read
 // such as `two(t, [5000000000])[0]` takes a part of. The type of the let gives
 // the call its type arguments.
