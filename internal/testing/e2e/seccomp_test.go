@@ -247,7 +247,8 @@ function main(): i32 {
     print("caught");
     return 0;
 }`},
-		{"pseudo-terminal", `import "std/io";
+		{"pseudo-terminal", `import "std/errno";
+import "std/io";
 import "std/pty";
 import "std/process";
 function main(): i32 {
@@ -257,7 +258,7 @@ function main(): i32 {
     let Ok(forked) = process.fork() else { return 3; };
     let process.InParent(pid) = forked else {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(4); } }
-        exit(0 - pty.new_session(0));
+        match (pty.new_session(p.slave)) { Ok(_) => { exit(0); }, Err(e) => { exit(errno.of(e)); } }
     };
     let code: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     let _ = p.r.close();

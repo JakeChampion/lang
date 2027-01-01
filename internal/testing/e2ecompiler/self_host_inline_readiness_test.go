@@ -61,8 +61,9 @@ function main(): i32 {
 // count passes a word read out of its parameter to a call, so no caller
 // takes its body. low, mid and top are each called one time, and each must
 // still go into its caller.
-const inlineRefusedCalleeProgram = `@noinline function probe(n: i32): i32 { return n; }
-function count(b: usize[]): i32 { return probe(buf_len(b[0])); }
+const inlineRefusedCalleeProgram = `@noinline function byte_at(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
+@noinline function probe(n: i32): i32 { return n; }
+function count(b: usize[]): i32 { return probe(byte_at(b[0])); }
 function low(b: usize[], set: i32[]): i32 {
   if (set[1] > 100) { return 0 - 1; }
   return count(b) + set[0];
@@ -85,14 +86,14 @@ function top(b: usize[], set: i32[]): i32 {
 }
 @noinline function make(h: usize): usize[] { return [h]; }
 function main(): i32 {
-  let h: usize = buf_new(8);
-  buf_push_byte(h, 1);
+  let h: usize = unsafe { __alloc(8) };
+  unsafe { __store_u8(h, 1); }
   let b: usize[] = make(h);
   let sum = 0;
   for i in 0..1000 {
     sum += round(b, i);
   }
-  buf_free(h);
+  unsafe { __free(h, 8); }
   print(sum);
   return 0;
 }
@@ -102,12 +103,13 @@ function main(): i32 {
 // plan keeps the record for as long as the word lives, so count goes into
 // its caller.
 const inlineOwnedWordProgram = `import "core/mem";
+@noinline function byte_at(h: usize): i32 { unsafe { return __load_u8(h) as i32; } }
 struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function (self: Blk) drop(): () { buf_push_byte(self.h, 9); }
+  function (self: Blk) drop(): () { unsafe { __store_u8(self.h, 9); } }
 }
 @noinline function probe(n: i32): i32 { return n; }
-function count(b: Blk): i32 { return probe(buf_len(b.h)); }
+function count(b: Blk): i32 { return probe(byte_at(b.h)); }
 function low(b: Blk, set: i32[]): i32 {
   if (set[1] > 100) { return 0 - 1; }
   return count(b) + set[0];
@@ -130,14 +132,14 @@ function top(b: Blk, set: i32[]): i32 {
 }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
 function main(): i32 {
-  let h: usize = buf_new(8);
-  buf_push_byte(h, 1);
+  let h: usize = unsafe { __alloc(8) };
+  unsafe { __store_u8(h, 1); }
   let b: Blk = make(h);
   let sum = 0;
   for i in 0..1000 {
     sum += round(b, i);
   }
-  buf_free(h);
+  unsafe { __free(h, 8); }
   print(sum);
   return 0;
 }

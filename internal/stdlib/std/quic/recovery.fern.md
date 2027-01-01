@@ -102,7 +102,7 @@ pub enum Resend {
 pub struct Sent { pn: i64, at: time.Instant, size: i32, ack_eliciting: bool, in_flight: bool, ect: bool, resend: Resend[] }
 
 // ce is the largest ECN-CE count the peer has reported for the space.
-struct Space { sent: Sent[], largest_acked: i64, loss_time: i64, last_ack_eliciting: i64, ce: i64 }
+struct Space { sent: Sent[], largest_acked: Option[i64], loss_time: i64, last_ack_eliciting: i64, ce: i64 }
 
 pub struct Recovery {
   spaces: Space[],
@@ -135,7 +135,7 @@ pub struct Recovery {
 ```fern
 <<4 pub function new(max_datagram: i32, server: bool): Recovery>>=
 pub function new(max_datagram: i32, server: bool): Recovery {
-  let empty = Space { sent: [], largest_acked: -1i64, loss_time: 0 as i64, last_ack_eliciting: 0 as i64, ce: 0 as i64 };
+  let empty = Space { sent: [], largest_acked: None, loss_time: 0 as i64, last_ack_eliciting: 0 as i64, ce: 0 as i64 };
   let md = max_datagram as i64;
   let window = 14720;
   if window < 2 * md {
@@ -236,9 +236,17 @@ function (r: Recovery) __ecn_marks(space: PacketSpace, ack: frames.Ack, sent: i6
   Recovery { ...r, spaces: r.spaces.with(space.index(), Space { ...s, ce: e.ce }) }.__congestion_event(sent, now)
 }
 
+// __past says whether `pn` is above the largest acknowledged packet number.
+function __past(pn: i64, largest_acked: Option[i64]): bool {
+  let Some(largest) = largest_acked else {
+    return true;
+  };
+  pn > largest
+}
+
 // largest_acked is the largest packet number the peer has acknowledged in
-// the space, or -1.
-pub function (r: Recovery) largest_acked(space: PacketSpace): i64 {
+// the space.
+pub function (r: Recovery) largest_acked(space: PacketSpace): Option[i64] {
   r.spaces[space.index()].largest_acked
 }
 
@@ -248,8 +256,8 @@ pub function (r: Recovery) outcome_taken(): Recovery {
 
 function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space {
   let top = s.largest_acked;
-  if largest > top {
-    top = largest;
+  if __past(largest, top) {
+    top = Some(largest);
   }
   if !any {
     return Space { ...s, largest_acked: top };
@@ -390,7 +398,10 @@ function __lost_of(s: Space, lost_before: i64): Sent[] {
 }
 
 function __is_lost(s: Space, p: Sent, lost_before: i64): bool {
-  p.pn <= s.largest_acked && (time.instant_nanos(p.at) <= lost_before || s.largest_acked >= p.pn + PACKET_THRESHOLD)
+  let Some(largest) = s.largest_acked else {
+    return false;
+  };
+  p.pn <= largest && (time.instant_nanos(p.at) <= lost_before || largest >= p.pn + PACKET_THRESHOLD)
 }
 
 function (s: Space) __past_loss(lost_before: i64, delay: i64): Space {
@@ -400,7 +411,7 @@ function (s: Space) __past_loss(lost_before: i64, delay: i64): Space {
     if !__is_lost(s, p, lost_before) {
       kept = kept.append(p);
       let due = time.instant_nanos(p.at) + delay;
-      if p.pn <= s.largest_acked && (loss_time == 0 || due < loss_time) {
+      if !__past(p.pn, s.largest_acked) && (loss_time == 0 || due < loss_time) {
         loss_time = due;
       }
     }
@@ -451,22 +462,22 @@ function (r: Recovery) __persistent(lost: Sent[]): bool {
   if r.first_rtt_sample == 0 {
     return false;
   }
-  let first = -1i64;
-  let last = -1i64;
+  let span: Option[(i64, i64)] = None;
   for p in lost {
     if !p.ack_eliciting {
       continue;
     }
     let at = time.instant_nanos(p.at);
-    if first < 0 || at < first {
-      first = at;
-    }
-    if at > last {
-      last = at;
-    }
+    span = match span {
+      Some((first, last)) => Some((if at < first { at } else { first }, __max(last, at))),
+      None => Some((at, at)),
+    };
   }
+  let Some((first, last)) = span else {
+    return false;
+  };
   let duration = (r.smoothed_rtt + __max(4 * r.rttvar, GRANULARITY.as_nanos()) + r.max_ack_delay) * PERSISTENT_CONGESTION_THRESHOLD;
-  first >= 0 && last - first > duration
+  last - first > duration
 }
 
 function __max(a: i64, b: i64): i64 {

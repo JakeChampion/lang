@@ -1,6 +1,7 @@
 import "./sysreg";
 import "./util";
 import "./gas";
+import "std/builder";
 import "std/string";
 import "std/option";
 import "core/cmp";
@@ -686,28 +687,28 @@ function x86_movabsq(own buf: i32[], reg: i32, imm: i64): i32[] {
 }
 
 function x86_mov_load_rip_label(own a: X86Asm, dst: i32, name: string): X86Asm {
-  buf_push_byte(a.code, x86_rex(1, dst, 0, 0));
-  buf_push_byte(a.code, 139);
-  buf_push_byte(a.code, x86_modrm(0, dst, 5));
+  a.code.push_byte(x86_rex(1, dst, 0, 0));
+  a.code.push_byte(139);
+  a.code.push_byte(x86_modrm(0, dst, 5));
   x86_rip_offset(a, name, 0)
 }
 
 function x86_movl_load_rip_label(own a: X86Asm, dst: i32, name: string): X86Asm {
   util.push_bytes(a.code, x86_rex_opt([], dst, 0, 0));
-  buf_push_byte(a.code, 139);
-  buf_push_byte(a.code, x86_modrm(0, dst, 5));
+  a.code.push_byte(139);
+  a.code.push_byte(x86_modrm(0, dst, 5));
   x86_rip_offset(a, name, 0)
 }
 
 function x86_store_imm_rip_label(own a: X86Asm, opcode: i32, w: i32, name: string, imm: i32, imm_bytes: i32): X86Asm {
   if w != 0 {
-    buf_push_byte(a.code, x86_rex(1, 0, 0, 0));
+    a.code.push_byte(x86_rex(1, 0, 0, 0));
   }
-  buf_push_byte(a.code, opcode);
-  buf_push_byte(a.code, x86_modrm(0, 0, 5));
+  a.code.push_byte(opcode);
+  a.code.push_byte(x86_modrm(0, 0, 5));
   a = x86_rip_offset(a, name, imm_bytes);
   if imm_bytes == 1 {
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   util.push_bytes(a.code, util.le32([], imm));
@@ -724,18 +725,18 @@ function x86_fix_tail(a: X86Asm, patch_off: i32): i32 {
 }
 
 function x86_mov_store_rip_label(own a: X86Asm, src: i32, name: string): X86Asm {
-  buf_push_byte(a.code, x86_rex(1, src, 0, 0));
-  buf_push_byte(a.code, 137);
-  buf_push_byte(a.code, x86_modrm(0, src, 5));
+  a.code.push_byte(x86_rex(1, src, 0, 0));
+  a.code.push_byte(137);
+  a.code.push_byte(x86_modrm(0, src, 5));
   x86_rip_offset(a, name, 0)
 }
 
 function x86_movl_store_rip_label(own a: X86Asm, src: i32, name: string): X86Asm {
   if src >= 8 {
-    buf_push_byte(a.code, x86_rex(0, src, 0, 0));
+    a.code.push_byte(x86_rex(0, src, 0, 0));
   }
-  buf_push_byte(a.code, 137);
-  buf_push_byte(a.code, x86_modrm(0, src, 5));
+  a.code.push_byte(137);
+  a.code.push_byte(x86_modrm(0, src, 5));
   x86_rip_offset(a, name, 0)
 }
 
@@ -895,7 +896,7 @@ function x86_rel_to(target_off: i32, patch_off: i32): i32 {
 }
 
 pub struct X86Asm {
-  code: usize,
+  code: builder.Builder,
   text: u8[],
   rodata: i32[],
   ro: i32[],
@@ -931,11 +932,11 @@ pub struct X86Asm {
   lab_head: i32[],
   lab_tail: i32[],
   lab_next: i32[],
-  fixq: usize,
+  fixq: builder.Builder,
   fix_names: string[],
   fixes: u8[],
   relaxing: bool,
-  brq: usize,
+  brq: builder.Builder,
   br_offs: i32[],
   br_hi: i32[],
   br_names: string[],
@@ -951,12 +952,12 @@ pub struct X86Asm {
 }
 
 function x86_asm_new(): X86Asm {
-  X86Asm { code: buf_new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: 0 as usize, fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: 0 as usize, br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 function x86_asm_new_prepared(labs: GasLabels): X86Asm {
   let n = labs.names.len() + labs.nids;
-  X86Asm { code: buf_new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: 0 as usize, fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: 0 as usize, br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 pub function x86_eh_frame(a: X86Asm, text_vaddr: i64, eh_vaddr: i64): i32[] {
@@ -1034,7 +1035,7 @@ function x86_place_label(own a: X86Asm, idx: i32, sec: gas.Section, off: i32): X
 }
 
 function x86_label(own a: X86Asm, name: string): X86Asm {
-  let off = buf_len(a.code);
+  let off = a.code.len();
   x86_add_label(a, name, gas.TextSection, off)
 }
 
@@ -1042,7 +1043,7 @@ function x86_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
   if idx < 0 {
     return x86_label(a, name);
   }
-  let off = buf_len(a.code);
+  let off = a.code.len();
   a = x86_place_label(a, idx, gas.TextSection, off);
   let n = a.pads.len();
   if n > 0 && a.pads[n - 5] + a.pads[n - 4] == off {
@@ -1280,12 +1281,12 @@ function x86_unsigned_value(token: string, limit: i64): i64 {
 }
 
 function x86_queue_rel32_at(own a: X86Asm, name: string, idx: i32): X86Asm {
-  let at = buf_len(a.code) - 4;
+  let at = a.code.len() - 4;
   x86_queue_fixup_at(a, at, 4, name, idx)
 }
 
 function x86_queue_abs32_at(own a: X86Asm, name: string, idx: i32): X86Asm {
-  let at = buf_len(a.code) - 4;
+  let at = a.code.len() - 4;
   X86Asm { ...a, afix_offs: a.afix_offs.append(at), afix_names: a.afix_names.append(name), afix_idx: a.afix_idx.append(idx) }
 }
 
@@ -1302,16 +1303,13 @@ function x86_queue_fixup_at(own a: X86Asm, at: i32, width: i32, name: string, id
   if width == 1 {
     hi |= 1;
   }
-  if a.fixq == 0 as usize {
-    a = X86Asm { ...a, fixq: buf_new(8192) };
-  }
-  buf_push_u64(a.fixq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
+  a.fixq.push_u64((hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
   a
 }
 
 function x86_br_count(a: X86Asm): i32 {
-  if a.brq != 0 as usize {
-    return buf_len(a.brq) / 8;
+  if a.brq.len() > 0 {
+    return a.brq.len() / 8;
   }
   a.br_offs.len()
 }
@@ -1354,17 +1352,14 @@ function x86_branch_record(own a: X86Asm, at: i32, name: string, idx: i32, short
   if short {
     hi |= 1;
   }
-  if a.brq == 0 as usize {
-    a = X86Asm { ...a, brq: buf_new(8192) };
-  }
-  buf_push_u64(a.brq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
+  a.brq.push_u64((hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
   a
 }
 
 function x86_lea_rip_label(own a: X86Asm, dst: i32, name: string): X86Asm {
-  buf_push_byte(a.code, x86_rex(1, dst, 0, 0));
-  buf_push_byte(a.code, 141);
-  buf_push_byte(a.code, x86_modrm(0, dst, 5));
+  a.code.push_byte(x86_rex(1, dst, 0, 0));
+  a.code.push_byte(141);
+  a.code.push_byte(x86_modrm(0, dst, 5));
   x86_rip_offset(a, name, 0)
 }
 
@@ -1374,28 +1369,28 @@ function x86_jcc_label(own a: X86Asm, cc: i32, name: string): X86Asm {
 
 function x86_jcc_label_at(own a: X86Asm, cc: i32, name: string, idx: i32): X86Asm {
   if a.relaxing {
-    buf_push_byte(a.code, 112 + (cc & 15));
-    buf_push_byte(a.code, 0);
-    let at = buf_len(a.code) - 1;
+    a.code.push_byte(112 + (cc & 15));
+    a.code.push_byte(0);
+    let at = a.code.len() - 1;
     a = x86_queue_fixup_at(a, at, 1, name, idx);
     return x86_branch_record(a, at, name, idx, true);
   }
   util.push_bytes(a.code, x86_jcc_rel32([], cc, 0));
-  let at4 = buf_len(a.code) - 4;
+  let at4 = a.code.len() - 4;
   a = x86_queue_rel32_at(a, name, idx);
   x86_branch_record(a, at4, name, idx, false)
 }
 
 function x86_jmp_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
   if a.relaxing {
-    buf_push_byte(a.code, 235);
-    buf_push_byte(a.code, 0);
-    let at = buf_len(a.code) - 1;
+    a.code.push_byte(235);
+    a.code.push_byte(0);
+    let at = a.code.len() - 1;
     a = x86_queue_fixup_at(a, at, 1, name, idx);
     return x86_branch_record(a, at, name, idx, true);
   }
   util.push_bytes(a.code, x86_jmp_rel32([], 0));
-  let at4 = buf_len(a.code) - 4;
+  let at4 = a.code.len() - 4;
   a = x86_queue_rel32_at(a, name, idx);
   x86_branch_record(a, at4, name, idx, false)
 }
@@ -1617,18 +1612,15 @@ function x86_fold_ro(own a: X86Asm): X86Asm {
 }
 
 function x86_take(own a: X86Asm): X86Asm {
-  let code = buf_take_bytes(a.code);
-  buf_free(a.code);
-  a = X86Asm { ...a, code: 0 as usize, text: code };
-  if a.fixq != 0 as usize {
-    let fq = buf_take_bytes(a.fixq);
-    buf_free(a.fixq);
-    a = X86Asm { ...a, fixq: 0 as usize, fixes: fq };
+  let code = a.code.take_bytes();
+  a = X86Asm { ...a, text: code };
+  if a.fixq.len() > 0 {
+    let fq = a.fixq.take_bytes();
+    a = X86Asm { ...a, fixes: fq };
   }
-  if a.brq != 0 as usize {
-    let bq = x86_le32_split(buf_take_bytes(a.brq));
-    buf_free(a.brq);
-    a = X86Asm { ...a, brq: 0 as usize, br_offs: bq.lo, br_hi: bq.hi };
+  if a.brq.len() > 0 {
+    let bq = x86_le32_split(a.brq.take_bytes());
+    a = X86Asm { ...a, br_offs: bq.lo, br_hi: bq.hi };
   }
   a
 }
@@ -2121,11 +2113,11 @@ function x86_gas_movq_creg(own a: X86Asm, src: string, dst: string): X86Asm {
   }
   let rex = cr / 8 * 4 + gpr / 8;
   if rex != 0 {
-    buf_push_byte(a.code, 64 + rex);
+    a.code.push_byte(64 + rex);
   }
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, op);
-  buf_push_byte(a.code, 192 + cr % 8 * 8 + gpr % 8);
+  a.code.push_byte(15);
+  a.code.push_byte(op);
+  a.code.push_byte(192 + cr % 8 * 8 + gpr % 8);
   a
 }
 
@@ -2142,10 +2134,10 @@ function x86_gas_movq(own a: X86Asm, src: string, dst: string): X86Asm {
       if !x86_gas_mem_ok(xm) {
         return x86_gas_bad(a, "movq " + src + ", " + dst);
       }
-      buf_push_byte(a.code, 102);
+      a.code.push_byte(102);
       util.push_bytes(a.code, x86_gas_mem_rex([], 64, x86_gas_xmm(dst), xm, false));
-      buf_push_byte(a.code, 15);
-      buf_push_byte(a.code, 110);
+      a.code.push_byte(15);
+      a.code.push_byte(110);
       return x86_gas_membytes(a, x86_gas_xmm(dst), xm, 0);
     }
     let gs = x86_gas_reg(src);
@@ -2161,10 +2153,10 @@ function x86_gas_movq(own a: X86Asm, src: string, dst: string): X86Asm {
       if !x86_gas_mem_ok(xm2) {
         return x86_gas_bad(a, "movq " + src + ", " + dst);
       }
-      buf_push_byte(a.code, 102);
+      a.code.push_byte(102);
       util.push_bytes(a.code, x86_gas_mem_rex([], 64, x86_gas_xmm(src), xm2, false));
-      buf_push_byte(a.code, 15);
-      buf_push_byte(a.code, 126);
+      a.code.push_byte(15);
+      a.code.push_byte(126);
       return x86_gas_membytes(a, x86_gas_xmm(src), xm2, 0);
     }
     let gd = x86_gas_reg(dst);
@@ -2189,15 +2181,15 @@ function x86_gas_movq_fs(own a: X86Asm, src: string, dst: string): X86Asm {
     return x86_gas_bad(a, "movq " + src + ", " + dst);
   }
   let d = x86_gas_atoi(at);
-  buf_push_byte(a.code, 100);
-  buf_push_byte(a.code, 72 + r / 8 * 4);
-  buf_push_byte(a.code, 139);
-  buf_push_byte(a.code, r % 8 * 8 + 4);
-  buf_push_byte(a.code, 37);
-  buf_push_byte(a.code, d & 255);
-  buf_push_byte(a.code, d >> 8 & 255);
-  buf_push_byte(a.code, d >> 16 & 255);
-  buf_push_byte(a.code, d >> 24 & 255);
+  a.code.push_byte(100);
+  a.code.push_byte(72 + r / 8 * 4);
+  a.code.push_byte(139);
+  a.code.push_byte(r % 8 * 8 + 4);
+  a.code.push_byte(37);
+  a.code.push_byte(d & 255);
+  a.code.push_byte(d >> 8 & 255);
+  a.code.push_byte(d >> 16 & 255);
+  a.code.push_byte(d >> 24 & 255);
   a
 }
 
@@ -2864,9 +2856,9 @@ function x86_gas_port(own a: X86Asm, mnem: string, l: GasLine): X86Asm {
     return x86_gas_bad(a, mnem + " " + l.rest);
   }
   if l.ext > 255 {
-    buf_push_byte(a.code, l.ext >> 8);
+    a.code.push_byte(l.ext >> 8);
   }
-  buf_push_byte(a.code, l.ext & 255);
+  a.code.push_byte(l.ext & 255);
   a
 }
 
@@ -2936,7 +2928,7 @@ function x86_rip_offset(own a: X86Asm, name: string, tail: i32): X86Asm {
     None => {}
   }
   util.push_bytes(a.code, util.le32([], 0));
-  let patch_off = buf_len(a.code) - 4;
+  let patch_off = a.code.len() - 4;
   a = x86_queue_fixup(a, patch_off, 4, name);
   if tail > 0 {
     a = X86Asm { ...a, fix_tail_offs: a.fix_tail_offs.append(patch_off) };
@@ -2947,7 +2939,7 @@ function x86_rip_offset(own a: X86Asm, name: string, tail: i32): X86Asm {
 
 function x86_gas_membytes(own a: X86Asm, reg: i32, m: GasMem, tail: i32): X86Asm {
   if m.is_rip {
-    buf_push_byte(a.code, x86_modrm(0, reg, 5));
+    a.code.push_byte(x86_modrm(0, reg, 5));
     return x86_rip_offset(a, m.label, tail);
   }
   util.push_bytes(a.code, x86_byte_mem_operand([], reg, m.base, m.has_index, m.index, m.scale, m.disp));
@@ -2962,9 +2954,9 @@ function x86_gas_mem_op(own a: X86Asm, size: i32, op0f: bool, op: i32, reg: i32,
   util.push_bytes(a.code, x86_osz([], size));
   util.push_bytes(a.code, x86_gas_mem_rex([], size, reg, m, force8));
   if op0f {
-    buf_push_byte(a.code, 15);
+    a.code.push_byte(15);
   }
-  buf_push_byte(a.code, op);
+  a.code.push_byte(op);
   x86_gas_membytes(a, reg, m, tail)
 }
 
@@ -3177,7 +3169,7 @@ function x86_gas_mov_rm(own a: X86Asm, mnem: string, size: i32, src: string, dst
       }
       a = x86_gas_mem_op(a, size, false, x86_opsel(198, size), 0, mi, false, tail);
       if size == 8 {
-        buf_push_byte(a.code, imm & 255);
+        a.code.push_byte(imm & 255);
         return a;
       }
       util.push_bytes(a.code, x86_imm_wide([], size, imm));
@@ -3199,11 +3191,11 @@ function x86_gas_mov_rm(own a: X86Asm, mnem: string, size: i32, src: string, dst
     util.push_bytes(a.code, x86_osz([], size));
     util.push_bytes(a.code, x86_rex_r([], size, rd));
     if size == 8 {
-      buf_push_byte(a.code, 176 + (rd & 7));
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(176 + (rd & 7));
+      a.code.push_byte(imm & 255);
       return a;
     }
-    buf_push_byte(a.code, 184 + (rd & 7));
+    a.code.push_byte(184 + (rd & 7));
     util.push_bytes(a.code, x86_imm_wide([], size, imm));
     return a;
   }
@@ -3545,7 +3537,7 @@ function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: 
       bs = m.base >= 8;
     }
     util.push_bytes(a.code, x86_vex([], reg >= 8, ix, bs, mmmmm, w, vvvv, l, pp));
-    buf_push_byte(a.code, op);
+    a.code.push_byte(op);
     return x86_gas_membytes(a, reg, m, tail);
   }
   let rv = x86_gas_vreg(rm);
@@ -3554,8 +3546,8 @@ function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: 
   }
   let rr = rv & 15;
   util.push_bytes(a.code, x86_vex([], reg >= 8, false, rr >= 8, mmmmm, w, vvvv, l, pp));
-  buf_push_byte(a.code, op);
-  buf_push_byte(a.code, x86_modrm(3, reg, rr));
+  a.code.push_byte(op);
+  a.code.push_byte(x86_modrm(3, reg, rr));
   a
 }
 
@@ -3586,8 +3578,8 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
     }
     util.push_bytes(a.code, x86_vex([], qd >= 8, false, qs >= 8, 1, true, 0, false, 1));
-    buf_push_byte(a.code, 110);
-    buf_push_byte(a.code, x86_modrm(3, qd & 7, qs & 7));
+    a.code.push_byte(110);
+    a.code.push_byte(x86_modrm(3, qd & 7, qs & 7));
     return a;
   }
   if mnem == "vbroadcasti128" {
@@ -3612,8 +3604,8 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
     }
     let bd = bv & 15;
     util.push_bytes(a.code, x86_vex([], bd >= 8, false, bx >= 8, 2, false, 0, bv >= 16, 1));
-    buf_push_byte(a.code, x86_broadcast_op(mnem));
-    buf_push_byte(a.code, x86_modrm(3, bd, bx));
+    a.code.push_byte(x86_broadcast_op(mnem));
+    a.code.push_byte(x86_modrm(3, bd, bx));
     return a;
   }
   let rd = x86_gas_reg32(dst);
@@ -3624,12 +3616,12 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
   let ys = vs & 15;
   util.push_bytes(a.code, x86_vex([], rd >= 8, false, ys >= 8, 1, false, 0, vs >= 16, 1));
   if mnem == "vmovmskpd" {
-    buf_push_byte(a.code, 80);
-    buf_push_byte(a.code, x86_modrm(3, rd, ys));
+    a.code.push_byte(80);
+    a.code.push_byte(x86_modrm(3, rd, ys));
     return a;
   }
-  buf_push_byte(a.code, 215);
-  buf_push_byte(a.code, x86_modrm(3, rd, ys));
+  a.code.push_byte(215);
+  a.code.push_byte(x86_modrm(3, rd, ys));
   a
 }
 
@@ -3762,7 +3754,7 @@ function x86_gas_vex_select(own a: X86Asm, mnem: string, rest: string): X86Asm {
     return x86_gas_bad(a, mnem + " " + rest);
   }
   a = x86_gas_vex_rm(a, mnem, 1, pp, first & 15, op, dest & 15, ops[1], dest >= 16, false, 1);
-  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  a.code.push_byte(x86_gas_atoi(ops[0]) & 255);
   a
 }
 
@@ -3779,7 +3771,7 @@ function x86_gas_vperm2i128(own a: X86Asm, rest: string): X86Asm {
     return x86_gas_bad(a, "vperm2i128 " + rest);
   }
   a = x86_gas_vex_rm(a, "vperm2i128", 3, 1, first, 70, dest, ops[1], true, false, 1);
-  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  a.code.push_byte(x86_gas_atoi(ops[0]) & 255);
   a
 }
 
@@ -3799,7 +3791,7 @@ function x86_gas_vblendvps(own a: X86Asm, rest: string): X86Asm {
     return x86_gas_bad(a, "vblendvps " + rest);
   }
   a = x86_gas_vex_rm(a, "vblendvps", 3, 1, other & 15, 74, dest & 15, ops[1], wide, false, 1);
-  buf_push_byte(a.code, (mask & 15) << 4);
+  a.code.push_byte((mask & 15) << 4);
   a
 }
 
@@ -3815,7 +3807,7 @@ function x86_gas_vcvtps2ph(own a: X86Asm, rest: string): X86Asm {
     return x86_gas_bad(a, "vcvtps2ph " + rest);
   }
   a = x86_gas_vex_rm(a, "vcvtps2ph", 3, 1, 0, 29, src & 15, ops[2], src >= 16, false, 1);
-  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  a.code.push_byte(x86_gas_atoi(ops[0]) & 255);
   a
 }
 
@@ -3832,7 +3824,7 @@ function x86_gas_vpinsrw(own a: X86Asm, rest: string): X86Asm {
     return x86_gas_bad(a, "vpinsrw " + rest);
   }
   a = x86_gas_vex_rm(a, "vpinsrw", 1, 1, others, 196, dest, ops[1], false, false, 1);
-  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  a.code.push_byte(x86_gas_atoi(ops[0]) & 255);
   a
 }
 
@@ -3873,9 +3865,9 @@ function x86_gas_vex_three(own a: X86Asm, mnem: string, rest: string): X86Asm {
   let shift = x86_vex_shift_imm(mnem);
   if shift >= 0 && ops[0].starts_with("$") {
     util.push_bytes(a.code, x86_vex([], false, false, (v1 & 15) >= 8, 1, false, vd & 15, vd >= 16, 1));
-    buf_push_byte(a.code, shift / 8);
-    buf_push_byte(a.code, x86_modrm(3, shift % 8, v1 & 15));
-    buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+    a.code.push_byte(shift / 8);
+    a.code.push_byte(x86_modrm(3, shift % 8, v1 & 15));
+    a.code.push_byte(x86_gas_atoi(ops[0]) & 255);
     return a;
   }
   let v0 = x86_gas_vreg(ops[0]);
@@ -3912,7 +3904,7 @@ function x86_gas_andn(own a: X86Asm, mnem: string, size: i32, rest: string): X86
     let ix = !m.is_rip && m.has_index && m.index >= 8;
     let bs = !m.is_rip && m.base >= 8;
     util.push_bytes(a.code, x86_vex([], dst >= 8, ix, bs, 2, size == 64, inv, false, x86_vex_gpr_pp(mnem)));
-    buf_push_byte(a.code, x86_vex_gpr_op(mnem));
+    a.code.push_byte(x86_vex_gpr_op(mnem));
     return x86_gas_membytes(a, dst, m, 0);
   }
   let other = x86_gas_reg_w(ops[0], size);
@@ -3974,7 +3966,7 @@ function x86_gas_shiftx(own a: X86Asm, mnem: string, ext: i32, rest: string): X8
     let ix = !m.is_rip && m.has_index && m.index >= 8;
     let bs = !m.is_rip && m.base >= 8;
     util.push_bytes(a.code, x86_vex([], dst >= 8, ix, bs, 2, size == 64, count, false, pp));
-    buf_push_byte(a.code, x86_shiftx_op(pp));
+    a.code.push_byte(x86_shiftx_op(pp));
     return x86_gas_membytes(a, dst, m, 0);
   }
   let src = x86_gas_reg_w(ops[1], size);
@@ -4028,9 +4020,9 @@ function x86_gas_rorx(own a: X86Asm, mnem: string, size: i32, rest: string): X86
       bs = m.base >= 8;
     }
     util.push_bytes(a.code, x86_vex([], rd >= 8, ix, bs, 3, size == 64, 0, false, 3));
-    buf_push_byte(a.code, 240);
+    a.code.push_byte(240);
     a = x86_gas_membytes(a, rd, m, 1);
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   let rs = x86_gas_reg_w(ops[1], size);
@@ -4324,12 +4316,12 @@ function x86_gas_rep_ok(mnem: string): bool {
 
 function x86_gas_emit_packed(own a: X86Asm, packed: i32): X86Asm {
   let n = packed / 16777216;
-  buf_push_byte(a.code, packed & 255);
+  a.code.push_byte(packed & 255);
   if n >= 2 {
-    buf_push_byte(a.code, packed / 256 & 255);
+    a.code.push_byte(packed / 256 & 255);
   }
   if n >= 3 {
-    buf_push_byte(a.code, packed / 65536 & 255);
+    a.code.push_byte(packed / 65536 & 255);
   }
   a
 }
@@ -4375,7 +4367,7 @@ function x86_gas_alu_family(own a: X86Asm, mnem: string, ext: i32, size: i32, sr
         opi = 128;
       }
       a = x86_gas_mem_op(a, size, false, opi, ext, mi, false, 1);
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(imm & 255);
       return a;
     }
     let ib = 4;
@@ -4483,7 +4475,7 @@ function x86_gas_test_family(own a: X86Asm, size: i32, src: string, dst: string)
     }
     a = x86_gas_mem_op(a, size, false, x86_opsel(246, size), 0, mi, false, ib);
     if size == 8 {
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(imm & 255);
       return a;
     }
     util.push_bytes(a.code, x86_imm_wide([], size, imm));
@@ -4595,7 +4587,7 @@ function x86_gas_shift_family(own a: X86Asm, mnem: string, ext: i32, size: i32, 
     }
     a = x86_gas_mem_op(a, size, false, op, ext, m, false, tail);
     if tail == 1 {
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(imm & 255);
       return a;
     }
     return a;
@@ -4642,7 +4634,7 @@ function x86_gas_shld_family(own a: X86Asm, mnem: string, opimm: i32, size: i32,
     }
     a = x86_gas_mem_op(a, size, true, op, rs, m, false, tail);
     if !by_cl {
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(imm & 255);
       return a;
     }
     return a;
@@ -4653,7 +4645,7 @@ function x86_gas_shld_family(own a: X86Asm, mnem: string, opimm: i32, size: i32,
   }
   util.push_bytes(a.code, x86_op0f_rr([], size, op, rs, rd));
   if !by_cl {
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   a
@@ -4671,7 +4663,7 @@ function x86_gas_bt_family(own a: X86Asm, mnem: string, idx: i32, size: i32, src
         return x86_gas_bad(a, mnem + " " + dst);
       }
       a = x86_gas_mem_op(a, size, true, 186, 4 + idx, mi, false, 1);
-      buf_push_byte(a.code, imm & 255);
+      a.code.push_byte(imm & 255);
       return a;
     }
     let rd = x86_gas_reg_w(dst, size);
@@ -4679,7 +4671,7 @@ function x86_gas_bt_family(own a: X86Asm, mnem: string, idx: i32, size: i32, src
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
     }
     util.push_bytes(a.code, x86_op0f_rr([], size, 186, 4 + idx, rd));
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   let rs = x86_gas_reg_w(src, size);
@@ -4853,13 +4845,13 @@ function x86_gas_imul_family(own a: X86Asm, mnem: string, size: i32, rest: strin
   util.push_bytes(a.code, x86_osz([], size));
   util.push_bytes(a.code, x86_rex_rr([], size, rd3, rs3));
   if x86_imm_fits8(imm) {
-    buf_push_byte(a.code, 107);
-    buf_push_byte(a.code, x86_modrm(3, rd3, rs3));
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(107);
+    a.code.push_byte(x86_modrm(3, rd3, rs3));
+    a.code.push_byte(imm & 255);
     return a;
   }
-  buf_push_byte(a.code, 105);
-  buf_push_byte(a.code, x86_modrm(3, rd3, rs3));
+  a.code.push_byte(105);
+  a.code.push_byte(x86_modrm(3, rd3, rs3));
   util.push_bytes(a.code, x86_imm_wide([], size, imm));
   a
 }
@@ -4871,7 +4863,7 @@ function x86_gas_imul_mem_imm(own a: X86Asm, size: i32, imm: i32, src: string, r
   }
   if x86_imm_fits8(imm) {
     a = x86_gas_mem_op(a, size, false, 107, rd, m, false, 1);
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   let ib = if size == 16 { 2 } else { 4 };
@@ -4895,10 +4887,10 @@ function x86_gas_bswap(own a: X86Asm, mnem: string, size: i32, op: string): X86A
   }
   let rex = x86_rex(x86_rex_w_of(size), 0, 0, r);
   if rex != 64 {
-    buf_push_byte(a.code, rex);
+    a.code.push_byte(rex);
   }
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, 200 + (r & 7));
+  a.code.push_byte(15);
+  a.code.push_byte(200 + (r & 7));
   a
 }
 
@@ -4923,18 +4915,18 @@ function x86_gas_crc32_family(own a: X86Asm, size: i32, src: string, dst: string
     op = 240;
   }
   if size == 16 {
-    buf_push_byte(a.code, 102);
+    a.code.push_byte(102);
   }
-  buf_push_byte(a.code, 242);
+  a.code.push_byte(242);
   if x86_gas_has_paren(src) {
     let m = x86_gas_parse_mem(src);
     if !x86_gas_mem_ok(m) {
       return x86_gas_bad(a, "crc32 " + src);
     }
     util.push_bytes(a.code, x86_gas_mem_rex([], dsize, rd, m, false));
-    buf_push_byte(a.code, 15);
-    buf_push_byte(a.code, 56);
-    buf_push_byte(a.code, op);
+    a.code.push_byte(15);
+    a.code.push_byte(56);
+    a.code.push_byte(op);
     return x86_gas_membytes(a, rd, m, 0);
   }
   let rs = x86_gas_reg_w(src, size);
@@ -4943,12 +4935,12 @@ function x86_gas_crc32_family(own a: X86Asm, size: i32, src: string, dst: string
   }
   let rex = x86_rex(x86_rex_w_of(dsize), rd, 0, rs);
   if rex != 64 || x86_rex8_force(size, rs) {
-    buf_push_byte(a.code, rex);
+    a.code.push_byte(rex);
   }
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, 56);
-  buf_push_byte(a.code, op);
-  buf_push_byte(a.code, x86_modrm(3, rd, rs));
+  a.code.push_byte(15);
+  a.code.push_byte(56);
+  a.code.push_byte(op);
+  a.code.push_byte(x86_modrm(3, rd, rs));
   a
 }
 
@@ -5310,11 +5302,11 @@ function x86_gas_sse_op(mnem: string): i32 {
 
 function x86_gas_sse_mem(own a: X86Asm, pfx: i32, op: i32, reg: i32, m: GasMem, tail: i32): X86Asm {
   if pfx != 0 {
-    buf_push_byte(a.code, pfx);
+    a.code.push_byte(pfx);
   }
   util.push_bytes(a.code, x86_gas_mem_rex([], 32, reg, m, false));
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, op);
+  a.code.push_byte(15);
+  a.code.push_byte(op);
   x86_gas_membytes(a, reg, m, tail)
 }
 
@@ -5381,15 +5373,15 @@ function x86_gas_vshift_imm(own a: X86Asm, mnem: string, packed: i32, src: strin
   if xr < 0 {
     return x86_gas_bad(a, mnem + " " + src + ", " + dst);
   }
-  buf_push_byte(a.code, 102);
+  a.code.push_byte(102);
   let rex = x86_rex(0, 0, 0, xr);
   if rex != 64 {
-    buf_push_byte(a.code, rex);
+    a.code.push_byte(rex);
   }
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, packed & 255);
-  buf_push_byte(a.code, x86_modrm(3, packed / 256, xr));
-  buf_push_byte(a.code, x86_gas_atoi(src) & 255);
+  a.code.push_byte(15);
+  a.code.push_byte(packed & 255);
+  a.code.push_byte(x86_modrm(3, packed / 256, xr));
+  a.code.push_byte(x86_gas_atoi(src) & 255);
   a
 }
 
@@ -5404,12 +5396,12 @@ function x86_gas_sse38(own a: X86Asm, mnem: string, op: i32, src: string, dst: s
       return x86_gas_bad(a, mnem + " " + src);
     }
     if op < NO_66 {
-      buf_push_byte(a.code, 102);
+      a.code.push_byte(102);
     }
     util.push_bytes(a.code, x86_gas_mem_rex([], 32, xd, m, false));
-    buf_push_byte(a.code, 15);
-    buf_push_byte(a.code, 56);
-    buf_push_byte(a.code, op & 255);
+    a.code.push_byte(15);
+    a.code.push_byte(56);
+    a.code.push_byte(op & 255);
     return x86_gas_membytes(a, xd, m, 0);
   }
   let xs = x86_gas_xmm(src);
@@ -5417,16 +5409,16 @@ function x86_gas_sse38(own a: X86Asm, mnem: string, op: i32, src: string, dst: s
     return x86_gas_bad(a, mnem + " " + src + ", " + dst);
   }
   if op < NO_66 {
-    buf_push_byte(a.code, 102);
+    a.code.push_byte(102);
   }
   let rex = x86_rex(0, xd, 0, xs);
   if rex != 64 {
-    buf_push_byte(a.code, rex);
+    a.code.push_byte(rex);
   }
-  buf_push_byte(a.code, 15);
-  buf_push_byte(a.code, 56);
-  buf_push_byte(a.code, op & 255);
-  buf_push_byte(a.code, x86_modrm(3, xd, xs));
+  a.code.push_byte(15);
+  a.code.push_byte(56);
+  a.code.push_byte(op & 255);
+  a.code.push_byte(x86_modrm(3, xd, xs));
   a
 }
 
@@ -5450,7 +5442,7 @@ function x86_gas_sse_imm3(own a: X86Asm, mnem: string, rest: string): X86Asm {
   }
   let sh = x86_gas_shuf_op(mnem);
   util.push_bytes(a.code, x86_sse_any_rr([], sh / 256, sh & 255, xd, xs));
-  buf_push_byte(a.code, imm & 255);
+  a.code.push_byte(imm & 255);
   a
 }
 
@@ -5462,7 +5454,7 @@ function x86_gas_shuf_mem(own a: X86Asm, mnem: string, imm: i32, src: string, ds
   }
   let sh = x86_gas_shuf_op(mnem);
   a = x86_gas_sse_mem(a, sh / 256, sh & 255, xd, m, 1);
-  buf_push_byte(a.code, imm & 255);
+  a.code.push_byte(imm & 255);
   a
 }
 
@@ -5495,17 +5487,17 @@ function x86_gas_pextr(own a: X86Asm, mnem: string, rest: string): X86Asm {
     if !x86_gas_mem_ok(m) {
       return x86_gas_bad(a, mnem + " " + ops[2]);
     }
-    buf_push_byte(a.code, 102);
+    a.code.push_byte(102);
     let msz = 32;
     if w == 1 {
       msz = 64;
     }
     util.push_bytes(a.code, x86_gas_mem_rex([], msz, xs, m, false));
-    buf_push_byte(a.code, 15);
-    buf_push_byte(a.code, 58);
-    buf_push_byte(a.code, op);
+    a.code.push_byte(15);
+    a.code.push_byte(58);
+    a.code.push_byte(op);
     a = x86_gas_membytes(a, xs, m, 1);
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   let rd = x86_gas_reg_w(ops[2], dsize);
@@ -5514,7 +5506,7 @@ function x86_gas_pextr(own a: X86Asm, mnem: string, rest: string): X86Asm {
   }
   if mnem == "pextrw" {
     util.push_bytes(a.code, x86_sse_any_rr([], 102, 197, rd, xs));
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   util.push_bytes(a.code, x86_sse_3a_imm([], w, op, xs, rd, imm));
@@ -5548,21 +5540,21 @@ function x86_gas_pinsr(own a: X86Asm, mnem: string, rest: string): X86Asm {
     if !x86_gas_mem_ok(m) {
       return x86_gas_bad(a, mnem + " " + ops[1]);
     }
-    buf_push_byte(a.code, 102);
+    a.code.push_byte(102);
     let msz = 32;
     if w == 1 {
       msz = 64;
     }
     util.push_bytes(a.code, x86_gas_mem_rex([], msz, xd, m, false));
-    buf_push_byte(a.code, 15);
+    a.code.push_byte(15);
     if legacy {
-      buf_push_byte(a.code, 196);
+      a.code.push_byte(196);
     } else {
-      buf_push_byte(a.code, 58);
-      buf_push_byte(a.code, op);
+      a.code.push_byte(58);
+      a.code.push_byte(op);
     }
     a = x86_gas_membytes(a, xd, m, 1);
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   let rs = x86_gas_reg_w(ops[1], ssize);
@@ -5571,7 +5563,7 @@ function x86_gas_pinsr(own a: X86Asm, mnem: string, rest: string): X86Asm {
   }
   if legacy {
     util.push_bytes(a.code, x86_sse_any_rr([], 102, 196, xd, rs));
-    buf_push_byte(a.code, imm & 255);
+    a.code.push_byte(imm & 255);
     return a;
   }
   util.push_bytes(a.code, x86_sse_3a_imm([], w, op, xd, rs, imm));
@@ -5602,7 +5594,7 @@ function x86_gas_bytes(own a: X86Asm, words: u8[], at: i32, to: i32): X86Asm {
   let i = at;
   while i < to {
     let end = i + 1 + words[i] as i32;
-    buf_push_bytes_range(a.code, words, i + 1, end);
+    a.code.push_bytes_range(words, i + 1, end);
     i = end;
   }
   a
@@ -5637,7 +5629,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     return x86_gas_emit_packed(a, l.ext);
   }
   if k == EndbrForm {
-    buf_push_byte(a.code, 243);
+    a.code.push_byte(243);
     return x86_gas_emit_packed(a, x86_pack3(15, 30, 250));
   }
   if k == RepForm {
@@ -5647,11 +5639,11 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     }
     let sop = x86_gas_fixed_op(rest);
     if (sop & 255) == 102 {
-      buf_push_byte(a.code, 102);
-      buf_push_byte(a.code, rpfx);
+      a.code.push_byte(102);
+      a.code.push_byte(rpfx);
       return x86_gas_emit_packed(a, x86_pack1(sop / 256 & 255));
     }
-    buf_push_byte(a.code, rpfx);
+    a.code.push_byte(rpfx);
     return x86_gas_emit_packed(a, sop);
   }
   if k == LockForm {
@@ -5669,7 +5661,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     if !x86_gas_lockable(lb) {
       return x86_gas_bad(a, "lock " + rest);
     }
-    buf_push_byte(a.code, 240);
+    a.code.push_byte(240);
     return x86_gas_emit(a, lm, lr);
   }
   if k == SetccForm {
@@ -5690,7 +5682,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
           return x86_gas_bad(a, mnem + " " + rest);
         }
         util.push_bytes(a.code, x86_gas_mem_rex([], 32, 0, cm, false));
-        buf_push_byte(a.code, 255);
+        a.code.push_byte(255);
         return x86_gas_membytes(a, ext, cm, 0);
       }
       let ireg = x86_gas_reg(ind);
@@ -5716,8 +5708,8 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     if rest.len() > 0 && rest[0] == b'$' {
       let pv = x86_gas_atoi(rest);
       if x86_imm_fits8(pv) {
-        buf_push_byte(a.code, 106);
-        buf_push_byte(a.code, pv & 255);
+        a.code.push_byte(106);
+        a.code.push_byte(pv & 255);
         return a;
       }
       util.push_bytes(a.code, x86_push_imm32([], pv));
@@ -5901,10 +5893,10 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
       if cw == 1 {
         csz = 64;
       }
-      buf_push_byte(a.code, cpfx);
+      a.code.push_byte(cpfx);
       util.push_bytes(a.code, x86_gas_mem_rex([], csz, cxd, cm2, false));
-      buf_push_byte(a.code, 15);
-      buf_push_byte(a.code, 42);
+      a.code.push_byte(15);
+      a.code.push_byte(42);
       return x86_gas_membytes(a, cxd, cm2, 0);
     }
     let crs = x86_gas_reg64(src);
@@ -6024,7 +6016,7 @@ function x86_loc_row(own a: X86Asm, line: string): X86Asm {
   }
   X86Asm {
     ...a,
-    loc_offs: a.loc_offs.append(buf_len(a.code)), loc_files: a.loc_files.append(x86_gas_atoi(f[1])),
+    loc_offs: a.loc_offs.append(a.code.len()), loc_files: a.loc_files.append(x86_gas_atoi(f[1])),
     loc_lines: a.loc_lines.append(x86_gas_atoi(f[2])), loc_cols: a.loc_cols.append(col), loc_flags: a.loc_flags.append(flags),
     loc_inlines: a.loc_inlines.append(inlined),
   }
@@ -6080,7 +6072,7 @@ function x86_gas_align(own a: X86Asm, section: gas.Section, line: string): X86As
       max = x86_gas_atoi(ms);
     }
   }
-  let at = buf_len(a.code);
+  let at = a.code.len();
   let pad = x86_pad_width(at, align, max);
   a = X86Asm { ...a, pads: a.pads.append(at).append(pad).append(align).append(max).append(x86_br_count(a)) };
   if pad == 0 {
@@ -6306,18 +6298,18 @@ function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
   let n = l.ev.len();
   let text = a.text;
   a = X86Asm { ...a, text: [] };
-  let out = buf_new(text.len() + 64);
+  let out = builder.new(text.len() + 64);
   let pos = 0;
   for i in 0..n {
     let s = l.start[i];
-    buf_push_bytes_range(out, text, pos, s);
+    out.push_bytes_range(text, pos, s);
     let e = l.ev[i];
     if e < 0 {
       util.push_bytes(out, x86_nop_pad([], st.new_size[i]));
       pos = s + l.size[i];
     } else {
       if st.short[e] {
-        buf_push_bytes_range(out, text, s, s + 2);
+        out.push_bytes_range(text, s, s + 2);
       } else if text[s] as i32 == 235 {
         util.push_bytes(out, x86_jmp_rel32([], 0));
       } else {
@@ -6326,12 +6318,11 @@ function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
       pos = s + 2;
     }
   }
-  buf_push_bytes_range(out, text, pos, text.len());
-  let code = buf_take_bytes(out);
-  buf_free(out);
+  out.push_bytes_range(text, pos, text.len());
+  let code = out.take_bytes();
   let fq = a.fixes;
   a = X86Asm { ...a, fixes: [] };
-  let nq = buf_new(fq.len() + 8);
+  let nq = builder.new(fq.len() + 8);
   let j = 0;
   let k = 0;
   let f = 0;
@@ -6357,11 +6348,10 @@ function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
       }
       po += x86_relax_shift(st, j);
     }
-    buf_push_u64(nq, (hi as i64 << 32 | po as i64 & 4294967295i64) as u64);
+    nq.push_u64((hi as i64 << 32 | po as i64 & 4294967295i64) as u64);
     f += 8;
   }
-  let fixes = buf_take_bytes(nq);
-  buf_free(nq);
+  let fixes = nq.take_bytes();
   let tails: i32[] = [];
   j = 0;
   for t in a.fix_tail_offs {
@@ -7555,10 +7545,10 @@ function x86_gas_longs(own a: X86Asm, section: gas.Section, vals: string[]): X86
   }
   for v in vals {
     let w = x86_gas_atoi(v);
-    buf_push_byte(a.code, w & 255);
-    buf_push_byte(a.code, w >> 8 & 255);
-    buf_push_byte(a.code, w >> 16 & 255);
-    buf_push_byte(a.code, w >> 24 & 255);
+    a.code.push_byte(w & 255);
+    a.code.push_byte(w >> 8 & 255);
+    a.code.push_byte(w >> 16 & 255);
+    a.code.push_byte(w >> 24 & 255);
   }
   a
 }
@@ -7624,7 +7614,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       } else {
         let w0 = gas.words_i32(words, ox);
         let cfi_bad_before = cfi.bad.len();
-        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, gas.words_i32(words, ox + 4), buf_len(a.code));
+        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, gas.words_i32(words, ox + 4), a.code.len());
         if cfi.bad.len() > cfi_bad_before {
           a = X86Asm { ...a, unknown: a.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
         }
@@ -7660,7 +7650,7 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
           a = X86Asm { ...a, unknown: a.unknown.append(line + " outside .text") };
         } else {
           let cfi_bad_before = cfi.bad.len();
-          cfi = gas.cfi_directive(cfi, line, buf_len(a.code));
+          cfi = gas.cfi_directive(cfi, line, a.code.len());
           if cfi.bad.len() > cfi_bad_before {
             a = X86Asm { ...a, unknown: a.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
           }

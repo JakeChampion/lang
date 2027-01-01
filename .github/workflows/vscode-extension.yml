@@ -48,12 +48,10 @@ jobs:
         with:
           node-version: "20"
           cache: "npm"
-          # Cache by the extension's own package.json (no lockfile
-          # in-tree — setup-node hashes the file we point at).
-          cache-dependency-path: editors/vscode/package.json
+          cache-dependency-path: editors/vscode/package-lock.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Type-check + compile
         # `npm run compile` runs `tsc -p ./` against tsconfig.json.
@@ -67,7 +65,7 @@ jobs:
         # checks. Failures here are usually one-line manifest
         # tweaks. The VSIX bundles node_modules so the runtime
         # dependency on vscode-languageclient ships intact.
-        run: npx --yes @vscode/vsce@^3.2.0 package --out fern-vscode.vsix
+        run: npx vsce package --out fern-vscode.vsix
 
       - name: Upload VSIX artefact
         # Maintainers iterating on the extension can grab the

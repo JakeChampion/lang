@@ -1,0 +1,16 @@
+// The builder builtins are reserved for the standard library. They name their
+// memory with an address, so a program could use a builder after its release.
+// The `Builder` of std/builder frees itself.
+
+import "std/builder";
+
+function main(): i32 {
+  let b = builder.new(8);
+  b.push("ab");
+  let raw = buf_new(8);
+  buf_push(raw, b.take());
+  let n = buf_len(raw);
+  buf_free(raw);
+  buf_free(raw);
+  n
+}

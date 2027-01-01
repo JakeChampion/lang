@@ -27,7 +27,8 @@ function main(): i32 {
 // TestSelfHostSSAProductsOfPowersAreShifts pins that a product of a value and
 // a power of two is a shift, with the constant on each side. On x86-64 a
 // shift of 1, 2 or 3 bits whose operand stays live is one lea. On arm64 an
-// add takes the shift as its operand, at 32 bits and at 64 bits.
+// add takes the shift as its operand, at 32 bits and at 64 bits, and an i32
+// product is one sbfiz, which also extends the sign.
 func TestSelfHostSSAProductsOfPowersAreShifts(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
@@ -41,7 +42,7 @@ func TestSelfHostSSAProductsOfPowersAreShifts(t *testing.T) {
 		shift    *regexp.Regexp
 	}{
 		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+imul`), regexp.MustCompile(`(?m)^\s+(?:shlq|leaq) `)},
-		{"arm64-linux", regexp.MustCompile(`(?m)^\s+(?:mul|madd|msub) `), regexp.MustCompile(`lsl`)},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+(?:mul|madd|msub) `), regexp.MustCompile(`(?m)^\s+(?:lsl|sbfiz) `)},
 	}
 	for _, c := range cases {
 		out := filepath.Join(dir, "products-"+c.target+".s")

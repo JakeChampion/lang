@@ -16,6 +16,7 @@ func BufferedWriterBytesOutput() []byte {
 }
 
 const BufferedWriterBytesProgram = `import "std/io" as stdio;
+import "std/builder";
 import "std/io_buffered" as io;
 function run(): Result[i32, IoError] {
   let b = io.buf_writer_new(stdio.stdout(), 4);
@@ -48,23 +49,23 @@ function run(): Result[i32, IoError] {
   match (b.error()) { Some(_) => { return Ok(2); }, None => {} }
   // Fresh builder results must be released after the writer borrows them.
   // Exercise direct writes, buffered writes, ranges, and empty arrays.
-  let seed = buf_new(3);
+  let seed = builder.new(3);
   for capacity in [1, 64] {
     let fresh = io.buf_writer_new(stdio.stdout(), capacity);
     let alias = fresh;
     for iteration in 0..32 {
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      fresh = fresh.write_bytes(buf_take_bytes(seed))?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      fresh = fresh.write_bytes(seed.take_bytes())?;
       if (capacity == 64 && alias.buffered() != 3) { return Ok(7); }
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      fresh = fresh.write_bytes_range(buf_take_bytes(seed), 1, 2)?;
-      fresh = fresh.write_bytes(buf_take_bytes(seed))?;
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      fresh = fresh.write_bytes_mapped(buf_take_bytes(seed), buf_take_bytes(seed))?;
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      fresh = fresh.write_bytes_filtered(buf_take_bytes(seed), [1 as u8])?;
-      buf_push_byte(seed, 0);
-      fresh = fresh.write_bytes_expanded(buf_take_bytes(seed), [2 as u8, 255 as u8, 128 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8])?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      fresh = fresh.write_bytes_range(seed.take_bytes(), 1, 2)?;
+      fresh = fresh.write_bytes(seed.take_bytes())?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      fresh = fresh.write_bytes_mapped(seed.take_bytes(), seed.take_bytes())?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      fresh = fresh.write_bytes_filtered(seed.take_bytes(), [1 as u8])?;
+      seed.push_byte(0);
+      fresh = fresh.write_bytes_expanded(seed.take_bytes(), [2 as u8, 255 as u8, 128 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8])?;
       fresh = fresh.flush()?;
       if (alias.buffered() != 0) { return Ok(8); }
     }
@@ -79,21 +80,20 @@ function run(): Result[i32, IoError] {
   if (!first_or_ok(failed.write_bytes_mapped(held, []))) { return Ok(9); }
   if (!first_or_ok(failed.write_bytes_filtered(held, []))) { return Ok(9); }
   if (!first_or_ok(failed.write_bytes_expanded(held, []))) { return Ok(9); }
-  buf_push_byte(seed, 255);
-  if (!first_or_ok(failed.write_bytes(buf_take_bytes(seed)))) { return Ok(9); }
-  buf_push_byte(seed, 255);
-  if (!first_or_ok(failed.write_bytes_range(buf_take_bytes(seed), 0, 1))) { return Ok(9); }
-  buf_push_byte(seed, 255);
-  if (!first_or_ok(failed.write_bytes_mapped(buf_take_bytes(seed), buf_take_bytes(seed)))) { return Ok(9); }
-  buf_push_byte(seed, 255);
-  if (!first_or_ok(failed.write_bytes_filtered(buf_take_bytes(seed), buf_take_bytes(seed)))) { return Ok(9); }
-  buf_push_byte(seed, 255);
-  if (!first_or_ok(failed.write_bytes_expanded(buf_take_bytes(seed), buf_take_bytes(seed)))) { return Ok(9); }
+  seed.push_byte(255);
+  if (!first_or_ok(failed.write_bytes(seed.take_bytes()))) { return Ok(9); }
+  seed.push_byte(255);
+  if (!first_or_ok(failed.write_bytes_range(seed.take_bytes(), 0, 1))) { return Ok(9); }
+  seed.push_byte(255);
+  if (!first_or_ok(failed.write_bytes_mapped(seed.take_bytes(), seed.take_bytes()))) { return Ok(9); }
+  seed.push_byte(255);
+  if (!first_or_ok(failed.write_bytes_filtered(seed.take_bytes(), seed.take_bytes()))) { return Ok(9); }
+  seed.push_byte(255);
+  if (!first_or_ok(failed.write_bytes_expanded(seed.take_bytes(), seed.take_bytes()))) { return Ok(9); }
   match (failed.flush()) {
     Err(Other(path, message, _)) => { if (path != "first" || message != "failure") { return Ok(10); } },
     _ => { return Ok(10); }
   }
-  buf_free(seed);
   if (failed.buffered() != 0) { return Ok(3); }
   match (failed.error()) {
     Some(Other(path, message, _)) => { if (path != "first" || message != "failure") { return Ok(4); } },

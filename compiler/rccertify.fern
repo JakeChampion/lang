@@ -494,6 +494,7 @@ struct Walk {
   f: ssa.SFunc,
   defs: ssa.DefSites,
   at: i32[],
+  preds_at: ssa.EdgeSlots,
   root: i32[],
   origin: Origin[],
   idx: i32[],
@@ -3121,18 +3122,18 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
   }
   p = settled(p, k);
   let s = p.state[k];
-  if s == maybe() || s == free() || s == null_word() {
+  if s == free() || s == null_word() {
     return p;
   }
-  if s == absent() {
-    return Progress { ...p, state: p.state.with(k, maybe()) };
+  if s == maybe() || s == absent() {
+    return undecided(p, k);
   }
   if s >= free_or(0) {
     if s > freed_base(s) {
       return Progress { ...p, state: p.state.with(k, s - 1) };
     }
     if in_debt(w, r) || is_null_or(s) {
-      return Progress { ...p, state: p.state.with(k, maybe()) };
+      return undecided(p, k);
     }
     return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
@@ -3143,6 +3144,12 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
     return found(p, w, SpentWithoutUnit, r, block, what + callee);
   }
   Progress { ...p, state: p.state.with(k, s - 1) }
+}
+
+// A spend of a unit that the value can lack. It is unproved here, and not where
+// the value dies: a path to exit has no death.
+function undecided(own p: Progress, k: i32): Progress {
+  Progress { ...p, state: p.state.with(k, maybe()), unproved: p.unproved.with(k, true), ulog: p.ulog.append(k) }
 }
 
 function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
@@ -4923,7 +4930,7 @@ function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   if !ssa.has_phi(s) {
     return p;
   }
-  let pi = util.index_of_i32(s.preds, w.f.blocks[bi].id);
+  let pi = w.preds_at.find(s, w.f.blocks[bi].id);
   if pi < 0 {
     return p;
   }
@@ -5195,7 +5202,7 @@ function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
     p = Progress { ...p, dirty: p.dirty.with(si, true) };
   }
   let s = w.f.blocks[si];
-  let pi = if ssa.has_phi(s) { util.index_of_i32(s.preds, w.f.blocks[bi].id) } else { -1 };
+  let pi = if ssa.has_phi(s) { w.preds_at.find(s, w.f.blocks[bi].id) } else { -1 };
   if pi < 0 {
     return RoundResult { p: p, changed: changed };
   }
@@ -5584,7 +5591,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], unique_joins: UniqueJoins { at: [], words: [] }, children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), tables: ssa.edge_tables(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, preds_at: ssa.edge_slots(f, at), root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], unique_joins: UniqueJoins { at: [], words: [] }, children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), tables: ssa.edge_tables(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w), unique_joins: unique_joins(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -6591,7 +6598,7 @@ function seed_edge(own pa: Progress, wa: Walk, lva: Live, roots: i32[], bi: i32,
   let pid = b.preds[pi];
   let pb = wa.at[pid];
   let bb = w.at[b.id];
-  let pb0 = util.index_of_i32(w.f.blocks[bb].preds, pid);
+  let pb0 = w.preds_at.find(w.f.blocks[bb], pid);
   let base0 = edge_base(w, lv, w.at[pid], b.id);
   for ins in b.insts {
     if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && wa.idx[ins.result] >= 0 {
@@ -6761,7 +6768,7 @@ function input_under(x: Assumed, v: i32, block: i32, pred: i32): i32 {
   if block >= x.w.at.len() || x.w.at[block] < 0 || v >= x.p.phi_at.len() || x.p.phi_at[v] < 0 {
     return absent();
   }
-  let j = util.index_of_i32(x.w.f.blocks[x.w.at[block]].preds, pred);
+  let j = x.w.preds_at.find(x.w.f.blocks[x.w.at[block]], pred);
   if j < 0 {
     return absent();
   }

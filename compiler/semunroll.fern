@@ -57,6 +57,21 @@ function small_constant(f: ssasem.Func, ins: ssa.SInst): bool {
   ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result])
 }
 
+// The integer types of 32 bits and more other than i32. A known value of one
+// is in [0, 2^31), where signed and unsigned operations agree.
+function is_word(t: typeinfo.Type): bool {
+  ssasem.is_u32(t) || ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t)
+}
+
+// The value of a constant of such a type.
+function word_constant(f: ssasem.Func, ins: ssa.SInst): Option[i32] {
+  if ins.kind_tag != ssa.ConstIntIns || ins.args.len() != 0 || !is_word(f.values[ins.result]) {
+    return None;
+  }
+  let v = if ins.str == "" { ins.imm as i64 } else { util.lit_to_i64(ins.str) };
+  if v >= 0 && fits_i32(v) { Some(v as i32) } else { None }
+}
+
 // An i32 constant, through copies, or a sum, difference or product of two.
 function constant_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
   if let Some(ins) = def_inst(f.graph, d, v) {
@@ -760,12 +775,15 @@ function may_fold(kind: ssa.InstKind): bool {
   kind == ssa.ConstIntIns || kind == ssa.CopyIns || kind == ssa.PhiIns || kind == ssa.UnaryIns || kind == ssa.BinaryIns
 }
 
-// Folds an i32 comparison, or a negation, sum, difference or product that
-// does not overflow, when its operands are constants. A copy or a phi of
+// Folds a comparison or an arithmetic operation that does not overflow when
+// its operands are constants, and the negation of an i32 constant. A copy or a phi of
 // constants is known, and the instructions that read it can fold.
 pub function fold(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
   if small_constant(f, ins) {
     return Folded { ins: ins, known: true, value: ins.imm };
+  }
+  if let Some(v) = word_constant(f, ins) {
+    return Folded { ins: ins, known: true, value: v };
   }
   if ins.kind_tag == ssa.CopyIns && ins.args.len() == 1 && is_marked(known, ins.args[0]) {
     return Folded { ins: ins, known: true, value: konst[ins.args[0]] };
@@ -802,7 +820,7 @@ function folded_negation(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i
 }
 
 function folded_pair(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
-  if ins.kind_tag != ssa.BinaryIns || ins.args.len() != 2 || !is_marked(known, ins.args[0]) || !is_marked(known, ins.args[1]) || !ssasem.is_i32(f.values[ins.args[0]]) {
+  if ins.kind_tag != ssa.BinaryIns || ins.args.len() != 2 || !is_marked(known, ins.args[0]) || !is_marked(known, ins.args[1]) || !ssasem.is_i32(f.values[ins.args[0]]) && !is_word(f.values[ins.args[0]]) {
     return unfolded(ins);
   }
   folded_binary(f, ins, konst)
@@ -818,15 +836,22 @@ function folded_binary(f: ssasem.Func, ins: ssa.SInst, konst: i32[]): Folded {
     }
     return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstBoolIns, result: ins.result, args: [], imm: yes, str: "", counted: false }, known: false, value: 0 };
   }
-  if ssasem.is_i32(f.values[ins.result]) {
+  let word = is_word(f.values[ins.result]);
+  if word || ssasem.is_i32(f.values[ins.result]) {
     if let Some(v) = folded_i32(ins.op, konst[ins.args[0]], konst[ins.args[1]]) {
-      return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
+      if !word {
+        return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
+      }
+      if v >= 0 {
+        return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: ins.result, args: [], imm: 0, str: util.i32_to_string(v), counted: false }, known: true, value: v };
+      }
     }
   }
   unfolded(ins)
 }
 
-// Constant i32 arithmetic that does not overflow, and bitwise operations.
+// Constant i32 arithmetic that does not overflow, and bitwise operations. A
+// division folds when its operands are not negative and the divisor is not 0.
 // A negation is the difference from 0.
 pub function folded_i32(op: ast.Operator, a: i32, b: i32): Option[i32] {
   if op == ast.BitAndOp {
@@ -837,6 +862,14 @@ pub function folded_i32(op: ast.Operator, a: i32, b: i32): Option[i32] {
   }
   if op == ast.BitXorOp {
     return Some(a ^ b);
+  }
+  if a >= 0 && b > 0 {
+    if op == ast.DivOp {
+      return Some(a / b);
+    }
+    if op == ast.RemOp {
+      return Some(a % b);
+    }
   }
   if let Some(v) = arithmetic(op, a as i64, b as i64) {
     if fits_i32(v) {
@@ -860,7 +893,7 @@ pub struct Constants { f: ssasem.Func, folded: i32 }
 
 struct Fold { blocks: ssa.SBlock[], known: bool[], konst: i32[], folded: i32, changed: bool }
 
-// Folds the i32 comparisons and sums and the float comparisons whose operands
+// Folds the integer operations and the float comparisons whose operands
 // are constants, so that a branch on a lane index or on an argument that a
 // splice made constant is decided. A constant
 // lane of a vector built from its lanes is the operand for that lane.

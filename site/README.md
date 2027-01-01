@@ -82,7 +82,7 @@ from the repository root installs the pinned Go.
 
 ```bash
 cd site
-npm install
+npm ci
 
 # Build the playground bundle once + stage it under public/.
 # build.sh needs bin/fern-selfhost and runs `make selfhost-cli` when it

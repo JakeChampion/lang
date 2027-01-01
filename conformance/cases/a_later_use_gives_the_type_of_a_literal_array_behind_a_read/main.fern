@@ -1,0 +1,70 @@
+// A later use gives its type to a literal array that a read yields behind a
+// variant, a field or an argument, and to one beside an empty array.
+import "std/option";
+
+struct Box[T] { v: T }
+
+function id[T](a: T): T {
+  a
+}
+
+function high(x: u64): u64 {
+  x + 4294967296
+}
+
+function first(xs: Option[u64[]]): u64 {
+  match xs {
+    Some(v) => high(v[0]),
+    None => 0,
+  }
+}
+
+function main(): i32 {
+  let t = [3];
+  let some = Some([t, [50]][1]);
+  print(first(some).to_string());
+
+  let called = id([t, [51]][1]);
+  let words: u64[] = called;
+  print(high(words[0]).to_string());
+
+  let pair = (3, 1);
+  let held = Box { v: [pair, (52, 2)][1] };
+  let box: Box[(u64, i32)] = held;
+  print(high(box.v.0).to_string() + " " + box.v.1.to_string());
+
+  let n = 3;
+  let small = Box { v: [n, 250][1] };
+  let byte: Box[u8] = small;
+  print(byte.v.to_string());
+
+  let x = 2.5;
+  let half = Some([[x, 1.5]][0][1]);
+  let single: Option[f32] = half;
+  print(single.unwrap_or(0.0).to_string());
+
+  let rows = [[4], []];
+  let wide: u64 = rows[0][0];
+  print(high(wide).to_string() + " " + rows[1].len().to_string());
+
+  let late = [Some([]), Some([5])];
+  let options: Option[u64[]][] = late;
+  print(first(options[1]).to_string());
+
+  let branch = if n > 2 { ([6], []) } else { ([9], [3]) };
+  let sides: (u64[], u8[]) = branch;
+  print(high(sides.0[0]).to_string() + " " + sides.1.len().to_string());
+
+  let beside = ([[7], []][0], 1);
+  let typed: (u64[], i32) = beside;
+  print(high(typed.0[0]).to_string());
+
+  for v in [[8, 9], []][0] {
+    print(high(v).to_string());
+  }
+
+  let chosen = if n > 2 { [[10], []][0] } else { [3] };
+  let big: u64[] = chosen;
+  print(high(big[0]).to_string());
+  0
+}

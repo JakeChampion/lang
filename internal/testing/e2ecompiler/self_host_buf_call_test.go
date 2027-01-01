@@ -8,15 +8,16 @@ import (
 	"testing"
 )
 
-const bufCallProg = `@noinline function swap(x: i32, h: usize, s: string): i32 { buf_push(h, s); return x; }
-@noinline function four(h: usize, s: string, a: i32, b: i32): () { buf_push_range(h, s, a, b); }
-@noinline function one(h: usize, c: i32): () { buf_push_byte(h, c); }
+const bufCallProg = `import "std/builder";
+@noinline function swap(x: i32, h: builder.Builder, s: string): i32 { h.push(s); return x; }
+@noinline function four(h: builder.Builder, s: string, a: i32, b: i32): () { h.push_range(s, a, b); }
+@noinline function one(h: builder.Builder, c: i32): () { h.push_byte(c); }
 function main(): i32 {
-    let h: usize = buf_new(4);
+    let h = builder.new(4);
     let k: i32 = swap(7, h, "ab" + "");
     four(h, "0123456789" + "", 2, 6);
     one(h, 90);
-    let out: string = buf_take(h);
+    let out: string = h.take();
     if (out != "ab2345Z") { return 1; }
     return 35 + k;
 }
@@ -75,7 +76,7 @@ func bufCallExchangesOperands(body string) bool {
 	if regexp.MustCompile(`xchgq (%rdi, %rsi|%rsi, %rdi)\n\s+call __fern_buf_push\n`).MatchString(body) {
 		return true
 	}
-	moves := regexp.MustCompile(`movq %rsi, (%r[a-z0-9]+)\n\s+movq %rdi, %rsi\n\s+movq (%r[a-z0-9]+), %rdi\n\s+call __fern_buf_push\n`).FindStringSubmatch(body)
+	moves := regexp.MustCompile(`movq (?:%rsi|0\(%rsi\)), (%r[a-z0-9]+)\n\s+movq %rdi, %rsi\n\s+movq (%r[a-z0-9]+), %rdi\n\s+call __fern_buf_push\n`).FindStringSubmatch(body)
 	return len(moves) == 3 && moves[1] == moves[2] && moves[1] != "%rdi" && moves[1] != "%rsi"
 }
 
@@ -88,6 +89,7 @@ func TestBufCallOperandExchange(t *testing.T) {
 		{"exchange-reversed", "xchgq %rsi, %rdi\n call __fern_buf_push\n", true},
 		{"scratch-r11", "movq %rsi, %r11\n movq %rdi, %rsi\n movq %r11, %rdi\n call __fern_buf_push\n", true},
 		{"scratch-r10", "movq %rsi, %r10\n movq %rdi, %rsi\n movq %r10, %rdi\n call __fern_buf_push\n", true},
+		{"handle-from-its-record", "movq 0(%rsi), %r8\n movq %rdi, %rsi\n movq %r8, %rdi\n call __fern_buf_push\n", true},
 		{"different-scratch", "movq %rsi, %r11\n movq %rdi, %rsi\n movq %r10, %rdi\n call __fern_buf_push\n", false},
 		{"overwritten-scratch", "movq %rsi, %rdi\n movq %rdi, %rsi\n movq %rdi, %rdi\n call __fern_buf_push\n", false},
 		{"destructive-copy", "movq %rsi, %rdi\n movq %rdi, %rsi\n call __fern_buf_push\n", false},

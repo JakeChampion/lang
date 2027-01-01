@@ -18,14 +18,14 @@ func TestSelfHostWasmIOScratchReleased(t *testing.T) {
 		want             int
 		setup            func(t *testing.T, dir string)
 	}{
-		{"buf_grows", `function main(): i32 {
-    let h: usize = buf_new(16);
+		{"buf_grows", `import "std/builder";
+function main(): i32 {
+    let h = builder.new(16);
     let i: i32 = 0;
-    while (i < 100) { buf_push(h, "0123456789"); i = i + 1; }
-    let t: string = buf_take(h);
-    buf_push(h, "again");
-    let u: string = buf_take(h);
-    buf_free(h);
+    while (i < 100) { h.push("0123456789"); i = i + 1; }
+    let t: string = h.take();
+    h.push("again");
+    let u: string = h.take();
     return (t.len() + u.len()) % 101;
 }`, "", (1000 + 5) % 101, nil},
 		{"read_line", `import "std/io";

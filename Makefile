@@ -157,7 +157,7 @@ ci-selftest:
 	node scripts/ci-changes-selftest.mjs
 	node scripts/ci-run-affected-selftest.mjs
 	node scripts/main-red-selftest.mjs
-	node scripts/main-newest-selftest.mjs
+	node scripts/main-runs-selftest.mjs
 	node scripts/perf-gate-selftest.mjs
 	node scripts/ci-failure-report-selftest.mjs
 	node scripts/nightly-findings-selftest.mjs

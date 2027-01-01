@@ -58,7 +58,8 @@ function main(): i32 {
 // the AES key schedule and the writer.
 // On wasm each slice is a window in the caller's shadow-stack frame, so the
 // output must match the native targets and the loop must allocate nothing.
-const lentWindowProg = `import "std/i32";
+const lentWindowProg = `import "std/builder";
+import "std/i32";
 import "std/i64";
 import "std/io";
 
@@ -100,10 +101,9 @@ const SPACE: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
 @noinline function pushed(d: [u8]): string {
   let t = __alloc_u8(256 * 8);
   t = t.with(32 * 8, 1u8).with(32 * 8 + 1, 95u8).with(70 * 8, 2u8).with(70 * 8 + 1, 60u8).with(70 * 8 + 2, 62u8);
-  let h = buf_new(16);
-  buf_push_bytes_expanded(h, d, t);
-  let out = buf_take(h);
-  buf_free(h);
+  let h = builder.new(16);
+  h.push_bytes_expanded(d, t);
+  let out = h.take();
   return out;
 }
 

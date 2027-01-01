@@ -17,13 +17,13 @@ func WriteStdioByteFixture(t testing.TB) string {
 	dir := t.TempDir()
 	CopyCoreutilsLib(t, dir, "gnu")
 	source := `import "std/io";
+import "std/builder";
 import "std/string";
 import "./gnu";
 function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
-  let h: usize = buf_new(hi - lo);
-  buf_push_bytes_range(h, data, lo, hi);
-  let bytes: u8[] = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(hi - lo);
+  h.push_bytes_range(data, lo, hi);
+  let bytes: u8[] = h.take_bytes();
   return bytes;
 }
 function main(): i32 {
@@ -75,19 +75,18 @@ function main(): i32 {
     }
   }
   let input: Reader = io.stdin();
-  let h: usize = buf_new(0);
+  let h = builder.new(0);
   while (true) {
     match (input.read_chunk_bytes(65536)) {
       Ok(chunk) => {
         if (chunk.len() == 0) { break; }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
       },
-      Err(_) => { buf_free(h); let _ = input.close(); return 3; }
+      Err(_) => { let _ = input.close(); return 3; }
     }
   }
   let _ = input.close();
-  let data: u8[] = buf_take_bytes(h);
-  buf_free(h);
+  let data: u8[] = h.take_bytes();
   let at: i32 = 0;
   while (at < data.len()) {
     let end: i32 = at + size;

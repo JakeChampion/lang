@@ -11,27 +11,6 @@ import "./archive";
 import "./smb";
 import "./store";
 
-// The kind of the `Posted` event that tells the result of an installation.
-// Its argument is a STATUS value of PackageInstaller, or `NO_SESSION`.
-pub const DONE: i32 = 100;
-
-// The installation stopped before Android gave a result.
-pub const NO_SESSION: i32 = 100;
-
-// What the app says for the result `status` of an installation.
-pub function result_text(status: i32): string {
-  match status {
-    0 => "The app is installed.",
-    2 => "The phone does not let this app install apps.",
-    3 => "The installation stopped.",
-    4 => "The bundle has an APK that is not correct.",
-    5 => "The phone has this app from a different source. Remove that app first.",
-    6 => "The phone does not have sufficient space for the app.",
-    7 => "This phone cannot run the app of this bundle.",
-    _ => "Android did not install the app.",
-  }
-}
-
 const ENDS: string[] = [".apks", ".xapk", ".apkm"];
 
 // True when the file `name` is a bundle of split APKs.

@@ -5,6 +5,7 @@ import "core/map";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
+import "std/android/installer";
 import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
@@ -43,7 +44,7 @@ const HELLO: string = "import \"std/string\";\n\n// A greeting.\nfunction main()
 
 function fake(): Fake {
   let files: Map[string, string] = map_new(8);
-  Fake { files: cell_new(files.insert("/p/hello.fern", HELLO).insert("/p/game/main.fern", "function main(): i32 {\n  0\n}\n").insert("/p/game/board.fern", "pub function size(): i32 {\n  8\n}\n")), calls: cell_new([]), keys: cell_new(("", 0)), clip: cell_new("") }
+  Fake { files: cell_new(files.insert("/p/hello.fern", HELLO).insert("/p/game/main.fern", "function main(): i32 {\n  0\n}\n").insert("/p/game/board.fern", "pub function size(): i32 {\n  8\n}\n").insert("/p/app/app.fern", "").insert("/p/app/view.fern", "")), calls: cell_new([]), keys: cell_new(("", 0)), clip: cell_new("") }
 }
 
 function call(f: Fake, s: string): () {
@@ -95,6 +96,12 @@ function phone(f: Fake): program.Phone {
     },
     feed: (line: string): () => call(f, "feed " + line.trim()),
     stop: (): () => call(f, "stop"),
+    is_app: (path: string): bool => path.contains("/app/"),
+    install: (): bool => {
+      call(f, "install");
+      !f.files.get().contains("/p/app/refused.fern")
+    },
+    launch: (): () => call(f, "launch"),
     keys: (s: string, caret: i32, show: bool): () => f.keys.set((s, caret)),
     copy: (s: string): () => f.clip.set(s),
     paste: (): string => f.clip.get(),
@@ -257,6 +264,27 @@ function test_run_beside(): test.TestOutcome {
   test.assert_eq(taken(f), "build /p/game/main.fern")
 }
 
+// A build of an app gives the APK to Android. The app starts after its
+// installation. Stop does not wait for an answer of Android.
+function test_app(): test.TestOutcome {
+  let f = fake();
+  let s = sim.send(sim.tap(editing(f, "app/view.fern"), "Run"), page.Ended(0));
+  saved(s, "installing");
+  let waits = s.shell.app.work == page.Installing && sim.shows(s, "Android installs the app.");
+  s = sim.send(s, page.Installed(installer.Installed));
+  let first = taken(f);
+  s = sim.send(sim.tap(s, "Run"), page.Ended(0));
+  s = sim.send(s, page.Installed(installer.Conflict));
+  let told = s.shell.app.output.ends_with(installer.Conflict.text() + "\n") && s.shell.app.work == page.Idle;
+  s = sim.tap(sim.send(sim.tap(s, "Run"), page.Ended(0)), "Stop");
+  let stops = s.shell.app.work == page.Idle;
+  let _ = taken(f);
+  f.files.set(f.files.get().insert("/p/app/refused.fern", ""));
+  s = sim.send(sim.tap(s, "Run"), page.Ended(0));
+  let refused = sim.shows(s, "Android did not start the installer.") && s.shell.app.work == page.Idle;
+  test.assert_eq(f"{waits} {first} {told} {stops} {refused} {taken(f)}", "true build /p/app/app.fern; install; launch true true true build /p/app/app.fern; install")
+}
+
 // A long press selects a word. The tools copy it, and a handle moves the end
 // of the selection.
 function test_selection(): test.TestOutcome {
@@ -325,6 +353,7 @@ function main(): i32 {
   r = r.it("shows problems and offers", test_problems_and_offers);
   r = r.it("builds and runs a program", test_run);
   r = r.it("runs the main file of a module", test_run_beside);
+  r = r.it("builds and installs an app", test_app);
   r = r.it("selects and copies", test_selection);
   r = r.it("finds and replaces", test_find);
   r = r.it("opens a definition", test_define);

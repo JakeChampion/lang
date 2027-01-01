@@ -44,7 +44,8 @@ function main(): i32 { let m: Map[i32, i32] = map_new(8); m = m.insert(1, 5); le
 }
 
 func bufPushRangeSrc(lo, hi string) string {
-	return `function main(): i32 { let b: usize = buf_new(8); buf_push_range(b, "abc", ` + lo + `, ` + hi + `); return buf_take(b).len(); }`
+	return `import "std/builder";
+function main(): i32 { let b = builder.new(8); b.push_range("abc", ` + lo + `, ` + hi + `); return b.take().len(); }`
 }
 
 const abortInBoundsSrc = `function main(): i32 { let xs: i32[] = [10, 20, 30]; return xs[1]; }`
@@ -257,7 +258,8 @@ var helperTrapSrcs = []struct{ name, src, cause string }{
 	{"alloc_u8", `@noinline function mk(n: i32): i32 { let b: u8[] = __alloc_u8(n); return b.len() + 1; }
 function main(): i32 { return mk(args().len() - 6) + 1; }
 `, "fern: allocation size out of range"},
-	{"buf_push_range", `@noinline function mk(n: i32): i32 { let b: usize = buf_new(8); buf_push_range(b, "abc", 1, n); return buf_take(b).len() + 1; }
+	{"buf_push_range", `import "std/builder";
+@noinline function mk(n: i32): i32 { let b = builder.new(8); b.push_range("abc", 1, n); return b.take().len() + 1; }
 function main(): i32 { return mk(args().len() + 8) + 1; }
 `, "fern: slice range out of bounds"},
 }

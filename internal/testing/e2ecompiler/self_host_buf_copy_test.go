@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-const bufCopyProg = `function matches(out: string, at: i32, alpha: string, lo: i32, n: i32): bool {
+const bufCopyProg = `import "std/builder";
+function matches(out: string, at: i32, alpha: string, lo: i32, n: i32): bool {
     let i: i32 = 0;
     while (i < n) {
         if (out[at + i] != alpha[lo + i]) { return false; }
@@ -18,14 +19,14 @@ const bufCopyProg = `function matches(out: string, at: i32, alpha: string, lo: i
 }
 function main(): i32 {
     let alpha: string = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    let h: usize = buf_new(1);
+    let h = builder.new(1);
     let k: i32 = 0;
     while (k <= 40) {
-        buf_push_range(h, alpha, k % 7, k % 7 + k);
-        buf_push(h, slice_unchecked(alpha, k % 5, k % 5 + k) + "");
+        h.push_range(alpha, k % 7, k % 7 + k);
+        h.push(slice_unchecked(alpha, k % 5, k % 5 + k) + "");
         k = k + 1;
     }
-    let out: string = buf_take(h);
+    let out: string = h.take();
     let at: i32 = 0;
     k = 0;
     while (k <= 40) {
@@ -36,13 +37,13 @@ function main(): i32 {
         k = k + 1;
     }
     if (at != out.len()) { return 3; }
-    let g: usize = buf_new(65536);
+    let g = builder.new(65536);
     let r: i32 = 0;
     while (r < 5000) {
-        buf_push(g, slice_unchecked(alpha, r % 11, r % 11 + r % 41) + "");
+        g.push(slice_unchecked(alpha, r % 11, r % 11 + r % 41) + "");
         r = r + 1;
     }
-    let big: string = buf_take(g);
+    let big: string = g.take();
     at = 0;
     r = 0;
     while (r < 5000) {
@@ -53,13 +54,13 @@ function main(): i32 {
     if (at != big.len()) { return 5; }
     let raw: u8[] = [];
     for c in 0..alpha.len() { raw = raw.append(alpha[c]); }
-    let b: usize = buf_new(1);
+    let b = builder.new(1);
     k = 0;
     while (k <= 40) {
-        buf_push_bytes_range(b, raw, k % 3, k % 3 + k);
+        b.push_bytes_range(raw, k % 3, k % 3 + k);
         k = k + 1;
     }
-    let bytes: string = buf_take(b);
+    let bytes: string = b.take();
     at = 0;
     k = 0;
     while (k <= 40) {

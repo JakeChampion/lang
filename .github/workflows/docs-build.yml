@@ -63,7 +63,7 @@ jobs:
           # `astro` pin in site/package.json.
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: site/package.json
+          cache-dependency-path: site/package-lock.json
 
       - name: Build playground wasm
         run: ./web/build.sh
@@ -85,7 +85,7 @@ jobs:
       - name: Install + build
         working-directory: site
         run: |
-          npm install
+          npm ci
           npm run build
           npm test
           node scripts/check-links.mjs --dist dist
@@ -102,7 +102,7 @@ jobs:
 
       - name: Install the Playwright suite
         working-directory: site/test/playwright
-        run: npm install
+        run: npm ci
       - uses: ./.github/actions/playwright-install
         with:
           working-directory: site/test/playwright

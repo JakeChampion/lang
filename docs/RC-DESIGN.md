@@ -141,10 +141,15 @@ After ownership inference, `semsink.sink_past_lent` first merges a repeated
 read into an earlier read of the same slot in a dominant block (`reuse`).
 It merges when a read off the earlier read is spent or is live out of the
 repeat's block. A call spends only the arguments that its callee's inferred
-modes count. In each of the two cases, a record field read that only its
-own block uses stays apart (`field_kept_apart`), unless its parent is a read. The plan takes such a
-read past the live reads off its twin only for a parent that it owns
-(`twin_holds`).
+modes count. A record field read that only its own block uses stays apart
+from a live read (`field_kept_apart`), unless its parent is a read. The plan
+takes such a read past the live reads off its twin only for a parent that it
+owns (`twin_holds`). Such a read also stays apart from a spent read, on two
+conditions (`SpentMerge`). Its block changes the value in place, or gives it to
+a call that consumes it. And its block is in an arm of a branch below the
+earlier read. The other arm stores nothing back, so the plan can take nothing
+out of the earlier read. A merge then only makes the plan hold that read up to
+the change, which copies.
 
 A merge can undo a re-read, so the re-reads of `semsink.sink` run again on
 a function that `reuse` changed. The pass then re-reads a projection below a
@@ -594,6 +599,12 @@ dominance checks still apply. Array updates retain their separate read guard.
 A read stays for the element that is taken out of it only when the element
 can be taken. It cannot be taken when a path beside the update still reads the
 record (`kept_beside`). The update then reads the list again.
+A later read of the same slot becomes the first read when a block on the path
+between them updates a list of that record (`child_grown_on_arm`). That block
+can be one arm of a branch. The list then has one holder, and the update does
+not copy it. `field_kept_apart` does not stop this merge: the record is a
+record and not an array. A program that reads the record again in each arm
+does not get this yet.
 
 Once a plan is final, it decides where a construction builds in a dying
 box, and those decisions are tables of its own (`Plan.reuse`, `Plan.links`,
@@ -787,7 +798,8 @@ nothing of the plan. A branch on a comparison of two constants, or of a
 value with itself, goes only to the side it takes (`irverifygate.decided`). A call of `exit` ends its path. A
 path that reaches no return, because it ends at an `exit` or stays in a loop,
 releases nothing. No value dies on an edge into such a part, unless a loop
-there runs the edge again (`live_edges`). It accounts per path the units the frame holds: an
+there runs the edge again (`live_edges`). Thus the release itself is unproved
+where the value can lack the unit (`undecided`). It accounts per path the units the frame holds: an
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one.

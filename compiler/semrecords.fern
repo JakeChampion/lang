@@ -229,8 +229,8 @@ pub function name_of(t: typeinfo.Type): string {
 }
 
 pub function find_enum(enums: Enums, ty: typeinfo.Type): i32 {
-  if let typeinfo.TypeUnion(_) = ty {
-    return enums.types.find(ty);
+  if let typeinfo.TypeUnion(u) = ty {
+    return enums.types.find_union(u);
   }
   -1
 }
@@ -309,6 +309,9 @@ function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
     }
   }
 }
+
+// A record with more fields than this uses an index to find a repeated name.
+const FEW_FIELDS: i32 = 16;
 
 // The needs of a schema that are not known. No table has the id 0.
 pub function unknown_needs(): i32[] {
@@ -414,13 +417,28 @@ function own_fields_error(fields: Field[], variant: bool): string {
     if !semtypes.concrete(field.ty, true) && !(variant && semtypes.is_never(field.ty)) {
       return "unresolved record field type";
     }
+  }
+  if repeats_field(fields) { "duplicate record field name" } else { "" }
+}
+
+function repeats_field(fields: Field[]): bool {
+  if fields.len() > FEW_FIELDS {
+    let names = util.name_index(fields.map((f: Field): string => f.name));
+    for i in 0..fields.len() {
+      if names.find(fields[i].name) < i {
+        return true;
+      }
+    }
+    return false;
+  }
+  for i in 0..fields.len() {
     for j in 0..i {
-      if fields[j].name == field.name {
-        return "duplicate record field name";
+      if fields[j].name == fields[i].name {
+        return true;
       }
     }
   }
-  ""
+  false
 }
 
 function nested_error(fields: Field[], records: Records, enums: Enums): string {

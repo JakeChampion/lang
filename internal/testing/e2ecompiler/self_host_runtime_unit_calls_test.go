@@ -78,7 +78,6 @@ function main(): i32 {
   if (out.float_mask("outside") != "f|f" || out.float_mask("callee") != "") { return 3; }
   if (out.leaves.list.len() != 1 || out.leaves.list[0].name != "outside") { return 4; }
   write(out.take_text());
-  out.release();
   return 0;
 }`
 	if err := os.WriteFile(filepath.Join(dir, "runtime_scope.fern"), []byte(src), 0o644); err != nil {

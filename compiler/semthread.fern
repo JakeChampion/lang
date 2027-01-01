@@ -875,7 +875,7 @@ function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: bool): Forwarded {
       changed += 1;
     }
     if changed > before {
-      g = with_joins(g, at, into);
+      g = with_joins(g, at, with_last_joins(into));
     }
   }
   if changed == 0 {
@@ -1015,12 +1015,26 @@ function edges_into(g: ssa.SFunc, at: i32[], into: i32[], x: ssa.SBlock): Edges 
   Edges { pred: pred, slot: slot, up: up, stay: stay }
 }
 
+// `into` with the last join of each chain in place of the next one.
+function with_last_joins(own into: i32[]): i32[] {
+  for bi in 0..into.len() {
+    let last = joined_into(into, bi);
+    let k = bi;
+    while k != last {
+      let next = into[k];
+      into = into.with(k, last);
+      k = next;
+    }
+  }
+  into
+}
+
 // g with the edges of each block that `into` names moved to its join.
 function with_joins(own g: ssa.SFunc, at: i32[], into: i32[]): ssa.SFunc {
   let takes = __alloc_bool(into.len());
   for bi in 0..into.len() {
     if into[bi] >= 0 {
-      takes = takes.with(joined_into(into, bi), true);
+      takes = takes.with(into[bi], true);
     }
   }
   let blocks = g.blocks;
@@ -1852,11 +1866,23 @@ function picked(own k: Picks, g: ssa.SFunc, at: i32[], r: Region): Picks {
   Picks { list: k.list.append(r), owned: owned, edge: edge, made: made, read: read }
 }
 
+// The index of `n` in `xs`, or -1. The search starts at `from`, and then goes on
+// from the first entry.
+function index_from(xs: i32[], n: i32, from: i32): i32 {
+  for i in from..xs.len() {
+    if xs[i] == n {
+      return i;
+    }
+  }
+  util.index_of_i32(xs, n)
+}
+
 function phi_operands(g: ssa.SFunc, r: Region): i32[] {
   let jb = g.blocks[r.blocks[0]];
   let out: i32[] = [];
+  let slot = -1;
   for q in r.preds {
-    let slot = util.index_of_i32(jb.preds, q);
+    slot = index_from(jb.preds, q, slot + 1);
     for ins in jb.insts {
       if ins.kind_tag == ssa.PhiIns {
         out = out.append(ins.args[slot]);

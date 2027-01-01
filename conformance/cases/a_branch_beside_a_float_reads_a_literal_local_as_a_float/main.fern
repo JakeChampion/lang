@@ -1,0 +1,806 @@
+// A branch beside a float gives a float. An integer literal local, a generic
+// call of one, and a read of one stay integers up to the branch.
+
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function pr[T](a: T, b: T): T {
+  a
+}
+
+function part_0(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { ([n, 2][0], 1) } else { (2.5, 1) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (id(n) + 1, 1) } else { (2.5, 1) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (id(n), 1) } else { (2.5, 1) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (if c { 2 } else { 3 }) + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (if c { n } else { 3 }) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (if c { n } else { n }) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { match c { true => n, false => 3 } + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (n / 2, 3).0 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (n, 1) } else { (2.5, 1) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { (n, 1) } else { (id(2.5), 2) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { -(id(n) + 1) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { -(if c { n } else { 3 }) } else { 2.5 };
+    print(t.to_string());
+  }
+}
+
+function part_1(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { -id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { 1 + (if c { n } else { 3 }) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { 1 + id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { 2.5 } else { id(n) };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { 5 + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { Two { a: n, b: 1 }.a } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [3, 4][0] + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [id(3)][0] + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [n / 2, 3][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [n, 3][0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [n, 3][0] / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { [n, 3][0] } else { 2.5 };
+    print(t.to_string());
+  }
+}
+
+function part_2(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { id((n, 3)).0 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(3) + id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(5) + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id([n, 3])[0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(id(n)) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n + 1) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n / 2) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) + id(3) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) + n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) } else { 2.5 };
+    let m: u8 = n;
+    print(t.to_string());
+  }
+}
+
+function part_3(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) } else { [2.5][0] };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id(n) } else { id(2.5) };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { id(n) } else { 3 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { id(n) } else { n } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { n } else { 1.5 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { n } else { 3 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { n } else { id(3) } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { if c { n } else { n } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { n + id(5) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { n / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { n } else { id(2.5) };
+    print(t.to_string());
+  }
+}
+
+function part_4(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { pr(n, 3) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { { let q = 1; id(n) } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { { let q = 1; if c { n } else { 3 } } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = match c { true => (id(n), 1), false => (2.5, 2) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t = match c { true => id(n) + 1, false => 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = match c { true => id(n), false => 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = match c { true => match c { true => n, false => 3 }, false => 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: (f32, i32) = if c { (id(n), 1) } else { (2.5, 2) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let t: f32 = if c { [n, 1][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f32 = if c { id(n) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f32 = if c { id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f32 = if c { n + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+}
+
+function part_5(c: bool): () {
+  {
+    let n = 7;
+    let t: f32 = if c { n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f32 = match c { true => n, false => 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f64 = if c { id(n) } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f64 = if c { if c { 2 } else { 3 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f64 = if c { if c { n } else { 3 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f64 = if c { n } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t: f64 = if c { n } else { id(2.5) };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x = 1.5;
+    let t = if c { (n, 1) } else { (x, 2) };
+    print(t.0.to_string());
+  }
+  {
+    let n = 7;
+    let x = 1.5;
+    let t = if c { id(n) } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x = 1.5;
+    let t = match c { true => n, false => x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x = 1.5;
+    let t: f64 = if c { n } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x = 1.5;
+    print((if c { n } else { x }).to_string());
+  }
+}
+
+function part_6(c: bool): () {
+  {
+    let n = 7;
+    let x: f32 = 1.5;
+    let t = if c { id(n) } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x: f64 = 1.5;
+    let t = if c { n } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let x: f64 = 1.5;
+    let t = if c { pr(n, 1) } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    print((if c { id(n) } else { 2.5 }).to_string());
+  }
+  {
+    let n = 7;
+    print((if c { id(n) } else { id(2.5) }).to_string());
+  }
+  {
+    let n = 7;
+    print((if c { n } else { 2.5 }).to_string());
+  }
+  {
+    let n = 7;
+    print((if c { n } else { id(2.5) }).to_string());
+  }
+  {
+    let t = [-id([3])[0], 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [1 + id([3])[0], 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [2.5, id([3])[0] + 1];
+    print(t[0].to_string());
+  }
+  {
+    let t = [id((3, 1)).0 + 1, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [id(3) + 1, 2.5];
+    let y: f32 = t[0];
+    print(y.to_string());
+  }
+}
+
+function part_7(c: bool): () {
+  {
+    let t = [id(3) + 1, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [id([3, 4])[0] + 1, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [id([3])[0] + 1, 2.5];
+    let y: f32 = t[0];
+    print(y.to_string());
+  }
+  {
+    let t = [id([3])[0] + 1, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [id([3])[0], 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = if c { (id(2), 3).0 + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { (if c { 2 } else { 3 }) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { -[id(2), 3][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { 1 + [id(2)][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { 3 } else { id(2.5) };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [2, 3][0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [id(2), 3][0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+}
+
+function part_8(c: bool): () {
+  {
+    let t = if c { [id(2), 3][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [id(2)][0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [id(2)][0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [id(7)][0] / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { [id([3])[0], 1][0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { id((2, 3)).0 + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { id(3) + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { id([3])[0] + 1 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = if c { if c { 2 } else { 3 } } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let t = pr([id(2)][0] + 1, 2.5);
+    print(t.to_string());
+  }
+  {
+    let t: f32[] = [id([3])[0] + 1, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t: f64 = (id((3, 1)).0, 1).0 + 1;
+    print(t.to_string());
+  }
+}
+
+function part_9(c: bool): () {
+  {
+    let t: f64 = (id(2), 3).0 + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = (id(2), 3).0;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = -[id(2)][0];
+    print(t.to_string());
+  }
+  {
+    let t: f64 = -[id([3])[0], 1][0];
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [1, id([3])[0]][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [2][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [[id([3])[0], 1][0], 1][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id(2), 3][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id(2), 3][0];
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id(2)][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id(2)][0] + id(1);
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id(2)][0];
+    print(t.to_string());
+  }
+}
+
+function part_10(c: bool): () {
+  {
+    let t: f64 = [id(3), 1][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id([3])[0], 1][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id([3])[0], 1][0] + id(2);
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id([3])[0], 1][0];
+    print(t.to_string());
+  }
+  {
+    let t: f64 = [id([3])[0]][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = id((2, 3)).0 + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = id(2) + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = id([2, 3])[0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: f64 = id([3])[0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: i64 = [id([3])[0], 1][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let t: u8 = [id(2)][0] + 1;
+    print(t.to_string());
+  }
+  {
+    let u: u8 = 2;
+    let t = [id([3])[0] + 1, u];
+    print(t[0].to_string());
+  }
+}
+
+function part_11(c: bool): () {
+  {
+    let x = 1.5;
+    let t = if c { 3 } else { x };
+    let y: f32 = x;
+    print(t.to_string());
+  }
+  {
+    let x = 1.5;
+    let t = if c { 3 } else { x };
+    print(t.to_string());
+  }
+  {
+    let x = 1.5;
+    let t = if c { id(3) } else { x };
+    print(t.to_string());
+  }
+  {
+    let x = 2.5;
+    let t = [id([3])[0] + 1, x];
+    print(t[0].to_string());
+  }
+  {
+    let x: f32 = 2.5;
+    let t = [id([3])[0] + 1, x];
+    print(t[0].to_string());
+  }
+}
+
+function part_12(c: bool): () {
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) } else { 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(if c { id(7) } else { 3 }, q);
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = (pr(if c { id(7) } else { 3 }, q), 1).0;
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [q, if c { id(7) } else { 3 }][1];
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [q, if c { id(7) } else { 3 }];
+    print(t[1].to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [if c { id(7) } else { 3 }, q];
+    print(t[0].to_string());
+  }
+  {
+    let t = [if c { id(7) } else { 3 }, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [2.5, if c { id(7) } else { 3 }];
+    print(t[1].to_string());
+  }
+  {
+    let t = pr(if c { id(7) } else { 3 }, 2.5);
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [if c { id([7])[0] } else { 3 }, q];
+    print(t[0].to_string());
+  }
+  {
+    let q = 2.5;
+    let t = if c { if c { id(7) } else { 3 } } else { q };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let q = 2.5;
+    let t = if c { if c { n } else { 3 } } else { q };
+    print(t.to_string());
+  }
+}
+
+function part_13(c: bool): () {
+  {
+    let q = 2.5;
+    let t = pr(q, match c { true => id(7), false => 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) } else { id(3) });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) + 1 } else { 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    print((pr(q, if c { id(7) } else { 3 }) / 2.0).to_string());
+  }
+  {
+    let q = 2.5;
+    print(([q, if c { id(7) } else { 3 }][1] / 2.0).to_string());
+  }
+  {
+    let q = 2.5;
+    print((pr(if c { id(7) } else { 3 }, q) / 2.0 == 3.5).to_string());
+  }
+  {
+    let q = 2.5;
+    print(((pr(if c { id(7) } else { 3 }, q), 1).0 / 2.0).to_string());
+  }
+}
+
+function main(): i32 {
+  for c in [true, false] {
+    part_0(c);
+    part_1(c);
+    part_2(c);
+    part_3(c);
+    part_4(c);
+    part_5(c);
+    part_6(c);
+    part_7(c);
+    part_8(c);
+    part_9(c);
+    part_10(c);
+    part_11(c);
+    part_12(c);
+    part_13(c);
+  }
+  0
+}

@@ -78,9 +78,9 @@ function main(): i32 {
   if target == platforms.Wasm32WasiTarget {
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, sub));
   } else if target == platforms.Arm64LinuxTarget {
-    write(asm_arm64_ir.emit_module_or_error_sub(d.full, false, sub, 0 as usize));
+    write(asm_arm64_ir.emit_module_or_error_sub(d.full, false, sub, None));
   } else {
-    write(asm_ir.emit_module_or_error_sub(d.full, sub, 0 as usize));
+    write(asm_ir.emit_module_or_error_sub(d.full, sub, None));
   }
   0
 }

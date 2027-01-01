@@ -23,6 +23,7 @@ The filters go down the canvas together. Each one is some rows behind the one be
 ```fern
 <<*>>=
 // The canvas of JPEG XL.
+import "core/cmp";
 import "std/i32";
 import "std/jxl/header";
 
@@ -390,37 +391,40 @@ function weak_row(own px: f32[], r: Rows, edges: [f32], first: i32, f: header.Fi
 
 ```fern
 <<filters>>=
-const SMOOTH: i32 = 0;
+@derive(cmp.Eq)
+enum Kind { Smooth, Strong, Usual, Weak }
 
-const STRONG: i32 = 1;
-
-const USUAL: i32 = 2;
-
-const WEAK: i32 = 3;
+// How many rows of samples above and below a row the filter reads.
+function reach(k: Kind): i32 {
+  match k {
+    Smooth | Weak => 1,
+    Strong => 3,
+    Usual => 2,
+  }
+}
 
 // `lags` has how many rows each filter is behind the last row with sides.
 // `edges` has a number for each 8 by 8 square.
-pub struct Filters { kinds: i32[], lags: i32[], filter: header.Filter, edges: f32[], across: i32 }
+pub struct Filters { kinds: Kind[], lags: i32[], filter: header.Filter, edges: f32[], across: i32 }
 
 pub function filters(f: header.Filter, edges: f32[], across: i32): Filters {
-  let kinds: i32[] = [];
+  let kinds: Kind[] = [];
   if f.smooth {
-    kinds = kinds.append(SMOOTH);
+    kinds = kinds.append(Smooth);
   }
   if f.edges >= 3 {
-    kinds = kinds.append(STRONG);
+    kinds = kinds.append(Strong);
   }
   if f.edges >= 1 {
-    kinds = kinds.append(USUAL);
+    kinds = kinds.append(Usual);
   }
   if f.edges >= 2 {
-    kinds = kinds.append(WEAK);
+    kinds = kinds.append(Weak);
   }
-  let reach: i32[] = [1, 3, 2, 1];
   let lags: i32[] = [];
   let lag = 0;
   for k in kinds {
-    lag += reach[k];
+    lag += reach(k);
     lags = lags.append(lag);
   }
   Filters { kinds: kinds, lags: lags, filter: f, edges: edges, across: across }
@@ -448,9 +452,9 @@ function edge_filter(own px: f32[], v: Canvas, f: Filters, n: i32, y: i32): f32[
   }
   let first = (y >> 3) * f.across;
   let kind = f.kinds[n];
-  if kind == STRONG {
+  if kind == Strong {
     px = strong_row(px, r, [source(v, y - 3, y, n), r.a, r.b, r.c, r.d, r.e, source(v, y + 3, y, n)], f.edges, first, f.filter);
-  } else if kind == USUAL {
+  } else if kind == Usual {
     px = edge_row(px, r, f.edges, first, f.filter);
   } else {
     px = weak_row(px, r, f.edges, first, f.filter);
@@ -473,7 +477,7 @@ pub function step(own px: f32[], shape: Canvas, f: Filters, y: i32): f32[] {
     if row < 0 || row >= shape.h {
       continue;
     }
-    px = if f.kinds[n] == SMOOTH { smoothed(px, shape, row, f.filter) } else { edge_filter(px, shape, f, n, row) };
+    px = if f.kinds[n] == Smooth { smoothed(px, shape, row, f.filter) } else { edge_filter(px, shape, f, n, row) };
   }
   px
 }

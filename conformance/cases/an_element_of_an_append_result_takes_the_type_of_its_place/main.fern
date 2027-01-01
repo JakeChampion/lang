@@ -1,0 +1,62 @@
+// An element that a read takes from the result of an append or a with call
+// takes the type of the place of the read.
+struct Bx[T] {
+  v: T,
+}
+
+function show(a: u64): () {
+  print(a);
+}
+
+function literals(c: bool, big: u64): () {
+  let a: u64 = [3].append(18000000000000000000)[1];
+  print(a);
+  show([3].append(18000000000000000001)[1]);
+  print(big + [3].append(4)[1]);
+  print([3].append(4).with(0, 7)[0] + big);
+  print(big + [[3]].append([5])[1][0]);
+  print(big + (if c { [3] } else { [4] }).append(5)[0]);
+  let b: u64[] = [[3].append(18000000000000000002)[1], 1];
+  print(b[0]);
+  let d: f32 = [3.5].append(1.25)[1];
+  print(d);
+  print([3].append(5000000000)[1]);
+}
+
+function parts(big: u64): () {
+  let a: u64 = [(3, 1)].append((18000000000000000000, 2))[1].0;
+  print(a);
+  show([(3, 1)].append((18000000000000000001, 2))[1].0);
+  print(big + [(3, 1)].append((6, 2))[1].0);
+  print([Bx { v: 3 }].append(Bx { v: 7 })[1].v + big);
+  let b: Option[u64] = [Some(3)].append(Some(18000000000000000002))[1];
+  match b {
+    Some(v) => {
+      print(v);
+    },
+    None => {
+      print("none");
+    }
+  }
+  print([(3, 1)].append((5000000000, 2))[1].0);
+  print([(3, 1)].append((18000000000000000003, 2))[1].0 == big + 3);
+}
+
+function locals(big: u64): () {
+  let t = [3];
+  let a: u64 = t.append(18000000000000000000)[1];
+  print(a);
+  print(t[0] + big);
+  let u = [5];
+  show(u.append(1)[0]);
+  print(u[0] + big);
+}
+
+function main(): i32 {
+  let big: u64 = 18000000000000000000;
+  literals(true, big);
+  literals(false, big);
+  parts(big);
+  locals(big);
+  0
+}

@@ -12,7 +12,7 @@ function main(): i32 {
     return 1;
   }
   let d = semlower.driven(mod, platforms.X86LinuxTarget);
-  let emitted = asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize);
+  let emitted = asm_ir.emit_module_or_error_sub(d.full, d.sub, None);
   print(emitted);
   0
 }

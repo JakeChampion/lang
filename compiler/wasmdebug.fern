@@ -1,0 +1,67 @@
+import "./elf";
+import "./sourcepos";
+import "./util";
+import "std/option";
+import "std/string";
+
+// A comment in the text of a module, and the offset of the code after it. The
+// text of a position is "loc FILE LINE COLUMN CALL". The text of an inlined call is
+// "inline PARENT FILE LINE COLUMN NAME". The calls of a function have numbers
+// from 1, and 0 is the function itself.
+pub struct Mark { at: i32, text: string }
+
+// The functions of a module, and the rows of its line table. An offset is from
+// the start of the contents of the code section, as DWARF has it.
+pub struct Rows { names: string[], offs: i32[], sizes: i32[], at: i32[], files: i32[], lines: i32[], cols: i32[], flags: i32[], calls: string[], inlines: i32[] }
+
+pub function no_rows(): Rows {
+  Rows { names: [], offs: [], sizes: [], at: [], files: [], lines: [], cols: [], flags: [], calls: [], inlines: [] }
+}
+
+function (own r: Rows) row(at: i32, file: i32, line: i32, col: i32, call: i32): Rows {
+  Rows { ...r, at: r.at.append(at), files: r.files.append(file), lines: r.lines.append(line), cols: r.cols.append(col), flags: r.flags.append(0), inlines: r.inlines.append(call) }
+}
+
+// A name of the text form without its "$".
+pub function plain_name(name: string): string {
+  name.strip_prefix("$").unwrap_or(name)
+}
+
+// Adds the function `name` with `size` bytes of code at `off`. The first
+// position starts at the function, before its locals. A function with no
+// position gets the line 0, or it would have the last line before it.
+pub function (own r: Rows) with_function(name: string, off: i32, size: i32, marks: Mark[]): Rows {
+  r = Rows { ...r, names: r.names.append(plain_name(name)), offs: r.offs.append(off), sizes: r.sizes.append(size) };
+  let base = r.calls.len();
+  let begun = false;
+  for m in marks {
+    let f = m.text.split(" ");
+    if f[0] == "inline" {
+      r = Rows { ...r, calls: r.calls.append(numbered(f[1], base) + " " + f[2] + " " + f[3] + " " + f[4] + " " + f[5]) };
+    } else {
+      r = r.row(off + (if begun { m.at } else { 0 }), util.digits_to_i32(f[1]), util.digits_to_i32(f[2]), util.digits_to_i32(f[3]), util.digits_to_i32(numbered(f[4], base)));
+      begun = true;
+    }
+  }
+  if begun || r.at.len() == 0 { r } else { r.row(off, 1, 0, 0, 0) }
+}
+
+// The number in the module of the inlined call `n` of a function, whose calls
+// come after the first `base` ones.
+function numbered(n: string, base: i32): string {
+  if n == "0" { n } else { util.i32_to_string(util.digits_to_i32(n) + base) }
+}
+
+// The DWARF sections, with their names, for `size` bytes of code.
+pub function sections(r: Rows, size: i32, sources: sourcepos.Sources): (string, i32[])[] {
+  let dw = elf.dw_sections(
+    elf.DwText { vaddr: 0i64, len: size, address: 4 },
+    r.names, r.offs, r.sizes,
+    sources.files[0], sources.dir,
+    sources.files, r.at, r.files, r.lines, r.cols, r.flags,
+    elf.InlineRows { calls: r.calls, at: r.inlines },
+    elf.no_var_ranges(),
+  );
+  let out = [(".debug_abbrev", dw.abbrev), (".debug_info", dw.info), (".debug_line", dw.line)];
+  if dw.ranges.len() > 0 { out.append((".debug_ranges", dw.ranges)) } else { out }
+}

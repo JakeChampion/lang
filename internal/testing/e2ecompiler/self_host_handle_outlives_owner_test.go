@@ -15,22 +15,22 @@ import (
 // of the compiler has it.
 func TestSelfHostHandleOutlivesOwner(t *testing.T) {
 	const decls = `import "core/mem";
-struct Blk { h: usize }
-impl mem.Drop for Blk { function (self: Blk) drop(): () { buf_free(self.h); } }
-@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+` + rawTextDecls + `struct Blk { h: usize }
+impl mem.Drop for Blk { function (self: Blk) drop(): () { raw_free(self.h); } }
+@noinline function make(n: i32): Blk { return Blk { h: raw_new(n) }; }
 @noinline function same(h: usize): usize { return h; }
 `
 	cases := []struct {
 		name, body string
 		reject     bool
 	}{
-		{"branch-value", `let b: Blk = make(8); let h: usize = if (n > 5) { let a: Blk = make(8); a.h } else { b.h }; buf_push(h, "x"); return buf_take(h).len();`, true},
-		{"loop-value", `let b: Blk = make(8); let h: usize = b.h; for k in 0..n { let a: Blk = make(8); h = a.h; } buf_push(h, "x"); return buf_take(h).len();`, true},
-		{"call-result-of-a-branch-value", `let b: Blk = make(8); let h: usize = if (n > 5) { let a: Blk = make(8); same(a.h) } else { b.h }; buf_push(h, "x"); return buf_take(h).len();`, true},
-		{"outer-values", `let a: Blk = make(8); let b: Blk = make(8); let h: usize = if (n > 5) { a.h } else { b.h }; buf_push(h, "x"); return buf_take(h).len();`, false},
-		{"outer-values-in-a-loop", `let a: Blk = make(8); let b: Blk = make(8); let h: usize = a.h; for k in 0..n { h = if (k % 2 == 0) { b.h } else { a.h }; } buf_push(h, "x"); return buf_take(h).len();`, false},
-		{"call-result", `let b: Blk = make(8); let h = same(b.h); buf_push(h, "x"); return buf_take(h).len();`, false},
-		{"use-in-the-block-of-the-value", `let total = 0; for k in 0..n { let a: Blk = make(8); let h: usize = a.h; buf_push(h, "x"); total += buf_take(h).len(); } return total;`, false},
+		{"branch-value", `let b: Blk = make(8); let h: usize = if (n > 5) { let a: Blk = make(8); a.h } else { b.h }; raw_push(h, "x"); return raw_take(h).len();`, true},
+		{"loop-value", `let b: Blk = make(8); let h: usize = b.h; for k in 0..n { let a: Blk = make(8); h = a.h; } raw_push(h, "x"); return raw_take(h).len();`, true},
+		{"call-result-of-a-branch-value", `let b: Blk = make(8); let h: usize = if (n > 5) { let a: Blk = make(8); same(a.h) } else { b.h }; raw_push(h, "x"); return raw_take(h).len();`, true},
+		{"outer-values", `let a: Blk = make(8); let b: Blk = make(8); let h: usize = if (n > 5) { a.h } else { b.h }; raw_push(h, "x"); return raw_take(h).len();`, false},
+		{"outer-values-in-a-loop", `let a: Blk = make(8); let b: Blk = make(8); let h: usize = a.h; for k in 0..n { h = if (k % 2 == 0) { b.h } else { a.h }; } raw_push(h, "x"); return raw_take(h).len();`, false},
+		{"call-result", `let b: Blk = make(8); let h = same(b.h); raw_push(h, "x"); return raw_take(h).len();`, false},
+		{"use-in-the-block-of-the-value", `let total = 0; for k in 0..n { let a: Blk = make(8); let h: usize = a.h; raw_push(h, "x"); total += raw_take(h).len(); } return total;`, false},
 	}
 	bin := buildSelfHostCLI(t).bin
 	stdlib := e2eharness.SelfHostStdlibRoot(t)

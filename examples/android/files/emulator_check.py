@@ -65,7 +65,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, crashes, downloaded, fail, failures, finish, logcat, root, save_log, screen  # noqa: E402
+from emulator import adb, crashes, downloaded, fail, failures, finish, installer_point, logcat, root, save_log, screen  # noqa: E402
 
 PACKAGE = "dev.fern.files"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
@@ -94,8 +94,6 @@ BUNDLE_TEXT = "data of the bundle\n"
 INSTALL_PACKAGE = "dev.fern.installcheck"
 # The APK that another app gives, and the downloads of MediaStore.
 GIVEN_NAME = "given-check.apk"
-# The buttons of the installer of Android that let an installation go on.
-INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
 # The tags of the installer of Android in logcat.
 INSTALLER_LOG = re.compile(r"PackageInstaller|InstallStart|InstallStaging|InstallRepository|InstallLaunch|UriGrants|" + re.escape(INSTALL_PACKAGE))
 TREE = "/sdcard/fern-files-ui.xml"
@@ -232,24 +230,6 @@ def point_of(xml, label):
     for name, x, y in nodes(xml):
         if name == label:
             return x, y
-    return None
-
-
-def installer_point(xml):
-    """The middle of the first button of another app that lets an
-    installation go on, or None. The match ignores the case of the text."""
-    try:
-        tree = ET.fromstring(xml)
-    except ET.ParseError:
-        return None
-    for node in tree.iter("node"):
-        if node.get("package") == PACKAGE or (node.get("text") or "").strip().lower() not in INSTALLER_BUTTONS:
-            continue
-        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
-        if bounds:
-            x, y, right, bottom = map(int, bounds.groups())
-            if right > x and bottom > y:
-                return (x + right) // 2, (y + bottom) // 2
     return None
 
 
@@ -756,7 +736,7 @@ def check_install(out, name=INSTALL_NAME, shows=(), says=None):
     # lets the installation go on gets a tap.
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline and not done(xml := dump(out, "install-system")):
-        point = installer_point(xml)
+        point = installer_point(xml, PACKAGE)
         if point:
             adb("shell", "input", "tap", str(point[0]), str(point[1]))
         time.sleep(1)

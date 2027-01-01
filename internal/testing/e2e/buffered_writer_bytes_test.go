@@ -43,21 +43,21 @@ func TestBufferedWriterBytesInterp(t *testing.T) {
 }
 
 const bufferedWriterFreshBytesProgram = `import "std/io" as stdio;
+import "std/builder";
 import "std/io_buffered" as io;
 function run(): Result[i32, IoError] {
-  let seed = buf_new(3);
+  let seed = builder.new(3);
   for capacity in [1, 64] {
     let b = io.buf_writer_new(stdio.stdout(), capacity);
     for iteration in 0..32 {
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      b = b.write_bytes(buf_take_bytes(seed))?;
-      buf_push_byte(seed, 255); buf_push_byte(seed, 0); buf_push_byte(seed, 128);
-      b = b.write_bytes_range(buf_take_bytes(seed), 1, 2)?;
-      b = b.write_bytes(buf_take_bytes(seed))?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      b = b.write_bytes(seed.take_bytes())?;
+      seed.push_byte(255); seed.push_byte(0); seed.push_byte(128);
+      b = b.write_bytes_range(seed.take_bytes(), 1, 2)?;
+      b = b.write_bytes(seed.take_bytes())?;
       b = b.flush()?;
     }
   }
-  buf_free(seed);
   return Ok(0);
 }
 

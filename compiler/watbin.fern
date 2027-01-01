@@ -1,5 +1,7 @@
 import "core/map";
+import "./sourcepos";
 import "./util";
+import "./wasmdebug";
 import "std/string";
 import "core/cmp";
 
@@ -58,7 +60,7 @@ function leb_i64(buf: i32[], value: i64): i32[] {
 }
 
 @derive(cmp.Eq)
-pub enum WatKind { OpenParen, CloseParen, WatAtom, WatString }
+pub enum WatKind { OpenParen, CloseParen, WatAtom, WatString, WatMark }
 
 pub struct WatTok { kind: WatKind, text: string }
 
@@ -92,6 +94,13 @@ function wat_tokenize(src: string): WatTok[] {
       }
       toks = toks.append(WatTok { kind: WatString, text: slice_unchecked(src, start, j).to_owned() });
       i = j + 1;
+    } else if c == 59 {
+      let start = i;
+      let eol = util.index_of_byte(src, b'\n', i);
+      i = if eol < 0 { n } else { eol };
+      if i - start > 3 && src[start + 2] == b'@' {
+        toks = toks.append(WatTok { kind: WatMark, text: slice_unchecked(src, start + 3, i).to_owned() });
+      }
     } else {
       let astart = i;
       while i < n {
@@ -108,16 +117,24 @@ function wat_tokenize(src: string): WatTok[] {
 }
 
 @derive(cmp.Eq)
-pub enum NodeKind { ListNode, AtomNode, StringNode }
+pub enum NodeKind { ListNode, AtomNode, StringNode, MarkNode }
 
 pub struct SExpr { kind: NodeKind, text: string, items: SExpr[] }
 
 pub struct ParseOne { node: SExpr, pos: i32 }
 
+function leaf_kind(k: WatKind): NodeKind {
+  match k {
+    WatString => StringNode,
+    WatMark => MarkNode,
+    OpenParen | CloseParen | WatAtom => AtomNode,
+  }
+}
+
 function wat_parse_one(toks: WatTok[], i: i32): ParseOne {
   let t = toks[i];
   if t.kind != OpenParen {
-    return ParseOne { node: SExpr { kind: if t.kind == WatString { StringNode } else { AtomNode }, text: t.text, items: [] }, pos: i + 1 };
+    return ParseOne { node: SExpr { kind: leaf_kind(t.kind), text: t.text, items: [] }, pos: i + 1 };
   }
   let children: SExpr[] = [];
   let j = i + 1;
@@ -1346,7 +1363,34 @@ function body_instrs(fnode: SExpr): SExpr[] {
   out
 }
 
-function emit_binary(mod: SExpr): i32[] {
+// The code of a function with no parentheses. `marks` get the offset of the code
+// after each mark of a source position.
+function enc_marked_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.NameIndex, gnames: util.NameIndex, tnames: util.NameIndex): (i32[], wasmdebug.Mark[]) {
+  let out: i32[] = [];
+  let marks: wasmdebug.Mark[] = [];
+  let run: SExpr[] = [];
+  for ins in instrs {
+    if ins.kind == MarkNode {
+      out = util.append_all(out, enc_flat_body(run, lnames, fnames, gnames, tnames));
+      run = [];
+      marks = marks.append(wasmdebug.Mark { at: out.len(), text: ins.text });
+    } else {
+      run = run.append(ins);
+    }
+  }
+  (util.append_all(out, enc_flat_body(run, lnames, fnames, gnames, tnames)), marks)
+}
+
+// The custom section `name` with the name of each function.
+function name_section(funcs: string[]): i32[] {
+  let map: i32[] = [];
+  for i in 0..funcs.len() {
+    map = wname(leb_u32(map, i), wasmdebug.plain_name(funcs[i]));
+  }
+  util.append_all(wname([], "name"), wsection(1, wvec(funcs.len(), map)))
+}
+
+function emit_binary(mod: SExpr, sources: sourcepos.Sources): i32[] {
   let fnames = util.name_index(collect_func_names(mod));
   let global_names: string[] = [];
   for gi in 0..mod.items.len() {
@@ -1478,14 +1522,19 @@ function emit_binary(mod: SExpr): i32[] {
   }
 
   let codeBody: i32[] = [];
+  let rows = wasmdebug.no_rows();
+  let code_start = leb_u32([], definedNodes.len()).len();
   i = 0;
   while i < definedNodes.len() {
     let fnode = definedNodes[i];
     let lnames = util.name_index(local_names(fnode));
     let fbody = enc_locals_vec(local_decl_types(fnode));
     let instrs = body_instrs(fnode);
+    let marks: wasmdebug.Mark[] = [];
     if instrs.len() > 0 && instrs[0].kind != ListNode {
-      fbody = util.append_all(fbody, enc_flat_body(instrs, lnames, fnames, gnames, tnames));
+      let (code, found) = enc_marked_body(instrs, lnames, fnames, gnames, tnames);
+      marks = found.map((m: wasmdebug.Mark): wasmdebug.Mark => wasmdebug.Mark { ...m, at: m.at + fbody.len() });
+      fbody = util.append_all(fbody, code);
     } else {
       for k in 0..instrs.len() {
         fbody = util.append_all(fbody, enc_instr(instrs[k], lnames, fnames, gnames, [], tnames));
@@ -1493,6 +1542,9 @@ function emit_binary(mod: SExpr): i32[] {
     }
     fbody = fbody.append(11);
     codeBody = leb_u32(codeBody, fbody.len());
+    if sources.files.len() > 0 {
+      rows = rows.with_function(func_name(fnode), code_start + codeBody.len(), fbody.len(), marks);
+    }
     codeBody = util.append_all(codeBody, fbody);
     i += 1;
   }
@@ -1568,6 +1620,12 @@ function emit_binary(mod: SExpr): i32[] {
   if dataCount > 0 {
     out = util.append_all(out, wsection(11, wvec(dataCount, dataBody)));
   }
+  if sources.files.len() > 0 {
+    out = util.append_all(out, wsection(0, name_section(fnames.names)));
+    for (name, body) in wasmdebug.sections(rows, code_start + codeBody.len(), sources) {
+      out = util.append_all(out, wsection(0, util.append_all(wname([], name), body)));
+    }
+  }
   out
 }
 
@@ -1634,7 +1692,12 @@ function merge_duplicate_imports(mod: SExpr): SExpr {
 }
 
 pub function wat_to_binary(wat: string): i32[] {
-  emit_binary(merge_duplicate_imports(wat_parse(wat_tokenize(wat))))
+  wat_to_debug_binary(wat, sourcepos.no_sources())
+}
+
+// The module, with the names of the functions and DWARF if `sources` has files.
+pub function wat_to_debug_binary(wat: string, sources: sourcepos.Sources): i32[] {
+  emit_binary(merge_duplicate_imports(wat_parse(wat_tokenize(wat))), sources)
 }
 
 pub function component_preamble(): i32[] {

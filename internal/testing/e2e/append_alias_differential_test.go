@@ -145,18 +145,18 @@ function main(): i32 {
 }
 `
 
-const builtinResultArgLeakBoundProgram = `function take(s: string): i32 { return s.len(); }
+const builtinResultArgLeakBoundProgram = `import "std/builder";
+function take(s: string): i32 { return s.len(); }
 
 function main(): i32 {
-    let h: usize = buf_new(64);
+    let h = builder.new(64);
     let acc: i32 = 0;
     let w: i32 = 0;
-    while (w < 200) { buf_push(h, "twelve bytes"); acc = acc + take(buf_take(h)); w = w + 1; }
+    while (w < 200) { h.push("twelve bytes"); acc = acc + take(h.take()); w = w + 1; }
     let b1: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
-    while (i < 5000) { buf_push(h, "twelve bytes"); acc = acc + take(buf_take(h)); i = i + 1; }
+    while (i < 5000) { h.push("twelve bytes"); acc = acc + take(h.take()); i = i + 1; }
     let b2: i32 = (__heap_bump_bytes() as i32);
-    buf_free(h);
     if (__rc_underflow_count() != 0) { return 99; }
     if (b2 - b1 >= 512) { return 98; }
     if (acc != 5200 * 12) { return 96; }

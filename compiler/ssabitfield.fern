@@ -1,0 +1,215 @@
+// Join a chain of shifts, masks and extensions into one bitfield operation.
+//
+// Each step of such a chain keeps some adjacent bits of its source, and moves
+// them. So does the chain. An AArch64 `ubfx`, `sbfx`, `ubfiz`, `sbfiz` or
+// `and` does the work of the whole chain when one end of the field is bit 0,
+// or when the field does not move.
+import "./ir";
+import "./ssa";
+
+// The most operations that one field replaces.
+const MAX_STEPS: i32 = 4;
+
+pub function fields(f: ssa.SFunc): ssa.SFunc {
+  if !has_pair(f) {
+    return f;
+  }
+  let uses = ssa.use_counts(f);
+  let defs = ssa.inst_defs(f);
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..f.blocks.len() {
+    let insts = f.blocks[bi].insts;
+    for k in 0..insts.len() {
+      let w = joined(defs, uses, insts[k]);
+      if w.width > 0 {
+        insts = insts.with(k, ssa.field_inst(insts[k], w));
+        changed = true;
+      }
+    }
+    blocks = blocks.with(bi, ssa.SBlock { ...f.blocks[bi], insts: insts });
+  }
+  if changed { ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks }) } else { f }
+}
+
+// Each join has a shift by a constant in it.
+function has_pair(f: ssa.SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if is_shift(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function is_shift(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.BinaryIns && ins.args.len() == 2 && (ins.ir_kind == ir.ShlKind || ins.ir_kind == ir.ShrSKind || ins.ir_kind == ir.ShrUKind)
+}
+
+// The field that the longest joined chain ending at `ins` gives, or no field
+// when `ins` joins no other operation.
+function joined(defs: ssa.SInst[], uses: i32[], ins: ssa.SInst): ssa.Field {
+  let chain: ssa.SInst[] = [];
+  let at = ins;
+  while chain.len() < MAX_STEPS && is_step(defs, at) {
+    chain = chain.append(at);
+    let v = at.args[0];
+    if uses[v] != 1 {
+      break;
+    }
+    at = defs[v];
+  }
+  let n = chain.len();
+  while n > 1 {
+    let w = chain_field(defs, chain, n);
+    if w.width > 0 && one_instruction(w) {
+      return w;
+    }
+    n -= 1;
+  }
+  no_field()
+}
+
+// The field of the last `n` operations of a chain. The chain holds the last
+// operation first.
+function chain_field(defs: ssa.SInst[], chain: ssa.SInst[], n: i32): ssa.Field {
+  let w = ssa.Field { source: chain[n - 1].args[0], lsb: 0, width: 64, to: 0, signed: false };
+  for back in 0..n {
+    w = step(defs, chain[n - 1 - back], w);
+    if w.width <= 0 {
+      return no_field();
+    }
+  }
+  w
+}
+
+function one_instruction(w: ssa.Field): bool {
+  w.width < 64 && (w.lsb == 0 || w.to == 0 || w.lsb == w.to && !w.signed)
+}
+
+function no_field(): ssa.Field {
+  ssa.Field { source: -1, lsb: 0, width: 0, to: 0, signed: false }
+}
+
+// A cast to a signed type gives minus its width, and a cast to an unsigned
+// type its width. Another operation gives 0.
+function cast_bits(ins: ssa.SInst): i32 {
+  if ins.kind_tag != ssa.UnaryIns || ins.args.len() != 1 {
+    return 0;
+  }
+  if ins.ir_kind == ir.U32WrapKind {
+    return 32;
+  }
+  if ins.ir_kind == ir.IntExtendKind || ins.ir_kind == ir.IntWrapKind {
+    return if ins.imm == 1 { 32 } else { -32 };
+  }
+  let to = ssa.cast_target(ins);
+  if to == "u8" {
+    return 8;
+  }
+  if to == "u16" {
+    return 16;
+  }
+  if to == "u32" {
+    return 32;
+  }
+  if to == "i16" {
+    return -16;
+  }
+  if to == "i32" { -32 } else { 0 }
+}
+
+// The first bit and the count of the adjacent set bits of a mask. A mask of
+// other bits has no width. Nor has -1, which `const_value` gives for a value
+// that is not a constant.
+struct Mask { lo: i32, width: i32 }
+
+function mask_of(m: i64): Mask {
+  if m == 0i64 || m == -1i64 {
+    return Mask { lo: 0, width: 0 };
+  }
+  let lo = 0;
+  let width = 0;
+  for bit in 0..64 {
+    if (m >> bit as i64 & 1i64) != 0i64 {
+      if width == 0 {
+        lo = bit;
+      } else if lo + width != bit {
+        return Mask { lo: 0, width: 0 };
+      }
+      width = bit + 1 - lo;
+    }
+  }
+  Mask { lo: lo, width: width }
+}
+
+function is_step(defs: ssa.SInst[], ins: ssa.SInst): bool {
+  if is_shift(ins) {
+    return ssa.const_value(defs, ins.args[1]) >= 0i64;
+  }
+  if ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.AndKind && ins.args.len() == 2 {
+    return mask_of(ssa.const_value(defs, ins.args[1])).width > 0;
+  }
+  cast_bits(ins) != 0
+}
+
+// The field that the operation `ins` makes of the field `w`.
+function step(defs: ssa.SInst[], ins: ssa.SInst, w: ssa.Field): ssa.Field {
+  if is_shift(ins) {
+    let all = if ins.imm == 64 { 63i64 } else { 31i64 };
+    let by = (ssa.const_value(defs, ins.args[1]) & all) as i32;
+    if ins.ir_kind == ir.ShlKind {
+      return shifted_left(w, by);
+    }
+    return shifted_right(w, by, ins.ir_kind == ir.ShrSKind);
+  }
+  if ins.kind_tag == ssa.BinaryIns {
+    let m = mask_of(ssa.const_value(defs, ins.args[1]));
+    return above(zero_extended(w, m.lo + m.width), m.lo);
+  }
+  let bits = cast_bits(ins);
+  if bits < 0 { sign_extended(w, -bits) } else { zero_extended(w, bits) }
+}
+
+function shifted_left(w: ssa.Field, by: i32): ssa.Field {
+  let to = w.to + by;
+  if to + w.width >= 64 { ssa.Field { ...w, width: 64 - to, to: to, signed: false } } else { ssa.Field { ...w, to: to } }
+}
+
+function shifted_right(w: ssa.Field, by: i32, arithmetic: bool): ssa.Field {
+  let signed = w.signed;
+  if w.to + w.width == 64 {
+    signed = arithmetic;
+  } else if w.signed && !arithmetic && by > 0 {
+    return no_field();
+  }
+  if by <= w.to {
+    return ssa.Field { ...w, to: w.to - by, signed: signed };
+  }
+  let gone = by - w.to;
+  ssa.Field { ...w, lsb: w.lsb + gone, width: w.width - gone, to: 0, signed: signed }
+}
+
+// The low `bits` bits of a field, with zeros above.
+function zero_extended(w: ssa.Field, bits: i32): ssa.Field {
+  if w.to + w.width >= bits {
+    return ssa.Field { ...w, width: bits - w.to, signed: false };
+  }
+  if w.signed { no_field() } else { w }
+}
+
+// The low `bits` bits of a field, with copies of their top bit above.
+function sign_extended(w: ssa.Field, bits: i32): ssa.Field {
+  if w.to + w.width >= bits { ssa.Field { ...w, width: bits - w.to, signed: true } } else { w }
+}
+
+// A field with its bits below `lo` cleared.
+function above(w: ssa.Field, lo: i32): ssa.Field {
+  if lo <= w.to {
+    return w;
+  }
+  let gone = lo - w.to;
+  ssa.Field { ...w, lsb: w.lsb + gone, width: w.width - gone, to: lo }
+}

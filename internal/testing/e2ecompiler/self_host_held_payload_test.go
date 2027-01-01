@@ -201,6 +201,58 @@ function main(): i32 {
 }
 `
 
+// The list of an inner record changes on one arm of a branch, and the record is
+// built again after the branches join. A call that calls itself gives the outer
+// record, so the record is a box and not its fields.
+const heldArmUpdateProg = `import "std/i64";
+struct E { a: i32[], n: i32, p: i32, q: i32, r: i32 }
+struct Walk { e: E, v: i32, p: i32, q: i32, r: i32 }
+
+@noinline function mark(own w: Walk, v: i32, depth: i32): Walk {
+  if depth > 0 {
+    let c = mark(w, v, depth - 1);
+    return Walk { ...c, v: c.v + 1 };
+  }
+  Walk { ...w, v: v }
+}
+
+@noinline function step(own w: Walk, i: i32): Walk {
+  let c = mark(w, i & 3, i & 1);
+  let to = (c.e.a[i] & 7) + c.v;
+  let swap = c.e.a;
+  if to == i {
+    to = -1;
+  } else {
+    swap = swap.with(i, to);
+  }
+  Walk { ...c, e: E { ...c.e, a: swap, n: to } }
+}
+
+function main(): i32 {
+  let k = args().len();
+  let a: i32[] = [];
+  for i in 0..16 {
+    a = a.append(i * k);
+  }
+  let w = step(Walk { e: E { a: a, n: k, p: k, q: k, r: k }, v: k, p: k, q: k, r: k }, 0);
+  let before: i64 = __heap_alloc_count();
+  for i in 0..1000 {
+    w = step(w, i % 16);
+  }
+  let allocs: i64 = __heap_alloc_count() - before;
+  let total = 0;
+  for x in w.e.a {
+    total += x;
+  }
+  if total != 86 || w.e.a.len() != 16 {
+    print(f"wrong {total}");
+    return 1;
+  }
+  print(allocs.to_string());
+  return 0;
+}
+`
+
 func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
@@ -214,6 +266,9 @@ func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 		{"conditional-update", heldConditionalUpdateProg, "x86-64-linux"},
 		{"conditional-update", heldConditionalUpdateProg, "arm64-linux"},
 		{"conditional-update", heldConditionalUpdateProg, "wasm32-wasi"},
+		{"arm-update", heldArmUpdateProg, "x86-64-linux"},
+		{"arm-update", heldArmUpdateProg, "arm64-linux"},
+		{"arm-update", heldArmUpdateProg, "wasm32-wasi"},
 		{"field-after-call", heldFieldAfterCallProg, "x86-64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "arm64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "wasm32-wasi"},

@@ -3,15 +3,18 @@
 // Android call, so the host tests it with the compiler of the host.
 import "std/array";
 import "std/errno";
+import "std/filesystem";
 import "std/poll";
 import "std/process";
 import "std/pty";
+import "std/result";
 import "std/string";
 
 // `fern` is the compiler, `target` the target of the programs that it
-// builds, `root` the directory of the projects, and `cache` a directory that
-// the app can write.
-pub struct Kit { fern: string, target: string, root: string, cache: string }
+// builds, `abi` the ABI of the apps, `root` the directory of the projects,
+// `cache` a directory that the app can write, and `key` the file of the key
+// that signs each app.
+pub struct Kit { fern: string, target: string, abi: string, root: string, cache: string, key: string }
 
 const ROWS: i32 = 40;
 
@@ -32,9 +35,26 @@ pub function (k: Kit) serve(): Result[process.Child, IoError] {
   Ok(c)
 }
 
-// Starts a build of the program whose main file is `path`.
+// True when the main file `path` is that of an Android app, which Android
+// starts with this function.
+pub function is_app(path: string): bool {
+  let text = filesystem.read(path).unwrap_or("");
+  text.split("\n").any((line: string): bool => line.starts_with("pub function ANativeActivity_onCreate("))
+}
+
+// The folder of the APK of the last build, which has no other APK.
+pub function (k: Kit) package(): string {
+  k.cache + "/app"
+}
+
+// Starts a build of the program whose main file is `path`, or of its APK
+// when it is an app.
 pub function (k: Kit) build(path: string): Result[pty.Child, IoError] {
-  pty.spawn_in(k.fern, ["-target", k.target, "-o", k.program(), path], k.environment(), k.root, ROWS, COLS)
+  if !is_app(path) {
+    return pty.spawn_in(k.fern, ["-target", k.target, "-o", k.program(), path], k.environment(), k.root, ROWS, COLS);
+  }
+  filesystem.make_directories(k.package())?;
+  pty.spawn_in(k.fern, ["-apk", k.package() + "/app.apk", "-apk-abi", k.abi, "-apk-key", k.key, path], k.environment(), k.root, ROWS, COLS)
 }
 
 // Starts the program of the last build. A system that does not let an app

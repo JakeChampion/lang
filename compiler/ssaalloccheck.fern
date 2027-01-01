@@ -28,7 +28,7 @@ pub struct Rules { nregs: i32, nsaved: i32, nf: i32, nfs: i32, abi_reg: i32, bef
 // first instruction. `loc[v]` is the location of v: a register index, the
 // register count plus a slot index, or -1. `lanes` is empty when no saved
 // float register holds a value.
-struct Ctx { f: ssa.SFunc, m: Rules, at: i32[], start: i32[], loc: i32[], regs: i32, nlocs: i32, lanes: bool[] }
+struct Ctx { f: ssa.SFunc, m: Rules, at: i32[], slots: ssa.EdgeSlots, start: i32[], loc: i32[], regs: i32, nlocs: i32, lanes: bool[] }
 
 // `state[l]` is the value that location l holds, or -1.
 struct Walk { state: i32[], why: string }
@@ -70,7 +70,8 @@ pub function check(f: ssa.SFunc, reg_of: i32[], m: Rules): string {
     pos = pos + b.insts.len() + 1;
   }
   let lanes: bool[] = if saved_float { ssa.lane_values(f) } else { [] };
-  flow(Ctx { f: f, m: m, at: ssa.block_positions(f), start: start, loc: loc, regs: regs, nlocs: nlocs, lanes: lanes })
+  let at = ssa.block_positions(f);
+  flow(Ctx { f: f, m: m, at: at, slots: ssa.edge_slots(f, at), start: start, loc: loc, regs: regs, nlocs: nlocs, lanes: lanes })
 }
 
 // Each value is in a register of its class that the rules do not deny.
@@ -341,7 +342,7 @@ function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
   if !ssa.has_phi(next) {
     return -1;
   }
-  let slot = util.index_of_i32(next.preds, from.id);
+  let slot = c.slots.find(next, from.id);
   if slot < 0 {
     return -1;
   }

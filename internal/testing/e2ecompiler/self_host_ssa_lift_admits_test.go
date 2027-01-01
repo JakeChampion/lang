@@ -22,7 +22,7 @@ func TestSelfHostSSALiftAdmitsEveryOp(t *testing.T) {
 		"admitted worker_reap pops=1 pushes=1\n" +
 		"admitted worker_region pops=1 pushes=1\n" +
 		"admitted worker_unmap pops=3 pushes=1\n" +
-		"kinds=582 declined=2\n"
+		"kinds=583 declined=2\n"
 
 	cmd := runX86_64Bin(runner, bin)
 	out, err := cmd.Output()

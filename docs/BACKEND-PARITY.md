@@ -70,7 +70,7 @@ inside `fern`. It answers a host builtin by calling the same builtin in its
 own build, so a program sees what a build for the host `fern` runs on would:
 the "Linux natives" or "arm64-darwin" column in the tables below. Where the
 Go interpreter keeps a contract of its own, this one keeps it too: no fork or
-exec (`proc_fork`, `proc_exec` and `proc_exec_as` answer -ENOSYS and the
+exec (`proc_fork` and `proc_exec_as` answer -ENOSYS and the
 waits -ECHILD), no chroot or change of ids (-ENOSYS), no io_uring or kTLS
 (`ring_*` and `tcp_ktls` -ENOSYS), no splice (Unsupported), no arena rewind
 (`__heap_mark` answers 0), and no address space to hand the raw floor

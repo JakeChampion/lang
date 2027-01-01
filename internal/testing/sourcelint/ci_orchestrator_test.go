@@ -15,7 +15,8 @@ import (
 const ciFile = "ci.yml"
 const ciSuiteFile = "ci-suite.yml"
 const ciMainFile = "ci-main.yml"
-const mainNewestFile = "main-newest.yml"
+
+var calledByMain = map[string]bool{"main-newest.yml": true, "main-next.yml": true, mainRedFile: true}
 
 const reaperFile = "cancel-on-failure.yml"
 const preflightFile = "preflight.yml"
@@ -186,7 +187,7 @@ func TestCICallsEveryLane(t *testing.T) {
 	for _, wf := range workflowFiles(t) {
 		src := workflowSource(t, wf)
 		on, ok := onBlock(src)
-		if !ok || !strings.Contains(on, "workflow_call:") || wf == reaperFile || wf == ciFile || wf == ciSuiteFile || wf == mainNewestFile {
+		if !ok || !strings.Contains(on, "workflow_call:") || wf == reaperFile || wf == ciFile || wf == ciSuiteFile || calledByMain[wf] {
 			continue
 		}
 		ids := called[wf]
@@ -298,33 +299,81 @@ func TestCIQueuesPullRequests(t *testing.T) {
 	}
 }
 
-func TestMainCITestsOnlyTheNewestPush(t *testing.T) {
-	main := workflowSource(t, ciMainFile)
-	conc, ok := topLevelBlock(main, "concurrency")
-	if !ok || !strings.Contains(conc, "group: ci-main-latest") ||
-		!strings.Contains(conc, "cancel-in-progress: false") {
-		t.Fatal("main must share one lock and preserve the active run")
-	}
-	for _, wf := range []string{ciMainFile, "perf-main.yml", mainRedFile} {
-		conc, _ := topLevelBlock(workflowSource(t, wf), "concurrency")
-		if !strings.Contains(conc, "cancel-in-progress: false") || !strings.Contains(conc, "queue: max") {
-			t.Errorf("%s: without `cancel-in-progress: false` and `queue: max`, GitHub cancels runs on main", wf)
+func TestMainRunsStartTheNextRun(t *testing.T) {
+	for wf, want := range map[string]struct{ group, job, name, lane string }{
+		ciMainFile:      {"ci-main", "validate", "CI main", ciFile},
+		"perf-main.yml": {"perf-main", "perf", "Perf main", "perf.yml"},
+	} {
+		src := workflowSource(t, wf)
+		if name, _ := workflowName(src); name != want.name {
+			t.Errorf("%s is named %q: the lanes compare github.workflow with %q", wf, name, want.name)
+		}
+		on, _ := onBlock(src)
+		if !strings.Contains(on, "workflow_dispatch:") || strings.Contains(on, "push:") {
+			t.Errorf("%s: only main-start.yml and main-next.yml start it, or each push waits", wf)
+		}
+		conc, _ := topLevelBlock(src, "concurrency")
+		for _, line := range []string{"group: " + want.group, "cancel-in-progress: false", "queue: max"} {
+			if !strings.Contains(conc, line+"\n") {
+				t.Errorf("%s: concurrency has no `%s`, so GitHub can cancel a run of main", wf, line)
+			}
+		}
+		jobs := map[string]ciJob{}
+		for _, j := range workflowJobs(t, wf) {
+			jobs[j.id] = j
+		}
+		lane := jobs[want.job]
+		if lane.usesFile() != want.lane || lane.keys["needs"] != "newest" ||
+			!strings.Contains(lane.keys["if"], "needs.newest.outputs.superseded != 'true'") {
+			t.Errorf("%s: job %q must call %s unless a different run covers the commit", wf, want.job, want.lane)
+		}
+		if jobs["newest"].usesFile() != "main-newest.yml" {
+			t.Errorf("%s does not call main-newest.yml", wf)
+		}
+		next := jobs["next"]
+		if next.usesFile() != "main-next.yml" || next.keys["name"] != "Next" ||
+			next.keys["needs"] != "[newest, "+want.job+"]" || !strings.Contains(next.keys["if"], "always()") {
+			t.Errorf("%s: the last job must always call main-next.yml as Next after %q. main-start.yml "+
+				"starts no run while that job is to come", wf, want.job)
 		}
 	}
-	for wf, lane := range map[string]string{ciMainFile: ciFile, "perf-main.yml": "perf.yml"} {
-		jobs := workflowJobs(t, wf)
-		if len(jobs) != 2 || jobs[0].id != "newest" || jobs[0].usesFile() != mainNewestFile ||
-			jobs[1].usesFile() != lane || jobs[1].keys["needs"] != "newest" ||
-			jobs[1].keys["if"] != "${{ !cancelled() && needs.newest.outputs.superseded != 'true' }}" {
-			t.Errorf("%s must call %s, then %s unless a newer push waits: each waiting push "+
-				"otherwise runs in full, and the queue never empties", wf, mainNewestFile, lane)
+	start := workflowSource(t, "main-start.yml")
+	on, _ := onBlock(start)
+	if push, ok := triggerBlock(on, "push"); !ok || !strings.Contains(push, "branches: [main]") || strings.Contains(push, "paths") {
+		t.Error("main-start.yml must run for each push to main")
+	}
+	if strings.Contains(start, "concurrency:") {
+		t.Error("main-start.yml has a concurrency group, so GitHub can cancel the start of a run")
+	}
+}
+
+// A dispatch starts the suite of main, so a lane that reads the push event skips
+// its work there and nothing reports it.
+func TestMainLanesDoNotReadThePushEvent(t *testing.T) {
+	for _, wf := range workflowFiles(t) {
+		src := workflowSource(t, wf)
+		if on, ok := onBlock(src); !ok || !strings.Contains(on, "workflow_call:") {
+			continue
+		}
+		for _, bad := range []string{"event_name == 'push'", "event.before", "event.after", "event.head_commit", `eventName === "push"`} {
+			if strings.Contains(src, bad) {
+				t.Errorf("%s reads `%s`, which no run of ci-main.yml has. Compare github.workflow with 'CI main'", wf, bad)
+			}
 		}
 	}
+}
+
+func TestMainCICallsTheSharedSuite(t *testing.T) {
 	inner, _ := topLevelBlock(workflowSource(t, ciSuiteFile), "concurrency")
-	if strings.Contains(inner, "ci-main-latest") || !strings.Contains(inner, "format('ci-run-{0}', github.run_id)") {
+	if !strings.Contains(inner, "format('ci-run-{0}', github.run_id)") {
 		t.Fatal("nested CI must use its own per-run group outside the PR queue and main lock")
 	}
-	validate := workflowJobs(t, ciMainFile)[1]
+	var validate ciJob
+	for _, j := range workflowJobs(t, ciMainFile) {
+		if j.id == "validate" {
+			validate = j
+		}
+	}
 	if validate.keys["name"] != "Validate" || validate.keys["secrets"] != "inherit" {
 		t.Fatal("main must call the shared CI as Validate with inherited secrets")
 	}

@@ -30,6 +30,22 @@ function consume(own h: Handle): i32 { return h.close(); }
 
 const methodBorrowEnd = "\nfunction main(): i32 { return 0; }\n"
 
+// wideRecord is a program with a record of 40 fields and one literal of it.
+// The literal omits its last `omitted` fields. `decl` and `lit` go at the end
+// of the field list and of the literal.
+func wideRecord(decl string, omitted int, lit string) string {
+	const fields = 40
+	var types, values []string
+	for i := range fields {
+		types = append(types, fmt.Sprintf("f_%d: i32", i))
+		if i < fields-omitted {
+			values = append(values, fmt.Sprintf("f_%d: %d", i, i))
+		}
+	}
+	return "struct W { " + strings.Join(types, ", ") + decl + " }\nfunction main(): i32 { let w = W { " +
+		strings.Join(values, ", ") + lit + " }; return w.f_0; }\n"
+}
+
 // socketCalls has the ownership of the socket functions of std/net. The driver
 // has no module loader.
 const socketCalls = `function net_listen_any(port: i32): Socket { unsafe { return __socket_from_fd(port); } }
@@ -785,9 +801,7 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"stdlib-only-environ", "function main(): i32 { let _ = environ(); return 0; }", []string{"E097"}},
 		{"stdlib-only-pipe", "function main(): i32 { let _ = pipe(); return 0; }", []string{"E097"}},
 		{"stdlib-only-proc-fork", "function main(): i32 { let _ = proc_fork(); return 0; }", []string{"E097"}},
-		{"stdlib-only-proc-exec", "function main(): i32 { let _ = proc_exec(\"p\", []); return 0; }", []string{"E097"}},
 		{"stdlib-only-proc-exec-as", "function main(): i32 { let _ = proc_exec_as(\"p\", [], []); return 0; }", []string{"E097"}},
-		{"stdlib-only-proc-waitpid", "function main(): i32 { let _ = proc_waitpid(1); return 0; }", []string{"E097"}},
 		{"stdlib-only-proc-waitpid-nohang", "function main(): i32 { let _ = proc_waitpid_nohang(1); return 0; }", []string{"E097"}},
 		{"stdlib-only-proc-waitpid-status", "function main(): i32 { let _ = proc_waitpid_status(1); return 0; }", []string{"E097"}},
 		{"stdlib-only-proc-wait-any", "function main(): i32 { let _ = proc_wait_any(); return 0; }", []string{"E097"}},
@@ -2079,6 +2093,11 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"return-mismatch-nested", "function f(): i32 { if (true) { return \"no\"; } return 1; }\nfunction main(): i32 { return 0; }\n", []string{"E002"}},
 		{"return-ok", "function f(): string { let s: string = \"x\"; return s; }\nfunction main(): i32 { return 0; }\n", nil},
 		{"struct-missing-field", "struct P { x: i32, y: i32 }\nfunction main(): i32 { let p: P = P { x: 1 }; return p.x; }\n", []string{"E005"}},
+		{"wide-struct-clean", wideRecord("", 0, ""), nil},
+		{"wide-struct-dup-field", wideRecord(", f_3: i32", 0, ""), []string{"E007"}},
+		{"wide-struct-missing-field", wideRecord("", 1, ""), []string{"E005"}},
+		{"wide-struct-literal-dup-field", wideRecord("", 0, ", f_3: 1"), []string{"E007"}},
+		{"wide-struct-literal-unknown-field", wideRecord("", 0, ", g: 1"), []string{"E043"}},
 		{"struct-nested-missing", "struct Q { a: i32 }\nstruct P { q: Q }\nfunction main(): i32 { let p: P = P { q: Q {} }; return 0; }\n", []string{"E005"}},
 		{"struct-extra-field", "struct P { x: i32 }\nfunction main(): i32 { let p = P { x: 1, y: 2 }; return p.x; }\n", []string{"E043"}},
 		{"struct-extra-update", "struct P { x: i32, y: i32 }\nfunction f(p: P): P { return P { ...p, z: 9 }; }\nfunction main(): i32 { return 0; }\n", []string{"E043"}},
@@ -4980,9 +4999,9 @@ function main(): i32 { return 0; }`},
 		{"map-unknown-method", "import \"core/map\";\nfunction main(): i32 { let m: Map[i32, i32] = map_new(8); return m.nope(); }\n"},
 		{"map-value-returning-ok", "import \"core/map\";\nfunction main(): i32 { let m: Map[i32, i32] = map_new(8); m = m.insert(1, 2); m = m.remove(1); m = m.cleared(); if (m.contains(1)) { return 1; } return m.len() + m.get_or(1, 0); }\n"},
 		{"builtin-arg-type-mismatch", `function main(): i32 { let r = env(42); return 0; }`},
-		{"builtin-arg-literal-mismatch", `function main(): i32 { let b: usize = buf_new("x"); return 0; }`},
+		{"builtin-arg-literal-mismatch", `function main(): i32 { exit("x"); return 0; }`},
 		{"builtin-method-arg-type-mismatch", `function main(): i32 { let r = stdin().read_chunk("x"); return 0; }`},
-		{"builtin-args-ok", `function main(): i32 { let r = env("x"); let b: usize = buf_new(4); let c = cell_new(3); let rr = stdin().read_chunk(16); return 0; }`},
+		{"builtin-args-ok", `function main(): i32 { let r = env("x"); let c = cell_new(3); let rr = stdin().read_chunk(16); return 0; }`},
 		{"mixed-width-narrow-left-ok", `function f(a: i32, v: i64): i64 { return a + v; }`},
 		{"mixed-width-narrow-right-ok", `function f(a: i32, v: i64): i64 { return v + a; }`},
 		{"mixed-width-narrow-left-mismatch", `function f(a: i32, v: i64): i32 { return a + v; }`},

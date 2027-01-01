@@ -533,6 +533,9 @@ The build gate does not read the body of a standard library function that this f
 The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
 `FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
 
+`-check` and the language server use the same rule. The check of `examples/android/counter/app.fern` goes from 2.7 s to 1.8 s, and from 169 MB to 161 MB (2027-01-01).
+The pass that checks the lowered bodies runs beside the last passes of the checker, as the lowering does in a build.
+
 The program is small, but `std/fetch` reaches HTTP/2, HTTP/3, QUIC, TLS, DNS, Brotli and Zstandard.
 
 The lowering builds 3,134 of the functions that the tree shake keeps.
@@ -571,6 +574,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,876,218,819 | 45,872,185,281 | -0.01% |
 | The check of a type for a worker or a `Cell` reads each declaration one time | `compiler/drivers/checker_check_run.fern` | 67,026,924,468 | 66,726,839,662 | -0.45% |
 | The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
+| The search for live helpers reads each constant one time, and the search for an enum does not match on its key | `compiler/drivers/checker_check_run.fern` | 65,723,714,588 | 65,379,828,164 | -0.52% |
+| The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
 
 Negative results:
 

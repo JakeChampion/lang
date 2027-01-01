@@ -1,0 +1,51 @@
+// The chip OBC1 of one SNES cartridge. It keeps the list of the objects in the
+// memory of the cartridge, and the program works with one object at a time.
+import "../block";
+import "./state";
+
+// The registers of the chip are the last 8 bytes of its memory.
+const REGS: i32 = 0x1FF0;
+
+// The offset in the block of the byte `a` of the memory of the chip, or -1.
+function kept(a: i32): i32 {
+  if (a & 0x40E000) == 0x6000 { state.SAVE + (a & 0x1FFF) } else { -1 }
+}
+
+// The place of the byte `r` of the present object. The list has 4 bytes for
+// each object, and then 2 bits for each object.
+function object(g: block.Block, r: i32): i32 {
+  let list = state.SAVE + (if (block.byte(g, state.SAVE + REGS + 5) & 1) != 0 { 0x1800 } else { 0x1C00 });
+  let n = block.byte(g, state.SAVE + REGS + 6) & 0x7F;
+  if r == 4 { list + 0x200 + (n >> 2) } else { list + n * 4 + r }
+}
+
+// The byte at `a`, or -1 for no byte of the chip.
+pub function load(g: block.Block, a: i32): i32 {
+  let at = kept(a);
+  if at < 0 {
+    return -1;
+  }
+  let r = at - state.SAVE - REGS;
+  block.byte(g, if r >= 0 && r < 5 { object(g, r) } else { at })
+}
+
+// The byte `v` goes to `a`. The result is false if the chip has nothing at
+// that address.
+pub function store(g: block.Block, a: i32, v: i32): bool {
+  let at = kept(a);
+  if at < 0 {
+    return false;
+  }
+  let r = at - state.SAVE - REGS;
+  if r >= 0 && r < 4 {
+    block.set_byte(g, object(g, r), v);
+  } else if r == 4 {
+    let shift = (block.byte(g, state.SAVE + REGS + 6) & 3) * 2;
+    let to = object(g, 4);
+    block.set_byte(g, to, block.byte(g, to) & ~(3 << shift) | (v & 3) << shift);
+  } else {
+    block.set_byte(g, at, v);
+  }
+  block.set(g, state.RAM_DIRTY, 1);
+  true
+}
