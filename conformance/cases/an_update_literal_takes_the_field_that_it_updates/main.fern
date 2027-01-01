@@ -1,0 +1,62 @@
+// spec: RH-61
+// `Box { ...b, parts: b.parts.append(p) }` takes the array out of `b`, adds
+// to it, and puts it back. A local with this value owns it, as it does when
+// the array has a local of its own. `Part` has a method with an `own`
+// receiver, so a borrowed `Box` is not a copy.
+import "std/array";
+
+struct Part { xs: i32[] }
+
+struct Box { parts: Part[], spare: Option[Part][], n: i32 }
+
+function (own p: Part) grown(): Part {
+  Part { xs: p.xs.append(1) }
+}
+
+function (own b: Box) put(i: i32): Box {
+  Box { ...b, n: b.n + i, parts: b.parts.append(Part { xs: [i] }) }
+}
+
+function appended(own b: Box): Box {
+  let b2 = Box { ...b, parts: b.parts.append(Part { xs: [7, 8] }) };
+  b2.put(1)
+}
+
+function replaced(own b: Box, p: Option[i32]): Box {
+  let (taken, rest) = b.spare.swap_at(0, None);
+  let Some(part) = taken else {
+    return Box { ...b, spare: rest };
+  };
+  let b2 = Box { ...b, spare: rest.with(0, Some(part.grown())), n: b.n + 10 };
+  match p {
+    Some(i) => b2.put(i),
+    None => b2,
+  }
+}
+
+function both(own b: Box): Box {
+  let p = Part { xs: [] };
+  let b2 = Box { ...b, parts: b.parts.append(p).append(Part { xs: [3] }), spare: b.spare.with(0, None), n: b.parts.len() };
+  b2.put(2)
+}
+
+function show(b: Box): string {
+  let lens = b.parts.map((p: Part): string => p.xs.len().to_string()).join(",");
+  let spare = match b.spare[0] {
+    Some(p) => p.xs.len(),
+    None => -1,
+  };
+  f"[{lens}] {spare} {b.n}"
+}
+
+function start(): Box {
+  Box { parts: [], spare: [Some(Part { xs: [1, 2] })], n: 0 }
+}
+
+function main(): i32 {
+  print(show(appended(start())));
+  print(show(replaced(start(), Some(4))));
+  print(show(replaced(start(), None)));
+  print(show(both(appended(start()))));
+  0
+}
