@@ -116,6 +116,7 @@ a_lambda_in_a_composite_takes_the_result_type_of_its_place 0
 a_lambda_takes_its_result_type_from_its_place        0
 a_lambda_takes_the_open_part_of_its_result_from_its_place 0
 a_later_use_gives_a_struct_join_its_type            0
+a_later_use_gives_the_type_of_a_literal_array_behind_a_read 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
 a_literal_appended_to_an_array_of_composites_takes_the_element_type 0
