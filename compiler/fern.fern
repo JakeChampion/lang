@@ -5480,7 +5480,8 @@ function check_file(st: DiagStyle, entry_path: string, root: string, target: pla
   }
 }
 
-struct Server {
+// The open documents, and how the server compiles them.
+struct Texts {
   root: string,
   stdlib: modloader.Buffers,
   target: platforms.Target,
@@ -5488,12 +5489,16 @@ struct Server {
   embed_dir: string,
   uris: string[],
   srcs: string[],
+  jobs: i32,
+}
+
+struct Server {
+  open: Texts,
   published: string[],
   // What the requests read, and None until one asks for it.
   docs: Option[Doc][],
   // The documents whose text no check has read, the newest change last.
   unchecked: string[],
-  jobs: i32,
   shutdown: bool,
 }
 
@@ -5507,15 +5512,15 @@ function serve_lsp(pos: string[], embedded_root: string, target: platforms.Targe
   if pos.len() == 1 {
     root = util.clean_path(pos[0]);
   }
-  run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], unchecked: [], jobs: jobs, shutdown: false })
+  run_lsp(Texts { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], jobs: jobs })
 }
 
 pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: platforms.Target, target_given: bool): i32 {
-  run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], unchecked: [], jobs: 1, shutdown: false })
+  run_lsp(Texts { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], jobs: 1 })
 }
 
-function run_lsp(s: Server): i32 {
-  match lsp_session(s) {
+function run_lsp(open: Texts): i32 {
+  match lsp_session(Server { open: open, published: [], docs: [], unchecked: [], shutdown: false }) {
     Ok(status) => status,
     Err(e) => {
       eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
@@ -5593,12 +5598,12 @@ struct Found { doc: i32, diags: string }
 // read. An importer that opened later then gives the last findings of a
 // module.
 function lsp_check(s: Server): worker.Worker[Found[]] {
-  let open = Server { ...s, docs: [] };
-  worker.spawn((): Found[] => lsp_findings(open))
+  let (open, uri) = (s.open, s.unchecked[0]);
+  worker.spawn((): Found[] => lsp_findings(open, uri))
 }
 
-function lsp_findings(s: Server): Found[] {
-  let i = util.index_of_str(s.uris, s.unchecked[0]);
+function lsp_findings(s: Texts, uri: string): Found[] {
+  let i = util.index_of_str(s.uris, uri);
   let path = lsp_doc_path(s.uris[i]);
   let c = check_loaded(load_source(path, s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir), path, s.target, s.target_given, s.jobs);
   let files = lsp_checked_files(c, s.root);
@@ -5612,7 +5617,7 @@ function lsp_findings(s: Server): Found[] {
   out
 }
 
-function lsp_finding(s: Server, c: Checked, files: string[], i: i32): Found {
+function lsp_finding(s: Texts, c: Checked, files: string[], i: i32): Found {
   Found { doc: i, diags: lsp.json_array(lsp_diagnostics(s, c, files, lsp_doc_path(s.uris[i]), s.srcs[i])) }
 }
 
@@ -5643,7 +5648,7 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
     s = Server { ...s, shutdown: true };
     lsp.send(lsp.response(m.id, "null"))?;
   } else if m.method == "textDocument/formatting" {
-    lsp.send(lsp.response(m.id, lsp_formatting(s, lsp.document_uri(m.params))))?;
+    lsp.send(lsp.response(m.id, lsp_formatting(s.open, lsp.document_uri(m.params))))?;
   } else if m.method == "textDocument/codeAction" {
     lsp.send(lsp.response(m.id, lsp.code_actions(m.params)))?;
   } else if lsp_answers(m.method) {
@@ -5679,15 +5684,16 @@ function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
 // Takes the text of a document. The check of it and the load for a request
 // come later.
 function lsp_update(s: Server, uri: string, src: string): Server {
-  let i = util.index_of_str(s.uris, uri);
-  if i >= 0 && s.srcs[i] == src {
+  let open = s.open;
+  let i = util.index_of_str(open.uris, uri);
+  if i >= 0 && open.srcs[i] == src {
     return s;
   }
   s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri) };
   if i < 0 {
-    return Server { ...s, uris: s.uris.append(uri), srcs: s.srcs.append(src), published: s.published.append(""), docs: s.docs.append(None) };
+    return Server { ...s, open: Texts { ...open, uris: open.uris.append(uri), srcs: open.srcs.append(src) }, published: s.published.append(""), docs: s.docs.append(None) };
   }
-  Server { ...s, srcs: s.srcs.with(i, src), docs: s.docs.with(i, None) }
+  Server { ...s, open: Texts { ...open, srcs: open.srcs.with(i, src) }, docs: s.docs.with(i, None) }
 }
 
 function lsp_without(uris: string[], uri: string): string[] {
@@ -5705,7 +5711,7 @@ function lsp_publish(s: Server, f: Found): Result[Server, IoError] {
   if f.diags == s.published[f.doc] {
     return Ok(s);
   }
-  lsp.send(lsp.publish_diagnostics(s.uris[f.doc], f.diags))?;
+  lsp.send(lsp.publish_diagnostics(s.open.uris[f.doc], f.diags))?;
   Ok(Server { ...s, published: s.published.with(f.doc, f.diags) })
 }
 
@@ -5717,7 +5723,7 @@ function lsp_doc_path(uri: string): string {
   util.clean_path(path)
 }
 
-function lsp_buffers(s: Server): modloader.Buffers {
+function lsp_buffers(s: Texts): modloader.Buffers {
   let b = s.stdlib;
   for i in 0..s.uris.len() {
     let path = lsp_doc_path(s.uris[i]);
@@ -5745,23 +5751,24 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
   let srcs: string[] = [];
   let published: string[] = [];
   let docs: Option[Doc][] = [];
-  for i in 0..s.uris.len() {
-    if s.uris[i] != uri {
-      uris = uris.append(s.uris[i]);
-      srcs = srcs.append(s.srcs[i]);
+  for i in 0..s.open.uris.len() {
+    if s.open.uris[i] != uri {
+      uris = uris.append(s.open.uris[i]);
+      srcs = srcs.append(s.open.srcs[i]);
       published = published.append(s.published[i]);
       docs = docs.append(s.docs[i]);
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri) })
+  Ok(Server { ...s, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri) })
 }
 
 function lsp_loaded(s: Server, i: i32): Doc {
   if let Some(d) = s.docs[i] {
     return d;
   }
-  let b = load_source(lsp_doc_path(s.uris[i]), s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir).b;
+  let open = s.open;
+  let b = load_source(lsp_doc_path(open.uris[i]), open.srcs[i], lsp_buffers(open), open.root, open.target, open.embed_dir).b;
   let prog = lspquery.program(b.merged, b.entry, b.loaded, b.srcs);
   let loaded = b.errs.len() == 0;
   Doc { loaded: loaded, prog: if loaded { lspquery.viewed(prog) } else { prog }, files: b.files, maps: b.maps }
@@ -5769,7 +5776,7 @@ function lsp_loaded(s: Server, i: i32): Doc {
 
 function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   let uri = lsp.document_uri(m.params);
-  let i = util.index_of_str(s.uris, uri);
+  let i = util.index_of_str(s.open.uris, uri);
   if i < 0 {
     return (s, lsp_no_answer(m.method));
   }
@@ -5778,7 +5785,7 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   if !d.loaded {
     return (s, lsp_no_answer(m.method));
   }
-  let q = Asked { uri: uri, path: lsp_doc_path(uri), text: lsp.text_of(s.srcs[i]), d: d };
+  let q = Asked { uri: uri, path: lsp_doc_path(uri), text: lsp.text_of(s.open.srcs[i]), d: d };
   if m.method == "textDocument/documentSymbol" {
     return (s, lsp_symbols(q));
   }
@@ -5792,7 +5799,7 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   if line <= 0 {
     return (s, lsp_no_answer(m.method));
   }
-  (s, lsp_answer_at(s, q, m, line, col))
+  (s, lsp_answer_at(s.open, q, m, line, col))
 }
 
 struct Asked { uri: string, path: string, text: lsp.Text, d: Doc }
@@ -5824,7 +5831,7 @@ function lsp_request_position(q: Asked, m: lsp.Message): (i32, i32) {
   lsp_into_bundle(q.d, q.path, pl + 1, lsp.byte_col(lsp.line_text(q.text, pl + 1), pc))
 }
 
-function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32): string {
+function lsp_answer_at(s: Texts, q: Asked, m: lsp.Message, line: i32, col: i32): string {
   let method = m.method;
   if method == "textDocument/references" {
     return lsp_references(s, q, lsprefs.references(q.d.prog, line, col), lsp.include_declaration(m.params));
@@ -5846,7 +5853,7 @@ function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32)
   lsp_definition(s, q, line, col)
 }
 
-function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
+function lsp_definition(s: Texts, q: Asked, line: i32, col: i32): string {
   let a: lspquery.SourceSpan = match lspquery.definition(q.d.prog, line, col) { Some(value) => value, None => { return "null"; } };
   let target = lsp_module_doc(s, q.d, util.pos_file_index(a.line), q.path);
   if target == q.path {
@@ -5855,7 +5862,7 @@ function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
   lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len))
 }
 
-function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
+function lsp_references(s: Texts, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
   let out: string[] = [];
   let at = ref_doc_none();
   for r in refs {
@@ -5868,7 +5875,7 @@ function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: boo
   lsp.json_array(out)
 }
 
-function lsp_rename(s: Server, q: Asked, refs: lsprefs.Ref[], name: string): string {
+function lsp_rename(s: Texts, q: Asked, refs: lsprefs.Ref[], name: string): string {
   let declared = false;
   for r in refs {
     declared = declared || r.decl;
@@ -5906,7 +5913,7 @@ function ref_doc_none(): RefDoc {
   RefDoc { m: -1, uri: "", text: lsp.text_of(""), stdlib: false }
 }
 
-function lsp_ref_doc(s: Server, q: Asked, at: RefDoc, m: i32): RefDoc {
+function lsp_ref_doc(s: Texts, q: Asked, at: RefDoc, m: i32): RefDoc {
   if at.m == m {
     return at;
   }
@@ -6066,7 +6073,7 @@ function lsp_answer_range(d: Doc, text: lsp.Text, line: i32, col: i32, width: i3
   lsp.span_range(text, util.pos_line(al), ac, width)
 }
 
-function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
+function lsp_module_doc(s: Texts, d: Doc, m: i32, entry: string): string {
   if m < d.maps.len() && d.maps[m].doc.len() > 0 {
     return d.maps[m].doc;
   }
@@ -6081,7 +6088,7 @@ function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
   util.clean_path(f)
 }
 
-function lsp_doc_text(s: Server, path: string): string {
+function lsp_doc_text(s: Texts, path: string): string {
   for i in 0..s.uris.len() {
     if lsp_doc_path(s.uris[i]) == path {
       return s.srcs[i];
@@ -6100,7 +6107,7 @@ function lsp_doc_text(s: Server, path: string): string {
   ""
 }
 
-function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, text: string): string[] {
+function lsp_diagnostics(s: Texts, c: Checked, files: string[], path: string, text: string): string[] {
   let t = lsp.text_of(text);
   let out: string[] = [];
   for f in by_position(c.findings, c.maps) {
@@ -6113,7 +6120,7 @@ function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, t
   out
 }
 
-function lsp_related(s: Server, files: string[], related: util.Related[]): string[] {
+function lsp_related(s: Texts, files: string[], related: util.Related[]): string[] {
   let out: string[] = [];
   for r in related {
     let m = util.pos_file_index(r.line);
@@ -6142,7 +6149,7 @@ function lsp_message(msg: string): string {
   msg
 }
 
-function lsp_formatting(s: Server, uri: string): string {
+function lsp_formatting(s: Texts, uri: string): string {
   let i = util.index_of_str(s.uris, uri);
   if i < 0 {
     return "[]";
