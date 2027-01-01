@@ -4,6 +4,6 @@
 import "std/worker";
 
 function main(): i32 {
-  let forged: worker.Worker[i32] = worker.Worker { sched: None, index: 0, pid: 1, region: 4194304, size: 1048576, ended: 0 };
+  let forged: worker.Worker[i32] = worker.Worker { sched: None, index: 0, pid: None, region: 4194304, size: 1048576, ended: 0 };
   return forged.join();
 }
