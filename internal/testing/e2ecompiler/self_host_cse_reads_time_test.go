@@ -41,7 +41,7 @@ func TestSelfHostBlockReadsMergeInLinearTime(t *testing.T) {
 	// The time above a program with no reads, so the start of the compiler
 	// does not hide a square law.
 	base, short, long, over := growthTimes(8, func(i int) time.Duration {
-		return cpuTime(t, cli, "-o", filepath.Join(dir, "reads"), paths[i], stdlib)
+		return compilerTime(t, cli, "-o", filepath.Join(dir, "reads"), paths[i], stdlib)
 	})
 	t.Logf("no reads: %v, 8000 reads: +%v, 32000 reads: +%v", base, short, long)
 	// Four times the reads gives 4 for a linear time, 8 for the power 1.5
