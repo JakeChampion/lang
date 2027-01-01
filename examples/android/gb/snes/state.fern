@@ -168,6 +168,19 @@ pub const WHOLE: i32 = 136;
 // The light gun in the second port, in the form of gun.fern.
 pub const GUN: i32 = 137;
 
+// The mouse in the first port, in the form of mouse.fern, the way that it
+// moved and that the program did not read, its bits that come next, and its
+// speed from 0 to 2.
+pub const MOUSE: i32 = 138;
+
+pub const MOUSE_X: i32 = 139;
+
+pub const MOUSE_Y: i32 = 140;
+
+pub const MOUSE_BITS: i32 = 141;
+
+pub const MOUSE_SPEED: i32 = 142;
+
 // The registers of the display that are wider than a byte.
 pub const H_SCROLL: i32 = 48;
 

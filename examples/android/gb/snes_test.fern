@@ -6,6 +6,7 @@ import "std/test";
 import "./block";
 import "./demo";
 import "./gun";
+import "./mouse";
 import "./snes/bus";
 import "./snes/cpu";
 import "./snes/second";
@@ -468,6 +469,43 @@ function test_gun(): test.TestOutcome {
   test.assert_eq(got + buttons(), "8010 d0ff 1/140/51 ff 1/280/224 2ff 0 0 ")
 }
 
+// The mouse gives its two buttons, its speed and its way, and then bits that
+// are 1. The pad is in the second port. A read while the line is held gives
+// the next speed, and a state keeps the way that no program read.
+function test_mouse(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  let port = (a: i32): i32 => bus.read(m.g, a + 1) << 8 | bus.read(m.g, a);
+  let sent = (n: i32): string => {
+    let v = 0;
+    for _ in 0..n {
+      v = v << 1 | bus.read(m.g, 0x4016) & 1;
+    }
+    v.to_hex() + " "
+  };
+  let move = (x: i32, y: i32, clicks: bool): () => snes.slide(m, mouse.word(mouse.Move { x: x, y: y, clicks: clicks }));
+  set(m, [0x2100, 0x0F, 0x4200, 1]);
+  snes.press(m, 0x1000, 0);
+  move(5, -3, true);
+  snes.run(m, PICTURE);
+  let got = port(0x4218).to_hex() + " " + port(0x421A).to_hex() + " " + sent(16);
+  set(m, [0x4200, 0, 0x4016, 1, 0x4016, 0]);
+  got += sent(16) + sent(16) + sent(8);
+  move(-200, 2, false);
+  snes.press(m, 0x8080, 0);
+  set(m, [0x4016, 1]);
+  let fast = bus.read(m.g, 0x4016);
+  set(m, [0x4016, 0]);
+  got += sent(16) + sent(16);
+  let back = snes.resume(m, snes.snapshot(m));
+  set(m, [0x4016, 1, 0x4016, 0]);
+  got += sent(16) + sent(16);
+  snes.slide(m, mouse.NONE);
+  set(m, [0x4200, 1]);
+  snes.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + port(0x4218).to_hex() + " " + port(0x421A).to_hex(), "41 1000 8305 41 0 ff d1 2ff d1 c9 8080 0")
+}
+
 // Waits until the port `port` of the sound processor gives `v`.
 function answered(m: snes.Machine, port: i32, v: i32): bool {
   for k in 0..20000 {
@@ -607,6 +645,7 @@ function main(): i32 {
   r = r.it("the product and the quotient", test_numbers);
   r = r.it("the buttons", test_buttons);
   r = r.it("the light gun", test_gun);
+  r = r.it("the mouse", test_mouse);
   r = r.it("the sound", test_sound);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);
