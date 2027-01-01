@@ -15,7 +15,9 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
 pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool }
 
-pub struct Records { list: Record[], names: util.NameIndex, start: Start }
+// Two entries with the same id in `ids`, not 0, have the same type. This applies
+// to all the tables of a module.
+pub struct Records { list: Record[], ids: i32[], names: util.NameIndex, start: Start }
 
 // The first `len` entries of a table, which are the same entries in each table
 // whose start has this `id`. A table of its own has the id 0. Two starts with
@@ -51,12 +53,16 @@ pub function records_of(list: Record[]): Records {
   for r in list {
     names = names.append(record_name(r));
   }
-  Records { list: list, names: util.name_index(names), start: own_start() }
+  Records { list: list, ids: __alloc_i32(list.len()), names: util.name_index(names), start: own_start() }
 }
 
 // `records` with `r` at its end.
 pub function with_record(own records: Records, r: Record): Records {
-  Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start }
+  with_record_id(records, r, 0)
+}
+
+pub function with_record_id(own records: Records, r: Record, id: i32): Records {
+  Records { list: records.list.append(r), ids: records.ids.append(id), names: records.names.added(record_name(r)), start: records.start }
 }
 
 pub function no_records(): Records {
@@ -156,20 +162,40 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 // and is empty for all others. A change to its type or variants must clear it.
 pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex }
 
-// `types` has the type of each enum of `list`.
-pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
+// `types` has the type of each enum of `list`. `ids` is as in Records.
+pub struct Enums { list: Enum[], ids: i32[], types: semtypes.TypeIndex, start: Start }
 
 pub function enums_of(list: Enum[]): Enums {
-  Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
+  Enums { list: list, ids: __alloc_i32(list.len()), types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
 }
 
 pub function no_enums(): Enums {
-  Enums { list: [], types: semtypes.no_types(), start: own_start() }
+  Enums { list: [], ids: [], types: semtypes.no_types(), start: own_start() }
 }
 
 // `enums` with `e` at its end.
 pub function with_enum(own enums: Enums, e: Enum): Enums {
-  Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
+  with_enum_id(enums, e, 0)
+}
+
+pub function with_enum_id(own enums: Enums, e: Enum, id: i32): Enums {
+  Enums { list: enums.list.append(e), ids: enums.ids.append(id), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
+}
+
+// The place that with_place gave to the id, or -1.
+pub function place_of(places: i32[], id: i32): i32 {
+  if id < places.len() { places[id] - 1 } else { -1 }
+}
+
+// `places` with the place `at` for the id. The id 0 gets no place.
+pub function with_place(own places: i32[], id: i32, at: i32): i32[] {
+  if id == 0 {
+    return places;
+  }
+  while places.len() <= id {
+    places = places.append(0);
+  }
+  places.with(id, at + 1)
 }
 
 pub function no_names(): util.NameIndex {

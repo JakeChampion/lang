@@ -3959,7 +3959,7 @@ pub function laid_records(records: semrecords.Records, lay: Layout): Option[semr
     let r = box_index(lay, rec.ty, "");
     list = list.append(if r >= 0 { semrecords.Record { ...rec, fields: lay.list[r].laid, declared: if rec.declared.len() > 0 { rec.declared } else { rec.fields }, checked: false } } else { rec });
   }
-  Some(semrecords.records_of(list))
+  Some(semrecords.Records { ...records, list: list, start: semrecords.own_start() })
 }
 
 // `enums` with each variant that `lay` lays out, or None without one.
@@ -3971,7 +3971,7 @@ pub function laid_enums(enums: semrecords.Enums, lay: Layout): Option[semrecords
   for e in enums.list {
     list = list.append(if lay.types.find(e.ty) >= 0 { laid_enum(e, lay) } else { e });
   }
-  Some(semrecords.enums_of(list))
+  Some(semrecords.Enums { ...enums, list: list, start: semrecords.own_start() })
 }
 
 function laid_enum(e: semrecords.Enum, lay: Layout): semrecords.Enum {

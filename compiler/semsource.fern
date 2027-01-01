@@ -7245,21 +7245,23 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
 }
 
 function with_known_record(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, records: semrecords.with_record(out.records, out.memo.records.list[at]), seen_r: marked(out.seen_r, at) }
+  Schemas { ...out, records: semrecords.with_record_id(out.records, out.memo.records.list[at], at + 1), seen_r: marked(out.seen_r, at) }
 }
 
 function with_new_record(own out: Schemas, rec: semrecords.Record): Schemas {
   rec = semrecords.own_checked(rec);
-  Schemas { ...out, records: semrecords.with_record(out.records, rec), seen_r: marked(out.seen_r, out.memo.records.list.len()), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
+  let at = out.memo.records.list.len();
+  Schemas { ...out, records: semrecords.with_record_id(out.records, rec, at + 1), seen_r: marked(out.seen_r, at), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
 }
 
 function with_known_enum(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, out.memo.enums.list[at]), seen_e: marked(out.seen_e, at) }
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, out.memo.enums.list[at], at + 1), seen_e: marked(out.seen_e, at) }
 }
 
 function with_new_enum(own out: Schemas, e: semrecords.Enum): Schemas {
   e = semrecords.own_checked_enum(e);
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, e), seen_e: marked(out.seen_e, out.memo.enums.list.len()), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
+  let at = out.memo.enums.list.len();
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, e, at + 1), seen_e: marked(out.seen_e, at), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
 }
 
 function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
