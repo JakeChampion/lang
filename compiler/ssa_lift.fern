@@ -529,6 +529,9 @@ function lift_prod_store(op: ir.Op, lv: LiftVals): LiftVals {
 // word, which holds its tag again for the debug information of an enum.
 function lift_prod_make(op: ir.Op, lv: LiftVals): Option[LiftVals] {
   let kind = op.kind_tag;
+  if ir.frame_struct(op) {
+    return Some(lift_block_make(-1, op.i32_imm, 0, op.str, "box", lv));
+  }
   if kind == ir.StructMakeKind {
     return Some(lift_block_make(box_words(op.i32_imm) - 1, op.i32_imm, 0, op.str, "box", lv));
   }
@@ -696,7 +699,8 @@ function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals
 }
 
 // kind is "box" for a record or a tuple, which keeps no array capacity, and
-// empty for an array.
+// empty for an array. A cap below 0 puts a record in the frame, after one
+// word that holds an immortal count.
 function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: string, lv: LiftVals): LiftVals {
   if lv.stack.len() < n {
     return LiftVals { ...lv, ok: false };
@@ -712,7 +716,21 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
   let nvals = lv.nvals;
   let box = nvals;
   nvals += 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: cap, str: kind, counted: false });
+  let insts = lv.insts;
+  if cap < 0 {
+    let area = nvals;
+    let word = nvals + 1;
+    let immortal = nvals + 2;
+    let stored = nvals + 3;
+    nvals += 4;
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.FrameAreaIns, result: area, args: [], imm: 1 + box_words(n), str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: word, args: [], imm: 64, str: "8", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.AddKind, kind_tag: ssa.BinaryIns, result: box, args: [area, word], imm: 64, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: immortal, args: [], imm: 64, str: "-1", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: stored, args: [area, immortal], imm: 0, str: "", counted: false });
+  } else {
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: cap, str: kind, counted: false });
+  }
   if shape.len() > 0 {
     let sh = nvals;
     nvals += 1;

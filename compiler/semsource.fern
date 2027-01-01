@@ -8309,12 +8309,12 @@ function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if derive.drop_provider(fd) && !generic_decl(fd) {
-      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
+      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true, reads_only: false });
     }
   }
   for sd in mod.structs {
     if sd.secret && ssasem.finalizer_index(out, sd.name).is_none() {
-      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false });
+      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false, reads_only: false });
     }
   }
   out
