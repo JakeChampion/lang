@@ -9,6 +9,7 @@ import "./ast";
 import "./defaultargs";
 import "./astpasses";
 import "./astwalk";
+import "./lexical";
 import "./flatten";
 import "./asm_ir";
 import "./asm_arm64_ir";
@@ -1302,9 +1303,7 @@ function norc_callees(m: ast.Module): string[] {
   let want = util.name_index(all);
   for fd in m.funcs {
     if norc.marked(m, fd) {
-      for st in fd.body {
-        sites = astwalk.collect_calls_stmt(st, want, sites);
-      }
+      sites = lexical.collect_calls(fd, want, sites);
     }
   }
   let out: string[] = [];
@@ -3478,11 +3477,7 @@ function interrupt_entries(merged: ast.Module): string[] {
 function calls_user_run(merged: ast.Module): bool {
   let want = util.name_index(["__user_run"]);
   for fd in merged.funcs {
-    let calls: astwalk.CallSite[] = [];
-    for st in fd.body {
-      calls = astwalk.collect_calls_stmt(st, want, calls);
-    }
-    for c in calls {
+    for c in lexical.collect_calls(fd, want, []) {
       if !c.method && c.name == "__user_run" {
         return true;
       }

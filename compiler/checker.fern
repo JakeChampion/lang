@@ -22441,10 +22441,7 @@ function display_call_name(c: ast.ExprCall, s: Scope): string {
     return "";
   }
   if let ast.ExprIdent(id) = c.callee {
-    if !is_display_builtin(id.name) {
-      return "";
-    }
-    if s.has_sig(id.name) {
+    if !is_display_builtin(id.name) || s.has_sig(id.name) || s.ident_binding(id) >= 0 {
       return "";
     }
     return id.name;

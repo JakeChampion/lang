@@ -10772,8 +10772,17 @@ func (s *scope) set(name string, t ast.Type) {
 // boundLocally reports whether a parameter or a local binds name, so that
 // a call of name calls that value and not the builtin of the same name.
 func (c *checker) boundLocally(name string, s *scope) bool {
-	_, ok := s.lookup(name)
-	return ok
+	if _, ok := s.lookup(name); ok {
+		return true
+	}
+	for _, ent := range c.captureChain {
+		if ent.scope != nil {
+			if _, ok := ent.scope.lookup(name); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *scope) lookup(name string) (ast.Type, bool) {
