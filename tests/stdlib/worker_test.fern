@@ -4,6 +4,9 @@ import "core/map";
 import "std/clock";
 import "std/poll";
 import "std/signal";
+import "std/io";
+import "std/process";
+import "std/process/child";
 
 struct Report { total: i32, name: string }
 
@@ -212,6 +215,36 @@ function test_pid_names_the_process(): test.TestOutcome {
   let none = first == None && second == None;
   let sum = a.join() + b.join() + c.join();
   test.assert_true((if worker.parallel() { apart } else { none }) && inline == None && sum == 7)
+}
+
+// Holds the descriptor `fd` open, and does not end.
+function spin_for_ever(fd: i32): i32 {
+  let n = fd;
+  while n >= 0 {
+    n = spin(SPIN_STEPS) & 1;
+  }
+  n
+}
+
+// A worker that does not end by itself. Its own worker ends with it.
+function test_stop(): test.TestOutcome {
+  let Ok(p) = process.new_pipe() else {
+    return test.fail("pipe");
+  };
+  let (r, w) = (p.r, p.w);
+  let fd = w.fd;
+  let (running, number) = worker.spawn((): i32 => {
+    let inner = worker.spawn((): i32 => spin_for_ever(fd));
+    inner.join()
+  }).pid();
+  running.stop();
+  let _ = w.close();
+  // The pipe ends when no process holds its write end.
+  let ended = match io.read_all_bytes(r) { Ok(bytes) => bytes.len() == 0, Err(_) => false };
+  let _ = r.close();
+  let gone = match number { Some(pid) => !child.is_alive(pid), None => true };
+  worker.spawn_on(worker.inline(), (): i32 => 3).stop();
+  test.assert_eq(f"{ended} {gone}", "true true")
 }
 
 function test_end_fd_reports_the_end(): test.TestOutcome {
@@ -941,6 +974,7 @@ function main(): i32 {
   r = r.it("poll gives a running worker back", test_poll_gives_a_running_worker_back);
   r = r.it("an event loop holds a worker across polls", test_an_event_loop_holds_a_worker);
   r = r.it("each worker has the number of its process", test_pid_names_the_process);
+  r = r.it("stop ends a worker and the workers that it started", test_stop);
   r = r.it("the end descriptor reports the end of a worker", test_end_fd_reports_the_end);
   r = r.it("the end descriptor does not wait for a later worker", test_end_fd_does_not_wait_for_a_later_worker);
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);
