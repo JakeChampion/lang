@@ -463,6 +463,83 @@ static long weigh6(long a, long b, long c, long d, long e, long f){ return a+2*b
 	}
 }
 
+func TestSharedLibX86ExportStructs(t *testing.T) {
+	gcc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc not on PATH")
+	}
+	if runtime.GOARCH != "amd64" {
+		t.Skip("host is not amd64")
+	}
+	sharedExportStructsCheck(t, "x86-64-linux", gcc, "", nil)
+}
+
+func TestArm64SharedLibExportStructs(t *testing.T) {
+	gcc, qemu := e2eharness.Arm64Tooling(t)
+	var env []string
+	if qemu != "" {
+		env = []string{"QEMU_LD_PREFIX=/usr/aarch64-linux-gnu"}
+	}
+	sharedExportStructsCheck(t, "arm64-linux", gcc, qemu, env)
+}
+
+// An exported function takes and gives a struct that derives ffi.CLayout as
+// the C convention of the target passes it.
+func sharedExportStructsCheck(t *testing.T, target, cc, runner string, env []string) {
+	t.Helper()
+	src := `import "std/ffi";
+@derive(ffi.CLayout)
+struct Handle { raw: usize }
+@derive(ffi.CLayout)
+struct Pair { a: i32, b: i64 }
+@derive(ffi.CLayout)
+struct Wide { a: i64, b: i64, c: i64 }
+function probe(a: usize, h: Handle): i32 { return (h.raw + a) as i32; }
+function sum(p: Pair, w: Wide, x: f64): i64 { return p.a as i64 + p.b + w.a + w.b + w.c + x as i64; }
+function make(a: i32, b: i64): Pair { return Pair { a: a + 1, b: b + 2 }; }
+function wrap(v: usize): Handle { return Handle { raw: v * 2 }; }
+function main(): i32 { return 0; }`
+	so := selfHostShared(t, target, src, "probe", "sum", "make", "wrap")
+	dir := t.TempDir()
+	soPath := filepath.Join(dir, "libfern.so")
+	if err := os.WriteFile(soPath, so, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loader := `#include <dlfcn.h>
+#include <stdio.h>
+struct Handle { unsigned long raw; };
+struct Pair { int a; long b; };
+struct Wide { long a, b, c; };
+int main(int c, char**v){
+  void*h=dlopen(v[1],RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
+  int(*probe)(unsigned long,struct Handle)=dlsym(h,"probe"); if(!probe)return 101;
+  long(*sum)(struct Pair,struct Wide,double)=dlsym(h,"sum"); if(!sum)return 102;
+  struct Pair(*make)(int,long)=dlsym(h,"make"); if(!make)return 103;
+  struct Handle(*wrap)(unsigned long)=dlsym(h,"wrap"); if(!wrap)return 104;
+  struct Handle hd={41}; struct Pair p={1,2}; struct Wide w={10,20,30};
+  struct Pair m=make(5,6);
+  printf("%d %ld %d %ld %lu\n",probe(1,hd),sum(p,w,100.5),m.a,m.b,wrap(21).raw);
+  return 0;
+}`
+	cPath := filepath.Join(dir, "loader.c")
+	if err := os.WriteFile(cPath, []byte(loader), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ld := filepath.Join(dir, "loader")
+	if out, err := exec.Command(cc, cPath, "-ldl", "-o", ld).CombinedOutput(); err != nil {
+		t.Fatalf("%s loader: %v\n%s", cc, err, out)
+	}
+	cmd := exec.Command(ld, soPath)
+	if runner != "" {
+		cmd = exec.Command(runner, ld, soPath)
+	}
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	if got, want := string(out), "42 163 6 8 42\n"; err != nil || got != want {
+		t.Fatalf("exports with structs on %s gave %q (%v), want %q", target, got, err, want)
+	}
+}
+
 func TestStdJNIDispatch(t *testing.T) {
 	gcc, err := exec.LookPath("gcc")
 	if err != nil {
@@ -1656,7 +1733,7 @@ func TestArm64SharedLibAbortBacktrace(t *testing.T) {
 func TestSelfHostSharedRefusals(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte("function id[T](x: T): T { return x; }\nfunction answer(): i32 { return 42; }\nfunction main(): i32 { return id(answer()); }\n"), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte("import \"std/jni\";\nstruct Bare { raw: usize }\nfunction id[T](x: T): T { return x; }\nfunction answer(): i32 { return 42; }\nfunction named(s: string): i32 { return s.len(); }\nfunction bare(b: Bare): usize { return b.raw; }\nfunction object(o: jni.Object): usize { return o.raw(); }\nfunction made(): Bare { return Bare { raw: 1 }; }\nfunction main(): i32 { return id(answer()); }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	so := filepath.Join(dir, "lib.so")
@@ -1669,6 +1746,10 @@ func TestSelfHostSharedRefusals(t *testing.T) {
 		{"wasm", []string{"-shared", "-target", "wasm32-wasi", "-o", so}, `fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got "wasm32-wasi")`},
 		{"missing", []string{"-shared", "-export", "answer,nope", "-o", so}, "fern: -export nope: the program has no top-level function nope"},
 		{"generic", []string{"-shared", "-export=id", "-o", so}, "fern: -export id: a generic function has no single body to export"},
+		{"string", []string{"-shared", "-export", "named", "-o", so}, "fern: -export named: parameter s is string; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"struct", []string{"-shared", "-export", "bare", "-o", so}, "fern: -export bare: parameter b is Bare; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"handle", []string{"-shared", "-export", "object", "-o", so}, "fern: -export object: parameter o is jni.Object; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
+		{"result", []string{"-shared", "-export", "made", "-o", so}, "fern: -export made: the result is Bare; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -705,6 +705,11 @@ symbol with its own name, over the C-ABI export entry that `-shared` also uses
 because only one context calls a freestanding artifact. The embedder calls
 `__fern_heap_init` before the first export that allocates (see below).
 
+A parameter or a result of an export is an integer, a `usize`, an `f32`, an `f64`, or a
+struct that derives `ffi.CLayout`. The entry reads such a struct as the C convention of
+the target passes it. The compiler refuses an export with a parameter or a result of a
+different type (`entry_refusal` in `compiler/cabi.fern`).
+
 The capability gate keeps the hosted runtime out of the artifact. As a second check, the
 backend refuses a freestanding build whose output contains a syscall, and names the
 syscall (`hostless_syscall_refusal` in `compiler/asmcore.fern`). A runtime switch such
