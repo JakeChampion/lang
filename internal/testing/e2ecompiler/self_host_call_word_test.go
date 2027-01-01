@@ -105,7 +105,7 @@ func TestSelfHostCallWordSavesNothing(t *testing.T) {
 		save         *regexp.Regexp
 	}{
 		{"x86-64-linux", "call __fn_step.r", regexp.MustCompile(`movq %r(8|9|10), -[0-9]+\(%rbp\)`)},
-		{"arm64-linux", "bl __fn_step.r", regexp.MustCompile(`str x[0-9]+, \[sp`)},
+		{"arm64-linux", "bl __fn_step.r", regexp.MustCompile(`st[rp] x[0-9]+, (x[0-9]+, )?\[sp`)},
 	} {
 		t.Run(c.target, func(t *testing.T) {
 			data, err := os.ReadFile(cli.emit(t, src, c.target))
