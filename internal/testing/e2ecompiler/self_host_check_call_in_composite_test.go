@@ -90,6 +90,11 @@ func TestSelfHostCheckWideReceiverAgreesWithGo(t *testing.T) {
 		"print(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));",
 		"print(last(None, Some(5000000000)).unwrap_or(2));",
 		"print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);",
+		"let a: u64 = ident(Some(5000000000)).unwrap_or(2);",
+		"let a: u64 = 1 + ident(Some(5000000000)).unwrap_or(2);",
+		"let a: u64 = ident(Some(ident(Some(5000000000)).unwrap_or(2))).unwrap_or(2);",
+		"let a: u64 = ident(ident(Some(5000000000)).unwrap_or(2));",
+		"let a: u32 = ident(Some(3000000000)).unwrap_or(2);",
 	})
 }
 
