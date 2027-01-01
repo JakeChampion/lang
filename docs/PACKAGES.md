@@ -80,7 +80,7 @@ assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 
 `fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets`, `programs` and `dex` are relative to the directory of `fern.toml`.
 
-These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup`, `debuggable` and `window_content` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids`, `queries` and `config_changes` are arrays of strings. Any other key is a manifest error.
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup`, `debuggable` and `window_content` are true or false. `abi`, `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids`, `queries` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
@@ -225,6 +225,15 @@ config_changes = ["uiMode", "locale", "fontScale", "density"]
 The configuration of a device changes when a person sets the night mode, the languages or the font size. It also changes when a person attaches a keyboard or a display. By default, Android then destroys each activity and makes it again, and the loop of the app ends. `config_changes` names the changes at which Android keeps each activity of the app. `std/android` then gives the change to the app as a `Posted` event of the kind `CONFIGURATION`. The app reads the new values, for example with `night_mode`, and draws its window again.
 
 Each item is a name of `android:configChanges`: `mcc`, `mnc`, `locale`, `touchscreen`, `keyboard`, `keyboardHidden`, `navigation`, `orientation`, `screenLayout`, `uiMode`, `screenSize`, `smallestScreenSize`, `density`, `layoutDirection`, `colorMode`, `grammaticalGender`, `fontWeightAdjustment` and `fontScale`. Each activity has `keyboardHidden`, `orientation` and `screenSize` with no key. The flag `-apk-config-changes` takes the same names, with commas between them. A name that is not in the list is an error, and `fern -apk` writes no APK.
+
+### ABIs
+
+```toml
+[android]
+abi = ["arm64-v8a"]
+```
+
+The APK has a library and each program of `programs` for two ABIs, `arm64-v8a` and `x86_64`. `abi` names the ones that the APK has instead, and the compiler builds only those. A phone of the other ABI does not install the APK. The flag `-apk-abi` takes the same names, with commas between them.
 
 ## macOS apps: `[macos]`
 
