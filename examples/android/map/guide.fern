@@ -8,23 +8,55 @@ import "std/i32";
 import "std/math";
 import "std/option";
 import "./graph";
+import "./modes";
 import "./roads";
 import "./trip";
 
-// What the car does at the start of a step. `Round` has the number of the exit
-// of a roundabout.
+// What the person does at the start of a step. `Round` has the number of the
+// exit of a roundabout. `Foot` is a walk between two stops, and `Board` and
+// `Alight` are for a vehicle of public transport.
 @derive(cmp.Eq)
-pub enum Turn { Leave, Left, Right, SlightLeft, SlightRight, SharpLeft, SharpRight, Back, KeepLeft, KeepRight, ExitLeft, ExitRight, Join, Round(i32), Arrive }
+pub enum Turn { Leave, Straight, Left, Right, SlightLeft, SlightRight, SharpLeft, SharpRight, Back, KeepLeft, KeepRight, ExitLeft, ExitRight, Join, Round(i32), Ferry, Foot, Board, Alight, Arrive }
 
 // A step starts at the point `point` of the trip. `name` and `number` are those
-// of the road after it.
+// of the road after it. For public transport they are the vehicle or the stop,
+// and the time.
 pub struct Step { turn: Turn, name: string, number: string, point: i32 }
 
 // `points` has the x and the y of each point in the world, and `metres` the
 // distance from the start to each point. `seconds` is the time of the trip.
 pub struct Trip { points: i32[], metres: f64[], steps: Step[], seconds: i32 }
 
-// A leg of the trip with its points in the order of the car.
+// A trip that the person can choose. `note` tells it from the others, and
+// `source` names the service that found it, or is "" for the phone.
+pub struct Plan { trip: Trip, note: string, source: string }
+
+// The road of the longest part of a trip, such as "via Main Street", or "".
+pub function via(t: Trip): string {
+  let names: string[] = [];
+  let sums: f64[] = [];
+  let best = 0;
+  for i in 0..t.steps.len() - 1 {
+    let s = t.steps[i];
+    let name = if s.name != "" { s.name } else { s.number };
+    let long = t.metres[t.steps[i + 1].point] - t.metres[s.point];
+    if name == "" {
+      continue;
+    }
+    let k = names.index_of(name).unwrap_or(names.len());
+    if k == names.len() {
+      names = names.append(name);
+      sums = sums.append(0.0);
+    }
+    sums = sums.with(k, sums[k] + long);
+    if sums[k] > sums[best] {
+      best = k;
+    }
+  }
+  if names.len() == 0 { "" } else { "via " + names[best] }
+}
+
+// A leg of the trip with its points in the order of the trip.
 struct Road { leg: trip.Leg, line: i32[], kind: i32, label: i32 }
 
 function turned(p: i32[]): i32[] {
@@ -65,30 +97,31 @@ function degrees(from: f64, to: f64): f64 {
   if d > 180.0 { d - 360.0 } else if d < -180.0 { d + 360.0 } else { d }
 }
 
-// The roads for cars that leave each node of one tile, as legs.
-struct Near { from: i32, to: i32, legs: Map[i32, trip.Leg[]] }
+// The roads that leave each node of one tile, as legs.
+struct Near { from: i32, to: i32, legs: Map[i32, trip.Leg[]], who: modes.Profile }
 
-function near(g: graph.Graph, e: i32): Near {
+function near(w: trip.Ways, e: i32): Near {
+  let g = w.graph;
   let (left, top) = g.corner(e);
   let (a, b) = g.edges_of(left / roads.SIDE, top / roads.SIDE);
   let out: Map[i32, trip.Leg[]] = map_new(256);
   for i in a..b {
-    if (g.kinds[i] & roads.CAR) != 0 {
+    if (g.kinds[i] & w.who.ahead) != 0 {
       out = out.insert(g.from[i], out.get(g.from[i]).unwrap_or([]).append(trip.Leg { edge: i, back: false }));
     }
-    if (g.kinds[i] & roads.CAR_BACK) != 0 {
+    if (g.kinds[i] & w.who.back) != 0 {
       out = out.insert(g.to[i], out.get(g.to[i]).unwrap_or([]).append(trip.Leg { edge: i, back: true }));
     }
   }
-  Near { from: a, to: b, legs: out }
+  Near { from: a, to: b, legs: out, who: w.who }
 }
 
 function end_of(g: graph.Graph, l: trip.Leg): i32 {
   if l.back { g.from[l.edge] } else { g.to[l.edge] }
 }
 
-function one_way(kind: i32): bool {
-  (kind & roads.CAR) != 0 != ((kind & roads.CAR_BACK) != 0)
+function (n: Near) one_way(kind: i32): bool {
+  (kind & n.who.ahead) != 0 != ((kind & n.who.back) != 0)
 }
 
 // A roundabout has no corners, so its direction needs only a few metres.
@@ -105,7 +138,7 @@ function bent(g: graph.Graph, n: Near, l: trip.Leg, side: f64): Option[trip.Leg]
   let most = -12.0;
   for next in n.legs.get(end_of(g, l)).unwrap_or([]) {
     let t = side * degrees(heading, direction(road(g, next).line, true, BEND));
-    if one_way(g.kinds[next.edge]) && t > most && t < 65.0 {
+    if n.one_way(g.kinds[next.edge]) && t > most && t < 65.0 {
       best = Some(next);
       most = t;
     }
@@ -117,7 +150,7 @@ function bent(g: graph.Graph, n: Near, l: trip.Leg, side: f64): Option[trip.Leg]
 // is a short way around of roads with one direction that always turn to the
 // same side.
 function ring(g: graph.Graph, n: Near, l: trip.Leg): i32[] {
-  if !one_way(g.kinds[l.edge]) {
+  if !n.one_way(g.kinds[l.edge]) {
     return [];
   }
   for side in [1.0, -1.0] {
@@ -189,8 +222,8 @@ function at_fork(t: f64, ahead: f64[], same: bool): Option[Turn] {
   Some(if fork.all((o: f64): bool => o > t) { KeepLeft } else { KeepRight })
 }
 
-// What the car does between the roads `a` and `b`, or None when the way is
-// clear. `others` are the other roads that the car can take there.
+// What the person does between the roads `a` and `b`, or None when the way is
+// clear. `others` are the other roads that the person can take there.
 function between(g: graph.Graph, a: Road, b: Road, others: Road[]): Option[Turn] {
   let heading = direction(a.line, false, LOOK);
   let t = degrees(heading, direction(b.line, true, LOOK));
@@ -224,7 +257,7 @@ function label(g: graph.Graph, all: [Road], i: i32): (string, string) {
 }
 
 // The state while the trip goes over its roads. `ring` has the edges of the
-// roundabout that the car is on, and `exits` the exits that it went past.
+// roundabout that the person is on, and `exits` the exits that it went past.
 struct Walk { points: i32[], metres: f64[], steps: Step[], ring: i32[], exits: i32, ring_point: i32 }
 
 function (own w: Walk) with_step(t: Turn, road: (string, string)): Walk {
@@ -255,7 +288,7 @@ function (own w: Walk) with_line(p: [i32]): Walk {
   Walk { points: points, metres: metres, steps: steps, ring: ring, exits: exits, ring_point: ring_point }
 }
 
-// The place before the road `b`, while the car is on a roundabout.
+// The place before the road `b`, while the person is on a roundabout.
 function (own w: Walk) around(b: Road, others: Road[], to: (string, string)): Walk {
   if w.ring.contains(b.leg.edge) {
     let more = others.filter((o: Road): bool => !w.ring.contains(o.leg.edge)).len().min(1);
@@ -274,7 +307,7 @@ function (own w: Walk) past(g: graph.Graph, n: Near, a: Road, b: Road, to: (stri
   if w.ring.len() > 0 {
     return w.around(b, others, to);
   }
-  let round = if others.len() > 0 && !one_way(a.kind) || one_way(b.kind) { ring(g, n, b.leg) } else { [] };
+  let round = if others.len() > 0 && !n.one_way(a.kind) || n.one_way(b.kind) { ring(g, n, b.leg) } else { [] };
   if round.len() > 2 && !round.contains(a.leg.edge) {
     let at = w.points.len() / 2 - 1;
     return Walk { ...w, ring: round, exits: 0, ring_point: at };
@@ -311,37 +344,38 @@ function cut(p: i32[], from: f64, to: f64): i32[] {
 }
 
 // The trip over the legs from the place `a` to the place `b`.
-pub function trip_of(g: graph.Graph, legs: trip.Leg[], a: trip.Spot, b: trip.Spot, tenths: i32): Trip {
+pub function trip_of(w: trip.Ways, legs: trip.Leg[], a: trip.Spot, b: trip.Spot, tenths: i32): Trip {
+  let g = w.graph;
   let all = legs.map((l: trip.Leg): Road => road(g, l));
-  let w = Walk { points: [], metres: [], steps: [], ring: [], exits: 0, ring_point: 0 };
-  let here = near(g, legs[0].edge);
+  let walk = Walk { points: [], metres: [], steps: [], ring: [], exits: 0, ring_point: 0 };
+  let here = near(w, legs[0].edge);
   for i in 0..all.len() {
     let r = all[i];
     let from = if i > 0 { 0.0 } else if r.leg.back { 1.0 - a.part } else { a.part };
     let to = if i < all.len() - 1 { 1.0 } else if r.leg.back { 1.0 - b.part } else { b.part };
     if i == 0 {
-      w = w.with_line(cut(r.line, from, to)).with_step(Leave, label(g, all, 0));
+      walk = walk.with_line(cut(r.line, from, to)).with_step(Leave, label(g, all, 0));
     } else {
       if r.leg.edge < here.from || r.leg.edge >= here.to {
-        here = near(g, r.leg.edge);
+        here = near(w, r.leg.edge);
       }
-      w = w.past(g, here, all[i - 1], r, label(g, all, i)).with_line(cut(r.line, from, to));
+      walk = walk.past(g, here, all[i - 1], r, label(g, all, i)).with_line(cut(r.line, from, to));
     }
   }
-  let end = w.with_step(Arrive, label(g, all, all.len() - 1));
+  let end = walk.with_step(Arrive, label(g, all, all.len() - 1));
   Trip { points: end.points, metres: end.metres, steps: end.steps, seconds: (tenths + 5) / 10 }
 }
 
-// The trip between two places of the world, or None when no road for cars goes
+// The trip between two places of the world, or None when no road goes
 // there.
 pub function plan(w: trip.Ways, x0: f64, y0: f64, x1: f64, y1: f64): Option[Trip] {
-  let a = trip.nearest(w.graph, x0, y0)?;
+  let a = trip.nearest(w.graph, w.who, x0, y0)?;
   plan_from(w, a, x1, y1)
 }
 
 // The trip from the place `a` on a road.
 pub function plan_from(w: trip.Ways, a: trip.Spot, x1: f64, y1: f64): Option[Trip] {
-  let b = trip.nearest(w.graph, x1, y1)?;
+  let b = trip.nearest(w.graph, w.who, x1, y1)?;
   let (legs, tenths) = trip.legs(w, a, b)?;
-  Some(trip_of(w.graph, legs, a, b, tenths))
+  Some(trip_of(w, legs, a, b, tenths))
 }

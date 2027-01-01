@@ -13,43 +13,61 @@ import "./camera";
 import "./drive";
 import "./graph";
 import "./guide";
+import "./hierarchy";
+import "./modes";
+import "./online";
 import "./roadfile";
 import "./track";
+import "./transit";
 import "./trip";
 
 // `Waiting` needs the place of the phone. `Looking` has a worker that looks for
-// a way.
+// a way. `Ready` has the plans and the index of the one that the map shows.
 pub enum Stage {
   Still,
   Waiting,
   Looking,
   Failed(string),
-  Ready(guide.Trip),
+  Ready(guide.Plan[], i32),
   Driving(drive.Drive),
 }
 
-// `to` is the place at the end, in parts of the world. `recent` has the last
-// fixes, the newest one last, and `ms` is the time of that one. `turn` is the
-// number of the last question to a worker. `ask` is true in the step that must
-// start that worker, and `again` when the drive goes on after its answer.
-pub struct Journey { stage: Stage, to: (f64, f64), recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool }
+// A place that the person chose for the start of a trip, in parts of the world.
+pub struct Start { name: string, x: f64, y: f64 }
+
+// `to` is the place at the end, in parts of the world, and `from` the one at the
+// start, or None for the phone. `recent` has the last fixes, the newest one last,
+// and `ms` is the time of that one. `turn` is the number of the last question to
+// a worker. `ask` is true in the step that must start that worker, and `again`
+// when the drive goes on after its answer. `kept` has the plans of the modes that
+// the person looked at.
+pub struct Journey { stage: Stage, mode: modes.Mode, to: (f64, f64), from: Option[Start], recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool, kept: (modes.Mode, guide.Plan[])[] }
 
 // A fix of the phone. `speed` is in metres each second, and `heading` is the
 // direction in degrees from the north.
 @derive(cmp.Eq)
 pub struct Fix { latitude: f64, longitude: f64, metres: f64, speed: f64, heading: f64, ms: i64 }
 
-// The answer of a worker.
-pub enum Answer { Way(guide.Trip), NoMap, NoWay }
+// The answer of a worker: the plans, or why there are none.
+pub enum Answer { Ways(guide.Plan[]), Nothing(string) }
+
+// The addresses of the servers for a way on the roads and for one by public
+// transport. An empty one is for no server.
+pub struct Servers { roads: string, transit: string }
+
+pub const OFFLINE: Servers = Servers { roads: "", transit: "" };
+
+// What a worker needs to look for a way.
+pub struct Question { mode: modes.Mode, recent: track.Fix[], to: (f64, f64), maps: string[], servers: Servers }
 
 pub function none(): Journey {
-  Journey { stage: Still, to: (0.0, 0.0), recent: [], ms: 0i64, turn: 0, ask: false, again: false }
+  Journey { stage: Still, mode: modes.Drive, to: (0.0, 0.0), from: None, recent: [], ms: 0i64, turn: 0, ask: false, again: false, kept: [] }
 }
 
 // The speed from which a fix has a true direction.
 const MOVES: f64 = 2.5;
 
-// The most fixes that find the road of the car.
+// The most fixes that find the road of the person.
 const RECENT: i32 = 12;
 
 // A pause after which older fixes say nothing about the road.
@@ -63,12 +81,48 @@ function in_world(f: Fix): track.Fix {
 
 // Asks for a way to the place x, y.
 pub function (j: Journey) to_place(x: f64, y: f64): Journey {
-  let next = Journey { ...j, to: (x, y), stage: Waiting };
-  if next.recent.len() == 0 { next } else { next.looking(false) }
+  Journey { ...j, to: (x, y), kept: [] }.search()
+}
+
+// Asks for a way from a different place, or from the phone.
+pub function (j: Journey) from_place(p: Option[Start]): Journey {
+  Journey { ...j, from: p, kept: [] }.search()
+}
+
+// Shows the plans for a different way to travel.
+pub function (j: Journey) by(m: modes.Mode): Journey {
+  let next = Journey { ...j, mode: m, turn: j.turn + 1 };
+  for (mode, plans) in j.kept {
+    if mode == m {
+      return Journey { ...next, stage: Ready(plans, 0), ask: false };
+    }
+  }
+  next.search()
+}
+
+function (j: Journey) search(): Journey {
+  if j.from.is_none() && j.recent.len() == 0 { Journey { ...j, stage: Waiting } } else { j.looking(false) }
+}
+
+// Shows the plan with the index `i`.
+pub function (j: Journey) picked(i: i32): Journey {
+  match j.stage {
+    Ready(plans, _) => if i < plans.len() { Journey { ...j, stage: Ready(plans, i) } } else { j },
+    _ => j,
+  }
 }
 
 function (j: Journey) looking(again: bool): Journey {
   Journey { ...j, stage: Looking, turn: j.turn + 1, ask: true, again: again }
+}
+
+// What the worker of this step must look for.
+pub function (j: Journey) question(maps: string[], servers: Servers): Question {
+  let recent = match j.from {
+    Some(p) => [track.Fix { x: p.x * graph.WORLD, y: p.y * graph.WORLD, metres: 10.0, heading: None }],
+    None => j.recent,
+  };
+  Question { mode: j.mode, recent: recent, to: j.to, maps: maps, servers: servers }
 }
 
 // The journey in the step after its question to a worker.
@@ -78,7 +132,7 @@ pub function (j: Journey) asked(): Journey {
 
 // The journey ends, and an answer that comes later has no effect.
 pub function (j: Journey) ended(): Journey {
-  Journey { ...j, stage: Still, turn: j.turn + 1, ask: false }
+  Journey { ...j, stage: Still, turn: j.turn + 1, ask: false, from: None, kept: [] }
 }
 
 // True while the fixes must go on with no window.
@@ -90,10 +144,16 @@ pub function (j: Journey) drives(): bool {
   }
 }
 
+// True when the person can start the trip: it begins at the phone, and it is not
+// by public transport.
+pub function (j: Journey) starts(): bool {
+  j.from.is_none() && j.mode != modes.Transit
+}
+
 // The line of the trip on the map.
 pub function (j: Journey) line(): Option[guide.Trip] {
   match j.stage {
-    Ready(t) => Some(t),
+    Ready(plans, i) => Some(plans[i].trip),
     Driving(d) => Some(d.trip),
     _ => None,
   }
@@ -104,17 +164,15 @@ pub function (j: Journey) answered(turn: i32, a: Answer): Journey {
   if turn != j.turn {
     return j;
   }
-  let stage = match a {
-    Way(t) => if j.again { Driving(drive.start(t)) } else { Ready(t) },
-    NoMap => Failed("No map file has the streets from here to this place."),
-    NoWay => Failed("The map has no road from here to this place."),
-  };
-  Journey { ...j, stage: stage }
+  match a {
+    Ways(plans) => if j.again { Journey { ...j, stage: Driving(drive.start(plans[0].trip, j.mode)) } } else { Journey { ...j, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } },
+    Nothing(why) => Journey { ...j, stage: Failed(why), again: false },
+  }
 }
 
 pub function (j: Journey) started(): Journey {
   match j.stage {
-    Ready(t) => Journey { ...j, stage: Driving(drive.start(t)) },
+    Ready(plans, i) => Journey { ...j, stage: Driving(drive.start(plans[i].trip, j.mode)), kept: [] },
     _ => j,
   }
 }
@@ -162,37 +220,80 @@ function size(path: string): i64 {
   }
 }
 
-// The roads of a map file. The first time, this makes their file.
-function roads_of(path: string, own f: archive.MapFile): Option[trip.Ways] {
-  let (bytes, to) = (size(path), roadfile.path_of(path));
-  if let Some(w) = roadfile.read(to, bytes) {
-    return Some(w);
+// The roads of a map file for one way to travel. The first time, this makes their
+// files.
+function roads_of(path: string, own f: archive.MapFile, who: modes.Profile): Option[trip.Ways] {
+  let (bytes, graph_path, net_path) = (size(path), roadfile.path_of(path), roadfile.net_path(path, who));
+  let old = roadfile.read_graph(graph_path, bytes);
+  let g = match old {
+    Some(g) => g,
+    None => roadfile.make(f)?,
+  };
+  if old.is_none() {
+    let _ = roadfile.write_graph(graph_path, bytes, g);
   }
-  let made = roadfile.make(f)?;
-  let _ = roadfile.write(to, bytes, made);
-  Some(made)
+  let known: Option[hierarchy.Hierarchy] = if old.is_some() { roadfile.read_net(net_path, bytes) } else { None };
+  let net = match known {
+    Some(n) => n,
+    None => trip.order(g, who),
+  };
+  if known.is_none() {
+    let _ = roadfile.write_net(net_path, bytes, net);
+  }
+  Some(trip.Ways { graph: g, net: net, who: who })
 }
 
-// Looks for the way from the last of the fixes to `to`. It reads the map files
-// `maps`, so it is the work of a worker.
-pub function way(maps: string[], recent: track.Fix[], to: (f64, f64)): Answer {
-  let here = recent[recent.len() - 1];
-  let found = file_for(maps, here.x / graph.WORLD, here.y / graph.WORLD, to.0, to.1);
-  let Some((path, file)) = found else {
-    return NoMap;
+const NO_MAP: string = "No map file has the streets from here to this place.";
+
+// The way from the last of the fixes with the roads of a map file.
+function on_phone(q: Question, who: modes.Profile): Answer {
+  let here = q.recent[q.recent.len() - 1];
+  let Some((path, file)) = file_for(q.maps, here.x / graph.WORLD, here.y / graph.WORLD, q.to.0, q.to.1) else {
+    return Nothing(NO_MAP);
   };
-  let Some(w) = roads_of(path, file) else {
-    return NoMap;
+  let Some(w) = roads_of(path, file, who) else {
+    return Nothing(NO_MAP);
   };
   let t = track.start();
-  for f in recent {
+  for f in q.recent {
     t = t.moved(w, f);
   }
-  let Some(from) = t.place().or(trip.nearest(w.graph, here.x, here.y)) else {
-    return NoWay;
+  let from = t.place().or(trip.nearest(w.graph, who, here.x, here.y));
+  let made = from.and_then((s: trip.Spot): Option[guide.Trip] => guide.plan_from(w, trip.Spot { ...s, heading: here.heading }, q.to.0 * graph.WORLD, q.to.1 * graph.WORLD));
+  match made {
+    Some(way) => Ways([guide.Plan { trip: way, note: guide.via(way), source: "" }]),
+    None => Nothing("The map has no road from here to this place."),
+  }
+}
+
+// Looks for the ways. A server knows the rules of more roads, so it comes first,
+// and the map files on the phone are for a phone with no network. It is the work
+// of a worker.
+pub function way(q: Question): Answer {
+  let here = q.recent[q.recent.len() - 1];
+  let ends = online.Ends { x0: here.x, y0: here.y, heading: here.heading, x1: q.to.0 * graph.WORLD, y1: q.to.1 * graph.WORLD };
+  let Some(who) = q.mode.profile() else {
+    return by_transit(q.servers.transit, ends);
   };
-  match guide.plan_from(w, trip.Spot { ...from, heading: here.heading }, to.0 * graph.WORLD, to.1 * graph.WORLD) {
-    Some(made) => Way(made),
-    None => NoWay,
+  if q.servers.roads == "" {
+    return on_phone(q, who);
+  }
+  match online.ask(q.servers.roads, q.mode, ends) {
+    Ok(plans) => Ways(plans),
+    Err(fault) => match on_phone(q, who) {
+      Ways(plans) => Ways(plans),
+      Nothing(why) => Nothing(if fault == online.NoWay { "There is no way from here to this place." } else { "The server for routes does not answer. " + why }),
+    },
+  }
+}
+
+function by_transit(server: string, ends: online.Ends): Answer {
+  if server == "" {
+    return Nothing("Public transport needs the internet. Turn it on in Map files.");
+  }
+  match transit.ask(server, ends) {
+    Ok(plans) => Ways(plans),
+    Err(online.NoWay) => Nothing("The timetables have no connection to this place."),
+    Err(online.Silent) => Nothing("The server for timetables does not answer."),
   }
 }

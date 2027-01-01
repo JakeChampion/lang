@@ -94,7 +94,7 @@ pub function check(): i32 {
     return 0;
   };
   let world = archive.open(archive.Path("examples/android/map/assets/world.pmtiles"));
-  let st = stage.new(stage.Source { world: world, regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let st = stage.new(stage.Source { world: world, regions: [] }, None, (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
   let out = 0;
   let day = at(0.0, 44.0, 4.0, 0.0, false);
   let first = picture(st, c, day, true, "day");
