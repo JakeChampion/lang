@@ -688,13 +688,17 @@ function __write(c: Conn, t: record.ContentType, content: [u8]): Result[Wrote, H
   if c.quic {
     return __write_quic(c, t, content);
   }
+  // A peer can refuse a connection with many empty records.
+  if content.len() == 0 {
+    return Ok(Wrote { conn: c, bytes: [] });
+  }
   if c.writing == InitialKeys || c.kernel {
     return Ok(Wrote { conn: c, bytes: record.frame(t, 0x0303, content) });
   }
   let out: u8[] = [];
   let p = c.write;
   let from = 0;
-  while from < content.len() || from == 0 {
+  while from < content.len() {
     let to = content.len();
     if to - from > 16384 {
       to = from + 16384;
@@ -713,9 +717,6 @@ function __write(c: Conn, t: record.ContentType, content: [u8]): Result[Wrote, H
       }
     }
     from = to;
-    if to == 0 {
-      break;
-    }
   }
   Ok(Wrote { conn: Conn { ...c, write: p }, bytes: out })
 }
@@ -3428,7 +3429,7 @@ function __write_framed(c: Conn, own buf: u8[]): Result[Wrote, HandshakeError] {
   if n < 0 {
     return Err(Record(record.EmptyFragment));
   }
-  if c.quic || c.writing == InitialKeys || c.kernel || n > 16384 {
+  if c.quic || c.writing == InitialKeys || c.kernel || n == 0 || n > 16384 {
     return __write(c, record.ApplicationData, buf[record.FRAMED_HEAD:record.FRAMED_HEAD + n]);
   }
   match c.write.seal_framed(record.ApplicationData, buf) {

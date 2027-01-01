@@ -586,7 +586,7 @@ func TestX86_64KtlsServe(t *testing.T) {
 
 func TestX86_64KtlsFetch(t *testing.T) {
 	requireKtls(t)
-	w := startTLSWorld(t)
+	w := startTLSWorld(t, 300000)
 	bin := buildKtlsProgram(t, "ktls_fetch", w.source(time.Minute))
 	tx, rx := tlsStat(t, "TlsTxSw"), tlsStat(t, "TlsRxSw")
 	cmd := exec.Command(bin)
