@@ -48,12 +48,12 @@ function reject(j: Result[phi.Joined, guard.BuildError], why: string, id: i32): 
 function blank(n: i32): phi.Value[] {
   let values: phi.Value[] = [];
   for i in 0..n {
-    values = values.append(phi.Value { kind: -1, identity: -1, available: 0 });
+    values = values.append(phi.Value { kind: phi.NoValue, identity: -1, available: 0 });
   }
   values
 }
 
-function value(kind: i32, identity: i32, available: i32): phi.Value {
+function value(kind: phi.PhiKind, identity: i32, available: i32): phi.Value {
   phi.Value { kind: kind, identity: identity, available: available }
 }
 
@@ -132,7 +132,7 @@ function mapping_checks(): () {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let block = ssa.SBlock { id: 2, preds: [1], insts: [inst(2147483646, [17])], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 2147483646, targets: [] } };
-  let edge = phi.Edge { predecessor: 1, path: one.id, values: [value(0, zero.id, one.id), value(-1, -1, zero.id)] };
+  let edge = phi.Edge { predecessor: 1, path: one.id, values: [value(phi.ScalarValue, zero.id, one.id), value(phi.NoValue, -1, zero.id)] };
   let ids: i32[] = [17, 2147483646];
   let got = must(phi.merge_mapped(one.arena, block, [edge], 2147483647, ids), 63);
   require(got.bindings[0].result == 2147483646, 64);
@@ -156,34 +156,34 @@ function unit_checks(): () {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let u = built(guard.predicate(one.arena, 2147483647));
-  let shared = built(guard.combine(u.arena, 1, one.id, u.id));
+  let shared = built(guard.combine(u.arena, guard.GuardSub, one.id, u.id));
   let old = guard.constant(shared.arena, 17);
   let fresh = guard.constant(old.arena, 29);
   let block = ssa.SBlock { id: 2147483647, preds: [7, 19], insts: [inst(2, [0, 1])], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] } };
-  let unique_values = blank(3).with(0, value(1, old.id, u.id));
-  let shared_values = blank(3).with(1, value(0, zero.id, shared.id));
+  let unique_values = blank(3).with(0, value(phi.ReferenceValue, old.id, u.id));
+  let shared_values = blank(3).with(1, value(phi.ScalarValue, zero.id, shared.id));
   let yes = phi.Edge { predecessor: 7, path: u.id, values: unique_values };
   let no = phi.Edge { predecessor: 19, path: shared.id, values: shared_values };
   let joined = must(both(fresh.arena, block, [no, yes], 3), 1);
-  require(joined.bindings.len() == 1 && joined.bindings[0].result == 2 && joined.bindings[0].value.kind == 1, 2);
+  require(joined.bindings.len() == 1 && joined.bindings[0].result == 2 && joined.bindings[0].value.kind == phi.ReferenceValue, 2);
   let donor = joined.bindings[0].value;
   let null = built(phi.is_null(joined.arena, donor, one.id));
   require(null.id == shared.id, 3);
-  let unique = built(guard.combine(null.arena, 1, one.id, null.id));
+  let unique = built(guard.combine(null.arena, guard.GuardSub, one.id, null.id));
   require(unique.id == u.id, 4);
   let original = must(both(unique.arena, block, [yes, no], 3), 5);
   require(original.bindings[0].value.identity == donor.identity, 6);
-  let scalar = phi.Edge { ...no, values: shared_values.with(1, value(0, old.id, shared.id)) };
+  let scalar = phi.Edge { ...no, values: shared_values.with(1, value(phi.ScalarValue, old.id, shared.id)) };
   reject(both(original.arena, block, [yes, scalar], 3), "non-null scalar phi reference", 7);
   reject(both(original.arena, block, [yes, yes], 3), "invalid phi predecessor", 8);
   reject(both(original.arena, block, [yes], 3), "phi predecessor count", 9);
   reject(both(original.arena, block, [yes, phi.Edge { ...no, path: one.id }], 3), "overlapping phi edges", 10);
   reject(both(original.arena, block, [phi.Edge { ...yes, values: blank(3) }, no], 3), "unreadable phi operand", 11);
-  reject(both(original.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(1, old.id, shared.id)) }, no], 3), "unavailable phi operand", 12);
+  reject(both(original.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(phi.ReferenceValue, old.id, shared.id)) }, no], 3), "unavailable phi operand", 12);
   reject(both(original.arena, block, [phi.Edge { ...yes, path: old.id }, no], 3), "non-Boolean guarded mask", 13);
-  reject(both(original.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(1, -1, u.id)) }, no], 3), "invalid guarded operation", 14);
+  reject(both(original.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(phi.ReferenceValue, -1, u.id)) }, no], 3), "invalid guarded operation", 14);
   let negative = guard.constant(original.arena, -1);
-  reject(both(negative.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(1, negative.id, u.id)) }, no], 3), "invalid reference identity", 15);
+  reject(both(negative.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(phi.ReferenceValue, negative.id, u.id)) }, no], 3), "invalid reference identity", 15);
   reject(both(negative.arena, ssa.SBlock { ...block, insts: [inst(2, [0])] }, [yes, no], 3), "phi predecessor arity or position", 16);
   reject(both(negative.arena, ssa.SBlock { ...block, insts: [inst(2, [2, 1])] }, [yes, no], 3), "invalid acyclic phi operand", 17);
   reject(both(negative.arena, ssa.SBlock { ...block, insts: [inst(2, [2147483647, 1])] }, [yes, no], 3), "invalid acyclic phi operand", 18);
@@ -192,20 +192,20 @@ function unit_checks(): () {
   let partial = must(both(negative.arena, block, [yes, unreadable], 3), 20);
   require(partial.path == u.id && partial.bindings[0].value.available == u.id, 21);
   require(build_failed(phi.is_null(partial.arena, partial.bindings[0].value, one.id), "unavailable null-test operand"), 22);
-  let scalar_yes = phi.Edge { ...yes, values: unique_values.with(0, value(0, old.id, u.id)) };
+  let scalar_yes = phi.Edge { ...yes, values: unique_values.with(0, value(phi.ScalarValue, old.id, u.id)) };
   let scalars = must(both(partial.arena, block, [scalar_yes, scalar], 3), 23);
-  require(scalars.bindings[0].value.kind == 0 && scalars.bindings[0].value.identity == old.id, 24);
+  require(scalars.bindings[0].value.kind == phi.ScalarValue && scalars.bindings[0].value.identity == old.id, 24);
   require(build_failed(phi.is_null(scalars.arena, scalars.bindings[0].value, one.id), "reference null test required"), 25);
-  let number_yes = phi.Edge { ...yes, values: unique_values.with(0, value(3, zero.id, u.id)) };
-  let number_no = phi.Edge { ...no, values: shared_values.with(1, value(3, zero.id, shared.id)) };
+  let number_yes = phi.Edge { ...yes, values: unique_values.with(0, value(phi.NumberValue, zero.id, u.id)) };
+  let number_no = phi.Edge { ...no, values: shared_values.with(1, value(phi.NumberValue, zero.id, shared.id)) };
   let numbers = must(both(scalars.arena, block, [number_yes, number_no], 3), 75);
-  require(numbers.bindings[0].value.kind == 3 && numbers.bindings[0].value.identity == zero.id, 76);
+  require(numbers.bindings[0].value.kind == phi.NumberValue && numbers.bindings[0].value.identity == zero.id, 76);
   let mixed = must(both(numbers.arena, block, [number_yes, scalar], 3), 77);
-  require(mixed.bindings[0].value.kind == 3, 78);
+  require(mixed.bindings[0].value.kind == phi.NumberValue, 78);
   reject(both(mixed.arena, block, [yes, number_no], 3), "number phi reference", 79);
   let pair = ssa.SBlock { ...block, insts: [inst(2, [0, 1]), inst(3, [1, 0])] };
-  let pair_yes = phi.Edge { ...yes, values: blank(4).with(0, value(1, old.id, u.id)).with(1, value(1, fresh.id, u.id)) };
-  let pair_no = phi.Edge { ...no, values: blank(4).with(0, value(1, old.id, shared.id)).with(1, value(1, fresh.id, shared.id)) };
+  let pair_yes = phi.Edge { ...yes, values: blank(4).with(0, value(phi.ReferenceValue, old.id, u.id)).with(1, value(phi.ReferenceValue, fresh.id, u.id)) };
+  let pair_no = phi.Edge { ...no, values: blank(4).with(0, value(phi.ReferenceValue, old.id, shared.id)).with(1, value(phi.ReferenceValue, fresh.id, shared.id)) };
   let pairs = must(both(scalars.arena, pair, [pair_yes, pair_no], 4), 26);
   let swapped = must(both(pairs.arena, ssa.SBlock { ...pair, insts: [pair.insts[1], pair.insts[0]] }, [pair_no, pair_yes], 4), 27);
   require(pairs.bindings[0].value.identity == swapped.bindings[1].value.identity && pairs.bindings[1].value.identity == swapped.bindings[0].value.identity, 28);
@@ -215,12 +215,12 @@ function unit_checks(): () {
   reject(both(swapped.arena, ssa.SBlock { ...block, preds: [7, 7] }, [yes, no], 3), "invalid phi predecessor", 32);
   let nonphi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 3, args: [], imm: 0, str: "", counted: false };
   reject(both(swapped.arena, ssa.SBlock { ...pair, insts: [nonphi, pair.insts[0]] }, [pair_yes, pair_no], 4), "phi predecessor arity or position", 33);
-  reject(both(swapped.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(1, old.id, old.id)) }, no], 3), "non-Boolean guarded mask", 34);
-  require(is_failed(phi.is_null(swapped.arena, value(1, -1, one.id), one.id)), 35);
-  require(build_failed(phi.is_null(swapped.arena, value(1, negative.id, one.id), one.id), "invalid reference identity"), 36);
+  reject(both(swapped.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(phi.ReferenceValue, old.id, old.id)) }, no], 3), "non-Boolean guarded mask", 34);
+  require(is_failed(phi.is_null(swapped.arena, value(phi.ReferenceValue, -1, one.id), one.id)), 35);
+  require(build_failed(phi.is_null(swapped.arena, value(phi.ReferenceValue, negative.id, one.id), one.id), "invalid reference identity"), 36);
   let min = guard.constant(swapped.arena, -2147483648);
   let max = guard.constant(min.arena, 2147483647);
-  let extremes = must(both(max.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(0, min.id, u.id)) }, phi.Edge { ...no, values: shared_values.with(1, value(0, max.id, shared.id)) }], 3), 37);
+  let extremes = must(both(max.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(phi.ScalarValue, min.id, u.id)) }, phi.Edge { ...no, values: shared_values.with(1, value(phi.ScalarValue, max.id, shared.id)) }], 3), 37);
   let low = guard.evaluate(extremes.arena, extremes.bindings[0].value.identity, [2147483647], [true]);
   let high = guard.evaluate(extremes.arena, extremes.bindings[0].value.identity, [2147483647], [false]);
   require(match low { Some(value) => value == -2147483648, None => false } && match high { Some(value) => value == 2147483647, None => false }, 38);
@@ -260,18 +260,18 @@ function actual_checks(target: platforms.Target): () {
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let u = built(guard.predicate(one.arena, 71));
-  let shared = built(guard.combine(u.arena, 1, one.id, u.id));
+  let shared = built(guard.combine(u.arena, guard.GuardSub, one.id, u.id));
   let old = guard.constant(shared.arena, 17);
   let fresh = guard.constant(old.arena, 29);
-  let yes_values = blank(graph.nvals).with(0, value(1, old.id, u.id));
-  let no_values = blank(graph.nvals).with(donor_op.args[1], value(0, zero.id, shared.id));
+  let yes_values = blank(graph.nvals).with(0, value(phi.ReferenceValue, old.id, u.id));
+  let no_values = blank(graph.nvals).with(donor_op.args[1], value(phi.ScalarValue, zero.id, shared.id));
   let yes = phi.Edge { predecessor: donor_block.preds[0], path: u.id, values: yes_values };
   let no = phi.Edge { predecessor: donor_block.preds[1], path: shared.id, values: no_values };
   let donor = must(both(fresh.arena, donor_block, [yes, no], graph.nvals), 45);
   let null = built(phi.is_null(donor.arena, donor.bindings[0].value, one.id));
   require(null.id == shared.id, 46);
   let reused = phi.Edge { predecessor: result_block.preds[1], path: u.id, values: blank(graph.nvals).with(donor_op.result, donor.bindings[0].value) };
-  let allocated = phi.Edge { predecessor: result_block.preds[0], path: shared.id, values: blank(graph.nvals).with(fresh_value, value(1, fresh.id, shared.id)) };
+  let allocated = phi.Edge { predecessor: result_block.preds[0], path: shared.id, values: blank(graph.nvals).with(fresh_value, value(phi.ReferenceValue, fresh.id, shared.id)) };
   let result = must(both(null.arena, result_block, [reused, allocated], graph.nvals), 47);
   let result_null = built(phi.is_null(result.arena, result.bindings[0].value, one.id));
   require(guard.is_constant(result_null.arena, result_null.id, 0), 48);
@@ -281,7 +281,7 @@ function actual_checks(target: platforms.Target): () {
   }
   let wrong = ssa.SBlock { ...result_block, preds: [result_block.preds[1], result_block.preds[0]] };
   reject(both(result_null.arena, wrong, [reused, allocated], graph.nvals), "unreadable phi operand", 50);
-  let bad_allocated = phi.Edge { ...allocated, values: allocated.values.with(fresh_value, value(1, fresh.id, u.id)) };
+  let bad_allocated = phi.Edge { ...allocated, values: allocated.values.with(fresh_value, value(phi.ReferenceValue, fresh.id, u.id)) };
   reject(both(result_null.arena, result_block, [reused, bad_allocated], graph.nvals), "unavailable phi operand", 51);
   let again = must(both(result_null.arena, result_block, [allocated, reused], graph.nvals), 52);
   require(again.bindings[0].value.identity == result.bindings[0].value.identity, 53);
