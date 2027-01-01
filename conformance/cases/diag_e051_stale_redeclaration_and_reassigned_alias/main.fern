@@ -2,6 +2,8 @@
 // alias of an own parameter that is given a borrowed value is not owned.
 // Each call to the `own` parameter is refused.
 
+import "std/io";
+
 struct Acc { items: i32[], w: Writer }
 struct Box { a: Acc }
 
@@ -10,7 +12,7 @@ function sink(own a: Acc): i32 {
 }
 
 function mk(n: i32): Acc {
-  return Acc { items: [n], w: stdout() };
+  return Acc { items: [n], w: io.stdout() };
 }
 
 function one_stale(b: Box, k: i32): i32 {

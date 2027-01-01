@@ -9,11 +9,12 @@ import (
 	"testing"
 )
 
-const ioByteLinePrelude = `import "std/io_buffered" as io;
+const ioByteLinePrelude = `import "std/io" as stdio;
+import "std/io_buffered" as io;
 import "std/i32";
 function emit(line: u8[]): i32 {
     write(line.len().to_string() + ":");
-    match (stdout().write_bytes(line)) { Err(_) => { return 1; }, Ok(_) => {} }
+    match (stdio.stdout().write_bytes(line)) { Err(_) => { return 1; }, Ok(_) => {} }
     write("\n");
     return 0;
 }
@@ -21,7 +22,7 @@ function emit(line: u8[]): i32 {
 
 func IOByteLinesProgram(term, chunkSize int) string {
 	return strings.NewReplacer("TERM", strconv.Itoa(term), "CHUNK", strconv.Itoa(chunkSize)).Replace(ioByteLinePrelude + `function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = stdio.stdin();
     let lr: io.ByteLineReader = io.byte_line_reader_new(r, TERM, CHUNK);
     let held: u8[][] = [];
     while (true) {
@@ -67,7 +68,7 @@ func IOByteLineCases() []IOByteLineCase {
 		})
 	}
 	cases = append(cases, IOByteLineCase{Name: "transitions", Source: ioByteLinePrelude + `function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = stdio.stdin();
     let lr: io.ByteLineReader = io.byte_line_reader_new(r, 10, 4);
     let held: u8[][] = [];
     let step: i32 = 0;
@@ -97,7 +98,7 @@ func IOByteLineCases() []IOByteLineCase {
 			bytes.Repeat([]byte("2:a\n\n2:\xff\x00\n3:\x80b\n\n1:c\n"), 2), census)
 	}})
 	cases = append(cases, IOByteLineCase{Name: "skip", Source: ioByteLinePrelude + `function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = stdio.stdin();
     let lr: io.ByteLineReader = io.byte_line_reader_new(r, 10, 4);
     let n: i32 = 0;
     while (true) {
@@ -149,13 +150,14 @@ func IOByteLineReadErrorProgram(closed bool, chunk, length, value int) string {
 		closeAtEnd = "false"
 	}
 	return strings.NewReplacer("SETUP", setup, "CHUNK", strconv.Itoa(chunk), "LENGTH", strconv.Itoa(length),
-		"VALUE", strconv.Itoa(value), "CLOSE", closeAtEnd).Replace(`import "std/io_buffered" as io;
+		"VALUE", strconv.Itoa(value), "CLOSE", closeAtEnd).Replace(`import "std/io" as stdio;
+import "std/io_buffered" as io;
 function read_failed(r: Result[(Option[u8[]], io.ByteLineReader), IoError]): bool {
     match (r) { Err(Other(_, _, _)) => { return true; }, _ => { return false; } }
     return false;
 }
 function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = stdio.stdin();
     SETUP
     let lr: io.ByteLineReader = io.byte_line_reader_new(r, 10, CHUNK);
     let first: Result[(Option[u8[]], io.ByteLineReader), IoError] = lr.next_line_bytes();

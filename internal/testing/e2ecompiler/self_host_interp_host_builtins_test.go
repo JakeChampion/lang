@@ -56,11 +56,11 @@ function main(): i32 {
 			src: `import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(l)) => { print("got " + l); },
         _ => { return 4; }
     }
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(l)) => { print("got " + l); return 0; },
         _ => { return 5; }
     }

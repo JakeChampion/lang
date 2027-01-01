@@ -142,13 +142,20 @@ function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
   row
 }
 
-// The lists of each row of the screen. `back` is the number of lines of
-// the scrollback above the screen. `changed[y]` tells that the last
-// `update` read the row `y`.
-pub struct View { rows: Row[], cols: i32, back: i32, changed: bool[] }
+// The lists of each row of the screen. `places[y]` is the place in `rows` of
+// the row `y`. A row keeps its place when the screen scrolls, so the lists
+// and the picture of the row stay correct. `back` is the number of lines of
+// the scrollback above the screen. `changed` tells, for each place, that the
+// last `update` read the row there.
+pub struct View { rows: Row[], places: i32[], cols: i32, back: i32, changed: bool[] }
 
 pub function new(): View {
-  View { rows: [], cols: 0, back: 0, changed: [] }
+  View { rows: [], places: [], cols: 0, back: 0, changed: [] }
+}
+
+// The lists of the row `y`.
+pub function (v: View) row(y: i32): Row {
+  v.rows[v.places[y]]
 }
 
 // Reads the rows that changed since the last `update`. The caller then
@@ -160,20 +167,25 @@ pub function (own v: View) update(g: grid.Grid, t: Theme, back: i32): View {
   if above != 0 || v.back != 0 || v.rows.len() != g.rows || v.cols != g.cols {
     let rows: Row[] = [];
     let changed: bool[] = [];
-    for r in 0..g.rows {
-      rows = rows.append(row_of(g, t, r, above));
+    for _ in 0..g.rows {
+      rows = rows.append(Row { fills: [], glyphs: [], under: [], strike: [] });
       changed = changed.append(true);
     }
-    return View { rows: rows, cols: g.cols, back: above, changed: changed };
+    let places = g.places();
+    for r in 0..g.rows {
+      rows = rows.with(places[r], row_of(g, t, r, above));
+    }
+    return View { rows: rows, places: places, cols: g.cols, back: above, changed: changed };
   }
+  let places = g.places();
   for r in 0..g.rows {
     let damaged = g.damaged(r);
     if damaged {
-      v = View { ...v, rows: v.rows.with(r, row_of(g, t, r, 0)) };
+      v = View { ...v, rows: v.rows.with(places[r], row_of(g, t, r, 0)) };
     }
-    v = View { ...v, changed: v.changed.with(r, damaged) };
+    v = View { ...v, changed: v.changed.with(places[r], damaged) };
   }
-  v
+  View { ...v, places: places }
 }
 
 // The cursor in the view. `shape` is the number of DECSCUSR: 0 to 2 are a

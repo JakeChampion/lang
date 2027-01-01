@@ -1,5 +1,7 @@
 // A literal with base t takes t after its field values run, also in the tag
 // of a match. The reads of t in the field values do not keep t live.
+import "std/io";
+
 struct Queue { out: Writer, n: i32 }
 
 function wrap(own q: Queue): Option[Queue] {
@@ -14,7 +16,7 @@ function bump(own q: Queue): Queue {
       return v;
     },
     None => {
-      return Queue { out: stdout(), n: 0 };
+      return Queue { out: io.stdout(), n: 0 };
     }
   }
 }
@@ -32,7 +34,7 @@ function step(own q: Queue, own spare: Queue): Queue {
 }
 
 function main(): i32 {
-  let q = step(bump(Queue { out: stdout(), n: 1 }), Queue { out: stdout(), n: 0 });
+  let q = step(bump(Queue { out: io.stdout(), n: 1 }), Queue { out: io.stdout(), n: 0 });
   print(q.n);
   return 0;
 }

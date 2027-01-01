@@ -4,6 +4,7 @@
 import "std/filesystem";
 import "std/array";
 import "./text";
+import "std/io";
 
 // The Linux termios flags that ReadPassword changes.
 const ECHO: i64 = 8;
@@ -27,9 +28,9 @@ function terminal(): Result[Terminal, string] {
       };
     },
     Err(e) => {
-      if stdin().isatty() {
+      if io.stdin().isatty() {
         return match filesystem.writer("/dev/stdin") {
-          Ok(w) => Ok(Terminal { input: stdin(), output: w, own_input: false }),
+          Ok(w) => Ok(Terminal { input: io.stdin(), output: w, own_input: false }),
           Err(f) => Err("open /dev/stdin: " + text.errno_text(f)),
         };
       }

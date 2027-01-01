@@ -139,9 +139,11 @@ function write16(g: block.Block, a: i32, v: i32): () {
     set_other(g, a & 0xFFFFFF, v >> 8 & 255);
   } else if (a >> 16 & 255) == 0xA1 && (a & 0xFF00) >= 0x1100 && (a & 0xFF00) < 0x3000 {
     set_other(g, a & 0xFFFFFF, v >> 8 & 255);
-  } else {
+  } else if (a >> 16 & 255) == 0xA1 {
     set_other(g, a & 0xFFFFFF, v >> 8 & 255);
     set_other(g, (a | 1) & 0xFFFFFF, v & 255);
+  } else {
+    cart.write16(g, a & 0xFFFFFF, v);
   }
 }
 

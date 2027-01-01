@@ -27,29 +27,68 @@ func clayoutRound(n, align int) int {
 	return (n + align - 1) / align * align
 }
 
-// clayoutOffsets is the C offset of each field of sd, and then the size of
-// the struct, which rounds up to the largest alignment of a field.
-func clayoutOffsets(sd *ast.StructDecl) []int {
-	out := make([]int, 0, len(sd.Fields)+1)
-	off, align := 0, 1
-	for _, f := range sd.Fields {
-		w := clayoutWidth(f.Type)
-		off = clayoutRound(off, w)
-		out = append(out, off)
-		off += w
-		align = max(align, w)
+// clayouts has the structs that derive CLayout, by name.
+type clayouts map[string]*ast.StructDecl
+
+func newClayouts(prog *ast.Program) clayouts {
+	out := clayouts{}
+	for _, sd := range prog.Structs {
+		if slices.ContainsFunc(sd.Derives, func(dn string) bool { return deriveKind(dn) == "CLayout" }) {
+			out[sd.Name] = sd
+		}
 	}
-	return append(out, clayoutRound(off, align))
+	return out
 }
 
-// clayoutGap is the refusal of @derive(CLayout) for sd, or "".
-func clayoutGap(sd *ast.StructDecl) string {
+// field is the struct that a field of type t holds, or nil.
+func (cl clayouts) field(t ast.Type) *ast.StructDecl {
+	if st, ok := t.(ast.StructType); ok && len(st.Args) == 0 {
+		return cl[st.Name]
+	}
+	return nil
+}
+
+// form is the C offset of each field of sd, and then the size of the struct,
+// which rounds up to its alignment. That is the largest alignment of a field.
+func (cl clayouts) form(sd *ast.StructDecl) (offs []int, align int) {
+	off := 0
+	align = 1
+	for _, f := range sd.Fields {
+		size := clayoutWidth(f.Type)
+		a := size
+		if inner := cl.field(f.Type); inner != nil {
+			in, ia := cl.form(inner)
+			size, a = in[len(in)-1], ia
+		}
+		off = clayoutRound(off, a)
+		offs = append(offs, off)
+		off += size
+		align = max(align, a)
+	}
+	return append(offs, clayoutRound(off, align)), align
+}
+
+// gap is the refusal of @derive(CLayout) for sd, or "". outer has the names of
+// the structs that sd is in.
+func (cl clayouts) gap(sd *ast.StructDecl, outer ...string) string {
 	if len(sd.TypeParams) > 0 {
 		return "a struct with a C layout has no type parameters"
 	}
+	path := append(slices.Clone(outer), sd.Name)
 	for _, f := range sd.Fields {
-		if clayoutWidth(f.Type) == 0 {
-			return "field " + f.Name + " has type " + f.Type.String() + ", which has no C form; a field of a C layout is bool, u8, i16, u16, i32, u32, i64, u64, usize, f32 or f64"
+		if clayoutWidth(f.Type) > 0 {
+			continue
+		}
+		head := "field " + f.Name + " has type " + demangle(f.Type.String())
+		inner := cl.field(f.Type)
+		if inner == nil {
+			return head + ", which has no C form; a field of a C layout is bool, u8, i16, u16, i32, u32, i64, u64, usize, f32, f64 or a struct that derives CLayout"
+		}
+		if slices.Contains(path, inner.Name) {
+			return head + ", which contains itself"
+		}
+		if gap := cl.gap(inner, path...); gap != "" {
+			return head + ", whose " + gap
 		}
 	}
 	return ""
@@ -86,6 +125,9 @@ var (
 
 // clayoutLoad is the value of type t at addr.
 func clayoutLoad(t ast.Type, addr ast.Expr) ast.Expr {
+	if st, ok := t.(ast.StructType); ok {
+		return &ast.Call{Callee: &ast.FieldAccess{Target: &ast.Ident{Name: st.Name}, Field: "c_load"}, Args: []ast.Expr{addr}}
+	}
 	switch t.String() {
 	case "bool":
 		return &ast.Binary{Op: "!=", Left: clCall("__load_u8", addr), Right: &ast.NumberLit{}}
@@ -117,6 +159,9 @@ func clNext(addr ast.Expr) ast.Expr {
 
 // clayoutStore is the statements that write v of type t at addr.
 func clayoutStore(t ast.Type, addr, v ast.Expr) []ast.Stmt {
+	if _, ok := t.(ast.StructType); ok {
+		return []ast.Stmt{&ast.ExprStmt{Expr: &ast.Call{Callee: &ast.FieldAccess{Target: v, Field: "c_store"}, Args: []ast.Expr{addr}}}}
+	}
 	storeByte := func(at, b ast.Expr) ast.Stmt { return &ast.ExprStmt{Expr: clCall("__store_u8", at, b)} }
 	var call ast.Expr
 	switch t.String() {
@@ -152,21 +197,24 @@ func unsafeBody(stmts ...ast.Stmt) *ast.Block {
 	return &ast.Block{Stmts: []ast.Stmt{&ast.Block{Stmts: stmts, IsUnsafe: true}}}
 }
 
-// synthCLayout makes the functions of @derive(CLayout): c_size, the address
-// c_at of an element of an array, the unsafe c_load and c_store of the whole
+// synthCLayout makes the functions of @derive(CLayout): c_size and c_align, the
+// address c_at of an element of an array, the unsafe c_load and c_store of the whole
 // struct, and for each field F its c_offset_F and an unsafe c_load_F and
 // c_store_F. c_size, c_load and c_store implement the trait. A @norc function
 // can call each one that takes and returns scalars only.
 // compiler/derive.fern makes the same functions in synth_struct_clayout.
-func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.FuncDecl) {
-	offs := clayoutOffsets(sd)
+func synthCLayout(cl clayouts, sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.FuncDecl) {
+	offs, align := cl.form(sd)
 	pParam := ast.Param{Name: "p", Type: clPtr}
 	trait = append(trait, &ast.FuncDecl{
-		Name: "c_size", AssocType: recv.Name, ReturnType: clPtr,
+		Name: "c_size", ScalarLayout: true, AssocType: recv.Name, ReturnType: clPtr,
 		Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: usizeLit(offs[len(sd.Fields)])}}},
 	})
 	extra = append(extra, &ast.FuncDecl{
-		Name: "c_at", AssocType: recv.Name,
+		Name: "c_align", AssocType: recv.Name, ReturnType: clPtr, ScalarLayout: true,
+		Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: usizeLit(align)}}},
+	}, &ast.FuncDecl{
+		Name: "c_at", ScalarLayout: true, AssocType: recv.Name,
 		Params: []ast.Param{pParam, {Name: "i", Type: ast.NumberType{}}}, ReturnType: clPtr,
 		Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: &ast.Binary{
 			Op: "+", Left: &ast.Ident{Name: "p"},
@@ -176,20 +224,21 @@ func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.
 	fields := make([]ast.FieldInit, 0, len(sd.Fields))
 	stores := make([]ast.Stmt, 0, len(sd.Fields))
 	for i, f := range sd.Fields {
+		scalar := clayoutWidth(f.Type) > 0
 		fields = append(fields, ast.FieldInit{Name: f.Name, Value: clayoutLoad(f.Type, clayoutAddr(offs[i]))})
 		stores = append(stores, clayoutStore(f.Type, clayoutAddr(offs[i]), selfField(f.Name))...)
 		extra = append(extra,
 			&ast.FuncDecl{
-				Name: "c_offset_" + f.Name, AssocType: recv.Name, ReturnType: clPtr,
+				Name: "c_offset_" + f.Name, ScalarLayout: true, AssocType: recv.Name, ReturnType: clPtr,
 				Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: usizeLit(offs[i])}}},
 			},
 			&ast.FuncDecl{
-				Name: "c_load_" + f.Name, AssocType: recv.Name, Unsafe: true,
+				Name: "c_load_" + f.Name, ScalarLayout: scalar, AssocType: recv.Name, Unsafe: true,
 				Params: []ast.Param{pParam}, ReturnType: f.Type,
 				Body: unsafeBody(&ast.Return{Value: clayoutLoad(f.Type, clayoutAddr(offs[i]))}),
 			},
 			&ast.FuncDecl{
-				Name: "c_store_" + f.Name, AssocType: recv.Name, Unsafe: true,
+				Name: "c_store_" + f.Name, ScalarLayout: scalar, AssocType: recv.Name, Unsafe: true,
 				Params: []ast.Param{pParam, {Name: "v", Type: f.Type}}, ReturnType: ast.VoidType{},
 				Body: unsafeBody(clayoutStore(f.Type, clayoutAddr(offs[i]), &ast.Ident{Name: "v"})...),
 			})
@@ -211,16 +260,13 @@ func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.
 
 // deriveCLayout adds the functions of @derive(CLayout) for sd, and the impl of
 // the trait dn, or reports why sd has no C layout.
-func (c *checker) deriveCLayout(prog *ast.Program, sd *ast.StructDecl, dn string, recv ast.StructType) {
-	if gap := clayoutGap(sd); gap != "" {
+func (c *checker) deriveCLayout(prog *ast.Program, cl clayouts, sd *ast.StructDecl, dn string, recv ast.StructType) {
+	if gap := cl.gap(sd); gap != "" {
 		c.errfCode(sd.P, "E021", "cannot @derive(%s) for %s: %s", demangle(dn), demangle(sd.Name), gap)
 		return
 	}
-	trait, extra := synthCLayout(sd, recv)
+	trait, extra := synthCLayout(cl, sd, recv)
 	names := make([]string, 0, len(trait))
-	for _, m := range append(slices.Clone(trait), extra...) {
-		m.ScalarLayout = m.Name != "c_load" && m.Name != "c_store"
-	}
 	for _, m := range trait {
 		m.SourceModule = sd.SourceModule
 		m.ImplTrait = dn

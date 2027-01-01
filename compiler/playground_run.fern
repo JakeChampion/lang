@@ -227,7 +227,7 @@ function read_all_stdin(): Result[u8[], string] {
 
 // A chunk read never returns more bytes than it asks for.
 function read_stdin_bytes(n: i32): Result[u8[], string] {
-  let r = stdin();
+  let r = io.stdin();
   let got: u8[] = [];
   while got.len() < n {
     match r.read_chunk_bytes(n - got.len()) {
@@ -409,7 +409,7 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
     image = util.to_u8(comp.bytes);
   }
   if image.len() > 0 {
-    if let Err(e) = stdout().write_bytes(image[:]) {
+    if let Err(e) = io.stdout().write_bytes(image[:]) {
       eprint("fern: cannot write output: " + e.message());
       return 1;
     }

@@ -1,5 +1,6 @@
 import "std/poll";
 import "std/array";
+import "std/io";
 import "std/json";
 import "std/number_parse";
 import "./util";
@@ -8,7 +9,7 @@ import "std/string";
 pub struct Input { r: Reader, pending: string }
 
 pub function stdin_input(): Input {
-  Input { r: stdin(), pending: "" }
+  Input { r: io.stdin(), pending: "" }
 }
 
 pub struct Frame { inp: Input, body: string, done: bool, err: string }
@@ -216,7 +217,7 @@ pub function changed_text(params: json.JsonValue): Option[string] {
 }
 
 pub function send(body: string): Result[(), IoError] {
-  stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body)
+  io.stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body)
 }
 
 pub function response(id: string, result: string): string {

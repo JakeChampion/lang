@@ -1,0 +1,21 @@
+function main(): i32 {
+  let total = 0i64;
+  for py in 0..600 {
+    for px in 0..600 {
+      let cr = px as f64 / 300.0 - 1.5;
+      let ci = py as f64 / 300.0 - 1.0;
+      let zr = 0.0;
+      let zi = 0.0;
+      let it = 0;
+      while it < 500 && zr * zr + zi * zi <= 4.0 {
+        let t = zr * zr - zi * zi + cr;
+        zi = 2.0 * zr * zi + ci;
+        zr = t;
+        it += 1;
+      }
+      total += it as i64;
+    }
+  }
+  print(f"{total}");
+  0
+}

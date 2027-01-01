@@ -1,3 +1,4 @@
+import "std/io";
 import "std/option";
 import "./deferlower";
 import "./ast";
@@ -4558,9 +4559,9 @@ function call_host_portable(heap: interpheap.Heap, name: string, cap: string, ar
 
 function call_host_stdio(name: string, args: Value[]): Value {
   match name {
-    "stdin" => reader_value(stdin()),
-    "stdout" => writer_value(stdout()),
-    "stderr" => writer_value(stderr()),
+    "stdin" => reader_value(io.stdin()),
+    "stdout" => writer_value(io.stdout()),
+    "stderr" => writer_value(io.stderr()),
     _ => v_err("undefined function: " + name),
   }
 }

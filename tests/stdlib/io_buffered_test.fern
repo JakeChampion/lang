@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/test";
+import "std/io" as stdio;
 import "std/io_buffered" as io;
 import "std/result";
 
@@ -84,7 +85,7 @@ function test_reset_then_reuse(): test.TestOutcome {
 }
 
 function test_buf_writer_holds_below_cap(): test.TestOutcome {
-  let b = io.buf_writer_new(stderr(), 16);
+  let b = io.buf_writer_new(stdio.stderr(), 16);
   let held = writes_below_cap(b);
   test.assert_true(held.is_ok() && held.unwrap_or(0) == 4)
 }
@@ -107,7 +108,7 @@ function u64_widths(b0: io.BufWriter): Result[bool, IoError] {
 }
 
 function test_buf_writer_write_u64(): test.TestOutcome {
-  let got = u64_widths(io.buf_writer_new(stderr(), 1024));
+  let got = u64_widths(io.buf_writer_new(stdio.stderr(), 1024));
   test.assert_true(got.unwrap_or(false))
 }
 
@@ -121,7 +122,7 @@ function i64_widths(b0: io.BufWriter): Result[bool, IoError] {
 }
 
 function test_buf_writer_write_i64(): test.TestOutcome {
-  let got = i64_widths(io.buf_writer_new(stderr(), 1024));
+  let got = i64_widths(io.buf_writer_new(stdio.stderr(), 1024));
   test.assert_true(got.unwrap_or(false))
 }
 
@@ -137,7 +138,7 @@ function flushes_at_cap(b0: io.BufWriter): Result[bool, IoError] {
 }
 
 function test_buf_writer_flushes_at_cap(): test.TestOutcome {
-  match flushes_at_cap(io.buf_writer_new(stderr(), 8)) {
+  match flushes_at_cap(io.buf_writer_new(stdio.stderr(), 8)) {
     Ok(ok) => {
       return test.assert_true(ok);
     },

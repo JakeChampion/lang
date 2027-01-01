@@ -1,6 +1,7 @@
 // A built-in handle is a struct with one field, `fd`. A struct pattern binds
 // the descriptor, and a literal field pattern compares it.
 
+import "std/io";
 import "std/net";
 import "std/errno";
 
@@ -91,10 +92,10 @@ function whole_fd(w: Writer): i32 {
 }
 
 function main(): i32 {
-  print(f"let: {let_fd(stdout())} payload: {payload_fd(Some(stderr()))} whole: {whole_fd(stdout())}");
-  print(f"stdin: {reader_fd(stdin())}");
-  print(writer_name(stdout()));
-  print(writer_name(stderr()));
+  print(f"let: {let_fd(io.stdout())} payload: {payload_fd(Some(io.stderr()))} whole: {whole_fd(io.stdout())}");
+  print(f"stdin: {reader_fd(io.stdin())}");
+  print(writer_name(io.stdout()));
+  print(writer_name(io.stderr()));
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
   let ls: Socket = net_listen(lo, 0, 16, false);
   print(f"listener open: {socket_is_open(ls)}");

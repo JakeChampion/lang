@@ -1,0 +1,16 @@
+function main(): i32 {
+  let xs: i32[] = [];
+  for n in 0..20000 {
+    xs = xs.append(n);
+  }
+  let total = 0i64;
+  for r in 0..20000 {
+    let i = 0;
+    while i < xs.len() {
+      total += (xs[i] ^ r) as i64;
+      i += 1;
+    }
+  }
+  print(f"{total}");
+  0
+}

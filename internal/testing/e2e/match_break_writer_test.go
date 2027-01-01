@@ -80,8 +80,10 @@ func TestWASMMatchBreakContinue(t *testing.T) {
 	}
 }
 
-const writerSSOSrc = `function main(): i32 {
-    let w: Writer = stdout();
+const writerSSOSrc = `import "std/io";
+
+function main(): i32 {
+    let w: Writer = io.stdout();
     let rc: i32 = 0;
     match (w.write("hi\n")) { Err(_) => { rc = 1; }, Ok(_) => {}, }
     match (w.write("longer than seven\n")) { Err(_) => { rc = rc + 2; }, Ok(_) => {}, }

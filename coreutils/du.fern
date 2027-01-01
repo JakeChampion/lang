@@ -691,7 +691,7 @@ function zero_stat(): FileStat {
 struct Slurp { bytes: u8[], ok: bool, err: Option[IoError] }
 
 function slurp(path: string): Slurp {
-  let r = stdin();
+  let r = io.stdin();
   if path != "-" {
     match filesystem.reader(path) {
       Ok(f) => {
@@ -1024,7 +1024,7 @@ pub function main(): i32 {
 
   let operands = g.operands();
   let names = operands;
-  let source = stdin();
+  let source = io.stdin();
   let stream: Option[io_buffered.ByteLineReader] = None;
   if have_files0 {
     if operands.len() > 0 {

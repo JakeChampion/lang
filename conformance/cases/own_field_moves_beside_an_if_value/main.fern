@@ -1,6 +1,8 @@
 // A field of a fresh local moves into an `own` parameter when the same call
 // reads another field of the local in an `if` value.
 
+import "std/io";
+
 struct N { done: bool, w: Writer }
 struct H { k: i32, w: Writer }
 
@@ -9,7 +11,7 @@ function take(own h: H): i32 {
 }
 
 function made(done: bool): N {
-  return N { done: done, w: stdout() };
+  return N { done: done, w: io.stdout() };
 }
 
 function chosen(done: bool): i32 {

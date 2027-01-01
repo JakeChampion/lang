@@ -29,7 +29,7 @@ func TestSendParameterRefusesWhatCannotCrossAWorkerBoundary(t *testing.T) {
 	cases := []struct{ name, src, frag string }{
 		{"cell", `function main(): i32 { let c: Cell[i32] = cell_new(1); return spawn((): i32 => c.get()); }`,
 			`captures "c" of type Cell[i32], which cannot cross a worker boundary: a Cell is shared by aliasing`},
-		{"handle", `function main(): i32 { let w: Writer = stdout(); return spawn((): i32 => w.fd); }`,
+		{"handle", `function f(w: Writer): i32 { return spawn((): i32 => w.fd); }`,
 			`captures "w" of type Writer, which cannot cross a worker boundary: a built-in handle owns a descriptor`},
 		{"function_value", `function main(): i32 { let f: () => i32 = (): i32 => 1; return spawn((): i32 => f()); }`,
 			`captures "f" of type () => i32, which cannot cross a worker boundary: a function value carries its environment`},
@@ -49,6 +49,14 @@ func TestSendParameterRefusesWhatCannotCrossAWorkerBoundary(t *testing.T) {
 			`has type Owner, which cannot cross a worker boundary: ` + sendFinalizer},
 		{"struct_of_cell", `function main(): i32 { let h: Holder = Holder { c: cell_new(1) }; return spawn((): i32 => h.c.get()); }`,
 			`captures "h" of type Holder, which cannot cross a worker boundary: a Cell is shared by aliasing`},
+		{"function_in_nested_instance_of_enum", `struct Hook { f: Option[() => i32] }
+function give(send v: Option[Hook]): i32 { return 0; }
+function main(): i32 { return give(Some(Hook { f: Some((): i32 => 1) })); }`,
+			`has type Option[Hook], which cannot cross a worker boundary: a function value carries its environment`},
+		{"cell_in_nested_instance_of_struct", `struct Inner { p: Pair[Cell[i32]] }
+function give(send v: Pair[Inner]): i32 { return 0; }
+function main(): i32 { let i: Inner = Inner { p: Pair { a: cell_new(1), b: cell_new(2) } }; return give(Pair { a: i, b: i }); }`,
+			`has type Pair[Inner], which cannot cross a worker boundary: a Cell is shared by aliasing`},
 		{"type_parameter", `function g[T](x: T): i32 { return spawn((): i32 => { let y: T = x; return 0; }); }
 function main(): i32 { return g(1); }`,
 			`captures "x" of type T, which cannot cross a worker boundary: type parameter T is not known to be send-safe`},
@@ -89,6 +97,11 @@ func TestSendParameterAdmitsSendSafeValues(t *testing.T) {
 		{"record_array_option", `function main(): i32 { let b: Box = Box { n: 1 }; let xs: i32[] = [1]; let o: Option[string] = Some("x"); return spawn((): i32 => { match (o) { Some(v) => { return b.n + xs.len() + v.len(); }, None => { return 0; } } }); }`},
 		{"tuple", `function main(): i32 { let p: (i32, string) = (1, "x"); return spawn((): i32 => p.0); }`},
 		{"generic_struct_of_scalars", `function main(): i32 { let p: Pair[i32] = Pair { a: 1, b: 2 }; return spawn((): i32 => p.a + p.b); }`},
+		{"recursive_generic_types", `struct Tree[T] { v: T, kids: Tree[T][] }
+enum Chain[T] { Stop, Link(T, Chain[T]) }
+struct Swap[A, B] { a: Chain[A], b: Option[Swap[B, A]] }
+function give(send v: Swap[Tree[i32], string]): i32 { return 0; }
+function main(): i32 { return give(Swap { a: Link(Tree { v: 1, kids: [] }, Stop), b: None }); }`},
 		{"no_captures", `function main(): i32 { return spawn((): i32 => 7); }`},
 		{"result_that_stays", `function main(): i32 { return spawn_cell((): Cell[i32] => cell_new(1)); }`},
 		{"send_parameter_forwarded", `function relay(send body: () => i32): i32 { return spawn(body); }

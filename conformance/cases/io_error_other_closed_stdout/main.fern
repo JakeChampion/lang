@@ -7,13 +7,15 @@
 
 
 
+import "std/io";
+
 function main(): i32 {
-  let w: Writer = stdout();
+  let w: Writer = io.stdout();
   match (w.close()) {
     Err(_) => { return 2; },
     Ok(_) => {}
   }
-  let again: Writer = stdout();
+  let again: Writer = io.stdout();
   match (again.write("x")) {
     Err(e) => {
       match (e) {

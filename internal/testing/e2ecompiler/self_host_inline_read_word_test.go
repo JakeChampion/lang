@@ -578,6 +578,9 @@ function word_flow_probe_jump(to: i32): ssa.STerm {
 function word_flow_probe_block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
   return ssa.SBlock { id: id, preds: preds, insts: insts, term: term };
 }
+function word_flow_probe_changed(w: Words, i: i32, funcs: ssasem.Func[], fnames: util.NameIndex, owners: ResourceOwners): Words {
+  return changed_words(Words { ...w }, i, call_scan(funcs[i], funcs, fnames, none_of(funcs.len()), owners));
+}
 function word_flow_probe_func(blocks: ssa.SBlock[]): ssasem.Func {
   let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false });
   let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
@@ -623,30 +626,29 @@ pub function test_word_flow_checks(): i32 {
   let zero = word_flow_probe_block(0, [], [param, word_flow_probe_op(ssa.ConstIntIns, 1, [], ""), constant], word_flow_probe_jump(10));
   let unseeded = word_flow_probe_func([zero, tail, middle, first, dead]);
   if (read_word_values(unseeded, [], names, [], owners).len() != 0) { print("unseeded word flow"); return 93; }
+  if (call_scan(unseeded, [], names, [], owners).seeded || !call_scan(chain, [], names, [], owners).seeded) { print("seeded word flow"); return 103; }
   let call_a = word_flow_probe_op(ssa.CallSem, 1, [0], "a");
   let caller = word_flow_probe_func([word_flow_probe_block(0, [], [param, call_a], ssa.STerm { ...ret, value: 1 })]);
   let fnames = util.name_index(["a", "b", "c"]);
   let before = [chain, caller, mixed];
   let after = [mixed, caller, chain];
   let found = returned_words(before, fnames, owners);
-  if (!found[0] || !found[1] || found[2]) { print("word flow caller"); return 96; }
-  let whole = returned_words(after, fnames, owners);
-  let after_calls = all_word_callees(after, fnames);
-  let again = returned_words_since(after, fnames, owners, found, [true, false, true], word_callers(after_calls), after_calls);
+  if (!found.found[0] || !found.found[1] || found.found[2]) { print("word flow caller"); return 96; }
+  let whole = returned_words(after, fnames, owners).found;
+  let again = current_words(word_flow_probe_changed(word_flow_probe_changed(found, 0, after, fnames, owners), 2, after, fnames, owners), after, fnames, owners).found;
   if (whole[0] || whole[1] || !whole[2] || again[0] != whole[0] || again[1] != whole[1] || again[2] != whole[2]) { print("incremental word flow"); return 97; }
-  let before_calls = all_word_callees(before, fnames);
-  let kept = returned_words_since(before, fnames, owners, found, [false, false, false], word_callers(before_calls), before_calls);
+  let kept = returned_words_since(before, fnames, owners, found.found, [false, false, false], found.callers, found.sources, found.seeded);
   if (!kept[0] || !kept[1] || kept[2]) { print("unchanged word flow"); return 98; }
   let call_c = word_flow_probe_op(ssa.CallSem, 1, [0], "c");
   let caller_c = word_flow_probe_func([word_flow_probe_block(0, [], [param, call_c], ssa.STerm { ...ret, value: 1 })]);
-  let s1 = current_words(unknown_words(3), [chain, caller, mixed], fnames, owners);
-  let s2 = current_words(changed_words(s1, 1), [chain, caller_c, mixed], fnames, owners);
-  let s3 = current_words(changed_words(s2, 2), [chain, caller_c, chain], fnames, owners);
+  let s1 = returned_words([chain, caller, mixed], fnames, owners);
+  let s2 = current_words(word_flow_probe_changed(s1, 1, [chain, caller_c, mixed], fnames, owners), [chain, caller_c, mixed], fnames, owners);
+  let s3 = current_words(word_flow_probe_changed(s2, 2, [chain, caller_c, chain], fnames, owners), [chain, caller_c, chain], fnames, owners);
   if (!s1.found[1] || s2.found[1] || !s3.found[1] || !s3.found[2]) { print("relinked word flow"); return 99; }
   let call_b = word_flow_probe_op(ssa.CallSem, 1, [0], "b");
   let caller_b = word_flow_probe_func([word_flow_probe_block(0, [], [param, call_b], ssa.STerm { ...ret, value: 1 })]);
-  let c1 = current_words(unknown_words(3), [caller_c, caller, chain], fnames, owners);
-  let c2 = current_words(changed_words(c1, 0), [caller_b, caller, chain], fnames, owners);
+  let c1 = returned_words([caller_c, caller, chain], fnames, owners);
+  let c2 = current_words(word_flow_probe_changed(c1, 0, [caller_b, caller, chain], fnames, owners), [caller_b, caller, chain], fnames, owners);
   if (!c1.found[0] || !c1.found[1] || c2.found[0] || c2.found[1] || !c2.found[2]) { print("cycle word flow"); return 100; }
   return 0;
 }

@@ -109,17 +109,18 @@ pub enum Notice {
   End(string),
   /// The worker ended, and the supervisor starts the child again.
   Ended(string, Ending),
-  /// The group had too many restarts. The value is the status of the last
+  /// The group had too many restarts. The value is the end of the last
   /// worker that ended.
-  GaveUp(string, i32),
+  GaveUp(string, Option[child.Exit]),
   /// The group has no event at this time.
   Nothing,
 }
 
-/// The end of a worker. `status` is the status of its process. `stopped` is
+/// The end of a worker. `end` is the end of its process, and None when the
+/// system did not keep it. `stopped` is
 /// true when the supervisor ended it because another child ended. `lost` is
 /// the request that the worker had.
-pub struct Ending { status: i32, stopped: bool, lost: Option[u8[]] }
+pub struct Ending { end: Option[child.Exit], stopped: bool, lost: Option[u8[]] }
 ```
 
 ### `the group`
@@ -128,10 +129,10 @@ pub struct Ending { status: i32, stopped: bool, lost: Option[u8[]] }
 
 ```fern
 <<the group>>=
-struct __Child { name: string, start: () => own worker.Service, start_at: i64, started: i64, at_work: Option[u8[]], queue: u8[][], restarts: i32, last_status: Option[i32] }
+struct __Child { name: string, start: () => own worker.Service, start_at: i64, started: i64, at_work: Option[u8[]], queue: u8[][], restarts: i32, last_end: Option[child.Exit] }
 
 /// A group of services that start again when their workers end.
-pub struct Supervisor { strategy: Strategy, limits: Limits, children: __Child[], services: Option[worker.Service][], ready: Notice[], ends: i64[], gave_up: Option[(string, i32)], next: i32 }
+pub struct Supervisor { strategy: Strategy, limits: Limits, children: __Child[], services: Option[worker.Service][], ready: Notice[], ends: i64[], gave_up: Option[(string, Option[child.Exit])], next: i32 }
 
 /// A group with no child.
 pub function supervisor(strategy: Strategy, limits: Limits): Supervisor {
@@ -145,7 +146,7 @@ pub function (own s: Supervisor) child(name: string, start: () => own worker.Ser
     eprint("supervisor: the group has a child " + name);
     exit(134);
   }
-  let c = __Child { name: name, start: start, start_at: 0i64, started: __now(), at_work: None, queue: [], restarts: 0, last_status: None };
+  let c = __Child { name: name, start: start, start_at: 0i64, started: __now(), at_work: None, queue: [], restarts: 0, last_end: None };
   Supervisor { ...s, children: s.children.append(c), services: s.services.append(Some(start())) }
 }
 
@@ -291,8 +292,8 @@ function __next(own s: Supervisor): (Supervisor, Notice) {
     let notice = s.ready[0];
     return (Supervisor { ...s, ready: s.ready.drop(1) }, notice);
   }
-  if let Some((name, status)) = s.gave_up {
-    return (s, GaveUp(name, status));
+  if let Some((name, end)) = s.gave_up {
+    return (s, GaveUp(name, end));
   }
   s = __started(s);
   let n = s.children.len();
@@ -314,8 +315,8 @@ function __next(own s: Supervisor): (Supervisor, Notice) {
         let children = s.children.with(k, __Child { ...c, at_work: None });
         return (__dispatched(Supervisor { ...s, children: children, next: k + 1 }, k), End(c.name));
       },
-      worker.Gone(status) => {
-        return __next(__restarted(s, k, status));
+      worker.Gone(end) => {
+        return __next(__restarted(s, k, end));
       },
       worker.Nothing => {}
     }
@@ -330,8 +331,8 @@ The delay comes from the number of ends in the window. A group that has no end i
 
 ```fern
 <<restart>>=
-// The group after the worker of child `k` ended with `status`.
-function __restarted(own s: Supervisor, k: i32, status: i32): Supervisor {
+// The group after the worker of child `k` ended with `end`.
+function __restarted(own s: Supervisor, k: i32, end: Option[child.Exit]): Supervisor {
   let now = __now();
   let name = s.children[k].name;
   let window = s.limits.window_ms;
@@ -362,16 +363,14 @@ function __restarted(own s: Supervisor, k: i32, status: i32): Supervisor {
     let (taken, rest) = services.swap_at(i, None);
     services = rest;
     if let Some(service) = taken {
-      let code = service.stop();
-      if i == k {
-        code = status;
-      }
-      ready = ready.append(Ended(c.name, Ending { status: code, stopped: i != k, lost: c.at_work }));
-      children = children.with(i, __Child { ...c, start_at: at, at_work: None, last_status: Some(code) });
+      let stopped = service.stop();
+      let own_end = if i == k { end } else { stopped };
+      ready = ready.append(Ended(c.name, Ending { end: own_end, stopped: i != k, lost: c.at_work }));
+      children = children.with(i, __Child { ...c, start_at: at, at_work: None, last_end: own_end });
     }
     i -= 1;
   }
-  let gave_up = if over { Some((name, status)) } else { s.gave_up };
+  let gave_up = if over { Some((name, end)) } else { s.gave_up };
   Supervisor { ...s, children: children, services: services, ready: ready, ends: ends, gave_up: gave_up }
 }
 
@@ -416,9 +415,10 @@ pub enum Condition {
 }
 
 /// The condition of one child. `queued` is the number of requests that
-/// wait. `memory_kib` is the resident memory of the worker. `uptime_ms` is
+/// wait. `last_end` is the end of the last worker that ended, and None when
+/// no worker ended or the system did not keep the end. `memory_kib` is the resident memory of the worker. `uptime_ms` is
 /// the time since the last start.
-pub struct Info { name: string, condition: Condition, pid: Option[child.Pid], queued: i32, restarts: i32, last_status: Option[i32], memory_kib: Option[i64], uptime_ms: i64 }
+pub struct Info { name: string, condition: Condition, pid: Option[child.Pid], queued: i32, restarts: i32, last_end: Option[child.Exit], memory_kib: Option[i64], uptime_ms: i64 }
 
 /// The condition of each child, in the order of the group.
 pub function (s: Supervisor) inspect(): Info[] {
@@ -443,7 +443,7 @@ function __info(c: __Child, held: Option[worker.Service], now: i64): Info {
   if let Some(p) = pid {
     memory = __resident_kib(p);
   }
-  Info { name: c.name, condition: condition, pid: pid, queued: c.queue.len(), restarts: c.restarts, last_status: c.last_status, memory_kib: memory, uptime_ms: uptime }
+  Info { name: c.name, condition: condition, pid: pid, queued: c.queue.len(), restarts: c.restarts, last_end: c.last_end, memory_kib: memory, uptime_ms: uptime }
 }
 
 function __resident_kib(pid: child.Pid): Option[i64] {
@@ -474,8 +474,8 @@ pub function (i: Info) to_line(): string {
   if let Some(kib) = i.memory_kib {
     out += ", " + kib.to_string() + " KiB";
   }
-  if let Some(status) = i.last_status {
-    out += ", last status " + status.to_string();
+  if let Some(end) = i.last_end {
+    out += ", last status " + end.code().to_string();
   }
   out + ", up " + i.uptime_ms.to_string() + " ms"
 }

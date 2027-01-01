@@ -1,7 +1,6 @@
 package e2ecompiler
 
 import (
-	"bytes"
 	"fmt"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"os"
@@ -48,7 +47,7 @@ func goCheckerCodes(t *testing.T, dir, src string) []string {
 func goCheckerDiagCodes(t *testing.T, dir, src string) []string {
 	t.Helper()
 	p := filepath.Join(dir, "gocheck_input.fern")
-	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(e2eharness.StubStdio(src)), 0o644); err != nil {
 		t.Fatalf("write gocheck input: %v", err)
 	}
 	prog, _, err := modload.Load(p)
@@ -136,7 +135,7 @@ func hostDriverBin(t *testing.T, driverFile string) string {
 // checkerCodesOutput is what a checker driver binary prints for src on its stdin.
 func checkerCodesOutput(bin, src string) (string, error) {
 	cmd := exec.Command(bin)
-	cmd.Stdin = strings.NewReader(src)
+	cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
 	out, err := cmd.Output()
 	if err == nil {
 		return string(out), nil
@@ -689,6 +688,10 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"unsafe-trait-method-inside-block", "struct Item { v: i32 } trait Read { unsafe function (self: Self) read(): i32; } impl Read for Item { unsafe function (self: Self) read(): i32 { unsafe { return self.v; } } } function via(r: dyn Read): i32 { let v: i32 = 0; unsafe { v = r.read(); } return v; } function main(): i32 { return via(Item { v: 1 }); }", nil},
 		{"unsafe-impl-of-safe-trait-method", "struct Item { v: i32 } trait Read { function (self: Self) peek(): i32; } impl Read for Item { unsafe function (self: Self) peek(): i32 { unsafe { return self.v; } } } function main(): i32 { return 0; }", []string{"E095"}},
 		{"clayout-ok", "trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct M { a: u8, b: i32, d: f64, e: u32, f: usize, g: f32, h: i64, k: u64, l: bool, m: i16, n: u16 } function main(): i32 { let p: usize = M.c_size(); unsafe { let m: M = M.c_load(p); m.c_store(p); M.c_store_b(p, M.c_load_b(p)); } return 0; }", nil},
+		{"clayout-nested", "trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct O { t: u8, p: P, n: i16 } @derive(CLayout) struct P { x: i32, y: u8 } @norc function at(p: usize): i32 { unsafe { return P.c_load_x(p + O.c_offset_p() + O.c_align() - O.c_size()); } } function main(): i32 { unsafe { let o: O = O.c_load(0 as usize); o.c_store(0 as usize); O.c_store_p(0 as usize, O.c_load_p(0 as usize)); } return 0; }", nil},
+		{"clayout-nested-plain-struct", "trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } struct P { x: i32 } @derive(CLayout) struct S { a: P } function main(): i32 { return 0; }", []string{"E021"}},
+		{"clayout-nested-gap", "trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct P { x: string } @derive(CLayout) struct S { a: P } function main(): i32 { return 0; }", []string{"E021", "E021"}},
+		{"clayout-nested-itself", "trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct S { a: i32, next: S } function main(): i32 { return 0; }", []string{"E021"}},
 		{"impl-method-for-a-trait-associated-function", "struct P { x: i32 } trait Show { function show(p: Self): i32; } impl Show for P { function (self: P) show(): i32 { return 1; } } function main(): i32 { return 0; }", []string{"E021"}},
 		{"impl-associated-function-for-a-trait-method", "struct P { x: i32 } trait Show { function (self: Self) show(): i32; } impl Show for P { function show(p: P): i32 { return 1; } } function main(): i32 { return 0; }", []string{"E021"}},
 		{"view-type-argument-of-a-user-type", "struct P { x: i32 } function id[T](x: T): T { return x; } function main(): i32 { let ps: P[] = [P { x: 1 }]; let v: [P] = ps; return id[[P]](v).len(); }", nil},
@@ -875,6 +878,9 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"send-captures-generic-with-drop", "trait Drop { function (self: Self) drop(): (); } struct Tok { n: i32 } impl Drop for Tok { function (self: Tok) drop(): () { } } function spawn(send body: () => i32): i32 { return body(); } struct Gen[T] { v: T } impl[T] Drop for Gen[T] { function (self: Gen[T]) drop(): () { } } function main(): i32 { let g: Gen[i32] = Gen { v: 1 }; return spawn((): i32 => g.v); }", []string{"E100"}},
 		{"send-copy-of-drop", "trait Drop { function (self: Self) drop(): (); } struct Tok { n: i32 } impl Drop for Tok { function (self: Tok) drop(): () { } } function main(): i32 { let t: Tok = Tok { n: 1 }; let u: Tok = __send_copy(t); return u.n + t.n; }", []string{"E100"}},
 		{"send-drop-made-in-closure", "trait Drop { function (self: Self) drop(): (); } struct Tok { n: i32 } impl Drop for Tok { function (self: Tok) drop(): () { } } function spawn(send body: () => i32): i32 { return body(); } function main(): i32 { return spawn((): i32 => { let t: Tok = Tok { n: 1 }; return t.n; }); }", nil},
+		{"send-function-in-nested-enum-instance", "struct Hook { f: Option[() => i32] } function give(send v: Option[Hook]): i32 { return 0; } function main(): i32 { return give(Some(Hook { f: Some((): i32 => 1) })); }", []string{"E100"}},
+		{"send-cell-in-nested-struct-instance", "struct Pair[T] { a: T, b: T } struct Inner { p: Pair[Cell[i32]] } function give(send v: Pair[Inner]): i32 { return 0; } function main(): i32 { return give(Pair { a: Inner { p: Pair { a: cell_new(1), b: cell_new(2) } }, b: Inner { p: Pair { a: cell_new(1), b: cell_new(2) } } }); }", []string{"E100"}},
+		{"send-recursive-generic-types", "struct Tree[T] { v: T, kids: Tree[T][] } enum Chain[T] { Stop, Link(T, Chain[T]) } struct Swap[A, B] { a: Chain[A], b: Option[Swap[B, A]] } function give(send v: Swap[Tree[i32], string]): i32 { return 0; } function main(): i32 { return give(Swap { a: Link(Tree { v: 1, kids: [] }, Stop), b: None }); }", nil},
 		{"send-copy-of-cell", "function main(): i32 { let c: Cell[i32] = cell_new(1); let d: Cell[i32] = __send_copy(c); return d.get(); }", []string{"E100"}},
 		{"send-copy-of-record", "struct Box { n: i32 } function main(): i32 { let b: Box = Box { n: 1 }; let c: Box = __send_copy(b); return c.n + b.n; }", nil},
 		{"send-closure-literal-is-owned", "function spawn(send body: () => i32): i32 { return body(); } function spawn_cell(send body: () => Cell[i32]): i32 { return body().get(); } struct Box { n: i32 } struct Pair[T] { a: T, b: T } struct Holder { c: Cell[i32] } @must_consume\nstruct Ticket { id: i32 } function redeem(own t: Ticket): i32 { return t.id; }\nfunction main(): i32 { return spawn((): i32 => 7); }", nil},
@@ -4636,7 +4642,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := driverCodes(out)
 
@@ -4665,7 +4671,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(wrapped))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(wrapped))
 			got := driverCodes(runCheckerDriver(t, cmd, tc.name))
 			got = e2eharness.SharedCodes(got)
 			want := goCheckerCodes(t, dir, wrapped)
@@ -4789,6 +4795,10 @@ func TestSelfHostCheckerDifferentialX86_64(t *testing.T) {
 		{"field-move-in-returning-statement", `struct P { n: i32 } struct S { p: P, k: i32, flag: bool } function take(own p: P): i32 { return p.n; } function step(own s: S): i32 { if (s.flag) { return take(s.p); } return take(s.p) + s.k; } function main(): i32 { return 0; }`},
 		{"field-move-in-returning-statement-read", `struct P { n: i32 } struct S { p: P, k: i32, flag: bool } function take(own p: P): i32 { return p.n; } function step(own s: S): i32 { if (s.flag) { return take(s.p) + s.p.n; } return take(s.p) + s.k; } function main(): i32 { return 0; }`},
 		{"clayout-ok", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct M { a: u8, b: i32, d: f64, e: u32, f: usize, g: f32, h: i64, k: u64, l: bool, m: i16, n: u16 } function main(): i32 { let p: usize = M.c_size(); unsafe { let m: M = M.c_load(p); m.c_store(p); M.c_store_b(p, M.c_load_b(p)); } return 0; }`},
+		{"clayout-nested", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct O { t: u8, p: P, n: i16 } @derive(CLayout) struct P { x: i32, y: u8 } @norc function at(p: usize): i32 { unsafe { return P.c_load_x(p + O.c_offset_p() + O.c_align() - O.c_size()); } } function main(): i32 { unsafe { let o: O = O.c_load(0 as usize); o.c_store(0 as usize); O.c_store_p(0 as usize, O.c_load_p(0 as usize)); } return 0; }`},
+		{"clayout-nested-plain-struct", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } struct P { x: i32 } @derive(CLayout) struct S { a: P } function main(): i32 { return 0; }`},
+		{"clayout-nested-gap", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct P { x: string } @derive(CLayout) struct S { a: P } function main(): i32 { return 0; }`},
+		{"clayout-nested-itself", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct S { a: i32, next: S } function main(): i32 { return 0; }`},
 		{"clayout-string-field", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct S { a: string } function main(): i32 { return 0; }`},
 		{"clayout-generic", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) struct S[T] { a: T } function main(): i32 { return 0; }`},
 		{"clayout-enum", `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); } @derive(CLayout) enum S { A(i32) } function main(): i32 { return 0; }`},
@@ -5484,7 +5494,7 @@ function main(): i32 { return 0; }`},
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := e2eharness.SharedCodes(driverCodes(out))
 			want := goCheckerCodes(t, dir, tc.src)
@@ -5504,7 +5514,7 @@ function main(): i32 { return 0; }`},
 		} else {
 			cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 		}
-		cmd.Stdin = bytes.NewReader([]byte(src))
+		cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
 		out := runCheckerDriver(t, cmd, "map-import-reported-once-per-program")
 		var mapDiags []driverDiag
 		for _, d := range driverDiags(out) {

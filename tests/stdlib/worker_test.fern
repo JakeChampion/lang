@@ -3,6 +3,7 @@ import "std/worker";
 import "core/map";
 import "std/clock";
 import "std/poll";
+import "std/process";
 import "std/signal";
 import "std/io";
 import "std/process";
@@ -452,7 +453,7 @@ function events_of(own s: worker.Service, input: u8[]): (worker.Service, string)
         return (s, seen.append("nothing").join(", "));
       },
       worker.Gone(status) => {
-        return (s, seen.append("gone " + status.to_string()).join(", "));
+        return (s, seen.append("gone " + worker.end_status(status).to_string()).join(", "));
       }
     }
   }
@@ -491,7 +492,7 @@ function test_a_service_keeps_its_state(): test.TestOutcome {
   let (s3, second) = events_of(s2, [9 as u8]);
   let (s4, third) = events_of(s3, []);
   let (s5, after) = s4.wait();
-  let status = s5.close();
+  let status = worker.end_status(s5.close());
   let got = [first, second, third, busy_after.to_string(), status.to_string()];
   let quiet = match idle {
     worker.Nothing => match after {
@@ -521,7 +522,7 @@ function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
   let s = worker.service((): own Team => Team { pool: worker.pool(2, (input: u8[]): u8[] => input.concat(input)), served: 0 }, (own t: Team, input: u8[], out: worker.Outbox): own Team => doubled(t, input, out));
   let (s1, first) = events_of(s, [5 as u8]);
   let (s2, second) = events_of(s1, [6 as u8, 7 as u8]);
-  let status = s2.close();
+  let status = worker.end_status(s2.close());
   test.assert_eq([first, second, status.to_string()].join(" | "), "part 2/0, end | part 4/1, end | 0")
 }
 
@@ -618,7 +619,7 @@ function test_the_stop_descriptor_stays_readable(): test.TestOutcome {
   let (s3, next) = s2.request([1 as u8]).wait();
   let part = told_part(next);
   let (s4, _) = s3.wait();
-  let status = s4.close();
+  let status = worker.end_status(s4.close());
   if status != 0 {
     return test.fail(f"status {status}");
   }
@@ -701,7 +702,7 @@ function test_a_service_gives_a_part_and_takes_a_cancel(): test.TestOutcome {
       worker.Part(part) => "part " + part[0].to_string() + "/" + part[1].to_string(),
       worker.End => "end",
       worker.Nothing => "nothing",
-      worker.Gone(status) => "gone " + status.to_string(),
+      worker.Gone(status) => "gone " + worker.end_status(status).to_string(),
     });
   }
   test.assert_eq(seen.join(", ") + " | " + at_work.to_string() + " | " + next, "part 1/100, nothing, end | true | part 2/101, end")
@@ -729,7 +730,7 @@ function test_a_service_waits_for_a_time(): test.TestOutcome {
       worker.Part(bytes) => "part " + bytes[0].to_string(),
       worker.End => "end",
       worker.Nothing => "nothing",
-      worker.Gone(status) => "gone " + status.to_string(),
+      worker.Gone(status) => "gone " + worker.end_status(status).to_string(),
     });
   }
   test.assert_eq(seen.join(", "), "nothing, nothing, part 7, end")
@@ -747,9 +748,9 @@ function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
   });
   let (s1, events) = events_of(s, [1 as u8]);
   let (s2, again) = s1.request([2 as u8]).cancel().poll();
-  let status = s2.close();
+  let status = worker.end_status(s2.close());
   let later = match again {
-    worker.Gone(code) => "gone " + code.to_string(),
+    worker.Gone(code) => "gone " + worker.end_status(code).to_string(),
     _ => "not gone",
   };
   test.assert_eq(events + " | " + later + " | " + status.to_string(), "part 1/1, gone 7 | gone 7 | 7")
@@ -770,7 +771,7 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
   let status = s1.cancel().stop();
   match first {
     worker.Part(_) => {
-      return test.assert_eq(status, 137);
+      return test.assert_true(status == Some(process.Killed(signal.SIGKILL)));
     },
     _ => {
       return test.fail("no part before the stop");
@@ -783,9 +784,9 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
 function test_an_earlier_service_closes_first(): test.TestOutcome {
   let (a, first) = events_of(echo_service(), [1 as u8]);
   let (b, second) = events_of(echo_service(), [2 as u8]);
-  let status = a.close();
+  let status = worker.end_status(a.close());
   let (b1, third) = events_of(b, [3 as u8]);
-  status += b1.close();
+  status += worker.end_status(b1.close());
   test.assert_eq([first, second, third, status.to_string()].join(" | "), "part 1/100, end | part 2/100, end | part 3/101, end | 0")
 }
 
@@ -810,7 +811,7 @@ function test_a_close_drops_the_parts_of_a_request(): test.TestOutcome {
     let _ = out.emit(part);
     state
   });
-  test.assert_eq(s.request([1 as u8]).close(), 0)
+  test.assert_true(s.request([1 as u8]).close() == Some(process.Exited(0)))
 }
 
 // `event_fd` becomes readable when an idle worker ends, and the next event
@@ -828,7 +829,7 @@ function test_an_idle_service_whose_worker_ends_is_gone(): test.TestOutcome {
   let _ = s1.close();
   match event {
     worker.Gone(status) => {
-      return test.assert_eq(status, 137);
+      return test.assert_true(status == Some(process.Killed(signal.SIGKILL)));
     },
     _ => {
       return test.fail("the service is not gone");
@@ -848,13 +849,42 @@ function test_outcome_tells_an_ended_worker(): test.TestOutcome {
   });
   let ended = match bad.outcome() {
     worker.Joined(text) => text,
-    worker.Ended(status) => "ended " + status.to_string(),
+    worker.Ended(status) => "ended " + worker.end_status(status).to_string(),
   };
   let joined = match good.outcome() {
     worker.Joined(text) => text,
-    worker.Ended(status) => "ended " + status.to_string(),
+    worker.Ended(status) => "ended " + worker.end_status(status).to_string(),
   };
   test.assert_eq(joined + ", " + ended, "made, ended 9")
+}
+
+// A program that ignores the signal of a child gets no end of a process from
+// the system. The results are still there.
+function test_an_ignored_child_signal_loses_no_result(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let sig = signal.sigchld();
+  let before = signal.disposition(sig);
+  let _ = signal.ignore(sig);
+  let joined = worker.spawn((): i32 => 41).join();
+  let slow = worker.spawn((): i32 => {
+    clock.sleep_millis(100i64);
+    42
+  });
+  let first = worker.wait_any([slow]);
+  let lost = match worker.spawn((): i32 => {
+    exit(9);
+    0
+  }).outcome() {
+    worker.Joined(_) => false,
+    worker.Ended(end) => end == None,
+  };
+  let after = signal.disposition(sig);
+  if before != Some(signal.Ignored) {
+    let _ = signal.default(sig);
+  }
+  test.assert_true(joined == 41 && first.value == 42 && lost && after == Some(signal.Ignored))
 }
 
 // The items that one worker did: their sum, their count, and the number of
@@ -945,14 +975,14 @@ function test_divide_outcomes_tell_an_ended_worker(): test.TestOutcome {
       add_items(s)
     }) {
       if let worker.Ended(status) = o {
-        ended += "ended " + status.to_string();
+        ended += "ended " + worker.end_status(status).to_string();
       }
     }
     ended
   });
   let ended = match outer.outcome() {
     worker.Joined(text) => text,
-    worker.Ended(status) => "ended " + status.to_string(),
+    worker.Ended(status) => "ended " + worker.end_status(status).to_string(),
   };
   test.assert_eq(ended, "ended 9")
 }
@@ -962,6 +992,7 @@ function main(): i32 {
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
   r = r.it("spawn and join a record", test_spawn_join_record);
   r = r.it("outcome tells an ended worker", test_outcome_tells_an_ended_worker);
+  r = r.it("an ignored child signal loses no result", test_an_ignored_child_signal_loses_no_result);
   r = r.it("divide_outcomes tells an ended worker", test_divide_outcomes_tell_an_ended_worker);
   r = r.it("two workers join out of order", test_two_workers_join_out_of_order);
   r = r.it("an Option of a tuple crosses the boundary", test_option_and_tuple_cross);

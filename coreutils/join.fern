@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1139,7 +1140,7 @@ function glued(argv: string[], g: gnu.Getopt, value: string): bool {
 function open_input(path: string, which: i32): In {
   let name = path;
   if path == "-" {
-    return In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
+    return In { r: io.stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
   }
   match filesystem.reader(path) {
     Ok(f) => {
@@ -1150,5 +1151,5 @@ function open_input(path: string, which: i32): In {
       exit(1);
     }
   }
-  In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] }
+  In { r: io.stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] }
 }

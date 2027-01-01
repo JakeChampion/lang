@@ -10,9 +10,10 @@ func ReaderBytesInput() []byte {
 }
 
 const ReaderBytesProgram = `import "std/array";
+import "std/io";
 function main(): i32 {
     let prefix: u8[] = [0 as u8, 195 as u8, 169 as u8, 240 as u8, 159 as u8, 153 as u8, 130 as u8, 255 as u8];
-    let r = stdin();
+    let r = io.stdin();
     match (r.read_chunk_bytes(0 - 1)) { Ok(_) => { return 1; }, Err(_) => { } }
     // WASI Preview 1 may report EINTR for a zero-length stdin read. Preserve
     // that real host error; either outcome must leave the cursor unchanged.

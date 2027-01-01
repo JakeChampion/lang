@@ -103,6 +103,7 @@ const packedBytesContainersWant = "keys 3 9090\nvals 405\nrev 2946\nrec 9 4005\n
 
 const packedBytesRuntimeSrc = `import "std/filesystem";
 import "std/i32";
+import "std/io";
 import "std/io_buffered";
 import "std/result";
 
@@ -124,7 +125,7 @@ function main(): i32 {
         if (k == 1) { return c; }
         return 0;
     });
-    let b: io_buffered.BufWriter = io_buffered.buf_writer_new(stdout(), 4096);
+    let b: io_buffered.BufWriter = io_buffered.buf_writer_new(io.stdout(), 4096);
     b = b.write_mapped("hello, world\n", upper).unwrap_or(b);
     b = b.write_filtered("foo bar boo\n", drop).unwrap_or(b);
     b = b.write_expanded("a,b,c\n", exp).unwrap_or(b);

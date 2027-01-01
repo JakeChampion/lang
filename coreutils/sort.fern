@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "./lib/ascii_fold";
 import "std/array";
@@ -1386,7 +1387,7 @@ function read_size(): i32 {
 }
 
 function read_into(h: builder.Builder, path: string, name_list: bool): Result[i32, string] {
-  let r = stdin();
+  let r = io.stdin();
   if path != "-" {
     match filesystem.reader(path) {
       Ok(f) => {
@@ -1498,7 +1499,7 @@ function open_output(a: Args): Result[Writer, IoError] {
   if a.have_out {
     return filesystem.writer_with(a.outfile, 1);
   }
-  Ok(stdout())
+  Ok(io.stdout())
 }
 
 function start_output(own w: Writer, a: Args): Result[Out, string] {
@@ -1527,7 +1528,7 @@ function out_name(o: Out): string {
 function out_die(own o: Out, stage: string, e: IoError): () {
   gnu.error(stage + ": " + out_name(o) + ": " + gnu.io_error_text(e));
   if target_os() == "darwin" && o.to_stdout {
-    if let Err(close_error) = stdout().close() {
+    if let Err(close_error) = io.stdout().close() {
       gnu.error("write error: " + gnu.io_error_text(close_error));
       exit(sort_failure());
     }
@@ -2074,7 +2075,7 @@ function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
 }
 
 function check_order(c: Conf, name: string, quiet: bool): i32 {
-  let r = stdin();
+  let r = io.stdin();
   if name != "-" {
     match filesystem.reader(name) {
       Ok(f) => {
@@ -2127,7 +2128,7 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
         let d = compare(c, buf, prev, buf, line);
         if d > 0 || c.unique && d == 0 {
           if !quiet {
-            let w = stderr();
+            let w = io.stderr();
             let _ = w.write(gnu.prog() + ": " + name + ":" + lineno.to_string() + ": disorder: ");
             let _ = w.write_bytes(buf[at:end]);
             let _ = w.write(term_string(c.term));
@@ -2913,7 +2914,7 @@ function close_feeds(own m: Feeds): () {
 }
 
 function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: i64, term: i32): Feeds {
-  let r = stdin();
+  let r = io.stdin();
   if path != "-" {
     match filesystem.reader(path) {
       Ok(fd) => {

@@ -1,6 +1,8 @@
 // A match arm that binds a local before its value gives an owned result
 // when the value is owned. The loop can then pass the result to an `own`
 // parameter again.
+import "std/io";
+
 struct State { out: Writer, n: i32 }
 
 struct Ctx { log: Writer }
@@ -31,7 +33,7 @@ function run(ctx: Ctx, own s0: State): State {
 }
 
 function main(): i32 {
-  let s = run(Ctx { log: stderr() }, State { out: stdout(), n: 1 });
+  let s = run(Ctx { log: io.stderr() }, State { out: io.stdout(), n: 1 });
   print(f"{s.n}");
   return 0;
 }

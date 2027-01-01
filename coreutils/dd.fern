@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -802,7 +803,7 @@ function whole_seconds(ns: i64): i64 {
 }
 
 function progress_line(bytes: i64, sec: i64): () {
-  let w = stderr();
+  let w = io.stderr();
   let _ = w.write("\r" + transfer_line(bytes, sec as f64));
 }
 
@@ -1386,12 +1387,12 @@ function scan_options(argv: string[]): () {
 
 function open_input(s: Settings): (Reader, bool) {
   if !s.have_in {
-    return (stdin(), true);
+    return (io.stdin(), true);
   }
   match filesystem.reader_with(s.in_name, open_flags(s.iflag)) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.in_name) + ": " + gnu.io_error_text(e));
-      return (stdin(), false);
+      return (io.stdin(), false);
     },
     Ok(r) => {
       return (r, true);
@@ -1401,7 +1402,7 @@ function open_input(s: Settings): (Reader, bool) {
 
 function open_output(s: Settings): (Writer, bool) {
   if !s.have_out {
-    return (stdout(), true);
+    return (io.stdout(), true);
   }
   if (s.oflag & flag_append()) != 0 && (s.conv & conv_excl()) == 0 {
     return open_out_appending(s);
@@ -1416,7 +1417,7 @@ function open_output(s: Settings): (Writer, bool) {
   match filesystem.writer_with(s.out_name, flags | open_flags(s.oflag)) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.out_name) + ": " + gnu.io_error_text(e));
-      return (stdout(), false);
+      return (io.stdout(), false);
     },
     Ok(w) => {
       return (w, true);
@@ -1428,7 +1429,7 @@ function open_out_appending(s: Settings): (Writer, bool) {
   match filesystem.appender(s.out_name) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.out_name) + ": " + gnu.io_error_text(e));
-      return (stdout(), false);
+      return (io.stdout(), false);
     },
     Ok(w) => {
       return (w, true);

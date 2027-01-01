@@ -19,7 +19,7 @@ function write_output(path: string, append: bool, bytes: u8[]): Result[(), IoErr
 
 function copy_outputs(data: u8[], files: string[], append: bool): i32 {
   let status = 0;
-  if let Err(_) = stdout().write_bytes(data) {
+  if let Err(_) = io.stdout().write_bytes(data) {
     eprint("tee: cannot write stdout");
     status = 1;
   }

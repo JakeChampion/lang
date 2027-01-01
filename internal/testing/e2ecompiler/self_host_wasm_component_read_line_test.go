@@ -22,7 +22,7 @@ func TestSelfHostWasmComponentReadLine(t *testing.T) {
 	}{
 		{"read_line", `import "std/io";
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { return 0; },
         _ => { return 1; }
     }
@@ -30,7 +30,7 @@ function main(): i32 {
 }`, []run{{"hello\n", "", true}, {"", "", false}}},
 		{"read_line print", `import "std/io";
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { print(line); return 0; },
         _ => { return 1; }
     }
@@ -38,7 +38,7 @@ function main(): i32 {
 }`, []run{{"hello\n", "hello\n\n", true}, {"", "", false}}},
 		{"read_line exit", `import "std/io";
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { exit(0); return 0; },
         _ => { exit(1); return 1; }
     }
@@ -46,7 +46,7 @@ function main(): i32 {
 }`, []run{{"hi\n", "", true}, {"", "", false}}},
 		{"read_line print exit", `import "std/io";
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { print(line); exit(0); return 0; },
         _ => { exit(2); return 2; }
     }
@@ -57,7 +57,7 @@ function main(): i32 {
     let n: i32 = 0;
     let done: bool = false;
     while (!done) {
-        match (io.read_line(stdin())) {
+        match (io.read_line(io.stdin())) {
             Ok(Some(line)) => { print("[" + line + "]"); n = n + 1; },
             _ => { done = true; }
         }

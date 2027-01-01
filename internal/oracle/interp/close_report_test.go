@@ -3,7 +3,8 @@ package interp
 import "testing"
 
 func TestCloseReportsBadFdOnTheSecondClose(t *testing.T) {
-	src := `function code_of(o: Result[(), IoError]): i32 {
+	src := `import "std/io";
+function code_of(o: Result[(), IoError]): i32 {
     match (o) {
         Err(e) => {
             match (e) {
@@ -15,7 +16,7 @@ func TestCloseReportsBadFdOnTheSecondClose(t *testing.T) {
     }
 }
 function main(): i32 {
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     let first: i32 = 0;
     unsafe {
         first = code_of(w.close_unchecked());

@@ -1,9 +1,11 @@
 // The loop sets `s` from a literal based on `c`, and then reads `c` again.
 // Thus the literal does not take `c`, and `s` cannot go to an `own` parameter.
+import "std/io";
+
 struct S { r: Reader, open: bool, n: i32 }
 
 function close_it(own s: S): S {
-  let out = S { ...s, r: stdin(), open: false };
+  let out = S { ...s, r: io.stdin(), open: false };
   if (s.open) {
     let _ = s.r.close();
   }
@@ -22,6 +24,6 @@ function f(own s0: S): S {
 }
 
 function main(): i32 {
-  let s = f(S { r: stdin(), open: false, n: 0 });
+  let s = f(S { r: io.stdin(), open: false, n: 0 });
   return s.n;
 }

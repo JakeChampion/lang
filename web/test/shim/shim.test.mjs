@@ -64,7 +64,7 @@ function main(): i32 {
   it("is consumed once, then reads empty", async () => {
     const bin = compile("twice", `import "std/io";
 function main(): i32 {
-  let reader: Reader = stdin();
+  let reader: Reader = io.stdin();
   match (io.read_all_bytes(reader)) {
     Ok(bytes) => {
       if (bytes.len() != 4 || bytes[0] != 111 || bytes[1] != 110 || bytes[2] != 99 || bytes[3] != 101) { return 1; }

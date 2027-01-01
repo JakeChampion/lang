@@ -46,7 +46,7 @@ function run(k: tools.Kit, input: string): string {
   }
 }
 
-const GREET: string = "import \"std/io\";\nimport \"std/string\";\n\nfunction main(): i32 {\n  let Ok(Some(name)) = io.read_line(stdin()) else {\n    return 1;\n  };\n  print(\"Hello, \" + name.trim());\n  3\n}\n";
+const GREET: string = "import \"std/io\";\nimport \"std/string\";\n\nfunction main(): i32 {\n  let Ok(Some(name)) = io.read_line(io.stdin()) else {\n    return 1;\n  };\n  print(\"Hello, \" + name.trim());\n  3\n}\n";
 
 function test_run(): test.TestOutcome {
   let k = kit(env("FERN").unwrap_or(""), GREET);

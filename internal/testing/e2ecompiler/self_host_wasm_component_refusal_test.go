@@ -7,11 +7,13 @@ import (
 	"testing"
 )
 
-const handleTupleSrc = `function handle_lit(): (Writer, bool) {
-    return (stdout(), true);
+const handleTupleSrc = `import "std/io";
+
+function handle_lit(): (Writer, bool) {
+    return (io.stdout(), true);
 }
 function handle_var(): (Writer, bool) {
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     return (w, true);
 }
 function main(): i32 {

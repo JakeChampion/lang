@@ -2,6 +2,8 @@
 // literal is at its last use. `w` has no later use, so the literal takes it,
 // and the local passes to an `own` parameter.
 
+import "std/io";
+
 struct H { w: Writer }
 
 function finish(own h: H): i32 {
@@ -9,7 +11,7 @@ function finish(own h: H): i32 {
 }
 
 function main(): i32 {
-  let w = stdout();
+  let w = io.stdout();
   let x = H { w: w };
   print(finish(x));
   return 0;

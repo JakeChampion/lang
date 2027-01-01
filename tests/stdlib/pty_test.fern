@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/poll";
 import "std/test";
 import "std/clock";
@@ -226,7 +227,7 @@ function test_errors_and_descriptors(): test.TestOutcome {
 // The child gets the terminal as its standard input when the caller closed
 // its own.
 function test_spawn_after_closed_stdin(): test.TestOutcome {
-  let _ = stdin().close();
+  let _ = io.stdin().close();
   let Ok(c) = pty.spawn("cat", [], 24, 80) else {
     return test.fail("spawn cat");
   };

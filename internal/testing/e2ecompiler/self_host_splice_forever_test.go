@@ -12,14 +12,15 @@ import (
 	"time"
 )
 
-const spliceForeverProg = `import "std/string";
+const spliceForeverProg = `import "std/io";
+import "std/string";
 
 function main(): i32 {
     let block: string = "abcdefghij\n";
     if (args().len() > 1) {
         block = "x".repeat(69999) + "\n";
     }
-    match (stdout().splice_forever(block)) {
+    match (io.stdout().splice_forever(block)) {
         Err(e) => {
             match (e) {
                 Unsupported => { return 3; },

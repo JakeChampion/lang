@@ -68,14 +68,14 @@ function main(): i32 {
     __heap_release_to(m);
     print(f"heap mark: {m}");
     print(f"account: {__account_entry(0, 0 as usize) == 0 as usize}");
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
       Ok(Some(l)) => { print("stdin: " + l); },
       Ok(None()) => { print("stdin: eof"); },
       Err(e) => { print("stdin: " + kind(e)); }
     }
-    opt_print(stdout().write("stdout handle\n"));
-    opt_print(stderr().write("stderr handle\n"));
-    print(f"stdout isatty: {stdout().isatty()}");
+    opt_print(io.stdout().write("stdout handle\n"));
+    opt_print(io.stderr().write("stderr handle\n"));
+    print(f"stdout isatty: {io.stdout().isatty()}");
     exit(3);
     print("not reached");
     return 0;

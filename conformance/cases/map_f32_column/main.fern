@@ -1,5 +1,6 @@
 import "core/map";
 import "std/i32";
+import "std/io";
 
 
 
@@ -41,6 +42,6 @@ function check(): i32 {
     return 0;
 }
 function main(): i32 {
-    let _ = stdout().write("check=" + check().to_string() + "\n");
+    let _ = io.stdout().write("check=" + check().to_string() + "\n");
     return 0;
 }

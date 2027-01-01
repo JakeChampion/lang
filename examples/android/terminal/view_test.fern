@@ -166,16 +166,34 @@ function test_an_update_reads_the_changed_rows(): test.TestOutcome {
   ])
 }
 
+// A scroll moves the lists of the rows, and an update reads only the row that
+// comes in.
+function test_a_scroll_keeps_the_lists(): test.TestOutcome {
+  let th = view.theme();
+  let t = made(3, 10, "one\r\ntwo\r\nthree");
+  let v = view.new().update(t.screen, th, 0);
+  t = term.Term { ...t, screen: t.screen.shown() };
+  t = t.feed("\r\nfour".as_bytes());
+  v = v.update(t.screen, th, 0);
+  let fresh = view.new().update(t.screen, th, 0);
+  let order = glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(1)) + glyphs_of(t, v.row(2));
+  all_of([
+    test.assert_eq(count(v), 1),
+    test.assert_eq(order, "0t 1w 2o 0t 1h 2r 3e 4e 0f 1o 2u 3r "),
+    test.assert_eq(glyphs_of(t, fresh.row(0)) + glyphs_of(t, fresh.row(1)) + glyphs_of(t, fresh.row(2)), order),
+  ])
+}
+
 // With two lines of the scrollback above the screen, the first two rows of
 // the view are those lines, with their colours.
 function test_the_scrollback_in_the_view(): test.TestOutcome {
   let th = view.theme();
   let t = made(3, 10, "\x1b[41ma\x1b[m\r\nb\r\nc\r\nd\r\ne");
   let v = view.new().update(t.screen, th, 0);
-  let live = glyphs_of(t, v.rows[0]) + glyphs_of(t, v.rows[2]);
+  let live = glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(2));
   v = v.update(t.screen, th, 2);
-  let back = glyphs_of(t, v.rows[0]) + glyphs_of(t, v.rows[1]) + glyphs_of(t, v.rows[2]);
-  let fills = listed(v.rows[0].fills, 3);
+  let back = glyphs_of(t, v.row(0)) + glyphs_of(t, v.row(1)) + glyphs_of(t, v.row(2));
+  let fills = listed(v.row(0).fills, 3);
   let far = view.new().update(t.screen, th, 99);
   let home = v.update(t.screen, th, -1);
   all_of([
@@ -185,7 +203,7 @@ function test_the_scrollback_in_the_view(): test.TestOutcome {
     test.assert_eq(far.back, 2),
     test.assert_eq(home.back, 0),
     test.assert_eq(count(home), 3),
-    test.assert_eq(glyphs_of(t, home.rows[2]), "0e "),
+    test.assert_eq(glyphs_of(t, home.row(2)), "0e "),
   ])
 }
 
@@ -195,8 +213,8 @@ function test_a_long_line_of_the_scrollback(): test.TestOutcome {
   let v = seen(t, 2);
   all_of([
     test.assert_eq(t.screen.history.len(0), 10),
-    test.assert_eq(glyphs_of(t, v.rows[0]), "0a 1b 2c 3d "),
-    test.assert_eq(glyphs_of(t, v.rows[1]), "0b "),
+    test.assert_eq(glyphs_of(t, v.row(0)), "0a 1b 2c 3d "),
+    test.assert_eq(glyphs_of(t, v.row(1)), "0b "),
   ])
 }
 
@@ -226,6 +244,7 @@ function main(): i32 {
   r = r.it("the styles and the lines", test_the_styles_and_the_lines);
   r = r.it("wide characters and clusters", test_wide_characters_and_clusters);
   r = r.it("an update reads the changed rows", test_an_update_reads_the_changed_rows);
+  r = r.it("a scroll keeps the lists", test_a_scroll_keeps_the_lists);
   r = r.it("the scrollback in the view", test_the_scrollback_in_the_view);
   r = r.it("a long line of the scrollback", test_a_long_line_of_the_scrollback);
   r = r.it("the cursor", test_the_cursor);

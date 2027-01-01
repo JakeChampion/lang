@@ -2,6 +2,7 @@
 // armor readers read it. An error stays until the bytes before it are read,
 // so each message comes at the point where age gives it.
 import "std/array";
+import "std/io";
 import "std/option";
 import "./text";
 
@@ -69,7 +70,7 @@ function read_some(s: Raw, n: i32): Result[u8[], Fail] {
   match r.read_chunk_bytes(n) {
     Ok(b) => {
       if s.tee && b.len() > 0 {
-        let _ = stderr().write_bytes(b);
+        let _ = io.stderr().write_bytes(b);
       }
       return Ok(b);
     },
