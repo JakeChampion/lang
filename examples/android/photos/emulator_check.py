@@ -159,11 +159,11 @@ def main(apk, out):
     if "fern-check.mp4" in names() and not wait_for(r"photos: Android gave a picture of fern-check\.mp4"):
         fail("the app has no picture of the video")
 
-    if not tap(out, "map", "Map") or not wait_named(out, "places", "Paris, 1 photo"):
+    if not tap(out, "map", "Map, tab 3 of 4") or not wait_named(out, "places", "Paris, 1 photo"):
         fail("the tab Map does not have the city of the JPEG photo")
-    if not tap(out, "search", "Search") or not wait_named(out, "model", "Choose a file"):
+    if not tap(out, "search", "Search, tab 4 of 4") or not wait_named(out, "model", "Choose a file"):
         fail("the tab Search does not ask for the files of its model")
-    tap(out, "photos", "Photos")
+    tap(out, "photos", "Photos, tab 1 of 4")
 
     remove_photo(out)
     adb("shell", "input", "keyevent", "4")
