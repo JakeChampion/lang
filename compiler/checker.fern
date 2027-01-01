@@ -2663,7 +2663,7 @@ function drop_full_memos(q: Queries): () {
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles, AskLiteralJoin }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles, AskLiteralJoin, AskLocalPart }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2679,6 +2679,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskNoLiteral => 9,
     AskReadSettles => 10,
     AskLiteralJoin => 11,
+    AskLocalPart => 12,
   }
 }
 
@@ -9897,9 +9898,10 @@ function integer_local_field(e: ast.Expr, s: Scope): bool {
 // field_tier is literal_tier for a field of a struct literal that has a later
 // field of the type beside. A composite that holds an integer literal local is
 // an integer literal beside a float. A value block that yields only such
-// composites and literals is an integer literal beside each type.
+// composites and literals is an integer literal beside each type. Beside an
+// integer, so is a read or a composite of integer literals and integer locals.
 function field_tier(e: ast.Expr, beside: typeinfo.Type, s: Scope): i32 {
-  if holds_float_type(beside) && integer_local_field(e, s) || yields_integer_locals(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
+  if holds_float_type(beside) && integer_local_field(e, s) || !holds_float_type(beside) && (local_literal_value(e, s) || local_literal_composite(e, s)) || yields_integer_locals(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
 }
 
 // yields_integer_locals is true for a value block when each value that it
@@ -9936,14 +9938,31 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
 // reads_local_part is true when e reads a part of a composite literal, such
 // as `[x][0]`. Each part that it can yield is an integer literal or reads an
 // integer literal local, and one part or more reads such a local. A generic
-// call reads a local through the arguments that give its type, as `id(x)`.
+// call reads a local through the arguments that give its type, as `id(x)`. A
+// part can be an operator on such a read, as in `[-[x][0]][0]`.
 function reads_local_part(e: ast.Expr, s: Scope): bool {
   let parts = lit_read_parts_of(e, true);
   if parts.len() == 0 {
+    parts = lit_read_values(e);
+  }
+  if parts.len() == 0 {
     parts = result_type_args(e, s);
   }
-  let reads = (part: ast.Expr): bool => reads_int_local(part, s) || reads_local_part(part, s);
-  parts.any(reads) && parts.all((part: ast.Expr): bool => unsettled_tree(part, s.lit_locals) || reads(part))
+  let reads = (part: ast.Expr): bool => reads_int_local(part, s) || reads_marked_local(part, s) || reads_local_part(part, s) || local_literal_value(part, s);
+  let local = (): bool => parts.any(reads) && parts.all((part: ast.Expr): bool => unsettled_tree(part, s.lit_locals) || reads(part));
+  if !parts.any(nests) {
+    return local();
+  }
+  // The memo makes the time of a nest of reads not exponential in its depth.
+  let key = ast.ExprCall { callee: e, args: [], line: ast.expr_line(e), col: ast.expr_col(e), type_args: [], ty: "" };
+  let none = t_unknown("no destination");
+  let (known, _, kept, _) = memo_read(s, AskLocalPart, key, none);
+  if known {
+    return kept;
+  }
+  let found = local();
+  memo_keep(s, AskLocalPart, key, none, none, found, false);
+  found
 }
 
 // result_type_args is the arguments that give the type parameter that is the
@@ -20304,12 +20323,23 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
 
 // local_literal_composite is true for a tuple, array or struct literal whose
 // parts are integer literals and integer literal locals, such as `(x, 1)`.
-// One part or more reads such a local. During the literal pass, the type of
-// such a local is a literal marker.
+// One part or more reads such a local.
 function local_literal_composite(e: ast.Expr, s: Scope): bool {
   let parts = composite_parts(e);
-  let local = (part: ast.Expr): bool => reads_int_local(part, s) || local_literal_value(part, s) || lit_id(check_expr(part, s)) >= 0 || local_literal_composite(part, s);
+  let local = (part: ast.Expr): bool => reads_int_local(part, s) || local_literal_value(part, s) || reads_marked_local(part, s) || local_literal_composite(part, s);
   parts.any(local) && parts.all((part: ast.Expr): bool => local(part) || int_literal_side(part, s) || literal_only(part))
+}
+
+// reads_marked_local is reads_int_local during the literal pass, when the type
+// of a literal local is a literal marker.
+function reads_marked_local(e: ast.Expr, s: Scope): bool {
+  let v = signed_operand(e);
+  if let ast.ExprBinary(b) = v {
+    let left = reads_marked_local(b.left, s);
+    let right = reads_marked_local(b.right, s);
+    return ast.gives_integer(b.op) && (left || int_literal_side(b.left, s)) && (right || int_literal_side(b.right, s)) && (left || right);
+  }
+  lit_id(check_expr(v, s)) >= 0
 }
 
 // local_literal_value is true for a value block, or a read of a composite
@@ -61111,7 +61141,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_type(want) {
     st = lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st));
   }
-  if is_integer(want) || is_float(want) {
+  if (is_integer(want) || is_float(want)) && !lit_field_or_index(e) {
     st = lit_open_leaves(e, want, s, st);
   }
   if lit_call_place(e, s) {
@@ -61568,10 +61598,17 @@ function lit_struct_field_type(ts: typeinfo.TypeStruct, field: string, s: Scope)
 
 // lit_place_demand gives a literal local the type of a typed destination of
 // an element, a tuple part or a struct field of it, such as
-// `let m: u8 = z[0];`, `let b: f32[] = t.0;` or `let c: u8[] = p.a;`.
+// `let m: u8 = z[0];`, `let b: f32[] = t.0;` or `let c: u8[] = p.a;`. An
+// operator on a literal local in a composite literal, such as `-x` in
+// `[-x][0]`, takes that type too, and so does a read in such a literal.
 function lit_place_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (is_integer(want) || is_float(want)) && !settled_number(want) {
     return st;
+  }
+  for value in lit_read_values(e) {
+    if lit_operation(value) && reads_marked_local(value, s) || local_literal_value(value, s) {
+      st = lit_demand(value, want, s, st);
+    }
   }
   lit_open_field_demand(e, want, s, lit_type_demand(lit_marked_place_type(e, s, st), want, st))
 }
@@ -63063,7 +63100,8 @@ function lit_open_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): 
 }
 
 // lit_open_leaves gives the number type want of a destination to each open
-// local that the arithmetic e reads, such as `d` in `-d` or `d * 2.0`.
+// local that the arithmetic e reads, such as `d` in `-d` or `d * 2.0`. A read
+// of a composite literal, such as `(x, 1).0`, gives it to the locals in it.
 function lit_open_leaves(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprIdent(id) = e {
     let t = s.lookup(id.name);
@@ -63080,6 +63118,9 @@ function lit_open_leaves(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfe
     if ast.gives_integer(b.op) && b.op != ast.ShlOp && b.op != ast.ShrOp {
       return lit_open_leaves(b.right, want, s, lit_open_leaves(b.left, want, s, st));
     }
+  }
+  if is_integer(want) && local_literal_value(e, s) {
+    return lit_place_demand(e, want, s, st);
   }
   st
 }
@@ -69140,7 +69181,7 @@ function spread_struct_args(sl: ast.ExprStructLit, sig: StructSig, largs: typein
 function lit_field_want(value: ast.Expr, sig: StructSig, j: i32, largs: typeinfo.Type[], local: bool, s: Scope): typeinfo.Type {
   if largs.len() == sig.type_params.len() {
     let field = type_from_ref_subst(typeref.parse_type_ref(sig.field_type_names[j]), sig.type_params, largs, s.type_names());
-    if lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && lit_local_read(value, s) {
+    if lit_open_read(value, s) || is_integer(field) && !is_poly_int(field) && (lit_local_read(value, s) || local_literal_value(value, s)) {
       return field;
     }
     let joins = !literals.branch_leaves(value, []).1 && (lit_holds_open_call(value, s) || reads_scalar(field, true) && lit_holds_int_literal(value));
