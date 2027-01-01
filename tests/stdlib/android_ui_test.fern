@@ -25,7 +25,7 @@ function fonts(): text.Fonts {
 }
 
 function screen(): ui.Screen {
-  ui.Screen { w: 200, h: 400, d: 1.0, dark: false, theme: ui.theme(false), left: 0, top: 0, right: 0, bottom: 0, font: 1.0, rtl: false }
+  ui.Screen { w: 200, h: 400, d: 1.0, dark: false, theme: ui.theme(false), left: 0, top: 0, right: 0, bottom: 0, font: 1.0, rtl: false, letter: 0.6 }
 }
 
 // The messages of the elements and of the programs of these tests.
@@ -109,9 +109,9 @@ function test_italic_text(): test.TestOutcome {
   let Some(f) = truetype.parse(image_vectors.font()) else {
     return test.fail("no font");
   };
-  let root: ui.El[Msg] = ui.column([ui.text("A"), ui.text("A").italic(), ui.text("A").italic().weighted(700), ui.text("A").weighted(700)]);
-  let with = text.from_faces([f, f], [400, 700]).with_italics([f.slanted(0.25), f.slanted(0.25)], [400, 700]);
-  test.assert_eq(faces_of(root, with) + ", " + faces_of(root, text.from_faces([f, f], [400, 700])), "0 2 3 1, 0 0 1 1")
+  let root: ui.El[Msg] = ui.column([ui.text("A"), ui.text("A").italic(), ui.text("A").italic().weighted(700), ui.text("A").weighted(700), ui.text("A").monospaced()]);
+  let with = text.from_faces([f, f], [400, 700]).with_italics([f.slanted(0.25), f.slanted(0.25)], [400, 700]).with_fixed([f], [400]);
+  test.assert_eq(faces_of(root, with) + ", " + faces_of(root, text.from_faces([f, f], [400, 700])), "0 2 3 1 4, 0 0 1 1 0")
 }
 
 function laid(root: ui.El[Msg]): ui.Built[Msg] {
@@ -835,6 +835,37 @@ function test_program_long_press_and_toggle(): test.TestOutcome {
   test.assert_eq(on.to_string() + " " + s.shell.app.count.to_string() + " " + sim.spoken(s).join("|"), "true 0 V|switch, on|reset")
 }
 
+// A tap and a long press give their places in the element in dp, and
+// `sim.tap` taps the middle.
+function test_program_taps_at_places(): test.TestOutcome {
+  let view = (said: string, s: ui.Screen): ui.El[Msg] => ui.column([ui.box().wide().height(20.0), ui.box().width(50.0).height(40.0).described("here").on_tap_at((x: f64, y: f64): Msg => Moved(x as i32, y as i32)).on_long_at((x: f64, y: f64): Msg => Cell((x * 100.0 + y) as i32))]);
+  let p = ui.program(view, (own said: string, m: Msg): own string => said + name_of(m) + " ");
+  let s = sim.start("", p, fonts(), 200, 400, 2.0);
+  s = sim.tap_at(s, 30, 60);
+  s = sim.finger_up(sim.after(sim.finger_down(s, 0, 42, 50), 500i64), 0);
+  s = sim.tap(s, "here");
+  test.assert_eq(s.shell.app, "moved15to10 cell2105 moved25to20 ")
+}
+
+// A list goes as far as it must to show the row of `reveal`, one time for
+// each request. It goes again when it gets shorter.
+function test_reveal(): test.TestOutcome {
+  let view = (at: (i32, i32), s: ui.Screen): ui.El[Msg] => ui.list("rows", 100, 20.0, (i: i32): ui.El[Msg] => label(i.to_string())).reveal(at.0, at.1);
+  let p = ui.program(view, (own at: (i32, i32), m: Msg): own (i32, i32) => match m {
+    Moved(row, n) => (row, n),
+    _ => at,
+  });
+  let s = sim.start((30, 1), p, fonts(), 200, 400, 1.0);
+  let out = [s.shell.host.input.offset("rows")];
+  for m in [Moved(25, 2), Moved(99, 2), Moved(99, 3), Moved(5, 4), Moved(20, 5)] {
+    s = sim.frame(sim.send(s, m));
+    out = out.append(s.shell.host.input.offset("rows"));
+  }
+  s = sim.resized(s, 200, 200);
+  out = out.append(s.shell.host.input.offset("rows"));
+  test.assert_eq(out.map((i: i32): string => i.to_string()).join(" "), "220 220 220 1600 100 100 220")
+}
+
 // A Pause keeps what `save` gives, and a relaunch restores it into the
 // first state. A program with no `with_state` keeps nothing.
 function test_state_survives_a_relaunch(): test.TestOutcome {
@@ -1358,19 +1389,78 @@ function test_fingers_in_a_right_to_left_layout(): test.TestOutcome {
 
 function test_touch_events_sort_the_fingers(): test.TestOutcome {
   let lay = plain(board_view(Board { part: 0.5, keys: "", log: [] }, screen()));
-  let a = ui.sorted(ui.no_fingers(), lay, 0, [ui.Pointer { id: 7, x: 50, y: 98, down: true }]);
+  let a = ui.sorted(ui.no_fingers(), lay, 0, [ui.Pointer { id: 7, x: 50, y: 98, down: true, tool: ui.Skin, dots: [] }]);
   let first = a.fingers.held.len().to_string() + " " + a.changed.join(",") + " " + a.action.to_string();
   // An action 0 tells that no other finger is down: a finger that lifted
   // with no event goes away. The new finger is on the list, so it is the
   // finger of the press.
-  let b = ui.sorted(a.fingers, lay, 0, [ui.Pointer { id: 9, x: 100, y: 300, down: true }]);
+  let b = ui.sorted(a.fingers, lay, 0, [ui.Pointer { id: 9, x: 100, y: 300, down: true, tool: ui.Skin, dots: [] }]);
   let second = b.fingers.held.len().to_string() + " " + b.changed.join(",") + " " + b.fingers.first.to_string() + " " + b.action.to_string() + "@" + b.x.to_string() + "," + b.y.to_string();
   // A wheel has the action 8, which is not about a finger.
-  let c = ui.sorted(b.fingers, lay, 8, [ui.Pointer { id: 9, x: 100, y: 300, down: true }]);
+  let c = ui.sorted(b.fingers, lay, 8, [ui.Pointer { id: 9, x: 100, y: 300, down: true, tool: ui.Skin, dots: [] }]);
   // The last finger lifts while the shell still has another: both go.
-  let d = ui.sorted(ui.Fingers { ...b.fingers, held: a.fingers.held }, lay, 1, [ui.Pointer { id: 9, x: 100, y: 310, down: false }]);
+  let d = ui.sorted(ui.Fingers { ...b.fingers, held: a.fingers.held }, lay, 1, [ui.Pointer { id: 9, x: 100, y: 310, down: false, tool: ui.Skin, dots: [] }]);
   let last = d.fingers.held.len().to_string() + " " + d.changed.join(",") + " " + d.fingers.first.to_string() + " " + d.action.to_string() + "@" + d.x.to_string() + "," + d.y.to_string();
   test.assert_eq(first + " / " + second + " / " + c.action.to_string() + " " + c.fingers.first.to_string() + " / " + last, "1 keys -1 / 0 keys 9 0@100,300 / -1 9 / 0 keys -1 1@100,310")
+}
+
+struct Ink { log: string[] }
+
+// Each finger with its tool, and its places with the pressure, the tilt and
+// the turn.
+function inked(fs: ui.Finger[]): string {
+  let hundredths = (v: f64): string => ((v * 100.0).round() as i32).to_string();
+  let out: string[] = [];
+  for f in fs {
+    let tool = match f.tool {
+      ui.Skin => "skin",
+      ui.Stylus => "stylus",
+      ui.Rubber => "rubber",
+      ui.Mouse => "mouse",
+    };
+    let dots = f.dots.map((d: ui.Dot): string => f"{hundredths(d.x)},{hundredths(d.y)},{hundredths(d.pressure)},{hundredths(d.tilt)},{hundredths(d.turn)}@{d.ns}");
+    out = out.append(tool + "[" + dots.join(" ") + "]");
+  }
+  out.join("+")
+}
+
+function new_ink(): sim.Sim[Ink, string] {
+  let view = (m: Ink, s: ui.Screen): ui.El[string] => ui.box().wide().height(100.0).on_fingers("ink", (fs: ui.Finger[]): string => inked(fs)).on_lost("lost");
+  sim.start(Ink { log: [] }, ui.program(view, (own m: Ink, line: string): own Ink => Ink { log: m.log.append(line) }), fonts(), 200, 400, 1.0)
+}
+
+function pen_at(ns: i64, x: f64, y: f64, pressure: f64): ui.Dot {
+  ui.Dot { ns: ns, x: x, y: y, pressure: pressure, tilt: 0.5, turn: 0.25 }
+}
+
+function test_a_pen_gives_each_place(): test.TestOutcome {
+  let s = sim.pen(new_ink(), 3, ui.Stylus, [pen_at(1i64, 10.5, 20.0, 0.25)]);
+  s = sim.pen(s, 3, ui.Stylus, [pen_at(2i64, 21.0, 30.0, 0.5), pen_at(3i64, 30.0, 40.0, 0.75)]);
+  // The same place with another pressure is a change, and the same dot is not.
+  s = sim.pen(s, 3, ui.Stylus, [pen_at(4i64, 30.0, 40.0, 1.0)]);
+  s = sim.pen(s, 3, ui.Stylus, [pen_at(5i64, 30.0, 40.0, 1.0)]);
+  s = sim.finger_up(s, 3);
+  s = sim.pen(s, 4, ui.Rubber, [pen_at(6i64, 50.0, 50.0, 1.0)]);
+  test.assert_eq(s.shell.app.log.join(" | "), "stylus[5,20,25,50,25@1] | stylus[11,30,50,50,25@2 15,40,75,50,25@3] | stylus[15,40,100,50,25@4] |  | rubber[25,50,100,50,25@6]")
+}
+
+// A finger that stays has no old place in the message of another finger.
+function test_a_still_finger_has_no_places(): test.TestOutcome {
+  let s = sim.finger_down(new_ink(), 1, 20, 50);
+  s = sim.finger_down(s, 2, 100, 50);
+  s = sim.finger_to(s, 2, 120, 50);
+  test.assert_eq(s.shell.app.log.join(" | "), "skin[10,50,100,0,0@0] | skin[]+skin[50,50,100,0,0@0] | skin[]+skin[60,50,100,0,0@0]")
+}
+
+function test_android_takes_a_touch_away(): test.TestOutcome {
+  let s = sim.fingers_lost(sim.finger_down(new_ink(), 1, 20, 50));
+  let lifted = sim.finger_up(sim.finger_down(new_ink(), 1, 20, 50), 1);
+  test.assert_eq(s.shell.app.log.join(" | ") + " / " + lifted.shell.app.log.join(" | "), "skin[10,50,100,0,0@0] | lost |  / skin[10,50,100,0,0@0] | ")
+}
+
+function test_a_pen_in_a_right_to_left_layout(): test.TestOutcome {
+  let s = sim.pen(sim.directed(new_ink(), true), 1, ui.Stylus, [pen_at(1i64, 50.0, 20.0, 1.0)]);
+  test.assert_eq(s.shell.app.log.join(" | "), "stylus[25,20,100,50,25@1]")
 }
 
 // --- text fields
@@ -1906,6 +1996,8 @@ function main(): i32 {
   r = r.it("a modal element takes the touches", test_modal_takes_the_touches);
   r = r.it("a program closes its final state during Destroy", test_program_closes_final_state);
   r = r.it("a program takes taps", test_program_taps);
+  r = r.it("a list shows the row that the program asks for", test_reveal);
+  r = r.it("a program takes the place of a tap", test_program_taps_at_places);
   r = r.it("a program takes a long press and a switch", test_program_long_press_and_toggle);
   r = r.it("the back key closes the app or tells it", test_back_closes_or_tells);
   r = r.it("a Pause keeps the state that a relaunch restores", test_state_survives_a_relaunch);
@@ -1948,6 +2040,10 @@ function main(): i32 {
   r = r.it("a finger stays with the element that it went down on", test_a_finger_stays_with_its_element);
   r = r.it("the place of a finger is its place on the screen", test_fingers_in_a_right_to_left_layout);
   r = r.it("touch events sort the fingers", test_touch_events_sort_the_fingers);
+  r = r.it("a pen gives each place", test_a_pen_gives_each_place);
+  r = r.it("a still finger has no places", test_a_still_finger_has_no_places);
+  r = r.it("Android takes a touch away", test_android_takes_a_touch_away);
+  r = r.it("a pen in a right to left layout", test_a_pen_in_a_right_to_left_layout);
   r = r.it("says finds an element by what it says", test_program_says);
   r = r.it("a button with no fill has the action color", test_button_labels_take_the_action_color);
   r = r.it("a part of a picture has the size of its pixels", test_a_part_of_a_picture);

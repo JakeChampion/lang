@@ -15,8 +15,7 @@
 # (default ~/.cache/fern-h3spec) and checked against its SHA-256. The
 # certificate is a P-256 leaf openssl makes for the run, which h3spec
 # does not validate (-n). A case h3spec reports pending is one it cannot
-# decide against this server: the 0-RTT case, until the server accepts
-# early data (#12514). Any failed case fails the script.
+# decide against this server. Any failed case fails the script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for tool in curl sha256sum openssl python3; do

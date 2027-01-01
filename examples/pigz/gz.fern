@@ -3,6 +3,7 @@
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
 import "core/cmp";
+import "std/builder";
 import "std/deflate" as deflate;
 import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
@@ -1895,27 +1896,26 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
   if o.verbosity == 0 {
     return Listing { ...l, first: false };
   }
-  let row = buf_new(l.text.len() + 128);
-  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  let row = builder.new(l.text.len() + 128);
+  row.push_bytes_range(l.text, 0, l.text.len());
   append_info(row, l.first, o, path, name, stamp, clock, form, method, check, clen, len, cont, comment);
-  let text = buf_take_bytes(row);
-  buf_free(row);
+  let text = row.take_bytes();
   Listing { first: false, text: text }
 }
 
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
-pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: Container, method: Method, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
+pub function append_info(row: builder.Builder, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: Container, method: Method, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
   if first {
     if o.verbosity > 1 {
-      buf_push(row, "method    check    timestamp    ");
+      row.push("method    check    timestamp    ");
     }
-    buf_push(row, "compressed   original reduced  name\n");
+    row.push("compressed   original reduced  name\n");
   }
   if o.verbosity > 1 {
     append_method(row, o, form, method, check);
-    buf_push(row, stamp_text(stamp, clock, cont));
-    buf_push(row, "  ");
+    row.push(stamp_text(stamp, clock, cont));
+    row.push("  ");
   }
   // The lengths are unsigned, as length_t of pigz is.
   let in_tot = clen as u64;
@@ -1923,53 +1923,53 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
   let unknown = form == ZipStreamed && o.task == Compress || method == Deflate && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == LzwCodes && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
   append_lengths(row, clen, len);
   if unknown {
-    buf_push(row, "?  unk    ");
+    row.push("?  unk    ");
   } else {
     append_percent(row, len, clen);
-    buf_push(row, "  ");
+    row.push("  ");
   }
   append_tag(row, o, path, name, cont);
-  buf_push(row, "\n");
+  row.push("\n");
   if o.verbosity > 1 {
     if let Some(c) = comment {
-      buf_push_bytes_range(row, c, 0, c.len());
-      buf_push(row, "\n");
+      row.push_bytes_range(c, 0, c.len());
+      row.push("\n");
     }
   }
 }
 
 // printf("%10ju") of a length.
-function append_length(row: usize, v: u64): () {
+function append_length(row: builder.Builder, v: u64): () {
   let padding = 9;
   let digits = v;
   while digits >= 10u64 && padding > 0 {
     digits /= 10u64;
     padding -= 1;
   }
-  buf_push_range(row, "         ", 0, padding);
-  buf_push_decimal(row, v);
+  row.push_range("         ", 0, padding);
+  row.push_decimal(v);
 }
 
-function append_lengths(row: usize, clen: i64, len: i64): () {
+function append_lengths(row: builder.Builder, clen: i64, len: i64): () {
   append_length(row, clen as u64);
-  buf_push_byte(row, 32);
+  row.push_byte(32);
   append_length(row, len as u64);
 }
 
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
-function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: bool): () {
+function append_tag(row: builder.Builder, o: Options, path: string, name: Option[u8[]], cont: bool): () {
   if cont {
-    buf_push(row, "<...>");
+    row.push("<...>");
     return;
   }
   let max = if o.verbosity > 1 { 16 } else { 48 };
   if let Some(saved) = name {
     if saved.len() > max {
-      buf_push_bytes_range(row, saved, 0, max - 3);
-      buf_push(row, "...");
+      row.push_bytes_range(saved, 0, max - 3);
+      row.push("...");
     } else {
-      buf_push_bytes_range(row, saved, 0, saved.len());
+      row.push_bytes_range(saved, 0, saved.len());
     }
     return;
   }
@@ -1977,12 +1977,12 @@ function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], co
   let n = path.len() - suffix;
   let tar = suffix == 4 && path.ends_with(".tgz");
   if n > max || tar && n > max - 4 {
-    buf_push_range(row, path, 0, max - 3);
-    buf_push(row, "...");
+    row.push_range(path, 0, max - 3);
+    row.push("...");
   } else {
-    buf_push_range(row, path, 0, n);
+    row.push_range(path, 0, n);
     if tar {
-      buf_push(row, ".tar");
+      row.push(".tar");
     }
   }
 }
@@ -2011,10 +2011,10 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
 }
 
 // The method and the check in a verbose listing.
-function append_method(row: usize, o: Options, form: Container, method: Method, check: u32): () {
+function append_method(row: builder.Builder, o: Options, form: Container, method: Method, check: u32): () {
   let code = match method {
     LzwCodes => {
-      buf_push(row, "lzw     --------  ");
+      row.push("lzw     --------  ");
       return;
     },
     Deflate => 8,
@@ -2025,61 +2025,60 @@ function append_method(row: usize, o: Options, form: Container, method: Method, 
     ZlibStream => ("zlib", 2),
     GzipMember | LzwFile => ("gzip", 2),
   };
-  buf_push(row, name);
+  row.push(name);
   let number = code.to_string();
-  buf_push_range(row, "   ", 0, (width - number.len()).max(0));
-  buf_push(row, number);
+  row.push_range("   ", 0, (width - number.len()).max(0));
+  row.push(number);
   if form == ZipStreamed && o.task == Compress {
-    buf_push(row, "  --------  ");
+    row.push("  --------  ");
   } else {
-    buf_push(row, "  ");
+    row.push("  ");
     append_check(row, check);
-    buf_push(row, "  ");
+    row.push("  ");
   }
 }
 
 // The total line of a listing of more than one member.
 pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64): Listing {
-  let row = buf_new(l.text.len() + 80);
-  buf_push_bytes_range(row, l.text, 0, l.text.len());
+  let row = builder.new(l.text.len() + 80);
+  row.push_bytes_range(l.text, 0, l.text.len());
   append_total(row, o, check, clen, len);
-  let text = buf_take_bytes(row);
-  buf_free(row);
+  let text = row.take_bytes();
   Listing { ...l, text: text }
 }
 
-pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): () {
+pub function append_total(row: builder.Builder, o: Options, check: u32, clen: i64, len: i64): () {
   if o.verbosity > 1 {
-    buf_push(row, "        ");
+    row.push("        ");
     append_check(row, check);
-    buf_push(row, "                ");
+    row.push("                ");
   }
   append_lengths(row, clen, len);
   append_percent(row, len, clen);
-  buf_push(row, "  (total)\n");
+  row.push("  (total)\n");
 }
 
-function append_check(row: usize, check: u32): () {
+function append_check(row: builder.Builder, check: u32): () {
   let shift = 28;
   while shift >= 0 {
     let digit = (check >> shift as u32 & 15u32) as i32;
-    buf_push_byte(row, "0123456789abcdef"[digit] as i32);
+    row.push_byte("0123456789abcdef"[digit] as i32);
     shift -= 4;
   }
 }
 
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
 // len is 0, as glibc prints them. clen is unsigned.
-function append_percent(row: usize, len: i64, clen: i64): () {
+function append_percent(row: builder.Builder, len: i64, clen: i64): () {
   if len == 0i64 {
-    buf_push(row, if clen == 0i64 { "   -nan%" } else { "   -inf%" });
+    row.push(if clen == 0i64 { "   -nan%" } else { "   -inf%" });
     return;
   }
   let red = 100.0 * (len as f64 - (clen as u64) as f64) / (len as f64);
   let text = fixed1(red);
-  buf_push_range(row, "       ", 0, 1 + (6 - text.len()).max(0));
-  buf_push(row, text);
-  buf_push_byte(row, 37);
+  row.push_range("       ", 0, 1 + (6 - text.len()).max(0));
+  row.push(text);
+  row.push_byte(37);
 }
 
 // printf("%.1f") of x. to_string_prec rounds a tie away from zero, and

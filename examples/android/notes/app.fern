@@ -1,0 +1,39 @@
+// The Fern Notes app: a NativeActivity. notes.fern holds its behaviour, and
+// stage.fern draws the page under the screen. This file gives them the phone.
+import "std/android";
+import "std/android/gl";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/android/ui/painter";
+import "std/clock";
+import "std/log";
+import "./hand";
+import "./notes";
+import "./stage";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
+  let st = stage.new((): i64 => clock.monotonic_nanos());
+  let dev = notes.Device {
+    now: (): i64 => clock.unix_millis(),
+    offset: (at: i64): i32 => android.utc_offset_ms(ctx, at),
+    dir: android.data_dir(ctx) + "/notes",
+    show: (s: stage.Scene, news: hand.News[]): () => stage.show(st, s, news),
+    close: (): () => stage.close(st),
+    busy: (): bool => stage.busy(st),
+  };
+  let first = notes.start(dev);
+  log.info(f"notes: {first.all.len()} notes");
+  let _ = app.run_over(ctx, first, notes.program(dev), (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => stage.under(st, p));
+  log.info("notes: closed");
+  0 as usize
+}

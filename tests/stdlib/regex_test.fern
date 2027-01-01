@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/test";
 import "std/rand";
 import "std/regex" as regex;
@@ -510,13 +511,12 @@ function starts_agree(lit: string, text: string): bool {
 
 // A text of `n` copies of `miss` and then `hit`.
 function after_misses(n: i32, miss: string, hit: string): string {
-  let h = buf_new(n * miss.len() + hit.len());
+  let h = builder.new(n * miss.len() + hit.len());
   for i in 0..n {
-    buf_push(h, miss);
+    h.push(miss);
   }
-  buf_push(h, hit);
-  let text = buf_take(h);
-  buf_free(h);
+  h.push(hit);
+  let text = h.take();
   text
 }
 
@@ -769,16 +769,15 @@ function test_next_end_with_full_table(): test.TestOutcome {
   let Ok(prog) = regex.compile("[ac][ab]{18}[0-9]|defghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#%&,;:=@~<>_") else {
     return Fail("the pattern does not compile");
   };
-  let h = buf_new(20000);
+  let h = builder.new(20000);
   let x = 1u32;
   for _ in 0..14000 {
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
-    buf_push_byte(h, if (x & 1u32) == 0u32 { 97 } else { 98 });
+    h.push_byte(if (x & 1u32) == 0u32 { 97 } else { 98 });
   }
-  let head = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
-  buf_free(h);
+  let head = unsafe { string_from_bytes_unchecked(h.take_bytes()) };
   let line = "cababababababababab7";
   test.assert_eq(prog.next_end(head + line, 0), head.len() + line.len())
 }

@@ -97,5 +97,6 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
     }
   }
   line.push(term);
-  line.take()
+  // The name of a line can have bytes that are not UTF-8.
+  unsafe { string_from_bytes_unchecked(line.take_bytes()) }
 }

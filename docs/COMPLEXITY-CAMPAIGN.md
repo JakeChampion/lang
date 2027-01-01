@@ -1,11 +1,13 @@
 # Reducing complexity in the first-party Fern sources
 
-Status: [tracker] active; the progress table below gains a row per slice.
+Status: [record] finished: "Order of work" gives the result. Most of the large
+functions were in `irlower.fern`, which the typed lowering later replaced.
+`docs/LINT.md` describes the ratchet that holds new changes.
 
 `fern -lint` measures cyclomatic complexity and `scripts/check-ratchets` holds
 each change to this repository's own Fern sources against it (`docs/LINT.md`). This file is the
-campaign that number tracks: what has been done, what is next, and the two
-things that make the work safe rather than brave.
+record of the campaign that reduced that number, and of the two things that
+made the work safe.
 
 Starting point, measured 2026-08-26 at a limit of 10:
 

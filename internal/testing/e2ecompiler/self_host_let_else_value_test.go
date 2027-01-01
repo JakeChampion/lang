@@ -9,7 +9,8 @@ import (
 )
 
 // A let-else in a value branch keeps the tail of the branch as the value. A
-// value if-let whose branch is an Ok has a whole type for its value local.
+// value if-let whose branch is an Ok has a whole type for its value local. A
+// let-else whose two paths both jump gives no value to its branch.
 func TestSelfHostLetElseValueBranch(t *testing.T) {
 	const source = `
 enum Shape { Circle(i32), Square(i32), Dot }
@@ -120,7 +121,46 @@ function arm_if_let(x: Shape): Result[i32, string] {
   };
   return v;
 }
+function no_value(x: Shape, t: Option[i32]): i32 {
+  match (x) {
+    Shape.Circle(c) => c,
+    Shape.Square(c) => {
+      let Some(k) = t else {
+        return -3;
+      };
+      if k == 1 {
+        return c;
+      }
+      return k;
+    },
+    Shape.Dot => {
+      let Some(_) = t else {
+        return -4;
+      };
+      return -5;
+    },
+  }
+}
+function jumps(t: Option[i32]): i32 {
+  let total = 0;
+  for i in 0..4 {
+    total += if i == 2 {
+      let Some(k) = t else {
+        break;
+      };
+      total += k;
+      continue;
+    } else {
+      1
+    };
+  }
+  return total;
+}
 function main(): i32 {
+  if (no_value(Shape.Circle(6), None) != 6 || no_value(Shape.Square(6), None) != -3) { return 15; }
+  if (no_value(Shape.Square(6), Some(1)) != 6 || no_value(Shape.Square(6), Some(2)) != 2) { return 16; }
+  if (no_value(Shape.Dot, None) != -4 || no_value(Shape.Dot, Some(1)) != -5) { return 17; }
+  if (jumps(None) != 2 || jumps(Some(10)) != 13) { return 18; }
   if (!match (if_let_ok(Some(4))) { Ok(v) => v == 8, Err(_) => false }) { return 11; }
   if (!match (if_let_ok(None)) { Err(e) => e == "none", Ok(_) => false }) { return 12; }
   if (!match (arm_if_let(Shape.Circle(3))) { Ok(v) => v == 6, Err(_) => false }) { return 13; }

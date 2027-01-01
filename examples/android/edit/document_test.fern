@@ -1,0 +1,161 @@
+import "std/string";
+import "std/utf8";
+import "std/test";
+import "./document";
+
+// The document of `text` with the caret at the mark `|`, or with the text
+// between two marks selected.
+function marked(text: string): document.Document {
+  let parts = text.split("|");
+  let from = document.past(document.start(), parts[0]);
+  let to = if parts.len() > 2 { document.past(from, parts[1]) } else { from };
+  document.open(parts.join("")).select(from, to)
+}
+
+function shown(d: document.Document): string {
+  let (from, to) = d.selection();
+  let head = d.between(document.start(), from);
+  let middle = d.between(from, to);
+  let tail = d.between(to, d.end());
+  if d.selects() { head + "|" + middle + "|" + tail } else { head + "|" + tail }
+}
+
+// The document after the keyboard changed its field, as Android tells it:
+// the whole text of the field with `added` at the caret, after `cut`
+// characters before the caret went away.
+function keyed(d: document.Document, cut: i32, added: string): document.Document {
+  let (field, caret) = d.field();
+  let cs = field.chars();
+  let out = "";
+  for k in 0..cs.len() {
+    if k == caret {
+      out += added;
+    }
+    if k < caret - cut || k >= caret {
+      out += cs[k].to_string();
+    }
+  }
+  if caret == cs.len() {
+    out += added;
+  }
+  d.typed(out)
+}
+
+// The first pair that is not the same.
+function same(pairs: (string, string)[]): test.TestOutcome {
+  for (actual, expected) in pairs {
+    if actual != expected {
+      return test.assert_eq(actual, expected);
+    }
+  }
+  test.pass()
+}
+
+function test_moves(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  let d = marked("ab|é\n\ncd");
+  ok = ok.append((shown(d.move(document.Right, false)), "abé|\n\ncd"));
+  ok = ok.append((shown(d.move(document.Right, false).move(document.Right, false).move(document.Down, false)), "abé\n\n|cd"));
+  ok = ok.append((shown(d.move(document.Right, false).move(document.Left, false).move(document.Left, true)), "a|b|é\n\ncd"));
+  ok = ok.append((shown(marked("a|bc|d").move(document.Left, false)), "a|bcd"));
+  ok = ok.append((shown(marked("  ab|c").move(document.Home, false)), "  |abc"));
+  same(ok.append((shown(marked("  ab|c").move(document.Home, false).move(document.Home, false).move(document.End, false)), "  abc|")))
+}
+
+function test_keyboard(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  let d = keyed(marked("x\na|a"), 0, "a");
+  ok = ok.append((shown(d), "x\naa|a"));
+  ok = ok.append((shown(keyed(d, 1, "")), "x\na|a"));
+  ok = ok.append((shown(keyed(marked("x\n|yz"), 1, "")), "x|yz"));
+  ok = ok.append((shown(keyed(marked("x\na|bc|d"), 1, "")), "x\na|d"));
+  ok = ok.append((shown(keyed(marked("a|bc|d"), 0, "Z")), "aZ|d"));
+  ok = ok.append((shown(keyed(marked("wrd|"), 3, "word ")), "word |"));
+  same(ok.append((shown(keyed(marked("é|"), 1, "è")), "è|")))
+}
+
+function test_lines(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  ok = ok.append((shown(marked("if x {|}").type_text("\n")), "if x {\n  |\n}"));
+  ok = ok.append((shown(marked("  if x {|").type_text("\n")), "  if x {\n    |"));
+  ok = ok.append((shown(marked("  a;|\nb").type_text("\n")), "  a;\n  |\nb"));
+  ok = ok.append((shown(marked("if x {\n  |").type_text("}")), "if x {\n}|"));
+  ok = ok.append((shown(marked("a\n|  b\n\nc|").comment()), "a\n  // b\n\n// c|"));
+  ok = ok.append((shown(marked("a\n|  b\n\nc|").comment().select(document.start(), document.Pos { line: 9, col: 0 }).comment()), "// a\n  // // b\n\n// // c|"));
+  ok = ok.append((shown(marked("|// a\n  // b|").comment()), "a\n  b|"));
+  ok = ok.append((shown(marked("|a\n\nb\n|c").indent(false)), "  a\n\n  b\n|c"));
+  same(ok.append((shown(marked("  a\n b|").indent(true)), "  a\n b|")))
+}
+
+function test_undo(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  let d = marked("one |\ntwo");
+  for c in ["a", "b", "c"] {
+    d = keyed(d, 0, c);
+  }
+  ok = ok.append((shown(d), "one abc|\ntwo"));
+  let d2 = d.move(document.Left, false).type_text("\n").type_text("x");
+  ok = ok.append((shown(d2), "one ab\nx|c\ntwo"));
+  let back = d2.undo();
+  ok = ok.append((shown(back), "one ab\n|c\ntwo"));
+  let first = back.undo().undo();
+  ok = ok.append((shown(first), "one |\ntwo"));
+  ok = ok.append((f"{first.undo().changed() && first.undo().text() != "one \ntwo"}", "false"));
+  let again = first.redo().redo().redo().redo();
+  ok = ok.append((shown(again), "one ab\nx|c\ntwo"));
+  let cut = keyed(keyed(marked("abc|"), 1, ""), 1, "");
+  ok = ok.append((shown(cut), "a|"));
+  same(ok.append((shown(cut.undo()), "abc|")))
+}
+
+function test_find(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  let d = marked("|one two\ntwo one");
+  let Some((a, b)) = d.find("one", false) else {
+    return test.fail("no place");
+  };
+  let d2 = d.select(a, b);
+  ok = ok.append((shown(d2), "|one| two\ntwo one"));
+  let Some((a2, b2)) = d2.find("one", false) else {
+    return test.fail("no second place");
+  };
+  let d3 = d2.select(a2, b2);
+  ok = ok.append((shown(d3), "one two\ntwo |one|"));
+  let Some((a3, b3)) = d3.find("one", false) else {
+    return test.fail("no place around the end");
+  };
+  ok = ok.append((shown(d3.select(a3, b3)), "|one| two\ntwo one"));
+  let Some((a4, b4)) = d3.find("two", true) else {
+    return test.fail("no place before");
+  };
+  ok = ok.append((shown(d3.select(a4, b4)), "one two\n|two| one"));
+  ok = ok.append((d.count("two").to_string(), "2"));
+  let all = d.replace_all("two", "2");
+  ok = ok.append((all.text(), "one 2\n2 one"));
+  ok = ok.append((all.undo().text(), "one two\ntwo one"));
+  same(ok.append((f"{d.find("six", false).is_none() && d.find("", false).is_none()}", "true")))
+}
+
+function test_words(): test.TestOutcome {
+  let ok: (string, string)[] = [];
+  let d = marked("let größe_2 = f(x);|");
+  let (a, b) = d.word(document.Pos { line: 0, col: 7 });
+  ok = ok.append((d.between(a, b), "größe_2"));
+  let (c, e) = d.word(document.Pos { line: 0, col: 14 });
+  ok = ok.append((d.between(c, e), "="));
+  let all = d.select_all();
+  ok = ok.append((all.selected(), "let größe_2 = f(x);"));
+  let f = marked("a\nb|\nc").formatted("aa\nbb\ncc\n");
+  same(ok.append((shown(f), "aa\nb|b\ncc\n")))
+}
+
+function main(): i32 {
+  let r = test.new("the document of the editor");
+  r = r.it("moves the caret and the selection", test_moves);
+  r = r.it("follows the field of the keyboard", test_keyboard);
+  r = r.it("keeps the blanks of a line", test_lines);
+  r = r.it("takes steps back and forward", test_undo);
+  r = r.it("finds and replaces", test_find);
+  r = r.it("selects a word and takes the text of a formatter", test_words);
+  r.finish()
+}

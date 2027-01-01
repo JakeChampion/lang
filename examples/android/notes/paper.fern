@@ -1,0 +1,114 @@
+// The colours of a page, and the pixels of a part of it.
+import "core/cmp";
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "./ink";
+
+// The colours of the pen on a light page and on a dark page. The first is
+// black on a light page and white on a dark page.
+const LIGHT: i32[] = [2236962, 13840175, 15105570, 2600544, 1402304, 8073397];
+
+const DARK: i32[] = [15790320, 16743049, 16757575, 6993568, 6995199, 13538264];
+
+pub const INKS: i32 = 6;
+
+function pixel(rgb: i32, a: i32): i32 {
+  draw.rgba(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, a)
+}
+
+// The colour `ink` of a pen or a marker. A marker lets the ink below show.
+pub function color(ink: i32, kind: ink.Kind, dark: bool): i32 {
+  let all = if dark { DARK } else { LIGHT };
+  let rgb = all[ink.max(0) % INKS];
+  match kind {
+    ink.Pen => pixel(rgb, 255),
+    ink.Marker => pixel(rgb, if dark { 110 } else { 90 }),
+  }
+}
+
+pub function sheet(dark: bool): i32 {
+  if dark { draw.rgb(24, 24, 27) } else { draw.rgb(253, 253, 251) }
+}
+
+// The distance of the dots of the page, in units of the page.
+const GRID: f64 = 24.0;
+
+// Draws the dots of the page on `f`, whose top left corner is the pixel x, y
+// of the page. Dots that are too near to each other do not show.
+function grid(f: draw.Frame, x: i32, y: i32, scale: f64, dark: bool): () {
+  let step = GRID * scale;
+  if step < 14.0 {
+    return;
+  }
+  let c = if dark { draw.rgb(62, 62, 68) } else { draw.rgb(212, 212, 206) };
+  let r = (scale * 0.6) as i32;
+  for row in (y as f64 / step).floor() as i32..((y + f.height()) as f64 / step).ceil() as i32 + 1 {
+    for col in (x as f64 / step).floor() as i32..((x + f.width()) as f64 / step).ceil() as i32 + 1 {
+      f.disc((col as f64 * step).round() as i32 - x, (row as f64 * step).round() as i32 - y, r.max(1), c);
+    }
+  }
+}
+
+// The box on the page of `w` by `h` pixels from the pixel x, y.
+pub function box_of(x: i32, y: i32, w: i32, h: i32, scale: f64): ink.Box {
+  ink.Box { x0: x as f64 / scale, y0: y as f64 / scale, x1: (x + w) as f64 / scale, y1: (y + h) as f64 / scale }
+}
+
+// The pixels of a box of the page, as x, y, width and height. The edge of a
+// line can touch one pixel more.
+pub function pixels_of(b: ink.Box, scale: f64): (i32, i32, i32, i32) {
+  let x = (b.x0 * scale).floor() as i32 - 1;
+  let y = (b.y0 * scale).floor() as i32 - 1;
+  (x, y, (b.x1 * scale).ceil() as i32 + 1 - x, (b.y1 * scale).ceil() as i32 + 1 - y)
+}
+
+// Draws one stroke on `f`, whose top left corner is the pixel x, y of the
+// page.
+pub function stroke(f: draw.Frame, x: i32, y: i32, scale: f64, s: ink.Stroke, dark: bool): () {
+  if s.box.empty() {
+    return;
+  }
+  let (left, top, w, h) = pixels_of(s.box, scale);
+  let x0 = left.max(x);
+  let y0 = top.max(y);
+  let x1 = (left + w).min(x + f.width());
+  let y1 = (top + h).min(y + f.height());
+  if x1 <= x0 || y1 <= y0 {
+    return;
+  }
+  let m = ink.cover(x0, y0, x1 - x0, y1 - y0, scale).stroke(s);
+  f.mask(x0 - x, y0 - y, x1 - x0, y1 - y0, m.cov, color(s.ink, s.kind, dark));
+}
+
+// Draws the page on `f`, from the pixel x, y of the page.
+pub function page(f: draw.Frame, x: i32, y: i32, scale: f64, strokes: ink.Stroke[], dark: bool, dots: bool): () {
+  f.fill(0, 0, f.width(), f.height(), sheet(dark));
+  if dots {
+    grid(f, x, y, scale, dark);
+  }
+  let seen = box_of(x - 1, y - 1, f.width() + 2, f.height() + 2, scale);
+  for s in strokes {
+    if s.box.meets(seen) {
+      stroke(f, x, y, scale, s, dark);
+    }
+  }
+}
+
+// A picture of `w` by `h` pixels with all the strokes of a note. Its largest
+// scale is `most`.
+pub function thumb(strokes: ink.Stroke[], box: ink.Box, w: i32, h: i32, most: f64, dark: bool): draw.Image {
+  let f = draw.offscreen(w, h);
+  let scale = most;
+  let (x, y) = (0, 0);
+  if !box.empty() {
+    let edge = w as f64 / 12.0;
+    scale = most.min((w as f64 - 2.0 * edge) / (box.x1 - box.x0).max(1.0)).min((h as f64 - 2.0 * edge) / (box.y1 - box.y0).max(1.0));
+    x = ((box.x0 + box.x1) / 2.0 * scale) as i32 - w / 2;
+    y = ((box.y0 + box.y1) / 2.0 * scale) as i32 - h / 2;
+  }
+  page(f, x, y, scale, strokes, dark, false);
+  let out = draw.Image { width: w, height: h, pixels: f.bytes() };
+  draw.release(f);
+  out
+}

@@ -48,7 +48,7 @@ A lock at or above the minimum loads, because minimum version selection keeps th
 | Lock below the manifest's demand | `TestLoadStaleLockErrors/stale`, `TestSelfHostStaleLockRefused` | refused, names `fern -resolve` |
 | Lock at or above the demand (controls) | `TestLoadStaleLockErrors/at-demand`, `TestLoadStaleLockErrors/above-demand`, `TestSelfHostMvsCachedURLDependency` | loads |
 | Index with no signature file, altered index, signature by another key, malformed signature | `TestResolveSignedIndex`, `TestSelfHostSignedIndexResolve` | refused, no lock written |
-| Index key not `ed25519:` and 64 lowercase hex digits | `TestIndexKey`, `TestSelfHostManifestParity/malformed index key` | refused at the parse boundary |
+| Index key not `ed25519:` and 64 lowercase hex digits | `TestIndexKey`, `TestSelfHostManifestParseParity/malformed index key` | refused at the parse boundary |
 | Signed index rolled back below the serial in the lock | `TestResolveIndexSerial/rolled_back`, `TestSelfHostIndexSerialResolve/signed-rollback` | refused, lock unchanged |
 | Index that lost its serial after a lock recorded one | `TestResolveIndexSerial/serial_removed`, `TestSelfHostIndexSerialResolve/serial-removed` | refused, lock unchanged |
 | Serial with more digits compared as text | `TestResolveIndexSerial/rolled_back,_fewer_digits`, `TestSelfHostIndexSerialResolve/rollback-fewer-digits` | refused, 9 is below 10 |
@@ -114,7 +114,7 @@ The refusals name the file:
 | The index changed, or another key signed it | `index IPATH: the signature in IPATH.sig does not verify against index_key` |
 
 Both loaders print the same words. `TestSelfHostSignedIndexResolve` runs the shipped compiler and the Go oracle over the same six trees and compares their output and their lock.
-`TestResolveSignedIndex` is the Go side alone, and `TestIndexKey` with the `index key` rows of `TestSelfHostManifestParity` pin the key spelling.
+`TestResolveSignedIndex` is the Go side alone, and `TestIndexKey` with the `index key` rows of `TestSelfHostManifestParseParity` pin the key spelling.
 
 ### The index serial
 

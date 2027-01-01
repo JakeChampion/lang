@@ -8,7 +8,7 @@ A `Sim` holds the shell of a program and a `Device` that draws nothing. `start` 
 
 Each function then does what a person does. `tap` and `hold` find an element by the text that it shows, or by what an accessibility service reads for it. `drag` moves a finger, `hold_drag` moves a finger after a long press, and `type_in` types a text into a field. `enter` presses the action key of the keyboard, `key` presses a key of a hardware keyboard, and `back` presses the back key. `after` lets time go by, and `send` gives the program a message with no touch. `place_of` gives the place of an element, for a gesture that starts or ends there.
 
-`finger_down`, `finger_to` and `finger_up` move one finger while the others stay, for an element that takes each finger. The test gives each finger a number.
+`finger_down`, `finger_to` and `finger_up` move one finger while the others stay, for an element that takes each finger. The test gives each finger a number. `pen` moves a pen through places with a pressure, and `fingers_lost` takes each finger away, as Android does for a gesture of the system.
 
 After each event, the simulator draws a frame, as the display does at the next vsync. So the layout that the test reads is the layout that the person sees.
 
@@ -134,16 +134,50 @@ function watched(notes: Notes, fd: i32): bool {
   true
 }
 
+// The tool with the name `w` in a note.
+function tool_of(w: string): ui.Tool {
+  match w {
+    "stylus" => ui.Stylus,
+    "rubber" => ui.Rubber,
+    "mouse" => ui.Mouse,
+    _ => ui.Skin,
+  }
+}
+
+function tool_name(t: ui.Tool): string {
+  match t {
+    ui.Stylus => "stylus",
+    ui.Rubber => "rubber",
+    ui.Mouse => "mouse",
+    ui.Skin => "skin",
+  }
+}
+
+function dot_word(d: ui.Dot): string {
+  [d.ns.to_string(), d.x.to_string(), d.y.to_string(), d.pressure.to_string(), d.tilt.to_string(), d.turn.to_string()].join(",")
+}
+
+function dot_of(w: string): ui.Dot {
+  let v = w.split(",");
+  let at = (k: i32): f64 => if k < v.len() { v[k].parse[f64]().unwrap_or(0.0) } else { 0.0 };
+  ui.Dot { ns: v[0].parse[i64]().unwrap_or(0i64), x: at(1), y: at(2), pressure: at(3), tilt: at(4), turn: at(5) }
+}
+
 // The pointers of the note `name`: a line for each, with its id, its x,
-// its y, and 1 when it is on the screen. The note `pointers` has the
-// pointers of the touch event that the simulator gives now, and the note
-// `fingers` has the fingers that are down between two events.
+// its y, 1 when it is on the screen, its tool, and its places. The note
+// `pointers` has the pointers of the touch event that the simulator gives
+// now, and the note `fingers` has the fingers that are down between two
+// events.
 function pointers(notes: Notes, name: string): ui.Pointer[] {
   let out: ui.Pointer[] = [];
   for line in notes.get(name).split("\n") {
     let w = line.split(" ");
-    if w.len() == 4 {
-      out = out.append(ui.Pointer { id: w[0].parse[i32]().unwrap_or(0), x: w[1].parse[i32]().unwrap_or(0), y: w[2].parse[i32]().unwrap_or(0), down: w[3] == "1" });
+    if w.len() >= 5 {
+      let dots: ui.Dot[] = [];
+      for k in 5..w.len() {
+        dots = dots.append(dot_of(w[k]));
+      }
+      out = out.append(ui.Pointer { id: w[0].parse[i32]().unwrap_or(0), x: w[1].parse[i32]().unwrap_or(0), y: w[2].parse[i32]().unwrap_or(0), down: w[3] == "1", tool: tool_of(w[4]), dots: dots });
     }
   }
   out
@@ -152,7 +186,11 @@ function pointers(notes: Notes, name: string): ui.Pointer[] {
 function pointer_lines(ps: ui.Pointer[]): string {
   let out: string[] = [];
   for p in ps {
-    out = out.append(p.id.to_string() + " " + p.x.to_string() + " " + p.y.to_string() + " " + (if p.down { "1" } else { "0" }));
+    let words = [p.id.to_string(), p.x.to_string(), p.y.to_string(), if p.down { "1" } else { "0" }, tool_name(p.tool)];
+    for d in p.dots {
+      words = words.append(dot_word(d));
+    }
+    out = out.append(words.join(" "));
   }
   out.join("\n")
 }
@@ -352,15 +390,15 @@ function touched[S, M](own s: Sim[S, M], action: i32, ps: ui.Pointer[]): Sim[S, 
   t
 }
 
-// The fingers that are down with the finger `id` at x and y, on the screen
-// or not, and the number of the other fingers.
-function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): (ui.Pointer[], i32) {
+// The fingers that are down with the pointer `q`, on the screen or not, and
+// the number of the other fingers.
+function fingers_with[S, M](s: Sim[S, M], q: ui.Pointer): (ui.Pointer[], i32) {
   let out: ui.Pointer[] = [];
   let found = false;
   for p in pointers(s.notes, "fingers") {
-    if p.id == id {
+    if p.id == q.id {
       found = true;
-      out = out.append(ui.Pointer { id: id, x: x, y: y, down: down });
+      out = out.append(q);
     } else {
       out = out.append(p);
     }
@@ -368,19 +406,24 @@ function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): 
   if found {
     return (out, out.len() - 1);
   }
-  (out.append(ui.Pointer { id: id, x: x, y: y, down: down }), out.len())
+  (out.append(q), out.len())
+}
+
+// The pointer `id` of a finger at x and y.
+function skin[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): ui.Pointer {
+  ui.Pointer { id: id, x: x, y: y, down: down, tool: ui.Skin, dots: [ui.Dot { ...ui.dot(x as f64, y as f64), ns: s.now }] }
 }
 
 // The finger `id` goes down at x and y, while each other finger stays
-// where it is. A test gives each finger that is down a number of its own.
+// where it is.
 pub function finger_down[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
-  let (ps, others) = fingers_with(s, id, x, y, true);
+  let (ps, others) = fingers_with(s, skin(s, id, x, y, true));
   touched(s, if others == 0 { 0 } else { 5 }, ps)
 }
 
-// The finger `id`, which is down, moves to x and y.
+// The finger `id` moves to x and y, while each other finger stays.
 pub function finger_to[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
-  let (ps, _) = fingers_with(s, id, x, y, true);
+  let (ps, _) = fingers_with(s, skin(s, id, x, y, true));
   touched(s, 2, ps)
 }
 
@@ -388,11 +431,33 @@ pub function finger_to[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, 
 pub function finger_up[S, M](own s: Sim[S, M], id: i32): Sim[S, M] {
   for p in pointers(s.notes, "fingers") {
     if p.id == id {
-      let (ps, others) = fingers_with(s, id, p.x, p.y, false);
+      let (ps, others) = fingers_with(s, ui.Pointer { ...p, down: false });
       return touched(s, if others == 0 { 1 } else { 6 }, ps);
     }
   }
   s
+}
+
+// The pen `tool` with the number `id` goes through `dots` in one event, with
+// their places in pixels of the window. It goes down at the first event, and
+// `finger_up` lifts it.
+pub function pen[S, M](own s: Sim[S, M], id: i32, tool: ui.Tool, dots: ui.Dot[]): Sim[S, M] {
+  if dots.len() == 0 {
+    return s;
+  }
+  let at = dots[dots.len() - 1];
+  let known = pointers(s.notes, "fingers").any((p: ui.Pointer): bool => p.id == id);
+  let (ps, others) = fingers_with(s, ui.Pointer { id: id, x: at.x as i32, y: at.y as i32, down: true, tool: tool, dots: dots });
+  touched(s, if known { 2 } else if others == 0 { 0 } else { 5 }, ps)
+}
+
+// Android takes each finger away, as it does for a gesture of the system.
+pub function fingers_lost[S, M](own s: Sim[S, M]): Sim[S, M] {
+  let gone: ui.Pointer[] = [];
+  for p in pointers(s.notes, "fingers") {
+    gone = gone.append(ui.Pointer { ...p, down: false });
+  }
+  touched(s, 3, gone)
 }
 
 // A finger goes down at x and y, and lifts 50 ms later.

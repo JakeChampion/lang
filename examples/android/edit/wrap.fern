@@ -1,0 +1,82 @@
+// The rows of the screen for the lines of a document. A line that is longer
+// than `cols` letters takes more than one row.
+import "std/array";
+import "std/string";
+import "std/utf8";
+import "./document";
+
+// `firsts` has the first row of each line, and then the count of all rows.
+pub struct Wrap { cols: i32, firsts: i32[] }
+
+// The count of the letters of `line`. Most lines have one byte for each
+// letter and fit, so the caller looks at the bytes first.
+function letters(line: string): i32 {
+  line.codepoint_count()
+}
+
+pub function wrap(lines: string[], cols: i32): Wrap {
+  let c = cols.max(1);
+  let out: i32[] = [];
+  let row = 0;
+  for line in lines {
+    out = out.append(row);
+    row += if line.len() <= c { 1 } else { ((letters(line) + c - 1) / c).max(1) };
+  }
+  Wrap { cols: c, firsts: out.append(row) }
+}
+
+// The count of all rows.
+pub function (w: Wrap) rows(): i32 {
+  w.firsts[w.firsts.len() - 1]
+}
+
+// The line that has the row `row`.
+pub function (w: Wrap) line_of(row: i32): i32 {
+  let low = 0;
+  let high = w.firsts.len() - 1;
+  while low + 1 < high {
+    let mid = (low + high) / 2;
+    if w.firsts[mid] <= row {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  low
+}
+
+// The bytes of the first `n` letters of `line`.
+function bytes_of(line: string, n: i32): i32 {
+  if line.is_ascii_only() {
+    return n.min(line.len()).max(0);
+  }
+  let at = 0;
+  let left = n;
+  while left > 0 && at < line.len() {
+    at = utf8.ceil_char_boundary(line, at + 1);
+    left -= 1;
+  }
+  at
+}
+
+// The bytes of `line` that its row `part` shows, from 0.
+pub function (w: Wrap) part(line: string, part: i32): (i32, i32) {
+  (bytes_of(line, part * w.cols), bytes_of(line, (part + 1) * w.cols))
+}
+
+// The row of the place `p`, and its letter in that row. A caret at the end of
+// a full row is at the start of the next row, when the line has one.
+pub function (w: Wrap) cell(lines: string[], p: document.Pos): (i32, i32) {
+  let n = letters(lines[p.line].slice_snap(0, p.col));
+  let first = w.firsts[p.line];
+  let part = (n / w.cols).min(w.firsts[p.line + 1] - first - 1);
+  (first + part, n - part * w.cols)
+}
+
+// The place of the letter `col` of the row `row`, or the nearest place.
+pub function (w: Wrap) place(lines: string[], row: i32, col: i32): document.Pos {
+  let r = row.max(0).min(w.rows() - 1);
+  let line = w.line_of(r);
+  let from = (r - w.firsts[line]) * w.cols;
+  document.Pos { line: line, col: bytes_of(lines[line], from + col.max(0).min(w.cols)) }
+}

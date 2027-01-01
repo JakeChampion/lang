@@ -1,0 +1,376 @@
+// The screen of the editor for the state of page.fern.
+import "std/android/draw";
+import "std/android/icons";
+import "std/android/ui";
+import "std/array";
+import "std/option";
+import "std/string";
+import "./colors";
+import "./document";
+import "./page";
+import "./server";
+import "./wrap";
+
+// The size of the text of a program in sp, and the height of a row as a part
+// of it.
+const SIZE: f64 = 13.0;
+
+const LEADING: f64 = 1.5;
+
+// The empty room between the numbers of the lines and the text, in dp.
+const GUTTER: f64 = 10.0;
+
+// What a row of the text needs: the screen, the rows, and the width of a
+// letter and of the numbers of the lines in dp.
+struct Sheet { s: ui.Screen, w: wrap.Wrap, letter: f64, margin: f64, row: f64 }
+
+function digits(n: i32): i32 {
+  n.to_string().len()
+}
+
+function sheet(m: page.Model, s: ui.Screen): Sheet {
+  let letter = SIZE * s.font * s.letter;
+  let margin = digits(m.doc.lines.len()).max(2) as f64 * letter + GUTTER;
+  let cols = ((s.width() - margin) / letter) as i32;
+  Sheet { s: s, w: wrap.wrap(m.doc.lines, cols.max(8)), letter: letter, margin: margin, row: SIZE * s.font * LEADING }
+}
+
+// `e` at `x` dp from the left of a stack. A program reads from left to right
+// on each phone, so a screen that is right to left counts from its end.
+function at(e: ui.El[page.Msg], x: f64, s: ui.Screen): ui.El[page.Msg] {
+  let spaced = ui.row([ui.box().width(x).height(1.0), e]);
+  let turned = ui.row([e, ui.box().width(x).height(1.0)]);
+  if s.rtl { ui.row([ui.space(), turned.aligned(ui.Center)]).wide().tall() } else { spaced.aligned(ui.Center).tall() }
+}
+
+function mono(s: string): ui.El[page.Msg] {
+  ui.text(s).monospaced().sized(SIZE).clamped(1)
+}
+
+// The color of `ink` in the light and in the dark theme.
+function shade(ink: colors.Ink, dark: bool): ui.Color {
+  match ink {
+    colors.Plain => ui.Ink,
+    colors.Keyword => ui.Pixel(if dark { rgb(197, 153, 255) } else { rgb(120, 40, 190) }),
+    colors.Type => ui.Pixel(if dark { rgb(112, 208, 224) } else { rgb(0, 110, 130) }),
+    colors.Call => ui.Pixel(if dark { rgb(130, 180, 255) } else { rgb(25, 85, 190) }),
+    colors.Number => ui.Pixel(if dark { rgb(255, 180, 110) } else { rgb(170, 75, 0) }),
+    colors.Text => ui.Pixel(if dark { rgb(160, 215, 130) } else { rgb(40, 115, 30) }),
+    colors.Comment => ui.Muted,
+    colors.Sign => ui.Muted,
+  }
+}
+
+function rgb(r: i32, g: i32, b: i32): i32 {
+  draw.rgb(r, g, b)
+}
+
+// The count of letters of the bytes of `line` from `a` to `b`.
+function span(line: string, a: i32, b: i32): i32 {
+  line.slice_snap(a, b.max(a)).codepoint_count()
+}
+
+// The bytes from `a` to `b` of `line` that the row of the bytes from `from`
+// to `to` shows, as the first letter in the row and the count of letters.
+function inside(line: string, from: i32, to: i32, a: i32, b: i32): (i32, i32) {
+  let x = a.max(from).min(to);
+  (span(line, from, x), span(line, x, b.min(to)))
+}
+
+// A box of `n` letters from the letter `col` of a row.
+function marked(h: Sheet, col: i32, n: i32, color: ui.Color, height: f64): ui.El[page.Msg] {
+  at(ui.box().width(n as f64 * h.letter).height(height).background(color), h.margin + col as f64 * h.letter, h.s)
+}
+
+// The part of the selection from `a` to `b` on the line `line`, in bytes.
+function reach(m: page.Model, line: i32, a: document.Pos, b: document.Pos): (i32, i32) {
+  let from = if a.line < line { 0 } else { a.col };
+  let to = if b.line > line { m.doc.lines[line].len() + 1 } else { b.col };
+  (from, to)
+}
+
+// The marks below the text of a row: the line of the caret, the selection
+// and the problems.
+function marks(m: page.Model, h: Sheet, line: i32, from: i32, to: i32): ui.El[page.Msg][] {
+  let text = m.doc.lines[line];
+  let out: ui.El[page.Msg][] = [];
+  if line == m.doc.caret.line && !m.doc.selects() {
+    out = out.append(ui.box().wide().tall().background(ui.Surface));
+  }
+  let (a, b) = m.doc.selection();
+  if m.doc.selects() && a.line <= line && line <= b.line {
+    let (x, y) = reach(m, line, a, b);
+    let (col, n) = inside(text, from, to, x, y);
+    // The end of a line in the selection shows as half a letter.
+    let more = if y > text.len() && to == text.len() { 1 } else { 0 };
+    out = out.append(marked(h, col, n + more, ui.Track, h.row));
+  }
+  for p in m.problems {
+    if p.from.line <= line && line <= p.to.line {
+      let (x, y) = reach(m, line, p.from, p.to);
+      let (col, n) = inside(text, from, to, x, y.max(x + 1));
+      if n > 0 || x >= from && x <= to {
+        let bar = marked(h, col, n.max(1), if p.warning { ui.Primary } else { ui.Error }, 2.0);
+        out = out.append(ui.column([ui.space(), bar.height(2.0)]).wide().tall());
+      }
+    }
+  }
+  out
+}
+
+function number(m: page.Model, h: Sheet, line: i32): ui.El[page.Msg] {
+  let bad = m.problems.any((p: server.Problem): bool => p.from.line == line && !p.warning);
+  let s = (line + 1).to_string();
+  let x = h.margin - GUTTER - s.len() as f64 * h.letter;
+  at(mono(s).colored(if bad { ui.Error } else { ui.Muted }), x, h.s)
+}
+
+// The text of the bytes from `from` to `to` of `line` in its colors. Each
+// piece has its exact place, so the letters stand in columns.
+function pieces(h: Sheet, line: string, from: i32, to: i32): ui.El[page.Msg][] {
+  let out: ui.El[page.Msg][] = [];
+  for s in colors.spans(line) {
+    let a = s.from.max(from);
+    let b = s.to.min(to);
+    if a < b {
+      out = out.append(at(mono(line.slice_snap(a, b)).colored(shade(s.ink, h.s.dark)), h.margin + span(line, from, a) as f64 * h.letter, h.s));
+    }
+  }
+  out
+}
+
+// The caret on the row `row`, when it is there.
+function caret(m: page.Model, h: Sheet, row: i32): ui.El[page.Msg][] {
+  let (r, col) = h.w.cell(m.doc.lines, m.doc.caret);
+  if r != row || m.doc.selects() || m.locked {
+    return [];
+  }
+  [at(ui.box().width(2.0).height(h.row * 0.9).background(ui.Primary), h.margin + col as f64 * h.letter - 1.0, h.s)]
+}
+
+// The place of a finger at `x` dp from the start of the row `row`.
+function place(m: page.Model, h: Sheet, row: i32, x: f64): document.Pos {
+  let left = if h.s.rtl { h.s.width() - x } else { x };
+  h.w.place(m.doc.lines, row, ((left - h.margin) / h.letter).round() as i32)
+}
+
+const HANDLE: f64 = 22.0;
+
+// The empty rows at the end, which let a person scroll the last line up.
+const SPARE: i32 = 10;
+
+// The handle of the end or the start of the selection when the selection
+// ends or starts on the row above `below`. A finger on it moves that end.
+function grip(m: page.Model, h: Sheet, below: i32, end: bool): ui.El[page.Msg][] {
+  let (a, b) = m.doc.selection();
+  let (r, col) = h.w.cell(m.doc.lines, if end { b } else { a });
+  if r + 1 != below || !m.tools || !m.doc.selects() {
+    return [];
+  }
+  let x = h.margin + col as f64 * h.letter - (if end { 0.0 } else { HANDLE });
+  let take = (fs: ui.Finger[]): page.Msg => {
+    if fs.len() == 0 {
+      return page.Dragged(end, if end { b } else { a });
+    }
+    let across = (fs[0].x - 0.5) * HANDLE / h.letter;
+    let down = fs[0].y - 0.5;
+    let turned = if h.s.rtl { 0.0 - across } else { across };
+    page.Dragged(end, h.w.place(m.doc.lines, r + down.round() as i32, col + turned.round() as i32))
+  };
+  [at(ui.box().width(HANDLE).height(h.row).rounded(h.row / 2.0).background(ui.Primary).on_fingers(if end { "end" } else { "start" }, take).described(if end { "the end of the selection" } else { "the start of the selection" }), x, h.s)]
+}
+
+function grips(m: page.Model, h: Sheet, i: i32): ui.El[page.Msg][] {
+  grip(m, h, i, false).concat(grip(m, h, i, true))
+}
+
+// The row `i`, which takes a tap and a long press on each of its letters.
+function touchable(m: page.Model, h: Sheet, i: i32, kids: ui.El[page.Msg][]): ui.El[page.Msg] {
+  ui.stack(kids).justified(ui.Center).wide().tall().on_tap_at((x: f64, _: f64): page.Msg => page.Touched(place(m, h, i, x))).on_long_at((x: f64, _: f64): page.Msg => page.Held(place(m, h, i, x)))
+}
+
+function row(m: page.Model, h: Sheet, i: i32): ui.El[page.Msg] {
+  if i >= h.w.rows() {
+    return touchable(m, h, i, grips(m, h, i));
+  }
+  let line = h.w.line_of(i);
+  let part = i - h.w.firsts[line];
+  let text = m.doc.lines[line];
+  let (from, to) = h.w.part(text, part);
+  let kids = marks(m, h, line, from, to);
+  if part == 0 {
+    kids = kids.append(number(m, h, line));
+  }
+  kids = kids.concat(pieces(h, text, from, to)).concat(caret(m, h, i)).concat(grips(m, h, i));
+  touchable(m, h, i, kids).described(if part == 0 { f"{line + 1}: {text}" } else { text })
+}
+
+function code(m: page.Model, s: ui.Screen): ui.El[page.Msg] {
+  let h = sheet(m, s);
+  let (r, _) = h.w.cell(m.doc.lines, m.doc.caret);
+  ui.list("code", h.w.rows() + SPARE, h.row, (i: i32): ui.El[page.Msg] => row(m, h, i)).reveal(r, m.seek)
+}
+
+function icon(name: string, say: string, color: i32, paint: (draw.Frame, i32, i32, i32, i32) => (), msg: page.Msg): ui.El[page.Msg] {
+  ui.canvas(name + color.to_string(), paint).width(44.0).height(48.0).on_tap(msg).described(say)
+}
+
+function word(label: string, msg: page.Msg): ui.El[page.Msg] {
+  ui.row([ui.text(label).weighted(500).colored(ui.Action)]).centered().padding_xy(12.0, 0.0).height(40.0).on_tap(msg)
+}
+
+// The keys that a phone keyboard has on its second page.
+const SIGNS: string[] = ["\t", "{", "}", "(", ")", "[", "]", ";", ":", "=", ".", ",", "\"", "<", ">", "&", "|", "!", "+", "-", "*", "/", "_", "?", "@"];
+
+function strip(name: string, kids: ui.El[page.Msg][]): ui.El[page.Msg] {
+  ui.row(kids).aligned(ui.Center).wide().height(42.0).background(ui.Surface).scroll(name)
+}
+
+function signs(m: page.Model): ui.El[page.Msg] {
+  let out = [word("Undo", page.Tap(page.Undo)), word("Redo", page.Tap(page.Redo))];
+  for s in SIGNS {
+    let label = if s == "\t" { "Tab" } else { s };
+    out = out.append(ui.row([mono(label).sized(16.0)]).centered().width(if s == "\t" { 52.0 } else { 38.0 }).height(42.0).on_tap(page.Put(s)).described("Insert " + label));
+  }
+  strip("signs", out)
+}
+
+function selection_tools(m: page.Model): ui.El[page.Msg] {
+  let all = [word("Paste", page.Tap(page.Paste)), word("All", page.Tap(page.All)), word("Definition", page.Tap(page.Define)), word("Explain", page.Tap(page.Explain)), word("Outline", page.Show(page.Outline)), word("Format", page.Tap(page.Format)), word("Comment", page.Tap(page.Comment)), word("Indent", page.Tap(page.Deeper)), word("Unindent", page.Tap(page.Shallower))];
+  strip("tools", if m.doc.selects() { [word("Copy", page.Tap(page.Copy)), word("Cut", page.Tap(page.Cut))].concat(all) } else { all })
+}
+
+function offers(m: page.Model): ui.El[page.Msg][] {
+  let fit = m.fitting(20);
+  if fit.len() == 0 {
+    return [];
+  }
+  [strip("offers", fit.map((o: server.Offer): ui.El[page.Msg] => ui.row([mono(o.label), ui.text(o.detail).sized(11.0).colored(ui.Muted).clamped(1)]).aligned(ui.Center).spaced(6.0).padding_xy(12.0, 0.0).height(42.0).on_tap(page.Take(o.label)).described("Complete " + o.label)))]
+}
+
+// The problem of the line of the caret, or the first problem.
+function problem(m: page.Model): ui.El[page.Msg][] {
+  if m.problems.len() == 0 {
+    return [];
+  }
+  let p = m.problems[0];
+  for q in m.problems {
+    if q.from.line == m.doc.caret.line {
+      p = q;
+      break;
+    }
+  }
+  let count = if m.problems.len() > 1 { f" (1 of {m.problems.len()})" } else { "" };
+  [ui.row([ui.text(f"{p.from.line + 1}: {p.message}{count}").sized(13.0).colored(ui.Error).clamped(2).wide()]).aligned(ui.Center).padding_xy(12.0, 6.0).wide().background(ui.Surface).on_tap(page.Show(page.Errors))]
+}
+
+function panel(title: string, kids: ui.El[page.Msg][]): ui.El[page.Msg][] {
+  [ui.column([ui.divider(), ui.row([ui.text(title).weighted(500).wide(), word("Close", page.Show(page.Closed))]).aligned(ui.Center).padding_xy(12.0, 0.0).wide(), ui.column(kids).wide()]).wide().background(ui.Surface)]
+}
+
+// The place at the start of a line of the compiler, such as
+// `/p/a.fern:3:5: error`.
+pub function spot(line: string): Option[(string, document.Pos)] {
+  let parts = line.split(":");
+  if parts.len() < 4 || !parts[0].ends_with(".fern") {
+    return None;
+  }
+  let (Ok(row), Ok(col)) = (parts[1].parse_radix[i32](10), parts[2].parse_radix[i32](10)) else {
+    return None;
+  };
+  Some((parts[0].to_owned(), document.Pos { line: (row - 1).max(0), col: (col - 1).max(0) }))
+}
+
+function console_line(m: page.Model, line: string): ui.El[page.Msg] {
+  let text = mono(line.replace(m.root + "/", "")).clamped(0).wide();
+  match spot(line) {
+    Some((path, p)) => text.colored(ui.Error).on_tap(page.Jump(path, p)),
+    None => text,
+  }
+}
+
+// The most lines of the console that show.
+const LINES: i32 = 400;
+
+function console(m: page.Model): ui.El[page.Msg][] {
+  let all = m.output.split("\n");
+  let kids: ui.El[page.Msg][] = [];
+  for i in (all.len() - LINES).max(0)..all.len() {
+    kids = kids.append(console_line(m, all[i]));
+  }
+  let out = [ui.column(kids).stretched().padding_xy(12.0, 0.0).wide().height(220.0).scroll_at_end("console")];
+  if m.work == page.Running {
+    out = out.append(ui.row([ui.field("input", m.input, "Input for the program").on_edit((s: string): page.Msg => page.Input(s)).on_submit(page.Enter).wide(), word("Send", page.Enter)]).aligned(ui.Center).padding_xy(12.0, 6.0).wide());
+  }
+  let title = match m.work {
+    page.Building => "Building",
+    page.Running => "Running",
+    page.Idle => "Console",
+  };
+  panel(title, out)
+}
+
+function errors(m: page.Model): ui.El[page.Msg][] {
+  let rows = m.problems.map((p: server.Problem): ui.El[page.Msg] => ui.text(f"{p.from.line + 1}: {p.message} {p.code}").colored(if p.warning { ui.Ink } else { ui.Error }).wide().padding_xy(12.0, 10.0).on_tap(page.Goto(p.from)));
+  panel(f"Problems: {m.problems.len()}", [ui.column(rows).stretched().wide().height(200.0).scroll("errors")])
+}
+
+function outline(m: page.Model): ui.El[page.Msg][] {
+  let rows = ui.list("outline", m.symbols.len(), 36.0, (i: i32): ui.El[page.Msg] => {
+    let s = m.symbols[i];
+    ui.row([mono(s.name), ui.text(s.detail).sized(11.0).colored(ui.Muted).clamped(1).wide()]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 0.0).wide().on_tap(page.Goto(document.Pos { line: s.line, col: 0 }))
+  });
+  panel("Outline", [rows.height(260.0)])
+}
+
+function find(m: page.Model): ui.El[page.Msg][] {
+  let count = if m.find == "" { "" } else { m.doc.count(m.find).to_string() };
+  panel("Find " + count, [
+    ui.column([
+      ui.row([ui.field("find", m.find, "Find").on_edit((s: string): page.Msg => page.Seek(s)).on_submit(page.Tap(page.Next)).focus_at(1).wide(), word("Back", page.Tap(page.Previous)), word("Next", page.Tap(page.Next))]).aligned(ui.Center).wide(),
+      ui.row([ui.field("with", m.with, "Replace with").on_edit((s: string): page.Msg => page.With(s)).on_submit(page.Tap(page.Change)).wide(), word("One", page.Tap(page.Change)), word("All", page.Tap(page.ChangeAll))]).aligned(ui.Center).wide(),
+    ]).spaced(6.0).padding_xy(12.0, 6.0).wide(),
+  ])
+}
+
+function below(m: page.Model): ui.El[page.Msg][] {
+  match m.panel {
+    page.Closed => problem(m).concat(offers(m)).append(if m.tools { selection_tools(m) } else { signs(m) }),
+    page.Console => console(m),
+    page.Errors => errors(m),
+    page.Outline => outline(m),
+    page.Find => find(m).append(signs(m)),
+    page.About(t) => panel("Note", [ui.column([mono(t).clamped(0).wide()]).wide().height(160.0).padding_xy(12.0, 0.0).scroll("about")]),
+  }
+}
+
+function bar(m: page.Model, s: ui.Screen): ui.El[page.Msg] {
+  let ink = s.theme.ink;
+  let go = if m.work == page.Idle { icon("run", "Run", s.theme.primary, icons.play(s.theme.primary), page.Tap(page.Run)) } else { word("Stop", page.Tap(page.Halt)) };
+  let tools = [icon("find", "Find", ink, icons.search(ink), page.Show(page.Find)), icon("tools", "Tools", ink, icons.dots(ink, true), page.Tap(page.Tools)), go];
+  let title = m.short(m.path).split("/").last().unwrap_or("");
+  ui.app_bar(title, Some(page.Back), tools).height(52.0)
+}
+
+function editor(m: page.Model, s: ui.Screen): ui.El[page.Msg] {
+  ui.column([bar(m, s), code(m, s)].concat(below(m))).wide().tall()
+}
+
+function files(m: page.Model): ui.El[page.Msg] {
+  let fresh = ui.row([ui.field("name", m.name, "A new file, such as game/main.fern").on_edit((s: string): page.Msg => page.Name(s)).on_submit(page.Create).wide(), word("Create", page.Create)]).aligned(ui.Center).padding_xy(16.0, 0.0).wide();
+  let rows = ui.list("files", m.files.len(), 52.0, (i: i32): ui.El[page.Msg] => {
+    let name = m.files[i];
+    let text: ui.El[page.Msg] = ui.text(name).sized(16.0).clamped(1).wide();
+    let kids = if name == m.marked { [text, word("Delete", page.Remove), word("Keep", page.Mark(""))] } else { [text] };
+    ui.row(kids).aligned(ui.Center).padding_xy(16.0, 0.0).wide().on_tap(page.Open(name)).on_long(page.Mark(name)).described(name)
+  });
+  let note = match m.panel {
+    page.About(t) => panel("Note", [ui.text(t).padding(12.0)]),
+    _ => [],
+  };
+  ui.column([ui.app_bar("Fern Edit", None, []), fresh, rows].concat(note)).wide().tall()
+}
+
+pub function view(m: page.Model, s: ui.Screen): ui.El[page.Msg] {
+  if m.path == "" { files(m) } else { editor(m, s) }
+}

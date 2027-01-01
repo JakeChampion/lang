@@ -1,0 +1,293 @@
+// What the fingers and the pen do on a page. A pen or one finger draws, two
+// fingers move the page and make it larger or smaller, and the other end of a
+// pen erases. This module does no I/O.
+import "core/cmp";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i64";
+import "std/option";
+import "./doc";
+import "./ink";
+
+// The place of the page that is at the top left corner of the window, and the
+// zoom.
+@derive(cmp.Eq)
+pub struct Cam { x: f64, y: f64, zoom: f64 }
+
+const LEAST_ZOOM: f64 = 0.2;
+
+const MOST_ZOOM: f64 = 8.0;
+
+// The box of the page on the window in pixels, and the pixels of one dp.
+@derive(cmp.Eq)
+pub struct View { left: i32, top: i32, w: i32, h: i32, d: f64 }
+
+@derive(cmp.Eq)
+pub enum Tool { Draw(ink.Kind), Wipe }
+
+// `size` is the width of a line of the pen in units of the page.
+@derive(cmp.Eq)
+pub struct Brush { tool: Tool, ink: i32, size: f64 }
+
+// A finger that moves the page, and its place on the window in pixels.
+struct Grip { id: i32, x: f64, y: f64 }
+
+// What the touch does now. `Draws` has the finger, and true for a pen, and the
+// time of the start. `Wipes` has the last place of the eraser, the strokes
+// before it, and the box of those that it erased. `Spent` does nothing until
+// each finger lifts.
+enum Act { Rest, Draws(i32, bool, ink.Stroke, i64), Wipes(i32, ink.Dot, ink.Stroke[], ink.Box), Moves(Grip[]), Spent }
+
+// What changed on the page, for the part that draws it.
+@derive(cmp.Eq)
+pub enum News { Drew(ink.Stroke), Part(ink.Box), All }
+
+// `pen` tells that this person has a pen. Then a finger moves the page, and
+// the palm of the hand draws nothing.
+pub struct Editor { doc: doc.Doc, cam: Cam, brush: Brush, pen: bool, act: Act, news: News[] }
+
+pub function open(d: doc.Doc, cam: Cam, brush: Brush, pen: bool): Editor {
+  Editor { doc: d, cam: cam, brush: brush, pen: pen, act: Rest, news: [All] }
+}
+
+// The stroke that the touch draws now.
+pub function (e: Editor) live(): Option[ink.Stroke] {
+  match e.act {
+    Draws(_, _, s, _) => Some(s),
+    _ => None,
+  }
+}
+
+pub function (e: Editor) moving(): bool {
+  match e.act {
+    Moves(_) => true,
+    _ => false,
+  }
+}
+
+pub function (e: Editor) busy(): bool {
+  match e.act {
+    Rest => false,
+    _ => true,
+  }
+}
+
+// The place on the page of the pixel x, y of the window.
+function place(c: Cam, v: View, x: f64, y: f64): (f64, f64) {
+  let scale = c.zoom * v.d;
+  (c.x + x / scale, c.y + y / scale)
+}
+
+function pixel(v: View, x: f64, y: f64): (f64, f64) {
+  (v.left as f64 + x * (v.w as f64), v.top as f64 + y * (v.h as f64))
+}
+
+// Half the width of the line of a brush for a pen that presses with `pressure`.
+function half(b: Brush, pen: bool, pressure: f64): f64 {
+  match b.tool {
+    Draw(ink.Marker) => b.size * 2.0 + 4.0,
+    Draw(ink.Pen) => b.size / 2.0 * (if pen { 0.3 + 1.1 * pressure.max(0.0).min(1.0) } else { 1.0 }),
+    Wipe => b.size * 2.0 + 6.0,
+  }
+}
+
+// The places of `f` on the page that are at least one pixel away from the
+// place before them.
+function places(e: Editor, v: View, f: ui.Finger, r: (f64) => f64, last: Option[ink.Dot]): ink.Dot[] {
+  let out: ink.Dot[] = [];
+  let before = last;
+  for d in f.dots {
+    let (px, py) = pixel(v, d.x, d.y);
+    let (x, y) = place(e.cam, v, px, py);
+    let now = ink.Dot { x: x, y: y, r: r(d.pressure) };
+    let fresh = true;
+    if let Some(p) = before {
+      // The width follows the pressure slowly, so the line has no steps.
+      now = ink.Dot { ...now, r: p.r * 0.6 + now.r * 0.4 };
+      fresh = (x - p.x).hypot(y - p.y) * e.cam.zoom * v.d >= 1.0;
+    }
+    if fresh {
+      out = out.append(now);
+      before = Some(now);
+    }
+  }
+  out
+}
+
+function is_pen(t: ui.Tool): bool {
+  t != ui.Skin
+}
+
+// The pen among the fingers, or the finger with the number `id`.
+function pen_of(fs: ui.Finger[]): Option[ui.Finger] {
+  fs.find((f: ui.Finger): bool => is_pen(f.tool))
+}
+
+function finger(fs: ui.Finger[], id: i32): Option[ui.Finger] {
+  fs.find((f: ui.Finger): bool => f.id == id)
+}
+
+function with_news(e: Editor, n: News): News[] {
+  e.news.append(n)
+}
+
+// A stroke or the eraser starts at the finger `f`.
+function started(e: Editor, v: View, f: ui.Finger): Editor {
+  let pen = is_pen(f.tool);
+  let b = if f.tool == ui.Rubber { Brush { ...e.brush, tool: Wipe } } else { e.brush };
+  let at = places(e, v, f, (p: f64): f64 => half(b, pen, p), None);
+  if at.len() == 0 {
+    return e;
+  }
+  match b.tool {
+    Wipe => wiped(Editor { ...e, act: Wipes(f.id, at[0], e.doc.strokes, ink.no_box()) }, at),
+    Draw(kind) => {
+      return Editor { ...e, act: Draws(f.id, pen, ink.begin(kind, b.ink).and(at), f.dots[0].ns) };
+    },
+  }
+}
+
+// The eraser moves through the places `at`.
+function wiped(e: Editor, at: ink.Dot[]): Editor {
+  let Wipes(id, last, was, box) = e.act else {
+    return e;
+  };
+  let (from, all, gone) = (last, e.doc.strokes, ink.no_box());
+  for d in at {
+    let (rest, part) = doc.wiped(all, from, d);
+    all = rest;
+    gone = gone.join(part);
+    from = d;
+  }
+  let news = if gone.empty() { e.news } else { with_news(e, Part(gone)) };
+  Editor { ...e, doc: doc.Doc { ...e.doc, strokes: all }, act: Wipes(id, from, was, box.join(gone)), news: news }
+}
+
+// The stroke or the eraser goes on with the finger `f`.
+function gone_on(e: Editor, v: View, f: ui.Finger): Editor {
+  match e.act {
+    Draws(id, pen, s, ns) => {
+      let more = places(e, v, f, (p: f64): f64 => half(e.brush, pen, p), Some(s.dots[s.dots.len() - 1]));
+      return Editor { ...e, act: Draws(id, pen, s.and(more), ns) };
+    },
+    Wipes(_, last, _, _) => wiped(e, places(e, v, f, (p: f64): f64 => last.r, Some(last))),
+    _ => e,
+  }
+}
+
+// The touch ends, and the page keeps what it did.
+function ended(e: Editor): Editor {
+  match e.act {
+    Draws(_, _, s, _) => Editor { ...e, doc: e.doc.drew(s), act: Rest, news: with_news(e, Drew(s)) },
+    Wipes(_, _, was, box) => Editor { ...e, doc: if box.empty() { e.doc } else { e.doc.swapped(was, e.doc.strokes, box) }, act: Rest },
+    _ => Editor { ...e, act: Rest },
+  }
+}
+
+// The touch does not count: the page is as it was before it.
+pub function (e: Editor) lost(): Editor {
+  match e.act {
+    Wipes(_, _, was, box) => Editor { ...e, doc: doc.Doc { ...e.doc, strokes: was }, act: Rest, news: if box.empty() { e.news } else { with_news(e, Part(box)) } },
+    _ => Editor { ...e, act: Rest },
+  }
+}
+
+function grips(v: View, fs: ui.Finger[]): Grip[] {
+  let out: Grip[] = [];
+  for f in fs {
+    let (x, y) = pixel(v, f.x, f.y);
+    out = out.append(Grip { id: f.id, x: x, y: y });
+  }
+  out
+}
+
+// The camera after the fingers moved from `was` to `now`. The place of the
+// page between two fingers stays between them.
+function moved(c: Cam, v: View, was: Grip[], now: Grip[]): Cam {
+  let pairs: (Grip, Grip)[] = [];
+  for g in now {
+    if let Some(old) = was.find((h: Grip): bool => h.id == g.id) {
+      pairs = pairs.append((old, g));
+    }
+  }
+  if pairs.len() == 0 {
+    return c;
+  }
+  let (a0, a1) = pairs[0];
+  let (b0, b1) = pairs[pairs.len().min(2) - 1];
+  let (x0, y0) = place(c, v, (a0.x + b0.x) / 2.0, (a0.y + b0.y) / 2.0);
+  let (wide, now_wide) = ((a0.x - b0.x).hypot(a0.y - b0.y), (a1.x - b1.x).hypot(a1.y - b1.y));
+  let zoom = if wide < 1.0 { c.zoom } else { (c.zoom * now_wide / wide).max(LEAST_ZOOM).min(MOST_ZOOM) };
+  let scale = zoom * v.d;
+  Cam { x: x0 - (a1.x + b1.x) / 2.0 / scale, y: y0 - (a1.y + b1.y) / 2.0 / scale, zoom: zoom }
+}
+
+// A second finger that comes in this time moves the page, and the line of the
+// first one goes away.
+const SECOND_NS: i64 = 250000000i64;
+
+// The fingers `fs` are on the page now.
+pub function (e: Editor) touch(v: View, fs: ui.Finger[]): Editor {
+  if fs.len() == 0 {
+    return ended(e);
+  }
+  if let Some(p) = pen_of(fs) {
+    return e.penned(v, p);
+  }
+  match e.act {
+    Rest => if e.pen || fs.len() > 1 { Editor { ...e, act: Moves(grips(v, fs)) } } else { started(e, v, fs[0]) },
+    Moves(was) => {
+      let now = grips(v, fs);
+      return Editor { ...e, cam: moved(e.cam, v, was, now), act: Moves(now) };
+    },
+    Spent => e,
+    Draws(id, pen, _, ns) => {
+      let Some(f) = finger(fs, id) else {
+        // The pen lifted, and the palm is still there.
+        return Editor { ...ended(e), act: Spent };
+      };
+      if fs.len() == 1 || pen {
+        return gone_on(e, v, f);
+      }
+      let late = fs.any((g: ui.Finger): bool => g.dots.len() > 0 && g.dots[g.dots.len() - 1].ns - ns > SECOND_NS);
+      let rest = if late { ended(e) } else { e };
+      return Editor { ...rest, act: Moves(grips(v, fs)) };
+    },
+    Wipes(id, _, _, _) => match finger(fs, id) {
+      Some(f) => gone_on(e, v, f),
+      None => Editor { ...ended(e), act: Spent },
+    },
+  }
+}
+
+// The pen `p` is on the page. What a finger did before it is the palm.
+function (e: Editor) penned(v: View, p: ui.Finger): Editor {
+  let goes_on = match e.act {
+    Draws(id, _, _, _) | Wipes(id, _, _, _) => id == p.id,
+    _ => false,
+  };
+  if goes_on { gone_on(e, v, p) } else { started(Editor { ...e.lost(), pen: e.pen || p.tool != ui.Mouse }, v, p) }
+}
+
+pub function (e: Editor) undo(): Editor {
+  let (d, box) = e.doc.undo();
+  Editor { ...e, doc: d, news: with_news(e, Part(box)) }
+}
+
+pub function (e: Editor) redo(): Editor {
+  let (d, box) = e.doc.redo();
+  Editor { ...e, doc: d, news: with_news(e, Part(box)) }
+}
+
+// The camera that shows the box `b` in the whole of the view.
+pub function around(b: ink.Box, v: View): Cam {
+  if b.empty() {
+    return Cam { x: 0.0, y: 0.0, zoom: 1.0 };
+  }
+  let edge = 24.0;
+  let (w, h) = (b.x1 - b.x0 + 2.0 * edge, b.y1 - b.y0 + 2.0 * edge);
+  let zoom = ((v.w as f64 / w).min(v.h as f64 / h) / v.d).max(LEAST_ZOOM).min(1.0);
+  let scale = zoom * v.d;
+  Cam { x: (b.x0 + b.x1) / 2.0 - (v.left as f64 + v.w as f64 / 2.0) / scale, y: (b.y0 + b.y1) / 2.0 - (v.top as f64 + v.h as f64 / 2.0) / scale, zoom: zoom }
+}

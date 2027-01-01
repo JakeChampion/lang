@@ -1,0 +1,183 @@
+// A page of a note: its strokes, the steps back and forward, and its file.
+import "core/cmp";
+import "std/binary";
+import "std/array";
+import "std/f32";
+import "std/i32";
+import "std/result";
+import "std/utf8";
+import "./ink";
+
+// A change of the page. `Swapped` has the strokes before and after it, and
+// the part of the page that it changed.
+enum Step { Drew(ink.Stroke), Swapped(ink.Stroke[], ink.Stroke[], ink.Box) }
+
+pub struct Doc { strokes: ink.Stroke[], past: Step[], next: Step[] }
+
+// The most steps back that a page keeps.
+const STEPS: i32 = 200;
+
+pub function empty(): Doc {
+  Doc { strokes: [], past: [], next: [] }
+}
+
+pub function of(strokes: ink.Stroke[]): Doc {
+  Doc { ...empty(), strokes: strokes }
+}
+
+function kept(past: Step[], s: Step): Step[] {
+  let out = if past.len() >= STEPS { past.drop(1) } else { past };
+  out.append(s)
+}
+
+// The page with one more stroke.
+pub function (d: Doc) drew(s: ink.Stroke): Doc {
+  let Doc { strokes, past, next: _ } = d;
+  Doc { strokes: strokes.append(s), past: kept(past, Drew(s)), next: [] }
+}
+
+// The page with the strokes `now`. `was` are the strokes before the gesture,
+// and `box` has each change.
+pub function (d: Doc) swapped(was: ink.Stroke[], now: ink.Stroke[], box: ink.Box): Doc {
+  let Doc { strokes: _, past, next: _ } = d;
+  Doc { strokes: now, past: kept(past, Swapped(was, now, box)), next: [] }
+}
+
+pub function (d: Doc) can_undo(): bool {
+  d.past.len() > 0
+}
+
+pub function (d: Doc) can_redo(): bool {
+  d.next.len() > 0
+}
+
+// The page before its last change, and the part that is different.
+pub function (d: Doc) undo(): (Doc, ink.Box) {
+  let Doc { strokes, past, next } = d;
+  if past.len() == 0 {
+    return (Doc { strokes: strokes, past: past, next: next }, ink.no_box());
+  }
+  let s = past[past.len() - 1];
+  let rest = past.drop_last(1);
+  match s {
+    Drew(one) => (Doc { strokes: strokes.drop_last(1), past: rest, next: next.append(s) }, one.box),
+    Swapped(was, _, box) => (Doc { strokes: was, past: rest, next: next.append(s) }, box),
+  }
+}
+
+// The page with the last step back done again, and the part that is different.
+pub function (d: Doc) redo(): (Doc, ink.Box) {
+  let Doc { strokes, past, next } = d;
+  if next.len() == 0 {
+    return (Doc { strokes: strokes, past: past, next: next }, ink.no_box());
+  }
+  let s = next[next.len() - 1];
+  let rest = next.drop_last(1);
+  match s {
+    Drew(one) => (Doc { strokes: strokes.append(one), past: past.append(s), next: rest }, one.box),
+    Swapped(_, now, box) => (Doc { strokes: now, past: past.append(s), next: rest }, box),
+  }
+}
+
+// The strokes that an eraser from `a` to `b` does not touch, and the box of
+// the others.
+pub function wiped(strokes: ink.Stroke[], a: ink.Dot, b: ink.Dot): (ink.Stroke[], ink.Box) {
+  let out: ink.Stroke[] = [];
+  let gone = ink.no_box();
+  for s in strokes {
+    if s.touched(a, b) {
+      gone = gone.join(s.box);
+    } else {
+      out = out.append(s);
+    }
+  }
+  (out, gone)
+}
+
+pub function bounds(strokes: ink.Stroke[]): ink.Box {
+  let out = ink.no_box();
+  for s in strokes {
+    out = out.join(s.box);
+  }
+  out
+}
+
+// A note as its file has it. `changed` is the time of the last change in ms
+// since 1970.
+@derive(cmp.Eq)
+pub struct File { title: string, changed: i64, strokes: ink.Stroke[] }
+
+const MAGIC: string = "FernInk1";
+
+function real(own out: u8[], v: f64): u8[] {
+  binary.append_u32_le(out, f32_bits(v as f32) as u32)
+}
+
+pub function written(f: File): u8[] {
+  let name = f.title.bytes();
+  let out = binary.append_u32_le(MAGIC.bytes(), name.len() as u32);
+  out = binary.append_u64_le(binary.append_bytes(out, name), f.changed as u64);
+  out = binary.append_u32_le(out, f.strokes.len() as u32);
+  for s in f.strokes {
+    let kind = match s.kind {
+      ink.Pen => 0u32,
+      ink.Marker => 1u32,
+    };
+    out = binary.append_u32_le(binary.append_u32_le(binary.append_u32_le(out, kind), s.ink as u32), s.dots.len() as u32);
+    for d in s.dots {
+      out = real(real(real(out, d.x), d.y), d.r);
+    }
+  }
+  out
+}
+
+// A count in the file. None when the rest of the file is too short for that
+// many parts of `size` bytes.
+function count(b: [u8], at: i32, size: i32): Option[i32] {
+  let n = binary.read_u32_le(b, at).ok()? as i64;
+  if n * (size as i64) > (b.len() - at - 4) as i64 {
+    return None;
+  }
+  Some(n as i32)
+}
+
+function real_at(b: [u8], at: i32): Option[f64] {
+  let v = f32_from_bits(binary.read_u32_le(b, at).ok()? as i32) as f64;
+  if v.is_finite() { Some(v) } else { None }
+}
+
+// The title and the time at the start of a file, and the place after them.
+function start(b: [u8]): Option[(string, i64, i32)] {
+  let m = MAGIC.len();
+  if b.len() < m || utf8.from_bytes_lossy(b[0:m]) != MAGIC {
+    return None;
+  }
+  let at = m + 4 + count(b, m, 1)?;
+  Some((utf8.from_bytes_lossy(b[m + 4:at]), binary.read_u64_le(b, at).ok()? as i64, at + 8))
+}
+
+// The title of the note and the time of its last change.
+pub function head(b: [u8]): Option[(string, i64)] {
+  let (title, changed, _) = start(b)?;
+  Some((title, changed))
+}
+
+// The note in the bytes of a file, or None when they are not a whole note.
+pub function read(b: [u8]): Option[File] {
+  let (title, changed, at) = start(b)?;
+  let n = count(b, at, 12)?;
+  at += 4;
+  let strokes: ink.Stroke[] = [];
+  for _ in 0..n {
+    let kind = if binary.read_u32_le(b, at).ok()? == 1u32 { ink.Marker } else { ink.Pen };
+    let s = ink.begin(kind, binary.read_u32_le(b, at + 4).ok()? as i32);
+    let dots = count(b, at + 8, 12)?;
+    at += 12;
+    for _ in 0..dots {
+      s = s.to(ink.Dot { x: real_at(b, at)?, y: real_at(b, at + 4)?, r: real_at(b, at + 8)? });
+      at += 12;
+    }
+    strokes = strokes.append(s);
+  }
+  Some(File { title: title, changed: changed, strokes: strokes })
+}

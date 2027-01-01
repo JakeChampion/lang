@@ -92,7 +92,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"tcp_listen_with_u8",
 		"tcp_connect_with_u8",
 		"tcp_recv_into_u8",
-		"proc_exec",
+		"proc_exec_as",
 		"proc_fork",
 		"tcp_send_bytes_u8",
 		"print_str", "putchar", "eprint_str",

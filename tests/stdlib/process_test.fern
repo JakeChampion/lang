@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/test";
 import "std/process";
 import "std/errno";
@@ -167,6 +168,23 @@ function test_spawn_exchange(): test.TestOutcome {
 }
 
 // A program that does not start is an error, and leaves no descriptor open.
+// The child gets the new environment and starts in the directory. A
+// directory that is not there gives an error.
+function test_spawn_in(): test.TestOutcome {
+  let Ok(c) = process.spawn_in("sh", ["-c", "echo $FERN_TEST_NAME $PWD; test -n \"$PATH\" && echo path"], ["FERN_TEST_NAME=value"], "/") else {
+    return test.fail("spawn_in");
+  };
+  let Ok(out) = io.read_all_bytes(c.stdout) else {
+    return test.fail("read");
+  };
+  let status = match process.finish(c) { Ok(end) => end.code(), Err(_) => -1 };
+  let missing = match process.spawn_in("sh", [], [], "/no-such-directory-of-the-test") {
+    Ok(_) => "started",
+    Err(_) => "refused",
+  };
+  test.assert_eq(text(out) + f"{status} {missing}", "value /\npath\n0 refused")
+}
+
 function test_spawn_errors_and_descriptors(): test.TestOutcome {
   let Ok(probe) = filesystem.reader("/dev/null") else {
     return test.fail("first probe");
@@ -266,6 +284,7 @@ function main(): i32 {
   r = r.it("argument 0 and the environment", test_argument_zero_and_environment);
   r = r.it("spawn exchange", test_spawn_exchange);
   r = r.it("spawn errors and descriptors", test_spawn_errors_and_descriptors);
+  r = r.it("spawn with an environment and a directory", test_spawn_in);
   r = r.it("spawn in a cell", test_spawn_in_cell);
   r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
   r = r.it("a short read gives its bytes", test_short_read);

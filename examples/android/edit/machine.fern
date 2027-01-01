@@ -1,0 +1,142 @@
+// The two processes of the editor, while they run: the language server, and
+// a build or a program on its terminal. `watch` asks for the message of the
+// number when the descriptor has bytes. It makes no Android call, so the
+// host tests the editor with its own compiler.
+import "std/log";
+import "std/process";
+import "std/process/child";
+import "std/pty";
+import "std/result";
+import "std/signal";
+import "std/string";
+import "./page";
+import "./tools";
+
+pub struct Machine { kit: tools.Kit, server: Cell[Option[process.Child]], terminal: Cell[Option[pty.Child]], watch: (i32, i32) => (), unwatch: (i32) => () }
+
+// The numbers of the server and of the terminal.
+pub const SERVER: i32 = 0;
+
+pub const TERMINAL: i32 = 1;
+
+pub function machine(kit: tools.Kit, watch: (i32, i32) => (), unwatch: (i32) => ()): Machine {
+  Machine { kit: kit, server: cell_new(None), terminal: cell_new(None), watch: watch, unwatch: unwatch }
+}
+
+pub function (m: Machine) serve(): () {
+  match m.kit.serve() {
+    Ok(c) => {
+      m.watch(c.stdout.fd, SERVER);
+      m.server.set(Some(c));
+      log.info("edit: the server runs");
+    },
+    Err(e) => {
+      log.warn("edit: the server did not start: " + e.message());
+    }
+  }
+}
+
+// Stops the server and frees its memory.
+pub function (m: Machine) unserve(): () {
+  if let Some(c) = m.server.replace(None) {
+    m.unwatch(c.stdout.fd);
+    let _ = signal.send(c.pid, signal.SIGKILL);
+    let _ = process.finish(c);
+    log.info("edit: the server stopped");
+  }
+}
+
+// Sends `text` to the server, and gives what it wrote in the meantime.
+pub function (m: Machine) tell(text: string): u8[] {
+  match m.server.get() {
+    Some(c) => tools.tell(c, text.bytes()),
+    None => [],
+  }
+}
+
+function (m: Machine) served(): Option[page.Msg] {
+  let c = m.server.get()?;
+  let bytes = tools.heard(c);
+  if bytes.len() > 0 {
+    return Some(page.Heard(bytes));
+  }
+  m.unserve();
+  Some(page.Lost)
+}
+
+function (m: Machine) hold(c: pty.Child): () {
+  m.watch(c.output.fd, TERMINAL);
+  m.terminal.set(Some(c));
+}
+
+// Starts a build. The result is "" or the cause of a failure.
+pub function (m: Machine) build(path: string): string {
+  match m.kit.build(path) {
+    Ok(c) => {
+      m.hold(c);
+      ""
+    },
+    Err(e) => "The build did not start: " + e.message(),
+  }
+}
+
+// Starts the program of the last build, as `build` does.
+pub function (m: Machine) start(path: string): string {
+  match m.kit.start(path) {
+    Ok((c, slow)) => {
+      m.hold(c);
+      log.info(f"edit: the program runs, interpreted {slow}");
+      ""
+    },
+    Err(e) => "The program did not start: " + e.message(),
+  }
+}
+
+// Closes the terminal and gives the end of its program.
+function (m: Machine) finished(): Option[child.Exit] {
+  pty.finish(m.terminal.replace(None)?).ok()
+}
+
+// The next output of the build or of the program. At the end, its status is
+// the number of the signal that stopped it and 128, as a shell gives it. A
+// program that closed its terminal and still runs stops here, because
+// nothing of it shows.
+function (m: Machine) printed(): Option[page.Msg] {
+  let c = m.terminal.get()?;
+  let bytes = pty.read(c, 65536);
+  if bytes.len() > 0 {
+    return Some(page.Printed(bytes));
+  }
+  m.unwatch(c.output.fd);
+  let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
+  let status = match m.finished() { Some(end) => end.code(), None => 0 };
+  log.info(f"edit: ended {status}");
+  Some(page.Ended(status))
+}
+
+// The message of the process with the number `which`, whose descriptor has
+// bytes or is at its end.
+pub function (m: Machine) heard(which: i32): Option[page.Msg] {
+  if which == SERVER { m.served() } else { m.printed() }
+}
+
+// Sends `line` to the program.
+pub function (m: Machine) feed(line: string): () {
+  if let Some(c) = m.terminal.get() {
+    let _ = c.input.write(line);
+  }
+}
+
+// Stops the program and each process that it started.
+pub function (m: Machine) stop(): () {
+  if let Some(c) = m.terminal.get() {
+    let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
+  }
+}
+
+// Stops the two processes.
+pub function (m: Machine) close(): () {
+  m.stop();
+  let _ = m.finished();
+  m.unserve();
+}

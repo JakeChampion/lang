@@ -1,0 +1,35 @@
+// Think of a number, and the program finds it. Answer with h when its
+// number is too high, l when it is too low, and y when it is right.
+import "std/io";
+import "std/string";
+
+function answer(guess: i32): string {
+  print(f"Is it {guess}? (h, l or y)");
+  match io.read_line(stdin()) {
+    Ok(Some(line)) => line.trim().to_owned(),
+    _ => "y",
+  }
+}
+
+function main(): i32 {
+  print("Think of a number from 1 to 100.");
+  let low = 1;
+  let high = 100;
+  let count = 0;
+  while low <= high {
+    let guess = (low + high) / 2;
+    count += 1;
+    let said = answer(guess);
+    if said == "y" {
+      print(f"Found it after {count} questions.");
+      return 0;
+    }
+    if said == "h" {
+      high = guess - 1;
+    } else {
+      low = guess + 1;
+    }
+  }
+  print("That number does not exist.");
+  1
+}

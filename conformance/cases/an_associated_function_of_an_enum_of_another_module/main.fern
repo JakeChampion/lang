@@ -1,0 +1,12 @@
+// An associated function of an enum is not one of its variants: its name does
+// not take the prefix of the module, also where a function of the module has
+// the same name.
+
+import "./modes";
+
+function main(): i32 {
+  print(modes.level(modes.Mode.start(7)).to_string());
+  print(modes.level(modes.Mode.On(5)).to_string());
+  print(modes.both().to_string());
+  0
+}

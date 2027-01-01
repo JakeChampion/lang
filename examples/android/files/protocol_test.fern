@@ -1327,8 +1327,8 @@ function names_text(r: Result[string[], string]): string {
 // stays where the picture fills the box. One finger moves a large
 // picture. One finger across the whole picture asks for the next one.
 function test_zoom(): test.TestOutcome {
-  let two = (ax: f64, bx: f64): ui.Finger[] => [ui.Finger { id: 1, x: ax, y: 0.5 }, ui.Finger { id: 2, x: bx, y: 0.5 }];
-  let one = (x: f64): ui.Finger[] => [ui.Finger { id: 1, x: x, y: 0.5 }];
+  let two = (ax: f64, bx: f64): ui.Finger[] => [ui.finger(1, ax, 0.5), ui.finger(2, bx, 0.5)];
+  let one = (x: f64): ui.Finger[] => [ui.finger(1, x, 0.5)];
   let near = (v: f64): string => ((v * 1000.0).round() / 1000.0).to_string();
   let (down, s0) = zoom.touched(zoom.whole(), two(0.4, 0.6));
   let (wide, s1) = zoom.touched(down, two(0.3, 0.7));

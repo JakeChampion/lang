@@ -1,0 +1,7 @@
+main.fern:13:3: error[E003]: variable "a": expected f64, got i32
+main.fern:14:3: error[E003]: variable "b": expected f64, got i32
+main.fern:15:11: error[E031]: if-expression branches differ: i32 vs f64
+main.fern:16:11: error[E031]: if-expression branches differ: f64 vs i32
+main.fern:17:22: error[E034]: array element: expected i32, got f64
+main.fern:18:18: error[E038]: argument 1 to "pick": expected f64, got i32
+main.fern:19:11: error[E031]: if-expression branches differ: Option[i32] vs Option[f64]

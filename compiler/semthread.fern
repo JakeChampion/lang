@@ -206,53 +206,41 @@ function decided_term(f: ssasem.Func, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm
     return t;
   }
   let d = outcome(f, s, s.head[bi], no_facts(), t.cond);
-  if d == 1 {
-    return ssa.t_br(t.t);
-  }
-  if d == 0 {
-    return ssa.t_br(t.f);
-  }
-  t
+  match d { condition.Holds => ssa.t_br(t.t), condition.Fails => ssa.t_br(t.f), condition.Unknown => t }
 }
 
-function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): i32 {
+function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): condition.Truth {
   let c = through_copies(s.defs, cond);
   if c.kind_tag == ssa.ConstBoolIns {
-    if c.imm != 0 {
-      return 1;
-    }
-    return 0;
+    return if c.imm != 0 { condition.Holds } else { condition.Fails };
   }
   verdict(f, s, h, path, test_of(f, s.defs, cond))
 }
 
 // Whether the condition of the test `q` holds with the facts at `h` and of
-// `path`: 1, 0, or -1 when they do not tell.
-function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): i32 {
+// `path`.
+function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): condition.Truth {
   if !q.ok {
-    return -1;
+    return condition.Unknown;
   }
   let d = constant_says(f, s.defs, q);
-  if d < 0 {
+  if d == condition.Unknown {
     d = decide(f, s.facts, s.index, h, path, q);
   }
-  if d < 0 || q.yes {
-    return d;
-  }
-  1 - d
+  if q.yes { d } else { condition.invert(d) }
 }
 
 // What a test of a constant gives: an i32 constant has its comparison, and a
-// float constant is not NaN. -1 when the value of the test is not a constant.
-function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): i32 {
+// float constant is not NaN.
+function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): condition.Truth {
   if q.asks == AsksVariant || q.path != "" || q.root < 0 || q.root >= defs.len() {
-    return -1;
+    return condition.Unknown;
   }
   let c = defs[q.root];
   if q.asks == AsksNaN {
-    return if float_constant(f, c) { 0 } else { -1 };
+    return if float_constant(f, c) { condition.Fails } else { condition.Unknown };
   }
-  if small_constant(f, c) { compare_says(ast.EqOp, c.imm, q.op, q.k) } else { -1 }
+  if small_constant(f, c) { compare_says(ast.EqOp, c.imm, q.op, q.k) } else { condition.Unknown }
 }
 
 function float_constant(f: ssasem.Func, ins: ssa.SInst): bool {
@@ -294,10 +282,10 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
       next = b.term.target;
     } else if only_tests(f, s, b) {
       let d = outcome(f, s, h, path, b.term.cond);
-      if d >= 0 {
-        path = with_fact(path, test_of(f, s.defs, b.term.cond), d == 1, -1);
+      if d != condition.Unknown {
+        path = with_fact(path, test_of(f, s.defs, b.term.cond), d == condition.Holds, -1);
         next = b.term.f;
-        if d == 1 {
+        if d == condition.Holds {
           next = b.term.t;
         }
       }
@@ -456,12 +444,12 @@ function negated(op: ast.Operator): ast.Operator {
 
 // Whether `x op k` holds for each x that the fact `x fop fk` allows: 1 when
 // it holds for each, 0 when it holds for none, -1 when the fact cannot tell.
-function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): i32 {
+function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): condition.Truth {
   if fop == ast.NeOp {
     if k != fk || op != ast.EqOp && op != ast.NeOp {
-      return -1;
+      return condition.Unknown;
     }
-    return if op == ast.NeOp { 1 } else { 0 };
+    return if op == ast.NeOp { condition.Holds } else { condition.Fails };
   }
   let lo: i64 = -2147483648;
   let hi: i64 = 2147483647;
@@ -479,7 +467,7 @@ function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): i32
     hi = x;
   }
   if lo > hi {
-    return -1;
+    return condition.Unknown;
   }
   let c = condition.compare_interval(lo, hi, k as i64);
   if op == ast.LtOp {
@@ -489,19 +477,15 @@ function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): i32
     return c.less_equal;
   }
   if op == ast.GtOp {
-    return not_known(c.less_equal);
+    return condition.invert(c.less_equal);
   }
   if op == ast.GeOp {
-    return not_known(c.less);
+    return condition.invert(c.less);
   }
   if op == ast.EqOp {
     return c.equal;
   }
-  not_known(c.equal)
-}
-
-function not_known(v: i32): i32 {
-  if v < 0 { -1 } else { 1 - v }
+  condition.invert(c.equal)
 }
 
 struct Key { root: i32, path: string }
@@ -597,13 +581,13 @@ function fact_index(facts: Facts): FactIndex {
 
 // `decide` with the facts at `h`, when one fact is sufficient. The nearest
 // fact that tells gives the answer.
-function indexed_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
+function indexed_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): condition.Truth {
   let best = -1;
-  let d = -1;
+  let d = condition.Unknown;
   let at = ix.strong[h];
   while at >= 0 {
     let says = fact_says(facts, at, q);
-    if says >= 0 {
+    if says != condition.Unknown {
       best = at;
       d = says;
       break;
@@ -618,22 +602,22 @@ function indexed_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
   while i >= 0 {
     if ix.ne.names[i] == key && facts.path[i] == q.path && ix.pos[i] <= ix.pos[h] && ix.pos[h] < ix.pos[i] + ix.size[i] && (best < 0 || ix.pos[i] > ix.pos[best]) {
       best = i;
-      d = if q.op == ast.NeOp { 1 } else { 0 };
+      d = if q.op == ast.NeOp { condition.Holds } else { condition.Fails };
     }
     i = ix.ne.next[i];
   }
   d
 }
 
-function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts, q: Test): i32 {
+function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts, q: Test): condition.Truth {
   let ruled: string[] = [];
   let i = path.root.len() - 1;
   while i >= 0 {
     let d = fact_says(path, i, q);
-    if d >= 0 {
+    if d != condition.Unknown {
       return d;
     }
-    if d == -2 {
+    if rules_out(path, i, q) {
       ruled = ruled.append(path.variant[i]);
     }
     i -= 1;
@@ -642,7 +626,7 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
   let at = h;
   if q.asks != AsksNaN && ix.strong.len() > 0 && h >= 0 {
     let d = indexed_decided(facts, ix, h, q);
-    if d >= 0 {
+    if d != condition.Unknown {
       return d;
     }
     // Only a full list of the other variants tells more.
@@ -653,58 +637,56 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
   let hops = 0;
   while at >= 0 && hops < facts.up.len() {
     let d = fact_says(facts, at, q);
-    if d >= 0 {
+    if d != condition.Unknown {
       return d;
     }
-    if d == -2 {
+    if rules_out(facts, at, q) {
       ruled = ruled.append(facts.variant[at]);
     }
     at = facts.up[at];
     hops += 1;
   }
   if ruled.len() == 0 || e < 0 {
-    return -1;
+    return condition.Unknown;
   }
   if ruled.len() + 1 < f.enums.list[e].variants.len() {
-    return -1;
+    return condition.Unknown;
   }
   for v in f.enums.list[e].variants {
     if v.name != q.variant && util.index_of_str(ruled, v.name) < 0 {
-      return -1;
+      return condition.Unknown;
     }
   }
-  1
+  condition.Holds
 }
 
 // What fact i tells of a comparison or of a NaN test of the same value.
-function scalar_fact_says(facts: Facts, i: i32, q: Test): i32 {
+function scalar_fact_says(facts: Facts, i: i32, q: Test): condition.Truth {
   if facts.asks[i] != q.asks {
-    return -1;
+    return condition.Unknown;
   }
   if q.asks == AsksNaN {
-    return if facts.is[i] { 1 } else { 0 };
+    return if facts.is[i] { condition.Holds } else { condition.Fails };
   }
   let fop = if facts.is[i] { facts.op[i] } else { negated(facts.op[i]) };
   compare_says(fop, facts.k[i], q.op, q.k)
 }
 
-function fact_says(facts: Facts, i: i32, q: Test): i32 {
+function fact_says(facts: Facts, i: i32, q: Test): condition.Truth {
   if facts.root[i] != q.root || facts.path[i] != q.path {
-    return -1;
+    return condition.Unknown;
   }
   if facts.asks[i] != AsksVariant || q.asks != AsksVariant {
     return scalar_fact_says(facts, i, q);
   }
-  if facts.is[i] {
-    if facts.variant[i] == q.variant {
-      return 1;
-    }
-    return 0;
-  }
-  if facts.variant[i] == q.variant {
-    return 0;
-  }
-  -2
+  let same = facts.variant[i] == q.variant;
+  condition.truth(facts.is[i] && same, facts.is[i] || same)
+}
+
+// Whether fact i, which does not decide the test `q`, tells that the value is
+// not one of the other variants.
+function rules_out(facts: Facts, i: i32, q: Test): bool {
+  facts.asks[i] == AsksVariant && q.asks == AsksVariant && facts.root[i] == q.root && facts.path[i] == q.path
 }
 
 function block_facts(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom): Seen {
@@ -1959,10 +1941,10 @@ function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, p: i32, ti
   }
   let h = s.head[s.at[g.blocks[ji].preds[p]]];
   let d = verdict(f, s, h, no_facts(), test_from(s.defs, g.blocks[ji], p, test_of(f, s.defs, tb.term.cond)));
-  if d < 0 {
+  if d == condition.Unknown {
     return -1;
   }
-  let next = if d == 1 { tb.term.t } else { tb.term.f };
+  let next = if d == condition.Holds { tb.term.t } else { tb.term.f };
   if next == g.entry || ssa.has_phi(g.blocks[s.at[next]]) {
     return -1;
   }

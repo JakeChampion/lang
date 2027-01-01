@@ -1,4 +1,5 @@
 // The options, the pattern, the ignore rules and the output of the rg port.
+import "std/builder";
 import "std/test";
 import "std/pcre";
 import "std/regex";
@@ -237,14 +238,13 @@ function run_from(args: string[], text: string, src: search.Source): string {
 // then the error of the matcher, then the exit status.
 function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: search.Source): string {
   let p = search.printer(o, false, false, o.paths.len() <= 1);
-  let h = buf_new(256);
+  let h = builder.new(256);
   let first = search.search(p, re, text, "a", src, h, false);
   let e = re.take_error();
   if e != "" {
-    buf_push(h, e + "|");
+    h.push(e + "|");
   }
-  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
-  buf_free(h);
+  let out = unsafe { string_from_bytes_unchecked(h.take_bytes()) };
   if first.matched {
     return out + "0";
   }
@@ -327,12 +327,11 @@ function test_separator_between_files(): test.TestOutcome {
   };
   let re = matcher.of_regex(rx);
   let p = search.printer(o, false, false, false);
-  let h = buf_new(256);
+  let h = builder.new(256);
   let first = search.search(p, re, "x\n", "a", MAPPED, h, false);
   let second = search.search(p, re, "foo\nbar\n", "b", MAPPED, h, first.written);
   let third = search.search(p, re, "foo\n", "c", MAPPED, h, second.written);
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   test.assert_true(!first.matched && second.matched && third.written && out == "b:foo\nb-bar\n--\nc:foo\n")
 }
 
@@ -767,10 +766,9 @@ function link_of(format: string): string {
   match hyperlink.parse(format) {
     Ok(f) => {
       let g = hyperlink.Format { ...f, host: "h", wsl: "w" };
-      let h = buf_new(64);
+      let h = builder.new(64);
       hyperlink.push_open(h, g, "/a%20b", 3, 0);
-      let link = buf_take(h);
-      buf_free(h);
+      let link = h.take();
       return link.replace("\x1b", "E");
     },
     Err(why) => {
