@@ -1,0 +1,102 @@
+// The mouse of a console. A finger that moves on the picture moves the mouse,
+// and a tap is a click of its left button. The app gives the machine each
+// move in one word.
+
+// The word of a console with no mouse.
+pub const NONE: i32 = 0;
+
+const HERE: i32 = 1 << 30;
+
+const CLICKS: i32 = 1 << 29;
+
+// The most that one word moves the mouse, on each axis.
+const MOST: i32 = 511;
+
+pub struct Move { x: i32, y: i32, clicks: bool }
+
+function within(v: i32, most: i32): i32 {
+  if v > most {
+    return most;
+  }
+  if v < -most { -most } else { v }
+}
+
+pub function word(m: Move): i32 {
+  let at = (within(m.y, MOST) & 1023) << 10 | within(m.x, MOST) & 1023;
+  HERE | at | (if m.clicks { CLICKS } else { 0 })
+}
+
+pub function clicks(word: i32): bool {
+  (word & CLICKS) != 0
+}
+
+pub function x(word: i32): i32 {
+  word << 22 >> 22
+}
+
+pub function y(word: i32): i32 {
+  word << 12 >> 22
+}
+
+// The most that a console reads of a move in one time, on each axis.
+const READS: i32 = 127;
+
+// The part of the way `v` that the console reads now.
+pub function part(v: i32): i32 {
+  within(v, READS)
+}
+
+// The bits that the mouse of the SNES sends, the first one at the bit 31:
+// eight bits that are 0, the two buttons, the speed, the sign 0001 of a mouse,
+// and then the parts `y` and `x`. Each part has its direction and its size.
+pub function bits(left: bool, right: bool, speed: i32, x: i32, y: i32): i32 {
+  let buttons = (if right { 0x80 } else { 0 }) | (if left { 0x40 } else { 0 });
+  (buttons | speed << 4 | 1) << 16 | sized(y) << 8 | sized(x)
+}
+
+function sized(v: i32): i32 {
+  if v < 0 { 0x80 | -v } else { v }
+}
+
+// The finger that moves the mouse, in pixels of the picture. Its place is at
+// `x` and `y`, with an `x` below 0 for no finger. `far_x` and `far_y` are the
+// way that the console did not get. `path` and `seconds` are the way and the
+// time since the finger came, and `pull` the seconds that the click stays.
+pub struct Hand { x: f32, y: f32, far_x: f32, far_y: f32, path: f32, seconds: f64, pull: f64 }
+
+pub const AWAY: Hand = Hand { x: -1.0f32, y: 0.0f32, far_x: 0.0f32, far_y: 0.0f32, path: 0.0f32, seconds: 0.0, pull: 0.0 };
+
+// The most that the finger of a tap moves, and the most seconds that it stays.
+const STEADY: f32 = 4.0f32;
+
+const SHORT: f64 = 0.3;
+
+// The seconds that a click holds the button.
+const PULL: f64 = 0.08;
+
+function size(v: f32): f32 {
+  if v < 0.0f32 { -v } else { v }
+}
+
+// The finger is at `x` and `y` now, or it is gone for an `x` below 0.
+pub function felt(h: Hand, x: f32, y: f32): Hand {
+  if x < 0.0f32 {
+    let tap = h.x >= 0.0f32 && h.path < STEADY && h.seconds < SHORT;
+    return Hand { ...h, x: x, pull: if tap { PULL } else { h.pull } };
+  }
+  if h.x < 0.0f32 {
+    return Hand { ...h, x: x, y: y, path: 0.0f32, seconds: 0.0 };
+  }
+  let dx = x - h.x;
+  let dy = y - h.y;
+  Hand { ...h, x: x, y: y, far_x: h.far_x + dx, far_y: h.far_y + dy, path: h.path + size(dx) + size(dy) }
+}
+
+// The word for the console for a frame of `dt` seconds, and the hand after it.
+pub function sent(h: Hand, dt: f64): (Hand, i32) {
+  let dx = h.far_x as i32;
+  let dy = h.far_y as i32;
+  let pull = if h.pull > 0.0 { h.pull - dt } else { 0.0 };
+  let after = Hand { ...h, far_x: h.far_x - dx as f32, far_y: h.far_y - dy as f32, seconds: h.seconds + dt, pull: pull };
+  (after, word(Move { x: dx, y: dy, clicks: h.pull > 0.0 }))
+}

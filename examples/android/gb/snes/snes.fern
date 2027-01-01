@@ -6,6 +6,7 @@ import "std/array";
 import "../block";
 import "../fine";
 import "../gun";
+import "../mouse";
 import "./bus";
 import "./cart";
 import "./cpu";
@@ -63,6 +64,10 @@ pub function release(m: Machine): () {
 // bit 15 to the bit 4, they are B, Y, Select, Start, up, down, left,
 // right, A, X, L and R.
 pub function press(m: Machine, keys: i32, two: i32): () {
+  if block.get(m.g, state.MOUSE) != mouse.NONE {
+    block.set(m.g, state.KEYS, keys << 16);
+    return;
+  }
   let second = if block.get(m.g, state.GUN) == gun.NONE { two } else { gun_bits(m.g, keys) };
   block.set(m.g, state.KEYS, keys | second << 16);
 }
@@ -84,6 +89,29 @@ pub function point(m: Machine, word: i32): () {
     block.set(m.g, state.GUN, word);
     press(m, block.get(m.g, state.KEYS) & 0xFFFF, 0);
   }
+}
+
+// The way past which the mouse does not count, if no program reads it.
+const FAR: i32 = 255;
+
+function farther(g: block.Block, word: i32, by: i32): () {
+  let v = block.get(g, word) + by;
+  block.set(g, word, if v > FAR { FAR } else if v < -FAR { -FAR } else { v });
+}
+
+// The mouse in the first port moves, in the form of mouse.fern. The first pad
+// is in the second port then.
+pub function slide(m: Machine, word: i32): () {
+  let was = block.get(m.g, state.MOUSE);
+  if was == mouse.NONE && word == mouse.NONE {
+    return;
+  }
+  let held = block.get(m.g, state.KEYS);
+  let keys = if was == mouse.NONE { held & 0xFFFF } else { held >> 16 & 0xFFFF };
+  block.set(m.g, state.MOUSE, word);
+  farther(m.g, state.MOUSE_X, mouse.x(word));
+  farther(m.g, state.MOUSE_Y, mouse.y(word));
+  press(m, keys, 0);
 }
 
 // The time of the main clock, in ticks.
@@ -249,14 +277,16 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   }
   let rate = block.get(m.g, dsp.RATE);
   let whole = block.get(m.g, state.WHOLE);
-  let gun = block.get(m.g, state.GUN);
+  let aim = block.get(m.g, state.GUN);
+  let moved = block.get(m.g, state.MOUSE);
   block.put(m.g, 0, bytes[0:state.ROM]);
   if two {
     block.put(m.g, block.get(m.g, state.OTHER), bytes[state.ROM:]);
   }
   block.set(m.g, dsp.RATE, rate);
   block.set(m.g, state.WHOLE, whole);
-  block.set(m.g, state.GUN, gun);
+  block.set(m.g, state.GUN, aim);
+  block.set(m.g, state.MOUSE, moved);
   fine.clear(ppu.fine_of(m.g));
   block.set(m.g, state.RAM_DIRTY, 1);
   true
