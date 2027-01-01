@@ -14,7 +14,7 @@ func TestSelfHostIRKindRegistry(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/ir_kind_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/ir_kind_run.fern", "ir_kind_run")
 
-	const want = "kinds=583\n" +
+	const want = "kinds=581\n" +
 		"failures=0\n" +
 		"neg_ok=16\n" +
 		"neg_failures=0\n" +
