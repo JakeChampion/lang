@@ -5827,7 +5827,7 @@ function lsp_no_answer(method: string): string {
   if method == "textDocument/semanticTokens/full" {
     return lsp.semantic_tokens([]);
   }
-  if method == "textDocument/documentSymbol" || method == "textDocument/inlayHint" || method == "textDocument/references" {
+  if method == "textDocument/inlayHint" || method == "textDocument/references" {
     return "[]";
   }
   "null"
@@ -5964,14 +5964,17 @@ function lsp_doc_modules(d: Doc, path: string): i32[] {
   out
 }
 
+// The declarations of the document, or null when its syntax errors leave none.
 function lsp_symbols(q: Asked): string {
   let out: string[] = [];
+  let broken = false;
   for m in lsp_doc_modules(q.d, q.path) {
+    broken = broken || parse_findings(lspquery.parsed_module(q.d.prog, m)).len() > 0;
     for sym in lspassist.symbols(q.d.prog, m) {
       out = out.append(lsp_symbol(q, sym));
     }
   }
-  lsp.json_array(out)
+  if broken && out.len() == 0 { lsp_no_answer("textDocument/documentSymbol") } else { lsp.json_array(out) }
 }
 
 function lsp_symbol(q: Asked, sym: lspassist.Symbol): string {
