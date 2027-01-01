@@ -19,6 +19,7 @@ import "./astpasses";
 import "./platforms";
 import "./semarrayreport";
 import "./semlower";
+import "./semsource";
 import "./treeshake";
 import "./util";
 import "./wasm_ir";
@@ -367,7 +368,7 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(false, false, true, semarrayreport.Off)), switches: asmcore.Switches { ...asmcore.env_switches(), target: Some(target) } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(semsource.NoRows, false, true, semarrayreport.Off)), switches: asmcore.Switches { ...asmcore.env_switches(), target: Some(target) } };
   if report_diags(sub.refused, files) {
     return 1;
   }
@@ -383,7 +384,7 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
       if hwat.len() == 0 {
         return 2;
       }
-      image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(hwat), sub.switches));
+      image = util.to_u8(emitforms.core_binary(hwat, sub));
     } else {
       let hc = emitforms.wasm_http_component(full, sub);
       if hc.bytes.len() == 0 {
@@ -397,7 +398,7 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
   } else if form == emitforms.AsmForm {
     out = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
   } else if form == emitforms.CoreModuleForm {
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub)), sub.switches));
+    image = util.to_u8(emitforms.core_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub), sub));
   } else {
     let comp = emitforms.wasm_component(full, sub, emitforms.fern_world());
     if comp.bytes.len() == 0 {

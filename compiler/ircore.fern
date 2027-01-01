@@ -517,6 +517,7 @@ pub struct Sub {
   rt_lower: (ast.Module) => physicalbody.Lowered,
   lifted: ast.Module,
   has_lifted: bool,
+  sources: sourcepos.Sources,
   records: ast.StructDecl[],
   checked: bool,
   switches: asmcore.Switches,
@@ -525,7 +526,7 @@ pub struct Sub {
 
 pub function no_sub(): Sub {
   let none = ast.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] }
+  Sub { sources: sourcepos.no_sources(), bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] }
 }
 
 pub function sub_lifted(sub: Sub, annotated: ast.Module): ast.Module {
