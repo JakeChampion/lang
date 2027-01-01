@@ -4,7 +4,7 @@ A C library reads and writes structs in memory. The offset of each field comes f
 
 ## Model
 
-Each field of a struct with a C layout is `u8`, `i32`, `u32`, `i64`, `u64`, `usize`, `f32` or `f64`. A `usize` field holds a C pointer. The size of a field is also its alignment: 1 for `u8`, 4 for `i32`, `u32` and `f32`, and 8 for the others.
+Each field of a struct with a C layout is `bool`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `usize`, `f32` or `f64`. A `usize` field holds a C pointer, and a `bool` field is a C `_Bool`. The size of a field is also its alignment: 1 for `bool` and `u8`, 2 for `i16` and `u16`, 4 for `i32`, `u32` and `f32`, and 8 for the others.
 
 Each field starts at the next offset that its alignment divides. The size of the struct rounds up to the largest alignment of a field. These are the rules of C on each 64-bit target of Fern.
 

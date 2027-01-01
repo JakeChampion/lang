@@ -1021,7 +1021,7 @@ function callback_refusal(m: ast.Module): string {
 function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
   if is_callback(f) {
     if let Some(k) = export_func_index(m, f.import_wit) {
-      if cabi.entry_has_struct(m.funcs[k]) {
+      if cabi.has_struct(m.funcs[k]) {
         return Some(m.funcs[k]);
       }
     }
@@ -1048,7 +1048,7 @@ function export_frames(m: ast.Module, names: string[], target: platforms.Target)
     };
     let t = m.funcs[k];
     let name = cabi.FRAME_PREFIX + t.name;
-    if t.all_type_params.len() == 0 && cabi.entry_has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
+    if t.all_type_params.len() == 0 && cabi.has_struct(t) && cabi.entry_refusal(t, m.structs) == "" && export_func_index(m, name).is_none() {
       made = made.append(frame_func(m, t, target, name));
     }
   }
@@ -1260,7 +1260,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
   let args = import_stub(k) + "()";
   let params = "";
   for p in f.params {
-    args = args + ", " + p.name + " as usize";
+    args = args + ", " + cabi.int_arg(p.name, p.type_name, "usize");
     if params.len() > 0 {
       params += ", ";
     }
@@ -1275,7 +1275,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
     stmt = "return __c_call" + n + "_" + f.ret_type + "(" + args + ");";
   } else if f.ret_type != "" && f.ret_type != "()" {
     ret = ": " + f.ret_type;
-    stmt = "return " + call + " as " + f.ret_type + ";";
+    stmt = "return " + cabi.int_result(call, f.ret_type) + ";";
   }
   "function body_" + util.i32_to_string(k) + "(" + params + ")" + ret + " {\n  unsafe {\n    " + stmt + "\n  }\n}\n"
     + stub_decl(f, k)
