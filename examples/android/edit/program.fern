@@ -11,7 +11,9 @@ import "./view";
 // What the editor needs of a phone. `tell` gives what the server wrote in
 // the meantime. `read` gives None for a file that the app cannot read, and
 // `write` gives false for one that it cannot write. `build` and `start` give
-// "" or the cause of a failure.
+// "" or the cause of a failure. `is_app` tells if a main file is that of an
+// Android app. `install` gives the APK of the last build to Android, and
+// `launch` starts the app of the last installation.
 pub struct Phone {
   root: string,
   files: () => string[],
@@ -25,6 +27,9 @@ pub struct Phone {
   start: (string) => string,
   feed: (string) => (),
   stop: () => (),
+  is_app: (string) => bool,
+  install: () => bool,
+  launch: () => (),
   keys: (string, i32, bool) => (),
   copy: (string) => (),
   paste: () => string,
@@ -90,6 +95,9 @@ function worked(p: Phone, d: page.Do): Option[page.Msg] {
       return refused(p.build(path));
     },
     page.Start(path) => {
+      if p.is_app(path) {
+        return Some(if p.install() { page.Asked } else { page.Refused("Android did not start the installer.") });
+      }
       return refused(p.start(path));
     },
     page.Feed(line) => {
@@ -97,6 +105,9 @@ function worked(p: Phone, d: page.Do): Option[page.Msg] {
     },
     page.Stop => {
       p.stop();
+    },
+    page.Launch => {
+      p.launch();
     },
     _ => {}
   }

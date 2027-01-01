@@ -6428,6 +6428,9 @@ type checker struct {
 	// floatArms holds each part that settleArm settled as a branch of a
 	// float join. Its integer literal parts become floats.
 	floatArms map[ast.Expr]bool
+	// armLocals holds the integer literal local that gives a call or a read in
+	// such a branch its type.
+	armLocals map[ast.Expr]*litLocal
 	// keptInts holds each value that reads an integer literal local and that
 	// a float place did not make a float. It does not join a float branch.
 	keptInts map[ast.Expr]bool
@@ -16968,7 +16971,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
-				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), destSub)
+				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -17209,7 +17212,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else {
 					n.TypeArgs = args
 				}
-				c.followLiteralTypeArgs(n, genericFn, ft, argTypes, recvIsArg0, sub)
+				litFt := ft
+				if c.openReceiverBesideFunc(n, genericFn, declaredFt, recvIsArg0) {
+					// ft has the types of the receiver in place of the type parameters.
+					litFt = declaredFt
+				}
+				c.followLiteralTypeArgs(n, genericFn, litFt, argTypes, recvIsArg0, sub)
 				var result ast.Type
 				if recvIsArg0 && len(ft.Params) > 0 && c.settleOpenEnumReceiver(n.Args[0], ft.Params[0], boundSub) {
 					result = c.settleOpenReceiverCall(n, ft, genericFn.TypeParams, boundArgs)
@@ -18003,7 +18011,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !c.settleJoin(joined, []ast.Expr{n.Then, n.Else}, result) {
 			return nil
 		}
-		result = c.floatArmsType(result, n.Then, n.Else)
+		result = c.floatArmsType(want, result, n.Then, n.Else)
 		if isFloat(result) {
 			n.IsFloat = true
 		}
@@ -18012,7 +18020,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
 			result = own
-		} else if thenT, elseT := c.keptIntCallsOr(n.Then, result, nil), c.keptIntCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
+		} else if thenT, elseT := c.keptArmCallsOr(n.Then, result, nil), c.keptArmCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
 		}
@@ -18045,7 +18053,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if !c.settleJoin(joined, bodies, result) {
 			return nil
 		}
-		result = c.floatArmsType(result, bodies...)
+		result = c.floatArmsType(want, result, bodies...)
 		for _, arm := range n.Arms {
 			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
 				own := c.armOwnType(arm.Body)
@@ -18923,6 +18931,9 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 	case *ast.FieldAccess, *ast.Index:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && len(locals) > 0 && c.readsLiteralPart(e)
+	case *ast.Call:
+		locals, open := c.litTreeLocals(e, nil)
+		return open && len(locals) > 0
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -19926,6 +19937,9 @@ func (c *checker) settleInt(e ast.Expr, hn ast.NumberType) {
 }
 
 func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
+	if c.unjoined[e] {
+		return
+	}
 	width := hn.NormalWidth()
 	isUnsigned := !hn.IsSigned()
 	switch x := e.(type) {
@@ -21712,7 +21726,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	var leader *litLocal
 	kept := false
 	own := func(i int) ast.Type {
-		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault())
+		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault(), false)
 		if t == nil {
 			return types[i]
 		}
@@ -21744,7 +21758,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 		leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
 	}
 	// The type of the array follows the literal local.
-	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}); t != nil {
+	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}, false); t != nil {
 		return t
 	}
 	return first
@@ -21760,7 +21774,7 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 		if arm == nil {
 			continue
 		}
-		own := c.keptIntCallsOr(arm.Body, join, join)
+		own := c.keptArmCallsOr(arm.Body, join, join)
 		if first == nil {
 			first = own
 		} else if !ast.Equal(own, first) {
@@ -21774,7 +21788,16 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 // keptIntCallsOr is the type that keptIntCallsType gives e, or other when
 // that type is nil.
 func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
-	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault()); t != nil {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault(), false); t != nil {
+		return t
+	}
+	return other
+}
+
+// keptArmCallsOr is keptIntCallsOr for the branch e of a value if or match. A
+// branch converts a call that is a whole number value to a float.
+func (c *checker) keptArmCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault(), true); t != nil {
 		return t
 	}
 	return other
@@ -21783,8 +21806,9 @@ func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
 // keptIntCallsType is want with the type that keptIntCallType gives a generic
 // call that e yields, as a whole value or as a part of a tuple or array
 // literal. It also gives the literal group of that call. Each is nil when e
-// yields no such call.
-func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
+// yields no such call. arm is true for a branch of a value if or match, which
+// converts a call that is a whole number value.
+func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type, arm bool) (ast.Type, *litLocal) {
 	for _, leaf := range valueLeaves(e) {
 		switch x := leaf.(type) {
 		case *ast.TupleLit:
@@ -21795,7 +21819,7 @@ func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *
 			var leader *litLocal
 			elems := slices.Clone(wt.Elems)
 			for i, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open); t != nil {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open, arm); t != nil {
 					elems[i] = t
 					leader = cmp.Or(leader, ll)
 				} else if isFloat(wt.Elems[i]) && c.intLiteralTree(el) {
@@ -21813,12 +21837,15 @@ func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *
 				continue
 			}
 			for _, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wa.Elem, open); t != nil {
+				if t, ll := c.keptIntCallsType(el, wa.Elem, open, false); t != nil {
 					wa.Elem = t
 					return wa, ll
 				}
 			}
 		default:
+			if arm && isFloat(want) {
+				continue
+			}
 			if t, ll := c.keptIntCallType(leaf, want, open); t != nil {
 				return t, ll
 			}

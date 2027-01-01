@@ -80,3 +80,40 @@ function pr[T](a: T, b: T): T { return b; }
 		}
 	}
 }
+
+// A branch beside a float reads an integer literal local as a float, also
+// through a generic call or a read. An array element and an argument do not.
+func TestBranchBesideAFloatReadsALiteralLocalAsAFloat(t *testing.T) {
+	const prelude = `function idt[T](a: T): T { return a; }
+function pr[T](a: T, b: T): T { return a; }
+`
+	good := []string{
+		`let n = 7; let t = if c { idt(n) } else { 2.5 }; let u: f64 = t;`,
+		`let n = 7; let t = if c { idt(n) + 1 } else { 2.5 }; let u: f64 = t;`,
+		`let n = 7; let t = if c { pr(n, 3) } else { 2.5 }; let m: u8 = n;`,
+		`let n = 7; let t = if c { [n, 3][0] } else { 2.5 }; let u: f64 = t;`,
+		`let n = 7; let t = if c { (idt(n), 1) } else { (2.5, 1) }; let u: (f64, i32) = t;`,
+		`let n = 7; let t = if c { (if c { n } else { 3 }) + 1 } else { 2.5 }; let u: f64 = t;`,
+		`let n = 7; let t = if c { -(match c { true => n, false => 3 }) } else { 2.5 }; let u: f64 = t;`,
+		`let n = 7; let t: f32 = if c { n } else { 2.5 };`,
+		`let n = 7; let t: f32 = if c { idt(n) + 1 } else { 2.5 };`,
+	}
+	for _, body := range good {
+		if err := checkSource(t, prelude+"function f(c: bool): () { "+body+" }"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	bad := []struct{ body, want string }{
+		{`let n: i32 = 7; let t = if c { idt(n) } else { 2.5 };`, "if-expression branches differ: i32 vs f64"},
+		{`let n = 7; let t = if c { [idt(n)] } else { [2.5] };`, "if-expression branches differ: i32[] vs f64[]"},
+		{`let n = 7; let t = [idt(n), 2.5];`, "array element: expected i32, got f64"},
+		{`let n = 7; let t = pr(idt(n), 2.5);`, `argument 2 to "pr": expected i32, got f64`},
+		{`let n = 7; let t = if c { idt(n) % 2 } else { 2.5 };`, "if-expression branches differ: i32 vs f64"},
+	}
+	for _, b := range bad {
+		err := checkSource(t, prelude+"function f(c: bool): () { "+b.body+" }")
+		if err == nil || !strings.Contains(err.Error(), b.want) {
+			t.Errorf("%s: got %v, want %q", b.body, err, b.want)
+		}
+	}
+}

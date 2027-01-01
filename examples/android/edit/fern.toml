@@ -14,6 +14,8 @@ config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
 icon = "icon.png"
 min_sdk = 30
 compress = true
-assets = ["samples/hello.fern", "samples/guess.fern", "samples/life.fern"]
+assets = ["samples/hello.fern", "samples/guess.fern", "samples/life.fern", "samples/taps.fern"]
+# To install the apps that a person makes.
+permissions = ["REQUEST_INSTALL_PACKAGES"]
 # The compiler with its language server and its standard library.
 programs = ["../../../compiler/fern_main.fern"]

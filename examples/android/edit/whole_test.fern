@@ -29,7 +29,7 @@ function rig(fern: string): Rig {
   let waits: Cell[(i32, i32)[]] = cell_new([]);
   let watch = (fd: i32, which: i32): () => waits.set(waits.get().append((fd, which)));
   let unwatch = (fd: i32): () => waits.set(waits.get().filter((w: (i32, i32)): bool => w.0 != fd));
-  let kit = tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, root: root, cache: dir + "/cache" };
+  let kit = tools.Kit { fern: fern, target: if target_arch() == "arm64" { "arm64-linux" } else { "x86-64-linux" }, abi: "x86_64", root: root, cache: dir + "/cache", key: dir + "/sign.pem" };
   let _ = filesystem.make_directories(kit.cache);
   Rig { dir: dir, m: machine.machine(kit, watch, unwatch), waits: waits, keys: cell_new("") }
 }
@@ -49,6 +49,9 @@ function phone(r: Rig): program.Phone {
     start: (path: string): string => m.start(path),
     feed: (line: string): () => m.feed(line),
     stop: (): () => m.stop(),
+    is_app: (path: string): bool => tools.is_app(path),
+    install: (): bool => false,
+    launch: (): () => {},
     keys: (s: string, _: i32, _: bool): () => r.keys.set(s),
     copy: (_: string): () => {},
     paste: (): string => "",

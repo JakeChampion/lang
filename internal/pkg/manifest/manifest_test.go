@@ -390,6 +390,7 @@ category = "game"
 usb = ["class=1:subclass=3", "vendor=0x1234"]
 aids = ["F04645524E01", "F04645524E02"]
 config_changes = ["uiMode", "locale"]
+abi = ["arm64-v8a", "x86_64"]
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -410,6 +411,7 @@ config_changes = ["uiMode", "locale"]
 		"usb":            "class=1:subclass=3,vendor=0x1234",
 		"aids":           "F04645524E01,F04645524E02",
 		"config_changes": "uiMode,locale",
+		"abi":            "arm64-v8a,x86_64",
 	}
 	for k, v := range want {
 		if m.Android[k] != v {
@@ -427,6 +429,7 @@ func TestParseAndroidRefusals(t *testing.T) {
 		{`features = "android.software.midi"`, "[android] features: expected an array"},
 		{`usb = "class=1"`, "[android] usb: expected an array"},
 		{`config_changes = "uiMode"`, "[android] config_changes: expected an array"},
+		{`abi = "x86_64"`, "[android] abi: expected an array"},
 		{`category = game`, "[android] category: "},
 		{`colour = "red"`, "[android] colour: unknown key"},
 	} {

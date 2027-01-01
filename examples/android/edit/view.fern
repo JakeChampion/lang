@@ -305,6 +305,7 @@ function console(m: page.Model): ui.El[page.Msg][] {
   let title = match m.work {
     page.Building => "Building",
     page.Running => "Running",
+    page.Installing => "Installing",
     page.Idle => "Console",
   };
   panel(title, out)
