@@ -5991,19 +5991,43 @@ function ssa_tbz_reaches(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], from: i32, i
   d + f.blocks[from].insts.len() + 1 <= ssa_tbz_reach()
 }
 
+// Whether the sign bit of `a` alone decides the fused test.
+function ssa_sign_test(fr: SsaFrame, fu: SsaFuse): bool {
+  fu.n > 0 && (fu.tag == ir.LtSKind || fu.tag == ir.GeSKind) && !fu.unique && fu.shape == "" && fu.b >= 0
+    && !fr.imm.is_imm[fu.a] && fr.imm.is_imm[fu.b] && fr.imm.sym_at[fu.b] == 0 && fr.imm.value[fu.b] == 0i64
+}
+
 // The fused test of the branch that ends `h`, for a branch that the block
 // at index `from` emits. `a < 0` and `a >= 0` for a signed integer test the
 // sign bit when both targets are near, and then the test sets no flags.
 function ssa_sign_fuse(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], from: i32, h: ssa.SBlock, fu: SsaFuse): SsaFuse {
-  let sign = fu.n > 0 && (fu.tag == ir.LtSKind || fu.tag == ir.GeSKind) && !fu.unique && fu.shape == "" && fu.b >= 0
-    && !fr.imm.is_imm[fu.a] && fr.imm.is_imm[fu.b] && fr.imm.sym_at[fu.b] == 0 && fr.imm.value[fu.b] == 0i64;
-  if !sign || h.term.kind_tag != ssa.BrIfTerm {
+  if !ssa_sign_test(fr, fu) || h.term.kind_tag != ssa.BrIfTerm {
     return fu;
   }
   if !ssa_tbz_reaches(f, fr, reg_of, from, h.term.t) || !ssa_tbz_reaches(f, fr, reg_of, from, h.term.f) {
     return fu;
   }
   SsaFuse { ...fu, sign: true }
+}
+
+// Whether the branch before `blk` left the flags that the test `fu` sets.
+function ssa_flags_kept(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, fu: SsaFuse): bool {
+  if !ssa_plain_compare(fr, fu) {
+    return false;
+  }
+  let p = asmcore.flags_reach(f, fr.blk_pos, fr.slots, fr.imm, fr.uses, reg_of, blk, fu.n, fu.b);
+  if p < 0 {
+    return false;
+  }
+  let before = ssa_fuse(ssa_fuse_view(fr), f.blocks[p]);
+  ssa_plain_compare(fr, before) && before.a == fu.a && before.narrow == fu.narrow && asmcore.same_right(fr.imm, before.b, fu.b)
+}
+
+// Whether the test is one `cmp` of two integer values. A test of the sign can
+// be a `tbz`, also only in the copy at the end of a rotated loop, and a `tbz`
+// sets no flags.
+function ssa_plain_compare(fr: SsaFrame, fu: SsaFuse): bool {
+  fu.n > 0 && fu.tag != ir.NoKind && !fu.unique && fu.shape == "" && fu.eq < 0 && !ssa.float_cmp(fu.tag) && !ssa_fuse_zero(fr, fu) && !ssa_sign_test(fr, fu)
 }
 
 // The branch to l when the fused test is `taken`. `a` holds the left operand.
@@ -6656,6 +6680,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     }
     let fu = ssa_sign_fuse(f, fr, reg_of, bi, blk, ssa_fuse(ssa_fuse_view(fr), blk));
     fusions = ssa_retain_fusion(fusions, fu, s.retain_prepared);
+    let kept = split.early.len() == 0 && ssa_flags_kept(f, fr, reg_of, blk, fu);
     let ii = 0;
     let tailed = false;
     while ii < blk.insts.len() - fu.n {
@@ -6671,7 +6696,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
-      } else {
+      } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, cold.by_pos[pos + ii], s);
       }
@@ -6686,7 +6711,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
       s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
       s = ssa_cold_save(s, around, fr.cold_base, true);
     }
-    s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    if !kept {
+      s = ssa_fused_test(fr, reg_of, fu, asmcore.ssa_join(lp, blk.id), s);
+    }
     s = asmcore.dbg_label(s, dbg, fn_label, pos + blk.insts.len());
     if !tailed {
       s = ssa_term(f, if early { fr_early } else { fr }, blk, reg_of, lp, next, fu, s);
@@ -8795,13 +8822,9 @@ function emit_ccallv_shim_arm64(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    ldp x" + util.i32_to_string(2 * i) + ", x" + util.i32_to_string(2 * i + 1) + ", [x10, #" + off + "]\n");
     s = s.write("    ldp d" + util.i32_to_string(2 * i) + ", d" + util.i32_to_string(2 * i + 1) + ", [x11, #" + off + "]\n");
   }
-  // Integers 8 to 15 go on the stack, in the order of the arguments.
-  s = s.write("    sub sp, sp, #64\n");
-  for i in 0..4 {
-    let off = util.i32_to_string(16 * i);
-    s = s.write("    ldp x12, x13, [x10, #" + util.i32_to_string(64 + 16 * i) + "]\n    stp x12, x13, [sp, #" + off + "]\n");
-  }
-  s = s.write("    ldr x12, [x29, #64]\n    cmp w12, #3\n    b.ne .Lfern_ccallv_call\n    ldr x8, [x11, #64]\n.Lfern_ccallv_call:\n");
+  s = s.write("    ldr w12, [x29, #64]\n    lsr w13, w12, #8\n    add x14, x13, #1\n    lsr x14, x14, #1\n    lsl x14, x14, #4\n    mov x15, sp\n    sub x15, x15, x14\n    mov sp, x15\n    add x10, x10, #64\n");
+  s = s.write(".Lfern_ccallv_word:\n    cbz x13, .Lfern_ccallv_regs\n    sub x13, x13, #1\n    ldr x14, [x10, x13, lsl #3]\n    str x14, [x15, x13, lsl #3]\n    b .Lfern_ccallv_word\n.Lfern_ccallv_regs:\n");
+  s = s.write("    and w12, w12, #255\n    cmp w12, #3\n    b.ne .Lfern_ccallv_call\n    ldr x8, [x11, #64]\n.Lfern_ccallv_call:\n");
   if s.shared {
     s = s.write(busy_give_arm64());
   }
@@ -8809,7 +8832,7 @@ function emit_ccallv_shim_arm64(s: asmcore.EmitState): asmcore.EmitState {
   if s.shared {
     s = s.write(busy_take_arm64());
   }
-  s = s.write("    ldr x10, [x29, #64]\n    cmp w10, #1\n    b.ne .Lfern_ccallv_f64\n    fmov w0, s0\n    b .Lfern_ccallv_done\n");
+  s = s.write("    ldrb w10, [x29, #64]\n    cmp w10, #1\n    b.ne .Lfern_ccallv_f64\n    fmov w0, s0\n    b .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_f64:\n    cmp w10, #2\n    b.ne .Lfern_ccallv_struct\n    fmov x0, d0\n    b .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_struct:\n    cmp w10, #3\n    b.ne .Lfern_ccallv_done\n    ldr x11, [x29, #48]\n");
   s = s.write("    stp x0, x1, [x11]\n    stp d0, d1, [x11, #16]\n    stp d2, d3, [x11, #32]\n");

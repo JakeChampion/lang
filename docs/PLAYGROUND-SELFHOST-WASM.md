@@ -15,7 +15,7 @@ the self-host compiler instead.
 a WASI command module by `bin/fern-selfhost` (`web/build.sh`). The page
 compiles it once at boot and instantiates it afresh per call through
 `web/wasi-shim.js`, the program on stdin and the mode in argv: Run is
-`-interp`, Run (wasm) is `-emit core-module` and the shim running the result,
+`-interp`, Run (wasm) is `-g -emit core-module` and the shim running the result,
 View assembly is `-target x86-64-linux|arm64-linux|arm64-darwin`, Build
 component is the driver's default form. The driver takes the CLI's `-target`
 names and `-emit` vocabulary (`asm`, `core-module`, `command-module`), and

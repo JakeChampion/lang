@@ -9,7 +9,7 @@ pass.
 
 ```bash
 cd web/test/playwright
-npm install
+npm ci
 npx playwright install --with-deps chromium
 npm test
 ```

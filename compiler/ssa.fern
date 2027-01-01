@@ -7870,13 +7870,13 @@ function identity_operand(ins: SInst, defs: SInst[]): i32 {
   -1
 }
 
-// x & -1 is x and x & 0 is 0. An identity that one of these folds exposes, such
-// as x + (y & 0), also folds. The pass runs after fuse_carries, because the
-// carry formulas of a chain with a constant limb hold these ANDs. The carry of
-// x + 0 + c is then the carry of x + c, so the chain continues through the add.
 // The name of the wrap that decodes a lane of a scalar return (ir.op_lane_wrap).
 pub function lane_wrap_name(): string {
   "lane_wrap"
+}
+
+function lane_decode(ins: SInst): bool {
+  ins.kind_tag == UnaryIns && ins.ir_kind == ir.IntWrapKind && ins.str == lane_wrap_name()
 }
 
 // A callee extends each narrow lane of a scalar return with the signedness
@@ -7889,7 +7889,7 @@ pub function lane_wraps(f: SFunc): SFunc {
   let changed = false;
   for blk in f.blocks {
     for ins in blk.insts {
-      if ins.kind_tag == UnaryIns && ins.ir_kind == ir.IntWrapKind && ins.str == lane_wrap_name() && ins.args.len() == 1 && ins.result >= 0 {
+      if lane_decode(ins) && ins.args.len() == 1 && ins.result >= 0 {
         flat = flat.with(ins.result, ins.args[0]);
         changed = true;
       }
@@ -7901,6 +7901,10 @@ pub function lane_wraps(f: SFunc): SFunc {
   prune_dead(rewrite_through(f, flat))
 }
 
+// x & -1 is x and x & 0 is 0. An identity that one of these folds exposes, such
+// as x + (y & 0), also folds. The pass runs after fuse_carries, because the
+// carry formulas of a chain with a constant limb hold these ANDs. The carry of
+// x + 0 + c is then the carry of x + c, so the chain continues through the add.
 pub function fold_and_identities(f: SFunc): SFunc {
   if !has_binary(f, ir.AndKind) {
     return f;
@@ -14800,6 +14804,10 @@ function operand_bits(ins: SInst, k: i32, result: i32, f: SFunc, def_b: i32[], d
     }
   }
   if ins.kind_tag == UnaryIns {
+    // lane_wraps replaces the decode of a lane with its whole operand.
+    if lane_decode(ins) {
+      return result;
+    }
     if low_wrap(ins) || int_resize(ins.ir_kind) {
       let bits = low_wrap_bits(ins);
       if bits < result {

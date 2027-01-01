@@ -136,6 +136,7 @@ pub enum HpackError {
   BadInteger,
   BadHuffman,
   BadSizeUpdate(i32),
+  LateSizeUpdate,
   TooLarge(i32),
   TooMany(i32),
 }
@@ -178,7 +179,10 @@ pub function (e: HpackError) message(): string {
       return "hpack: bad Huffman string";
     },
     BadSizeUpdate(n) => {
-      return "hpack: dynamic table size update to " + n.to_string() + " not allowed here";
+      return "hpack: dynamic table size update to " + n.to_string() + " over the limit of this side";
+    },
+    LateSizeUpdate => {
+      return "hpack: dynamic table size update after a field";
     },
     TooLarge(n) => {
       return "hpack: header list over " + n.to_string() + " bytes";
@@ -465,7 +469,7 @@ function __indexed(st: Decoder, block: u8[]): Decoder {
 
 function __size_update(st: Decoder, block: u8[]): Decoder {
   if st.started {
-    return __failed(st, BadSizeUpdate(-1));
+    return __failed(st, LateSizeUpdate);
   }
   st = __integer(st, block, 5);
   if st.failed {
@@ -580,7 +584,12 @@ function __string(st: Decoder, block: u8[]): Decoder {
 
 ```fern
 <<19 pub struct Encoder>>=
-pub struct Encoder { table: Table, update: i32, huffman: bool }
+// `update` is the change of the table size that the next block must carry.
+pub struct Encoder { table: Table, update: Option[__Resize], huffman: bool }
+
+// The smallest size of the table since the last block, and its size now
+// (RFC 7541 section 4.2).
+struct __Resize { least: i32, last: i32 }
 ```
 
 ### `20 pub function encoder(max_table: i32): Encoder`
@@ -588,11 +597,15 @@ pub struct Encoder { table: Table, update: i32, huffman: bool }
 ```fern
 <<20 pub function encoder(max_table: i32): Encoder>>=
 pub function encoder(max_table: i32): Encoder {
-  Encoder { table: table(max_table), update: 0 - 1, huffman: true }
+  Encoder { table: table(max_table), update: None, huffman: true }
 }
 
 pub function (e: Encoder) with_max_table(n: i32): Encoder {
-  Encoder { ...e, table: __resized(e.table, n), update: n }
+  let least = match e.update {
+    Some(pending) => if pending.least < n { pending.least } else { n },
+    None => n,
+  };
+  Encoder { ...e, table: __resized(e.table, n), update: Some(__Resize { least: least, last: n }) }
 }
 
 pub function (e: Encoder) without_huffman(): Encoder {
@@ -640,10 +653,13 @@ pub function (e: Encoder) begin(): Encoding {
 }
 
 pub function (e: Encoder) begin_in(own out: u8[]): Encoding {
-  if e.update < 0 {
+  let Some(size) = e.update else {
     return Encoding { encoder: e, out: out };
+  };
+  if size.least < size.last {
+    out = __put_integer(out, 32, 5, size.least);
   }
-  Encoding { encoder: Encoder { ...e, update: -1 }, out: __put_integer(out, 32, 5, e.update) }
+  Encoding { encoder: Encoder { ...e, update: None }, out: __put_integer(out, 32, 5, size.last) }
 }
 
 pub function (en: Encoding) put(name: string, value: string, sensitive: bool): Encoding {

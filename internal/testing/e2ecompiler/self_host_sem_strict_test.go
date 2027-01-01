@@ -177,7 +177,8 @@ function main(): i32 { return hold(pick(1)) + hold((): string => "x"); }
 		t.Fatalf("a generic callee's function result: %v, want no clone keyed on its variable", err)
 	}
 
-	handleFd := `enum Tail { NoTail, FileTail(Reader, i64) }
+	handleFd := `import "std/io";
+enum Tail { NoTail, FileTail(Reader, i64) }
 function fd_of(t: Tail): i32 {
     match (t) {
         FileTail(r, left) => { return r.fd; },
@@ -187,9 +188,9 @@ function fd_of(t: Tail): i32 {
 }
 function fd_direct(r: Reader): i32 { return r.fd; }
 function main(): i32 {
-    let w: Writer = stdout();
-    let t: Tail = FileTail(stdin(), 1 as i64);
-    return w.fd * 10 + fd_of(t) + fd_direct(stdin()) + 5;
+    let w: Writer = io.stdout();
+    let t: Tail = FileTail(io.stdin(), 1 as i64);
+    return w.fd * 10 + fd_of(t) + fd_direct(io.stdin()) + 5;
 }
 `
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin"} {

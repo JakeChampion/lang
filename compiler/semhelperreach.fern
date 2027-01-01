@@ -7,13 +7,14 @@ import "./util";
 // the extra bodies of each body of `bodies`.
 pub struct Kept { declared: bool[], bodies: irtables.LowerResult[], indices: i32[] }
 
-struct Marked { live: bool[], queue: i32[] }
+// `scanned` has the strings that mark_contained has read.
+struct Marked { live: bool[], queue: i32[], scanned: util.NameIndex }
 
 function mark(own m: Marked, at: i32): Marked {
   if at < 0 || m.live[at] {
     return m;
   }
-  Marked { live: m.live.with(at, true), queue: m.queue.append(at) }
+  Marked { ...m, live: m.live.with(at, true), queue: m.queue.append(at) }
 }
 
 // The labels by their first `width` bytes. `width` is the length of the
@@ -51,15 +52,16 @@ function pair_at(s: string, at: i32, width: i32): i32 {
 
 // Marks each label that `s` contains.
 function mark_contained(own m: Marked, s: string, labels: string[], heads: Heads): Marked {
-  if heads.width == 0 {
+  if heads.width == 0 || m.scanned.has(s) {
     return m;
   }
+  m = Marked { ...m, scanned: util.grown(m.scanned, s) };
   for at in 0..s.len() - heads.width + 1 {
     if heads.pairs[pair_at(s, at, heads.width)] {
       let head = slice_unchecked(s, at, at + heads.width).to_owned();
       let i = heads.index.chain(head);
       while i >= 0 {
-        if heads.index.names[i] == head && util.str_eq_at(s, at, labels[i]) {
+        if !m.live[i] && heads.index.names[i] == head && util.str_eq_at(s, at, labels[i]) {
           m = mark(m, i);
         }
         i = heads.index.next[i];
@@ -93,7 +95,7 @@ function references(body: irtables.LowerResult, names: util.NameIndex, labels: s
 // `late` has its name. Each other body is a root.
 pub function select(declarations: irtables.LowerResult[], late: string[], extra: irtables.LowerResult[], origins: physicalbody.Origin[]): Kept {
   let labels: string[] = [];
-  let m = Marked { live: [], queue: [] };
+  let m = Marked { live: [], queue: [], scanned: util.name_index([]) };
   for i in 0..declarations.len() {
     labels = labels.append(if i < late.len() { late[i] } else { "" });
     m = Marked { ...m, live: m.live.append(false) };

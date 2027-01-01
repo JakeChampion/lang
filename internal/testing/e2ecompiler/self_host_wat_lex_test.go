@@ -49,6 +49,9 @@ function main(): i32 {
     if (ds.len() != 4) { return 8; }
     if (ds[1].text != "data") { return 9; }
     if (ds[2].kind != WatString || ds[2].text != "\\0a") { return 10; }
+    let cs: WatTok[] = wat_tokenize("nop ;; (note)\n;;@loc 1 2 3 0\nend");
+    if (cs.len() != 3 || cs[2].text != "end") { return 11; }
+    if (cs[1].kind != WatMark || cs[1].text != "loc 1 2 3 0") { return 12; }
     return 0;
 }
 `

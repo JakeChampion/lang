@@ -89,7 +89,7 @@ const componentWrapDriver = `
 function main(): i32 {
     match (read_file("target.wat")) {
         Ok(wat) => {
-            let core: i32[] = emit_binary(wat_parse(wat_tokenize(wat)));
+            let core: i32[] = wat_to_binary(wat);
             let bytes: i32[] = component_wrap(core);
             let i: i32 = 0;
             while (i < bytes.len()) { print_int(bytes[i]); write("\n"); i = i + 1; }
@@ -344,7 +344,7 @@ const componentCompileDriver = `
 function main(): i32 {
     match (read_file("core.wat")) {
         Ok(wat) => {
-            let core: i32[] = emit_binary(wat_parse(wat_tokenize(wat)));
+            let core: i32[] = wat_to_binary(wat);
             let comp: i32[] = component_full(core);
             let i: i32 = 0;
             while (i < comp.len()) { print_int(comp[i]); write("\n"); i = i + 1; }
@@ -2950,7 +2950,7 @@ const componentCompileIOFSRWArgsDriver = `
 function main(): i32 {
     match (read_file("core.wat")) {
         Ok(wat) => {
-            let core: i32[] = emit_binary(wat_parse(wat_tokenize(wat)));
+            let core: i32[] = wat_to_binary(wat);
             let comp: i32[] = component_full_io_fs_rw_args(core);
             let i: i32 = 0;
             while (i < comp.len()) { print_int(comp[i]); write("\n"); i = i + 1; }

@@ -34,10 +34,10 @@ the Fern language. Provides:
 
    ```bash
    cd editors/vscode
-   npm install
+   npm ci
    npm run compile
    # Then package + install, or symlink ~/.vscode/extensions/fern-vscode
-   npx @vscode/vsce package
+   npx vsce package
    code --install-extension fern-vscode-0.1.0.vsix
    ```
 

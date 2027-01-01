@@ -574,6 +574,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,876,218,819 | 45,872,185,281 | -0.01% |
 | The check of a type for a worker or a `Cell` reads each declaration one time | `compiler/drivers/checker_check_run.fern` | 67,026,924,468 | 66,726,839,662 | -0.45% |
 | The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
+| The search for live helpers reads each constant one time, and the search for an enum does not match on its key | `compiler/drivers/checker_check_run.fern` | 65,723,714,588 | 65,379,828,164 | -0.52% |
+| The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
 
 Negative results:
 

@@ -599,6 +599,12 @@ dominance checks still apply. Array updates retain their separate read guard.
 A read stays for the element that is taken out of it only when the element
 can be taken. It cannot be taken when a path beside the update still reads the
 record (`kept_beside`). The update then reads the list again.
+A later read of the same slot becomes the first read when a block on the path
+between them updates a list of that record (`child_grown_on_arm`). That block
+can be one arm of a branch. The list then has one holder, and the update does
+not copy it. `field_kept_apart` does not stop this merge: the record is a
+record and not an array. A program that reads the record again in each arm
+does not get this yet.
 
 Once a plan is final, it decides where a construction builds in a dying
 box, and those decisions are tables of its own (`Plan.reuse`, `Plan.links`,

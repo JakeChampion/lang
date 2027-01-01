@@ -55,7 +55,7 @@ to compile with E066 instead of failing at run time.
 | `-run` | off | Build to a temporary binary and run it, passing on its exit code. Runs directly when the target's ISA is the host's, under `wasmtime run` for `wasm32-wasi` (a component reports only 0 or 1; `-emit command-module` keeps the full code), otherwise under `-qemu`. |
 | `-qemu` | `qemu-aarch64` | User-mode emulator for `-run` on a foreign ISA. For `-target x86-64-linux` the default becomes `qemu-x86_64`. |
 | `-O` | off | Release build: drop every `assert()` after type-checking, without evaluating its condition. `-check` and `-interp` always keep asserts. |
-| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. The DWARF also names each function that the compiler put in its caller, so `addr2line -i`, GDB and `perf` show its frame. |
+| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. The DWARF also names each function that the compiler put in its caller, so `addr2line -i`, GDB and `perf` show its frame. A WebAssembly module gets the name of each function and the source lines, but no variables. `WASMTIME_BACKTRACE_DETAILS=1` makes wasmtime print the lines of a trap. |
 | `-remap-path-prefix FROM=TO` | none | With `-g`: write `TO` for the `FROM` prefix of the compile directory and each source path, so the image does not depend on where it was built. `FROM` matches whole path components. Repeat the flag for more prefixes; the last match wins. |
 | `-sections` | off | `-target` for Linux and Android executables: add a section header table that gives the range of the code as `.text`, so that `objdump -d` reads the image. The code and the data do not change. A `-g` image has the table without this flag. |
 | `-size` | off | Build for size over speed, and leave the backtrace walk out unless `-backtrace` asks for it. `FERN_SIZE=1` makes it the default. |
@@ -467,9 +467,8 @@ On arm64, a struct of one to four floats of one type takes one vector
 register for each float. Each other struct of 16 bytes or less takes integer
 registers. The callee gets the address of a copy of a larger struct. The
 Apple ABI of `arm64-darwin` packs the stack arguments. There, an integer or
-a float argument on the stack takes its own size and alignment. The arguments that get no
-register can fill 64 bytes of stack. The compiler refuses an import that
-needs more.
+a float argument on the stack takes its own size and alignment. An import
+can have any number of parameters.
 
 `@callback` gives C code the address of a function. Put it on a function with
 no body and no parameters, and name the target:
@@ -565,9 +564,9 @@ Lives at `editors/vscode/`. Install with:
 
 ```bash
 cd editors/vscode
-npm install
+npm ci
 npm run compile
-npx @vscode/vsce package
+npx vsce package
 code --install-extension fern-vscode-0.1.0.vsix
 ```
 

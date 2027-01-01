@@ -3,6 +3,7 @@
 src/**
 .gitignore
 .eslintrc.json
+package-lock.json
 tsconfig.json
 **/*.map
 **/*.ts

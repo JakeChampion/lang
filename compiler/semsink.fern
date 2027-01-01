@@ -606,12 +606,66 @@ function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa
     let u = reads[i];
     let ub = rd.at[u.result];
     if u.result != r.result && ub != bi && ssadeps.dom_holds(rd.dom, bi, ub) && semcse.same_slot(u, r, same, values)
-      && (spends.merges(rd, r, bi, u.result, ub) || child_live_out(rd, bi, u.result, 0) && !field_kept_apart(rd, r, bi)) {
+      && (spends.changed.len() > 0 && u.kind_tag != ssa.ArrayGetSem && child_grown_on_arm(rd, ub, bi, u.result)
+      || spends.merges(rd, r, bi, u.result, ub) || child_live_out(rd, bi, u.result, 0) && !field_kept_apart(rd, r, bi)) {
       return semcse.stand_in(same, u.result);
     }
     i = slots.next[i];
   }
   -1
+}
+
+// Whether a block on a path from `from` to bi updates an array that is read
+// out of v. That block can be one arm of a branch above bi. A second read of v
+// in bi makes the array shared there, and the update then copies it. An element
+// of an array does not count: the plan takes it out only in the block that
+// stores it back, and it needs the second read there.
+function child_grown_on_arm(rd: Reads, from: i32, bi: i32, v: i32): bool {
+  let at = grown_children(rd, v, [], 0);
+  at.len() > 0 && reached_from(rd, from, bi, at)
+}
+
+function grown_children(rd: Reads, v: i32, own out: i32[], depth: i32): i32[] {
+  if depth > 8 {
+    return out;
+  }
+  if typeinfo.is_array(rd.types[v]) {
+    return out;
+  }
+  for c in rd.kids[rd.first[v]] {
+    for s in rd.grown[c] {
+      out = out.append(s);
+    }
+    out = grown_children(rd, c, out, depth + 1);
+  }
+  out
+}
+
+// Whether a path from a block of `starts` comes to bi in the part of the graph
+// that `from` dominates.
+function reached_from(rd: Reads, from: i32, bi: i32, starts: i32[]): bool {
+  let blocks = rd.src.graph.blocks;
+  let start = __alloc_bool(blocks.len());
+  for s in starts {
+    start = start.with(s, true);
+  }
+  let seen = __alloc_bool(blocks.len()).with(from, true);
+  let work = [bi];
+  while work.len() > 0 {
+    let b = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for p in blocks[b].preds {
+      let at = rd.pos[p];
+      if at >= 0 && at != bi && start[at] {
+        return true;
+      }
+      if at >= 0 && !seen[at] {
+        seen = seen.with(at, true);
+        work = work.append(at);
+      }
+    }
+  }
+  false
 }
 
 // The facts for a merge into a read with a spent child. `changed` is empty

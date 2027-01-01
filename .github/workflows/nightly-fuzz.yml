@@ -433,6 +433,40 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # TestSharedCSignatures on 100,000 random C signatures: each shard takes
+  # 25,000, as 250 seeds of 100. The first seed follows from the run number.
+  c-signatures:
+    if: github.repository == 'JakeChampion/lang'
+    name: nightly-c-signatures-shard${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+      - uses: ./.github/actions/setup-fern
+      - uses: ./.github/actions/selfhost-driver-cache
+      - name: aarch64 cross toolchain + qemu
+        uses: ./.github/actions/apt-cross-toolchain
+        with:
+          cross-libc: "true"
+      - name: go test (C signatures, shard ${{ matrix.shard }}/4)
+        env:
+          FERN_REQUIRE_ARM64_TOOLING: "1"
+          FERN_C_SIGNATURES: "25000"
+        run: |
+          export FERN_C_SIGNATURES_SEED=$(( (${{ github.run_number }} * 4 + ${{ matrix.shard }}) * 250 ))
+          gotestsum --format pkgname-and-test-fails -- -timeout=43m \
+            -run '^TestSharedCSignatures$' ./internal/testing/e2e/
+      - name: name the failed tests as annotations
+        if: failure()
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+
   fuzz:
     if: github.repository == 'JakeChampion/lang'
     strategy:
@@ -811,7 +845,7 @@ jobs:
   # land on one long-lived issue rather than a fresh one per night, so a
   # week of the same break is a thread and not eight duplicates.
   report:
-    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, sanitized-compiler, bounds-guard-sweep]
+    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, c-signatures, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, sanitized-compiler, bounds-guard-sweep]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

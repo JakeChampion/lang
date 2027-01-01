@@ -17,7 +17,7 @@ You need Go and Node 22.12 or later. From the repository root,
 
 ```bash
 cd site
-npm install
+npm ci
 
 # Build the in-browser playground and stage it under public/.
 ( cd .. && ./web/build.sh && web/stage.sh site/public/playground )
@@ -138,7 +138,7 @@ compiler or the standard library. To run it locally, build the site with
 
 ```bash
 cd test/playwright
-npm install
+npm ci
 npx playwright install --with-deps chromium
 npx playwright test
 ```
