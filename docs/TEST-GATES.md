@@ -66,9 +66,13 @@ run at a time and each one's lanes run in parallel inside its run. More queues
 add no throughput, because two suites and main fill the runner pool.
 `docs/ci-log/2026-12-29-ci-recalibration.md` has the measurements.
 
-Main has one group (`ci-main-latest`). The active run is never cancelled. Only
-the newest push waits, and it replaces an older push that waits. Thus one run
-of main can test several merges.
+Main has one group (`ci-main-latest`). No run is cancelled: each push
+waits in the queue (`queue: max`). When its turn comes, `main-newest.yml` looks
+for a newer push. If there is one, the run ends with `Validate` skipped. Thus
+one run of main can test several merges, and a green run with `Validate`
+skipped tested nothing.
+
+`perf-main.yml` does the same with its `Perf` job.
 
 ## Main-only variants
 

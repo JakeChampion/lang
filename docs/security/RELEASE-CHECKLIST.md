@@ -14,7 +14,7 @@ Before a release is announced, each item below has evidence. The evidence is a C
 
 | Item | Evidence | Where |
 |---|---|---|
-| The full suite is green on the release commit | the `ci-main.yml` run for the commit, with no red lane and no open `main-red.yml` issue | `.github/workflows/ci-main.yml`, `.github/workflows/main-red.yml` |
+| The full suite is green on the release commit | the `ci-main.yml` run for the commit, with `Validate` not skipped, no red lane and no open `main-red.yml` issue | `.github/workflows/ci-main.yml`, `.github/workflows/main-red.yml` |
 | The self-built compiler reproduces itself on all three hosts | the `bootstrap.yml` run for the commit | `.github/workflows/bootstrap.yml` |
 | The hardening tests pass on both native targets | `TestSelfHostStackCanary`, `TestSelfHostForwardEdgeCFI`, `TestSelfHostImagePermissions`, `TestSelfHostPIE`, `TestSelfHostShadowStack`, `TestSelfHostHardenArm64` in the self-host shards | `.github/workflows/test-e2e-selfhost.yml` |
 | The adversarial index and the guarantees name live tests | `TestAdversarialSuiteIndexNamesLiveTests`, `TestSecurityClaimsNameLiveGates` | `.github/workflows/test-e2e-other.yml` |

@@ -53,10 +53,12 @@ permissions:
   issues: write
 
 # One run of this per CI run; consecutive main runs must not race the same
-# lane's issue into two.
+# lane's issue into two. `queue: max` keeps each waiting report: with one slot,
+# a later run replaces the report of a red one.
 concurrency:
   group: main-red
   cancel-in-progress: false
+  queue: max
 
 jobs:
   triage:
