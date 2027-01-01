@@ -3640,11 +3640,31 @@ func (c *checker) funcHint(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest 
 	return hint
 }
 
+// onlyParamNames reports that the result of parameter i of ft is a type
+// parameter that no other parameter of ft names.
+func onlyParamNames(ft *ast.FuncType, i int) bool {
+	fp, ok := paramAt(ft, i).(*ast.FuncType)
+	if !ok {
+		return false
+	}
+	tp, ok := fp.Result.(ast.ParamType)
+	if !ok {
+		return false
+	}
+	for k, p := range ft.Params {
+		if k != i && typeMentionsParam(p, tp.Name) {
+			return false
+		}
+	}
+	return true
+}
+
 // giveLambdaResult gives the lambda e the result type of hint when e has no
-// written result type and returns only composite literals that can take it.
-func (c *checker) giveLambdaResult(e ast.Expr, hint *ast.FuncType, s *scope) {
+// written result type and returns only literals that can take it. For a number
+// type, number must report that no other argument gives the result type.
+func (c *checker) giveLambdaResult(e ast.Expr, hint *ast.FuncType, number bool, s *scope) {
 	n, ok := e.(*ast.Lambda)
-	if !ok || hint == nil || !n.ReturnUnannotated || !isCompositeType(hint.Result) || containsParamType(hint.Result) || holdsPolymorphicNumeric(hint.Result) {
+	if !ok || hint == nil || !n.ReturnUnannotated || !isCompositeType(hint.Result) && !(number && settledNumeric(hint.Result)) || containsParamType(hint.Result) || holdsPolymorphicNumeric(hint.Result) {
 		return
 	}
 	takes, returns := true, false

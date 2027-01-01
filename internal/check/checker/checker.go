@@ -2712,6 +2712,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, methodTraitKey(fn), fn.Name, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, fn.Name)
 		}
+		if fn.MethodRecv != "" {
+			if c.methodDecls == nil {
+				c.methodDecls = map[string][]*ast.FuncDecl{}
+			}
+			c.methodDecls[fn.MethodSimpleName] = append(c.methodDecls[fn.MethodSimpleName], fn)
+		}
 		// A method's receiver is its first parameter once hoisted, as a second
 		// check of the same program sees it.
 		if fn.MethodRecv != "" && strings.HasPrefix(fn.Name, "__method_") && len(fn.Params) > 0 && fn.Params[0].Own {
@@ -6425,6 +6431,8 @@ func isScalarBuiltinMethod(mangled string) bool {
 func IsPrimitiveDisplayMethod(name string) bool { return isScalarBuiltinMethod(name) }
 
 type checker struct {
+	// typed holds the type of each operand of the node that checkAround checks.
+	typed map[ast.Expr]ast.Type
 	// failedExprs holds each expression that has no type because its check
 	// reported an error, or because a part of it failed or reads a poisoned
 	// name. failures counts each time an expression fails.
@@ -6567,6 +6575,8 @@ type checker struct {
 	// typedJoinCalls holds each generic call of an open value that a typed
 	// value of a join settles, when a bad element of the join fails it.
 	typedJoinCalls map[*ast.Call]bool
+	// methodDecls holds the methods of each simple name.
+	methodDecls map[string][]*ast.FuncDecl
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -8030,7 +8040,7 @@ func (c *checker) buildCheckedLowered(n *ast.Binary, t ast.NumberType, s *scope)
 		Then: id("None"),
 		Else: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{id(sN)}},
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Left, t}, typedExpr{n.Right, t}) == nil {
 		return nil
 	}
 	return block
@@ -8063,7 +8073,7 @@ func (c *checker) buildCheckedCast(n *ast.DowncastExpr, src, dst ast.NumberType,
 		Then: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{id(tN)}},
 		Else: id("None"),
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Inner, src}) == nil {
 		return nil
 	}
 	return block
@@ -8091,7 +8101,7 @@ func (c *checker) buildCheckedCharCast(n *ast.DowncastExpr, src ast.NumberType, 
 		Then: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{&ast.CastExpr{P: p, Inner: id(wN), Target: ast.CharType{}}}},
 		Else: id("None"),
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Inner, src}) == nil {
 		return nil
 	}
 	return block
@@ -8107,33 +8117,23 @@ func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType
 	}
 	c.tryConvN++
 	tmp := fmt.Sprintf("__try_dyn_%d", c.tryConvN)
-	srcBind := fmt.Sprintf("__try_src_%d", c.tryConvN)
 	okBind := fmt.Sprintf("__try_ok_%d", c.tryConvN)
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
 	resultDyn := ast.EnumType{Name: "Result", Args: []ast.Type{srcEnum.Args[0], dt}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: &ast.Ident{P: p, Name: srcBind}, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{
 				&ast.CastExpr{P: p, Inner: &ast.Ident{P: p, Name: errBind}, Target: dt}}}},
 	}}
-	return c.checkTryLowering(n, srcBind, srcEnum, &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultDyn, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}, s)
-}
-
-// checkTryLowering checks block, which reads the operand of n as the local
-// srcBind, and then puts that local in front of it. The operand has its check
-// already. A second one would double the work at each level of a nested `?`.
-func (c *checker) checkTryLowering(n *ast.TryOp, srcBind string, srcEnum ast.EnumType, block *ast.BlockExpr, s *scope) (ast.Expr, bool) {
-	inner := newScope(s)
-	inner.set(srcBind, srcEnum)
-	if t := c.checkExpr(block, inner); t == nil {
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	if t := c.checkAround(block, s, typedExpr{n.Inner, srcEnum}); t == nil {
 		return nil, false
 	}
-	block.Stmts = append([]ast.Stmt{&ast.Var{P: n.P, Name: srcBind, Type: srcEnum, Init: n.Inner}}, block.Stmts...)
 	return block, true
 }
 
@@ -8167,7 +8167,6 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	}
 	c.tryConvN++
 	tmp := fmt.Sprintf("__try_from_%d", c.tryConvN)
-	srcBind := fmt.Sprintf("__try_src_%d", c.tryConvN)
 	okBind := fmt.Sprintf("__try_ok_%d", c.tryConvN)
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
@@ -8175,15 +8174,19 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	fromCall := &ast.Call{P: p,
 		Callee: &ast.FieldAccess{P: p, Target: &ast.Ident{P: p, Name: tn}, Field: "from"},
 		Args:   []ast.Expr{&ast.Ident{P: p, Name: errBind}}}
-	mapMatch := &ast.MatchExpr{P: p, Tag: &ast.Ident{P: p, Name: srcBind}, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{fromCall}}},
 	}}
-	return c.checkTryLowering(n, srcBind, srcEnum, &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
+	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultConv, Init: mapMatch},
-	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}, s)
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	if t := c.checkAround(block, s, typedExpr{n.Inner, srcEnum}); t == nil {
+		return nil, false
+	}
+	return block, true
 }
 
 func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, bool) {
@@ -8209,7 +8212,7 @@ func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) 
 			return nil, false
 		}
 		call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: opMethod}, Args: []ast.Expr{n.Right}}
-		rtt := c.checkExpr(call, s)
+		rtt := c.checkAround(call, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt})
 		n.ArithCall = call
 		return rtt, true
 	}
@@ -8221,7 +8224,7 @@ func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) 
 	tn, _ := methodTypeName(lt)
 	if c.implementsNamed(lt, arithOpTrait[opMethod]) {
 		call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: opMethod}, Args: []ast.Expr{n.Right}}
-		rtt := c.checkExpr(call, s)
+		rtt := c.checkAround(call, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt})
 		n.ArithCall = call
 		return rtt, true
 	}
@@ -15375,7 +15378,33 @@ func (c *checker) checkExprAt(e ast.Expr, s *scope, want ast.Type) ast.Type {
 	return t
 }
 
+// typedExpr is an expression that has its check, and the type that it gave.
+type typedExpr struct {
+	e ast.Expr
+	t ast.Type
+}
+
+// checkAround checks e, a node that the checker made around operands that have
+// their check. A second check of an operand would double the time at each
+// level of a nest.
+func (c *checker) checkAround(e ast.Expr, s *scope, operands ...typedExpr) ast.Type {
+	if c.typed == nil {
+		c.typed = map[ast.Expr]ast.Type{}
+	}
+	for _, o := range operands {
+		c.typed[o.e] = o.t
+	}
+	t := c.checkExpr(e, s)
+	for _, o := range operands {
+		delete(c.typed, o.e)
+	}
+	return t
+}
+
 func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
+	if t, ok := c.typed[e]; ok {
+		return t
+	}
 	before := len(c.errors)
 	failuresBefore := c.failures
 	t := c.boundedType(e, c.checkExprInner(e, s))
@@ -16985,7 +17014,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, s)
+				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
@@ -17577,7 +17606,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
-						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
+						if rt2 := c.checkAround(cmpCall, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt}); rt2 != nil {
 							if nt, isNum := rt2.(ast.NumberType); !isNum || nt.NormalWidth() != 32 {
 								c.errfCode(n.P, "E041", "cannot order values of type %s with %q: its `cmp` method must return i32", lt, n.Op)
 							}
@@ -17694,7 +17723,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
-						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
+						if rt2 := c.checkAround(eqCall, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt}); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {
 								c.errfCode(n.P, "E041", "cannot compare values of type %s with %q: its `eq` method must return bool", lt, n.Op)
 							}
@@ -17754,7 +17783,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if pt, ok := t.(ast.ParamType); ok {
 				if _, _, found := c.resolveTraitMethodForParam(pt.Name, "neg"); found {
 					call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Operand, Field: "neg"}, Args: nil}
-					rtt := c.checkExpr(call, s)
+					rtt := c.checkAround(call, s, typedExpr{n.Operand, t})
 					n.NegCall = call
 					n.CheckedType = rtt
 					return rtt
@@ -17765,7 +17794,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				tn, _ := methodTypeName(t)
 				if c.implementsNamed(t, arithOpTrait["neg"]) {
 					call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Operand, Field: "neg"}, Args: nil}
-					rtt := c.checkExpr(call, s)
+					rtt := c.checkAround(call, s, typedExpr{n.Operand, t})
 					n.NegCall = call
 					n.CheckedType = rtt
 					return rtt

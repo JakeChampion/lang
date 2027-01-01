@@ -9359,12 +9359,18 @@ function skip_decl_modifier(p: Par, name: string, before: string): Par {
 }
 
 pub function parse_module(toks: lexer.Token[]): ast.Module {
-  let (m, t, im, fl, ih) = parse_module_flagged(toks, false);
+  let (m, t, im, fl, ih) = parse_module_flagged(toks, scan_tables(toks), false);
+  m
+}
+
+// The module of `toks`, a part of a file that declares the consts `consts`.
+pub function parse_part(toks: lexer.Token[], consts: util.NameIndex): ast.Module {
+  let (m, _, _, _, _) = parse_module_flagged(toks, ParseTables { ...scan_tables(toks), constnames: consts }, false);
   m
 }
 
 pub function parse_module_verbatim(toks: lexer.Token[]): ParsedFmt {
-  let (m, t, im, fl, ih) = parse_module_flagged(toks, true);
+  let (m, t, im, fl, ih) = parse_module_flagged(toks, scan_tables(toks), true);
   ParsedFmt { pmod: m, ptraits: t, pimpls: im, pflines: fl, pinline: ih, pspans: blockspans.block_spans(toks) }
 }
 
@@ -9383,11 +9389,11 @@ function record_field_lines(acc: FieldLines[], verbatim: bool, name: string, dec
   acc.append(FieldLines { name: name, decl_line: decl_line, lines: lines })
 }
 
-function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module, ast.TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
+function parse_module_flagged(toks: lexer.Token[], tables: ParseTables, verbatim: bool): (ast.Module, ast.TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tails: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, tables: tables, verbatim: verbatim, depth: 0, type_errs: [], todos: [], tails: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
   let trait_reqs: ast.TraitReq[] = [];

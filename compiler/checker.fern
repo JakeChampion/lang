@@ -6567,10 +6567,21 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
   out
 }
 
-// ctor_payload_parts gives each value that e, a value block, an array or a
-// tuple, holds, with the type of its place in to.
+// ctor_payload_parts gives each value that e, a value block, an array, a map
+// or a tuple, holds, with the type of its place in to.
 function ctor_payload_parts(e: ast.Expr, to: typeinfo.Type): VbStore[] {
   let out: VbStore[] = [];
+  if mlit_is_desugared(e) {
+    if let typeinfo.TypeMap(tm) = to {
+      for key in mlit_column(e, 0) {
+        out = out.append(VbStore { e: key, t: tm.key });
+      }
+      for value in mlit_column(e, 1) {
+        out = out.append(VbStore { e: value, t: tm.value });
+      }
+    }
+    return out;
+  }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
       for value in mx_body_result_exprs(ast.vb_body(c)) {
@@ -29477,9 +29488,10 @@ function build_gate_diags_with_file(mod: ast.Module, entry_file: string): util.D
 pub struct GateResult { diags: util.Diag[], typed: ast.Module }
 
 // What the build gate reads apart from the module. `raw_floor` admits the raw
-// builtins. `unread` marks the functions whose body the caller removed: the
-// gate does not check the body of such a function. `jobs` is the largest
-// number of processes that check the module.
+// builtins. `unread` marks the functions that the gate does not check: the
+// caller removed the body, or it only needs the facts that the other functions
+// read from the body. `jobs` is the largest number of processes that check the
+// module.
 pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32 }
 
 function one_process(entry_file: string, raw_floor: bool): GateInput {
@@ -47458,14 +47470,18 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
   util.name_index(keys)
 }
 
-// The ownership diagnostics of the functions from..to of the module of s.
-function own_diags(s: OwnSetup, from: i32, to: i32): util.Diag[] {
+// The ownership diagnostics of the functions from..to of the module of s,
+// without the `unread` ones.
+function own_diags(s: OwnSetup, unread: bool[], from: i32, to: i32): util.Diag[] {
   let facts = s.facts;
   let mod = facts.mod;
   let env = s.factories.env;
   let factories = s.factories;
   let out: util.Diag[] = [];
   for i in from..to {
+    if skipped(unread, i) {
+      continue;
+    }
     let fn = mod.funcs[i];
     fn = ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) };
     let lu_fn = ast.FuncDecl { ...fn, body: facts.bodies[i] };
@@ -51580,7 +51596,9 @@ function no_clones(): Clones {
   Clones { funcs: [], written: [], refused: [], keys: util.name_index([]) }
 }
 
-function instantiated_clones(mod: ast.Module, source: ast.Module, env: ModuleEnv): Clones {
+// The instances that the functions of `mod` call, without the calls of the
+// `unread` ones.
+function instantiated_clones(mod: ast.Module, source: ast.Module, env: ModuleEnv, unread: bool[]): Clones {
   let made = no_clones();
   let msc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
   let gens = generic_funcs(mod, msc);
@@ -51588,8 +51606,9 @@ function instantiated_clones(mod: ast.Module, source: ast.Module, env: ModuleEnv
     return made;
   }
   let calls: Inst[] = [];
-  for fd in mod.funcs {
-    if template_vars(fd, msc).len() == 0 {
+  for i in 0..mod.funcs.len() {
+    let fd = mod.funcs[i];
+    if !skipped(unread, i) && template_vars(fd, msc).len() == 0 {
       calls = body_insts(fd, env, msc, gens, calls);
     }
   }
@@ -51797,14 +51816,14 @@ function own_pass(s: OwnSetup, work: PassWork, made: Clones, costs: i32[]): OwnP
       total += c;
     }
   }
-  let bounds = worker_bounds([total / 2].concat(costs), input.jobs);
+  let bounds = worker_bounds([total / 2].concat(read_costs(costs, input.unread)), input.jobs);
   let running: worker.Worker[util.Diag[]][] = [];
   for i in 1..bounds.len() - 1 {
     let from = bounds[i] - 1;
     let to = bounds[i + 1] - 1;
-    running = running.append(worker.spawn((): util.Diag[] => own_diags(own_setup_of(facts, admission_env(facts.mod, input), ow_no_kind_proofs(), cell_new(ow_no_data_proofs())), from, to)));
+    running = running.append(worker.spawn((): util.Diag[] => own_diags(own_setup_of(facts, admission_env(facts.mod, input), ow_no_kind_proofs(), cell_new(ow_no_data_proofs())), input.unread, from, to)));
   }
-  let functions = util.append_diags(ow_value_diags(facts.decls, s.proofs), own_diags(s, 0, bounds[1] - 1));
+  let functions = util.append_diags(ow_value_diags(facts.decls, s.proofs), own_diags(s, input.unread, 0, bounds[1] - 1));
   let clones = made.written;
   if made.funcs.len() > 0 && functions.len() == 0 {
     clones = clone_diags(s, work, made);
@@ -51835,7 +51854,7 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   let parts = joined_pass([pass_part(cwork, env, functions, first, first + 1, mod.funcs.len() + 2)], made.written);
   let ownership: util.Diag[] = [];
   if parts.owned {
-    ownership = own_diags(s, first, mod.funcs.len());
+    ownership = own_diags(s, [], first, mod.funcs.len());
   }
   pass_diags(parts, ownership)
 }
@@ -51859,7 +51878,7 @@ function open_types(o: OpenCheck, diags: util.Diag[]): ModuleTypes {
 
 function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
-  let mod = prepared_module(filled);
+  let mod = prepared_module(filled, input.unread);
   let reserved = reserved_name_diags(mod);
   if reserved.len() > 0 {
     let no_sigs: FuncSig[] = [];
@@ -51880,7 +51899,7 @@ function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let functions = view_functions(mod, env, 0, mod.funcs.len());
   let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
   let costs = body_costs(mod.funcs);
-  let (parts, typed) = checked_pass(work, env, functions, pass_bounds(costs, input.jobs), util.append_diags(fda_diags, written_depth_diags(filled)));
+  let (parts, typed) = checked_pass(work, env, functions, pass_bounds(read_costs(costs, input.unread), input.jobs), util.append_diags(fda_diags, written_depth_diags(filled)));
   if !pass_clean(parts) {
     let ownership: util.Diag[] = [];
     if parts.owned {
@@ -51888,7 +51907,7 @@ function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
     }
     return Closed(pass_types(parts, ownership, sigs, typed));
   }
-  Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env), costs: costs, sigs: sigs })
+  Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env, input.unread), costs: costs, sigs: sigs })
 }
 
 // The diagnostics of the ownership rules and of the instances.
@@ -51915,6 +51934,10 @@ function open_diags(o: OpenCheck): util.Diag[] {
     }
   }
   if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }
+}
+
+function skipped(unread: bool[], i: i32): bool {
+  i < unread.len() && unread[i]
 }
 
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
@@ -51947,8 +51970,16 @@ function with_const_types(mod: ast.Module, env: ModuleEnv): ast.Module {
   ast.Module { ...mod, funcs: funcs }
 }
 
-function prepared_module(filled: ast.Module): ast.Module {
-  let revalued = pretype_module(settle_literal_locals(filled));
+// The module with the types of its literals. An `unread` function needs none,
+// but the instances of a generic one do.
+function prepared_module(filled: ast.Module, unread: bool[]): ast.Module {
+  let funcs: bool[] = [];
+  for i in 0..filled.funcs.len() {
+    funcs = funcs.append(!skipped(unread, i) || filled.funcs[i].all_type_params.len() > 0);
+  }
+  let focus = Focus { funcs: funcs };
+  let settled = settle_literal_locals(filled, focus);
+  let revalued = pretype_module(settled, focus);
   ast.Module { ...revalued, structs: builtinenums.inject_builtin_enums(revalued.structs) }
 }
 
@@ -52135,6 +52166,15 @@ function body_costs(funcs: ast.FuncDecl[]): i32[] {
   out
 }
 
+// `costs` with no cost for an `unread` function.
+function read_costs(costs: i32[], unread: bool[]): i32[] {
+  let out: i32[] = [];
+  for i in 0..costs.len() {
+    out = out.append(if skipped(unread, i) { 0 } else { costs[i] });
+  }
+  out
+}
+
 // The bounds of the parts of the items with `costs`, which count statements.
 // A worker makes the scopes of the module again, so a small module stays in
 // one process.
@@ -52190,7 +52230,7 @@ function function_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[
   let body_diags: util.Diag[] = [];
   let i = from;
   while i < to {
-    if !in_focus(facts.focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], facts.derive_keys) || i < work.input.unread.len() && work.input.unread[i] {
+    if !in_focus(facts.focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], facts.derive_keys) || skipped(work.input.unread, i) {
       i += 1;
       continue;
     }
@@ -52780,7 +52820,7 @@ pub struct QueryView { mod: ast.Module, env: ModuleEnv }
 
 pub function query_view(raw_mod: ast.Module): QueryView {
   let (filled, _) = defaultargs.fill_with_diags(raw_mod);
-  let mod = prepared_module(filled);
+  let mod = prepared_module(filled, []);
   QueryView { mod: mod, env: module_env(mod) }
 }
 
@@ -52903,7 +52943,7 @@ function unknown_site_within(st: ast.Stmt, s: Scope): UnknownSite {
 
 pub function ill_typed_hint(raw_mod: ast.Module): util.Diag[] {
   let (filled, _) = defaultargs.fill_with_diags(raw_mod);
-  let prepared = prepared_module(filled);
+  let prepared = prepared_module(filled, []);
   let env = module_env(prepared);
   let mod = qualify_variants_in(prepared, env, whole_focus(prepared));
   for func in mod.funcs {
@@ -54042,8 +54082,8 @@ function method_type_args_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typ
   }
   let mb = method_binding(c, msig, recv, s);
   let (names, types) = bindings_from_result(sig, dest, s, mb.names, mb.types);
-  let spelled = spelled_type_args(sig, names, caller_params_named(c, fix(sig, names, types), s));
-  if spelled.len() == 0 { [] } else { spelled.slice(owned, spelled.len()) }
+  let own = FuncSig { ...sig, all_type_params: sig.all_type_params.slice(owned, sig.all_type_params.len()) };
+  spelled_type_args(own, names, caller_params_named(c, fix(sig, names, types), s))
 }
 
 // unreturned_widths_fixed gives each literal width in the bindings bt its
@@ -56997,8 +57037,8 @@ function pretype_needed_stmt(st: ast.Stmt, own found: bool): bool {
 // The bodies a rewrite pass changes: hits.funcs[k] for mod.funcs[k].
 struct BodyHits { funcs: bool[], any: bool }
 
-function pretype_module(mod: ast.Module): ast.Module {
-  let hits = pretype_hits(mod, whole_focus(mod));
+function pretype_module(mod: ast.Module, focus: Focus): ast.Module {
+  let hits = pretype_hits(mod, focus);
   if !hits.any {
     return mod;
   }
@@ -57017,10 +57057,8 @@ function pretype_hits(mod: ast.Module, focus: Focus): BodyHits {
   let coll = colliding_variant_names(mod);
   let hits: bool[] = [];
   let any = false;
-  let k = 0;
-  for fn in mod.funcs {
-    let hit = focus.funcs[k] && needs_pretype_or_rescope(fn.body, coll);
-    k += 1;
+  for k in 0..mod.funcs.len() {
+    let hit = focus.funcs[k] && needs_pretype_or_rescope(mod.funcs[k].body, coll);
     hits = hits.append(hit);
     if hit {
       any = true;
@@ -73360,8 +73398,8 @@ function settle_lit_body(stmts: ast.Stmt[], walked: ast.Stmt[], s: Scope, types:
   (out, st.width_types)
 }
 
-function settle_literal_locals(mod: ast.Module): ast.Module {
-  let hits = lit_settle_hits(mod, whole_focus(mod));
+function settle_literal_locals(mod: ast.Module, focus: Focus): ast.Module {
+  let hits = lit_settle_hits(mod, focus);
   if !hits.any {
     return mod;
   }
@@ -73380,10 +73418,8 @@ function lit_settle_hits(mod: ast.Module, focus: Focus): BodyHits {
   let generics = generic_fn_names(mod.funcs);
   let funcs: bool[] = [];
   let any = false;
-  let k = 0;
-  for func in mod.funcs {
-    let hit = focus.funcs[k] && needs_lit_settle(func.body, generics);
-    k += 1;
+  for k in 0..mod.funcs.len() {
+    let hit = focus.funcs[k] && needs_lit_settle(mod.funcs[k].body, generics);
     funcs = funcs.append(hit);
     if hit {
       any = true;
