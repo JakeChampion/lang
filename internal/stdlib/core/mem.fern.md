@@ -10,6 +10,12 @@ This module controls value lifetimes.
 
 The hook belongs to the value lifetime. Resource owners must keep their release operation consistent with the compiler ownership rules.
 
+The program runs `drop` one time for each value, after the last use of the value and when nothing holds it. Copies of a reference are one value.
+
+The moment is not fixed. A compiled program can run `drop` immediately after the last use. The two interpreters run `drop` when the call, the iteration or the block that owns the value ends. Thus the order of the output of two finalizers, or of a finalizer and the code around it, can be different. Do not make the result of a program depend on that order.
+
+A value that is alive when the program calls `exit` or stops because of an error does not get a `drop`.
+
 ## Module assembly
 
 The root chunk preserves the declaration order. The chunks below contain the complete implementation.
