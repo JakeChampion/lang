@@ -60661,7 +60661,8 @@ function composite_literal(e: ast.Expr): bool {
 function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): bool {
   if !value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) {
     // An open float local, such as `x` after `let x = 1.5;`, is a float group.
-    return (lit_float_group(st, ids) || value_leaf_any(e, (x: ast.Expr) => float_literal_side(x, s))) && lit_int_group(st, ids);
+    // An integer literal local does not join it.
+    return (lit_float_group(st, ids) || value_leaf_any(e, (x: ast.Expr) => float_literal_side(x, s))) && lit_int_local_group(st, ids);
   }
   if lit_call_beside_float(st, e, s) || float_call_beside_int(e, s) {
     return true;

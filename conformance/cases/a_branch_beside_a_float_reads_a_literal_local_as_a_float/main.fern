@@ -690,6 +690,101 @@ function part_11(c: bool): () {
   }
 }
 
+function part_12(c: bool): () {
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) } else { 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(if c { id(7) } else { 3 }, q);
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = (pr(if c { id(7) } else { 3 }, q), 1).0;
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [q, if c { id(7) } else { 3 }][1];
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [q, if c { id(7) } else { 3 }];
+    print(t[1].to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [if c { id(7) } else { 3 }, q];
+    print(t[0].to_string());
+  }
+  {
+    let t = [if c { id(7) } else { 3 }, 2.5];
+    print(t[0].to_string());
+  }
+  {
+    let t = [2.5, if c { id(7) } else { 3 }];
+    print(t[1].to_string());
+  }
+  {
+    let t = pr(if c { id(7) } else { 3 }, 2.5);
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = [if c { id([7])[0] } else { 3 }, q];
+    print(t[0].to_string());
+  }
+  {
+    let q = 2.5;
+    let t = if c { if c { id(7) } else { 3 } } else { q };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let q = 2.5;
+    let t = if c { if c { n } else { 3 } } else { q };
+    print(t.to_string());
+  }
+}
+
+function part_13(c: bool): () {
+  {
+    let q = 2.5;
+    let t = pr(q, match c { true => id(7), false => 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) } else { id(3) });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    let t = pr(q, if c { id(7) + 1 } else { 3 });
+    print(t.to_string());
+  }
+  {
+    let q = 2.5;
+    print((pr(q, if c { id(7) } else { 3 }) / 2.0).to_string());
+  }
+  {
+    let q = 2.5;
+    print(([q, if c { id(7) } else { 3 }][1] / 2.0).to_string());
+  }
+  {
+    let q = 2.5;
+    print((pr(if c { id(7) } else { 3 }, q) / 2.0 == 3.5).to_string());
+  }
+  {
+    let q = 2.5;
+    print(((pr(if c { id(7) } else { 3 }, q), 1).0 / 2.0).to_string());
+  }
+}
+
 function main(): i32 {
   for c in [true, false] {
     part_0(c);
@@ -704,6 +799,8 @@ function main(): i32 {
     part_9(c);
     part_10(c);
     part_11(c);
+    part_12(c);
+    part_13(c);
   }
   0
 }
