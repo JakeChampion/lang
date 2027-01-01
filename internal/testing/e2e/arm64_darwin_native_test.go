@@ -434,14 +434,19 @@ func TestArm64DarwinEhFrame(t *testing.T) {
 	}
 	want := map[uint64]string{}
 	ends := map[uint64]uint64{}
+	user := 0
 	for i, s := range syms {
 		ends[s.Value] = next(i)
 		if strings.HasPrefix(s.Name, "__fn_") {
 			want[s.Value] = s.Name
+			// A runtime helper written in Fern needs an FDE too.
+			if !strings.HasPrefix(s.Name, "__fn___fern_") {
+				user++
+			}
 		}
 	}
-	if len(want) != 3 {
-		t.Fatalf("found %d user functions, want the 3 the fixture declares: %v", len(want), want)
+	if user != 3 {
+		t.Fatalf("found %d user functions, want the 3 the fixture declares: %v", user, want)
 	}
 	covered := map[uint64]bool{}
 	for _, r := range fdes {

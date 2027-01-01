@@ -88,7 +88,11 @@ func TestSelfHostUnwindData(t *testing.T) {
 					if !strings.HasPrefix(s.Name, "__fn_") {
 						continue
 					}
-					want++
+					// The runtime helpers written in Fern need an FDE too, but are
+					// not functions of the program.
+					if !strings.HasPrefix(s.Name, "__fn___fern_") {
+						want++
+					}
 					end, ok := fdes[s.Value]
 					if !ok {
 						t.Errorf("%s at %#x has no FDE — unwinding stops there", s.Name, s.Value)
