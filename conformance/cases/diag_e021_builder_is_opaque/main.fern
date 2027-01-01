@@ -1,0 +1,11 @@
+// A program cannot make a builder from a number, and cannot read its handle.
+
+import "std/builder";
+
+function main(): i32 {
+  let forged = builder.Builder { handle: 4096 as usize };
+  forged.push("x");
+  let b = builder.new(8);
+  let raw = b.handle;
+  0
+}

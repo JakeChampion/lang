@@ -1,4 +1,5 @@
 import "./ast";
+import "./sharednodes";
 import "./astbuild";
 import "./util";
 import "std/option";
@@ -72,7 +73,7 @@ function literal_variant_index(decls: VariantDecls, sl: ast.ExprStructLit): Opti
 // The variant declarations that a literal or a pattern can name.
 // `imports_unknown` is true for a module that is parsed alone and has imports:
 // their enums can declare the variant of a literal that names no enum.
-struct VariantDecls { structs: ast.StructDecl[], imports_unknown: bool }
+struct VariantDecls { structs: ast.StructDecl[], imports_unknown: bool, shared: sharednodes.SharedNodes }
 
 // True when an enum of a different module declares a variant with the name
 // that `v` has in its module.
@@ -317,7 +318,7 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
 function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
   match st {
     ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty });
     },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, decls), line: r.line, col: r.col });
@@ -326,7 +327,10 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
       return ast.StmtExpr(ast.StmtExpr { ...x, value: rvf_expr(x.value, decls) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, decls), then_body: rvf_block(f.then_body, decls), else_body: rvf_block(f.else_body, decls), sugar: rvf_sugar(f.sugar, decls) });
+      if let Some(done) = decls.shared.result(st) {
+        return done;
+      }
+      return decls.shared.keep(st, ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, decls), then_body: rvf_block(f.then_body, decls), else_body: rvf_block(f.else_body, decls), sugar: rvf_sugar(f.sugar, decls) }));
     },
     ast.StmtWhile(w) => {
       return ast.StmtWhile(ast.StmtWhile { cond: rvf_expr(w.cond, decls), body: rvf_block(w.body, decls), label: w.label, line: w.line, is_loop: w.is_loop });
@@ -341,7 +345,10 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
       return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, decls), on_error: d.on_error, line: d.line });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) });
+      if let Some(done) = decls.shared.result(st) {
+        return done;
+      }
+      return decls.shared.keep(st, ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) }));
     },
     ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
@@ -374,7 +381,7 @@ pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let structs = if shared.len() == 0 { mod.structs } else if owns_one_of(fd.module, shared) { structs_without(mod.structs, shared, fd.module) } else { foreign };
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown }) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown, shared: sharednodes.shared_nodes() }) });
   }
   ast.Module { ...mod, funcs: funcs }
 }

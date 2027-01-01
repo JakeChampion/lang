@@ -112,7 +112,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<46 struct __H2Call>>
 
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...>>
 
 <<48 struct __Conn>>
 
@@ -163,6 +163,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module provides an HTTP client.
 
+import "std/builder";
 import "std/number_parse";
 import "std/unicode";
 // This module provides an HTTP client.
@@ -203,6 +204,7 @@ import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
+import "std/quic/frames";
 import "core/cmp";
 ```
 
@@ -626,46 +628,45 @@ function __host_field(host: string, port: i32, tls: bool): string {
 // `after` is the count of the bytes of the body that follow `body`, in
 // later writes.
 function __wire(req: Request, t: __Target, body: u8[], after: i64): u8[] {
-  let b = buf_new(256 + body.len());
-  buf_push(b, req.method);
-  buf_push(b, " ");
+  let b = builder.new(256 + body.len());
+  b.push(req.method);
+  b.push(" ");
   if !t.direct && !t.tls {
-    buf_push(b, "http://");
-    buf_push(b, t.host_field);
+    b.push("http://");
+    b.push(t.host_field);
   }
-  buf_push(b, t.target);
-  buf_push(b, " HTTP/1.1\r\nHost: ");
-  buf_push(b, t.host_field);
-  buf_push(b, "\r\n");
+  b.push(t.target);
+  b.push(" HTTP/1.1\r\nHost: ");
+  b.push(t.host_field);
+  b.push("\r\n");
   let h = req.headers;
   let i = 0;
   while i < h.names.len() {
     if __sent(h, i) {
-      buf_push(b, h.names[i]);
-      buf_push(b, ": ");
-      buf_push(b, h.values[i]);
-      buf_push(b, "\r\n");
+      b.push(h.names[i]);
+      b.push(": ");
+      b.push(h.values[i]);
+      b.push("\r\n");
     }
     i += 1;
   }
   let length = body.len() as i64 + after;
   if __carries_length(req, length) {
-    buf_push(b, "Content-Length: ");
-    buf_push(b, length.to_string());
-    buf_push(b, "\r\n");
+    b.push("Content-Length: ");
+    b.push(length.to_string());
+    b.push("\r\n");
   }
   if __asks_codings(req) {
-    buf_push(b, "Accept-Encoding: gzip, zstd, br\r\n");
+    b.push("Accept-Encoding: gzip, zstd, br\r\n");
   }
   if __sends_proxy_auth(req, t) {
-    buf_push(b, "Proxy-Authorization: ");
-    buf_push(b, t.proxy_auth);
-    buf_push(b, "\r\n");
+    b.push("Proxy-Authorization: ");
+    b.push(t.proxy_auth);
+    b.push("\r\n");
   }
-  buf_push(b, "\r\n");
-  buf_push_bytes_range(b, body, 0, body.len());
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  b.push("\r\n");
+  b.push_bytes_range(body, 0, body.len());
+  let out = b.take_bytes();
   out
 }
 
@@ -937,7 +938,7 @@ pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out:
 // of descriptors that `async.wait_any` takes can hold it.
 pub struct MailId { number: i32 }
 
-pub struct Mail { id: MailId, fd: i32, stream: Option[h2.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
+pub struct Mail { id: MailId, fd: i32, stream: Option[frame.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
 
 pub struct Answer { status: i32, headers: HeaderMap, body: u8[], trailers: HeaderMap }
 
@@ -972,8 +973,8 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
 }
 
 // Sends a request on the connection `fd`. None when the connection is gone or
-// takes no more requests.
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
+// takes no more requests. A response body over `max_body` gives `BodyLimit`.
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if at < 0 {
@@ -984,7 +985,7 @@ pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let Some(stream) = opened else {
     return None;
   };
-  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
+  sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn.with_body_limit(stream, max_body), out: d.out.concat(sent.output), streams: d.streams + 1 }));
   let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
   Some(id)
@@ -1331,17 +1332,20 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
       h2.Reset(sid, code) => {
         streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
       },
+      h2.TooLarge(sid) => {
+        streams -= __mail_deliver(sh, fd, sid, Err(BodyLimit));
+      },
       _ => {}
     }
   }
   streams
 }
 
-function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result[Answer, FetchError]): i32 {
+function __mail_deliver(sh: Shared, fd: i32, stream: frame.StreamId, answer: Result[Answer, FetchError]): i32 {
   let mail = sh.mail.get();
   let i = 0;
   while i < mail.len() {
-    if mail[i].fd == fd && mail[i].stream.is_some_and((s: h2.StreamId): bool => s.number == stream.number) {
+    if mail[i].fd == fd && mail[i].stream.is_some_and((s: frame.StreamId): bool => s.number == stream.number) {
       sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
       return 1;
     }
@@ -2386,7 +2390,7 @@ function __open_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 // its body that the caller did not take, and whether the body ended.
 struct __H2Got { head: Option[HttpResponse], pieces: u8[][], ended: bool }
 
-function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
+function __h2_sorted(events: h2.Event[], stream: frame.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
   let head = got.head;
   let pieces = got.pieces;
   let ended = got.ended;
@@ -2426,7 +2430,7 @@ function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Res
 struct __H2Headed { call: __H2Call, got: __H2Got }
 
 // Sends the request of `call`, and reads until the head of the response.
-function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Headed, FetchError] {
+function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[__H2Headed, FetchError] {
   let got = __H2Got { head: None, pieces: [], ended: false };
   while true {
     let conn = __send_all(tr, call.conn, call.out)?;
@@ -2452,9 +2456,9 @@ function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2
 
 // The stream of a response over HTTP/2 whose body the caller reads. `keep`
 // is false when the answer came before the end of the body of the request.
-struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: h2.StreamId, pieces: Cell[u8[][]], ended: Cell[bool], done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
+struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: frame.StreamId, pieces: Cell[u8[][]], ended: Cell[bool], done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
 
-function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: h2.StreamId): Reply {
+function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: frame.StreamId): Reply {
   let none: u8[][] = [];
   let f = __H2Flow { line: cell_new(__line_of(__no_conn())), h2: cell_new(None), stream: stream, pieces: cell_new(none), ended: cell_new(false), done: cell_new(false), keep: !headed.call.up.open, place: place, timeouts: req.timeouts, started: started };
   f.line.set(__line_of(headed.call.conn));
@@ -2610,10 +2614,9 @@ function __open_head[T: Transport](tr: T, conn: __Conn, req: Request, t: __Targe
 }
 
 function __tail(buf: u8[], at: i32): u8[] {
-  let b = buf_new(buf.len() - at);
-  buf_push_bytes_range(b, buf, at, buf.len());
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  let b = builder.new(buf.len() - at);
+  b.push_bytes_range(buf, at, buf.len());
+  let out = b.take_bytes();
   out
 }
 
@@ -3061,7 +3064,7 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
+  let Some(id) = sh.submit(fd, __outgoing(req, t), req.limits.body) else {
     return Err(Io(net.ConnectionReset));
   };
   let a = __shared_wait(tr, req, started, sh, id)?;
@@ -3226,16 +3229,16 @@ function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i
 
 // __h2_asked opens the stream of the request. A body from a file comes
 // after, from __h2_fed.
-function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, h2.StreamId), FetchError] {
+function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, frame.StreamId), FetchError] {
   let up = __upload(req)?;
   let (sent, opened) = __h2_stream(call.h2, req, t, up);
   let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
   };
-  Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream))
+  Ok((__H2Call { ...call, h2: sent.conn.with_body_limit(stream, req.limits.body), out: sent.output, up: up }, stream))
 }
 
-function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
+function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[frame.StreamId]) {
   if up.open {
     return hc.request_producing(__outgoing_head(req, t, up.left));
   }
@@ -3244,12 +3247,12 @@ function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.
 
 // The stream takes a piece when it holds less than one. When the window of
 // the server is shut, the caller reads, and waits for it to open.
-function __h2_feeds(call: __H2Call, stream: h2.StreamId): bool {
+function __h2_feeds(call: __H2Call, stream: frame.StreamId): bool {
   call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536
 }
 
 // __h2_fed gives the next piece of the file to the stream, or ends the body.
-function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Call, FetchError] {
+function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[__H2Call, FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = call.up.file else {
     return Ok(call);
@@ -3290,11 +3293,11 @@ function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): ()
 struct __H2Call { conn: __Conn, h2: h2.Conn, out: u8[], up: __Upload }
 ```
 
-### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...`
+### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...`
 
 ```fern
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>=
-function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[(__H2Call, HttpResponse), FetchError] {
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...>>=
+function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[(__H2Call, HttpResponse), FetchError] {
   while true {
     let conn = __send_all(tr, call.conn, call.out)?;
     if __h2_feeds(call, stream) {
@@ -3320,7 +3323,7 @@ function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __
   }
 }
 
-function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[HttpResponse, FetchError]] {
+function __h2_answer(events: h2.Event[], stream: frame.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match e {
       h2.Answered(sid, resp) => {
@@ -3331,6 +3334,11 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       h2.Reset(sid, code) => {
         if sid.number == stream.number {
           return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
+        }
+      },
+      h2.TooLarge(sid) => {
+        if sid.number == stream.number {
+          return Some(Err(BodyLimit));
         }
       },
       h2.Closed(code, reason) => {
@@ -3649,7 +3657,7 @@ function __h3_too_early[T: Transport](tr: T, req: Request, t: __Target, started:
 
 // __h3_asked opens the stream of the request. A body from a file comes
 // after, from __h3_fed.
-function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i64, __Upload), FetchError] {
+function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, frames.StreamId, __Upload), FetchError] {
   let up = __upload(req)?;
   match __h3_stream(h, req, t, up) {
     Ok(asked) => {
@@ -3661,14 +3669,14 @@ function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i
   }
 }
 
-function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, i64), string] {
+function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, frames.StreamId), string] {
   if up.open {
     return h.request_producing(__outgoing_head(req, t, up.left));
   }
   h.request(__outgoing(req, t))
 }
 
-function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
+function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
   let quiet = time.instant_nanos(tr.now());
   while true {
     h = __h3_flush(tr, fd, h);
@@ -3699,7 +3707,7 @@ function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32,
 
 // __h3_body_left stops a body that the answer came before the end of, with
 // `RequestCancelled`.
-function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: __Upload): h3q.Conn {
+function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): h3q.Conn {
   if up.open {
     return __h3_flush(tr, fd, h.abort(id, h3.RequestCancelled));
   }
@@ -3708,12 +3716,12 @@ function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: 
 
 // The stream takes a piece when it holds less than one. When the server or
 // the congestion window holds the bytes back, the caller waits for a datagram.
-function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): bool {
+function __h3_feeds(h: h3q.Conn, id: frames.StreamId, up: __Upload): bool {
   up.open && h.quic().buffered(id) < 65536 as i64
 }
 
 // __h3_fed gives the next piece of the file to the stream, or ends the body.
-function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
+function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = up.file else {
     return Ok((h, up));
@@ -3745,7 +3753,7 @@ function __h3_most(timeouts: Timeouts, started: i64, quiet: i64, now: i64): Resu
   Ok(most)
 }
 
-function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, FetchError]] {
+function __h3_answer(events: h3q.Event[], id: frames.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match e {
       h3q.Responded(sid, resp) => {
@@ -3869,8 +3877,12 @@ function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: bool, 
   }
 }
 
+// The bytes that a server can send before the client gives it more credit. A
+// path of 100 ms can then give 40 MB in a second.
+const H2_WINDOW: i32 = 4194304;
+
 function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchError] {
-  let start = h2.client(h2.config());
+  let start = h2.client(h2.Config { ...h2.config(), initial_window: H2_WINDOW });
   match __send_all(tr, __Conn { ...conn, h2: Some(start.conn) }, start.output) {
     Ok(c) => {
       return Ok(c);
@@ -4384,10 +4396,9 @@ function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[(), 
   while at < payload.len() {
     let rest = payload;
     if at > 0 {
-      let b = buf_new(payload.len() - at);
-      buf_push_bytes_range(b, payload, at, payload.len());
-      rest = buf_take_bytes(b);
-      buf_free(b);
+      let b = builder.new(payload.len() - at);
+      b.push_bytes_range(payload, at, payload.len());
+      rest = b.take_bytes();
     }
     let n = tr.write(conn, rest);
     if n < 0 {

@@ -12,6 +12,7 @@ func TestPrintNamesShadowedByLocals(t *testing.T) {
 		`function each(write: (u8[]) => bool): bool { let b: u8[] = [1 as u8]; return !write(b); } function main(): i32 { return 0; }`,
 		`function main(): i32 { let print = (n: i32): i32 => n + 1; return print(1); }`,
 		`function main(): i32 { let eprint = (b: bool): bool => !b; if (eprint(true)) { return 1; } return 0; }`,
+		`function main(): i32 { let print = (n: i32): i32 => n + 1; let f = (n: i32): i32 => n + print(n); return f(1); }`,
 		`function main(): i32 { print("still the builtin"); return 0; }`,
 	}
 	for _, src := range ok {

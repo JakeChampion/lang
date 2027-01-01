@@ -32,7 +32,9 @@ function main(): i32 { `
 		{`let r = Some(2.5).or_give(5);`, ""},
 		{`let r: f32 = Some(2.5).or_give(5);`, ""},
 		{`let o = Some(2.5); let r: f32 = o.or_give(5);`, ""},
-		{`let r = Some(5).or_give(2.5);`, "E038"},
+		{`let r = Some(5).or_give(2.5);`, ""},
+		{`let r: u8 = Some(5).or_give(2.5);`, "E038"},
+		{`let x = 5i32; let r = Some(x).or_give(2.5);`, "E038"},
 	} {
 		err := checkSource(t, head+c.stmt+` return 0; }`)
 		if got := firstErrCode(err); got != c.code {

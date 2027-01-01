@@ -1,0 +1,315 @@
+// A trip on the roads: where it goes, how long it takes, and what the person
+// does at each place where the roads meet.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/math";
+import "std/option";
+import "./graph";
+import "./hierarchy";
+import "./roads";
+
+// The roads of a region, with the order of the nodes for cars.
+pub struct Ways { graph: graph.Graph, car: hierarchy.Hierarchy }
+
+// The bit of an edge that is a part of a large net of roads for cars. A car
+// park behind a closed gate is not.
+pub const MAIN: i32 = 4096;
+
+// The least count of nodes of a large net.
+const LARGE: i32 = 400;
+
+// The usual speed of a car on a road of a class, in km/h.
+const SPEEDS: i32[] = [105, 85, 55, 48, 40, 28, 10, 12];
+
+const LINK_SPEED: i32 = 45;
+
+// The time of a car on the edge `e`, in tenths of a second.
+function seconds(g: graph.Graph, e: i32): i32 {
+  let kind = g.kinds[e];
+  if (kind & (roads.CAR | roads.CAR_BACK)) == 0 {
+    return 1;
+  }
+  let speed = if (kind & roads.LINK) != 0 { LINK_SPEED } else { SPEEDS[kind & 15] };
+  1 + (g.length(e) * 36.0 / (speed as f64)) as i32
+}
+
+function ways_of(kind: i32): i32 {
+  (if (kind & roads.CAR) != 0 { hierarchy.UP } else { 0 }) | (if (kind & roads.CAR_BACK) != 0 { hierarchy.DOWN } else { 0 })
+}
+
+// The edges of each node, for cars.
+struct Chains { first: i32[], next: i32[] }
+
+function chains(g: graph.Graph): Chains {
+  let first: i32[] = [];
+  for _n in g.xs {
+    first = first.append(-1);
+  }
+  let next: i32[] = [];
+  for e in 0..g.from.len() {
+    next = next.append(-1).append(-1);
+    if ways_of(g.kinds[e]) != 0 {
+      next = next.with(2 * e, first[g.from[e]]);
+      first = first.with(g.from[e], 2 * e);
+      next = next.with(2 * e + 1, first[g.to[e]]);
+      first = first.with(g.to[e], 2 * e + 1);
+    }
+  }
+  Chains { first: first, next: next }
+}
+
+// The node at the other end of the entry `i`, or None when a car cannot go
+// there. With `back`, the car comes from there.
+function (c: Chains) beyond(g: graph.Graph, i: i32, back: bool): Option[i32] {
+  let e = i / 2;
+  let way = if i % 2 == 0 != back { hierarchy.UP } else { hierarchy.DOWN };
+  if (ways_of(g.kinds[e]) & way) == 0 { None } else if i % 2 == 0 { Some(g.to[e]) } else { Some(g.from[e]) }
+}
+
+// The nodes in the order in which a walk over the roads leaves them.
+function leaving(g: graph.Graph, c: Chains): i32[] {
+  let at = c.first.map((i: i32): i32 => i);
+  let seen: bool[] = g.xs.map((x: i32): bool => false);
+  let out: i32[] = [];
+  let stack: i32[] = [];
+  for n in 0..g.xs.len() {
+    if seen[n] || at[n] < 0 {
+      continue;
+    }
+    seen = seen.with(n, true);
+    stack = stack.append(n);
+    while stack.len() > 0 {
+      let v = stack[stack.len() - 1];
+      let i = at[v];
+      if i < 0 {
+        out = out.append(v);
+        stack = stack.take(stack.len() - 1);
+        continue;
+      }
+      at = at.with(v, c.next[i]);
+      if let Some(w) = c.beyond(g, i, false) {
+        if !seen[w] {
+          seen = seen.with(w, true);
+          stack = stack.append(w);
+        }
+      }
+    }
+  }
+  out
+}
+
+// The edges with the bit MAIN. In one net, a car can go from each node to each
+// other node and back (the method of Kosaraju).
+function with_nets(g: graph.Graph): i32[] {
+  let c = chains(g);
+  let order = leaving(g, c);
+  let net: i32[] = g.xs.map((x: i32): i32 => -1);
+  let sizes: i32[] = [];
+  let stack: i32[] = [];
+  for k in 0..order.len() {
+    let n = order[order.len() - 1 - k];
+    if net[n] >= 0 {
+      continue;
+    }
+    let id = sizes.len();
+    let size = 0;
+    net = net.with(n, id);
+    stack = stack.append(n);
+    while stack.len() > 0 {
+      let v = stack[stack.len() - 1];
+      stack = stack.take(stack.len() - 1);
+      size += 1;
+      let i = c.first[v];
+      while i >= 0 {
+        if let Some(w) = c.beyond(g, i, true) {
+          if net[w] < 0 {
+            net = net.with(w, id);
+            stack = stack.append(w);
+          }
+        }
+        i = c.next[i];
+      }
+    }
+    sizes = sizes.append(size);
+  }
+  marked(g, net, sizes)
+}
+
+// The kinds of the edges, with MAIN for a way of a car inside one large net.
+// `net` is the net of each node.
+function marked(g: graph.Graph, net: [i32], sizes: [i32]): i32[] {
+  let out: i32[] = [];
+  for e in 0..g.kinds.len() {
+    let (a, b) = (net[g.from[e]], net[g.to[e]]);
+    out = out.append(if a >= 0 && a == b && sizes[a] >= LARGE && ways_of(g.kinds[e]) != 0 { g.kinds[e] | MAIN } else { g.kinds[e] });
+  }
+  out
+}
+
+// The roads with the order of their nodes.
+pub function ready(g: graph.Graph): Ways {
+  let whole = graph.Graph { ...g, kinds: with_nets(g) };
+  let ways: i32[] = [];
+  let costs: i32[] = [];
+  for e in 0..whole.from.len() {
+    ways = ways.append(ways_of(whole.kinds[e]));
+    costs = costs.append(seconds(whole, e));
+  }
+  let car = hierarchy.build(whole.xs.len(), whole.from, whole.to, ways, costs);
+  Ways { graph: whole, car: car }
+}
+
+// A place on a road: on the edge `edge`, after the part `part` of its length.
+// `far` is the distance in metres from the place that the person gave.
+// `heading` is the direction of a car that moves there, as an angle, 0 for the
+// east and more to the right.
+pub struct Spot { edge: i32, part: f64, x: f64, y: f64, far: f64, heading: Option[f64] }
+
+// The place on the line `p` that is nearest to x, y: the part of the length,
+// the place, and the distance in units.
+pub function on_line(p: [i32], x: f64, y: f64): (f64, f64, f64, f64) {
+  let (best, sum, at) = (1.0e18, 0.0, 0.0);
+  let (bx, by) = (0.0, 0.0);
+  for i in 1..p.len() / 2 {
+    let (ax, ay) = (p[2 * i - 2] as f64, p[2 * i - 1] as f64);
+    let (dx, dy) = (p[2 * i] as f64 - ax, p[2 * i + 1] as f64 - ay);
+    let long = (dx * dx + dy * dy).sqrt();
+    let k = if long == 0.0 { 0.0 } else { (((x - ax) * dx + (y - ay) * dy) / (long * long)).max(0.0).min(1.0) };
+    let far = (x - ax - k * dx).hypot(y - ay - k * dy);
+    if far < best {
+      best = far;
+      at = sum + k * long;
+      bx = ax + k * dx;
+      by = ay + k * dy;
+    }
+    sum += long;
+  }
+  (if sum == 0.0 { 0.0 } else { at / sum }, bx, by, best)
+}
+
+// The places on roads with one of the bits `who` that are at most `most` metres
+// from the place x, y of the world. The result has one place for each edge.
+pub function spots(g: graph.Graph, x: f64, y: f64, who: i32, most: f64): Spot[] {
+  let unit = graph.metres(y as i32);
+  let reach = most / unit;
+  let out: Spot[] = [];
+  for col in ((x - reach) / 4096.0) as i32..((x + reach) / 4096.0) as i32 + 1 {
+    for row in ((y - reach) / 4096.0) as i32..((y + reach) / 4096.0) as i32 + 1 {
+      let (a, b) = g.edges_of(col, row);
+      for e in a..b {
+        if (g.kinds[e] & who) != 0 {
+          let (part, px, py, far) = on_line(g.line(e), x, y);
+          if far <= reach {
+            out = out.append(Spot { edge: e, part: part, x: px, y: py, far: far * unit, heading: None });
+          }
+        }
+      }
+    }
+  }
+  out
+}
+
+// The nearest place on a road for cars, or None.
+pub function nearest(g: graph.Graph, x: f64, y: f64): Option[Spot] {
+  for most in [60.0, 400.0, 3000.0] {
+    let best: Option[Spot] = None;
+    for s in spots(g, x, y, MAIN, most) {
+      if s.far < best.map((b: Spot): f64 => b.far).unwrap_or(1.0e18) {
+        best = Some(s);
+      }
+    }
+    if best.is_some() {
+      return best;
+    }
+  }
+  None
+}
+
+// The direction of the road at a place, from the first node of its edge to the
+// last one. The angle grows to the right, and 0 is the east.
+pub function heading(g: graph.Graph, s: Spot): f64 {
+  let p = g.line(s.edge);
+  let (best, angle) = (1.0e18, 0.0);
+  for i in 1..p.len() / 2 {
+    let (_, _, _, far) = on_line([p[2 * i - 2], p[2 * i - 1], p[2 * i], p[2 * i + 1]], s.x, s.y);
+    if far < best {
+      best = far;
+      angle = ((p[2 * i + 1] - p[2 * i - 1]) as f64).atan2((p[2 * i] - p[2 * i - 2]) as f64);
+    }
+  }
+  angle
+}
+
+// One edge of a trip. With `back`, the car goes from its last node to its
+// first.
+pub struct Leg { edge: i32, back: bool }
+
+// The time in tenths of a second that a car needs to turn back.
+const BACK: i32 = 600;
+
+// The time to turn back, when the car at `s` moves and the trip starts in the
+// other direction.
+function against(g: graph.Graph, s: Spot, back: bool): i32 {
+  match s.heading {
+    Some(h) => if (h - heading(g, s)).cos() < 0.0 != back { BACK } else { 0 },
+    None => 0,
+  }
+}
+
+// The gates of a place. With `leave` the car starts at the place, and without it
+// the car comes to the place.
+function gates(g: graph.Graph, s: Spot, leave: bool): hierarchy.Gate[] {
+  let (ways, cost) = (ways_of(g.kinds[s.edge]), seconds(g, s.edge) as f64);
+  let to_end = hierarchy.Gate { node: g.to[s.edge], cost: (cost * (1.0 - s.part)) as i32 };
+  let to_start = hierarchy.Gate { node: g.from[s.edge], cost: (cost * s.part) as i32 };
+  let out: hierarchy.Gate[] = [];
+  if (ways & hierarchy.UP) != 0 {
+    out = out.append(if leave { hierarchy.Gate { ...to_end, cost: to_end.cost + against(g, s, false) } } else { to_start });
+  }
+  if (ways & hierarchy.DOWN) != 0 {
+    out = out.append(if leave { hierarchy.Gate { ...to_start, cost: to_start.cost + against(g, s, true) } } else { to_end });
+  }
+  out
+}
+
+// The time of the way on one edge, or `hierarchy.FAR`.
+function straight(g: graph.Graph, a: Spot, b: Spot): i32 {
+  let way = if b.part >= a.part { hierarchy.UP } else { hierarchy.DOWN };
+  if a.edge != b.edge || (ways_of(g.kinds[a.edge]) & way) == 0 {
+    return hierarchy.FAR;
+  }
+  ((b.part - a.part).abs() * (seconds(g, a.edge) as f64)) as i32 + against(g, a, b.part < a.part)
+}
+
+// The route and an edge meet at the node `here` of the edge. Of an edge that is
+// a ring, the two ends are the same node, and the nearer one counts.
+function meets(node: i32, here: i32, there: i32, nearer: bool): bool {
+  node == here && (there != node || nearer)
+}
+
+// The legs from `a` to `b`, and their time in tenths of a second. The first leg
+// and the last one are only in part on the trip.
+pub function legs(w: Ways, a: Spot, b: Spot): Option[(Leg[], i32)] {
+  let g = w.graph;
+  let near = straight(g, a, b);
+  let found = w.car.route(gates(g, a, true), gates(g, b, false));
+  let around = match found {
+    Some(f) => f.cost,
+    None => hierarchy.FAR,
+  };
+  if near <= around {
+    return if near == hierarchy.FAR { None } else { Some(([Leg { edge: a.edge, back: b.part < a.part }], near)) };
+  }
+  let f = found?;
+  let back = meets(f.first, g.from[a.edge], g.to[a.edge], a.part < 0.5);
+  let out = [Leg { edge: a.edge, back: back }];
+  let at = f.first;
+  for e in f.edges {
+    let down = g.from[e] != at;
+    at = if down { g.from[e] } else { g.to[e] };
+    out = out.append(Leg { edge: e, back: down });
+  }
+  Some((out.append(Leg { edge: b.edge, back: meets(f.last, g.to[b.edge], g.from[b.edge], b.part > 0.5) }), f.cost))
+}

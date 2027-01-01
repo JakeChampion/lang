@@ -356,10 +356,10 @@ function test_install(): test.TestOutcome {
   let to = temp("to") + "/model";
   let good = two_files();
   let none = outcome(engine.install(from, to, good));
-  let wrote = write_file(from + "/" + engine.WEIGHTS, "abc").is_ok() && write_file(from + "/" + engine.TOKENIZER, "xyz").is_ok();
+  let wrote = filesystem.write(from + "/" + engine.WEIGHTS, "abc").is_ok() && filesystem.write(from + "/" + engine.TOKENIZER, "xyz").is_ok();
   let wrong = outcome(engine.install(from, to, good));
   let before = engine.installed(to, good);
-  let fixed = write_file(from + "/" + engine.TOKENIZER, "PQR").is_ok();
+  let fixed = filesystem.write(from + "/" + engine.TOKENIZER, "PQR").is_ok();
   let done = outcome(engine.install(from, to, good));
   let other = temp("bytes") + "/model";
   let bad = outcome(engine.install_bytes(bytes_of("abd"), bytes_of("PQR"), other, good));
@@ -393,7 +393,7 @@ function test_take_file(): test.TestOutcome {
   let from = temp("given");
   let to = temp("taken") + "/model";
   let good = two_files();
-  let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
+  let wrote = filesystem.write(from + "/a", "abc").is_ok() && filesystem.write(from + "/b", "PQR").is_ok() && filesystem.write(from + "/c", "other").is_ok();
   let other = taken(from + "/c", to, good);
   let left = filesystem.metadata(to + "/import.part").is_ok();
   let first = taken(from + "/a", to, good);
@@ -414,7 +414,7 @@ function model_dir(): Result[string, string] {
   for id in 0..48 {
     pieces = pieces.append("\"t" + id.to_string() + "\":" + id.to_string());
   }
-  if write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err() {
+  if filesystem.write_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || filesystem.write(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err() {
     return Err("cannot write the model");
   }
   Ok(dir)
@@ -457,7 +457,7 @@ function copied(): Result[string, string] {
     Ok(m.tokens(rows, frames, 8)?.map((id: i32): string => id.to_string()).join(" "))
   };
   let same = tokens(whole)? == tokens(half)?;
-  let left = write_file(path + ".1.part", "x").is_ok();
+  let left = filesystem.write(path + ".1.part", "x").is_ok();
   let gone = engine.remove(dir, engine.offers()[0].files) && filesystem.entries(dir).unwrap_or(["?"]).len() == 0;
   Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string())
 }
@@ -609,11 +609,11 @@ function test_offers(): test.TestOutcome {
   let good = two_files();
   let has = temp("has");
   let lacks = temp("lacks");
-  let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
+  let wrote = filesystem.write(has + "/" + engine.TOKENIZER, "PQR").is_ok() && filesystem.write(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
   engine.lend_words([temp("none"), has], lacks, good);
   lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
   let bare = temp("bare");
-  let weights = write_file(bare + "/" + engine.WEIGHTS, "abc").is_ok();
+  let weights = filesystem.write(bare + "/" + engine.WEIGHTS, "abc").is_ok();
   engine.give_words([88 as u8, 88 as u8, 88 as u8], bare, good);
   let before = engine.installed(bare, good);
   engine.give_words([80 as u8, 81 as u8, 82 as u8], bare, good);

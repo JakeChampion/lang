@@ -33,26 +33,37 @@ function flag(on: bool, name: string): string {
   ""
 }
 
+function sid(number: i32): frame.StreamId {
+  frame.StreamId { number: number }
+}
+
+function number(id: Option[frame.StreamId]): string {
+  match id {
+    Some(s) => s.number.to_string(),
+    None => "0",
+  }
+}
+
 function describe(f: frame.Frame): string {
   match f {
     frame.Data(d) => {
-      return "DATA " + d.stream.to_string() + flag(d.end_stream, "END_STREAM") + " " + hex.encode(d.data) + " pad " + d.padding.to_string();
+      return "DATA " + d.stream.number.to_string() + flag(d.end_stream, "END_STREAM") + " " + hex.encode(d.data) + " pad " + d.padding.to_string();
     },
     frame.Headers(h) => {
       let p = "";
       match h.priority {
         Some(pr) => {
-          p = " dep " + pr.dependency.to_string() + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
+          p = " dep " + number(pr.dependency) + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
         },
         None => {}
       }
-      return "HEADERS " + h.stream.to_string() + flag(h.end_stream, "END_STREAM") + flag(h.end_headers, "END_HEADERS") + p + " " + hex.encode(h.block) + " pad " + h.padding.to_string();
+      return "HEADERS " + h.stream.number.to_string() + flag(h.end_stream, "END_STREAM") + flag(h.end_headers, "END_HEADERS") + p + " " + hex.encode(h.block) + " pad " + h.padding.to_string();
     },
     frame.PriorityFrame(stream, pr) => {
-      return "PRIORITY " + stream.to_string() + " dep " + pr.dependency.to_string() + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
+      return "PRIORITY " + stream.number.to_string() + " dep " + number(pr.dependency) + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
     },
     frame.RstStream(stream, code) => {
-      return "RST_STREAM " + stream.to_string() + " " + code.code().to_string();
+      return "RST_STREAM " + stream.number.to_string() + " " + code.code().to_string();
     },
     frame.Settings(ack, settings) => {
       let out = "SETTINGS" + flag(ack, "ACK");
@@ -63,22 +74,25 @@ function describe(f: frame.Frame): string {
       return out;
     },
     frame.PushPromise(p) => {
-      return "PUSH_PROMISE " + p.stream.to_string() + " promised " + p.promised.to_string() + flag(p.end_headers, "END_HEADERS") + " " + hex.encode(p.block);
+      return "PUSH_PROMISE " + p.stream.number.to_string() + " promised " + p.promised.number.to_string() + flag(p.end_headers, "END_HEADERS") + " " + hex.encode(p.block);
     },
     frame.Ping(ack, data) => {
       return "PING" + flag(ack, "ACK") + " " + hex.encode(data);
     },
     frame.GoAway(g) => {
-      return "GOAWAY last " + g.last_stream.to_string() + " " + g.code.code().to_string() + " " + hex.encode(g.debug);
+      return "GOAWAY last " + number(g.last_stream) + " " + g.code.code().to_string() + " " + hex.encode(g.debug);
+    },
+    frame.ConnectionWindowUpdate(increment) => {
+      return "WINDOW_UPDATE 0 +" + increment.to_string();
     },
     frame.WindowUpdate(stream, increment) => {
-      return "WINDOW_UPDATE " + stream.to_string() + " +" + increment.to_string();
+      return "WINDOW_UPDATE " + stream.number.to_string() + " +" + increment.to_string();
     },
     frame.Continuation(stream, end_headers, block) => {
-      return "CONTINUATION " + stream.to_string() + flag(end_headers, "END_HEADERS") + " " + hex.encode(block);
+      return "CONTINUATION " + stream.number.to_string() + flag(end_headers, "END_HEADERS") + " " + hex.encode(block);
     },
     frame.Unknown(u) => {
-      return "UNKNOWN " + u.kind.to_string() + " flags " + u.flags.to_string() + " stream " + u.stream.to_string() + " " + hex.encode(u.payload);
+      return "UNKNOWN " + u.kind.to_string() + " flags " + u.flags.to_string() + " stream " + number(u.stream) + " " + hex.encode(u.payload);
     }
   }
   ""
@@ -94,20 +108,23 @@ function test_preface(): test.TestOutcome {
 }
 
 function test_round_trips(): test.TestOutcome {
-  let got = round(frame.Data(frame.DataFrame { stream: 1, end_stream: true, data: "hi".bytes(), padding: 0 })) + "\n";
-  got = got + round(frame.Headers(frame.HeadersFrame { stream: 3, end_stream: false, end_headers: true, priority: None, block: [130 as u8, 134 as u8], padding: 0 })) + "\n";
-  got = got + round(frame.Headers(frame.HeadersFrame { stream: 3, end_stream: true, end_headers: true, priority: Some(frame.Priority { exclusive: true, dependency: 1, weight: 16 }), block: [130 as u8], padding: 0 })) + "\n";
-  got = got + round(frame.PriorityFrame(5, frame.Priority { exclusive: false, dependency: 3, weight: 256 })) + "\n";
-  got = got + round(frame.RstStream(5, frame.Cancel)) + "\n";
+  let got = round(frame.Data(frame.DataFrame { stream: sid(1), end_stream: true, data: "hi".bytes(), padding: 0 })) + "\n";
+  got = got + round(frame.Headers(frame.HeadersFrame { stream: sid(3), end_stream: false, end_headers: true, priority: None, block: [130 as u8, 134 as u8], padding: 0 })) + "\n";
+  got = got + round(frame.Headers(frame.HeadersFrame { stream: sid(3), end_stream: true, end_headers: true, priority: Some(frame.Priority { exclusive: true, dependency: Some(sid(1)), weight: 16 }), block: [130 as u8], padding: 0 })) + "\n";
+  got = got + round(frame.PriorityFrame(sid(5), frame.Priority { exclusive: false, dependency: Some(sid(3)), weight: 256 })) + "\n";
+  got = got + round(frame.RstStream(sid(5), frame.Cancel)) + "\n";
   got = got + round(frame.Settings(false, [frame.MaxConcurrentStreams(100), frame.InitialWindowSize(65535)])) + "\n";
   got = got + round(frame.Settings(true, [])) + "\n";
-  got = got + round(frame.PushPromise(frame.PushPromiseFrame { stream: 1, promised: 2, end_headers: true, block: [130 as u8] })) + "\n";
+  got = got + round(frame.PushPromise(frame.PushPromiseFrame { stream: sid(1), promised: sid(2), end_headers: true, block: [130 as u8] })) + "\n";
   got = got + round(frame.Ping(true, [1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8, 6 as u8, 7 as u8, 8 as u8])) + "\n";
-  got = got + round(frame.GoAway(frame.GoAwayFrame { last_stream: 7, code: frame.EnhanceYourCalm, debug: "calm".bytes() })) + "\n";
-  got = got + round(frame.WindowUpdate(0, 65535)) + "\n";
-  got = got + round(frame.Continuation(3, true, [134 as u8])) + "\n";
-  got += round(frame.Unknown(frame.UnknownFrame { kind: 11, flags: 3, stream: 0, payload: [9 as u8] }));
-  test.assert_eq(got, "000002000100000001" + "6869" + " -> DATA 1 END_STREAM 6869 pad 0 [11]\n" + "000002010400000003" + "8286" + " -> HEADERS 3 END_HEADERS 8286 pad 0 [11]\n" + "000006012500000003" + "800000010f82" + " -> HEADERS 3 END_STREAM END_HEADERS dep 1 w 16 exclusive 82 pad 0 [15]\n" + "000005020000000005" + "00000003ff" + " -> PRIORITY 5 dep 3 w 256 [14]\n" + "000004030000000005" + "00000008" + " -> RST_STREAM 5 8 [13]\n" + "00000c040000000000" + "000300000064" + "00040000ffff" + " -> SETTINGS 3=100 4=65535 [21]\n" + "000000040100000000" + " -> SETTINGS ACK [9]\n" + "000005050400000001" + "0000000282" + " -> PUSH_PROMISE 1 promised 2 END_HEADERS 82 [14]\n" + "000008060100000000" + "0102030405060708" + " -> PING ACK 0102030405060708 [17]\n" + "00000c070000000000" + "000000070000000b" + "63616c6d" + " -> GOAWAY last 7 11 63616c6d [21]\n" + "000004080000000000" + "0000ffff" + " -> WINDOW_UPDATE 0 +65535 [13]\n" + "000001090400000003" + "86" + " -> CONTINUATION 3 END_HEADERS 86 [10]\n" + "0000010b0300000000" + "09" + " -> UNKNOWN 11 flags 3 stream 0 09 [10]")
+  got = got + round(frame.GoAway(frame.GoAwayFrame { last_stream: Some(sid(7)), code: frame.EnhanceYourCalm, debug: "calm".bytes() })) + "\n";
+  got = got + round(frame.ConnectionWindowUpdate(65535)) + "\n";
+  got = got + round(frame.WindowUpdate(sid(5), 9)) + "\n";
+  got = got + round(frame.GoAway(frame.GoAwayFrame { last_stream: None, code: frame.NoError, debug: [] })) + "\n";
+  got = got + round(frame.PriorityFrame(sid(5), frame.Priority { exclusive: false, dependency: None, weight: 16 })) + "\n";
+  got = got + round(frame.Continuation(sid(3), true, [134 as u8])) + "\n";
+  got += round(frame.Unknown(frame.UnknownFrame { kind: 11, flags: 3, stream: None, payload: [9 as u8] }));
+  test.assert_eq(got, "000002000100000001" + "6869" + " -> DATA 1 END_STREAM 6869 pad 0 [11]\n" + "000002010400000003" + "8286" + " -> HEADERS 3 END_HEADERS 8286 pad 0 [11]\n" + "000006012500000003" + "800000010f82" + " -> HEADERS 3 END_STREAM END_HEADERS dep 1 w 16 exclusive 82 pad 0 [15]\n" + "000005020000000005" + "00000003ff" + " -> PRIORITY 5 dep 3 w 256 [14]\n" + "000004030000000005" + "00000008" + " -> RST_STREAM 5 8 [13]\n" + "00000c040000000000" + "000300000064" + "00040000ffff" + " -> SETTINGS 3=100 4=65535 [21]\n" + "000000040100000000" + " -> SETTINGS ACK [9]\n" + "000005050400000001" + "0000000282" + " -> PUSH_PROMISE 1 promised 2 END_HEADERS 82 [14]\n" + "000008060100000000" + "0102030405060708" + " -> PING ACK 0102030405060708 [17]\n" + "00000c070000000000" + "000000070000000b" + "63616c6d" + " -> GOAWAY last 7 11 63616c6d [21]\n" + "000004080000000000" + "0000ffff" + " -> WINDOW_UPDATE 0 +65535 [13]\n" + "000004080000000005" + "00000009" + " -> WINDOW_UPDATE 5 +9 [13]\n" + "000008070000000000" + "0000000000000000" + " -> GOAWAY last 0 0  [17]\n" + "000005020000000005" + "000000000f" + " -> PRIORITY 5 dep 0 w 16 [14]\n" + "000001090400000003" + "86" + " -> CONTINUATION 3 END_HEADERS 86 [10]\n" + "0000010b0300000000" + "09" + " -> UNKNOWN 11 flags 3 stream 0 09 [10]")
 }
 
 function test_padding_and_priority(): test.TestOutcome {
@@ -147,9 +164,9 @@ function test_malformed(): test.TestOutcome {
 
 function framed_whole(stream: i32, block: u8[], data: u8[]): string {
   if data.len() == 0 {
-    return hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: true, end_headers: true, priority: None, block: block, padding: 0 })));
+    return hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(stream), end_stream: true, end_headers: true, priority: None, block: block, padding: 0 })));
   }
-  hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: false, end_headers: true, priority: None, block: block, padding: 0 })).concat(frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: true, data: data, padding: 0 }))))
+  hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(stream), end_stream: false, end_headers: true, priority: None, block: block, padding: 0 })).concat(frame.encode(frame.Data(frame.DataFrame { stream: sid(stream), end_stream: true, data: data, padding: 0 }))))
 }
 
 function in_one_buffer(stream: i32, block: u8[], data: u8[]): string {
@@ -157,7 +174,7 @@ function in_one_buffer(stream: i32, block: u8[], data: u8[]): string {
   for b in block {
     buf = buf.append(b);
   }
-  hex.encode(frame.headers_data(buf, stream, data[0:data.len()], data.len()))
+  hex.encode(frame.headers_data(buf, sid(stream), data[0:data.len()], data.len()))
 }
 
 function test_headers_data(): test.TestOutcome {
@@ -186,19 +203,15 @@ function test_headers_data(): test.TestOutcome {
 
 function plain(block: string): string {
   let buf: u8[] = [0 as u8, 0 as u8].concat(__codec_bytes(hex.decode(block)));
-  let Some(len) = frame.plain_headers_at(buf, 2, frame.MIN_FRAME_SIZE) else {
+  let Some(h) = frame.plain_headers_at(buf, 2, frame.MIN_FRAME_SIZE) else {
     return "-";
   };
-  let out = len.to_string() + " on " + frame.stream_at(buf, 2).to_string();
-  if frame.end_stream_at(buf, 2) {
-    return out + " END_STREAM";
-  }
-  out
+  h.len.to_string() + " on " + h.stream.number.to_string() + flag(h.end_stream, "END_STREAM")
 }
 
-function __len_or_dash(len: Option[i32]): string {
-  if let Some(n) = len {
-    return n.to_string();
+function __len_or_dash(plain: Option[frame.PlainHeaders]): string {
+  if let Some(h) = plain {
+    return h.len.to_string();
   }
   "-"
 }
@@ -206,7 +219,7 @@ function __len_or_dash(len: Option[i32]): string {
 function test_plain_headers(): test.TestOutcome {
   let got = plain("000002010500000001" + "8286") + "|" + plain("000002010400000003" + "8286") + "|" + plain("0000020105000000") + "|" + plain("000003010500000001" + "82") + "|" + plain("000002000500000001" + "8286") + "|" + plain("000002010100000001" + "8286") + "|" + plain("000003010d00000001" + "008286") + "|" + plain("000007012500000001" + "00000000008286") + "|" + plain("000002010500000000" + "8286") + "|" + plain("000001090400000001" + "86");
   let big = __alloc_u8(frame.MIN_FRAME_SIZE + 1);
-  let over = frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: true, end_headers: true, priority: None, block: big, padding: 0 }));
+  let over = frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: true, end_headers: true, priority: None, block: big, padding: 0 }));
   got = got + "|" + __len_or_dash(frame.plain_headers_at(over, 0, frame.MIN_FRAME_SIZE)) + "|" + __len_or_dash(frame.plain_headers_at(over, 0, frame.MIN_FRAME_SIZE + 1));
   test.assert_eq(got, "2 on 1 END_STREAM|2 on 3|-|-|-|-|-|-|-|-|-|16385")
 }

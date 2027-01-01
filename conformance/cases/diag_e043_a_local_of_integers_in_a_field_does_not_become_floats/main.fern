@@ -1,0 +1,15 @@
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function main(): i32 {
+  let v = [1];
+  let p = (1, 1);
+  let g: f64 = 2.5;
+  let a = Two { a: v, b: [2.5] };
+  let b = Two { b: [2.5], a: v };
+  let c = Two { a: p, b: (2.5, 1) };
+  let e = Two { a: v, b: [g] };
+  v[0] + p.0
+}

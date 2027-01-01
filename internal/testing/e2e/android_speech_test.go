@@ -21,15 +21,18 @@ function flag(on: bool): i32 {
   }
   return 0;
 }
-pub function make(ctx: usize): i32 {
+pub function make(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(r) = speech.new(ctx) else { return 0; };
   return 1;
 }
-pub function make_on_device(ctx: usize): i32 {
+pub function make_on_device(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(r) = speech.new_on_device(ctx) else { return 0; };
   return 1;
 }
-pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
+pub function act(raw: usize, l: usize, h: usize, op: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let r = of(l, h);
   if (op == 0) { return flag(speech.start(ctx, r, "en-GB")); }
   if (op == 1) { return flag(speech.start(ctx, r, "")); }

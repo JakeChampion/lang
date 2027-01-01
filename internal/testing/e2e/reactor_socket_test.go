@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestPollDrivenTcpServerX86_64(t *testing.T) {
@@ -24,20 +26,20 @@ func TestPollDrivenTcpServerX86_64(t *testing.T) {
 	probe.Close()
 
 	src := fmt.Sprintf(`import "std/poll";
-function main(): i32 {
-    let fd: Socket = tcp_listen(%d);
+`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let fd: Socket = net_listen_any(%d);
     if (fd.fd < 0) { return 91; }
     let lfds: i32[] = [fd.fd];
     if (poll.wait(lfds, 10000) < 0) { return 95; }
-    let c: Socket = tcp_accept(fd);
+    let c: Socket = net_accept(fd);
     if (c.fd < 0) { return 92; }
     let cfds: i32[] = [c.fd];
     if (poll.wait(cfds, 10000) < 0) { return 96; }
     let req: u8[] = __alloc_u8(4096);
-    if (tcp_recv_into(c, req) <= 0) { return 93; }
-    let n: i32 = tcp_send_bytes(c, [72u8, 84u8, 84u8, 80u8, 47u8, 49u8, 46u8, 49u8, 32u8, 50u8, 48u8, 48u8, 32u8, 79u8, 75u8, 13u8, 10u8, 67u8, 111u8, 110u8, 116u8, 101u8, 110u8, 116u8, 45u8, 76u8, 101u8, 110u8, 103u8, 116u8, 104u8, 58u8, 32u8, 53u8, 13u8, 10u8, 13u8, 10u8, 104u8, 101u8, 108u8, 108u8, 111u8]);
-    tcp_close(c);
-    tcp_close(fd);
+    if (net_read(c, req) <= 0) { return 93; }
+    let n: i32 = net_write(c, [72u8, 84u8, 84u8, 80u8, 47u8, 49u8, 46u8, 49u8, 32u8, 50u8, 48u8, 48u8, 32u8, 79u8, 75u8, 13u8, 10u8, 67u8, 111u8, 110u8, 116u8, 101u8, 110u8, 116u8, 45u8, 76u8, 101u8, 110u8, 103u8, 116u8, 104u8, 58u8, 32u8, 53u8, 13u8, 10u8, 13u8, 10u8, 104u8, 101u8, 108u8, 108u8, 111u8]);
+    net_close(c);
+    net_close(fd);
     if (n < 0) { return 94; }
     return 42;
 }`, port)

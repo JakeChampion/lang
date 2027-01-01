@@ -1,0 +1,223 @@
+// The packets that `std/ip/packet` reads and writes. The expected packets come
+// from a second implementation, in Python.
+import "std/array";
+import "std/hex";
+import "std/ip/packet";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/tcp/conn";
+import "std/test";
+
+const SYN: string = "450000300000400040066ebf0a000002c00002079c4001bbee6b2800000000007002faf008b70000020405b401030307";
+
+const SYN_SACKS: string = "450000340000400040066ebb0a000002c00002079c4001bbee6b2800000000008002faf0f3af0000020405b40103030701010402";
+
+const BLOCKS: string = "4500003c0000400040066eb30a000002c00002079c4001bb000003e8000007d0a01001f5b2b700000101051200000bb800000fa0000009c400000a28";
+
+const DATA: string = "6000000000190640fd00000000000000000000000000000220010db80000000000000000000000359c4001bb0000000700000009501801f5a104000068656c6c6f";
+
+const ASK: string = "4500001f0000400040116ec50a000002c000020714e90035000b4b4c6f6464";
+
+const ASK6: string = "60000000000c1140fd00000000000000000000000000000220010db800000000000000000000003514e90035000cf4e26576656e";
+
+const PING: string = "450000200000400040016ed40a000002c0000207080021041234000161626364";
+
+const PING6: string = "60000000000c3a40fd00000000000000000000000000000220010db800000000000000000000003580007dcc1234000161626364";
+
+const SKIPPED: string = "6000000000240040fd00000000000000000000000000000220010db80000000000000000000000353c000104000000002c00010400000000110000000000000914e90035000cf4e26576656e";
+
+const PART: string = "450000240000200040118ec00a000002c000020714e9003500104dd23132333435363738";
+
+const PART6: string = "6000000000102c40fd00000000000000000000000000000220010db800000000000000000000003511000008000000093132333435363738";
+
+const OPTIONS: string = "460000230000400040116bc00a000002c00002070101010014e90035000b4b4c6f6464";
+
+const UNSUMMED: string = "4500001d0000400040116ec70a000002c0000207000100020009000078";
+
+const SYN_RESET: string = "450000280000400040066ec7c00002070a00000201bb9c4000000000ee6b2801501400002f5f0000";
+
+const DATA_RESET: string = "600000000014064020010db8000000000000000000000035fd00000000000000000000000000000201bb9c40000000090000000050040000e6eb0000";
+
+const ASK_REFUSED: string = "4500003b0000400040016eb9c00002070a000002030dc918000000004500001f0000400040116ec50a000002c000020714e90035000b4b4c6f6464";
+
+const ASK6_REFUSED: string = "60000000003c3a4020010db8000000000000000000000035fd000000000000000000000000000002010162680000000060000000000c1140fd00000000000000000000000000000220010db800000000000000000000003514e90035000cf4e26576656e";
+
+const GROUP: string = "4500001f0000400040114fd10a000002e00000fb14e90035000b2c586f6464";
+
+const ZERO: string = "4500001e0000400040116ec60a000002c000020700010002000affff33ce";
+
+function bytes(text: string): u8[] {
+  hex.decode(text).unwrap_or([])
+}
+
+function parsed(text: string): Option[packet.Packet] {
+  let p = bytes(text);
+  packet.parse(p, 0, p.len(), true)
+}
+
+function ends_of(e: packet.Ends): string {
+  f"{hex.encode(e.source)}:{e.source_port} {hex.encode(e.destination)}:{e.port}"
+}
+
+// What a packet is, in one line.
+function shown(p: Option[packet.Packet]): string {
+  let Some(found) = p else {
+    return "none";
+  };
+  match found {
+    packet.Tcp(e, s) => f"tcp {ends_of(e)} {s.seq} {s.ack} {s.flags} {s.window} {s.mss} {s.scale} {hex.encode(s.data.slice(s.start, s.end))}",
+    packet.Udp(d) => f"udp {ends_of(d.ends)} {hex.encode(d.payload())}",
+    packet.Icmp(d) => f"icmp {ends_of(d.ends)} {hex.encode(d.payload())}",
+    packet.Other(h) => f"other {h.version} {h.proto} {h.part} {h.end - h.start}",
+  }
+}
+
+const A4: string = "0a000002";
+
+const B4: string = "c0000207";
+
+const A6: string = "fd000000000000000000000000000002";
+
+const B6: string = "20010db8000000000000000000000035";
+
+function test_tcp(): test.TestOutcome {
+  test.assert_eq(shown(parsed(SYN)) + "\n" + shown(parsed(DATA)), f"tcp {A4}:40000 {B4}:443 4000000000 0 2 64240 1460 7 \ntcp {A6}:40000 {B6}:443 7 9 24 501 0 -1 68656c6c6f")
+}
+
+function test_datagrams(): test.TestOutcome {
+  let want = [f"udp {A4}:5353 {B4}:53 6f6464", f"udp {A6}:5353 {B6}:53 6576656e", f"icmp {A4}:0 {B4}:0 080021041234000161626364", f"icmp {A6}:0 {B6}:0 80007dcc1234000161626364"];
+  test.assert_eq([ASK, ASK6, PING, PING6].map((p: string): string => shown(parsed(p))).join("\n"), want.join("\n"))
+}
+
+// Extension headers, IPv4 options and a datagram with no checksum.
+function test_headers(): test.TestOutcome {
+  let want = [f"udp {A6}:5353 {B6}:53 6576656e", f"udp {A4}:5353 {B4}:53 6f6464", f"udp {A4}:1 {B4}:2 78", "other 4 17 true 16", "other 6 17 true 8"];
+  test.assert_eq([SKIPPED, OPTIONS, UNSUMMED, PART, PART6].map((p: string): string => shown(parsed(p))).join("\n"), want.join("\n"))
+}
+
+function test_selective(): test.TestOutcome {
+  let (Some(packet.Tcp(_, hello)), Some(packet.Tcp(_, ack))) = (parsed(SYN_SACKS), parsed(BLOCKS)) else {
+    return test.fail("no segment");
+  };
+  let plain = f"{hello.sacks} {hello.sack.len()} {hello.mss} {hello.scale} {ack.sacks}";
+  if plain != "true 0 1460 7 false" {
+    return test.fail(plain);
+  }
+  test.assert_eq_array(ack.sack, [3000u32, 4000, 2500, 2600])
+}
+
+// Each packet that this module reads, it writes again byte for byte.
+function test_written(): test.TestOutcome {
+  let wrong: string[] = [];
+  for text in [SYN, SYN_SACKS, BLOCKS, DATA, ASK, ASK6, PING, PING6, ZERO] {
+    let out = match parsed(text) {
+      Some(packet.Tcp(e, s)) => packet.append_tcp([1u8, 2u8, 3u8], e, s),
+      Some(packet.Udp(d)) => packet.append_udp([1u8, 2u8, 3u8], d.ends, d.payload()),
+      Some(packet.Icmp(d)) => packet.append_icmp([1u8, 2u8, 3u8], d.ends, d.payload()),
+      _ => [],
+    };
+    if hex.encode(out) != "010203" + text {
+      wrong = wrong.append(hex.encode(out));
+    }
+  }
+  test.assert_eq(wrong.join("\n"), "")
+}
+
+// A part of a packet, and a packet with one bit changed, is not a packet.
+// The field of an IPv6 header that no checksum covers is not in this test.
+function test_damage(): test.TestOutcome {
+  let wrong = 0;
+  for text in [SYN, BLOCKS, ASK, PING, DATA, ASK6, PING6, SKIPPED, OPTIONS] {
+    let p = bytes(text);
+    for n in 0..p.len() {
+      if packet.parse(p, 0, n, true).is_some() {
+        wrong += 1;
+      }
+    }
+    let from = if p[0] == 0x60u8 { 8 } else { 0 };
+    for i in from * 8..p.len() * 8 {
+      let q = p.with(i / 8, p[i / 8] ^ (1 << i % 8) as u8);
+      let same = match packet.parse(q, 0, q.len(), true) {
+        Some(packet.Other(_)) | None => false,
+        Some(_) => text != SKIPPED,
+      };
+      if same {
+        wrong += 1;
+      }
+    }
+  }
+  test.assert_eq(wrong, 0)
+}
+
+// Bytes before and after a packet are not in it.
+function test_place(): test.TestOutcome {
+  let p = bytes(ASK);
+  let data = [9u8, 9u8].concat(p).concat([7u8, 7u8, 7u8]);
+  test.assert_eq(shown(packet.parse(data, 2, data.len(), true)), shown(parsed(ASK)))
+}
+
+// A program that makes random packets gets an answer or None for each.
+function test_noise(): test.TestOutcome {
+  let state = 7u32;
+  let found = 0;
+  for text in [SYN_SACKS, BLOCKS, DATA, ASK6, SKIPPED, OPTIONS, PART6] {
+    let p = bytes(text);
+    for _ in 0..3000 {
+      let q = p;
+      for _ in 0..3 {
+        state = state * 1664525 + 1013904223;
+        q = q.with((state >> 8) as i32 % q.len(), (state >> 24) as u8);
+      }
+      if packet.parse(q, 0, q.len(), false).is_some() {
+        found += 1;
+      }
+      let _ = packet.refusal(q, 0, q.len());
+    }
+  }
+  test.assert_true(found > 0)
+}
+
+function refused(text: string): string {
+  let p = bytes(text);
+  match packet.refusal(p, 0, p.len()) {
+    Some(a) => hex.encode(a),
+    None => "none",
+  }
+}
+
+function test_refusals(): test.TestOutcome {
+  let want = [SYN_RESET, DATA_RESET, ASK_REFUSED, ASK6_REFUSED, "none", "none", "none", "none"];
+  test.assert_eq([SYN, DATA, ASK, ASK6, SYN_RESET, ASK_REFUSED, PART, GROUP].map(refused).join("\n"), want.join("\n"))
+}
+
+// The answer for a long datagram quotes the start of it.
+function test_long_refusal(): test.TestOutcome {
+  let data = [0u8];
+  while data.len() < 2048 {
+    data = data.concat(data);
+  }
+  let sizes = [(A4, B4), (A6, B6)].map((pair: (string, string)): i32 => {
+    let p = packet.append_udp([], packet.Ends { source: bytes(pair.0), source_port: 1, destination: bytes(pair.1), port: 2 }, data);
+    match packet.refusal(p, 0, p.len()) {
+      Some(a) => if packet.parse(a, 0, a.len(), true).is_some() { a.len() } else { -1 },
+      None => 0,
+    }
+  });
+  test.assert_eq(f"{sizes[0]} {sizes[1]}", "576 1280")
+}
+
+function main(): i32 {
+  let t = test.new("std/ip/packet");
+  t = t.it("reads TCP segments", test_tcp);
+  t = t.it("reads selective acknowledgements", test_selective);
+  t = t.it("reads datagrams and ICMP messages", test_datagrams);
+  t = t.it("goes over the headers between", test_headers);
+  t = t.it("writes each packet as it was", test_written);
+  t = t.it("refuses damaged packets", test_damage);
+  t = t.it("finds a packet in its buffer", test_place);
+  t = t.it("survives noise", test_noise);
+  t = t.it("refuses packets for a host", test_refusals);
+  t = t.it("quotes a part of a long packet", test_long_refusal);
+  t.finish()
+}

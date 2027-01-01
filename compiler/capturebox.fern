@@ -9,12 +9,12 @@ pub function cell_name(name: string): string {
 
 function cell_read(name: string, line: i32, col: i32): ast.Expr {
   let cell: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(name), line: line, col: col, ty: "", builtin: false, slot: 0 });
-  ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" })
+  ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: line, col: col, type_args: [], ty: "" })
 }
 
 pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
   let cell: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "cell_new", line: line, col: col, ty: "", builtin: false, slot: 0 }), args: [init], line: line, col: col, type_args: [], ty: "" });
-  ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [] })
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [], init_ty: "" })
 }
 
 function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): bool {
@@ -152,12 +152,12 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
       if bxi >= 0 {
         return cell_decl(v.name, btypes[bxi], box_rewrite_expr(v.init, boxed, btypes, bsites, bound), v.line, v.col);
       }
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: box_rewrite_expr(v.init, boxed, btypes, bsites, bound), line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: box_rewrite_expr(v.init, boxed, btypes, bsites, bound), line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty });
     },
     ast.StmtAssign(a) => {
       if util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0 {
         let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false, slot: 0 });
-        let scall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }), args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" });
+        let scall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false, obj_ty: "" }), args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" });
         return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: ast.NoOp });
       }
       return ast.StmtAssign(ast.StmtAssign { ...a, value: box_rewrite_expr(a.value, boxed, btypes, bsites, bound) });

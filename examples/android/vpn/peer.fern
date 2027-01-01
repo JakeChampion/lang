@@ -1,0 +1,109 @@
+// A WireGuard server for the checks. It answers each ping and each DNS
+// question of the phone by itself, and sends nothing to a network.
+//
+//   peer PORT
+//
+// Its first line of output is the configuration for the phone, with `|` in
+// the place of each new line. Then it writes one line for each ping and
+// each question.
+import "std/array";
+import "std/base64";
+import "std/binary";
+import "std/clock";
+import "std/crypto/x25519";
+import "std/i32";
+import "std/ip/packet";
+import "std/net";
+import "std/rand";
+import "std/result";
+import "std/string";
+import "std/wireguard";
+import "./questions";
+
+const PING: u8 = 8;
+
+// The address of the server in the tunnel, and the phone.
+const SERVER: string = "10.9.0.1";
+
+const PHONE: string = "10.9.0.2";
+
+function now(): i64 {
+  clock.monotonic_nanos() / 1000000
+}
+
+// The answer for a ping, or None.
+function pong(p: packet.Packet): Option[u8[]] {
+  let packet.Icmp(d) = p else {
+    return None;
+  };
+  if d.data[d.start] != PING {
+    return None;
+  }
+  Some(packet.append_icmp([], d.ends.back(), d.payload().with(0, 0u8)))
+}
+
+// The answer for a DNS question: the server itself for an IPv4 address,
+// and nothing for a different type.
+function address(q: questions.Question): u8[] {
+  let dns = questions.answered(q, 0);
+  if binary.u16_be_at(dns, dns.len() - 4) == 1u16 {
+    dns = dns.with(7, 1u8).concat([0xc0u8, 12u8, 0u8, 1u8, 0u8, 1u8, 0u8, 0u8, 0u8, 30u8, 0u8, 4u8, 10u8, 9u8, 0u8, 1u8]);
+  }
+  questions.replied(q, dns)
+}
+
+function answer(p: u8[]): Option[u8[]] {
+  if let Some(q) = questions.question(p) {
+    print("question " + q.name);
+    return Some(address(q));
+  }
+  let reply = pong(packet.parse(p, 0, p.len(), true)?)?;
+  print("ping");
+  Some(reply)
+}
+
+function configuration(key: u8[], server: u8[], port: i32): string {
+  f"[Interface]|PrivateKey = {base64.encode(key)}|Address = {PHONE}/32|DNS = {SERVER}|[Peer]|PublicKey = {base64.encode(server)}|AllowedIPs = 0.0.0.0/0|Endpoint = 10.0.2.2:{port}"
+}
+
+function served(sock: Socket, own dev: wireguard.Device): i32 {
+  let d = dev;
+  let buf = __alloc_u8(2048);
+  while true {
+    let Ok((n, from)) = net.recv_from(sock, buf) else {
+      return 1;
+    };
+    let (next, out) = d.receive(from.packed(), buf.slice(0, n), now());
+    d = next;
+    let messages = out.datagrams;
+    if let Some(p) = out.packet {
+      if let Some(reply) = answer(binary.append_bytes([], p.bytes())) {
+        let (after, back) = d.send(reply, now());
+        d = after;
+        messages = messages.concat(back.datagrams);
+      }
+    }
+    for m in messages {
+      let _ = net.send_many(sock, m.to, [m.bytes]);
+    }
+  }
+}
+
+function main(): i32 {
+  let Ok(port) = args()[1].parse[i32]() else {
+    return 2;
+  };
+  let (mine, phone) = (rand.bytes(32), rand.bytes(32));
+  let (Ok(server), Ok(client)) = (x25519.public_key(mine), x25519.public_key(phone)) else {
+    return 2;
+  };
+  let Ok(sock) = net.udp_socket(net.socket_addr(net.ipv4_unspecified(), port)) else {
+    eprint("the port is in use");
+    return 1;
+  };
+  let Ok(dev) = wireguard.device(mine, [wireguard.peer(client, [])], 1280, now(), clock.unix_millis()) else {
+    return 2;
+  };
+  print(configuration(phone, server, port));
+  served(sock, dev)
+}

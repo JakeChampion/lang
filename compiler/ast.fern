@@ -67,7 +67,7 @@ pub struct ExprStructLit { type_name: string, field_names: string[], field_lines
 
 // display marks a `to_string` callee that binds through `cmp.Display`: an
 // f-string part, or the argument of `print`, `write` or `eprint`.
-pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: bool, display: bool }
+pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: bool, display: bool, obj_ty: string }
 
 // A parse error, or a mark where the parser has no node. A mark has no
 // code.
@@ -598,6 +598,18 @@ function lower_hex_byte(b: i32): i32 {
   b
 }
 
+// The literal as the source has it, without its suffix. The checker also sets
+// the suffix of a literal that has none in the source.
+pub function numeral_spelling(n: ExprNumber): string {
+  if n.raw.len() == 0 {
+    return n.text;
+  }
+  if !n.raw.ends_with(n.suffix) {
+    return n.raw;
+  }
+  slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned()
+}
+
 pub function magnitude_fits(text: string, start: i32, max: string): bool {
   let i = start;
   while i < text.len() && text[i] as i32 == 48 {
@@ -998,7 +1010,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, is_const: bool, header: bool, lit_until: i64[], init_ty: string }
 
 pub function destructures(v: StmtVar): bool {
   v.destr.binds.len() > 0

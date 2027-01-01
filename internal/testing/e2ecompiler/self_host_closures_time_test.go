@@ -93,7 +93,7 @@ func TestSelfHostFunctionsOfOneDynTypeCompileInLinearTime(t *testing.T) {
 					calls.String() + "  return t % 7;\n}\n"
 			}
 			const types = 800
-			short, long, over := compileGrowth(t, program, types, 9)
+			short, long, over := compileGrowth(t, program, types, 7)
 			if over {
 				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 			}
@@ -596,21 +596,48 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 // The time to compile an enum of N variants and a match of N arms must grow
 // with N, not with the square of N.
 func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
-	program := func(variants int) string {
-		var names, arms strings.Builder
-		for i := range variants {
-			fmt.Fprintf(&names, "V%d(i32), ", i)
-			fmt.Fprintf(&arms, "    E.V%d(x) => x + %d,\n", i, i)
-		}
-		return "enum E { " + names.String() + "Last(i32) }\n" +
-			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
-			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
-	}
 	const variants = 1000
-	short, long, over := compileGrowth(t, program, variants, 7)
+	short, long, over := compileGrowth(t, enumMatchProgram, variants, 7)
 	if over {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
+}
+
+// The time to check an enum of N variants and a match of N arms must grow with
+// N. The arms of the match each make a scope from the one scope.
+func TestSelfHostEnumVariantsCheckInLinearTime(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	dir := t.TempDir()
+	const variants = 2000
+	var paths []string
+	for i, count := range []int{0, variants, 4 * variants} {
+		path := filepath.Join(dir, fmt.Sprintf("program%d.fern", i))
+		if err := os.WriteFile(path, []byte(enumMatchProgram(count)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	base, short, long, over := growthTimes(7, func(i int) time.Duration {
+		return compilerTime(t, cli, "-check", paths[i], stdlib)
+	})
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, variants, short, 4*variants, long)
+	if over {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
+	}
+}
+
+// enumMatchProgram gives a program with an enum of `variants` variants and a
+// match that has an arm for each of them.
+func enumMatchProgram(variants int) string {
+	var names, arms strings.Builder
+	for i := range variants {
+		fmt.Fprintf(&names, "V%d(i32), ", i)
+		fmt.Fprintf(&arms, "    E.V%d(x) => x + %d,\n", i, i)
+	}
+	return "enum E { " + names.String() + "Last(i32) }\n" +
+		"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
+		"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 }
 
 // The time to compile a function that makes a record of each of N types must
@@ -957,6 +984,84 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 	})
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long, over
+}
+
+// The time to compile a function with N loops that read or write an array must
+// grow with N. The end of each loop gives a fact about the count, and each
+// write loop starts with the array of the loop before it. The proof of a later
+// index must not search all the facts, or all the loops, at each step.
+func TestSelfHostIndexesAfterManyLoopsCompileInLinearTime(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"reads", "s += a[i] * %d;"},
+		{"writes", "a = a.with(i, a[i] + %d);"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			program := func(loops int) string {
+				var b strings.Builder
+				b.WriteString("function work(a: i32[], n: i32): i32 {\n  let s = 0;\n")
+				for k := range loops {
+					fmt.Fprintf(&b, "  for i in 0..n {\n    "+c.body+"\n  }\n", k+1)
+				}
+				b.WriteString("  s + a[0]\n}\nfunction main(): i32 {\n  work([1, 2, 3, 4], 3)\n}\n")
+				return b.String()
+			}
+			const loops = 250
+			short, long, over := compileGrowth(t, program, loops, 16)
+			if over {
+				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+			}
+		})
+	}
+}
+
+// The time to compile a function with N loops that test the length of a string
+// must grow with N. The length goes in front of each loop, and a move out of
+// one loop must not copy the ops of all the others.
+func TestSelfHostStringLoopsCompileInLinearTime(t *testing.T) {
+	program := func(loops int) string {
+		return "function work(t: string, n: i32): i32 {\n" +
+			strings.Repeat("  while n < t.len() && t[n] == b'a' {\n    n += 1;\n  }\n", loops) +
+			"  n\n}\nfunction main(): i32 {\n  work(\"abc\", 0)\n}\n"
+	}
+	const loops = 750
+	short, long, over := compileGrowth(t, program, loops, 8)
+	if over {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	}
+}
+
+// A function with N loops that update a record has N reuse tokens. The
+// certifier must walk the blocks below a token only when the token can change
+// the count of a load there.
+func TestSelfHostRecordUpdatesInLoopsCompileInLinearTime(t *testing.T) {
+	program := func(loops int) string {
+		var b strings.Builder
+		b.WriteString("struct P { a: i32, b: string, c: i32[] }\nfunction work(p: P, n: i32): P {\n")
+		for k := range loops {
+			fmt.Fprintf(&b, "  for i in 0..n {\n    p = P { ...p, a: p.a + i * %d };\n  }\n", k+1)
+		}
+		b.WriteString("  p\n}\nfunction main(): i32 {\n  work(P { a: 1, b: \"q\", c: [1] }, 3).a\n}\n")
+		return b.String()
+	}
+	const loops = 150
+	short, long, over := compileGrowth(t, program, loops, 8)
+	if over {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	}
+}
+
+// The time to compile a chain of N calls on a generic receiver must grow with N,
+// also when the chain has more answers than the memo of the checker keeps
+// between two functions.
+func TestSelfHostGenericReceiverChainCompilesInLinearTime(t *testing.T) {
+	program := func(calls int) string {
+		return "struct B[U] { n: U }\nfunction (b: B[U]) add(x: U): B[U] {\n  B { n: x }\n}\nfunction main(): i32 {\n  let b = B { n: 0 }" + strings.Repeat(".add(1)", calls) + ";\n  b.n\n}\n"
+	}
+	const calls = 400
+	short, long, over := compileGrowth(t, program, calls, 10)
+	if over {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
+	}
 }
 
 // The time to check a struct literal whose N fields each read a part of an open

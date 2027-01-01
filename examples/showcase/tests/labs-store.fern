@@ -23,7 +23,7 @@ function main(): i32 {
   if first.unwrap_or("") != "café 東京 checkpoint one" {
     return 6;
   }
-  if write_file(directory + "/book.json.next", "incomplete temporary file").is_err() {
+  if filesystem.write(directory + "/book.json.next", "incomplete temporary file").is_err() {
     return 7;
   }
   let Ok(old) = store.load(directory, "book") else {
@@ -44,7 +44,7 @@ function main(): i32 {
   let Ok(data) = filesystem.read(directory + "/book.json") else {
     return 13;
   };
-  if write_file(directory + "/book.json", data + "corruption").is_err() {
+  if filesystem.write(directory + "/book.json", data + "corruption").is_err() {
     return 14;
   }
   if store.load(directory, "book").is_ok() {

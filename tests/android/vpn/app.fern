@@ -1,0 +1,22 @@
+// A NativeActivity app with a @jni class that extends VpnService, for the
+// check that fern -apk declares the service with its permission and its
+// intent filter.
+import "std/android/vpn";
+import "std/jni";
+
+@jni("dev.fern.vpntest.Tunnel extends android.net.VpnService", "int onStartCommand(android.content.Intent, int, int)")
+pub function on_start_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
+  unsafe { vpn.started(env, thiz, 0 as usize) }
+}
+
+@jni("dev.fern.vpntest.Tunnel", "void onRevoke()")
+pub function on_revoke(env: jni.Env, thiz: jni.Object): () {
+  vpn.revoked(env);
+}
+
+@jni("dev.fern.vpntest.Tunnel", "void onDestroy()")
+pub function on_destroy(env: jni.Env, thiz: jni.Object): () {
+  vpn.destroyed(env);
+}
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

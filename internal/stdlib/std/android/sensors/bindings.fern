@@ -26,7 +26,7 @@ pub function (x: Context) local(): jni.Local {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: jni.GlobalClass, id_get_package_name: jni.MethodId }
+pub struct ContextClass { class: jni.GlobalClass, id_get_package_name: jni.MethodId, id_get_system_service: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -35,7 +35,9 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  Ok(ContextClass { class: held, id_get_package_name: id_get_package_name })
+  let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+  jni.check_lookup(e, held)?;
+  Ok(ContextClass { class: held, id_get_package_name: id_get_package_name, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -46,16 +48,130 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_package_name, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
+  jni.free_args(args);
   jni.check(e)?;
-  let text = jni.string_of(e, got);
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
+// android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(unsafe { jni.object_from_raw(got) })
+}
+
+// A android.view.WindowManager.
+pub opaque struct WindowManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function window_manager_from_raw(ref: usize): WindowManager {
+  WindowManager { ref: ref }
+}
+
+pub function (x: WindowManager) raw(): usize {
+  x.ref
+}
+
+pub function (x: WindowManager) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: WindowManager) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: WindowManager) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.view.WindowManager and the IDs of its members.
+pub struct WindowManagerClass { class: jni.GlobalClass, id_get_default_display: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function window_manager_class(e: jni.Env): Result[WindowManagerClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/view/WindowManager")?;
+  let class = held.borrow();
+  let id_get_default_display = jni.get_method_id(e, class, "getDefaultDisplay", "()Landroid/view/Display;");
+  jni.check_lookup(e, held)?;
+  Ok(WindowManagerClass { class: held, id_get_default_display: id_get_default_display })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: WindowManagerClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.view.WindowManager.getDefaultDisplay()Landroid/view/Display;
+pub function (c: WindowManagerClass) get_default_display(e: jni.Env, self: WindowManager): Result[Display, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_default_display, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(Display { ref: got })
+}
+
+// A android.view.Display.
+pub opaque struct Display { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function display_from_raw(ref: usize): Display {
+  Display { ref: ref }
+}
+
+pub function (x: Display) raw(): usize {
+  x.ref
+}
+
+pub function (x: Display) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Display) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Display) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.view.Display and the IDs of its members.
+pub struct DisplayClass { class: jni.GlobalClass, id_get_rotation: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function display_class(e: jni.Env): Result[DisplayClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/view/Display")?;
+  let class = held.borrow();
+  let id_get_rotation = jni.get_method_id(e, class, "getRotation", "()I");
+  jni.check_lookup(e, held)?;
+  Ok(DisplayClass { class: held, id_get_rotation: id_get_rotation })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: DisplayClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.view.Display.getRotation()I
+pub function (c: DisplayClass) get_rotation(e: jni.Env, self: Display): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_rotation, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(got as i32)
+}
+
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass }
+pub struct Classes { context: ContextClass, window_manager: WindowManagerClass, display: DisplayClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
@@ -74,10 +190,16 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.GlobalClass[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
-  Ok(Classes { context: context })
+  made = made.append(context.class);
+  let window_manager = deleted_on_error(e, window_manager_class(e), made)?;
+  made = made.append(window_manager.class);
+  let display = deleted_on_error(e, display_class(e), made)?;
+  Ok(Classes { context: context, window_manager: window_manager, display: display })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
 pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
+  c.window_manager.release(e);
+  c.display.release(e);
 }

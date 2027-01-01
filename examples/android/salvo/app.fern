@@ -13,7 +13,9 @@ import "../look";
 import "./control";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -27,7 +29,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function window_size(window: usize): (i32, i32) {
@@ -43,7 +45,7 @@ function lock(window: usize): draw.Frame {
 // Each finger that is on the window after the touch event of this step,
 // which has `action`: no finger after the last one went up, and not the
 // finger that an action 6 tells went up.
-function fingers(ctx: usize, action: i32): control.Finger[] {
+function fingers(ctx: android.App, action: i32): control.Finger[] {
   let out: control.Finger[] = [];
   if action == 1 || action == 3 {
     return out;
@@ -109,7 +111,7 @@ function quiet(stream: Cell[audio.Buffered]): () {
   stream.set(no_stream());
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
+function device(ctx: android.App, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
   let floor = cell_new(0);
   control.Device {
     read: (path: string): string => read_text(path),
@@ -139,7 +141,8 @@ function stepped(screen: Cell[gpu.Screen], own s: control.App, e: android.Event)
   control.step(s, e)
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.orientation(ctx, android.ORIENTATION_LANDSCAPE);
   let stream = cell_new(no_stream());
   let screen = gpu.screen();

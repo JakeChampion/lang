@@ -38,6 +38,7 @@ import "./semversion";
 import "./semwrites";
 import "./byteconst";
 import "./seminline";
+import "./sempair";
 import "./semspecial";
 import "./sourcepos";
 import "./semcallmerge";
@@ -50,6 +51,7 @@ import "./semthread";
 import "./semunroll";
 import "./semfuse";
 import "./semflat";
+import "./semnewtype";
 import "./semreserve";
 import "./semoption";
 import "./semndarray";
@@ -71,11 +73,10 @@ pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.M
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
-// `laid` holds the records whose fields of scalar records and Options are laid
-// out as their parts, as `records` now has them.
+// `records` and `enums` have the fields that sempair laid out as their parts.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[], builtins: Builtins }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -1778,7 +1779,7 @@ function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typei
   if ast.int_literal_tree(e) && ssasem.is_integer(expected) {
     return expected;
   }
-  if (checker.numeric_literal_kind(e) != 0 || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected) {
+  if (checker.numeric_literal_kind(e) != checker.NoLiteral || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected) {
     return expected;
   }
   let l = settled_in(types.operands[0].whole, s);
@@ -6389,7 +6390,7 @@ function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32
   for d in 0..dbg_vals.len() {
     let id = ids[resolve(map, dbg_vals[d])];
     if id >= 0 {
-      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(dbg_names[d]) };
+      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id] }) };
     }
   }
   f
@@ -7244,21 +7245,23 @@ function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
 }
 
 function with_known_record(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, records: semrecords.with_record(out.records, out.memo.records.list[at]), seen_r: marked(out.seen_r, at) }
+  Schemas { ...out, records: semrecords.with_record_id(out.records, out.memo.records.list[at], at + 1), seen_r: marked(out.seen_r, at) }
 }
 
 function with_new_record(own out: Schemas, rec: semrecords.Record): Schemas {
   rec = semrecords.own_checked(rec);
-  Schemas { ...out, records: semrecords.with_record(out.records, rec), seen_r: marked(out.seen_r, out.memo.records.list.len()), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
+  let at = out.memo.records.list.len();
+  Schemas { ...out, records: semrecords.with_record_id(out.records, rec, at + 1), seen_r: marked(out.seen_r, at), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } }
 }
 
 function with_known_enum(own out: Schemas, at: i32): Schemas {
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, out.memo.enums.list[at]), seen_e: marked(out.seen_e, at) }
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, out.memo.enums.list[at], at + 1), seen_e: marked(out.seen_e, at) }
 }
 
 function with_new_enum(own out: Schemas, e: semrecords.Enum): Schemas {
   e = semrecords.own_checked_enum(e);
-  Schemas { ...out, enums: semrecords.with_enum(out.enums, e), seen_e: marked(out.seen_e, out.memo.enums.list.len()), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
+  let at = out.memo.enums.list.len();
+  Schemas { ...out, enums: semrecords.with_enum_id(out.enums, e, at + 1), seen_e: marked(out.seen_e, at), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } }
 }
 
 function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
@@ -7691,16 +7694,6 @@ function index_enum(s: State, t: typeinfo.Type): bool {
 
 function packed_name(): string {
   "$packed"
-}
-
-// The narrow fields of the variant share one word of its box.
-pub function shares_word(v: semrecords.Variant): bool {
-  for fl in v.fields {
-    if fl.name == packed_name() {
-      return true;
-    }
-  }
-  false
 }
 
 function held_fields(declared: semrecords.Field[], p: Packing): semrecords.Field[] {
@@ -8318,12 +8311,12 @@ function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if derive.drop_provider(fd) && !generic_decl(fd) {
-      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
+      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true, reads_only: false });
     }
   }
   for sd in mod.structs {
     if sd.secret && ssasem.finalizer_index(out, sd.name).is_none() {
-      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false });
+      out = out.append(ssasem.Finalizer { receiver: sd.name, symbol: "", writes: false, reads_only: false });
     }
   }
   out
@@ -9624,7 +9617,7 @@ function without_norc_boxes(all: Produced[], mod: ast.Module): Produced[] {
   }
   for i in 0..mod.funcs.len() {
     if all[i].ok && norc.scalar_tuple(mod.funcs[i].ret_type) && norc.marked(mod, mod.funcs[i]) && builds_tuple(all[i].func) {
-      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"));
+      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because an export keeps its tuple in a box"));
     }
   }
   all
@@ -10082,6 +10075,45 @@ function close_module(all: Produced[], names: util.NameIndex): Produced[] {
   all
 }
 
+struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
+
+// The functions with the integer of each newtype in the place of its box
+// (semnewtype).
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug_lines: bool): Unwrapped {
+  let bodies: semnewtype.Member[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
+    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
+  }
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug_lines);
+  if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
+    for r in plan.refused {
+      eprint("newtypes: boxed " + r);
+    }
+  }
+  if semnewtype.is_empty(plan) {
+    return Unwrapped { all: all, plan: plan };
+  }
+  let starts = semnewtype.no_starts();
+  for i in 0..all.len() {
+    if !bodies[i].live {
+      continue;
+    }
+    let r = semnewtype.rewrite(plan, starts, all[i].func);
+    starts = r.starts;
+    if r.changed {
+      all = all.with(i, Produced { ...all[i], func: r.f, modes: semnewtype.retype_modes(all[i].modes, r.f.params), analysis: None });
+    }
+  }
+  Unwrapped { all: all, plan: plan }
+}
+
+function without_newtype_contracts(plan: semnewtype.Plan, table: ssasem.Contracts): ssasem.Contracts {
+  let unwrapped = (c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plan, c);
+  ssasem.Contracts { ...table, list: table.list.map(unwrapped), envs: table.envs.map(unwrapped) }
+}
+
 struct Anchored { all: Produced[], names: string[] }
 
 // The functions that still wait on a call to a function with a view result
@@ -10143,6 +10175,11 @@ function with_params(held: i32[], more: i32[]): i32[] {
 // the storage of the view. `view_store` has the position.
 const VIEW_STORED: i32 = 3;
 
+// The `view_escape` of a body that reads a word, such as a handle, from a
+// value with a finalizer, and keeps the word past the block of that value.
+// `view_store` has the position.
+const WORD_STORED: i32 = 4;
+
 function anchor_module(all: Produced[], names: string[], verify: bool): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -10191,7 +10228,7 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
     if p.ok && !p.template {
       p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
       let plan = ssasem.merge_copies(p.func);
-      if !verify && plan.lent < 0 {
+      if !verify && plan.lent < 0 && ssasem.outlived_owner_word(p.func) < 0 {
         out = out.append(p);
         continue;
       }
@@ -10204,17 +10241,19 @@ function anchor_module(all: Produced[], names: string[], verify: bool): Anchored
           anchors = helper_anchors(anchors, helpers);
           p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
         }
-        let analysis = ssasem.analyze(p.func);
-        if !analysis.ok {
-          let why = "produced graph fails semantic verification: " + analysis.why;
-          if plan.lent >= 0 {
-            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
-            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
+        // A later pass changes most graphs, so `analysed_rows` verifies each one
+        // after the last pass. This analysis finds the position of a stored view
+        // or of a stored owned word.
+        let word = ssasem.outlived_owner_word(p.func);
+        if plan.lent >= 0 || word >= 0 {
+          let analysis = ssasem.analyze(p.func);
+          if analysis.ok {
+            p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
           } else {
-            p = Produced { ...refuse(why), key: p.key };
+            let lent = plan.lent >= 0;
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, if lent { plan.lent } else { word }));
+            p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key, view_escape: if lent { VIEW_STORED } else { WORD_STORED }, view_store: stored };
           }
-        } else {
-          p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
       }
     }
@@ -10519,7 +10558,11 @@ function analysed_rows(rows: Produced[]): Produced[] {
       match rows[i].analysis {
         None => {
           let analysis = ssasem.analyze(rows[i].func);
-          rows = rows.with(i, Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) });
+          rows = rows.with(i, if analysis.ok {
+            Produced { ...rows[i], func: ssasem.checked_schema(rows[i].func, analysis), analysis: Some(analysis) }
+          } else {
+            Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: rows[i].key }
+          });
         },
         Some(_) => {}
       }
@@ -10804,7 +10847,7 @@ function infer_ownership(all: Produced[], names: string[], table: ssasem.Contrac
 // once, where the build options are made.
 // range_proofs covers each rewrite that a proof of a range permits: a check
 // that is removed or grouped, a word load, a loop version, a quotient.
-pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool }
+pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool, newtypes: bool }
 
 pub function env_passes(): PassSwitches {
   let inline = true;
@@ -10822,13 +10865,14 @@ pub function env_passes(): PassSwitches {
     fusion: !util.debug_flag("FERN_DEBUG_NO_ARRAY_FUSION", "FERN_NO_ARRAY_FUSION"),
     range_proofs: !util.debug_flag("FERN_DEBUG_NO_RANGE_PROOFS", "FERN_NO_RANGE_PROOFS"),
     flat_arrays: !util.debug_flag("FERN_DEBUG_NO_FLAT_ARRAYS", "FERN_NO_FLAT_ARRAYS"),
+    newtypes: !util.debug_flag("FERN_DEBUG_NO_NEWTYPES", "FERN_NO_NEWTYPES"),
   }
 }
 
 // The passes of a quick build. Each pass that is off only makes the program
 // faster. `reach` removes functions that nothing calls, so it saves time.
 pub function quick_passes(): PassSwitches {
-  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false }
+  PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false, newtypes: false }
 }
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
@@ -10849,7 +10893,7 @@ pub function build_module_with(mod: ast.Module, opts: BuildOpts): Built {
 
 function stores_view(all: Produced[]): bool {
   for p in all {
-    if p.view_escape == VIEW_STORED {
+    if p.view_escape == VIEW_STORED || p.view_escape == WORD_STORED {
       return true;
     }
   }
@@ -10944,6 +10988,15 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()), util.append_all(boxed, layout.boxes.met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
+  if verify && opts.passes.newtypes {
+    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug_lines);
+    if !semnewtype.is_empty(plain.plan) {
+      closed = plain.all;
+      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums) };
+      table = without_newtype_contracts(plain.plan, table);
+      instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
+    }
+  }
   finalizers = cell_writing_finalizers(closed, names, finalizers);
   let anchored = anchor_module(with_finalizers(closed, finalizers), names, verify);
   let all = anchored.all;
@@ -10952,7 +11005,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     instance_contracts = instance_contracts.append(ssasem.Contract { name: anchored.names[h], params: f.params, modes: all[h].modes, result: f.result });
   }
   names = anchored.names;
-  let laid: semrecords.Record[] = [];
+  let laid = sempair.no_layout();
   if verify {
     let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
     names = sp.names;
@@ -11003,8 +11056,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     i += 1;
   }
-  let records = laid_records(memo.records, laid);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: memo.enums, finalizers: finalizers, laid: laid, instance_contracts: instance_contracts, builtins: builtins }
+  let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
@@ -11017,17 +11070,6 @@ function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.C
     return None;
   }
   Some(ssasem.instantiate_named(c, r.binding, r.name))
-}
-
-function laid_records(records: semrecords.Records, laid: semrecords.Record[]): semrecords.Records {
-  let list = records.list;
-  for r in laid {
-    let at = semrecords.find(records, r.ty);
-    if at >= 0 {
-      list = list.with(at, r);
-    }
-  }
-  semrecords.Records { ...records, list: list }
 }
 
 pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
@@ -11051,7 +11093,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if kinds[i] > 0 && kinds[i] != VIEW_STORED {
+    if kinds[i] > 0 && kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
       let code = "E063";
       if kinds[i] == 2 {
         code = "E065";
@@ -11077,7 +11119,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   }
   let reported = util.name_index([]);
   for i in 0..kinds.len() {
-    if kinds[i] != VIEW_STORED {
+    if kinds[i] != VIEW_STORED && kinds[i] != WORD_STORED {
       continue;
     }
     let fd = mod.funcs[i];
@@ -11090,6 +11132,17 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       continue;
     }
     reported = reported.added(key);
+    if kinds[i] == WORD_STORED {
+      out = out.append(util.Diag {
+        length: 0,
+        related: [],
+        code: "E112",
+        message: "a `usize` read from a value with `mem.Drop` outlives the block of that value, and `drop` can free what it names: declare the value in the block that uses the `usize`",
+        line: at.line, col: util.digits_to_i32(at.col),
+        fix: None,
+      });
+      continue;
+    }
     out = out.append(util.Diag {
       length: 0,
       related: [],
@@ -11163,7 +11216,7 @@ function dyn_dispatchers(own all: Produced[], own names: string[], own contracts
   Dispatched { all: all, names: names, contracts: contracts }
 }
 
-struct Spliced { all: Produced[], spliced: bool[], laid: semrecords.Record[] }
+struct Spliced { all: Produced[], spliced: bool[], laid: sempair.Layout }
 
 // A callee that takes a record parameter as its fields declares the fields.
 struct Flattened { all: Produced[], table: ssasem.Contracts, plan: semflat.Plan }
@@ -11418,16 +11471,41 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
     return funcs;
   }
   let out: ssasem.Func[] = [];
+  // `lists[k]` is the marked start of each table whose start has the id `ids[k]`.
+  let ids: i32[] = [];
+  let lists: semrecords.Record[][] = [];
   for f in funcs {
     let list = f.records.list;
-    for i in 0..list.len() {
-      if semflat.planned(plan, list[i].ty) {
-        list = list.with(i, semrecords.Record { ...list[i], flat: true });
+    let start = f.records.start;
+    if start.id == 0 {
+      list = marked_flat(plan, list, 0);
+    } else {
+      let k = util.index_of_i32(ids, start.id);
+      if k < 0 {
+        k = ids.len();
+        ids = ids.append(start.id);
+        lists = lists.append(marked_flat(plan, list.slice(0, start.len), 0));
+      }
+      let more = list.slice(start.len, list.len());
+      list = lists[k];
+      if more.len() > 0 {
+        list = marked_flat(plan, list.concat(more), start.len);
       }
     }
     out = out.append(ssasem.Func { ...f, records: semrecords.Records { ...f.records, list: list } });
   }
   out
+}
+
+// `list` with a mark on each record from the place `first` that the plan lays
+// out flat.
+function marked_flat(plan: semflat.Plan, own list: semrecords.Record[], first: i32): semrecords.Record[] {
+  for i in first..list.len() {
+    if semflat.planned(plan, list[i].ty) {
+      list = list.with(i, semrecords.Record { ...list[i], flat: true });
+    }
+  }
+  list
 }
 
 function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
@@ -11455,7 +11533,7 @@ function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
 
 function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if !opts.passes.inline {
-    return Spliced { all: all, spliced: [], laid: [] };
+    return Spliced { all: all, spliced: [], laid: sempair.no_layout() };
   }
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];

@@ -432,7 +432,8 @@ func TestDWARFNestedStructVars(t *testing.T) {
 
 // An Option field held in place reads as a record of its flag and its payload.
 func TestDWARFInPlaceOptionVars(t *testing.T) {
-	src := "struct Gap { nanos: i64 }\n" +
+	// A struct of one integer is that integer, so `Gap` holds a float.
+	src := "struct Gap { nanos: f64 }\n" +
 		"struct Wait { timeout: Option[i64], since: Option[Gap], n: i32 }\n" +
 		"@noinline function total(w: Wait): i64 {\n" +
 		"    let a: i64 = 0;\n" +
@@ -441,13 +442,13 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 		"        None => {}\n" +
 		"    }\n" +
 		"    match (w.since) {\n" +
-		"        Some(s) => { a = a + s.nanos; },\n" +
+		"        Some(s) => { a = a + s.nanos as i64; },\n" +
 		"        None => {}\n" +
 		"    }\n" +
 		"    return a + w.n as i64;\n" +
 		"}\n" +
 		"function main(): i32 {\n" +
-		"    let w: Wait = Wait { timeout: Some(7 as i64), since: Some(Gap { nanos: 30 }), n: 2 };\n" +
+		"    let w: Wait = Wait { timeout: Some(7 as i64), since: Some(Gap { nanos: 30.0 }), n: 2 };\n" +
 		"    return total(w) as i32;\n" +
 		"}\n"
 	bin := buildFernCLI(t)
@@ -465,11 +466,63 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 			}
 			want := []string{
 				"timeout@0:Option[i64]{some@0:bool value@8:i64}",
-				"since@16:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}}",
+				"since@16:Option[Gap]{some@0:bool value@8:Gap{nanos@0:f64}}",
 				"n@32:i32",
 			}
 			if strings.Join(got, " ") != strings.Join(want, " ") {
 				t.Errorf("Wait members\n got %v\nwant %v", got, want)
+			}
+		})
+	}
+}
+
+// A struct with one integer field is that integer at run time. A debugger still
+// reads the type that the program gives to the variable or to the member.
+func TestDWARFNewtypeVars(t *testing.T) {
+	src := `struct Gap { nanos: i64 }
+struct Id { n: i32 }
+struct Pair[T] { a: T, b: i32 }
+struct Wait { since: Option[Gap], id: Id, name: string }
+@noinline function total(w: Wait): i64 {
+  let a = w.id.n as i64 + w.name.len() as i64;
+  if let Some(s) = w.since { a += s.nanos; }
+  a
+}
+@noinline function plain(g: Gap, o: Option[Gap]): i64 {
+  match o { Some(x) => x.nanos + g.nanos, None => g.nanos }
+}
+@noinline function pairs(p: Pair[Gap], q: Pair[i64]): i64 {
+  p.a.nanos + q.a + (p.b + q.b) as i64
+}
+function main(): i32 {
+  let w = Wait { since: Some(Gap { nanos: 30 }), id: Id { n: 4 }, name: "abc" };
+  let q: Pair[i64] = Pair { a: 8, b: 9 };
+  print((total(w) + plain(Gap { nanos: 1 }, Some(Gap { nanos: 2 })) + pairs(Pair { a: Gap { nanos: 5 }, b: 6 }, q)).to_string());
+  0
+}
+`
+	bin := buildFernCLI(t)
+	spath := filepath.Join(t.TempDir(), "prog.fern")
+	if err := os.WriteFile(spath, []byte(src), 0o644); err != nil {
+		t.Fatalf("write src: %v", err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			d := dwarfBuild(t, bin, spath, target)
+			for _, c := range []struct{ fn, param, want string }{
+				{"total", "w", "Wait{since@0:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}} id@16:Id{n@0:i32}}"},
+				{"plain", "g", "Gap{nanos@0:i64}"},
+				{"plain", "o", "Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}}"},
+				{"pairs", "p", "Pair__Gap{a@0:Gap{nanos@0:i64} b@8:i32}"},
+				{"pairs", "q", "Pair__i64{a@0:i64 b@8:i32}"},
+			} {
+				ty := dwarfParamType(t, d, c.fn, c.param)
+				if p, ok := ty.(*dwarf.PtrType); ok {
+					ty = p.Type
+				}
+				if got := dwarfShape(ty); got != c.want {
+					t.Errorf("%s.%s\n got %s\nwant %s", c.fn, c.param, got, c.want)
+				}
 			}
 		})
 	}

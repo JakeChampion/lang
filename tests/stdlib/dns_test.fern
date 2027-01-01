@@ -1124,6 +1124,30 @@ function test_netd_reply(): test.TestOutcome {
   test.assert_eq(got, "127.0.0.1 ::1, true, " + dns.NoSuchName.message() + ", " + dns.NoData.message() + ", " + dns.Malformed.message())
 }
 
+function netd_message(b: u8[]): string {
+  match dns.netd_answer(b) {
+    None => "more",
+    Some(Ok(m)) => f"{m.len()} bytes",
+    Some(Err(e)) => e.message(),
+  }
+}
+
+function test_netd_message(): test.TestOutcome {
+  let line = match dns.netd_query(bytes([0, 1, 250, 255])) {
+    Some(b) => unsafe { string_from_bytes_unchecked(b.take(b.len() - 1)) } + f" {b[b.len() - 1]}",
+    None => "none",
+  };
+  let long = dns.netd_query(__alloc_u8(701)).is_some();
+  let m: i32[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  let whole = bytes(word(0).concat(word(12)).concat(m));
+  let more = 0;
+  for n in 0..whole.len() {
+    more += if netd_message(whole.take(n)) == "more" { 1 } else { 0 };
+  }
+  let got = f"{line}, {long}, {netd_message(whole)}, {more == whole.len()}, {netd_message(bytes(word(-22)))}, {netd_message(bytes(word(0).concat(word(5))))}";
+  test.assert_eq(got, f"resnsend 0 0 AAH6/w== 0, false, 12 bytes, true, {dns.ServerFailure.message()}, {dns.Malformed.message()}")
+}
+
 function response_with(answers: dns.Record[]): dns.Message {
   dns.Message {
     id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
@@ -1298,6 +1322,7 @@ function main(): i32 {
   r = r.skip_if(no_hosts, "live: this machine's /etc/hosts", "the host has no /etc/hosts", test_live_hosts_file);
   r = r.it("netd: the getaddrinfo command of Android", test_netd_request);
   r = r.it("netd: the reply, whole and in parts", test_netd_reply);
+  r = r.it("the DNS message of netd", test_netd_message);
   r = r.it("each type and rcode keeps its number", test_codes);
   r = r.skip_if(no_hosts, "live: resolve localhost and a literal", "the host has no /etc/hosts", test_live_resolve);
   r = r.skip_if(no_hosts, "live: a resolver keeps what it read", "the host has no /etc/hosts", test_live_resolver);

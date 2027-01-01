@@ -144,6 +144,7 @@ function main(): i32 {
 import "core/cmp";
 import "core/map";
 import "std/android";
+import "std/android/native_window";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/icons";
@@ -975,9 +976,9 @@ function weight_of(s: Size): f64 {
 }
 
 // The lines of a text in the order to show them, whether each line is in a
-// paragraph that is right to left, the pixels of its em, its face and the
-// height of a line.
-struct Lines { lines: string[], rtl: bool[], px: i32, face: i32, line: i32 }
+// paragraph that is right to left, the width of each line, the pixels of
+// its em, its face and the height of a line.
+struct Lines { lines: string[], rtl: bool[], widths: i32[], px: i32, face: i32, line: i32 }
 
 // The face of the text of `e`.
 function face_of[M](env: Env, e: El[M]): i32 {
@@ -990,6 +991,12 @@ function face_of[M](env: Env, e: El[M]): i32 {
 function text_lines[M](env: Env, e: El[M], room: i32): Lines {
   let face = face_of(env, e);
   let size = fitted_px(env, e, face, room);
+  let line = text.line(env.fonts, face, size);
+  // A text that fits on one line, as most labels do, is measured one time.
+  let whole = text.width(env.fonts, face, size, e.content);
+  if whole <= room && !e.content.contains("\n") && bidi.as_written(e.content) {
+    return Lines { lines: [e.content], rtl: [false], widths: [whole], px: size, face: face, line: line };
+  }
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
   let n = ranges.len();
   if e.lines > 0 {
@@ -1004,7 +1011,11 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
     let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, n - 1), room);
     lines = lines.with(n - 1, bidi.display(rest, bidi.direction_of(levels[n - 1])));
   }
-  Lines { lines: lines, rtl: rtl, px: size, face: face, line: text.line(env.fonts, face, size) }
+  let widths: i32[] = [];
+  for l in lines {
+    widths = widths.append(text.width(env.fonts, face, size, l));
+  }
+  Lines { lines: lines, rtl: rtl, widths: widths, px: size, face: face, line: line }
 }
 
 // The first `n` lines of `s` at `ranges` in the order to show them, and the
@@ -1012,13 +1023,11 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
 function shown_lines(s: string, ranges: (i32, i32)[], n: i32): (string[], i32[]) {
   let lines: string[] = [];
   let levels: i32[] = [];
-  if bidi.plain_ascii(s) {
+  if bidi.as_written(s) {
     for i in 0..n {
-      let (a, b) = ranges[i];
-      lines = lines.append(s.slice_snap(a, b));
       levels = levels.append(0);
     }
-    return (lines, levels);
+    return (text.spans(s, ranges.take(n)), levels);
   }
   let r = bidi.resolve(s, bidi.Auto);
   for i in 0..n {
@@ -1128,8 +1137,8 @@ function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
 function text_size[M](env: Env, e: El[M], iw: i32): (i32, i32) {
   let t = text_lines(env, e, iw);
   let w = 0;
-  for l in t.lines {
-    w = w.max(text.width(env.fonts, t.face, t.px, l));
+  for lw in t.widths {
+    w = w.max(lw);
   }
   (w, t.lines.len() * t.line)
 }
@@ -1583,7 +1592,7 @@ function place_text[M](env: Env, e: El[M], x: i32, y: i32, w: i32, clip: Clip, o
   let color = env.theme.color(e.ink);
   for i in 0..t.lines.len() {
     let l = t.lines[i];
-    let lw = text.width(env.fonts, t.face, t.px, l);
+    let lw = t.widths[i];
     let n = scene.node(x + shift(along_line(e.align, t.rtl[i] != env.rtl), w - lw), y + i * t.line, lw, t.line, scene.Label(l, t.px, t.face, 0, color));
     nodes = nodes.append(clipped(n, clip));
   }
@@ -3142,18 +3151,18 @@ A change asks for a frame, and the frame draws at the next vsync. So many change
 // the system asks for memory.
 pub struct Device {
   stays: () => bool,
-  size: (usize) => (i32, i32),
+  size: (android.Window) => (i32, i32),
   density: () => f64,
   dark: () => bool,
   font_scale: () => f64,
   now: () => i64,
   request_frame: () => (),
   finish: () => (),
-  attach: (painter.Painter, usize) => painter.Painter,
+  attach: (painter.Painter, android.Window) => painter.Painter,
   detach: (painter.Painter) => painter.Painter,
   close: (painter.Painter) => painter.Painter,
   trim: (painter.Painter) => painter.Painter,
-  present: (own painter.Painter, usize, scene.Node[], i32) => painter.Painter,
+  present: (own painter.Painter, android.Window, scene.Node[], i32) => painter.Painter,
   publish: (android.AccessItem[]) => (),
   show_keyboard: (string, bool) => (),
   set_keyboard: (string, i32) => (),
@@ -3177,7 +3186,7 @@ pub struct Device {
 // tick of the program, in ns. `told` is the `scene.frame_key` of the nodes
 // that the accessibility service has, or 0. `seen` is the number of jobs
 // that the looper watches.
-pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64, told: u64, seen: i32 }
+pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: android.Window, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64, told: u64, seen: i32 }
 
 // The milliseconds of the parts of the last frame: `view`, the layout, the
 // painter and the accessibility tree. `frame` is the longest frame and
@@ -3208,13 +3217,13 @@ pub struct Shell[S, M] { app: S, host: Host, said: Messages[M], jobs: worker.Wor
 // A shell for the state `state`, which draws text with `fonts`.
 pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S, M] {
   let screen = Screen { w: 0, h: 0, d: dev.density(), dark: dev.dark(), theme: theme(false), left: 0, top: 0, right: 0, bottom: 0, font: dev.font_scale(), rtl: dev.rtl() };
-  Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, told: 0 as u64, seen: 0 }, said: no_messages(), jobs: [] }
+  Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: native_window.none(), screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, told: 0 as u64, seen: 0 }, said: no_messages(), jobs: [] }
 }
 
 // Asks for a frame. A host with no window draws nothing, so it asks for
 // none: the window that comes next asks.
 function changed(h: Host): Host {
-  if h.window != 0 as usize {
+  if !h.window.is_none() {
     h.dev.request_frame();
   }
   h
@@ -3227,10 +3236,10 @@ function read_again(h: Host): Screen {
 }
 
 // The host on the window `window`.
-function on_window(h: Host, window: usize): Host {
+function on_window(h: Host, window: android.Window): Host {
   let (w, hh) = h.dev.size(window);
   let p = h.paint;
-  if window != h.window || !painter.attached(p) {
+  if window.raw() != h.window.raw() || !painter.attached(p) {
     p = h.dev.attach(p, window);
   }
   changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...read_again(h), w: w, h: hh } })
@@ -3457,7 +3466,7 @@ function covered_labels(fonts: text.Fonts, nodes: scene.Node[], find: (i32, i32)
 // Draws the frame of the time `ns`. A frame that shows a character that
 // the fonts did not cover yet loads its fallback font, and lays out again.
 function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M] {
-  if s.host.window == 0 as usize || s.host.screen.w == 0 {
+  if s.host.window.is_none() || s.host.screen.w == 0 {
     return s;
   }
   let screen = Screen { ...s.host.screen, theme: p.theme(s.app, s.host.screen.dark) };
@@ -3870,16 +3879,16 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
   let h = s.host;
   match e {
     android.WindowCreated(w) => {
-      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w), said: s.said, jobs: s.jobs };
     },
     android.WindowResized(w) => {
-      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w), said: s.said, jobs: s.jobs };
     },
     android.WindowRedraw(w) => {
-      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w), said: s.said, jobs: s.jobs };
     },
     android.WindowDestroyed(_) => {
-      return Shell { app: s.app, host: Host { ...h, paint: h.dev.detach(h.paint), window: 0 as usize }, said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: Host { ...h, paint: h.dev.detach(h.paint), window: native_window.none() }, said: s.said, jobs: s.jobs };
     },
     android.Insets(left, top, right, bottom) => {
       return Shell { app: s.app, host: changed(Host { ...h, screen: Screen { ...h.screen, left: left, top: top, right: right, bottom: bottom } }), said: s.said, jobs: s.jobs };
@@ -3912,9 +3921,9 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
       let t = told_maybe(s, p, p.system(e));
       let paint = t.host.dev.close(t.host.paint);
       if t.host.dev.stays() {
-        return Shell { app: t.app, host: Host { ...t.host, paint: paint, window: 0 as usize }, said: t.said, jobs: t.jobs };
+        return Shell { app: t.app, host: Host { ...t.host, paint: paint, window: native_window.none() }, said: t.said, jobs: t.jobs };
       }
-      return Shell { app: p.close(t.app), host: Host { ...t.host, paint: paint, window: 0 as usize }, said: t.said, jobs: t.jobs };
+      return Shell { app: p.close(t.app), host: Host { ...t.host, paint: paint, window: native_window.none() }, said: t.said, jobs: t.jobs };
     },
     _ => {
       return told_maybe(s, p, p.system(e));

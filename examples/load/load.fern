@@ -18,6 +18,7 @@ import "std/http/h3q";
 import "std/net";
 import "std/process";
 import "std/quic/conn" as quic;
+import "std/quic/frames";
 import "std/rand";
 import "std/signal";
 import "std/system";
@@ -94,7 +95,7 @@ struct Conn {
   // With --proxy-http2, the tunnel to an https URL is stream `tunnel` of
   // the HTTP/2 connection `proxy_h2` with the proxy.
   proxy_h2: Option[h2.Conn],
-  tunnel: Option[h2.StreamId],
+  tunnel: Option[frame.StreamId],
   tunneled: bool,
   peer: options.Origin,
   pick: i32,
@@ -469,7 +470,7 @@ function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64)
     if o.output.len() == 0 {
       let _ = stdout().write(text);
     } else {
-      match write_file(o.output, text) {
+      match filesystem.write(o.output, text) {
         Ok(_) => {},
         Err(e) => {
           eprint(f"load: -o {o.output}: {e.message()}");
@@ -1165,12 +1166,10 @@ function http09_abort(): () {
     "stack backtrace:\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace."
   };
   eprint(f"\nthread '<unnamed>' ({id}) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-1.11.0/src/proto/h1/role.rs:1221:22:\nunexpected request version: HTTP/0.9\n{note}");
-  let _ = signal.default(SIGABRT);
-  let _ = signal.raise(SIGABRT);
+  let _ = signal.default(signal.SIGABRT);
+  let _ = signal.raise(signal.SIGABRT);
   exit(134);
 }
-
-const SIGABRT: i32 = 6;
 
 // Sends the CONNECT of a tunnel to the host and port of the URL, after
 // --connect-to, with the fields of --proxy-header. With --proxy-http2, the
@@ -1474,7 +1473,7 @@ function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
 // What the events of HTTP/2 from the proxy mean for the tunnel on stream
 // `id`: its bytes, the reason that it failed or "", and whether it opened
 // and whether it ended.
-function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool, bool) {
+function tunnel_events(events: h2.Event[], id: frame.StreamId): (u8[], string, bool, bool) {
   let inner: u8[] = [];
   let why = "";
   let opened = false;
@@ -1894,7 +1893,7 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
   };
   let step = conn.read(data);
   let now = clock.monotonic_nanos();
-  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(h2.StreamId { number: id as i32 }), now);
+  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(frame.StreamId { number: id as i32 }), now);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(step.conn), streams: streams }) };
   if step.output.len() > 0 {
     r = seal(r, i, step.output, H2);
@@ -2046,12 +2045,12 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
     r = stream_failed(r, i, id, "timeout");
     let c = r.conns[i];
     if let Some(conn) = c.h2 {
-      let reset = conn.reset(h2.StreamId { number: id as i32 }, frame.Cancel);
+      let reset = conn.reset(frame.StreamId { number: id as i32 }, frame.Cancel);
       out = out.concat(reset.output);
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(reset.conn) }) };
     }
     if let Some(q) = c.q {
-      r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(q.abort(id, h3.RequestCancelled)) }) };
+      r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(q.abort(frames.StreamId { number: id }, h3.RequestCancelled)) }) };
     }
   }
   if out.len() > 0 {
@@ -2178,7 +2177,7 @@ function h3_pump(own r: Run, i: i32): Run {
     r = Run { ...r, busy: r.busy - 1, conns: r.conns.with(i, Conn { ...r.conns[i], open: true, phase: H3 }) };
   }
   let now = clock.monotonic_nanos();
-  r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], streams: first_data(r.conns[i].streams, (id: i64): i32 => cur.received(id), now) }) };
+  r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], streams: first_data(r.conns[i].streams, (id: i64): i32 => cur.received(frames.StreamId { number: id }), now) }) };
   for e in events {
     r = h3_event(r, i, e, now);
     if r.conns[i].sock.is_none() {
@@ -2198,10 +2197,10 @@ function h3_pump(own r: Run, i: i32): Run {
 function h3_event(own r: Run, i: i32, e: h3q.Event, now: i64): Run {
   match e {
     h3q.Responded(id, resp) => {
-      return stream_done(r, i, id, resp, now, options.HTTP_3);
+      return stream_done(r, i, id.number, resp, now, options.HTTP_3);
     },
     h3q.StreamDropped(id, code) => {
-      return stream_failed(r, i, id, f"HTTP/3: the server reset the stream with code {code.code()}");
+      return stream_failed(r, i, id.number, f"HTTP/3: the server reset the stream with code {code.code()}");
     },
     h3q.Ended(why) => {
       return multiplexed_lost(r, i, f"HTTP/3: the connection closed with code {why.code.code()}");
@@ -2256,7 +2255,7 @@ function h3_request(own r: Run, i: i32, due: i64): (Run, bool) {
   match h.request(out) {
     Ok(asked) => {
       let started = if o.correct { due } else { now };
-      let s = Stream { id: asked.1, started: started, sent: now, first: 0, url: at };
+      let s = Stream { id: asked.1.number, started: started, sent: now, first: 0, url: at };
       if let Some(t) = o.timeout {
         r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
       }
@@ -2366,7 +2365,7 @@ function debug_run(o: options.Options, job: Job): i32 {
   if o.output.len() == 0 {
     let _ = stdout().write(text);
   } else {
-    let _ = write_file(o.output, text);
+    let _ = filesystem.write(o.output, text);
   }
   if status != 0 {
     let why = if r.tally.errors.len() > 0 { r.tally.errors[0] } else { "no response" };

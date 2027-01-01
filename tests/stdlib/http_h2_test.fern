@@ -22,7 +22,7 @@ function opened(cfg: h2.Config): Opened {
 
 function request(c: Client, stream: i32, fields: hpack.Field[], end_stream: bool): (Client, u8[]) {
   let enc = c.enc.encode(fields);
-  (Client { ...c, enc: enc.encoder }, frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: end_stream, end_headers: true, priority: None, block: enc.bytes, padding: 0 })))
+  (Client { ...c, enc: enc.encoder }, frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(stream), end_stream: end_stream, end_headers: true, priority: None, block: enc.bytes, padding: 0 })))
 }
 
 function get(path: string): hpack.Field[] {
@@ -38,7 +38,7 @@ function post(path: string, length: string): hpack.Field[] {
 }
 
 function data(stream: i32, body: string, end_stream: bool): u8[] {
-  frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: end_stream, data: body.bytes(), padding: 0 }))
+  frame.encode(frame.Data(frame.DataFrame { stream: sid(stream), end_stream: end_stream, data: body.bytes(), padding: 0 }))
 }
 
 function padded_data(stream: i32, body: string, pad: i32): u8[] {
@@ -94,23 +94,23 @@ function fields_text(fs: hpack.Field[]): string {
 function describe(c: Client, f: frame.Frame): Shown {
   match f {
     frame.Data(d) => {
-      return Shown { client: c, text: "DATA " + d.stream.to_string() + flag(d.end_stream, "END_STREAM") + " " + unsafe { string_from_bytes_unchecked(d.data) } };
+      return Shown { client: c, text: "DATA " + d.stream.number.to_string() + flag(d.end_stream, "END_STREAM") + " " + unsafe { string_from_bytes_unchecked(d.data) } };
     },
     frame.Headers(h) => {
       match c.dec.decode(h.block) {
         Ok(got) => {
-          return Shown { client: Client { ...c, dec: got.decoder }, text: "HEADERS " + h.stream.to_string() + flag(h.end_stream, "END_STREAM") + flag(h.end_headers, "END_HEADERS") + fields_text(got.fields) };
+          return Shown { client: Client { ...c, dec: got.decoder }, text: "HEADERS " + h.stream.number.to_string() + flag(h.end_stream, "END_STREAM") + flag(h.end_headers, "END_HEADERS") + fields_text(got.fields) };
         },
         Err(e) => {
-          return Shown { client: c, text: "HEADERS " + h.stream.to_string() + " " + e.message() };
+          return Shown { client: c, text: "HEADERS " + h.stream.number.to_string() + " " + e.message() };
         }
       }
     },
     frame.Continuation(stream, end_headers, block) => {
-      return Shown { client: c, text: "CONTINUATION " + stream.to_string() + flag(end_headers, "END_HEADERS") + " " + block.len().to_string() + " bytes" };
+      return Shown { client: c, text: "CONTINUATION " + stream.number.to_string() + flag(end_headers, "END_HEADERS") + " " + block.len().to_string() + " bytes" };
     },
     frame.RstStream(stream, code) => {
-      return Shown { client: c, text: "RST_STREAM " + stream.to_string() + " " + code.code().to_string() };
+      return Shown { client: c, text: "RST_STREAM " + stream.number.to_string() + " " + code.code().to_string() };
     },
     frame.Settings(ack, settings) => {
       let out = "SETTINGS" + flag(ack, "ACK");
@@ -124,10 +124,13 @@ function describe(c: Client, f: frame.Frame): Shown {
       return Shown { client: c, text: "PING" + flag(ack, "ACK") + " " + hex.encode(bytes) };
     },
     frame.GoAway(g) => {
-      return Shown { client: c, text: "GOAWAY last " + g.last_stream.to_string() + " " + g.code.code().to_string() + " " + unsafe { string_from_bytes_unchecked(g.debug) } };
+      return Shown { client: c, text: "GOAWAY last " + last_text(g.last_stream) + " " + g.code.code().to_string() + " " + unsafe { string_from_bytes_unchecked(g.debug) } };
+    },
+    frame.ConnectionWindowUpdate(increment) => {
+      return Shown { client: c, text: "WINDOW_UPDATE 0 +" + increment.to_string() };
     },
     frame.WindowUpdate(stream, increment) => {
-      return Shown { client: c, text: "WINDOW_UPDATE " + stream.to_string() + " +" + increment.to_string() };
+      return Shown { client: c, text: "WINDOW_UPDATE " + stream.number.to_string() + " +" + increment.to_string() };
     },
     _ => {
       return Shown { client: c, text: "OTHER" };
@@ -136,12 +139,19 @@ function describe(c: Client, f: frame.Frame): Shown {
   Shown { client: c, text: "" }
 }
 
-function sid(number: i32): h2.StreamId {
-  h2.StreamId { number: number }
+function last_text(last: Option[frame.StreamId]): string {
+  match last {
+    Some(id) => id.number.to_string(),
+    None => "0",
+  }
+}
+
+function sid(number: i32): frame.StreamId {
+  frame.StreamId { number: number }
 }
 
 // The step and the stream of a request that the connection takes.
-function asking(asked: (h2.Step, Option[h2.StreamId])): (h2.Step, h2.StreamId) {
+function asking(asked: (h2.Step, Option[frame.StreamId])): (h2.Step, frame.StreamId) {
   let (step, stream) = asked;
   let Some(id) = stream else {
     eprint("the connection took no request");
@@ -171,6 +181,9 @@ function events_text(events: h2.Event[]): string {
       },
       h2.GoAway(code) => {
         out = out + "goaway " + code.code().to_string() + "\n";
+      },
+      h2.TooLarge(stream) => {
+        out = out + "too large " + stream.number.to_string() + "\n";
       },
       h2.Closed(code, reason) => {
         out = out + "closed " + code.code().to_string() + " " + reason + "\n";
@@ -286,7 +299,7 @@ function test_bodies_and_trailers(): test.TestOutcome {
   let (cl, head) = request(o.client, 1, post("/upload", "5"), false);
   let trailers = cl.enc.encode([hpack.field("checksum", "abc")]);
   let cl2 = Client { ...cl, enc: trailers.encoder };
-  let bytes = head.concat(data(1, "hel", false)).concat(data(1, "lo", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 })));
+  let bytes = head.concat(data(1, "hel", false)).concat(data(1, "lo", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 })));
   let step = o.conn.read(bytes);
   let got = events_text(step.events);
   let resp = HttpResponse { status: 200, body: BodyText("done"), headers: headers.new(), trailers: headers.new().append("Grpc-Status", "0"), background: None };
@@ -305,8 +318,8 @@ function test_flow_control(): test.TestOutcome {
   let (cl, bytes) = request(o.client, 1, get("/"), true);
   let step = narrowed.conn.read(bytes);
   let answered = step.conn.respond(sid(1), http.ok("hello world"));
-  let widened = answered.conn.read(frame.encode(frame.WindowUpdate(1, 3)));
-  let rest = widened.conn.read(frame.encode(frame.WindowUpdate(1, 100)));
+  let widened = answered.conn.read(frame.encode(frame.WindowUpdate(sid(1), 3)));
+  let rest = widened.conn.read(frame.encode(frame.WindowUpdate(sid(1), 100)));
   let s = shown(cl, narrowed.output.concat(answered.output).concat(widened.output).concat(rest.output));
   let got = s.text + "open " + rest.conn.streams_open().to_string() + "\n";
   let big = __alloc_u8(65535);
@@ -315,8 +328,8 @@ function test_flow_control(): test.TestOutcome {
   let two = rest.conn.read(frame.encode(frame.Settings(false, [frame.InitialWindowSize(65535)])).concat(b3).concat(b5));
   let first = two.conn.respond(sid(3), http.ok(unsafe { string_from_bytes_unchecked(big) }));
   let second = first.conn.respond(sid(5), http.ok("tail"));
-  let freed = second.conn.read(frame.encode(frame.WindowUpdate(0, 10)));
-  let freed_more = freed.conn.read(frame.encode(frame.WindowUpdate(0, 100)));
+  let freed = second.conn.read(frame.encode(frame.ConnectionWindowUpdate(10)));
+  let freed_more = freed.conn.read(frame.encode(frame.ConnectionWindowUpdate(100)));
   let s2 = shown(cl3, two.output.concat(first.output).concat(second.output).concat(freed.output).concat(freed_more.output));
   got = got + s2.text + "open " + freed_more.conn.streams_open().to_string();
   let zeros = unsafe { string_from_bytes_unchecked(__alloc_u8(16384)) };
@@ -371,7 +384,7 @@ function test_rapid_reset(): test.TestOutcome {
   let (c3, r5) = request(c2, 5, get("/c"), true);
   let step = o.conn.read(r1.concat(r3).concat(r5));
   let got = events_text(step.events) + shown(c3, step.output).text;
-  let reset = step.conn.read(frame.encode(frame.RstStream(1, frame.Cancel)));
+  let reset = step.conn.read(frame.encode(frame.RstStream(sid(1), frame.Cancel)));
   let (c4, r7) = request(c3, 7, get("/d"), true);
   let still = reset.conn.read(r7);
   got = got + events_text(reset.events) + events_text(still.events) + shown(c4, still.output).text;
@@ -385,8 +398,8 @@ function test_rapid_reset(): test.TestOutcome {
 function test_header_floods(): test.TestOutcome {
   let cfg = h2.Config { ...h2.config(), header_frames_max: 3 };
   let o = opened(cfg);
-  let open_block = frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: false, end_headers: false, priority: None, block: [130 as u8], padding: 0 }));
-  let more = frame.encode(frame.Continuation(1, false, [134 as u8]));
+  let open_block = frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: false, end_headers: false, priority: None, block: [130 as u8], padding: 0 }));
+  let more = frame.encode(frame.Continuation(sid(1), false, [134 as u8]));
   let flood = o.conn.read(open_block.concat(more).concat(more).concat(more));
   let got = shown(o.client, flood.output).text + events_text(flood.events);
   let o2 = opened(h2.config());
@@ -400,7 +413,7 @@ function test_header_floods(): test.TestOutcome {
   let bombed = o2.conn.read(bomb);
   got = got + shown(cl, bombed.output).text + events_text(bombed.events);
   let o3 = opened(h2.config());
-  let bad_index = o3.conn.read(frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: true, end_headers: true, priority: None, block: [255 as u8, 1 as u8], padding: 0 })));
+  let bad_index = o3.conn.read(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: true, end_headers: true, priority: None, block: [255 as u8, 1 as u8], padding: 0 })));
   got += events_text(bad_index.events);
   test.assert_eq(got, "GOAWAY last 0 11 header block over the budget\nclosed 11 header block over the budget\nGOAWAY last 0 9 hpack: more than 256 header fields\nclosed 9 hpack: more than 256 header fields\nclosed 9 hpack: no table entry 128\n")
 }
@@ -421,7 +434,7 @@ function test_reset_budgets(): test.TestOutcome {
   let got = shown(cl, made.output).text + events_text(made.events);
   let o2 = opened(cfg);
   let (c2, r7) = request(o2.client, 7, get("/"), true);
-  let own = o2.conn.read(r7.concat(frame.encode(frame.RstStream(1, frame.Cancel))).concat(frame.encode(frame.RstStream(3, frame.Cancel))).concat(frame.encode(frame.RstStream(5, frame.Cancel))).concat(frame.encode(frame.RstStream(7, frame.Cancel))));
+  let own = o2.conn.read(r7.concat(frame.encode(frame.RstStream(sid(1), frame.Cancel))).concat(frame.encode(frame.RstStream(sid(3), frame.Cancel))).concat(frame.encode(frame.RstStream(sid(5), frame.Cancel))).concat(frame.encode(frame.RstStream(sid(7), frame.Cancel))));
   got += shown(c2, own.output).text;
   let o3 = opened(cfg);
   let (c3, r1) = request(o3.client, 1, post("/", "1"), false);
@@ -444,7 +457,7 @@ function test_malformed(): test.TestOutcome {
   }
   let step = o.conn.read(bytes);
   let got = shown(cl, step.output).text + "open " + step.conn.streams_open().to_string() + "\n";
-  let closers: u8[][] = [data(9, "x", true), frame.encode(frame.Headers(frame.HeadersFrame { stream: 2, end_stream: true, end_headers: true, priority: None, block: [], padding: 0 })), frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: 1, promised: 2, end_headers: true, block: [] })), frame.encode(frame.Continuation(1, true, [])), frame.encode(frame.Headers(frame.HeadersFrame { stream: 11, end_stream: false, end_headers: false, priority: None, block: [], padding: 0 })).concat(frame.encode(frame.Ping(false, __alloc_u8(8))))];
+  let closers: u8[][] = [data(9, "x", true), frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(2), end_stream: true, end_headers: true, priority: None, block: [], padding: 0 })), frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: sid(1), promised: sid(2), end_headers: true, block: [] })), frame.encode(frame.Continuation(sid(1), true, [])), frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(11), end_stream: false, end_headers: false, priority: None, block: [], padding: 0 })).concat(frame.encode(frame.Ping(false, __alloc_u8(8))))];
   for closer in closers {
     let o2 = opened(h2.config());
     let (c2, r3) = request(o2.client, 3, get("/"), true);
@@ -470,13 +483,13 @@ function test_field_rules(): test.TestOutcome {
 
 function test_idle_and_self_dependency(): test.TestOutcome {
   let o = opened(h2.config());
-  let idle_reset = o.conn.read(frame.encode(frame.RstStream(5, frame.Cancel)));
+  let idle_reset = o.conn.read(frame.encode(frame.RstStream(sid(5), frame.Cancel)));
   let o2 = opened(h2.config());
-  let idle_update = o2.conn.read(frame.encode(frame.WindowUpdate(5, 10)));
+  let idle_update = o2.conn.read(frame.encode(frame.WindowUpdate(sid(5), 10)));
   let o3 = opened(h2.config());
   let (cl, r1) = request(o3.client, 1, get("/"), true);
-  let self_headers = frame.encode(frame.Headers(frame.HeadersFrame { stream: 3, end_stream: true, end_headers: true, priority: Some(frame.Priority { exclusive: false, dependency: 3, weight: 16 }), block: [130 as u8], padding: 0 }));
-  let self_priority = frame.encode(frame.PriorityFrame(5, frame.Priority { exclusive: false, dependency: 5, weight: 16 }));
+  let self_headers = frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(3), end_stream: true, end_headers: true, priority: Some(frame.Priority { exclusive: false, dependency: Some(sid(3)), weight: 16 }), block: [130 as u8], padding: 0 }));
+  let self_priority = frame.encode(frame.PriorityFrame(sid(5), frame.Priority { exclusive: false, dependency: Some(sid(5)), weight: 16 }));
   let dependent = o3.conn.read(r1.concat(self_headers).concat(self_priority));
   let got = events_text(idle_reset.events) + events_text(idle_update.events) + shown(cl, dependent.output).text + events_text(dependent.events);
   test.assert_eq(got, "closed 1 RST_STREAM on an idle stream\nclosed 1 WINDOW_UPDATE on an idle stream\nRST_STREAM 3 1\nRST_STREAM 5 1\nrequest 1 GET / host=example.test body= trailer=-\n")
@@ -501,12 +514,12 @@ function test_headers_on_closed_streams(): test.TestOutcome {
 function test_control_frames(): test.TestOutcome {
   let o = opened(h2.config());
   let ping = frame.encode(frame.Ping(false, [1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8, 6 as u8, 7 as u8, 8 as u8]));
-  let unknown = frame.encode(frame.Unknown(frame.UnknownFrame { kind: 12, flags: 0, stream: 0, payload: [1 as u8] }));
-  let priority = frame.encode(frame.PriorityFrame(1, frame.Priority { exclusive: false, dependency: 0, weight: 16 }));
+  let unknown = frame.encode(frame.Unknown(frame.UnknownFrame { kind: 12, flags: 0, stream: None, payload: [1 as u8] }));
+  let priority = frame.encode(frame.PriorityFrame(sid(1), frame.Priority { exclusive: false, dependency: Some(sid(0)), weight: 16 }));
   let ack = frame.encode(frame.Settings(true, []));
   let step = o.conn.read(ping.concat(unknown).concat(priority).concat(ack));
   let got = shown(o.client, step.output).text + "acked " + __bool(step.conn.settings_acked()).to_string() + "\n";
-  let away = step.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: 0, code: frame.NoError, debug: [] })));
+  let away = step.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: None, code: frame.NoError, debug: [] })));
   let (cl, r1) = request(o.client, 1, get("/"), true);
   let after = away.conn.read(r1);
   got = got + events_text(away.events) + events_text(after.events) + "output " + after.output.len().to_string() + "\n";
@@ -543,7 +556,7 @@ function test_streamed_bodies(): test.TestOutcome {
   got = got + events_text(wrong.events) + shown(cl3, wrong.output).text;
   let (cl5, more) = request(cl3, 5, post("/upload", "2"), false);
   let trailers = cl5.enc.encode([hpack.field("checksum", "abc")]);
-  let trailed = wrong.conn.read(more.concat(data(5, "hi", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: 5, end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 }))));
+  let trailed = wrong.conn.read(more.concat(data(5, "hi", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(5), end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 }))));
   got = got + events_text(trailed.events) + "open " + trailed.conn.streams_open().to_string() + " handling " + trailed.conn.handling().to_string() + "\n";
   let (cl7, padded) = request(Client { ...cl5, enc: trailers.encoder }, 7, post("/upload", "2"), false);
   let credited = trailed.conn.read(padded.concat(padded_data(7, "hi", 4)));
@@ -653,6 +666,38 @@ function test_client_reads_a_body_past_one_window(): test.TestOutcome {
   test.assert_eq(p.client.streams_open() + p.server.streams_open(), 0)
 }
 
+// Each request of a client has its own body limit. DATA that is on its way
+// when the client resets the stream gives its credit back, and no more.
+function test_client_body_limit(): test.TestOutcome {
+  let p = paired();
+  let (small, one) = asking(p.client.request(outgoing("GET", "/small", "", headers.new())));
+  let (large, two) = asking(small.conn.with_body_limit(one, 20000).request(outgoing("GET", "/large", "", headers.new())));
+  let limit = 20 * 1048576;
+  p = exchanged(Pair { ...p, client: large.conn.with_body_limit(two, limit), events: [] }, small.output.concat(large.output), []);
+  let first = p.server.respond_head(one, http.ok(""));
+  let second = first.conn.respond_head(two, http.ok(""));
+  let step = p.client.read(first.output.concat(second.output));
+  let text = "";
+  let sent = 0;
+  while sent < 4 {
+    step = step.conn.read(block(one.number, 16384, false));
+    text += shown(client(), step.output).text + events_text(step.events);
+    sent += 1;
+  }
+  let got = occurrences(text, "too large 1\n").to_string() + " " + occurrences(text, "RST_STREAM").to_string() + " " + occurrences(text, "RST_STREAM 1 8\n").to_string() + " " + occurrences(text, "WINDOW_UPDATE 0 +32768\n").to_string();
+  let left = limit;
+  while left > 0 {
+    step = step.conn.read(block(two.number, 16384, left == 16384));
+    left -= 16384;
+  }
+  for e in step.events {
+    if let h2.Answered(sid, resp) = e {
+      got += " answered " + sid.number.to_string() + " " + resp.body_bytes().len().to_string();
+    }
+  }
+  test.assert_eq(got, "1 1 1 2 answered 3 20971520")
+}
+
 // `received` gives the bytes of a response body that have come so far, and
 // 0 once the response is complete.
 function test_client_received(): test.TestOutcome {
@@ -676,7 +721,7 @@ function test_client_body_and_interim(): test.TestOutcome {
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
   let got = events_text(p.events);
   let interim = hpack.encoder(4096).encode([hpack.field(":status", "100")]);
-  let early = frame.encode(frame.Headers(frame.HeadersFrame { stream: stream.number, end_stream: false, end_headers: true, priority: None, block: interim.bytes, padding: 0 }));
+  let early = frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: false, end_headers: true, priority: None, block: interim.bytes, padding: 0 }));
   let stepped = p.client.read(early);
   got = got + "interim events=" + stepped.events.len().to_string() + " open=" + stepped.conn.streams_open().to_string() + "\n";
   let answered = p.server.respond(stream, HttpResponse { ...http.ok("ok"), trailers: headers.new().append("Checksum", "7") });
@@ -751,7 +796,7 @@ function test_client_goaway_and_push(): test.TestOutcome {
   got += events_text(p.events);
   let q = paired();
   let (opened, s2) = asking(q.client.request(outgoing("GET", "/three", "", headers.new())));
-  let pushed = frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: s2.number, promised: 2, end_headers: true, block: [] }));
+  let pushed = frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: s2, promised: sid(2), end_headers: true, block: [] }));
   let closed = opened.conn.read(pushed);
   got = got + events_text(closed.events) + "closed " + __bool(closed.conn.closed()).to_string() + "\n";
   let r = paired();
@@ -773,23 +818,31 @@ function client_reads(wire: u8[]): string {
 }
 
 function status_only(status: string): u8[] {
-  let block = hpack.encoder(4096).encode([hpack.field(":status", status)]);
-  frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: false, end_headers: true, priority: None, block: block.bytes, padding: 0 }))
+  head_of([hpack.field(":status", status)])
+}
+
+function head_of(fields: hpack.Field[]): u8[] {
+  let block = hpack.encoder(4096).encode(fields);
+  frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: false, end_headers: true, priority: None, block: block.bytes, padding: 0 }))
 }
 
 // RFC 9113 sections 8.1, 8.6 and 6.8.
 function test_client_rules(): test.TestOutcome {
-  let data_first = frame.encode(frame.Data(frame.DataFrame { stream: 1, end_stream: true, data: "x".bytes(), padding: 0 }));
+  let data_first = frame.encode(frame.Data(frame.DataFrame { stream: sid(1), end_stream: true, data: "x".bytes(), padding: 0 }));
   if client_reads(data_first) != "reset 1 1\nopen 0" {
     return test.fail("DATA before HEADERS: " + client_reads(data_first));
   }
   if client_reads(status_only("101")) != "reset 1 1\nopen 0" {
     return test.fail("a 101 response: " + client_reads(status_only("101")));
   }
+  let two_statuses = client_reads(head_of([hpack.field(":status", "abc"), hpack.field(":status", "200")]));
+  if two_statuses != "reset 1 1\nopen 0" {
+    return test.fail("a status that is not a number, and then one that is: " + two_statuses);
+  }
   let p = paired();
   let (first, one) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
   let (second, three) = asking(first.conn.request(outgoing("GET", "/three", "", headers.new())));
-  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: one.number, code: frame.NoError, debug: [] })));
+  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: Some(one), code: frame.NoError, debug: [] })));
   test.assert_eq(events_text(gone.events) + "open " + gone.conn.streams_open().to_string(), "goaway 0\nreset " + three.number.to_string() + " 7\nopen 1")
 }
 
@@ -920,7 +973,7 @@ function upload(path: string): hpack.Field[] {
 }
 
 function block(stream: i32, n: i32, end_stream: bool): u8[] {
-  frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: end_stream, data: __alloc_u8(n), padding: 0 }))
+  frame.encode(frame.Data(frame.DataFrame { stream: sid(stream), end_stream: end_stream, data: __alloc_u8(n), padding: 0 }))
 }
 
 function test_discarded_data_returns_its_credit(): test.TestOutcome {
@@ -1004,7 +1057,7 @@ function test_trailer_fields_are_checked(): test.TestOutcome {
     let (cl, head) = request(o.client, 1, post("/upload", "3"), false);
     let trailers = cl.enc.encode([bad]);
     let cl2 = Client { ...cl, enc: trailers.encoder };
-    let bytes = head.concat(data(1, "abc", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: 1, end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 })));
+    let bytes = head.concat(data(1, "abc", false)).concat(frame.encode(frame.Headers(frame.HeadersFrame { stream: sid(1), end_stream: true, end_headers: true, priority: None, block: trailers.bytes, padding: 0 })));
     let step = o.conn.read(bytes);
     got = got + shown(cl2, step.output).text + events_text(step.events);
   }
@@ -1043,6 +1096,7 @@ function main(): i32 {
   r = r.it("a client reads a response in pieces", test_client_response_in_pieces);
   r = r.it("a client's body, trailers and an interim response", test_client_body_and_interim);
   r = r.it("a client reads a body larger than one window", test_client_reads_a_body_past_one_window);
+  r = r.it("a client gives each request its own body limit", test_client_body_limit);
   r = r.it("a client counts the body of a response as it comes", test_client_received);
   r = r.it("a client sends a body in parts after the request", test_client_produces_a_body);
   r = r.it("a client opens a CONNECT tunnel", test_client_tunnel);

@@ -5,6 +5,8 @@
 import "std/test";
 import "./block";
 import "./demo";
+import "./gun";
+import "./mouse";
 import "./snes/bus";
 import "./snes/cpu";
 import "./snes/second";
@@ -326,6 +328,42 @@ function test_sum(): test.TestOutcome {
   test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 40, 0) + pixel_at(m, 16, 9) + pixel_at(m, 19, 9) + pixel_at(m, 20, 9), "black 0/0/15 white white 15/15/31 ")
 }
 
+// The dots of the last whole picture: their count, and those of the line `y`
+// from the dot 30 to the dot 35. A white dot is `#`.
+function dots(m: snes.Machine, y: i32): string {
+  let (w, h) = snes.dots(m);
+  let out = w.to_string() + "x" + h.to_string() + " ";
+  for x in 30..36 {
+    out += match snes.dot(m, x, y) & 0x7FFF {
+      0 => ".",
+      0x7FFF => "#",
+      _ => "?",
+    };
+  }
+  out + " "
+}
+
+// The mode 5 shows each of its 512 dots, and `pixel` gives the mean of two.
+// With the half pictures, each line of the map shows. The other way to 512
+// dots gives the mean only. A state has no fine picture.
+function test_fine(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  show(m, 0x1010, [0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55]);
+  set(m, [0x2105, 5, 0x212C, 1, 0x212D, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  let got = dots(m, 7) + dots(m, 8) + dots(m, 15) + pixel_at(m, 16, 8);
+  set(m, [0x2133, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  got += dots(m, 5) + dots(m, 6) + dots(m, 7) + dots(m, 14);
+  let back = snes.resume(m, snes.snapshot(m));
+  got += back.to_string() + " " + dots(m, 100);
+  set(m, [0x2133, 8, 0x2105, 1]);
+  snes.run(m, 3.0 * PICTURE);
+  test.assert_eq(got + dots(m, 8), "512x224 #.#.#. 512x224 .#.#.# 512x224 #..... 15/15/15 512x448 .#.... 512x448 #.#.#. 512x448 .#.#.# 512x448 #..... true 256x224 ??.... 256x224 ...... ")
+}
+
 // The turned background of the mode 7 at two times its size.
 function test_turned(): test.TestOutcome {
   let m = machine(IDLE);
@@ -393,6 +431,79 @@ function test_buttons(): test.TestOutcome {
     got += (bus.read(m.g, 0x4017) & 1).to_string();
   }
   test.assert_eq(got, "80 144 16 128 100100000101000011 100000000001000011")
+}
+
+// The place that the display kept, and whether it kept one.
+function kept_place(m: snes.Machine): string {
+  let found = bus.read(m.g, 0x213F) >> 6 & 1;
+  let h = bus.read(m.g, 0x213C);
+  let v = bus.read(m.g, 0x213D);
+  let more = (bus.read(m.g, 0x213C) & 1) << 8 | (bus.read(m.g, 0x213D) & 1) << 9;
+  found.to_string() + "/" + (h + (more & 256)).to_string() + "/" + (v + (more >> 1 & 256)).to_string() + " "
+}
+
+// The light gun keeps its place in each picture, unless it points past the
+// picture. Its buttons are the bits of the second pad, with Select and Start
+// of the first one.
+function test_gun(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  let buttons = (): string => (bus.read(m.g, 0x421B) << 8 | bus.read(m.g, 0x421A)).to_hex() + " ";
+  set(m, [0x2100, 0x0F, 0x4200, 1]);
+  snes.press(m, 0x3000, 0x8010);
+  snes.run(m, 2.0 * PICTURE);
+  let got = buttons();
+  snes.point(m, gun.word(gun.Aim { x: 100, y: 50, fires: true }));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m);
+  snes.press(m, 0, 0);
+  snes.point(m, gun.word(gun.Aim { x: 240, y: 223, fires: false }));
+  let back = snes.resume(m, snes.snapshot(m));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m);
+  snes.point(m, gun.word(gun.AWAY));
+  snes.run(m, 2.0 * PICTURE);
+  got += buttons() + kept_place(m).take(1) + " ";
+  snes.point(m, gun.NONE);
+  snes.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + buttons(), "8010 d0ff 1/140/51 ff 1/280/224 2ff 0 0 ")
+}
+
+// The mouse gives its two buttons, its speed and its way, and then bits that
+// are 1. The pad is in the second port. A read while the line is held gives
+// the next speed, and a state keeps the way that no program read.
+function test_mouse(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  let port = (a: i32): i32 => bus.read(m.g, a + 1) << 8 | bus.read(m.g, a);
+  let sent = (n: i32): string => {
+    let v = 0;
+    for _ in 0..n {
+      v = v << 1 | bus.read(m.g, 0x4016) & 1;
+    }
+    v.to_hex() + " "
+  };
+  let move = (x: i32, y: i32, clicks: bool): () => snes.slide(m, mouse.word(mouse.Move { x: x, y: y, clicks: clicks }));
+  set(m, [0x2100, 0x0F, 0x4200, 1]);
+  snes.press(m, 0x1000, 0);
+  move(5, -3, true);
+  snes.run(m, PICTURE);
+  let got = port(0x4218).to_hex() + " " + port(0x421A).to_hex() + " " + sent(16);
+  set(m, [0x4200, 0, 0x4016, 1, 0x4016, 0]);
+  got += sent(16) + sent(16) + sent(8);
+  move(-200, 2, false);
+  snes.press(m, 0x8080, 0);
+  set(m, [0x4016, 1]);
+  let fast = bus.read(m.g, 0x4016);
+  set(m, [0x4016, 0]);
+  got += sent(16) + sent(16);
+  let back = snes.resume(m, snes.snapshot(m));
+  set(m, [0x4016, 1, 0x4016, 0]);
+  got += sent(16) + sent(16);
+  snes.slide(m, mouse.NONE);
+  set(m, [0x4200, 1]);
+  snes.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + port(0x4218).to_hex() + " " + port(0x421A).to_hex(), "41 1000 8305 41 0 ff d1 2ff d1 c9 8080 0")
 }
 
 // Waits until the port `port` of the sound processor gives `v`.
@@ -528,10 +639,13 @@ function main(): i32 {
   r = r.it("the background and the objects", test_picture);
   r = r.it("a background that moves", test_scroll);
   r = r.it("the sum of two colours", test_sum);
+  r = r.it("the 512 dots of a line and the two half pictures", test_fine);
   r = r.it("the turned background", test_turned);
   r = r.it("the copies of memory", test_copies);
   r = r.it("the product and the quotient", test_numbers);
   r = r.it("the buttons", test_buttons);
+  r = r.it("the light gun", test_gun);
+  r = r.it("the mouse", test_mouse);
   r = r.it("the sound", test_sound);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);

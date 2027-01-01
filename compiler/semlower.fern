@@ -14,7 +14,6 @@ import "./parser";
 import "./builtinenums";
 import "./astbuild";
 import "./ast";
-import "./returninfer";
 import "./astpasses";
 import "./platforms";
 import "./semsource";
@@ -462,7 +461,7 @@ function inferred_rows(mod: ast.Module, built: semsource.Built, structs: irtable
 function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: bool): Inference {
   let built = with_dyn_drops(semsource.with_analyses(semsource.build_module_with(mod, opts)));
   util.arr_push_cliff_report("sem:built", 0);
-  let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
+  let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), relaid_variants(structs, built));
   if records.len() > 0 {
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
@@ -524,7 +523,10 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
 // to stand in for the module's own.
 function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  for rec in built.laid {
+  for rec in built.records.list {
+    if rec.declared.len() == 0 {
+      continue;
+    }
     let fields: ast.StructFieldDecl[] = [];
     for fl in rec.fields {
       fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
@@ -537,16 +539,17 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
   out
 }
 
-// The declarations of the variants whose narrow fields share one word, to
-// stand in for the module's own at the same index.
-function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
+// The declarations of the variants whose narrow fields share one word, or with
+// a field laid out as its parts, to stand in for the module's own at the same
+// index.
+function relaid_variants(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for e in built.enums.list {
     if e.layout != semrecords.OwnVariants {
       continue;
     }
     for v in e.variants {
-      if !semsource.shares_word(v) {
+      if !v.relaid() {
         continue;
       }
       let at = irtables.shape_index(structs, irtables.variant_shape(ssasem.type_key(e.ty), v.name));
@@ -909,14 +912,13 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 }
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
-  let parsed = returninfer.infer_ret_types_module(source);
-  let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...source, structs: builtinenums.inject_builtin_enums(unpositioned(source.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if diags.len() > 0 {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
-  let im = gated_module(checker.annotate_module(mod));
+  let im = checker.annotate_module(mod);
   let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   if inf.built.instances.len() > 0 {
     return runtime_refused(first_name(im), "instantiates a generic");
@@ -980,14 +982,10 @@ function first_name(mod: ast.Module): string {
   mod.funcs[0].name
 }
 
-pub function gated_module(mod: ast.Module): ast.Module {
-  returninfer.infer_ret_types_module(mod)
-}
-
 // `annotated` is the typed module of the checker.
 pub function body_diags(annotated: ast.Module): util.Diag[] {
   let typed = astpasses.module_with_builtins_typed(annotated);
-  let im = gated_module(ircore.lift_lambdas_typed(typed));
+  let im = ircore.lift_lambdas_typed(typed);
   semsource.check_bodies(im)
 }
 
@@ -1000,7 +998,7 @@ pub function target_substitution(typed: ast.Module, target: platforms.Target, op
     return substitution_of(wasm_gated(typed), semsource.BuildOpts { ...opts, debug_lines: false, stack_phi_joins: true, shape_slot: true, pack_fields: false });
   }
   let lifted = ircore.lift_lambdas_typed(typed);
-  ircore.Sub { ...substitution_of(gated_module(lifted), opts), lifted: lifted, has_lifted: true }
+  ircore.Sub { ...substitution_of(lifted, opts), lifted: lifted, has_lifted: true }
 }
 
 function wasm_gated(typed: ast.Module): ast.Module {
@@ -1059,7 +1057,10 @@ function typed_for(annotated: ast.Module, target: platforms.Target): Typed {
 
 pub struct Verdict { ok: bool, errors: util.Diag[], rows: VerdictRow[] }
 
-pub struct VerdictRow { name: string, state: string, why: string }
+// What the lowering did with a function. `Refused` has the reason.
+pub enum VerdictState { Produced, Refused(string), Extern, Spliced, Template }
+
+pub struct VerdictRow { name: string, state: VerdictState }
 
 pub function verdict(mod: ast.Module, target: platforms.Target): Verdict {
   verdict_annotated(checker.annotate_module(mod), target)
@@ -1084,7 +1085,7 @@ function verdict_module(mod: ast.Module, target: platforms.Target): ast.Module {
   if platforms.isa(target) == platforms.Wasm32Isa {
     return wasm_gated(mod);
   }
-  gated_module(ircore.lift_lambdas_typed(mod))
+  ircore.lift_lambdas_typed(mod)
 }
 
 pub function verdict_annotated(annotated: ast.Module, target: platforms.Target): Verdict {
@@ -1098,7 +1099,7 @@ pub function verdict_annotated(annotated: ast.Module, target: platforms.Target):
   let ok = true;
   for i in 0..inf.rows.keep.len() {
     let row = verdict_row(im, inf, i);
-    if row.state == "refused" {
+    if let Refused(_) = row.state {
       ok = false;
     }
     rows = rows.append(row);
@@ -1112,19 +1113,29 @@ function verdict_row(im: ast.Module, inf: Inference, i: i32): VerdictRow {
     name = ast.decl_key(im.funcs[i]);
   }
   if inf.rows.keep[i] {
-    return VerdictRow { name: name, state: "produced", why: "" };
+    return VerdictRow { name: name, state: Produced };
   }
   if inf.rows.why[i].len() > 0 {
-    return VerdictRow { name: name, state: "refused", why: inf.rows.why[i] };
+    return VerdictRow { name: name, state: Refused(inf.rows.why[i]) };
   }
   let p = produced_at(inf.built, im, i);
   if p.bodyless {
-    return VerdictRow { name: name, state: "extern", why: "" };
+    return VerdictRow { name: name, state: Extern };
   }
   if p.dropped {
-    return VerdictRow { name: name, state: "spliced", why: "" };
+    return VerdictRow { name: name, state: Spliced };
   }
-  VerdictRow { name: name, state: "template", why: "" }
+  VerdictRow { name: name, state: Template }
+}
+
+function state_text(state: VerdictState): string {
+  match state {
+    Produced => "ir",
+    Refused(why) => "refused: " + why,
+    Extern => "extern",
+    Spliced => "spliced",
+    Template => "template",
+  }
 }
 
 pub function verdict_text(v: Verdict): string {
@@ -1136,13 +1147,7 @@ pub function verdict_text(v: Verdict): string {
     }
   }
   for row in v.rows {
-    if row.state == "produced" {
-      out = out + row.name + ": ir\n";
-    } else if row.state == "refused" {
-      out = out + row.name + ": refused: " + row.why + "\n";
-    } else {
-      out = out + row.name + ": " + row.state + "\n";
-    }
+    out = out + row.name + ": " + state_text(row.state) + "\n";
   }
   if v.ok {
     return out + "module: IR\n";

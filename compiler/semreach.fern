@@ -146,15 +146,23 @@ function variant_key(t: typeinfo.Type, name: string): string {
 function universe(funcs: ssasem.Func[], usable: bool[]): Universe {
   let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
   let read: i32[] = [];
+  let met_records: i32[] = [];
+  let met_enums: i32[] = [];
   for i in 0..funcs.len() {
     if usable[i] {
       let records = funcs[i].records;
       let enums = funcs[i].enums;
       for k in semrecords.unread_from(read, records.start)..records.list.len() {
-        u = with_record(u, records.list[k]);
+        if semrecords.place_of(met_records, records.ids[k]) < 0 {
+          u = with_record(u, records.list[k]);
+          met_records = semrecords.with_place(met_records, records.ids[k], 0);
+        }
       }
       for k in semrecords.unread_from(read, enums.start)..enums.list.len() {
-        u = with_enum(u, enums.list[k]);
+        if semrecords.place_of(met_enums, enums.ids[k]) < 0 {
+          u = with_enum(u, enums.list[k]);
+          met_enums = semrecords.with_place(met_enums, enums.ids[k], 0);
+        }
       }
       read = semrecords.with_read(read, records, enums);
     }

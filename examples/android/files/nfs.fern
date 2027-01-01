@@ -138,7 +138,7 @@ pub function reply_results(body: u8[], xid: i64): Result[Xdr, string] {
 function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while rest.len() > 0 {
-    let sent = tcp_send_bytes(sock, rest);
+    let sent = net.write(sock, rest).unwrap_or(0);
     if sent <= 0 {
       return false;
     }
@@ -187,7 +187,7 @@ function session[T](s: Server, port: i32, program: i32, version: i32, work: (Con
   }
   let sock = dialed(s.host, port)?;
   let out = work(Conn { sock: sock, held: [], xid: 1i64, program: program, version: version, uid: s.uid, gid: s.gid });
-  let closed = tcp_close(sock);
+  let _ = net.close(sock);
   out
 }
 

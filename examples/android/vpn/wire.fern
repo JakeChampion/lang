@@ -1,0 +1,79 @@
+// A phone for the tests: its packets, and a socket in the place of its
+// interface.
+import "std/binary";
+import "std/clock";
+import "std/ip/packet";
+import "std/net";
+import "std/poll";
+import "std/result";
+import "std/string";
+import "./pump";
+
+pub function zeros(n: i32): u8[] {
+  let out: u8[] = [];
+  for _ in 0..n {
+    out = out.append(0u8);
+  }
+  out
+}
+
+// The IP packet with the DNS question for the address of `name`, from port
+// 40000, with the number 0xabcd.
+pub function question(v6: bool, name: string): u8[] {
+  let dns = [0xabu8, 0xcdu8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
+  for label in name.split(".") {
+    dns = binary.append_bytes(dns.append(label.len() as u8), label.as_bytes());
+  }
+  dns = dns.concat([0u8, 0u8, 1u8, 0u8, 1u8]);
+  let (phone, server) = if v6 { ([0xfdu8].concat(zeros(14)).append(2u8), [0xfdu8].concat(zeros(14)).append(1u8)) } else { ([10u8, 0u8, 0u8, 2u8], [10u8, 0u8, 0u8, 1u8]) };
+  packet.append_udp([], packet.Ends { source: phone, source_port: 40000, destination: server, port: 53 }, dns)
+}
+
+// A clock in milliseconds.
+pub function now(): i64 {
+  clock.monotonic_nanos() / 1000000
+}
+
+// A socket on this computer, and its address.
+pub function local(): (Socket, net.SocketAddr) {
+  let Ok(s) = net.udp_socket(net.socket_addr(net.ipv4_loopback(), 0)) else {
+    exit(3);
+  };
+  let port = net.local_port(s).unwrap_or(0);
+  (s, net.socket_addr(net.ipv4_loopback(), port))
+}
+
+// One datagram that arrives in two seconds, or None.
+pub function arrived(s: Socket): Option[(u8[], net.SocketAddr)] {
+  if poll.wait([s.fd], 2000) != 0 {
+    return None;
+  }
+  let buf = __alloc_u8(2048);
+  let Ok((n, from)) = net.recv_from(s, buf) else {
+    return None;
+  };
+  Some((buf.slice(0, n), from))
+}
+
+// The phone for the process of the packets. It binds its own socket, and
+// tells the address to the test with one byte. A datagram of one byte is
+// the end of the interface.
+pub function phone(app: net.SocketAddr): pump.Phone {
+  let (mine, _) = local();
+  if net.set_nonblocking(mine, true).is_err() || net.send_to(mine, [1u8], app).is_err() {
+    exit(3);
+  }
+  pump.Phone {
+    fd: mine.fd,
+    take: (): pump.Taken => {
+      let buf = __alloc_u8(2048);
+      match net.recv_from(mine, buf) {
+        Ok((1, _)) => pump.Gone,
+        Ok((n, _)) => pump.Packet(buf.slice(0, n)),
+        Err(_) => pump.Nothing,
+      }
+    },
+    give: (p: [u8]): bool => net.send_many(mine, app.packed(), [binary.append_bytes([], p)]).is_ok(),
+    uptime: now,
+  }
+}

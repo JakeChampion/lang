@@ -26,9 +26,12 @@ import "std/linebreak";
 import "std/paragraph";
 import "std/icc";
 import "std/jbig2";
+import "std/exif";
 import "std/jpeg";
 import "std/jpeg2000";
 import "std/jxl";
+import "std/mvt";
+import "std/pmtiles";
 import "std/png";
 import "std/http/h2";
 import "std/http/h2/frame";
@@ -49,6 +52,7 @@ import "std/quic/packet";
 import "std/result";
 import "std/shape";
 import "std/svg";
+import "std/tessellate";
 import "std/time";
 import "std/truetype";
 import "std/typeset";
@@ -69,6 +73,7 @@ import "std/zip";
 import "std/zstd";
 import "../stdlib/page_checks";
 import "../stdlib/typeset_vectors";
+import "./wireguard";
 
 // Feeds a file to one network-facing parser of the standard library: the
 // HTTP/1 request framer and its chunked-body decoder, the HTTP/2 frame reader
@@ -217,7 +222,7 @@ function qpack_summary(raw: u8[]): string {
       return "qpack encoder refused " + e.message().len().to_string();
     }
   }
-  d = d.decode(0i64, __bytes_range(raw, split, raw.len()));
+  d = d.decode(frames.StreamId { number: 0 }, __bytes_range(raw, split, raw.len()));
   if let Some(e) = d.failed {
     return "qpack refused " + e.message().len().to_string();
   }
@@ -1132,6 +1137,15 @@ function protobuf_summary(raw: u8[]): string {
 const JPEG_LIMIT: i64 = 1048576i64;
 
 function jpeg_summary(raw: u8[]): string {
+  let turn = jpeg.orientation(raw);
+  let part = exif.in_heif(raw).unwrap_or(exif.Part { offset: 0i64, len: 4i64 });
+  if part.offset < 0i64 || part.len < 4i64 {
+    return "jpeg gives a HEIF item that is not in a file";
+  }
+  let out = exif.place(jpeg.exif_of(raw)).map((p: exif.Place): bool => p.latitude.abs() > 90.0 || p.longitude.abs() > 180.0).unwrap_or(false);
+  if out || turn < 1 || turn > 8 {
+    return f"jpeg gives the turn {turn} or a place that is not on the earth";
+  }
   match jpeg.decode_image_limit(raw, JPEG_LIMIT) {
     Ok(img) => {
       return "jpeg ok " + img.width.to_string() + " " + img.height.to_string() + " " + digest(img.pixels);
@@ -1165,10 +1179,74 @@ const JXL_LIMIT: i64 = 262144i64;
 // and the digest of the pixels.
 function jxl_summary(raw: u8[]): string {
   let (w, h) = jxl.size_of(raw).unwrap_or((0, 0));
+  let small = match jxl.decode_small(raw, JXL_LIMIT) {
+    Ok(i) => digest(i.pixels),
+    Err(e) => "none",
+  };
   match jxl.decode(raw, JXL_LIMIT) {
-    Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)}",
+    Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)} {small}",
     Err(e) => "jxl refused " + e.message(),
   }
+}
+
+const TILE_LIMIT: i32 = 1048576;
+
+// Whether each part of a shape is in its points, and each triangle of the
+// shape has three of its points.
+function sound_shape(f: mvt.Feature): bool {
+  let n = f.points.len() / 2;
+  let good = true;
+  let lines = tessellate.no_lines();
+  for k in 0..f.parts() {
+    let (from, to) = f.part(k);
+    if from < 0 || from > to || to > n {
+      return false;
+    }
+    lines = tessellate.stroke(lines, f.points, from, to, k % 2 == 1, if k % 3 == 0 { tessellate.Miter } else { tessellate.Round }, tessellate.RoundEnd);
+  }
+  let count = lines.vertices.len() / 3;
+  let inside = (t: i32[], most: i32): bool => t.len() % 3 == 0 && t.all((i: i32): bool => i >= 0 && i < most);
+  inside(lines.indices, count) && inside(tessellate.fill([], f.points, f.starts, 0), n)
+}
+
+// The counts of the layers, the features and the points, and whether each
+// shape is sound.
+function tile_counts(layers: mvt.Layer[], features: i32, points: i32, sound: bool): (i32, i32, bool) {
+  for l in layers {
+    features += l.features.len();
+    for f in l.features {
+      points += f.points.len() / 2;
+      sound = sound && sound_shape(f);
+    }
+  }
+  (features, points, sound)
+}
+
+function tiles_summary(raw: u8[]): string {
+  let layers = mvt.decode(raw).unwrap_or([]);
+  let count = layers.len();
+  let (features, points, sound) = tile_counts(layers, 0, 0, true);
+  let read = (at: i64, n: i32): Result[u8[], IoError] => {
+    let from = at.min(raw.len() as i64) as i32;
+    Ok(raw.drop(from).take(n))
+  };
+  if let Ok(opened) = pmtiles.open(read, TILE_LIMIT) {
+    let a = opened;
+    for id in 0..32 {
+      let (z, x, y) = pmtiles.tile_of(id as i64);
+      let (next, got) = a.tile(read, z, x, y);
+      a = next;
+      if let Some(data) = got.unwrap_or(None) {
+        let part = mvt.decode(data).unwrap_or([]);
+        count += part.len();
+        let (f, p, s) = tile_counts(part, features, points, sound);
+        features = f;
+        points = p;
+        sound = s;
+      }
+    }
+  }
+  f"tiles {count} layers, {features} features, {points} points {sound}"
 }
 
 const JPEG2000_LIMIT: i64 = 1048576i64;
@@ -2528,7 +2606,7 @@ function svg_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|tiles|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset|wireguard|wireguard-config FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2661,12 +2739,24 @@ function main(): i32 {
     print(jxl_summary(raw));
     return 0;
   }
+  if av[1] == "tiles" {
+    print(tiles_summary(raw));
+    return 0;
+  }
   if av[1] == "jpeg2000" {
     print(jpeg2000_summary(raw));
     return 0;
   }
   if av[1] == "icc" {
     print(icc_summary(raw));
+    return 0;
+  }
+  if av[1] == "wireguard" {
+    print(wireguard.summary(raw));
+    return 0;
+  }
+  if av[1] == "wireguard-config" {
+    print(wireguard.config_summary(raw));
     return 0;
   }
   if av[1] == "png" {

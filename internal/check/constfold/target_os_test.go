@@ -1,6 +1,7 @@
 package constfold
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
@@ -119,6 +120,40 @@ func TestPruneDeadArmsDropsTargetBranches(t *testing.T) {
 		}
 		if ifs != 2 {
 			t.Errorf("%s: %d ifs after the fold, want 2", tc.os, ifs)
+		}
+	}
+}
+
+func TestPruneDeadArmsDropsAnArmThatOneSideDecides(t *testing.T) {
+	for _, tc := range []struct{ cond, calls string }{
+		{`first() && target_os() == "none"`, "first other"},
+		{`target_os() == "none" && first()`, "other"},
+		{`first() || target_os() != "none"`, "first arm"},
+		{`target_os() != "none" || first()`, "arm"},
+		{`target_os() != "none" && first()`, "first arm other"},
+		{`first() && (second() && target_os() == "none")`, "first second arm other"},
+		{`first() && second() && target_os() == "none"`, "first second other"},
+		{`first() || target_os() == "none"`, "first arm other"},
+	} {
+		prog, err := parser.Parse(`function main(): i32 { if ` + tc.cond + ` { arm(); } else { other(); } return 0; }`)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if err := FoldWith(prog, Inputs{TargetOS: "linux"}); err != nil {
+			t.Fatalf("fold: %v", err)
+		}
+		PruneDeadArms(prog)
+		var calls []string
+		ast.WalkProgram(prog, func(node ast.Node) bool {
+			if c, ok := node.(*ast.Call); ok {
+				if id, ok := c.Callee.(*ast.Ident); ok && id.Name != "target_os" {
+					calls = append(calls, id.Name)
+				}
+			}
+			return true
+		})
+		if got := strings.Join(calls, " "); got != tc.calls {
+			t.Errorf("%s: the calls after the prune are %q, want %q", tc.cond, got, tc.calls)
 		}
 	}
 }

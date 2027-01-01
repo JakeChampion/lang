@@ -279,6 +279,207 @@ function main(): i32 {
 }
 
 var dropOrderCases = []dropCase{
+	{"handle-from-a-branch-a-loop-and-a-call", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+enum Pick { A, B, C }
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+@noinline function same(h: usize): usize { return h; }
+@noinline function either(a: usize, b: usize, first: bool): usize { if (first) { return a; } return b; }
+@noinline function yes(): bool { return args().len() < 5; }
+@noinline function pick(): Pick {
+    let n = args().len();
+    if (n > 7) { return Pick.A; }
+    if (n < 5) { return Pick.B; }
+    return Pick.C;
+}
+function branch(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h: usize = if (yes()) { a.h } else { b.h };
+    buf_push(h, "i");
+    print("branch");
+    print(buf_take(h));
+    return 1;
+}
+function arms(p: Pick): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let c: Blk = make(8);
+    let h: usize = match (p) { A => a.h, B => b.h, C => c.h };
+    buf_push(h, "m");
+    print("arms");
+    print(buf_take(h));
+    return 2;
+}
+function turns(n: i32): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h: usize = a.h;
+    for i in 0..n {
+        h = if (i % 2 == 0) { b.h } else { a.h };
+    }
+    buf_push(h, "l");
+    print("turns");
+    print(buf_take(h));
+    return 3;
+}
+function wide(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let x = a.h as u64;
+    let y = b.h as u64;
+    let h = (if (yes()) { x } else { y }) as usize;
+    buf_push(h, "c");
+    print("wide");
+    print(buf_take(h));
+    return 4;
+}
+function result(): i32 {
+    let b: Blk = make(8);
+    let h = same(b.h);
+    buf_push(h, "r");
+    print("result");
+    print(buf_take(h));
+    return 5;
+}
+function two(): i32 {
+    let a: Blk = make(8);
+    let b: Blk = make(8);
+    let h = either(a.h, b.h, yes());
+    buf_push(h, "t");
+    print("two");
+    print(buf_take(h));
+    return 6;
+}
+function main(): i32 {
+    print("= " + branch().to_string());
+    print("= " + arms(pick()).to_string());
+    print("= " + turns(args().len() + 3).to_string());
+    print("= " + wide().to_string());
+    print("= " + result().to_string());
+    print("= " + two().to_string());
+    return 0;
+}
+`, "branch\ndrop\ndrop\ni\n= 1\narms\ndrop\ndrop\ndrop\nm\n= 2\nturns\ndrop\ndrop\nl\n= 3\nwide\ndrop\ndrop\nc\n= 4\nresult\ndrop\nr\n= 5\ntwo\ndrop\ndrop\nt\n= 6"},
+	{"record-in-the-frame-drops-at-each-exit", `import "core/mem";
+struct Gate { id: i32 }
+impl mem.Drop for Gate {
+    function (self: Gate) drop(): () { print("drop " + self.id.to_string()); }
+}
+@noinline function early(n: i32): i32 {
+    let g: Gate = Gate { id: n };
+    if (n > 2) { return g.id * 10; }
+    print("late");
+    return g.id;
+}
+@noinline function keep(g: Gate): i32 { return g.id; }
+@noinline function escapes(n: i32): i32 {
+    let g: Gate = Gate { id: n };
+    let k = keep(g);
+    print("kept");
+    return k;
+}
+function main(): i32 {
+    let total: i32 = 0;
+    for i in 0..3 {
+        let g: Gate = Gate { id: i };
+        total += g.id;
+    }
+    print("= " + total.to_string());
+    print("= " + early(1).to_string());
+    print("= " + early(5).to_string());
+    print("= " + escapes(9).to_string());
+    let a: Gate = Gate { id: 100 };
+    let b: Gate = Gate { id: 200 };
+    print("= " + (a.id + b.id).to_string());
+    return 0;
+}
+`, "drop 0\ndrop 1\ndrop 2\n= 3\nlate\ndrop 1\n= 1\ndrop 5\n= 50\ndrop 9\nkept\n= 9\ndrop 100\ndrop 200\n= 300"},
+	{"handle-outlives-call-result-and-payload", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+enum Slot { Full(usize), Empty }
+impl mem.Drop for Slot {
+    function (self: Slot) drop(): () {
+        print("drop slot");
+        match (self) { Full(h) => { buf_free(h); }, Empty => {} }
+    }
+}
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+@noinline function slot(n: i32): Slot { return Slot.Full(buf_new(n)); }
+@noinline function same(h: usize): usize { return h; }
+function size(b: Blk): i32 { return buf_len(same(b.h)); }
+function through_call(): i32 {
+    let b: Blk = make(8);
+    buf_push(b.h, "abc");
+    let n = size(b);
+    print("sized");
+    return n;
+}
+function payload(): i32 {
+    let s: Slot = slot(8);
+    match (s) {
+        Full(h) => {
+            buf_push(h, "p");
+            print("payload");
+            print(buf_take(h));
+        },
+        Empty => {}
+    }
+    return 5;
+}
+function main(): i32 {
+    print("= " + through_call().to_string());
+    print("= " + payload().to_string());
+    return 0;
+}
+`, "drop\nsized\n= 3\npayload\ndrop slot\np\n= 5"},
+	{"handle-outlives-last-read-of-owner", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+struct Pair { b: Blk, n: i32 }
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+function add(b: Blk, s: string): () { buf_push(b.h, s); }
+function local(): i32 {
+    let b: Blk = make(8);
+    let h: usize = b.h;
+    buf_push(h, "x");
+    print("pushed");
+    buf_push(h, "y");
+    print(buf_take(h));
+    return 1;
+}
+function spliced(): i32 {
+    let b: Blk = make(8);
+    add(b, "a");
+    print("added");
+    add(b, "b");
+    let h: usize = b.h;
+    print(buf_take(h));
+    return 2;
+}
+function nested(): i32 {
+    let p: Pair = Pair { b: make(8), n: 3 };
+    let h: usize = p.b.h;
+    buf_push(h, "n");
+    print("held");
+    print(buf_take(h));
+    return 3;
+}
+function main(): i32 {
+    print("= " + local().to_string());
+    print("= " + spliced().to_string());
+    print("= " + nested().to_string());
+    return 0;
+}
+`, "pushed\ndrop\nxy\n= 1\nadded\ndrop\nab\n= 2\nheld\ndrop\nn\n= 3"},
 	{"inlined-finalizer-reads-counted-field", `import "core/mem";
 struct Res { id: i32, name: string }
 impl mem.Drop for Res {

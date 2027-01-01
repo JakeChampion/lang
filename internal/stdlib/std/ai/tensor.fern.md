@@ -923,6 +923,28 @@ pub function blocks_of(values: [f32]): Result[u8[], Error] {
   Ok(packed(values))
 }
 
+// The matrix `t` in blocks, which `linear` reads faster than `f32` values
+// and which use about a quarter of their memory. A value moves by 1/254 of
+// the largest absolute value of its block at most, plus the error of the
+// scale. A tensor that is not a matrix with a multiple of 32 columns stays
+// as it is. So does a tensor that is in blocks.
+pub function (t: Tensor) in_blocks(): Tensor {
+  if t.shape.len() != 2 || t.shape[1] == 0 || t.shape[1] % PACK != 0 || t.count() <= 0 || t.blocks.len() > 0 || t.nibbles.len() > 0 {
+    return t;
+  }
+  let cols = t.shape[1];
+  let wide = cols / PACK * PACKED;
+  let out = __alloc_u8(t.shape[0] * wide);
+  let row = __alloc_f32(cols);
+  for r in 0..t.shape[0] {
+    for i in 0..cols {
+      row = row.with(i, t.at(r * cols + i));
+    }
+    out = with_blocks(out, r * wide, row);
+  }
+  of_blocks(t.shape, out)
+}
+
 // `out` plus `bias` in each of its `rows` rows of `outs` values, when the
 // bias has values.
 function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {

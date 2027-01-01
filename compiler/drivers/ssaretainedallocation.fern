@@ -1,3 +1,4 @@
+import "./ssacreditboxed" as boxed;
 import "../asmcore";
 import "../asm_ir";
 import "../asm_arm64_ir";
@@ -17,8 +18,6 @@ import "./ssauniquephi" as phiproof;
 import "./ssauniquecollection" as collectionproof;
 import "./ssaretainedalignment" as alignmentproof;
 import "./ssauniqueselectedunit" as selectedproof;
-import "../lexer";
-import "../parser";
 import "../ast";
 import "../platforms";
 import "std/option";
@@ -168,7 +167,7 @@ function selected_uniqueness(arm: bool): () {
 }
 
 function selected_parameter(arm: bool, prelude: string, parameter: string): () {
-  let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
+  let mod = boxed.parsed(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }", ["first"]);
   let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
   if prelude == "" && parameter == "i32[]" {
     selected_dotted(g, arm);

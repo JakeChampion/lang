@@ -2389,7 +2389,7 @@ func pick_capture {
 }
 
 modes 1 2 2 result Tally
-v0:i32 v1:string v2:Tally v3:i32 v4:i32 v5:i32 v6:i32 v7:Tally
+v0:i32 v1:string v2:Tally v3:i32 v4:i32 v5:i32 v6:i32 v7:string v8:Tally
 func use_of {
   b0:
     v0 = param 0
@@ -2399,8 +2399,9 @@ func use_of {
     v4 = length v1
     v5 = binary + v3 v4
     v6 = binary + v5 v0
-    v7 = record_new v6
-    ret v7
+    v7 = record_get 1 v2
+    v8 = record_new v6 v7
+    ret v8
 }
 
 modes 1 2 result Tally
@@ -2410,7 +2411,7 @@ func scan {
     v0 = param 0
     v1 = param 1
     v2 = closure_new scan$clo0 v1
-    v3 = record_new v0
+    v3 = record_new v0 v1
     v4 = call fold_own$Tally v3 v2
     ret v4
 }
@@ -2712,7 +2713,7 @@ func saved {
   b0:
     v0 = param 0
     v1 = param 1
-    v2 = call write_file v0 v1
+    v2 = call filesystem__write v0 v1
     v3 = variant_is Ok v2
     brif v3 b2 b3
   b2:

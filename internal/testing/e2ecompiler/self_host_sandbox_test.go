@@ -14,11 +14,11 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const sandboxSocketProg = `function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+const sandboxSocketProg = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    let port: i32 = tcp_local_port(fd);
-    tcp_close(fd);
+    let port: i32 = net_port(fd);
+    net_close(fd);
     if (port <= 0) { return 2; }
     return 0;
 }
@@ -31,10 +31,10 @@ const sandboxSocketProg = `function main(): i32 {
 const sandboxRuleProg = `import "std/filesystem";
 import "std/process";
 import "std/terminal";
-function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    tcp_close(fd);
+    net_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
     if (!process.disable_dumps()) { return 3; }
     let Ok(q) = process.new_pipe() else { return 4; };
@@ -373,17 +373,17 @@ func TestSelfHostSandboxUDPOptions(t *testing.T) {
 	} else if runtime.GOARCH != "amd64" {
 		t.Skip("native Linux sandbox execution requires amd64 or arm64")
 	}
-	const source = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
-  let socket = udp_open(net.udp_socket(udp_address([127u8, 0u8, 0u8, 1u8], 0)));
+	const source = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+  let socket = net_open(net.udp_socket(net_address([127u8, 0u8, 0u8, 1u8], 0)));
   if (socket.fd < 0) { return 1; }
-  let gro = tcp_socket_ctl(socket, 10, 1);
-  let tos = tcp_socket_ctl(socket, 11, 1);
-  tcp_close(socket);
+  let gro = net_done(net.set_udp_gro(socket, true));
+  let tos = net_done(net.set_recv_tos(socket, true));
+  net_close(socket);
   if (gro != 0 || tos != 0) { return 2; }
-  let ipv6 = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], 0)));
+  let ipv6 = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], 0)));
   if (ipv6.fd < 0) { return 3; }
-  let traffic = tcp_socket_ctl(ipv6, 12, 1);
-  tcp_close(ipv6);
+  let traffic = net_done(net.set_recv_tos(ipv6, true));
+  net_close(ipv6);
   return if (traffic == 0) { 0 } else { 4 };
 }`
 	bin := filepath.Join(t.TempDir(), "udp-options")
@@ -408,27 +408,27 @@ func TestSelfHostSandboxMulticastOptions(t *testing.T) {
 	} else if runtime.GOARCH != "amd64" {
 		t.Skip("native Linux sandbox execution requires amd64 or arm64")
 	}
-	const source = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
+	const source = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
   let group: u8[] = [224u8, 0u8, 0u8, 251u8];
-  let rx = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
-  let tx = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
+  let rx = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8], 0)));
+  let tx = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8], 0)));
   if (rx.fd < 0 || tx.fd < 0) { return 1; }
-  if (udp_done(net.join_group(rx, net.V4(group), 1)) != 0) { return 2; }
-  if (tcp_socket_ctl(tx, 17, 1) != 0 || tcp_socket_ctl(tx, 13, 1) != 0 || tcp_socket_ctl(tx, 15, 1) != 0) { return 3; }
-  if (udp_count(net.send_to(tx, [104u8, 105u8], udp_address(group, tcp_local_port(rx)))) != 2) { return 4; }
+  if (net_done(net.join_group(rx, net.V4(group), 1)) != 0) { return 2; }
+  if (net_done(net.set_multicast_interface(tx, 1)) != 0 || net_done(net.set_multicast_ttl(tx, 1)) != 0 || net_done(net.set_multicast_loop(tx, true)) != 0) { return 3; }
+  if (net_count(net.send_to(tx, [104u8, 105u8], net_address(group, net_port(rx)))) != 2) { return 4; }
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
   let from: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-  if (udp_count(net.recv_into(rx, buf, from)) != 2) { return 5; }
-  if (udp_done(net.leave_group(rx, net.V4(group), 1)) != 0 || tcp_socket_ctl(tx, 17, 0) != 0) { return 6; }
-  tcp_close(tx);
-  tcp_close(rx);
-  let v6 = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0)));
+  if (net_count(net.recv_into(rx, buf, from)) != 2) { return 5; }
+  if (net_done(net.leave_group(rx, net.V4(group), 1)) != 0 || net_done(net.set_multicast_interface(tx, 0)) != 0) { return 6; }
+  net_close(tx);
+  net_close(rx);
+  let v6 = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0)));
   if (v6.fd < 0) { return 0; }
   let mdns: u8[] = [255u8, 2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 251u8];
-  let joined = udp_done(net.join_group(v6, net.V6(mdns), 1));
-  let set = tcp_socket_ctl(v6, 18, 1) | tcp_socket_ctl(v6, 14, 1) | tcp_socket_ctl(v6, 16, 1);
-  let left = udp_done(net.leave_group(v6, net.V6(mdns), 1));
-  tcp_close(v6);
+  let joined = net_done(net.join_group(v6, net.V6(mdns), 1));
+  let set = net_done(net.set_multicast_interface(v6, 1)) | net_done(net.set_multicast_ttl(v6, 1)) | net_done(net.set_multicast_loop(v6, true));
+  let left = net_done(net.leave_group(v6, net.V6(mdns), 1));
+  net_close(v6);
   return if (joined == 0 && set == 0 && left == 0) { 0 } else { 7 };
 }`
 	bin := filepath.Join(t.TempDir(), "multicast-options")

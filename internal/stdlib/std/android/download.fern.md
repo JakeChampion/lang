@@ -87,12 +87,12 @@ const NOTIFY_COMPLETED: i32 = 1;
 ```fern
 <<calls>>=
 // Downloads the file, or gives -1 if Android refuses it.
-pub function start(ctx: usize, url: string, headers: (string, string)[], name: string, title: string): i64 {
+pub function start(ctx: android.App, url: string, headers: (string, string)[], name: string, title: string): i64 {
   start_with_network(ctx, url, headers, name, title, false)
 }
 
 // When wifi_only is true, allow the file to download on Wi-Fi.
-pub function start_with_network(ctx: usize, url: string, headers: (string, string)[], name: string, title: string, wifi_only: bool): i64 {
+pub function start_with_network(ctx: android.App, url: string, headers: (string, string)[], name: string, title: string, wifi_only: bool): i64 {
   let Some(s) = session(ctx) else {
     return -1i64;
   };
@@ -116,13 +116,13 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
   }
   let label = jni.new_string(s.e, title);
   jni.check(s.e)?;
-  r.set_title(s.e, request, unsafe { jni.object_from_raw(label.raw()) })?;
+  r.set_title(s.e, request, label.object())?;
   r.set_notification_visibility(s.e, request, NOTIFY_COMPLETED)?;
   r.set_destination_in_external_files_dir(s.e, request, s.app, None, name)?;
   s.c.download_manager.enqueue(s.e, manager, request)
 }
 
-pub function progress(ctx: usize, id: i64): Progress {
+pub function progress(ctx: android.App, id: i64): Progress {
   let gone = Progress { status: Gone, done: 0i64, total: -1i64 };
   let Some(s) = session(ctx) else {
     return gone;
@@ -165,12 +165,12 @@ function long_column(s: Session, cursor: bindings.Cursor, name: string): Result[
   s.c.cursor.get_long(s.e, cursor, at)
 }
 
-pub function remove(ctx: usize, id: i64): () {
+pub function remove(ctx: android.App, id: i64): () {
   let removed = remove_many(ctx, [id]);
 }
 
 // Removes the files for the IDs in one request. A missing ID is already removed.
-pub function remove_many(ctx: usize, ids: i64[]): bool {
+pub function remove_many(ctx: android.App, ids: i64[]): bool {
   if ids.len() == 0 {
     return true;
   }
@@ -187,7 +187,7 @@ pub function remove_many(ctx: usize, ids: i64[]): bool {
   s.c.download_manager.remove(s.e, manager, array).is_ok()
 }
 
-pub function dir(ctx: usize): string {
+pub function dir(ctx: android.App): string {
   let Some(s) = session(ctx) else {
     return "";
   };
@@ -210,21 +210,21 @@ Each operation holds its local references in one frame and releases the global c
 <<helpers>>=
 struct Session { e: jni.Env, app: bindings.Context, c: bindings.Classes }
 
-function session(ctx: usize): Option[Session] {
+function session(ctx: android.App): Option[Session] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 64) {
     return None;
   }
   let Ok(c) = bindings.classes(e) else {
-    jni.pop_local_frame(e, 0 as usize);
+    jni.pop_local_frame(e, jni.null());
     return None;
   };
-  Some(Session { e: e, app: unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, c: c })
+  Some(Session { e: e, app: unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }, c: c })
 }
 
 function close(s: Session): () {
   s.c.release(s.e);
-  jni.pop_local_frame(s.e, 0 as usize);
+  jni.pop_local_frame(s.e, jni.null());
 }
 
 function close_cursor(s: Session, cursor: bindings.Cursor): () {
@@ -242,8 +242,8 @@ function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError]
 function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
   let ids = jni.new_long_array(e, input.len());
   jni.check(e)?;
-  jni.set_long_array_region(e, ids.raw(), 0, input);
+  jni.set_long_array_region(e, ids.object(), 0, input);
   jni.check(e)?;
-  Ok(unsafe { jni.object_from_raw(ids.raw()) })
+  Ok(ids.object())
 }
 ```

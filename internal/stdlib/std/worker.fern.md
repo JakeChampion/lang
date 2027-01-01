@@ -30,7 +30,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `pid` gives the worker back with the number of its process. It is `None` for a worker that ran in the process of the program.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
-`divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item.
+`divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item. `divide_outcomes` is `divide` for work that can exit: each result is an `Outcome`.
 `service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll`, `wait` or `wait_for` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the status of the process, and the program goes on.
 A worker that exits with a signal or without a result stops the program with exit 134. A call of `exit` in a worker body is such a worker. A body on the `Inline` scheduler runs in the process of the program, and the program stops the same way: `exit_status` gives each `exit` the status 134 while such a body runs. A native program takes that path when the kernel refuses the fork.
 A process worker ends when its parent ends: it gets SIGTERM. On Linux and Android the kernel sends it. macOS has no such signal, so a watchdog process sends it. The watchdog waits for the exit of the parent or of the worker, with kqueue.
@@ -941,13 +941,31 @@ function (s: Share) __stop_offers(): () {
 /// its `Share` until there are none. The results have no order that a program
 /// can use.
 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[] {
+  let out: T[] = [];
+  for o in divide_outcomes(threads, count, body) {
+    match o {
+      Joined(x) => {
+        out = out.append(x);
+      },
+      Ended(status) => {
+        eprint("worker: the worker exited with status " + status.to_string() + " and no result");
+        exit(134);
+      }
+    }
+  }
+  out
+}
+
+/// `divide` for a `body` that can end its process: a worker that exits gives
+/// `Ended` with its status, and the items that it did have no result.
+pub function divide_outcomes[T: Send](threads: i32, count: i32, send body: (Share) => T): Outcome[T][] {
   let n = threads.min(count);
   if n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
     if let Some(s) = __shared(count) {
       return __divide_from(n - 1, s, body);
     }
   }
-  [body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) })]
+  [Joined(body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) }))]
 }
 
 // The tickets of `count` items in a pipe, and a pipe for the offers. None
@@ -984,11 +1002,11 @@ function __shared(count: i32): Option[Share] {
 }
 
 // Starts `more` workers and runs `body` in the caller after the last one.
-function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
+function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): Outcome[T][] {
   if more > 0 {
     if let Some(w) = __fork_worker((): T => body(s)) {
       let rest = __divide_from(more - 1, s, body);
-      return rest.append(w.join());
+      return rest.append(w.outcome());
     }
   }
   let own_result = body(s);
@@ -1001,7 +1019,7 @@ function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
       __fd_close(l.from.fd);
     }
   }
-  [own_result]
+  [Joined(own_result)]
 }
 ```
 
@@ -1070,6 +1088,16 @@ pub function (o: Outbox) cancelled(): bool {
   o.last.set(__pool_read(l.from).is_none());
   o.stop.set(true);
   true
+}
+
+/// The descriptor that becomes readable when the handler must stop, for a
+/// handler that waits on other descriptors. `cancelled` then tells it. It is
+/// -1 on an engine with no processes.
+pub function (o: Outbox) stop_fd(): i32 {
+  match o.link {
+    Some(l) => l.from.fd,
+    None => -1,
+  }
 }
 
 /// One worker that keeps a state and serves one request at a time. The
@@ -1294,7 +1322,7 @@ function __service_end(own s: Service, kill: bool): i32 {
     return s.gone.unwrap_or(0);
   };
   if kill {
-    let _ = signal_send(slot.pid, 9);
+    let _ = signal.send(slot.pid, signal.SIGKILL);
   } else {
     let _ = __pool_head(slot.to, -1i64);
     __pool_drain(slot.from);

@@ -16,7 +16,7 @@ A prefix code needs one bit or more for each symbol. Thus a flat area costs one 
 
 ## Contracts
 
-`decode(file, max_pixels)` gives the pixels of a file as red, green, blue and alpha in sRGB, with 8 bits each and with no premultiplied alpha. Of an animation, it gives the first picture. A picture with more than `max_pixels` pixels gives `TooLarge`. `size_of` gives the size and reads only the start of the file.
+`decode(file, max_pixels)` gives the pixels of a file as red, green, blue and alpha in sRGB, with 8 bits each and with no premultiplied alpha. Of an animation, it gives the first picture. A picture with more than `max_pixels` pixels gives `TooLarge`. `decode_small` gives the means of the blocks of 8 by 8 pixels when the file has them as a separate part. When it does not, it gives the whole picture. `size_of` gives the size and reads only the start of the file.
 
 `encode_rgb8` and `encode_rgba8` accept a width and a height from 1 to 1073741824, and pixels with three or four bytes each. Other dimensions give `InvalidDimensions`, and pixels of a different length give `InvalidBufferLength`. The file has the color space sRGB. An RGBA image has an alpha channel, which is not premultiplied.
 
@@ -42,7 +42,7 @@ function main(): i32 {
 import "core/cmp";
 import "core/error";
 import "std/i32";
-pub use "std/jxl/decode".{decode, size_of, is_jxl, Image, DecodeError};
+pub use "std/jxl/decode".{decode, decode_small, size_of, is_jxl, Image, DecodeError};
 
 <<errors>>
 

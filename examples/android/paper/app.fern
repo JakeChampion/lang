@@ -6,6 +6,7 @@
 // which hears the home key, a task for the UI thread that sets the system
 // bars, the notification listener of the notification filter, and the
 // accessibility service that presses "Force stop" for the user.
+import "std/android/native_window";
 import "std/filesystem";
 import "std/android";
 import "std/android/launch";
@@ -30,7 +31,9 @@ import "./ui";
 import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -100,12 +103,12 @@ function no_bundle(): bindings.Bundle {
 }
 
 // The activity as a Context.
-function context(ctx: usize): bindings.Context {
-  let act = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+function context(ctx: android.App): bindings.Context {
+  let act = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   act.as_context()
 }
 
-function package_manager(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.PackageManager {
+function package_manager(ctx: android.App, e: jni.Env, j: bindings.Classes): bindings.PackageManager {
   value_or(j.context.get_package_manager(e, context(ctx)), unsafe { bindings.package_manager_from_raw(0 as usize) })
 }
 
@@ -131,7 +134,7 @@ function activity_of(e: jni.Env, j: bindings.Classes, ri: bindings.ResolveInfo):
 }
 
 // Each launchable activity, Paper included, with its label when `labels`.
-function query_apps(ctx: usize, labels: bool): paper.Entry[] {
+function query_apps(ctx: android.App, labels: bool): paper.Entry[] {
   let e = android.env(ctx);
   let out: paper.Entry[] = [];
   let Ok(j) = bindings.classes(e) else {
@@ -166,7 +169,7 @@ function query_apps(ctx: usize, labels: bool): paper.Entry[] {
   out
 }
 
-function app_keys(ctx: usize): string[] {
+function app_keys(ctx: android.App): string[] {
   let out: string[] = [];
   for a in query_apps(ctx, false) {
     out = out.append(a.key);
@@ -178,7 +181,7 @@ function app_keys(ctx: usize): string[] {
 
 // Starts the activity of `intent` in a new task, and deletes the
 // references to `intent` and `options`.
-function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindings.Intent, options: bindings.Bundle): bool {
+function start_intent(ctx: android.App, e: jni.Env, j: bindings.Classes, intent: bindings.Intent, options: bindings.Bundle): bool {
   if intent.is_null() {
     return false;
   }
@@ -195,7 +198,7 @@ function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindi
 // The launch intent of the clock app: the app that shows the alarms. When
 // no app gives one, or the system must choose among several, it is the
 // intent that shows the alarms.
-function clock_intent(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.Intent {
+function clock_intent(ctx: android.App, e: jni.Env, j: bindings.Classes): bindings.Intent {
   let alarms = value_or(j.intent.new_string(e, "android.intent.action.SHOW_ALARMS"), no_intent());
   let pm = package_manager(ctx, e, j);
   let ri = value_or(j.package_manager.resolve_activity(e, pm, alarms, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), unsafe { bindings.resolve_info_from_raw(0 as usize) });
@@ -227,11 +230,11 @@ function uri_intent(e: jni.Env, j: bindings.Classes, action: string, uri: string
 }
 
 // The options of an app that grows from the rectangle of its label.
-function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: i32, h: i32): bindings.Bundle {
+function reveal(ctx: android.App, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: i32, h: i32): bindings.Bundle {
   if w <= 0 || h <= 0 {
     return no_bundle();
   }
-  let act = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+  let act = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   let window = value_or(j.activity.get_window(e, act), unsafe { bindings.window_from_raw(0 as usize) });
   let decor = value_or(j.window.get_decor_view(e, window), unsafe { bindings.view_from_raw(0 as usize) });
   let opts = value_or(j.activity_options.make_clip_reveal_animation(e, decor, x, y, w, h), unsafe { bindings.activity_options_from_raw(0 as usize) });
@@ -242,7 +245,7 @@ function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: 
   bundle
 }
 
-function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
+function launch(ctx: android.App, key: string, x: i32, y: i32, w: i32, h: i32): bool {
   log.info("paper: launch " + key);
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
@@ -265,7 +268,7 @@ function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
 
 // The intent that opens `what`, or the null intent for a name that this
 // function does not know.
-function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, arg: string): bindings.Intent {
+function intent_for(ctx: android.App, e: jni.Env, j: bindings.Classes, what: string, arg: string): bindings.Intent {
   if what == "clock" {
     return clock_intent(ctx, e, j);
   }
@@ -307,7 +310,7 @@ function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, a
   no_intent()
 }
 
-function open(ctx: usize, what: string, arg: string): bool {
+function open(ctx: android.App, what: string, arg: string): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -319,7 +322,7 @@ function open(ctx: usize, what: string, arg: string): bool {
 
 // Opens the notification shade. StatusBarManager.expandNotificationsPanel
 // is not in the SDK, so some phones refuse it, and then nothing happens.
-function expand_notifications(ctx: usize): () {
+function expand_notifications(ctx: android.App): () {
   let e = android.env(ctx);
   let Ok(c) = bindings.context_class(e) else {
     return;
@@ -327,7 +330,7 @@ function expand_notifications(ctx: usize): () {
   defer c.release(e);
   let sbm = value_or(c.get_system_service(e, context(ctx), "statusbar"), unsafe { jni.object_from_raw(0 as usize) });
   if sbm.raw() != 0 as usize {
-    let ok = jni.call_void(e, sbm.raw(), "expandNotificationsPanel", "()V", []);
+    let ok = jni.call_void(e, sbm, "expandNotificationsPanel", "()V", []);
     drop(e, sbm.local());
   }
   let cleared = failed(e);
@@ -336,19 +339,17 @@ function expand_notifications(ctx: usize): () {
 // --- the system bars
 
 // Ask the UI thread to set light icons on the system bars.
-function set_bars(ctx: usize): () {
+function set_bars(ctx: android.App): () {
   let e = android.env(ctx);
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Bars");
   if failed(e) || class.is_null() {
     return;
   }
-  let a = jni.jvalues([]);
-  let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
-  jni.free_buffer(a);
+  let task = jni.new_object(e, class.borrow(), "()V", []);
   if !failed(e) && !task.is_null() {
     if let Ok(j) = bindings.classes(e) {
-      let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act) }, unsafe { jni.object_from_raw(task.raw()) }));
+      let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act.raw()) }, task.object()));
       j.release(e);
     }
     drop(e, task);
@@ -357,7 +358,7 @@ function set_bars(ctx: usize): () {
 }
 
 @jni("dev.fern.paper.Bars implements java.lang.Runnable", "void run()")
-pub function bars_run(env: jni.Env, thiz: usize): () {
+pub function bars_run(env: jni.Env, thiz: jni.Object): () {
   let activity = android.live_activity(env);
   if activity == 0 as usize {
     return;
@@ -385,7 +386,7 @@ pub function bars_run(env: jni.Env, thiz: usize): () {
 // the home key is pressed while Paper shows, and then the app goes back to
 // its home screen.
 @jni("dev.fern.paper.Home extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function home_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function home_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   let sent = android.tell(env, control.KIND_HOME, 0 as usize);
 }
 
@@ -395,7 +396,7 @@ const LOCATION: string = "android.permission.ACCESS_COARSE_LOCATION";
 
 // The newest location that a location provider knows, as latitude and
 // longitude.
-function last_location(ctx: usize): Option[(f64, f64)] {
+function last_location(ctx: android.App): Option[(f64, f64)] {
   if !android.has_permission(ctx, LOCATION) {
     return None;
   }
@@ -423,7 +424,7 @@ function newest_location(e: jni.Env, j: bindings.Classes, lm: bindings.LocationM
   }
   for i in 0..value_or(j.list.size(e, providers), 0) {
     let p = value_or(j.list.get(e, providers, i), unsafe { jni.object_from_raw(0 as usize) });
-    let loc = value_or(j.location_manager.get_last_known_location(e, lm, jni.string_of(e, p.raw())), unsafe { bindings.location_from_raw(0 as usize) });
+    let loc = value_or(j.location_manager.get_last_known_location(e, lm, jni.string_of(e, p)), unsafe { bindings.location_from_raw(0 as usize) });
     if !loc.is_null() {
       let at = value_or(j.location.get_time(e, loc), 0i64);
       if at > best_at {
@@ -461,7 +462,7 @@ function fetch_weather(url: string): worker.Worker[string] {
 
 // --- locale
 
-function is_24h(ctx: usize): bool {
+function is_24h(ctx: android.App): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -471,7 +472,7 @@ function is_24h(ctx: usize): bool {
   out
 }
 
-function country(ctx: usize): string {
+function country(ctx: android.App): string {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return "";
@@ -491,7 +492,7 @@ function country(ctx: usize): string {
 // The component of the listener, as Android lists the enabled listeners.
 const LISTENER: string = "dev.fern.paper/dev.fern.paper.Filter";
 
-function listener_on(ctx: usize): bool {
+function listener_on(ctx: android.App): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -502,7 +503,7 @@ function listener_on(ctx: usize): bool {
 }
 
 // The secure setting `name` of the system, or "".
-function secure(ctx: usize, e: jni.Env, j: bindings.Classes, name: string): string {
+function secure(ctx: android.App, e: jni.Env, j: bindings.Classes, name: string): string {
   let cr = value_or(j.context.get_content_resolver(e, context(ctx)), unsafe { bindings.content_resolver_from_raw(0 as usize) });
   let text = match j.settings_secure.get_string(e, cr, name) {
     Ok(v) => v,
@@ -514,7 +515,7 @@ function secure(ctx: usize, e: jni.Env, j: bindings.Classes, name: string): stri
 
 // The phone app and the SMS app, whose notifications pass the filter until
 // the user chooses other apps.
-function default_allowed(ctx: usize): string[] {
+function default_allowed(ctx: android.App): string[] {
   let e = android.env(ctx);
   let out: string[] = [];
   let Ok(j) = bindings.classes(e) else {
@@ -540,8 +541,7 @@ function default_allowed(ctx: usize): string[] {
 // whose global reference Filter.fern holds. A PendingIntent cannot go in a
 // file, so the intents last as long as the process.
 function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
-  let field = jni.get_static_field_id(e, class, "fern", "J");
-  let map = jni.get_static_long_field(e, class, field);
+  let map = jni.static_long_field(e, class, "fern") as usize;
   if map != 0 as usize {
     return map;
   }
@@ -549,9 +549,9 @@ function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
   if fresh.is_null() {
     return 0 as usize;
   }
-  let global = jni.new_global_ref(e, fresh.raw());
+  let global = jni.new_global_ref(e, fresh.object());
   drop(e, fresh.local());
-  let set = jni.set_static_long_field(e, class, field, global.raw());
+  let set = jni.set_static_field(e, class, "fern", "J", jni.Long(global.raw() as i64));
   global.raw()
 }
 
@@ -582,7 +582,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function app_label(e: jni.Env, context: usize, pkg: string): string {
@@ -622,8 +622,8 @@ const FLAG_AUTOGROUP_SUMMARY: i32 = 1024;
 
 // Takes the notification `sbn` out of the shade when the filter holds it,
 // keeps it in the held file, and tells the home screen.
-function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification): () {
-  let dir = files_dir_of(e, j, service);
+function hold(e: jni.Env, j: bindings.Classes, service: jni.Object, sbn: bindings.StatusBarNotification): () {
+  let dir = files_dir_of(e, j, service.raw());
   let settings = paper.parse_settings(read_text(dir + "/" + control.SETTINGS_FILE));
   let pkg = value_or(j.status_bar_notification.get_package_name(e, sbn), "");
   let n = value_or(j.status_bar_notification.get_notification(e, sbn), unsafe { bindings.notification_from_raw(0 as usize) });
@@ -649,20 +649,20 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   if (value_or(j.notification.flags(e, n), 0) & bindings.NOTIFICATION_FLAG_GROUP_SUMMARY) == 0 {
     keep(e, j, service, sbn, n, paper.Held { pkg: pkg, app: "", title: "", text: "", posted: 0i64, key: key }, dir);
   }
-  let cancelled = done(j.notification_listener_service.cancel_notification(e, unsafe { bindings.notification_listener_service_from_raw(service) }, key));
+  let cancelled = done(j.notification_listener_service.cancel_notification(e, unsafe { bindings.notification_listener_service_from_raw(service.raw()) }, key));
   drop(e, n.local());
   let sent = android.tell(e, control.KIND_HELD, 0 as usize);
 }
 
 // Writes the notification `n` of `sbn` to the held file, and keeps its
 // intent. `h` has the package and the key of the notification.
-function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification, n: bindings.Notification, h: paper.Held, dir: string): () {
+function keep(e: jni.Env, j: bindings.Classes, service: jni.Object, sbn: bindings.StatusBarNotification, n: bindings.Notification, h: paper.Held, dir: string): () {
   let extras = value_or(j.notification.extras(e, n), no_bundle());
   let text = extra_text(e, j, extras, "android.bigText");
   if text.len() == 0 {
     text = extra_text(e, j, extras, "android.text");
   }
-  let held = paper.Held { pkg: h.pkg, app: app_label_of(e, j, service, h.pkg), title: extra_text(e, j, extras, "android.title"), text: text, posted: value_or(j.status_bar_notification.get_post_time(e, sbn), 0i64), key: h.key };
+  let held = paper.Held { pkg: h.pkg, app: app_label_of(e, j, service.raw(), h.pkg), title: extra_text(e, j, extras, "android.title"), text: text, posted: value_or(j.status_bar_notification.get_post_time(e, sbn), 0i64), key: h.key };
   drop(e, extras.local());
   let held_path = dir + "/" + control.HELD_FILE;
   write_text(held_path, paper.format_held(paper.add_held(paper.parse_held(read_text(held_path)), held)));
@@ -671,7 +671,7 @@ function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   let map = intents(e, j, class.borrow());
   if !pi.is_null() && map != 0 as usize {
     let k = jni.new_string(e, h.key);
-    drop(e, value_or(j.hash_map.put(e, unsafe { bindings.hash_map_from_raw(map) }, unsafe { jni.object_from_raw(k.raw()) }, pi.object()), unsafe { jni.object_from_raw(0 as usize) }).local());
+    drop(e, value_or(j.hash_map.put(e, unsafe { bindings.hash_map_from_raw(map) }, k.object(), pi.object()), unsafe { jni.object_from_raw(0 as usize) }).local());
     drop(e, k);
   }
   jni.delete_local_class(e, class);
@@ -679,23 +679,23 @@ function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
 }
 
 @jni("dev.fern.paper.Filter extends android.service.notification.NotificationListenerService", "void onNotificationPosted(android.service.notification.StatusBarNotification)")
-pub function filter_posted(env: jni.Env, thiz: usize, sbn: usize): () {
+pub function filter_posted(env: jni.Env, thiz: jni.Object, sbn: jni.Object): () {
   if let Ok(j) = bindings.classes(env) {
-    hold(env, j, thiz, unsafe { bindings.status_bar_notification_from_raw(sbn) });
+    hold(env, j, thiz, unsafe { bindings.status_bar_notification_from_raw(sbn.raw()) });
     j.release(env);
   }
   let cleared = failed(env);
 }
 
 @jni("dev.fern.paper.Filter", "void onListenerConnected()")
-pub function filter_connected(env: jni.Env, thiz: usize): () {
+pub function filter_connected(env: jni.Env, thiz: jni.Object): () {
   let Ok(j) = bindings.classes(env) else {
     return;
   };
-  let all = value_or(j.notification_listener_service.get_active_notifications(env, unsafe { bindings.notification_listener_service_from_raw(thiz) }), unsafe { jni.object_from_raw(0 as usize) });
+  let all = value_or(j.notification_listener_service.get_active_notifications(env, unsafe { bindings.notification_listener_service_from_raw(thiz.raw()) }), unsafe { jni.object_from_raw(0 as usize) });
   if !all.is_null() {
-    for i in 0..jni.get_array_length(env, all.raw()) {
-      let sbn = jni.get_object_array_element(env, all.raw(), i);
+    for i in 0..jni.get_array_length(env, all) {
+      let sbn = jni.get_object_array_element(env, all, i);
       hold(env, j, thiz, unsafe { bindings.status_bar_notification_from_raw(sbn.raw()) });
       let cleared = failed(env);
       drop(env, sbn);
@@ -711,7 +711,7 @@ const BACKGROUND_START_ALLOWED: i32 = 1;
 
 // Opens a held notification: its own intent while the process keeps it,
 // or else its app.
-function open_held(ctx: usize, pkg: string, key: string): () {
+function open_held(ctx: android.App, pkg: string, key: string): () {
   log.info("paper: open held " + pkg);
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
@@ -730,19 +730,19 @@ function open_held(ctx: usize, pkg: string, key: string): () {
 
 // Sends the intent that the process keeps for the held notification with
 // the key `key`. False when the process has no such intent.
-function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bool {
+function send_held(ctx: android.App, e: jni.Env, j: bindings.Classes, key: string): bool {
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Filter");
   if failed(e) || class.is_null() {
     return false;
   }
-  let map = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  let map = jni.static_long_field(e, class.borrow(), "fern") as usize;
   jni.delete_local_class(e, class);
   if map == 0 as usize {
     return false;
   }
   let k = jni.new_string(e, key);
-  let pi = value_or(j.hash_map.remove(e, unsafe { bindings.hash_map_from_raw(map) }, unsafe { jni.object_from_raw(k.raw()) }), unsafe { jni.object_from_raw(0 as usize) });
+  let pi = value_or(j.hash_map.remove(e, unsafe { bindings.hash_map_from_raw(map) }, k.object()), unsafe { jni.object_from_raw(0 as usize) });
   drop(e, k);
   if pi.is_null() {
     return false;
@@ -770,30 +770,29 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
 // window when it needs to. The static field `fern` of the class holds a
 // global reference to the connected service, or 0.
 @jni("dev.fern.paper.Stopper extends android.accessibilityservice.AccessibilityService", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
-pub function stopper_event(env: jni.Env, thiz: usize, event: usize): () {}
+pub function stopper_event(env: jni.Env, thiz: jni.Object, event: jni.Object): () {}
 
 @jni("dev.fern.paper.Stopper", "void onInterrupt()")
-pub function stopper_interrupt(env: jni.Env, thiz: usize): () {}
+pub function stopper_interrupt(env: jni.Env, thiz: jni.Object): () {}
 
 @jni("dev.fern.paper.Stopper", "void onServiceConnected()")
-pub function stopper_connected(env: jni.Env, thiz: usize): () {
+pub function stopper_connected(env: jni.Env, thiz: jni.Object): () {
   log.info("paper: stopper connected");
   set_stopper(env, thiz, jni.new_global_ref(env, thiz).raw());
 }
 
 @jni("dev.fern.paper.Stopper", "boolean onUnbind(android.content.Intent)")
-pub function stopper_unbind(env: jni.Env, thiz: usize, intent: usize): u8 {
+pub function stopper_unbind(env: jni.Env, thiz: jni.Object, intent: jni.Object): u8 {
   set_stopper(env, thiz, 0 as usize);
   0u8
 }
 
 // Keeps `service` in the field of the class of `thiz`, and frees the
 // reference that the field held.
-function set_stopper(env: jni.Env, thiz: usize, service: usize): () {
+function set_stopper(env: jni.Env, thiz: jni.Object, service: usize): () {
   let class = jni.get_object_class(env, thiz);
-  let field = jni.get_static_field_id(env, class.borrow(), "fern", "J");
-  let old = jni.get_static_long_field(env, class.borrow(), field);
-  let set = jni.set_static_long_field(env, class.borrow(), field, service);
+  let old = jni.static_long_field(env, class.borrow(), "fern") as usize;
+  let set = jni.set_static_field(env, class.borrow(), "fern", "J", jni.Long(service as i64));
   if old != 0 as usize {
     let gone = jni.delete_global_ref(env, unsafe { jni.global_from_raw(old) });
   }
@@ -801,18 +800,18 @@ function set_stopper(env: jni.Env, thiz: usize, service: usize): () {
 }
 
 // The connected service, or 0 when the user has not turned it on.
-function stopper(ctx: usize, e: jni.Env): usize {
+function stopper(ctx: android.App, e: jni.Env): usize {
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.paper.Stopper");
   if failed(e) || class.is_null() {
     return 0 as usize;
   }
-  let service = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  let service = jni.static_long_field(e, class.borrow(), "fern") as usize;
   jni.delete_local_class(e, class);
   service
 }
 
 // The package of the settings app, which shows the App info pages.
-function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
+function settings_package(ctx: android.App, e: jni.Env, j: bindings.Classes): string {
   let intent = uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + paper.OWN_PACKAGE);
   let pm = package_manager(ctx, e, j);
   let ri = value_or(j.package_manager.resolve_activity(e, pm, intent, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), unsafe { bindings.resolve_info_from_raw(0 as usize) });
@@ -830,7 +829,7 @@ function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
 // The packages of `pkgs` that a force stop changes and does not break: a
 // package that is not stopped now, and is not the settings app, the
 // keyboard, the phone app or the SMS app.
-function stoppable(ctx: usize, pkgs: string[]): string[] {
+function stoppable(ctx: android.App, pkgs: string[]): string[] {
   let kept = default_allowed(ctx);
   let e = android.env(ctx);
   let out: string[] = [];
@@ -858,7 +857,7 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
 }
 
 // The text `key` of the settings app `host` in its language, or `plain`.
-function host_text(ctx: usize, e: jni.Env, j: bindings.Classes, host: string, key: string, plain: string): string {
+function host_text(ctx: android.App, e: jni.Env, j: bindings.Classes, host: string, key: string, plain: string): string {
   let out = plain;
   let pm = package_manager(ctx, e, j);
   if let Ok(res) = j.package_manager.get_resources_for_application(e, pm, host) {
@@ -990,7 +989,7 @@ function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string,
 // `seq`, `what`, the package, the settings app, the name of the app and
 // the text of the button. A request that the UI thread did not take stays
 // allocated: the UI thread can take it between two calls of this thread.
-function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
+function stop_ask(ctx: android.App, pkg: string, what: string, seq: i32): () {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return;
@@ -1010,13 +1009,11 @@ function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
   let class = jni.load_class(e, act, "dev.fern.paper.Press");
   if !failed(e) && !class.is_null() {
     let text = jni.new_string(e, [count, what, pkg, host, name, label].join("\n"));
-    let set = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), jni.new_global_ref(e, text.raw()).raw());
+    let set = jni.set_static_field(e, class.borrow(), "fern", "J", jni.Long(jni.new_global_ref(e, text.object()).raw() as i64));
     drop(e, text);
-    let a = jni.jvalues([]);
-    let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
-    jni.free_buffer(a);
+    let task = jni.new_object(e, class.borrow(), "()V", []);
     if !failed(e) && !task.is_null() {
-      let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act) }, unsafe { jni.object_from_raw(task.raw()) }));
+      let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act.raw()) }, task.object()));
       drop(e, task);
     }
     jni.delete_local_class(e, class);
@@ -1030,16 +1027,15 @@ function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
 // thread waits for the loop thread at each event of the activity, and a
 // window of Paper needs the UI thread to answer.
 @jni("dev.fern.paper.Press implements java.lang.Runnable", "void run()")
-pub function press_run(env: jni.Env, thiz: usize): () {
+pub function press_run(env: jni.Env, thiz: jni.Object): () {
   let own_class = jni.get_object_class(env, thiz);
-  let field = jni.get_static_field_id(env, own_class.borrow(), "fern", "J");
-  let held = jni.get_static_long_field(env, own_class.borrow(), field);
-  let set = jni.set_static_long_field(env, own_class.borrow(), field, 0 as usize);
+  let held = jni.static_long_field(env, own_class.borrow(), "fern") as usize;
+  let set = jni.set_static_field(env, own_class.borrow(), "fern", "J", jni.Long(0i64));
   jni.delete_local_class(env, own_class);
   if held == 0 as usize {
     return;
   }
-  let parts = jni.string_of(env, held).split("\n");
+  let parts = jni.string_of(env, unsafe { jni.object_from_raw(held) }).split("\n");
   let gone = jni.delete_global_ref(env, unsafe { jni.global_from_raw(held) });
   if parts.len() != 6 {
     return;
@@ -1054,9 +1050,9 @@ pub function press_run(env: jni.Env, thiz: usize): () {
       obj = __load_ptr(activity + 24 as usize);
     }
   }
-  let class = if obj != 0 as usize { jni.load_class(env, obj, "dev.fern.paper.Stopper") } else { unsafe { jni.local_class_from_raw(0 as usize) } };
+  let class = if obj != 0 as usize { jni.load_class(env, unsafe { jni.object_from_raw(obj) }, "dev.fern.paper.Stopper") } else { unsafe { jni.local_class_from_raw(0 as usize) } };
   if !failed(env) && !class.is_null() {
-    let service = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
+    let service = jni.static_long_field(env, class.borrow(), "fern") as usize;
     jni.delete_local_class(env, class);
     if service != 0 as usize {
       if let Ok(j) = bindings.classes(env) {
@@ -1073,7 +1069,7 @@ pub function press_run(env: jni.Env, thiz: usize): () {
 }
 
 // Goes to the home screen, as the home key does.
-function stop_home(ctx: usize): () {
+function stop_home(ctx: android.App): () {
   log.info("paper: stop home");
   let e = android.env(ctx);
   let service = stopper(ctx, e);
@@ -1088,7 +1084,7 @@ function stop_home(ctx: usize): () {
 
 // --- the device
 
-function asset_bytes(ctx: usize, name: string): u8[] {
+function asset_bytes(ctx: android.App, name: string): u8[] {
   if let Some(b) = android.asset(ctx, name) {
     return b;
   }
@@ -1105,7 +1101,7 @@ function file_bytes(path: string): u8[] {
 }
 
 // The fonts of the system for the weights of Paper.
-function system_fonts(ctx: usize): face.Fonts {
+function system_fonts(ctx: android.App): face.Fonts {
   let found: Option[fonts.Found][] = [];
   for w in face.weights() {
     found = found.append(fonts.find(ctx, face.FAMILY, w));
@@ -1118,7 +1114,7 @@ function window_size(window: usize): (i32, i32) {
   (w.width(), w.height())
 }
 
-function device(ctx: usize, wall: u8[]): control.Device {
+function device(ctx: android.App, wall: u8[]): control.Device {
   control.Device {
     mono_ms: (): i64 => clock.monotonic_nanos() / 1000000i64,
     wall_ms: (): i64 => clock.unix_millis(),
@@ -1154,14 +1150,14 @@ function device(ctx: usize, wall: u8[]): control.Device {
     open_held: (pkg: string, key: string): () => open_held(ctx, pkg, key),
     request_frame: (): () => android.request_frame(ctx),
     property: (name: string): string => property.get(name).unwrap_or(""),
-    attach_gpu: (p: painter.Painter, window: usize): painter.Painter => attach_gpu(p, window),
+    attach_gpu: (p: painter.Painter, window: usize): painter.Painter => attach_gpu(p, unsafe { native_window.from_raw(window) }),
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => painter.present(p, passes, background),
     detach_gpu: (p: painter.Painter): painter.Painter => painter.detach(p),
     close_gpu: (p: painter.Painter): painter.Painter => painter.close(p),
   }
 }
 
-function translucent(ctx: usize, on: bool): () {
+function translucent(ctx: android.App, on: bool): () {
   log.info("paper: translucent " + on.to_string());
   android.translucent(ctx, on);
 }
@@ -1170,12 +1166,12 @@ function translucent(ctx: usize, on: bool): () {
 // rotate button in the navigation bar when the phone turns.
 const UPRIGHT: i32 = 1;
 
-function rotate(ctx: usize, on: bool): () {
+function rotate(ctx: android.App, on: bool): () {
   log.info("paper: rotate " + on.to_string());
   android.orientation(ctx, if on { android.ORIENTATION_ANY } else { UPRIGHT });
 }
 
-function attach_gpu(p: painter.Painter, window: usize): painter.Painter {
+function attach_gpu(p: painter.Painter, window: native_window.Window): painter.Painter {
   let q = painter.attach(p, window);
   if !painter.attached(q) {
     log.error("paper: the window has no OpenGL ES 2 canvas");
@@ -1217,7 +1213,8 @@ function step(own s: control.App, e: android.Event): control.App {
   t
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = control.with_density(control.new(device(ctx, asset_bytes(ctx, "wallpaper.jpg")), android.data_dir(ctx), system_fonts(ctx)), android.density(ctx));
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => step(s, e), (s: control.App): i32 => control.timeout(s, clock.monotonic_nanos() / 1000000i64));
   control.close(last);

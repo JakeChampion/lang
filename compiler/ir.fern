@@ -2920,6 +2920,15 @@ pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): O
   Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
+// A record in the frame of its function, with an immortal count.
+pub function op_struct_make_frame(type_name: string, nfields: i32, decl_index: i32): Op {
+  Op { ...op_struct_make(type_name, nfields, decl_index), width: 1 }
+}
+
+pub function frame_struct(o: Op): bool {
+  o.kind_tag == StructMakeKind && o.width == 1
+}
+
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
   Op { source: 0, decl: -1, kind_tag: ConstStructKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values }
 }
@@ -5894,96 +5903,133 @@ pub function optimize_ops(ops: Op[], n_params: i32, n_locals: i32): OptimizedOps
   finish_ops(strength_fixpoint(fold_const_binaries(prune_zero_slot_guards(ops, n_params))), n_locals)
 }
 
+// The loops go from the last to the first. `done` holds the finished ops after
+// op i, the nearest one last, so a loop that changes takes only its own ops.
 pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
-  let k_loop = LoopKind;
-  let cur = OptimizedOps { ops: ops, n_locals: n_locals };
   let i = ops.len() - 1;
-  while i >= 0 && ops[i].kind_tag != k_loop {
+  while i >= 0 && ops[i].kind_tag != LoopKind {
     i -= 1;
   }
   if i < 0 {
-    return cur;
+    return OptimizedOps { ops: ops, n_locals: n_locals };
   }
   let maxs = cp_max_slot(ops);
   let stored = __alloc_i32(maxs + 1);
-  while i >= 0 {
-    if cur.ops[i].kind_tag == k_loop {
-      let pure = licm_hoist_pure(cur.ops, i, maxs + 1);
-      cur = OptimizedOps { ...cur, ops: pure.ops };
-      let h = licm_hoist_from_loop(cur, pure.at, maxs, stored);
-      cur = h.cur;
-      stored = h.stored;
-      if cur.n_locals - 1 > maxs {
-        maxs = cur.n_locals - 1;
-        while stored.len() <= maxs {
-          stored = stored.append(0);
-        }
+  let totals = licm_slot_use(ops, maxs + 1);
+  let done: Op[] = [];
+  let changed = false;
+  for at in 0..ops.len() {
+    let o = ops[ops.len() - 1 - at];
+    let end = if o.kind_tag == LoopKind { licm_done_end(done) } else { -1 };
+    if end < 0 {
+      done = done.append(o);
+      continue;
+    }
+    let body: Op[] = [o];
+    for k in 0..done.len() - end {
+      body = body.append(done[done.len() - 1 - k]);
+    }
+    let pure = licm_hoist_pure(body, totals, maxs + 1);
+    let h = licm_hoist_lengths(pure.ops, n_locals, maxs, stored, ops.len() - at);
+    stored = h.stored;
+    if pure.pre.len() == 0 && h.pre.len() == 0 {
+      done = done.append(o);
+      continue;
+    }
+    changed = true;
+    done = licm_push(licm_push(licm_push(done.truncate(end), h.ops), h.pre), pure.pre);
+    n_locals = h.n_locals;
+    if n_locals - 1 > maxs {
+      maxs = n_locals - 1;
+      while stored.len() <= maxs {
+        stored = stored.append(0);
       }
     }
-    i -= 1;
   }
-  cur
+  if !changed {
+    return OptimizedOps { ops: ops, n_locals: n_locals };
+  }
+  OptimizedOps { ops: licm_push([], done), n_locals: n_locals }
 }
 
-struct Hoisted { cur: OptimizedOps, stored: i32[] }
+// Puts `ops` on a stack so that its first op is on top.
+function licm_push(own stack: Op[], ops: Op[]): Op[] {
+  for k in 0..ops.len() {
+    stack = stack.append(ops[ops.len() - 1 - k]);
+  }
+  stack
+}
 
-struct PureHoist { ops: Op[], at: i32 }
+// The index in `done` of the end of a loop that opens on top of it, or -1.
+function licm_done_end(done: Op[]): i32 {
+  let depth = 1;
+  let j = done.len() - 1;
+  while j >= 0 {
+    let t = done[j].kind_tag;
+    if t == BlockKind || t == LoopKind || t == IfKind {
+      depth += 1;
+    } else if t == EndKind {
+      depth -= 1;
+      if depth == 0 {
+        return j;
+      }
+    }
+    j -= 1;
+  }
+  -1
+}
 
-struct SlotUse { stores: i32[], first_load: i32[], last_load: i32[] }
+struct LengthHoist { pre: Op[], ops: Op[], n_locals: i32, stored: i32[] }
+
+struct PureHoist { pre: Op[], ops: Op[] }
+
+struct SlotUse { stores: i32[], loads: i32[], first_load: i32[] }
 
 // A pure computation of two invariant operands moves in front of the loop when
 // its result goes to a local that the function stores once and reads only
 // later in the same loop. A local that it stores counts as invariant after it.
+// `ops` has the ops of one loop, and `totals` the uses in the function.
 // Every slot of `ops` is below `nslots`.
-function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
-  let Some(end) = licm_scope_end(ops, loop_idx) else {
-    return PureHoist { ops: ops, at: loop_idx };
-  };
-  let uses = SlotUse { stores: [], first_load: [], last_load: [] };
+function licm_hoist_pure(ops: Op[], totals: SlotUse, nslots: i32): PureHoist {
+  let end = ops.len() - 1;
+  let uses = SlotUse { stores: [], loads: [], first_load: [] };
   let stored = __alloc_bool(nslots);
-  for j in loop_idx + 1..end {
+  for j in 1..end {
     let t = ops[j].kind_tag;
     if t == StoreLocalKind || t == TeeLocalKind {
       stored = stored.with(ops[j].i32_imm, true);
     }
   }
   // For each op of the loop, whether it moves.
-  let moved = __alloc_bool(end - loop_idx);
+  let moved = __alloc_bool(end + 1);
   let pre: Op[] = [];
-  let j = loop_idx + 1;
+  let j = 1;
   while j < end {
     let st = licm_pure_store(ops, j, end, stored);
     if st >= 0 && uses.stores.len() == 0 {
       uses = licm_slot_use(ops, nslots);
     }
-    if st < 0 || !licm_stored_once(uses, ops[st].i32_imm, st, end) {
+    if st < 0 || !licm_stored_once(uses, totals, ops[st].i32_imm, st) {
       j += 1;
       continue;
     }
-    let n = st - j + 1;
-    for k in j..j + n {
+    for k in j..st + 1 {
       pre = pre.append(ops[k]);
-      moved = moved.with(k - loop_idx, true);
+      moved = moved.with(k, true);
     }
-    stored = stored.with(ops[j + n - 1].i32_imm, false);
-    j += n;
+    stored = stored.with(ops[st].i32_imm, false);
+    j = st + 1;
   }
   if pre.len() == 0 {
-    return PureHoist { ops: ops, at: loop_idx };
+    return PureHoist { pre: pre, ops: ops };
   }
   let out: Op[] = [];
-  for k in 0..loop_idx {
-    out = out.append(ops[k]);
-  }
-  for p in pre {
-    out = out.append(p);
-  }
-  for k in loop_idx..ops.len() {
-    if k >= end || !moved[k - loop_idx] {
+  for k in 0..ops.len() {
+    if !moved[k] {
       out = out.append(ops[k]);
     }
   }
-  PureHoist { ops: out, at: loop_idx + pre.len() }
+  PureHoist { pre: pre, ops: out }
 }
 
 // The store that ends a pure sequence at j, or -1.
@@ -6001,9 +6047,10 @@ function licm_pure_store(ops: Op[], j: i32, end: i32, stored: bool[]): i32 {
   k
 }
 
-// Slot t has its only store at k and its loads after k, before end.
-function licm_stored_once(uses: SlotUse, t: i32, k: i32, end: i32): bool {
-  t >= 0 && t < uses.stores.len() && uses.stores[t] == 1 && uses.first_load[t] > k && uses.last_load[t] < end
+// Slot t has its only store in the function at k of the loop, and all its loads
+// after k in the loop.
+function licm_stored_once(uses: SlotUse, totals: SlotUse, t: i32, k: i32): bool {
+  t >= 0 && t < totals.stores.len() && totals.stores[t] == 1 && uses.first_load[t] > k && uses.loads[t] == totals.loads[t]
 }
 
 function licm_invariant(o: Op, stored: bool[]): bool {
@@ -6017,11 +6064,11 @@ function licm_pure_binary(k: OpKind): bool {
   k == AddKind || k == SubKind || k == MulKind || k == AndKind || k == OrKind || k == XorKind || k == ShlKind || k == ShrSKind || k == ShrUKind
 }
 
-// For each slot: its stores, and its first and last load (-1 when none).
+// For each slot: its stores, its loads, and its first load (-1 when none).
 function licm_slot_use(ops: Op[], n: i32): SlotUse {
   let stores = __alloc_i32(n);
+  let loads = __alloc_i32(n);
   let first = util.minus_ones(n);
-  let last = util.minus_ones(n);
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
     let s = ops[i].i32_imm;
@@ -6031,65 +6078,45 @@ function licm_slot_use(ops: Op[], n: i32): SlotUse {
       if first[s] < 0 {
         first = first.with(s, i);
       }
-      last = last.with(s, i);
+      loads = loads.with(s, loads[s] + 1);
     }
   }
-  SlotUse { stores: stores, first_load: first, last_load: last }
+  SlotUse { stores: stores, loads: loads, first_load: first }
 }
 
-function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own stored: i32[]): Hoisted {
-  let ops = cur.ops;
-  let Some(end) = licm_scope_end(ops, loop_idx) else {
-    return Hoisted { cur: cur, stored: stored };
-  };
-  let hdr_end = licm_header_end(ops, loop_idx);
-  let mark = loop_idx + 1;
-  stored = licm_stored_locals(ops, loop_idx + 1, end, stored, mark);
-  let order = licm_candidates(ops, loop_idx, hdr_end, stored, mark);
+// The length and the data address of a string that the loop does not store go
+// in front of the loop. `mark` is different for each loop.
+function licm_hoist_lengths(ops: Op[], n_locals: i32, maxs: i32, own stored: i32[], mark: i32): LengthHoist {
+  let end = ops.len() - 1;
+  let hdr_end = licm_header_end(ops);
+  stored = licm_stored_locals(ops, stored, mark);
+  let order = licm_candidates(ops, hdr_end, stored, mark);
+  let pre: Op[] = [];
   if order.len() == 0 {
-    return Hoisted { cur: cur, stored: stored };
+    return LengthHoist { pre: pre, ops: ops, n_locals: n_locals, stored: stored };
   }
   let slot_for = util.minus_ones(maxs + 1);
-  let pre: Op[] = [];
-  let n = 0;
-  while n < order.len() {
-    slot_for = slot_for.with(order[n], cur.n_locals + n);
-    pre = pre.append(op_load_local(order[n]));
-    pre = pre.append(op_str_len());
-    pre = pre.append(op_store_local(cur.n_locals + n));
-    n += 1;
+  for src in order {
+    slot_for = slot_for.with(src, n_locals);
+    pre = pre.append(op_load_local(src)).append(op_str_len()).append(op_store_local(n_locals));
+    n_locals += 1;
   }
-  let data_for = licm_data_slots(ops, loop_idx, end, slot_for, cur.n_locals + n);
-  let slots = n;
+  let data_for = licm_data_slots(ops, slot_for, n_locals);
   for d in 0..data_for.len() {
     if data_for[d] >= 0 {
-      pre = pre.append(op_load_local(d));
-      pre = pre.append(op_str_data());
-      pre = pre.append(op_store_local(data_for[d]));
-      slots += 1;
+      pre = pre.append(op_load_local(d)).append(op_str_data()).append(op_store_local(data_for[d]));
+      n_locals += 1;
     }
   }
-  let out: Op[] = [];
-  let j = 0;
-  while j < loop_idx {
-    out = out.append(ops[j]);
-    j += 1;
-  }
-  for p in 0..pre.len() {
-    out = out.append(pre[p]);
-  }
-  out = out.append(ops[loop_idx]);
-  let k_load = LoadLocalKind;
-  let k_len = StrLenKind;
-  let k_data = StrDataKind;
-  j = loop_idx + 1;
+  let out: Op[] = [ops[0]];
+  let j = 1;
   while j < ops.len() {
     let slot: i32 = -1;
-    if j + 1 < end && ops[j].kind_tag == k_load && !is_view_string(ops[j + 1]) {
+    if j + 1 < end && ops[j].kind_tag == LoadLocalKind && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
-      if j + 1 < hdr_end && ops[j + 1].kind_tag == k_len {
+      if j + 1 < hdr_end && ops[j + 1].kind_tag == StrLenKind {
         slot = slot_for[src];
-      } else if ops[j + 1].kind_tag == k_data && src < data_for.len() {
+      } else if ops[j + 1].kind_tag == StrDataKind && src < data_for.len() {
         slot = data_for[src];
       }
     }
@@ -6101,15 +6128,15 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
       j += 1;
     }
   }
-  Hoisted { cur: OptimizedOps { ops: out, n_locals: cur.n_locals + slots }, stored: stored }
+  LengthHoist { pre: pre, ops: out, n_locals: n_locals, stored: stored }
 }
 
-function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], next: i32): i32[] {
+function licm_data_slots(ops: Op[], slot_for: i32[], next: i32): i32[] {
   let k_load = LoadLocalKind;
   let k_data = StrDataKind;
   let out = util.minus_ones(slot_for.len());
-  let j = loop_idx + 1;
-  while j + 1 < end {
+  let j = 1;
+  while j + 2 < ops.len() {
     if ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_data && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
       if src < slot_for.len() && slot_for[src] >= 0 && out[src] < 0 {
@@ -6122,11 +6149,11 @@ function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], ne
   out
 }
 
-function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], mark: i32): i32[] {
+function licm_candidates(ops: Op[], hdr_end: i32, stored: i32[], mark: i32): i32[] {
   let k_load = LoadLocalKind;
   let k_len = StrLenKind;
   let order: i32[] = [];
-  let j = loop_idx + 1;
+  let j = 1;
   while j + 1 < hdr_end {
     if ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_len && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
@@ -6148,7 +6175,7 @@ function licm_listed(order: i32[], src: i32): bool {
   false
 }
 
-function licm_header_end(ops: Op[], loop_idx: i32): i32 {
+function licm_header_end(ops: Op[]): i32 {
   let k_brif = BrifKind;
   let k_if = IfKind;
   let k_else = ElseKind;
@@ -6157,7 +6184,7 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
   let k_return = ReturnKind;
   let k_br = BrKind;
   let k_exit = ExitKind;
-  let j = loop_idx + 1;
+  let j = 1;
   while j < ops.len() {
     let t = ops[j].kind_tag;
     if t == k_return || t == k_br || t == k_exit || t == k_brif || t == BrTableKind || t == k_if || t == k_else
@@ -6169,30 +6196,10 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
   j
 }
 
-function licm_scope_end(ops: Op[], open: i32): Option[i32] {
-  let k_block = BlockKind;
-  let k_loop = LoopKind;
-  let k_if = IfKind;
-  let k_end = EndKind;
-  let depth = 0;
-  for j in open..ops.len() {
-    let t = ops[j].kind_tag;
-    if t == k_block || t == k_loop || t == k_if {
-      depth += 1;
-    } else if t == k_end {
-      depth -= 1;
-      if depth == 0 {
-        return Some(j);
-      }
-    }
-  }
-  None
-}
-
-function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark: i32): i32[] {
+function licm_stored_locals(ops: Op[], own stored: i32[], mark: i32): i32[] {
   let k_store = StoreLocalKind;
   let k_tee = TeeLocalKind;
-  for j in lo..hi {
+  for j in 0..ops.len() {
     let t = ops[j].kind_tag;
     if t == k_store || t == k_tee {
       stored = stored.with(ops[j].i32_imm, mark);
@@ -6590,7 +6597,7 @@ function render_op_part_3(o: Op): string {
     return "opt_set_payload";
   }
   if o.kind_tag == StructMakeKind {
-    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm);
+    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_struct(o) { " frame" } else { "" });
   }
   if o.kind_tag == StructGetKind {
     return "struct_get " + util.i32_to_string(o.i32_imm);

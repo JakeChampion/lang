@@ -375,7 +375,8 @@ A builtin that `stdlib_only_wrapper` (`compiler/checker.fern`) names is the
 exception: the entropy builtins and the clock builtins (`now_ns`,
 `now_unix_ms`, `monotonic_ns`, `clock_resolution`, `clock_set`, `sleep_ms`,
 `sleep_ns`), the `signal_*` builtins, the local-socket builtins (`unix_listen`,
-`unix_connect`, `vsock_connect`), the `udp_*` builtins, the user and group
+`unix_connect`, `vsock_connect`), the `udp_*` builtins, the `tcp_*` builtins,
+the user and group
 builtins (`getuid`, `setuid`, `getgroups` and more), the terminal builtins
 (`isatty`, `window_size`, `termios_get`, `pty_open` and more), the system
 builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`), the
@@ -387,8 +388,10 @@ builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 `temp_dir`, `remove_file`, `remove_dir_all`, `read_dir` and its other forms,
 `create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
 `truncate`, `write_file_exec`, `map_file_unchecked`, `open_dir`,
-`read_file`, `read_file_bytes`, `open_reader`, `open_writer`, `open_appender`, `open_exclusive`,
+`read_file`, `read_file_bytes`, `write_file`, `write_file_bytes`,
+`open_reader`, `open_writer`, `open_appender`, `open_exclusive`,
 `open_reader_with`, `open_writer_with`), the
+secret page builtins (`secret_map`, `secret_lock`, `secret_unmap`), the
 file times builtin
 (`set_file_times`), the configuration builtin (`config_get`), the kernel TLS
 builtin (`tcp_ktls`), the builtins that wait for a source (`poll`, `timer_fd`,

@@ -1,0 +1,127 @@
+// A small town for the tests, as a tile and as a map file. It has 24 streets
+// each way, on the equator at the longitude 0. The name of a street is E or S
+// and its number. Most streets are small, and a car is faster on the others. No
+// street has the points of the places where it crosses another.
+import "std/array";
+import "std/mvt";
+import "std/pmtiles";
+import "std/protobuf";
+import "std/result";
+import "./graph";
+import "./roads";
+
+// The keys of a road, and its values in the same order. An empty value is not
+// in the tile.
+const KEYS: string[] = ["kind_detail", "name", "oneway", "access", "is_bridge", "ref"];
+
+pub const ONEWAY: i32 = 2;
+
+pub const ACCESS: i32 = 3;
+
+pub const BRIDGE: i32 = 4;
+
+pub struct Street { points: i32[], values: string[] }
+
+pub function street(points: i32[], kind: string, name: string): Street {
+  Street { points: points, values: [kind, name, "", "", "", ""] }
+}
+
+// The street with the value `v` for the key `key`.
+pub function (s: Street) having(key: i32, v: string): Street {
+  Street { points: s.points, values: s.values.with(key, v) }
+}
+
+pub const COUNT: i32 = 24;
+
+// The units of the tile to the first street, and from one street to the next.
+pub const FIRST: i32 = 100;
+
+pub const BLOCK: i32 = 160;
+
+const LARGE: string[] = ["E5", "E8", "E9", "S2"];
+
+function kind_of(name: string): string {
+  if LARGE.contains(name) { "secondary" } else { "residential" }
+}
+
+pub function town(): Street[] {
+  let out: Street[] = [];
+  for i in 0..COUNT {
+    let at = FIRST + BLOCK * i;
+    let last = FIRST + BLOCK * (COUNT - 1);
+    out = out.append(street([FIRST, at, last, at], kind_of(f"E{i}"), f"E{i}")).append(street([at, FIRST, at, last], kind_of(f"S{i}"), f"S{i}"));
+  }
+  out
+}
+
+// The column and the row of the tile.
+pub const MIDDLE: i32 = 16384;
+
+// The place of a unit of the tile in the world.
+pub function at(v: f64): f64 {
+  (MIDDLE * roads.SIDE) as f64 + v
+}
+
+// The place of the street `i`.
+pub function corner(i: i32): f64 {
+  at((FIRST + BLOCK * i) as f64)
+}
+
+function packed(xs: i32[]): u8[] {
+  xs.fold([], (out: u8[], x: i32): u8[] => out.concat(protobuf.encode_varint(x as i64)))
+}
+
+function zigzag(n: i32): i32 {
+  n << 1 ^ n >> 31
+}
+
+// The commands of a line: a move to its first point, and lines to the others.
+function commands(points: i32[]): i32[] {
+  let out = [9, zigzag(points[0]), zigzag(points[1]), points.len() / 2 - 1 << 3 | 2];
+  for i in 2..points.len() {
+    out = out.append(zigzag(points[i] - points[i - 2]));
+  }
+  out
+}
+
+// The bytes of a tile with one layer of roads.
+function tile(streets: Street[]): u8[] {
+  let features: u8[] = [];
+  let values: u8[] = [];
+  let count = 0;
+  for s in streets {
+    let tags: i32[] = [];
+    for k in 0..KEYS.len() {
+      if s.values[k] != "" {
+        tags = tags.append(k).append(count);
+        values = values.concat(protobuf.bytes_field(4, protobuf.string_field(1, s.values[k])));
+        count += 1;
+      }
+    }
+    features = features.concat(protobuf.bytes_field(2, protobuf.bytes_field(2, packed(tags)).concat(protobuf.varint_field(3, 2i64)).concat(protobuf.bytes_field(4, packed(commands(s.points))))));
+  }
+  let keys: u8[] = [];
+  for k in KEYS {
+    keys = keys.concat(protobuf.string_field(3, k));
+  }
+  protobuf.bytes_field(3, protobuf.string_field(1, "roads").concat(features).concat(keys).concat(values).concat(protobuf.varint_field(5, 4096i64)).concat(protobuf.varint_field(15, 2i64)))
+}
+
+// The layer of the roads of a tile.
+pub function layer(streets: Street[]): mvt.Layer {
+  mvt.decode(tile(streets)).unwrap_or([])[0]
+}
+
+const NOWHERE: pmtiles.Span = pmtiles.Span { offset: 0i64, len: 0i64 };
+
+// The side of the tile in degrees.
+const SIDE: f64 = 0.0109863;
+
+// The bytes of a map file with the tile of the town.
+pub function file(): u8[] {
+  let data = tile(town());
+  let z = graph.LEVEL;
+  let h = pmtiles.Header { root: NOWHERE, metadata: NOWHERE, leaves: NOWHERE, tiles: NOWHERE, directories: pmtiles.Plain, contents: pmtiles.Plain, kind: pmtiles.Mvt, min_zoom: z, max_zoom: z, west: 0.0, south: -SIDE, east: SIDE, north: 0.0, center_zoom: z, center_longitude: SIDE / 2.0, center_latitude: -SIDE / 2.0 };
+  let tiles = pmtiles.Directory { ids: [pmtiles.tile_id(z, MIDDLE, MIDDLE)], runs: [1], lens: [data.len()], offsets: [0i64] };
+  pmtiles.head(h, tiles, "{\"attribution\":\"Fern Town\"}".bytes()).concat(data)
+}

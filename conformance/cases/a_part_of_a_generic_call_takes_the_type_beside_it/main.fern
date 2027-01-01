@@ -1,0 +1,48 @@
+import "std/option";
+
+// A number that a part of a generic call gives takes the type of the value
+// beside it: in an array, at an argument, and in the receiver of a method.
+
+struct Box[T] { v: T }
+
+function ident[T](a: T): T {
+  a
+}
+
+function last[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  let big: i64 = 5000000000;
+  let small: u8 = 250;
+  // An element of an array.
+  let wide = [ident((2, 1)).0, big];
+  print(wide[0] + big);
+  let bytes = [small, ident([10, 1])[0]];
+  print(bytes[1] + small);
+  let nested = [small, (ident((10, 1)), 1).0.0];
+  print(nested[1] + small);
+  let sum = [small, ident((9, 1)).0 + 1];
+  print(sum[1] + small);
+  // An argument beside a typed one.
+  print(last((big, 1), ident((2, 1))).0 + big);
+  print(last(((2, 1), 1).0, (big, 1)).0 + big);
+  print(last([big, 1], ident([2, 1]))[0] + big);
+  print(last((small, 1), ident((10, 1))).0 + small);
+  last(Some((2, 1)), Some((big, 1)));
+  last((Some(2), 1), (Some(big), 1));
+  let some = last(Some((big, 1)), Some(ident((2, 1))));
+  print(some.unwrap_or((1, 1)).0 + big);
+  // The receiver of a method.
+  print(Some(ident((2, 1)).0).unwrap_or(4) + 5000000000);
+  print(Some(ident(Box { v: 2 }).v).unwrap_or(4) + 5000000000);
+  print(Some(ident(2) + 1).unwrap_or(4) + 5000000000);
+  let r: i64 = Some(-ident([2, 1])[0]).unwrap_or(4);
+  print(r + big);
+  let byte: u8 = Some((250, 1).0).unwrap_or(4);
+  print(byte + 10);
+  let kept = Some(ident(2) + 1);
+  print(kept.unwrap_or(4) + 5000000000);
+  0
+}

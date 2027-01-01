@@ -1,4 +1,5 @@
 import "std/async";
+import "std/builder";
 import "std/reactor";
 import "std/poll";
 import "std/i32";
@@ -7,33 +8,66 @@ import "std/errno";
 import "std/tls/handshake";
 import "std/tls/ktls";
 
-function udp_address(ip: u8[], port: i32): net.SocketAddr {
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_listen_any(port: i32): Socket {
+  return net_open(net.listen_with(port, net.listen_options()));
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
   if (ip.len() == 4) { return net.socket_addr(net.V4(ip), port); }
   return net.socket_addr(net.V6(ip), port);
 }
 
-function udp_errno(e: net.NetError): i32 {
+function net_errno(e: net.NetError): i32 {
   return 0 - errno.to_host(e.errno());
 }
 
-function udp_open(r: Result[Socket, net.NetError]): Socket {
+function net_open(r: Result[Socket, net.NetError]): Socket {
   match (r) {
     Ok(s) => { return s; },
-    Err(e) => { unsafe { return __socket_from_fd(udp_errno(e)); } },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } },
   }
 }
 
-function udp_count(r: Result[i32, net.NetError]): i32 {
+function net_count(r: Result[i32, net.NetError]): i32 {
   match (r) {
     Ok(n) => { return n; },
-    Err(e) => { return udp_errno(e); },
+    Err(e) => { return net_errno(e); },
   }
 }
 
-function udp_done(r: Result[(), net.NetError]): i32 {
+function net_done(r: Result[(), net.NetError]): i32 {
   match (r) {
     Ok(_) => { return 0; },
-    Err(e) => { return udp_errno(e); },
+    Err(e) => { return net_errno(e); },
   }
 }
 
@@ -43,53 +77,52 @@ function text(b: u8[], n: i32): string {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
+  let ls: Socket = net_listen(lo, 0, 16, false);
   print(f"listen ok: {ls.fd >= 0}");
-  let port: i32 = tcp_local_port(ls);
+  let port: i32 = net_port(ls);
   print(f"port ok: {port > 0}");
   print(f"pollable ok: {poll.socket(ls.fd).token >= 0}");
-  let c: Socket = tcp_connect_with(lo, port, false);
+  let c: Socket = net_dial(lo, port, false);
   print(f"connect ok: {c.fd >= 0}");
-  let s: Socket = tcp_accept(ls);
+  let s: Socket = net_accept(ls);
   print(f"accept ok: {s.fd >= 0}");
-  print(f"nodelay: {tcp_socket_ctl(c, 1, 1)}");
-  print(f"send: {tcp_send_bytes(c, "hello ".bytes())}");
-  print(f"send_bytes: {tcp_send_bytes(c, [119u8, 111u8, 114u8, 108u8, 100u8])}");
-  let h: usize = buf_new(8);
-  buf_push(h, "!!buf");
-  print(f"send_buf: {tcp_send_buf(c, h, 2)}");
-  buf_free(h);
+  print(f"nodelay: {net_done(net.set_nodelay(c, true))}");
+  print(f"send: {net_write(c, "hello ".bytes())}");
+  print(f"send_bytes: {net_write(c, [119u8, 111u8, 114u8, 108u8, 100u8])}");
+  let h = builder.new(8);
+  h.push("!!buf");
+  print(f"send_buf: {net_count(net.write_builder(c, h, 2))}");
   print(f"poll ready: {poll.wait([s.fd], 1000)}");
   let got: string = "";
   let b: u8[] = __alloc_u8(64);
   while (got.len() < 14) {
-    let n: i32 = tcp_recv_into(s, b);
+    let n: i32 = net_read(s, b);
     if (n <= 0) {
       break;
     }
     got = got + text(b, n);
   }
   print("recv: " + got);
-  print(f"close c: {tcp_close(c)}");
-  print(f"close s: {tcp_close(s)}");
-  print(f"close ls: {tcp_close(ls)}");
-  let ls2: Socket = tcp_listen(0);
+  print(f"close c: {net_close(c)}");
+  print(f"close s: {net_close(s)}");
+  print(f"close ls: {net_close(ls)}");
+  let ls2: Socket = net_listen_any(0);
   print(f"listen0 ok: {ls2.fd >= 0}");
-  let p2: i32 = tcp_local_port(ls2);
-  let c2: Socket = tcp_connect_with(lo, p2, false);
+  let p2: i32 = net_port(ls2);
+  let c2: Socket = net_dial(lo, p2, false);
   print(f"connect ok: {c2.fd >= 0}");
-  let s2: Socket = tcp_accept(ls2);
-  print(f"sendfile bad fd: {tcp_sendfile(c2, 0 - 1, 4) < 0}");
-  print(f"close: {tcp_close(c2)} {tcp_close(s2)} {tcp_close(ls2)}");
-  let u: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
+  let s2: Socket = net_accept(ls2);
+  print(f"sendfile bad fd: {net_count(net.send_file(c2, 0 - 1, 4)) < 0}");
+  print(f"close: {net_close(c2)} {net_close(s2)} {net_close(ls2)}");
+  let u: Socket = net_open(net.udp_socket(net_address(lo, 0)));
   print(f"udp_bind ok: {u.fd >= 0}");
-  let up: i32 = tcp_local_port(u);
-  print(f"udp_sendto: {udp_count(net.send_to(u, "to-self".bytes(), udp_address(lo, up)))}");
-  print(f"udp_sendto_bytes: {udp_count(net.send_to(u, [9u8], udp_address(lo, up)))}");
-  let u2: Socket = udp_open(net.udp_socket_with(udp_address(lo, 0), true));
+  let up: i32 = net_port(u);
+  print(f"udp_sendto: {net_count(net.send_to(u, "to-self".bytes(), net_address(lo, up)))}");
+  print(f"udp_sendto_bytes: {net_count(net.send_to(u, [9u8], net_address(lo, up)))}");
+  let u2: Socket = net_open(net.udp_socket_with(net_address(lo, 0), true));
   print(f"udp_bind_with ok: {u2.fd >= 0}");
-  print(f"udp_connect: {udp_done(net.set_peer(u2, udp_address(lo, up)))}");
-  print(f"udp close: {tcp_close(u)} {tcp_close(u2)}");
+  print(f"udp_connect: {net_done(net.set_peer(u2, net_address(lo, up)))}");
+  print(f"udp close: {net_close(u)} {net_close(u2)}");
   unsafe {
     print(f"ktls: {ktls.install(__socket_from_fd(0), handshake.KernelKeys { transmit: [0u8], receive: [] }) < 0}");
   }

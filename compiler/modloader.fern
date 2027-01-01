@@ -284,40 +284,38 @@ function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: 
 }
 
 function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Option[string], string] {
-  let kind = fern_toml.dep_kind(m, name);
-  if kind.len() == 0 {
+  let Some(kind) = fern_toml.dep_kind(m, name) else {
     return Ok(None);
-  }
+  };
   match vendor_dir(dir, name) {
     Some(vd) => {
       return Ok(Some(vd));
     },
     None => {}
   }
-  if kind == "path" {
-    match fern_toml.dep_path(m, name) {
-      Some(dp) => {
+  match kind {
+    fern_toml.PathDep => {
+      if let Some(dp) = fern_toml.dep_path(m, name) {
         return Ok(Some(dir + dp + "/"));
-      },
-      None => {}
-    }
-  } else if kind == "workspace" {
-    return Ok(workspace_member_dir(dir, name));
-  } else if kind == "version" {
-    match locked_dir(dir, name, fern_toml.dep_version(m, name)) {
-      Ok(dd) => {
-        return Ok(Some(dd));
-      },
-      Err(message) => {
-        return Err(message);
       }
-    }
-  } else if kind == "url" {
-    match fern_toml.dep_hash(m, name) {
-      Some(h) => {
+    },
+    fern_toml.WorkspaceDep => {
+      return Ok(workspace_member_dir(dir, name));
+    },
+    fern_toml.VersionDep => {
+      match locked_dir(dir, name, fern_toml.dep_version(m, name)) {
+        Ok(dd) => {
+          return Ok(Some(dd));
+        },
+        Err(message) => {
+          return Err(message);
+        }
+      }
+    },
+    fern_toml.UrlDep => {
+      if let Some(h) = fern_toml.dep_hash(m, name) {
         return Ok(store_dir(h));
-      },
-      None => {}
+      }
     }
   }
   Ok(None)
@@ -1044,5 +1042,10 @@ pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
   for f in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...f, stdlib: path });
   }
-  ast.Module { ...mod, funcs: funcs }
+  // An impl in another module inherits the default methods of a trait.
+  let traits: ast.TraitDecl[] = [];
+  for td in mod.trait_decls {
+    traits = traits.append(ast.TraitDecl { ...td, methods: td.methods.map((m: ast.FuncDecl): ast.FuncDecl => ast.FuncDecl { ...m, stdlib: path }) });
+  }
+  ast.Module { ...mod, funcs: funcs, trait_decls: traits }
 }

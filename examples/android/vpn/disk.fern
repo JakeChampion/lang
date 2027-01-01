@@ -1,0 +1,14 @@
+// A write of a whole file. The file has the old contents or the new ones
+// at each time, so a pump that starts during a write reads a whole list.
+import "std/filesystem";
+import "std/result";
+
+pub function write(path: string, bytes: u8[]): bool {
+  let part = path + ".part";
+  let Ok(w) = filesystem.writer(part) else {
+    return false;
+  };
+  let wrote = w.write_bytes(bytes).is_ok();
+  let closed = w.close().is_ok();
+  wrote && closed && filesystem.replace(part, path).is_ok()
+}

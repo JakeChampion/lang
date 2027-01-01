@@ -3,6 +3,7 @@
 //
 // std/android/nfc has JNI methods, so a program for the host cannot import
 // this module. tags_check.fern checks it in a shared library.
+import "std/android";
 import "std/android/nfc";
 import "std/jni";
 import "./reader";
@@ -103,7 +104,7 @@ function link(l: tag.Link): nfc.Link {
 
 // What the app asks of the phone. A phone with no NFC has no adapter, and
 // then the reader mode does not start.
-pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
+pub function device(ctx: android.App, adapter: Option[nfc.Adapter]): tag.Device {
   let release = (held: jni.Global): () => nfc.release(ctx, nfc.Tag { held: held });
   let Some(a) = adapter else {
     return tag.Device {

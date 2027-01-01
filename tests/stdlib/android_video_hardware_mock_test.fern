@@ -1,3 +1,4 @@
+import "std/android/native_window";
 import "std/android/video";
 import "std/android/video/capabilities";
 import "std/android/video/muxer";
@@ -200,7 +201,7 @@ function fallback(): i32 {
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   mode(0);
   jni_mode(0);
-  let Ok(selected) = video.open_preferred(jni_env(), 29, config(), 123 as usize, limits) else {
+  let Ok(selected) = video.open_preferred(jni_env(), 29, config(), unsafe { native_window.from_raw(123 as usize) }, limits) else {
     return 201;
   };
   if selected.info.implementation != capabilities.Software || selected.attempts.len() != 1 || selected.attempts[0].error != frame.Platform {
@@ -217,7 +218,7 @@ function fallback(): i32 {
   let Ok(infos) = capabilities.discover(jni_env(), 29, request, capabilities.default_limits()) else {
     return 205;
   };
-  let Ok(hardware) = video.open_selected(config(), 123 as usize, request, infos, capabilities.HardwareOnly, limits) else {
+  let Ok(hardware) = video.open_selected(config(), unsafe { native_window.from_raw(123 as usize) }, request, infos, capabilities.HardwareOnly, limits) else {
     return 206;
   };
   if hardware.info.implementation != capabilities.Hardware {
@@ -233,7 +234,7 @@ function fallback(): i32 {
       return 209;
     }
   }
-  let Ok(software) = video.fallback_to_software(config(), 123 as usize, hardware, infos, limits) else {
+  let Ok(software) = video.fallback_to_software(config(), unsafe { native_window.from_raw(123 as usize) }, hardware, infos, limits) else {
     return 210;
   };
   if software.info.implementation != capabilities.Software {
@@ -246,7 +247,7 @@ function fallback(): i32 {
     return 213;
   }
   mode(0);
-  match video.open_selected(config(), 123 as usize, request, infos, capabilities.HardwareOnly, limits) {
+  match video.open_selected(config(), unsafe { native_window.from_raw(123 as usize) }, request, infos, capabilities.HardwareOnly, limits) {
     Err(failure) => {
       if failure.attempts.len() != 1 || failure.error != frame.Unsupported {
         return 214;
@@ -266,7 +267,7 @@ function low_latency(): i32 {
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   mode(0);
   jni_mode(0);
-  let Ok(plain) = video.open_preferred(jni_env(), 28, config(), 123 as usize, limits) else {
+  let Ok(plain) = video.open_preferred(jni_env(), 28, config(), unsafe { native_window.from_raw(123 as usize) }, limits) else {
     return 1001;
   };
   if plain.info.name != "c2.android.avc.decoder" || plain.attempts.len() != 1 || tuning_keys() != 0 {
@@ -278,7 +279,7 @@ function low_latency(): i32 {
   let vendor = video.FormatKey { name: "vendor.qti-ext-dec-low-latency.enable", value: 1 };
   let fast = video.Config { ...config(), low_latency: true, realtime: true, operating_rate: 120, keys: [vendor] };
   jni_mode(0);
-  let Ok(selected) = video.open_preferred(jni_env(), 28, fast, 123 as usize, limits) else {
+  let Ok(selected) = video.open_preferred(jni_env(), 28, fast, unsafe { native_window.from_raw(123 as usize) }, limits) else {
     return 1004;
   };
   if selected.info.name != "c2.android.avc.decoder" || selected.attempts.len() != 0 || tuning_keys() != 4 {
@@ -289,7 +290,7 @@ function low_latency(): i32 {
   };
   let bad = [video.Config { ...fast, operating_rate: -1 }, video.Config { ...fast, keys: [video.FormatKey { name: "low-latency", value: 1 }] }, video.Config { ...fast, keys: [vendor, vendor] }, video.Config { ...fast, keys: [video.FormatKey { name: "", value: 1 }] }, video.Config { ...fast, keys: [video.FormatKey { name: "a\x00b", value: 1 }] }];
   for config in bad {
-    match video.open(config, 123 as usize, limits) {
+    match video.open(config, unsafe { native_window.from_raw(123 as usize) }, limits) {
       Err(frame.Header) => {},
       _ => {
         return 1007;
@@ -300,7 +301,7 @@ function low_latency(): i32 {
   for i in 0..video.MAX_FORMAT_KEYS + 1 {
     many = many.append(video.FormatKey { name: "vendor.key." + i.to_string(), value: 1 });
   }
-  match video.open(video.Config { ...fast, keys: many }, 123 as usize, limits) {
+  match video.open(video.Config { ...fast, keys: many }, unsafe { native_window.from_raw(123 as usize) }, limits) {
     Err(frame.Header) => {},
     _ => {
       return 1008;
@@ -566,7 +567,7 @@ function extract(): i32 {
   let Ok(infos) = capabilities.discover(jni_env(), 29, request, capabilities.default_limits()) else {
     return 506;
   };
-  let Ok(selected) = video.select_format(format, 123 as usize, request, infos, capabilities.PreferHardware, limits) else {
+  let Ok(selected) = video.select_format(format, unsafe { native_window.from_raw(123 as usize) }, request, infos, capabilities.PreferHardware, limits) else {
     return 507;
   };
   let Ok(_) = format.close() else {
@@ -629,7 +630,7 @@ function extract(): i32 {
     let Ok(r) = extractor.open(77, 0i64, 100i64, 512) else {
       return 524;
     };
-    let Ok(d) = video.open(config(), 123 as usize, limits) else {
+    let Ok(d) = video.open(config(), unsafe { native_window.from_raw(123 as usize) }, limits) else {
       return 525;
     };
     let Ok(Some(input)) = d.input(1i64) else {
@@ -661,7 +662,7 @@ function playback(): i32 {
   mode(16);
   jni_mode(0);
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 512 };
-  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
+  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, limits) else {
     return 601;
   };
   let paused = p.pause(9876543210i64);
@@ -712,7 +713,7 @@ function playback(): i32 {
     return 610;
   }
   mode(10);
-  let Ok(hw) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
+  let Ok(hw) = player.open(jni_env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, limits) else {
     return 611;
   };
   if hw.info.implementation != capabilities.Hardware {
@@ -750,7 +751,7 @@ function scheduled_output(): i32 {
   for delayed in [false, true] {
     mode(17);
     jni_mode(0);
-    let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
+    let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, limits) else {
       return 701;
     };
     for _ in 0..4 {
@@ -820,7 +821,7 @@ function playback_output_limit(): i32 {
   mode(16);
   jni_mode(0);
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 512 };
-  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
+  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, limits) else {
     return 801;
   };
   output_format(32, 8, 15, 7);
@@ -859,7 +860,7 @@ function recovery_source(rendered: bool, paused: bool): Result[player.Player, i3
   allow_hardware();
   jni_mode(0);
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 512 };
-  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
+  let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, limits) else {
     return Err(901);
   };
   if p.info.implementation != capabilities.Hardware {

@@ -270,6 +270,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-counter.apk -apk-key "$key" examples/android/counter/app.fern
           ./bin/fern -apk dist/apk/fern-todo.apk -apk-key "$key" examples/android/todo/app.fern
           ./bin/fern -apk dist/apk/fern-dim.apk -apk-key "$key" examples/android/dim/app.fern
+          ./bin/fern -apk dist/apk/fern-vpn.apk -apk-key "$key" examples/android/vpn/app.fern
           ./bin/fern -apk dist/apk/fern-fluid.apk -apk-key "$key" examples/android/fluid/app.fern
           ./bin/fern -apk dist/apk/fern-native.apk -apk-key "$key" -apk-package dev.fern.native -apk-label "Fern Native" examples/android/native/app.fern
           ./bin/fern -apk dist/apk/fern-walkie.apk -apk-key "$key" examples/android/walkie/app.fern
@@ -292,6 +293,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-gb.apk -apk-key "$key" examples/android/gb/app.fern
           ./bin/fern -apk dist/apk/fern-scan.apk -apk-key "$key" examples/android/scan/app.fern
           ./bin/fern -apk dist/apk/fern-read.apk -apk-key "$key" examples/android/read/app.fern
+          ./bin/fern -apk dist/apk/fern-map.apk -apk-key "$key" examples/android/map/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
           ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
@@ -450,6 +452,7 @@ jobs:
             | GB, an emulator of a game console   | `fern-gb.apk`          |
             | A scanner of codes and documents    | `fern-scan.apk`        |
             | A reader of EPUB and PDF files      | `fern-read.apk`        |
+            | A map of the world and of regions   | `fern-map.apk`         |
             | A language model on the phone       | `fern-ask.apk`         |
             | A keyboard with voice-to-text       | `fern-dictate.apk`     |
             | Stopwatch                           | `fern-stopwatch.apk`   |
@@ -457,6 +460,7 @@ jobs:
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
             | A to-do list with a text field      | `fern-todo.apk`        |
             | A darker screen with a colour       | `fern-dim.apk`         |
+            | A blocker of ads, and WireGuard     | `fern-vpn.apk`         |
             | A fluid simulation on the GPU       | `fern-fluid.apk`       |
             | The smallest NativeActivity         | `fern-native.apk`      |
 

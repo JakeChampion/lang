@@ -13,7 +13,9 @@ import "./paint";
 import "./session";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -43,7 +45,7 @@ function lock(window: usize): draw.Frame {
 // Starts the shell in the directory of the data of the app. The shell
 // gets the name of the terminal that the sequences of grid.fern agree
 // with.
-function open(ctx: usize, rows: i32, cols: i32): Result[session.Session, IoError] {
+function open(ctx: android.App, rows: i32, cols: i32): Result[session.Session, IoError] {
   let home = android.data_dir(ctx);
   let env = ["TERM=xterm-256color", "COLORTERM=truecolor", "HOME=" + home, "TMPDIR=" + android.cache_dir(ctx)];
   let opened = session.open_in(SHELL, [], env, home, rows, cols, SCROLLBACK);
@@ -61,7 +63,7 @@ function watch(fd: i32): () {
   }
 }
 
-function device(ctx: usize): control.Device {
+function device(ctx: android.App): control.Device {
   control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
@@ -81,13 +83,14 @@ function device(ctx: usize): control.Device {
 
 // The painter with the fixed-width font of the device, at the text size
 // of the settings of the person.
-function painter(ctx: usize): paint.Painter {
+function painter(ctx: android.App): paint.Painter {
   let px = (TEXT_SP as f64 * (android.density(ctx) as f64) / 160.0 * android.font_scale(ctx)) as i32;
   let fs = text.system(ctx, FAMILY, [400, 700]);
   paint.new(fs, if px < 8 { 8 } else { px }, text.system_fallbacks(ctx, FAMILY))
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = control.new(device(ctx), painter(ctx));
   let last = android.run(ctx, first, (own a: control.App, e: android.Event): control.App => control.step(a, e), (a: control.App): i32 => control.timeout(a));
   let status = control.close(last);

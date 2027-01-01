@@ -2,6 +2,7 @@ import "./ast";
 import "./util";
 import "./parser";
 import "./derive";
+import "./sharednodes";
 import "./builtinenums";
 import "./defaultargs";
 import "./typeinfer";
@@ -36,7 +37,7 @@ pub function no_member_paths(): MemberPaths {
   MemberPaths { methods: util.name_index([]), types: util.name_index([]) }
 }
 
-pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], paths: MemberPaths, consts: util.NameIndex }
+pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], paths: MemberPaths, consts: util.NameIndex, shared: sharednodes.SharedNodes }
 
 function imported_enum_prefix(name: string, ctx: RewriteCtx): string {
   for en in ctx.imported_enums {
@@ -423,7 +424,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
     return entry;
   };
   let init_index = top_fn_index(entry, "init");
-  let init_kind = 0;
+  let init_kind = typeref.ReturnsNothing;
   let init_args: ast.Expr[] = [];
   let qual = ast.std_qualifier(entry, "serve");
   if let Some(ii) = init_index {
@@ -439,7 +440,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
       init_args = [plat];
     }
   }
-  let returns_state = init_kind == 1 || init_kind == 3;
+  let returns_state = init_kind == typeref.ReturnsState || init_kind == typeref.ReturnsBoth;
   let takes_state = entry.funcs[hi].params.len() == 3;
   if returns_state != takes_state {
     return entry;
@@ -457,13 +458,13 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
   let body: ast.Stmt[] = [];
   let opts: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" });
   let state: ast.Expr = init_call;
-  if init_kind == 3 {
-    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, sig: None, destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), is_const: false, header: false, lit_until: [] }));
+  if init_kind == typeref.ReturnsBoth {
+    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, sig: None, destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), is_const: false, header: false, lit_until: [], init_ty: "" }));
     opts = ast.ExprIdent(ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
     state = ast.ExprIdent(ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  } else if init_kind == 2 {
+  } else if init_kind == typeref.ReturnsConfig {
     opts = init_call;
-  } else if init_index.is_some() && init_kind == 0 {
+  } else if init_index.is_some() && init_kind == typeref.ReturnsNothing {
     body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: ast.NoOp }));
   }
   let supervised = platforms.has_capability(target, "proc");
@@ -607,7 +608,7 @@ function serve_ref(qual: string, name: string): ast.Expr {
   if qual.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   }
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function import_prefixes(mod: ast.Module, ids: string[], pfxs: string[]): string[] {
@@ -927,7 +928,7 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   for i in 1..c.args.len() {
     rest = rest.append(c.args[i]);
   }
-  let callee = ast.ExprFieldAccess { ...fa, obj: c.args[0], ty: "" };
+  let callee = ast.ExprFieldAccess { ...fa, obj: c.args[0], ty: "", obj_ty: "" };
   Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: rest }))
 }
 
@@ -1099,7 +1100,7 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         sig: rewrite_sig(v.sig, ctx),
         destr: rewrite_destr(v.destr, ctx),
         is_const: v.is_const, header: v.header,
-        lit_until: v.lit_until,
+        lit_until: v.lit_until, init_ty: "",
       });
     },
     ast.StmtReturn(r) => {
@@ -1112,13 +1113,18 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
       return ast.StmtAssign(ast.StmtAssign { ...a, value: rewrite_expr(a.value, ctx) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf(ast.StmtIf {
+      if let Some(done) = ctx.shared.result(st) {
+        return done;
+      }
+      // The arms as written go first: a body has the names of its own arm only.
+      let sugar = rewrite_match_sugar(f.sugar, ctx);
+      return ctx.shared.keep(st, ast.StmtIf(ast.StmtIf {
         ...f,
         cond: rewrite_expr(f.cond, ctx),
         then_body: rewrite_block(f.then_body, ctx),
         else_body: rewrite_block(f.else_body, ctx),
-        sugar: rewrite_match_sugar(f.sugar, ctx),
-      });
+        sugar: sugar,
+      }));
     },
     ast.StmtWhile(w) => {
       return ast.StmtWhile(ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop });
@@ -1136,7 +1142,11 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
       });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: rewrite_match_arms(m.sugar, ctx) });
+      if let Some(done) = ctx.shared.result(st) {
+        return done;
+      }
+      let sugar = rewrite_match_arms(m.sugar, ctx);
+      return ctx.shared.keep(st, ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: sugar }));
     },
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line });
@@ -1287,7 +1297,7 @@ function rewrite_module_bodies(mod: ast.Module, ctx: RewriteCtx): ast.Module {
     if fd.receiver_type == "" {
       new_name = mangle_bare(fd.name, ctx);
     }
-    let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(fd)) };
+    let bctx = RewriteCtx { ...tctx, shared: sharednodes.shared_nodes(), locals: util.name_layers(param_names(fd)) };
     let bound_modules: string[] = [];
     for module in fd.bound_modules {
       if module.len() == 0 {
@@ -1443,7 +1453,7 @@ pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], s
   }
   let shadows = builtin_shadows(mod);
   let (names, prefixes) = rewrite_imports(mod, ids, pfxs);
-  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, paths: paths, consts: consts };
+  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, paths: paths, consts: consts, shared: sharednodes.shared_nodes() };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1479,7 +1489,7 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
     return mod;
   }
   let empty: string[] = [];
-  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, paths: no_member_paths(), consts: util.name_index(empty) };
+  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, paths: no_member_paths(), consts: util.name_index(empty), shared: sharednodes.shared_nodes() };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1540,6 +1550,7 @@ function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string
     own_variants: variant_names(mod),
     paths: paths,
     consts: consts,
+    shared: sharednodes.shared_nodes(),
   }
 }
 
@@ -1560,7 +1571,7 @@ function module_trait_defaults(mod: ast.Module, ctx: RewriteCtx, acc: TraitDefau
     for m in td.methods {
       if m.body.len() > 0 {
         let tctx = with_type_params(with_type_params(ctx, td.type_params), m.all_type_params);
-        let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(m)) };
+        let bctx = RewriteCtx { ...tctx, shared: sharednodes.shared_nodes(), locals: util.name_layers(param_names(m)) };
         let rm = ast.FuncDecl { ...m, params: rewrite_params(m.params, bctx), ret_type: rewrite_type_name(m.ret_type, tctx), ret_sig: rewrite_sig(m.ret_sig, tctx), body: rewrite_block(m.body, bctx), module: ctx.prefix };
         acc = acc.append(TraitDefaultIn { key: ctx.prefix + "." + td.name, params: td.type_params, consts: td.const_params, method: rm });
       }

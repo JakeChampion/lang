@@ -39,15 +39,15 @@ func TestClockBuiltinsAreStdlibOnly(t *testing.T) {
 // A program reaches the signal builtins through std/signal.
 func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ builtin, args, wrapper string }{
-		{"signal_catch", "10", "signal.catch(10)"},
-		{"signal_catch_interrupting", "10", "signal.catch_interrupting(10)"},
-		{"signal_default", "10", "signal.default(10)"},
-		{"signal_disposition", "10", "signal.disposition(10)"},
-		{"signal_ignore", "10", "signal.ignore(10)"},
+		{"signal_catch", "10", "signal.catch(signal.sigusr1())"},
+		{"signal_catch_interrupting", "10", "signal.catch_interrupting(signal.sigusr1())"},
+		{"signal_default", "10", "signal.default(signal.sigusr1())"},
+		{"signal_disposition", "10", "signal.disposition(signal.sigusr1())"},
+		{"signal_ignore", "10", "signal.ignore(signal.sigusr1())"},
 		{"signal_mask", "0, 0 as i64", "signal.blocked()"},
-		{"signal_raise", "10", "signal.raise(10)"},
-		{"signal_send", "1, 0", "signal.send(1, 0)"},
-		{"signal_taken", "10", "signal.taken(10)"},
+		{"signal_raise", "10", "signal.raise(signal.sigusr1())"},
+		{"signal_send", "1, 0", "signal.probe(1)"},
+		{"signal_taken", "10", "signal.taken(signal.sigusr1())"},
 	} {
 		t.Run(tc.builtin, func(t *testing.T) {
 			err := checkSource(t, "function main(): i32 { let _ = "+tc.builtin+"("+tc.args+"); return 0; }")
@@ -88,11 +88,24 @@ func TestLocalSocketBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
-// A program reaches UDP through std/net.
-func TestUdpBuiltinsAreStdlibOnly(t *testing.T) {
-	const params = "s: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
+// A program reaches these socket builtins through std/net.
+func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
+	const params = "s: Socket, own c: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
 	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
 	for _, tc := range []struct{ call, wrapper string }{
+		{"tcp_listen(0).fd", "net.listen_with(0, net.listen_options())"},
+		{"tcp_listen_with(a, 0, 4, false).fd", "net.listen_at(a, net.listen_options())"},
+		{"tcp_connect_with(a, 1, false).fd", "net.connect(a)"},
+		{"tcp_accept(s).fd", "net.accept(s)"},
+		{"tcp_local_port(s)", "net.local_port(s)"},
+		{"tcp_recv_into(s, b)", "net.read(s, b)"},
+		{"tcp_send_bytes(s, b)", "net.write(s, b)"},
+		{"tcp_close(c)", "net.close(c)"},
+		{"tcp_accept_with(s, true).fd", "net.accept_with(s, true)"},
+		{"tcp_addr_into(s, true, b)", "net.addr_into(s, true, b)"},
+		{"tcp_send_buf(s, 0 as usize, 0)", "net.write_buf(s, 0 as usize, 0)"},
+		{"tcp_sendfile(s, 0, 1)", "net.send_file(s, 0, 1)"},
+		{"tcp_socket_ctl(s, 1, 1)", "net.set_nodelay(s, true)"},
 		{"udp_bind(a, 0).fd", "net.udp_socket(a)"},
 		{"udp_bind_shared(a, 0).fd", "net.udp_socket_shared(a)"},
 		{"udp_bind_with(a, 0, true).fd", "net.udp_socket_with(a, true)"},
@@ -284,6 +297,16 @@ func TestXattrBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
+// A program keeps a secret in pages of its own through std/crypto/secret.
+func TestSecretPageBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, call := range []string{"secret_map(4096i64)", "secret_lock(0i64, 4096i64)", "secret_unmap(0i64, 4096i64)"} {
+		err := checkSource(t, "function main(): i32 { unsafe { let _ = "+call+"; } return 0; }")
+		if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "secret.new from \"std/crypto/secret\"") {
+			t.Errorf("%s: want E097 naming secret.new, got %v", call, err)
+		}
+	}
+}
+
 // A program reads the facts of a file system, and changes its entries, through
 // std/filesystem.
 func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
@@ -310,6 +333,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`open_writer("p")`, `filesystem.writer("p")`},
 		{`read_file("p")`, `filesystem.read("p")`},
 		{`read_file_bytes("p")`, `filesystem.read_bytes("p")`},
+		{`write_file("p", "x")`, `filesystem.write("p", "x")`},
+		{`write_file_bytes("p", [1u8])`, `filesystem.write_bytes("p", [1u8])`},
 		{`stat("p")`, `filesystem.metadata("p")`},
 		{`lstat("p")`, `filesystem.link_metadata("p")`},
 		{`rename("p", "q")`, `filesystem.replace("p", "q")`},
@@ -482,8 +507,8 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 		{`ring_new(8)`, `d.io_uring()`},
 		{`ring_ctl(0i64, 1, 0, 0)`, `d.watch(3, 1)`},
 		{`ring_wait(0i64, [0, 0], 0)`, `d.wait_into([0, 0], None)`},
-		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(tcp_listen(0), [0u8])`},
-		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(tcp_listen(0), [0u8], 0)`},
+		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(s, [0u8])`},
+		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(s, [0u8], 0)`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -491,7 +516,7 @@ func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
 			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
 				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
 			}
-			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction main(): i32 { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; return 0; }")
+			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction f(s: Socket): () { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; }\nfunction main(): i32 { return 0; }")
 			if err == nil {
 				_, err = Check(prog)
 			}

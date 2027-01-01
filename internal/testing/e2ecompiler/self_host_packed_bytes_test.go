@@ -137,7 +137,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("pk")) {
         Ok(dir) => {
             let path: string = dir + "/bytes.bin";
-            match (write_file_bytes(path, [1 as u8, 2 as u8, b'x', b'y', b'z', 255 as u8])) { Ok(_) => {}, Err(e) => { print("write err"); } }
+            match (filesystem.write_bytes(path, [1 as u8, 2 as u8, b'x', b'y', b'z', 255 as u8])) { Ok(_) => {}, Err(e) => { print("write err"); } }
             match (filesystem.read_bytes(path)) {
                 Ok(bs) => {
                     let t: i32 = 0;
@@ -150,7 +150,7 @@ function main(): i32 {
             let j: i32 = 0;
             while (j < 10000) { big = big.append((j % 251) as u8); j = j + 1; }
             let big_path: string = dir + "/big.bin";
-            match (write_file_bytes(big_path, big)) { Ok(_) => {}, Err(e) => { print("big write err"); } }
+            match (filesystem.write_bytes(big_path, big)) { Ok(_) => {}, Err(e) => { print("big write err"); } }
             match (filesystem.read_bytes(big_path)) {
                 Ok(bs) => {
                     let t: i32 = 0;
@@ -196,7 +196,7 @@ function main(): i32 {
     let big: u8[] = [];
     let j: i32 = 0;
     while (j < 10000) { big = big.append((j % 251) as u8); j = j + 1; }
-    match (write_file_bytes("big.bin", big)) { Ok(_) => {}, Err(e) => { print("big write err"); } }
+    match (filesystem.write_bytes("big.bin", big)) { Ok(_) => {}, Err(e) => { print("big write err"); } }
     match (filesystem.read_bytes("big.bin")) {
         Ok(bs) => {
             let t: i32 = 0;

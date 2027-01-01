@@ -3,6 +3,63 @@
 // count above zero. Each place that holds the handle must keep the whole
 // word, or the builtin refuses a handle that is valid.
 
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_listen_any(port: i32): Socket {
+  return net_open(net.listen_with(port, net.listen_options()));
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
 struct Conn { id: i32, sock: Socket, tag: string }
 
 struct Pool { socks: Socket[], spare: Option[Socket] }
@@ -17,16 +74,16 @@ struct Local { n: i32 }
 
 impl Dialer for Local {
   function (self: Local) dial(port: i32): Socket {
-    return tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    return net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   }
 }
 
 function send(s: Socket): i32 {
-  return tcp_send_bytes(s, [7u8]);
+  return net_write(s, [7u8]);
 }
 
 function dial(port: i32): Socket {
-  return tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  return net_dial([127u8, 0u8, 0u8, 1u8], port, false);
 }
 
 function first[T](xs: T[]): T {
@@ -65,17 +122,17 @@ function ok(label: string, sent: i32): () {
 }
 
 function main(): i32 {
-  let ls: Socket = tcp_listen(0);
-  let port = tcp_local_port(ls);
+  let ls: Socket = net_listen_any(0);
+  let port = net_port(ls);
   // Three closes give the next descriptor number a close count of 3.
   for i in 0..3 {
     let c: Socket = dial(port);
-    let a: Socket = tcp_accept(ls);
-    tcp_close(a);
-    tcp_close(c);
+    let a: Socket = net_accept(ls);
+    net_close(a);
+    net_close(c);
   }
   let s: Socket = dial(port);
-  let peer: Socket = tcp_accept(ls);
+  let peer: Socket = net_accept(ls);
   let arr = [s];
   let grown: Socket[] = [];
   grown = grown.append(s);
@@ -87,7 +144,7 @@ function main(): i32 {
   let named: Slot = Named("n", s);
   let k = later(s);
   let viad: Socket = via(Local { n: 1 }, port);
-  let peer2: Socket = tcp_accept(ls);
+  let peer2: Socket = net_accept(ls);
   ok("local", send(s));
   ok("array", send(arr[0]));
   ok("grown", send(grown[0]));
@@ -118,7 +175,7 @@ function main(): i32 {
   for x in pool.socks {
     ok("loop", send(x));
   }
-  let closed: i32 = tcp_close(viad) + tcp_close(peer2) + tcp_close(s) + tcp_close(peer) + tcp_close(ls);
+  let closed: i32 = net_close(viad) + net_close(peer2) + net_close(s) + net_close(peer) + net_close(ls);
   print("closed " + closed.to_string());
   return 0;
 }

@@ -9,16 +9,17 @@ func TestAndroidImmersiveRestoresBars(t *testing.T) {
 	// These entries call the same private function as the focus callback.
 	src += `
 pub function focus(activity: usize): () { apply_system_bars(activity); }
-pub function mode(ctx: usize, on: bool): () { immersive(ctx, on); }
+pub function mode(raw: usize, on: bool): () { let ctx = unsafe { app_from_raw(raw) }; immersive(ctx, on); }
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32): () {
+pub function wire(raw: usize, activity: usize, read: i32, write: i32): () {
+  let ctx = unsafe { app_from_raw(raw) };
   unsafe {
-    Context.c_store_activity(ctx, activity);
-    Context.c_store_ui_read(ctx, read);
-    Context.c_store_ui_write(ctx, write);
+    Context.c_store_activity(ctx.raw(), activity);
+    Context.c_store_ui_read(ctx.raw(), read);
+    Context.c_store_ui_write(ctx.raw(), write);
   }
 }
-pub function requests(ctx: usize, read: i32): i32 { return on_ui_request(read, 0, ctx); }
+pub function requests(raw: usize, read: i32): i32 { let ctx = unsafe { app_from_raw(raw) }; return on_ui_request(read, 0, ctx.raw()); }
 `
 	const check = `#include <stdint.h>
 #include <stdio.h>

@@ -37,7 +37,7 @@ func HoldReuseAddrPort(t *testing.T) {
 // with reuse_port does not share the held port, and net.udp_socket_shared does.
 func UdpSharedProbe() string {
 	return `import "std/option";
-` + UdpImports + UdpCalls + `
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -57,17 +57,17 @@ function main(): i32 {
     let port: i32 = number(held);
     if (port <= 0) { return fail(1); }
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let alone: Socket = udp_open(net.udp_socket_with(udp_address(any, port), true));
+    let alone: Socket = net_open(net.udp_socket_with(net_address(any, port), true));
     if (alone.fd >= 0) { return fail(2); }
-    if (udp_open(net.udp_socket(udp_address(any, port))).fd >= 0) { return fail(3); }
-    let a: Socket = udp_open(net.udp_socket_shared(udp_address(any, port)));
+    if (net_open(net.udp_socket(net_address(any, port))).fd >= 0) { return fail(3); }
+    let a: Socket = net_open(net.udp_socket_shared(net_address(any, port)));
     if (a.fd < 0) { return fail(4); }
-    let b: Socket = udp_open(net.udp_socket_shared(udp_address(any, port)));
+    let b: Socket = net_open(net.udp_socket_shared(net_address(any, port)));
     if (b.fd < 0) { return fail(5); }
-    if (tcp_local_port(a) != port || tcp_local_port(b) != port) { return fail(6); }
+    if (net_port(a) != port || net_port(b) != port) { return fail(6); }
     let odd: u8[] = [1u8, 2u8, 3u8];
-    if (udp_open(net.udp_socket_shared(udp_address(odd, 0))).fd >= 0) { return fail(7); }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0) { return fail(8); }
+    if (net_open(net.udp_socket_shared(net_address(odd, 0))).fd >= 0) { return fail(7); }
+    if (net_close(a) != 0 || net_close(b) != 0) { return fail(8); }
     print("ok");
     return 42;
 }

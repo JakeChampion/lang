@@ -6,7 +6,7 @@ This module reads the tensors of a safetensors file.
 
 A safetensors file has three parts: the length of its header in 8 bytes, the header as JSON text, and the data of the tensors. `parse` reads the first two parts and checks each tensor entry against the length of the file. It reads no tensor data. `read` gives the values of one tensor as 32-bit floats. `tensors` gives all the tensors.
 
-The module reads tensors of F32, of F16 and of BF16. An F16 value is a 16-bit float of IEEE 754. A BF16 value is the high 16 bits of an F32 value.
+The module reads tensors of F32, of F16, of BF16 and of I64. An F16 value is a 16-bit float of IEEE 754. A BF16 value is the high 16 bits of an F32 value. An I64 value is a whole number, such as a position, and it becomes the nearest 32-bit float.
 
 `tensors` keeps a matrix of BF16 in the type of the file: `tensor.Tensor.half` has its bytes, and `data` is empty. Such a tensor uses half the memory of its 32-bit floats. Each other tensor has its values in `data`. `Entry.keeps_half` tells the two apart.
 
@@ -94,7 +94,7 @@ import "std/utf8";
 ```fern
 <<dtypes>>=
 // The type of the values of a tensor in the file.
-pub enum Dtype { F32, F16, BF16 }
+pub enum Dtype { F32, F16, BF16, I64 }
 
 // The number of bytes of one value.
 pub function (d: Dtype) width(): i32 {
@@ -107,6 +107,9 @@ pub function (d: Dtype) width(): i32 {
     },
     BF16 => {
       return 2;
+    },
+    I64 => {
+      return 8;
     }
   }
 }
@@ -122,6 +125,9 @@ pub function (d: Dtype) name(): string {
     },
     BF16 => {
       return "BF16";
+    },
+    I64 => {
+      return "I64";
     }
   }
 }
@@ -135,6 +141,9 @@ function dtype_of(name: string): Option[Dtype] {
   }
   if name == "BF16" {
     return Some(BF16);
+  }
+  if name == "I64" {
+    return Some(I64);
   }
   None
 }
@@ -483,6 +492,15 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dty
         let b = at + 2 * i;
         out = out.with(to + i, f32_from_bits(bytes[b] as i32 << 16 | bytes[b + 1] as i32 << 24));
       }
+    },
+    I64 => {
+      for i in 0..count {
+        let whole = 0i64;
+        for k in 0..8 {
+          whole |= bytes[at + 8 * i + k] as i64 << (8 * k) as i64;
+        }
+        out = out.with(to + i, whole as f32);
+      }
     }
   }
   out
@@ -549,7 +567,7 @@ pub function tensors_in(file: string): Result[Tensors, Error] {
     if e.keeps_half() {
       let half: u8[] = [];
       all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
-    } else if e.shape.len() == 2 && e.count > 0 {
+    } else if e.shape.len() == 2 && e.count > 0 && e.dtype.width() <= 4 {
       all = all.append(if e.dtype.width() == 4 { tensor.of_file(e.shape, file, e.start) } else { tensor.of_half_file(e.shape, file, e.start) });
     } else {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));

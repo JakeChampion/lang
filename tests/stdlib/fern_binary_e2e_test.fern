@@ -35,7 +35,7 @@ function test_check_rejects_type_error(fern_bin: string): test.TestOutcome {
 function test_interp_reads_a_file(fern_bin: string, dir: string): test.TestOutcome {
   let src_path = dir + "/prog.fern";
   let src = "function main(): i32 { print(\"file-mode\"); return 42; }";
-  match write_file(src_path, src) {
+  match filesystem.write(src_path, src) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed for " + src_path);

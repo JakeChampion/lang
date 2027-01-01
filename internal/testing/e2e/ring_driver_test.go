@@ -5,13 +5,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 const ringDriverProbe = `import "std/clock";
 import "std/async";
 import "std/time";
 import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function pairs(d: async.RealDriver, ms: i32): i32[] {
   return d.wait(64, Some(time.duration_millis(ms)));
 }
@@ -20,59 +22,59 @@ function main(): i32 {
   let d: async.RealDriver = async.real_driver_io_uring();
   print("ring " + d.io_uring().to_string());
   let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-  let ln: Socket = tcp_listen_with(any, 0, 64, false);
-  let port: i32 = tcp_local_port(ln);
+  let ln: Socket = net_listen(any, 0, 64, false);
+  let port: i32 = net_port(ln);
   d.watch(ln.fd, 5);
-  let c0: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  let c0: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   let ex: i32[] = pairs(d, 2000);
   print("exclusive listener " + (ex.len() == 2 && ex[0] == ln.fd && ex[1] == 1).to_string());
   print("exclusive again " + d.watch(ln.fd, 5).to_string());
-  tcp_close(tcp_accept(ln));
-  tcp_close(c0);
+  net_close(net_accept(ln));
+  net_close(c0);
   d.watch(ln.fd, 1);
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   let got: i32[] = pairs(d, 2000);
   print("listener " + (got.len() == 2 && got[0] == ln.fd && got[1] == 1).to_string());
-  let a: Socket = tcp_accept(ln);
+  let a: Socket = net_accept(ln);
   d.watch(a.fd, 1);
-  tcp_send_bytes(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
+  net_write(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
   let first: i32[] = pairs(d, 2000);
   print("readable " + (first.len() == 2 && first[0] == a.fd && (first[1] & 1) == 1).to_string());
   let again: i32[] = pairs(d, 100);
   print("unread reported again " + (again.len() == 2 && again[0] == a.fd).to_string());
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-  let n: i32 = tcp_recv_into(a, buf);
+  let n: i32 = net_read(a, buf);
   print("read " + n.to_string() + " then " + pairs(d, 100).len().to_string());
   d.watch(a.fd, 3);
   let w: i32[] = pairs(d, 2000);
   print("writable " + (w.len() == 2 && w[0] == a.fd && (w[1] & 2) == 2).to_string());
   d.unwatch(a.fd);
-  tcp_send_bytes(c, [109u8, 111u8, 114u8, 101u8]);
+  net_write(c, [109u8, 111u8, 114u8, 101u8]);
   print("unwatched " + pairs(d, 100).len().to_string());
   d.watch(a.fd, 1);
   let back: i32[] = pairs(d, 2000);
   print("watched anew " + (back.len() == 2 && back[0] == a.fd).to_string());
-  tcp_recv_into(a, buf);
+  net_read(a, buf);
   print("drained " + pairs(d, 100).len().to_string());
-  tcp_socket_ctl(c, 4, 1);
+  let _ = net.shutdown(c, net.Write);
   let half: i32[] = pairs(d, 2000);
   print("half-closed readable, not hung up " + (half.len() == 2 && half[0] == a.fd && half[1] == 1).to_string());
-  print("end of stream " + tcp_recv_into(a, buf).to_string());
+  print("end of stream " + net_read(a, buf).to_string());
   d.unwatch(a.fd);
   let cs: Socket[] = [];
   let accs: Socket[] = [];
   let i: i32 = 0;
   while (i < 40) {
-    let ci: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
-    let ai: Socket = tcp_accept(ln);
+    let ci: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
+    let ai: Socket = net_accept(ln);
     let tries: i32 = 0;
     while (ai.fd < 0 && tries < 200) {
       clock.sleep_millis(5 as i64);
-      ai = tcp_accept(ln);
+      ai = net_accept(ln);
       tries = tries + 1;
     }
     d.watch(ai.fd, 1);
-    tcp_send_bytes(ci, [120u8]);
+    net_write(ci, [120u8]);
     cs = cs.append(ci);
     accs = accs.append(ai);
     i = i + 1;
@@ -88,7 +90,7 @@ function main(): i32 {
         seen = seen.append(fd);
         for s in accs {
           if (s.fd == fd) {
-            tcp_recv_into(s, buf);
+            net_read(s, buf);
           }
         }
       }
@@ -99,15 +101,15 @@ function main(): i32 {
   print("forty " + seen.len().to_string());
   for s in accs {
     d.unwatch(s.fd);
-    tcp_close(s);
+    net_close(s);
   }
   for s in cs {
-    tcp_close(s);
+    net_close(s);
   }
   d.unwatch(ln.fd);
-  tcp_close(c);
-  tcp_close(a);
-  tcp_close(ln);
+  net_close(c);
+  net_close(a);
+  net_close(ln);
   print("close " + d.close().to_string());
   return 0;
 }
@@ -177,7 +179,7 @@ const ringRecvProbe = `import "std/clock";
 import "std/async";
 import "std/time";
 import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function pairs(d: async.RealDriver, ms: i32): i32[] {
   return d.wait(64, Some(time.duration_millis(ms)));
 }
@@ -214,33 +216,33 @@ function main(): i32 {
   let d: async.RealDriver = async.real_driver_io_uring();
   print("ring " + d.io_uring().to_string());
   let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-  let ln: Socket = tcp_listen_with(any, 0, 64, false);
-  let port: i32 = tcp_local_port(ln);
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
-  let a: Socket = tcp_accept(ln);
+  let ln: Socket = net_listen(any, 0, 64, false);
+  let port: i32 = net_port(ln);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
+  let a: Socket = net_accept(ln);
   let tries: i32 = 0;
   while (a.fd < 0 && tries < 200) {
     clock.sleep_millis(5 as i64);
-    a = tcp_accept(ln);
+    a = net_accept(ln);
     tries = tries + 1;
   }
-  tcp_socket_ctl(a, 3, 1);
+  let _ = net.set_nonblocking(a, true);
   d.watch(a.fd, 9);
   let buf: u8[] = __alloc_u8(4096);
-  tcp_send_bytes(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
+  net_write(c, [104u8, 101u8, 108u8, 108u8, 111u8]);
   let first: i32[] = pairs(d, 2000);
   print("readable " + (first.len() == 2 && first[0] == a.fd && (first[1] & 1) == 1).to_string());
   print("read " + text(buf, d.recv_into(a, buf)) + " then " + pairs(d, 100).len().to_string());
-  tcp_send_bytes(c, [97u8, 98u8, 99u8]);
+  net_write(c, [97u8, 98u8, 99u8]);
   pairs(d, 2000);
   let again: i32[] = pairs(d, 100);
   print("unread reported again " + (again.len() == 2 && again[0] == a.fd).to_string());
   let small: u8[] = [0u8, 0u8];
   print("pieces " + text(small, d.recv_into(a, small)) + " " + text(small, d.recv_into(a, small)) + " " + d.recv_into(a, small).to_string());
-  tcp_send_bytes(c, [111u8, 110u8, 101u8]);
+  net_write(c, [111u8, 110u8, 101u8]);
   pairs(d, 2000);
   d.watch(a.fd, 1);
-  tcp_send_bytes(c, [116u8, 119u8, 111u8]);
+  net_write(c, [116u8, 119u8, 111u8]);
   clock.sleep_millis(50 as i64);
   print("in order " + text(buf, d.recv_into(a, buf)));
   d.watch(a.fd, 9);
@@ -248,22 +250,22 @@ function main(): i32 {
   let accs: Socket[] = [];
   let i: i32 = 0;
   while (i < 40) {
-    let ci: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
-    let ai: Socket = tcp_accept(ln);
+    let ci: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
+    let ai: Socket = net_accept(ln);
     let t: i32 = 0;
     while (ai.fd < 0 && t < 200) {
       clock.sleep_millis(5 as i64);
-      ai = tcp_accept(ln);
+      ai = net_accept(ln);
       t = t + 1;
     }
-    tcp_socket_ctl(ai, 3, 1);
+    let _ = net.set_nonblocking(ai, true);
     forty = forty.append(ci);
     accs = accs.append(ai);
     i = i + 1;
   }
   i = 0;
   while (i < 40) {
-    tcp_send_bytes(forty[i], pattern(i, 32768));
+    net_write(forty[i], pattern(i, 32768));
     i = i + 1;
   }
   i = 0;
@@ -307,20 +309,20 @@ function main(): i32 {
     waits = waits + 1;
   }
   print("forty streams whole " + whole.to_string() + " out of order " + bad.to_string());
-  tcp_socket_ctl(c, 4, 1);
+  let _ = net.shutdown(c, net.Write);
   pairs(d, 2000);
   print("end of stream " + d.recv_into(a, buf).to_string());
   for s in accs {
     d.unwatch(s.fd);
-    tcp_close(s);
+    net_close(s);
   }
   for s in forty {
-    tcp_close(s);
+    net_close(s);
   }
   d.unwatch(a.fd);
-  tcp_close(a);
-  tcp_close(c);
-  tcp_close(ln);
+  net_close(a);
+  net_close(c);
+  net_close(ln);
   print("close " + d.close().to_string());
   return 0;
 }
@@ -374,7 +376,7 @@ const ringZcProbe = `import "std/clock";
 import "std/async";
 import "std/time";
 import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function pattern(n: i32): u8[] {
   let out: u8[] = __alloc_u8(n);
   let i: i32 = 0;
@@ -390,7 +392,7 @@ function read_back(c: Socket, n: i32, from: i32): bool {
   let got: i32 = 0;
   while (got < n) {
     let piece: u8[] = __alloc_u8(n - got);
-    let r: i32 = tcp_recv_into(c, piece);
+    let r: i32 = net_read(c, piece);
     if (r <= 0) {
       return false;
     }
@@ -427,24 +429,24 @@ function main(): i32 {
   let d: async.RealDriver = async.real_driver_io_uring();
   print("ring " + d.io_uring().to_string());
   let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-  let ln: Socket = tcp_listen_with(any, 0, 64, false);
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(ln), false);
-  let a: Socket = tcp_accept(ln);
+  let ln: Socket = net_listen(any, 0, 64, false);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(ln), false);
+  let a: Socket = net_accept(ln);
   let tries: i32 = 0;
   while (a.fd < 0 && tries < 200) {
     clock.sleep_millis(5 as i64);
-    a = tcp_accept(ln);
+    a = net_accept(ln);
     tries = tries + 1;
   }
-  tcp_socket_ctl(a, 3, 1);
+  let _ = net.set_nonblocking(a, true);
   d.watch(a.fd, 8);
   let data: u8[] = pattern(32768);
   print("whole " + send(d, a, c, data, 0));
   print("half " + send(d, a, c, data, 16384));
   d.unwatch(a.fd);
-  tcp_close(a);
-  tcp_close(c);
-  tcp_close(ln);
+  net_close(a);
+  net_close(c);
+  net_close(ln);
   print("close " + d.close().to_string());
   return 0;
 }

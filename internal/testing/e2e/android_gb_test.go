@@ -72,6 +72,13 @@ func TestAndroidGbCheats(t *testing.T) {
 	runAppSuite(t, gbApp, "cheats_test.fern")
 }
 
+// shake_test.fern checks the orders that the motor of the phone gets for the
+// motor of a cartridge.
+func TestAndroidGbShake(t *testing.T) {
+	t.Parallel()
+	runAppSuite(t, gbApp, "shake_test.fern")
+}
+
 // party_test.fern runs two apps side by side: they find each other, compare
 // the code, and run the consoles of both persons with a cable or with two
 // pads. It uses the network of the host also.
@@ -133,7 +140,12 @@ func TestAndroidGbApk(t *testing.T) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	if !bytes.Contains(man, utf16le("android.permission.INTERNET")) || bytes.Count(man, utf16le("android.permission.")) != 1 {
-		t.Error("the manifest does not ask for the permission INTERNET only")
+	for _, s := range []string{"android.permission.INTERNET", "android.permission.VIBRATE"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest does not ask for %s", s)
+		}
+	}
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 2 {
+		t.Errorf("the manifest asks for %d permissions, want INTERNET and VIBRATE only", n)
 	}
 }

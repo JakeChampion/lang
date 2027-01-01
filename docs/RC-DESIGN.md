@@ -323,6 +323,10 @@ that picks an array the frame keeps counts nothing
 The join can read a part of a held value. That part stays in the held value
 until the last read of the join. Thus no take moves it out
 (`ssaunits.joined_reads`, `TestSelfHostJoinOfPayloadsKeepsThem`).
+A part that itself stays alive for the join is different, for example
+`r.conn` when the join picks `r.conn.inbox` or `r.conn.block`. A take of that
+part makes it the value that lends, so the function can update its box in
+place (`part_lends`, `TestSelfHostJoinOfPartsKeepsTheUpdateInPlace`).
 
 A join with no held value is lent before that test (`ssaunits.phi_ownership`).
 Each value that enters it is a borrowed parameter, a string constant, a
@@ -755,6 +759,17 @@ locals sit above `nvals`. It emits:
   within one instruction, they are a borrow of the string: the plan does
   not own them (`ssaunits.without_lent_bytes`), and the lowering emits the
   tag with no count and no release.
+- **a record with a finalizer in the frame**: a record whose type has
+  `mem.Drop` keeps its construction, because the finalizer must run. When
+  each use of the record reads a field and no field is counted
+  (`ssaunits.frame_boxes`), no other value can hold its address. The
+  lowering builds such a record in the frame (`ir.op_struct_make_frame`).
+  On the register backends it is a frame area with an immortal count word
+  before the box (`ssa_lift.lift_block_make`). On wasm it is a window of
+  the shadow-stack frame, which is below the heap base. The drop is one
+  call of `__sem_drop_T`, with no test of the count and no free. A function
+  that parks builds the record on the heap, because its frame moves. A call
+  that takes the record is not a tail call.
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the
@@ -765,10 +780,10 @@ or with type arguments) rather than falling through.
 
 `rccertify.certify` reads the lowered ops back as SSA (`ssa_lift`) and
 nothing of the plan. A branch on a comparison of two constants, or of a
-value with itself, goes only to the side it takes (`irverifygate.decided`). A call of `exit` ends its path, and
-a block whose every path ends at one releases nothing: no value dies on an
-edge into it. A loop on such a path ends when it counts up by one to a bound
-that it does not change and holds no inner loop (`counted_doomed`). Thus the certifier walks no edge that no run takes. It accounts per path the units the frame holds: an
+value with itself, goes only to the side it takes (`irverifygate.decided`). A call of `exit` ends its path. A
+path that reaches no return, because it ends at an `exit` or stays in a loop,
+releases nothing. No value dies on an edge into such a part, unless a loop
+there runs the edge again (`live_edges`). It accounts per path the units the frame holds: an
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one.

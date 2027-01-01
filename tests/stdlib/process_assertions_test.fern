@@ -36,7 +36,7 @@ function test_temp_dir_writes_and_reads(): test.TestOutcome {
   match filesystem.make_temporary_directory("lang-process-assert") {
     Ok(dir) => {
       let path = dir + "/fixture.txt";
-      match write_file(path, "hello tempdir") {
+      match filesystem.write(path, "hello tempdir") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write_file failed under " + dir);

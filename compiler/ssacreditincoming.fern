@@ -18,7 +18,7 @@ pub struct Site {
 
 pub struct Boundary { proof: helper.Proof, sites: Site[] }
 
-struct Value { kind: i32, identity: i32, words: i32 }
+struct Value { kind: origin.Credit, identity: i32, words: i32 }
 
 struct State { ids: i32[], values: Value[], credits: i32[], sites: Site[], error: string }
 
@@ -55,7 +55,7 @@ function initial(ids: i32[]): State {
   let values: Value[] = [];
   let credits: i32[] = [1, 1, 1];
   for i in 0..ids.len() {
-    values = values.append(Value { kind: -1, identity: 0, words: 0 });
+    values = values.append(Value { kind: origin.UnsetCredit, identity: 0, words: 0 });
     credits = credits.append(0);
   }
   State { ids: ids, values: values, credits: credits, sites: [], error: "" }
@@ -64,7 +64,7 @@ function initial(ids: i32[]): State {
 function producer_call(s: State, op: ssa.SInst): State {
   for arg in op.args {
     let child = s.values[util.index_of_i32(s.ids, arg)];
-    if child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || s.credits[child.identity] != 1 {
+    if child.kind != origin.RootCredit || child.identity < 0 || child.identity > 1 || child.words != 0 || s.credits[child.identity] != 1 {
       return State { ...s, error: "invalid incoming producer credit transfer" };
     }
     s = State { ...s, credits: s.credits.with(child.identity, 0) };
@@ -74,16 +74,16 @@ function producer_call(s: State, op: ssa.SInst): State {
   if s.credits[root] != 0 {
     return State { ...s, error: "duplicate incoming allocation credit" };
   }
-  State { ...s, values: s.values.with(slot, Value { kind: 1, identity: root, words: 2 }), credits: s.credits.with(root, 1) }
+  State { ...s, values: s.values.with(slot, Value { kind: origin.RootCredit, identity: root, words: 2 }), credits: s.credits.with(root, 1) }
 }
 
 function consumer_call(s: State, op: ssa.SInst, block: i32, input: i32): State {
   let parent = s.values[util.index_of_i32(s.ids, op.args[0])];
   let child = s.values[util.index_of_i32(s.ids, op.args[1])];
-  if parent.kind != 1 || parent.identity < 3 || parent.words != 2 || s.credits[parent.identity] != 1 {
+  if parent.kind != origin.RootCredit || parent.identity < 3 || parent.words != 2 || s.credits[parent.identity] != 1 {
     return State { ...s, error: "owned matching-capacity consumer argument required" };
   }
-  if child.kind != 1 || child.identity != 2 || child.words != 0 || s.credits[2] != 1 {
+  if child.kind != origin.RootCredit || child.identity != 2 || child.words != 0 || s.credits[2] != 1 {
     return State { ...s, error: "independent incoming child argument required" };
   }
   let index = 0;
@@ -104,7 +104,7 @@ function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBloc
     }
     return producer_call(s, op);
   }
-  let value = Value { kind: 0, identity: 0, words: 0 };
+  let value = Value { kind: origin.ScalarCredit, identity: 0, words: 0 };
   if op.kind_tag == ssa.PhiIns {
     let pos = util.index_of_i32(b.preds, previous.id);
     value = predecessor.values[util.index_of_i32(s.ids, op.args[pos])];
@@ -112,7 +112,7 @@ function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBloc
     if op.imm == 0 {
       value = Value { ...value, identity: input };
     } else {
-      value = Value { kind: 1, identity: op.imm - 1, words: 0 };
+      value = Value { kind: origin.RootCredit, identity: op.imm - 1, words: 0 };
     }
   } else if op.kind_tag == ssa.ConstIntIns {
     value = Value { ...value, identity: op.imm };
@@ -159,7 +159,7 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input:
       let destination = b.term.target;
       if b.term.kind_tag == ssa.BrIfTerm {
         let condition = s.values[util.index_of_i32(s.ids, b.term.cond)];
-        if condition.kind != 0 || condition.identity < 0 || condition.identity > 1 {
+        if condition.kind != origin.ScalarCredit || condition.identity < 0 || condition.identity > 1 {
           return State { ...empty, error: "exact incoming Boolean required" };
         }
         destination = if condition.identity == 1 { b.term.t } else { b.term.f };

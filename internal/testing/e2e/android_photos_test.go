@@ -7,34 +7,37 @@ import "testing"
 // each call that Android refuses. Each cursor closes, and no global
 // reference stays.
 func TestAndroidPhotos(t *testing.T) {
-	const src = `import "std/android/photos";
+	const src = `import "std/android";
+import "std/android/photos";
 import "std/i64";
 import "std/string";
 function line(i: photos.Item): string { return i.uri() + "|" + i.folder() + "|" + i.name() + "|" + i.mime + "|" + i.taken.to_string() + "|" + i.width.to_string() + "x" + i.height.to_string() + "|" + i.size.to_string() + "|" + i.length.to_string(); }
-function all(ctx: usize): Option[photos.Item[]] {
+function all(ctx: android.App): Option[photos.Item[]] {
   let r = photos.open(ctx)?;
   let first = photos.read(ctx, r, 2);
   let rest = photos.read(ctx, r, 2);
   photos.close(ctx, r);
   return Some(first?.concat(rest?));
 }
-pub function count(ctx: usize): i32 { return match all(ctx) { Some(xs) => xs.len(), None => -1 }; }
-pub function same(ctx: usize): i32 {
+pub function count(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return match all(ctx) { Some(xs) => xs.len(), None => -1 }; }
+pub function same(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let want = "content://media/external/images/media/7|/sdcard/DCIM/Camera|a.jpg|image/jpeg|1798794000000|4000x3000|12345|0," +
     "content://media/external/video/media/9|/sdcard/Movies|b.mp4|video/mp4|1798700000000|1920x1080|99|61000," +
     "content://media/external/images/media/3|/sdcard|c.heic|image/heic|5000|0x0|1|0";
   return if (all(ctx).unwrap_or([]).map(line).join(",") == want) { 1 } else { 0 };
 }
-pub function may(ctx: usize): i32 { return match photos.access(ctx) { photos.All => 2, photos.Part => 1, photos.Nothing => 0 }; }
-pub function changed(ctx: usize): i32 { return photos.generation(ctx) as i32; }
-pub function small(ctx: usize): i32 {
+pub function may(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return match photos.access(ctx) { photos.All => 2, photos.Part => 1, photos.Nothing => 0 }; }
+pub function changed(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return photos.generation(ctx) as i32; }
+pub function small(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(img) = photos.thumbnail(ctx, all(ctx).unwrap_or([])[0], 300, 200) else { return -1; };
   return if (img.width == 2 && img.height == 1 && img.pixel(0, 0) == 0x44332211 && img.pixel(1, 0) == 0x0d0c0b0a) { 1 } else { 0 };
 }
-function first(ctx: usize, n: i32): photos.Item[] { return all(ctx).unwrap_or([]).take(n); }
-pub function share(ctx: usize, n: i32): i32 { return if (photos.share(ctx, first(ctx, n))) { 1 } else { 0 }; }
-pub function show(ctx: usize): i32 { return if (photos.show(ctx, all(ctx).unwrap_or([])[1])) { 1 } else { 0 }; }
-pub function trash(ctx: usize, n: i32): i32 { return if (photos.trash(ctx, first(ctx, n))) { 1 } else { 0 }; }
+function first(ctx: android.App, n: i32): photos.Item[] { return all(ctx).unwrap_or([]).take(n); }
+pub function share(raw: usize, n: i32): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (photos.share(ctx, first(ctx, n))) { 1 } else { 0 }; }
+pub function show(raw: usize): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (photos.show(ctx, all(ctx).unwrap_or([])[1])) { 1 } else { 0 }; }
+pub function trash(raw: usize, n: i32): i32 { let ctx = unsafe { android.app_from_raw(raw) }; return if (photos.trash(ctx, first(ctx, n))) { 1 } else { 0 }; }
 `
 	const check = `
 #include <assert.h>

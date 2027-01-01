@@ -1,0 +1,178 @@
+// The motor and the sensors of the cartridges of the Game Boy Advance
+// machine. The motor is at the fourth pin of the cartridge, which rtc.fern
+// gives to the program. The first letter of the code in the header of a ROM
+// tells the sensor: K for a sensor of how the person holds the console, R for
+// one of how fast the console turns, and U for one of the light of the sun.
+import "std/f64";
+import "./state";
+
+// The words of this module.
+// The bit 0 tells that the motor runs, and the bit 1 that it ran after the
+// last `shook`.
+const MOTOR: i32 = 194;
+
+// The level of the sensor: x and y, or one level in the first word.
+const LEVEL: i32 = 195;
+
+// The levels that the program caught.
+const CAUGHT: i32 = 197;
+
+// The pins at the last write, and the bits that the sensor sends yet or the
+// steps that the program counted.
+const PINS: i32 = 199;
+
+const WORK: i32 = 200;
+
+// The sensors.
+pub const NONE: i32 = 0;
+
+pub const TILT: i32 = 1;
+
+pub const TURN: i32 = 2;
+
+pub const LIGHT: i32 = 3;
+
+// The sensor of the cartridge.
+pub function sensor(g: state.Gba): i32 {
+  match state.byte(g, state.ROM + 0xAC) {
+    0x4B => TILT,
+    0x52 => TURN,
+    0x55 => LIGHT,
+    _ => NONE,
+  }
+}
+
+// The levels of a console that lies flat, and their change for the whole
+// weight of the sensor.
+const CENTRE_X: i32 = 0x392;
+
+const CENTRE_Y: i32 = 0x3A0;
+
+const WEIGHT: f32 = 224.0f32;
+
+// The level of a console that does not turn, and its change for a turn of one
+// radian in a second.
+const STILL: i32 = 0x6C0;
+
+const SPEED: f32 = 150.0f32;
+
+// The level of no light and of the light of a clear sky.
+const DARK: i32 = 0xE8;
+
+const BRIGHT: i32 = 0x50;
+
+// The machine starts with a console that lies flat in the dark.
+pub function start(g: state.Gba): () {
+  let kind = sensor(g);
+  if kind == TILT {
+    held(g, 0.0f32, 0.0f32);
+  } else if kind == TURN {
+    spun(g, 0.0f32);
+  } else {
+    state.set(g, LEVEL, DARK);
+  }
+}
+
+// The parts `x` and `y` of the weight of the sensor push to the right and to
+// the top of the console. Its left side is down for an `x` of 1.
+pub function held(g: state.Gba, x: f32, y: f32): () {
+  state.set(g, LEVEL, CENTRE_X - (x * WEIGHT) as i32);
+  state.set(g, LEVEL + 1, CENTRE_Y + (y * WEIGHT) as i32);
+}
+
+// The console turns by `speed` radians in a second, to the left for a number
+// above 0.
+pub function spun(g: state.Gba, speed: f32): () {
+  let level = STILL - (speed * SPEED) as i32;
+  state.set(g, LEVEL, if level < 1 { 1 } else if level > 0xFFE { 0xFFE } else { level });
+}
+
+// The console is in a light of `lux` lux. The level follows the count of the
+// digits of the light: it is DARK at 200 lux and BRIGHT at 100000 lux.
+pub function lit(g: state.Gba, lux: f32): () {
+  let level = DARK;
+  if lux > 200.0f32 {
+    level = DARK - ((lux as f64 / 200.0).log10() * 56.3) as i32;
+  }
+  state.set(g, LEVEL, if level < BRIGHT { BRIGHT } else { level });
+}
+
+// The motor ran after the last call.
+pub function shook(g: state.Gba): bool {
+  let now = state.get(g, MOTOR);
+  state.set(g, MOTOR, if (now & 1) != 0 { 3 } else { 0 });
+  now != 0
+}
+
+// The program drives the pins of the bits `driven` to `v`.
+pub function pins(g: state.Gba, v: i32, driven: i32): () {
+  let now = v & driven;
+  let before = state.get(g, PINS);
+  state.set(g, PINS, now);
+  state.set(g, MOTOR, if (now & 8) != 0 { 3 } else { state.get(g, MOTOR) & 2 });
+  let kind = sensor(g);
+  if kind == TURN {
+    turn_pins(g, before, now);
+  } else if kind == LIGHT && (now & 4) == 0 {
+    light_pins(g, before, now);
+  }
+}
+
+// The pin 0 catches the level, and each fall of the pin 1 brings the next of
+// its 16 bits, the high one first.
+function turn_pins(g: state.Gba, before: i32, now: i32): () {
+  if (now & 1) != 0 {
+    state.set(g, CAUGHT, state.get(g, LEVEL));
+    state.set(g, WORK, 16);
+  }
+  if (before & ~now & 2) != 0 && state.get(g, WORK) > 0 {
+    state.set(g, WORK, state.get(g, WORK) - 1);
+  }
+}
+
+// The pin 1 starts the count of the steps again, and each rise of the pin 0
+// is one step.
+function light_pins(g: state.Gba, before: i32, now: i32): () {
+  if (now & 2) != 0 {
+    state.set(g, WORK, 0);
+    state.set(g, CAUGHT, state.get(g, LEVEL));
+  } else if (now & ~before & 1) != 0 {
+    state.set(g, WORK, state.get(g, WORK) + 1);
+  }
+}
+
+// The pins that the sensor drives. With no sensor, the pin 2 is high.
+pub function wires(g: state.Gba): i32 {
+  let kind = sensor(g);
+  if kind == TURN {
+    return (state.get(g, CAUGHT) >> state.get(g, WORK) & 1) << 2;
+  }
+  let bright = kind == LIGHT && (state.get(g, PINS) & 4) == 0 && (state.get(g, WORK) & 0xFF) >= state.get(g, CAUGHT);
+  if bright { 12 } else { 4 }
+}
+
+// The byte at the address `a` of the sensor of a cartridge that the person
+// tilts, or FF with no such sensor. The level is always ready.
+pub function read(g: state.Gba, a: i32): i32 {
+  let part = (a >> 8 & 0xFF) - 0x82;
+  if sensor(g) != TILT || part < 0 || part > 3 {
+    return 0xFF;
+  }
+  let level = state.get(g, CAUGHT + part / 2);
+  if (part & 1) == 0 { level & 0xFF } else { level >> 8 | 0x80 }
+}
+
+// The two writes 55 and AA to 8000 and 8100 catch the level.
+pub function write(g: state.Gba, a: i32, v: i32): () {
+  if sensor(g) != TILT {
+    return;
+  }
+  let at = a & 0xFFFF;
+  if at == 0x8000 && v == 0x55 {
+    state.set(g, WORK, 1);
+  } else if at == 0x8100 && v == 0xAA && state.get(g, WORK) == 1 {
+    state.set(g, WORK, 0);
+    state.set(g, CAUGHT, state.get(g, LEVEL));
+    state.set(g, CAUGHT + 1, state.get(g, LEVEL + 1));
+  }
+}

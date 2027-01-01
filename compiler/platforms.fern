@@ -1,6 +1,7 @@
 import "./ast";
-import "./parser";
 import "./astwalk";
+import "./parser";
+import "./lexical";
 import "./util";
 import "std/string";
 import "core/cmp";
@@ -599,10 +600,7 @@ pub function enforce(mod: ast.Module, target: Target): Violation[] {
 
   for fi in 0..mod.funcs.len() {
     let fd = mod.funcs[fi];
-    let calls: astwalk.CallSite[] = [];
-    for bi in 0..fd.body.len() {
-      calls = astwalk.collect_calls_stmt(fd.body[bi], want, calls);
-    }
+    let calls = lexical.collect_calls(fd, want, []);
     let seen: string[] = [];
     for ci in 0..calls.len() {
       for gi in 0..forbidden.len() {
@@ -625,6 +623,37 @@ pub function enforce(mod: ast.Module, target: Target): Violation[] {
   out
 }
 
+// fits_usize is true when the integer literal text fits in the usize of target.
+pub function fits_usize(text: string, target: Target): bool {
+  if isa(target) != Wasm32Isa {
+    return true;
+  }
+  if ast.is_hex_lit(text) { ast.magnitude_fits(text, 2, "ffffffff") } else { ast.magnitude_fits(text, 0, "4294967295") }
+}
+
+// usize_literal_diags gives E047 at each usize literal of the annotated module
+// mod that does not fit in the usize of target.
+pub function usize_literal_diags(mod: ast.Module, target: Target): util.Diag[] {
+  let out: util.Diag[] = [];
+  if isa(target) != Wasm32Isa {
+    return out;
+  }
+  let check = (e: ast.Expr, own acc: util.Diag[]): util.Diag[] => {
+    if let ast.ExprNumber(n) = e {
+      if n.suffix == "usize" && !fits_usize(n.text, target) {
+        return acc.append(util.violation_diag("E047", "literal " + ast.numeral_spelling(n) + " does not fit in usize on " + isa_name(Wasm32Isa) + ", where usize is 32 bits", "", n.line, n.col));
+      }
+    }
+    acc
+  };
+  for fd in mod.funcs {
+    for st in fd.body {
+      out = astwalk.fold_stmt(st, out, check);
+    }
+  }
+  out
+}
+
 pub function reach(mod: ast.Module): string[] {
   let gates = gated_builtins();
   let wanted: string[] = [];
@@ -635,10 +664,7 @@ pub function reach(mod: ast.Module): string[] {
 
   let found: string[] = [];
   for fi in 0..mod.funcs.len() {
-    let calls: astwalk.CallSite[] = [];
-    for st in mod.funcs[fi].body {
-      calls = astwalk.collect_calls_stmt(st, want, calls);
-    }
+    let calls = lexical.collect_calls(mod.funcs[fi], want, []);
     for ci in 0..calls.len() {
       if !calls[ci].method {
         let cap = gated_capability(calls[ci].name);

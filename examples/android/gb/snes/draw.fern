@@ -2,6 +2,7 @@
 // together in the main row and in the second row, and these two rows make
 // the line of the picture.
 import "../block";
+import "../fine";
 import "./layers";
 import "./objects";
 import "./ppu";
@@ -171,7 +172,8 @@ function plain_shown(g: block.Block, to: i32, light: i32, back: i32): () {
 // The rows go to the picture at `to`. A line of 512 dots has a dot of the
 // second row before each dot of the main row, and the picture has the mean
 // of the two. The rules for such a dot are those of the main dot before it.
-function shown(g: block.Block, to: i32, double: bool): () {
+// `split` is the place for the 512 dots, or 0.
+function shown(g: block.Block, to: i32, double: bool, split: i32): () {
   let light = ppu.last(g, 0) & 15;
   let back = BEHIND << 16 | row.color(g, 0);
   if !double && (ppu.last(g, 0x31) & 0x3F) == 0 && (ppu.last(g, 0x30) & 0xC0) == 0 {
@@ -190,7 +192,12 @@ function shown(g: block.Block, to: i32, double: bool): () {
     let inside = has && block.byte(g, state.MASK_2 + x) != 0;
     let c = summed(sums, v, under, inside, v, under);
     if double {
-      c = mean(summed(sums, old, old_under, old_inside, if under == 0 { back } else { under }, old), c);
+      let before = summed(sums, old, old_under, old_inside, if under == 0 { back } else { under }, old);
+      if split != 0 {
+        block.set_half(g, split + x * 4, 0x8000 | lit(before, light));
+        block.set_half(g, split + x * 4 + 2, 0x8000 | lit(c, light));
+      }
+      c = mean(before, c);
       old = v;
       old_under = under;
       old_inside = inside;
@@ -223,5 +230,7 @@ pub function line(g: block.Block, line: i32): () {
   row.cleared(g, row.MAIN_AT, 256);
   row.cleared(g, row.SUB_AT, 256);
   drawn(g, line, second);
-  shown(g, to, double);
+  // A program uses the other way to 512 dots to mix two layers, so the mean is
+  // the picture that it wants.
+  shown(g, to, double, if layers.wide(g) { fine.line(ppu.fine_of(g), y) } else { 0 });
 }

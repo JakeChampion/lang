@@ -1,7 +1,8 @@
 // `replace` gives an owned value only when the cell owns its content. A cell
 // of a local that later code reads borrows from that local. A store of such
 // a local by `set` or by `replace` gives the cell a borrowed content. A name
-// that shares the content must not be read after the call.
+// that shares the content must not be read after the call. When the result is
+// an argument, the same statement must not read the content before the call.
 
 import "std/filesystem";
 function shut(own w: Writer): i32 {
@@ -107,6 +108,40 @@ function cell_with_a_replace_of_a_live_local(dir: string): Result[i32, IoError] 
   let n = shut_cell(c);
   w.write("late")?;
   return Ok(n + first.fd);
+}
+
+function shut_with(other: Writer, own w: Writer): i32 {
+  return shut(w) + other.fd;
+}
+
+function snapshot_in_the_same_call(c: Cell[Writer], w: Writer): i32 {
+  let snap = c.get();
+  return shut_with(snap, c.replace(w));
+}
+
+function content_read_in_the_same_call(c: Cell[Writer], w: Writer): i32 {
+  return shut_with(c.get(), c.replace(w));
+}
+
+function content_put_back(c: Cell[Writer]): i32 {
+  return shut(c.replace(c.get()));
+}
+
+function snapshot_read_after_an_argument(c: Cell[Writer], w: Writer): i32 {
+  let snap = c.get();
+  let n = shut(c.replace(w));
+  return n + snap.fd;
+}
+
+function content_kept_for_the_next_turn(c: Cell[Writer], ws: Writer[]): i32 {
+  let last = ws[0];
+  let n = 0;
+  for w in ws {
+    n += shut(c.replace(w));
+    let now = c.get();
+    last = now;
+  }
+  return n + last.fd;
 }
 
 function main(): i32 {

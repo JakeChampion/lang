@@ -525,6 +525,108 @@ function test_older_state(): test.TestOutcome {
   test.assert_eq(got + " " + bus.read32(m.g, 0x03000000).to_string(), "true 57647")
 }
 
+// A machine with a cartridge whose code starts with `letter`. The text of a
+// small memory is in its ROM.
+function with_code(letter: i32): gba.Machine {
+  let rom = testrom.advance(IDLE).with(0xAC, letter as u8);
+  while rom.len() % 4 != 0 {
+    rom = rom.append(0u8);
+  }
+  for c in "EEPROM_V".as_bytes() {
+    rom = rom.append(c);
+  }
+  gba.load(rom, 48000)
+}
+
+const PORT: i32 = 0x080000C4;
+
+// The program sets the pins to `v`.
+function pins(m: gba.Machine, v: i32): () {
+  bus.write16(m.g, PORT, v);
+}
+
+// The program lets the machine drive the pins that are not in `driven`.
+function ported(letter: i32, driven: i32): gba.Machine {
+  let m = with_code(letter);
+  bus.write16(m.g, PORT + 4, 1);
+  bus.write16(m.g, PORT + 2, driven);
+  m
+}
+
+// The pin 3 runs the motor while the program drives it.
+function test_motor(): test.TestOutcome {
+  let m = ported(0x56, 0);
+  defer gba.release(m);
+  pins(m, 8);
+  let got = gba.shook(m).to_string() + " ";
+  bus.write16(m.g, PORT + 2, 8);
+  got += gba.shook(m).to_string() + " " + gba.shook(m).to_string() + " ";
+  pins(m, 0);
+  test.assert_eq(got + gba.shook(m).to_string() + " " + gba.shook(m).to_string(), "false true true true false")
+}
+
+// The program catches the speed of the turn and reads its 16 bits. A turn to
+// the left makes the number smaller.
+function test_turn(): test.TestOutcome {
+  let m = ported(0x52, 11);
+  defer gba.release(m);
+  let got = "";
+  for speed in [0.0f32, 2.0f32, -2.0f32, 90.0f32] {
+    gba.sensed(m, speed, 0.0f32);
+    pins(m, 3);
+    pins(m, 2);
+    let v = 0;
+    for k in 0..16 {
+      pins(m, 0);
+      v = v << 1 | bus.read16(m.g, PORT) >> 2 & 1;
+      pins(m, 2);
+    }
+    got += v.to_string() + " ";
+  }
+  test.assert_eq(got, "1728 1428 2028 1 ")
+}
+
+// The program counts the steps until the pin 3 goes high. More light needs
+// fewer steps. The pin 2 selects the clock of the cartridge, and then the
+// sensor is off.
+function test_light(): test.TestOutcome {
+  let m = ported(0x55, 7);
+  defer gba.release(m);
+  let got = "";
+  for lux in [0.0f32, 200.0f32, 2000.0f32, 20000.0f32, 200000.0f32] {
+    gba.sensed(m, lux, 0.0f32);
+    pins(m, 2);
+    pins(m, 0);
+    let steps = 0;
+    while (bus.read16(m.g, PORT) & 8) == 0 && steps < 256 {
+      pins(m, 1);
+      pins(m, 0);
+      steps += 1;
+    }
+    got += steps.to_string() + " ";
+  }
+  pins(m, 4);
+  test.assert_eq(got + (bus.read16(m.g, PORT) & 8).to_string(), "232 232 176 120 80 0")
+}
+
+// The level of the axes is at four addresses after the two writes that catch
+// it. A right side that is down makes x larger, and a lower side y.
+function test_tilt(): test.TestOutcome {
+  let m = with_code(0x4B);
+  defer gba.release(m);
+  let level = (): string => ((bus.read8(m.g, 0x0E008300) & 15) << 8 | bus.read8(m.g, 0x0E008200)).to_string() + " " + ((bus.read8(m.g, 0x0E008500) & 15) << 8 | bus.read8(m.g, 0x0E008400)).to_string() + "|";
+  let got = "";
+  for (x, y) in [(0.0f32, 0.0f32), (-1.0f32, 0.0f32), (0.0f32, 0.5f32)] {
+    gba.sensed(m, x, y);
+    bus.write8(m.g, 0x0E008000, 0x55);
+    bus.write8(m.g, 0x0E008100, 0xAA);
+    got += level();
+  }
+  let other = with_code(0x41);
+  defer gba.release(other);
+  test.assert_eq(got + (bus.read8(m.g, 0x0E008300) >> 7).to_string() + " " + bus.read8(other.g, 0x0E008300).to_string(), "914 928|1138 928|914 1040|1 255")
+}
+
 function main(): i32 {
   let r = test.new("android gb advance machine");
   r = r.it("the header of a ROM", test_header);
@@ -552,5 +654,9 @@ function main(): i32 {
   r = r.it("a state of the machine", test_state);
   r = r.it("a loop that waits", test_waiting_loop);
   r = r.it("a state of an older version", test_older_state);
+  r = r.it("the motor of a cartridge", test_motor);
+  r = r.it("the sensor of a turn", test_turn);
+  r = r.it("the sensor of light", test_light);
+  r = r.it("the sensor of a cartridge that the person tilts", test_tilt);
   r.finish()
 }

@@ -5,8 +5,6 @@
 import "std/array";
 import "std/hex";
 import "std/string";
-import "std/array";
-import "std/hex";
 import "./objects";
 
 pub struct Finding { id: string, text: string }

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestWasmTcpConnectOutbound(t *testing.T) {
@@ -33,8 +35,7 @@ func TestWasmTcpConnectOutbound(t *testing.T) {
 	}()
 
 	src := `import "std/time";
-import "std/net";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function port_from_env(): i32 {
     match (env("PORT")) {
         Some(s) => {
@@ -63,7 +64,7 @@ function main(): i32 {
         Ok(net.Chunk(b)) => { print(unsafe { string_from_bytes_unchecked(b) }); },
         _ => { return 3; },
     }
-    tcp_close(c);
+    net_close(c);
     return 0;
 }`
 

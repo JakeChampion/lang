@@ -25,7 +25,6 @@ import "./physicalbody";
 import "./ssaprepare";
 import "./platforms";
 import "std/string";
-import "std/worker";
 import "core/cmp";
 
 function emit_ir_map_hash_seed(s: asmcore.EmitState): asmcore.EmitState {
@@ -1210,6 +1209,19 @@ function reserve_words(o: ir.Op): string {
   "    addq $" + util.i32_to_string((1 << shift) - 1) + ", %rdi\n    shrq $" + util.i32_to_string(shift) + ", %rdi\n"
 }
 
+// The zero fill of %rcx words at %rdi, one word or more. `rep stosq` is the
+// fastest fill from 1024 bytes. Its start costs more than the stores below
+// that.
+function zero_words(tag: string): string {
+  let l = ".Lfern_zero_" + tag;
+  "    xorl %eax, %eax\n    cmpq $4, %rcx\n    jb " + l + "_few\n    cmpq $128, %rcx\n    jae " + l + "_rep\n"
+    + "    vpxor %xmm0, %xmm0, %xmm0\n    leaq -32(%rdi,%rcx,8), %r8\n"
+    + l + "_loop:\n    vmovdqu %ymm0, (%rdi)\n    addq $32, %rdi\n    cmpq %r8, %rdi\n    jb " + l + "_loop\n"
+    + "    vmovdqu %ymm0, (%r8)\n    vzeroupper\n    jmp " + l + "_done\n"
+    + l + "_few:\n    movq %rax, -8(%rdi,%rcx,8)\n    subq $1, %rcx\n    jnz " + l + "_few\n    jmp " + l + "_done\n"
+    + l + "_rep:\n    rep stosq\n" + l + "_done:\n"
+}
+
 // A zeroed array of %edi elements, 2^shift to a word, named __fern_alloc_<sfx>.
 function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmcore.EmitState {
   let empty = ".Lfern_alloc_" + sfx + "_empty";
@@ -1220,7 +1232,7 @@ function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmco
   s = s.write("    movq %rdi, %r12\n    leaq " + util.i32_to_string((1 << shift) - 1) + "(%rdi), %rdi\n    shrq $" + util.i32_to_string(shift) + ", %rdi\n    movq %rdi, %r13\n");
   s = s.write("    call __fern_arr_box\n");
   s = s.write("    movq %r12, (%rax)\n    movq %rax, %rdx\n    leaq 8(%rax), %rdi\n    movq %r13, %rcx\n");
-  s = s.write("    xorl %eax, %eax\n    rep stosq\n    movq %rdx, %rax\n");
+  s = s.write(zero_words(sfx) + "    movq %rdx, %rax\n");
   s = s.write("    popq %r13\n    popq %r12\n    popq %rbp\n    ret\n");
   s = s.write(empty + ":\n    leaq .Lfern_empty_" + sfx + "(%rip), %rax\n    ret\n");
   if !s.has_need("alloc_" + sfx + "_uninit") {
@@ -6579,9 +6591,9 @@ function emit_ir_runtime_part_8(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq %rsp, %rbp\n");
     s = s.write("    pushq %rbx\n");
     s = s.write("    pushq %r12\n");
-    s = s.write("    movq %rdi, %rbx\n");
-    s = s.write("    cmpq $16, %rbx\n");
-    s = s.write("    jae .Lbufnew_cap\n");
+    s = s.write("    movl %edi, %ebx\n");
+    s = s.write("    cmpl $16, %ebx\n");
+    s = s.write("    jge .Lbufnew_cap\n");
     s = s.write("    movq $16, %rbx\n");
     s = s.write(".Lbufnew_cap:\n");
     s = s.write("    movq $32, %rdi\n");
@@ -6821,9 +6833,7 @@ function emit_ir_runtime_part_9(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq %rax, %rdx\n");
     s = s.write("    leaq 8(%rax), %rdi\n");
     s = s.write("    movl %r12d, %ecx\n");
-    s = s.write("    xorl %eax, %eax\n");
-    s = s.write("    rep stosq\n");
-    s = s.write("    movq %rdx, %rax\n");
+    s = s.write(zero_words("u8") + "    movq %rdx, %rax\n");
     s = s.write("    popq %r12\n");
     s = s.write("    popq %rbp\n");
     s = s.write("    ret\n");
@@ -8564,7 +8574,7 @@ function ssa_allocate(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], ops: ir.Op[],
   let homeless = ssa_homeless(f, imm);
   let prefs = ssa_arg_prefs(f, s);
   let kernels = ssa_kernel_clobbers(f, ops, s);
-  let cold = ssa.with_kernels(ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), direct_boxes(s)), kernels);
+  let cold = ssa.with_kernels(ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), compact_boxes(s) && !hev_on(s)), kernels);
   let clobbers = ssa_cold_clobbers(cold, kernels);
   let live = ssalive.lives(f, ssa.hard_call_positions(f, cold), ssa.float_call_positions(f, cold));
   let kept = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, true, homeless, prefs, floats, ssa_nfregs(), 0, ssa_fixed_registers(f, imm, false, true, clobbers, words, s.ssa_deny), cold, live.crossing, live.crossing_float, live.lengths, ssa_spill_costs([]));
@@ -10136,37 +10146,40 @@ function ssa_vint_sfx(w: i32): string {
   if w == 8 { "b" } else if w == 16 { "w" } else if w == 32 { "d" } else { "q" }
 }
 
+// How a binary op on integer lanes uses its instruction. `Swapped` has the
+// operands in the other order. `Complement` gives the complement of a compare.
+// `MaxCompare` is the unsigned less-than: the complement of max(a, b) == a.
+@derive(cmp.Eq)
+enum VIntMode { InOrder, Swapped, Complement, MaxCompare }
+
 // A binary op on integer lanes: its mnemonic, its operand mode and the lane
 // widths that it has.
-struct VIntForm { mnem: string, mode: i32, narrowest: i32, widest: i32 }
+struct VIntForm { mnem: string, mode: VIntMode, narrowest: i32, widest: i32 }
 
 function ssa_vint_form(kind: ir.OpKind): Option[VIntForm] {
   match kind {
-    ir.ViaddKind => Some(VIntForm { mnem: "vpadd", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VisubKind => Some(VIntForm { mnem: "vpsub", mode: 0, narrowest: 8, widest: 64 }),
-    ir.ViaddsKind => Some(VIntForm { mnem: "vpadds", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViadduKind => Some(VIntForm { mnem: "vpaddus", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubsKind => Some(VIntForm { mnem: "vpsubs", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VisubuKind => Some(VIntForm { mnem: "vpsubus", mode: 0, narrowest: 8, widest: 16 }),
-    ir.ViminsKind => Some(VIntForm { mnem: "vpmins", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViminuKind => Some(VIntForm { mnem: "vpminu", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxsKind => Some(VIntForm { mnem: "vpmaxs", mode: 0, narrowest: 8, widest: 32 }),
-    ir.VimaxuKind => Some(VIntForm { mnem: "vpmaxu", mode: 0, narrowest: 8, widest: 32 }),
-    ir.ViavgKind => Some(VIntForm { mnem: "vpavg", mode: 0, narrowest: 8, widest: 16 }),
-    ir.VieqKind => Some(VIntForm { mnem: "vpcmpeq", mode: 0, narrowest: 8, widest: 64 }),
-    ir.VineKind => Some(VIntForm { mnem: "vpcmpeq", mode: 2, narrowest: 8, widest: 64 }),
-    ir.ViltsKind => Some(VIntForm { mnem: "vpcmpgt", mode: 1, narrowest: 8, widest: 64 }),
-    ir.ViltuKind => Some(VIntForm { mnem: "vpmaxu", mode: 3, narrowest: 8, widest: 64 }),
-    ir.VimulKind => Some(VIntForm { mnem: "vpmull", mode: 0, narrowest: 16, widest: 32 }),
+    ir.ViaddKind => Some(VIntForm { mnem: "vpadd", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VisubKind => Some(VIntForm { mnem: "vpsub", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.ViaddsKind => Some(VIntForm { mnem: "vpadds", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViadduKind => Some(VIntForm { mnem: "vpaddus", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubsKind => Some(VIntForm { mnem: "vpsubs", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VisubuKind => Some(VIntForm { mnem: "vpsubus", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.ViminsKind => Some(VIntForm { mnem: "vpmins", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViminuKind => Some(VIntForm { mnem: "vpminu", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxsKind => Some(VIntForm { mnem: "vpmaxs", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.VimaxuKind => Some(VIntForm { mnem: "vpmaxu", mode: InOrder, narrowest: 8, widest: 32 }),
+    ir.ViavgKind => Some(VIntForm { mnem: "vpavg", mode: InOrder, narrowest: 8, widest: 16 }),
+    ir.VieqKind => Some(VIntForm { mnem: "vpcmpeq", mode: InOrder, narrowest: 8, widest: 64 }),
+    ir.VineKind => Some(VIntForm { mnem: "vpcmpeq", mode: Complement, narrowest: 8, widest: 64 }),
+    ir.ViltsKind => Some(VIntForm { mnem: "vpcmpgt", mode: Swapped, narrowest: 8, widest: 64 }),
+    ir.ViltuKind => Some(VIntForm { mnem: "vpmaxu", mode: MaxCompare, narrowest: 8, widest: 64 }),
+    ir.VimulKind => Some(VIntForm { mnem: "vpmull", mode: InOrder, narrowest: 16, widest: 32 }),
     _ => None,
   }
 }
 
 // A binary op on integer lanes. The VEX form writes a third register, so
-// the result can share a register with an operand. `mode` 1 has the
-// operands in the other order, 2 gives the complement of the compare,
-// and 3 is the unsigned less-than: the complement of max(a, b) == a.
-// Lanes of 64 bits have no unsigned maximum, so their unsigned less-than
+// the result can share a register with an operand. Lanes of 64 bits have no unsigned maximum, so their unsigned less-than
 // is the signed compare with the top bit of each lane changed.
 function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let w = ins.imm;
@@ -10188,19 +10201,19 @@ function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.
     return ssa_fput(reg_of, ins.result, d, s);
   }
   // The last source of the instruction can be the frame slot of its value.
-  let last = if form.mode == 1 { 0 } else { 1 };
-  if form.mode == 0 && ssa_vint_commutes(ins.ir_kind) && ssa_fhome(reg_of, ins.args[0]) == "" {
+  let last = if form.mode == Swapped { 0 } else { 1 };
+  if form.mode == InOrder && ssa_vint_commutes(ins.ir_kind) && ssa_fhome(reg_of, ins.args[0]) == "" {
     last = 0;
   }
   s = ssa_fread(reg_of, ins.args[1 - last], "%xmm1", s);
   s = ssa_lane_rm_read(reg_of, ins.args[last], "%xmm2", s);
   let x = ssa_fsrc(reg_of, ins.args[1 - last], "%xmm1");
   let y = ssa_lane_rm(reg_of, ins.args[last], "%xmm2", s);
-  if form.mode < 2 {
+  if form.mode == InOrder || form.mode == Swapped {
     s = s.write("    " + op + " " + y + ", " + x + ", " + d + "\n");
   } else {
     s = s.write("    " + op + " " + y + ", " + x + ", %xmm0\n");
-    if form.mode == 3 {
+    if form.mode == MaxCompare {
       s = s.write("    vpcmpeq" + sfx + " " + x + ", %xmm0, %xmm0\n");
     }
     s = s.write("    vpcmpeqb %xmm2, %xmm2, %xmm2\n    vpxor %xmm2, %xmm0, " + d + "\n");
@@ -11325,7 +11338,7 @@ function ssa_call(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitStat
   }
   let argc = ins.args.len();
   if asmcore.has_lane_param(s.float_mask(asmcore.sanitize_label(ins.str))) {
-    ssa_lane_refuse("call of " + ins.str);
+    asmcore.refuse_lane("call of " + ins.str, ssa_nargs());
   }
   let helper = ircore.is_runtime_helper_call(ins.str, s);
   if helper {
@@ -11355,11 +11368,6 @@ function ssa_call(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitStat
 
 function ssa_reg_call_emit(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let mask = s.float_mask(asmcore.sanitize_label(ins.str));
-  for a in ssa_nargs()..ins.args.len() {
-    if asmcore.lane_param(mask, a) {
-      ssa_lane_refuse("call of " + ins.str);
-    }
-  }
   s = ssa_stack_args(reg_of, ins.args, 0, s);
   let srcs: i32[] = [];
   let dsts: i32[] = [];
@@ -14153,9 +14161,6 @@ function ssa_load_params(f: ssa.SFunc, reg_of: i32[], s: asmcore.EmitState): asm
   }
   s = ssa_parallel_moves(srcs, dsts, s);
   for p in k..f.nparams {
-    if ssa.lane_param(f, p) {
-      ssa_lane_refuse(f.name + ": parameter " + util.i32_to_string(p));
-    }
     if !ssa_arg_at_home(reg_of, p, s) {
       let d = ssa_dst(reg_of, p);
       s = s.write("    movq " + util.i32_to_string(16 + p * 8) + "(%rbp), " + d + "\n");
@@ -14181,11 +14186,6 @@ function ssa_arg_loc(mask: string, a: i32): i32 {
 
 function ssa_lane_ret(): i32 {
   ssa_fbase()
-}
-
-function ssa_lane_refuse(what: string): () {
-  eprint("fern: error: " + what + ": a lane value crosses a call only as one of the first " + util.i32_to_string(ssa_nargs()) + " arguments of a direct call, or as its result");
-  exit(3);
 }
 
 function ssa_call_result(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -15614,7 +15614,7 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
   let previous_leaves = s.leaves;
   let previous_float = asmcore.FloatAbi { names: s.float_abi, masks: s.float_abi_masks };
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
-  let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies);
+  let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
   let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.abis(physical)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
@@ -15648,30 +15648,13 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
 // The functions of a unit, ready for emission.
 struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: bool }
 
-// Emits the functions between the first bound and the last one. This process
-// emits the first part, and a worker emits each other part.
+// Emits the functions between the first bound and the last one.
 function emit_bodies(work: Bodies, bounds: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let running: worker.Worker[asmcore.Part][] = [];
-  if bounds.len() > 2 {
-    let source = asmcore.part_source(s);
-    for i in 1..bounds.len() - 1 {
-      let from = bounds[i];
-      let to = bounds[i + 1];
-      running = running.append(worker.spawn((): asmcore.Part => emit_part(work, source, from, to)));
-    }
+  if bounds.len() < 3 {
+    return emit_range(work, bounds[0], bounds[1], s);
   }
-  s = emit_range(work, bounds[0], bounds[1], s);
-  for w in running {
-    match w.outcome() {
-      Joined(part) => {
-        s = asmcore.with_part(s, part);
-      },
-      Ended(status) => {
-        exit(status);
-      }
-    }
-  }
-  s
+  let source = asmcore.part_source(s);
+  asmcore.with_divided(s, bounds, (from: i32, to: i32): asmcore.Part => emit_part(work, source, from, to))
 }
 
 function emit_part(work: Bodies, source: asmcore.PartSource, from: i32, to: i32): asmcore.Part {
@@ -15702,7 +15685,7 @@ function emit_module_funcs(mod: ast.Module, all_funcs: ast.FuncDecl[], s: asmcor
   }
   let unit = asmcore.unit_leaves(mod, lo, hh, cache);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, lo, hh, cache)), leaves: unit.leaves };
-  let fabi = asmcore.unit_float_abi(mod, lo, hh, cache);
+  let fabi = asmcore.unit_float_abi(mod, lo, hh, cache, ssa_nargs());
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
   let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: globl_defs };
   s = emit_bodies(work, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);

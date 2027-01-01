@@ -2,7 +2,8 @@ package e2eharness
 
 func UdpSocketProbe() string {
 	return `import "core/int";
-` + UdpImports + UdpCalls + `
+import "std/option";
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -31,46 +32,46 @@ function eafnosupport(): i32 {
 function main(): i32 {
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
     let peer: u8[] = [];
-    let a: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
+    let a: Socket = net_open(net.udp_socket(net_address(lo, 0)));
     if (a.fd < 0) { return fail(1); }
-    let pa: i32 = tcp_local_port(a);
+    let pa: i32 = net_port(a);
     if (pa <= 0) { return fail(2); }
-    let b: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
+    let b: Socket = net_open(net.udp_socket(net_address(lo, 0)));
     if (b.fd < 0) { return fail(3); }
-    let pb: i32 = tcp_local_port(b);
+    let pb: i32 = net_port(b);
     if (pb <= 0 || pb == pa) { return fail(4); }
-    if (udp_count(net.send_to(a, "ping".bytes(), udp_address(lo, pb))) != 4) { return fail(5); }
+    if (net_count(net.send_to(a, "ping".bytes(), net_address(lo, pb))) != 4) { return fail(5); }
     let buf: u8[] = zeros(16);
     let from: u8[] = zeros(19);
-    if (udp_count(net.recv_into(b, buf, from)) != 4) { return fail(6); }
+    if (net_count(net.recv_into(b, buf, from)) != 4) { return fail(6); }
     if (buf[0] != 112u8 || buf[1] != 105u8 || buf[2] != 110u8 || buf[3] != 103u8) { return fail(7); }
     if (from[0] != 4u8 || from[1] != 127u8 || from[2] != 0u8 || from[3] != 0u8 || from[4] != 1u8 || from[5] != 0u8) { return fail(8); }
     if (port_of(from) != pa) { return fail(9); }
     // b fixes a as its peer and answers without naming it.
-    if (udp_done(net.set_peer(b, udp_address(lo, pa))) != 0) { return fail(10); }
+    if (net_done(net.set_peer(b, net_address(lo, pa))) != 0) { return fail(10); }
     // A datagram socket has no peer key, connected or not.
-    if (tcp_socket_ctl(b, 7, 0) != 0) { return fail(23); }
-    if (udp_count(net.send_to(b, "pong!".bytes(), udp_address(peer, 0))) != 5) { return fail(11); }
-    if (udp_count(net.recv_into(a, buf, from)) != 5 || buf[4] != 33u8) { return fail(12); }
+    if (net.peer_key(b).is_some()) { return fail(23); }
+    if (net_count(net.send_to(b, "pong!".bytes(), net_address(peer, 0))) != 5) { return fail(11); }
+    if (net_count(net.recv_into(a, buf, from)) != 5 || buf[4] != 33u8) { return fail(12); }
     if (port_of(from) != pb) { return fail(13); }
     // A receive buffer shorter than the datagram keeps its first bytes.
-    if (udp_count(net.send_to(a, "abcdef".bytes(), udp_address(lo, pb))) != 6) { return fail(14); }
+    if (net_count(net.send_to(a, "abcdef".bytes(), net_address(lo, pb))) != 6) { return fail(14); }
     let small: u8[] = zeros(4);
-    if (udp_count(net.recv_into(b, small, from)) != 4 || small[3] != 100u8) { return fail(15); }
+    if (net_count(net.recv_into(b, small, from)) != 4 || small[3] != 100u8) { return fail(15); }
     // The port a holds is refused to a second socket, and an address of
     // neither family's length is refused before any socket exists.
-    if (udp_open(net.udp_socket(udp_address(lo, pa))).fd >= 0) { return fail(16); }
+    if (net_open(net.udp_socket(net_address(lo, pa))).fd >= 0) { return fail(16); }
     let odd: u8[] = [1u8, 2u8, 3u8];
-    if (udp_open(net.udp_socket(udp_address(odd, 0))).fd != 0 - eafnosupport()) { return fail(20); }
-    if (udp_count(net.send_to(a, "x".bytes(), udp_address(odd, pb))) != 0 - eafnosupport()) { return fail(21); }
+    if (net_open(net.udp_socket(net_address(odd, 0))).fd != 0 - eafnosupport()) { return fail(20); }
+    if (net_count(net.send_to(a, "x".bytes(), net_address(odd, pb))) != 0 - eafnosupport()) { return fail(21); }
     if (target_os() == "wasi") {
         // A wasi:sockets datagram socket has no blocking mode to switch off.
-        if (tcp_socket_ctl(a, 3, 1) != 0 - 58) { return fail(17); }
+        if (net_done(net.set_nonblocking(a, true)) != 0 - 58) { return fail(17); }
     } else {
-        if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(17); }
-        if (udp_count(net.recv_into(a, buf, from)) >= 0) { return fail(18); }
+        if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(17); }
+        if (net_count(net.recv_into(a, buf, from)) >= 0) { return fail(18); }
     }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0) { return fail(19); }
+    if (net_close(a) != 0 || net_close(b) != 0) { return fail(19); }
     print("ok");
     return 42;
 }
@@ -80,7 +81,7 @@ function main(): i32 {
 func UdpReuseProbe() string {
 	return `import "std/clock";
 import "core/int";
-` + UdpImports + UdpCalls + `
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -106,8 +107,8 @@ function arrival(a: Socket, b: Socket, n: i32, from: u8[]): i32 {
     let buf: u8[] = zeros(16);
     let tries: i32 = 0;
     while (tries < 400) {
-        let got_a: bool = udp_count(net.recv_into(a, buf, from)) == n;
-        let got_b: bool = udp_count(net.recv_into(b, buf, from)) == n;
+        let got_a: bool = net_count(net.recv_into(a, buf, from)) == n;
+        let got_b: bool = net_count(net.recv_into(b, buf, from)) == n;
         if (got_a && got_b) { return 3; }
         if (got_a) { return 1; }
         if (got_b) { return 2; }
@@ -119,36 +120,36 @@ function arrival(a: Socket, b: Socket, n: i32, from: u8[]): i32 {
 
 function main(): i32 {
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let a: Socket = udp_open(net.udp_socket_with(udp_address(lo, 0), true));
+    let a: Socket = net_open(net.udp_socket_with(net_address(lo, 0), true));
     if (a.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(a);
+    let port: i32 = net_port(a);
     if (port <= 0) { return fail(2); }
-    if (udp_open(net.udp_socket(udp_address(lo, port))).fd >= 0) { return fail(3); }
-    if (udp_open(net.udp_socket_with(udp_address(lo, port), false)).fd >= 0) { return fail(4); }
-    let s: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
+    if (net_open(net.udp_socket(net_address(lo, port))).fd >= 0) { return fail(3); }
+    if (net_open(net.udp_socket_with(net_address(lo, port), false)).fd >= 0) { return fail(4); }
+    let s: Socket = net_open(net.udp_socket(net_address(lo, 0)));
     if (s.fd < 0) { return fail(5); }
     let from: u8[] = zeros(19);
     if (target_os() == "wasi") {
-        if (udp_open(net.udp_socket_with(udp_address(lo, port), true)).fd >= 0) { return fail(6); }
-        if (udp_count(net.send_to(s, "ping".bytes(), udp_address(lo, port))) != 4) { return fail(7); }
+        if (net_open(net.udp_socket_with(net_address(lo, port), true)).fd >= 0) { return fail(6); }
+        if (net_count(net.send_to(s, "ping".bytes(), net_address(lo, port))) != 4) { return fail(7); }
         let buf: u8[] = zeros(16);
-        if (udp_count(net.recv_into(a, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(8); }
-        if (port_of(from) != tcp_local_port(s)) { return fail(9); }
-        if (tcp_close(a) != 0 || tcp_close(s) != 0) { return fail(10); }
+        if (net_count(net.recv_into(a, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(8); }
+        if (port_of(from) != net_port(s)) { return fail(9); }
+        if (net_close(a) != 0 || net_close(s) != 0) { return fail(10); }
         print("ok");
         return 42;
     }
-    let b: Socket = udp_open(net.udp_socket_with(udp_address(lo, port), true));
+    let b: Socket = net_open(net.udp_socket_with(net_address(lo, port), true));
     if (b.fd < 0) { return fail(6); }
-    if (tcp_local_port(b) != port) { return fail(11); }
-    if (tcp_socket_ctl(a, 3, 1) != 0 || tcp_socket_ctl(b, 3, 1) != 0) { return fail(12); }
-    if (udp_count(net.send_to(s, "ping".bytes(), udp_address(lo, port))) != 4) { return fail(7); }
+    if (net_port(b) != port) { return fail(11); }
+    if (net_done(net.set_nonblocking(a, true)) != 0 || net_done(net.set_nonblocking(b, true)) != 0) { return fail(12); }
+    if (net_count(net.send_to(s, "ping".bytes(), net_address(lo, port))) != 4) { return fail(7); }
     let first: i32 = arrival(a, b, 4, from);
     if (first != 1 && first != 2) { return fail(13); }
-    if (port_of(from) != tcp_local_port(s)) { return fail(9); }
-    if (udp_count(net.send_to(s, "again".bytes(), udp_address(lo, port))) != 5) { return fail(14); }
+    if (port_of(from) != net_port(s)) { return fail(9); }
+    if (net_count(net.send_to(s, "again".bytes(), net_address(lo, port))) != 5) { return fail(14); }
     if (arrival(a, b, 5, from) != first) { return fail(15); }
-    if (tcp_close(a) != 0 || tcp_close(b) != 0 || tcp_close(s) != 0) { return fail(10); }
+    if (net_close(a) != 0 || net_close(b) != 0 || net_close(s) != 0) { return fail(10); }
     print("ok");
     return 42;
 }
@@ -270,7 +271,7 @@ function main(): i32 {
 func ConnectProbe() string {
 	return `import "std/clock";
 import "std/time";
-import "std/net";
+` + NetImports + NetCalls + `
 
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
@@ -304,7 +305,7 @@ function econnrefused(): i32 {
 function settle(c: Socket): i32 {
     let tries: i32 = 0;
     while (tries < 5000) {
-        let r: i32 = tcp_socket_ctl(c, 5, 0);
+        let r: i32 = net_done(net.connect_result(c));
         if (r != 0 - einprogress()) { return r; }
         clock.sleep_millis(1);
         tries = tries + 1;
@@ -314,33 +315,33 @@ function settle(c: Socket): i32 {
 
 function main(): i32 {
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let ln: Socket = tcp_listen_with(lo, 0, 4, false);
+    let ln: Socket = net_listen(lo, 0, 4, false);
     if (ln.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(ln);
+    let port: i32 = net_port(ln);
     if (port <= 0) { return fail(2); }
-    let c: Socket = tcp_connect_with(lo, port, true);
+    let c: Socket = net_dial(lo, port, true);
     if (c.fd < 0) { return fail(3); }
     if (settle(c) != 0) { return fail(4); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(5); }
-    if (tcp_socket_ctl(c, 5, 0) != 0) { return fail(6); }
+    if (net_done(net.connect_result(c)) != 0) { return fail(6); }
     // Blocking again for the exchange: loopback delivery is not synchronous
     // on every kernel, so a non-blocking read of the reply could find
     // nothing queued yet.
-    if (tcp_socket_ctl(c, 3, 0) != 0) { return fail(7); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(8); }
+    if (net_done(net.set_nonblocking(c, false)) != 0) { return fail(7); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(8); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8 || got[1] != 105u8) { return fail(9); }
-    if (tcp_send_bytes(a, [121u8, 111u8]) != 2) { return fail(10); }
+    if (net_write(a, [121u8, 111u8]) != 2) { return fail(10); }
     let back: u8[] = recv(c, 16);
     if (back.len() != 2 || back[0] != 121u8) { return fail(11); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
-    let c2: Socket = tcp_connect_with(lo, port, true);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
+    let c2: Socket = net_dial(lo, port, true);
     if (c2.fd >= 0) {
         let r: i32 = settle(c2);
-        tcp_close(c2);
+        net_close(c2);
         if (r != 0 - econnrefused()) { return fail(12); }
     } else if (c2.fd != 0 - econnrefused()) {
         return fail(13);
@@ -354,9 +355,7 @@ function main(): i32 {
 func NetConnectProbe() string {
 	return `import "std/clock";
 import "std/time";
-import "std/net";
-import "std/errno";
-
+` + NetImports + NetCalls + `
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -408,18 +407,18 @@ function main(): i32 {
         return fail(3);
     };
     if (settle(c) != 0) { return fail(4); }
-    let a: Socket = tcp_accept(ln);
+    let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(5); }
-    if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(6); }
+    if (net_write(c, [104u8, 105u8]) != 2) { return fail(6); }
     let got: u8[] = recv(a, 16);
     if (got.len() != 2 || got[0] != 104u8) { return fail(7); }
-    tcp_close(a);
-    tcp_close(c);
-    tcp_close(ln);
+    net_close(a);
+    net_close(c);
+    net_close(ln);
     match (net.connect_start(loopback(port))) {
         Ok(sock) => {
             let r: i32 = settle(sock);
-            tcp_close(sock);
+            net_close(sock);
             if (!refused(r)) { return fail(8); }
         },
         Err(e) => { if (!e.eq(net.ConnectionRefused)) { return fail(9); } },

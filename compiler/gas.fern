@@ -5,6 +5,7 @@
 import "./util";
 import "std/string";
 import "./cfikind";
+import "core/cmp";
 
 pub function escape(line: string, i: i32): (i32, i32) {
   let e = line[i + 1] as i32;
@@ -37,8 +38,14 @@ pub function words_i32(words: u8[], at: i32): i32 {
   words[at] as i32 | words[at + 1] as i32 << 8 | words[at + 2] as i32 << 16 | words[at + 3] as i32 << 24
 }
 
-pub function data_like(section: i32): bool {
-  section == 1 || section == 3 || section == 4
+// A section of an assembled program. `RelroSection` is .data.rel.ro. A label
+// with no place yet has `NoSection`.
+@derive(cmp.Eq)
+pub enum Section { NoSection, TextSection, DataSection, BssSection, RodataSection, RelroSection }
+
+// The sections whose bytes the data directives fill.
+pub function data_like(section: Section): bool {
+  match section { DataSection | RodataSection | RelroSection => true, NoSection | TextSection | BssSection => false }
 }
 
 pub function dw_fields(line: string): string[] {

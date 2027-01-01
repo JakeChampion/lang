@@ -62,6 +62,7 @@ Each function that makes a glyph or a sprite takes the `Cache` and gives it back
 ```fern
 <<module introduction>>=
 // This module measures text and draws it with the fonts of the device.
+import "std/android";
 import "core/map";
 import "std/android/draw";
 import "std/android/fonts";
@@ -180,7 +181,7 @@ pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.F
 
 // The function for `covering` that gives the fallback order of the system
 // for `family`. `ctx` is the context of the app.
-pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.Found[] {
+pub function system_fallbacks(ctx: android.App, family: string): (i32, i32) => fonts.Found[] {
   (weight: i32, cp: i32): fonts.Found[] => fonts.fallbacks(ctx, family, weight, cp)
 }
 
@@ -296,7 +297,7 @@ function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Fil
   if at >= 0 {
     return (files, files.parsed[at]);
   }
-  let font = truetype.parse_index(read(f.path), f.index);
+  let font = truetype.parse_index(read(f.path), f.index).map((p: truetype.Font): truetype.Font => p.with_character_table().with_glyph_classes().with_kerning_table());
   (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font)
 }
 
@@ -365,7 +366,7 @@ pub function line(fs: Fonts, w: i32, px: i32): i32 {
 
 // The fonts of the family `family` on the device, one for each weight of
 // `ws`.
-pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
+pub function system(ctx: android.App, family: string, ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
@@ -375,7 +376,7 @@ pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
 
 // As `system`, with the fonts for italic text of the family after them,
 // one for each weight of `italic_ws`.
-pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_ws: i32[]): Fonts {
+pub function system_with_italics(ctx: android.App, family: string, ws: i32[], italic_ws: i32[]): Fonts {
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
@@ -547,6 +548,11 @@ function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
 // script, such as a mark. A run of another script holds the characters of
 // the blocks of its script, the marks, the ZWNJ and the ZWJ.
 function in_run(c: char, script: string): bool {
+  // No mark, joiner or letter of a run is before U+0300, other than the
+  // soft hyphen.
+  if c as i32 < 0x300 && c as i32 != 0xAD {
+    return false;
+  }
   if script != "arab" {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
@@ -571,6 +577,9 @@ const BLOCK_TAGS: string[] = ["hebr", "hebr", "deva", "thai", "lao ", "khmr", "m
 // 128 characters each, and Devanagari Extended is Devanagari.
 function block_script(c: char): string {
   let n = c as i32;
+  if n < SCRIPT_BLOCKS[0] {
+    return "";
+  }
   for k in 0..BLOCK_TAGS.len() {
     if n >= SCRIPT_BLOCKS[2 * k] && n <= SCRIPT_BLOCKS[2 * k + 1] {
       return BLOCK_TAGS[k];
@@ -826,13 +835,19 @@ A line breaks at a space. A word that is wider than the room breaks between two 
 <<lines>>=
 // The lines of `s` in `room` pixels. A line feed in `s` starts a new line.
 pub function wrap(fs: Fonts, w: i32, px: i32, s: string, room: i32): string[] {
+  spans(s, wrap_ranges(fs, w, px, s, room))
+}
+
+// The characters of `s` in each range of `ranges`: from the index of its
+// first character up to the index after its last one.
+pub function spans(s: string, ranges: (i32, i32)[]): string[] {
   let at = starts(s);
-  let lines: string[] = [];
-  for r in wrap_ranges(fs, w, px, s, room) {
+  let out: string[] = [];
+  for r in ranges {
     let (a, b) = r;
-    lines = lines.append(cut(s, at, a, b));
+    out = out.append(cut(s, at, a, b));
   }
-  lines
+  out
 }
 
 // The byte index of each character of `s`, and then the length of `s`.
@@ -1003,14 +1018,31 @@ pub function layout(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: str
 // `sw` by `sh` pixels from (x0, y0).
 function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u8[] {
   let cov = __alloc_u8(sw * sh);
+  // No glyph before this one has a pixel at this column or to its right.
+  let clear_from = 0;
   for pl in placed {
     let bm = pl.bm;
-    let from_rows = if pl.rgba.len() > 0 { 0 } else { bm.height };
-    for row in 0..from_rows {
-      let to = (pl.y - y0 + row) * sw + pl.x - x0;
-      let from = row * bm.width;
-      for col in 0..bm.width {
-        let a = bm.coverage[from + col] as i32;
+    if pl.rgba.len() > 0 {
+      continue;
+    }
+    let left = pl.x - x0;
+    let alone = left >= clear_from;
+    clear_from = clear_from.max(left + bm.width);
+    let src = bm.coverage;
+    let n = bm.width;
+    for row in 0..bm.height {
+      let to = (pl.y - y0 + row) * sw + left;
+      let from = row * n;
+      if alone {
+        let i = 0;
+        while i < n {
+          cov = cov.with(to + i, src[from + i]);
+          i += 1;
+        }
+        continue;
+      }
+      for col in 0..n {
+        let a = src[from + col] as i32;
         if a > 0 {
           let b = cov[to + col] as i32;
           cov = cov.with(to + col, if b == 0 { a as u8 } else { (a + b - (a * b + 127) / 255) as u8 });

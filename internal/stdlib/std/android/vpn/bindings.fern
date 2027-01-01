@@ -1,0 +1,854 @@
+// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
+import "std/jni";
+import "std/option";
+
+// A android.app.Activity.
+pub opaque struct Activity { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function activity_from_raw(ref: usize): Activity {
+  Activity { ref: ref }
+}
+
+pub function (x: Activity) raw(): usize {
+  x.ref
+}
+
+pub function (x: Activity) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Activity) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Activity) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+pub function (x: Activity) as_context(): Context {
+  Context { ref: x.ref }
+}
+
+// The class android.app.Activity and the IDs of its members.
+pub struct ActivityClass { class: jni.GlobalClass, id_start_activity_for_result: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/app/Activity")?;
+  let class = held.borrow();
+  let id_start_activity_for_result = jni.get_method_id(e, class, "startActivityForResult", "(Landroid/content/Intent;I)V");
+  jni.check_lookup(e, held)?;
+  Ok(ActivityClass { class: held, id_start_activity_for_result: id_start_activity_for_result })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ActivityClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.app.Activity.startActivityForResult(Landroid/content/Intent;I)V
+pub function (c: ActivityClass) start_activity_for_result(e: jni.Env, self: Activity, a0: Intent, a1: i32): Result[(), jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_start_activity_for_result, args);
+  }
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(())
+}
+
+// A android.app.PendingIntent.
+pub opaque struct PendingIntent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function pending_intent_from_raw(ref: usize): PendingIntent {
+  PendingIntent { ref: ref }
+}
+
+pub function (x: PendingIntent) raw(): usize {
+  x.ref
+}
+
+pub function (x: PendingIntent) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: PendingIntent) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: PendingIntent) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.app.PendingIntent and the IDs of its members.
+pub struct PendingIntentClass { class: jni.GlobalClass, id_get_activity: jni.StaticMethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/app/PendingIntent")?;
+  let class = held.borrow();
+  let id_get_activity = jni.get_static_method_id(e, class, "getActivity", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;");
+  jni.check_lookup(e, held)?;
+  Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.app.PendingIntent.getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i32, a2: Intent, a3: i32): Result[PendingIntent, jni.JavaError] {
+  let args = jni.jvalue_alloc(4);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_object(args, 2, a2.object());
+  jni.jvalue_set_int(args, 3, a3 as usize);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(PendingIntent { ref: got })
+}
+
+// A android.app.Service.
+pub opaque struct Service { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function service_from_raw(ref: usize): Service {
+  Service { ref: ref }
+}
+
+pub function (x: Service) raw(): usize {
+  x.ref
+}
+
+pub function (x: Service) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Service) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Service) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+pub function (x: Service) as_context(): Context {
+  Context { ref: x.ref }
+}
+
+// The class android.app.Service and the IDs of its members.
+pub struct ServiceClass { class: jni.GlobalClass, id_stop_self: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function service_class(e: jni.Env): Result[ServiceClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/app/Service")?;
+  let class = held.borrow();
+  let id_stop_self = jni.get_method_id(e, class, "stopSelf", "()V");
+  jni.check_lookup(e, held)?;
+  Ok(ServiceClass { class: held, id_stop_self: id_stop_self })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ServiceClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.app.Service.stopSelf()V
+pub function (c: ServiceClass) stop_self(e: jni.Env, self: Service): Result[(), jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_stop_self, args);
+  }
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(())
+}
+
+// A android.content.Context.
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
+
+pub function (x: Context) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Context) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Context) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_package_manager: jni.MethodId, id_get_package_name: jni.MethodId, id_start_service: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
+  let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni.check_lookup(e, held)?;
+  let id_get_package_manager = jni.get_method_id(e, class, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+  jni.check_lookup(e, held)?;
+  let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
+  jni.check_lookup(e, held)?;
+  let id_start_service = jni.get_method_id(e, class, "startService", "(Landroid/content/Intent;)Landroid/content/ComponentName;");
+  jni.check_lookup(e, held)?;
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name, id_start_service: id_start_service })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(ClassLoader { ref: got })
+}
+
+// android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
+pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): Result[PackageManager, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_manager, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(PackageManager { ref: got })
+}
+
+// android.content.Context.getPackageName()Ljava/lang/String;
+pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
+  Ok(text)
+}
+
+// android.content.Context.startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+pub function (c: ContextClass) start_service(e: jni.Env, self: Context, a0: Intent): Result[jni.Object, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_start_service, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(unsafe { jni.object_from_raw(got) })
+}
+
+// A android.content.Intent.
+pub opaque struct Intent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_from_raw(ref: usize): Intent {
+  Intent { ref: ref }
+}
+
+pub function (x: Intent) raw(): usize {
+  x.ref
+}
+
+pub function (x: Intent) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: Intent) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: Intent) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.content.Intent and the IDs of its members.
+pub struct IntentClass { class: jni.GlobalClass, id_new: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/Intent")?;
+  let class = held.borrow();
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;Ljava/lang/Class;)V");
+  jni.check_lookup(e, held)?;
+  Ok(IntentClass { class: held, id_new: id_new })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: IntentClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.Intent.<init>(Landroid/content/Context;Ljava/lang/Class;)V
+pub function (c: IntentClass) new(e: jni.Env, a0: Context, a1: jni.Object): Result[Intent, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(Intent { ref: got })
+}
+
+// A android.content.pm.PackageManager.
+pub opaque struct PackageManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function package_manager_from_raw(ref: usize): PackageManager {
+  PackageManager { ref: ref }
+}
+
+pub function (x: PackageManager) raw(): usize {
+  x.ref
+}
+
+pub function (x: PackageManager) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: PackageManager) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: PackageManager) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.content.pm.PackageManager and the IDs of its members.
+pub struct PackageManagerClass { class: jni.GlobalClass, id_get_launch_intent_for_package: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/pm/PackageManager")?;
+  let class = held.borrow();
+  let id_get_launch_intent_for_package = jni.get_method_id(e, class, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, held)?;
+  Ok(PackageManagerClass { class: held, id_get_launch_intent_for_package: id_get_launch_intent_for_package })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.pm.PackageManager.getLaunchIntentForPackage(Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, self: PackageManager, a0: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_launch_intent_for_package, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(Intent { ref: got })
+}
+
+// A android.net.VpnService.
+pub opaque struct VpnService { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function vpn_service_from_raw(ref: usize): VpnService {
+  VpnService { ref: ref }
+}
+
+pub function (x: VpnService) raw(): usize {
+  x.ref
+}
+
+pub function (x: VpnService) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: VpnService) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: VpnService) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+pub function (x: VpnService) as_service(): Service {
+  Service { ref: x.ref }
+}
+
+pub function (x: VpnService) as_context(): Context {
+  Context { ref: x.ref }
+}
+
+// The class android.net.VpnService and the IDs of its members.
+pub struct VpnServiceClass { class: jni.GlobalClass, id_is_always_on: Option[jni.MethodId], id_is_lockdown_enabled: Option[jni.MethodId], id_prepare: jni.StaticMethodId, id_protect: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function vpn_service_class(e: jni.Env): Result[VpnServiceClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/net/VpnService")?;
+  let class = held.borrow();
+  let id_is_always_on = jni.optional_method_id(e, class, "isAlwaysOn", "()Z");
+  let id_is_lockdown_enabled = jni.optional_method_id(e, class, "isLockdownEnabled", "()Z");
+  let id_prepare = jni.get_static_method_id(e, class, "prepare", "(Landroid/content/Context;)Landroid/content/Intent;");
+  jni.check_lookup(e, held)?;
+  let id_protect = jni.get_method_id(e, class, "protect", "(I)Z");
+  jni.check_lookup(e, held)?;
+  Ok(VpnServiceClass { class: held, id_is_always_on: id_is_always_on, id_is_lockdown_enabled: id_is_lockdown_enabled, id_prepare: id_prepare, id_protect: id_protect })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: VpnServiceClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// False when the device does not have the member of `is_always_on`.
+pub function (c: VpnServiceClass) has_is_always_on(): bool {
+  c.id_is_always_on.is_some()
+}
+
+// android.net.VpnService.isAlwaysOn()Z
+pub function (c: VpnServiceClass) is_always_on(e: jni.Env, self: VpnService): Result[bool, jni.JavaError] {
+  let Some(id) = c.id_is_always_on else {
+    return Err(jni.absent("android.net.VpnService.isAlwaysOn"));
+  };
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok((got & 255 as usize) != 0 as usize)
+}
+
+// False when the device does not have the member of `is_lockdown_enabled`.
+pub function (c: VpnServiceClass) has_is_lockdown_enabled(): bool {
+  c.id_is_lockdown_enabled.is_some()
+}
+
+// android.net.VpnService.isLockdownEnabled()Z
+pub function (c: VpnServiceClass) is_lockdown_enabled(e: jni.Env, self: VpnService): Result[bool, jni.JavaError] {
+  let Some(id) = c.id_is_lockdown_enabled else {
+    return Err(jni.absent("android.net.VpnService.isLockdownEnabled"));
+  };
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok((got & 255 as usize) != 0 as usize)
+}
+
+// android.net.VpnService.prepare(Landroid/content/Context;)Landroid/content/Intent;
+pub function (c: VpnServiceClass) prepare(e: jni.Env, a0: Context): Result[Intent, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_prepare, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(Intent { ref: got })
+}
+
+// android.net.VpnService.protect(I)Z
+pub function (c: VpnServiceClass) protect(e: jni.Env, self: VpnService, a0: i32): Result[bool, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_protect, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok((got & 255 as usize) != 0 as usize)
+}
+
+// A android.net.VpnService.Builder.
+pub opaque struct VpnService_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function vpn_service_builder_from_raw(ref: usize): VpnService_Builder {
+  VpnService_Builder { ref: ref }
+}
+
+pub function (x: VpnService_Builder) raw(): usize {
+  x.ref
+}
+
+pub function (x: VpnService_Builder) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: VpnService_Builder) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: VpnService_Builder) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.net.VpnService.Builder and the IDs of its members.
+pub struct VpnService_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add_address: jni.MethodId, id_add_allowed_application: jni.MethodId, id_add_disallowed_application: jni.MethodId, id_add_dns_server: jni.MethodId, id_add_route: jni.MethodId, id_add_search_domain: jni.MethodId, id_allow_family: jni.MethodId, id_establish: jni.MethodId, id_set_configure_intent: jni.MethodId, id_set_metered: Option[jni.MethodId], id_set_mtu: jni.MethodId, id_set_session: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function vpn_service_builder_class(e: jni.Env): Result[VpnService_BuilderClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/net/VpnService$Builder")?;
+  let class = held.borrow();
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/net/VpnService;)V");
+  jni.check_lookup(e, held)?;
+  let id_add_address = jni.get_method_id(e, class, "addAddress", "(Ljava/lang/String;I)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_add_allowed_application = jni.get_method_id(e, class, "addAllowedApplication", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_add_disallowed_application = jni.get_method_id(e, class, "addDisallowedApplication", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_add_dns_server = jni.get_method_id(e, class, "addDnsServer", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_add_route = jni.get_method_id(e, class, "addRoute", "(Ljava/lang/String;I)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_add_search_domain = jni.get_method_id(e, class, "addSearchDomain", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_allow_family = jni.get_method_id(e, class, "allowFamily", "(I)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_establish = jni.get_method_id(e, class, "establish", "()Landroid/os/ParcelFileDescriptor;");
+  jni.check_lookup(e, held)?;
+  let id_set_configure_intent = jni.get_method_id(e, class, "setConfigureIntent", "(Landroid/app/PendingIntent;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_set_metered = jni.optional_method_id(e, class, "setMetered", "(Z)Landroid/net/VpnService$Builder;");
+  let id_set_mtu = jni.get_method_id(e, class, "setMtu", "(I)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  let id_set_session = jni.get_method_id(e, class, "setSession", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
+  Ok(VpnService_BuilderClass { class: held, id_new: id_new, id_add_address: id_add_address, id_add_allowed_application: id_add_allowed_application, id_add_disallowed_application: id_add_disallowed_application, id_add_dns_server: id_add_dns_server, id_add_route: id_add_route, id_add_search_domain: id_add_search_domain, id_allow_family: id_allow_family, id_establish: id_establish, id_set_configure_intent: id_set_configure_intent, id_set_metered: id_set_metered, id_set_mtu: id_set_mtu, id_set_session: id_set_session })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: VpnService_BuilderClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.net.VpnService.Builder.<init>(Landroid/net/VpnService;)V
+pub function (c: VpnService_BuilderClass) new(e: jni.Env, a0: VpnService): Result[VpnService_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addAddress(Ljava/lang/String;I)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_address(e: jni.Env, self: VpnService_Builder, a0: string, a1: i32): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, s0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_address, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addAllowedApplication(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_allowed_application(e: jni.Env, self: VpnService_Builder, a0: string): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_allowed_application, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addDisallowedApplication(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_disallowed_application(e: jni.Env, self: VpnService_Builder, a0: string): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_disallowed_application, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addDnsServer(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_dns_server(e: jni.Env, self: VpnService_Builder, a0: string): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_dns_server, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addRoute(Ljava/lang/String;I)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_route(e: jni.Env, self: VpnService_Builder, a0: string, a1: i32): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_object(args, 0, s0.object());
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_route, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.addSearchDomain(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) add_search_domain(e: jni.Env, self: VpnService_Builder, a0: string): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_search_domain, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.allowFamily(I)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) allow_family(e: jni.Env, self: VpnService_Builder, a0: i32): Result[VpnService_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_allow_family, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.establish()Landroid/os/ParcelFileDescriptor;
+pub function (c: VpnService_BuilderClass) establish(e: jni.Env, self: VpnService_Builder): Result[ParcelFileDescriptor, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_establish, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(ParcelFileDescriptor { ref: got })
+}
+
+// android.net.VpnService.Builder.setConfigureIntent(Landroid/app/PendingIntent;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) set_configure_intent(e: jni.Env, self: VpnService_Builder, a0: PendingIntent): Result[VpnService_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_configure_intent, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// False when the device does not have the member of `set_metered`.
+pub function (c: VpnService_BuilderClass) has_set_metered(): bool {
+  c.id_set_metered.is_some()
+}
+
+// android.net.VpnService.Builder.setMetered(Z)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) set_metered(e: jni.Env, self: VpnService_Builder, a0: bool): Result[VpnService_Builder, jni.JavaError] {
+  let Some(id) = c.id_set_metered else {
+    return Err(jni.absent("android.net.VpnService.Builder.setMetered"));
+  };
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.setMtu(I)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) set_mtu(e: jni.Env, self: VpnService_Builder, a0: i32): Result[VpnService_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_mtu, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.setSession(Ljava/lang/String;)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) set_session(e: jni.Env, self: VpnService_Builder, a0: string): Result[VpnService_Builder, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_session, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// A android.os.ParcelFileDescriptor.
+pub opaque struct ParcelFileDescriptor { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function parcel_file_descriptor_from_raw(ref: usize): ParcelFileDescriptor {
+  ParcelFileDescriptor { ref: ref }
+}
+
+pub function (x: ParcelFileDescriptor) raw(): usize {
+  x.ref
+}
+
+pub function (x: ParcelFileDescriptor) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: ParcelFileDescriptor) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: ParcelFileDescriptor) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class android.os.ParcelFileDescriptor and the IDs of its members.
+pub struct ParcelFileDescriptorClass { class: jni.GlobalClass, id_detach_fd: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function parcel_file_descriptor_class(e: jni.Env): Result[ParcelFileDescriptorClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/os/ParcelFileDescriptor")?;
+  let class = held.borrow();
+  let id_detach_fd = jni.get_method_id(e, class, "detachFd", "()I");
+  jni.check_lookup(e, held)?;
+  Ok(ParcelFileDescriptorClass { class: held, id_detach_fd: id_detach_fd })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ParcelFileDescriptorClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.os.ParcelFileDescriptor.detachFd()I
+pub function (c: ParcelFileDescriptorClass) detach_fd(e: jni.Env, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_detach_fd, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(got as i32)
+}
+
+// A java.lang.ClassLoader.
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
+
+pub function (x: ClassLoader) is_null(): bool {
+  x.ref == 0 as usize
+}
+
+pub function (x: ClassLoader) object(): jni.Object {
+  unsafe { jni.object_from_raw(x.ref) }
+}
+
+pub function (x: ClassLoader) local(): jni.Local {
+  unsafe { jni.local_from_raw(x.ref) }
+}
+
+// The class java.lang.ClassLoader and the IDs of its members.
+pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
+  let held = jni.global_class(e, "java/lang/ClassLoader")?;
+  let class = held.borrow();
+  let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni.check_lookup(e, held)?;
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
+  jni.delete_global_class(e, c.class);
+}
+
+// java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[jni.Object, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  Ok(unsafe { jni.object_from_raw(got) })
+}
+
+// The struct of IDs of each class of this module.
+pub struct Classes { activity: ActivityClass, pending_intent: PendingIntentClass, service: ServiceClass, context: ContextClass, intent: IntentClass, package_manager: PackageManagerClass, vpn_service: VpnServiceClass, vpn_service_builder: VpnService_BuilderClass, parcel_file_descriptor: ParcelFileDescriptorClass, class_loader: ClassLoaderClass }
+
+// `r`, after the deletion of the classes `made` if `r` is an error.
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
+  if let Err(_) = r {
+    for class in made {
+      jni.delete_global_class(e, class);
+    }
+  }
+  r
+}
+
+// Makes the struct of IDs of each class. Call it one time, and call
+// `release` when the app does not call Java again. One lookup for each
+// class, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
+  let made: jni.GlobalClass[] = [];
+  let activity = deleted_on_error(e, activity_class(e), made)?;
+  made = made.append(activity.class);
+  let pending_intent = deleted_on_error(e, pending_intent_class(e), made)?;
+  made = made.append(pending_intent.class);
+  let service = deleted_on_error(e, service_class(e), made)?;
+  made = made.append(service.class);
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let intent = deleted_on_error(e, intent_class(e), made)?;
+  made = made.append(intent.class);
+  let package_manager = deleted_on_error(e, package_manager_class(e), made)?;
+  made = made.append(package_manager.class);
+  let vpn_service = deleted_on_error(e, vpn_service_class(e), made)?;
+  made = made.append(vpn_service.class);
+  let vpn_service_builder = deleted_on_error(e, vpn_service_builder_class(e), made)?;
+  made = made.append(vpn_service_builder.class);
+  let parcel_file_descriptor = deleted_on_error(e, parcel_file_descriptor_class(e), made)?;
+  made = made.append(parcel_file_descriptor.class);
+  let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
+  Ok(Classes { activity: activity, pending_intent: pending_intent, service: service, context: context, intent: intent, package_manager: package_manager, vpn_service: vpn_service, vpn_service_builder: vpn_service_builder, parcel_file_descriptor: parcel_file_descriptor, class_loader: class_loader })
+}
+
+// Deletes the reference to each class. Do not use `c` after this call.
+pub function (c: Classes) release(e: jni.Env): () {
+  c.activity.release(e);
+  c.pending_intent.release(e);
+  c.service.release(e);
+  c.context.release(e);
+  c.intent.release(e);
+  c.package_manager.release(e);
+  c.vpn_service.release(e);
+  c.vpn_service_builder.release(e);
+  c.parcel_file_descriptor.release(e);
+  c.class_loader.release(e);
+}

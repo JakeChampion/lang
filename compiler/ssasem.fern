@@ -10,28 +10,6 @@ import "./typeinfo";
 import "./byteconst";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "std/string";
 import "std/option";
 
@@ -40,7 +18,9 @@ import "std/option";
 // A type whose drop has an effect: a call of its finalizer `symbol`, or for
 // a `@secret` struct with no finalizer an empty symbol and the wipe of its
 // arrays and scalar fields. Such a type keeps its box, so its drop helper runs.
-pub struct Finalizer { receiver: string, symbol: string, writes: bool }
+// `reads_only` says that the drop does nothing with its receiver but read
+// fields, so the receiver can be a record in a frame (mark_cell_writers).
+pub struct Finalizer { receiver: string, symbol: string, writes: bool, reads_only: bool }
 
 pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   for i in 0..rows.len() {
@@ -51,9 +31,13 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   None
 }
 
+// A source binding. `source` is the type that the program gives it, which can
+// name a newtype that its value no longer does (semnewtype).
+pub struct DebugName { name: string, source: typeinfo.Type }
+
 // A source binding that a pass split into parts: values[k] holds part k of
 // a value of type `ty`.
-pub struct DebugPieces { name: string, ty: typeinfo.Type, values: i32[] }
+pub struct DebugPieces { binding: DebugName, ty: typeinfo.Type, values: i32[] }
 
 // The values of each row of `rows`, in order. A pass renames this list the
 // way it renames `dbg_vals`, and `repieced` puts it back.
@@ -90,6 +74,15 @@ pub function pieces_kept(rows: DebugPieces[], gone: bool[]): DebugPieces[] {
   out
 }
 
+pub function frame_finalizer(f: Func, t: typeinfo.Type): bool {
+  if let typeinfo.TypeStruct(r) = t {
+    if let Some(i) = finalizer_index(f.finalizers, r.name) {
+      return f.finalizers[i].reads_only;
+    }
+  }
+  false
+}
+
 pub function finalizer_named(rows: Finalizer[], receiver: string): string {
   if let Some(i) = finalizer_index(rows, receiver) {
     return rows[i].symbol;
@@ -112,7 +105,7 @@ pub struct Func {
   finalizers: Finalizer[],
   map_module: bool,
   dbg_vals: i32[],
-  dbg_names: string[],
+  dbg_names: DebugName[],
   dbg_pieces: DebugPieces[],
   source_positions: sourcepos.SourceInfo,
   schema_checked: bool,
@@ -4667,12 +4660,138 @@ function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   -1
 }
 
+// The words that a field of a record or a payload of a union with a
+// finalizer holds, such as a handle, and their copies. The finalizer can
+// free what the word names, so the plan keeps the owner for as long as the
+// word lives. Empty when the function has none.
+pub function owned_words(f: Func): bool[] {
+  let out: bool[] = [];
+  if f.finalizers.len() == 0 {
+    return out;
+  }
+  let more = true;
+  while more {
+    more = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if ins.result < 0 || out.len() > 0 && out[ins.result] {
+          continue;
+        }
+        let read = (ins.kind_tag == ssa.RecordGetSem || ins.kind_tag == ssa.VariantGetSem) && is_usize(f.values[ins.result]) && finalizer_of(f, f.values[ins.args[0]]).len() > 0;
+        let copy = (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem) && out.len() > 0 && ins.args[0] >= 0 && out[ins.args[0]];
+        if read || copy || selects_owned_word(ins, out) || returns_for_owned_word(f, ins, out) {
+          if out.len() == 0 {
+            out = __alloc_bool(f.graph.nvals);
+          }
+          out = out.with(ins.result, true);
+          more = true;
+        }
+      }
+    }
+  }
+  out
+}
+
+function selects_owned_word(ins: ssa.SInst, owned: bool[]): bool {
+  if ins.kind_tag != ssa.PhiIns || owned.len() == 0 {
+    return false;
+  }
+  for a in ins.args {
+    if a >= 0 && owned[a] {
+      return true;
+    }
+  }
+  false
+}
+
+// A call can return a word that it takes, and the compiler cannot see that
+// it does. So a word result of a call with an owned word is an owned word.
+function returns_for_owned_word(f: Func, ins: ssa.SInst, owned: bool[]): bool {
+  if ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem || owned.len() == 0 || !is_usize(f.values[ins.result]) {
+    return false;
+  }
+  for a in ins.args {
+    if a >= 0 && owned[a] {
+      return true;
+    }
+  }
+  false
+}
+
+// The records and unions that can own the word v: the value that a field
+// read takes it from, through each copy, each input of a phi and each word
+// argument of a call.
+function word_owners(defs: ssa.SInst[], owned: bool[], v: i32, seen: bool[]): i32[] {
+  if v < 0 || !owned[v] || seen[v] {
+    return [];
+  }
+  let d = defs[v];
+  if d.kind_tag == ssa.CopyIns || d.kind_tag == ssa.CastSem {
+    return word_owners(defs, owned, d.args[0], seen.with(v, true));
+  }
+  if d.kind_tag == ssa.RecordGetSem || d.kind_tag == ssa.VariantGetSem {
+    return [d.args[0]];
+  }
+  let out: i32[] = [];
+  let next = seen.with(v, true);
+  for a in d.args {
+    out = union_into(out, word_owners(defs, owned, a, next));
+  }
+  out
+}
+
+function gathers_owned_words(kind: ssa.InstKind): bool {
+  kind == ssa.PhiIns || kind == ssa.CallSem || kind == ssa.CallValueSem
+}
+
+// The read of an owned word that lives past its owner, or -1. The owner is
+// in a branch or in the body of a loop, and the word is the value of the
+// branch or of a variable of the loop. No plan can keep that owner for the
+// word.
+pub function outlived_owner_word(f: Func): i32 {
+  let owned = owned_words(f);
+  if owned.len() == 0 {
+    return -1;
+  }
+  let g = ssadeps.check_graph(f.graph);
+  if g.why != "" {
+    return -1;
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let none = __alloc_bool(f.graph.nvals);
+  for bi in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[bi].insts {
+      if ins.kind_tag != ssa.PhiIns || !owned[ins.result] {
+        continue;
+      }
+      for owner in word_owners(defs, owned, ins.result, none) {
+        if g.defs[owner] == bi || !ssadeps.dom_holds(g.dom, bi, g.defs[owner]) {
+          return word_read_of(f, owned, owner);
+        }
+      }
+    }
+  }
+  -1
+}
+
+function word_read_of(f: Func, owned: bool[], owner: i32): i32 {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.result >= 0 && owned[ins.result] && (ins.kind_tag == ssa.RecordGetSem || ins.kind_tag == ssa.VariantGetSem) && ins.args[0] == owner {
+        return ins.result;
+      }
+    }
+  }
+  -1
+}
+
 function borrow_parents(f: Func): i32[][] {
   let parents: i32[][] = [];
   for i in 0..f.graph.nvals {
     parents = parents.append([]);
   }
   let cells = cell_borrows(f);
+  let owned = owned_words(f);
   let addresses = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -4680,6 +4799,9 @@ function borrow_parents(f: Func): i32[][] {
       if base >= 0 {
         addresses = addresses.with(ins.result, true);
         parents = parents.with(ins.result, [base]);
+      }
+      if owned.len() > 0 && ins.result >= 0 && owned[ins.result] {
+        parents = parents.with(ins.result, if gathers_owned_words(ins.kind_tag) { word_owners(ssa.inst_defs(f.graph), owned, ins.result, __alloc_bool(f.graph.nvals)) } else { [ins.args[0]] });
       }
       let anchors = projects(ins.kind_tag) && borrows_box(f, f.values[ins.result]);
       if anchors || borrows_storage(ins, f) || ins.kind_tag == ssa.CellGetSem && cell_borrowed(cells, ins.result) {
@@ -4789,9 +4911,33 @@ pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: bool[], nam
   let out: Finalizer[] = [];
   for r in rows {
     // The row of a `@secret` struct with no finalizer names no function, and its wipe writes no cell.
-    out = out.append(Finalizer { ...r, writes: r.symbol != "" && row_writes(w, ix.find(r.symbol)) });
+    out = out.append(Finalizer { ...r, writes: r.symbol != "" && row_writes(w, ix.find(r.symbol)), reads_only: r.symbol == "" || reads_receiver_only(funcs, ok, ix.find(r.symbol)) });
   }
   out
+}
+
+function reads_receiver_only(funcs: Func[], ok: bool[], at: i32): bool {
+  if at < 0 || !ok[at] {
+    return false;
+  }
+  let f = funcs[at];
+  let receiver = param_value(f, 0);
+  if receiver < 0 {
+    return false;
+  }
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      for i in 0..ins.args.len() {
+        if ins.args[i] == receiver && !(ins.kind_tag == ssa.RecordGetSem && i == 0) {
+          return false;
+        }
+      }
+    }
+    if b.term.value == receiver {
+      return false;
+    }
+  }
+  true
 }
 
 // The functions that a finalizer drop can reach. Each has the rows that it

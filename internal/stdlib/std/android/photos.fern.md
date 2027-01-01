@@ -112,7 +112,7 @@ const STORAGE: string = "android.permission.READ_EXTERNAL_STORAGE";
 // the photos that the person chose.
 pub enum Access { All, Part, Nothing }
 
-pub function access(ctx: usize): Access {
+pub function access(ctx: android.App): Access {
   if android.sdk_version(ctx) < 33 {
     return if android.has_permission(ctx, STORAGE) { All } else { Nothing };
   }
@@ -127,8 +127,22 @@ pub function access(ctx: usize): Access {
   }
 }
 
+const PLACES: string = "android.permission.ACCESS_MEDIA_LOCATION";
+
+// True when Android gives the EXIF data of a photo with its place. If not, a
+// read of the file gives zeros there.
+pub function places(ctx: android.App): bool {
+  android.sdk_version(ctx) < 29 || android.has_permission(ctx, PLACES)
+}
+
+// Shows the dialog of the permission for the places of the photos. The
+// manifest must have ACCESS_MEDIA_LOCATION.
+pub function ask_places(ctx: android.App): () {
+  android.request_permissions(ctx, [PLACES]);
+}
+
 // Shows the dialog of the permissions.
-pub function ask(ctx: usize): () {
+pub function ask(ctx: android.App): () {
   let sdk = android.sdk_version(ctx);
   let names = if sdk < 33 { [STORAGE] } else if sdk < 34 { [IMAGES, VIDEOS] } else { [IMAGES, VIDEOS, SELECTED] };
   android.request_permissions(ctx, names);
@@ -150,8 +164,8 @@ const NEWEST: string = "datetaken DESC, _id DESC";
 // The rows that `read` has not given.
 pub struct Reader { cursor: jni.Global }
 
-function context(ctx: usize): bindings.Context {
-  unsafe { bindings.context_from_raw(android.activity_object(ctx)) }
+function context(ctx: android.App): bindings.Context {
+  unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) }
 }
 
 function cursor_of(r: Reader): bindings.Cursor {
@@ -160,12 +174,12 @@ function cursor_of(r: Reader): bindings.Cursor {
 
 // `body` with the classes, in a local frame. A Java exception and a frame
 // that Android refuses give `None`.
-function with_java[T](ctx: usize, body: (jni.Env, bindings.Classes) => Result[T, jni.JavaError]): Option[T] {
+function with_java[T](ctx: android.App, body: (jni.Env, bindings.Classes) => Result[T, jni.JavaError]): Option[T] {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
@@ -173,7 +187,7 @@ function with_java[T](ctx: usize, body: (jni.Env, bindings.Classes) => Result[T,
   body(e, c).ok()
 }
 
-function query(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[Reader], jni.JavaError] {
+function query(e: jni.Env, c: bindings.Classes, ctx: android.App): Result[Option[Reader], jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, context(ctx))?;
   if resolver.is_null() {
     return Ok(None);
@@ -185,11 +199,11 @@ function query(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[Reade
   if cursor.is_null() {
     return Ok(None);
   }
-  Ok(Some(Reader { cursor: jni.new_global_ref(e, cursor.raw()) }))
+  Ok(Some(Reader { cursor: jni.new_global_ref(e, cursor.object()) }))
 }
 
 // Starts to read the photos and the videos.
-pub function open(ctx: usize): Option[Reader] {
+pub function open(ctx: android.App): Option[Reader] {
   match access(ctx) {
     Nothing => None,
     All | Part => with_java(ctx, (e: jni.Env, c: bindings.Classes): Result[Option[Reader], jni.JavaError] => query(e, c, ctx)).unwrap_or(None),
@@ -213,7 +227,7 @@ function row(e: jni.Env, c: bindings.CursorClass, cursor: bindings.Cursor): Resu
 }
 
 // The next `most` items of `r`, or fewer at the end.
-pub function read(ctx: usize, r: Reader, most: i32): Option[Item[]] {
+pub function read(ctx: android.App, r: Reader, most: i32): Option[Item[]] {
   with_java(ctx, (e: jni.Env, c: bindings.Classes): Result[Item[], jni.JavaError] => {
     let out: Item[] = [];
     while out.len() < most && c.cursor.move_to_next(e, cursor_of(r))? {
@@ -224,13 +238,13 @@ pub function read(ctx: usize, r: Reader, most: i32): Option[Item[]] {
 }
 
 // Ends the reading. Do not use `r` after the call.
-pub function close(ctx: usize, r: Reader): () {
+pub function close(ctx: android.App, r: Reader): () {
   let closed = with_java(ctx, (e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] => c.cursor.close(e, cursor_of(r)));
   let ignored = jni.delete_global_ref(android.env(ctx), r.cursor);
 }
 
 // The number of the last change of the MediaStore, or -1.
-pub function generation(ctx: usize): i64 {
+pub function generation(ctx: android.App): i64 {
   with_java(ctx, (e: jni.Env, c: bindings.Classes): Result[i64, jni.JavaError] => c.media_store.get_generation(e, context(ctx), "external")).unwrap_or(-1i64)
 }
 ```
@@ -241,7 +255,7 @@ pub function generation(ctx: usize): i64 {
 
 ```fern
 <<thumbnails>>=
-function small(e: jni.Env, c: bindings.Classes, ctx: usize, i: Item, w: i32, h: i32): Result[Option[draw.Image], jni.JavaError] {
+function small(e: jni.Env, c: bindings.Classes, ctx: android.App, i: Item, w: i32, h: i32): Result[Option[draw.Image], jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, context(ctx))?;
   if resolver.is_null() {
     return Ok(None);
@@ -256,15 +270,15 @@ function small(e: jni.Env, c: bindings.Classes, ctx: usize, i: Item, w: i32, h: 
   let high = c.bitmap.get_height(e, bitmap)?;
   let ints = jni.new_int_array(e, wide * high);
   jni.check(e)?;
-  c.bitmap.get_pixels(e, bitmap, unsafe { jni.object_from_raw(ints.raw()) }, 0, wide, 0, 0, wide, high)?;
-  let argb = jni.int_array_region(e, ints.raw(), 0, wide * high);
+  c.bitmap.get_pixels(e, bitmap, ints.object(), 0, wide, 0, 0, wide, high)?;
+  let argb = jni.int_array_region(e, ints.object(), 0, wide * high);
   jni.check(e)?;
   Ok(Some(draw.image_of_argb(wide, high, argb)))
 }
 
 // A small picture of `i`, at most about w by h pixels, with its shape kept
 // and its top up.
-pub function thumbnail(ctx: usize, i: Item, w: i32, h: i32): Option[draw.Image] {
+pub function thumbnail(ctx: android.App, i: Item, w: i32, h: i32): Option[draw.Image] {
   with_java(ctx, (e: jni.Env, c: bindings.Classes): Result[Option[draw.Image], jni.JavaError] => small(e, c, ctx, i, w, h)).unwrap_or(None)
 }
 ```
@@ -288,7 +302,7 @@ function uris(e: jni.Env, c: bindings.Classes, items: Item[]): Result[bindings.A
   let list = c.array_list.new(e)?;
   for i in items {
     let uri = c.uri.parse(e, i.uri())?;
-    c.array_list.add(e, list, unsafe { jni.object_from_raw(uri.raw()) })?;
+    c.array_list.add(e, list, uri.object())?;
     let ignored = jni.delete_local_ref(e, uri.local());
   }
   Ok(list)
@@ -306,19 +320,19 @@ function sent(e: jni.Env, c: bindings.Classes, items: Item[]): Result[bindings.I
   Ok(intent)
 }
 
-function start(e: jni.Env, c: bindings.Classes, ctx: usize, intent: bindings.Intent): Result[(), jni.JavaError] {
+function start(e: jni.Env, c: bindings.Classes, ctx: android.App, intent: bindings.Intent): Result[(), jni.JavaError] {
   let flagged = c.intent.add_flags(e, intent, bindings.INTENT_FLAG_GRANT_READ_URI_PERMISSION)?;
   let chooser = c.intent.create_chooser(e, intent, unsafe { bindings.char_sequence_from_raw(0 as usize) })?;
   c.activity.start_activity(e, activity(ctx), chooser)
 }
 
-function activity(ctx: usize): bindings.Activity {
-  unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }
+function activity(ctx: android.App): bindings.Activity {
+  unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }
 }
 
 // Shows the apps that can take `items`, and gives them to the one that the
 // person chooses. False when there is no item, and when Android refuses.
-pub function share(ctx: usize, items: Item[]): bool {
+pub function share(ctx: android.App, items: Item[]): bool {
   if items.len() == 0 || android.detached(ctx) {
     return false;
   }
@@ -330,7 +344,7 @@ pub function share(ctx: usize, items: Item[]): bool {
 }
 
 // Shows `i` in the app that the person chooses, for example a video player.
-pub function show(ctx: usize, i: Item): bool {
+pub function show(ctx: android.App, i: Item): bool {
   if android.detached(ctx) {
     return false;
   }
@@ -342,7 +356,7 @@ pub function show(ctx: usize, i: Item): bool {
   }).is_some()
 }
 
-function request(e: jni.Env, c: bindings.Classes, ctx: usize, items: Item[]): Result[bool, jni.JavaError] {
+function request(e: jni.Env, c: bindings.Classes, ctx: android.App, items: Item[]): Result[bool, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, context(ctx))?;
   if resolver.is_null() || !c.media_store.has_create_trash_request() {
     return Ok(false);
@@ -358,7 +372,7 @@ function request(e: jni.Env, c: bindings.Classes, ctx: usize, items: Item[]): Re
 
 // Shows the dialog that asks if `items` can go to the trash. False when
 // there is no item, and when Android shows no dialog.
-pub function trash(ctx: usize, items: Item[]): bool {
+pub function trash(ctx: android.App, items: Item[]): bool {
   if items.len() == 0 || android.detached(ctx) {
     return false;
   }

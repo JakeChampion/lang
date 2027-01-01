@@ -1095,8 +1095,9 @@ func Equal(a, b Type) bool {
 		y, ok := b.(ConstArg)
 		return ok && x.Value == y.Value
 	case ArrayType:
+		// The type of an empty array literal has no element type.
 		y, ok := b.(ArrayType)
-		return ok && Equal(x.Elem, y.Elem)
+		return ok && (x.Elem == nil && y.Elem == nil || Equal(x.Elem, y.Elem))
 	case StreamType:
 		y, ok := b.(StreamType)
 		return ok && Equal(x.Elem, y.Elem)
@@ -1431,6 +1432,9 @@ type StructLit struct {
 	// VariantModule is the module of `mod.V { … }` when mod gives two enums
 	// that declare V.
 	VariantModule string
+	// ConstModule is the module of the const whose initializer wrote the
+	// literal. Each read of the const copies the literal into its own module.
+	ConstModule string
 }
 
 type TupleLit struct {

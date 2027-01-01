@@ -1,0 +1,650 @@
+import "./passing";
+import "./sempair";
+import "./semrecords";
+import "./semtypes";
+import "./sourcepos";
+import "./ssa";
+import "./ssasem";
+import "./typeinfo";
+import "./util";
+import "std/array";
+
+// A struct with one integer field is a newtype. Its values are the integer
+// itself, so a newtype costs nothing at run time. The pass replaces the type in
+// each function, contract and schema of the module, and a use of a construction
+// or of a read of a newtype becomes a use of its operand. It runs before the
+// passes that read ownership, because an integer has no reference count.
+//
+// A slot of a closure environment holds 32 bits on wasm, and a `once` closure
+// gives its captures away by reference. A newtype in such a slot keeps its box:
+// the closure makes the record, and the body reads the field (`boxed_capture`).
+//
+// `words[i]` is the field of `types.types[i]`. `refused` gives each record that
+// keeps its box, and why. `sources` keeps a schema for each source type, which
+// debug information names.
+pub struct Plan { types: semtypes.TypeIndex, words: semrecords.Field[], refused: string[], sources: bool }
+
+pub function no_plan(): Plan {
+  Plan { types: semtypes.no_types(), words: [], refused: [], sources: false }
+}
+
+pub function is_empty(p: Plan): bool {
+  p.words.len() == 0
+}
+
+// A function of the module. `outside` marks a function that code outside the
+// module calls, so the types of its signature keep their layout.
+pub struct Member { name: string, f: ssasem.Func, live: bool, bodyless: bool, outside: bool }
+
+// `dyns` has the `dyn` types that the scan met. Each function has the same
+// concrete types for one of them, so the scan reads them one time.
+struct Scan { types: semtypes.TypeIndex, words: semrecords.Field[], why: string[], records: semrecords.Records, enums: semrecords.Enums, dyns: semtypes.TypeIndex }
+
+function word(t: typeinfo.Type): bool {
+  ssasem.is_i32(t) || ssasem.is_u32(t) || ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t)
+}
+
+function candidate(r: semrecords.Record, finalizers: ssasem.Finalizer[]): bool {
+  if r.secret || r.fields.len() != 1 || typeinfo.is_cell(r.ty) || !word(r.fields[0].ty) {
+    return false;
+  }
+  if let typeinfo.TypeStruct(s) = r.ty {
+    return ssasem.finalizer_index(finalizers, s.name).is_none();
+  }
+  false
+}
+
+// Whether the type t names a type of `types`.
+function names_one(types: semtypes.TypeIndex, t: typeinfo.Type): bool {
+  if let typeinfo.TypeArray(a) = t {
+    return names_one(types, a.elem);
+  }
+  if typeinfo.is_record(t) && types.find(t) >= 0 {
+    return true;
+  }
+  for x in typeinfo.children(t) {
+    if names_one(types, x) {
+      return true;
+    }
+  }
+  false
+}
+
+// Each candidate that the type t names keeps its box.
+function kept(own s: Scan, t: typeinfo.Type, why: string): Scan {
+  if !names_one(s.types, t) {
+    return s;
+  }
+  let at = s.types.find(t);
+  if at >= 0 && s.why[at] == "" {
+    s = Scan { ...s, why: s.why.with(at, why) };
+  }
+  for x in typeinfo.children(t) {
+    s = kept(s, x, why);
+  }
+  s
+}
+
+// Each candidate that a value of the type t can hold keeps its box.
+function kept_within(own s: Scan, t: typeinfo.Type, why: string): Scan {
+  let met = semtypes.no_types();
+  let open = [t];
+  while open.len() > 0 {
+    let x = open[open.len() - 1];
+    open = open.slice(0, open.len() - 1);
+    if met.find(x) >= 0 {
+      continue;
+    }
+    met = semtypes.with_type(met, x);
+    s = kept(s, x, why);
+    for y in typeinfo.children(x) {
+      open = open.append(y);
+    }
+    let r = semrecords.find(s.records, x);
+    if r >= 0 {
+      for fl in s.records.list[r].fields {
+        open = open.append(fl.ty);
+      }
+    }
+    let e = semrecords.find_enum(s.enums, x);
+    if e >= 0 {
+      for v in s.enums.list[e].variants {
+        for fl in v.fields {
+          open = open.append(fl.ty);
+        }
+      }
+    }
+  }
+  s
+}
+
+function holds_map(t: typeinfo.Type): bool {
+  if let typeinfo.TypeMap(_) = t {
+    return true;
+  }
+  typeinfo.any_child(t, holds_map)
+}
+
+// The key of a map keeps its box: the map finds the functions of a key by the
+// name of its type.
+function kept_keys(own s: Scan, t: typeinfo.Type): Scan {
+  if !holds_map(t) {
+    return s;
+  }
+  if let typeinfo.TypeMap(m) = t {
+    s = kept(s, m.key, "the key of a map");
+  }
+  for x in typeinfo.children(t) {
+    s = kept_keys(s, x);
+  }
+  s
+}
+
+function scan_tables(own s: Scan): Scan {
+  for r in s.records.list {
+    for fl in r.fields {
+      s = kept_keys(s, fl.ty);
+    }
+  }
+  for e in s.enums.list {
+    for v in e.variants {
+      if e.layout == semrecords.MemberStructs {
+        s = kept(s, typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }), "a member of the union " + typeinfo.spelling(e.ty));
+      }
+      for fl in v.fields {
+        s = kept_keys(s, fl.ty);
+      }
+    }
+  }
+  s
+}
+
+// `local` has the functions whose bodies the pass rewrites, and `foreign` the
+// functions of the module with no body.
+function scan_body(own s: Scan, b: Member, local: util.NameIndex, foreign: util.NameIndex): Scan {
+  let f = b.f;
+  if b.outside {
+    let why = "in the signature of " + b.name + ", which code outside the module calls";
+    for t in f.params {
+      s = kept_within(s, t, why);
+    }
+    s = kept_within(s, f.result, why);
+  }
+  for t in f.values {
+    s = kept_keys(s, t);
+  }
+  for d in f.dyns {
+    if s.dyns.has(d.ty) {
+      continue;
+    }
+    s = Scan { ...s, dyns: semtypes.with_type(s.dyns, d.ty) };
+    let why = "a value of " + typeinfo.spelling(d.ty);
+    for t in d.concretes {
+      s = kept(s, t, why);
+    }
+  }
+  for c in f.calls.list {
+    if local.has(c.name) || ssasem.is_env_take(c.name) {
+      continue;
+    }
+    let whole = foreign.has(c.name);
+    if !whole && !names_one(s.types, c.result) && !c.params.any((t: typeinfo.Type): bool => names_one(s.types, t)) {
+      continue;
+    }
+    let why = "used by " + c.name + ", which has no body here";
+    for t in c.params.append(c.result) {
+      s = if whole { kept_within(s, t, why) } else { kept(s, t, why) };
+    }
+  }
+  for blk in f.graph.blocks {
+    for ins in blk.insts {
+      if ins.kind_tag != ssa.CallSem || local.has(ins.str) || foreign.has(ins.str) || ssasem.is_env_take(ins.str) {
+        continue;
+      }
+      if !(ins.result >= 0 && names_one(s.types, f.values[ins.result])) && !ins.args.any((a: i32): bool => names_one(s.types, f.values[a])) {
+        continue;
+      }
+      let why = "used by the builtin " + ins.str;
+      for a in ins.args {
+        s = kept(s, f.values[a], why);
+      }
+      if ins.result >= 0 {
+        s = kept(s, f.values[ins.result], why);
+      }
+    }
+  }
+  s
+}
+
+function plan_of(s: Scan): Plan {
+  let p = no_plan();
+  for i in 0..s.words.len() {
+    if s.why[i] == "" {
+      p = Plan { ...p, types: semtypes.with_type(p.types, s.types.types[i]), words: p.words.append(s.words[i]) };
+    } else {
+      p = Plan { ...p, refused: p.refused.append(typeinfo.spelling(s.types.types[i]) + ": " + s.why[i]) };
+    }
+  }
+  p
+}
+
+function same_fields(a: semrecords.Field[], b: semrecords.Field[]): bool {
+  if a.len() != b.len() {
+    return false;
+  }
+  for i in 0..a.len() {
+    if a[i].name != b[i].name || !semtypes.equal(a[i].ty, b[i].ty) {
+      return false;
+    }
+  }
+  true
+}
+
+function same_variants(a: semrecords.Enum, b: semrecords.Enum): bool {
+  if a.layout != b.layout || a.variants.len() != b.variants.len() {
+    return false;
+  }
+  for i in 0..a.variants.len() {
+    if a.variants[i].name != b.variants[i].name || !same_fields(a.variants[i].fields, b.variants[i].fields) {
+      return false;
+    }
+  }
+  true
+}
+
+// Two instances of a generic enum can become one type. The box of one of them
+// can already share a word between its narrow fields, and then the newtypes in
+// the other keep their boxes.
+function kept_apart(own s: Scan, p: Plan): Scan {
+  let list: semrecords.Enum[] = [];
+  let types = semtypes.no_types();
+  let from: typeinfo.Type[] = [];
+  for e in s.enums.list {
+    let next = retype_enum(p, e);
+    let at = types.find(next.ty);
+    if at < 0 {
+      types = semtypes.with_type(types, next.ty);
+      list = list.append(next);
+      from = from.append(e.ty);
+    } else if !same_variants(list[at], next) {
+      let why = "two layouts of " + typeinfo.spelling(next.ty);
+      s = kept(kept(s, e.ty, why), from[at], why);
+    }
+  }
+  s
+}
+
+// The newtypes of the module whose schemas are `records` and `enums`.
+pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], sources: bool): Plan {
+  let s = Scan { types: semtypes.no_types(), words: [], why: [], records: records, enums: enums, dyns: semtypes.no_types() };
+  for r in records.list {
+    if candidate(r, finalizers) {
+      s = Scan { ...s, types: semtypes.with_type(s.types, r.ty), words: s.words.append(r.fields[0]), why: s.why.append("") };
+    }
+  }
+  if s.words.len() == 0 {
+    return no_plan();
+  }
+  let local = util.name_index([]);
+  let foreign = util.name_index([]);
+  for b in bodies {
+    if b.live {
+      local = local.added(b.name);
+    } else if b.bodyless {
+      foreign = foreign.added(b.name);
+    }
+  }
+  s = scan_tables(s);
+  for b in bodies {
+    if b.live {
+      s = scan_body(s, b, local, foreign);
+    }
+  }
+  let p = plan_of(s);
+  let settled = false;
+  while !settled && !is_empty(p) {
+    let n = p.words.len();
+    s = kept_apart(s, p);
+    p = plan_of(s);
+    settled = p.words.len() == n;
+  }
+  Plan { ...p, sources: sources }
+}
+
+// The type t with the field type of each newtype in the place of the newtype.
+pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
+  if names_one(p.types, t) { replaced(p, t) } else { t }
+}
+
+function replaced(p: Plan, t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeStruct(st) = t {
+    let at = p.types.find(t);
+    return if at >= 0 { p.words[at].ty } else { typeinfo.TypeStruct(typeinfo.TypeStruct { ...st, args: replaced_all(p, st.args) }) };
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: replaced(p, a.elem) });
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: replaced_all(p, tup.elements) });
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: replaced_all(p, u.args) });
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    let captures = env.captures.map((c: typeinfo.Type): typeinfo.Type => if boxed_capture(p, c, env.takes) { c } else { replaced(p, c) });
+    return typeinfo.TypeEnv(typeinfo.TypeEnv { ...env, captures: captures });
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return typeinfo.TypeMap(typeinfo.TypeMap { key: replaced(p, m.key), value: replaced(p, m.value) });
+  }
+  if let typeinfo.TypeFunc(fn) = t {
+    let params = replaced_all(p, fn.param_types);
+    let ret = replaced(p, fn.ret_type);
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...fn, param_types: params, param_own: typeinfo.own_flags(fn.param_own, params), ret_type: ret, ret_own: fn.ret_own && typeinfo.ownable(ret) });
+  }
+  t
+}
+
+// Whether a capture of the type t is a newtype that keeps its box. `takes` marks
+// the environment of a `once` closure.
+function boxed_capture(p: Plan, t: typeinfo.Type, takes: bool): bool {
+  let at = p.types.find(t);
+  at >= 0 && (takes || ssasem.is_wide(p.words[at].ty))
+}
+
+function replaced_all(p: Plan, ts: typeinfo.Type[]): typeinfo.Type[] {
+  ts.map((t: typeinfo.Type): typeinfo.Type => replaced(p, t))
+}
+
+function retype_all(p: Plan, ts: typeinfo.Type[]): typeinfo.Type[] {
+  ts.map((t: typeinfo.Type): typeinfo.Type => retype(p, t))
+}
+
+// `modes` for parameters of the types `params`: an integer passes as a value.
+pub function retype_modes(modes: passing.Mode[], params: typeinfo.Type[]): passing.Mode[] {
+  for i in 0..modes.len() {
+    if i < params.len() && !semtypes.needs_anchor(params[i]) {
+      modes = modes.with(i, passing.Value);
+    }
+  }
+  modes
+}
+
+// The type of the capture that the body of a `once` closure takes.
+function taken_type(p: Plan, t: typeinfo.Type): typeinfo.Type {
+  if p.types.find(t) >= 0 { t } else { retype(p, t) }
+}
+
+pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
+  if !c.params.any((t: typeinfo.Type): bool => names_one(p.types, t)) && !names_one(p.types, c.result) {
+    return c;
+  }
+  let params = retype_all(p, c.params);
+  if ssasem.is_env_take(c.name) {
+    let t = taken_type(p, c.result);
+    return ssasem.Contract { ...c, name: ssasem.env_take_name(t), params: params, result: t };
+  }
+  ssasem.Contract { ...c, params: params, modes: retype_modes(c.modes, params), result: retype(p, c.result) }
+}
+
+function names_field(p: Plan, fields: semrecords.Field[]): bool {
+  fields.any((fl: semrecords.Field): bool => names_one(p.types, fl.ty))
+}
+
+function retype_record(p: Plan, r: semrecords.Record): semrecords.Record {
+  if !names_one(p.types, r.ty) && !names_field(p, r.fields) {
+    return r;
+  }
+  let ty = retype(p, r.ty);
+  let fields: semrecords.Field[] = [];
+  let captures = semtypes.env_captures(ty);
+  for i in 0..r.fields.len() {
+    let held = if i > 0 && typeinfo.is_env(ty) { captures[i - 1] } else { retype(p, r.fields[i].ty) };
+    fields = fields.append(semrecords.Field { ...r.fields[i], ty: held });
+  }
+  semrecords.own_checked(semrecords.Record { ...r, ty: ty, fields: fields, declared: if semtypes.equal(ty, r.ty) { r.fields } else { [] } })
+}
+
+// A field that changes gets a `$` in its name (semrecords.Variant.relaid). An
+// instance of a generic enum takes its declaration from its schema, and keeps
+// the names.
+function retype_enum(p: Plan, e: semrecords.Enum): semrecords.Enum {
+  if !names_one(p.types, e.ty) && !e.variants.any((v: semrecords.Variant): bool => names_field(p, v.fields)) {
+    return e;
+  }
+  let named = e.layout != semrecords.OwnVariants || typeinfo.children(e.ty).len() > 0;
+  let variants: semrecords.Variant[] = [];
+  for v in e.variants {
+    let fields: semrecords.Field[] = [];
+    for fl in v.fields {
+      if names_one(p.types, fl.ty) {
+        fields = fields.append(semrecords.Field { name: if named || fl.name.contains("$") { fl.name } else { fl.name + "$0" }, ty: replaced(p, fl.ty) });
+      } else {
+        fields = fields.append(fl);
+      }
+    }
+    variants = variants.append(semrecords.Variant { ...v, fields: fields });
+  }
+  semrecords.own_checked_enum(semrecords.Enum { ...e, ty: retype(p, e.ty), variants: variants })
+}
+
+// `records` and `enums` with no newtype, and with one entry for each type.
+struct Tables { records: semrecords.Records, enums: semrecords.Enums }
+
+function with_retyped(p: Plan, own t: Tables, records: semrecords.Record[], enums: semrecords.Enum[]): Tables {
+  for r in records {
+    let next = if p.types.find(r.ty) >= 0 { r } else { retype_record(p, r) };
+    if semrecords.find(t.records, next.ty) < 0 {
+      t = Tables { ...t, records: semrecords.with_record(t.records, next) };
+    }
+  }
+  for e in enums {
+    let next = retype_enum(p, e);
+    if semrecords.find_enum(t.enums, next.ty) < 0 {
+      t = Tables { ...t, enums: semrecords.with_enum(t.enums, next) };
+    }
+  }
+  t
+}
+
+// `t` with a row for each source type that the plan changes. A record has the
+// fields of its new type, and `declared` has the fields as written.
+function with_sources(p: Plan, own t: Tables, records: semrecords.Record[], enums: semrecords.Enum[]): Tables {
+  if !p.sources {
+    return t;
+  }
+  for r in records {
+    if p.types.find(r.ty) < 0 && semrecords.find(t.records, r.ty) < 0 {
+      let row = semrecords.Record { ...retype_record(p, r), ty: r.ty, declared: r.fields };
+      t = Tables { ...t, records: semrecords.with_record(t.records, semrecords.own_checked(row)) };
+    }
+  }
+  for e in enums {
+    if semrecords.find_enum(t.enums, e.ty) < 0 {
+      t = Tables { ...t, enums: semrecords.with_enum(t.enums, e) };
+    }
+  }
+  t
+}
+
+function no_tables(): Tables {
+  Tables { records: semrecords.no_records(), enums: semrecords.no_enums() }
+}
+
+pub function retype_records(p: Plan, records: semrecords.Records): semrecords.Records {
+  with_retyped(p, no_tables(), records.list, []).records
+}
+
+pub function retype_enums(p: Plan, enums: semrecords.Enums): semrecords.Enums {
+  with_retyped(p, no_tables(), [], enums.list).enums
+}
+
+// The tables of a function start with entries that it can share with other
+// functions (semrecords.Start). `ids[k]` is the id of the start that `tables[k]`
+// has with no newtype.
+pub struct Starts { ids: i32[], tables: Tables[] }
+
+pub function no_starts(): Starts {
+  Starts { ids: [], tables: [] }
+}
+
+function with_start(p: Plan, own starts: Starts, f: ssasem.Func): Starts {
+  let r = f.records.start;
+  let e = f.enums.start;
+  if r.id == 0 || util.has_i32(starts.ids, r.id) {
+    return starts;
+  }
+  let t = with_retyped(p, no_tables(), f.records.list.slice(0, r.len), f.enums.list.slice(0, e.len));
+  let checked = if semrecords.verify(t.records, t.enums) == "" { r.checked } else { 0 };
+  Starts {
+    ids: starts.ids.append(r.id),
+    tables: starts.tables.append(Tables {
+      records: semrecords.Records { ...t.records, start: semrecords.Start { id: r.id, len: t.records.list.len(), checked: checked } },
+      enums: semrecords.Enums { ...t.enums, start: semrecords.Start { id: e.id, len: t.enums.list.len(), checked: checked } },
+    }),
+  }
+}
+
+function tables_of(p: Plan, starts: Starts, f: ssasem.Func): Tables {
+  for k in 0..starts.ids.len() {
+    if starts.ids[k] == f.records.start.id {
+      let r = f.records.list;
+      let e = f.enums.list;
+      return with_sources(p, with_retyped(p, Tables { ...starts.tables[k] }, r.slice(f.records.start.len, r.len()), e.slice(f.enums.start.len, e.len())), r, e);
+    }
+  }
+  with_sources(p, with_retyped(p, no_tables(), f.records.list, f.enums.list), f.records.list, f.enums.list)
+}
+
+function touched(p: Plan, f: ssasem.Func): bool {
+  f.records.list.any((r: semrecords.Record): bool => p.types.find(r.ty) >= 0)
+    || f.values.any((t: typeinfo.Type): bool => names_one(p.types, t))
+    || f.calls.list.any((c: ssasem.Contract): bool => names_one(p.types, c.result) || c.params.any((t: typeinfo.Type): bool => names_one(p.types, t)))
+}
+
+// Whether the value v of f is a newtype.
+function newtype_value(p: Plan, f: ssasem.Func, v: i32): bool {
+  typeinfo.is_record(f.values[v]) && p.types.find(f.values[v]) >= 0
+}
+
+// `alias[v]` is the value that takes the place of v, or -1.
+struct Code { values: typeinfo.Type[], insts: ssa.SInst[], alias: i32[] }
+
+// The box of the newtype in the value v.
+function wrapped(own c: Code, v: i32, t: typeinfo.Type): Code {
+  let id = c.values.len();
+  Code { ...c, values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ssa.no_inst(), kind_tag: ssa.RecordNewSem, result: id, args: [v] }) }
+}
+
+// `ins`, which gives a box of the newtype t, and the read of its field into the
+// result of `ins`.
+function unwrapped(own c: Code, p: Plan, ins: ssa.SInst, t: typeinfo.Type): Code {
+  let id = c.values.len();
+  let field = p.words[p.types.find(t)].name;
+  let read = ssa.SInst { ...ssa.no_inst(), kind_tag: ssa.RecordGetSem, result: ins.result, args: [id], str: field };
+  Code { ...c, values: c.values.append(t), insts: c.insts.append(ssa.SInst { ...ins, result: id }).append(read) }
+}
+
+function newtype_elem(p: Plan, t: typeinfo.Type): bool {
+  if let typeinfo.TypeArray(a) = t {
+    return p.types.find(a.elem) >= 0;
+  }
+  false
+}
+
+// The swap of two integers reads both elements, and then writes each one to the
+// place of the other.
+function swapped(own c: Code, ins: ssa.SInst): Code {
+  let arr = ins.args[0];
+  let i = ins.args[1];
+  let j = ins.args[2];
+  let ty = c.values[arr];
+  let elem = typeinfo.array_elem(ty);
+  let x = c.values.len();
+  let op = (kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst => ssa.SInst { ...ssa.no_inst(), kind_tag: kind, result: result, args: args };
+  let insts = c.insts.append(op(ssa.ArrayGetSem, x, [arr, i])).append(op(ssa.ArrayGetSem, x + 1, [arr, j]));
+  insts = insts.append(op(ssa.WithSem, x + 2, [arr, i, x + 1])).append(op(ssa.WithSem, ins.result, [x + 2, j, x]));
+  Code { ...c, values: c.values.append(elem).append(elem).append(ty), insts: insts }
+}
+
+function rewrite_inst(own c: Code, p: Plan, f: ssasem.Func, ins: ssa.SInst): Code {
+  let k = ins.kind_tag;
+  if k == ssa.RecordNewSem && newtype_value(p, f, ins.result) || k == ssa.RecordGetSem && newtype_value(p, f, ins.args[0]) {
+    return Code { ...c, alias: c.alias.with(ins.result, ins.args[0]) };
+  }
+  if k == ssa.ArrSwapSem && newtype_elem(p, f.values[ins.result]) {
+    return swapped(c, ins);
+  }
+  if k == ssa.ClosureNewSem {
+    let takes = semtypes.env_takes(f.calls.list[f.calls.find(ins.str)].params[0]);
+    let args: i32[] = [];
+    for a in ins.args {
+      if boxed_capture(p, f.values[a], takes) {
+        c = wrapped(c, a, f.values[a]);
+        args = args.append(c.values.len() - 1);
+      } else {
+        args = args.append(a);
+      }
+    }
+    return Code { ...c, insts: c.insts.append(ssa.SInst { ...ins, args: args }) };
+  }
+  if k == ssa.RecordGetSem && typeinfo.is_env(f.values[ins.args[0]]) {
+    let t = f.values[ins.result];
+    if boxed_capture(p, t, semtypes.env_takes(f.values[ins.args[0]])) {
+      return unwrapped(c, p, ins, t);
+    }
+  }
+  if k == ssa.CallSem && ssasem.is_env_take(ins.str) {
+    let t = taken_type(p, f.values[ins.result]);
+    let take = ssa.SInst { ...ins, str: ssasem.env_take_name(t) };
+    if p.types.find(t) >= 0 {
+      return unwrapped(c, p, take, t);
+    }
+    return Code { ...c, insts: c.insts.append(take) };
+  }
+  Code { ...c, insts: c.insts.append(ins) }
+}
+
+// The value at the end of each chain of `alias`, for `n` values.
+function alias_ends(own alias: i32[], n: i32): i32[] {
+  for v in 0..alias.len() {
+    let end = alias[v];
+    while end >= 0 && alias[end] >= 0 {
+      end = alias[end];
+    }
+    alias = alias.with(v, end);
+  }
+  while alias.len() < n {
+    alias = alias.append(-1);
+  }
+  alias
+}
+
+// `changed` is false when f names no newtype.
+pub struct Rewritten { f: ssasem.Func, starts: Starts, changed: bool }
+
+pub function rewrite(p: Plan, own starts: Starts, f: ssasem.Func): Rewritten {
+  if !touched(p, f) {
+    return Rewritten { f: f, starts: starts, changed: false };
+  }
+  starts = with_start(p, starts, f);
+  // A value that the rewrite adds has its new type.
+  let c = Code { values: retype_all(p, f.values), insts: [], alias: util.minus_ones(f.graph.nvals) };
+  let blocks: ssa.SBlock[] = [];
+  for blk in f.graph.blocks {
+    c = Code { ...c, insts: [] };
+    for ins in blk.insts {
+      c = rewrite_inst(c, p, f, ins);
+    }
+    blocks = blocks.append(ssa.SBlock { ...blk, insts: c.insts });
+  }
+  let calls = ssasem.calls_of(f.calls.list.map((c: ssasem.Contract): ssasem.Contract => retype_contract(p, c)));
+  let envs = f.envs.map((row: ssasem.EnvRow): ssasem.EnvRow => ssasem.EnvRow { fn_ty: retype(p, row.fn_ty), env_ty: retype(p, row.env_ty) });
+  let pieces = f.dbg_pieces.map((d: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...d, ty: retype(p, d.ty) });
+  let t = tables_of(p, starts, f);
+  let out = ssasem.Func {
+    ...f, graph: ssa.SFunc { ...f.graph, nvals: c.values.len(), blocks: blocks }, values: c.values, source_positions: sourcepos.pad_values(f.source_positions, c.values.len()), params: retype_all(p, f.params), result: retype(p, f.result),
+    calls: calls, envs: ssasem.no_env_rows().with_all(envs).rows, dbg_pieces: pieces, records: t.records, enums: t.enums, schema_checked: false,
+  };
+  Rewritten { f: sempair.aliased(out, alias_ends(c.alias, c.values.len())), starts: starts, changed: true }
+}

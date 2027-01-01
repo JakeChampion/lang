@@ -43,12 +43,12 @@ a warning.
 ## Rules
 
 A rule has a stable kebab-case name, a one-line description, a default
-severity and, optionally, `<rule>.<key>` options. There are five rules.
+severity and, optionally, `<rule>.<key>` options. There are six rules.
 `lint.Config` holds the severity and the threshold of each rule.
 
 A new rule
 adds its fields there, an arm to `set_pair` / `set_option`, its run to
-`lint_file`, and its entry to `rules_listing` and `known_rules`. An unknown key
+`lint_file`, and its entry to `rules_listing` and `RULES`. An unknown key
 or an unusable value must give an error. A lint at a default that the user
 did not ask for is worse than a refusal.
 
@@ -206,6 +206,17 @@ an offset, put `// fern-lint: allow address-field` on the struct.
 
 `scripts/check-ratchets` holds `internal/stdlib`: a change must not add a
 finding that the tree of its base commit does not have.
+
+### duplicate-import
+
+Default: `warn`. No options.
+
+The rule finds an import of a path that the file already imports with the same
+name. The compiler accepts the second import, and it has no effect. An import
+with a different `as` name and a re-export get no finding.
+
+The trees of `compiler`, `coreutils`, `examples` and `internal/stdlib` have no
+finding. `scripts/check-ratchets` fails on any finding in them.
 
 ### Why the gate compares with the base commit
 

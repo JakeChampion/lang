@@ -1,0 +1,155 @@
+// The block list, the DNS questions in the packets of the phone, and the
+// core with a server that is a second WireGuard device.
+import "std/binary";
+import "std/crypto/x25519";
+import "std/hex";
+import "std/ip/packet";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/wireguard";
+import "./core";
+import "./names";
+import "./pump";
+import "./questions";
+import "./wire";
+
+function test_names(): test.TestOutcome {
+  let list = "# a list\n127.0.0.1 localhost\n0.0.0.0 ads.test track.test # two\r\n::1 six.test\n||rule.test^\n||rule.test^$third-party\n! a note\n*.wild.test\nplain.test\nno name/here.test\n.dot.test\nUPPER.test";
+  let n = names.none().with_list(list.as_bytes());
+  let has = (text: string): bool => n.has(text.as_bytes());
+  let yes = ["ads.test", "x.y.ads.test", "track.test", "six.test", "rule.test", "a.wild.test", "plain.test", "upper.TEST"].all(has);
+  let no = ["localhost", "bads.test", "test", "", "ads.test.com", "here.test", "dot.test", "two"].any(has);
+  test.assert_eq(f"{n.count} {yes} {no}", "7 true false")
+}
+
+// A set of many names, which grows, and the same set from its file.
+function test_many_names(): test.TestOutcome {
+  let n = names.none();
+  for i in 0..5000 {
+    n = n.add(f"h{i}.example.test".as_bytes());
+    n = n.add(f"h{i}.example.test".as_bytes());
+  }
+  let back = names.none().with_saved(n.saved());
+  let wrong = 0;
+  for i in 0..5000 {
+    if !back.has(f"a.h{i}.example.test".as_bytes()) || back.has(f"h{i}.example.tes".as_bytes()) || back.has(f"n{i}.example.test".as_bytes()) {
+      wrong += 1;
+    }
+  }
+  test.assert_eq(f"{n.count} {back.count} {back.saved().len()} {wrong} {names.none().with_saved([]).has([65u8])}", "5000 5000 40000 0 false")
+}
+
+// The answer is for the same question, from the server that the phone
+// asked, and both checksums are right.
+function answered(v6: bool): string {
+  let asked = wire.question(v6, "Ads.Test");
+  let Some(q) = questions.question(asked) else {
+    return "no question";
+  };
+  let a = questions.refused(q);
+  let Some(packet.Udp(d)) = packet.parse(a, 0, a.len(), true) else {
+    return "no datagram";
+  };
+  let turned = d.ends.same(q.asked.ends.back());
+  let dns = d.payload();
+  f"{q.name} {turned} {d.ends.source_port} {d.ends.port} {hex.encode(dns.slice(0, 12))} {a.len() - asked.len()}"
+}
+
+function test_answers(): test.TestOutcome {
+  let want = "Ads.Test true 53 40000 abcd81830001000000000000 0";
+  test.assert_eq(answered(false) + "\n" + answered(true), want + "\n" + want)
+}
+
+// Each packet that is no whole question for a name.
+function test_no_questions(): test.TestOutcome {
+  let whole = wire.question(false, "a.test");
+  let Some(q) = questions.question(whole) else {
+    return test.fail("no question");
+  };
+  let dns = questions.message(q);
+  let sent = (ends: packet.Ends, message: u8[]): u8[] => packet.append_udp([], ends, message);
+  let ends = q.asked.ends;
+  let others = [
+    [], whole.slice(0, whole.len() - 1), packet.append_icmp([], ends, [8u8].concat(dns)), sent(packet.Ends { ...ends, port: 54 }, dns),
+    sent(ends, dns.slice(0, 16)), sent(ends, dns.slice(0, dns.len() - 1)), sent(ends, dns.with(2, 0x81u8)), sent(ends, dns.with(5, 2u8)), sent(ends, dns.with(12, 64u8)),
+  ];
+  let found = 0;
+  for p in others {
+    if questions.question(p).is_some() {
+      found += 1;
+    }
+  }
+  test.assert_eq(f"{found} {questions.question(sent(ends, dns)).is_some()} {questions.question(wire.question(true, "a.test")).is_some()}", "0 true true")
+}
+
+// A copy of the first message.
+function message(all: wireguard.Datagram[]): u8[] {
+  all[0].bytes.slice(0, all[0].bytes.len())
+}
+
+// The phone asks for a name of the block list and for another one, and then
+// it gets a packet of the server.
+function test_core(): test.TestOutcome {
+  let (mine, theirs) = ([8u8].concat(wire.zeros(31)), [16u8].concat(wire.zeros(31)));
+  let (Ok(my_key), Ok(their_key)) = (x25519.public_key(mine), x25519.public_key(theirs)) else {
+    return test.fail("no keys");
+  };
+  let (Ok(dev), Ok(far)) = (wireguard.device(mine, [wireguard.peer(their_key, [2u8])], 1280, 0, 1000000), wireguard.device(theirs, [wireguard.peer(my_key, [1u8])], 1280, 0, 1000000)) else {
+    return test.fail("no devices");
+  };
+  let c = core.core(dev, names.none().with_list("ads.test".as_bytes()));
+  let (c2, blocked) = c.outgoing(wire.question(false, "x.ads.test"), 1);
+  let free = wire.question(false, "free.test");
+  let (c3, first) = c2.outgoing(free, 1);
+  let (far2, answer) = far.receive([1u8], message(first.datagrams), 1);
+  let (c4, kept) = c3.incoming([2u8], message(answer.datagrams), 1);
+  let (far3, seen) = far2.receive([1u8], message(kept.datagrams), 1);
+  let (far4, reply) = far3.send(wire.question(true, "reply.test"), 2);
+  let (c5, got) = c4.incoming([2u8], message(reply.datagrams), 2);
+  let same = match seen.packet {
+    Some(p) => p.data.slice(p.start, p.end) == free,
+    None => false,
+  };
+  let t = c5.tally;
+  test.assert_eq(f"{blocked.answer.is_some()} {blocked.datagrams.len()} {same} {got.packet.is_some()} {t.sent} {t.received} {t.asked} {t.blocked} {c5.recent.join(" ")}", f"true 0 true true {free.len()} {free.len() + 21} 2 1 x.ads.test")
+}
+
+function test_recent(): test.TestOutcome {
+  let Ok(dev) = wireguard.device([1u8].concat(wire.zeros(31)), [], 1280, 0, 0) else {
+    return test.fail("no device");
+  };
+  let c = core.core(dev, names.none().with_list("ads.test".as_bytes()));
+  for i in 0..60 {
+    let (next, _) = c.outgoing(wire.question(false, f"n{i}.ads.test"), 1);
+    c = next;
+  }
+  test.assert_eq(f"{c.recent.len()} {c.recent[0]} {c.recent[49]}", "50 n10.ads.test n59.ads.test")
+}
+
+function test_reports(): test.TestOutcome {
+  let r = pump.Report { tally: core.Tally { sent: 5000000000, received: 7, asked: 3, blocked: 1 }, connected: -1, recent: [] };
+  let named = pump.Report { ...r, connected: 12, recent: ["a.test", "b.test"] };
+  let text = (x: pump.Report): string => match utf8.from_bytes(x.encode()) {
+    Ok(s) => s,
+    Err(_) => "",
+  };
+  let again = (x: pump.Report): string => match pump.decoded(text(x)) {
+    Some(y) => text(y),
+    None => "none",
+  };
+  test.assert_eq(f"{again(r)}|{again(named)}|{pump.decoded("1 2").is_none()}", "5000000000 7 3 1 -1 |5000000000 7 3 1 12 a.test b.test|true")
+}
+
+function main(): i32 {
+  let r = test.new("the core of Fern VPN");
+  r = r.it("the names of a list", test_names);
+  r = r.it("a large list", test_many_names);
+  r = r.it("the answer for a blocked name", test_answers);
+  r = r.it("packets with no question", test_no_questions);
+  r = r.it("a tunnel with a block list", test_core);
+  r = r.it("the last blocked names", test_recent);
+  r = r.it("the reports to the app", test_reports);
+  r.finish()
+}

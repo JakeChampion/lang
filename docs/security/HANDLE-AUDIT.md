@@ -139,6 +139,7 @@ A `Socket` held as a `Socket` is refused the same way.
 | The `own` result of a callback, used after the consume of an argument that can hold a handle of its kind | accepted | `an_owned_callback_result_takes_no_loan` |
 | A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
 | A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
+| A local with the value `T { ...b, f: b.f.append(v) }` of an owned `b`, consumed | accepted | `an_update_literal_takes_the_field_that_it_updates` |
 | The name that `if let` or `let ... else` binds from a call that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_if_let`, `diag_e050_handle_kept_through_let_else` |
 | A local that an `if`, a `match` or a block expression gives a handle, used after the close | `E050` | `diag_e050_handle_yielded_by_if_expression`, `diag_e050_handle_yielded_by_match_expression`, `diag_e050_handle_yielded_by_block` |
 | The result of a generic call or of a method that returns a borrowed handle, used after the close | `E050` | `diag_e050_handle_returned_by_generic_call`, `diag_e050_handle_returned_by_method` |
@@ -348,6 +349,7 @@ A use of a loan after the end of its value is `E050`.
 | A field taken by a `let` while the result of a lambda that reads the owner is live | `E051` | `diag_e051_field_taken_after_lambda_result` |
 | A field taken by a `let` after a `defer` that reads the owner, outside each loop or in the same round | `E051` | `diag_e051_field_taken_before_deferred_read`, `diag_e051_field_taken_in_round_of_deferred_read` |
 | A field taken by a `let` in a loop deeper than the binding of its owner | `E051` | `diag_e051_field_taken_in_loop`, `diag_e051_foreach_field_local_inner_loop` |
+| A receiver that reads a part of the value that an argument of the call moves | `E051` | `diag_e051_receiver_part_of_a_moved_argument` |
 | Loans that end before an alias of the owner, or a field of the owner, moves | accepted | `handle_loans_end_before_the_move` |
 | A field moved by a call while a result of a call borrows the owner | `E050` | `diag_e050_field_arg_after_live_loan` |
 | A field moved by a call while an alias holds the owner | `E050` | `diag_e050_field_arg_after_alias` |

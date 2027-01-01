@@ -4,47 +4,49 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const tcpSendBufProgram = `import "std/bench";
-function send_from(fd: Socket, b: usize, from: i32): () {
+const tcpSendBufProgram = e2eharness.NetImports + e2eharness.NetCalls + `import "std/bench";
+import "std/builder";
+function send_from(fd: Socket, b: builder.Builder, from: i32): () {
     let at: i32 = from;
-    while (at < buf_len(b)) {
-        let n: i32 = tcp_send_buf(fd, b, at);
-        assert(n > 0 && n <= buf_len(b) - at);
+    while (at < b.len()) {
+        let n: i32 = net_count(net.write_builder(fd, b, at));
+        assert(n > 0 && n <= b.len() - at);
         at = at + n;
     }
 }
-function fill(b: usize): () {
-    for i in 0..8193 { buf_push_byte(b, i % 256); }
+function fill(b: builder.Builder): () {
+    for i in 0..8193 { b.push_byte(i % 256); }
 }
 function main(): i32 {
-    let fd: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
+    let fd: Socket = net_dial([127u8, 0u8, 0u8, 1u8], TCP_PORT, false);
     assert(fd.fd >= 0);
-    let b: usize = buf_new(16);
+    let b: builder.Builder = builder.new(16);
     fill(b);
     send_from(fd, b, 0);
     send_from(fd, b, 8000);
-    assert(tcp_send_buf(fd, b, 8193) == 0);
-    assert(tcp_send_buf(fd, b, 9000) == 0);
-    buf_clear(b);
-    assert(buf_len(b) == 0);
-    assert(tcp_send_buf(fd, b, 0) == 0);
+    assert(net_count(net.write_builder(fd, b, 8193)) == 0);
+    assert(net_count(net.write_builder(fd, b, 9000)) == 0);
+    b.clear();
+    assert(b.len() == 0);
+    assert(net_count(net.write_builder(fd, b, 0)) == 0);
     let a0: i64 = bench.alloc_count();
     fill(b);
     let a1: i64 = bench.alloc_count();
     if (a1 != a0) {
         return 3;
     }
-    buf_clear(b);
-    buf_push_byte(b, 255);
-    buf_push_byte(b, 0);
-    buf_push_byte(b, 128);
+    b.clear();
+    b.push_byte(255);
+    b.push_byte(0);
+    b.push_byte(128);
     send_from(fd, b, 0);
-    let kept: u8[] = buf_take_bytes(b);
+    let kept: u8[] = b.take_bytes();
     assert(kept.len() == 3 && kept[0] == 255u8 && kept[2] == 128u8);
-    buf_free(b);
-    assert(tcp_close(fd) == 0);
+    assert(net_close(fd) == 0);
     return 0;
 }
 `

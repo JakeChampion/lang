@@ -82,6 +82,25 @@ function test_bf16_values(): test.TestOutcome {
   test.assert_eq(v.len().to_string() + " " + v[0].to_string() + " " + v[1].to_string() + " " + v[2].to_string() + " " + v[3].to_string(), "4 1 -2 0.100097656 3.140625")
 }
 
+// The positions 3 and -2, as a matrix. A file that stays in use gives
+// them as `data` too.
+function test_i64_values(): test.TestOutcome {
+  let all: u8[] = [255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8];
+  let data = [3u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 254u8].concat(all);
+  let bytes = file("{" + entry("w", "I64", "[1,2]", 0, 16) + "}", data);
+  let got: string[] = [];
+  for made in [safetensors.tensors(bytes), safetensors.tensors_in(unsafe { string_from_bytes_unchecked(bytes) })] {
+    let Ok(t) = made else {
+      return test.fail("the file does not read");
+    };
+    let Some(w) = t.find("w") else {
+      return test.fail("no tensor w");
+    };
+    got = got.append(w.is_matrix(1, 2).to_string() + " " + w.data.len().to_string() + " " + w.at(0).to_string() + " " + w.at(1).to_string());
+  }
+  test.assert_eq(got.join(" | "), "true 2 3 -2 | true 2 3 -2")
+}
+
 // Each count of F32 values from 0 to 40 gives the bits of the bytes, at
 // an index in the bytes and at an index in the result that 4 does not
 // divide.
@@ -151,7 +170,7 @@ function test_fields(): test.TestOutcome {
 }
 
 function test_unknown_dtype(): test.TestOutcome {
-  test.assert_eq(fault(file("{" + entry("w", "I64", "[1]", 0, 8) + "}", zeros(8))), "safetensors: the tensor w has the dtype I64, which is not supported")
+  test.assert_eq(fault(file("{" + entry("w", "I32", "[2]", 0, 8) + "}", zeros(8))), "safetensors: the tensor w has the dtype I32, which is not supported")
 }
 
 function test_range_outside(): test.TestOutcome {
@@ -278,6 +297,7 @@ function main(): i32 {
   r = r.it("the header gives each tensor in the order of its data", test_header);
   r = r.it("an F32 tensor gives its values", test_f32_values);
   r = r.it("a BF16 tensor gives the values of the reference", test_bf16_values);
+  r = r.it("the values of I64", test_i64_values);
   r = r.it("each count of F32 values gives the bits of the bytes", test_fill_counts);
   r = r.it("a read of short bytes is an error", test_read_of_short_bytes);
   r = r.it("a file of fewer than 8 bytes", test_short_file);

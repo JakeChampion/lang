@@ -13,7 +13,9 @@ import "./patch";
 import "./synth";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -42,7 +44,7 @@ function rate_of(stream: audio.Driven): i32 {
 // starts again with no sound, because its coefficients are for one rate.
 // No stream uses the block while this function runs.
 function opened(block: usize): audio.Driven {
-  let stream = audio.driven(0, 2, render_entry(), block);
+  let stream = unsafe { audio.driven(0, 2, render_entry(), block) };
   engine.start(block, patch.tune(rate_of(stream) as f64));
   log.info("synth: stream " + stream.rate().to_string() + " Hz, burst " + stream.burst().to_string() + ", buffer " + stream.buffer_frames().to_string());
   stream
@@ -90,7 +92,8 @@ function new_block(): usize {
   }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let block = new_block();
   let stream = cell_new(opened(block));
   let gaps = cell_new(0);

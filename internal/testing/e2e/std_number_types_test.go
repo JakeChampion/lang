@@ -19,8 +19,12 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a request that was not sent", "fetch", "function f(sh: fetch.Shared, fd: i32, out: http.Outgoing): () { sh.abandon(sh.submit(fd, out)); }", "expected fetch.MailId, got Option[fetch.MailId]"},
 		{"a port as a connection", "tcp", "function f(l: tcp.Listener): tcp.Listener { return l.close(80); }", "expected tcp.ConnectionId, got i32"},
 		{"a connection that lost its generation", "user_net", "import \"std/tcp\";\nfunction f(n: user_net.Net, id: tcp.ConnectionId): user_net.Net { return n.close(id); }", "expected user_net.Socket, got tcp.ConnectionId"},
-		{"a stream and an error code in the wrong order", "http/h2", "function f(c: h2.Conn, id: h2.StreamId): h2.Step { return c.reset(8, id); }", "expected h2.StreamId, got i32"},
-		{"a stream reset frame with its numbers in the wrong order", "http/h2/frame", "function f(id: i32): frame.Frame { return frame.RstStream(frame.Cancel, id); }", "variant RstStream payload 0 type frame.ErrorCode, expected i32"},
+		{"a stream and an error code in the wrong order", "http/h2", "import \"std/http/h2/frame\";\nfunction f(c: h2.Conn, id: frame.StreamId): h2.Step { return c.reset(8, id); }", "expected frame.StreamId, got i32"},
+		{"a stream reset frame with its numbers in the wrong order", "http/h2/frame", "function f(id: i32): frame.Frame { return frame.RstStream(frame.Cancel, id); }", "variant RstStream payload 0 type frame.ErrorCode, expected frame.StreamId"},
+		{"the connection window as a stream", "http/h2/frame", "function f(): frame.Frame { return frame.WindowUpdate(0, 4096); }", "variant WindowUpdate payload 0 type i32, expected frame.StreamId"},
+		{"a signal and a process in the wrong order", "signal", "function f(pid: i32): () { let _ = signal.send(signal.SIGTERM, pid); }", "expected i32, got signal.Signal"},
+		{"a number that is perhaps no signal", "signal", "function f(n: i32): () { let _ = signal.raise(signal.of(n)); }", "expected signal.Signal, got Option[signal.Signal]"},
+		{"a mask of bits as a set of signals", "signal", "function f(): signal.Set { return signal.block(2); }", "expected signal.Set, got i32"},
 		{"a size as the push setting", "http/h2/frame", "function f(): frame.Setting { return frame.EnablePush(4096); }", "variant EnablePush payload 0 type i32, expected bool"},
 		{"a number as a TLS alert", "tls/ktls", "function f(s: Socket): () { ktls.send_alert(s, 20); }", "expected alert.Alert, got i32"},
 		{"a stream identifier as an HTTP/3 error", "http/h3", "function f(s: h3.Session, id: i64): h3.Session { return s.abort(id, id); }", "expected h3.ErrorCode, got i64"},
@@ -29,6 +33,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a cipher suite as a signature scheme", "tls/message", "function f(h: message.ServerHello): message.Extension { return message.ext_signature_algorithms([h.cipher_suite]); }", "sigscheme.SignatureScheme"},
 		{"a handshake message as an extension", "tls/message", "function f(m: message.ClientHello): Option[u8[]] { return message.find(m.extensions, message.KindFinished); }", "expected message.ExtensionKind, got message.HandshakeKind"},
 		{"an HTTP status as a close code", "http/websocket", "function f(c: websocket.Conn): () { c.close(500, \"failed\"); }", "expected websocket.CloseCode, got i32"},
+		{"a cipher suite in the place of a group", "tls/message", "import \"std/tls/keyschedule\"; import \"std/tls/keyshare\"; function f(): message.Extension { message.ext_retry_group(keyschedule.Aes128GcmSha256) }", "expected keyshare.Group, got keyschedule.CipherSuite"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")

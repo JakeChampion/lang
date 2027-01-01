@@ -132,15 +132,15 @@ function begin(e: jni.Env): bool {
 }
 
 function end(e: jni.Env): () {
-  jni.pop_local_frame(e, 0 as usize);
+  jni.pop_local_frame(e, jni.null());
 }
 
 // The processCommandApdu of the service. `apdu` is the Java byte[] of the
 // command, and `thread_main` is the entry of the loop of the app, as
 // `launch.start` takes it. It is the Java null always: `respond` gives the
 // response to the reader.
-pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize): usize {
-  if apdu == 0 as usize || android.service_ended(e, service) {
+pub unsafe function command(e: jni.Env, service: jni.Object, apdu: jni.Object, thread_main: usize): usize {
+  if apdu.is_null() || android.service_ended(e, service) {
     return 0 as usize;
   }
   android.start_alone(e, service, thread_main, android.HOLDER_CARD);
@@ -162,15 +162,14 @@ pub function deactivated(e: jni.Env, reason: i32): () {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of HostApduService.
-pub function destroyed(e: jni.Env, service: usize): () {
+pub function destroyed(e: jni.Env, service: jni.Object): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_CARD, false);
   let class = jni.find_class(e, "android/nfc/cardemulation/HostApduService");
   if jni.check(e).is_err() {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
-  let checked = jni.check(e).is_ok();
+  let done = jni.call_super(e, service, class.borrow(), "onDestroy", "()V", []);
   let dropped: usize = jni.delete_local_class(e, class);
 }
 ```
@@ -184,15 +183,15 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[(), jni.JavaError] {
   defer class.release(e);
   let array = jni.new_byte_array(e, response.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array.raw(), 0, response);
+  jni.set_byte_array_region(e, array.object(), 0, response);
   jni.check(e)?;
-  class.send_response_apdu(e, unsafe { bindings.host_apdu_service_from_raw(c.held.raw()) }, unsafe { jni.object_from_raw(array.raw()) })
+  class.send_response_apdu(e, unsafe { bindings.host_apdu_service_from_raw(c.held.raw()) }, array.object())
 }
 
 // Gives the bytes `response` to the reader as the response to the command
 // of `c`, and deletes the reference of `c`. It is false when Android did
 // not get the response. Do not use `c` after this call.
-pub function respond(ctx: usize, c: Card, response: [u8]): bool {
+pub function respond(ctx: android.App, c: Card, response: [u8]): bool {
   let e = android.env(ctx);
   defer release(ctx, c);
   if !begin(e) {
@@ -208,7 +207,7 @@ pub function respond(ctx: usize, c: Card, response: [u8]): bool {
 
 // Deletes the reference of `c` with no response to its command. Do not use
 // `c` after this call.
-pub function release(ctx: usize, c: Card): () {
+pub function release(ctx: android.App, c: Card): () {
   jni.delete_global_ref(android.env(ctx), c.held);
 }
 ```

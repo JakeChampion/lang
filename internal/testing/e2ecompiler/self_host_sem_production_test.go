@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostSemanticProduction(t *testing.T) {
@@ -2959,11 +2961,11 @@ import "std/workdir";
 
 function signals(): i32 {
     let n: i32 = 0;
-    if (signal.ignore(2).is_ok()) { n = n + 1; }
-    if (signal.disposition(2) == Some(signal.Ignored)) { n = n + 1; }
-    if (signal.default(2).is_ok()) { n = n + 1; }
-    let was: i64 = signal.block(0i64);
-    if (was >= 0i64) { n = n + 1; }
+    if (signal.ignore(signal.SIGINT).is_ok()) { n = n + 1; }
+    if (signal.disposition(signal.SIGINT) == Some(signal.Ignored)) { n = n + 1; }
+    if (signal.default(signal.SIGINT).is_ok()) { n = n + 1; }
+    let was = signal.block(signal.set_of([]));
+    if (was == signal.blocked()) { n = n + 1; }
     if (process.niceness() > -21) { n = n + 1; }
     let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
@@ -2990,23 +2992,23 @@ function main(): i32 { return signals(); }
 import "std/identity";
 import "std/poll";
 import "std/process";
-function sockets(): i32 {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function sockets(): i32 {
     let n: i32 = 0;
-    let listener: Socket = tcp_listen(0);
+    let listener: Socket = net_listen_any(0);
     if (listener.fd >= 0) {
-        let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(listener), false);
+        let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(listener), false);
         if (c.fd >= 0) {
-            let a: Socket = tcp_accept(listener);
+            let a: Socket = net_accept(listener);
             if (a.fd >= 0) {
-                if (tcp_send_bytes(c, [112u8, 105u8, 110u8, 103u8]) == 4) { n = n + 1; }
+                if (net_write(c, [112u8, 105u8, 110u8, 103u8]) == 4) { n = n + 1; }
                 if (poll.socket(c.fd).token == c.fd) { n = n + 1; }
                 let got: u8[] = __alloc_u8(16);
-                if (tcp_recv_into(a, got) == 4 && got[0] as i32 == 112) { n = n + 1; }
-                if (tcp_close(a) >= 0) { n = n + 1; }
+                if (net_read(a, got) == 4 && got[0] as i32 == 112) { n = n + 1; }
+                if (net_close(a) >= 0) { n = n + 1; }
             }
-            if (tcp_close(c) >= 0) { n = n + 1; }
+            if (net_close(c) >= 0) { n = n + 1; }
         }
-        if (tcp_close(listener) >= 0) { n = n + 1; }
+        if (net_close(listener) >= 0) { n = n + 1; }
     }
     let _ = filesystem.flush();
     match (identity.set_user(0i64)) {
@@ -3033,7 +3035,7 @@ import "std/workdir";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let f: string = dir + "/f";
-    match (write_file(f, "x")) {
+    match (filesystem.write(f, "x")) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3212,7 +3214,7 @@ function each(dir: string): i32 {
         Ok(_) => {},
         Err(_) => { n = n + 2; }
     }
-    match (write_file(dir + "/f", "hello")) {
+    match (filesystem.write(dir + "/f", "hello")) {
         Ok(_) => {
             match (filesystem.resize(dir + "/f", 3i64)) {
                 Ok(_) => { n = n + 3; },
@@ -4845,7 +4847,7 @@ function main(): i32 {
     let _ = filesystem.remove_tree(d);
     let n: i32 = 0;
     match (filesystem.make_directories(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
-    match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
+    match (filesystem.write(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (filesystem.read(d + "/x/f.txt")) { Ok(s) => { n = n + s.len(); }, Err(_) => {} }
     match (filesystem.read_bytes(d + "/x/f.txt")) { Ok(b) => { n = n + b.len(); }, Err(_) => {} }
     match (filesystem.metadata(d + "/x/f.txt")) { Ok(st) => { if (st.is_file) { n = n + 100; } }, Err(_) => {} }
@@ -4891,8 +4893,8 @@ function main(): i32 {
     if (pid == 0) { exit(7); }
     let st: i32 = process.wait_code(pid);
     n = n + st * 1000;
-    let old: i64 = signal.block(0 as i64);
-    if (old >= (0 as i64)) { n = n + 1; }
+    let old = signal.block(signal.set_of([]));
+    if (old == signal.blocked()) { n = n + 1; }
     let tfd: i32 = poll.timer(5).token;
     if (tfd >= 0) { n = n + 1; }
     return n % 256;

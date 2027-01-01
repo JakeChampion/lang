@@ -1,7 +1,5 @@
 import "../asmcore";
 import "../asm_ir";
-import "../lexer";
-import "../parser";
 import "../semlower";
 import "../ssaprepare";
 import "../physicalbody";
@@ -10,6 +8,7 @@ import "../ssasem";
 import "../ssa";
 import "../typeinfo";
 import "../util";
+import "./ssacreditboxed" as boxed;
 import "../ssaconstructorbound" as boundary;
 import "../ssacreditselected" as selected;
 import "../ssacredittext" as retained;
@@ -82,7 +81,7 @@ function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   for records in record_sets {
     check(metadata(output, row, physicalbody.Metadata { ...m, records: semrecords.Records { ...m.records, list: records } }), false, "stale schema name index");
   }
-  check(metadata(output, row, physicalbody.Metadata { ...m, finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "drop", writes: true }] }), false, "finalizer");
+  check(metadata(output, row, physicalbody.Metadata { ...m, finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "drop", writes: true, reads_only: false }] }), false, "finalizer");
   let swapped = semrecords.Record { ...r, fields: [r.fields[1], r.fields[0]] };
   let bound = check(metadata(output, row, physicalbody.Metadata { ...m, records: semrecords.records_of([swapped]) }), true, "ordered selected schema data");
   require(bound.fields[0] == "right" && bound.fields[1] == "left", "schema order retained");
@@ -127,7 +126,7 @@ function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
 
 function single(): () {
   let source = "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } function main(): i32 { return 0; }";
-  let m = parser.parse_module(lexer.tokenize(source));
+  let m = boxed.parsed(source, ["parent"]);
   require(!asmcore.refuse_parse_errors([m]), "single source parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };

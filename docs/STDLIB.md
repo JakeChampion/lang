@@ -259,9 +259,18 @@ It reads lossless and lossy pictures, JPEG files in JPEG XL, layers, patches, sp
 It changes the colours of a different space, or of a profile with a matrix, to sRGB. A picture with a high range of brightness keeps its usual colours, and only its bright light gets darker.
 
 Of an animation, it gives the first picture. `size_of(file)` gives the size from the start of the file.
+`decode_small(file, max_pixels)` reads only the means of the blocks of 8 by 8 pixels, when the file has them, for a small picture.
 `encode_rgb8` and `encode_rgba8` write a lossless file.
 
+`std/exif.orientation(data)` and `exif.place(data)` read the turn and the place of a photo from its EXIF data.
+`jpeg.exif_of(file)` finds that data in a JPEG file.
+`exif.in_heif(start)` gives the part of a HEIC or AVIF file that has that data.
+
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
+
+`std/pmtiles.open(read, most)` opens a PMTiles archive of map tiles. `Archive.tile(read, z, x, y)` gives the bytes of one tile, and it reads only the parts of the file that it needs.
+`std/mvt.decode(tile)` gives the layers of a Mapbox Vector Tile: the points, the lines and the polygons, with their attributes.
+`std/tessellate` changes polygons and lines into triangles for a GPU. `fill` cuts polygons with holes, and `stroke` gives lines whose width a shader sets.
 
 `std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.
 `Profile.srgb(numbers)` gives the sRGB levels of a colour of the profile, and `Profile.table()` gives a table that changes the bytes of a picture.
@@ -290,13 +299,19 @@ It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
 
 `placed(document, page)` gives the text with the place of each glyph, and `cells_of(from, to)` gives the cells of the lines of a part of that text.
-The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
+The module does not sort the text by its place.
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
 A font with no widths and the name of one of the 14 standard fonts has the widths of that font.
 The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
+
+`std/pdf/cmap.named(name)` gives a predefined character map for Chinese, Japanese or Korean text, for example `90ms-RKSJ-H`.
+A `CodeMap` gives the length of a code and its character identifier, and `cmap.read_map(stream, parent)` reads a map from a stream.
+`cmap.texts(collection)` gives the character of each identifier of a collection, for example `Japan1`.
+
+`std/pdf/field.appearance(document, annotation, budget)` makes the content for a form field or a `FreeText` annotation that has no appearance stream.
 
 `std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
 `eval(inputs)` gives the outputs of a function.
@@ -320,6 +335,7 @@ It paints the shadings of the types 1 to 7, which include the meshes, for the op
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 It paints the appearance stream of each annotation of the page, after the content.
 For an annotation with no such stream, it paints a mark for the usual kinds: the border of a link, a highlight, a line, a shape or a note.
+It also paints the value of a form field and the text of a `FreeText` annotation, as `std/pdf/field` makes them.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page, in a `render.Known`.
 It also keeps the samples of the images, so the module reads an image one time for many paints and for many sections.
@@ -464,7 +480,24 @@ It finds paper that has the brightness of the table.
 A responder opens a group socket with `mdns.open`, sends `mdns.announce`, and answers queries with `mdns.serve` or `mdns.answer_next`.
 The message functions `browse_query`, `announcement`, `goodbye`, `response_to`, `legacy_response` and `sightings` open no socket, so they also work on WASI.
 The responder does not probe for a name that is in use.
-`std/dns` has the SRV and TXT record types, and `dns.decode_mdns` reads a message whose class fields hold the cache-flush bit.
+`std/dns` has the SRV and TXT record types, and `dns.decode_mdns` reads a message whose class fields hold the cache-flush bit. `dns.forward` sends the bytes of a question to the name servers of the system as they are, for a program that answers questions for others.
+
+`std/wireguard` is the WireGuard protocol with no input and no output of its own.
+`wireguard.device(key, peers, mtu, now, wall)` gives a `Device`, and the caller moves bytes between it, a UDP socket and a TUN device.
+`Device.send` takes an IP packet, `Device.receive` takes a message from the socket, and `Device.tick` does the work of the timers.
+Each of them gives the messages for the socket, and `receive` also gives the IP packet of a peer.
+`std/wireguard/config` reads the configuration file that a server gives.
+`std/crypto/blake2s` has the digest that the protocol uses, and `std/noise` has the handshake.
+
+`std/ip/packet` reads and writes IP packets in memory: IPv4 and IPv6, with TCP, UDP and ICMP.
+`packet.parse` gives a TCP segment, a datagram or an ICMP message, and `packet.append_tcp`, `packet.append_udp` and `packet.append_icmp` write one.
+`packet.refusal` gives the answer that tells a sender that a host refuses its packet.
+
+`std/tcp/conn` is a TCP connection with no input and no output of its own.
+`conn.connect` and `conn.accept` give a `Connection`.
+`Connection.receive` takes a segment from the network, and `Connection.transmit` gives the segments that the network must get at this time.
+`Connection.write` and `Connection.read` move the bytes of the stream, and `Connection.due` is the time of the next `transmit`.
+`std/tcp` serves such connections on a network device of a kernel.
 
 `convert.TryFrom[T, E]` and `convert.TryInto[T, E]` preserve the concrete error type `E` in their results.
 Use an error type that implements `error.Error` and `cmp.Display`.

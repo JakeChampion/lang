@@ -1,0 +1,45 @@
+// A value block in the first field of a generic struct literal takes the
+// number type that a typed field gives, and so does a read of such a literal.
+
+struct Two[T] { a: T, b: T }
+
+function literals(c: bool, n: i64): i32 {
+  let t = Two { a: if c { (2, 1) } else { (3, 1) }, b: (n, 1) };
+  let a = Two { a: if c { [2] } else { [3] }, b: [n] };
+  let m = Two { a: match n { 1 => (4, 1), _ => (5, 1) }, b: (n, 1) };
+  let f = Two { a: if c { (1, 1) } else { (3, 1) }, b: (2.5, 1) };
+  let half = f.a.0 / 2.0;
+  (t.a.0 + a.a[0] + m.a.0) as i32 + (if half == 1.5 { 1 } else { 0 })
+}
+
+function locals(c: bool, n: i64): i32 {
+  let x = 1;
+  let t = Two { a: if c { (x, 1) } else { (2, 1) }, b: (n, 1) };
+  let own = Two { a: { let q = 5; (q, 1) }, b: (n, 1) };
+  let both = Two { a: { let q = 3; [x, q] }, b: [n] };
+  let row = [{ let q = 4; [q, x] }, [n]];
+  (t.a.0 + own.a.0 + both.a[1] + row[0][0]) as i32
+}
+
+function reads(n: i64): i32 {
+  let x = 1;
+  let a = Two { a: [x], b: [n] }.a[0];
+  let b = Two { a: (x, 1), b: (n, 1) }.a.0;
+  let c = Two { a: Two { a: x, b: 6 }, b: Two { a: n, b: 1 } }.a.b;
+  let d = Two { a: Two { a: [x], b: [2] }, b: Two { a: [n], b: [3] } }.b.b[0];
+  (a + b + c + d) as i32
+}
+
+function main(): i32 {
+  let c = args().len() > 5;
+  if literals(c, 2i64) != 12 {
+    return 1;
+  }
+  if locals(c, 2i64) != 14 {
+    return 2;
+  }
+  if reads(2i64) != 11 {
+    return 3;
+  }
+  42
+}

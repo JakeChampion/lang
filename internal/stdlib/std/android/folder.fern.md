@@ -1,6 +1,6 @@
 # Android folders
 
-This module lets the person choose a folder of the phone, and it reads the files of that folder, for an app of `std/android`.
+This module lets the person choose a folder or a file of the phone, for an app of `std/android`. It reads the files of that folder.
 
 ## Model
 
@@ -8,11 +8,13 @@ The picker of Android shows the folders of the storage and of the apps that keep
 
 The result comes to `onActivityResult` of the activity. Give it to `picked`, which keeps the right to read the folder after a restart of the phone. The loop then gets an event, and `event` gives the address of the folder. Keep that address: the app can use it at a later start, until it calls `drop` or the person takes the right back.
 
+`pick_file` shows the picker of files. Its result goes the same way, and `event` then gives the address of one file. `open` of `std/android/intents` opens that address.
+
 `files` gives the files of the folder and of the folders in it. Each file has the time of its last change, so that an app reads only the files that changed. `open` gives a descriptor of one file.
 
 ## Contracts
 
-Call `pick`, `event`, `files`, `open` and `drop` on the loop thread, and call `picked` in `onActivityResult`, on the UI thread. `pick` and `open` need an activity. `files` and `drop` also work while the loop has no activity.
+Call `pick`, `pick_file`, `event`, `files`, `open` and `drop` on the loop thread, and call `picked` in `onActivityResult`, on the UI thread. `pick`, `pick_file` and `open` need an activity. `files` and `drop` also work while the loop has no activity.
 
 `files` gives `None` when the app has no right to the folder, and when one folder of it fails. Thus a missing file in a result is a file that the person deleted, and not an error. It gives at most `MOST` files, and it goes at most `DEEPEST` folders down. An app that keeps documents can be a different process or a server, so a call can take a long time. Do not call `files` for each frame.
 
@@ -44,7 +46,7 @@ import "std/result";
 
 ```fern
 <<the choice>>=
-// The kind of the event with the address of the folder.
+// The kind of the event with the address of the folder or of the file.
 const CHOSEN: i32 = 103;
 
 // Activity.RESULT_OK.
@@ -62,7 +64,7 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
   if !jni.push_local_frame(e, refs) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };
@@ -81,15 +83,29 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
 // Shows the picker of folders. The result comes to onActivityResult of
 // the activity with the request code `request`. It is false when Android
 // shows no picker.
-pub function pick(ctx: usize, request: i32): bool {
+pub function pick(ctx: android.App, request: i32): bool {
+  asked(ctx, request, "android.intent.action.OPEN_DOCUMENT_TREE", "")
+}
+
+// Shows the picker of files, for one file of the MIME type `mime`, such as
+// "text/plain" or "*/*". The result comes as that of `pick`.
+pub function pick_file(ctx: android.App, mime: string, request: i32): bool {
+  asked(ctx, request, "android.intent.action.OPEN_DOCUMENT", mime)
+}
+
+function asked(ctx: android.App, request: i32, action: string, mime: string): bool {
   if android.detached(ctx) {
     return false;
   }
   let e = android.env(ctx);
   within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
-    let intent = c.intent.new(e, "android.intent.action.OPEN_DOCUMENT_TREE")?;
+    let intent = c.intent.new(e, action)?;
     c.intent.add_flags(e, intent, READ_AND_KEEP)?;
-    c.activity.start_activity_for_result(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, intent, request)?;
+    if mime != "" {
+      c.intent.add_category(e, intent, "android.intent.category.OPENABLE")?;
+      c.intent.set_type(e, intent, mime)?;
+    }
+    c.activity.start_activity_for_result(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) }, intent, request)?;
     Ok(true)
   }).unwrap_or(false)
 }
@@ -99,19 +115,19 @@ function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bi
 }
 
 // The result `result` with the Intent `data` that onActivityResult of
-// `activity` got for the request of `pick`. It keeps the right to read the
-// folder, and sends its address to the loop. A person who chose nothing
+// `activity` got for the request of `pick` or `pick_file`. It keeps the
+// right to read the folder or the file, and sends its address to the loop. A person who chose nothing
 // gives no event.
-pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
-  if result != DONE || data == 0 as usize {
+pub function picked(e: jni.Env, activity: jni.Object, result: i32, data: jni.Object): () {
+  if result != DONE || data.is_null() {
     return;
   }
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => {
-    let uri = c.intent.get_data(e, unsafe { bindings.intent_from_raw(data) })?;
+    let uri = c.intent.get_data(e, unsafe { bindings.intent_from_raw(data.raw()) })?;
     if uri.is_null() {
       return Ok("");
     }
-    c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity)?, uri, READ)?;
+    c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity.raw())?, uri, READ)?;
     c.uri.to_string(e, uri)
   }).unwrap_or("");
   if address != "" {
@@ -119,7 +135,7 @@ pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
   }
 }
 
-// The address of the folder in the event `e` of the loop, or None for a
+// The address of the folder or of the file in the event `e` of the loop, or None for a
 // different event.
 pub function event(e: android.Event): Option[string] {
   let android.Posted(kind, arg) = e else {
@@ -128,10 +144,11 @@ pub function event(e: android.Event): Option[string] {
   if kind == CHOSEN { Some(android.taken_text(arg)) } else { None }
 }
 
-// Gives the right to read `folder` back to Android.
-pub function drop(ctx: usize, folder: string): () {
+// Gives the right to read `folder` back to Android. It can be the address
+// of a file.
+pub function drop(ctx: android.App, folder: string): () {
   let e = android.env(ctx);
-  let done = within(e, 16, (c: bindings.Classes): Result[(), jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx))?, c.uri.parse(e, folder)?, READ));
+  let done = within(e, 16, (c: bindings.Classes): Result[(), jni.JavaError] => c.content_resolver.release_persistable_uri_permission(e, resolver_of(e, c, android.activity_object(ctx).raw())?, c.uri.parse(e, folder)?, READ));
 }
 ```
 
@@ -167,10 +184,10 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor, before: 
 
 // The files and the folders in the folder with the number `id`, or in the
 // folder that the person chose for "".
-function children(ctx: usize, folder: string, id: string, before: string, most: i32): Option[File[]] {
+function children(ctx: android.App, folder: string, id: string, before: string, most: i32): Option[File[]] {
   let e = android.env(ctx);
   let found = within(e, 32, (c: bindings.Classes): Result[Option[File[]], jni.JavaError] => {
-    let resolver = resolver_of(e, c, android.activity_object(ctx))?;
+    let resolver = resolver_of(e, c, android.activity_object(ctx).raw())?;
     let tree = c.uri.parse(e, folder)?;
     let from = if id == "" { c.documents_contract.get_tree_document_id(e, tree)? } else { id };
     let list = c.documents_contract.build_child_documents_uri_using_tree(e, tree, from)?;
@@ -190,7 +207,7 @@ function children(ctx: usize, folder: string, id: string, before: string, most: 
 
 // The files of `folder`, an address that `event` gave, and of the folders
 // in it.
-pub function files(ctx: usize, folder: string): Option[File[]] {
+pub function files(ctx: android.App, folder: string): Option[File[]] {
   let out: File[] = [];
   let level = [("", "")];
   let depth = 0;
@@ -216,7 +233,7 @@ pub function files(ctx: usize, folder: string): Option[File[]] {
 
 // A descriptor to read the file with the number `id` of `folder`, or None
 // when Android does not open it. The caller closes the descriptor.
-pub function open(ctx: usize, folder: string, id: string): Option[i32] {
+pub function open(ctx: android.App, folder: string, id: string): Option[i32] {
   let e = android.env(ctx);
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => c.uri.to_string(e, c.documents_contract.build_document_uri_using_tree(e, c.uri.parse(e, folder)?, id)?))?;
   intents.open(ctx, address)

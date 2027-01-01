@@ -1,0 +1,156 @@
+// The road that the car is on. A fix of the phone is some metres wrong, and it
+// can be nearer to a road beside the true one. So this module keeps some
+// possible roads, and gives each one a score from the distance to the fix and
+// from the way that the car takes between two fixes. The method is the hidden
+// Markov model of Newson and Krumm (2009).
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "./graph";
+import "./roads";
+import "./trip";
+
+// A fix in the units of the world, with its usual error in metres. `heading` is
+// the direction of the car as an angle, 0 for the east and more to the right,
+// or None for a car that does not move.
+pub struct Fix { x: f64, y: f64, metres: f64, heading: Option[f64] }
+
+// A possible place of the car. A larger score is better, and the best place has
+// the score 0.
+struct Guess { spot: trip.Spot, score: f64 }
+
+pub struct Track { guesses: Guess[], last: Option[Fix] }
+
+// The most places that the track keeps.
+const MOST: i32 = 10;
+
+// The usual difference in metres between the way on the roads and the straight
+// line of two fixes.
+const DETOUR: f64 = 12.0;
+
+pub function start(): Track {
+  Track { guesses: [], last: None }
+}
+
+// The metres that a fix can be behind the one before it.
+const BEHIND: f64 = 30.0;
+
+// A track whose best score falls below this starts again.
+const LOST: f64 = -40.0;
+
+// The best of the scores.
+function best_of(gs: Guess[]): f64 {
+  gs.fold(-1.0e18, (a: f64, g: Guess): f64 => a.max(g.score))
+}
+
+function near(a: Fix, b: Fix): f64 {
+  (a.x - b.x).hypot(a.y - b.y) * graph.metres(a.y as i32)
+}
+
+// The usual error of the direction of the car, as an angle.
+const ASKEW: f64 = 0.4;
+
+// The score of a place from its distance to the fix, and from the directions of
+// the road and the car.
+function at_fix(g: graph.Graph, s: trip.Spot, f: Fix): f64 {
+  let k = s.far / f.metres.max(5.0);
+  let along = match f.heading {
+    None => 1.0,
+    Some(h) => {
+      let c = (h - trip.heading(g, s)).cos();
+      let ways = g.kinds[s.edge];
+      if (ways & roads.CAR) == 0 {
+        -c
+      } else if (ways & roads.CAR_BACK) == 0 {
+        c
+      } else {
+        c.abs()
+      }
+    },
+  };
+  -0.5 * k * k - (1.0 - along) / (ASKEW * ASKEW)
+}
+
+// The metres of the way from one place to another, or None.
+function way(w: trip.Ways, a: trip.Spot, b: trip.Spot): Option[f64] {
+  let g = w.graph;
+  let (from, to) = (g.length(a.edge), g.length(b.edge));
+  // A wrong fix can be behind the one before it, and the car did not turn.
+  let same = (b.part - a.part).abs() * from;
+  if a.edge == b.edge && same < BEHIND {
+    return Some(same);
+  }
+  let (legs, _) = trip.legs(w, a, b)?;
+  if legs.len() == 1 {
+    return Some(same);
+  }
+  let first = if legs[0].back { a.part } else { 1.0 - a.part };
+  let last = if legs[legs.len() - 1].back { 1.0 - b.part } else { b.part };
+  let sum = first * from + last * to;
+  for i in 1..legs.len() - 1 {
+    sum += g.length(legs[i].edge);
+  }
+  Some(sum)
+}
+
+// The nearest places to a fix, each one on a road of its own.
+function places(w: trip.Ways, f: Fix): trip.Spot[] {
+  let out: trip.Spot[] = [];
+  for s in trip.spots(w.graph, f.x, f.y, trip.MAIN, (4.0 * f.metres).max(30.0).min(120.0)) {
+    if out.len() < MOST {
+      out = out.append(s);
+    } else {
+      let worst = 0;
+      for i in 1..out.len() {
+        if out[i].far > out[worst].far {
+          worst = i;
+        }
+      }
+      if s.far < out[worst].far {
+        out = out.with(worst, s);
+      }
+    }
+  }
+  out
+}
+
+// The track after one more fix. A fix with no way from the places before it
+// starts a new track.
+pub function (t: Track) moved(w: trip.Ways, f: Fix): Track {
+  let out: Guess[] = [];
+  let straight = match t.last {
+    Some(l) => near(l, f),
+    None => 0.0,
+  };
+  let spots = places(w, f);
+  for s in spots {
+    let best: Option[f64] = None;
+    for g in t.guesses {
+      if let Some(far) = way(w, g.spot, s) {
+        let score = g.score - (far - straight).abs() / DETOUR;
+        if score > best.unwrap_or(-1.0e18) {
+          best = Some(score);
+        }
+      }
+    }
+    if let Some(b) = best {
+      out = out.append(Guess { spot: s, score: b + at_fix(w.graph, s, f) });
+    }
+  }
+  if best_of(out) < LOST {
+    out = spots.map((s: trip.Spot): Guess => Guess { spot: s, score: at_fix(w.graph, s, f) });
+  }
+  let top = best_of(out);
+  Track { guesses: out.map((g: Guess): Guess => Guess { spot: g.spot, score: g.score - top }), last: Some(f) }
+}
+
+// The best place of the car, or None when no road is near.
+pub function (t: Track) place(): Option[trip.Spot] {
+  for g in t.guesses {
+    if g.score == 0.0 {
+      return Some(g.spot);
+    }
+  }
+  None
+}

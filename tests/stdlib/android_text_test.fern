@@ -134,6 +134,55 @@ function test_wrap_counts_characters_of_more_than_one_byte(): test.TestOutcome {
   test.assert_eq(got + " " + ranges(text.wrap_ranges(f, 0, 10, words, word)) + " " + text.wrap(f, 0, 10, words, word).join("|"), "0-2 3-7 ÁÁ|Á ÁÁ 0-4 5-9 ÁÁÁÁ|ÁÁÁÁ")
 }
 
+// The coverage of the sprite of "AAAA" in the slanted face `w` of `fs` with
+// the letter spacing `track`, compared with each glyph put on zeros one pixel
+// at a time. It gives the number of pixels that differ and the number that
+// two glyphs cover.
+function sprite_against_pixels(fs: text.Fonts, w: i32, track: i32): (i32, i32) {
+  let (c, sp) = text.sprite(text.new_cache(), fs, w, 40, track, "AAAA");
+  let (_, placed) = text.layout(c, fs, w, 40, track, "AAAA");
+  let want: i32[] = [];
+  for _ in 0..sp.w * sp.h {
+    want = want.append(0);
+  }
+  let shared = 0;
+  for pl in placed {
+    for row in 0..pl.bm.height {
+      for col in 0..pl.bm.width {
+        let at = (pl.y + sp.base + row) * sp.w + pl.x + sp.left + col;
+        let a = pl.bm.coverage[row * pl.bm.width + col] as i32;
+        let b = want[at];
+        if a > 0 && b > 0 {
+          shared += 1;
+        }
+        want = want.with(at, a + b - (a * b + 127) / 255);
+      }
+    }
+  }
+  let differ = 0;
+  for i in 0..want.len() {
+    if sp.cov[i] as i32 != want[i] {
+      differ += 1;
+    }
+  }
+  (differ, shared)
+}
+
+function test_sprite_has_the_pixels_of_each_glyph(): test.TestOutcome {
+  let Some(face) = truetype.parse(image_vectors.font()) else {
+    return test.fail("no font");
+  };
+  let fs = fonts().with_italics([face.slanted(0.25), face.slanted(0.25)], [400, 700]);
+  let w = text.italic_for(fs, 400);
+  let (apart, none) = sprite_against_pixels(fs, w, 400);
+  let (over, shared) = sprite_against_pixels(fs, w, -333);
+  test.assert_eq([apart, none, over].map((n: i32): string => n.to_string()).join(" ") + " " + (shared > 0).to_string(), "0 0 0 true")
+}
+
+function test_spans_cut_by_the_index_of_a_character(): test.TestOutcome {
+  test.assert_eq(text.spans("Áb …c", [(0, 2), (3, 5), (2, 2), (4, 1)]).join("|"), "Áb|…c||")
+}
+
 // The test font with U+05D0, the Hebrew letter alef, in place of U+00C1:
 // the start, the end and the delta of the fourth segment of its cmap.
 function alef_font(): u8[] {
@@ -400,7 +449,7 @@ function test_emoji_sequences(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let plain = text.from_faces([face], [400]);
@@ -434,7 +483,7 @@ function test_hidden_characters(): test.TestOutcome {
   let Ok(made) = io.temp_file("android-text-test") else {
     return test.fail("there is no temporary file");
   };
-  let Ok(_) = write_file_bytes(made.path, bytes) else {
+  let Ok(_) = filesystem.write_bytes(made.path, bytes) else {
     return test.fail("the test cannot write the file");
   };
   let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);
@@ -454,6 +503,8 @@ function main(): i32 {
   r = r.it("wrap breaks at spaces and line feeds", test_wrap_breaks_at_spaces);
   r = r.it("wrap_ranges keeps the place of each character", test_wrap_ranges_keeps_the_place_of_each_character);
   r = r.it("wrap counts a character of more than one byte as one place", test_wrap_counts_characters_of_more_than_one_byte);
+  r = r.it("spans cuts a text by the index of each character", test_spans_cut_by_the_index_of_a_character);
+  r = r.it("a sprite has the pixels of each glyph, apart or one over another", test_sprite_has_the_pixels_of_each_glyph);
   r = r.it("letters and span take characters", test_letters_and_span);
   r = r.it("a fallback font draws a character that the face does not have", test_fallback_takes_a_font_that_has_the_character);
   r = r.it("a run of Arabic letters is shaped", test_arabic_is_shaped);

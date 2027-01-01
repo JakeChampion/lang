@@ -1,0 +1,224 @@
+// The block list: the domain names that the app answers for the phone. A
+// list of a person has more than 100,000 names, so the set holds a hash of
+// 64 bits for each name and not its text.
+
+import "std/binary";
+
+// A set of domain names. `slots` is a table with open addresses, and its
+// length is a power of two. 0 is a free slot.
+pub struct Names { slots: u64[], count: i32 }
+
+pub function none(): Names {
+  Names { slots: [], count: 0 }
+}
+
+const SEED: u64 = 0xcbf29ce484222325;
+
+const PRIME: u64 = 0x100000001b3;
+
+function lower(b: u8): u8 {
+  if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+// The hash of the part of a name from its end. FNV-1a takes the bytes from
+// the last one to the first, so the hash of each parent domain comes on the
+// way to the hash of the whole name.
+function step(h: u64, b: u8): u64 {
+  (h ^ lower(b) as u64) * PRIME
+}
+
+// 0 marks a free slot.
+function key(h: u64): u64 {
+  if h == 0u64 { 1u64 } else { h }
+}
+
+function hashed(name: [u8]): u64 {
+  let h = SEED;
+  let i = name.len() - 1;
+  while i >= 0 {
+    h = step(h, name[i]);
+    i -= 1;
+  }
+  key(h)
+}
+
+// The slot of `k`, or the free slot for it.
+function place(slots: u64[], k: u64): i32 {
+  let mask = slots.len() - 1;
+  let i = (k >> 32u64) as i32 & mask;
+  while slots[i] != 0u64 && slots[i] != k {
+    i = i + 1 & mask;
+  }
+  i
+}
+
+function empty(size: i32): u64[] {
+  let out: u64[] = [];
+  for _ in 0..size {
+    out = out.append(0u64);
+  }
+  out
+}
+
+function grown(own n: Names): Names {
+  let old = n.slots;
+  let slots = empty((2 * old.len()).max(1024));
+  for k in old {
+    if k != 0u64 {
+      slots = slots.with(place(slots, k), k);
+    }
+  }
+  Names { slots: slots, count: n.count }
+}
+
+// The set with the hash `h` too.
+function (own n: Names) add_key(h: u64): Names {
+  let out = if 2 * n.count >= n.slots.len() { grown(n) } else { n };
+  let k = key(h);
+  let i = place(out.slots, k);
+  if out.slots[i] == k {
+    return out;
+  }
+  Names { slots: out.slots.with(i, k), count: out.count + 1 }
+}
+
+// The set with `name` too.
+pub function (own n: Names) add(name: [u8]): Names {
+  n.add_key(hashed(name))
+}
+
+// Whether the set has `name` or a domain above it. So `ads.test` also takes
+// `x.ads.test`, and not `bads.test`.
+pub function (n: Names) has(name: [u8]): bool {
+  if n.count == 0 {
+    return false;
+  }
+  let h = SEED;
+  let i = name.len() - 1;
+  while i >= 0 {
+    if name[i] == 46u8 && n.slots[place(n.slots, key(h))] != 0u64 {
+      return true;
+    }
+    h = step(h, name[i]);
+    i -= 1;
+  }
+  n.slots[place(n.slots, key(h))] != 0u64
+}
+
+function is_name_byte(b: u8): bool {
+  let c = lower(b);
+  c >= 97u8 && c <= 122u8 || b >= 48u8 && b <= 57u8 || b == 45u8 || b == 46u8 || b == 95u8
+}
+
+function is_space(b: u8): bool {
+  b == 32u8 || b == 9u8 || b == 13u8
+}
+
+// The end of the word at `at`, before `end`.
+function word(text: [u8], at: i32, end: i32): i32 {
+  let i = at;
+  while i < end && !is_space(text[i]) {
+    i += 1;
+  }
+  i
+}
+
+function skipped(text: [u8], at: i32, end: i32): i32 {
+  let i = at;
+  while i < end && is_space(text[i]) {
+    i += 1;
+  }
+  i
+}
+
+// The range of the word from `at` to `end` with no sign of its form:
+// `*.a.b` and `||a.b^` are forms of other programs for `a.b`.
+function bare(text: [u8], at: i32, end: i32): (i32, i32) {
+  if end - at > 3 && text[at] == 124u8 && text[at + 1] == 124u8 && text[end - 1] == 94u8 {
+    return (at + 2, end - 1);
+  }
+  if end - at > 2 && text[at] == 42u8 && text[at + 1] == 46u8 { (at + 2, end) } else { (at, end) }
+}
+
+// The range of the domain name in the word from `at` to `end`. It is empty
+// for a word that is no name, such as a rule for a path.
+function name_in(text: [u8], at: i32, end: i32): (i32, i32) {
+  let (a, b) = bare(text, at, end);
+  let dots = 0;
+  for i in a..b {
+    if !is_name_byte(text[i]) {
+      return (0, 0);
+    }
+    if text[i] == 46u8 {
+      dots += 1;
+    }
+  }
+  if dots == 0 || text[a] == 46u8 || text[b - 1] == 46u8 { (0, 0) } else { (a, b) }
+}
+
+// Whether the word is an address, which a hosts file has before its names.
+function is_address(text: [u8], at: i32, end: i32): bool {
+  for i in at..end {
+    if text[i] == 58u8 {
+      return true;
+    }
+    if text[i] != 46u8 && (text[i] < 48u8 || text[i] > 57u8) {
+      return false;
+    }
+  }
+  at < end
+}
+
+// The set with the names of one line: those of a line of a hosts file, one
+// name, or a rule for a whole domain.
+function with_line(own n: Names, text: [u8], from: i32, end: i32): Names {
+  let out = n;
+  let at = skipped(text, from, end);
+  while at < end && text[at] != 35u8 && text[at] != 33u8 {
+    let stop = word(text, at, end);
+    if !is_address(text, at, stop) {
+      let (a, b) = name_in(text, at, stop);
+      if a == b {
+        return out;
+      }
+      out = out.add(text[a:b]);
+    }
+    at = skipped(text, stop, end);
+  }
+  out
+}
+
+// The set with the names of a list: a hosts file, one name for each line,
+// or the rules of an ad blocker for whole domains. Each other line has no
+// effect.
+pub function (own n: Names) with_list(text: [u8]): Names {
+  let out = n;
+  let from = 0;
+  for i in 0..text.len() {
+    if text[i] == 10u8 {
+      out = with_line(out, text, from, i);
+      from = i + 1;
+    }
+  }
+  with_line(out, text, from, text.len())
+}
+
+// The set as the bytes of a file.
+pub function (n: Names) saved(): u8[] {
+  let out: u8[] = [];
+  for k in n.slots {
+    if k != 0u64 {
+      out = binary.append_u64_le(out, k);
+    }
+  }
+  out
+}
+
+// The set with the names of a set that `saved` wrote.
+pub function (own n: Names) with_saved(bytes: [u8]): Names {
+  let out = n;
+  for i in 0..bytes.len() / 8 {
+    out = out.add_key(binary.u64_le_at(bytes, 8 * i));
+  }
+  out
+}

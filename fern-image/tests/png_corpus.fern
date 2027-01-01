@@ -121,10 +121,10 @@ function inspect(path: string, index: i32): i32 {
       };
       let tile_result = if fused { regions.render_cached_tile_fused(graph, region, pipeline.default_limits(), cache, never_cancel) } else { regions.render_cached_tile(graph, region, pipeline.default_limits(), cache, never_cancel) };
       let tile = match tile_result { Ok(v) => v.image, Err(_) => { return 14; } };
-      if let Err(_) = write_file_bytes(f"{path}{suffix}.graph.raw", bytes) {
+      if let Err(_) = filesystem.write_bytes(f"{path}{suffix}.graph.raw", bytes) {
         return 15;
       }
-      if let Err(_) = write_file_bytes(f"{path}{suffix}.tile.raw", tile.data) {
+      if let Err(_) = filesystem.write_bytes(f"{path}{suffix}.tile.raw", tile.data) {
         return 16;
       }
     }
@@ -132,22 +132,22 @@ function inspect(path: string, index: i32): i32 {
   let Ok(encoded) = png.encode(image, 1048576) else {
     return 3;
   };
-  if let Err(_) = write_file_bytes(path + ".raw", image.data) {
+  if let Err(_) = filesystem.write_bytes(path + ".raw", image.data) {
     return 4;
   }
-  if let Err(_) = write_file_bytes(path + ".encoded.png", encoded) {
+  if let Err(_) = filesystem.write_bytes(path + ".encoded.png", encoded) {
     return 5;
   }
-  if let Err(_) = write_file_bytes(path + ".rows.raw", rows) {
+  if let Err(_) = filesystem.write_bytes(path + ".rows.raw", rows) {
     return 8;
   }
-  if let Err(_) = write_file_bytes(path + ".selected.raw", selected) {
+  if let Err(_) = filesystem.write_bytes(path + ".selected.raw", selected) {
     return 9;
   }
-  if let Err(_) = write_file_bytes(path + ".incremental.rows.raw", incremental_rows) {
+  if let Err(_) = filesystem.write_bytes(path + ".incremental.rows.raw", incremental_rows) {
     return 19;
   }
-  if let Err(_) = write_file_bytes(path + ".incremental.selected.raw", incremental_selected) {
+  if let Err(_) = filesystem.write_bytes(path + ".incremental.selected.raw", incremental_selected) {
     return 20;
   }
   print(f"{prefix} status=ok width={image.layout.width} height={image.layout.height} channels={pixels.channels(image.layout.format)} first={first} count={count}");

@@ -46,9 +46,11 @@ pub function (c: HostApduServiceClass) release(e: jni.Env): () {
 // android.nfc.cardemulation.HostApduService.sendResponseApdu([B)V
 pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: HostApduService, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_send_response_apdu, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_send_response_apdu, args);
+  }
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }

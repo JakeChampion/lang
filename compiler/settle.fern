@@ -134,7 +134,7 @@ function settle_field_type(structs: SettleStructs, type_name: string, field: str
 struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
 
 // The locals of the innermost lambda or function, and in `outer` a frame for
-// each function around it.
+// each function around it. A function with many locals has more than one frame.
 struct SettleLocals { outer: SettleFrame[], names: string[], types: string[], by_name: util.LastIndex }
 
 function no_settle_locals(): SettleLocals {
@@ -151,6 +151,9 @@ function (l: SettleLocals) entered(): SettleLocals {
 }
 
 function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals {
+  if l.names.len() >= util.layer_room(l.outer.len()) {
+    return l.entered().bound(name, type_name);
+  }
   let names = l.names.append(name);
   let by_name = l.by_name.with_last_of(names);
   SettleLocals { ...l, names: names, types: l.types.append(type_name), by_name: by_name }
@@ -300,7 +303,7 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
   match st {
     ast.StmtVar(v) => {
       let init = settle_to_name(settle_expr(v.init, locals, fns, structs), v.type_name);
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty });
     },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: settle_to_name(settle_expr(r.value, locals, fns, structs), ret_type), line: r.line, col: r.col });

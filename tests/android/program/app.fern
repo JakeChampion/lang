@@ -12,15 +12,18 @@ import "std/process";
 import "std/string";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-struct App { ctx: usize, done: bool }
+struct App { ctx: android.App, done: bool }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let last = android.run(ctx, App { ctx: ctx, done: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   0 as usize
 }
@@ -52,12 +55,12 @@ function ran(program: string): string {
 
 // A copy of the program in the data directory of the app, with the
 // permission to execute it, or "".
-function copied(ctx: usize, program: string): string {
+function copied(ctx: android.App, program: string): string {
   let copy = android.data_dir(ctx) + "/tool";
   let Ok(image) = filesystem.read_bytes(program) else {
     return "";
   };
-  if let Err(e) = write_file_bytes(copy, image) {
+  if let Err(e) = filesystem.write_bytes(copy, image) {
     return "";
   }
   if let Err(e) = filemode.set(copy, 493) {
@@ -66,7 +69,7 @@ function copied(ctx: usize, program: string): string {
   copy
 }
 
-function exercise(ctx: usize): () {
+function exercise(ctx: android.App): () {
   let program = android.program_path(ctx, "tool");
   log.warn("program: path " + program.ends_with("/libtool.so").to_string());
   log.warn("program: ran " + ran(program));

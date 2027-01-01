@@ -36,12 +36,19 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	src = strings.Replace(src, async, "import \"std/errno\";\nimport \"std/platform\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
-	// net.udp_socket_with has other parameters than its builtin.
-	const bind = "udp_bind_with("
-	if !strings.Contains(src, bind) {
-		t.Fatal("std/serve's UDP listener changed; update its bounded census fixture")
+	// These std/net functions have other parameters or results than their builtins.
+	for _, builtin := range []string{"udp_bind_with", "tcp_accept_with", "tcp_close", "tcp_listen_with", "tcp_local_port", "tcp_recv_into", "tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
+		if !strings.Contains(src, builtin+"(") {
+			t.Fatalf("std/serve no longer calls %s; update its bounded census fixture", builtin)
+		}
+		src = strings.ReplaceAll(src, builtin+"(", "census_"+builtin+"(")
 	}
-	src = strings.ReplaceAll(src, bind, "census_udp_bind(")
+	// The handle of a builder is for the modules of std/ only.
+	const rawOut = "c.out.raw()"
+	if strings.Count(src, rawOut) != 1 {
+		t.Fatal("std/serve's send of its builder changed; update its bounded census fixture")
+	}
+	src = strings.Replace(src, rawOut, "c.out", 1)
 	src = StdlibAsProgram(t, src)
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
@@ -86,15 +93,45 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
   __shared_close(drv, lent.host.pool);
   __exporter_close(drv, ex);
   drv.close();
-  buf_free(conns.out);
   Ok(0)
 ` + body[closing+1:]
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "\n  (conns, flights, completed)\n}", 1)
-	return src[:start] + body + burst + src[end:] + UdpCalls + `
-function census_udp_bind(ip: u8[], port: i32, shared: bool): Socket {
-    return udp_open(net.udp_socket_with(udp_address(ip, port), shared));
+	return src[:start] + body + burst + src[end:] + NetCalls + `
+function census_udp_bind_with(ip: u8[], port: i32, shared: bool): Socket {
+    return net_open(net.udp_socket_with(net_address(ip, port), shared));
+}
+function census_tcp_accept_with(listener: Socket, nonblocking: bool): Socket {
+    return net_open(net.accept_with(listener, nonblocking));
+}
+function census_tcp_listen_with(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+    return net_listen(ip, port, backlog, reuse_port);
+}
+function census_tcp_local_port(s: Socket): i32 {
+    return net_port(s);
+}
+function census_tcp_recv_into(s: Socket, buf: u8[]): i32 {
+    return net_read(s, buf);
+}
+function census_tcp_send_bytes(s: Socket, data: u8[]): i32 {
+    return net_write(s, data);
+}
+function census_tcp_close(own s: Socket): i32 {
+    return net_close(s);
+}
+function census_tcp_send_buf(s: Socket, b: builder.Builder, from: i32): i32 {
+    return net_count(net.write_builder(s, b, from));
+}
+function census_tcp_sendfile(s: Socket, fd: i32, max: i32): i32 {
+    return net_count(net.send_file(s, fd, max));
+}
+function census_tcp_socket_ctl(s: Socket, op: i32, arg: i32): i32 {
+    if (op == 1) { return net_done(net.set_nodelay(s, arg != 0)); }
+    if (op == 3) { return net_done(net.set_nonblocking(s, arg != 0)); }
+    if (op == 6) { return net_count(net.send_queue(s)); }
+    assert(op == 8);
+    return net_done(net.steer_by_cpu(s));
 }
 function census_millis_timeout(ms: i32): Option[time.Duration] {
     if (ms < 0) { return None; }
@@ -554,14 +591,14 @@ func WasiHTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	if strings.Count(src, original) != 1 {
 		t.Fatal("bounded HTTP entry changed")
 	}
-	const entry = `    let listener: Socket = tcp_listen(0);
+	const entry = `    let listener: Socket = net_listen_any(0);
     if (listener.fd < 0) { return 90; }
-    let port: i32 = tcp_local_port(listener);
+    let port: i32 = net_port(listener);
     if (port <= 0) { return 91; }
     print(port.to_string());
     let l: __Listen = __listen(listener, true);
     let result: i32 = exit_code(__serve_loop(l, (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): () => {}, None));
-    if (tcp_close(l.sock) != 0) { return 92; }
+    if (net_close(l.sock) != 0) { return 92; }
     return result;`
 	return strings.Replace(src, original, entry, 1)
 }

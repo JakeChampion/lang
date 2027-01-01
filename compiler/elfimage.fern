@@ -82,8 +82,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
     return bin;
   }
   let pa2 = p.asm;
-  let nosec: i32[] = [];
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa2.lab_names, pa2.lab_offs, nosec, -1, aend);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa2.lab_names, pa2.lab_offs, [], aend);
   let wide: i32[] = elf.elf_append_debug(
     elf.elf_cat_u8([], bin), tv as i32, text_off, aend,
     sym_names, sym_offs, sym_sizes,
@@ -231,7 +230,7 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   if !emit_syms {
     return bin;
   }
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, 0, end);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, end);
   let wide: i32[] = elf.elf_append_debug(
     elf.elf_cat_u8([], bin), tv as i32, elf.elf_x86_wx_text_off(), end,
     sym_names, sym_offs, sym_sizes,

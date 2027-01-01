@@ -111,6 +111,13 @@ func TestAndroidGLCanvas(t *testing.T) {
 	runGLCheck(t, "tests/android/gl/check.fern", "1111111111")
 }
 
+// std/android/mesh draws polygons with a hole and in parts, inside bounds, at
+// a size and a turn. Its lines keep their width in pixels, have smooth edges,
+// dashes, and round ends and turns. The canvas draws again after it.
+func TestAndroidGLMesh(t *testing.T) {
+	runGLCheck(t, "tests/android/gl/mesh.fern", "11111")
+}
+
 // Two canvases of one context draw on two surfaces of different sizes in
 // turn, each with its own layer and the one texture. One surface is
 // destroyed while the other draws, and its canvas goes on a new surface.
@@ -159,6 +166,13 @@ func TestAndroidGLWindows(t *testing.T) {
 	loadCheck(t, src, "111111", append(os.Environ(), "LD_LIBRARY_PATH="+dir))
 }
 
+// std/android/letters draws a capital at two sizes, a word with the width of
+// its font, an outline around a letter, a letter that turns, a text from the
+// right to the left, and a letter with half the alpha.
+func TestAndroidGLLetters(t *testing.T) {
+	runGLCheck(t, "tests/android/gl/letters.fern", "111111")
+}
+
 // A canvas gives the number of its next frame and the times of a frame:
 // when the GPU completed it, when the system took it, and when the display
 // showed it. Two functions of the check stand for the EGL functions of
@@ -176,9 +190,9 @@ func TestAndroidPaperGPU(t *testing.T) {
 
 // The GPU of Fern GB draws the page of the game in each look of the
 // display, and a picture with other colours in the same textures, as the
-// CPU draws them.
+// CPU draws them. It mixes the pixels of a picture that they do not fit.
 func TestAndroidGbGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/gb/gpu_test.fern", "1111")
+	runGLCheck(t, "examples/android/gb/gpu_test.fern", "11111")
 }
 
 // The GPU of the remote desktop client draws the picture of the host, at

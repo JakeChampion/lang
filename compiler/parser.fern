@@ -2119,7 +2119,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         p = qr_p;
         base = qr_expr;
       } else {
-        base = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false });
+        base = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false, obj_ty: "" });
       }
     } else if p.peek_keyword() == "as" {
       let asline = p.peek_line();
@@ -2429,7 +2429,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
           if failed {
             return (pe, p);
           }
-          let shown: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true });
+          let shown: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true, obj_ty: "" });
           piece = astbuild.e_call_at(shown, no_args, f.line, f.col);
         }
         if !has {
@@ -2883,7 +2883,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
       } else if p.peek_punct() == "(" {
         let (elems, next) = parse_tuple_arm_pattern(p);
         p = next;
-        test = ast.PatternTest(astbuild.p_tuple(elems));
+        test = ast.PatternTest(astbuild.p_tuple(elems, ""));
         bind = "";
       } else if nested_pattern_start(p) {
         let (fp, fpp) = parse_pattern(p);
@@ -3860,7 +3860,7 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     NoTail | ValueTail => None,
   };
   if let Some(void_tail) = void_branches {
-    let (body, bp) = parse_block_body_mode(p, true, false, void_tail);
+    let (body, bp) = parse_block_body_nested(p, true, false, void_tail);
     return LetElseTail { else_body: else_body, rest: body, value_local: "", par: bp };
   }
   let rest: ast.Stmt[] = [];
@@ -4245,6 +4245,10 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range: range, at_binding: at_binding }), next);
   }
   if name.len() == 0 {
+    if p.peek_punct() == "(" {
+      let (inner, next) = parse_tuple_arm_pattern(p);
+      return (astbuild.p_tuple(inner, at_binding), next);
+    }
     if p.reported_at(p.peek_line(), p.peek_col()) {
       return (astbuild.p_variant("", ""), p);
     }
@@ -4282,7 +4286,12 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     p = p.advance();
     let bn = 0;
     while p.peek_punct() != ")" && !p.at_end() {
-      if nested_pattern_start(p) {
+      if nested_pattern_start(p) || bn > 0 && p.peek_punct() == "(" {
+        if elems.len() > 0 {
+          nested = [astbuild.p_tuple(elems, "")];
+          binding = "__np" + util.i32_to_string(at_line) + "_" + util.i32_to_string(at_col) + "_0";
+          elems = [];
+        }
         let sub_line = p.peek_line();
         let sub_col = p.peek_col();
         let (sub_pat, sub_p) = parse_pattern(p);
@@ -5061,7 +5070,7 @@ function parse_let_value(p: Par, name: string, is_const: bool, vline: i32, vcol:
   }
   let id = p.decl_count + 1;
   p = Par { ...p, decl_count: id };
-  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [] }), p)
+  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [], init_ty: "" }), p)
 }
 
 // `const NAME = value;` in a body. A const takes one name and not a pattern.
@@ -6019,7 +6028,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, Par) {
       }
       telem_empty = true;
       telem_after_comma = true;
-      if td == 1 {
+      if topen == "(" {
         top_comma = true;
       }
       tbuf += ", ";
@@ -9660,7 +9669,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     let nothing: string[] = [];
     parsed = consttable.substitute_const_refs(parsed, consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] }));
     parsed = consttable.rewrite_assoc_const_reads(parsed, parsed.imports.map((im: ast.Import): string => ast.import_qualifier(im)));
-    parsed = ast.Module { ...parsed, funcs: typeinfer.settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
+    parsed = ast.Module { ...parsed, substituted_consts: inferred };
     parsed = traitparams.desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = labels.resolve_labels_module(assocproj.resolve_assoc_projections(parsed));

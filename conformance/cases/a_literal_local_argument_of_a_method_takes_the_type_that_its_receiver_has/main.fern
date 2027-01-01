@@ -1,0 +1,36 @@
+import "std/option";
+
+function pick[T](a: T[], d: T): T {
+  if a.len() > 0 { a[0] } else { d }
+}
+
+function main(): i32 {
+  let q: i64 = 7;
+  let a = Some(2);
+  let b: Option[u8] = a;
+  let z = 1;
+  print(a.unwrap_or(z));
+  let y = 1;
+  print(a.unwrap_or(y) + q);
+  let x = 1;
+  print(q + a.unwrap_or(x));
+  let w = 1;
+  let r = a.unwrap_or(w);
+  print(r);
+  let xs = [3];
+  let ys: u16[] = xs;
+  let v = 4;
+  print(pick(xs, v));
+  let u = 4;
+  print(pick(xs, u) + q);
+  let e = Some(5);
+  let t = 1;
+  print(e.unwrap_or(t) + q);
+  let k: u8 = z + y + x + w;
+  let m: u16 = v + u;
+  let n: i64 = t;
+  print(k);
+  print(m);
+  print(n);
+  0
+}

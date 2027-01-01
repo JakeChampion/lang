@@ -33,7 +33,7 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	}
 	parts = append(parts, c.litReadSiblings(e)...)
 	for _, p := range parts {
-		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) || floatLitAtInt(p, want) {
+		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) && !c.openPlaceTakes(p, want) || floatLitAtInt(p, want) || isFloat(want) && c.intOnlyLitRead(p) {
 			return
 		}
 	}
@@ -223,7 +223,7 @@ func (c *checker) openCallPart(e ast.Expr) bool {
 func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
 	parts := c.litReadParts(e)
 	for _, p := range parts {
-		if _, ok := c.info.EnumConstructions[p]; ok || c.openCallPart(p) {
+		if _, ok := c.info.EnumConstructions[p]; ok || c.openCallPart(p) || c.openCompositeRead(p) {
 			continue
 		}
 		switch x := p.(type) {
@@ -263,13 +263,58 @@ func (c *checker) readSources(es []ast.Expr) []ast.Expr {
 }
 
 // openLitRead reports whether e reads an integer literal out of a composite
-// literal, such as `[1, 2][1]`, `[(1, 2).0, 3][0]` or `-[1, 2][1]`.
+// literal, such as `[1, 2][1]`, `[(1, 2).0, 3][0]`, `-[1, 2][1]` or
+// `[1, 2][1] + 1`.
 func (c *checker) openLitRead(e ast.Expr) bool {
 	if u, ok := e.(*ast.Unary); ok && u.Op == "-" {
 		return c.openLitRead(u.Operand)
 	}
+	if b, ok := e.(*ast.Binary); ok {
+		open := func(x ast.Expr) bool { return c.intLiteralTree(x) || c.openLitRead(x) }
+		switch b.Op {
+		case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "+|", "-|", "*|", "<<|":
+			return open(b.Left) && open(b.Right) && (c.openLitRead(b.Left) || c.openLitRead(b.Right))
+		}
+		return false
+	}
+	switch e.(type) {
+	case *ast.IfExpr, *ast.MatchExpr:
+		leaves := valueLeaves(e)
+		open := func(x ast.Expr) bool { return c.intLiteralTree(x) || c.openLitRead(x) }
+		return !slices.ContainsFunc(leaves, func(x ast.Expr) bool { return !open(x) }) && slices.ContainsFunc(leaves, c.openLitRead)
+	}
 	parts := c.litReadParts(e)
 	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) && !c.openLitRead(p) })
+}
+
+// openPlaceTakes reports that e is a part of a literal composite local that is
+// an open number of the same kind as want. An integer part stays an integer.
+func (c *checker) openPlaceTakes(e ast.Expr, want ast.Type) bool {
+	if !c.openCompositeRead(e) {
+		return false
+	}
+	id, path := c.litPlacePath(e)
+	return id != nil && isFloat(typeAt(c.litCompositeReads[id].Type, path)) == isFloat(want)
+}
+
+// intOnlyLitRead reports whether the open literal read e has an operator that
+// a float does not have, such as the `%` of `[1, 2][1] % 2`.
+func (c *checker) intOnlyLitRead(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.intOnlyLitRead(x.Operand)
+	case *ast.Binary:
+		switch x.Op {
+		case "+", "-", "*", "/":
+			return c.intOnlyLitRead(x.Left) || c.intOnlyLitRead(x.Right)
+		}
+		return true
+	case *ast.IfExpr, *ast.MatchExpr:
+		return slices.ContainsFunc(valueLeaves(e), c.intOnlyLitRead)
+	case *ast.Index, *ast.FieldAccess:
+		return slices.ContainsFunc(c.litReadParts(e), c.intOnlyLitRead)
+	}
+	return false
 }
 
 // openCompositeRead reports a read of a literal composite local, or of a part
@@ -298,33 +343,37 @@ func (c *checker) retypeLitStructs(e ast.Expr) {
 		c.retypeLitStructs(x.Array)
 	case *ast.FieldAccess:
 		for _, base := range c.litReadPartsOrSelf(x.Target) {
-			sl, ok := base.(*ast.StructLit)
-			if !ok {
-				continue
-			}
-			v := c.litStructParamField(sl, x.Field)
-			sd := c.info.Structs[sl.TypeName]
-			if v == nil || len(sd.TypeParams) != len(sl.TypeArgs) {
-				continue
-			}
-			params := map[string]ast.Type{}
-			args := map[string]ast.Type{}
-			for k, tp := range sd.TypeParams {
-				params[tp] = ast.ParamType{Name: tp}
-				args[tp] = sl.TypeArgs[k]
-			}
-			decl := substituteType(structFieldDeclType(sd, x.Field), params)
-			sub := map[string]ast.Type{}
-			if !c.unifyType(decl, c.litPartType(v, substituteType(decl, args)), sub) {
-				continue
-			}
-			for k, tp := range sd.TypeParams {
-				if t, ok := sub[tp]; ok && t != nil {
-					sl.TypeArgs[k] = t
-				}
+			if sl, ok := base.(*ast.StructLit); ok {
+				c.retypeLitStruct(sl, x.Field)
 			}
 		}
 		c.retypeLitStructs(x.Target)
+	}
+}
+
+// retypeLitStruct gives the generic struct literal sl each type argument that
+// its settled field now has.
+func (c *checker) retypeLitStruct(sl *ast.StructLit, field string) {
+	v := c.litStructParamField(sl, field)
+	sd := c.info.Structs[sl.TypeName]
+	if v == nil || len(sd.TypeParams) != len(sl.TypeArgs) {
+		return
+	}
+	params := map[string]ast.Type{}
+	args := map[string]ast.Type{}
+	for k, tp := range sd.TypeParams {
+		params[tp] = ast.ParamType{Name: tp}
+		args[tp] = sl.TypeArgs[k]
+	}
+	decl := substituteType(structFieldDeclType(sd, field), params)
+	sub := map[string]ast.Type{}
+	if !c.unifyType(decl, c.litPartType(v, substituteType(decl, args)), sub) {
+		return
+	}
+	for k, tp := range sd.TypeParams {
+		if t := sub[tp]; t != nil && !intPartToFloat(t, sl.TypeArgs[k]) {
+			sl.TypeArgs[k] = t
+		}
 	}
 }
 
@@ -349,14 +398,50 @@ func (c *checker) litPartType(v ast.Expr, prior ast.Type) ast.Type {
 			return prior
 		}
 		return ast.ArrayType{Elem: c.litPartType(x.Elems[0], pa.Elem)}
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		if leaves := valueLeaves(v); len(leaves) > 0 && leaves[0] != v {
+			return c.litPartType(leaves[0], prior)
+		}
+	case *ast.Call:
+		pe, ok := prior.(ast.EnumType)
+		construction, built := c.info.EnumConstructions[x]
+		if ok && built && len(pe.Args) > 0 {
+			return c.litVariantType(x, construction, pe)
+		}
 	}
 	return c.postSettleType(v, prior)
 }
 
+// litVariantType is litPartType for a constructor call.
+func (c *checker) litVariantType(call *ast.Call, construction EnumConstruction, prior ast.EnumType) ast.Type {
+	ed := c.info.Enums[prior.Name]
+	if ed == nil || len(ed.TypeParams) != len(prior.Args) {
+		return prior
+	}
+	sub := map[string]ast.Type{}
+	for k, tp := range ed.TypeParams {
+		sub[tp] = prior.Args[k]
+	}
+	args := slices.Clone(prior.Args)
+	for i, payload := range ed.Variants[construction.VariantIndex].Payloads {
+		got := map[string]ast.Type{}
+		if i >= len(call.Args) || !c.unifyType(payload, c.litPartType(call.Args[i], substituteType(payload, sub)), got) {
+			continue
+		}
+		for k, tp := range ed.TypeParams {
+			if got[tp] != nil {
+				args[k] = got[tp]
+			}
+		}
+	}
+	return ast.EnumType{Name: prior.Name, Args: args}
+}
+
 // litReadParts gives the literal parts that the read e of a composite literal
 // can yield. An index of an array literal yields each element, so each element
-// must be a number literal or a composite literal. A field of a struct literal
-// is a part only when its declared type names a type parameter of the struct.
+// must be a number literal, a composite literal or a literal composite local. A
+// field of a struct literal is a part only when its declared type names a type
+// parameter of the struct. The part of a local is a read of the local.
 func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
@@ -365,8 +450,8 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 		}
 		var out []ast.Expr
 		for _, base := range c.litReadPartsOrSelf(x.Array) {
-			if call, ok := base.(*ast.Call); ok && base != x.Array {
-				out = append(out, &ast.Index{P: x.P, Array: call, Idx: x.Idx})
+			if c.readAsItself(base) && base != x.Array {
+				out = append(out, &ast.Index{P: x.P, Array: base, Idx: x.Idx})
 				continue
 			}
 			al, ok := base.(*ast.ArrayLit)
@@ -374,7 +459,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) {
+				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openLitRead(el) && !c.openCompositeRead(el) {
 					return nil
 				}
 				out = append(out, el)
@@ -384,11 +469,11 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	case *ast.FieldAccess:
 		var out []ast.Expr
 		for _, base := range c.litReadPartsOrSelf(x.Target) {
+			if c.readAsItself(base) && base != x.Target {
+				out = append(out, &ast.FieldAccess{P: x.P, Target: base, Field: x.Field})
+				continue
+			}
 			switch b := base.(type) {
-			case *ast.Call:
-				if base != x.Target {
-					out = append(out, &ast.FieldAccess{P: x.P, Target: b, Field: x.Field})
-				}
 			case *ast.TupleLit:
 				if k, err := strconv.Atoi(x.Field); err == nil && k >= 0 && k < len(b.Elems) {
 					out = append(out, b.Elems[k])
@@ -413,6 +498,13 @@ func (c *checker) openIntLitRead(e ast.Expr) bool {
 	}
 	ll := c.litIdents[id]
 	return ll != nil && !ll.fixed && !ll.float
+}
+
+// readAsItself is true for a part that a further read keeps as a read: a call,
+// or a literal composite local.
+func (c *checker) readAsItself(part ast.Expr) bool {
+	_, call := part.(*ast.Call)
+	return call || c.openCompositeRead(part)
 }
 
 func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {

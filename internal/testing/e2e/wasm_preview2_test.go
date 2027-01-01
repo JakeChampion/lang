@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestWasmPreview2HelloWorld(t *testing.T) {
@@ -238,7 +240,7 @@ func TestWasmPreview2FileReadWriteAdapterFree(t *testing.T) {
 function main(): i32 {
     match (filesystem.read("in.txt")) {
         Ok(content) => {
-            match (write_file("out.txt", content)) { Err(e) => { return 2; }, Ok(_) => {} }
+            match (filesystem.write("out.txt", content)) { Err(e) => { return 2; }, Ok(_) => {} }
             return 0;
         },
         Err(e) => { return 1; }
@@ -377,7 +379,7 @@ function main(): i32 {
         content = content + "hello world\n";
         i = i + 1;
     }
-    match (write_file("rwf.txt", content)) {
+    match (filesystem.write("rwf.txt", content)) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }
@@ -442,23 +444,22 @@ func TestWasmPreview2TcpEcho(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "echo.fern")
 	src := `import "std/time";
-import "std/net";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function main(): i32 {
-    let sock = tcp_listen(0);
+    let sock = net_listen_any(0);
     if (sock.fd < 0) { return 1; }
-    let port: i32 = tcp_local_port(sock);
+    let port: i32 = net_port(sock);
     if (port <= 0) { return 4; }
     print(port.to_string());
-    let conn = tcp_accept(sock);
+    let conn = net_accept(sock);
     if (conn.fd < 0) { return 2; }
     let msg: u8[] = match (net.read_watched(conn, 1024, time.duration_millis(5000), 1)) {
         Ok(net.Chunk(b)) => b,
         _ => { return 5; },
     };
     match (net.write(conn, msg)) { Err(_) => { return 3; }, Ok(_) => {} }
-    tcp_close(conn);
-    tcp_close(sock);
+    net_close(conn);
+    net_close(sock);
     return 0;
 }
 `
@@ -574,13 +575,12 @@ func TestWasmPreview2TcpServerStdoutAdapterFree(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "echolog.fern")
 	src := strings.Replace(`import "std/time";
-import "std/net";
-
+`+e2eharness.NetImports+e2eharness.NetCalls+`
 function main(): i32 {
-    let sock = tcp_listen(__PORT__);
+    let sock = net_listen_any(__PORT__);
     if (sock.fd < 0) { return 1; }
     print("LISTENING");
-    let conn = tcp_accept(sock);
+    let conn = net_accept(sock);
     if (conn.fd < 0) { return 2; }
     let msg: u8[] = match (net.read_watched(conn, 1024, time.duration_millis(5000), 1)) {
         Ok(net.Chunk(b)) => b,
@@ -588,8 +588,8 @@ function main(): i32 {
     };
     print("GOTDATA");
     match (net.write(conn, msg)) { Err(_) => { return 3; }, Ok(_) => {} }
-    tcp_close(conn);
-    tcp_close(sock);
+    net_close(conn);
+    net_close(sock);
     return 0;
 }
 `, "__PORT__", strings.TrimSpace(itoa(port)), 1)
@@ -813,14 +813,14 @@ func TestWasmPreview2TcpUdpAdapterFree(t *testing.T) {
 
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "both.fern")
-	src := fernUDPSend + `function main(): i32 {
-    let s: Socket = tcp_listen(` + itoa(tcpPort) + `);
+	src := fernUDPSend + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let s: Socket = net_listen_any(` + itoa(tcpPort) + `);
     if (s.fd < 0) { return 1; }
     if (!send_datagram(net.ipv4_loopback(), ` + itoa(udpPort) + `, "tcp-and-udp")) {
-        tcp_close(s);
+        net_close(s);
         return 2;
     }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }
 `
@@ -958,18 +958,18 @@ func TestWasmPreview2TcpFileServerAdapterFree(t *testing.T) {
 	}
 	srcPath := filepath.Join(dir, "srv.fern")
 	src := `import "std/filesystem";
-function main(): i32 {
-    let s: Socket = tcp_listen(` + itoa(port) + `);
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
+    let s: Socket = net_listen_any(` + itoa(port) + `);
     if (s.fd < 0) { return 1; }
     print("file server up");
-    let c: Socket = tcp_accept(s);
+    let c: Socket = net_accept(s);
     if (c.fd < 0) { return 2; }
     match (filesystem.read_bytes("index.html")) {
-        Ok(content) => { tcp_send_bytes(c, content); },
-        Err(e) => { tcp_send_bytes(c, [69u8, 82u8, 82u8]); }
+        Ok(content) => { net_write(c, content); },
+        Err(e) => { net_write(c, [69u8, 82u8, 82u8]); }
     }
-    tcp_close(c);
-    tcp_close(s);
+    net_close(c);
+    net_close(s);
     return 0;
 }
 `
@@ -1077,24 +1077,25 @@ func TestWasmPreview2TcpFileWriteAdapterFree(t *testing.T) {
 	probe.Close()
 	p := itoa(port)
 
-	run("wsrv", `function main(): i32 {
+	run("wsrv", `import "std/filesystem";
+`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
     print("write server");
-    match (write_file("access.log", "GET / 200\n")) { Err(e) => { return 3; }, Ok(_) => {} }
-    let s: Socket = tcp_listen(`+p+`);
+    match (filesystem.write("access.log", "GET / 200\n")) { Err(e) => { return 3; }, Ok(_) => {} }
+    let s: Socket = net_listen_any(`+p+`);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }`, "access.log", "GET / 200\n")
 
 	run("asrv", `import "std/filesystem";
-function main(): i32 {
+`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
     match (filesystem.appender("a.log")) {
         Ok(w) => { let _ = w.write("entry\n"); let _ = w.close(); },
         Err(e) => { return 3; }
     }
-    let s: Socket = tcp_listen(`+p+`);
+    let s: Socket = net_listen_any(`+p+`);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }`, "a.log", "entry\n")
 }
@@ -1117,14 +1118,14 @@ func TestWasmPreview2TcpStdinAdapterFree(t *testing.T) {
 	srcPath := filepath.Join(dir, "stdin.fern")
 	src := `import "std/io";
 
-function main(): i32 {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
     match (io.read_line(stdin())) {
         Ok(Some(line)) => { print(line); },
         _ => { print("no-input"); }
     }
-    let s: Socket = tcp_listen(` + itoa(port) + `);
+    let s: Socket = net_listen_any(` + itoa(port) + `);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }
 `
@@ -1184,13 +1185,13 @@ func TestWasmPreview2SocketCliExtrasAdapterFree(t *testing.T) {
 	tcpPort := tcpProbe.Addr().(*net.TCPAddr).Port
 	tcpProbe.Close()
 	tcpComp := build("tcpx", `import "std/clock";
-function main(): i32 {
+`+e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
     print("starting");
     let t: i64 = clock.unix_nanos();
     match (env("MODE")) { Some(_) => {}, None => {} }
-    let s: Socket = tcp_listen(`+itoa(tcpPort)+`);
+    let s: Socket = net_listen_any(`+itoa(tcpPort)+`);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     if (t > 0) { return 0; }
     return 2;
 }`)

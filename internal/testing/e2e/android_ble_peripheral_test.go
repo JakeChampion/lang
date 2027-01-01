@@ -11,7 +11,8 @@ import "testing"
 // text form. Each callback reads what Android gives it in one frame of
 // local references.
 func TestAndroidBlePeripheralModule(t *testing.T) {
-	const src = `import "std/android/ble/peripheral";
+	const src = `import "std/android";
+import "std/android/ble/peripheral";
 
 const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
 const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
@@ -20,14 +21,15 @@ const CENTRAL: string = "02:00:00:00:00:01";
 
 // 1 when each step of the peripheral role works, or the number of the
 // step that fails.
-pub function role(ctx: usize): i32 {
+pub function role(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(s) = peripheral.open(ctx) else { return 0; };
   let done = steps(ctx, s);
   peripheral.shut(ctx, s);
   return done;
 }
 
-function steps(ctx: usize, s: peripheral.Server): i32 {
+function steps(ctx: android.App, s: peripheral.Server): i32 {
   let parts = [
     peripheral.Part { uuid: MEASUREMENT, properties: peripheral.PROPERTY_NOTIFY, permissions: 0 },
     peripheral.Part { uuid: LOCATION, properties: peripheral.PROPERTY_READ, permissions: peripheral.PERMISSION_READ },
@@ -63,7 +65,8 @@ function fields(): bool {
 }
 
 // The number of the first check of the text form that fails, or 0.
-pub function codec(ctx: usize): i32 {
+pub function codec(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let r = peripheral.Request { address: CENTRAL, id: 7, offset: 0, service: HEART, characteristic: LOCATION, descriptor: "" };
   let events = [
     peripheral.Advertising,

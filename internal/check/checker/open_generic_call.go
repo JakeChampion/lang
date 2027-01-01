@@ -696,7 +696,7 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 }
 
 // givesOpenCall reports that e is a call that leaves a type parameter open,
-// or a value block that gives such a call as a value.
+// or an array, a tuple or a value block that gives such a call as a value.
 func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *ast.Call:
@@ -707,8 +707,35 @@ func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 		return slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return c.givesOpenCall(arm.Body, s) })
 	case *ast.BlockExpr:
 		return n.Tail != nil && c.givesOpenCall(n.Tail, s)
+	case *ast.ArrayLit:
+		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
+	case *ast.TupleLit:
+		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
 	}
 	return false
+}
+
+// openPartsHint is the expected type of the tuple literal e for a parameter
+// of type pt that names an open type parameter. Only a part that gives an
+// open call, and whose type is complete, has a type. It is nil when no part
+// has one.
+func (c *checker) openPartsHint(e ast.Expr, pt ast.TupleType, s *scope) ast.Type {
+	lit, ok := e.(*ast.TupleLit)
+	if !ok || len(lit.Elems) != len(pt.Elems) {
+		return nil
+	}
+	parts := make([]ast.Type, len(pt.Elems))
+	found := false
+	for i, el := range lit.Elems {
+		if !containsParamType(pt.Elems[i]) && c.givesOpenCall(el, s) {
+			parts[i] = pt.Elems[i]
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return ast.TupleType{Elems: parts}
 }
 
 // argumentBinds reports an argument of call whose parameter type names tp
@@ -884,11 +911,16 @@ func (c *checker) hintNames(fn *ast.FuncDecl, hintSub map[string]ast.Type) map[s
 
 // dropHintBindings removes each binding of sub that names a type parameter
 // of fn through its hint. An open call in the argument gave the hint back,
-// so the binding binds nothing. Each parameter it removes goes in open.
+// so the binding binds nothing. Each parameter it removes goes in open. An
+// array with no element type binds nothing too.
 func dropHintBindings(fn *ast.FuncDecl, hints map[string]string, sub map[string]ast.Type, open map[string]bool) {
 	for _, tp := range fn.TypeParams {
 		bound, ok := sub[tp]
 		if !ok {
+			continue
+		}
+		if holdsOpenArrayPart(bound) {
+			delete(sub, tp)
 			continue
 		}
 		for _, name := range hints {

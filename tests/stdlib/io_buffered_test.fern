@@ -249,7 +249,7 @@ function with_file(content: string, term: i32, chunk: i32): string[] {
   match filesystem.make_temporary_directory("io_buffered_test") {
     Ok(dir) => {
       let path = dir + "/input";
-      match write_file(path, content) {
+      match filesystem.write(path, content) {
         Ok(_) => {},
         Err(_) => {
           return [];
@@ -410,7 +410,7 @@ function test_line_reader_answers_invalid_text(): test.TestOutcome {
     Ok(dir) => {
       let path = dir + "/invalid";
       let bad: u8[] = [111, 107, 10, 255, 10];
-      match write_file_bytes(path, bad) {
+      match filesystem.write_bytes(path, bad) {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write_file_bytes failed");

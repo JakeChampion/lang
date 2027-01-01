@@ -4851,8 +4851,9 @@ function main(): i32 {
 }
 
 func TestWASMWriteFileOk(t *testing.T) {
-	src := `function main(): i32 {
-		match (write_file("out.txt", "wrote it\n")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.write("out.txt", "wrote it\n")) {
 			Err(_) => { return 1; },
 			Ok(_) => { return 0; }
 		}
@@ -4871,7 +4872,7 @@ func TestWASMWriteFileOk(t *testing.T) {
 func TestWASMReadWriteFileRoundtrip(t *testing.T) {
 	src := `import "std/filesystem";
 function main(): i32 {
-		match (write_file("rt.txt", "round trip")) {
+		match (filesystem.write("rt.txt", "round trip")) {
 			Err(_) => { return 1; },
 			Ok(_) => {}
 		}
@@ -7880,12 +7881,12 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		return compPath
 	}
 
-	full := build("tcpfull", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
+	full := build("tcpfull", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
     if (s.fd < 0) { return 1; }
-    let c: Socket = tcp_accept(s);
-    tcp_close(c);
-    tcp_close(s);
+    let c: Socket = net_accept(s);
+    net_close(c);
+    net_close(s);
     return 0;
 }`)
 	printOut, err := exec.Command("wasm-tools", "print", full).CombinedOutput()
@@ -7901,14 +7902,14 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		}
 	}
 
-	echo := build("tcpecho", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
-    let c: Socket = tcp_accept(s);
+	echo := build("tcpecho", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
+    let c: Socket = net_accept(s);
     let d: u8[] = __alloc_u8(1024);
-    let n: i32 = tcp_recv_into(c, d);
-    if (n > 0) { tcp_send_bytes(c, d); }
-    tcp_close(c);
-    tcp_close(s);
+    let n: i32 = net_read(c, d);
+    if (n > 0) { net_write(c, d); }
+    net_close(c);
+    net_close(s);
     return 0;
 }`)
 	echoOut, err := exec.Command("wasm-tools", "print", echo).CombinedOutput()
@@ -7921,10 +7922,10 @@ func TestCmdLangComponentWrapCliWithTcpServer(t *testing.T) {
 		}
 	}
 
-	srv := build("tcplisten", `function main(): i32 {
-    let s: Socket = tcp_listen(8080);
+	srv := build("tcplisten", e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let s: Socket = net_listen_any(8080);
     if (s.fd < 0) { return 1; }
-    tcp_close(s);
+    net_close(s);
     return 0;
 }`)
 	if err := exec.Command("wasmtime", "run", "-S", "inherit-network", srv).Run(); err != nil {
@@ -7953,8 +7954,7 @@ func TestCmdLangComponentWrapCliTcpServerWithEnv(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "envecho.fern")
 	src := `import "std/time";
-import "std/net";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function port_from_env(): i32 {
     match (env("PORT")) {
         Some(s) => {
@@ -7974,17 +7974,17 @@ function port_from_env(): i32 {
 }
 
 function main(): i32 {
-    let sock = tcp_listen(port_from_env());
+    let sock = net_listen_any(port_from_env());
     if (sock.fd < 0) { return 1; }
-    let conn = tcp_accept(sock);
+    let conn = net_accept(sock);
     if (conn.fd < 0) { return 2; }
     let msg: u8[] = match (net.read_watched(conn, 1024, time.duration_millis(5000), 1)) {
         Ok(net.Chunk(b)) => b,
         _ => { return 4; },
     };
     match (net.write(conn, msg)) { Err(_) => { return 3; }, Ok(_) => {} }
-    tcp_close(conn);
-    tcp_close(sock);
+    net_close(conn);
+    net_close(sock);
     return 0;
 }`
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -8669,8 +8669,9 @@ func TestCmdLangComponentWrapCliComposedFileWrite(t *testing.T) {
 		return compPath
 	}
 
-	wfe := build("wfe", `function main(): i32 {
-    match (write_file("wfe_out.txt", "composed!\n")) {
+	wfe := build("wfe", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("wfe_out.txt", "composed!\n")) {
         Err(e) => { exit(2); return 2; },
         Ok(_) => { exit(0); return 0; }
     }
@@ -8683,8 +8684,9 @@ func TestCmdLangComponentWrapCliComposedFileWrite(t *testing.T) {
 		t.Errorf("write_file+exit wrote %q (err %v), want %q", got, err, "composed!\n")
 	}
 
-	wfp := build("wfp", `function main(): i32 {
-    match (write_file("wfp_out.txt", "data\n")) {
+	wfp := build("wfp", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("wfp_out.txt", "data\n")) {
         Err(e) => { print("fail"); return 2; },
         Ok(_) => { print("ok"); return 0; }
     }
@@ -9004,8 +9006,9 @@ func TestCmdLangComponentWrapCliWithWriteFile(t *testing.T) {
 	dir := t.TempDir()
 	const n = 5000
 	srcPath := filepath.Join(dir, "wf.fern")
-	src := []byte(`function main(): i32 {
-    match (write_file("out.txt", "` + strings.Repeat("z", n) + `")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("out.txt", "` + strings.Repeat("z", n) + `")) {
         Err(e) => { return 1; },
         Ok(_) => { return 0; }
     }

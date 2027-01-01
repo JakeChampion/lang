@@ -1,0 +1,299 @@
+// The road graph of a region. The nodes are the places where roads meet, and
+// the edges are the roads between them. It comes from the tiles of a map file.
+import "core/cmp";
+import "core/map";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/math";
+import "std/option";
+import "std/string";
+import "./roads";
+
+// A place is a whole number of units from the left and from the top of the
+// world. The world has 2^27 units, so a unit is 30 cm at the equator.
+pub const WORLD: f64 = 134217728.0;
+
+// The level of the tiles whose units are the units of the graph.
+pub const LEVEL: i32 = 15;
+
+// `xs` and `ys` are the places of the nodes. An edge goes from the node
+// `from` to the node `to` through the points of `points` from `starts[e]` to
+// `starts[e + 1]`, which have the places of the two nodes also. A point is its
+// place in the tile, with the x in the high 16 bits. `labels` is the index in
+// `texts` of the name and the number of the road.
+//
+// The edges of one tile are together. Tile after tile, `tiles` has the column,
+// the row, and the index after the last edge. The tiles are in the order of
+// their columns, and then of their rows.
+pub struct Graph { xs: i32[], ys: i32[], from: i32[], to: i32[], kinds: i32[], labels: i32[], starts: i32[], points: i32[], tiles: i32[], texts: string[] }
+
+// A graph that gets its tiles. `known` finds a text, and `sides` has the nodes
+// on the edges of tiles.
+pub struct Builder { graph: Graph, known: Map[string, i32], sides: Side[] }
+
+// A node on the edge of a tile. `line` names the edge, `at` is the place on it,
+// and `low` tells if the tile is before the edge. `first` tells if the piece of
+// the road starts here. `reach` is the most distance to the place where the next
+// tile cuts the road.
+struct Side { line: i64, at: i32, low: bool, node: i32, kind: i32, label: i32, first: bool, reach: i32 }
+
+// Between the name and the number of a road in a text.
+const BETWEEN: string = "\n";
+
+const NO_LABEL: string = BETWEEN;
+
+pub function empty(): Graph {
+  Graph { xs: [], ys: [], from: [], to: [], kinds: [], labels: [], starts: [0], points: [], tiles: [], texts: [NO_LABEL] }
+}
+
+pub function builder(): Builder {
+  Builder { graph: empty(), known: map.from([(NO_LABEL, 0)]), sides: [] }
+}
+
+// The metres of a unit at the height `y` of the world.
+pub function metres(y: i32): f64 {
+  let a = math.PI * (1.0 - 2.0 * (y as f64) / WORLD);
+  40075016.686 / WORLD / a.cosh()
+}
+
+// The left and the top of the tile of the edge `e`. The result is the same for
+// each edge of a tile.
+pub function (g: Graph) corner(e: i32): (i32, i32) {
+  let (low, high) = (0, g.tiles.len() / 3 - 1);
+  while low < high {
+    let middle = (low + high) / 2;
+    if g.tiles[3 * middle + 2] > e {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  (g.tiles[3 * low] * roads.SIDE, g.tiles[3 * low + 1] * roads.SIDE)
+}
+
+// The edges of the tile at the column `x` and the row `y`, as the first one and
+// the index after the last one.
+pub function (g: Graph) edges_of(x: i32, y: i32): (i32, i32) {
+  let (low, high) = (0, g.tiles.len() / 3);
+  while low < high {
+    let middle = (low + high) / 2;
+    let (c, r) = (g.tiles[3 * middle], g.tiles[3 * middle + 1]);
+    if c < x || c == x && r < y {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  if 3 * low == g.tiles.len() || g.tiles[3 * low] != x || g.tiles[3 * low + 1] != y {
+    return (0, 0);
+  }
+  (if low > 0 { g.tiles[3 * low - 1] } else { 0 }, g.tiles[3 * low + 2])
+}
+
+// The points of the edge `e` in the world: the x and the y of each one.
+pub function (g: Graph) line(e: i32): i32[] {
+  let (left, top) = g.corner(e);
+  let out: i32[] = [];
+  for i in g.starts[e]..g.starts[e + 1] {
+    out = out.append(left + (g.points[i] >> 16)).append(top + (g.points[i] & 65535));
+  }
+  out
+}
+
+// The length of the edge `e` in metres.
+pub function (g: Graph) length(e: i32): f64 {
+  let sum = 0.0;
+  for i in g.starts[e] + 1..g.starts[e + 1] {
+    let (dx, dy) = (((g.points[i] >> 16) - (g.points[i - 1] >> 16)) as f64, ((g.points[i] & 65535) - (g.points[i - 1] & 65535)) as f64);
+    sum += (dx * dx + dy * dy).sqrt();
+  }
+  sum * metres(g.ys[g.from[e]])
+}
+
+// The name and the number of the road of the edge `e`.
+pub function (g: Graph) label(e: i32): (string, string) {
+  g.texts[g.labels[e]].split_once(BETWEEN).unwrap_or(("", ""))
+}
+
+// The nodes and their places while a tile comes in. `known` finds a node from
+// its place in the tile.
+struct Nodes { known: Map[i32, i32], xs: i32[], ys: i32[] }
+
+// Adds the roads of the tile `x`, `y` of the level `z`, which is at most
+// `LEVEL`. The next tile is below this one or to the right of it.
+pub function (own b: Builder) with_tile(z: i32, x: i32, y: i32, p: roads.Pieces): Builder {
+  let Builder { graph, known, sides } = b;
+  let Graph { xs, ys, from, to, kinds, labels, starts, points, tiles, texts } = graph;
+  let size = 1 << LEVEL - z;
+  let (left, top) = (x * roads.SIDE * size, y * roads.SIDE * size);
+  let nodes = Nodes { known: map_new(256), xs: xs, ys: ys };
+  for i in 0..p.kinds.len() {
+    let (a, b) = (p.starts[i], p.starts[i + 1]);
+    for j in a..b {
+      points = points.append(p.points[2 * j] * size << 16 | p.points[2 * j + 1] * size);
+    }
+    let text = p.texts[p.names[i]] + BETWEEN + p.texts[p.refs[i]];
+    let label = known.get(text).unwrap_or(texts.len());
+    if label == texts.len() {
+      known = known.insert(text, label);
+      texts = texts.append(text);
+    }
+    for (j, first) in [(a, true), (b - 1, false)] {
+      let (px, py) = (p.points[2 * j], p.points[2 * j + 1]);
+      let at = points[points.len() - (if first { b - a } else { 1 })];
+      let Nodes { known: found, xs: wide, ys: high } = nodes;
+      let n = found.get(at).unwrap_or(wide.len());
+      if n == wide.len() {
+        found = found.insert(at, n);
+        wide = wide.append(left + px * size);
+        high = high.append(top + py * size);
+      }
+      if roads.on_edge(px, py) {
+        sides = with_sides(sides, p.points, j, if first { b - 1 } else { a }, Side { line: wide[n] as i64, at: high[n], low: false, node: n, kind: p.kinds[i], label: label, first: first, reach: NEAR });
+      }
+      nodes = Nodes { known: found, xs: wide, ys: high };
+      if first {
+        from = from.append(n);
+      } else {
+        to = to.append(n);
+      }
+    }
+    labels = labels.append(label);
+    kinds = kinds.append(p.kinds[i]);
+    starts = starts.append(points.len());
+  }
+  tiles = tiles.append(x * size).append(y * size).append(from.len());
+  Builder { graph: Graph { xs: nodes.xs, ys: nodes.ys, from: from, to: to, kinds: kinds, labels: labels, starts: starts, points: points, tiles: tiles, texts: texts }, known: known, sides: sides }
+}
+
+// Adds the sides of the point `j` of a piece of a road, which ends at the point
+// `end`. The point is on the edge of its tile. `s` has the place of the point in
+// the world: its x in `line`, and its y in `at`. A point near a corner of the tile
+// has two sides, because the next tile can cut the road on the other edge.
+function with_sides(own sides: Side[], ps: [i32], j: i32, end: i32, s: Side): Side[] {
+  let (px, py) = (ps[2 * j], ps[2 * j + 1]);
+  let (dx, dy) = (0, 0);
+  let k = j;
+  while k != end && dx.abs().max(dy.abs()) < STRETCH {
+    k += if j < end { 1 } else { -1 };
+    dx = ps[2 * k] - px;
+    dy = ps[2 * k + 1] - py;
+  }
+  let out = sides;
+  if let Some(v) = edge_of(px) {
+    out = out.append(Side { ...s, line: s.line + (v - px) as i64, low: v != 0, reach: reach_of(dx, dy) });
+  }
+  if let Some(v) = edge_of(py) {
+    out = out.append(Side { ...s, line: (s.at + v - py) as i64 | 1i64 << 32, at: s.line as i32, low: v != 0, reach: reach_of(dy, dx) });
+  }
+  out
+}
+
+// The edge of the tile that is near to the place `v` across the tile.
+function edge_of(v: i32): Option[i32] {
+  if v <= NEAR { Some(0) } else if v >= roads.SIDE - NEAR { Some(roads.SIDE) } else { None }
+}
+
+// The distance in units between the two places where two tiles cut one road
+// that goes straight through the edge.
+const NEAR: i32 = 5;
+
+// The same for a road that is almost parallel to the edge.
+const FAR: i32 = 100;
+
+// The units of a road that give its direction at the edge.
+const STRETCH: i32 = 64;
+
+// The two forms of a road have a distance of at most `NEAR` across the road. The
+// places on the edge are farther from each other when the road goes along the
+// edge. The road goes `out` units away from the edge and `along` units with it.
+function reach_of(out: i32, along: i32): i32 {
+  if out == 0 {
+    return FAR;
+  }
+  let (a, b) = (out as f64, along as f64);
+  FAR.min((NEAR as f64 * (a * a + b * b).sqrt() / a.abs()) as i32)
+}
+
+// The order of the places along the edges of the tiles.
+function along(a: Side, b: Side): i32 {
+  if a.line < b.line {
+    -1
+  } else if a.line > b.line {
+    1
+  } else {
+    a.at - b.at
+  }
+}
+
+// For each node, the node that it is the same as. Each tile made its own form
+// of a road, so a road that goes from a tile to the next one can have two
+// places on the edge between them.
+function same_nodes(count: i32, sides: Side[]): i32[] {
+  let out: i32[] = [];
+  for i in 0..count {
+    out = out.append(i);
+  }
+  let order = cmp.sort_by(sides, along);
+  let used: bool[] = order.map((s: Side): bool => false);
+  for (most, same) in [(NEAR, same_kind), (NEAR, across), (FAR, next_part), (FAR, same_road)] {
+    for i in 0..order.len() {
+      let a = order[i];
+      let j = i + 1;
+      while !used[i] && j < order.len() && order[j].line == a.line && order[j].at - a.at <= most {
+        let b = order[j];
+        if !used[j] && same(a, b) {
+          used = used.with(i, true).with(j, true);
+          let (p, q) = (root(out, a.node), root(out, b.node));
+          out = out.with(p.max(q), p.min(q));
+        }
+        j += 1;
+      }
+    }
+  }
+  out
+}
+
+// The roads come from the two sides of the edge.
+function across(a: Side, b: Side): bool {
+  a.low != b.low
+}
+
+function same_kind(a: Side, b: Side): bool {
+  across(a, b) && a.kind == b.kind
+}
+
+function next_part(a: Side, b: Side): bool {
+  across(a, b) && same_road(a, b)
+}
+
+// The roads are two parts of one road, so they have the same name, and a car
+// that leaves the one can go into the other. The two can be in one tile, when
+// the part between them is so small that the next tile does not have it.
+function same_road(a: Side, b: Side): bool {
+  let both = a.kind & (roads.CAR | roads.CAR_BACK);
+  let one_way = both == roads.CAR || both == roads.CAR_BACK;
+  a.kind == b.kind && a.label == b.label && a.node != b.node && (!one_way || a.first != b.first) && b.at - a.at <= a.reach.min(b.reach)
+}
+
+function root(same: [i32], n: i32): i32 {
+  let at = n;
+  while same[at] != at {
+    at = same[at];
+  }
+  at
+}
+
+// The graph of all the tiles.
+pub function (own b: Builder) finished(): Graph {
+  let Builder { graph, known: _k, sides } = b;
+  let same = same_nodes(graph.xs.len(), sides);
+  let Graph { xs, ys, from, to, kinds, labels, starts, points, tiles, texts } = graph;
+  for e in 0..from.len() {
+    from = from.with(e, root(same, from[e]));
+    to = to.with(e, root(same, to[e]));
+  }
+  Graph { xs: xs, ys: ys, from: from, to: to, kinds: kinds, labels: labels, starts: starts, points: points, tiles: tiles, texts: texts }
+}

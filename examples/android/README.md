@@ -30,12 +30,17 @@ decoders of [`tune/`](tune/README.md) play it.
 of the phone. It draws over each app from an accessibility service, and it
 has a Quick Settings tile, a schedule and a pause for bright places.
 
+[Fern VPN](vpn/README.md) blocks the names of ads and trackers, with no
+server or in a WireGuard tunnel. Its protocol, its block lists and its packet
+loop are Fern code.
+
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 
 [Fern Photos](photos/README.md) is a gallery of the photos and the videos of
 the phone, by day and by album. The decoders of the standard library make its
 small pictures in workers, and Android makes those of videos and HEIC photos.
+A model on the phone finds photos by words.
 
 [Fern Sensors](ble/README.md) is a Bluetooth LE sensor logger. It finds
 heart rate, cycling, running and temperature sensors, and it shows their
@@ -95,6 +100,11 @@ It makes the pages of a book with `std/epub/page`, and it draws each
 glyph with `std/truetype`. It draws a page of a PDF file with
 `std/pdf/render`. It opens a file that a different app gives it.
 
+[Fern Map](map/README.md) is a map of vector tiles. It makes the triangles of
+each tile with `std/tessellate`, and the GPU draws them at any size, turn and
+lean. It has a map of the world and a search for places, and it needs no
+network.
+
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
 reader. It reads a tag and the loyalty card of a second phone, and it
 writes a text or a link to a tag. It reads the chip of a passport. It also
@@ -138,7 +148,7 @@ Java class and the Java declaration:
 
 ```fern
 @jni("dev.fern.demo.Native", "int charCodeAt(String, int)")
-pub function char_code_at(env: jni.Env, thiz: usize, s: usize, i: i32): i32 {
+pub function char_code_at(env: jni.Env, thiz: jni.Object, s: jni.Object, i: i32): i32 {
 ```
 
 The function takes the `JNIEnv*` and the `jobject` (or the `jclass` of a
@@ -150,7 +160,7 @@ Fern function gets the Java value:
 
 | Java | Fern |
 |---|---|
-| a reference, such as `String`, `Object` or `int[]` | `usize`, or a struct with one `usize` field |
+| a reference, such as `String`, `Object` or `int[]` | `jni.Object`, a `usize`, or a struct with one `usize` field |
 | `bool` | `u8` |
 | `byte`, `char`, `short`, `int` | `i32` |
 | `long` | `i64` |
@@ -189,17 +199,18 @@ gets `classes.dex`, and a class that extends `android.app.NativeActivity` is
 its activity. `tests/android/dex` is an example that the emulator lane runs.
 
 To call back into the JVM, use `std/jni`. Its typed wrappers, such as
-`jni.get_version`, `jni.find_class` and `jni.get_int_field`, use
-`jni.call0/1/2/3`. The lookups take Fern strings, for example
+`jni.get_version`, `jni.find_class` and `jni.int_field`, take a
+`jni.Object` for each Java reference. A program cannot make a `jni.Object`
+from a number in safe code. The lookups take Fern strings, for example
 `jni.find_class(env, "java/lang/String")`. To return a Java string, use
-`jni.new_string(env, s).ref`. These functions free their temporary C copies.
-For a method that keeps a `const char*`, make it with `jni.cstr`, and free it
-with `jni.free_buffer`.
+`jni.new_string(env, s).raw()`. These functions free their temporary C copies.
+For a C function that keeps a `const char*`, make it with `jni.cstr`, and
+free it with `jni.free_buffer` in an `unsafe` block.
 
 A call that makes a local reference gives a `jni.Local`, or a `jni.LocalClass`
 for a class. Delete it with `jni.delete_local_ref` or `jni.delete_local_class`.
 These functions refuse each other kind of reference, such as an argument of
-the native method. The other calls take `.ref`, or `.borrow()` for a class.
+the native method. The other calls take `.object()`, or `.borrow()` for a class.
 
 To call a C function of an NDK library, such as `liblog.so` or
 `libandroid.so`, declare it with `@import("liblog.so", "__android_log_write")`
@@ -214,7 +225,7 @@ and returns the C types of the parameters and the result of `on_input`, as an
 To **invoke** a Java method, resolve a `jmethodID` with `jni.get_method_id`.
 Pack the arguments with `jni.jvalues`. Then call `jni.call_int_method_a`,
 `call_object_method_a` or another method of the fixed-arity
-`Call<Type>MethodA` family. Free the arguments with `jni.free_buffer`.
+`Call<Type>MethodA` family. Free the arguments with `jni.free_args`.
 
 ## 2. The Java side
 

@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-const selfHostWriteFileFullWasmSource = `function main(): i32 {
-    match (write_file("full", "hello")) {
+const selfHostWriteFileFullWasmSource = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("full", "hello")) {
         Ok(_) => { print("ok"); return 1; },
         Err(e) => { print("err"); return 0; }
     }

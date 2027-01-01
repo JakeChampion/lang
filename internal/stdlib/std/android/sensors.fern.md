@@ -8,6 +8,8 @@ This module reads the motion, position and environment sensors of the phone, thr
 
 A `Reading` has the kind of its sensor, its values and its time on the monotonic clock in nanoseconds. The values of a kind are those of `ASensorEvent` of the NDK. For example the accelerometer gives the acceleration with gravity on the axes x, y and z, in m/s². The light sensor gives one value in lux.
 
+The axes of a reading are those of the phone when the person holds it high. They stay there when the screen turns. `turn` gives the quarters of a turn that the screen has now. `turned` gives the values of a reading on the axes of the screen.
+
 `stop` turns the sensors off and frees the queue. A sensor that stays on uses power, so stop the sensors at each Pause, and start them again at the Resume.
 
 ## Contracts
@@ -27,6 +29,8 @@ Call each function on the loop thread, with the context that `launch.start` gave
 <<C functions>>
 
 <<queue>>
+
+<<turn>>
 ```
 
 ### `module introduction`
@@ -38,6 +42,7 @@ import "core/cmp";
 import "std/android";
 import "std/android/sensors/bindings";
 import "std/jni";
+import "std/result";
 ```
 
 ### `kinds`
@@ -143,7 +148,7 @@ function value_count(kind: Kind): i32 {
   }
 }
 
-function manager_of(ctx: usize): usize {
+function manager_of(ctx: android.App): usize {
   unsafe {
     if android.sdk_version(ctx) < 26 {
       return c_manager();
@@ -153,12 +158,12 @@ function manager_of(ctx: usize): usize {
     if !jni.push_local_frame(e, 8) {
       return 0 as usize;
     }
-    defer jni.pop_local_frame(e, 0 as usize);
+    defer jni.pop_local_frame(e, jni.null());
     let Ok(c) = bindings.context_class(e) else {
       return 0 as usize;
     };
     defer c.release(e);
-    let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+    let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
     let Ok(name) = c.get_package_name(e, activity) else {
       return 0 as usize;
     };
@@ -169,14 +174,14 @@ function manager_of(ctx: usize): usize {
   }
 }
 
-pub function has(ctx: usize, kind: Kind): bool {
+pub function has(ctx: android.App, kind: Kind): bool {
   let m = manager_of(ctx);
   unsafe {
     return m != 0 as usize && c_default_sensor(m, kind_code(kind)) != 0 as usize;
   }
 }
 
-pub function start(ctx: usize, kinds: Kind[], period_us: i32): Option[Sensors] {
+pub function start(ctx: android.App, kinds: Kind[], period_us: i32): Option[Sensors] {
   let m = manager_of(ctx);
   if m == 0 as usize {
     return None;
@@ -252,6 +257,50 @@ pub function stop(s: Sensors): () {
   unsafe {
     let gone: i32 = c_destroy_queue(s.manager, s.queue);
     __free(s.events, EVENT_SIZE * BATCH);
+  }
+}
+```
+
+### `turn`
+
+`Display.getRotation` counts the quarters of a turn of the picture on the phone. After one quarter, the right side of the phone is the top of the picture.
+
+```fern
+<<turn>>=
+function rotation(e: jni.Env, ctx: android.App): Result[i32, jni.JavaError] {
+  let c = bindings.classes(e)?;
+  defer c.release(e);
+  let context = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
+  let service = c.context.get_system_service(e, context, "window")?;
+  let windows = unsafe { bindings.window_manager_from_raw(service.raw()) };
+  if windows.is_null() {
+    return Ok(0);
+  }
+  c.display.get_rotation(e, c.window_manager.get_default_display(e, windows)?)
+}
+
+// The quarters of a turn that the screen has now, from 0 to 3.
+pub function turn(ctx: android.App): i32 {
+  let e = android.env(ctx);
+  if !jni.push_local_frame(e, 16) {
+    return 0;
+  }
+  defer jni.pop_local_frame(e, jni.null());
+  rotation(e, ctx).unwrap_or(0)
+}
+
+// The values `values` of the axes x, y and z on the axes of a screen with
+// `quarters` quarters of a turn.
+pub function turned(values: f32[], quarters: i32): f32[] {
+  if values.len() < 3 {
+    return values;
+  }
+  let (x, y) = (values[0], values[1]);
+  match quarters {
+    1 => [-y, x, values[2]],
+    2 => [-x, -y, values[2]],
+    3 => [y, -x, values[2]],
+    _ => values,
   }
 }
 ```

@@ -19,7 +19,7 @@ pub function local_ip(): Option[u8[]] {
       }
     }
   }
-  let closed = tcp_close(sock);
+  let _ = net.close(sock);
   out
 }
 
@@ -41,7 +41,7 @@ pub function open_hosts(ip: u8[], first: i32, last: i32, port: i32, wait_ms: i64
     if net.connect_result(pair.1).is_ok() {
       out = out.append(ip[0].to_string() + "." + ip[1].to_string() + "." + ip[2].to_string() + "." + pair.0.to_string());
     }
-    let closed = tcp_close(pair.1);
+    let _ = net.close(pair.1);
   }
   out
 }

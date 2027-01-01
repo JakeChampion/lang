@@ -173,6 +173,28 @@ curl -sSL --fail -o qwen3-vl/eyes.gguf $blocks/mmproj-Qwen3VL-2B-Instruct-Q8_0.g
 ./ask --checkpoint qwen3-vl-2b-q8 --picture checkpoints/house.png qwen3-vl "Where is the sun?"
 ```
 
+## Pictures by words
+
+`find.fern` puts pictures in the order of their scores for a text
+(`std/ai/clip`). The model is `wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M` on
+Hugging Face, at the commit `a2a8c6eaa2549ad66eb7c31b85022bf58273a26c`. Its
+model card gives the licence as MIT. The weights are 94 MB, and
+`checkpoints/manifest.tsv` has the sums of the files.
+
+```sh
+base=https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/resolve/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c
+mkdir tinyclip
+for name in config.json tokenizer.json model.safetensors; do
+  curl -sSL --fail -o tinyclip/$name $base/$name
+done
+fern -o find examples/ai/find.fern
+./find tinyclip "a red house" checkpoints/house.png holiday.jpg
+```
+
+Each line has a score and the name of a file, with the best file first. The
+score is 1000 times the cosine of the angle between the two rows. It is not
+a probability: a picture that agrees with the text can have the score 250.
+
 ## The reference
 
 With the checkpoint above, the answer is equal to greedy generation of the

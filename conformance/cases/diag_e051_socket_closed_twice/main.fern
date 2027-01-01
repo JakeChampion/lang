@@ -1,8 +1,18 @@
-// tcp_close consumes its Socket, so a second close of the same Socket is
+// net.close consumes its Socket, so a second close of the same Socket is
 // refused at the first close.
 
+import "std/net";
+
+function listener(): Socket {
+  let Ok(s) = net.listen_with(0, net.listen_options()) else {
+    exit(1);
+  };
+  return s;
+}
+
 function main(): i32 {
-    let ls: Socket = tcp_listen(0);
-    let first: i32 = tcp_close(ls);
-    return tcp_close(ls) + first;
+  let ls = listener();
+  let _ = net.close(ls);
+  let _ = net.close(ls);
+  return 0;
 }

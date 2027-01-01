@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../../../examples/fractal/fractal";
 import "std/number_parse";
 import "std/result";
@@ -12,7 +13,7 @@ function main(): i32 {
   let y: i64 = argv[3].parse[i64]().unwrap_or(-1);
   match (fractal.render_reference(z, x, y)) {
     Ok(tile) => {
-      match (write_file_bytes(argv[4], tile.png)) {
+      match (filesystem.write_bytes(argv[4], tile.png)) {
         Ok(_) => {
           return 0;
         },

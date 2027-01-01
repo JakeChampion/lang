@@ -1,0 +1,113 @@
+// Draws with std/android/letters on an offscreen canvas and reads the pixels
+// back. It is a shared object: check() gives one digit for each check that
+// passes. internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/gl";
+import "std/android/letters";
+import "std/android/text";
+import "std/array";
+import "std/f64";
+import "std/filesystem";
+import "std/i32";
+import "std/result";
+import "std/truetype";
+
+const SIDE: i32 = 256;
+
+const FONT: string = "examples/android/paper/testfonts/Roboto-Bold.ttf";
+
+// The count, and the box, of the pixels that are nearer to the colour of the
+// letters than to white: blue for the letters and red for the outline.
+struct Seen { count: i32, left: i32, top: i32, right: i32, bottom: i32 }
+
+function seen(f: draw.Frame, red: bool): Seen {
+  let s = Seen { count: 0, left: SIDE, top: SIDE, right: 0, bottom: 0 };
+  for y in 0..SIDE {
+    for x in 0..SIDE {
+      let p = f.pixel(x, y);
+      let (r, g, b) = (p & 255, p >> 8 & 255, p >> 16 & 255);
+      if g < 128 && (if red { r > 128 && b < 128 } else { b > 128 && r < 128 }) {
+        s = Seen { count: s.count + 1, left: s.left.min(x), top: s.top.min(y), right: s.right.max(x + 1), bottom: s.bottom.max(y + 1) };
+      }
+    }
+  }
+  s
+}
+
+// The letters and the outline of one frame with the batch `b`.
+function shown(c: gl.Canvas, l: letters.Letters, b: letters.Batch): (Seen, Seen) {
+  c.clear(draw.rgb(255, 255, 255));
+  l.draw(c, b);
+  let f = c.read();
+  let out = (seen(f, false), seen(f, true));
+  draw.release(f);
+  out
+}
+
+function ink(width: f64): letters.Ink {
+  letters.Ink { color: draw.rgb(0, 0, 255), line: draw.rgb(255, 0, 0), width: width }
+}
+
+function near(a: i32, b: i32, by: i32): bool {
+  (a - b).abs() <= by
+}
+
+// No font files for other characters.
+function none(_weight: i32, _cp: i32): fonts.Found[] {
+  []
+}
+
+// Each check is a digit of the result:
+// 1. A capital "H" has the height of the capitals of the font, at two sizes.
+// 2. A text has the width of its word.
+// 3. An outline goes around the letter on each side, and it is not there for
+//    a width of 0.
+// 4. A turn of a quarter changes the width and the height of a letter.
+// 5. A text from the right to the left has its first letter at the right.
+// 6. Half the alpha gives a lighter letter, and an empty batch draws nothing.
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(SIDE, SIDE) else {
+    return 0;
+  };
+  let Some(face) = truetype.parse(filesystem.read_bytes(FONT).unwrap_or([])) else {
+    return 0;
+  };
+  let Some(first) = letters.letters(text.from_faces([face], [700])) else {
+    return 0;
+  };
+  let (half, h) = first.word(700, "H", none);
+  let (l, word) = half.word(700, "Hamburg", none);
+  let out = 0;
+  let (big, _) = shown(c, l, letters.batch().straight(h, 20.0, 200.0, 150.0, ink(0.0), 1.0));
+  let (small, _) = shown(c, l, letters.batch().straight(h, 20.0, 200.0, 50.0, ink(0.0), 1.0));
+  // The capitals of Roboto are 1456 of 2048 units high.
+  out = 10 * out + (if near(big.bottom - big.top, 107, 3) && near(small.bottom - small.top, 36, 2) && near(big.bottom, 200, 2) { 1 } else { 0 });
+  let (long, _) = shown(c, l, letters.batch().straight(word, 10.0, 100.0, 40.0, ink(0.0), 1.0));
+  let want = (word.width * 40.0 / (letters.BASE as f64)) as i32;
+  out = 10 * out + (if near(long.right - long.left, want, 6) && long.left >= 10 { 1 } else { 0 });
+  let (inside, outline) = shown(c, l, letters.batch().straight(h, 60.0, 200.0, 100.0, ink(5.0), 1.0));
+  let (_, bare) = shown(c, l, letters.batch().straight(h, 60.0, 200.0, 100.0, ink(0.0), 1.0));
+  let round = near(inside.left - outline.left, 5, 1) && near(outline.right - inside.right, 5, 1) && near(inside.top - outline.top, 5, 1) && near(outline.bottom - inside.bottom, 5, 1);
+  out = 10 * out + (if round && bare.count == 0 { 1 } else { 0 });
+  let quarter = letters.batch().letter(h.shapes[0], h.shapes[0].middle(), 128.0, 128.0, 100.0, 0.0, 1.0, ink(0.0), 1.0);
+  let (turned, _) = shown(c, l, quarter);
+  out = 10 * out + (if near(turned.right - turned.left, 71, 3) && near(turned.bottom - turned.top, inside.right - inside.left, 2) { 1 } else { 0 });
+  // U+202E makes each letter after it go from the right to the left.
+  let (next, back) = l.word(700, "\u{202E}HI", none);
+  let (last, plain) = next.word(700, "IH", none);
+  l = last;
+  let same = back.shapes.len() == 2 && back.shapes.all((s: letters.Shape): bool => plain.shapes.any((p: letters.Shape): bool => p.slot.x == s.slot.x && p.slot.y == s.slot.y && p.left == s.left));
+  out = 10 * out + (if same { 1 } else { 0 });
+  c.clear(draw.rgb(255, 255, 255));
+  l.draw(c, letters.batch().straight(h, 20.0, 200.0, 150.0, ink(0.0), 0.5));
+  let f = c.read();
+  // The middle of the left stem of the letter.
+  let p = f.pixel(big.left + 8, 150);
+  draw.release(f);
+  let (empty, _) = shown(c, l, letters.batch());
+  out = 10 * out + (if near(p & 255, 128, 4) && (p >> 16 & 255) == 255 && empty.count == 0 { 1 } else { 0 });
+  l.close();
+  gl.close(c);
+  out
+}

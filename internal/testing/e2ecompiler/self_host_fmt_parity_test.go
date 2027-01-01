@@ -1884,6 +1884,16 @@ s = 0;
 return s;
 }
 `},
+	{"lambda-gives-a-function-of-a-generic-result", `function main(): i32 {
+let f = (a: i32): (i64) => Result[i32, string] => {
+let c = a;
+(b: i64): Result[i32, string] => Ok(c)
+};
+let g: ((i64) => Result[i32, string]) = f(1);
+let h: ((i64) => Map[i32, i32], i32) = ((b: i64): Map[i32, i32] => map_new(1), 2);
+g(1i64).unwrap_or(0) + h.1
+}
+`},
 	{"impl-keeps-self", `struct Box[T] {
 xs: T[],
 }

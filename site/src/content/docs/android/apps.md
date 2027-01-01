@@ -22,7 +22,7 @@ phones and on x86-64 emulators.
 | Tune | A music player | [`fern-tune.apk`][tune] | [`tune`][tune-src] |
 | Story Deck | An app for Yoto players | [`fern-story-deck.apk`][story-deck] | [`yoto`][story-deck-src] |
 | Press | An image converter | [`fern-press.apk`][press] | [`press`][press-src] |
-| Photos | A gallery of the photos and videos of the phone | [`fern-photos.apk`][photos] | [`photos`][photos-src] |
+| Photos | A gallery of the photos and videos of the phone, with a map and a search by words | [`fern-photos.apk`][photos] | [`photos`][photos-src] |
 | Loyalty | A loyalty card, an NFC reader and writer, and a passport reader | [`fern-loyalty.apk`][loyalty] | [`nfc`][loyalty-src] |
 | Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |
@@ -37,12 +37,14 @@ phones and on x86-64 emulators.
 | GB | An emulator of the Game Boy, Game Boy Color and Game Boy Advance consoles: it runs a ROM file that the person chose, with sound, a pad and buttons for the fingers, and the files of cartridges with a battery | [`fern-gb.apk`][gb] | [`gb`][gb-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Read | A reader of EPUB books and PDF files: pages with justified text and hyphens, the pages of a PDF file, the table of contents, and 8 sizes | [`fern-read.apk`][read] | [`read`][read-src] |
+| Map | A map of the world with 7584 places to search for, which needs no network. It shows a region with streets from a PMTiles file, and it can take the region out of a large file on a web server | [`fern-map.apk`][map] | [`map`][map-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
 | Dim | A screen that is darker than the lowest brightness, with a colour | [`fern-dim.apk`][dim] | [`dim`][dim-src] |
+| VPN | Block lists for the names of ads, encrypted DNS, and WireGuard tunnels | [`fern-vpn.apk`][vpn] | [`vpn`][vpn-src] |
 | Counter | A counter of `std/android/ui` | [`fern-counter.apk`][counter] | [`counter`][counter-src] |
 | Native | The smallest NativeActivity | [`fern-native.apk`][native] | [`native`][native-src] |
 
@@ -100,12 +102,14 @@ APKs.
 [gb]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-gb.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
 [read]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-read.apk
+[map]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-map.apk
 [ask]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-ask.apk
 [dictate]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dictate.apk
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
 [dim]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dim.apk
+[vpn]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-vpn.apk
 [counter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-counter.apk
 [native]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-native.apk
 [paper-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/paper
@@ -131,11 +135,13 @@ APKs.
 [gb-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/gb
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
 [read-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/read
+[map-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/map
 [ask-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ask
 [dictate-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dictate
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo
 [dim-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dim
+[vpn-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/vpn
 [counter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/counter
 [native-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/native

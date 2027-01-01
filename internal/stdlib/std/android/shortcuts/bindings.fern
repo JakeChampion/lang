@@ -51,8 +51,8 @@ pub function (c: ActivityClass) release(e: jni.Env): () {
 // android.app.Activity.getComponentName()Landroid/content/ComponentName;
 pub function (c: ActivityClass) get_component_name(e: jni.Env, self: Activity): Result[ComponentName, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_component_name, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_component_name, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ComponentName { ref: got })
 }
@@ -143,9 +143,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -199,9 +199,9 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
 }
@@ -209,9 +209,9 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
 // android.content.Intent.setComponent(Landroid/content/ComponentName;)Landroid/content/Intent;
 pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: ComponentName): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_component, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_component, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
 }
@@ -308,10 +308,10 @@ pub function (c: ShortcutInfo_BuilderClass) new(e: jni.Env, a0: Context, a1: str
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, s1.raw());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, s1.object());
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ShortcutInfo_Builder { ref: got })
 }
@@ -319,8 +319,8 @@ pub function (c: ShortcutInfo_BuilderClass) new(e: jni.Env, a0: Context, a1: str
 // android.content.pm.ShortcutInfo.Builder.build()Landroid/content/pm/ShortcutInfo;
 pub function (c: ShortcutInfo_BuilderClass) build(e: jni.Env, self: ShortcutInfo_Builder): Result[ShortcutInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
-  jni.free_buffer(args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ShortcutInfo { ref: got })
 }
@@ -328,9 +328,9 @@ pub function (c: ShortcutInfo_BuilderClass) build(e: jni.Env, self: ShortcutInfo
 // android.content.pm.ShortcutInfo.Builder.setIntent(Landroid/content/Intent;)Landroid/content/pm/ShortcutInfo$Builder;
 pub function (c: ShortcutInfo_BuilderClass) set_intent(e: jni.Env, self: ShortcutInfo_Builder, a0: Intent): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_intent, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_intent, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ShortcutInfo_Builder { ref: got })
 }
@@ -338,9 +338,9 @@ pub function (c: ShortcutInfo_BuilderClass) set_intent(e: jni.Env, self: Shortcu
 // android.content.pm.ShortcutInfo.Builder.setShortLabel(Ljava/lang/CharSequence;)Landroid/content/pm/ShortcutInfo$Builder;
 pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: jni.Env, self: ShortcutInfo_Builder, a0: jni.Object): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_set_short_label, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_short_label, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ShortcutInfo_Builder { ref: got })
 }
@@ -399,10 +399,10 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: Sh
     return Err(jni.absent("android.content.pm.ShortcutManager.requestPinShortcut"));
   };
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
-  let got = jni.invoke(e, 1, self.ref, id, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -410,9 +410,9 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: Sh
 // android.content.pm.ShortcutManager.setDynamicShortcuts(Ljava/util/List;)Z
 pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: ShortcutManager, a0: List): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_set_dynamic_shortcuts, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_set_dynamic_shortcuts, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -468,8 +468,8 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
 }
@@ -477,9 +477,9 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
 pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_add, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add, args) };
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }

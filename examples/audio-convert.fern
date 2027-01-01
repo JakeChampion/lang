@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/pcm";
 import "std/audio/wire";
 import "std/audio/wav";
@@ -46,7 +47,7 @@ function main(): i32 {
   let block = match decoded { Ok(value) => value, Err(e) => { print(e.message()); return 1; } };
   let encoded = if argv[1] == "qoa" { qoa.encode(block.samples, block.format, limits) } else if argv[1] == "flac" { flac.encode(block.samples, block.format, limits) } else { wav.encode(block.samples, block.format, limits) };
   let bytes = match encoded { Ok(value) => value, Err(e) => { print(e.message()); return 1; } };
-  match write_file_bytes(argv[3], bytes) {
+  match filesystem.write_bytes(argv[3], bytes) {
     Ok(_) => {},
     Err(_) => {
       print("cannot write output");

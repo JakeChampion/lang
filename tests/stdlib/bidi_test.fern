@@ -4,6 +4,7 @@ import "std/base64";
 import "std/bidi";
 import "std/string";
 import "std/test";
+import "std/utf8";
 import "std/xz";
 import "./bidi_vectors";
 
@@ -173,12 +174,47 @@ function ascii_classes(): test.TestOutcome {
   test.assert_eq(same, true)
 }
 
-// A line of a plain ASCII text is the same characters of the text.
-function plain_ascii(): test.TestOutcome {
-  let s = "ab (c)\t1\n~";
+// True when a character of the class `c` can change the order of a line or
+// is not in a line.
+function moves(c: bidi.Class): bool {
+  let bad = [bidi.R, bidi.AL, bidi.AN, bidi.BN, bidi.B, bidi.S, bidi.LRE, bidi.LRO, bidi.RLE, bidi.RLO, bidi.PDF, bidi.LRI, bidi.RLI, bidi.FSI, bidi.PDI];
+  bad.any((b: bidi.Class): bool => b == c)
+}
+
+// Each character that as_written takes has a class that keeps its place, and
+// as_written takes each of them.
+function as_written_ranges(): test.TestOutcome {
+  let cps: i32[] = [9, 10];
+  for cp in 32..127 {
+    cps = cps.append(cp);
+  }
+  for cp in 160..1408 {
+    if cp != 173 {
+      cps = cps.append(cp);
+    }
+  }
+  for cp in 8208..8232 {
+    cps = cps.append(cp);
+  }
+  let wrong: string[] = [];
+  let cls = bidi.classes_of(cps);
+  for i in 0..cps.len() {
+    let one = utf8.encode_all([cps[i] as char]);
+    if moves(cls[i]) && cps[i] != 9 && cps[i] != 10 || !bidi.as_written("a" + one + "b") {
+      wrong = wrong.append(cps[i].to_string());
+    }
+  }
+  test.assert_eq(wrong.join(" "), "")
+}
+
+// as_written refuses each character next to its ranges, and a line of a text
+// that it takes is the same characters of the text.
+function as_written_edges(): test.TestOutcome {
+  let no = ["a\x01", "a\x7f", "\u{0080}", "\u{009F}", "\u{00AD}", "ր", "א", "\u{200F}", "\u{2028}", "\u{202E}", "€", "😀"];
+  let refused = no.all((s: string): bool => !bidi.as_written(s));
+  let s = "café · …\t1\n~";
   let r = bidi.resolve(s, bidi.Auto);
-  let flags = [bidi.plain_ascii(s), bidi.plain_ascii(""), bidi.plain_ascii("a\x01"), bidi.plain_ascii("a\x7f"), bidi.plain_ascii("é"), bidi.plain_ascii("א")];
-  test.assert_eq(flags.map((b: bool): string => b.to_string()).join(" ") + " " + (r.line(0, 8) == s.slice_snap(0, 8)).to_string() + " " + r.paragraph_level_at(9).to_string(), "true true false false false false true 0")
+  test.assert_eq([refused, bidi.as_written(""), bidi.as_written(s), r.plain, r.line(0, 10) == utf8.substring(s, 0, 10)].map((b: bool): string => b.to_string()).join(" ") + " " + r.paragraph_level_at(11).to_string(), "true true true true true 0")
 }
 
 function mirrors(): test.TestOutcome {
@@ -194,7 +230,8 @@ function main(): i32 {
   r = r.it("resolve gives each line of each paragraph", lines);
   r = r.it("a text with no character from right to left keeps its order", plain);
   r = r.it("classes_of gives the class of each ASCII character", ascii_classes);
-  r = r.it("plain_ascii is true for a text that is shown as it is written", plain_ascii);
+  r = r.it("as_written takes only a character that keeps its place", as_written_ranges);
+  r = r.it("as_written refuses each character next to its ranges", as_written_edges);
   r = r.it("mirrored gives the mirror glyph", mirrors);
   r.finish()
 }

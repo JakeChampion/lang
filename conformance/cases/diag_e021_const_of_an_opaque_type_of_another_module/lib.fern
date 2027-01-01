@@ -1,0 +1,11 @@
+pub opaque struct Level { number: i32 }
+
+pub const HIGH: Level = Level { number: 7 };
+
+pub const PAIR: (Level, i32) = (Level { number: 1 }, 2);
+
+pub const ALL: Level[] = [Level { number: 3 }, Level { number: 4 }];
+
+pub function (l: Level) number(): i32 {
+  l.number
+}

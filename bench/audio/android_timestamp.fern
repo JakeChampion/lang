@@ -1,4 +1,5 @@
 // This host benchmark queries mocked AAudio anchors without device playback.
+import "std/android/native_window";
 import "std/android/audio";
 import "std/android/video/player";
 import "std/android/video/capabilities";
@@ -72,7 +73,7 @@ pub function main(): i32 {
     for unavailable in [false, true] {
       mode(17);
       jni_mode(0);
-      let Ok(p) = player.open(env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 }) else {
+      let Ok(p) = player.open(env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 }) else {
         return 1;
       };
       p = measure(p, channels, unavailable, 100);

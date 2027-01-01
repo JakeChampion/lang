@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -91,6 +92,60 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 	out := filepath.Join(dir, "handler.wasm")
 	if msg, err := exec.Command(bin, "-target", "wasm32-wasi-http", "-o", out, src).CombinedOutput(); err != nil {
 		t.Fatalf("-target wasm32-wasi-http: %v\n%s", err, msg)
+	}
+}
+
+// A target test on one side of a condition removes the arm that it makes
+// impossible, and the program still evaluates the other side.
+func TestTargetOSBesideAnotherTestKeepsOnlyTheLiveArm(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(`import "std/process";
+
+function kid(): i32 {
+  match process.fork() {
+    _ => 1
+  }
+}
+
+function seen(s: string): bool {
+  print(s);
+  true
+}
+
+function pick(n: i32): i32 {
+  if n > 1 && (target_os() == "linux" && target_arch() == "none") {
+    return kid();
+  }
+  if seen("a") && target_os() == "none" {
+    return kid();
+  } else if target_os() == "none" && seen("b") {
+    return kid();
+  } else if seen("c") || target_os() != "none" {
+    print("taken");
+  } else {
+    return kid();
+  }
+  if (target_os() == "none" || seen("d")) && n > 90 {
+    return 9;
+  }
+  4
+}
+
+function main(): i32 {
+  print(pick(args().len()));
+  0
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const want = "a\nc\ntaken\nd\n4\n"
+	e2eharness.CompileSelfHostFile(t, e2eharness.TargetWasm32Wasi, src, nil)
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return
+	}
+	out, err := exec.Command(e2eharness.CompileSelfHostFile(t, e2eharness.TargetX86_64Linux, src, nil)).CombinedOutput()
+	if err != nil || string(out) != want {
+		t.Errorf("the program gave %q, %v, want %q", out, err, want)
 	}
 }
 

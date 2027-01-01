@@ -12,17 +12,18 @@ func TestIndirectCallBoundResultIsReleased(t *testing.T) {
 		want int
 		src  string
 	}{
-		{"struct-field", 42, `struct Txn { id: i32 }
-struct Out { v: i32 }
+		// A struct of one integer is that integer, so each struct has two fields.
+		{"struct-field", 42, `struct Txn { id: i32, tag: i32 }
+struct Out { v: i32, tag: i32 }
 struct Stage { name: string, run: (string, Txn) => Out }
-function step(s: string, t: Txn): Out { return Out { v: s.len() + t.id }; }
+function step(s: string, t: Txn): Out { return Out { v: s.len() + t.id, tag: t.tag }; }
 function run_with(st: Stage, t: Txn): i32 {
     let o: Out = st.run(st.name, t);
     return o.v;
 }
 function main(): i32 {
     let st: Stage = Stage { name: "abc", run: step };
-    return run_with(st, Txn { id: 4 }) * 6;
+    return run_with(st, Txn { id: 4, tag: 1 }) * 6;
 }`},
 		{"element-and-call-result", 21, `struct Out { v: i32, tag: string }
 function mk(s: string, k: i32): Out { return Out { v: s.len() + k, tag: "t" }; }

@@ -6,11 +6,12 @@ import (
 )
 
 func TestIndirectCallThroughAnyCalleeReleasesItsTemps(t *testing.T) {
-	const prelude = `struct C { value: i32 }
+	// A struct of one integer is that integer, so `C` has two fields.
+	const prelude = `struct C { value: i32, tag: i32 }
 struct S { name: string, run: (C) => i32 }
 struct R { name: string, run: (i32) => Result[C, string] }
 function val(c: C): i32 { return c.value; }
-function mk(n: i32): Result[C, string] { return Ok(C { value: n }); }
+function mk(n: i32): Result[C, string] { return Ok(C { value: n, tag: n }); }
 function pick(): (C) => i32 { return val; }
 @noinline function trips(): i32 { return 4; }
 `
@@ -19,7 +20,7 @@ function pick(): (C) => i32 { return val; }
     let st: S = S { name: "s", run: val };
     let acc: i32 = 0;
     let i: i32 = 0;
-    while (i < trips()) { acc = acc + st.run(C { value: i }); i = i + 1; }
+    while (i < trips()) { acc = acc + st.run(C { value: i, tag: i }); i = i + 1; }
     return acc;
 }`},
 		{"field-result", `function main(): i32 {
@@ -36,17 +37,17 @@ function pick(): (C) => i32 { return val; }
     let fs: ((C) => i32)[] = [val];
     let acc: i32 = 0;
     let i: i32 = 0;
-    while (i < trips()) { acc = acc + fs[0](C { value: i }); i = i + 1; }
+    while (i < trips()) { acc = acc + fs[0](C { value: i, tag: i }); i = i + 1; }
     return acc;
 }`},
 		{"chained-arg", `function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
-    while (i < trips()) { acc = acc + pick()(C { value: i }); i = i + 1; }
+    while (i < trips()) { acc = acc + pick()(C { value: i, tag: i }); i = i + 1; }
     return acc;
 }`},
 		{"captured-arg", `function apply(g: (C) => i32, k: i32): i32 {
-    let h: (i32) => i32 = (x: i32) => g(C { value: x });
+    let h: (i32) => i32 = (x: i32) => g(C { value: x, tag: x });
     return h(k);
 }
 function main(): i32 {

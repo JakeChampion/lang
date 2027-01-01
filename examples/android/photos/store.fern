@@ -1,0 +1,89 @@
+// The small pictures that the app keeps in a directory, as JPEG files. The
+// next start of the app reads those and not the photos. A worker can run
+// all of this.
+import "core/cmp";
+import "std/filesystem";
+import "std/android/draw";
+import "std/android/photos";
+import "std/array";
+import "std/i64";
+import "std/jpeg";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./picture";
+
+// The most bytes of all the files, and what stays after a removal.
+pub const MOST: i64 = 268435456i64;
+
+// The name has all that changes when the photo changes.
+function path_of(dir: string, i: photos.Item, side: i32): string {
+  f"{dir}/{i.id}-{i.size}-{i.taken}-{side}.jpg"
+}
+
+// The small picture of the photo `i`, a square of `side` pixels. `file` reads
+// the photo when `dir` does not have the picture. With "" as `dir`, nothing
+// stays.
+pub function small(dir: string, i: photos.Item, side: i32, file: () => u8[]): Option[draw.Image] {
+  if dir == "" {
+    return picture.square(file(), side);
+  }
+  let path = path_of(dir, i, side);
+  if let Ok(img) = jpeg.decode_image_limit(whole(filesystem.read_bytes(path).unwrap_or([])), side as i64 * (side as i64)) {
+    if img.width == side && img.height == side {
+      return Some(draw.Image { width: side, height: side, pixels: img.pixels });
+    }
+  }
+  let img = picture.square(file(), side)?;
+  let kept = keep(dir, path, img);
+  Some(img)
+}
+
+// `file` when it has the mark of the end of a JPEG, and nothing when it does
+// not. The decoder accepts a file with no end.
+function whole(file: u8[]): u8[] {
+  let n = file.len();
+  if n > 2 && file[n - 2] == 255u8 && file[n - 1] == 217u8 { file } else { [] }
+}
+
+// Writes the file under a different name first, so a stop of the app leaves
+// no part of a picture.
+function keep(dir: string, path: string, img: draw.Image): bool {
+  let options = jpeg.Options { ...jpeg.options(), quality: 88 };
+  let Ok(file) = jpeg.encode_rgba8(img.width, img.height, img.pixels, options) else {
+    return false;
+  };
+  let made = filesystem.make_directories(dir);
+  if filesystem.write_bytes(path + ".part", file).is_err() {
+    let gone = filesystem.remove(path + ".part");
+    return false;
+  }
+  filesystem.replace(path + ".part", path).is_ok()
+}
+
+struct Entry { path: string, size: i64, time: i64 }
+
+// Removes the oldest files when all of them have more than `most` bytes.
+// Three quarters of `most` stay.
+pub function trim(dir: string, most: i64): () {
+  let list: Entry[] = [];
+  let all = 0i64;
+  for name in filesystem.entries(dir).unwrap_or([]) {
+    let path = dir + "/" + name;
+    if let Ok(s) = filesystem.metadata(path) {
+      all += s.size;
+      list = list.append(Entry { path: path, size: s.size, time: s.mtime * 1000000000i64 + s.mtime_nsec });
+    }
+  }
+  if all <= most {
+    return;
+  }
+  for e in cmp.sort_by(list, (a: Entry, b: Entry): i32 => a.time.cmp(b.time)) {
+    if all <= most / 4i64 * 3i64 {
+      return;
+    }
+    if filesystem.remove(e.path).is_ok() {
+      all -= e.size;
+    }
+  }
+}

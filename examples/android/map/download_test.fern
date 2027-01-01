@@ -1,0 +1,268 @@
+// Gets the map of an area from an archive: the plan, a download that stops and
+// goes on, the answers of a server, and the whole way in the app with a server on
+// this machine.
+import "std/android/ui/sim";
+import "std/array";
+import "std/clock";
+import "std/fetch";
+import "std/filesystem";
+import "std/http";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/platform";
+import "std/pmtiles";
+import "std/result";
+import "std/serve";
+import "std/signal";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/worker";
+import "./archive";
+import "./area";
+import "./camera";
+import "./getting";
+import "./map";
+import "./phone";
+import "./server";
+import "./town";
+
+const NOWHERE: pmtiles.Span = pmtiles.Span { offset: 0i64, len: 0i64 };
+
+// The deepest level of the archive of these tests.
+const DEEP: i32 = 7;
+
+const TOP: u8[] = [1u8, 2u8, 3u8, 4u8];
+
+// What the tile has. The tiles of the south of the earth all have the same.
+function text_of(id: i64): string {
+  let (z, x, y) = pmtiles.tile_of(id);
+  if y >= 1 << z - 1 && z > 1 { "the sea" } else { f"tile {z} {x} {y}" }
+}
+
+// An archive of the whole earth to the level DEEP, without the tile 3/0/0.
+function earth(): u8[] {
+  let (ids, runs, lens, offsets) = ([] as i64[], [] as i32[], [] as i32[], [] as i64[]);
+  let data: u8[] = "the sea".bytes();
+  for id in 0i64..pmtiles.tile_id(DEEP + 1, 0, 0) {
+    if id == pmtiles.tile_id(3, 0, 0) {
+      continue;
+    }
+    let text = text_of(id);
+    ids = ids.append(id);
+    runs = runs.append(1);
+    lens = lens.append(text.len());
+    offsets = offsets.append(if text == "the sea" { 0i64 } else { data.len() as i64 });
+    if text != "the sea" {
+      data = data.concat(text.bytes());
+    }
+  }
+  let h = pmtiles.Header { root: NOWHERE, metadata: NOWHERE, leaves: NOWHERE, tiles: NOWHERE, directories: pmtiles.Plain, contents: pmtiles.Plain, kind: pmtiles.Mvt, min_zoom: 0, max_zoom: DEEP, west: -180.0, south: -85.0, east: 180.0, north: 85.0, center_zoom: 0, center_longitude: 0.0, center_latitude: 0.0 };
+  pmtiles.head(h, pmtiles.Directory { ids: ids, runs: runs, lens: lens, offsets: offsets }, "{\"attribution\":\"The makers\"}".bytes()).concat(data)
+}
+
+// Reads `file`. `calls` has the number of reads.
+function reader(file: u8[], calls: Cell[i32]): (i64, i32) => Result[u8[], IoError] {
+  (at: i64, n: i32): Result[u8[], IoError] => {
+    calls.set(calls.get() + 1);
+    let from = at.min(file.len() as i64) as i32;
+    Ok(file.slice(from, (from as i64 + n as i64).min(file.len() as i64) as i32))
+  }
+}
+
+const AREA: area.Area = area.Area { west: -20.0, south: -30.0, east: 40.0, north: 60.0 };
+
+// How many tiles of the map file are right, and how many it has.
+function good(f: archive.MapFile): (i32, i32) {
+  let now = f;
+  let (right, all) = (0, 0);
+  for id in area.ids(AREA, 0, DEEP).unwrap_or([]) {
+    let (z, x, y) = pmtiles.tile_of(id);
+    let (next, data) = now.tile(camera.Tile { z: z, x: x, y: y, copy: 0 });
+    now = next;
+    all += 1;
+    right += if utf8.from_bytes_lossy(data.unwrap_or([])) == text_of(id) { 1 } else { 0 };
+  }
+  (right, all)
+}
+
+function test_plan(): test.TestOutcome {
+  let file = earth();
+  let calls = cell_new(0);
+  let read = reader(file, calls);
+  let Ok(p) = area.plan(read, AREA) else {
+    return test.fail("no plan");
+  };
+  let path = temporary() + "/area.pmtiles";
+  let got = area.fetch(p, read, path, (): bool => true);
+  let many = calls.get();
+  let Some(f) = archive.open(archive.Path(path)) else {
+    return test.fail("no map file");
+  };
+  let (right, all) = good(f);
+  let h = f.archive.header;
+  let size = filesystem.metadata(path).map((m: FileStat): i64 => m.size).unwrap_or(0i64);
+  let same = p.lens.len() < p.tiles && size == p.size && size < file.len() as i64 / 2i64;
+  test.assert_eq(f"{got.is_ok()} {right == all} {all == p.tiles} {same} {many < 20} {f.credit} {h.west} {h.north} {h.max_zoom}", "true true true true true The makers -20 60 7")
+}
+
+function temporary(): string {
+  filesystem.make_temporary_directory("fern-area").unwrap_or("")
+}
+
+// A download that stops after each request gives the same file as one that does
+// not stop, also when the file ends in the middle of a tile.
+function test_resume(): test.TestOutcome {
+  let read = reader(earth(), cell_new(0));
+  let Ok(p) = area.plan(read, AREA) else {
+    return test.fail("no plan");
+  };
+  let dir = temporary();
+  let _ = area.fetch(p, read, dir + "/whole", (): bool => true);
+  let path = dir + "/parts";
+  let rounds = 0;
+  while rounds < 1000 && filesystem.metadata(path).map((m: FileStat): bool => m.size < p.size).unwrap_or(true) {
+    let asked = cell_new(0);
+    let _ = area.fetch(p, read, path, (): bool => {
+      asked.set(asked.get() + 1);
+      asked.get() == 1
+    });
+    rounds += 1;
+    if rounds % 2 == 1 {
+      let size = filesystem.metadata(path).map((m: FileStat): i64 => m.size).unwrap_or(0i64);
+      let _ = filesystem.resize(path, size - 3i64);
+    }
+  }
+  let same = filesystem.read_bytes(path).unwrap_or([]) == filesystem.read_bytes(dir + "/whole").unwrap_or([1u8]);
+  test.assert_eq(f"{same} {rounds > 2 && rounds < 1000}", "true true")
+}
+
+function refusal(file: u8[], a: area.Area): string {
+  match area.plan(reader(file, cell_new(0)), a) {
+    Ok(_) => "a plan",
+    Err(why) => why,
+  }
+}
+
+function test_refused(): test.TestOutcome {
+  let far = area.Area { west: 10.0, south: 10.0, east: 11.0, north: 11.0 };
+  let all = area.Area { west: -180.0, south: -85.0, east: 180.0, north: 85.0 };
+  test.assert_eq(f"{refusal(town.file(), far)} {refusal(TOP, far)} {area.ids(all, 0, 9).is_some()} {area.ids(all, 0, 10).is_some()}", "The archive has no map of this area. The file on the server is not a .pmtiles file. true false")
+}
+
+// The answers of a server that gives `statuses` in turn, and the seconds that the
+// reader waits.
+function answered(statuses: i32[], tags: string[]): string {
+  let (k, waits) = (cell_new(0), cell_new(0));
+  let send = (r: fetch.Request): Result[HttpResponse, fetch.FetchError] => {
+    let at = k.get();
+    k.set(at + 1);
+    Ok(http.text(statuses[at % statuses.len()], "abcdef").with_header("ETag", tags[at % tags.len()]))
+  };
+  let read = server.reader("http://x/", cell_new(""), send, (s: i32): () => waits.set(waits.get() + s));
+  let out = "";
+  for _ in 0..2 {
+    out += match read(0i64, 4) {
+      Ok(b) => utf8.from_bytes_lossy(b),
+      Err(e) => e.message(),
+    } + "|";
+  }
+  f"{out}{waits.get()}"
+}
+
+function test_answers(): test.TestOutcome {
+  test.assert_eq([answered([206], ["a"]), answered([503, 429, 206], ["a"]), answered([206], ["a", "b"]), answered([200], ["a"]), answered([404], ["a"]), answered([500], ["a"])].join("\n"), "abcd|abcd|0\nabcd|abcd|6\nabcd|The file on the server is new. Start the download again.|0\nThe server does not give a part of a file.|The server does not give a part of a file.|0\nThe server has no such file.|The server has no such file.|0\nThe server gives the error 500.|The server gives the error 500.|30")
+}
+
+const PORT: i32 = 24247;
+
+// A server of `file` at /town.pmtiles that gives parts of it.
+function serve_file(file: u8[]): string {
+  let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, _h: platform.Host): HttpResponse => {
+    if req.path == "/stop" {
+      let _ = signal.raise(signal.SIGTERM);
+    }
+    if req.path != "/town.pmtiles" {
+      return http.text(404, "no");
+    }
+    let range = req.headers.get("Range").unwrap_or("").replace("bytes=", "").split("-");
+    if range.len() != 2 {
+      return http.text(200, "all");
+    }
+    let from = range[0].parse[i32]().unwrap_or(0).min(file.len());
+    let end = (range[1].parse[i32]().unwrap_or(0) + 1).min(file.len());
+    http.bytes(206, file.slice(from, end)).with_header("ETag", "\"1\"")
+  };
+  match serve.run(PORT, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
+    Ok(_) => "",
+    Err(e) => e.message(),
+  }
+}
+
+function up(): bool {
+  for _ in 0..50 {
+    if fetch.send(fetch.get(f"http://127.0.0.1:{PORT}/")).is_ok() {
+      return true;
+    }
+    clock.sleep_millis(100i64);
+  }
+  false
+}
+
+// The page for a download over the town.
+function page(p: phone.Phone): sim.Sim[map.Model, map.Msg] {
+  let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "-0.005, 0.005");
+  s = phone.rest(sim.enter(s), p);
+  sim.tap(sim.tap(s, "Map files"), "Get the area on the map")
+}
+
+function test_app(): test.TestOutcome {
+  let file = town.file();
+  let w = worker.spawn((): string => serve_file(file));
+  let there = up();
+  let p = phone.phone();
+  let s = sim.type_in(page(p), "address", f"http://127.0.0.1:{PORT}/none");
+  s = sim.jobs_done(sim.tap(s, "Get the size"));
+  let refused = sim.texts(s).join(" ").contains("The server has no such file.");
+  s = sim.type_in(s, "address", f"http://127.0.0.1:{PORT}/town.pmtiles");
+  s = sim.jobs_done(sim.tap(s, "Get the size"));
+  let size = sim.texts(s).join(" ").contains("-0.00, 0.01") && sim.texts(s).join(" ").contains("with 1 tiles");
+  s = sim.jobs_done(sim.tap(s, "Get the map"));
+  let m = s.shell.app;
+  let left = filesystem.entries(p.dir).unwrap_or([]).len();
+  let _ = fetch.send(fetch.get(f"http://127.0.0.1:{PORT}/stop"));
+  let _ = w.join();
+  test.assert_eq(f"{there} {refused} {size} {m.regions.len()} {m.page == map.Maps} {p.shown.get()} {left} {map.credits(m)}", "true true true 1 true 1 1 Fern Town, Natural Earth")
+}
+
+// A download that the app did not end is there at the next start, and the person
+// can delete it.
+function test_start(): test.TestOutcome {
+  let p = phone.phone();
+  let w = getting.Want { id: 7i64, url: "http://127.0.0.1:1/a", name: "Here", area: AREA, tag: "t", size: 5000000i64 };
+  let g = getting.Get { stage: getting.Sized(w, 3), turn: 1, fresh: false }.started(p.dir);
+  let _ = filesystem.write(p.dir + "/7.part", "0".repeat(1000000));
+  let _ = filesystem.write(p.dir + "/6.part", "old");
+  let s = sim.tap(sim.tap(phone.app(p), "Map files"), "Show the download");
+  let words = sim.texts(s).join(" ");
+  let held = words.contains("1.0 MB of 5.0 MB. The download stopped.");
+  let same = match s.shell.app.get.stage {
+    getting.Held(v, _, _) => v == w,
+    _ => false,
+  };
+  let before = filesystem.entries(p.dir).unwrap_or([]).len();
+  s = sim.tap(s, "Delete");
+  test.assert_eq(f"{g.runs()} {held} {same} {before} {filesystem.entries(p.dir).unwrap_or([]).len()}", "true true true 2 0")
+}
+
+function main(): i32 {
+  let r = test.new("map downloads");
+  r = r.it("the map file of an area", test_plan);
+  r = r.it("a download that stops and goes on", test_resume);
+  r = r.it("archives and areas with no map", test_refused);
+  r = r.it("the answers of a server", test_answers);
+  r = r.it("a download in the app", test_app);
+  r = r.it("a download that the last run did not end", test_start);
+  r.finish()
+}

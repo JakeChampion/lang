@@ -14,7 +14,9 @@ import "./stopwatch";
 import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -32,7 +34,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function window_size(window: usize): (i32, i32) {
@@ -64,7 +66,7 @@ function close_tone(ptr: usize): () {
   tone.close();
 }
 
-function device(ctx: usize): control.Device {
+function device(ctx: android.App): control.Device {
   control.Device {
     mono_ms: (): i64 => mono_ms(),
     wall_ms: (): i64 => clock.unix_millis(),
@@ -85,7 +87,8 @@ function device(ctx: usize): control.Device {
   }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = control.new(device(ctx), android.data_dir(ctx));
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => control.timeout(s, mono_ms()));
   log.info("stopwatch: destroyed");

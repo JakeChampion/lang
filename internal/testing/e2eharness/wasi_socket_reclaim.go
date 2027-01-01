@@ -21,18 +21,26 @@ const StdinSocket = `function stdin_socket(): Socket {
 
 // WasiSocketCloseProbe makes a socket with expr and closes it.
 func WasiSocketCloseProbe(expr string) string {
-	return StdinSocket + "function main(): i32 { let h: Socket = " + expr + "; if (h.fd < 0) { return h.fd; } return tcp_close(h); }"
+	return StdinSocket + NetImports + NetCalls + "function main(): i32 { let h: Socket = " + expr + "; if (h.fd < 0) { return h.fd; } return net_close(h); }"
 }
 
-func WasiSocketStorageProbe(expr string, closeSocket bool) string {
+// WasiSocketStorageProbe runs expr 32 times. Each round must leave the heap at
+// the same size and make allocations allocations, or, when that is zero, as
+// many as the first round.
+func WasiSocketStorageProbe(expr string, closeSocket bool, allocations int) string {
+	made := "if (i == 0) { first = made; }\n        if (made != first) { return -1001; }"
+	if allocations > 0 {
+		made = fmt.Sprintf("if (made != %d as i64) { return -1001; }", allocations)
+	}
 	hold := "let h: i32 = " + expr + ";\n        result = h;"
 	if closeSocket {
-		hold = "let h: Socket = " + expr + ";\n        result = h.fd;\n        if (h.fd >= 0) { result = tcp_close(h); }"
+		hold = "let h: Socket = " + expr + ";\n        result = h.fd;\n        if (h.fd >= 0) { result = net_close(h); }"
 	}
-	return StdinSocket + `function main(): i32 {
+	return StdinSocket + NetImports + NetCalls + `function main(): i32 {
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
     let i: i32 = 0;
     let stable: i64 = 0;
+    let first: i64 = 0;
     let result: i32 = 0;
     while (i < 32) {
         let allocations: i64 = __heap_alloc_count();
@@ -40,7 +48,8 @@ func WasiSocketStorageProbe(expr string, closeSocket bool) string {
         let used: i64 = __heap_bump_bytes();
         if (i == 0) { stable = used; }
         if (used != stable) { return -1000; }
-        if (__heap_alloc_count() - allocations != 1) { return -1001; }
+        let made: i64 = __heap_alloc_count() - allocations;
+        ` + made + `
         i = i + 1;
     }
     return result;
@@ -52,7 +61,7 @@ const UDPSendOnce = `function send_once(addr: u8[], port: i32, data: string): i3
     let s: Socket = udp_any();
     if (s.fd < 0) { return s.fd; }
     let n: i32 = udp_text(s, addr, port, data);
-    tcp_close(s);
+    net_close(s);
     return n;
 }
 `
@@ -81,13 +90,13 @@ func WasiUDPStorageProbe(calls, addr, data string) string {
 }
 
 func WasiStreamSendStorageProbe(data string) string {
-	return BytesOf + StdinSocket + fmt.Sprintf(`function main(): i32 {
+	return BytesOf + StdinSocket + fmt.Sprintf(NetImports+NetCalls+`function main(): i32 {
     let data: u8[] = bytes_of(%q);
     let i: i32 = 0;
     let stable: i64 = 0;
     let result: i32 = 0;
     while (i < 32) {
-        result = tcp_send_bytes(stdin_socket(), data);
+        result = net_write(stdin_socket(), data);
         if (result >= 0 && result < data.len()) { result = -1; }
         if (result >= 0) { result = 1; }
         let used: i64 = __heap_bump_bytes();
@@ -100,8 +109,8 @@ func WasiStreamSendStorageProbe(data string) string {
 }
 
 func WasiStreamRecvStorageProbe(max int) string {
-	return StdinSocket + fmt.Sprintf(`function read(buf: u8[]): i32 {
-    let n: i32 = tcp_recv_into(stdin_socket(), buf);
+	return StdinSocket + fmt.Sprintf(NetImports+NetCalls+`function read(buf: u8[]): i32 {
+    let n: i32 = net_read(stdin_socket(), buf);
     let i: i32 = 0;
     while (i < n) {
         if (buf[i] != 120u8) { return -1002; }
@@ -158,6 +167,10 @@ func CheckWasiSocketReclaim(t *testing.T, modulePath, operation string) {
 		}
 		allocator = "(func $fh_alloc (param $n i32) (result i32) (call " + alloc[1] + " (i32.const 0) (i32.const 0) (i32.const 1) (local.get $n)))"
 	}
+	// tcp_listen_with sets the backlog between the bind and the listen.
+	if operation == "listen" && strings.Contains(wat, ".set-listen-backlog-size") {
+		operation = "listen-with"
+	}
 	imports := regexp.MustCompile(`\(import "([^"]+)" "([^"]+)" \(func ((?:\$[^\s()]+\s+)?\(;[0-9]+;\)) \(type ([0-9]+)\)(?:\s+\((?:param|result)[^()]*\))*\)\)`)
 	seen := 0
 	wat = imports.ReplaceAllStringFunc(wat, func(decl string) string {
@@ -169,7 +182,7 @@ func CheckWasiSocketReclaim(t *testing.T, modulePath, operation string) {
 	if seen == 0 || strings.Contains(wat, "(import ") {
 		t.Fatal("unhandled core import syntax")
 	}
-	steps := map[string]int{"listen": 5, "connect": 3, "accept": 1, "port": 1, "udp": 6, "send": 2, "recv": 3, "recv-zero": 1}[operation]
+	steps := map[string]int{"listen": 5, "listen-with": 6, "connect": 3, "accept": 1, "port": 1, "udp": 6, "send": 2, "recv": 3, "recv-zero": 1}[operation]
 	if steps == 0 {
 		t.Fatal("unknown socket operation")
 	}
@@ -368,6 +381,8 @@ func socketHostBody(operation, moduleName, name string) string {
 		phase = 1
 	case strings.HasSuffix(name, ".start-listen"):
 		phase, errAt = 4, 1
+	case strings.HasSuffix(name, ".set-listen-backlog-size"):
+		phase, ret, errAt = 4, 2, 1
 	case strings.HasSuffix(name, ".finish-listen"):
 		phase, errAt = 5, 1
 	case strings.HasSuffix(name, ".stream"):
@@ -376,6 +391,9 @@ func socketHostBody(operation, moduleName, name string) string {
 		phase, errAt = 5, 8
 	case strings.HasSuffix(name, ".send"):
 		phase, ret, errAt = 6, 3, 8
+	}
+	if operation == "listen-with" && (strings.HasSuffix(name, ".start-listen") || strings.HasSuffix(name, ".finish-listen")) {
+		phase++
 	}
 	if phase == 0 {
 		return "unreachable"

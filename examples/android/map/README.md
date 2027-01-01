@@ -1,0 +1,277 @@
+# Fern Map
+
+Fern Map is a map of vector tiles for Android (#20871). It draws the map on
+the GPU, and it needs no network after it has its map files. All of its code is Fern: the archive of the
+tiles, the decoder, the triangles, the letters and the gestures. The app uses
+no map library.
+
+The app has a map of the whole world with few details. A person adds a region
+with streets, from a server or as a file. In such a region, the app finds the way for a car, and
+it tells the driver each turn.
+
+[What it does not have](#what-it-does-not-have) lists the parts that come
+later.
+
+## Build it
+
+```sh
+fern -apk fern-map.apk examples/android/map/app.fern
+adb install -r fern-map.apk
+```
+
+The app needs Android 8 or later.
+
+## What it has
+
+| File | Contents |
+|---|---|
+| `app.fern` | The Android entry: the clock, the fixes of the phone, the files of other apps, the assets and the log. |
+| `map.fern` | The app: its state, its messages and its screen. It has no Android call. |
+| `hand.fern` | The gestures: how the fingers move, turn and lean the map. |
+| `flight.fern` | The path of the camera from one place to another. |
+| `camera.fern` | The place, the zoom, the turn and the lean, the tiles that the window shows, and the matrix of each tile. |
+| `archive.fern` | The map files, and the names of the makers of their data. |
+| `build.fern` | The triangles and the names of a tile, from its bytes. |
+| `style.fern` | The colours and the widths of the light and of the dark map. |
+| `paint.fern` | The meshes of the tiles on the GPU, and the order of a frame. |
+| `names.fern` | The names that have room on the window, and the places of their letters. |
+| `room.fern` | The boxes that the names take. |
+| `marks.fern` | The blue dot, the arrow of a car and the pin. |
+| `line.fern` | The line of a trip. |
+| `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
+| `places.fern` | The search. |
+| `store.fern` | The directory with the map files of the app. |
+| `area.fern` | The tiles of an area in a large archive, and the map file that they make. |
+| `getting.fern` | The states of a download, and its work. |
+| `server.fern` | The parts of a file on a web server. |
+| `download.fern` | The page of a download. |
+| `roads.fern` | The roads of one tile, cut at the places where they meet. |
+| `graph.fern` | The roads of all the tiles of a file as one graph. |
+| `hierarchy.fern` | The order of the nodes of the graph, and the search for the fastest way. |
+| `trip.fern` | The times of the roads, and a route from one place on a road to another. |
+| `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
+| `roadfile.fern` | The file with the graph of a map file. |
+| `track.fern` | The road that a car is on, from its last fixes. |
+| `drive.fern` | The place of the car on its trip, and the words of the voice. |
+| `journey.fern` | The states of a trip, and the work that finds it. |
+| `panel.fern` | The rows of a trip on the screen. |
+| `phone.fern` | The simulated phone of the tests. |
+| `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
+
+These modules of the standard library do the work:
+
+| Module | What it does |
+|---|---|
+| `std/pmtiles` | Finds a tile in an archive. |
+| `std/mvt` | Decodes a vector tile. |
+| `std/tessellate` | Makes triangles from the polygons and the lines. |
+| `std/android/mesh` | Draws the triangles on the GPU. |
+| `std/android/letters` | Draws text with an outline at any size and turn. |
+
+## The map
+
+- One finger moves the map, and a fast finger gives it a fling.
+- Two fingers zoom and turn the map. Two fingers that go up or down together
+  lean it.
+- A double tap zooms in, and a tap with two fingers zooms out.
+- A long press puts a pin on the map, and shows its latitude and longitude.
+- The compass shows when the map has a turn or a lean. A tap on it puts north
+  at the top.
+
+`My place` starts the fixes of the phone. The app asks for the permission at
+the first tap, and not before it. A blue dot shows the place. A pale disc
+shows how far the fix can be from the true place. The map follows the phone
+until a finger moves it. The fixes stop when the app is not on the screen.
+
+The app keeps the place of the camera for its next start.
+
+## Search
+
+The search knows 7584 places: the countries, and the large towns of each
+country. It finds a place by its name in each of 25 languages. The accents and
+the case of a letter make no difference. It also takes a latitude and a
+longitude, such as `51.5, -0.12`.
+
+When no name has the text, the search shows the names that are almost the same.
+A text of 4 letters can have one error, and a text of 8 letters can have two.
+
+The names on the map are in the language of the phone. A place with no name in
+that language shows its usual name.
+
+## Routes
+
+`Route` is on the card of a place. It finds the fastest way for a car from the
+place of the phone. The map shows the line of the trip, and the card shows its
+time and its length. `Steps` shows all the turns. `Start` begins the drive:
+
+- The map leans and turns with the car. It shows more of the road when the car
+  goes fast.
+- A voice says each turn two times: some time before it, and then just before
+  it. The texts are in English.
+- A notification shows the next turn. A foreground service keeps the fixes and
+  the voice on while the window is away or the screen is off.
+- When the car leaves the way, the app finds a new one from the road of the car.
+
+All this is work of the phone, with no network. The roads come from the vector
+tiles of the region, because the app has no other data of them. A tile is made
+for the eye. Two roads that meet can have no common point in it. A road that
+goes into the next tile can have two places on the edge between the two.
+`roads.fern` and `graph.fern` find these places and join the roads.
+
+The graph is a contraction hierarchy (Geisberger and others, 2008). The first
+route in a region makes the graph of the region. The app then keeps it in a file
+next to the map file, and the next routes only read it.
+
+The fixes of a phone are often nearer to a different street than to the street
+of the car. `track.fern` compares the last 12 fixes with the roads, and it takes
+the most probable series of roads (a hidden Markov model, Newson and Krumm,
+2009). `route_test.fern` simulates a drive with errors in the fixes. The app
+found the right street for all 107 fixes, and the nearest street was right for
+57 of them.
+
+## Add a region
+
+A region is a [PMTiles](https://github.com/protomaps/PMTiles) file, version 3,
+with Mapbox vector tiles. The app knows the layers of the
+[Protomaps basemap](https://docs.protomaps.com/basemaps/layers).
+
+### Get it in the app
+
+Show the area on the map. Select `Map files`, and then `Get the area on the
+map`. Type the address of a large PMTiles file on a web server, and the app
+tells the size of the area. `Get the map` starts the download.
+
+The app reads only the parts of the large file that the area needs, with range
+requests. It puts the tiles in a new map file, with all their zooms. Equal tiles
+are in the file one time.
+
+- The app gets the map of at most 600,000 tiles at a time.
+- A download that stops keeps its bytes, and `Go on` continues from them. This
+  is also true after a restart of the app. Android can stop the app when its
+  window is away.
+- The parts of two versions of a file do not fit together. When the file on the
+  server changed, the app tells it, and the download must start again.
+
+The app has no address of its own. Protomaps makes a
+[build of the whole world](https://maps.protomaps.com/builds/) each day, and
+keeps it for about a week. Protomaps asks people not to link to these files
+from an app. Put a file on a server of your own for more than a test.
+
+### Give it a file
+
+The `pmtiles` tool takes a region out of such a build:
+
+```sh
+pmtiles extract https://build.protomaps.com/DATE.pmtiles london.pmtiles --bbox=-0.52,51.28,0.34,51.70
+```
+
+Put the file on the phone. Open it in the files app of the phone, and select
+Fern Map. The app copies the file, and it reads only the tiles that the window
+needs.
+
+### Who made the map
+
+The bar at the bottom of the map names the makers of the data. The app reads
+this text from `attribution` in the file, thus a file with OpenStreetMap data
+shows `© OpenStreetMap`.
+
+## The data of the app
+
+`scripts/gen-map-world.py` makes the two files of `assets` from
+[Natural Earth](https://www.naturalearthdata.com/), which is in the public
+domain.
+
+| File | Contents | Bytes |
+|---|---|---|
+| `world.pmtiles` | 958 tiles for the zooms 0 to 5 | 1,421,647 |
+| `places.txt` | 7584 places with their names in each language | 1,998,589 |
+
+## Measurements
+
+These are times of one thread of a cloud server with an x86-64 processor. They
+are not times of a phone.
+
+| Part | Time |
+|---|---|
+| Decode a tile of the world, and make its triangles and its names | 0.10 ms, and 3 to 5 ms for the slowest tile |
+| The same for a tile of the middle of London, Tokyo or Cairo, at the zooms 12 to 15 | 2 to 9 ms |
+| Give the names their places, with up to 140 names and 5000 to choose from | 0.1 to 2 ms a frame |
+| Read the places, at the first letter of a search | 3 to 5 ms |
+| Search for `p`, `san` and `paris` | 0.7 ms, 0.9 ms and 3.4 ms |
+| Search for `amsterdma`, which no name has | 12 ms |
+
+The roads of a region come from its tiles of the zoom 14 or 15:
+
+| Region | Map file | Tiles | Roads in the graph | Make the graph | Its file | Read the file |
+|---|---|---|---|---|---|---|
+| The middle of London | 8 MB | 56 | 76,191 | 0.3 s | 3.9 MB | 6 ms |
+| Amsterdam, Utrecht, Den Haag and Rotterdam | 209 MB | 6992 | 1,227,394 | 9 to 11 s | 68 MB | 75 to 82 ms |
+| From Des Moines to Minneapolis | 108 MB | 43,697 in all zooms | 1,125,701 | 9 to 10 s | 69 MB | 54 to 61 ms |
+
+To make the larger graph needs 240 MB of memory. In this region, 970 searches
+between random places took 0.1 ms on average, and 0.44 ms at most. The full trip
+from Amsterdam to Den Haag, with its line and its steps, takes 3.2 ms. The trip
+of 392 km from Des Moines to Minneapolis takes 4 to 6 ms.
+
+A test program drew that trip on the computer with Mesa. The drive took 3 hours
+and 45 minutes, with two pictures for each 3 seconds of it. The program had 224 MB
+of memory at the start and 250 MB after 3 hours. The heap of Fern had 112 MB at
+the start and 118 MB after 3 hours. The map tiles on the GPU had 21 MB at that
+time. A phone did not run this yet.
+
+A download from a daily build of Protomaps, on the network of the cloud server:
+
+| Area | Tiles | Map file | Find the tiles | Get them |
+|---|---|---|---|---|
+| The middle of Utrecht | 98 | 8.0 MB | 2.9 s, 11 requests | 0.9 s, 3 requests |
+| From Des Moines to Minneapolis | 43,697 | 108 MB | 4.3 s, 15 requests | 47 s, 164 requests |
+| The Netherlands | 210,765 | 2.0 GB | 5.3 s, 19 requests | not measured |
+
+All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.
+The app makes a large tile in steps, over more than one frame. `docs/WORKERS.md`
+has the cost of a worker for a tile. The app frees the tiles that it did not use
+when they need more than 128 MB, and when the phone has not much memory. It frees
+all of them when its window does not show. The APK for arm64 and x86-64 has
+8.6 MB.
+
+No phone ran the app yet. The app writes these lines to logcat. They give the
+times of a cold start and of a frame:
+
+```text
+map: first picture after N ms, N tiles, N names
+map: N frames, N ms each, N ms at most, N tiles, N names
+```
+
+The second line comes at the start of the next movement.
+
+## Test it
+
+`internal/testing/e2e/android_map_test.go` runs the tests on the host:
+
+| Test | What it checks |
+|---|---|
+| `camera_test.fern` | The camera, the tiles of a window, the gestures and the flight. |
+| `build_test.fern` | The land and the sea at their places, the languages of the names, damaged tiles, and the room of the names. |
+| `places_test.fern` | The search. |
+| `map_test.fern` | The app on a simulated phone. |
+| `download_test.fern` | The map file of an area, a download that stops and goes on, the answers of a server, and a download in the app. |
+| `hierarchy_test.fern` | The fastest ways, against a plain search on random graphs. |
+| `route_test.fern` | The roads of a tile, the trips and their steps, the file of the roads, the road of a car, and a drive. |
+| `gpu_test.fern` | The pixels of the map and of the line of a trip, with the OpenGL ES of Mesa. |
+
+`emulator_check.py` drives the APK on an emulator. It moves the map and
+searches for a town. It then sets the place of the phone with `adb emu geo fix`,
+and gives the app a map file. At the end it drives in the town of the tests, and the
+voice must read the next turn.
+
+## What it does not have
+
+- Forbidden turns and speed limits. The tiles do not have them, so a route can
+  take a turn that a sign forbids. Obey the signs.
+- The time of a turn or of a traffic light in the time of a trip.
+- Routes for a bicycle or on foot, and the traffic.
+- Instructions in a language that is not English.
+- A search in the names of a region, such as its streets.
+- Icons for the points of interest. The map shows their names.
+- Terrain, satellite pictures and 3D buildings.
+- A download that goes on while the window of the app is away for a long time.

@@ -74,7 +74,7 @@ function main(): i32 {
   let d: string = "";
   match (filesystem.make_temporary_directory("lst")) { Ok(p) => { d = p; }, Err(_) => { return 1; } }
   let f: string = d + "/f";
-  match (write_file(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
+  match (filesystem.write(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
   let l: string = d + "/l";
   match (filesystem.symlink(f, l)) { Ok(_) => {}, Err(_) => { return 3; } }
   match (filesystem.link_metadata(f)) { Ok(s) => { if (!s.is_file) { return 4; } }, Err(_) => { return 5; } }
@@ -98,11 +98,11 @@ function main(): i32 {
 }`, 42},
 		{"poll_kqueue_readiness", `
 import "std/poll";
-function main(): i32 {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
   let port: i32 = 18475;
-  let listener: Socket = tcp_listen(port);
+  let listener: Socket = net_listen_any(port);
   if (listener.fd < 0) { return 90; }
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   if (c.fd < 0) { return 91; }
   let fds: i32[] = [0 - 1, listener.fd];
   if (poll.wait(fds, 2000) != 1) { return 99; }

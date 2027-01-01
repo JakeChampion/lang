@@ -14,11 +14,17 @@ import "std/zip";
 import "../arcade";
 import "../compose";
 import "../look";
+import "./block";
 import "./console";
 import "./control";
 import "./demo";
 import "./free";
+import "./gun";
+import "./mouse";
 import "./keys";
+import "./mem";
+import "./nes/state" as nes_state;
+import "./snes/state" as snes_state;
 import "./panel";
 import "./party";
 import "./testrom";
@@ -53,11 +59,13 @@ function free_frame(own f: draw.Frame): () {
 // get, `far` how far the download is, `came` the bytes that it gives, and
 // `gone` the count of the downloads that the app removed. `taps` counts the
 // vibrations, `turned` is the way that the screen turns, `axes` are those of
-// the controller, and `wide` tells that the window is H by W.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
+// the controller, `wide` tells that the window is H by W,
+// `shakes` are the orders for the motor of the phone, and `senses` the sensors
+// that the app asked for.
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32], shakes: Cell[string], senses: Cell[string] }
 
 function new_log(): Log {
-  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) }
+  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0), shakes: cell_new(""), senses: cell_new("") }
 }
 
 // The bytes of the file `path`, or no byte.
@@ -127,6 +135,14 @@ function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: O
   compose.composed(f, draw.rgb(0, 0, 0), over, small, to);
 }
 
+// The phone lies with its left side down.
+function sensed(l: Log, kind: i32): f32[] {
+  if !l.senses.get().ends_with(kind.to_string()) {
+    l.senses.set(l.senses.get() + kind.to_string());
+  }
+  [9.80665f32, 0.0f32, 0.0f32]
+}
+
 function fake(f: draw.Frame, l: Log): control.Device {
   control.Device {
     read: (path: string): string => text(l, path),
@@ -162,6 +178,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     fetched: (name: string): u8[] => l.came.get(),
     forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
     phone: (): string => "PHONE",
+    shake: (ms: i32): () => l.shakes.set(l.shakes.get() + ms.to_string() + " "),
+    sense: (kind: i32): f32[] => sensed(l, kind),
   }
 }
 
@@ -501,7 +519,7 @@ function test_settings(): test.TestOutcome {
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
   let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
-  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0| 0 0 false 2 0 true 0")
+  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0|tilt 0|touch 0| 0 0 false 2 0 true 0")
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -784,6 +802,109 @@ function test_vibration_and_turn(): test.TestOutcome {
   again = fingers(again, l, 0, a);
   free_machine(s);
   test.assert_eq(got + (l.taps.get() - then).to_string() + " " + l.turned.get().to_string(), "0 1 1 false 0 1")
+}
+
+// The motor of the phone runs with that of the cartridge, and it stops when the
+// machine waits. With the setting off, it does not run.
+function test_motor(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let rom = testrom.cartridge(0x1C, 0, 2, testrom.joined([[0x3E, 0x08, 0xEA, 0x00, 0x40], testrom.STAY]));
+  let s = frames(control.imported(shown(f, l), "shakes.gb", rom), 0, 5);
+  let got = l.shakes.get() + "|";
+  s = back(s);
+  got += l.shakes.get() + "|";
+  s = frames(at(control.App { ...s, felt: false, page: ui.PLAY }, android.Resume), 5, 5);
+  defer free_machine(s);
+  test.assert_eq(got + l.shakes.get(), "4000 |4000 0 |4000 0 ")
+}
+
+// A cartridge with a sensor turns on the sensor of the phone while the machine
+// runs, and the setting TILT turns an axis round.
+function test_sensor(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let level = (t: control.App): string => if let Some(console.Classic(m)) = t.machine { mem.get(m.g, mem.CLOCK_WORDS).to_string() + " " } else { "none" };
+  let s = frames(control.imported(shown(f, l), "tilts.gb", testrom.cartridge(0x22, 0, 2, testrom.STAY)), 0, 3);
+  let got = level(s);
+  s = at(s, android.Pause);
+  got += l.senses.get() + " ";
+  s = frames(at(control.App { ...s, tilt: 1 }, android.Resume), 3, 3);
+  defer free_machine(s);
+  test.assert_eq(got + level(s) + l.senses.get(), "33344 10 33120 101")
+}
+
+// A finger on the picture points the light gun and pulls its trigger. The
+// trigger stays down for some frames after a short tap. The setting TOUCH
+// takes the gun away.
+function test_gun(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let word = (t: control.App): string => {
+    let Some(console.Nes(m)) = t.machine else {
+      return "none";
+    };
+    let w = block.get(m.g, nes_state.GUN);
+    (if w == gun.NONE { "off" } else if gun.on_picture(w) { gun.x(w).to_string() + "/" + gun.y(w).to_string() } else { "away" }) + (if gun.fires(w) { "! " } else { " " })
+  };
+  let s = frames(control.imported(shown(f, l), "duck.nes", testrom.nes(0, 0, 1, "4C00E0", "40")), 0, 2);
+  let got = word(s);
+  s = frames(control.App { ...s, touch: 1 }, 2, 1);
+  got += word(s);
+  let r = panel.layout_for(W, H, s.top, panel.face(s.machine)).lcd;
+  let x = (r.x + r.w / 2) as f32;
+  let y = (r.y + r.h / 4) as f32;
+  s = fingers(fingers(s, l, 0, [x, y]), l, 1, []);
+  s = frames(s, 3, 1);
+  got += word(s);
+  s = frames(s, 4, 6);
+  got += word(s);
+  s = frames(fingers(s, l, 0, [x + (r.w / 4) as f32, y]), 10, 12);
+  got += word(s);
+  s = frames(fingers(s, l, 1, []), 22, 1);
+  got += word(s);
+  s = frames(control.App { ...s, touch: 0 }, 23, 1);
+  defer free_machine(s);
+  test.assert_eq(got + word(s), "off away 128/60! 128/60 192/60! 192/60 off ")
+}
+
+// A finger that moves on the picture moves the mouse. A short tap clicks, and
+// a long one does not. The setting TOUCH takes the mouse away.
+function test_mouse(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let way = (t: control.App): string => {
+    let Some(console.Snes(m)) = t.machine else {
+      return "none";
+    };
+    let w = block.get(m.g, snes_state.MOUSE);
+    if w == mouse.NONE { "off " } else { block.get(m.g, snes_state.MOUSE_X).to_string() + "/" + block.get(m.g, snes_state.MOUSE_Y).to_string() + (if mouse.clicks(w) { "! " } else { " " }) }
+  };
+  let s = frames(control.imported(shown(f, l), "paint.sfc", testrom.snes(false, 0, 0, 1, "80FE", "40")), 0, 2);
+  let got = way(s);
+  let r = panel.layout_for(W, H, s.top, panel.face(s.machine)).lcd;
+  let x = (r.x + r.w / 2) as f32;
+  let y = (r.y + r.h / 2) as f32;
+  s = frames(fingers(control.App { ...s, touch: 2 }, l, 0, [x, y]), 2, 1);
+  got += way(s);
+  s = frames(fingers(s, l, 2, [x + (r.w / 8) as f32, y - (r.h / 4) as f32]), 3, 1);
+  got += way(s);
+  s = frames(fingers(s, l, 1, []), 4, 1);
+  got += way(s);
+  s = frames(fingers(fingers(s, l, 0, [x, y]), l, 1, []), 5, 1);
+  got += way(s);
+  s = frames(s, 6, 6);
+  got += way(s);
+  s = frames(fingers(s, l, 0, [x, y]), 12, 30);
+  s = frames(fingers(s, l, 1, []), 42, 1);
+  got += way(s);
+  s = frames(control.App { ...s, touch: 0 }, 43, 1);
+  defer free_machine(s);
+  test.assert_eq(got + way(s), "off 0/0 32/-56 32/-56 32/-56! 32/-56 32/-56 off ")
 }
 
 // Each page fits a wide window, and a finger finds the buttons there.
@@ -1404,6 +1525,10 @@ function main(): i32 {
   r = r.it("the places of the buttons", test_places);
   r = r.it("a controller", test_controller);
   r = r.it("the vibration and the turn of the screen", test_vibration_and_turn);
+  r = r.it("the motor of a cartridge", test_motor);
+  r = r.it("the sensor of a cartridge", test_sensor);
+  r = r.it("the light gun", test_gun);
+  r = r.it("the mouse", test_mouse);
   r = r.it("a wide window", test_wide_window);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);

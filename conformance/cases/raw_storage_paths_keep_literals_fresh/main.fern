@@ -1,3 +1,33 @@
+import "std/net";
+import "std/result";
+import "std/errno";
+
+function net_listen_any(port: i32): Socket {
+  return net_open(net.listen_with(port, net.listen_options()));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
 struct Holder { bytes: u8[] }
 
 enum Packet { Bytes(u8[]), Empty }
@@ -47,7 +77,7 @@ function written(fd: Socket, bytes: u8[]): bool {
   if (held[0] != 0u8 || view[0] != 0u8) {
     return false;
   }
-  let n = tcp_addr_into(fd, false, bytes);
+  let n = net.addr_into(fd, false, bytes).unwrap_or(0);
   return n == 19 && bytes[0] != 0u8 && held[0] == bytes[0] && view[0] == bytes[0];
 }
 
@@ -119,7 +149,7 @@ function check(fd: Socket, mode: string): bool {
 }
 
 function main(): i32 {
-  let fd: Socket = tcp_listen(0);
+  let fd: Socket = net_listen_any(0);
   if (fd.fd < 0) {
     return 1;
   }
@@ -134,7 +164,7 @@ function main(): i32 {
       }
     }
   }
-  tcp_close(fd);
+  net_close(fd);
   print("ok");
   return 0;
 }

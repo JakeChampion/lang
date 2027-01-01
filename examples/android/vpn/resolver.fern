@@ -1,0 +1,100 @@
+// The process for a phone with no tunnel. The interface gets only the DNS
+// questions of the phone. The block lists answer some of them, and a server
+// answers each other one.
+import "std/array";
+import "std/async";
+import "std/clock";
+import "std/time";
+import "std/worker";
+import "./core";
+import "./names";
+import "./pump";
+import "./questions";
+
+// The most questions that wait for a server at one time. The kernel keeps
+// the packets of the others.
+const SLOTS: i32 = 32;
+
+// What the tasks share. `ask` gives a DNS message to a server. `told` is the
+// time of the last report, and `due` is true while a task waits to give the
+// next one.
+struct Desk {
+  block: names.Names,
+  phone: pump.Phone,
+  ask: (u8[]) => Option[u8[]],
+  box: worker.Outbox,
+  tally: Cell[core.Tally],
+  recent: Cell[string[]],
+  told: Cell[i64],
+  due: Cell[bool],
+}
+
+// Waits for the app to ask for the end, for at most `ms`.
+function rest(d: Desk, ms: i64): () {
+  let _ = async.wait_any([d.box.stop_fd(), 1], Some(clock.instant().add(time.duration_millis(ms))));
+}
+
+// Gives the app a report, at most one each second. A task that is early
+// waits, and reports the work of the others also.
+function report(d: Desk): () {
+  if d.due.get() {
+    return;
+  }
+  let wait = d.told.get() + pump.REPORT_MS - d.phone.uptime();
+  if wait > 0 {
+    d.due.set(true);
+    rest(d, wait);
+    d.due.set(false);
+  }
+  d.told.set(d.phone.uptime());
+  let _ = d.box.emit(pump.Report { tally: d.tally.get(), connected: 0, recent: d.recent.get() }.encode());
+}
+
+// The packet with the answer for the question `q`.
+function answer(d: Desk, q: questions.Question): u8[] {
+  let t = d.tally.get();
+  if d.block.has(q.name.as_bytes()) {
+    d.tally.set(core.Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 });
+    d.recent.set(core.remembered(d.recent.get(), q.name));
+    return questions.refused(q);
+  }
+  d.tally.set(core.Tally { ...t, asked: t.asked + 1i64 });
+  match d.ask(questions.message(q)) {
+    Some(m) => questions.replied(q, m),
+    None => questions.failed(q),
+  }
+}
+
+// One task: it takes a packet, and answers it before it takes the next one.
+// It ends when the app asks for the end, or the interface ends.
+function served(d: Desk): () {
+  let set = [d.box.stop_fd(), 1, d.phone.fd, 1];
+  while !d.box.cancelled() {
+    if let async.Cancelled = async.wait_any(set, None) {
+      return;
+    }
+    match d.phone.take() {
+      pump.Gone => {
+        return;
+      },
+      pump.Nothing => {},
+      pump.Packet(p) => {
+        if let Some(q) = questions.question(p) {
+          let _ = d.phone.give(answer(d, q));
+          report(d);
+        }
+      }
+    }
+  }
+}
+
+// Answers the questions until one task ends.
+pub function run(block: names.Names, phone: pump.Phone, ask: (u8[]) => Option[u8[]], box: worker.Outbox): () {
+  let none: string[] = [];
+  let d = Desk { block: block, phone: phone, ask: ask, box: box, tally: cell_new(core.Tally { sent: 0, received: 0, asked: 0, blocked: 0 }), recent: cell_new(none), told: cell_new(0i64), due: cell_new(false) };
+  let tasks: async.Future[()][] = [];
+  for _ in 0..SLOTS {
+    tasks = tasks.append(async.spawn((): () => served(d)));
+  }
+  let _ = async.block_on(async.race(tasks));
+}

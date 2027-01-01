@@ -1,0 +1,46 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function main(): i32 {
+  let a = Box { v: (1, 250) };
+  match a {
+    Box { v: (p, q) } => {
+      let byte: u8 = q;
+      print(byte + 10);
+      print(p);
+    }
+  }
+  print(a.v.0 + 5000000000);
+  let b = Some(Box { v: 250 });
+  match b {
+    Some(Box { v: q }) => {
+      let byte: u8 = q;
+      print(byte + 10);
+    },
+    None => {}
+  }
+  let c = (Box { v: 2.5 }, 3);
+  match c {
+    (Box { v: x }, n) => {
+      let half: f32 = x;
+      print(half);
+      print(n);
+    }
+  }
+  let d = ((1, 250), 2);
+  match d {
+    (pair, n) => {
+      let byte: u8 = pair.1;
+      print(byte + 10);
+      print(n);
+    }
+  }
+  let e = (1, 250);
+  let last = () => e.1;
+  let byte: u8 = last();
+  print(byte + 10);
+  0
+}

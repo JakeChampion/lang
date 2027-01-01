@@ -1,6 +1,7 @@
 // The display of the Mega Drive console: its ports, its memories, the copies
 // that it makes, and the time of its lines. rows.fern draws a line.
 import "../block";
+import "../fine";
 import "./rows";
 import "./state";
 
@@ -274,11 +275,18 @@ pub function control(g: block.Block, v: i32): () {
   }
 }
 
+// The picture with the lines of two half pictures.
+pub function fine_of(g: block.Block): fine.Fine {
+  fine.of(g, block.get(g, state.WHOLE))
+}
+
 // The picture is whole.
 function shown(g: block.Block): () {
   block.copy(g, state.FRONT, state.BACK, state.LCD_W * state.LCD_H * 2);
   block.set(g, state.SHOWN_W, if (reg(g, 12) & 1) != 0 { 320 } else { 256 });
   block.set(g, state.SHOWN_H, height(g));
+  let p = fine.Plain { from: state.BACK, stride: state.LCD_W, w: block.get(g, state.SHOWN_W), h: height(g) };
+  fine.ended(fine_of(g), p, if rows.tall(g) == 1 { block.get(g, state.ODD) } else { -1 });
   block.set(g, state.FRAMES, block.get(g, state.FRAMES) + 1);
 }
 

@@ -1,0 +1,41 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function ident[T](a: T): T {
+  a
+}
+
+function pick(u: i64): (i64, i64, i64, i64) {
+  let options = if u > 3 { Some(ident((30, 1))) } else { Some((u, 1)) };
+  let numbers = if u > 3 { Some(ident(30)) } else { Some(u) };
+  let boxes = if u > 3 { Box { v: ident((30, 1)) } } else { Box { v: (u, 1) } };
+  let arms = match u {
+    7 => Some(ident((30, 1))),
+    _ => Some((u, 1)),
+  };
+  (options.unwrap_or((1, 1)).0, numbers.unwrap_or(1), boxes.v.0, arms.unwrap_or((1, 1)).0)
+}
+
+function main(): i32 {
+  for u in [7i64, 2i64] {
+    let (a, b, c, d) = pick(u);
+    print(a + 5000000000);
+    print(b + 5000000000);
+    print(c + 5000000000);
+    print(d + 5000000000);
+    print((if u > 3 { Some(ident((30, 1))) } else { Some((u, 1)) }).unwrap_or((1, 1)).0 + 5000000000);
+  }
+  let open = 7;
+  let later = if open > 3 { Some(ident((30, 1))) } else { Some((open, 1)) };
+  print(later.unwrap_or((1, 1)).0 + 5000000000);
+  let byte: u8 = 7;
+  let bytes = if byte > 3 { Some(ident((250, 1))) } else { Some((byte, 1)) };
+  print(bytes.unwrap_or((1, 1)).0 + 10);
+  let real: f64 = 7.5;
+  let reals = if real > 3.0 { Some(ident((30, 1))) } else { Some((real, 1)) };
+  print(reals.unwrap_or((1.5, 1)).0 / 4.0);
+  0
+}

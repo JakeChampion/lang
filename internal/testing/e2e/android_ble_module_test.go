@@ -8,7 +8,8 @@ import "testing"
 // its text form. Each callback reads what Android gives it in one frame of
 // local references.
 func TestAndroidBleModule(t *testing.T) {
-	const src = `import "std/android/ble";
+	const src = `import "std/android";
+import "std/android/ble";
 
 const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
 const BATTERY: string = "0000180f-0000-1000-8000-00805f9b34fb";
@@ -16,14 +17,16 @@ const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 
 // 1 when each step of the central role works, or the number of the step
 // that fails.
-pub function central(ctx: usize): i32 {
+pub function central(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(r) = ble.open(ctx) else { return 0; };
   let done = operations(ctx, r);
   ble.shut(ctx, r);
   return done;
 }
 
-pub function scan_with(ctx: usize, k: i32): i32 {
+pub function scan_with(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(r) = ble.open(ctx) else { return 0; };
   let modes: ble.ScanMode[] = [ble.LowPower, ble.Balanced, ble.LowLatency];
   let on = ble.scan(ctx, r, [HEART], modes[k]);
@@ -32,7 +35,7 @@ pub function scan_with(ctx: usize, k: i32): i32 {
   return if (on) { 1 } else { 0 };
 }
 
-function operations(ctx: usize, r: ble.Radio): i32 {
+function operations(ctx: android.App, r: ble.Radio): i32 {
   if (!ble.enabled(ctx, r)) { return 2; }
   if (!ble.scan(ctx, r, [HEART, BATTERY], ble.LowLatency)) { return 3; }
   ble.stop_scan(ctx, r);
@@ -43,7 +46,7 @@ function operations(ctx: usize, r: ble.Radio): i32 {
   return done;
 }
 
-function link(ctx: usize, l: ble.Link): i32 {
+function link(ctx: android.App, l: ble.Link): i32 {
   if (!ble.discover(ctx, l)) { return 5; }
   if (!ble.request_mtu(ctx, l, 247)) { return 6; }
   if (!ble.read(ctx, l, HEART, MEASUREMENT)) { return 7; }
@@ -97,7 +100,8 @@ function fields(): bool {
 }
 
 // The number of the first check of the text form that fails, or 0.
-pub function codec(ctx: usize): i32 {
+pub function codec(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let t = ble.Target { address: "02:00:00:00:00:01", service: HEART, characteristic: MEASUREMENT };
   let found = [ble.Characteristic { service: HEART, uuid: MEASUREMENT, properties: ble.PROPERTY_NOTIFY, descriptors: [CCCD, USER_DESCRIPTION] }, ble.Characteristic { service: BATTERY, uuid: "00002a19-0000-1000-8000-00805f9b34fb", properties: ble.PROPERTY_READ | ble.PROPERTY_NOTIFY, descriptors: [] }];
   if (!descriptors(found)) { return 26; }

@@ -109,6 +109,7 @@ func (w *ScopeWalker) WalkStmt(st Stmt) {
 	case *ExprStmt:
 		w.WalkExpr(&x.Expr)
 	case *FuncDecl:
+		w.Bind(x.Name)
 		w.pushScope()
 		for _, p := range x.Params {
 			w.Bind(p.Name)

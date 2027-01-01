@@ -1,24 +1,29 @@
 // A NativeActivity app for the emulator check of std/android/sensors. At
 // the first Resume it turns the accelerometer on at 20 ms. It logs three
 // readings and whether the size of the acceleration is near gravity, then
-// stops the sensor and finishes.
+// stops the sensor. It logs the turn of the screen, runs the motor of
+// std/android/vibrator and finishes.
 import "std/android";
 import "std/android/launch";
 import "std/android/sensors";
+import "std/android/vibrator";
 import "std/f32";
 import "std/log";
 import "std/option";
 
-struct App { ctx: usize, sensors: Option[sensors.Sensors], seen: i32 }
+struct App { ctx: android.App, sensors: Option[sensors.Sensors], seen: i32 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = App { ctx: ctx, sensors: None, seen: 0 };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   0 as usize
@@ -50,6 +55,8 @@ function step(s: App, e: android.Event): App {
   if seen >= 3 {
     sensors.stop(on);
     log.warn("sensortest: stopped");
+    log.warn("sensortest: turn " + sensors.turn(s.ctx).to_string() + ", vibrated " + vibrator.vibrate(s.ctx, 100).to_string());
+    vibrator.stop(s.ctx);
     android.finish(s.ctx);
     return App { ...s, sensors: None, seen: seen };
   }

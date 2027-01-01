@@ -1,6 +1,7 @@
 // The bus of the SNES machine: the address space, the registers from 4000,
 // the copies of memory, and the clock that the other parts follow.
 import "../block";
+import "../mouse";
 import "./cart";
 import "./draw";
 import "./plotter";
@@ -71,6 +72,12 @@ function rested(g: block.Block): () {
   }
   if (get(g, state.ENABLES) & 1) != 0 {
     set(g, state.PADS, get(g, state.KEYS));
+    if get(g, state.MOUSE) != mouse.NONE {
+      mouse_held(g);
+      let bits = get(g, state.MOUSE_BITS);
+      set(g, state.PADS, get(g, state.KEYS) & ~0xFFFF | bits >> 16 & 0xFFFF);
+      set(g, state.MOUSE_BITS, bits << 16 | 0xFFFF);
+    }
   }
   ppu.ended(g);
 }
@@ -84,6 +91,9 @@ function line_started(g: block.Block): () {
     ppu.started(g);
   }
   set(g, state.LINE, line);
+  if get(g, state.GUN) != 0 && (get(g, state.OUT_PORT) & 0x80) != 0 {
+    ppu.pointed(g);
+  }
   set(g, state.IRQ_AT, irq_tick(g));
   if line == 0 {
     line_copies_started(g);
@@ -142,6 +152,30 @@ pub function idle(g: block.Block): () {
 pub function wait(g: block.Block): () {
   let left = get(g, state.NEXT) - get(g, state.H);
   advance(g, if left < 6 { 6 } else { left });
+}
+
+// The mouse holds its bits for the program, and starts to count its way again.
+// The buttons A and B of the pad are also its buttons.
+function mouse_held(g: block.Block): () {
+  let keys = get(g, state.KEYS) >> 16;
+  let x = mouse.part(get(g, state.MOUSE_X));
+  let y = mouse.part(get(g, state.MOUSE_Y));
+  set(g, state.MOUSE_X, get(g, state.MOUSE_X) - x);
+  set(g, state.MOUSE_Y, get(g, state.MOUSE_Y) - y);
+  let left = mouse.clicks(get(g, state.MOUSE)) || (keys & 0x80) != 0;
+  set(g, state.MOUSE_BITS, mouse.bits(left, (keys & 0x8000) != 0, get(g, state.MOUSE_SPEED), x, y));
+}
+
+// The next bit of the mouse. A read while the program holds the line gives
+// the mouse its next speed.
+function mouse_bit(g: block.Block): i32 {
+  if get(g, state.STROBE) != 0 {
+    set(g, state.MOUSE_SPEED, (get(g, state.MOUSE_SPEED) + 1) % 3);
+    return 0;
+  }
+  let bits = get(g, state.MOUSE_BITS);
+  set(g, state.MOUSE_BITS, bits << 1 | 1);
+  bits >> 31 & 1
 }
 
 // The next bit of the pad whose bits start at the bit `at`. After the 16
@@ -212,7 +246,7 @@ function port_read(g: block.Block, a: i32): i32 {
     return block.byte(g, state.COPIES + (a & 0x7F));
   }
   if a == 0x4016 {
-    return open & 0xFC | pad(g, 0);
+    return open & 0xFC | (if get(g, state.MOUSE) != mouse.NONE { mouse_bit(g) } else { pad(g, 0) });
   }
   if a == 0x4017 {
     return open & 0xE0 | 0x1C | pad(g, 16);
@@ -352,6 +386,9 @@ function port_write(g: block.Block, a: i32, v: i32): () {
   } else if a == 0x4016 {
     if get(g, state.STROBE) != 0 || (v & 1) != 0 {
       set(g, state.SHIFT, get(g, state.KEYS));
+    }
+    if get(g, state.MOUSE) != mouse.NONE && get(g, state.STROBE) != 0 && (v & 1) == 0 {
+      mouse_held(g);
     }
     set(g, state.STROBE, v & 1);
   }

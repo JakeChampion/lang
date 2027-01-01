@@ -24,3 +24,65 @@ function main(): i32 { `
 		}
 	}
 }
+
+// A read of an array literal that holds a literal local gives the local and
+// the literals beside it the declared type.
+func TestReadBesideALiteralLocalTakesTheDeclaredType(t *testing.T) {
+	const head = `struct Box[T] { v: T }
+function main(): i32 { `
+	for _, c := range []struct{ let, code string }{
+		{`let t = [3]; let z: u64 = [t, [5]][1][0]; let q: u64[] = t;`, ""},
+		{`let t = [3]; let z: u64 = [t, [5000000000]][1][0]; let q: u64[] = t;`, ""},
+		{`let t = [3]; let z: u64 = [[5000000000], t][1][0];`, ""},
+		{`let t = [3]; let z: u64[] = [t, [5000000000]][1];`, ""},
+		{`let t = (3, 1); let z: u64 = [t, (5, 1)][1].0; let q: (u64, u8) = t;`, ""},
+		{`let t = Box { v: 3 }; let z: Box[u64] = [t, Box { v: 5 }][1];`, ""},
+		{`let t = [3.5]; let z: f32 = [t, [5.5]][1][0]; let q: f32[] = t;`, ""},
+		{`let t = [3]; let z = [t, [5000000000]][1][0]; let q: i64 = z;`, ""},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 5000000000 }][1].v; let q: i64 = t.v;`, ""},
+		{`let t = [3]; let f = () => [t, [5000000000]][1][0]; let q: i64 = f(); let r: i64[] = t;`, ""},
+		{`let t = 3; let f = () => t + 5000000000; let q: i64 = f(); let r: i64 = t;`, ""},
+		{`let t = 3; let f = () => t + 5; let q: u64 = f(); let r: u64 = t;`, ""},
+		{`let t = 3; let f = () => t + 5000000000; let q: u64 = f();`, "E003"},
+		{`let t = [3]; let z: u64 = [t, [5]][1][0]; let q: i64[] = t;`, "E003"},
+		{`let t = [3]; let z: f64 = [t, [5]][1][0];`, "E003"},
+		{`let t = [3.5]; let z: u8 = [t, [5.5]][1][0];`, "E003"},
+		{`let t = [3]; let z: u8 = [t, [300]][1][0];`, "E047"},
+		{`let t = [300]; let z: u8 = [t, [3]][1][0];`, "E047"},
+	} {
+		err := checkSource(t, head+c.let+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.let, got, c.code, err)
+		}
+	}
+}
+
+func TestReadOfALiteralUnderAnOperatorTakesTheDeclaredType(t *testing.T) {
+	const head = `function main(): i32 { let c = args().len() > 5; let k: i32 = 2; let x = 1; `
+	for _, c := range []struct{ let, code string }{
+		{`let z: f64 = [[2, 3][0] + 1][0];`, ""},
+		{`let z: f64 = [-[2, 3][0]][0];`, ""},
+		{`let z: f64 = -[-[2, 3][0]][0];`, ""},
+		{`let z: f64 = [-[-[2, 3][0]][0]][0];`, ""},
+		{`let z: f64 = [-[2, 3][0] + 1][0];`, ""},
+		{`let z: f64 = ([2, 3][0] + 1, 4).0;`, ""},
+		{`let z: f64 = [[2, 3][0] * 2][0] + 1;`, ""},
+		{`let z: f64 = [if c { -[2, 3][0] } else { [4][0] + 1 }][0];`, ""},
+		{`let z: f64 = [if c { [2, 3][0] } else { 5 }][0];`, ""},
+		{`let z: u8 = [-[-[2, 3][0]][0]][0];`, ""},
+		{`let z: i64 = [[[2, 3][0] % 2][0]][0];`, ""},
+		{`let z: f64 = [[[2, 3][0] % 2][0]][0];`, "E003"},
+		{`let z: f64 = ([2, 3][0] % 2, 1).0;`, "E003"},
+		{`let z: f64 = [if c { [2, 3][0] % 2 } else { 5 }][0];`, "E003"},
+		{`let z: f64 = [-[k][0]][0];`, "E003"},
+		{`let z: f64 = [-[-[k, 3][0]][0]][0];`, "E003"},
+		{`let z: f64 = [-[x][0]][0];`, "E003"},
+		{`let z: f64 = [[2, 3][0] + 1.5][0];`, "E009"},
+		{`let z: u8 = [[300, 3][0]][0];`, "E047"},
+	} {
+		err := checkSource(t, head+c.let+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.let, got, c.code, err)
+		}
+	}
+}

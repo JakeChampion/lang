@@ -2,6 +2,7 @@
 // control.fern holds its behaviour. This file gives it the device of the
 // phone: the clock, the files of the app, the window, the network through
 // workers, the image decoder and the ExoPlayer.
+import "std/android/native_window";
 import "std/filesystem";
 import "std/android";
 import "std/android/intents";
@@ -35,7 +36,9 @@ import "./ui";
 import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -44,89 +47,89 @@ function app_main_entry(): usize;
 // The listener of the ExoPlayer. Each method runs on the main thread: the
 // Handler gives it each command, and the ExoPlayer gives it each event.
 @jni("dev.fern.plex.Exo extends java.util.concurrent.atomic.AtomicReference implements android.os.Handler$Callback, androidx.media3.common.Player$Listener", "boolean handleMessage(android.os.Message)")
-pub function on_message(env: jni.Env, thiz: usize, msg: usize): u8 {
+pub function on_message(env: jni.Env, thiz: jni.Object, msg: jni.Object): u8 {
   exoplayer.handle(env, thiz, msg)
 }
 
 @jni("dev.fern.plex.Exo", "void onEvents(androidx.media3.common.Player, androidx.media3.common.Player$Events)")
-pub function on_events(env: jni.Env, thiz: usize, exo: usize, events: usize): () {
+pub function on_events(env: jni.Env, thiz: jni.Object, exo: jni.Object, events: jni.Object): () {
   exoplayer.events(env, thiz, exo, events);
 }
 
 @jni("dev.fern.plex.Exo", "void onCues(androidx.media3.common.text.CueGroup)")
-pub function on_cues(env: jni.Env, thiz: usize, group: usize): () {
+pub function on_cues(env: jni.Env, thiz: jni.Object, group: jni.Object): () {
   exoplayer.cues(env, thiz, group);
 }
 
 // The callback of the media session: each media button of Android gives
 // the loop a command.
 @jni("dev.fern.plex.Controls extends android.media.session.MediaSession$Callback", "void onPlay()")
-pub function controls_play(env: jni.Env, thiz: usize): () {
+pub function controls_play(env: jni.Env, thiz: jni.Object): () {
   session.play(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onPause()")
-pub function controls_pause(env: jni.Env, thiz: usize): () {
+pub function controls_pause(env: jni.Env, thiz: jni.Object): () {
   session.pause(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSkipToNext()")
-pub function controls_next(env: jni.Env, thiz: usize): () {
+pub function controls_next(env: jni.Env, thiz: jni.Object): () {
   session.next(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSkipToPrevious()")
-pub function controls_previous(env: jni.Env, thiz: usize): () {
+pub function controls_previous(env: jni.Env, thiz: jni.Object): () {
   session.previous(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onStop()")
-pub function controls_stop(env: jni.Env, thiz: usize): () {
+pub function controls_stop(env: jni.Env, thiz: jni.Object): () {
   session.stop(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSeekTo(long)")
-pub function controls_seek(env: jni.Env, thiz: usize, ms: i64): () {
+pub function controls_seek(env: jni.Env, thiz: jni.Object, ms: i64): () {
   session.seek_to(env, ms);
 }
 
 // A media browser, such as Android Auto, plays an item that it showed.
 @jni("dev.fern.plex.Controls", "void onPlayFromMediaId(java.lang.String, android.os.Bundle)")
-pub function controls_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): () {
+pub function controls_play_from(env: jni.Env, thiz: jni.Object, id: jni.Object, extras: jni.Object): () {
   browse.play_from(env, id);
 }
 
 // The media browser that Android Auto binds. It can start the loop of the
 // app while no window shows.
 @jni("dev.fern.plex.Browse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
-pub function browse_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
-  browse.root(env, thiz, app_main_entry())
+pub function browse_root(env: jni.Env, thiz: jni.Object, client: jni.Object, uid: i32, hints: jni.Object): usize {
+  unsafe { browse.root(env, thiz, app_main_entry()) }
 }
 
 @jni("dev.fern.plex.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function browse_children(env: jni.Env, thiz: usize, parent: usize, result: usize): () {
+pub function browse_children(env: jni.Env, thiz: jni.Object, parent: jni.Object, result: jni.Object): () {
   browse.children(env, thiz, parent, result);
 }
 
 @jni("dev.fern.plex.Browse", "void onDestroy()")
-pub function browse_destroyed(env: jni.Env, thiz: usize): () {
+pub function browse_destroyed(env: jni.Env, thiz: jni.Object): () {
   browse.destroyed(env, thiz);
 }
 
 // The foreground service that keeps the music at work while the window of
 // the app is away.
 @jni("dev.fern.plex.Focus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
+pub function focus_change(env: jni.Env, thiz: jni.Object, change: i32): () {
   focus.changed(env, thiz, change);
 }
 
 @jni("dev.fern.plex.Playing extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function playing_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function playing_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.plex.Playing", "int onStartCommand(android.content.Intent, int, int)")
-pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function playing_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   service.command(env, thiz, intent, service.Notice { channel: "plex", channel_name: "Playback", title: "Fern for Plex", text: "Music plays.", action: "", stop: "", unlock: false })
 }
 
@@ -139,21 +142,21 @@ struct Media { session: Option[session.Session], awake: Cell[Option[service.Awak
 
 // Asks for the audio focus, so another app that plays stops. False when
 // Android refuses it, as during a call.
-function take_focus(ctx: usize, media: Media): bool {
+function take_focus(ctx: android.App, media: Media): bool {
   let Some(f) = media.focus else {
     return true;
   };
   focus.request(ctx, f)
 }
 
-function drop_focus(ctx: usize, media: Media): () {
+function drop_focus(ctx: android.App, media: Media): () {
   if let Some(f) = media.focus {
     focus.release(ctx, f);
   }
 }
 
 // Holds the locks while `on`, and lets them go otherwise.
-function keep_awake(ctx: usize, media: Media, on: bool): () {
+function keep_awake(ctx: android.App, media: Media, on: bool): () {
   let held = media.awake.get();
   if on {
     if held.is_none() {
@@ -171,7 +174,7 @@ function keep_awake(ctx: usize, media: Media, on: bool): () {
 // Tells the media session the track, and starts the foreground service
 // while it plays. The loop then stays alive after the Destroy of the
 // activity.
-function now_playing(ctx: usize, media: Media, title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): () {
+function now_playing(ctx: android.App, media: Media, title: string, artist: string, album: string, length_ms: i64, playing: bool, at_ms: i64): () {
   keep_awake(ctx, media, playing);
   let Some(s) = media.session else {
     return;
@@ -184,7 +187,7 @@ function now_playing(ctx: usize, media: Media, title: string, artist: string, al
   }
 }
 
-function media_end(ctx: usize, media: Media): () {
+function media_end(ctx: android.App, media: Media): () {
   keep_awake(ctx, media, false);
   android.keep_alive(ctx, false);
   service.stop(ctx, SERVICE);
@@ -197,7 +200,7 @@ const POST_NOTIFICATIONS: string = "android.permission.POST_NOTIFICATIONS";
 
 // Android 13 (API 33) and later show a notification of the app only with
 // this permission.
-function ask_notifications(ctx: usize): () {
+function ask_notifications(ctx: android.App): () {
   if android.sdk_version(ctx) >= 33 && !android.has_permission(ctx, POST_NOTIFICATIONS) {
     android.request_permissions(ctx, [POST_NOTIFICATIONS]);
   }
@@ -215,7 +218,7 @@ function read_text(path: string): string {
 }
 
 function write_text(path: string, text: string): () {
-  let written = write_file(path, text);
+  let written = filesystem.write(path, text);
 }
 
 function remove_text(path: string): () {
@@ -276,7 +279,7 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
     } else {
       let reply = send_one(r);
       if made && reply.ok() && reply.body.len() > 0 {
-        let written = write_file_bytes(path, reply.body);
+        let written = filesystem.write_bytes(path, reply.body);
       }
       out = out.append(reply);
     }
@@ -299,7 +302,7 @@ function lock(window: usize): draw.Frame {
 // the decoders. A video type that only software decoders take is not in
 // the list, and the server then transcodes such a video. A phone with no
 // hardware video decoder, such as an emulator, keeps each type.
-function decoders(ctx: usize): string[] {
+function decoders(ctx: android.App): string[] {
   let limits = capabilities.default_limits();
   let Ok(all) = capabilities.decoder_types(android.env(ctx), limits) else {
     log.warn("plex: no list of decoders");
@@ -323,7 +326,7 @@ function decoders(ctx: usize): string[] {
 // frame on the window, `matrix` its transform, `held` is true once the
 // texture holds a frame of the target, `w` and `h` are the size of the
 // window, and `overlaid` is true when controls showed over that frame.
-struct Gpu { painter: painter.Painter, texture: gl.Texture, target: Option[player.Target], window: usize, shown_ns: i64, matrix: f32[], held: bool, w: i32, h: i32, overlaid: bool }
+struct Gpu { painter: painter.Painter, texture: gl.Texture, target: Option[player.Target], window: native_window.Window, shown_ns: i64, matrix: f32[], held: bool, w: i32, h: i32, overlaid: bool }
 
 function new_gpu(): Option[Gpu] {
   let Some(c) = gl.open_context() else {
@@ -331,12 +334,12 @@ function new_gpu(): Option[Gpu] {
   };
   let (on, t) = c.external();
   let pt = painter.on_canvas(painter.new(text.from_faces([], [])), Some(on));
-  Some(Gpu { painter: pt, texture: t, target: None, window: 0 as usize, shown_ns: -1i64, matrix: [], held: false, w: 0, h: 0, overlaid: false })
+  Some(Gpu { painter: pt, texture: t, target: None, window: native_window.none(), shown_ns: -1i64, matrix: [], held: false, w: 0, h: 0, overlaid: false })
 }
 
 // Puts the painter on the window. False when the phone has no OpenGL ES 2,
 // and then the app draws with the CPU.
-function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): bool {
+function attach_gpu(gpu: Cell[Option[Gpu]], window: native_window.Window): bool {
   let made = gpu.get();
   if made.is_none() {
     made = new_gpu();
@@ -352,7 +355,7 @@ function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): bool {
 
 function detach_gpu(gpu: Cell[Option[Gpu]]): () {
   if let Some(g) = gpu.get() {
-    gpu.set(Some(Gpu { ...g, painter: painter.detach(g.painter), window: 0 as usize }));
+    gpu.set(Some(Gpu { ...g, painter: painter.detach(g.painter), window: native_window.none() }));
   }
 }
 
@@ -361,7 +364,7 @@ function detach_gpu(gpu: Cell[Option[Gpu]]): () {
 // keep its shape. Until the texture holds a frame of this target, the video
 // is black: the texture can still hold a frame of the target before. False
 // when the GPU cannot draw it.
-function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window: usize, nodes: scene.Node[], video: bool): bool {
+function present(ctx: android.App, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window: usize, nodes: scene.Node[], video: bool): bool {
   let Some(g) = gpu.get() else {
     return false;
   };
@@ -407,7 +410,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
 // Puts the video on the window. With external textures, the player draws
 // into the texture, and present draws it. Otherwise the player draws on the
 // window itself, so the painter leaves the window first.
-function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]], window: usize): bool {
+function show_video(ctx: android.App, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]], window: usize): bool {
   if !has {
     return false;
   }
@@ -442,7 +445,7 @@ function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
 // with no surface shuts its video decoder down, and a new decoder after the
 // pause gets no frames. The painter keeps the window, so only the video on
 // the window itself goes.
-function pause_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
+function pause_video(ctx: android.App, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
   if let Some(g) = gpu.get() {
     if g.target.is_some() {
       return;
@@ -453,7 +456,7 @@ function pause_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Optio
 
 // Takes the video off the window, and gives the window back to the
 // painter.
-function hide_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
+function hide_video(ctx: android.App, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
   if !has {
     return;
   }
@@ -463,8 +466,8 @@ function hide_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
       exoplayer.close_target(ctx, p, t);
     }
     let pt = g.painter;
-    if !painter.attached(pt) && g.window != 0 as usize {
-      pt = painter.attach(pt, g.window);
+    if !painter.attached(pt) && !g.window.is_none() {
+      pt = painter.attach(pt, unsafe { native_window.from_raw(g.window.raw()) });
     }
     gpu.set(Some(Gpu { ...g, painter: pt, target: None }));
   }
@@ -482,7 +485,7 @@ function close_gpu(gpu: Cell[Option[Gpu]]): () {
 // none, plays nothing.
 // Gives the media browser the token of the media session. With no
 // session, the browser does not connect.
-function browse_connect(ctx: usize, media: Media, svc: browse.Service): () {
+function browse_connect(ctx: android.App, media: Media, svc: browse.Service): () {
   let Some(s) = media.session else {
     log.warn("plex: no media session for the browser");
     return;
@@ -492,7 +495,7 @@ function browse_connect(ctx: usize, media: Media, svc: browse.Service): () {
   }
 }
 
-function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Cell[Option[Gpu]], media: Media): control.Device {
+function device(rec: Option[speech.Recognizer], ctx: android.App, ps: Players, gpu: Cell[Option[Gpu]], media: Media): control.Device {
   let posters = android.cache_dir(ctx) + "/posters";
   control.Device {
     mono_ms: (): i64 => mono_ms(),
@@ -555,7 +558,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
     play: (uri: string): bool => exoplayer.open(ctx, playing(ps), uri),
     show_video: (window: usize): bool => show_video(ctx, playing(ps), playing(ps).live(), gpu, window),
-    attach: (window: usize): bool => attach_gpu(gpu, window),
+    attach: (window: usize): bool => attach_gpu(gpu, unsafe { native_window.from_raw(window) }),
     detach: (): () => detach_gpu(gpu),
     present: (window: usize, nodes: scene.Node[], video: bool): bool => present(ctx, playing(ps), gpu, window, nodes, video),
     hide_video: (): () => hide_video(ctx, playing(ps), playing(ps).live(), gpu),
@@ -626,7 +629,7 @@ function waiting(ps: Players): exoplayer.Player {
 
 // The waiting player prepares the next item, so a stream that does not
 // play fails before the end of the item that plays.
-function queue_next(ctx: usize, ps: Players, uri: string): bool {
+function queue_next(ctx: android.App, ps: Players, uri: string): bool {
   ps.queued.set(uri);
   exoplayer.open(ctx, waiting(ps), uri)
 }
@@ -634,7 +637,7 @@ function queue_next(ctx: usize, ps: Players, uri: string): bool {
 // Gives the player that plays the next item, which ExoPlayer plays with no
 // gap after its item, or takes it away. The waiting player stops either
 // way.
-function chain(ctx: usize, ps: Players, on: bool): () {
+function chain(ctx: android.App, ps: Players, on: bool): () {
   if on {
     ps.chained.set(exoplayer.chain(ctx, playing(ps), ps.queued.get()));
   } else if ps.chained.get() {
@@ -647,7 +650,7 @@ function chain(ctx: usize, ps: Players, on: bool): () {
 // The next item plays. A chained item plays on the same player. Otherwise
 // the waiting player takes over, and the player that ended waits for the
 // item after.
-function swap(ctx: usize, ps: Players): () {
+function swap(ctx: android.App, ps: Players): () {
   if ps.chained.get() {
     ps.chained.set(false);
     return;
@@ -658,7 +661,7 @@ function swap(ctx: usize, ps: Players): () {
 
 // Puts the video on the Watch Next row of Android TV. On a phone there is
 // no such row, and this changes nothing.
-function watch_next(ctx: usize, key: string, title: string, kind: watchnext.Kind, at: i64, length: i64, poster: string): () {
+function watch_next(ctx: android.App, key: string, title: string, kind: watchnext.Kind, at: i64, length: i64, poster: string): () {
   let link = watchnext.app_link(ctx, "play", key);
   if watchnext.keep(ctx, watchnext.Program { id: key, title: title, kind: kind, position_ms: at, duration_ms: length, poster: poster, link: link }) {
     log.info("plex: published Watch Next");
@@ -668,7 +671,7 @@ function watch_next(ctx: usize, key: string, title: string, kind: watchnext.Kind
 // Gives the channel row of the app on Android TV the cards. The file `path`
 // keeps the ID of the channel, so the app adds the channel one time. When
 // the person removed the channel, the app adds it again.
-function fill_channel(ctx: usize, path: string, cards: control.Card[]): () {
+function fill_channel(ctx: android.App, path: string, cards: control.Card[]): () {
   if !watchnext.home_rows(ctx) {
     return;
   }
@@ -712,7 +715,7 @@ function program_kind(kind: string): watchnext.Kind {
 
 // Keeps the screen in the shape of the video: landscape for a wide one,
 // portrait for a tall one. Off, the screen follows the device again.
-function turn(ctx: usize, p: exoplayer.Player, on: bool): () {
+function turn(ctx: android.App, p: exoplayer.Player, on: bool): () {
   if !on {
     android.orientation(ctx, android.ORIENTATION_ANY);
     return;
@@ -726,7 +729,7 @@ function turn(ctx: usize, p: exoplayer.Player, on: bool): () {
 }
 
 // Gives Android the shape of the video for a picture-in-picture window.
-function pip(ctx: usize, p: exoplayer.Player, on: bool): () {
+function pip(ctx: android.App, p: exoplayer.Player, on: bool): () {
   let (w, h) = exoplayer.video_size(ctx, p);
   if w <= 0 || h <= 0 {
     android.pip_auto(ctx, on, 16, 9);
@@ -737,7 +740,7 @@ function pip(ctx: usize, p: exoplayer.Player, on: bool): () {
 
 // A player, or one with no object when Android gave none, and then nothing
 // plays on it.
-function made_player(ctx: usize): exoplayer.Player {
+function made_player(ctx: android.App): exoplayer.Player {
   if let Some(made) = exoplayer.new(ctx, "dev.fern.plex.Exo") {
     return made;
   }
@@ -745,7 +748,8 @@ function made_player(ctx: usize): exoplayer.Player {
   exoplayer.none()
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let ps = Players { first: made_player(ctx), second: made_player(ctx), flipped: cell_new(false), queued: cell_new(""), chained: cell_new(false) };
   let none: Option[Gpu] = None;
   let gpu = cell_new(none);

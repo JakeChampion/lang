@@ -29,6 +29,7 @@ function pad[M](e: El[M], n: i32): El[M] { return e; }
 function two[M](a: El[M], b: El[M]): El[M] { return a; }
 function (e: El[M]) wide(): El[M] { return e; }
 enum Msg { A, B }
+struct Two[T] { a: T, b: T }
 `
 	// Sixteen functions hold the nest, so the time of the nests is well above
 	// the noise of the machine.
@@ -111,6 +112,9 @@ enum Msg { A, B }
 		{"a comparison in a tuple in an array that a comparison reads", 10, func(n int) string {
 			return "El { n: if " + strings.Repeat("([(", n) + "c > 0" + strings.Repeat(", 2)] == [(true, 5000000000)])", n) + " { 1 } else { 0 } }"
 		}},
+		{"a comparison of a generic call of a tuple that holds a comparison", 20, func(n int) string {
+			return "El { n: if " + strings.Repeat("(same((", n) + "c > 0" + strings.Repeat(", 2)) == (true, 3))", n) + " { 1 } else { 0 } }"
+		}},
 		{"arithmetic on a generic call at a float destination", 12, func(n int) string {
 			return "El { n: { let z: f64 = " + strings.Repeat("1 + same(", n) + "7" + strings.Repeat(")", n) + "; z as i32 } }"
 		}},
@@ -119,6 +123,9 @@ enum Msg { A, B }
 		}},
 		{"arithmetic on an if value of a generic call beside a float", 12, func(n int) string {
 			return "El { n: [" + strings.Repeat("1 + (if (c > 0) { same(", n) + "7" + strings.Repeat(") } else { 3 })", n) + ", 2.5][0] as i32 }"
+		}},
+		{"a read of a struct literal in a struct literal beside a float", 8, func(n int) string {
+			return "El { n: { let t = Two { a: " + strings.Repeat("(Two { a: ", n) + "(2, 1)" + strings.Repeat(", b: (2.5, 1) }.a.0, 1)", n) + ", b: (2.5, 1) }; t.b.1 } }"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,7 +210,7 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 	if len(found) < 10 {
 		t.Fatalf("found %d copies of a scope in compiler/checker.fern: the pattern is stale", len(found))
 	}
-	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.step_id\(Step\w+, [^\n]*\))? \}`)
+	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.(?:held_)?step_id\(Step\w+, [^\n]*\))? \}`)
 	for _, line := range found {
 		if !numbered.MatchString(line) {
 			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()` or `id: s.step_id(...)`):\n  %s", line)

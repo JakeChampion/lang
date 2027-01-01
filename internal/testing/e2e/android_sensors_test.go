@@ -5,12 +5,15 @@ import "testing"
 // API 26 selects the package-specific NDK manager. The JNI lookup must
 // release its class and string even when applications repeatedly call has.
 func TestAndroidSensorManager(t *testing.T) {
-	const src = `import "std/android/sensors";
-pub function has_light(ctx: usize): i32 {
+	const src = `import "std/android";
+import "std/android/sensors";
+pub function has_light(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   return if (sensors.has(ctx, sensors.Light)) { 1 } else { 0 };
 }
 // The number that the NDK gets for each kind.
-pub function has_kind(ctx: usize, k: i32): i32 {
+pub function has_kind(raw: usize, k: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let kinds: sensors.Kind[] = [sensors.Accelerometer, sensors.MagneticField, sensors.Gyroscope, sensors.Light, sensors.Pressure, sensors.Proximity, sensors.Gravity, sensors.LinearAcceleration, sensors.RotationVector, sensors.StepCounter];
   return if (sensors.has(ctx, kinds[k])) { 1 } else { 0 };
 }
@@ -45,7 +48,9 @@ static uintptr_t global(uintptr_t env, uintptr_t obj) { globals++; return obj; }
 static void release(uintptr_t env, uintptr_t obj) { assert(obj == 10); globals--; }
 static void local(uintptr_t env, uintptr_t obj) { if (obj == 12) strings--; }
 static uintptr_t method(uintptr_t env, uintptr_t cls, const char *name, const char *sig) {
-  assert(cls == 10 && !strcmp(name, "getPackageName") && !strcmp(sig, "()Ljava/lang/String;")); return 11;
+  assert(cls == 10);
+  if (!strcmp(name, "getSystemService")) { assert(!strcmp(sig, "(Ljava/lang/String;)Ljava/lang/Object;")); return 13; }
+  assert(!strcmp(name, "getPackageName") && !strcmp(sig, "()Ljava/lang/String;")); return 11;
 }
 static uintptr_t object(uintptr_t env, uintptr_t obj, uintptr_t id, uintptr_t args) {
   assert(globals == 1 && obj == 1234 && id == 11); calls++; strings++; return 12;

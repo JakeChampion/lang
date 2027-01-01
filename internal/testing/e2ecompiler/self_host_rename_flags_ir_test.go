@@ -18,19 +18,21 @@ const (
 	renameFlagsRawCalls = `function rename_new(a: string, b: string): Result[(), IoError] { return rename_noreplace(a, b); }
 function exchange(a: string, b: string): Result[(), IoError] { return rename_exchange(a, b); }
 function load(p: string): Result[string, IoError] { return read_file(p); }
+function save(p: string, s: string): Result[(), IoError] { return write_file(p, s); }
 `
 	renameFlagsStdCalls = `import "std/filesystem";
 function rename_new(a: string, b: string): Result[(), IoError] { return filesystem.rename_new(a, b); }
 function exchange(a: string, b: string): Result[(), IoError] { return filesystem.exchange(a, b); }
 function load(p: string): Result[string, IoError] { return filesystem.read(p); }
+function save(p: string, s: string): Result[(), IoError] { return filesystem.write(p, s); }
 `
 )
 
 func selfHostRenameFlagsSource(dir, calls string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
 	return calls + fmt.Sprintf(`function main(): i32 {
-    match (write_file(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (write_file(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (save(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (save(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
     match (exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
     match (load(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }

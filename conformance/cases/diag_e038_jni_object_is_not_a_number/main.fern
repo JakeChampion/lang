@@ -1,0 +1,12 @@
+// A function of `std/jni` that takes a Java reference takes a
+// `jni.Object`. A number is not one.
+
+import "std/jni";
+
+function length(e: jni.Env): i32 {
+  jni.get_array_length(e, 4194304 as usize)
+}
+
+function main(): i32 {
+  0
+}

@@ -529,6 +529,31 @@ function patient_service(): worker.Service {
   })
 }
 
+// A handler that waits on the stop descriptor sees nothing before the
+// cancel, and the cancel ends its wait. Else the worker ends with no `End`.
+function test_a_cancel_ends_a_wait(): test.TestOutcome {
+  let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], out: worker.Outbox): own i32 => {
+    let before = poll.wait([out.stop_fd()], 0);
+    let _ = out.emit([1 as u8]);
+    let after = poll.wait([out.stop_fd()], 60000);
+    if before >= 0 || after != 0 || !out.cancelled() {
+      exit(1);
+    }
+    n
+  });
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let (s1, _) = s.request([]).wait();
+  let (s2, event) = s1.cancel().wait_for(30000);
+  let ended = match event {
+    worker.End => true,
+    _ => false,
+  };
+  let _ = s2.stop();
+  test.assert_true(ended)
+}
+
 // The parent reads a part while the handler still works. A cancel ends the
 // request, and the same worker serves the next one. An engine with no
 // processes runs the handler at the request, so it has no work to cancel.
@@ -671,7 +696,7 @@ function test_an_idle_service_whose_worker_ends_is_gone(): test.TestOutcome {
     return test.pass();
   }
   let s = echo_service();
-  let _ = signal.send(s.pid().unwrap_or(0), 9);
+  let _ = signal.send(s.pid().unwrap_or(0), signal.SIGKILL);
   let _ = poll.wait([s.event_fd()], 60000);
   let (s1, event) = s.poll();
   let _ = s1.close();
@@ -779,11 +804,39 @@ function test_divide_carries_each_offer_once(): test.TestOutcome {
   if worker.parallel() == taken > 0 { test.pass() } else { test.fail("the workers took " + taken.to_string() + " parts") }
 }
 
+// The process that gets the item 0 exits. When that is a worker, the caller
+// sees the status. When it is the caller, the outer worker ends with it.
+function test_divide_outcomes_tell_an_ended_worker(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let outer = worker.spawn((): string => {
+    let ended = "";
+    for o in worker.divide_outcomes(3, 300, (s: worker.Share): Done => {
+      if s.next() == Some(0) {
+        exit(9);
+      }
+      add_items(s)
+    }) {
+      if let worker.Ended(status) = o {
+        ended += "ended " + status.to_string();
+      }
+    }
+    ended
+  });
+  let ended = match outer.outcome() {
+    worker.Joined(text) => text,
+    worker.Ended(status) => "ended " + status.to_string(),
+  };
+  test.assert_eq(ended, "ended 9")
+}
+
 function main(): i32 {
   let r = test.new("std/worker");
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
   r = r.it("spawn and join a record", test_spawn_join_record);
   r = r.it("outcome tells an ended worker", test_outcome_tells_an_ended_worker);
+  r = r.it("divide_outcomes tells an ended worker", test_divide_outcomes_tell_an_ended_worker);
   r = r.it("two workers join out of order", test_two_workers_join_out_of_order);
   r = r.it("an Option of a tuple crosses the boundary", test_option_and_tuple_cross);
   r = r.it("nested results survive later joins", test_nested_results_survive_later_joins);
@@ -806,6 +859,7 @@ function main(): i32 {
   r = r.it("a service keeps a pool in its state", test_a_service_keeps_a_pool_in_its_state);
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
+  r = r.it("a cancel ends a wait of the handler", test_a_cancel_ends_a_wait);
   r = r.it("a service waits for an event for a time", test_a_service_waits_for_a_time);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);

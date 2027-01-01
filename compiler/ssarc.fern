@@ -2748,7 +2748,9 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
 // (-1).
 function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, links: i32[], b: ssa.SBlock, to: i32): irtables.LowerState {
   for value in step.drops {
-    if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
+    if ssaunits.frame_box(p, value) {
+      r = helper(r, value, drop_helper_name(f.values[value]));
+    } else if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
       r = static_drop(r, value, f);
     } else if !null_unit(p, value) {
       r = drop_linked(r, value, links, f);
@@ -2763,7 +2765,9 @@ function null_unit(p: ssaunits.Plan, value: i32): bool {
 
 function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
   for value in step.drops {
-    if ssaunits.shell_box(f, p, value, b.id, step.point) {
+    if ssaunits.frame_box(p, value) {
+      r = helper(r, value, drop_helper_name(f.values[value]));
+    } else if ssaunits.shell_box(f, p, value, b.id, step.point) {
       r = shell_release(release(r, value, f.values[value], f));
     } else if value != taken && value != took && value != held && !null_unit(p, value) && static_unit(p, b, links, value) {
       r = static_drop(r, value, f);
@@ -3267,6 +3271,9 @@ function schema_types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
 }
 
 struct SchemaSeen {
+  // The place in `recs` or in `enums` for the id of a schema.
+  rec_at: i32[],
+  enum_at: i32[],
   recs: semtypes.TypeIndex,
   rec_unit: bool[],
   rec_walk: bool[],
@@ -3281,7 +3288,7 @@ struct SchemaSeen {
 struct ViewStep { seen: SchemaSeen, facts: ssaunits.SchemaFacts }
 
 pub function schema_views(keys: string[], funcs: ssasem.Func[], writes: ssaunits.WriteRows, loans: ssaunits.LoanRows): ssaunits.SchemaView[] {
-  let seen = SchemaSeen { recs: semtypes.no_types(), rec_unit: [], rec_walk: [], enums: semtypes.no_types(), enum_unit: [], enum_walk: [], starts: [], facts: [] };
+  let seen = SchemaSeen { rec_at: [], enum_at: [], recs: semtypes.no_types(), rec_unit: [], rec_walk: [], enums: semtypes.no_types(), enum_unit: [], enum_walk: [], starts: [], facts: [] };
   let out: ssaunits.SchemaView[] = [];
   for i in 0..funcs.len() {
     let step = view_of(funcs[i], seen);
@@ -3325,7 +3332,13 @@ function with_record_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i3
   let facts = step.facts;
   for i in from..to {
     let r = f.records.list[i];
-    let k = seen.recs.find(r.ty);
+    let k = semrecords.place_of(seen.rec_at, f.records.ids[i]);
+    if k < 0 {
+      k = seen.recs.find(r.ty);
+      if k >= 0 {
+        seen = SchemaSeen { ...seen, rec_at: semrecords.with_place(seen.rec_at, f.records.ids[i], k) };
+      }
+    }
     if k < 0 {
       k = seen.recs.types.len();
       seen = SchemaSeen { ...seen, recs: semtypes.with_type(seen.recs, r.ty), rec_unit: seen.rec_unit.append(ssaunits.record_unit(r, f)), rec_walk: seen.rec_walk.append(record_walk(r, f)) };
@@ -3340,7 +3353,13 @@ function with_enum_facts(own step: ViewStep, f: ssasem.Func, from: i32, to: i32)
   let facts = step.facts;
   for i in from..to {
     let e = f.enums.list[i];
-    let k = seen.enums.find(e.ty);
+    let k = semrecords.place_of(seen.enum_at, f.enums.ids[i]);
+    if k < 0 {
+      k = seen.enums.find(e.ty);
+      if k >= 0 {
+        seen = SchemaSeen { ...seen, enum_at: semrecords.with_place(seen.enum_at, f.enums.ids[i], k) };
+      }
+    }
     if k < 0 {
       k = seen.enums.types.len();
       seen = SchemaSeen { ...seen, enums: semtypes.with_type(seen.enums, e.ty), enum_unit: seen.enum_unit.append(ssaunits.enum_unit(e, f)), enum_walk: seen.enum_walk.append(enum_walk(e, f)) };
@@ -3439,15 +3458,23 @@ function routed_box_columns(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Typ
   out
 }
 
-struct SchemaScan { maps: typeinfo.Type[], views: bool, counted_views: typeinfo.Type[], secret: bool, starts: StartScan[] }
+struct SchemaScan { maps: typeinfo.Type[], views: bool, counted_views: typeinfo.Type[], secret: bool, scans: Scans }
 
 // What a scan found in the start of a table, by its id.
 pub struct StartScan { id: i32, views: bool, secret: bool }
 
+// What the scans of earlier functions found. A quiet schema has no view, no map
+// and no secret. Each one has a place by its id, and its helpers exist.
+pub struct Scans { starts: StartScan[], quiet_records: i32[], quiet_enums: i32[] }
+
+function no_scans(): Scans {
+  Scans { starts: [], quiet_records: [], quiet_enums: [] }
+}
+
 // The scan of the types that `f` names. The scan of a start of a table that
-// is in `starts` gives only its flags, because the helpers of its types exist.
-function schema_scan(f: ssasem.Func, starts: StartScan[]): SchemaScan {
-  let sc = SchemaScan { maps: [], views: false, counted_views: [], secret: false, starts: starts };
+// is in `scans` gives only its flags, because the helpers of its types exist.
+function schema_scan(f: ssasem.Func, scans: Scans): SchemaScan {
+  let sc = SchemaScan { maps: [], views: false, counted_views: [], secret: false, scans: scans };
   for t in f.values {
     sc = scan_schema_type(sc, t, f);
   }
@@ -3461,7 +3488,7 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
   if start.id == 0 {
     return sc;
   }
-  for s in sc.starts {
+  for s in sc.scans.starts {
     if s.id == start.id {
       return SchemaScan { ...sc, views: sc.views || s.views, secret: sc.secret || s.secret };
     }
@@ -3471,12 +3498,20 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
   let read = SchemaScan { ...sc, views: false, secret: false };
   read = if records { scan_records(read, f, 0, start.len) } else { scan_enums(read, f, 0, start.len) };
   let found = StartScan { id: start.id, views: read.views, secret: read.secret };
-  SchemaScan { ...read, views: views || found.views, secret: secret || found.secret, starts: read.starts.append(found) }
+  SchemaScan { ...read, views: views || found.views, secret: secret || found.secret, scans: Scans { ...read.scans, starts: read.scans.starts.append(found) } }
 }
 
 function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
+    let id = f.records.ids[i];
+    if semrecords.place_of(sc.scans.quiet_records, id) >= 0 {
+      continue;
+    }
     let rec = f.records.list[i];
+    if !rec.secret && quiet_fields(rec.fields) {
+      sc = SchemaScan { ...sc, scans: Scans { ...sc.scans, quiet_records: semrecords.with_place(sc.scans.quiet_records, id, 0) } };
+      continue;
+    }
     if rec.secret {
       sc = SchemaScan { ...sc, secret: true };
     }
@@ -3489,13 +3524,33 @@ function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): S
 
 function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
+    let id = f.enums.ids[i];
+    if semrecords.place_of(sc.scans.quiet_enums, id) >= 0 {
+      continue;
+    }
+    let quiet = true;
     for v in f.enums.list[i].variants {
-      for field in v.fields {
-        sc = scan_schema_type(sc, field.ty, f);
+      if !quiet_fields(v.fields) {
+        quiet = false;
+        for field in v.fields {
+          sc = scan_schema_type(sc, field.ty, f);
+        }
       }
+    }
+    if quiet {
+      sc = SchemaScan { ...sc, scans: Scans { ...sc.scans, quiet_enums: semrecords.with_place(sc.scans.quiet_enums, id, 0) } };
     }
   }
   sc
+}
+
+function quiet_fields(fields: semrecords.Field[]): bool {
+  for field in fields {
+    if contains_view(field.ty) || ssasem.is_map(field.ty) {
+      return false;
+    }
+  }
+  true
 }
 
 function scan_schema_type(own sc: SchemaScan, t: typeinfo.Type, f: ssasem.Func): SchemaScan {
@@ -3723,7 +3778,7 @@ function optimized_helper(h: irtables.LowerResult): irtables.LowerResult {
 pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts, structs: irtables.StructTab): Result[irtables.Lowered, irtables.LowerState][] {
   let none: string[] = [];
   let out: Result[irtables.Lowered, irtables.LowerState][] = [];
-  for row in helpers_not_in(f, util.name_index(none), util.name_index(none), [], contracts, structs).rows {
+  for row in helpers_not_in(f, util.name_index(none), util.name_index(none), no_scans(), contracts, structs).rows {
     out = out.append(irtables.helper_outcome(row));
   }
   out
@@ -3731,16 +3786,16 @@ pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts, structs: 
 
 pub struct HelperType { row: i32, ty: typeinfo.Type, children_only: bool }
 
-pub struct Helpers { rows: Result[irtables.Lowered, irtables.LowerState][], types: HelperType[], done: util.NameIndex, seen: util.NameIndex, starts: StartScan[], contracts: ssasem.Contracts, structs: irtables.StructTab }
+pub struct Helpers { rows: Result[irtables.Lowered, irtables.LowerState][], types: HelperType[], done: util.NameIndex, seen: util.NameIndex, scans: Scans, contracts: ssasem.Contracts, structs: irtables.StructTab }
 
 pub function no_helpers(contracts: ssasem.Contracts, structs: irtables.StructTab): Helpers {
   let none: string[] = [];
-  Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), starts: [], contracts: contracts, structs: structs }
+  Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), scans: no_scans(), contracts: contracts, structs: structs }
 }
 
 pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
-  let fresh = helpers_not_in(f, h.done, h.seen, h.starts, h.contracts, h.structs);
-  let out = Helpers { ...h, seen: fresh.seen, starts: fresh.starts };
+  let fresh = helpers_not_in(f, h.done, h.seen, h.scans, h.contracts, h.structs);
+  let out = Helpers { ...h, seen: fresh.seen, scans: fresh.scans };
   for row in fresh.rows {
     out = Helpers { ...out, rows: out.rows.append(irtables.helper_outcome(row)), done: util.grown(out.done, row.name) };
   }
@@ -3751,7 +3806,7 @@ pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
 }
 
 // `names` has the names of the first rows. `with_row` adds the others to it.
-struct Fresh { rows: irtables.LowerState[], names: util.NameIndex, types: HelperType[], seen: util.NameIndex, starts: StartScan[] }
+struct Fresh { rows: irtables.LowerState[], names: util.NameIndex, types: HelperType[], seen: util.NameIndex, scans: Scans }
 
 // A kernel helper comes in only when the function calls its builtin with a
 // view that the array kernel in place cannot take.
@@ -3800,10 +3855,10 @@ function wrapped_call(f: ssasem.Func, defs: ssa.SInst[], name: string): bool {
   false
 }
 
-function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameIndex, starts: StartScan[], contracts: ssasem.Contracts, structs: irtables.StructTab): Fresh {
-  let sc = schema_scan(f, starts);
-  let read = starts.map((s: StartScan): i32 => s.id);
-  let out = Fresh { rows: [], names: util.name_index([]), types: [], seen: seen, starts: sc.starts };
+function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameIndex, scans: Scans, contracts: ssasem.Contracts, structs: irtables.StructTab): Fresh {
+  let sc = schema_scan(f, scans);
+  let read = scans.starts.map((s: StartScan): i32 => s.id);
+  let out = Fresh { rows: [], names: util.name_index([]), types: [], seen: seen, scans: sc.scans };
   let grown = seen;
   if sc.views {
     out = Fresh { ...out, rows: view_helpers(f, done, out.rows) };
@@ -3814,6 +3869,9 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+    if semrecords.place_of(scans.quiet_records, f.records.ids[i]) >= 0 {
+      continue;
+    }
     let rec = f.records.list[i];
     let k = ssasem.type_key(rec.ty);
     if !seen.has(k) {
@@ -3822,6 +3880,9 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+    if semrecords.place_of(scans.quiet_enums, f.enums.ids[i]) >= 0 {
+      continue;
+    }
     let e = f.enums.list[i];
     let k = ssasem.type_key(e.ty);
     if !seen.has(k) {
@@ -4806,15 +4867,15 @@ function frame(f: ssasem.Func): irtables.LowerState {
   };
   for di in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[di];
-    let t = dbg_type(f, f.values[v], []);
+    let t = dbg_type(f, f.values[v], f.dbg_names[di].source, []);
     if t != "" {
-      r = irtables.LowerState { ...r, dbg_slots: r.dbg_slots.append(v), dbg_names: r.dbg_names.append(f.dbg_names[di]), dbg_types: r.dbg_types.append(t) };
+      r = irtables.LowerState { ...r, dbg_slots: r.dbg_slots.append(v), dbg_names: r.dbg_names.append(f.dbg_names[di].name), dbg_types: r.dbg_types.append(t) };
     }
   }
   for pieces in f.dbg_pieces {
-    let t = dbg_param_parts(f, pieces.ty, pieces.values.len());
+    let t = dbg_param_parts(f, pieces.ty, pieces.binding.source, pieces.values.len());
     if t != "" {
-      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(irtables.DebugPieces { name: pieces.name, ty: t, slots: pieces.values }) };
+      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(irtables.DebugPieces { name: pieces.binding.name, ty: t, slots: pieces.values }) };
     }
   }
   for p in 0..f.params.len() {
@@ -4842,29 +4903,50 @@ function frame(f: ssasem.Func): irtables.LowerState {
   r
 }
 
-function dbg_type(f: ssasem.Func, t: typeinfo.Type, open: string[]): string {
-  let s = typeinfo.spelling(t);
+// The type `source` of a value that the function holds as the type `held`. The
+// two differ where a newtype is its integer (semnewtype). `held` gives the
+// layout, and `source` gives the names.
+function dbg_type(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, open: string[]): string {
+  let s = typeinfo.spelling(held);
   for scalar in ["i32", "i64", "u8", "u32", "u64", "usize", "isize", "f64", "f32", "bool"] {
     if s == scalar {
-      return s;
+      return if typeinfo.is_record(source) { dbg_in_place(f, source, open, 1) } else { s };
     }
   }
-  if typeinfo.has_fields(t) {
-    let at = semrecords.find(f.records, t);
+  if typeinfo.has_fields(held) {
+    let at = semrecords.find(f.records, held);
     if at < 0 {
       return "";
     }
-    let name = dbg_type_name(s);
+    let rec = f.records.list[at];
+    let sources = dbg_sources(f, rec, source);
+    let name = dbg_type_name(typeinfo.spelling(if sources.len() > 0 { source } else { held }));
     if util.index_of_str(open, name) >= 0 {
       return "*" + name;
     }
-    let rec = f.records.list[at];
-    return "*" + name + "@" + util.i32_to_string((if rec.fields.len() > 0 { rec.fields.len() } else { 1 }) * 8) + "{" + dbg_record_members(f, rec, open.append(name)) + "}";
+    let fields = if sources.len() > 0 { sources } else { dbg_written(rec) };
+    return "*" + name + "@" + util.i32_to_string((if rec.fields.len() > 0 { rec.fields.len() } else { 1 }) * 8) + "{" + dbg_record_members(f, rec, fields, open.append(name)) + "}";
   }
-  if let typeinfo.TypeUnion(_) = t {
-    return dbg_enum(f, t, s);
+  if let typeinfo.TypeUnion(_) = held {
+    return dbg_enum(f, held, s);
   }
   ""
+}
+
+// The fields of `rec` as the program wrote them.
+function dbg_written(rec: semrecords.Record): semrecords.Field[] {
+  if rec.declared.len() > 0 { rec.declared } else { rec.fields }
+}
+
+// The fields as written of the type `source` of a value that `rec` lays out, or
+// nothing when the function has no schema for it.
+function dbg_sources(f: ssasem.Func, rec: semrecords.Record, source: typeinfo.Type): semrecords.Field[] {
+  let at = if typeinfo.has_fields(source) { semrecords.find(f.records, source) } else { -1 };
+  if at < 0 {
+    return [];
+  }
+  let fields = dbg_written(f.records.list[at]);
+  if fields.len() == dbg_written(rec).len() { fields } else { [] }
 }
 
 function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
@@ -4882,18 +4964,16 @@ function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
   "%" + dbg_type_name(s) + "{" + out + "}"
 }
 
-function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string[]): string {
-  if rec.declared.len() == 0 {
-    return dbg_members(f, rec.fields, open, 0);
-  }
-  // A field laid out in parts reads as its declared record, held in place over its parts' slots.
+// The members of `rec`, with the types of `sources`. A field laid out in parts
+// reads as its declared record, held in place over its parts' slots.
+function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, sources: semrecords.Field[], open: string[]): string {
   let out = "";
   let at = 0;
-  for fl in rec.declared {
+  for fl in sources {
     let slot = at;
     let ft = "";
     if at < rec.fields.len() && rec.fields[at].name == fl.name {
-      ft = dbg_type(f, fl.ty, open);
+      ft = dbg_type(f, rec.fields[at].ty, fl.ty, open);
       at += 1;
     } else {
       while at < rec.fields.len() && rec.fields[at].name.starts_with(fl.name + "$") {
@@ -4908,22 +4988,28 @@ function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, open: string
 
 // The type of a parameter passed as its parts. A field that param_layout
 // passes as its scalars is held in place over them.
-function dbg_param_parts(f: ssasem.Func, t: typeinfo.Type, slots: i32): string {
-  let lay = semscalarreturn.param_layout(f, t);
+function dbg_param_parts(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, slots: i32): string {
+  let lay = semscalarreturn.param_layout(f, held);
   if lay.types.len() == 0 {
-    return dbg_in_place(f, t, [], slots);
+    let whole = dbg_in_place(f, source, [], slots);
+    return if whole != "" { whole } else { dbg_in_place(f, held, [], slots) };
   }
-  let fields = f.records.list[semrecords.find(f.records, t)].fields;
+  let rec = f.records.list[semrecords.find(f.records, held)];
+  let sources = dbg_sources(f, rec, source);
+  let name = if sources.len() > 0 { source } else { held };
+  let fields = if sources.len() == rec.fields.len() { sources } else { rec.fields };
   let members = "";
-  for j in 0..fields.len() {
-    let ft = dbg_type(f, fields[j].ty, []);
+  for j in 0..rec.fields.len() {
+    let ft = "";
     if lay.nested[j] {
       let end = if j + 1 < lay.start.len() { lay.start[j + 1] } else { lay.types.len() };
       ft = dbg_in_place(f, fields[j].ty, [], end - lay.start[j]);
+    } else {
+      ft = dbg_type(f, rec.fields[j].ty, fields[j].ty, []);
     }
     members = dbg_member(members, fields[j].name, ft, lay.start[j]);
   }
-  "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
+  "&" + dbg_type_name(typeinfo.spelling(name)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
 }
 
 // A record or Option held in place over `slots` slots: an Option's flag comes first, then its payload.
@@ -4931,7 +5017,7 @@ function dbg_in_place(f: ssasem.Func, t: typeinfo.Type, open: string[], slots: i
   let members = "";
   let payload = semscalarreturn.option_payload(f, t);
   if payload.len() == 1 {
-    let value = dbg_type(f, payload[0], open);
+    let value = dbg_type(f, payload[0], payload[0], open);
     if let typeinfo.TypeStruct(_) = payload[0] {
       value = dbg_in_place(f, payload[0], open, slots - 1);
     }
@@ -4941,19 +5027,11 @@ function dbg_in_place(f: ssasem.Func, t: typeinfo.Type, open: string[], slots: i
     if at < 0 {
       return "";
     }
-    members = dbg_record_members(f, f.records.list[at], open);
+    members = dbg_record_members(f, f.records.list[at], dbg_written(f.records.list[at]), open);
   } else {
     return "";
   }
   "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
-}
-
-function dbg_members(f: ssasem.Func, fields: semrecords.Field[], open: string[], first: i32): string {
-  let out = "";
-  for k in 0..fields.len() {
-    out = dbg_member(out, fields[k].name, dbg_type(f, fields[k].ty, open), k + first);
-  }
-  out
 }
 
 function dbg_member(out: string, name: string, ty: string, slot: i32): string {
@@ -6429,7 +6507,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   } else if p.constants[ins.result] != "" {
     r = static_box(r, f, p, ins);
   } else if container_op(ins.kind_tag) {
-    r = container(r, f, ins, structs);
+    r = if ssaunits.frame_box(p, ins.result) { emit(r, ir.op_struct_make_frame(record_name(f.values[ins.result]), ins.args.len(), decl_of(f, ins, structs))) } else { container(r, f, ins, structs) };
   }
   r = mark_reference_result(r, f, ins, container_op(ins.kind_tag));
   if ins.kind_tag == ssa.CallSem {
@@ -7566,7 +7644,7 @@ function bound_names(f: ssasem.Func, v: i32): string {
       } else {
         out += ", ";
       }
-      out += f.dbg_names[i];
+      out += f.dbg_names[i].name;
     }
   }
   if out == "" {
@@ -10305,7 +10383,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   }
   p = ssaunits.without_constant_drops(p);
   if susp.on && susp.rows.has(f.graph.name) {
-    p = ssaunits.without_frame_views(p);
+    p = ssaunits.without_frame_boxes(ssaunits.without_frame_views(p));
   }
   let layout = ssalayout.compute(f.graph, dom);
   if !layout.ok {

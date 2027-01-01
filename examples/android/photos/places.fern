@@ -1,0 +1,336 @@
+// The places of the photos: where each photo is from, the photos of each
+// city, and the part of the map that shows. It does no Android call.
+import "core/cmp";
+import "std/android/draw";
+import "std/android/photos";
+import "std/android/ui";
+import "std/array";
+import "std/clock";
+import "std/exif";
+import "std/f64";
+import "std/filesystem";
+import "std/i32";
+import "std/i64";
+import "std/jpeg";
+import "std/option";
+import "std/result";
+import "../zoom";
+import "./rows";
+import "./world";
+
+// --- the place of a photo
+
+// A row has the latitude and the longitude, each in 32 bits, in parts of a
+// degree.
+pub const WIDTH: i32 = 8;
+
+const PARTS: f64 = 100000.0;
+
+// Both parts of a row for a photo with no place.
+const NOWHERE: i32 = 2147483647;
+
+// The bytes at the start of a file that can have its EXIF data, and the most
+// bytes of an EXIF item.
+const HEAD: i32 = 65536;
+
+function place_of(i: photos.Item): Option[exif.Place] {
+  let heif = ["image/heic", "image/heif", "image/avif"].contains(i.mime);
+  if i.mime != "image/jpeg" && !heif {
+    return None;
+  }
+  let r = filesystem.reader(i.path).ok()?;
+  let head = r.read_chunk_bytes(HEAD).unwrap_or([]);
+  let place = exif.place(if heif { exif.of_item(item_of(r, head)) } else { jpeg.exif_of(head) });
+  let closed = r.close();
+  place
+}
+
+// The EXIF item of the file of `r`, which starts with `head`.
+function item_of(r: Reader, head: u8[]): u8[] {
+  let Some(part) = exif.in_heif(head) else {
+    return [];
+  };
+  let size = part.len.min(HEAD as i64) as i32;
+  match r.seek(part.offset, 0) {
+    Ok(_) => r.read_chunk_bytes(size).unwrap_or([]),
+    Err(_) => [],
+  }
+}
+
+function four(n: i32): u8[] {
+  [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8]
+}
+
+function number(at: i32, data: [u8]): i32 {
+  data[at] as i32 | data[at + 1] as i32 << 8 | data[at + 2] as i32 << 16 | data[at + 3] as i32 << 24
+}
+
+// The records of the places of `items`. They are also in a file of `dir`.
+pub function located(dir: string, items: photos.Item[]): u8[] {
+  let out: u8[] = [];
+  for i in items {
+    let (north, east) = match place_of(i) {
+      Some(p) => ((p.latitude * PARTS).round() as i32, (p.longitude * PARTS).round() as i32),
+      None => (NOWHERE, NOWHERE),
+    };
+    out = out.concat(rows.record(i, four(north).concat(four(east))));
+  }
+  let ok = rows.write(dir, clock.unix_millis().to_string(), out);
+  out
+}
+
+// --- the photos of each city
+
+// The photos near a city, the newest first. `city` is its number, or -1 for
+// the photos that are far from each city.
+pub struct Group { city: i32, name: string, land: string, x: f64, y: f64, ids: i64[] }
+
+function group_of(w: world.World, city: i32, north: f64, east: f64): Group {
+  if city < 0 {
+    let (x, y) = world.projected(north, east);
+    return Group { city: city, name: "Far from a city", land: "", x: x, y: y, ids: [] };
+  }
+  let c = w.cities[city];
+  Group { city: city, name: c.name, land: w.lands[c.land], x: c.x, y: c.y, ids: [] }
+}
+
+// The groups of the photos `items`, the largest first.
+pub function grouped(data: u8[], places: rows.Rows, items: photos.Item[]): Group[] {
+  let w = world.read(data);
+  // The photos of one place are many, so the city of each place stays.
+  let known: Map[i64, i32] = Map { };
+  let at: Map[i32, i32] = Map { };
+  let out: Group[] = [];
+  for i in items {
+    let Some(k) = places.place(i) else {
+      continue;
+    };
+    let north = number(WIDTH * k, places.values);
+    let east = number(WIDTH * k + 4, places.values);
+    if north == NOWHERE {
+      continue;
+    }
+    let (latitude, longitude) = (north as f64 / PARTS, east as f64 / PARTS);
+    let key = (north / 1000) as i64 * 100000i64 + (east / 1000) as i64;
+    let city = match known.get(key) {
+      Some(c) => c,
+      None => world.nearest(w, latitude, longitude).unwrap_or(-1),
+    };
+    known = known.insert(key, city);
+    let g = match at.get(city) {
+      Some(g) => g,
+      None => {
+        out = out.append(group_of(w, city, latitude, longitude));
+        out.len() - 1
+      },
+    };
+    at = at.insert(city, g);
+    out = out.with(g, Group { ...out[g], ids: out[g].ids.append(i.id) });
+  }
+  cmp.sort_by(out, (a: Group, b: Group): i32 => b.ids.len() - a.ids.len())
+}
+
+// --- the map
+
+// A picture of a part of the map, with its cities, the largest first.
+pub struct Drawn { region: world.Region, image: draw.Image, cities: world.City[] }
+
+// The most cities of one picture.
+const NAMES: i32 = 200;
+
+function look(dark: bool): world.Look {
+  if dark { world.Look { sea: draw.rgb(24, 32, 38), land: draw.rgb(58, 60, 62), border: draw.rgb(110, 110, 110) } } else { world.Look { sea: draw.rgb(200, 220, 232), land: draw.rgb(250, 250, 248), border: draw.rgb(180, 180, 180) } }
+}
+
+pub function drawn(data: u8[], region: world.Region, width: i32, dark: bool): Drawn {
+  let w = world.read(data);
+  let cities = w.cities.filter((c: world.City): bool => region.has(c.x, c.y)).take(NAMES);
+  Drawn { region: region, image: world.drawn(w, region, width, look(dark)), cities: cities }
+}
+
+// The size of the map on the screen in pixels.
+pub struct Box { width: i32, height: i32, dark: bool }
+
+// The part of the world that shows with no zoom: its whole width.
+function base(b: Box): world.Region {
+  let h = (b.height as f64 / (b.width.max(1) as f64)).min(1.0);
+  world.Region { x: 0.0, y: (0.4 - h / 2.0).max(0.0).min(1.0 - h), w: 1.0, h: h }
+}
+
+// The part of the world that shows.
+pub function (s: State) region(): world.Region {
+  let all = base(s.box);
+  let part = 1.0 / s.view.zoom;
+  world.Region { x: all.x + (s.view.x - part / 2.0) * all.w, y: all.y + (s.view.y - part / 2.0) * all.h, w: all.w * part, h: all.h * part }
+}
+
+// The sides of a picture for a large map, in sides of the box. A finger can
+// then move the map with no new picture.
+const ROOM: f64 = 1.5;
+
+// The largest zoom of the map.
+const MOST: f64 = 60.0;
+
+// The picture `d` has the part `r`, with enough detail.
+function serves(d: Option[Drawn], r: world.Region): bool {
+  match d {
+    Some(d) => d.region.holds(r) && d.region.w <= 2.0 * ROOM * r.w,
+    None => false,
+  }
+}
+
+// The best picture of the part that shows.
+pub function (s: State) picture(): Option[Drawn] {
+  let r = s.region();
+  match s.near {
+    Some(d) => if d.region.holds(r) { s.near } else { s.far },
+    None => s.far,
+  }
+}
+
+// --- the state
+
+// The work that the next step gives to a worker.
+pub enum Job { Load, Locate(photos.Item[]), Collect, Draw(world.Region, i32) }
+
+// `open` is true after the person opens the map, and `allowed` is true when
+// the app can read the places. Each photo before the index `at` of the list
+// has its row. `stale` is true when the groups do not have the last photos.
+// `far` is a picture of the whole map, and `near` is one of a part of it.
+pub struct State {
+  dir: string,
+  data: u8[],
+  open: bool,
+  allowed: bool,
+  loaded: bool,
+  busy: bool,
+  rows: rows.Rows,
+  at: i32,
+  stale: bool,
+  groups: Group[],
+  box: Box,
+  view: zoom.View,
+  drawing: bool,
+  far: Option[Drawn],
+  near: Option[Drawn],
+  jobs: Job[],
+}
+
+pub enum Msg { Loaded(u8[]), Located(u8[]), Collected(Group[]), Drew(Box, Drawn), Sized(Box), Fingers(ui.Finger[]) }
+
+pub function start(dir: string): State {
+  State {
+    dir: dir,
+    data: [],
+    open: false,
+    allowed: false,
+    loaded: false,
+    busy: false,
+    rows: rows.none(WIDTH),
+    at: 0,
+    stale: true,
+    groups: [],
+    box: Box { width: 0, height: 0, dark: false },
+    view: zoom.whole(),
+    drawing: false,
+    far: None,
+    near: None,
+    jobs: [],
+  }
+}
+
+// The state for a list of photos that changed.
+pub function (s: State) relisted(): State {
+  State { ...s, at: 0, stale: true }
+}
+
+function same(a: Box, b: Box): bool {
+  a.width == b.width && a.height == b.height && a.dark == b.dark
+}
+
+pub function (s: State) needs(b: Box): bool {
+  !same(s.box, b)
+}
+
+function drew(s: State, b: Box, d: Drawn): State {
+  let next = State { ...s, drawing: false };
+  if !same(s.box, b) {
+    return next;
+  }
+  if s.far.is_none() { State { ...next, far: Some(d) } } else { State { ...next, near: Some(d) } }
+}
+
+pub function acted(s: State, msg: Msg): State {
+  match msg {
+    Loaded(records) => State { ...s, loaded: true, busy: false, rows: rows.none(WIDTH).added(records) },
+    Located(records) => State { ...s, busy: false, stale: true, rows: s.rows.added(records) },
+    Collected(groups) => State { ...s, busy: false, groups: groups },
+    Drew(b, d) => drew(s, b, d),
+    Sized(b) => State { ...s, box: b, far: None, near: None },
+    Fingers(fingers) => {
+      let (view, _) = zoom.touched_to(s.view, fingers, MOST);
+      State { ...s, view: view }
+    },
+  }
+}
+
+// How many photos a worker reads at a time.
+const BATCH: i32 = 400;
+
+// The next picture that the map needs. A finger that moves the map gets no
+// new one.
+function redrawn(s: State): State {
+  if s.drawing || s.box.width == 0 {
+    return s;
+  }
+  let r = s.region();
+  if s.far.is_none() {
+    return State { ...s, drawing: true, jobs: s.jobs.append(Draw(base(s.box), s.box.width)) };
+  }
+  if s.view.zoom <= 1.0 || s.view.last.len() > 0 || serves(s.near, r) {
+    return s;
+  }
+  let edge = (ROOM - 1.0) / 2.0;
+  let wide = world.Region { x: r.x - edge * r.w, y: r.y - edge * r.h, w: ROOM * r.w, h: ROOM * r.h };
+  State { ...s, drawing: true, jobs: s.jobs.append(Draw(wide, (ROOM * (s.box.width as f64)) as i32)) }
+}
+
+function working(s: State, j: Job): State {
+  State { ...s, busy: true, jobs: s.jobs.append(j) }
+}
+
+// `s` with the next jobs for the photos `items`.
+pub function next(s: State, items: photos.Item[]): State {
+  if !s.open || s.data.len() == 0 {
+    return s;
+  }
+  let t = redrawn(s);
+  if t.busy || !t.allowed {
+    return t;
+  }
+  if !t.loaded {
+    return working(t, Load);
+  }
+  let (need, at) = t.rows.missing(items, t.at, BATCH);
+  if need.len() > 0 {
+    return working(State { ...t, at: at }, Locate(need));
+  }
+  if t.stale { working(State { ...t, at: at, stale: false }, Collect) } else { t }
+}
+
+// True when `next` has a job for the photos `items`.
+pub function (s: State) waits(items: photos.Item[]): bool {
+  let ready = s.open && s.data.len() > 0;
+  let read = s.allowed && !s.busy && (!s.loaded || s.stale || s.at < items.len());
+  ready && (read || !s.drawing && s.far.is_none() && s.box.width > 0)
+}
+
+// The groups on the part of the map that shows.
+pub function (s: State) shown(): Group[] {
+  let r = s.region();
+  s.groups.filter((g: Group): bool => r.has(g.x, g.y))
+}
+
+pub function (s: State) group(city: i32): Option[Group] {
+  s.groups.find((g: Group): bool => g.city == city)
+}

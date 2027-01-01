@@ -4,16 +4,17 @@
 // address, also inside an unsafe block. The control is
 // `secret_bytes_outlive_their_pages`: the safe wrapper returns an owned copy.
 
-function foreign_view(n: i64): [u8] {
+import "std/crypto/secret";
+
+function foreign_view(pages: secret.Pages): [u8] {
   unsafe {
-    let addr: i64 = secret_map(n);
-    let view: [u8] = (addr as usize) as [u8];
-    secret_unmap(addr, n);
+    let view: [u8] = pages.address() as [u8];
     return view;
   }
 }
 
 function main(): i32 {
-  print(foreign_view(16i64).len());
+  let Ok(pages) = secret.new(16) else { return 1; };
+  print(foreign_view(pages).len());
   return 0;
 }

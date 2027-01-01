@@ -10,41 +10,6 @@ import "./semscalarreturn";
 import "./suspend";
 import "./passing";
 import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
-import "./ir";
 import "std/string";
 import "std/option";
 
@@ -918,9 +883,9 @@ function all_marked(flags: bool[], vs: i32[]): bool {
   true
 }
 
-struct Refs { calls: i32[], other: bool[] }
+pub struct Refs { calls: i32[], other: bool[] }
 
-function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Refs {
+pub function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Refs {
   let calls: i32[] = [];
   let other: bool[] = [];
   for f in funcs {
@@ -2323,7 +2288,7 @@ function part_copies_forwarded(f: ssasem.Func, first: i32, n: i32): ssasem.Func 
 }
 
 // `f` with each value that `alias` names replaced by its alias.
-function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
+pub function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
@@ -2369,7 +2334,7 @@ function forwarded_term(t: ssa.STerm, alias: i32[]): ssa.STerm {
   if t.kind_tag == ssa.RetTerm && t.value >= 0 {
     return ssa.STerm { ...t, value: forwarded_value(alias, t.value) };
   }
-  if t.kind_tag == ssa.BrIfTerm {
+  if ssa.tests(t) {
     return ssa.STerm { ...t, cond: forwarded_value(alias, t.cond) };
   }
   t
@@ -2552,7 +2517,7 @@ function anchored_callees(funcs: ssasem.Func[]): string[] {
 // handing it on to a candidate parameter of the same type.
 function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: bool[][], modes: passing.Mode[][]): bool[][] {
   let split = split0;
-  let calls = call_sites(funcs, ix);
+  let calls = Callers { sites: call_sites(funcs, ix), readers: cell_new(ReaderMemo { at: util.minus_ones(funcs.len()), rows: [] }) };
   let changed = true;
   while changed {
     changed = false;
@@ -2613,7 +2578,7 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
 // True when the return of `funcs[j]` carries its parameter `p` as the parts
 // of the result, and each caller takes the result apart. A caller that keeps
 // the result whole gets the box of the parameter back.
-function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, p: i32): bool {
+function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, p: i32): bool {
   let f = funcs[j];
   let t = f.params[p];
   if !returns_apart(f) && !pair_type(f, f.result) || !semtypes.equal(t, f.result) {
@@ -2622,7 +2587,7 @@ function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSit
   callers_take_apart(funcs, ix, calls, split, j, t, [j])
 }
 
-function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, ins: ssa.SInst, pos: i32): bool {
+function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, ins: ssa.SInst, pos: i32): bool {
   let f = funcs[j];
   if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
@@ -2708,13 +2673,29 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][],
 // True when update `ins` in `funcs[j]` can build a fresh record from the
 // parts of its base. Its result goes only into a return that the area takes
 // apart, and each caller of `funcs[j]` takes that record apart.
-function update_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, ins: ssa.SInst): bool {
+function update_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, ins: ssa.SInst): bool {
   let f = funcs[j];
   returns_parts(f) && joined_apart(funcs, ix, split, f, ins.result) && callers_take_apart(funcs, ix, calls, split, j, f.values[ins.result], [j])
 }
 
 // A named call: the function that makes it and the value of its result.
 struct CallSite { at: i32, result: i32 }
+
+// The call sites of each function, and the readers of the functions that a
+// walk has read. at[g] is the row of function g, or -1.
+struct Callers { sites: CallSite[][], readers: Cell[ReaderMemo] }
+
+struct ReaderMemo { at: i32[], rows: Readers[] }
+
+function readers_in(calls: Callers, funcs: ssasem.Func[], g: i32): Readers {
+  let memo = calls.readers.get();
+  if memo.at[g] >= 0 {
+    return memo.rows[memo.at[g]];
+  }
+  let made = readers_of(funcs[g].graph);
+  calls.readers.set(ReaderMemo { at: memo.at.with(g, memo.rows.len()), rows: memo.rows.append(made) });
+  made
+}
 
 // The calls with a result of each function, by callee.
 function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
@@ -2741,8 +2722,8 @@ function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
 // True when each caller of `funcs[j]` takes apart each record of type `t`
 // that it reads from the result of the call. A caller that returns the result
 // hands the test to its own callers. `path` holds the functions under test.
-function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type, path: i32[]): bool {
-  for c in calls[j] {
+function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, t: typeinfo.Type, path: i32[]): bool {
+  for c in calls.sites[j] {
     if !result_apart(funcs, ix, calls, split, c.at, c.result, t, path) {
       return false;
     }
@@ -2752,8 +2733,8 @@ function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Cal
 
 // True when a caller of `funcs[j]` takes apart each record of type `t` that
 // it reads from the result of the call.
-function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type): bool {
-  for c in calls[j] {
+function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], j: i32, t: typeinfo.Type): bool {
+  for c in calls.sites[j] {
     if result_apart(funcs, ix, calls, split, c.at, c.result, t, [j]) {
       return true;
     }
@@ -2765,12 +2746,12 @@ function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: C
 // `r` is only read apart or handed to split parameters. The walk follows the
 // phis and constructions that take such a record or a value that holds one,
 // and a return gives the test to the callers of `funcs[g]`.
-function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): bool {
+function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Callers, split: bool[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): bool {
   let f = funcs[g];
   if !may_hold(f, f.values[r], t, 3) {
     return true;
   }
-  let readers = readers_of(f.graph);
+  let readers = readers_in(calls, funcs, g);
   let seen = __alloc_bool(f.graph.nvals).with(r, true);
   let work = [r];
   while work.len() > 0 {
@@ -3061,7 +3042,8 @@ function returns_parts(f: ssasem.Func): bool {
 }
 
 // The instructions whose operands travel as parts: calls to callees taking
-// split parameters, and constructions of records laid out in place.
+// split parameters, and constructions of records and variants laid out in
+// place.
 struct Sites { funcs: ssasem.Func[], modes: passing.Mode[][], ix: util.NameIndex, split: bool[][], lay: Layout }
 
 struct Site { decl: ssasem.Contract, split: bool[], call: bool }
@@ -3072,12 +3054,10 @@ function site_of(f: ssasem.Func, ins: ssa.SInst, s: Sites): Site {
     let decl = ssasem.Contract { name: ins.str, params: s.funcs[at].params, modes: s.modes[at], result: s.funcs[at].result };
     return Site { decl: decl, split: s.split[at], call: true };
   }
-  if ins.kind_tag == ssa.RecordNewSem {
-    let r = laid_index(s.lay, f.values[ins.result]);
-    if r >= 0 {
-      let decl = ssasem.Contract { name: "", params: field_types(s.lay.list[r].old), modes: [], result: f.values[ins.result] };
-      return Site { decl: decl, split: s.lay.list[r].flat, call: false };
-    }
+  let r = built_index(f, s.lay, ins);
+  if r >= 0 {
+    let decl = ssasem.Contract { name: "", params: field_types(s.lay.list[r].old), modes: [], result: f.values[ins.result] };
+    return Site { decl: decl, split: s.lay.list[r].flat, call: false };
   }
   Site { decl: ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.t_i32() }, split: [], call: false }
 }
@@ -3249,93 +3229,172 @@ function spliced_modes(modes: passing.Mode[], at: i32, parts: typeinfo.Type[]): 
   out
 }
 
-// A record whose fields of scalar records or Options are laid out in its own
-// box, each as its parts. `flat` marks those fields; `at` is where each old
-// field starts in `laid`.
-struct Relay { key: string, old: semrecords.Record, flat: bool[], parts: typeinfo.Type[][], payloads: typeinfo.Type[][], laid: semrecords.Record, at: i32[] }
+// A record, or a variant of an enum, whose fields of scalar records or Options
+// are laid out in its own box, each as its parts. `flat` marks those fields, and
+// `at` is where each old field starts in `laid`.
+struct Relay { ty: typeinfo.Type, name: string, old: semrecords.Field[], flat: bool[], parts: typeinfo.Type[][], payloads: typeinfo.Type[][], laid: semrecords.Field[], at: i32[] }
 
-pub struct Layout { keys: util.NameIndex, list: Relay[] }
+// The layouts of the boxes in `list`. Those of the type `types.types[i]` start
+// at `start[i]` and are together.
+pub struct Layout { types: semtypes.TypeIndex, start: i32[], list: Relay[] }
 
-function no_layout(): Layout {
-  Layout { keys: util.name_index([]), list: [] }
+pub function no_layout(): Layout {
+  Layout { types: semtypes.no_types(), start: [], list: [] }
 }
 
-function laid_index(lay: Layout, t: typeinfo.Type): i32 {
-  if lay.list.len() == 0 {
-    return -1;
+function layout_of(list: Relay[]): Layout {
+  let types = semtypes.no_types();
+  let start: i32[] = [];
+  for k in 0..list.len() {
+    if k == 0 || !semtypes.equal(list[k - 1].ty, list[k].ty) {
+      types = semtypes.with_type(types, list[k].ty);
+      start = start.append(k);
+    }
   }
-  if let typeinfo.TypeStruct(_) = t {
-    return lay.keys.find(ssasem.type_key(t));
+  Layout { types: types, start: start, list: list }
+}
+
+// The entries of `lay.list` for the type t.
+function boxes_of(lay: Layout, t: typeinfo.Type): (i32, i32) {
+  let at = lay.types.find(t);
+  if at < 0 {
+    return (0, 0);
+  }
+  (lay.start[at], if at + 1 < lay.start.len() { lay.start[at + 1] } else { lay.list.len() })
+}
+
+// The entry for the variant `name` of the type t, or for a record with the
+// name "". It is -1 without one.
+function box_index(lay: Layout, t: typeinfo.Type, name: string): i32 {
+  let (from, to) = boxes_of(lay, t);
+  for k in from..to {
+    if lay.list[k].name == name {
+      return k;
+    }
   }
   -1
 }
 
-function field_types(r: semrecords.Record): typeinfo.Type[] {
+// The laid-out record or variant that `ins` builds, or -1.
+function built_index(f: ssasem.Func, lay: Layout, ins: ssa.SInst): i32 {
+  if ins.kind_tag == ssa.RecordNewSem {
+    return box_index(lay, f.values[ins.result], "");
+  }
+  if ins.kind_tag == ssa.VariantNewSem {
+    return box_index(lay, f.values[ins.result], ins.str);
+  }
+  -1
+}
+
+// The laid-out record or variant that `ins` reads a field of, or -1.
+function read_index(f: ssasem.Func, lay: Layout, ins: ssa.SInst): i32 {
+  if ins.args.len() != 1 {
+    return -1;
+  }
+  if ins.kind_tag == ssa.RecordGetSem {
+    return box_index(lay, f.values[ins.args[0]], "");
+  }
+  if ins.kind_tag == ssa.VariantGetSem {
+    return box_index(lay, f.values[ins.args[0]], ins.str);
+  }
+  -1
+}
+
+function field_types(fields: semrecords.Field[]): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for fl in r.fields {
+  for fl in fields {
     out = out.append(fl.ty);
   }
   out
 }
 
-pub struct Laid { funcs: ssasem.Func[], records: semrecords.Record[], changed: bool[] }
+pub struct Laid { funcs: ssasem.Func[], lay: Layout, changed: bool[] }
 
-// Lays out each record field that is a record of one to four scalars, or an
-// Option of one or of a scalar, as its parts in its record's own box. A field
-// is laid out when every read of it takes it apart and no code outside these
-// bodies can see its record's layout.
+// Lays out each field of a record or of a variant that is a record of one to
+// four scalars, or an Option of one or of a scalar, as its parts in the box
+// that holds it. A field is laid out when every read of it takes it apart, also
+// through a phi of such reads, and no code outside these bodies can see the
+// layout of that box.
 pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[]): Laid {
   let ix = util.name_index(names);
   let lay = field_candidates(funcs, rewrite);
   lay = unexposed(lay, funcs, ix, rewrite);
   lay = settled(fields_kept_apart(lay, funcs, rewrite));
-  let records: semrecords.Record[] = [];
-  for r in lay.list {
-    records = records.append(r.laid);
-  }
+  let any = lay.list.len() > 0;
   let out: ssasem.Func[] = [];
   let changed: bool[] = [];
+  let records_out: i32[] = [];
+  let enums_out: i32[] = [];
   for i in 0..funcs.len() {
     let f = funcs[i];
-    let c = records.len() > 0 && rewrite[i] && touches(f, lay);
+    let c = any && rewrite[i] && touches(f, lay);
     if c {
       f = relaid(f, lay);
     }
-    if records.len() > 0 {
-      f = with_laid_records(f, lay);
+    if any {
+      let shapes = laid_shapes(f.records, f.enums, lay, records_out, enums_out);
+      records_out = shapes.records_out;
+      enums_out = shapes.enums_out;
+      if shapes.changed {
+        f = ssasem.Func { ...f, records: shapes.records, enums: shapes.enums, schema_checked: false };
+      }
     }
     out = out.append(f);
     changed = changed.append(c);
   }
-  Laid { funcs: out, records: records, changed: changed }
+  Laid { funcs: out, lay: lay, changed: changed }
 }
 
 function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let seen = union_members(funcs);
   let list: Relay[] = [];
-  let keys: string[] = [];
   let read: i32[] = [];
+  let met_records: i32[] = [];
+  let met_enums: i32[] = [];
   for i in 0..funcs.len() {
     if !rewrite[i] {
       continue;
     }
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      if semrecords.place_of(met_records, f.records.ids[at]) >= 0 {
+        continue;
+      }
+      met_records = semrecords.with_place(met_records, f.records.ids[at], 0);
       let rec = f.records.list[at];
       let key = ssasem.type_key(rec.ty);
       if seen.has(key) {
         continue;
       }
       seen = util.grown(seen, key);
-      let r = relay_of(f, rec, key);
-      if laid_candidate(f, rec) && util.any_true(r.flat) {
+      if laid_candidate(f, rec) {
+        let r = relay_of(f, rec.fields, rec.ty, "");
+        if util.any_true(r.flat) {
+          list = list.append(r);
+        }
+      }
+    }
+    for at in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      if semrecords.place_of(met_enums, f.enums.ids[at]) >= 0 {
+        continue;
+      }
+      met_enums = semrecords.with_place(met_enums, f.enums.ids[at], 0);
+      let e = f.enums.list[at];
+      let key = ssasem.type_key(e.ty);
+      if seen.has(key) {
+        continue;
+      }
+      seen = util.grown(seen, key);
+      if !enum_candidate(f, e) {
+        continue;
+      }
+      for r in variant_relays(f, e) {
         list = list.append(r);
-        keys = keys.append(key);
       }
     }
     read = semrecords.with_read(read, f.records, f.enums);
   }
-  Layout { keys: util.name_index(keys), list: list }
+  layout_of(list)
 }
 
 // The keys of the records that are members of a union. A union reads the
@@ -3343,8 +3402,13 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
 function union_members(funcs: ssasem.Func[]): util.NameIndex {
   let out = util.name_index([]);
   let read: i32[] = [];
+  let met: i32[] = [];
   for f in funcs {
     for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      if semrecords.place_of(met, f.enums.ids[i]) >= 0 {
+        continue;
+      }
+      met = semrecords.with_place(met, f.enums.ids[i], 0);
       let e = f.enums.list[i];
       if e.layout != semrecords.MemberStructs {
         continue;
@@ -3368,21 +3432,44 @@ function laid_candidate(f: ssasem.Func, rec: semrecords.Record): bool {
   false
 }
 
-function relay_of(f: ssasem.Func, rec: semrecords.Record, key: string): Relay {
+function enum_candidate(f: ssasem.Func, e: semrecords.Enum): bool {
+  e.layout == semrecords.OwnVariants && !e.views && !e.nests_func && !ssasem.has_finalizer(f, e.ty)
+}
+
+// The variants of `e` with a field to lay out. An enum whose variants have one
+// field at most can return in words (`shaped`). There, a payload is laid out
+// only when it stays one word.
+function variant_relays(f: ssasem.Func, e: semrecords.Enum): Relay[] {
+  let returns = true;
+  for v in e.variants {
+    returns = returns && v.fields.len() <= 1;
+  }
+  let out: Relay[] = [];
+  for v in e.variants {
+    let r = relay_of(f, v.fields, e.ty, v.name);
+    if util.any_true(r.flat) && (!returns || r.parts[0].len() == 1 && fits_part(r.parts[0][0])) {
+      out = out.append(r);
+    }
+  }
+  out
+}
+
+function relay_of(f: ssasem.Func, fields: semrecords.Field[], ty: typeinfo.Type, name: string): Relay {
   let flat: bool[] = [];
   let parts: typeinfo.Type[][] = [];
   let payloads: typeinfo.Type[][] = [];
-  for fl in rec.fields {
+  for fl in fields {
     let p = semscalarreturn.laid_parts(f, fl.ty);
     flat = flat.append(p.len() > 0);
     parts = parts.append(p);
     payloads = payloads.append(semscalarreturn.option_payload(f, fl.ty));
   }
-  Relay { key: key, old: rec, flat: flat, parts: parts, payloads: payloads, laid: rec, at: [] }
+  Relay { ty: ty, name: name, old: fields, flat: flat, parts: parts, payloads: payloads, laid: fields, at: [] }
 }
 
-// Drops every record that code outside these bodies could see: one reaching a
-// callee without a body here, a dynamic value, a map, or a construction hole.
+// Drops every record and variant that code outside these bodies could see: one
+// reaching a callee without a body here, a dynamic value, a map, or a
+// construction hole.
 function unexposed(lay0: Layout, funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Layout {
   let lay = lay0;
   for i in 0..funcs.len() {
@@ -3395,17 +3482,16 @@ function unexposed(lay0: Layout, funcs: ssasem.Func[], ix: util.NameIndex, rewri
 
 function unexposed_in(lay0: Layout, f: ssasem.Func, ix: util.NameIndex, rewrite: bool[]): Layout {
   let lay = lay0;
-  let seen = util.name_index([]);
+  let seen = semtypes.no_types();
   for b in f.graph.blocks {
     for ins in b.insts {
       if !exposes(ins, ix, rewrite) {
         continue;
       }
       for t in operand_types(f, ins) {
-        let key = ssasem.type_key(t);
-        if !seen.has(key) {
-          seen = util.grown(seen, key);
-          lay = without_records(lay, reached_records(f, t));
+        if seen.find(t) < 0 {
+          seen = semtypes.with_type(seen, t);
+          lay = without_boxes(lay, with_held(semtypes.no_types(), f, t).types);
         }
       }
     }
@@ -3445,29 +3531,18 @@ function operand_types(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type[] {
   out
 }
 
-// The keys of the records a value of type `t0` can hold. A function or a
-// dynamic value hides nothing here: its body, or the conversion to it, is
-// one of these bodies.
-function reached_records(f: ssasem.Func, t0: typeinfo.Type): string[] {
-  let out: string[] = [];
-  let seen = util.name_index([]);
-  let work: typeinfo.Type[] = [t0];
-  while work.len() > 0 {
-    let next: typeinfo.Type[] = [];
-    for t in work {
-      let key = ssasem.type_key(t);
-      if seen.has(key) {
-        continue;
-      }
-      seen = util.grown(seen, key);
-      if semrecords.find(f.records, t) >= 0 {
-        out = out.append(key);
-      }
-      next = util.append_all(next, held_types(f, t));
-    }
-    work = next;
+// `seen` with t and the types of the values that a value of type t can hold. A
+// function or a dynamic value hides nothing here: its body, or the conversion
+// to it, is one of these bodies.
+function with_held(own seen: semtypes.TypeIndex, f: ssasem.Func, t: typeinfo.Type): semtypes.TypeIndex {
+  if seen.find(t) >= 0 {
+    return seen;
   }
-  out
+  seen = semtypes.with_type(seen, t);
+  for x in held_types(f, t) {
+    seen = with_held(seen, f, x);
+  }
+  seen
 }
 
 function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -3487,7 +3562,7 @@ function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
     typeinfo.TypeStruct(_) | typeinfo.TypeEnv(_) => {
       let at = semrecords.find(f.records, t);
       if at >= 0 {
-        return field_types(f.records.list[at]);
+        return field_types(f.records.list[at].fields);
       }
     },
     typeinfo.TypeUnion(_) => {
@@ -3512,12 +3587,12 @@ function variant_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   out
 }
 
-function without_records(lay: Layout, keys: string[]): Layout {
+function without_boxes(lay: Layout, types: typeinfo.Type[]): Layout {
   let list = lay.list;
-  for key in keys {
-    let r = lay.keys.find(key);
-    if r >= 0 {
-      list = list.with(r, Relay { ...list[r], flat: __alloc_bool(list[r].flat.len()) });
+  for t in types {
+    let (from, to) = boxes_of(lay, t);
+    for k in from..to {
+      list = list.with(k, Relay { ...list[k], flat: __alloc_bool(list[k].flat.len()) });
     }
   }
   Layout { ...lay, list: list }
@@ -3529,12 +3604,9 @@ function no_field(): FieldRef {
   FieldRef { r: -1, i: 0 }
 }
 
-// The field of a laid-out record that `ins` reads, if it reads one.
+// The field of a laid-out record or variant that `ins` reads, if it reads one.
 function read_field(f: ssasem.Func, lay: Layout, ins: ssa.SInst): FieldRef {
-  if ins.kind_tag != ssa.RecordGetSem || ins.args.len() != 1 {
-    return no_field();
-  }
-  let r = laid_index(lay, f.values[ins.args[0]]);
+  let r = read_index(f, lay, ins);
   if r < 0 || ins.imm < 0 || ins.imm >= lay.list[r].flat.len() {
     return no_field();
   }
@@ -3552,8 +3624,9 @@ function flat_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], v: i32): Fiel
   no_field()
 }
 
-// Drops a field some body uses whole: other than read apart, or handed to a
-// laid-out field of the same type in a construction.
+// Drops a field some body uses whole: other than read apart, handed to a
+// laid-out field of the same type in a construction, or joined as its parts
+// (`phis_apart`).
 function fields_kept_apart(lay0: Layout, funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let lay = lay0;
   let changed = true;
@@ -3576,11 +3649,12 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
   let lay = lay0;
   let changed = false;
   let defs = ssa.inst_defs(f.graph);
+  let joined = phis_apart(f, lay, defs);
   for b in f.graph.blocks {
     for ins in b.insts {
       for pos in 0..ins.args.len() {
         let fl = flat_read(f, lay, defs, ins.args[pos]);
-        if fl.r >= 0 && !field_read_apart(f, lay, ins, pos, fl) {
+        if fl.r >= 0 && !is_marked(joined, ins.result) && !field_read_apart(f, lay, ins, pos, lay.list[fl.r].old[fl.i].ty) {
           lay = without_field(lay, fl);
           changed = true;
         }
@@ -3595,18 +3669,84 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
   Narrowed { lay: lay, changed: changed }
 }
 
-function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, fl: FieldRef): bool {
+function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, ty: typeinfo.Type): bool {
   if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
   }
-  if ins.kind_tag != ssa.RecordNewSem {
-    return false;
-  }
-  let r = laid_index(lay, f.values[ins.result]);
+  let r = built_index(f, lay, ins);
   if r < 0 || pos >= lay.list[r].flat.len() || !lay.list[r].flat[pos] {
     return false;
   }
-  semtypes.equal(lay.list[r].old.fields[pos].ty, lay.list[fl.r].old.fields[fl.i].ty)
+  semtypes.equal(lay.list[r].old[pos].ty, ty)
+}
+
+function is_marked(marks: bool[], v: i32): bool {
+  v >= 0 && v < marks.len() && marks[v]
+}
+
+// The phis that can join parts in the place of a box, or an empty list without
+// one. Each arm is a read of a laid-out field, a value built whole, or another
+// such phi. Each use reads the value apart, gives it to a laid-out field, or is
+// another such phi.
+function phis_apart(f: ssasem.Func, lay: Layout, defs: ssa.SInst[]): bool[] {
+  let marks: bool[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.PhiIns && joins_read(f, lay, defs, ins) {
+        if marks.len() == 0 {
+          marks = __alloc_bool(defs.len());
+        }
+        marks = marks.with(ins.result, true);
+      }
+    }
+  }
+  let changed = marks.len() > 0;
+  while changed {
+    changed = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if is_marked(marks, ins.result) && !ins.args.all((a: i32): bool => arm_apart(f, lay, defs, marks, a)) {
+          marks = marks.with(ins.result, false);
+          changed = true;
+        }
+        for pos in 0..ins.args.len() {
+          let a = ins.args[pos];
+          if is_marked(marks, a) && !is_marked(marks, ins.result) && !field_read_apart(f, lay, ins, pos, f.values[a]) {
+            marks = marks.with(a, false);
+            changed = true;
+          }
+        }
+        let base = ssasem.update_base(ins);
+        if is_marked(marks, base) {
+          marks = marks.with(base, false);
+          changed = true;
+        }
+      }
+      let v = ssa.term_operand(b.term);
+      if is_marked(marks, v) {
+        marks = marks.with(v, false);
+        changed = true;
+      }
+    }
+  }
+  marks
+}
+
+function joins_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], phi: ssa.SInst): bool {
+  for a in phi.args {
+    if flat_read(f, lay, defs, a).r >= 0 || a >= 0 && a < defs.len() && defs[a].kind_tag == ssa.PhiIns {
+      return semscalarreturn.laid_parts(f, f.values[phi.result]).len() > 0;
+    }
+  }
+  false
+}
+
+function arm_apart(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], marks: bool[], a: i32): bool {
+  if is_marked(marks, a) || flat_read(f, lay, defs, a).r >= 0 {
+    return true;
+  }
+  let d = ssa.copy_source(defs, a);
+  d.kind_tag == ssa.VariantNewSem || d.kind_tag == ssa.RecordNewSem && ssasem.update_base(d) < 0
 }
 
 function without_field(lay: Layout, fl: FieldRef): Layout {
@@ -3614,26 +3754,24 @@ function without_field(lay: Layout, fl: FieldRef): Layout {
   Layout { ...lay, list: lay.list.with(fl.r, Relay { ...r, flat: r.flat.with(fl.i, false) }) }
 }
 
-// The layout of the records keeping a laid-out field: each such field becomes
+// The layout of the records and variants keeping a laid-out field: each such field becomes
 // one field per part, named after it.
 function settled(lay: Layout): Layout {
   let list: Relay[] = [];
-  let keys: string[] = [];
   for r in lay.list {
     if util.any_true(r.flat) {
       list = list.append(laid_relay(r));
-      keys = keys.append(r.key);
     }
   }
-  Layout { keys: util.name_index(keys), list: list }
+  layout_of(list)
 }
 
 function laid_relay(r: Relay): Relay {
   let fields: semrecords.Field[] = [];
   let at: i32[] = [];
-  for i in 0..r.old.fields.len() {
+  for i in 0..r.old.len() {
     at = at.append(fields.len());
-    let fl = r.old.fields[i];
+    let fl = r.old[i];
     if !r.flat[i] {
       fields = fields.append(fl);
       continue;
@@ -3642,14 +3780,13 @@ function laid_relay(r: Relay): Relay {
       fields = fields.append(semrecords.Field { name: fl.name + "$" + util.i32_to_string(k), ty: r.parts[i][k] });
     }
   }
-  Relay { ...r, laid: semrecords.Record { ...r.old, fields: fields, declared: r.old.fields, checked: false }, at: at }
+  Relay { ...r, laid: fields, at: at }
 }
 
 function touches(f: ssasem.Func, lay: Layout): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      let built = ins.kind_tag == ssa.RecordNewSem && laid_index(lay, f.values[ins.result]) >= 0;
-      if built || read_field(f, lay, ins).r >= 0 {
+      if built_index(f, lay, ins) >= 0 || read_field(f, lay, ins).r >= 0 {
         return true;
       }
     }
@@ -3660,14 +3797,59 @@ function touches(f: ssasem.Func, lay: Layout): bool {
 function relaid(f0: ssasem.Func, lay: Layout): ssasem.Func {
   let f = f0;
   let sites = Sites { funcs: [], modes: [], ix: util.name_index([]), split: [], lay: lay };
+  let joined = phis_apart(f, lay, ssa.inst_defs(f.graph));
   if has_sites(f, sites) {
-    f = split_calls(f, sites, flat_reads(f, lay));
+    f = split_calls(f, sites, flat_reads(f, lay, joined));
   }
-  read_laid(f, lay)
+  read_laid(joined_parts(f, joined), lay)
 }
 
-function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
-  let out = __alloc_bool(f.graph.nvals);
+// The function with each phi of `joined` as one phi for each part. Each arm is
+// taken apart at the end of its block. `slot`, `parts` and `payloads` give the
+// parts of each such phi.
+function joined_parts(f0: ssasem.Func, joined: bool[]): Reads {
+  let rd = Reads { f: f0, slot: __alloc_i32(f0.graph.nvals), parts: [], payloads: [] };
+  if !util.any_true(joined) {
+    return rd;
+  }
+  let defs = ssa.inst_defs(f0.graph);
+  let at = ssa.block_positions(f0.graph);
+  let tails = f0.graph.blocks.map((_: ssa.SBlock): ssa.SInst[] => []);
+  let heads: ssa.SInst[][] = [];
+  for b in f0.graph.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if !is_marked(joined, ins.result) {
+        insts = insts.append(ins);
+        continue;
+      }
+      let ty = f0.values[ins.result];
+      rd = part_values(rd, ins.result, semscalarreturn.laid_parts(f0, ty), semscalarreturn.option_payload(f0, ty));
+      let ids = rd.parts[rd.parts.len() - 1];
+      let arms: i32[][] = [];
+      for k in 0..ins.args.len() {
+        let taken = semscalarreturn.value_parts(rd.f, ins.args[k], ty, defs);
+        let from = at[b.preds[k]];
+        rd = Reads { ...rd, f: taken.f };
+        tails = tails.with(from, util.append_all(tails[from], taken.insts));
+        arms = arms.append(taken.args);
+      }
+      for k in 0..ids.len() {
+        insts = insts.append(ssa.SInst { ...ins, result: ids[k], args: arms.map((arm: i32[]): i32 => arm[k]), counted: false });
+      }
+    }
+    heads = heads.append(insts);
+  }
+  let blocks: ssa.SBlock[] = [];
+  for i in 0..heads.len() {
+    blocks = blocks.append(ssa.SBlock { ...f0.graph.blocks[i], insts: util.append_all(heads[i], tails[i]) });
+  }
+  Reads { ...rd, f: ssasem.Func { ...rd.f, graph: ssa.SFunc { ...rd.f.graph, blocks: blocks } } }
+}
+
+// The reads of laid-out fields, and the phis of `joined`.
+function flat_reads(f: ssasem.Func, lay: Layout, joined: bool[]): bool[] {
+  let out = if joined.len() > 0 { joined } else { __alloc_bool(f.graph.nvals) };
   for b in f.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f, lay, ins);
@@ -3683,8 +3865,9 @@ function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
 // becomes one read per part, and each read taking it apart reads its parts.
 struct Reads { f: ssasem.Func, slot: i32[], parts: i32[][], payloads: typeinfo.Type[][] }
 
-function read_laid(f0: ssasem.Func, lay: Layout): ssasem.Func {
-  let rd = Reads { f: f0, slot: __alloc_i32(f0.graph.nvals), parts: [], payloads: [] };
+function read_laid(rd0: Reads, lay: Layout): ssasem.Func {
+  let f0 = rd0.f;
+  let rd = Reads { ...rd0, slot: rd0.slot.concat(__alloc_i32(f0.graph.nvals - rd0.slot.len())) };
   for b in f0.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f0, lay, ins);
@@ -3738,25 +3921,61 @@ function field_reads(r: Relay, i: i32, rd: Reads, ins: ssa.SInst): ssa.SInst[] {
   let out: ssa.SInst[] = [];
   for k in 0..ids.len() {
     let at = r.at[i] + k;
-    out = out.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: ids[k], args: ins.args, imm: at, str: r.laid.fields[at].name, counted: false });
+    let name = if ins.kind_tag == ssa.VariantGetSem { ins.str } else { r.laid[at].name };
+    out = out.append(ssa.SInst { ...ins, result: ids[k], imm: at, str: name, counted: false });
   }
   out
 }
 
-function with_laid_records(f: ssasem.Func, lay: Layout): ssasem.Func {
-  let list: semrecords.Record[] = [];
-  let changed = false;
-  for rec in f.records.list {
-    let r = laid_index(lay, rec.ty);
+// The tables of a function or of a module. `changed` is set when `lay` lays
+// out an entry of them. `records_out` and `enums_out` have a place for the ids
+// of the entries that no layout names.
+pub struct Shapes { records: semrecords.Records, enums: semrecords.Enums, changed: bool, records_out: i32[], enums_out: i32[] }
+
+// The tables with each record and each variant that `lay` lays out.
+pub function laid_shapes(records: semrecords.Records, enums: semrecords.Enums, lay: Layout, own records_out: i32[], own enums_out: i32[]): Shapes {
+  let recs = records.list;
+  let relaid_records = false;
+  for i in 0..recs.len() {
+    if semrecords.place_of(records_out, records.ids[i]) >= 0 {
+      continue;
+    }
+    let rec = recs[i];
+    let r = box_index(lay, rec.ty, "");
     if r >= 0 {
-      list = list.append(lay.list[r].laid);
-      changed = true;
+      recs = recs.with(i, semrecords.Record { ...rec, fields: lay.list[r].laid, declared: if rec.declared.len() > 0 { rec.declared } else { rec.fields }, checked: false });
+      relaid_records = true;
     } else {
-      list = list.append(rec);
+      records_out = semrecords.with_place(records_out, records.ids[i], 0);
     }
   }
-  if !changed {
-    return f;
+  let es = enums.list;
+  let relaid_enums = false;
+  for i in 0..es.len() {
+    if semrecords.place_of(enums_out, enums.ids[i]) >= 0 {
+      continue;
+    }
+    if lay.types.find(es[i].ty) >= 0 {
+      es = es.with(i, laid_enum(es[i], lay));
+      relaid_enums = true;
+    } else {
+      enums_out = semrecords.with_place(enums_out, enums.ids[i], 0);
+    }
   }
-  ssasem.Func { ...f, records: semrecords.records_of(list), schema_checked: false }
+  Shapes {
+    records: if relaid_records { semrecords.Records { ...records, list: recs, start: semrecords.own_start() } } else { records },
+    enums: if relaid_enums { semrecords.Enums { ...enums, list: es, start: semrecords.own_start() } } else { enums },
+    changed: relaid_records || relaid_enums,
+    records_out: records_out,
+    enums_out: enums_out,
+  }
+}
+
+function laid_enum(e: semrecords.Enum, lay: Layout): semrecords.Enum {
+  let variants: semrecords.Variant[] = [];
+  for v in e.variants {
+    let r = box_index(lay, e.ty, v.name);
+    variants = variants.append(if r >= 0 { semrecords.Variant { ...v, fields: lay.list[r].laid } } else { v });
+  }
+  semrecords.own_checked_enum(semrecords.Enum { ...e, variants: variants })
 }

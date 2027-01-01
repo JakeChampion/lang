@@ -1,0 +1,49 @@
+// Tests of the opaque handles of std/android/native_window and std/jni that
+// need no device: the window, the object reference and the jvalue array.
+import "std/android/native_window";
+import "std/jni";
+import "std/test";
+
+function test_no_window(): test.TestOutcome {
+  let w = native_window.none();
+  test.assert_true(w.is_none() && w.raw() == 0 as usize)
+}
+
+function test_window_from_a_pointer(): test.TestOutcome {
+  let w = unsafe { native_window.from_raw(4096 as usize) };
+  test.assert_true(!w.is_none() && w.raw() == 4096 as usize)
+}
+
+function test_null_object(): test.TestOutcome {
+  test.assert_true(jni.null().is_null() && jni.null().raw() == 0 as usize)
+}
+
+function test_object_from_a_reference(): test.TestOutcome {
+  let o = unsafe { jni.object_from_raw(77 as usize) };
+  let kept = unsafe { jni.global_from_raw(78 as usize) };
+  test.assert_true(!o.is_null() && o.raw() == 77 as usize && kept.object().raw() == 78 as usize)
+}
+
+function test_no_arguments(): test.TestOutcome {
+  test.assert_eq(jni.no_args().raw(), 0 as usize)
+}
+
+function test_argument_slots(): test.TestOutcome {
+  let args = jni.jvalues([jni.Int(5), jni.Ref(jni.null())]);
+  let with_object = jni.jvalue_set_object(args, 1, unsafe { jni.object_from_raw(77 as usize) });
+  let first = unsafe { __load_i64(with_object.raw()) };
+  let second = unsafe { __load_i64(with_object.raw() + 8 as usize) };
+  jni.free_args(with_object);
+  test.assert_true(first == 5i64 && second == 77i64)
+}
+
+function main(): i32 {
+  let r = test.new("std/android/native_window and std/jni handles");
+  r = r.it("none is the window that is not there", test_no_window);
+  r = r.it("unsafe code makes a window from a pointer", test_window_from_a_pointer);
+  r = r.it("null is the null reference", test_null_object);
+  r = r.it("unsafe code makes an object from a reference", test_object_from_a_reference);
+  r = r.it("no_args is the null jvalue array", test_no_arguments);
+  r = r.it("a jvalue array keeps a number and an object", test_argument_slots);
+  r.finish()
+}

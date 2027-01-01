@@ -111,17 +111,41 @@ More than one process checks a large module, and on a native target more than on
 `-jobs N` sets the largest count. The default is the count of the processors, and not more than 4.
 
 The checker divides the functions into parts of almost equal numbers of statements.
-The parent process annotates the module during the checks of the functions, and it computes the ownership facts alone.
+The parent process annotates the module during the checks of the functions.
+
+Then a worker checks the ownership rules and the instances of the generic functions, and it divides the ownership rules between more workers.
+The parent runs the `prepare` phase at the same time, because those steps need the types only.
+It reports nothing before the worker ends, so the diagnostics keep their order.
+In the phase table, the wait for that worker is in `prepare`.
+An instance that the limits refuse can have no end, so the parent then waits before `prepare`.
+
 A worker returns only diagnostics. The parent puts them in the order of the functions, and `TestSelfHostJobsKeepTheDiagnostics` checks this.
 
 The emitter divides the functions into parts of almost equal numbers of IR operations.
-The parent process emits the first part, and `std/worker` processes emit the other parts.
+There are at most four parts for each process, and each process takes the next part that no process has (`worker.divide_outcomes`).
+A part can take more time than its operations predict, so equal parts do not end together.
 Each process has its own heap, so the reference counts stay non-atomic.
 
 A part writes a mark in place of each label number and each table index.
 The parent merges the parts in the order of the functions and puts the final numbers in.
 Thus the output is byte-identical for each count, and `TestSelfHostJobsKeepTheOutput` checks this.
 A small module has only one part and starts no process.
+
+One self-build of `compiler/fern.fern` for `x86-64-linux` with `-jobs 4`, on a 4-core x86-64 Linux container with no other work and the certifier memo off.
+Each number is the median of five runs (2027-01-01).
+
+| Phase | One part for each process ms | Ownership beside `prepare`, and parts for the free process ms |
+| --- | --: | --: |
+| `check` | 4,800 | 3,080 |
+| `prepare` | 4,310 | 3,750 |
+| `plan` | 23,860 | 24,790 |
+| `emit` | 7,710 | 7,400 |
+| total | 43,460 | 41,980 |
+
+About 600 ms of work moves from `prepare` to `plan`, because the second compiler ends the `prepare` phase earlier.
+
+A `fork` divides the huge pages of the parent into small pages: the parent goes from 536 MB of huge pages to 20 MB during `check`.
+A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. The CPU time of `plan` did not change, so the compiler does not do this.
 
 ## Quick builds
 
@@ -507,6 +531,8 @@ Later changes on the same program, each with the same output bytes:
 | An array literal of plain values joins with less work | 41,252,240,923 | 40,904,151,771 |
 | A run of small integer literals joins one time | 39,929,110,558 | 39,545,752,051 |
 | A small integer literal in an array settles with no search | 39,866,625,339 | 39,673,124,939 |
+| The pass over the instances takes the folded consts | 32,423,867,725 | 32,282,781,875 |
+| A walk of the pairing pass finds the readers of a function one time | 33,044,279,406 | 32,806,298,693 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.
@@ -542,6 +568,34 @@ Ownership certification keeps a memo of each block in its rounds.
 It copied the inputs of each block in each round and compared them with the memo.
 A mark on each block whose inputs change now replaces the copy and the compare.
 The fixed checker compile went from 62,567,352,552 to 62,053,642,023 instructions (-0.82%) at main `8979d4f8cf`.
+
+### Monomorphization and the semantic plan (2027-01-01)
+
+The base is main `dce5b31327`, and the input is `compiler/drivers/checker_run.fern` of that commit for `x86-64-linux`.
+`valgrind --tool=callgrind` counts the instructions of one compile with `-jobs 1` and the certifier memo off.
+Each compiler is built with `-g`. The output bytes are the same in each row.
+
+| Change | Before | After |
+| --- | --: | --: |
+| Monomorphization keeps a function that no generic type reaches, and one analysis verifies each produced graph | 70,856,729,682 | 68,335,620,027 |
+| The plan makes a liveness flow only when it reads it, and one match finds the schemas of a type | 68,335,620,027 | 68,099,966,776 |
+| An id tells a pass that it read a schema before | 68,099,966,776 | 67,123,050,262 |
+| The struct and enum passes also keep a function that only calls a generic function | 67,123,050,262 | 66,826,855,821 |
+
+The four changes remove 5.69% of the instructions.
+
+The layout passes also skip the entries of a schema table that they read before.
+With that change, on a later main, one compile goes from 72,055,579,406 to 67,589,960,769 instructions (-6.2%).
+
+These trials gained less than 0.3%, so the code does not have them:
+
+| Trial | Change in instructions |
+| --- | ---: |
+| The same ids in `semsource.with_flat_records` | -0.14% |
+| `semthread` uses the analysis of its last round again | -0.08% |
+| `seminline` and `semdead` leave earlier when they have no candidate | -0.07% |
+| `seminline` skips a function that cannot return a word that the caller reads | -0.05% |
+| `semsink` skips `sink_rereads` when no call lends a parent value | -0.01% |
 
 ## Priorities
 

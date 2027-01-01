@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestArm64ExitCode(t *testing.T) {
@@ -8284,10 +8286,10 @@ func TestArm64EprintExit(t *testing.T) {
 }
 
 func TestArm64TcpListen(t *testing.T) {
-	_, code := compileAndRunArm64(t, `function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+	_, code := compileAndRunArm64(t, e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+    let fd: Socket = net_listen_any(0);
     if (fd.fd < 0) { return 1; }
-    tcp_close(fd);
+    net_close(fd);
     return 42;
 }`)
 	if code != 42 {
@@ -9240,8 +9242,9 @@ function main(): i32 {
 }
 
 func TestArm64WriteFileOk(t *testing.T) {
-	src := `function main(): i32 {
-    match (write_file("out.txt", "wrote it\n")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("out.txt", "wrote it\n")) {
         Err(_) => { return 1; },
         Ok(_) => { return 0; }
     }
@@ -9263,7 +9266,7 @@ func TestArm64WriteFileOk(t *testing.T) {
 func TestArm64ReadWriteFileRoundtrip(t *testing.T) {
 	src := `import "std/filesystem";
 function main(): i32 {
-    match (write_file("rt.txt", "round trip")) {
+    match (filesystem.write("rt.txt", "round trip")) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }

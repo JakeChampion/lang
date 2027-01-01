@@ -23,11 +23,13 @@ function flag(on: bool): i32 {
   }
   return 0;
 }
-pub function make(ctx: usize): i32 {
+pub function make(raw: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let Some(v) = voice.new(ctx) else { return 0; };
   return 1;
 }
-pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
+pub function act(raw: usize, l: usize, h: usize, op: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let v = of(l, h);
   if (op == 0) { return flag(voice.say(ctx, v, "Hello there.")); }
   if (op == 1) {

@@ -1,8 +1,18 @@
-// tcp_close consumes its Socket, so a read of the Socket after the close
+// net.close consumes its Socket, so a read of the Socket after the close
 // is refused at the close.
 
+import "std/net";
+import "std/result";
+
+function listener(): Socket {
+  let Ok(s) = net.listen_with(0, net.listen_options()) else {
+    exit(1);
+  };
+  return s;
+}
+
 function main(): i32 {
-    let ls: Socket = tcp_listen(0);
-    let closed: i32 = tcp_close(ls);
-    return tcp_local_port(ls) + closed;
+  let ls = listener();
+  let _ = net.close(ls);
+  return net.local_port(ls).unwrap_or(0);
 }

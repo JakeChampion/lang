@@ -10,6 +10,7 @@
 // record when it closes. A leaf block keeps no copy of its text: it holds a
 // range of line segments, and each segment is a range of the source.
 import "core/map";
+import "std/builder";
 import "std/markdown/refs";
 import "std/markdown/tags";
 import "std/markdown/table_row";
@@ -550,17 +551,16 @@ function grow(st: i32[]): i32[] {
 
 // The text of the segments `from` to `to`, a line feed after each line.
 pub function seg_text(src: u8[], segs: i64[], from: i32, to: i32): u8[] {
-  let b = buf_new(64);
+  let b = builder.new(64);
   for k in from..to {
     let s = segs[k];
     for _ in 0..seg_pad(s) {
-      buf_push_byte(b, 32);
+      b.push_byte(32);
     }
-    buf_push_bytes_range(b, src, seg_start(s), seg_end(s));
-    buf_push_byte(b, 10);
+    b.push_bytes_range(src, seg_start(s), seg_end(s));
+    b.push_byte(10);
   }
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  let out = b.take_bytes();
   out
 }
 
@@ -876,18 +876,17 @@ function without_nul(s: u8[]): u8[] {
   if __memchr_bytes(s, 0, 0) < 0 {
     return s;
   }
-  let b = buf_new(s.len() + 16);
+  let b = builder.new(s.len() + 16);
   let from = 0;
   let i = __memchr_bytes(s, 0, 0);
   while i >= 0 {
-    buf_push_bytes_range(b, s, from, i);
-    buf_push(b, "�");
+    b.push_bytes_range(s, from, i);
+    b.push("�");
     from = i + 1;
     i = __memchr_bytes(s, 0, from);
   }
-  buf_push_bytes_range(b, s, from, s.len());
-  let out = buf_take_bytes(b);
-  buf_free(b);
+  b.push_bytes_range(s, from, s.len());
+  let out = b.take_bytes();
   out
 }
 

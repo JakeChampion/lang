@@ -3,6 +3,7 @@ import "std/envflag";
 import "std/number_parse";
 import "std/string";
 import "std/i64";
+import "core/cmp";
 
 pub function arity_message(subject: string, want: i32, got: i32, unit: string): string {
   let units = unit;
@@ -513,7 +514,15 @@ pub function distinct(names: string[]): string[] {
   seen.names
 }
 
-// A name index for each scope around a point, the innermost in `top`.
+// The number of names that fill the layer above `below` other layers. An add
+// copies its layer when another scope shares it, and a lookup reads each
+// layer. So the size of a layer grows with the number of the layers.
+pub function layer_room(below: i32): i32 {
+  32 + 16 * below
+}
+
+// A name index for each scope around a point, the innermost in `top`. A scope
+// with many names has more than one.
 pub struct NameLayers { below: NameIndex[], top: NameIndex }
 
 pub function name_layers(names: string[]): NameLayers {
@@ -553,11 +562,17 @@ pub function (l: NameLayers) entered(names: string[]): NameLayers {
 }
 
 pub function (l: NameLayers) added(name: string): NameLayers {
+  if l.top.names.len() >= layer_room(l.below.len()) {
+    return l.entered([name]);
+  }
   NameLayers { below: l.below, top: l.top.added(name) }
 }
 
 // `l` with `names` in its innermost scope, for a caller that gives up `l`.
 pub function layers_grown(own l: NameLayers, names: string[]): NameLayers {
+  if l.top.names.len() >= layer_room(l.below.len()) {
+    return l.entered(names);
+  }
   let top = l.top;
   for name in names {
     top = grown(top, name);
@@ -1202,22 +1217,27 @@ pub function verify_on(): bool {
   }
 }
 
-pub function certify_mode(): i32 {
+// What a build does with the findings of the certifier. `CertifyRefuse` stops
+// the build, and `CertifyMutate` also tests the certifier on changed bodies.
+@derive(cmp.Eq)
+pub enum CertifyMode { CertifyOff, CertifyReport, CertifyRefuse, CertifyMutate }
+
+pub function certify_mode(): CertifyMode {
   match debug_env("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY") {
     Some(v) => {
       if v == "report" {
-        return 1;
+        return CertifyReport;
       }
       if v == "mutate" {
-        return 3;
+        return CertifyMutate;
       }
       if !envflag.value_on(v) {
-        return 0;
+        return CertifyOff;
       }
-      return 2;
+      return CertifyRefuse;
     },
     None => {
-      return 2;
+      return CertifyRefuse;
     }
   }
 }

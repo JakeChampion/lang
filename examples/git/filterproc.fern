@@ -7,6 +7,7 @@ import "std/array";
 import "std/errno";
 import "std/process";
 import "std/result";
+import "std/option";
 import "std/signal";
 import "std/workdir";
 import "./objects";
@@ -115,7 +116,8 @@ function caps_of(p: Processes, cmd: string): i32 {
 
 // The line of `wait_or_whine` of git for a child that a signal stopped.
 function died(cmd: string, sig: i32): string[] {
-  if sig == 0 || sig == signal.SIGINT || sig == signal.SIGQUIT || sig == signal.SIGPIPE {
+  let by = signal.of(sig);
+  if by.is_none() || by == Some(signal.SIGINT) || by == Some(signal.SIGQUIT) || by == Some(signal.SIGPIPE) {
     return [];
   }
   ["error: " + cmd + " died of signal " + sig.to_string() + "\n"]
