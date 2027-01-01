@@ -402,11 +402,17 @@ function row_buttons(l: ui.Layout, v: View, on: bool): Button[] {
   ]
 }
 
+// The words of the screen, which are in capital letters, as a sentence.
 function spoken_of(label: string): string {
   if label == "GO ON" {
     return "Go on";
   }
   label.take(1) + label.drop(1).to_ascii_lower()
+}
+
+// The lines of a page as sentences.
+function spoken_lines(all: string[]): string {
+  all.map((line: string): string => spoken_of(line)).join(". ")
 }
 
 function play_buttons(w: i32, h: i32, v: View): Button[] {
@@ -565,14 +571,14 @@ function spoken_bar(v: View): string {
   if v.ghost.len() > 0 {
     out += f", the other game has {ghost_now(v).score}";
   }
-  out.to_ascii_lower()
+  spoken_of(out)
 }
 
 function play_items(w: i32, h: i32, v: View): android.AccessItem[] {
   let l = layout_of(w, h, v);
   let out = [item(TEXT, look.Rect { x: l.x0, y: l.bar_y, w: l.side, h: l.y0 - l.bar_y }, spoken_bar(v), 0)];
   if let Some(c) = card(v) {
-    return out.append(item(TEXT + 1, look.Rect { ...l.card, h: l.on_card(0).y - l.card.y }, c.head.to_ascii_lower(), 0));
+    return out.append(item(TEXT + 1, look.Rect { ...l.card, h: l.on_card(0).y - l.card.y }, spoken_of(c.head), 0));
   }
   out = out.concat(row_items(l, v.game.now.cells));
   if !can_swipe(v) {
@@ -593,10 +599,10 @@ function spoken_page(v: View): string {
     return "A code that opens this game on a different phone";
   }
   if v.page == SHARED {
-    return "A shared game. " + shared_lines(v).join(". ").to_ascii_lower();
+    return "A shared game. " + spoken_lines(shared_lines(v));
   }
   if v.page == DUEL {
-    return duel_lines(v).join(". ").to_ascii_lower();
+    return spoken_lines(duel_lines(v));
   }
   ""
 }
