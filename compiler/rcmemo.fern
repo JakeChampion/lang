@@ -268,14 +268,19 @@ pub function branched(m: Memo): Memo {
   Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) }
 }
 
-// What a branched memo gives to the memo that it came from.
+// What a branched memo gives to the memo that it came from. `branch_of` frees
+// the buffers of the branched memo.
 pub struct Branch { adds: u8[], hits: i32, misses: i32 }
 
 pub function branch_of(m: Memo): Branch {
   if !m.on {
     return Branch { adds: [], hits: 0, misses: 0 };
   }
-  Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) }
+  let out = Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
+  buf_free(m.adds);
+  buf_free(m.hits);
+  buf_free(m.misses);
+  out
 }
 
 pub function join_branch(m: Memo, b: Branch): () {
