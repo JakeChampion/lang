@@ -184,7 +184,7 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], envp: strin
   if rc < 0 {
     process.fail_child(status, "session", -rc);
   }
-  process.exec_in_or_fail(paths, argv, envp, dir, status);
+  process.exec_or_fail(paths, argv, envp, dir, status);
 }
 ```
 
