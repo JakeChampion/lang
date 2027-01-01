@@ -33228,7 +33228,7 @@ function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own m
         matched = lu_pattern_values(pat, tuple.elements[i], matched);
       },
       ast.TupleElem(inner) => {
-        matched = lu_pattern_values(astbuild.p_tuple(inner), tuple.elements[i], matched);
+        matched = lu_pattern_values(astbuild.p_tuple(inner, ""), tuple.elements[i], matched);
       },
       ast.DiscardElem | ast.LiteralElem(_) => {}
     }
