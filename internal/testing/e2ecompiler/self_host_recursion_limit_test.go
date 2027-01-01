@@ -27,14 +27,16 @@ function main(): i32 {
 `
 
 // The limit of fern -interp. The Go oracle has its own, interp.MaxCallDepth,
-// because one Fern call takes about 11 KB of its host stack.
+// because one Fern call takes about 11 KB of its host stack. The stack of one
+// call depends on the compiler that built the interpreter, so these tests use
+// the CLI that the current compiler builds.
 const selfHostMaxCallDepth = 500000
 
 // Each interpreter stops a recursion at its limit with the cause line, the
 // number of active calls and the call site, and with status 134. It does not
 // end with a stack overflow of its host. A recursion below the limit runs.
 func TestRecursionLimitInterpreters(t *testing.T) {
-	cli := buildSelfHostCLI(t)
+	cli := e2eharness.SelfBuiltCLI(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
 	write := func(fn string, depth int) string {
 		src := filepath.Join(t.TempDir(), "main.fern")
@@ -48,7 +50,7 @@ func TestRecursionLimitInterpreters(t *testing.T) {
 		limit int
 		run   func(src string) *exec.Cmd
 	}{
-		{"self-host", selfHostMaxCallDepth, func(src string) *exec.Cmd { return runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib) }},
+		{"self-host", selfHostMaxCallDepth, func(src string) *exec.Cmd { return exec.Command(cli, "-interp", src, e2eharness.SelfHostStdlibRoot(t)) }},
 		{"oracle", interp.MaxCallDepth, func(src string) *exec.Cmd { return exec.Command(oracle, "-interp", src) }},
 	} {
 		// The self-host interpreter tests a name that starts with two
@@ -89,7 +91,7 @@ func TestSelfHostREPLRecursionLimit(t *testing.T) {
 		"> ",
 		"",
 	}, "\n")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-repl", e2eharness.SelfHostStdlibRoot(t))
+	cmd := exec.Command(e2eharness.SelfBuiltCLI(t), "-repl", e2eharness.SelfHostStdlibRoot(t))
 	cmd.Stdin = strings.NewReader(in)
 	out, err := cmd.CombinedOutput()
 	if err != nil || string(out) != want {
