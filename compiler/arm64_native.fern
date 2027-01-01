@@ -9579,6 +9579,9 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   let pf_syms: string[] = [];
   let pf_kinds: Arm64SymbolFixup[] = [];
   let section = 0;
+  // The instruction lines that have no operand fault. The faults of a line
+  // depend on its text alone.
+  let sound = util.name_index([]);
   let nl_cnt = Arm64NumericLabels { names: [], counts: [] };
   let srcn = src.len();
   let pos = 0;
@@ -9727,12 +9730,15 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       }
     }
     let lmem = arm64_gas_line_mem(ops);
-    let faults = arm64_gas_line_faults(mnem, ops, lmem);
-    if faults.len() > 0 {
-      for fault in faults {
-        p = Arm64GasProg { ...p, unknown: p.unknown.append(fault) };
+    if !sound.has(line) {
+      let faults = arm64_gas_line_faults(mnem, ops, lmem);
+      if faults.len() > 0 {
+        for fault in faults {
+          p = Arm64GasProg { ...p, unknown: p.unknown.append(fault) };
+        }
+        continue;
       }
-      continue;
+      sound = util.grown(sound, line);
     }
     if mnem == "ldr" && util.index_of_sub(rest, "=") >= 0 {
       if ops.len() != 2 {
