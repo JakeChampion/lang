@@ -11422,7 +11422,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 })
   } else {
     let owner = ast.ExprIdent(ast.ExprIdent { name: sl.enum_owner, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
-    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false })
+    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false, obj_ty: "" })
   };
   Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" })
 }
@@ -22462,7 +22462,7 @@ function display_rewrite(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr
   }
   let ln = expr_line(c.args[0]);
   let cl = expr_col(c.args[0]);
-  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true });
+  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: "" });
   [ast.ExprCall(ast.ExprCall { callee: callee, args: [], line: ln, col: cl, type_args: [], ty: "string" })]
 }
 
@@ -27263,14 +27263,14 @@ function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option
   let col = expr_col(fr.iter);
   let subject = fr.iter;
   if sub.via_iter {
-    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" });
+    subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: fr.iter, field: "iter", line: line, col: col, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: line, col: col, type_args: [], ty: "" });
   }
   Some(rangeloops.iterator_loop(fr, subject, col))
 }
 
 function probe_method(t: typeinfo.Type, name: string, s: Scope): typeinfo.Type {
   let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__for_iter", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   check_expr(call, s.bind("__for_iter", t))
 }
 
@@ -29956,7 +29956,7 @@ function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclD
       }
       field = d.fields[i];
     }
-    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: "" });
     if b.nested.len() > 0 {
       defs = ocl_destr_defs(b.nested[0], part, defs);
     } else {
@@ -53094,7 +53094,17 @@ function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Ty
     }
   }
   member = s.resolved_member(member, receiver);
-  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: receiver_spelling(receiver) }), ty: ft, known: true }
+}
+
+// The spelling of the type t of a receiver, for the monomorphiser. A declared
+// type parameter has its name. A type with an unknown part has no spelling.
+function receiver_spelling(t: typeinfo.Type): string {
+  let named = named_tparams(t);
+  if type_contains_unknown(named) {
+    return "";
+  }
+  typeinfo.spelling(named)
 }
 
 // annotate_read is annotate_typed for a value that no destination settles
@@ -54921,7 +54931,7 @@ function vb_tuple_elems(e: ast.Expr, n: i32): ast.Expr[] {
   let out: ast.Expr[] = [];
   for i in 0..n {
     if let ast.ExprIdent(id) = e {
-      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false }));
+      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" }));
     } else {
       out = out.append(ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }));
     }
@@ -56336,7 +56346,7 @@ function qualified_variant_ref(id: ast.ExprIdent, want: typeinfo.Type, s: Scope)
   if member.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { ...id, name: s.settled_variant(id.name) });
   }
-  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false })
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { ...id, name: du.name, ty: "" }), field: member, line: id.line, col: id.col, ty: "", const_read: false, display: false, obj_ty: "" })
 }
 
 function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util.NameIndex): ast.Expr {
@@ -70868,7 +70878,7 @@ function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
   if want.is_tuple {
     let elems: ast.Expr[] = [];
     for i in 0..want.args.len() {
-      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false });
+      let part: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: e, field: util.i32_to_string(i), line: expr_line(e), col: expr_col(e), ty: "", const_read: false, display: false, obj_ty: "" });
       elems = elems.append(lit_float_read(part, want.args[i]));
     }
     return ast.ExprTuple(ast.ExprTuple { elements: elems, line: expr_line(e), col: expr_col(e) });

@@ -67,7 +67,7 @@ pub struct ExprStructLit { type_name: string, field_names: string[], field_lines
 
 // display marks a `to_string` callee that binds through `cmp.Display`: an
 // f-string part, or the argument of `print`, `write` or `eprint`.
-pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: bool, display: bool }
+pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: bool, display: bool, obj_ty: string }
 
 // A parse error, or a mark where the parser has no node. A mark has no
 // code.

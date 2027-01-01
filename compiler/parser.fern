@@ -2119,7 +2119,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         p = qr_p;
         base = qr_expr;
       } else {
-        base = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false });
+        base = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false, obj_ty: "" });
       }
     } else if p.peek_keyword() == "as" {
       let asline = p.peek_line();
@@ -2429,7 +2429,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
           if failed {
             return (pe, p);
           }
-          let shown: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true });
+          let shown: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true, obj_ty: "" });
           piece = astbuild.e_call_at(shown, no_args, f.line, f.col);
         }
         if !has {
