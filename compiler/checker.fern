@@ -12178,7 +12178,19 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
     }
     mi += 1;
   }
-  MethodBinding { names: w.names, types: w.types, full: full }
+  let types = w.types;
+  for k in 0..rb.types.len() {
+    if is_poly_int(rb.types[k]) && is_float(types[k]) && !literal_receiver(c, s) {
+      types = types.with(k, rb.types[k]);
+    }
+  }
+  MethodBinding { names: w.names, types: types, full: full }
+}
+
+// literal_receiver is true for a method call on a value of number literals. An
+// integer literal in that value can become a float. One in a local can not.
+function literal_receiver(c: ast.ExprCall, s: Scope): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee { literal_tier(fa.obj, s) > 0 } else { false }
 }
 
 // receiver_binding binds the type variables of msig from the written type
@@ -58945,6 +58957,10 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
         }
       }
       if float || lit_float_group(out, ids) {
+        if lit_int_part_group(out, ids) {
+          // An integer local does not take a float, so the call is an error.
+          return (none, st, false, no_names, no_types);
+        }
         out = lit_mark_float(out, k);
       }
       out = lit_link(out, ids);
@@ -60617,6 +60633,16 @@ function lit_opened_float(st: LitInfer, e: ast.Expr, s: Scope): bool {
   k >= 0 && is_float(st.width_types[st.width[lit_find(st, k)]])
 }
 
+// direct_method_call is true for a method call.
+function direct_method_call(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(_) = c.callee {
+      return true;
+    }
+  }
+  false
+}
+
 function plain_call(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(_) = c.callee {
@@ -61697,7 +61723,7 @@ function lit_float_group(st: LitInfer, ids: i32[]): bool {
 // lit_local_beside_float is true when the group r holds an integer literal
 // local and the group f is a float. An integer local does not become a float.
 function lit_local_beside_float(st: LitInfer, r: i32, f: i32): bool {
-  st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_local(st, r)
+  st.width[r] == LIT_OPEN_WIDTH && is_float(st.width_types[st.width[f]]) && lit_group_holds_part(st, r)
 }
 
 // lit_local_beside_typed_float is true when the group r holds an integer
@@ -63408,7 +63434,10 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     return true;
   }
   let t = check_expr(operand, s);
-  if open_literal_call(operand, s) || numeric_literal_kind(operand) != NoLiteral {
+  if numeric_literal_kind(operand) != NoLiteral {
+    return is_float(want) || is_integer(t);
+  }
+  if open_literal_call(operand, s) {
     return if is_integer(want) { is_integer(t) } else { is_float(t) };
   }
   type_eq(t, want)
@@ -66284,6 +66313,14 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
       return st;
     }
     let hi = util.index_of_str(hn, tp);
+    if !ctor && is_float(bt[bi]) {
+      let own = if hi >= 0 { ht[hi] } else { typevar_part(rref, recv, tp).unwrap_or(t_unknown("no argument of the receiver")) };
+      if is_integer(own) || lit_open_int_group(own, st) {
+        // An integer literal local does not become a float.
+        types = types.append(if is_integer(own) { settled_literal(own) } else { typeinfo.t_i32() });
+        continue;
+      }
+    }
     let parts = hi >= 0 && settled_type(bt[bi]) && number_change_alone(ht[hi], bt[bi]);
     if !settled_number(bt[bi]) && !parts {
       return st;
@@ -68270,6 +68307,12 @@ function lit_call_keeps_int(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: Li
   false
 }
 
+// lit_int_part_group is lit_int_local_group that also takes a part of a local
+// of composite literals.
+function lit_int_part_group(st: LitInfer, ids: i32[]): bool {
+  ids.any((k: i32): bool => k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_part(st, lit_find(st, k)))
+}
+
 // lit_int_local_group is true when a group of ids is an integer group that
 // holds a local.
 function lit_int_local_group(st: LitInfer, ids: i32[]): bool {
@@ -68560,6 +68603,13 @@ function lit_group_holds_local(st: LitInfer, r: i32): bool {
     }
   }
   false
+}
+
+// lit_group_holds_part is lit_group_holds_local that also takes a part of a
+// local of composite literals, such as `Some(3)`.
+function lit_group_holds_part(st: LitInfer, r: i32): bool {
+  lit_group_holds_local(st, r)
+    || st.places.list.any((place: LitPlace): bool => place.site.name.len() > 0 && place.site.kind != CallSite && lit_type_ids(place.held, []).any((id: i32) => lit_find(st, id) == r))
 }
 
 // lit_float_groups is t with each float part a new float group of open
@@ -70626,8 +70676,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if !is_unknown(enum_type) && !untyped_open {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
-            if open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s) {
-              open_state = open_state.with_place(lit_var_site(v), marked);
+            if open_state.okeys.len() == enum_state.okeys.len() {
+              open_state = open_state.with_lit_place(LitPlace { site: lit_var_site(v), held: marked, settles: struct_payload(call, s) });
             }
             return (s.bind(v.name, marked), open_state);
           }
@@ -70697,6 +70747,11 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (bind_stmt(stmt, s), inferred);
         }
         return (s.bind_inferred(v, lit_lambda_type(v.init, inferred_local_type(v.init, open_type, s), s, inferred.keys)), inferred);
+      }
+      if direct_method_call(v.init) && lit_float_group(sst, ids) && lit_int_part_group(sst, ids) {
+        // A receiver of integer literals does not take the float of a lambda.
+        ids = ids.filter((id: i32): bool => !lit_float_group(sst, [id]));
+        sst = lit_fix(sst, ids, typeinfo.t_i32());
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
