@@ -439,11 +439,11 @@ function suffix_needed(n: u64, base: i32): i32 {
   w
 }
 
-struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: i32 }
+struct Out { s: Settings, sfx: Suffix, w: io_buffered.BufWriter, open: bool, name: string, so: io_buffered.BufWriter, to_stdout: bool, pid: Option[process.Pid] }
 
 function out_new(s: Settings, sfx: Suffix, to_stdout: bool): Out {
   let so = gnu.out_with(65536);
-  Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: 0 }
+  Out { s: s, sfx: sfx, w: so, open: false, name: "", so: so, to_stdout: to_stdout, pid: None }
 }
 
 function out_name(own o: Out): (string, Out) {
@@ -496,7 +496,7 @@ function out_end(own o: Out): Out {
   if !o.open {
     return o;
   }
-  let ended = Out { ...o, w: io_buffered.buf_writer_new(stdout(), 0), open: false, pid: 0 };
+  let ended = Out { ...o, w: io_buffered.buf_writer_new(stdout(), 0), open: false, pid: None };
   if let Err(e) = o.w.close() {
     write_failed(o.s, o.so, o.name, e);
   }
@@ -1041,7 +1041,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     return split_round_one(s, out, input);
   }
   let ws: Writer[] = [];
-  let pids: i32[] = [];
+  let pids: Option[process.Pid][] = [];
   let names: string[] = [];
   let live: bool[] = [];
   let i = 0 as u64;
@@ -1052,7 +1052,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
     names = names.append(name);
     if s.elide {
       ws = ws.append(stdout());
-      pids = pids.append(0);
+      pids = pids.append(None);
       live = live.append(false);
     } else {
       out = out_verbose(out, name);
@@ -1215,15 +1215,15 @@ function fail(so: io_buffered.BufWriter, msg: string, status: i32): () {
   exit(status);
 }
 
-struct Piece { w: Writer, pid: i32 }
+struct Piece { w: Writer, pid: Option[process.Pid] }
 
 function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
   if !s.filter {
-    return Piece { w: open_out(name), pid: 0 };
+    return Piece { w: open_out(name), pid: None };
   }
   if target_os() == "wasi" {
     fail(so, "--filter is not supported on this system", 1);
-    return Piece { w: stdout(), pid: 0 };
+    return Piece { w: stdout(), pid: None };
   } else {
     return spawn_filter(s, so, name);
   }
@@ -1238,25 +1238,31 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   }
   let p = open_pipe(so);
   let ep = open_pipe(so);
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = process.fork();
+  if let Ok(process.InChild) = forked {
     let _ = p.r.dup_onto(0);
     if s.sigpipe_default {
       let _ = signal.default(signal.SIGPIPE);
     }
-    let rc = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
-    let _ = ep.w.write((-rc).to_string());
+    let why = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
+    let _ = ep.w.write(errno.of(why).to_string());
     exit(127);
   }
-  if pid < 0 {
-    fail(so, "fork system call failed: " + errno.text(-pid), 1);
+  if let Err(e) = forked {
+    fail(so, "fork system call failed: " + gnu.io_error_text(e), 1);
   }
   let _ = p.r.close();
   let _ = ep.w.close();
   let en = exec_errno(ep.r);
   let _ = ep.r.close();
+  let pid = match forked {
+    Ok(process.InParent(child)) => Some(child),
+    _ => None,
+  };
   if en != 0 {
-    process.wait_status(pid);
+    if let Some(child) = pid {
+      let _ = process.wait_for(child);
+    }
     fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
   Piece { w: p.w, pid: pid }
@@ -1303,28 +1309,30 @@ function with_file(envp: string[], name: string): string[] {
   out.append("FILE=" + name)
 }
 
-function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  if pid <= 0 {
-    return;
-  }
+function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: Option[process.Pid]): () {
   if target_os() != "wasi" {
-    reap(s, so, name, pid);
+    if let Some(child) = pid {
+      reap(s, so, name, child);
+    }
   }
 }
 
-function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  let st = process.wait_status(pid);
-  if st < 0 {
-    fail(so, "waiting for child process: " + errno.text(-st), 1);
-  }
-  if let Some(sig) = signal.of(st & 127) {
+function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: process.Pid): () {
+  let end = match process.wait_for(pid) {
+    Ok(e) => e,
+    Err(e) => {
+      fail(so, "waiting for child process: " + gnu.io_error_text(e), 1);
+      return;
+    },
+  };
+  if let Some(sig) = end.signal() {
     if sig != signal.SIGPIPE {
       let signame = signals.name(sig).unwrap_or(sig.number().to_string());
       fail(so, "with FILE=" + gnu.quotef(name) + ", signal " + signame + " from command: " + s.command, 128 + sig.number());
     }
     return;
   }
-  let code = st >> 8 & 255;
+  let code = end.code();
   if code != 0 {
     fail(so, "with FILE=" + gnu.quotef(name) + ", exit " + code.to_string() + " from command: " + s.command, code);
   }

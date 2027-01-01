@@ -2973,7 +2973,7 @@ function signals(): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    match (process.set_group(0, 0)) {
+    match (process.set_group(None, None)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -4757,7 +4757,7 @@ function main(): i32 {
     let bs: u8[] = rand.bytes(8);
     let n: i32 = system.cpus();
     let tty: bool = terminal.is_terminal(99);
-    let alive: bool = process.is_alive(1);
+    let alive: bool = match process.pid_of(1) { Some(pid) => process.is_alive(pid), None => false };
     let pr: i32 = process.niceness();
     let old: i32 = filemode.set_mask(18);
     let _ = filesystem.flush();
@@ -4889,9 +4889,9 @@ function main(): i32 {
     let n: i32 = 0;
     let r: ProcessResult = process.run_text("/bin/echo", ["hi", "there"], "");
     n = n + r.stdout.len() + r.exit_code * 100;
-    let pid: i32 = process.fork();
-    if (pid == 0) { exit(7); }
-    let st: i32 = process.wait_code(pid);
+    let Ok(forked) = process.fork() else { return 1; };
+    let process.InParent(pid) = forked else { exit(7); };
+    let st: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 2 };
     n = n + st * 1000;
     let old = signal.block(signal.set_of([]));
     if (old == signal.blocked()) { n = n + 1; }

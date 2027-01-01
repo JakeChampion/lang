@@ -17,40 +17,36 @@ import (
 const procExecAsArgvEnvpSrc = `
 import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 70; }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 70; };
+    let process.InParent(pid) = forked else {
         let script: string = "test \"$0\" = myname || exit 61; test \"$FERNX\" = 42 || exit 62; test -z \"${HOME+set}\" || exit 63; exit 29";
-        let rc: i32 = process.exec_as("/bin/sh", ["myname", "-c", script], ["FERNX=42"]);
+        let _ = process.exec_as("/bin/sh", ["myname", "-c", script], ["FERNX=42"]);
         return 71;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 const procExecAsFailAndEmptySrc = `
 import "std/process";
 function main(): i32 {
-    let rc: i32 = process.exec_as("/nonexistent/binary", ["x"], ["A=1"]);
-    if (rc >= 0) { return 70; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 71; }
-    if (pid == 0) {
-        let r2: i32 = process.exec_as("/bin/sh", ["sh", "-c", "test -z \"${HOME+set}\" && exit 31"], []);
+    let NotFound(_) = process.exec_as("/nonexistent/binary", ["x"], ["A=1"]) else { return 70; };
+    let Ok(forked) = process.fork() else { return 71; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec_as("/bin/sh", ["sh", "-c", "test -z \"${HOME+set}\" && exit 31"], []);
         return 72;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 const procExecAsSingleArgvSrc = `
 import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 70; }
-    if (pid == 0) {
-        let rc: i32 = process.exec_as("%s", ["true"], ["A=1", "A=2"]);
+    let Ok(forked) = process.fork() else { return 70; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec_as("%s", ["true"], ["A=1", "A=2"]);
         return 71;
-    }
-    return process.wait_code(pid);
+    };
+    return match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
 }`
 
 func trueBin(goos string) string {
@@ -81,7 +77,7 @@ func runProcExecAsChecks(t *testing.T, goos string, run func(*testing.T, string)
 			case 63:
 				t.Fatalf("exit 63: the parent's environment leaked into the child")
 			case 70:
-				t.Fatalf("exit 70: proc_exec_as did not report failure as a negative errno (or fork failed)")
+				t.Fatalf("exit 70: proc_exec_as did not report the failure (or fork failed)")
 			case 71, 72:
 				t.Fatalf("exit %d: proc_exec_as returned instead of replacing the process — exec failed", got)
 			default:
@@ -134,9 +130,10 @@ func TestArm64DarwinProcExecAs(t *testing.T) {
 func TestInterpProcExecAsENOSYS(t *testing.T) {
 	src := `
 import "std/process";
+import "std/errno";
 function main(): i32 {
-    let rc: i32 = process.exec_as("/bin/true", ["true"], []);
-    if (rc == 0 - 38) { return 9; }
+    let why = process.exec_as("/bin/true", ["true"], []);
+    if (errno.of(why) == 38) { return 9; }
     return 8;
 }`
 	if got := runInterpExit(t, src); got != 9 {
@@ -148,7 +145,8 @@ func TestWASMProcExecAsRefused(t *testing.T) {
 	src := `
 import "std/process";
 function main(): i32 {
-    return process.exec_as("/bin/true", ["true"], []);
+    let _ = process.exec_as("/bin/true", ["true"], []);
+    return 1;
 }`
 	prog, _, err := modload.LoadSource(src)
 	if err != nil {

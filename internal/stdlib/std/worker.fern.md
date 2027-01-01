@@ -27,7 +27,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `outcome` is `join` for a worker that can end with no result: it returns `Joined` with the result, or `Ended` with the exit status.
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
 `end_fd` gives the worker back with a descriptor that an event loop can watch in place of a timed `poll`. The descriptor reports a hangup when the process of the worker ends. The worker owns the descriptor, and the call that takes the result closes it. It is -1 for a worker with no process, and when the kernel refused the pipe. Such a worker needs a timed `poll`.
-`pid` gives the worker back with the number of its process. It is `None` for a worker that ran in the process of the program.
+`pid` gives the worker back with its process. It is `None` for a worker that ran in the process of the program.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item. `divide_outcomes` is `divide` for work that can exit: each result is an `Outcome`.
@@ -82,7 +82,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)>>
 
-<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])>>
+<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid])>>
 
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>
 
@@ -92,7 +92,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service>>
 
-<<7 function __wait_worker(pid: i32): i32>>
+<<7 function __wait_worker(pid: child.Pid): i32>>
 
 <<8 function __adopt_region[T](root: usize): Option[T]>>
 
@@ -117,13 +117,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ### `2 pub struct Worker[T]`
 
-A worker on a scheduler holds the scheduler and its index there. A process worker holds the pid of its process and the region that process writes its result into. It also holds the read end of the pipe that reports the end of the process. The type is `@must_consume`, so a spawned worker is always joined.
+A worker on a scheduler holds the scheduler and its index there. A process worker holds the `Pid` of its process and the region that process writes its result into. It also holds the read end of the pipe that reports the end of the process. The type is `@must_consume`, so a spawned worker is always joined.
 
 ```fern
 <<2 pub struct Worker[T]>>=
 /// A worker whose result `join` returns. Every worker is joined (E067).
 @must_consume
-pub opaque struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, region: i64, size: i64, ended: i32 }
+pub opaque struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: Option[child.Pid], region: i64, size: i64, ended: i32 }
 ```
 
 ### `3 pub function spawn[T: Send](send body: () => T): Worker[T]`
@@ -228,7 +228,7 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
     }
   }
   __close_end(open);
-  Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size, ended: ended })
+  Some(Worker { sched: None, index: 0, pid: child.pid_of(pid), region: region, size: size, ended: ended })
 }
 
 // The two descriptors of a new pipe, the read end first, or -1 for each
@@ -313,8 +313,9 @@ pub function (own w: Worker[T: Send]) join(): T {
     None => {}
   }
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    let status = __wait_worker(w.pid);
-    return __join_process(w, status);
+    if let Some(pid) = w.pid {
+      return __join_process(w, __wait_worker(pid));
+    }
   }
   eprint("worker: a worker without a scheduler on this target");
   exit(134);
@@ -384,8 +385,8 @@ pub enum Outcome[T] { Joined(T), Ended(i32) }
 /// worker that ended with no result. The worker is consumed.
 pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    if w.pid > 0 {
-      let status = __wait_worker(w.pid);
+    if let Some(pid) = w.pid {
+      let status = __wait_worker(pid);
       if status != 0 {
         __close_end(w.ended);
         __unmap_region(w.region, w.size, false);
@@ -400,7 +401,7 @@ pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
 
 ### `13 pub function (own w: Worker[T: Send]) poll(): Polled[T]`
 
-An event loop cannot wait in `join`, so it polls. A process worker that still runs comes back as `Running`. `proc_waitpid_nohang` gives -1 for a child that still runs, and its exit status for a child that it reaps. A worker on a scheduler has no process, so its pid is 0, and `poll` joins it: the scheduler has no state that tells a running worker from a finished one.
+An event loop cannot wait in `join`, so it polls. A process worker that still runs comes back as `Running`. A worker on a scheduler has no process, and `poll` joins it: the scheduler has no state that tells a running worker from a finished one.
 
 ```fern
 <<13 pub function (own w: Worker[T: Send]) poll(): Polled[T]>>=
@@ -411,12 +412,12 @@ pub enum Polled[T] { Finished(T), Running(Worker[T]) }
 /// the worker. It does not wait. The call consumes the worker.
 pub function (own w: Worker[T: Send]) poll(): Polled[T] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    if w.pid > 0 {
-      let status = proc_waitpid_nohang(w.pid);
-      if status == -1 || status == -4 {
-        return Running(w);
-      }
-      return Finished(__join_process(w, status));
+    if let Some(pid) = w.pid {
+      return match child.try_wait(pid) {
+        Ok(None()) => Running(w),
+        Ok(Some(end)) => Finished(__join_process(w, end.code())),
+        Err(e) => Finished(__join_process(w, -errno.of(e))),
+      };
     }
   }
   Finished(w.join())
@@ -440,14 +441,14 @@ pub function (own w: Worker[T]) end_fd(): (Worker[T], i32) {
 }
 ```
 
-### `23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])`
+### `23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid])`
 
 ```fern
-<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])>>=
-/// The worker, and the number of its process. None for a worker that ran in
+<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid])>>=
+/// The worker, and its process. None for a worker that ran in
 /// the process of the program.
-pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32]) {
-  let pid = if w.pid > 0 { Some(w.pid) } else { None };
+pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid]) {
+  let pid = w.pid;
   (w, pid)
 }
 ```
@@ -459,6 +460,8 @@ pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32]) {
 ```fern
 <<16 dependencies>>=
 import "std/async";
+import "std/errno";
+import "std/process/child";
 import "std/result";
 import "std/signal";
 ```
@@ -574,7 +577,7 @@ The parent gives an input only to an idle worker, and a worker writes its output
 /// Workers that run one handler from bytes to bytes. Each input that
 /// `submit` gives gets a ticket, and `wait_pool` returns its output. A
 /// worker of a pool ends at `close`, or when the program ends.
-pub struct Pool { pids: i32[], tos: Writer[], froms: Reader[], busy: Option[Ticket][], next: i32, handler: (u8[]) => u8[], done_tickets: Ticket[], done: u8[][] }
+pub struct Pool { pids: child.Pid[], tos: Writer[], froms: Reader[], busy: Option[Ticket][], next: i32, handler: (u8[]) => u8[], done_tickets: Ticket[], done: u8[][] }
 
 /// The name of one input of a pool. `number` is 0 for the first input that
 /// `submit` takes, and 1 more for each input after it.
@@ -601,7 +604,7 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
   p
 }
 
-struct __Slot { pid: i32, to: Writer, from: Reader }
+struct __Slot { pid: child.Pid, to: Writer, from: Reader }
 
 // A new worker process that runs `serve` on its two pipes.
 function __pool_spawn(serve: (Reader, Writer) => ()): Option[__Slot] {
@@ -655,12 +658,12 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
     }
     let _ = jr.close();
     let _ = rw.close();
-    if pid < 0 {
+    let Some(child) = child.pid_of(pid) else {
       let _ = jw.close();
       let _ = rr.close();
       return None;
-    }
-    return Some(__Slot { pid: pid, to: jw, from: rr });
+    };
+    return Some(__Slot { pid: child, to: jw, from: rr });
   }
 }
 
@@ -1199,9 +1202,9 @@ pub function (s: Service) busy(): bool {
   s.busy
 }
 
-/// The number of the process of the worker. None on an engine with no
+/// The process of the worker. None on an engine with no
 /// processes, and after the worker ended.
-pub function (s: Service) pid(): Option[i32] {
+pub function (s: Service) pid(): Option[child.Pid] {
   match s.slot {
     Some(slot) => Some(slot.pid),
     None => None,
@@ -1399,16 +1402,16 @@ function __service_end(own s: Service, kill: bool): i32 {
 }
 ```
 
-### `7 function __wait_worker(pid: i32): i32`
+### `7 function __wait_worker(pid: child.Pid): i32`
 
 A signal that lands while the parent waits makes `proc_waitpid` return `EINTR`, which is not the worker's exit. The wait starts again.
 
 ```fern
-<<7 function __wait_worker(pid: i32): i32>>=
-function __wait_worker(pid: i32): i32 {
-  let status = proc_waitpid(pid);
+<<7 function __wait_worker(pid: child.Pid): i32>>=
+function __wait_worker(pid: child.Pid): i32 {
+  let status = proc_waitpid(pid.number());
   while status == -4 {
-    status = proc_waitpid(pid);
+    status = proc_waitpid(pid.number());
   }
   status
 }
@@ -1519,7 +1522,7 @@ function __spawn_on[T: Send](s: dyn Scheduler, own body: () => T): Worker[T] {
     }
   };
   let index = s.admit(run);
-  Worker { sched: Some(s), index: index, pid: 0, region: 0i64, size: 0i64, ended: -1 }
+  Worker { sched: Some(s), index: index, pid: None, region: 0i64, size: 0i64, ended: -1 }
 }
 ```
 

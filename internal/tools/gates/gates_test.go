@@ -105,19 +105,20 @@ func TestCheckReportsTargetFindingsOfAnIllTypedProgram(t *testing.T) {
 func TestTargetFindingsAreAtTheCallInTheEntryModule(t *testing.T) {
 	for name, tc := range map[string]struct{ src, want string }{
 		"a call": {`import "std/process";
+import "std/result";
 function helper(): i32 {
-  return process.wait_code(1);
+  return process.fork().map_or(1, (_: process.Forked): i32 => 0);
 }
 function main(): i32 {
   return helper();
 }
-`, "3:27"},
+`, "4:22"},
 		"a function value": {`import "std/process";
-function apply(f: (i32) => i32): i32 {
-  return f(1);
+function apply(f: () => Result[process.Forked, IoError]): i32 {
+  return match (f()) { Ok(_) => 0, Err(_) => 1 };
 }
 function main(): i32 {
-  return apply(process.wait_status);
+  return apply(process.fork);
 }
 `, "5:1"},
 	} {

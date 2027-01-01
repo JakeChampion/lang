@@ -620,7 +620,7 @@ function main(): i32 {
 
 	t.Run("opt-elides-after-the-gates", func(t *testing.T) {
 		srcPath := filepath.Join(dir, "capassert.fern")
-		src := "import \"std/process\";\nfunction main(): i32 {\n    assert(process.fork() >= 0);\n    return 0;\n}\n"
+		src := "import \"std/process\";\nimport \"std/result\";\nfunction main(): i32 {\n    assert(process.fork().is_ok());\n    return 0;\n}\n"
 		stdlibRoot, err := filepath.Abs("../../stdlib")
 		if err != nil {
 			t.Fatalf("abs stdlib root: %v", err)

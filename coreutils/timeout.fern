@@ -90,29 +90,20 @@ function interval(f: ld.Format, s: string): ld.LD {
   }
 }
 
-function fork_timer(f: ld.Format, seconds: ld.LD, fwd: signal.Signal[]): i32 {
-  let pid = process.fork();
-  if pid != 0 {
-    return pid;
+function fork_timer(f: ld.Format, seconds: ld.LD, fwd: signal.Signal[]): Result[process.Pid, IoError] {
+  if let process.InParent(pid) = process.fork()? {
+    return Ok(pid);
   }
   for sig in fwd {
     let _ = signal.ignore(sig);
   }
   duration.sleep_seconds(f, seconds);
   exit(0);
-  0
 }
 
-function cancel_timer(pid: i32): () {
+function cancel_timer(pid: process.Pid): () {
   let _ = signal.send(pid, signal.SIGKILL);
-  let reaped = process.wait_code(pid);
-  while reaped == eintr() {
-    reaped = process.wait_code(pid);
-  }
-}
-
-function eintr(): i32 {
-  -4
+  let _ = process.wait_for(pid);
 }
 
 function forwarded(term: signals.Operand): signal.Signal[] {
@@ -142,15 +133,7 @@ function with_handled(sigs: signal.Signal[], sig: signal.Signal, term: signals.O
   sigs.append(sig)
 }
 
-// The raw status word of a process.wait_any result, or its -errno.
-function wait_status(r: i64): i32 {
-  if r < 0 {
-    return r as i32;
-  }
-  (r & 65535) as i32
-}
-
-function deliver(what: signals.Operand, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
+function deliver(what: signals.Operand, cmd: string, cpid: process.Pid, foreground: bool, verbose: bool): () {
   if verbose {
     let shown = match what {
       signals.Exit => "0",
@@ -158,7 +141,7 @@ function deliver(what: signals.Operand, cmd: string, cpid: i32, foreground: bool
     };
     gnu.error("sending signal " + shown + " to command " + diagnostic.quote(cmd));
   }
-  let to = if foreground { [cpid] } else { [cpid, 0] };
+  let to = if foreground { [signal.One(cpid)] } else { [signal.One(cpid), signal.OwnGroup] };
   if let signals.Sent(sig) = what {
     if !foreground {
       let _ = signal.ignore(sig);
@@ -171,9 +154,9 @@ function deliver(what: signals.Operand, cmd: string, cpid: i32, foreground: bool
   }
 }
 
-function send_each(pids: i32[], sig: signal.Signal): () {
-  for pid in pids {
-    let _ = signal.send(pid, sig);
+function send_each(targets: signal.Target[], sig: signal.Signal): () {
+  for to in targets {
+    let _ = signal.send_to(to, sig);
   }
 }
 
@@ -251,7 +234,7 @@ pub function main(): i32 {
   }
 
   if !cfg.foreground {
-    match process.set_group(0, 0) {
+    match process.set_group(None, None) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -269,18 +252,24 @@ pub function main(): i32 {
   let _ = signal.ignore(signal.SIGTTIN);
   let _ = signal.ignore(signal.SIGTTOU);
 
-  let cpid = process.fork();
-  if cpid < 0 {
-    gnu.error("fork system call failed: " + errno.text(-cpid));
-    return status_canceled();
-  }
-  if cpid == 0 {
+  let forked = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      return no_fork(e);
+    },
+  };
+  let process.InParent(cpid) = forked else {
     let _ = signal.default(signal.SIGTTIN);
     let _ = signal.default(signal.SIGTTOU);
     run_child(cmd, argv);
     return 126;
-  }
+  };
   supervise(f, cfg, wait_for, cmd, cpid, fwd)
+}
+
+function no_fork(e: IoError): i32 {
+  gnu.error("fork system call failed: " + gnu.io_error_text(e));
+  status_canceled()
 }
 
 function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
@@ -290,41 +279,51 @@ function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
   seconds.cmp(f.from_i64(100000000 as i64)) > 0
 }
 
-struct Watch { tpid: i32, timer_sig: signals.Operand, kill_after: ld.LD, timed_out: bool }
+struct Watch { tpid: Option[process.Pid], timer_sig: signals.Operand, kill_after: ld.LD, timed_out: bool }
 
-function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i32, fwd: signal.Signal[]): i32 {
-  let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
+function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: process.Pid, fwd: signal.Signal[]): i32 {
+  let w = Watch { tpid: None, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
   if !wait_for.is_zero() {
     if target_os() == "darwin" && over_setitimer_bound(f, wait_for) {
       gnu.error("warning: setitimer: " + errno.text(22));
     } else {
-      let tpid = fork_timer(f, wait_for, fwd);
-      if tpid < 0 {
-        gnu.error("fork system call failed: " + errno.text(-tpid));
-        return status_canceled();
+      match fork_timer(f, wait_for, fwd) {
+        Ok(tpid) => {
+          w = Watch { ...w, tpid: Some(tpid) };
+        },
+        Err(e) => {
+          return no_fork(e);
+        }
       }
-      w = Watch { ...w, tpid: tpid };
     }
   }
   while true {
     w = take_signals(f, cfg, cmd, cpid, fwd, w);
-    let r = process.wait_any();
-    let status = wait_status(r);
-    if status == eintr() {
-      continue;
+    match process.wait_any() {
+      Err(Interrupted()) => {},
+      Err(e) => {
+        cancel(w);
+        return if w.timed_out && !cfg.preserve { 124 } else { -errno.of(e) };
+      },
+      Ok((pid, end)) => {
+        if w.tpid != Some(pid) {
+          cancel(w);
+          return finish(cfg, w, end);
+        }
+        w = act(f, cfg, cmd, cpid, fwd, Watch { ...w, tpid: None, timed_out: true }, w.timer_sig);
+      }
     }
-    if w.tpid > 0 && r >> 32 == w.tpid as i64 {
-      w = act(f, cfg, cmd, cpid, fwd, Watch { ...w, tpid: 0, timed_out: true }, w.timer_sig);
-      continue;
-    }
-    if w.tpid > 0 {
-      cancel_timer(w.tpid);
-    }
-    return finish(cfg, w, status);
   }
 }
 
-function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: signal.Signal[], w0: Watch): Watch {
+// Stops the timer of `w`, when it has one.
+function cancel(w: Watch): () {
+  if let Some(tpid) = w.tpid {
+    cancel_timer(tpid);
+  }
+}
+
+function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: process.Pid, fwd: signal.Signal[], w0: Watch): Watch {
   let w = w0;
   for sig in fwd {
     if signal.taken(sig) {
@@ -338,35 +337,25 @@ function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: signa
   w
 }
 
-function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: signal.Signal[], w0: Watch, what: signals.Operand): Watch {
+function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: process.Pid, fwd: signal.Signal[], w0: Watch, what: signals.Operand): Watch {
   deliver(what, cmd, cpid, cfg.foreground, cfg.verbose);
   let w = w0;
   if w.kill_after.is_zero() {
     return w;
   }
-  if w.tpid > 0 {
-    cancel_timer(w.tpid);
-  }
-  let kpid = fork_timer(f, w.kill_after, fwd);
-  if kpid < 0 {
-    kpid = 0;
-  }
+  cancel(w);
+  let kpid = match fork_timer(f, w.kill_after, fwd) {
+    Ok(pid) => Some(pid),
+    Err(_) => None,
+  };
   Watch { ...w, tpid: kpid, timer_sig: signals.Sent(signal.SIGKILL), kill_after: f.from_i64(0 as i64) }
 }
 
-function finish(cfg: Cfg, w: Watch, status: i32): i32 {
-  let died_of = if status < 0 { None } else { signal.of(status & 127) };
-  let Some(sig) = died_of else {
-    let code = status;
-    if status >= 0 {
-      code = status >> 8 & 255;
-    }
-    if w.timed_out && !cfg.preserve {
-      return 124;
-    }
-    return code;
+function finish(cfg: Cfg, w: Watch, end: process.Exit): i32 {
+  let Some(sig) = end.signal() else {
+    return if w.timed_out && !cfg.preserve { 124 } else { end.code() };
   };
-  if (status & 128) != 0 {
+  if let process.Dumped(_) = end {
     gnu.error("the monitored command dumped core");
   }
   if !w.timed_out && process.disable_dumps() {
@@ -375,5 +364,5 @@ function finish(cfg: Cfg, w: Watch, status: i32): i32 {
   if w.timed_out && !cfg.preserve && sig != signal.SIGKILL {
     return 124;
   }
-  128 + sig.number()
+  end.code()
 }

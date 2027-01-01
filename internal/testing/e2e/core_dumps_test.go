@@ -18,18 +18,21 @@ import (
 
 const coreDumpsSource = `import "std/process";
 import "std/signal";
+import "std/errno";
+function ended(pid: process.Pid, want: process.Exit): bool {
+    return match (process.wait_for(pid)) { Ok(end) => end == want, Err(_) => false };
+}
 function main(): i32 {
-    let a: i32 = process.fork();
-    if (a < 0) { return 2; }
-    if (a == 0) { exit(5); }
-    if (process.wait_status(a) != 1280) { return 3; }
-    let b: i32 = process.fork();
-    if (b == 0) {
+    let Ok(forked) = process.fork() else { return 2; };
+    let process.InParent(a) = forked else { exit(5); };
+    if (!ended(a, process.Exited(5))) { return 3; }
+    let Ok(side) = process.fork() else { return 8; };
+    let process.InParent(b) = side else {
         let _ = signal.raise(signal.SIGTERM);
         exit(9);
-    }
-    if (process.wait_status(b) != 15) { return 4; }
-    if (process.wait_status(a) != 0 - 10) { return 5; }
+    };
+    if (!ended(b, process.Killed(signal.SIGTERM))) { return 4; }
+    if (match (process.wait_for(a)) { Err(e) => errno.of(e) != 10, Ok(_) => true }) { return 5; }
     if (!process.disable_dumps()) { return 6; }
     if (args().len() > 1) { return 0; }
     let _ = signal.raise(signal.SIGQUIT);
@@ -91,8 +94,10 @@ func TestArm64DarwinCoreDumps(t *testing.T) {
 
 func TestInterpCoreDumps(t *testing.T) {
 	src := `import "std/process";
+import "std/errno";
 function main(): i32 {
-    if (process.wait_status(0 - 1) != 0 - 10) { return 2; }
+    let Some(pid) = process.pid_of(1) else { return 1; };
+    if (match (process.wait_for(pid)) { Err(e) => errno.of(e) != 10, Ok(_) => true }) { return 2; }
     if (!process.disable_dumps()) { return 3; }
     return 0;
 }
@@ -109,7 +114,7 @@ func TestWASMCoreDumpsRefused(t *testing.T) {
 		{"disable_core_dumps", "rlimit", `import "std/process";
 function main(): i32 { if (process.disable_dumps()) { return 0; } return 1; }`},
 		{"proc_waitpid_status", "proc", `import "std/process";
-function main(): i32 { return process.wait_status(1); }`},
+function main(): i32 { let Some(pid) = process.pid_of(1) else { return 1; }; let _ = process.wait_for(pid); return 0; }`},
 	} {
 		prog, _, err := modload.LoadSource(tc.src)
 		if err != nil {

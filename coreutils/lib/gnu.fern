@@ -2170,7 +2170,7 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
     return errno.ENOENT;
   }
   if cmd.contains("/") {
-    let err = -process.exec_as(cmd, argv, envp);
+    let err = errno.of(process.exec_as(cmd, argv, envp));
     if err == errno.ENOEXEC {
       return exec_script(cmd, argv, envp);
     }
@@ -2203,7 +2203,7 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
       } else if target_os() == "darwin" {
         cand = "./" + cmd;
       }
-      err = -process.exec_as(cand, argv, envp);
+      err = errno.of(process.exec_as(cand, argv, envp));
       if err == errno.ENOEXEC {
         return exec_script(cand, argv, envp);
       }
@@ -2237,7 +2237,7 @@ function exec_script(path: string, argv: string[], envp: string[]): i32 {
     shell_argv = shell_argv.append(argv[i]);
     i += 1;
   }
-  0 - process.exec_as("/bin/sh", shell_argv, envp)
+  errno.of(process.exec_as("/bin/sh", shell_argv, envp))
 }
 
 pub function env_value(envp: string[], name: string): (string, bool) {

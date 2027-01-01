@@ -50,14 +50,15 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    clock.sleep_millis(1);\n" +
 		"    let pfds: i32[] = [];\n" +
 		"    if (poll.wait(pfds, 0) != 0 - 1) { return 15; }\n" +
-		"    if (process.wait_code(0 - 1) == 0) { return 16; }\n" +
+		"    let Some(other) = process.pid_of(1) else { return 16; };\n" +
+		"    let _ = process.wait_for(other);\n" +
 		"    if (poll.timer(1).token < 0) { return 17; }\n" +
 		"    if (net_listen_any(0).fd < 0) { return 18; }\n" +
 		"    if (net_dial([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 19; }\n" +
 		"    if (net_read(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 20; }\n" +
 		"    let av: string[] = [];\n" +
-		"    if (process.exec(\"/nonexistent\", av) == 0) { return 21; }\n" +
-		"    if (process.fork() == 123456) { return 22; }\n" +
+		"    let NotFound(_) = process.exec(\"/nonexistent\", av) else { return 21; };\n" +
+		"    let _ = process.fork();\n" +
 		"    if (net_write(bad_socket(), [120u8]) >= 0) { return 23; }\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
@@ -86,7 +87,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"tcp_close", "tcp_accept",
 		"sleep_ms",
 		"poll",
-		"proc_waitpid",
+		"proc_waitpid_status",
 		"timer_fd",
 		"tcp_listen_with_u8",
 		"tcp_connect_with_u8",
@@ -194,7 +195,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    clock.sleep_millis(1);\n" +
 		"    if (net_dial([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 15; }\n" +
 		"    if (net_read(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 16; }\n" +
-		"    if (process.fork() == 123456) { return 17; }\n" +
+		"    let _ = process.fork();\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
 		"    eprint(\"x\");\n" +

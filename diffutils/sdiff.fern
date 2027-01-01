@@ -207,7 +207,7 @@ function exec_program(cfg: Cfg, argv: string[]): i32 {
 // The state of the merge: the buffer of standard output, the merged lines
 // and the file of -o, the commands that stdin gives, whether the common
 // lines show, and the temporary file of the editor.
-struct Merge { child: i32, out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[bool], quiet: Cell[bool], tmp: Cell[string] }
+struct Merge { child: Option[process.Pid], out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]], at: Cell[i32], eof: Cell[bool], quiet: Cell[bool], tmp: Cell[string] }
 
 // A line filter over captured diff output or a lazily read input file.
 struct Lines { source: Option[Reader], eof: Cell[bool], bytes: Cell[u8[]], pos: Cell[i32] }
@@ -299,8 +299,8 @@ function remove_tmp(m: Merge): () {
   }
 }
 
-function cancel_child(pid: i32): () {
-  if pid > 0 {
+function cancel_child(child: Option[process.Pid]): () {
+  if let Some(pid) = child {
     let _ = signal.send(pid, signal.SIGPIPE);
   }
 }
@@ -313,7 +313,7 @@ function die(m: Merge, msg: string): () {
 }
 
 // Stop the child and exit. The output file is closed or not in use.
-function quit(child: i32, msg: string): () {
+function quit(child: Option[process.Pid], msg: string): () {
   if target_os() != "wasi" {
     cancel_child(child);
   }
@@ -592,34 +592,44 @@ function run_editor(m: Merge, name: string): () {
 }
 
 function spawn_editor(m: Merge, editor: string, name: string): () {
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      die(m, "fork: " + gnu.io_error_text(e));
+      return;
+    },
+  };
+  let process.InParent(pid) = forked else {
     let rc = gnu.exec_command(editor, [editor, name], process.environment());
     exit(if rc == 2 { 127 } else { 126 });
+  };
+  match process.wait_for(pid) {
+    Ok(end) => {
+      check_child(m, editor, end, 0);
+    },
+    Err(e) => {
+      die(m, "waitpid: " + gnu.io_error_text(e));
+    }
   }
-  if pid < 0 {
-    die(m, "fork: " + errno.text(-pid));
-  }
-  check_child(m, editor, process.wait_status(pid), 0);
 }
 
 // check_child_status: a program that the merge runs must exit with a status
 // of `max_ok` or less.
-function check_child(m: Merge, prog: string, st: i32, max_ok: i32): () {
-  let trouble = child_trouble(prog, st, max_ok);
+function check_child(m: Merge, prog: string, end: process.Exit, max_ok: i32): () {
+  let trouble = child_trouble(prog, end, max_ok);
   if trouble.len() > 0 {
     die(m, trouble);
   }
 }
 
-// The message for a wait status that check_child refuses, or "".
-function child_trouble(prog: string, st: i32, max_ok: i32): string {
-  let code = st >> 8 & 255;
-  if (st & 127) == 0 && code <= max_ok {
+// The message for an end that check_child refuses, or "".
+function child_trouble(prog: string, end: process.Exit, max_ok: i32): string {
+  let code = end.code();
+  if code <= max_ok {
     return "";
   }
   let what = "subsidiary program '" + prog + "' ";
-  if (st & 127) != 0 {
+  if end.signal().is_some() {
     return what + "failed";
   }
   if code == 126 {
@@ -631,7 +641,8 @@ function child_trouble(prog: string, st: i32, max_ok: i32): string {
   what + "failed (exit status " + code.to_string() + ")"
 }
 
-struct Commands { lines: Lines, pid: i32, status: i32 }
+// `end` is how the diff ended when it ran in this process.
+struct Commands { lines: Lines, pid: Option[process.Pid], end: process.Exit }
 
 // The merge commands of diff --sdiff-merge-assist.
 // GNU sdiff runs diff as a child; this port runs its own diff in a child
@@ -643,7 +654,7 @@ function merge_commands(cfg: Cfg, argv: string[]): Commands {
       exit(EXIT_TROUBLE);
     }
     let r = diff.capture_diff(argv);
-    return Commands { lines: lines_of(r.1), pid: 0, status: r.0 << 8 };
+    return Commands { lines: lines_of(r.1), pid: None, end: process.Exited(r.0) };
   } else {
     return forked_commands(cfg, argv);
   }
@@ -655,11 +666,16 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     Err(e) => {
       gnu.error("pipe: " + gnu.io_error_text(e));
       exit(EXIT_TROUBLE);
-      return Commands { lines: lines_of([]), pid: 0, status: 0 };
     },
   };
-  let pid = process.fork();
-  if pid == 0 {
+  let forked = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      gnu.error("fork: " + gnu.io_error_text(e));
+      exit(EXIT_TROUBLE);
+    },
+  };
+  let process.InParent(pid) = forked else {
     let _ = signal.default(signal.SIGPIPE);
     let _ = p.r.close();
     let _ = p.w.dup_onto(1);
@@ -670,25 +686,30 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     }
     let rc = gnu.exec_command(program(cfg), argv, process.environment());
     exit(if rc == 2 { 127 } else { 126 });
-  }
-  if pid < 0 {
-    gnu.error("fork: " + errno.text(-pid));
-    exit(EXIT_TROUBLE);
-  }
+  };
   let _ = p.w.close();
-  Commands { lines: lines_from(p.r), pid: pid, status: 0 }
+  Commands { lines: lines_from(p.r), pid: Some(pid), end: process.Exited(0) }
 }
 
-function finish_commands(own c: Commands): i32 {
+function finish_commands(own c: Commands): process.Exit {
   if target_os() != "wasi" {
-    let pid = c.pid;
-    let lines = c.lines;
-    if let Some(reader) = lines.source {
-      let _ = reader.close();
+    if let Some(pid) = c.pid {
+      let lines = c.lines;
+      if let Some(reader) = lines.source {
+        let _ = reader.close();
+      }
+      match process.wait_for(pid) {
+        Ok(end) => {
+          return end;
+        },
+        Err(e) => {
+          gnu.error("waitpid: " + gnu.io_error_text(e));
+          exit(EXIT_TROUBLE);
+        }
+      }
     }
-    return process.wait_status(pid);
   }
-  c.status
+  c.end
 }
 
 // A number of a merge command, and the index after it, or -1.
@@ -886,16 +907,16 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   }
   let _ = lfile.close();
   let _ = rfile.close();
-  let status = finish_commands(r);
+  let end = finish_commands(r);
   if !ok {
     return EXIT_TROUBLE;
   }
-  let trouble = child_trouble(program(cfg), status, 1);
+  let trouble = child_trouble(program(cfg), end, 1);
   if trouble.len() > 0 {
     gnu.error(trouble);
     return EXIT_TROUBLE;
   }
-  status >> 8 & 255
+  end.code()
 }
 
 function main(): i32 {

@@ -838,7 +838,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
   if out.stderr.len() > 0 {
     let _ = stderr().write_bytes(out.stderr);
   }
-  if out.status != 0 {
+  if out.exit != process.Exited(0) {
     return Err("unable to read files to diff");
   }
   Ok(out.stdout)

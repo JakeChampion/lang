@@ -11,6 +11,7 @@ import "./lib/cmdline";
 import "std/signal";
 import "std/terminal";
 import "std/process";
+import "std/result";
 
 const EXIT_USAGE: i32 = 1;
 
@@ -606,7 +607,7 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
 // ---------------------------------------------------------------------------
 // The commands
 
-struct Child { pid: i32, slot: i32 }
+struct Child { pid: process.Pid, slot: i32 }
 
 // The state of a run. `args` waits for the next command; `size` counts the
 // bytes of that command. `status` is the exit status so far. `env` is the
@@ -714,12 +715,12 @@ function read_confirmation(t: Reader): Result[bool, string] {
 
 // The status that ends xargs when a command ends with a signal or with
 // 255, after its message. It is 0 when the command ended in another way.
-function abort_status(name: string, res: cmdline.Outcome): i32 {
-  if res.signal != 0 {
-    gnu.error(name + ": terminated by signal " + res.signal.to_string());
+function abort_status(name: string, end: process.Exit): i32 {
+  if let Some(sig) = end.signal() {
+    gnu.error(name + ": terminated by signal " + sig.number().to_string());
     return EXIT_CHILD_SIGNAL;
   }
-  if res.code == 255 {
+  if end.code() == 255 {
     gnu.error(name + ": exited with status 255; aborting");
     return EXIT_CHILD_255;
   }
@@ -746,45 +747,48 @@ function take_usr_signals(own run: Run): (bool, Run) {
   (more, Run { ...run, procs: procs })
 }
 
-// Waits for the next command to end, and frees its slot. The result is the
-// status of the command, or -1 when no command runs. A child that xargs did
-// not start does not end the wait, as in GNU xargs. A signal does not end
-// the wait. When `early` is set, SIGUSR1 ends it with -2, because -P then
-// has room for one more command. A poll also returns -1 when no child is ready.
-function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
+// What ended a wait: a command, no command that ended, or a SIGUSR1 that
+// makes room for one more command.
+enum Waited { Done(process.Exit), Nothing, Room }
+
+// Waits for the next command to end, and frees its slot. A child that xargs
+// did not start does not end the wait, as in GNU xargs. A signal does not end
+// the wait, but SIGUSR1 ends it when `early` is set. Without `block`, the
+// result is `Nothing` when no command ended.
+function wait_child(own run0: Run, early: bool, block: bool): (Waited, Run) {
   let run = run0;
   loop {
-    let r = if block { process.wait_any() } else { process.wait_any_now() };
-    if r == 0 {
-      return (-1, run);
-    }
-    if r > 0 {
-      let count = run.children.len();
-      run = Run { ...run, children: without(run.children, (r >> 32) as i32) };
-      if run.children.len() < count {
-        return ((r & 65535) as i32, run);
+    match if block { process.wait_any().map((ended: (process.Pid, process.Exit)): Option[(process.Pid, process.Exit)] => Some(ended)) } else { process.try_wait_any() } {
+      Ok(None()) => {
+        return (Nothing, run);
+      },
+      Ok(Some(ended)) => {
+        let count = run.children.len();
+        run = Run { ...run, children: without(run.children, ended.0) };
+        if run.children.len() < count {
+          return (Done(ended.1), run);
+        }
+      },
+      Err(Interrupted()) => {
+        let (more, r2) = take_usr_signals(run);
+        run = r2;
+        if more && early {
+          return (Room, run);
+        }
+      },
+      Err(e) => {
+        if errno.of(e) != errno.ECHILD {
+          fail("error waiting for child process: " + gnu.io_error_text(e), 1);
+        }
+        return (Nothing, Run { ...run, children: [] });
       }
-      continue;
-    }
-    let err = -(r as i32);
-    if err == errno.ECHILD {
-      return (-1, Run { ...run, children: [] });
-    }
-    if err != errno.EINTR {
-      fail("error waiting for child process: " + errno.text(err), 1);
-    }
-    let (more, r2) = take_usr_signals(run);
-    run = r2;
-    if more && early {
-      return (-2, run);
     }
   }
-  (-1, run)
 }
 
 // Children are identified by pid. Each child retains its assigned slot
 // when it moves into the space left by a completed command.
-function without(own children: Child[], pid: i32): Child[] {
+function without(own children: Child[], pid: process.Pid): Child[] {
   for i in 0..children.len() {
     if children[i].pid == pid {
       let last = children.len() - 1;
@@ -802,22 +806,23 @@ function reap(own run0: Run, wait_first: bool): Run {
   let run = run0;
   let block = wait_first;
   while run.children.len() > 0 {
-    let (st, next) = wait_child(run, block, block);
+    let (waited, next) = wait_child(run, block, block);
     run = next;
     block = false;
-    if st == -2 {
-      continue;
-    }
-    if st < 0 {
-      break;
-    }
-    let res = cmdline.outcome_of(st);
-    let abort = abort_status(run.cmd[0], res);
-    if abort != 0 {
-      exit(finish(run, abort));
-    }
-    if res.code != 0 {
-      run = Run { ...run, status: EXIT_CHILD_FAILED };
+    match waited {
+      Room => {},
+      Nothing => {
+        break;
+      },
+      Done(end) => {
+        let abort = abort_status(run.cmd[0], end);
+        if abort != 0 {
+          exit(finish(run, abort));
+        }
+        if end != process.Exited(0) {
+          run = Run { ...run, status: EXIT_CHILD_FAILED };
+        }
+      }
     }
   }
   run
@@ -850,15 +855,14 @@ function stream_status(run: Run, code: i32): i32 {
 function finish(own run0: Run, code: i32): i32 {
   let run = run0;
   while run.children.len() > 0 {
-    let (st, r2) = wait_child(run, false, true);
+    let (waited, r2) = wait_child(run, false, true);
     run = r2;
-    if st >= 0 {
-      let res = cmdline.outcome_of(st);
-      let abort = abort_status(run.cmd[0], res);
+    if let Done(end) = waited {
+      let abort = abort_status(run.cmd[0], end);
       if abort != 0 {
         exit(stream_status(run, abort));
       }
-      if res.code != 0 {
+      if end != process.Exited(0) {
         run = Run { ...run, status: EXIT_CHILD_FAILED };
       }
     }
@@ -941,12 +945,16 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
     slot = free_slot(run.children);
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
-  let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
-  if err != 0 {
-    let code = if err == errno.ENOENT { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
-    stop(run, argv[0] + ": " + errno.text(err), code);
+  match cmdline.start(argv, "", stdin_mode(o), envp) {
+    Ok(pid) => {
+      return Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) };
+    },
+    Err(f) => {
+      let code = if f.errno == errno.ENOENT { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
+      stop(run, argv[0] + ": " + errno.text(f.errno), code);
+      return run;
+    }
   }
-  Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) }
 }
 
 function flush_args(o: Opts, own run: Run): Run {

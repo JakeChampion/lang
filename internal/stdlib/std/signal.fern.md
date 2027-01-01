@@ -40,6 +40,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 // This module configures process signals and reports caught signals.
 
 import "core/cmp";
+import "std/process/child";
 import "std/signal/names";
 pub use "std/signal/names".{Signal, SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGKILL, SIGPIPE, SIGALRM, SIGTERM, SIGTTIN, SIGTTOU, sigchld, sigcont, sigusr1, sigusr2, of};
 
@@ -109,14 +110,51 @@ pub function raise(sig: names.Signal): Result[(), IoError] {
   __outcome(signal_raise(sig.number()))
 }
 
-// Sends `sig` to the process `pid`.
-pub function send(pid: i32, sig: names.Signal): Result[(), IoError] {
-  signal_send(pid, sig.number())
+// The processes that a signal goes to: one process, each process of the group
+// of the caller, each process of a group, or each process that the caller can
+// send a signal to.
+pub enum Target { One(child.Pid), OwnGroup, Group(child.Pid), Everyone }
+
+// The target that the number `number` is for the kernel and for the `kill`
+// command. None for the smallest `i32`, which has no positive number.
+pub function target_of(number: i32): Option[Target] {
+  if number == 0 {
+    return Some(OwnGroup);
+  }
+  if number == -1 {
+    return Some(Everyone);
+  }
+  if let Some(pid) = child.pid_of(number) {
+    return Some(One(pid));
+  }
+  let Some(group) = child.pid_of(-number) else {
+    return None;
+  };
+  Some(Group(group))
 }
 
-// Asks whether the caller can send a signal to the process `pid`.
-pub function probe(pid: i32): Result[(), IoError] {
-  signal_send(pid, 0)
+function __target_number(to: Target): i32 {
+  match to {
+    One(pid) => pid.number(),
+    OwnGroup => 0,
+    Group(pid) => -pid.number(),
+    Everyone => -1,
+  }
+}
+
+// Sends `sig` to the process `pid`.
+pub function send(pid: child.Pid, sig: names.Signal): Result[(), IoError] {
+  signal_send(pid.number(), sig.number())
+}
+
+// Sends `sig` to the processes `to`.
+pub function send_to(to: Target, sig: names.Signal): Result[(), IoError] {
+  signal_send(__target_number(to), sig.number())
+}
+
+// Asks whether the caller can send a signal to the processes `to`.
+pub function probe(to: Target): Result[(), IoError] {
+  signal_send(__target_number(to), 0)
 }
 
 // Whether the process caught `sig` after the last call for it.
