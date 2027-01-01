@@ -313,7 +313,7 @@ func TestSelfHostGenericValueBlocksCheckInLinearTime(t *testing.T) {
 				if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				return cpuTime(t, cli, "-check", src, stdlib)
+				return compilerTime(t, cli, "-check", src, stdlib)
 			})
 			t.Logf("no blocks: %v, %d blocks: +%v, %d blocks: +%v", base, blocks, short, 4*blocks, long)
 			if over {
@@ -336,7 +336,7 @@ func TestSelfHostOpenNumberMethodChainChecksFast(t *testing.T) {
 		if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-check", src, stdlib)
+		return compilerTime(t, cli, "-check", src, stdlib)
 	}
 	var typed, open time.Duration
 	for range 3 {
@@ -436,7 +436,7 @@ func TestSelfHostMethodChainCompilesFast(t *testing.T) {
 		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", filepath.Join(dir, "out"), src, stdlib)
+		return compilerTime(t, cli, "-target", "x86-64-linux", "-o", filepath.Join(dir, "out"), src, stdlib)
 	}
 	base, chain := compile(0), compile(calls)
 	for range 4 {
@@ -752,7 +752,7 @@ func TestSelfHostGenericMethodChainChecksFast(t *testing.T) {
 		if err := os.WriteFile(path, []byte(methodChain(decl, receiver, calls)), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return cpuTime(t, cli, "-check", path, stdlib)
+		return compilerTime(t, cli, "-check", path, stdlib)
 	}
 	plain, generic := check("Box { v: string }", "Box"), check("Box[T] { v: T }", "Box[T]")
 	for range 4 {
@@ -953,7 +953,7 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 		paths = append(paths, path)
 	}
 	base, short, long, over := growthTimes(limit, func(i int) time.Duration {
-		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+		return compilerTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
 	})
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long, over
