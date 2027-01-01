@@ -20067,13 +20067,6 @@ function not_minus(e: ast.Expr): bool {
   minus_operand(e).is_none()
 }
 
-function numeral_spelling(n: ast.ExprNumber): string {
-  if n.raw.len() == 0 {
-    return n.text;
-  }
-  slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned()
-}
-
 function suffix_range_diag(num: ast.ExprNumber, negated: bool): util.Diag[] {
   let out: util.Diag[] = [];
   if (!num.is_float && num.suffix.len() == 0 || ast.float_settled_int(num)) && !ast.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false) {
@@ -20085,7 +20078,7 @@ function suffix_range_diag(num: ast.ExprNumber, negated: bool): util.Diag[] {
   if int_lit_fits(num.text, num.suffix, negated) {
     return out;
   }
-  let msg = "literal " + int_lit_as_written(numeral_spelling(num), negated) + " does not fit in " + num.suffix;
+  let msg = "literal " + int_lit_as_written(ast.numeral_spelling(num), negated) + " does not fit in " + num.suffix;
   if negated && is_unsigned_int_ty(num.suffix) {
     msg += ": unsigned types have no negative values";
   }
@@ -20613,7 +20606,7 @@ function int_range_diags(e: ast.Expr, ty: string, negated: bool): util.Diag[] {
       if int_lit_fits(n.text, ty, negated) {
         return out;
       }
-      let msg = "literal " + int_lit_as_written(numeral_spelling(n), negated) + " does not fit in " + ty;
+      let msg = "literal " + int_lit_as_written(ast.numeral_spelling(n), negated) + " does not fit in " + ty;
       if negated && is_unsigned_int_ty(ty) {
         msg += ": unsigned types have no negative values";
       }

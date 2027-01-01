@@ -3427,18 +3427,31 @@ function built_for(merged: ast.Module, target: platforms.Target): ast.Module {
 // shaker keep more, so a shaken `typed` that makes no gated call needs no
 // other annotation.
 pub function typed_capability_diags(merged: ast.Module, typed: ast.Module, target: platforms.Target): util.Diag[] {
-  let out = target_mark_diags(merged, target);
+  let out = util.append_diags(target_mark_diags(merged, target), reached_literal_diags(typed, target));
   if out.len() > 0 || platforms.enforce(typed, target).len() == 0 || platforms.enforce(treeshake.treeshake(typed), target).len() == 0 {
     return out;
   }
   capability_diags(merged, target)
 }
 
+// checked_target_diags gives the target diagnostics of a module that the
+// checker has read as mt.
+pub function checked_target_diags(merged: ast.Module, mt: checker.ModuleTypes, target: platforms.Target): util.Diag[] {
+  if mt.all_well_typed { typed_capability_diags(merged, built_for(mt.typed, target), target) } else { capability_diags(merged, target) }
+}
+
+// reached_literal_diags is usize_literal_diags for the functions that the
+// program reaches.
+function reached_literal_diags(typed: ast.Module, target: platforms.Target): util.Diag[] {
+  let found = platforms.usize_literal_diags(typed, target);
+  if found.len() == 0 { found } else { platforms.usize_literal_diags(treeshake.treeshake(typed), target) }
+}
+
 function target_mark_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
   util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target))
 }
 
-pub function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
+function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
   let out = target_mark_diags(merged, target);
   if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
     return out;
@@ -4782,7 +4795,7 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
   let mt = checker.check_module_gated(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: [], jobs: jobs });
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
-    bounds = errors_of(if mt.all_well_typed { typed_capability_diags(merged, built_for(mt.typed, target), target) } else { capability_diags(merged, target) });
+    bounds = errors_of(checked_target_diags(merged, mt, target));
   }
   bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));

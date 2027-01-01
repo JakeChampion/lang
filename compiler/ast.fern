@@ -598,6 +598,18 @@ function lower_hex_byte(b: i32): i32 {
   b
 }
 
+// The literal as the source has it, without its suffix. The checker also sets
+// the suffix of a literal that has none in the source.
+pub function numeral_spelling(n: ExprNumber): string {
+  if n.raw.len() == 0 {
+    return n.text;
+  }
+  if !n.raw.ends_with(n.suffix) {
+    return n.raw;
+  }
+  slice_unchecked(n.raw, 0, n.raw.len() - n.suffix.len()).to_owned()
+}
+
 pub function magnitude_fits(text: string, start: i32, max: string): bool {
   let i = start;
   while i < text.len() && text[i] as i32 == 48 {
