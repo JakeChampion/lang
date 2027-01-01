@@ -219,9 +219,9 @@ image/wasm32-wasi/jq.bytes	1176342
 image/x86-64-linux/md.bytes	470208
 image/arm64-linux/md.bytes	510760
 image/wasm32-wasi/md.bytes	373363
-image/x86-64-linux/ulc.bytes	349520
-image/arm64-linux/ulc.bytes	347560
-image/wasm32-wasi/ulc.bytes	258893
+image/x86-64-linux/ulc.bytes	344912
+image/arm64-linux/ulc.bytes	343224
+image/wasm32-wasi/ulc.bytes	254863
 image/x86-64-linux/sort.bytes	313840
 image/arm64-linux/sort.bytes	334232
 image/wasm32-wasi/sort.bytes	202974
