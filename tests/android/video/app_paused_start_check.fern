@@ -15,7 +15,7 @@ function count(what: i32): i32;
 function mode(value: i32): ();
 
 function empty(): app.App {
-  app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: Some(1000000000i64), lifecycle_was_playing: false }
+  app.App { ctx: unsafe { android.app_from_raw(0 as usize) }, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: Some(1000000000i64), lifecycle_was_playing: false }
 }
 
 function close(own s: app.App, code: i32): i32 {

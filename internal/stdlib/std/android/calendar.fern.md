@@ -63,13 +63,13 @@ const COLUMNS: string[] = ["title", "eventLocation", "begin", "end", "allDay"];
 pub struct Event { title: string, place: string, begin: i64, end: i64, all_day: bool }
 
 // The app can read the calendar.
-pub function allowed(ctx: usize): bool {
+pub function allowed(ctx: android.App): bool {
   android.has_permission(ctx, PERMISSION)
 }
 
 // Shows the dialog of the permission. The answer comes with the next
 // Resume.
-pub function ask(ctx: usize): () {
+pub function ask(ctx: android.App): () {
   android.request_permissions(ctx, [PERMISSION]);
 }
 
@@ -81,8 +81,8 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
   Ok(out)
 }
 
-function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): Result[Option[Event[]], jni.JavaError] {
-  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })?;
+function read(e: jni.Env, c: bindings.Classes, ctx: android.App, from: i64, to: i64): Result[Option[Event[]], jni.JavaError] {
+  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) })?;
   if resolver.is_null() {
     return Ok(None);
   }
@@ -99,7 +99,7 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): 
 }
 
 // The events that occur between the times `from` and `to`.
-pub function events(ctx: usize, from: i64, to: i64): Option[Event[]] {
+pub function events(ctx: android.App, from: i64, to: i64): Option[Event[]] {
   if !allowed(ctx) {
     return None;
   }
@@ -107,7 +107,7 @@ pub function events(ctx: usize, from: i64, to: i64): Option[Event[]] {
   if !jni.push_local_frame(e, 32) {
     return None;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return None;
   };

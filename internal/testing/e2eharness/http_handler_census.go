@@ -37,7 +37,7 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
 	// These std/net functions have other parameters or results than their builtins.
-	for _, builtin := range []string{"udp_bind_with", "tcp_accept_with", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
+	for _, builtin := range []string{"udp_bind_with", "tcp_accept_with", "tcp_close", "tcp_listen_with", "tcp_local_port", "tcp_recv_into", "tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
 		if !strings.Contains(src, builtin+"(") {
 			t.Fatalf("std/serve no longer calls %s; update its bounded census fixture", builtin)
 		}
@@ -99,6 +99,21 @@ function census_udp_bind_with(ip: u8[], port: i32, shared: bool): Socket {
 }
 function census_tcp_accept_with(listener: Socket, nonblocking: bool): Socket {
     return net_open(net.accept_with(listener, nonblocking));
+}
+function census_tcp_listen_with(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+    return net_listen(ip, port, backlog, reuse_port);
+}
+function census_tcp_local_port(s: Socket): i32 {
+    return net_port(s);
+}
+function census_tcp_recv_into(s: Socket, buf: u8[]): i32 {
+    return net_read(s, buf);
+}
+function census_tcp_send_bytes(s: Socket, data: u8[]): i32 {
+    return net_write(s, data);
+}
+function census_tcp_close(own s: Socket): i32 {
+    return net_close(s);
 }
 function census_tcp_send_buf(s: Socket, b: usize, from: i32): i32 {
     return net_count(net.write_buf(s, b, from));
@@ -571,14 +586,14 @@ func WasiHTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	if strings.Count(src, original) != 1 {
 		t.Fatal("bounded HTTP entry changed")
 	}
-	const entry = `    let listener: Socket = tcp_listen(0);
+	const entry = `    let listener: Socket = net_listen_any(0);
     if (listener.fd < 0) { return 90; }
-    let port: i32 = tcp_local_port(listener);
+    let port: i32 = net_port(listener);
     if (port <= 0) { return 91; }
     print(port.to_string());
     let l: __Listen = __listen(listener, true);
     let result: i32 = exit_code(__serve_loop(l, (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): () => {}, None));
-    if (tcp_close(l.sock) != 0) { return 92; }
+    if (net_close(l.sock) != 0) { return 92; }
     return result;`
 	return strings.Replace(src, original, entry, 1)
 }

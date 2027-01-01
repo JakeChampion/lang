@@ -1,2 +1,2 @@
 E021
-cannot construct opaque type android.Window
+cannot construct opaque type native_window.Window

@@ -13,8 +13,8 @@ import (
 
 func NativeTCPCensusCases() []struct{ Name, Source string } {
 	cases := []struct{ Name, Source string }{}
-	read := BytesOf + `function read(c: Socket, buf: u8[]): i32 {
-    let n: i32 = tcp_recv_into(c, buf);
+	read := BytesOf + NetImports + NetCalls + `function read(c: Socket, buf: u8[]): i32 {
+    let n: i32 = net_read(c, buf);
     let i: i32 = 0;
     while (i < n) {
         if (buf[i] != 120u8) { return 0 - 1000; }
@@ -25,22 +25,22 @@ func NativeTCPCensusCases() []struct{ Name, Source string } {
 `
 	for _, n := range []int{0, 1, 7, 4097} {
 		src := read + fmt.Sprintf(`function exercise(): i32 {
-    let listener: Socket = tcp_listen(0);
+    let listener: Socket = net_listen_any(0);
     if (listener.fd < 0) { return 1; }
-    let port: i32 = tcp_local_port(listener);
+    let port: i32 = net_port(listener);
     if (port <= 0) { return 2; }
-    let client: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let client: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (client.fd < 0) { return 3; }
-    let server: Socket = tcp_accept(listener);
+    let server: Socket = net_accept(listener);
     if (server.fd < 0) { return 4; }
-    if (tcp_send_bytes(client, bytes_of(%q)) != %d) { return 5; }
-    if (tcp_close(client) != 0) { return 6; }
+    if (net_write(client, bytes_of(%q)) != %d) { return 5; }
+    if (net_close(client) != 0) { return 6; }
     let buf: u8[] = __alloc_u8(4096);
     let total: i32 = 0;
     let n: i32 = read(server, buf);
     while (n > 0) { total = total + n; n = read(server, buf); }
     if (n < 0 || total != %d) { return 7; }
-    if (tcp_close(server) != 0 || tcp_close(listener) != 0) { return 8; }
+    if (net_close(server) != 0 || net_close(listener) != 0) { return 8; }
     return 0;
 }
 function main(): i32 {

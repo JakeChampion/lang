@@ -31,48 +31,48 @@ func NativeSocketFailureProbe(operation string, darwin, zero bool, connectErrno 
 		prelude = "unsafe { __fd_close(0); }"
 	}
 	if operation == "socket" {
-		return `function main(): i32 {
+		return NetImports + NetCalls + `function main(): i32 {
     ` + prelude + `
     let sockets: Socket[] = [];
-    let fd: Socket = tcp_listen(0);
-    while (fd.fd >= 0) { sockets = sockets.append(fd); fd = tcp_listen(0); }
+    let fd: Socket = net_listen_any(0);
+    while (fd.fd >= 0) { sockets = sockets.append(fd); fd = net_listen_any(0); }
     if (fd.fd != -24 || sockets.len() == 0) { return 91; }
-    let refused: Socket = tcp_listen(0);
+    let refused: Socket = net_listen_any(0);
     if (refused.fd != -24) { return 92; }
     for s in sockets {
-        if (tcp_local_port(s) <= 0) { return 93; }
-        if (tcp_close(s) != 0) { return 94; }
+        if (net_port(s) <= 0) { return 93; }
+        if (net_close(s) != 0) { return 94; }
     }
     return 0;
 }`
 	}
-	errno, expr := 98, "tcp_listen(port)"
+	errno, expr := 98, "net_listen_any(port)"
 	if darwin {
 		errno = 48
 	}
 	if operation == "connect" {
-		errno, expr = connectErrno, "tcp_connect_with([255u8, 255u8, 255u8, 255u8], 1, false)"
+		errno, expr = connectErrno, "net_dial([255u8, 255u8, 255u8, 255u8], 1, false)"
 	}
-	return fmt.Sprintf(`function main(): i32 {
-    let listener: Socket = tcp_listen(0);
+	return fmt.Sprintf(NetImports+NetCalls+`function main(): i32 {
+    let listener: Socket = net_listen_any(0);
     if (listener.fd < 0) { return 90; }
-    let port: i32 = tcp_local_port(listener);
+    let port: i32 = net_port(listener);
     if (port <= 0) { return 91; }
     %s
     // The kernel must reuse this lowest available descriptor after failures.
-    let before: Socket = tcp_listen(0);
+    let before: Socket = net_listen_any(0);
     let lowest: i32 = before.fd;
-    if (lowest < 0 || tcp_close(before) != 0) { return 92; }
+    if (lowest < 0 || net_close(before) != 0) { return 92; }
     let i: i32 = 0;
     while (i < 32) {
         let failed: Socket = %s;
         if (failed.fd != -%d) { return 93; }
-        let after: Socket = tcp_listen(0);
+        let after: Socket = net_listen_any(0);
         if (after.fd != lowest) { return 94; }
-        if (tcp_close(after) != 0) { return 95; }
+        if (net_close(after) != 0) { return 95; }
         i = i + 1;
     }
-    if (tcp_close(listener) != 0) { return 96; }
+    if (net_close(listener) != 0) { return 96; }
     return 0;
 }`, prelude, expr, errno)
 }

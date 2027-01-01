@@ -18,7 +18,9 @@ import "./scanner";
 const PDF: string = "application/pdf";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -26,7 +28,7 @@ function app_main_entry(): usize;
 
 // Starts the back camera with the size that is nearest to `width` by
 // `height`.
-function opened(ctx: usize, width: i32, height: i32): Option[scanner.Opened] {
+function opened(ctx: android.App, width: i32, height: i32): Option[scanner.Opened] {
   let (w, h) = rules.nearest_size(camera.sizes(camera.Back), width, height);
   let Some(cam) = camera.start(ctx, camera.Back, w, h) else {
     log.warn("scan: no camera");
@@ -51,7 +53,7 @@ function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
 
 // The thermal level of the phone. It logs each level that is not the same
 // as the last one.
-function heat(last: Cell[Option[thermal.Level]], ctx: usize): thermal.Level {
+function heat(last: Cell[Option[thermal.Level]], ctx: android.App): thermal.Level {
   let level = thermal.status(ctx);
   if last.get() != Some(level) {
     last.set(Some(level));
@@ -74,7 +76,8 @@ function controlled(c: camera.Camera, k: scanner.Control): bool {
   }
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
   let seen = cell_new(false);
   let hot: Cell[Option[thermal.Level]] = cell_new(None);

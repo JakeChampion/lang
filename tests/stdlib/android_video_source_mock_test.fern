@@ -24,7 +24,7 @@ function descriptors(): i32;
 @import("libandroid.so", "mock_source_verify")
 function verify(fd: i32, offset: i64, length: i64): i32;
 
-function errors(e: jni.Env, ctx: usize): i32 {
+function errors(e: jni.Env, ctx: jni.Object): i32 {
   for value in 1..25 {
     if value == 21 || value == 22 {
       continue;
@@ -122,7 +122,7 @@ function opened(src: source.Source, before: i32): bool {
   clean() == 1 && closed() == 1 && descriptors() == before + 1 && verify(src.fd, src.offset, src.length) == 1
 }
 
-function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
+function success_case(e: jni.Env, ctx: jni.Object, value: i32): i32 {
   mode(value);
   let before = descriptors();
   let src = match source.open(e, ctx, "content://mock/video", 40i64) { Ok(result) => result, Err(_) => { return 501; } };
@@ -142,7 +142,7 @@ function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
   0
 }
 
-function success(e: jni.Env, ctx: usize): i32 {
+function success(e: jni.Env, ctx: jni.Object): i32 {
   for _ in 0..1000 {
     for value in [0, 21] {
       let result = success_case(e, ctx, value);
@@ -154,7 +154,7 @@ function success(e: jni.Env, ctx: usize): i32 {
   0
 }
 
-function preflight(e: jni.Env, ctx: usize): i32 {
+function preflight(e: jni.Env, ctx: jni.Object): i32 {
   mode(0);
   for uri in ["", "content://", "file:///mock.mp4", "https://mock/video", "content://mock/\x00bad"] {
     match source.open(e, ctx, uri, 40i64) {
@@ -178,7 +178,7 @@ function preflight(e: jni.Env, ctx: usize): i32 {
 
 function main(): i32 {
   let e = env();
-  let ctx = context();
+  let ctx = unsafe { jni.object_from_raw(context()) };
   let first = preflight(e, ctx);
   if first != 0 {
     return first;

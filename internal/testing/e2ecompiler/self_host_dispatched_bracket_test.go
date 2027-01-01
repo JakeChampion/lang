@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 var dispatchedBracketRows = []leakRow{
@@ -139,20 +141,20 @@ func TestSelfHostDispatchedLastReaderInPlace(t *testing.T) {
 // A body that grows its first parameter makes the caller of each function
 // value count its first argument. A socket is a number and has no count.
 const dispatchedSocketSrc = `import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 function grow(xs: i32[]): i32[] {
     return xs.append(7);
 }
 function port(s: Socket): i32 {
-    return if (tcp_local_port(s) > 0) { 1 } else { 0 };
+    return if (net_port(s) > 0) { 1 } else { 0 };
 }
 function open(s: Socket): i32 {
-    return if (tcp_local_port(s) > 0) { 2 } else { 0 };
+    return if (net_port(s) > 0) { 2 } else { 0 };
 }
 function with_socket(f: (Socket) => i32): i32 {
-    let s: Socket = tcp_listen(0);
+    let s: Socket = net_listen_any(0);
     let got: i32 = f(s);
-    let closed: i32 = tcp_close(s);
+    let closed: i32 = net_close(s);
     return got;
 }
 function main(): i32 {

@@ -600,11 +600,11 @@ pub function frame_body(f: ast.FuncDecl, structs: ast.StructDecl[], target: plat
 pub function entry_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
   for p in f.params {
     if !is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok {
-      return "parameter " + p.name + " is " + p.type_name + "; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
+      return "parameter " + p.name + " is " + util.demangle(p.type_name) + "; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
     }
   }
   if f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok {
-    return "the result is " + f.ret_type + "; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function";
+    return "the result is " + util.demangle(f.ret_type) + "; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function";
   }
   ""
 }
@@ -619,14 +619,14 @@ pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: bool, ta
   for i in 0..f.params.len() {
     let p = f.params[i];
     if fixed >= 0 && i >= fixed && !is_scalar(p.type_name) {
-      return "parameter " + p.name + " is " + p.type_name + "; a variadic argument is an integer, a usize, an f32 or an f64";
+      return "parameter " + p.name + " is " + util.demangle(p.type_name) + "; a variadic argument is an integer, a usize, an f32 or an f64";
     }
     if !is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok {
-      return "parameter " + p.name + " is " + p.type_name + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
+      return "parameter " + p.name + " is " + util.demangle(p.type_name) + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
     }
   }
   if f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok {
-    return "the result is " + f.ret_type + "; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
+    return "the result is " + util.demangle(f.ret_type) + "; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
   }
   if sized && (has_struct(f) || fixed >= 0) && build(f, structs, target).call.nb > 8 * STACK_WORDS {
     return "the arguments need more than " + num(8 * STACK_WORDS) + " bytes of stack";

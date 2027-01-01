@@ -65,7 +65,7 @@ pub function (h: Handler) live(): bool {
 
 // A Handler on the main Looper that gives each message to `callback`, an
 // object of a @jni class that implements android.os.Handler$Callback.
-pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
+pub function new(e: jni.Env, callback: jni.Object): Result[Handler, jni.JavaError] {
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
   let main = loopers.get_main_looper(e)?;
@@ -75,7 +75,7 @@ pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
 
 // Sends the command `what` with the number `arg` and the object `obj` to
 // the thread of `h`. It is false when the command did not go.
-pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): bool {
+pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: jni.Object): bool {
   if !h.live() {
     return false;
   }
@@ -87,7 +87,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
     return false;
   };
   defer messages.release(e);
-  let Ok(msg) = handlers.obtain_message(e, unsafe { bindings.handler_from_raw(h.held.raw()) }, what, arg, 0, unsafe { jni.object_from_raw(obj) }) else {
+  let Ok(msg) = handlers.obtain_message(e, unsafe { bindings.handler_from_raw(h.held.raw()) }, what, arg, 0, obj) else {
     return false;
   };
   defer jni.delete_local_ref(e, msg.local());
@@ -103,12 +103,12 @@ pub function (h: Handler) close(e: jni.Env): () {
 
 // A global reference to a new Handler on `looper` that gives each message
 // to `callback`.
-function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Handler, jni.JavaError] {
+function kept(e: jni.Env, looper: bindings.Looper, callback: jni.Object): Result[Handler, jni.JavaError] {
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
-  let made = handlers.new(e, looper, unsafe { jni.object_from_raw(callback) })?;
+  let made = handlers.new(e, looper, callback)?;
   defer jni.delete_local_ref(e, made.local());
-  let held = jni.new_global_ref(e, made.raw());
+  let held = jni.new_global_ref(e, made.object());
   if held.is_null() {
     jni.check(e)?;
     return Err(jni.JavaError { text: "handler reference is null" });
@@ -120,7 +120,7 @@ function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Hand
 // each message to `callback`, an object of a @jni class that implements
 // android.os.Handler$Callback. The native handleMessage runs on the new
 // thread, so it can wait for a device.
-pub function on_thread(e: jni.Env, name: string, callback: usize): Result[Handler, jni.JavaError] {
+pub function on_thread(e: jni.Env, name: string, callback: jni.Object): Result[Handler, jni.JavaError] {
   let threads = bindings.handler_thread_class(e)?;
   defer threads.release(e);
   let starters = bindings.thread_class(e)?;
@@ -164,10 +164,10 @@ pub function (h: Handler) end_thread(e: jni.Env): () {
 pub struct Command { what: i32, arg: i32, obj: jni.Local }
 
 // The command of `msg`, the android.os.Message of a native handleMessage.
-pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
+pub function command(e: jni.Env, msg: jni.Object): Result[Command, jni.JavaError] {
   let messages = bindings.message_class(e)?;
   defer messages.release(e);
-  let m = unsafe { bindings.message_from_raw(msg) };
+  let m = unsafe { bindings.message_from_raw(msg.raw()) };
   let what = messages.what(e, m)?;
   let arg = messages.arg1(e, m)?;
   let obj = messages.obj(e, m)?;

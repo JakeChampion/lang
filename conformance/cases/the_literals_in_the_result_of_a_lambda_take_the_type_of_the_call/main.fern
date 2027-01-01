@@ -1,0 +1,26 @@
+// The literals in the result of a lambda argument take the type that the call
+// settles: a float of 32 bits, or the parts of a composite.
+import "std/option";
+struct W[T] { v: T }
+function (w: W[T]) or(f: () => T): T { f() }
+function (w: W[T]) keep(f: () => T): T { w.v }
+function other[T](a: T, f: () => T): T { f() }
+function main(): i32 {
+  let a: (u8, i32) = other((3, 1), () => (4, 1));
+  let b: (f64, i32) = other((3.5, 1), () => (4, 2));
+  let c: (f32, i32) = other((3.5, 1), () => (4.5, 3));
+  let d: u8[] = other([3, 1], () => [4, 250]);
+  let e: W[u8] = other(W { v: 3 }, () => W { v: 200 });
+  let f: Option[u8] = other(Some(3), () => Some(201));
+  let g: (i64, i32) = other((3, 1), () => (5000000000, 1));
+  let h: (i64, i32) = other((3, 1), () => (-7, 1));
+  let i: f32 = W { v: 3.5 }.or(() => 4.25);
+  let j: f32 = W { v: 3 }.or(() => 4);
+  let k = W { v: 3 }.keep(() => 4.5);
+  let l: f32 = W { v: 3 }.keep(() => 4.5);
+  let held = Some(3.5);
+  let m = held.unwrap_or_else(() => 4);
+  print(f"{a.0} {a.1} {b.0} {c.0} {d[0]} {d[1]} {e.v} {f.unwrap_or(0)}");
+  print(f"{g.0} {h.0} {i} {j} {k} {l} {m} {a.0 + 255 as u8}");
+  return 0;
+}

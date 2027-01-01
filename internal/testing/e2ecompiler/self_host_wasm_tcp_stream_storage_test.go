@@ -32,7 +32,7 @@ func TestSelfHostWasmTCPRecvGuestStorage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := e2eharness.WasiStreamRecvStorageProbe(tc.max)
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(src)
+			cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(src))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatal(err)
@@ -66,7 +66,7 @@ func TestSelfHostWasmTCPSendGuestStorage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := e2eharness.WasiStreamSendStorageProbe(tc.data)
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(src)
+			cmd.Stdin = strings.NewReader(e2eharness.WithNetBuiltins(src))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatal(err)

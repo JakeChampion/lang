@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // A declaration under a built-in type's name is E010 and nothing else, as in
@@ -81,7 +83,7 @@ func TestSelfHostImportedVariantKeepsBuiltinType(t *testing.T) {
 			"pub function fd_of(s: Socket): i32 { return s.fd; }\n",
 		"main.fern": "import \"./lib\";\n" +
 			"function width(s: Socket): i32 { return lib.fd_of(s); }\n" +
-			"function main(): i32 {\n  let s: Socket = tcp_listen(0);\n  let n: i32 = width(s) + lib.code(lib.fault(2));\n  tcp_close(s);\n  return n - n;\n}\n",
+			e2eharness.NetImports + e2eharness.NetCalls + "function main(): i32 {\n  let s: Socket = net_listen_any(0);\n  let n: i32 = width(s) + lib.code(lib.fault(2));\n  net_close(s);\n  return n - n;\n}\n",
 	}
 	for name, src := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {

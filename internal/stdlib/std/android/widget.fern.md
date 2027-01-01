@@ -61,22 +61,22 @@ const FIRST_ITEM: i32 = 2130968576;
 const PENDING_FLAGS: i32 = 201326592;
 
 // The action of the Intent that Android sent, or "".
-pub function action(e: jni.Env, intent: usize): string {
-  if intent == 0 as usize || !jni.push_local_frame(e, 32) {
+pub function action(e: jni.Env, intent: jni.Object): string {
+  if intent.is_null() || !jni.push_local_frame(e, 32) {
     return "";
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.intent_class(e) else {
     return "";
   };
   defer c.release(e);
-  c.get_action(e, unsafe { bindings.intent_from_raw(intent) }).unwrap_or("")
+  c.get_action(e, unsafe { bindings.intent_from_raw(intent.raw()) }).unwrap_or("")
 }
 
 function set_text(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[(), jni.JavaError] {
   let label = jni.checked_string(e, text)?;
   defer jni.delete_local_ref(e, label);
-  c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, unsafe { jni.object_from_raw(label.raw()) })
+  c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, label.object())
 }
 
 function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[(), jni.JavaError] {
@@ -154,15 +154,15 @@ function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, prov
 }
 
 // Shows the layout on every widget for the given provider.
-pub function show(e: jni.Env, context: usize, provider: string, look: Look): bool {
-  if context == 0 as usize || !jni.push_local_frame(e, 32) {
+pub function show(e: jni.Env, context: jni.Object, provider: string, look: Look): bool {
+  if context.is_null() || !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
   defer c.release(e);
-  update(e, c, unsafe { bindings.context_from_raw(context) }, provider, look).unwrap_or(false)
+  update(e, c, unsafe { bindings.context_from_raw(context.raw()) }, provider, look).unwrap_or(false)
 }
 ```

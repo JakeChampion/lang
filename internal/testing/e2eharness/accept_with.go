@@ -46,10 +46,10 @@ function main(): i32 {
         return 42;
     }
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
-    let ln: Socket = tcp_listen_with(any, 0, 4, false);
+    let ln: Socket = net_listen(any, 0, 4, false);
     if (ln.fd < 0) { return fail(1); }
-    let port: i32 = tcp_local_port(ln);
-    let c1: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let port: i32 = net_port(ln);
+    let c1: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c1.fd < 0) { return fail(2); }
     let a1: Socket = net_open(net.accept_with(ln, false));
     if (a1.fd < 0) { return fail(3); }
@@ -58,7 +58,7 @@ function main(): i32 {
     if (f1 < 0) { return fail(4); }
     if ((f1 & 524288) == 0) { return fail(5); }
     if ((f1 & 2048) != 0) { return fail(6); }
-    let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+    let c2: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(7); }
     let a2: Socket = net_open(net.accept_with(ln, true));
     if (a2.fd < 0) { return fail(8); }
@@ -67,13 +67,13 @@ function main(): i32 {
     if ((f2 & 524288) == 0) { return fail(10); }
     if ((f2 & 2048) == 0) { return fail(11); }
     // A bad listener is refused with the errno, as net.accept refuses it.
-    let bad: Socket = tcp_listen_with([1u8], 0, 4, false);
+    let bad: Socket = net_listen([1u8], 0, 4, false);
     if (net_open(net.accept_with(bad, true)).fd >= 0) { return fail(12); }
-    tcp_close(c1);
-    tcp_close(a1);
-    tcp_close(c2);
-    tcp_close(a2);
-    tcp_close(ln);
+    net_close(c1);
+    net_close(a1);
+    net_close(c2);
+    net_close(a2);
+    net_close(ln);
     print("ok");
     return 42;
 }

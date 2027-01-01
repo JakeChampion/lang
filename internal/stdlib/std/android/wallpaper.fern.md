@@ -447,7 +447,7 @@ function set_slot(table: usize, slot: i32, ref: usize, window: usize): () {
 
 // The table and the slot of the engine `engine`. The slot is -1 when the
 // engine has none.
-function place(e: jni.Env, engine: usize): (usize, i32) {
+function place(e: jni.Env, engine: jni.Object): (usize, i32) {
   let class = jni.get_object_class(e, engine);
   let table = table_of(e, class.borrow(), false);
   let dropped: usize = jni.delete_local_class(e, class);
@@ -456,7 +456,7 @@ function place(e: jni.Env, engine: usize): (usize, i32) {
   }
   for slot in 0..SLOTS {
     let ref = ref_at(table, slot);
-    if ref != 0 as usize && jni.is_same_object(e, ref, engine) != 0 {
+    if ref != 0 as usize && jni.is_same_object(e, unsafe { jni.object_from_raw(ref) }, engine) != 0 {
       return (table, slot);
     }
   }
@@ -476,7 +476,7 @@ function send(e: jni.Env, ev: Event): bool {
 // A global reference to a Handler on the main Looper that gives each
 // message to `engine`, or 0 when the engine class does not implement
 // android.os.Handler$Callback.
-function handler_of(e: jni.Env, engine: usize): usize {
+function handler_of(e: jni.Env, engine: jni.Object): usize {
   let callbacks = jni.find_class(e, "android/os/Handler$Callback");
   if jni.check(e).is_err() || callbacks.is_null() {
     return 0 as usize;
@@ -496,7 +496,7 @@ function handler_of(e: jni.Env, engine: usize): usize {
 // `class_name`, such as "dev.example.Engine". `thread_main` is the entry of
 // the loop of the app, as `launch.start` takes it. It gives the engine, or
 // 0 when the class cannot make one.
-pub function engine(e: jni.Env, service: usize, class_name: string, thread_main: usize): usize {
+pub unsafe function engine(e: jni.Env, service: jni.Object, class_name: string, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_WALLPAPER);
   let class = jni.load_class(e, service, class_name);
   if jni.check(e).is_err() || class.is_null() {
@@ -506,9 +506,9 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
     let dropped: usize = jni.delete_local_class(e, class);
     return 0 as usize;
   };
-  let args: usize = jni.jvalues([service]);
+  let args = jni.jvalues([service.raw()]);
   let made = jni.new_object_a(e, class.borrow(), ctor, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   if jni.check(e).is_err() || made.is_null() {
     let dropped: usize = jni.delete_local_class(e, class);
     return 0 as usize;
@@ -518,8 +518,8 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
   if table != 0 as usize {
     for slot in 0..SLOTS {
       if ref_at(table, slot) == 0 as usize {
-        set_slot(table, slot, jni.new_global_ref(e, made.raw()).raw(), 0 as usize);
-        set_handler(table, slot, handler_of(e, made.raw()));
+        set_slot(table, slot, jni.new_global_ref(e, made.object()).raw(), 0 as usize);
+        set_handler(table, slot, handler_of(e, made.object()));
         return made.raw();
       }
     }
@@ -530,15 +530,15 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
 // The onCreate of the engine. Android tells an engine that it is a preview
 // only after it attaches the engine, so this call reads that, and not
 // `engine`.
-pub function created(e: jni.Env, engine: usize, holder: usize): () {
+pub function created(e: jni.Env, engine: jni.Object, holder: jni.Object): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
   }
   let class = jni.get_object_class(e, engine);
-  let none: usize = jni.jvalue_alloc(0);
+  let none = jni.jvalue_alloc(0);
   let preview: i32 = jni.call_boolean_method_a(e, engine, jni.get_method_id(e, class.borrow(), "isPreview", "()Z"), none);
-  jni.free_buffer(none);
+  jni.free_args(none);
   let dropped: usize = jni.delete_local_class(e, class);
   if jni.check(e).is_err() {
     preview = 0;
@@ -547,7 +547,7 @@ pub function created(e: jni.Env, engine: usize, holder: usize): () {
 }
 
 // The window of the surface of `holder`, which the caller holds, or 0.
-function window_of(e: jni.Env, holder: usize): usize {
+function window_of(e: jni.Env, holder: jni.Object): usize {
   let surface = jni.call_object(e, holder, "getSurface", "()Landroid/view/Surface;", []);
   if jni.check(e).is_err() || surface.is_null() {
     return 0 as usize;
@@ -570,7 +570,7 @@ function drop_window(e: jni.Env, table: usize, slot: i32): () {
 }
 
 // The onSurfaceCreated of the engine.
-pub function surface_created(e: jni.Env, engine: usize, holder: usize): () {
+pub function surface_created(e: jni.Env, engine: jni.Object, holder: jni.Object): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -585,7 +585,7 @@ pub function surface_created(e: jni.Env, engine: usize, holder: usize): () {
 }
 
 // The onSurfaceChanged of the engine, with the new size of the surface.
-pub function surface_changed(e: jni.Env, engine: usize, holder: usize, format: i32, width: i32, height: i32): () {
+pub function surface_changed(e: jni.Env, engine: jni.Object, holder: jni.Object, format: i32, width: i32, height: i32): () {
   let (table, slot) = place(e, engine);
   if slot < 0 || window_at(table, slot) == 0 as usize {
     return;
@@ -595,7 +595,7 @@ pub function surface_changed(e: jni.Env, engine: usize, holder: usize, format: i
 
 // The onSurfaceDestroyed of the engine. It returns after the step of the
 // loop for the event, and then the window is gone.
-pub function surface_destroyed(e: jni.Env, engine: usize, holder: usize): () {
+pub function surface_destroyed(e: jni.Env, engine: jni.Object, holder: jni.Object): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -604,7 +604,7 @@ pub function surface_destroyed(e: jni.Env, engine: usize, holder: usize): () {
 }
 
 // The onVisibilityChanged of the engine.
-pub function visibility(e: jni.Env, engine: usize, visible: u8): () {
+pub function visibility(e: jni.Env, engine: jni.Object, visible: u8): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -613,7 +613,7 @@ pub function visibility(e: jni.Env, engine: usize, visible: u8): () {
 }
 
 // The onOffsetsChanged of the engine.
-pub function offsets(e: jni.Env, engine: usize, o: Offsets): () {
+pub function offsets(e: jni.Env, engine: jni.Object, o: Offsets): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -623,13 +623,13 @@ pub function offsets(e: jni.Env, engine: usize, o: Offsets): () {
 
 // Asks Android for the touches of the home screen, or for none. Call it in
 // the onCreate of the engine.
-pub function touchable(e: jni.Env, engine: usize, on: bool): () {
+pub function touchable(e: jni.Env, engine: jni.Object, on: bool): () {
   let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [if on { 1 as usize } else { 0 as usize }]);
 }
 
 // The onTouchEvent of the engine, with its MotionEvent. The time of the
 // event is on the monotonic clock, as the time of a Touch of the loop is.
-pub function touched(e: jni.Env, engine: usize, motion: usize): () {
+pub function touched(e: jni.Env, engine: jni.Object, motion: jni.Object): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -642,7 +642,7 @@ pub function touched(e: jni.Env, engine: usize, motion: usize): () {
 
 // The onDestroy of the engine: the loop gets Destroyed, and the slot is
 // free for a new engine.
-pub function engine_destroyed(e: jni.Env, engine: usize): () {
+pub function engine_destroyed(e: jni.Env, engine: jni.Object): () {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return;
@@ -658,10 +658,10 @@ pub function engine_destroyed(e: jni.Env, engine: usize): () {
 
 // The onDestroy of the service. It calls the onDestroy of WallpaperService,
 // which destroys each engine that lives, and then it lets the loop go.
-pub function service_destroyed(e: jni.Env, service: usize): () {
+pub function service_destroyed(e: jni.Env, service: jni.Object): () {
   let class = jni.find_class(e, "android/service/wallpaper/WallpaperService");
   if jni.check(e).is_ok() {
-    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
+    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
     let checked = jni.check(e).is_ok();
     let dropped: usize = jni.delete_local_class(e, class);
   }
@@ -687,9 +687,9 @@ function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, 
   let Some(word) = color else {
     return unsafe { jni.local_from_raw(0 as usize) };
   };
-  let args: usize = jni.jvalues([argb(word) as usize]);
+  let args = jni.jvalues([argb(word) as usize]);
   let made = jni.call_static_object_method_a(e, class, value_of, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   made
 }
 
@@ -719,9 +719,9 @@ function java_colors(e: jni.Env, c: Colors, hinted: bool): jni.Local {
   if jni.check(e).is_err() || primary.is_null() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let args: usize = jni.jvalues([primary.raw(), secondary.raw(), tertiary.raw(), hints(c) as usize]);
+  let args = jni.jvalues([primary.raw(), secondary.raw(), tertiary.raw(), hints(c) as usize]);
   let made = jni.new_object_a(e, class.borrow(), ctor, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   if jni.check(e).is_err() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
@@ -734,7 +734,7 @@ function java_colors(e: jni.Env, c: Colors, hinted: bool): jni.Local {
 // 27, or the engine class does not implement android.os.Handler$Callback,
 // or the engine is gone. A device below API level 31 gets the colours with
 // no hints. Call it on the loop thread.
-pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): bool {
+pub function set_colors(ctx: android.App, class_name: string, en: Engine, c: Colors): bool {
   if en.slot < 0 || en.slot >= SLOTS {
     return false;
   }
@@ -743,13 +743,13 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
     return false;
   }
   let sent = colors_sent(e, android.activity_object(ctx), class_name, en.slot, c, android.sdk_version(ctx) >= HINTS_SDK);
-  let popped = jni.pop_local_frame(e, 0 as usize);
+  let popped = jni.pop_local_frame(e, jni.null());
   sent
 }
 
 // Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
 // the engine class `class_name`.
-function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, c: Colors, hinted: bool): bool {
+function colors_sent(e: jni.Env, context: jni.Object, class_name: string, slot: i32, c: Colors, hinted: bool): bool {
   let class = jni.load_class(e, context, class_name);
   if jni.check(e).is_err() || class.is_null() {
     return false;
@@ -763,14 +763,14 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
     return false;
   }
   let made = java_colors(e, c, hinted);
-  !made.is_null() && h.send(e, COLORS, 0, made.raw())
+  !made.is_null() && h.send(e, COLORS, 0, made.object())
 }
 
 // Keeps a global reference to the WallpaperColors `colors` for the slot,
 // and lets the one before it go. `colors` is 0 for none.
 function keep_colors(e: jni.Env, table: usize, slot: i32, colors: usize): () {
   let old = colors_at(table, slot);
-  let kept = if colors == 0 as usize { colors } else { jni.new_global_ref(e, colors).raw() };
+  let kept = if colors == 0 as usize { colors } else { jni.new_global_ref(e, unsafe { jni.object_from_raw(colors) }).raw() };
   set_colors_at(table, slot, kept);
   if old != 0 as usize {
     jni.delete_global_ref(e, unsafe { jni.global_from_raw(old) });
@@ -780,7 +780,7 @@ function keep_colors(e: jni.Env, table: usize, slot: i32, colors: usize): () {
 // The handleMessage of the engine, on the main thread: it keeps the new
 // colours of `set_colors`, and tells Android to read them. It gives 1, as
 // the message needs no other handler.
-pub function message(e: jni.Env, engine: usize, msg: usize): u8 {
+pub function message(e: jni.Env, engine: jni.Object, msg: jni.Object): u8 {
   let (table, slot) = place(e, engine);
   if slot < 0 {
     return 1u8;
@@ -798,11 +798,11 @@ pub function message(e: jni.Env, engine: usize, msg: usize): u8 {
 
 // The onComputeColors of the engine: the colours that `set_colors` gave
 // last, or 0, which is null, when the app gave none.
-pub function colors(e: jni.Env, engine: usize): usize {
+pub function colors(e: jni.Env, engine: jni.Object): usize {
   let (table, slot) = place(e, engine);
   if slot < 0 || colors_at(table, slot) == 0 as usize {
     return 0 as usize;
   }
-  jni.new_local_ref(e, colors_at(table, slot)).raw()
+  jni.new_local_ref(e, unsafe { jni.object_from_raw(colors_at(table, slot)) }).raw()
 }
 ```

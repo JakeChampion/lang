@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostSemanticProduction(t *testing.T) {
@@ -2990,23 +2992,23 @@ function main(): i32 { return signals(); }
 import "std/identity";
 import "std/poll";
 import "std/process";
-function sockets(): i32 {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function sockets(): i32 {
     let n: i32 = 0;
-    let listener: Socket = tcp_listen(0);
+    let listener: Socket = net_listen_any(0);
     if (listener.fd >= 0) {
-        let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], tcp_local_port(listener), false);
+        let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], net_port(listener), false);
         if (c.fd >= 0) {
-            let a: Socket = tcp_accept(listener);
+            let a: Socket = net_accept(listener);
             if (a.fd >= 0) {
-                if (tcp_send_bytes(c, [112u8, 105u8, 110u8, 103u8]) == 4) { n = n + 1; }
+                if (net_write(c, [112u8, 105u8, 110u8, 103u8]) == 4) { n = n + 1; }
                 if (poll.socket(c.fd).token == c.fd) { n = n + 1; }
                 let got: u8[] = __alloc_u8(16);
-                if (tcp_recv_into(a, got) == 4 && got[0] as i32 == 112) { n = n + 1; }
-                if (tcp_close(a) >= 0) { n = n + 1; }
+                if (net_read(a, got) == 4 && got[0] as i32 == 112) { n = n + 1; }
+                if (net_close(a) >= 0) { n = n + 1; }
             }
-            if (tcp_close(c) >= 0) { n = n + 1; }
+            if (net_close(c) >= 0) { n = n + 1; }
         }
-        if (tcp_close(listener) >= 0) { n = n + 1; }
+        if (net_close(listener) >= 0) { n = n + 1; }
     }
     let _ = filesystem.flush();
     match (identity.set_user(0i64)) {

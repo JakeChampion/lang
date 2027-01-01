@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // fern-oracle -interp gives an array the compiled box: __arr_set_len reaches
@@ -19,7 +21,7 @@ func TestOracleInterpArrayBoxMatchesX86_64(t *testing.T) {
 	oracle := buildFernCLIBin(t)
 	src := filepath.Join(t.TempDir(), "array_box.fern")
 	prog := `import "std/i32";
-
+` + e2eharness.NetImports + e2eharness.NetCalls + `
 struct Holder { b: u8[] }
 
 function shrink(b: u8[]): () {
@@ -44,25 +46,25 @@ function main(): i32 {
     print(f"view: {view.len()} {view[3]} buf {buf.len()}");
 
     let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-    let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-    let c: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-    let s: Socket = tcp_accept(ls);
+    let ls: Socket = net_listen(lo, 0, 16, false);
+    let c: Socket = net_dial(lo, net_port(ls), false);
+    let s: Socket = net_accept(ls);
     let a: u8[] = [1u8];
     let b: u8[] = a.append(2u8);
     let d: u8[] = b.append(3u8);
-    let sent: i32 = tcp_send_bytes(c, "A".bytes());
-    let n: i32 = tcp_recv_into(s, d);
+    let sent: i32 = net_write(c, "A".bytes());
+    let n: i32 = net_read(s, d);
     print(f"append then receive: {sent} {n} {a[0]} {b[0]} {d[0]}");
     let e: u8[] = b.append(4u8);
-    sent = tcp_send_bytes(c, "B".bytes());
-    n = tcp_recv_into(s, b);
+    sent = net_write(c, "B".bytes());
+    n = net_read(s, b);
     print(f"receive into the source: {sent} {n} {b[0]} {d[0]} {e[0]} {e[2]}");
     let reserved: u8[] = [b[0], b[1], 0u8];
     __arr_set_len(reserved, 2);
     let appended: u8[] = reserved.append(4u8);
     __arr_set_len(reserved, 3);
     print(f"regrow past a shared append: {reserved[2]} {appended[2]}");
-    print(f"close: {tcp_close(c)} {tcp_close(s)} {tcp_close(ls)}");
+    print(f"close: {net_close(c)} {net_close(s)} {net_close(ls)}");
     return 0;
   }
 }

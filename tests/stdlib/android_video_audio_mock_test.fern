@@ -1,3 +1,4 @@
+import "std/android/native_window";
 import "std/android/video/player";
 import "std/android/video/capabilities";
 import "std/android/audio";
@@ -65,7 +66,7 @@ function synchronize(own p: player.Player, source: audio.Stream, channels: i32, 
 function opened(): Result[player.Player, frame.VideoError] {
   mode(17);
   jni_mode(0);
-  player.open(env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 })
+  player.open(env(), 29, 77, 0i64, 100i64, unsafe { native_window.from_raw(123 as usize) }, capabilities.PreferHardware, frame.Limits { max_pixels: 128, max_packet_bytes: 512 })
 }
 
 function pending(): Result[player.Player, frame.VideoError] {

@@ -51,7 +51,7 @@ pub function (w: Walls) wait_ms(ns: i64): i32 {
 
 // The wallpaper after the app read the theme and the battery saver, when
 // the rules ask for them.
-function synced(ctx: usize, p: paper.Paper, ns: i64): paper.Paper {
+function synced(ctx: android.App, p: paper.Paper, ns: i64): paper.Paper {
   if !p.asks_system(ns) {
     return p;
   }
@@ -93,7 +93,7 @@ function attached(w: Walls, root: Option[gl.Canvas], en: wallpaper.Engine, windo
 }
 
 // Does on the phone what the rules want.
-function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
+function effects(ctx: android.App, w: Walls, root: Option[gl.Canvas]): Walls {
   let wants = w.paper.wants;
   let out = w;
   for want in wants {
@@ -115,7 +115,7 @@ function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
 
 // The walls with the settings `prefs` of the wallpaper. `root` is as for
 // `on_event`.
-pub function with_prefs(ctx: usize, w: Walls, root: Option[gl.Canvas], prefs: paper.Prefs): Walls {
+pub function with_prefs(ctx: android.App, w: Walls, root: Option[gl.Canvas], prefs: paper.Prefs): Walls {
   effects(ctx, Walls { ...w, paper: w.paper.with_prefs(prefs) }, root)
 }
 
@@ -135,7 +135,7 @@ function event_line(ev: wallpaper.Event): string {
 // The walls after the event `ev` of an engine at `ns`. `root` is a canvas
 // of the context that each canvas of an engine draws with, or None for a
 // device with no OpenGL ES.
-pub function on_event(ctx: usize, w: Walls, root: Option[gl.Canvas], ev: wallpaper.Event, ns: i64): Walls {
+pub function on_event(ctx: android.App, w: Walls, root: Option[gl.Canvas], ev: wallpaper.Event, ns: i64): Walls {
   let line = event_line(ev);
   if line.len() > 0 {
     log.info("fluid: paper " + line);
@@ -145,7 +145,7 @@ pub function on_event(ctx: usize, w: Walls, root: Option[gl.Canvas], ev: wallpap
 }
 
 // The walls with a fluid of the shape that the rules give.
-function shaped(ctx: usize, w: Walls): Walls {
+function shaped(ctx: android.App, w: Walls): Walls {
   let Some(s) = w.paper.shape() else {
     return w;
   };
@@ -223,7 +223,7 @@ function counted(w: Walls, ns: i64, took_ns: i64): Walls {
 // The walls after the vsync or the tick at `ns`. When a frame is due, the
 // fluid takes its splats and its steps, and each engine that a person can
 // see shows it. `root` is as for `on_event`.
-pub function frame(ctx: usize, w: Walls, root: Option[gl.Canvas], ns: i64): Walls {
+pub function frame(ctx: android.App, w: Walls, root: Option[gl.Canvas], ns: i64): Walls {
   let started = clock.monotonic_nanos();
   let (p, fr) = synced(ctx, w.paper, ns).frame(ns);
   let out = effects(ctx, Walls { ...w, paper: p }, root);

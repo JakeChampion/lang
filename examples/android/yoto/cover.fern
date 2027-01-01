@@ -2,24 +2,20 @@ import "std/android/draw";
 import "std/jni";
 import "std/result";
 
-const PUSH_LOCAL_FRAME: i32 = 19;
-
-const POP_LOCAL_FRAME: i32 = 20;
-
 function bitmap(e: jni.Env, factory: jni.Class, bytes: usize, n: i32, opts: usize): jni.Local {
   let decode = jni.get_static_method_id(e, factory, "decodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
   let args = jni.jvalues([bytes, 0 as usize, n as usize, opts]);
   let image = jni.call_static_object_method_a(e, factory, decode, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   image
 }
 
-function dimension(e: jni.Env, bitmap: usize, cls: jni.Class, name: string): i32 {
+function dimension(e: jni.Env, bitmap: jni.Object, cls: jni.Class, name: string): i32 {
   let method = jni.get_method_id(e, cls, name, "()I");
-  jni.call_int_method_a(e, bitmap, method, 0 as usize)
+  jni.call_int_method_a(e, bitmap, method, jni.no_args())
 }
 
-function pixels(e: jni.Env, image: usize): Option[draw.Image] {
+function pixels(e: jni.Env, image: jni.Object): Option[draw.Image] {
   let cls = jni.get_object_class(e, image);
   let w = dimension(e, image, cls.borrow(), "getWidth");
   let h = dimension(e, image, cls.borrow(), "getHeight");
@@ -30,7 +26,7 @@ function pixels(e: jni.Env, image: usize): Option[draw.Image] {
   if buffer.is_null() || !jni.call_void(e, image, "getPixels", "([IIIIIII)V", [buffer.raw(), 0 as usize, w as usize, 0 as usize, 0 as usize, w as usize, h as usize]) {
     return None;
   }
-  let argb = jni.int_array_region(e, buffer.raw(), 0, w * h);
+  let argb = jni.int_array_region(e, buffer.object(), 0, w * h);
   let rgba: u8[] = [];
   for c in argb {
     let a = c >> 24 & 255;
@@ -44,20 +40,20 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   let options = jni.find_class(e, "android/graphics/BitmapFactory$Options");
   let args = jni.jvalues([]);
   let opts = jni.new_object_a(e, options.borrow(), jni.get_method_id(e, options.borrow(), "<init>", "()V"), args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   let bytes = jni.new_byte_array(e, data.len());
   if jni.check(e).is_err() || bytes.is_null() || opts.is_null() {
     return None;
   }
-  jni.set_byte_array_region(e, bytes.raw(), 0, data);
+  jni.set_byte_array_region(e, bytes.object(), 0, data);
   let bounds = jni.get_field_id(e, options.borrow(), "inJustDecodeBounds", "Z");
-  jni.set_boolean_field(e, opts.raw(), bounds, 1 as usize);
+  jni.set_boolean_field(e, opts.object(), bounds, 1 as usize);
   let ignored = bitmap(e, factory.borrow(), bytes.raw(), data.len(), opts.raw());
   if jni.check(e).is_err() {
     return None;
   }
-  let w = jni.get_int_field(e, opts.raw(), jni.get_field_id(e, options.borrow(), "outWidth", "I"));
-  let h = jni.get_int_field(e, opts.raw(), jni.get_field_id(e, options.borrow(), "outHeight", "I"));
+  let w = jni.get_int_field(e, opts.object(), jni.get_field_id(e, options.borrow(), "outWidth", "I"));
+  let h = jni.get_int_field(e, opts.object(), jni.get_field_id(e, options.borrow(), "outHeight", "I"));
   if w < 1 || h < 1 || w > 8192 || h > 8192 {
     return None;
   }
@@ -65,24 +61,24 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   while w.max(h) / sample > limit.max(1).min(480) {
     sample *= 2;
   }
-  jni.set_boolean_field(e, opts.raw(), bounds, 0 as usize);
+  jni.set_boolean_field(e, opts.object(), bounds, 0 as usize);
   let sampling = jni.get_field_id(e, options.borrow(), "inSampleSize", "I");
-  jni.set_int_field(e, opts.raw(), sampling, sample as usize);
+  jni.set_int_field(e, opts.object(), sampling, sample as usize);
   let image = bitmap(e, factory.borrow(), bytes.raw(), data.len(), opts.raw());
   if jni.check(e).is_err() || image.is_null() {
     return None;
   }
-  pixels(e, image.raw())
+  pixels(e, image.object())
 }
 
 pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
-  if data.len() == 0 || jni.call1(e, PUSH_LOCAL_FRAME, 16 as usize) as i32 != 0 {
+  if data.len() == 0 || !jni.push_local_frame(e, 16) {
     let ignored = jni.check(e);
     return None;
   }
   let image = decode_in_frame(e, data, limit);
   let err = jni.check(e);
-  let ignored = jni.call1(e, POP_LOCAL_FRAME, 0 as usize);
+  let ignored = jni.pop_local_frame(e, jni.null());
   if err.is_err() {
     return None;
   }

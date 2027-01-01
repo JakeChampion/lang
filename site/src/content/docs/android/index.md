@@ -54,13 +54,16 @@ function update(own m: Model, msg: Msg): own Model {
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let program = ui.program(view, update);
   let last = app.run(ctx, Model { count: 0 }, program);
   0 as usize

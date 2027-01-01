@@ -88,8 +88,8 @@ pub function attached(p: Painter): bool {
 
 // The painter on the window `window`, which it draws on from now on. It
 // keeps the context and the images of the window before.
-pub function attach(p: Painter, window: usize): Painter {
-  let w = unsafe { android.window_from_raw(window) };
+pub function attach(p: Painter, window: android.Window): Painter {
+  let w = unsafe { android.window_from_raw(window.raw()) };
   if let Some(c) = p.canvas {
     return Painter { ...p, canvas: Some(c.attach(w)), shown: 0 as u64 };
   }
@@ -250,8 +250,8 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
 
 // Draws the nodes on the pixels of the window `window` with the CPU, over
 // `background`, and shows the frame.
-pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], background: i32): Painter {
-  let f = unsafe { android.window_from_raw(window) }.lock();
+pub function present_cpu(own p: Painter, window: android.Window, nodes: scene.Node[], background: i32): Painter {
+  let f = unsafe { android.window_from_raw(window.raw()) }.lock();
   if f.width() == 0 {
     return p;
   }
@@ -263,7 +263,7 @@ pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], bac
 
 // As `present_cpu`, but it draws nothing while the window shows the same
 // nodes on the same background from this function.
-pub function present_cpu_new(own p: Painter, window: usize, nodes: scene.Node[], background: i32): Painter {
+pub function present_cpu_new(own p: Painter, window: android.Window, nodes: scene.Node[], background: i32): Painter {
   let key = passes_key([scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }], background);
   if key != 0 as u64 && p.shown == key {
     return p;

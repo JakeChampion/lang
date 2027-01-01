@@ -5089,25 +5089,28 @@ function call_host_udp(name: string, args: Value[]): Value {
 
 function call_host_tcp_open(name: string, args: Value[]): Value {
   if name == "tcp_listen" {
-    return socket_number(tcp_listen(arg_i32(args, 0)));
+    return opened_socket(net.listen_with(arg_i32(args, 0), net.listen_options()));
   }
   if name == "tcp_listen_with" {
-    return socket_number(tcp_listen_with(arg_bytes(args, 0), arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
+    return opened_socket(net.listen_at(arg_addr(args, 0), net.ListenOptions { backlog: arg_i32(args, 2), reuse_port: arg_bool(args, 3) }));
   }
-  socket_number(tcp_connect_with(arg_bytes(args, 0), arg_i32(args, 1), arg_bool(args, 2)))
+  if arg_bool(args, 2) {
+    return opened_socket(net.connect_start(arg_addr(args, 0)));
+  }
+  opened_socket(net.connect(arg_addr(args, 0)))
 }
 
 function call_host_tcp_io(name: string, args: Value[]): Value {
   let sock = host_socket(args, 0);
   if name == "tcp_send_bytes" {
-    return v_int(tcp_send_bytes(sock, arg_bytes(args, 1)));
+    return v_int(net_count(net.write(sock, arg_bytes(args, 1))));
   }
   if name == "tcp_send_buf" {
     return v_int(net_count(net.write_buf(sock, buf_handle_of(arg_at(args, 1)), arg_i32(args, 2))));
   }
   if name == "tcp_recv_into" {
     let buf = arg_bytes(args, 1);
-    let n = tcp_recv_into(sock, buf);
+    let n = net_count(net.read(sock, buf));
     arr_fill(arg_at(args, 1), bytes_as_i64s(buf));
     return v_int(n);
   }
@@ -5188,7 +5191,7 @@ function shutdown_of(how: i32): net.Shutdown {
 function call_host_tcp_fd(name: string, args: Value[]): Value {
   let sock = host_socket(args, 0);
   if name == "tcp_accept" {
-    return socket_number(tcp_accept(sock));
+    return opened_socket(net.accept(sock));
   }
   if name == "tcp_accept_with" {
     return opened_socket(net.accept_with(sock, arg_bool(args, 1)));
@@ -5199,7 +5202,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
     }
   }
   match name {
-    "tcp_local_port" => v_int(tcp_local_port(sock)),
+    "tcp_local_port" => v_int(net_count(net.local_port(sock))),
     "tcp_pollable" => v_int(poll.socket(sock.fd).token),
     "tcp_socket_ctl" => call_host_socket_ctl(sock, arg_i32(args, 1), arg_i32(args, 2)),
     _ => v_err("undefined function: " + name),

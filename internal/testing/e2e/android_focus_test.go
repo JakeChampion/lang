@@ -3,8 +3,10 @@ package e2e
 import "testing"
 
 func TestAndroidAudioFocus(t *testing.T) {
-	const src = `import "std/android/focus";
-pub function exercise(ctx: usize, music: i32): i32 {
+	const src = `import "std/android";
+import "std/android/focus";
+pub function exercise(raw: usize, music: i32): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let made = if (music == 1) { focus.music(ctx, "test.Listener") } else { focus.new(ctx, "test.Listener") };
   let Some(f) = made else { return -1; };
   let granted = focus.request(ctx, f);

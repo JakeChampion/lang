@@ -90,7 +90,7 @@ pub struct Program { id: string, title: string, kind: Kind, position_ms: i64, du
 <<calls>>=
 // Adds the program, or changes the program with its ID. False when the
 // phone has no Watch Next row.
-pub function keep(ctx: usize, p: Program): bool {
+pub function keep(ctx: android.App, p: Program): bool {
   if android.sdk_version(ctx) < 26 {
     return false;
   }
@@ -133,7 +133,7 @@ function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Pro
 
 // The intent URI that starts the NativeActivity of the app with the string
 // extra `key` set to `value`. The extra must not hold ";".
-pub function app_link(ctx: usize, key: string, value: string): string {
+pub function app_link(ctx: android.App, key: string, value: string): string {
   let e = android.env(ctx);
   let Some(tv) = open(ctx, e, 8) else {
     return "";
@@ -146,7 +146,7 @@ pub function app_link(ctx: usize, key: string, value: string): string {
 }
 
 // Takes the program with the ID `id` away.
-pub function drop(ctx: usize, id: string): () {
+pub function drop(ctx: android.App, id: string): () {
   if android.sdk_version(ctx) < 26 {
     return;
   }
@@ -167,7 +167,7 @@ The ID of a new row is the last segment of its URI. `requestChannelBrowsable` as
 <<channels>>=
 // Adds a channel row of the app with the name `name`. A tap on its logo
 // opens the intent URI `link`. The ID of the channel, or -1.
-pub function add_channel(ctx: usize, name: string, link: string): i64 {
+pub function add_channel(ctx: android.App, name: string, link: string): i64 {
   if !home_rows(ctx) {
     return -1i64;
   }
@@ -204,7 +204,7 @@ function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name
 // Gives the channel `channel` the programs `programs`, in their order, in
 // place of its programs before. False when a program does not go in, as
 // when the person removed the channel.
-pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
+pub function show_channel(ctx: android.App, channel: i64, programs: Program[]): bool {
   if !home_rows(ctx) {
     return false;
   }
@@ -230,7 +230,7 @@ function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Some(values) = new_values(e, tv) else {
     return false;
   };
@@ -263,7 +263,7 @@ Each call goes through the typed wrappers of `std/android/watchnext/bindings`, w
 ```fern
 <<rows>>=
 // True when the device has the rows of the home screen of Android TV.
-pub function home_rows(ctx: usize): bool {
+pub function home_rows(ctx: android.App): bool {
   if android.sdk_version(ctx) < 26 {
     return false;
   }
@@ -287,18 +287,18 @@ struct Tv { c: bindings.Classes, app: bindings.Context, resolver: bindings.Conte
 
 // The classes and the resolver, in a new local frame of `refs` references.
 // None when Java refuses one of them.
-function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
+function open(ctx: android.App, e: jni.Env, refs: i32): Option[Tv] {
   if !jni.push_local_frame(e, refs) {
     return None;
   }
   let Ok(c) = bindings.classes(e) else {
-    jni.pop_local_frame(e, 0 as usize);
+    jni.pop_local_frame(e, jni.null());
     return None;
   };
-  let app = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
+  let app = unsafe { bindings.context_from_raw(android.activity_object(ctx).raw()) };
   let Ok(resolver) = c.context.get_content_resolver(e, app) else {
     c.release(e);
-    jni.pop_local_frame(e, 0 as usize);
+    jni.pop_local_frame(e, jni.null());
     return None;
   };
   Some(Tv { c: c, app: app, resolver: resolver })
@@ -306,7 +306,7 @@ function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
 
 function close(e: jni.Env, tv: Tv): () {
   tv.c.release(e);
-  jni.pop_local_frame(e, 0 as usize);
+  jni.pop_local_frame(e, jni.null());
 }
 
 // A new empty ContentValues.
@@ -367,7 +367,7 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, unsafe { jni.object_from_raw(columns.raw()) }, None, unsafe { jni.object_from_raw(0 as usize) }, None) else {
+  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, columns.object(), None, unsafe { jni.object_from_raw(0 as usize) }, None) else {
     return None;
   };
   if cursor.is_null() {

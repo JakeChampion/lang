@@ -1,23 +1,83 @@
 import "std/i32";
+import "std/net";
+import "std/errno";
+
+function net_address(ip: u8[], port: i32): net.SocketAddr {
+  return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
+}
+
+function net_listen(ip: u8[], port: i32, backlog: i32, reuse_port: bool): Socket {
+  return net_open(net.listen_at(net_address(ip, port), net.ListenOptions { backlog: backlog, reuse_port: reuse_port }));
+}
+
+function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {
+  let to = net_address(ip, port);
+  return net_open(if (nonblocking) { net.connect_start(to) } else { net.connect(to) });
+}
+
+function net_accept(listener: Socket): Socket {
+  return net_open(net.accept(listener));
+}
+
+function net_port(s: Socket): i32 {
+  return net_count(net.local_port(s));
+}
+
+function net_read(s: Socket, buf: u8[]): i32 {
+  return net_count(net.read(s, buf));
+}
+
+function net_write(s: Socket, data: u8[]): i32 {
+  return net_count(net.write(s, data));
+}
+
+function net_close(own s: Socket): i32 {
+  return net_done(net.close(s));
+}
+
+function net_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function net_open(own r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(net_errno(e)); } }
+  }
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return net_errno(e); }
+  }
+}
+
+function net_done(r: Result[(), net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return net_errno(e); }
+  }
+}
 
 // Each function reads one element before and after a socket writes the array.
 
 struct Wire { from: Socket, to: Socket }
 
 function (w: Wire) put(b: u8): bool {
-  return tcp_send_bytes(w.from, [b]) == 1;
+  return net_write(w.from, [b]) == 1;
 }
 
 @noinline
 function block(w: Wire, buf: u8[], i: i32): i32 {
   let before = buf[i] as i32;
-  let n = tcp_recv_into(w.to, buf);
+  let n = net_read(w.to, buf);
   return before * 1000 + buf[i] as i32 * n;
 }
 
 @noinline
 function fill(w: Wire, into: u8[]): i32 {
-  return tcp_recv_into(w.to, into);
+  return net_read(w.to, into);
 }
 
 @noinline
@@ -37,7 +97,7 @@ function value(w: Wire, buf: u8[], write: (Wire, u8[]) => i32): i32 {
 @noinline
 function alias(w: Wire, buf: u8[], other: u8[], i: i32): i32 {
   let before = buf[i] as i32;
-  let n = tcp_recv_into(w.to, other);
+  let n = net_read(w.to, other);
   return before * 1000 + buf[i] as i32 * n;
 }
 
@@ -45,7 +105,7 @@ function alias(w: Wire, buf: u8[], other: u8[], i: i32): i32 {
 function branch(w: Wire, buf: u8[], i: i32, write: bool): i32 {
   let before = buf[i] as i32;
   if (write) {
-    before += tcp_recv_into(w.to, buf) - 1;
+    before += net_read(w.to, buf) - 1;
   }
   return before * 1000 + buf[i] as i32;
 }
@@ -56,7 +116,7 @@ function rounds(w: Wire, buf: u8[], i: i32): i32 {
   for k in 0..3 {
     sum = sum * 10 + buf[i] as i32;
     if (w.put(k as u8 + 2u8)) {
-      sum += tcp_recv_into(w.to, buf) - 1;
+      sum += net_read(w.to, buf) - 1;
     }
   }
   return sum * 10 + buf[i] as i32;
@@ -64,9 +124,9 @@ function rounds(w: Wire, buf: u8[], i: i32): i32 {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let ls: Socket = tcp_listen_with(lo, 0, 16, false);
-  let from: Socket = tcp_connect_with(lo, tcp_local_port(ls), false);
-  let to: Socket = tcp_accept(ls);
+  let ls: Socket = net_listen(lo, 0, 16, false);
+  let from: Socket = net_dial(lo, net_port(ls), false);
+  let to: Socket = net_accept(ls);
   let w = Wire { from: from, to: to };
   let buf: u8[] = [10u8];
   print(f"{w.put(11u8)} block {block(w, buf, 0)}");
@@ -75,6 +135,6 @@ function main(): i32 {
   print(f"{w.put(14u8)} alias {alias(w, buf, buf, 0)}");
   print(f"{w.put(15u8)} branch {branch(w, buf, 0, true)} {branch(w, buf, 0, false)}");
   print(f"{w.put(1u8)} fill {fill(w, buf)} rounds {rounds(w, buf, 0)}");
-  print(f"close: {tcp_close(from)} {tcp_close(to)} {tcp_close(ls)}");
+  print(f"close: {net_close(from)} {net_close(to)} {net_close(ls)}");
   return 0;
 }

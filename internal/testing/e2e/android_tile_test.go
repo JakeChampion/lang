@@ -17,13 +17,13 @@ func TestAndroidTile(t *testing.T) {
 import "std/android/tile";
 import "std/jni";
 pub function on_added(e: usize, service: usize): () {
-  tile.added(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
+  unsafe { tile.added(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, 0 as usize); }
 }
 pub function on_removed(e: usize, service: usize): () {
-  tile.removed(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
+  unsafe { tile.removed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, 0 as usize); }
 }
 pub function on_listening(e: usize, service: usize): () {
-  tile.listening(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
+  unsafe { tile.listening(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, 0 as usize); }
 }
 pub function on_stopped(e: usize): () {
   tile.stopped(unsafe { jni.env_from_raw(e) });
@@ -32,20 +32,23 @@ pub function on_click(e: usize): () {
   tile.clicked(unsafe { jni.env_from_raw(e) });
 }
 pub function on_destroy(e: usize, service: usize): () {
-  tile.destroyed(unsafe { jni.env_from_raw(e) }, service);
+  tile.destroyed(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) });
 }
 pub function on_open(e: usize, service: usize): i32 {
-  return if (tile.open(unsafe { jni.env_from_raw(e) }, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
+  return if (tile.open(unsafe { jni.env_from_raw(e) }, unsafe { jni.object_from_raw(service) }, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
 }
-pub function show_named(ctx: usize, held: usize): i32 {
+pub function show_named(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
   return if (tile.show(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } }, look)) { 1 } else { 0 };
 }
-pub function show_plain(ctx: usize, held: usize): i32 {
+pub function show_plain(raw: usize, held: usize): i32 {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let look = tile.Look { state: tile.toggled(tile.Active), label: "", subtitle: "" };
   return if (tile.show(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } }, look)) { 1 } else { 0 };
 }
-pub function drop(ctx: usize, held: usize): () {
+pub function drop(raw: usize, held: usize): () {
+  let ctx = unsafe { android.app_from_raw(raw) };
   tile.release(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } });
 }
 `

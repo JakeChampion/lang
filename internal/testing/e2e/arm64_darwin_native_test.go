@@ -98,11 +98,11 @@ function main(): i32 {
 }`, 42},
 		{"poll_kqueue_readiness", `
 import "std/poll";
-function main(): i32 {
+` + e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
   let port: i32 = 18475;
-  let listener: Socket = tcp_listen(port);
+  let listener: Socket = net_listen_any(port);
   if (listener.fd < 0) { return 90; }
-  let c: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
+  let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
   if (c.fd < 0) { return 91; }
   let fds: i32[] = [0 - 1, listener.fd];
   if (poll.wait(fds, 2000) != 1) { return 99; }

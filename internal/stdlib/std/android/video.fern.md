@@ -78,6 +78,7 @@ These checks occur after MediaCodec reports its format, without control over ear
 ```fern
 <<*>>=
 // This module decodes and encodes video through Android MediaCodec.
+import "std/android/native_window";
 import "std/ffi";
 import "std/jni";
 import "std/video/frame";
@@ -427,14 +428,14 @@ function valid_format_keys(keys: [FormatKey]): bool {
   true
 }
 
-function validate_decoder(config: Config, window: usize, name: string, require_window: bool, limits: frame.Limits): Result[(), frame.VideoError] {
+function validate_decoder(config: Config, window: native_window.Window, name: string, require_window: bool, limits: frame.Limits): Result[(), frame.VideoError] {
   let _ = frame.pixel_count(config.format, limits)?;
   frame.check_packet(config.csd0, limits)?;
   frame.check_packet(config.csd1, limits)?;
   if config.operating_rate < 0 || !valid_format_keys(config.keys) {
     return Err(frame.Header);
   }
-  if require_window && window == 0 as usize || limits.max_packet_bytes == 0 || name.len() > 512 {
+  if require_window && window.is_none() || limits.max_packet_bytes == 0 || name.len() > 512 {
     return Err(frame.Header);
   }
   for b in name.as_bytes() {
@@ -445,7 +446,7 @@ function validate_decoder(config: Config, window: usize, name: string, require_w
   Ok(())
 }
 
-function open_impl(config: Config, window: usize, name: string, require_window: bool, limits: frame.Limits): Result[Decoder, frame.VideoError] {
+function open_impl(config: Config, window: native_window.Window, name: string, require_window: bool, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   validate_decoder(config, window, name, require_window, limits)?;
   let format = c_format_new();
   if format == 0 as usize {
@@ -475,7 +476,7 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
     let _ = c_format_delete(format);
     return Err(frame.Unsupported);
   }
-  let configured = c_configure(handle, format, window, 0 as usize, 0u32);
+  let configured = c_configure(handle, format, window.raw(), 0 as usize, 0u32);
   let _ = c_format_delete(format);
   if configured != 0 {
     let _ = c_delete(handle);
@@ -505,25 +506,25 @@ function decoder_tuning(format: usize, config: Config): () {
   }
 }
 
-pub function open(config: Config, window: usize, limits: frame.Limits): Result[Decoder, frame.VideoError] {
+pub function open(config: Config, window: native_window.Window, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   open_impl(config, window, "", true, limits)
 }
 
-pub function (decoder: Decoder) set_output_surface(window: usize): Result[(), frame.VideoError] {
-  if window == 0 as usize {
+pub function (decoder: Decoder) set_output_surface(window: native_window.Window): Result[(), frame.VideoError] {
+  if window.is_none() {
     return Err(frame.Header);
   }
   if decoder.handle == 0 as usize {
     return Err(frame.State);
   }
-  if c_output_surface(decoder.handle, window) != 0 {
+  if c_output_surface(decoder.handle, window.raw()) != 0 {
     return Err(frame.Platform);
   }
   Ok(())
 }
 
 // A zero window selects byte-buffer output. A nonzero window selects a surface.
-pub function open_named(config: Config, window: usize, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
+pub function open_named(config: Config, window: native_window.Window, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   if name.len() == 0 {
     return Err(frame.Header);
   }
@@ -531,7 +532,7 @@ pub function open_named(config: Config, window: usize, name: string, limits: fra
 }
 
 // The format remains with the caller. Configuration copies its codec metadata.
-pub function open_format_named(format: CodecFormat, window: usize, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
+pub function open_format_named(format: CodecFormat, window: native_window.Window, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   let _ = frame.pixel_count(frame.Format { width: format.integer("width", 0), height: format.integer("height", 0) }, limits)?;
   if name.len() == 0 || name.len() > 512 || limits.max_packet_bytes <= 0 {
     return Err(frame.Header);
@@ -547,7 +548,7 @@ pub function open_format_named(format: CodecFormat, window: usize, name: string,
   if handle == 0 as usize {
     return Err(frame.Unsupported);
   }
-  if c_configure(handle, format.handle, window, 0 as usize, 0u32) != 0 || c_start(handle) != 0 {
+  if c_configure(handle, format.handle, window.raw(), 0 as usize, 0u32) != 0 || c_start(handle) != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
@@ -747,7 +748,7 @@ pub function decoder_request(config: Config, profile: i32, level: i32, frame_rat
   capabilities.Request { mime: mime(config.codec), width: config.format.width, height: config.format.height, encoder: false, frame_rate: frame_rate, bitrate: 0, profile: profile, level: level, color_format: 0 }
 }
 
-pub function open_selected(config: Config, window: usize, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
+pub function open_selected(config: Config, window: native_window.Window, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   if !capabilities.valid(request) || request != decoder_request(config, request.profile, request.level, request.frame_rate) {
     return Err(OpenFailure { error: frame.Header, attempts: [] });
   }
@@ -768,7 +769,7 @@ pub function open_selected(config: Config, window: usize, request: capabilities.
   Err(OpenFailure { error: frame.Unsupported, attempts: attempts })
 }
 
-pub function open_preferred(env: jni.Env, api_level: i32, config: Config, window: usize, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
+pub function open_preferred(env: jni.Env, api_level: i32, config: Config, window: native_window.Window, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   let request = decoder_request(config, 0, 0, 0);
   let found = match capabilities.discover(env, api_level, request, capabilities.default_limits()) {
     Ok(value) => value, Err(e) => { return Err(OpenFailure { error: e, attempts: [] }); },
@@ -778,7 +779,7 @@ pub function open_preferred(env: jni.Env, api_level: i32, config: Config, window
 }
 
 // The replacement needs codec configuration and a keyframe from the caller.
-pub function fallback_to_software(config: Config, window: usize, own failed: SelectedDecoder, infos: [capabilities.CodecInfo], limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
+pub function fallback_to_software(config: Config, window: native_window.Window, own failed: SelectedDecoder, infos: [capabilities.CodecInfo], limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   let _ = failed.decoder.close();
   let candidates: capabilities.CodecInfo[] = [];
   for info in infos {
@@ -900,7 +901,7 @@ function validate_format_request(format: CodecFormat, request: capabilities.Requ
   Ok(())
 }
 
-pub function select_format(format: CodecFormat, window: usize, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
+pub function select_format(format: CodecFormat, window: native_window.Window, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   match validate_format_request(format, request) {
     Err(e) => {
       return Err(OpenFailure { error: e, attempts: [] });

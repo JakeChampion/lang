@@ -2,6 +2,7 @@
 // jni_bind_sample.fern is the module that tools/jnibind writes for these
 // classes. TestJnibind compares the two, and this file imports it, so the
 // checker reads each wrapper.
+import "std/jni";
 import "std/classfile";
 import "std/jni/bind";
 import "std/option";

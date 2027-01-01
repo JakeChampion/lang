@@ -13,22 +13,25 @@ import "std/log";
 
 const NOBODY: string = "02:00:00:00:00:01";
 
-struct App { ctx: usize, done: bool }
+struct App { ctx: android.App, done: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
 function app_main_entry(): usize;
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let first = App { ctx: ctx, done: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   0 as usize
 }
 
-function central(ctx: usize, r: ble.Radio): () {
+function central(ctx: android.App, r: ble.Radio): () {
   let on = ble.enabled(ctx, r);
   let scanning = ble.scan(ctx, r, [], ble.LowLatency);
   log.warn("bletest: enabled " + on.to_string() + " scan " + scanning.to_string());
@@ -53,7 +56,7 @@ const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 // Bluetooth is on when `on` is true. The server must open then. With
 // Bluetooth off, Android can keep its GATT service for scans, and then the
 // server opens also.
-function server(ctx: usize, on: bool): () {
+function server(ctx: android.App, on: bool): () {
   let line = "bletest: peripheral enabled " + on.to_string();
   match peripheral.open(ctx) {
     Some(p) => {

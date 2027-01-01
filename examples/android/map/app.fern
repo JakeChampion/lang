@@ -27,7 +27,9 @@ import "./stage";
 import "./store";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
-  launch.start(activity, app_main_entry());
+  unsafe {
+    launch.start(activity, app_main_entry());
+  }
 }
 
 @callback("app_main")
@@ -36,41 +38,41 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that runs
 // with this call.
 @jni("dev.fern.map.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
+pub function main_new_intent(env: jni.Env, thiz: jni.Object, intent: jni.Object): () {
   intents.arrived(env, thiz, intent);
 }
 
 const LISTENER: string = "dev.fern.map.Where";
 
 @jni("dev.fern.map.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
-pub function where_changed(env: jni.Env, thiz: usize, loc: usize): () {
+pub function where_changed(env: jni.Env, thiz: jni.Object, loc: jni.Object): () {
   location.changed(env, thiz, loc);
 }
 
 @jni("dev.fern.map.Where", "void onProviderEnabled(java.lang.String)")
-pub function where_enabled(env: jni.Env, thiz: usize, provider: usize): () {
+pub function where_enabled(env: jni.Env, thiz: jni.Object, provider: jni.Object): () {
   location.enabled(env, thiz, provider);
 }
 
 @jni("dev.fern.map.Where", "void onProviderDisabled(java.lang.String)")
-pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): () {
+pub function where_disabled(env: jni.Env, thiz: jni.Object, provider: jni.Object): () {
   location.disabled(env, thiz, provider);
 }
 
 @jni("dev.fern.map.Where", "void onStatusChanged(java.lang.String, int, android.os.Bundle)")
-pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): () {}
+pub function where_status(env: jni.Env, thiz: jni.Object, provider: jni.Object, status: i32, extras: jni.Object): () {}
 
 const DRIVE: string = "dev.fern.map.Drive";
 
 // The foreground service that keeps the fixes and the voice on during a drive,
 // while the window of the app is away.
 @jni("dev.fern.map.Drive extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function drive_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+pub function drive_bind(env: jni.Env, thiz: jni.Object, intent: jni.Object): usize {
   0 as usize
 }
 
 @jni("dev.fern.map.Drive", "int onStartCommand(android.content.Intent, int, int)")
-pub function drive_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function drive_command(env: jni.Env, thiz: jni.Object, intent: jni.Object, flags: i32, id: i32): i32 {
   service.command(env, thiz, intent, notice("The app shows the way."))
 }
 
@@ -91,7 +93,7 @@ function guide(): Guide {
 
 // Starts the drive with its first text, gives the notification the next text, or
 // ends the drive.
-function (g: Guide) drive(ctx: usize, text: Option[string]): () {
+function (g: Guide) drive(ctx: android.App, text: Option[string]): () {
   let old = g.text.get();
   let next = text.unwrap_or("");
   if next == old {
@@ -118,7 +120,7 @@ function (g: Guide) drive(ctx: usize, text: Option[string]): () {
   }
 }
 
-function (g: Guide) say(ctx: usize, text: string): () {
+function (g: Guide) say(ctx: android.App, text: string): () {
   log.info("map: says " + text);
   if !g.ready.get() {
     g.words.set(text);
@@ -130,7 +132,7 @@ function (g: Guide) say(ctx: usize, text: string): () {
 }
 
 // The voice can speak now. The texts of the app are in English.
-function (g: Guide) speaks(ctx: usize): () {
+function (g: Guide) speaks(ctx: android.App): () {
   g.ready.set(true);
   if let Some(v) = g.voice.get() {
     let _ = voice.set_language(ctx, v, "en");
@@ -140,7 +142,7 @@ function (g: Guide) speaks(ctx: usize): () {
   }
 }
 
-function (g: Guide) close(ctx: usize): () {
+function (g: Guide) close(ctx: android.App): () {
   g.drive(ctx, None);
   if let Some(v) = g.voice.get() {
     voice.close(ctx, v);
@@ -156,7 +158,7 @@ const FAMILY: string = "sans-serif";
 const WEIGHTS: i32[] = [400, 500, 700];
 
 // Starts or stops the fixes. The cell has the listener while they run.
-function locate(ctx: usize, listener: Cell[Option[location.Location]], on: bool): bool {
+function locate(ctx: android.App, listener: Cell[Option[location.Location]], on: bool): bool {
   if let Some(l) = listener.get() {
     if !on {
       location.stop(ctx, l);
@@ -179,7 +181,7 @@ function locate(ctx: usize, listener: Cell[Option[location.Location]], on: bool)
 
 // The descriptor and the name of the map file of the intent, one time for each
 // intent.
-function sent(ctx: usize): Option[(i32, string)] {
+function sent(ctx: android.App): Option[(i32, string)] {
   let i = intents.take(ctx)?;
   let uri = intents.data(ctx, i);
   intents.release(ctx, i);
@@ -193,7 +195,7 @@ function sent(ctx: usize): Option[(i32, string)] {
   Some((fd, intents.named(ctx, uri).0))
 }
 
-function world(ctx: usize): Option[archive.MapFile] {
+function world(ctx: android.App): Option[archive.MapFile] {
   archive.open(archive.Bytes(android.asset(ctx, "world.pmtiles")?))
 }
 
@@ -229,7 +231,7 @@ function watched(w: Watch, st: stage.Stage): Watch {
   Watch { started: started, first: now, last: now, frames: 0, worst: 0i64 }
 }
 
-function system(ctx: usize, g: Guide, e: android.Event): Option[map.Msg] {
+function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
   if let Some(location.Moved(f)) = location.event(e) {
     return Some(map.Moved(journey.Fix { latitude: f.latitude, longitude: f.longitude, metres: f.accuracy as f64, speed: f.speed as f64, heading: f.bearing as f64, ms: f.ms }));
   }
@@ -253,7 +255,7 @@ function system(ctx: usize, g: Guide, e: android.Event): Option[map.Msg] {
   None
 }
 
-function device(ctx: usize, st: stage.Stage, g: Guide): map.Device {
+function device(ctx: android.App, st: stage.Stage, g: Guide): map.Device {
   let listener: Cell[Option[location.Location]] = cell_new(None);
   map.Device {
     now: (): i64 => clock.monotonic_nanos(),
@@ -276,11 +278,12 @@ function device(ctx: usize, st: stage.Stage, g: Guide): map.Device {
   }
 }
 
-function maps_dir(ctx: usize): string {
+function maps_dir(ctx: android.App): string {
   android.no_backup_dir(ctx) + "/maps"
 }
 
-function app_main(ctx: usize): usize {
+function app_main(raw: usize): usize {
+  let ctx = unsafe { android.app_from_raw(raw) };
   let begin = clock.monotonic_nanos();
   let st = stage.new(stage.Source { world: world(ctx), regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => text.system(ctx, FAMILY, WEIGHTS), text.system_fallbacks(ctx, FAMILY));
   let g = guide();

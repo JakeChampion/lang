@@ -53,8 +53,8 @@ pub function (c: ClipDataClass) release(e: jni.Env): () {
 // android.content.ClipData.getDescription()Landroid/content/ClipDescription;
 pub function (c: ClipDataClass) get_description(e: jni.Env, self: ClipData): Result[ClipDescription, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_description, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_description, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClipDescription { ref: got })
 }
@@ -63,8 +63,8 @@ pub function (c: ClipDataClass) get_description(e: jni.Env, self: ClipData): Res
 pub function (c: ClipDataClass) get_item_at(e: jni.Env, self: ClipData, a0: i32): Result[ClipData_Item, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_item_at, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_item_at, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClipData_Item { ref: got })
 }
@@ -72,8 +72,8 @@ pub function (c: ClipDataClass) get_item_at(e: jni.Env, self: ClipData, a0: i32)
 // android.content.ClipData.getItemCount()I
 pub function (c: ClipDataClass) get_item_count(e: jni.Env, self: ClipData): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.ref, c.id_get_item_count, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 5, self.object(), c.id_get_item_count, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
 }
@@ -81,10 +81,10 @@ pub function (c: ClipDataClass) get_item_count(e: jni.Env, self: ClipData): Resu
 // android.content.ClipData.newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
 pub function (c: ClipDataClass) new_plain_text(e: jni.Env, a0: CharSequence, a1: CharSequence): Result[ClipData, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.jvalue_set_object(args, 1, a1.object());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_new_plain_text, args);
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClipData { ref: got })
 }
@@ -134,9 +134,9 @@ pub function (c: ClipData_ItemClass) release(e: jni.Env): () {
 // android.content.ClipData.Item.coerceToText(Landroid/content/Context;)Ljava/lang/CharSequence;
 pub function (c: ClipData_ItemClass) coerce_to_text(e: jni.Env, self: ClipData_Item, a0: Context): Result[CharSequence, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_coerce_to_text, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_coerce_to_text, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(CharSequence { ref: got })
 }
@@ -192,8 +192,8 @@ pub function (c: ClipDescriptionClass) release(e: jni.Env): () {
 // android.content.ClipDescription.getExtras()Landroid/os/PersistableBundle;
 pub function (c: ClipDescriptionClass) get_extras(e: jni.Env, self: ClipDescription): Result[PersistableBundle, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_extras, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_extras, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(PersistableBundle { ref: got })
 }
@@ -201,8 +201,8 @@ pub function (c: ClipDescriptionClass) get_extras(e: jni.Env, self: ClipDescript
 // android.content.ClipDescription.getTimestamp()J
 pub function (c: ClipDescriptionClass) get_timestamp(e: jni.Env, self: ClipDescription): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 6, self.ref, c.id_get_timestamp, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 6, self.object(), c.id_get_timestamp, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
 }
@@ -212,9 +212,9 @@ pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_has_mime_type, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 1, self.object(), c.id_has_mime_type, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -222,9 +222,9 @@ pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescr
 // android.content.ClipDescription.setExtras(Landroid/os/PersistableBundle;)V
 pub function (c: ClipDescriptionClass) set_extras(e: jni.Env, self: ClipDescription, a0: PersistableBundle): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set_extras, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_set_extras, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -287,8 +287,8 @@ pub function (c: ClipboardManagerClass) clear_primary_clip(e: jni.Env, self: Cli
     return Err(jni.absent("android.content.ClipboardManager.clearPrimaryClip"));
   };
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.ref, id, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), id, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -296,8 +296,8 @@ pub function (c: ClipboardManagerClass) clear_primary_clip(e: jni.Env, self: Cli
 // android.content.ClipboardManager.getPrimaryClip()Landroid/content/ClipData;
 pub function (c: ClipboardManagerClass) get_primary_clip(e: jni.Env, self: ClipboardManager): Result[ClipData, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_primary_clip, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_primary_clip, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClipData { ref: got })
 }
@@ -305,8 +305,8 @@ pub function (c: ClipboardManagerClass) get_primary_clip(e: jni.Env, self: Clipb
 // android.content.ClipboardManager.getPrimaryClipDescription()Landroid/content/ClipDescription;
 pub function (c: ClipboardManagerClass) get_primary_clip_description(e: jni.Env, self: ClipboardManager): Result[ClipDescription, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_get_primary_clip_description, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_get_primary_clip_description, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(ClipDescription { ref: got })
 }
@@ -314,9 +314,9 @@ pub function (c: ClipboardManagerClass) get_primary_clip_description(e: jni.Env,
 // android.content.ClipboardManager.setPrimaryClip(Landroid/content/ClipData;)V
 pub function (c: ClipboardManagerClass) set_primary_clip(e: jni.Env, self: ClipboardManager, a0: ClipData): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.raw());
-  jni.invoke(e, 9, self.ref, c.id_set_primary_clip, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, a0.object());
+  jni.invoke(e, 9, self.object(), c.id_set_primary_clip, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -368,9 +368,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
 }
@@ -424,9 +424,9 @@ pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.raw());
-  let got = jni.invoke(e, 1, self.ref, c.id_get_boolean, args);
-  jni.free_buffer(args);
+  jni.jvalue_set_object(args, 0, s0.object());
+  let got = jni.invoke(e, 1, self.object(), c.id_get_boolean, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
 }
@@ -436,10 +436,10 @@ pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  jni.invoke(e, 9, self.ref, c.id_put_boolean, args);
-  jni.free_buffer(args);
+  jni.invoke(e, 9, self.object(), c.id_put_boolean, args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(())
 }
@@ -494,7 +494,7 @@ pub function (c: PersistableBundleClass) release(e: jni.Env): () {
 pub function (c: PersistableBundleClass) new(e: jni.Env): Result[PersistableBundle, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
-  jni.free_buffer(args);
+  jni.free_args(args);
   jni.check(e)?;
   Ok(PersistableBundle { ref: got })
 }
@@ -544,10 +544,10 @@ pub function (c: CharSequenceClass) release(e: jni.Env): () {
 // java.lang.CharSequence.toString()Ljava/lang/String;
 pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.ref, c.id_to_string, args);
-  jni.free_buffer(args);
+  let got = jni.invoke(e, 0, self.object(), c.id_to_string, args);
+  jni.free_args(args);
   jni.check(e)?;
-  let text = jni.string_of(e, got);
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
   jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }

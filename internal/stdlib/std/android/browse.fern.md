@@ -122,13 +122,13 @@ function begin(e: jni.Env): bool {
 }
 
 function end(e: jni.Env): () {
-  jni.pop_local_frame(e, 0 as usize);
+  jni.pop_local_frame(e, jni.null());
 }
 
 // The onGetRoot of the service: a browser connects. `thread_main` is the
 // entry of the loop of the app, as `launch.start` takes it. It gives the
 // root, or 0.
-pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
+pub unsafe function root(e: jni.Env, service: jni.Object, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_BROWSE);
   let held = jni.new_global_ref(e, service);
   if !android.tell(e, CONNECTED, held.raw()) {
@@ -146,7 +146,7 @@ pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
 
 // The onLoadChildren of the service, with the id of the parent and the
 // result.
-pub function children(e: jni.Env, service: usize, parent: usize, result: usize): () {
+pub function children(e: jni.Env, service: jni.Object, parent: jni.Object, result: jni.Object): () {
   if !begin(e) {
     return;
   }
@@ -155,24 +155,24 @@ pub function children(e: jni.Env, service: usize, parent: usize, result: usize):
     return;
   };
   defer c.release(e);
-  if c.detach(e, unsafe { bindings.media_browser_service_result_from_raw(result) }).is_err() {
+  if c.detach(e, unsafe { bindings.media_browser_service_result_from_raw(result.raw()) }).is_err() {
     return;
   }
   let object = jni.find_class(e, "java/lang/Object");
-  let pair = jni.new_object_array(e, 2, object.borrow(), 0 as usize);
+  let pair = jni.new_object_array(e, 2, object.borrow(), jni.null());
   if jni.check(e).is_err() || pair.is_null() {
     return;
   }
-  jni.set_object_array_element(e, pair.raw(), 0, parent);
-  jni.set_object_array_element(e, pair.raw(), 1, result);
-  let held = jni.new_global_ref(e, pair.raw());
+  jni.set_object_array_element(e, pair.object(), 0, parent);
+  jni.set_object_array_element(e, pair.object(), 1, result);
+  let held = jni.new_global_ref(e, pair.object());
   if !android.tell(e, ASKED, held.raw()) {
     let sent = send(e, Request { held: held }, []);
   }
 }
 
 // The onPlayFromMediaId of the app's callback of its media session.
-pub function play_from(e: jni.Env, id: usize): () {
+pub function play_from(e: jni.Env, id: jni.Object): () {
   let held = jni.new_global_ref(e, id);
   if !android.tell(e, PLAY_FROM, held.raw()) {
     jni.delete_global_ref(e, held);
@@ -181,13 +181,13 @@ pub function play_from(e: jni.Env, id: usize): () {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of MediaBrowserService.
-pub function destroyed(e: jni.Env, service: usize): () {
+pub function destroyed(e: jni.Env, service: jni.Object): () {
   android.hold_loop(e, android.HOLDER_BROWSE, false);
   let class = jni.find_class(e, "android/service/media/MediaBrowserService");
   if jni.check(e).is_err() {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), jni.no_args());
   let checked = jni.check(e).is_ok();
   let dropped: usize = jni.delete_local_class(e, class);
 }
@@ -201,7 +201,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
 <<the loop>>=
 // Gives the service the token of the media session, and lets the service
 // go. A browser that waits connects then.
-pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
+pub function connect(ctx: android.App, s: Service, token: jni.Global): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -216,22 +216,22 @@ pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
 }
 
 // The id of the item that the request `r` asks under.
-pub function parent(ctx: usize, r: Request): string {
+pub function parent(ctx: android.App, r: Request): string {
   let e = android.env(ctx);
   if !begin(e) {
     return "";
   }
   defer end(e);
-  let id = jni.get_object_array_element(e, r.held.raw(), 0);
+  let id = jni.get_object_array_element(e, r.held.object(), 0);
   if jni.check(e).is_err() {
     return "";
   }
-  jni.string_of(e, id.raw())
+  jni.string_of(e, id.object())
 }
 
 // Answers the request `r` with `items`. It is false when the browser did
 // not get them.
-pub function answer(ctx: usize, r: Request, items: Item[]): bool {
+pub function answer(ctx: android.App, r: Request, items: Item[]): bool {
   let e = android.env(ctx);
   if !begin(e) {
     return false;
@@ -261,7 +261,7 @@ function send(e: jni.Env, r: Request, items: Item[]): bool {
 
 function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): Result[(), jni.JavaError] {
   let list = list_of(e, c, items)?;
-  let result = jni.get_object_array_element(e, r.held.raw(), 1);
+  let result = jni.get_object_array_element(e, r.held.object(), 1);
   jni.check(e)?;
   c.media_browser_service_result.send_result(e, unsafe { bindings.media_browser_service_result_from_raw(result.raw()) }, list.object())
 }
@@ -287,9 +287,9 @@ function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.
 }
 
 // The id of the item to play, which deletes the reference.
-pub function media_id(ctx: usize, m: MediaId): string {
+pub function media_id(ctx: android.App, m: MediaId): string {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, m.held);
-  jni.string_of(e, m.held.raw())
+  jni.string_of(e, m.held.object())
 }
 ```

@@ -53,7 +53,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
   let builder = c.shortcut_info_builder.new(e, activity.as_context(), item.id)?;
   let label = jni.new_string(e, item.label);
   jni.check(e)?;
-  let labeled = c.shortcut_info_builder.set_short_label(e, builder, unsafe { jni.object_from_raw(label.raw()) })?;
+  let labeled = c.shortcut_info_builder.set_short_label(e, builder, label.object())?;
   let pointed = c.shortcut_info_builder.set_intent(e, labeled, aimed)?;
   c.shortcut_info_builder.build(e, pointed)
 }
@@ -62,23 +62,23 @@ function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activit
   if !jni.push_local_frame(e, 32) {
     return Ok(false);
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let shortcut = build_item(e, c, activity, item)?;
   c.array_list.add(e, list, shortcut.object())
 }
 
 // Gives the launcher the shortcuts in place of those it has.
-pub function set(ctx: usize, items: Shortcut[]): bool {
+pub function set(ctx: android.App, items: Shortcut[]): bool {
   let e = android.env(ctx);
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
   defer c.release(e);
-  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };
@@ -97,7 +97,7 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
 }
 
 // Asks the launcher to pin a shortcut to the home screen.
-pub function pin(ctx: usize, item: Shortcut): bool {
+pub function pin(ctx: android.App, item: Shortcut): bool {
   if android.detached(ctx) {
     return false;
   }
@@ -105,12 +105,12 @@ pub function pin(ctx: usize, item: Shortcut): bool {
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  defer jni.pop_local_frame(e, 0 as usize);
+  defer jni.pop_local_frame(e, jni.null());
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
   defer c.release(e);
-  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx).raw()) };
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };

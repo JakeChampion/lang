@@ -11,8 +11,8 @@ func TestAndroidSenders(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function sender_ctx(activity: usize): usize { return new_context(activity); }
-pub function add(ctx: usize, id: i64): i32 { return add_sender(ctx, id); }
-pub function drop(ctx: usize, slot: i32): () { drop_sender(ctx, slot); }
+pub function add(raw: usize, id: i64): i32 { let ctx = unsafe { app_from_raw(raw) }; return add_sender(ctx, id); }
+pub function drop(raw: usize, slot: i32): () { let ctx = unsafe { app_from_raw(raw) }; drop_sender(ctx, slot); }
 pub function slot_of(e: usize, id: i64): i32 { return sender_slot(unsafe { jni.env_from_raw(e) }, id); }
 `
 	const check = `#include <stdint.h>

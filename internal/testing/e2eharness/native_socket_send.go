@@ -16,17 +16,17 @@ func NativeSocketSendProbe(payload string, shut bool) string {
 	if shut {
 		result, rounds = -int(syscall.EPIPE), 32
 	}
-	return "import \"std/signal\";\n" + BytesOf + fmt.Sprintf(`function main(): i32 {
+	return "import \"std/signal\";\n" + BytesOf + fmt.Sprintf(NetImports+NetCalls+`function main(): i32 {
     let _ = signal.default(signal.SIGPIPE);
     if (signal.disposition(signal.SIGPIPE) != Some(signal.Default)) { return 92; }
     let data: u8[] = bytes_of(%q);
     // Descriptor 3 is the connected socket that the test passes in.
     unsafe {
-        if (tcp_send_bytes(__socket_from_fd(-1), data) != -%d) { return 90; }
+        if (net_write(__socket_from_fd(-1), data) != -%d) { return 90; }
         let peer: Socket = __socket_from_fd(3);
         let i: i32 = 0;
         while (i < %d) {
-            if (tcp_send_bytes(peer, data) != %d) { return 91; }
+            if (net_write(peer, data) != %d) { return 91; }
             i = i + 1;
         }
     }

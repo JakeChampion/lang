@@ -668,15 +668,19 @@ function string_argument(i: i32, nullable: bool): string {
 }
 
 // The lines that put argument `i`, of the type `t`, in the jvalue array.
-function argument(i: i32, t: classfile.Type): string {
+function argument(i: i32, t: classfile.Type, bound: string[]): string {
   let n = i.to_string();
   let a = "a" + n;
   let set = "  jni.jvalue_set_int(args, " + n + ", ";
+  let object = "  jni.jvalue_set_object(args, " + n + ", ";
   if is_string(t) {
-    return set + "s" + n + ".raw());\n";
+    return object + "s" + n + ".object());\n";
+  }
+  if is_bound(t, bound) {
+    return object + a + ".object());\n";
   }
   if t.dims > 0 || t.base == "L" {
-    return set + a + ".raw());\n";
+    return object + a + ");\n";
   }
   match t.base {
     "Z" => set + "jni.jbool(" + a + "));\n",
@@ -726,7 +730,7 @@ function ending(t: classfile.Type, bound: string[]): string {
     return "  jni.check(e)?;\n  Ok(())\n}\n\n";
   }
   if is_string(t) {
-    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });\n  Ok(text)\n}\n\n";
+    return "  jni.check(e)?;\n  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });\n  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });\n  Ok(text)\n}\n\n";
   }
   "  jni.check(e)?;\n  Ok(" + converted(t, bound) + ")\n}\n\n"
 }
@@ -736,7 +740,7 @@ function target(m: Bound): string {
   if m.is_static || m.java == "<init>" {
     return "c.class.borrow()";
   }
-  "self.ref"
+  "self.object()"
 }
 
 function has_place(places: i32[], i: i32): bool {
@@ -751,7 +755,7 @@ function has_place(places: i32[], i: i32): bool {
 // The parameters of the function of `m`, after the receiver.
 function parameters(t: string, m: Bound, params: classfile.Type[], bound: string[]): string {
   let out = "e: jni.Env";
-  if target(m) == "self.ref" {
+  if target(m) == "self.object()" {
     out += ", self: " + t;
   }
   for i in 0..params.len() {
@@ -780,11 +784,11 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   }
   out += "  let args = jni.jvalue_alloc(" + sig.params.len().to_string() + ");\n";
   for i in 0..sig.params.len() {
-    out += argument(i, sig.params[i]);
+    out += argument(i, sig.params[i], bound);
   }
   let tail = if m.java == "<init>" { ".raw()" } else { "" };
   out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
-  out + "  jni.free_buffer(args);\n" + ending(result, bound)
+  out + "  jni.free_args(args);\n" + ending(result, bound)
 }
 
 function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
