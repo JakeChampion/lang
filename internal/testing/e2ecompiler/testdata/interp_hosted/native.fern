@@ -24,6 +24,10 @@ function kind(e: IoError): string {
   }
 }
 
+function failed[T](r: Result[T, IoError]): string {
+  match (r) { Ok(_) => { return "ok"; }, Err(e) => { return kind(e); } }
+}
+
 // The errno of a failed socket call, or 0 when it gave a socket.
 function net_errno(r: Result[Socket, net.NetError]): i32 {
   match (r) {
@@ -164,8 +168,9 @@ function main(): i32 {
   print(f"disable_core_dumps: {process.disable_dumps()}");
   let pr: i32 = process.niceness();
   done("set_priority", process.set_niceness(pr));
-  print(f"process_alive(1): {process.is_alive(1)}");
-  done("signal_send 0", signal.probe(1));
+  let Some(one) = process.pid_of(1) else { return 1; };
+  print(f"process_alive(1): {process.is_alive(one)}");
+  done("signal_send 0", signal.probe(signal.One(one)));
   let r: ProcessResult = process.run_text("/bin/echo", ["a", "b"], "");
   print(f"subprocess: [{r.stdout}] [{r.stderr}] {r.exit_code}");
   let r2: ProcessResult = process.run_text("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");
@@ -182,8 +187,8 @@ function main(): i32 {
     },
     Err(e) => { print("pipe: " + kind(e)); }
   }
-  print(f"proc_fork: {process.fork()} exec: {process.exec("/bin/true", [])} exec_as: {process.exec_as("/bin/true", [], [])}");
-  print(f"waitpid: {process.wait_code(1)} {process.wait_code_now(1)} {process.wait_status(1)} {process.wait_any()}");
+  print(f"proc_fork: {failed(process.fork())} exec: {kind(process.exec("/bin/true", []))} exec_as: {kind(process.exec_as("/bin/true", [], []))}");
+  print(f"waitpid: {failed(process.wait_for(one))} {failed(process.try_wait(one))} {failed(process.wait_any())} {failed(process.try_wait_any())}");
   let t: i32 = poll.timer(5).token;
   print(f"timer_fd ok: {t >= 0}");
   if (t >= 0) {

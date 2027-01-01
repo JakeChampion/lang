@@ -90,3 +90,46 @@ func TestReadOfALiteralUnderAnOperatorTakesTheDeclaredType(t *testing.T) {
 		}
 	}
 }
+
+// A read through two composite literals, and a read of a float literal local,
+// give the local the declared type.
+func TestReadOfALiteralLocalSettlesTheLocal(t *testing.T) {
+	const head = `struct Two[T] { a: T, b: T }
+function main(): i32 { let x = 1; let f = 2.5; `
+	for _, c := range []struct{ let, code string }{
+		{`let r: i64 = ((x + 1, 2).0, 1).0; let y: i64 = x;`, ""},
+		{`let r: i64 = ((x + 1, 2).0, 1).0; let y: i32 = x;`, "E003"},
+		{`let r: i64 = (([x][0], 2).0, 1).0; let y: i32 = x;`, "E003"},
+		{`let r: f32 = (-f, 2).0; let y: f64 = f;`, ""},
+		{`let r: f32 = ((-f * 2.0, 2).0, 1).0;`, ""},
+		{`let r: f32 = Two { a: -f, b: 1.5 }.a;`, ""},
+		{`let r: f32 = (f % 2.0, 1).0;`, "E009"},
+		{`let r: i32 = (f, 2).0;`, "E003"},
+		{`let r: f32 = ((x, 2).0, 1).0;`, "E003"},
+	} {
+		err := checkSource(t, head+c.let+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.let, got, c.code, err)
+		}
+	}
+}
+
+func TestReceiverBesideALiteralLocalTakesTheDeclaredType(t *testing.T) {
+	const head = `struct Box[T] { v: T }
+function (b: Box[T]) got(): T { return b.v; }
+function main(): i32 { `
+	for _, c := range []struct{ let, code string }{
+		{`let t = Box { v: 3 }; let z: u64 = [t, Box { v: 5000000000 }][1].got(); let q: u64 = t.v;`, ""},
+		{`let t = Box { v: 3 }; let z: u64 = 1 + [t, Box { v: 18000000000000000000 }][1].got();`, ""},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 5000000000 }][1].got(); let q: i64 = t.v; let r: i64 = z;`, ""},
+		{`let t = [3]; let z = [t, [5000000000]][1].len(); let q: i64[] = t;`, ""},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 18000000000000000000 }][1].got();`, "E047"},
+		{`let t = Box { v: 3 }; let z: u8 = [t, Box { v: 300 }][1].got();`, "E047"},
+		{`let t = Box { v: 3 }; let z = [t, Box { v: 5000000000 }][1].got(); let q: u64 = z;`, "E003"},
+	} {
+		err := checkSource(t, head+c.let+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.let, got, c.code, err)
+		}
+	}
+}

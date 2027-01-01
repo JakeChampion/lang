@@ -189,11 +189,15 @@ function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_de
   Ok(())
 }
 
-struct Child { pid: i32, status: usize, outcome: Result[(), string] }
+// `pid` is None for a part that ran in this process, and `outcome` is then its
+// result.
+struct Child { pid: Option[process.Pid], status: usize, outcome: Result[(), string] }
 
 function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize, status: usize): Child {
-  let pid = process.fork();
-  if pid == 0 {
+  let Ok(forked) = process.fork() else {
+    return Child { pid: None, status: status, outcome: shared_part(data, h, ix, template, begin, end, bits, destination) };
+  };
+  if let process.InChild = forked {
     let result = shared_part(data, h, ix, template, begin, end, bits, destination);
     let success = match result { Ok(_) => 1, Err(_) => -1 };
     unsafe {
@@ -202,23 +206,17 @@ function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder
       __worker_exit(status as i64, 0 as usize);
     }
   }
-  if pid < 0 {
-    return Child { pid: 0, status: status, outcome: shared_part(data, h, ix, template, begin, end, bits, destination) };
-  }
+  let pid = match forked { process.InParent(child) => Some(child), process.InChild => None };
   Child { pid: pid, status: status, outcome: Ok(()) }
 }
 
 function join(child: Child): Result[(), string] {
-  if child.pid == 0 {
+  let Some(pid) = child.pid else {
     return child.outcome;
-  }
-  let status = process.wait_status(child.pid);
-  while status == -4 {
-    status = process.wait_status(child.pid);
-  }
-  if status != 0 {
+  };
+  let Ok(process.Exited(0)) = process.wait_for(pid) else {
     return Err("parallel decoder worker failed");
-  }
+  };
   unsafe {
     if __load_i32(child.status + 64 as usize) != 1 {
       return Err("parallel decoder worker failed");

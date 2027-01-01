@@ -455,9 +455,15 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   let seen = util.name_index([]);
   let seen_types = semtypes.no_types();
   let read: i32[] = [];
+  let met_records: i32[] = [];
+  let met_enums: i32[] = [];
   for f in funcs {
     for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let r = f.records.list[i];
+      if semrecords.place_of(met_records, f.records.ids[i]) >= 0 {
+        continue;
+      }
+      met_records = semrecords.with_place(met_records, f.records.ids[i], 0);
       if seen_types.has(r.ty) {
         continue;
       }
@@ -475,6 +481,10 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
     }
     for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
       let e = f.enums.list[i];
+      if semrecords.place_of(met_enums, f.enums.ids[i]) >= 0 {
+        continue;
+      }
+      met_enums = semrecords.with_place(met_enums, f.enums.ids[i], 0);
       if seen_types.has(e.ty) {
         continue;
       }

@@ -11,6 +11,7 @@
 //   $ rg -t rust -g '!target' --files
 //   $ cmd | rg -o PATTERN       # each match of the standard input
 import "core/cmp";
+import "std/builder";
 import "std/encoding" as whatwg;
 import "std/filesystem";
 import "std/io";
@@ -186,8 +187,8 @@ function resolve_host(o: flags.Options): string {
     },
   };
   let text = raw(result.stdout);
-  if result.status != 0 || !utf8.is_valid(text) {
-    let why = if result.status != 0 { stderr_text(result.stderr) } else { "stream did not contain valid UTF-8" };
+  if result.exit != process.Exited(0) || !utf8.is_valid(text) {
+    let why = if result.exit != process.Exited(0) { stderr_text(result.stderr) } else { "stream did not contain valid UTF-8" };
     logs.debug(o.log, module, file, 1334, f"failed to read output from command '{named}' to get hostname (falling back to platform hostname): {why}");
     return platform;
   }
@@ -415,29 +416,29 @@ function source(ctx: Ctx, it: walk.Item, cap: i32, buffered: bool, read_ends: i3
 
 // Write the completed blocks. A failed buffered write retains its bytes,
 // while a failed direct write discards the current file's remainder.
-function flush_blocks(h: usize, output: usize, blocks: search.Block[]): Result[(), IoError] {
+function flush_blocks(h: builder.Builder, output: builder.Builder, blocks: search.Block[]): Result[(), IoError] {
   if blocks.len() == 0 {
     return Ok(());
   }
-  let text = raw(buf_take_bytes(h));
+  let text = raw(h.take_bytes());
   let start = 0;
   for block in blocks {
     let end = block.end;
     if let Err(e) = stdout_chunk(output, slice_unchecked(text, start, end)) {
       if block.buffered && errno.of(e) != errno.EBADF {
-        buf_push_range(h, text, start, end);
+        h.push_range(text, start, end);
       }
       return Err(e);
     }
     start = end;
   }
-  buf_push_range(h, text, start, text.len());
+  h.push_range(text, start, text.len());
   Ok(())
 }
 
 // Searches the files of `items` in order, and writes their output to `h`.
 // A message of the walk goes to the standard error at its place.
-function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, output: usize): Part {
+function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: builder.Builder, output: builder.Builder): Part {
   let r = empty_part();
   let written = false;
   let cap = search.BUFFER;
@@ -448,12 +449,12 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
       continue;
     }
     r = Part { ...r, searched: true };
-    let before = buf_len(h);
+    let before = h.len();
     let f = search_file(ctx, re, it, cap, h, written, block);
     for e in f.errors {
       r = note(ctx, r, e, true);
     }
-    let size = buf_len(h);
+    let size = h.len();
     let wrote: Result[(), IoError] = Ok(());
     if let Some(plan) = block {
       if size >= search.BLOCK_CAPACITY {
@@ -465,11 +466,11 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
         plan.set(search.BlockWrites { end: 0, blocks: [] });
       }
     } else if size > 0 {
-      let text = raw(buf_take_bytes(h));
+      let text = raw(h.take_bytes());
       let end = if size < 1024 { text.last_index_of("\n").unwrap_or(-1) + 1 } else { size };
       wrote = stdout().write(slice_unchecked(text, 0, end));
       if wrote.is_ok() {
-        buf_push_range(h, text, end, size);
+        h.push_range(text, end, size);
       }
     }
     if let Err(e) = wrote {
@@ -510,7 +511,7 @@ struct Searched { out: Option[search.Outcome], nanos: i64, errors: string[] }
 struct Haystack { text: string, prefix: string, late: string, stderr_empty: bool, piped: bool, log: string, read_ends: i32[] }
 
 // Searches the file of `it`, and writes its output to `h`.
-function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: bool, block: Option[Cell[search.BlockWrites]]): Searched {
+function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: builder.Builder, written: bool, block: Option[Cell[search.BlockWrites]]): Searched {
   let name = display_name(ctx, it.path);
   let none: string[] = [];
   let hay = match haystack(ctx, it, name) {
@@ -555,28 +556,26 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
 // Rust stdin buffers the first read. A pipe may also return short reads later.
 // Keep their boundaries so the search can replay line-buffer fills.
 function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
-  let buf = buf_new(8192);
+  let buf = builder.new(8192);
   let ends: i32[] = [];
   let size = 8192;
   loop {
     let chunk = match reader.read_chunk_bytes(size) {
       Ok(bytes) => bytes,
       Err(e) => {
-        buf_free(buf);
         return Err(ignore.os_error(e));
       },
     };
     if chunk.len() == 0 {
       break;
     }
-    buf_push_bytes_range(buf, chunk, 0, chunk.len());
+    buf.push_bytes_range(chunk, 0, chunk.len());
     if ends.len() == 0 || chunk.len() < size {
-      ends = ends.append(buf_len(buf));
+      ends = ends.append(buf.len());
     }
     size = search.BUFFER;
   }
-  let text = raw(buf_take_bytes(buf));
-  buf_free(buf);
+  let text = raw(buf.take_bytes());
   Ok(Haystack { text: text, read_ends: ends, prefix: "", late: "", stderr_empty: true, piped: false, log: "" })
 }
 
@@ -654,7 +653,7 @@ function decompressed(cmd: string[], path: string, name: string): Result[Haystac
   let args = cmd.drop(1).append(name);
   match process.run(cmd[0], args, "") {
     Ok(out) => {
-      let late = if out.status == 0 { "" } else { stderr_text(out.stderr) };
+      let late = if out.exit == process.Exited(0) { "" } else { stderr_text(out.stderr) };
       return Ok(Haystack { read_ends: [], text: raw(out.stdout), prefix: "", late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
     },
     Err(e) => {
@@ -696,8 +695,8 @@ function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, stri
       return Err("preprocessor command could not start: '" + cmd + "': " + ignore.os_error(e));
     },
   };
-  let late = if out.status == 0 { "" } else { stderr_text(out.stderr) };
-  let prefix = if out.status == 0 { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
+  let late = if out.exit == process.Exited(0) { "" } else { stderr_text(out.stderr) };
+  let prefix = if out.exit == process.Exited(0) { "" } else { "preprocessor command failed: '" + debug_arg(ctx.pre) + " " + debug_arg(name) + "': " };
   Ok(Haystack { read_ends: [], text: raw(out.stdout), prefix: prefix, late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" })
 }
 
@@ -720,38 +719,37 @@ function complete_lines(text: string, raw_len: i32, term: i32): string {
 // Rust prints the bytes of a subprocess argument with ASCII escapes.
 function debug_arg(text: string): string {
   let hex = "0123456789abcdef";
-  let out = buf_new(text.len() + 2);
-  buf_push_byte(out, 34);
+  let out = builder.new(text.len() + 2);
+  out.push_byte(34);
   for i in 0..text.len() {
     let c = text[i] as i32;
     match c {
       9 => {
-        buf_push(out, "\\t");
+        out.push("\\t");
       },
       10 => {
-        buf_push(out, "\\n");
+        out.push("\\n");
       },
       13 => {
-        buf_push(out, "\\r");
+        out.push("\\r");
       },
       34 | 39 | 92 => {
-        buf_push_byte(out, 92);
-        buf_push_byte(out, c);
+        out.push_byte(92);
+        out.push_byte(c);
       },
       _ => {
         if c >= 32 && c < 127 {
-          buf_push_byte(out, c);
+          out.push_byte(c);
         } else {
-          buf_push(out, "\\x");
-          buf_push_byte(out, hex[c >> 4] as i32);
-          buf_push_byte(out, hex[c & 15] as i32);
+          out.push("\\x");
+          out.push_byte(hex[c >> 4] as i32);
+          out.push_byte(hex[c & 15] as i32);
         }
       }
     }
   }
-  buf_push_byte(out, 34);
-  let value = raw(buf_take_bytes(out));
-  buf_free(out);
+  out.push_byte(34);
+  let value = raw(out.take_bytes());
   value
 }
 
@@ -798,7 +796,7 @@ function search_part(ctx: Ctx, w: walk.Walk, files: walk.Item[], pending: walk.P
   let Some(re) = worker_matcher(ctx) else {
     return Part { ...empty_part(), failed: true };
   };
-  let h = buf_new(FLUSH_BYTES);
+  let h = builder.new(FLUSH_BYTES);
   let r = empty_part();
   loop {
     let items = match s.next() {
@@ -815,7 +813,6 @@ function search_part(ctx: Ctx, w: walk.Walk, files: walk.Item[], pending: walk.P
       break;
     }
   }
-  buf_free(h);
   r
 }
 
@@ -853,7 +850,7 @@ function offered(s: worker.Share, items: walk.Item[], from: i32, to: i32): i32 {
 
 // Keep each file's output intact until the parent writes it. A message of
 // the walk goes to the parent also.
-function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, r0: Part, s: worker.Share): Part {
+function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: builder.Builder, r0: Part, s: worker.Share): Part {
   let r = r0;
   let cap = search.BUFFER;
   let end = items.len();
@@ -879,8 +876,8 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
-    if buf_len(h) > 0 {
-      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: raw(buf_take_bytes(h)) }) };
+    if h.len() > 0 {
+      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: raw(h.take_bytes()) }) };
     }
     if r.matched && ctx.quiet && !ctx.p.counts {
       break;
@@ -911,23 +908,22 @@ function search_parallel(ctx: Ctx, w: walk.Walk, found: walk.Found, threads: i32
   if target_os() != "wasi" {
     let _ = signal.ignore(signal.SIGPIPE);
   }
-  let h = buf_new(1024);
+  let h = builder.new(1024);
   for part in results {
     r = merge(ctx, r, part, h);
   }
-  let _ = stdout().write_bytes(buf_take_bytes(h));
-  buf_free(h);
+  let _ = stdout().write_bytes(h.take_bytes());
   r
 }
 
 // Rust stdout is line buffered below both the serial and worker printers. Its
 // trailing partial line survives between files, even when a flush fails.
-function stdout_chunk(h: usize, text: string): Result[(), IoError] {
+function stdout_chunk(h: builder.Builder, text: string): Result[(), IoError] {
   let at = text.last_index_of("\n").unwrap_or(-1) + 1;
-  if buf_len(h) > 0 && (at > 0 || buf_len(h) + text.len() > 1024) {
-    let prior = buf_take_bytes(h);
+  if h.len() > 0 && (at > 0 || h.len() + text.len() > 1024) {
+    let prior = h.take_bytes();
     if let Err(e) = stdout().write_bytes(prior) {
-      buf_push(h, raw(prior));
+      h.push(raw(prior));
       return Err(e);
     }
   }
@@ -937,14 +933,14 @@ function stdout_chunk(h: usize, text: string): Result[(), IoError] {
   if text.len() - at >= 1024 {
     stdout().write(slice_unchecked(text, at, text.len()))?;
   } else {
-    buf_push_range(h, text, at, text.len());
+    h.push_range(text, at, text.len());
   }
   Ok(())
 }
 
 // Writes the output and the messages of a worker after those of the
 // earlier workers. A printer error names the file whose output failed.
-function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
+function merge(ctx: Ctx, r0: Part, part: Part, h: builder.Builder): Part {
   let r = r0;
   for text in part.warnings {
     r = note(ctx, r, text, false);
@@ -1204,9 +1200,9 @@ function path_order(a: string, b: string): i32 {
 
 // Write one part of a file listing. The block writer keeps an exact fit
 // until the next write. The line writer also releases completed lines.
-function list_chunk(h: usize, text: string, cap: i32, line: bool): Result[(), IoError] {
-  if buf_len(h) + text.len() > cap && buf_len(h) > 0 {
-    stdout().write_bytes(buf_take_bytes(h))?;
+function list_chunk(h: builder.Builder, text: string, cap: i32, line: bool): Result[(), IoError] {
+  if h.len() + text.len() > cap && h.len() > 0 {
+    stdout().write_bytes(h.take_bytes())?;
   }
   if text.len() >= cap {
     stdout().write(text)?;
@@ -1214,13 +1210,13 @@ function list_chunk(h: usize, text: string, cap: i32, line: bool): Result[(), Io
   }
   if line {
     if let Some(at) = text.last_index_of("\n") {
-      buf_push_range(h, text, 0, at + 1);
-      stdout().write_bytes(buf_take_bytes(h))?;
-      buf_push_range(h, text, at + 1, text.len());
+      h.push_range(text, 0, at + 1);
+      stdout().write_bytes(h.take_bytes())?;
+      h.push_range(text, at + 1, text.len());
       return Ok(());
     }
   }
-  buf_push(h, text);
+  h.push(text);
   Ok(())
 }
 
@@ -1230,8 +1226,8 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
     let _ = signal.ignore(signal.SIGPIPE);
   }
   let cap = if ctx.line_buffered { 1024 } else { 8192 };
-  let h = buf_new(cap);
-  let path_buf = buf_new(128);
+  let h = builder.new(cap);
+  let path_buf = builder.new(128);
   let r = empty_part();
   let term = if o.has(flags.NULL) { "\x00" } else { "\n" };
   for it in items {
@@ -1247,7 +1243,7 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
     let name = display_name(ctx, it.path);
     let path = if p.color {
       search.push_path(p, path_buf, name);
-      raw(buf_take_bytes(path_buf))
+      raw(path_buf.take_bytes())
     } else { search.display_path(p, name) };
     let wrote = match list_chunk(h, path, cap, ctx.line_buffered) {
       Ok(_) => list_chunk(h, term, cap, ctx.line_buffered),
@@ -1265,9 +1261,7 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
       break;
     }
   }
-  let _ = stdout().write_bytes(buf_take_bytes(h));
-  buf_free(path_buf);
-  buf_free(h);
+  let _ = stdout().write_bytes(h.take_bytes());
   status(r.matched, r.failed, ctx.quiet)
 }
 
@@ -1737,16 +1731,14 @@ function stats_text(t: Totals, total: i64): string {
 }
 
 function search_serial(ctx: Ctx, re: matcher.Matcher, items: walk.Item[]): Part {
-  let h = buf_new(FLUSH_BYTES);
+  let h = builder.new(FLUSH_BYTES);
   if target_os() != "wasi" {
     let _ = signal.ignore(signal.SIGPIPE);
   }
-  let output = buf_new(1024);
+  let output = builder.new(1024);
   let r = search_items(ctx, re, items, h, output);
-  let _ = stdout_chunk(output, raw(buf_take_bytes(h)));
-  let _ = stdout().write_bytes(buf_take_bytes(output));
-  buf_free(output);
-  buf_free(h);
+  let _ = stdout_chunk(output, raw(h.take_bytes()));
+  let _ = stdout().write_bytes(output.take_bytes());
   r
 }
 
@@ -1812,16 +1804,15 @@ function read_patterns(path: string): Result[string[], string] {
 // Validate each complete line before waiting for more bytes from a pipe.
 function patterns_from(reader: Reader, source: string): Result[string[], string] {
   let out: string[] = [];
-  let pending = buf_new(128);
-  defer buf_free(pending);
+  let pending = builder.new(128);
   while true {
     let chunk = match reader.read_chunk_bytes(8192) {
       Ok(b) => b,
       Err(e) => { return Err(source + ":" + ignore.os_error(e)); },
     };
     if chunk.len() == 0 {
-      if buf_len(pending) > 0 {
-        out = out.append(pattern_line(raw(buf_take_bytes(pending)), source, out.len() + 1, false)?);
+      if pending.len() > 0 {
+        out = out.append(pattern_line(raw(pending.take_bytes()), source, out.len() + 1, false)?);
       }
       return Ok(out);
     }
@@ -1829,17 +1820,17 @@ function patterns_from(reader: Reader, source: string): Result[string[], string]
     let start = 0;
     let nl = __memchr(text, 10, start);
     while nl >= 0 {
-      let line = if buf_len(pending) == 0 {
+      let line = if pending.len() == 0 {
         slice_unchecked(text, start, nl).to_owned()
       } else {
-        buf_push_range(pending, text, start, nl);
-        raw(buf_take_bytes(pending))
+        pending.push_range(text, start, nl);
+        raw(pending.take_bytes())
       };
       out = out.append(pattern_line(line, source, out.len() + 1, true)?);
       start = nl + 1;
       nl = __memchr(text, 10, start);
     }
-    buf_push_range(pending, text, start, text.len());
+    pending.push_range(text, start, text.len());
   }
 }
 
@@ -1858,15 +1849,13 @@ function list_types(types: ignore.Types, o: flags.Options): i32 {
   }
   let line = o.buffer == 1 || o.buffer == 0 && terminal.is_terminal(1);
   let cap = if line { 1024 } else { 8192 };
-  let h = buf_new(cap);
+  let h = builder.new(cap);
   for row in types.listing() {
     if let Err(e) = list_chunk(h, row + "\n", cap, line) {
-      buf_free(h);
       return output_error(e);
     }
   }
-  let _ = stdout().write_bytes(buf_take_bytes(h));
-  buf_free(h);
+  let _ = stdout().write_bytes(h.take_bytes());
   0
 }
 

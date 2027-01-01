@@ -654,11 +654,27 @@ function is_zero_const(ins: ssa.SInst): bool {
 }
 
 function roots(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table): Roots {
-  roots_over(f, defs, sigs, sig_places(f, sigs), own_roots(f.nvals))
+  roots_over(f, defs, sigs, sig_places(f, sigs, f, defs), own_roots(f.nvals))
 }
 
-// The place in `sigs` of the sig of each value that a call defines.
-function sig_places(f: ssa.SFunc, sigs: rcsigs.Table): i32[] {
+// Whether `v` is a record in an area of the frame (`ir.op_struct_make_frame`).
+function frame_record(f: ssa.SFunc, defs: ssa.DefSites, v: i32): bool {
+  if v < 0 {
+    return false;
+  }
+  let d = def_of(f, defs, v);
+  d.kind_tag == ssa.BinaryIns && d.ir_kind == ir.AddKind && d.args.len() == 2 && d.args[0] >= 0 && def_of(f, defs, d.args[0]).kind_tag == ssa.FrameAreaIns
+}
+
+// Whether `ins` ends a record in the frame. Such a record has no release, so
+// the drop of its parts is the last use of it.
+pub function ends_frame_record(f: ssa.SFunc, defs: ssa.DefSites, ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.CallIns && ins.args.len() == 1 && rcsigs.is_children_drop(ins.str) && frame_record(f, defs, ins.args[0])
+}
+
+// The place in `sigs` of the sig of each value that a call defines. `whole` is
+// the function that `f` is a region of, or `f`, and `defs` has its definitions.
+function sig_places(f: ssa.SFunc, sigs: rcsigs.Table, whole: ssa.SFunc, defs: ssa.DefSites): i32[] {
   let places = __alloc_i32(f.nvals);
   for v in 0..f.nvals {
     places = places.with(v, rcsigs.no_place());
@@ -666,7 +682,7 @@ function sig_places(f: ssa.SFunc, sigs: rcsigs.Table): i32[] {
   for b in f.blocks {
     for ins in b.insts {
       if ins.kind_tag == ssa.CallIns && ins.result >= 0 && ins.result < f.nvals {
-        places = places.with(ins.result, sigs.place(ins.str));
+        places = places.with(ins.result, if ends_frame_record(whole, defs, ins) { rcsigs.place_release() } else { sigs.place(ins.str) });
       }
     }
   }
@@ -678,6 +694,9 @@ function sig_places(f: ssa.SFunc, sigs: rcsigs.Table): i32[] {
 function sig_of(w: Walk, ins: ssa.SInst): rcsigs.Sig {
   if ins.kind_tag == ssa.CallIns && ins.result >= 0 && ins.result < w.places.len() && w.places[ins.result] != rcsigs.no_place() {
     return w.sigs.at(w.places[ins.result]);
+  }
+  if ends_frame_record(w.f, w.defs, ins) || w.outer.on && ends_frame_record(w.outer.f, w.outer.defs, ins) {
+    return w.sigs.at(rcsigs.place_release());
   }
   w.sigs.lookup(ins.str)
 }
@@ -1544,7 +1563,7 @@ function simple_origin(w: Walk, ins: ssa.SInst): Option[Origin] {
   if k == ssa.PhiIns {
     return Some(Merged);
   }
-  if k == ssa.ArrBoxIns {
+  if k == ssa.ArrBoxIns || k == ssa.BinaryIns && frame_record(w.f, w.defs, ins.result) {
     return Some(NewBox);
   }
   if k == ssa.StrViewIns {
@@ -1786,10 +1805,10 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
     }
     if st.block[k] == bi {
       if st.at[k] > pos && !between(w, ld, bi, pos, st.block[k], st.at[k]) {
-        return !escapes(w, ld, bi, pos, 1);
+        return !escapes(w, ld, bi, pos);
       }
     } else if ssadeps.dom_holds(dom, st.block[k], bi) && !between(w, ld, bi, pos, st.block[k], st.at[k]) {
-      return !escapes(w, ld, bi, pos, 1);
+      return !escapes(w, ld, bi, pos);
     }
   }
   false
@@ -1807,13 +1826,13 @@ function a_reuse(w: Walk, v: i32): bool {
   is_reused(w, v) || v >= 0 && v < w.rejoined.len() && w.rejoined[v]
 }
 
-function escapes(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32): bool {
-  let none: bool[] = [];
-  if mode != 2 {
-    let no_phis: i32[] = [];
-    return escape_paths(w, ld, lb, lp, mode, none, slot_blocks(w, w.root[ld.args[0]], no_phis), false).escapes;
-  }
-  escape_fixpoint(w, ld, lb, lp).escapes
+// What settles a load besides an event of its own: a store to the slot that
+// it reads, or the end or the reuse of the box that it reads.
+@derive(cmp.Eq)
+enum SettledBy { SlotStore, BoxEnd }
+
+function escapes(w: Walk, ld: ssa.SInst, lb: i32, lp: i32): bool {
+  escape_paths(w, ld, lb, lp, SlotStore, [], slot_blocks(w, w.root[ld.args[0]], []), false).escapes
 }
 
 struct Escape { escapes: bool, boxed: bool[] }
@@ -1825,7 +1844,7 @@ function escape_fixpoint(w: Walk, ld: ssa.SInst, lb: i32, lp: i32): Escape {
   let marks = slot_blocks(w, base, cands);
   let again = true;
   while again {
-    let r = escape_paths(w, ld, lb, lp, 2, boxed, marks, cands.len() > 0);
+    let r = escape_paths(w, ld, lb, lp, BoxEnd, boxed, marks, cands.len() > 0);
     if r.escapes {
       return Escape { escapes: true, boxed: boxed };
     }
@@ -1886,9 +1905,9 @@ function slot_blocks(w: Walk, base: i32, phis: i32[]): bool[] {
 
 struct Paths { escapes: bool, edge: bool[] }
 
-function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed: bool[], marks: bool[], edges: bool): Paths {
+function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, by: SettledBy, boxed: bool[], marks: bool[], edges: bool): Paths {
   let edge = edge_flags(w, edges);
-  if marks[lb] && settles_in(w, ld, lb, lp + 1, w.f.blocks[lb].insts.len(), mode, boxed) {
+  if marks[lb] && settles_in(w, ld, lb, lp + 1, w.f.blocks[lb].insts.len(), by, boxed) {
     return Paths { escapes: false, edge: edge };
   }
   if w.splits.returns[lb] {
@@ -1916,7 +1935,7 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
       }
       if !seen[si] {
         seen = seen.with(si, true);
-        if !(marks[si] && settles_in(w, ld, si, 0, w.f.blocks[si].insts.len(), mode, boxed)) {
+        if !(marks[si] && settles_in(w, ld, si, 0, w.f.blocks[si].insts.len(), by, boxed)) {
           if splits.returns[si] {
             return Paths { escapes: true, edge: edge };
           }
@@ -2109,7 +2128,7 @@ function edge_taken(w: Walk, edge: bool[], pb: i32, sid: i32): bool {
   false
 }
 
-function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, mode: i32, boxed: bool[]): bool {
+function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, by: SettledBy, boxed: bool[]): bool {
   let insts = w.f.blocks[mb].insts;
   let base = w.root[ld.args[0]];
   let i = from;
@@ -2118,10 +2137,10 @@ function settles_in(w: Walk, ld: ssa.SInst, mb: i32, from: i32, to: i32, mode: i
     if event_at(w, d, ld, base) {
       return true;
     }
-    if mode == 1 && (d.kind_tag == ssa.StAtIns || d.kind_tag == ssa.ArrStIns) && d.args.len() >= 2 && w.root[d.args[0]] == base && store_key(w, d) == load_key(w, ld) && d.kind_tag == ssa.StAtIns == (ld.kind_tag == ssa.LdAtIns) {
+    if by == SlotStore && (d.kind_tag == ssa.StAtIns || d.kind_tag == ssa.ArrStIns) && d.args.len() >= 2 && w.root[d.args[0]] == base && store_key(w, d) == load_key(w, ld) && d.kind_tag == ssa.StAtIns == (ld.kind_tag == ssa.LdAtIns) {
       return true;
     }
-    if mode == 2 && (is_shell(w, d) && w.root[d.args[0]] == base || reuses(w, d, base, boxed) && writes_slot(w, mb, i, d.result, ld) || frees_token(w, d, boxed)) {
+    if by == BoxEnd && (is_shell(w, d) && w.root[d.args[0]] == base || reuses(w, d, base, boxed) && writes_slot(w, mb, i, d.result, ld) || frees_token(w, d, boxed)) {
       return true;
     }
     i += 1;
@@ -5554,7 +5573,7 @@ struct Started { w: Walk, c: Context, local: i32[], hold: Hold, base: Base }
 function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: bool[], hold: Hold, base: Base): Started {
   let defs = ssa.def_sites_of(f);
   let local = region_values(f, base.on);
-  let places = sig_places(f, sigs);
+  let places = if base.on { sig_places(f, sigs, base.f, base.defs) } else { sig_places(f, sigs, f, defs) };
   let rt = shared_slot_roots(f, defs, dom, self_abi, roots_over(f, defs, sigs, places, starting_roots(f, local, base)));
   let uses = base.uses;
   let paired = base.paired;

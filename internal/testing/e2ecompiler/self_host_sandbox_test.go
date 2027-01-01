@@ -41,8 +41,7 @@ import "std/terminal";
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     let _ = q.r.close();
     let _ = q.w.close();
-    let pid: i32 = process.fork();
-    if (pid == 0) { exit(0); }
+    if let Ok(process.InChild()) = process.fork() { exit(0); }
     match (filesystem.read("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
     return 0;
 }

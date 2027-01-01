@@ -5,6 +5,7 @@
 // A line maps an email, or an email and a name, to a new name, a new
 // email or both. git compares the emails and the names with no regard
 // to the case of ASCII letters.
+import "std/builder";
 import "std/filesystem";
 import "core/map";
 import "std/option";
@@ -169,7 +170,7 @@ pub function object_body(m: Mailmap, o: objects.Object): u8[] {
   if m.is_empty() || o.kind != "commit" && o.kind != "tag" {
     return o.body;
   }
-  let h = buf_new(128);
+  let h = builder.new(128);
   let i = 0;
   let copied = 0;
   while i < o.body.len() && o.body[i] != 0 && o.body[i] != b'\n' {
@@ -179,8 +180,8 @@ pub function object_body(m: Mailmap, o: objects.Object): u8[] {
     }
     let previous = copied;
     if let Some((start, stop, text)) = replacement(m, objects.part_bytes(o.body, i, end)) {
-      buf_push_bytes_range(h, o.body, copied, i + start);
-      buf_push(h, text);
+      h.push_bytes_range(o.body, copied, i + start);
+      h.push(text);
       copied = i + stop;
     }
     if end == o.body.len() || o.body[end] == 0 {
@@ -194,11 +195,8 @@ pub function object_body(m: Mailmap, o: objects.Object): u8[] {
     }
   }
   if copied == 0 {
-    buf_free(h);
     return o.body;
   }
-  buf_push_bytes_range(h, o.body, copied, o.body.len());
-  let body = buf_take_bytes(h);
-  buf_free(h);
-  body
+  h.push_bytes_range(o.body, copied, o.body.len());
+  h.take_bytes()
 }

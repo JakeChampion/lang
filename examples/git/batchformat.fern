@@ -1,6 +1,7 @@
 // The local header format of git cat-file. Literal bytes pass through unchanged.
 import "./objects";
 import "../../coreutils/lib/gnu";
+import "std/builder";
 
 pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
 
@@ -65,18 +66,18 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
   if f.standard {
     return hash + " " + kind + " " + size.to_string() + term;
   }
-  let line = buf_new(64);
+  let line = builder.new(64);
   for p in f.pieces {
     if !p.atom {
-      buf_push(line, p.text);
+      line.push(p.text);
       continue;
     }
     match p.text {
       "objectname" => {
-        buf_push(line, hash);
+        line.push(hash);
       },
       "objecttype" => {
-        buf_push(line, kind);
+        line.push(kind);
       },
       "objectsize" => {
         gnu.push_signed_decimal(line, size);
@@ -85,18 +86,17 @@ pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64,
         gnu.push_signed_decimal(line, disk);
       },
       "deltabase" => {
-        buf_push(line, base);
+        line.push(base);
       },
       "objectmode" => {
-        buf_push(line, mode);
+        line.push(mode);
       },
       _ => {
-        buf_push(line, rest);
+        line.push(rest);
       }
     }
   }
-  buf_push(line, term);
-  let bytes = buf_take_bytes(line);
-  buf_free(line);
-  unsafe { string_from_bytes_unchecked(bytes) }
+  line.push(term);
+  // The name of a line can have bytes that are not UTF-8.
+  unsafe { string_from_bytes_unchecked(line.take_bytes()) }
 }

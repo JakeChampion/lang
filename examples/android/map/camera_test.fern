@@ -29,7 +29,7 @@ function held(ok: bool, what: string): test.TestOutcome {
 }
 
 function at(id: i32, x: f64, y: f64): ui.Finger {
-  ui.Finger { id: id, x: x / 1080.0, y: y / 2000.0 }
+  ui.finger(id, x / 1080.0, y / 2000.0)
 }
 
 // The hand and the camera after the steps, one each 16 ms from `now`.

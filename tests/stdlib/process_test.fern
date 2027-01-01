@@ -2,6 +2,9 @@ import "std/filesystem";
 import "std/io";
 import "std/test";
 import "std/process";
+import "std/errno";
+import "std/option";
+import "std/signal";
 import "std/string";
 
 function text(b: u8[]): string {
@@ -11,7 +14,7 @@ function text(b: u8[]): string {
 // The output, the error and the status of a run, or the error of a start.
 function ran(program: string, args: string[], input: string): string {
   match process.run(program, args, input) {
-    Ok(out) => text(out.stdout) + "|" + text(out.stderr) + "|" + out.status.to_string(),
+    Ok(out) => text(out.stdout) + "|" + text(out.stderr) + "|" + out.exit.code().to_string(),
     Err(NotFound(_)) => "not found",
     Err(PermissionDenied(_)) => "denied",
     Err(_) => "other",
@@ -53,13 +56,64 @@ function test_argument_zero_and_environment(): test.TestOutcome {
 }
 
 function test_terminating_signal(): test.TestOutcome {
-  let Ok((exited, normal)) = process.run_with_signal("/bin/sh", ["-c", "exit 137"], "") else {
+  let Ok(exited) = process.run("/bin/sh", ["-c", "exit 137"], "") else {
     return test.fail("ordinary exit");
   };
-  let Ok((killed, signal)) = process.run_with_signal("/bin/sh", ["-c", "kill -9 $$"], "") else {
+  let Ok(killed) = process.run("/bin/sh", ["-c", "kill -9 $$"], "") else {
     return test.fail("signal exit");
   };
-  test.assert_eq_array([exited.status, normal, killed.status, signal], [137, 0, 137, 9])
+  let codes = [exited.exit.code(), killed.exit.code()];
+  test.assert_true(exited.exit == process.Exited(137) && killed.exit == process.Killed(signal.SIGKILL) && killed.exit.signal() == Some(signal.SIGKILL) && exited.exit.signal().is_none() && codes == [137, 137])
+}
+
+// The child of a `fork`, which ends with `code`.
+function child_with(code: i32): Option[process.Pid] {
+  let Ok(forked) = process.fork() else {
+    return None;
+  };
+  let process.InParent(pid) = forked else {
+    exit(code);
+  };
+  Some(pid)
+}
+
+function ending(end: Result[process.Exit, IoError]): string {
+  match end {
+    Ok(how) => how.code().to_string(),
+    Err(e) => "errno " + errno.of(e).to_string(),
+  }
+}
+
+// A wait takes the end of a child one time.
+function test_waits(): test.TestOutcome {
+  let Some(first) = child_with(137) else {
+    return test.fail("fork");
+  };
+  let seen = [ending(process.wait_for(first)), ending(process.wait_for(first))];
+  let Ok(c) = process.spawn("sleep", ["30"]) else {
+    return test.fail("spawn");
+  };
+  let running = match process.try_wait(c.pid) { Ok(None()) => "runs", _ => "ended" };
+  let none = match process.try_wait_any() { Ok(None()) => "none", _ => "some" };
+  let _ = signal.send(c.pid, signal.SIGKILL);
+  let any = match process.wait_any() { Ok((pid, end)) => (pid == c.pid).to_string() + " " + (end == process.Killed(signal.SIGKILL)).to_string(), Err(_) => "error" };
+  let gone = match process.try_wait(c.pid) { Err(e) => "errno " + errno.of(e).to_string(), Ok(_) => "a child" };
+  process.close(c);
+  test.assert_eq_array(seen.concat([running, none, any, gone]), ["137", "errno 10", "runs", "none", "true true", "errno 10"])
+}
+
+function test_process_numbers(): test.TestOutcome {
+  let named = [1, 0, -1, -2147483647 - 1].map((n: i32): bool => process.pid_of(n).is_some());
+  let Some(one) = process.pid_of(1) else {
+    return test.fail("no process 1");
+  };
+  test.assert_true(named == [true, false, false, false] && one.number() == 1 && process.is_alive(one))
+}
+
+function test_exec_errors(): test.TestOutcome {
+  let missing = match process.exec("/no-such-program-of-the-test", []) { NotFound(path) => path, _ => "other" };
+  let denied = match process.exec_as("/", ["x"], []) { PermissionDenied(path) => path, _ => "other" };
+  test.assert_eq_array([missing, denied], ["/no-such-program-of-the-test", "/"])
 }
 
 function test_reader_lifetime(): test.TestOutcome {
@@ -82,7 +136,7 @@ function test_reader_lifetime(): test.TestOutcome {
     return test.fail("last probe");
   };
   defer next.close();
-  test.assert_eq_array([out.status, next.fd], [0, available])
+  test.assert_eq_array([out.exit.code(), next.fd], [0, available])
 }
 
 // The bytes that a child writes, up to `n` of them or the end of its pipe.
@@ -110,8 +164,7 @@ function test_spawn_exchange(): test.TestOutcome {
   let first = read_reply(c, 8);
   let _ = c.stdin.write("two\n");
   let second = read_reply(c, 8);
-  let (status, signal) = process.finish(c);
-  test.assert_eq_array([first, second, status.to_string(), signal.to_string()], ["got one\n", "got two\n", "4", "0"])
+  test.assert_eq_array([first, second, ending(process.finish(c))], ["got one\n", "got two\n", "4"])
 }
 
 // A program that does not start is an error, and leaves no descriptor open.
@@ -124,9 +177,9 @@ function test_spawn_in(): test.TestOutcome {
   let Ok(out) = io.read_all_bytes(c.stdout) else {
     return test.fail("read");
   };
-  let (status, _) = process.finish(c);
+  let status = ending(process.finish(c));
   let missing = match process.spawn_in("sh", [], [], "/no-such-directory-of-the-test") {
-    Ok(c) => process.finish(c).0.to_string(),
+    Ok(c) => ending(process.finish(c)),
     Err(_) => "refused",
   };
   test.assert_eq(text(out) + f"{status} {missing}", "value /\npath\n0 refused")
@@ -148,12 +201,12 @@ function test_spawn_errors_and_descriptors(): test.TestOutcome {
   };
   let _ = c.stdin.write("x");
   let echoed = read_reply(c, 1);
-  let (status, _) = process.finish(c);
+  let status = ending(process.finish(c));
   let Ok(next) = filesystem.reader("/dev/null") else {
     return test.fail("last probe");
   };
   defer next.close();
-  test.assert_eq_array([missing, echoed, status.to_string(), next.fd.to_string()], ["not found", "x", "0", available.to_string()])
+  test.assert_eq_array([missing, echoed, status, next.fd.to_string()], ["not found", "x", "0", available.to_string()])
 }
 
 // A child that a cell holds stays open across the calls that share the
@@ -173,8 +226,7 @@ function test_spawn_in_cell(): test.TestOutcome {
   }
   let statuses: string[] = [];
   for last in held.replace([]) {
-    let (status, _) = process.finish(last);
-    statuses = statuses.append(status.to_string());
+    statuses = statuses.append(ending(process.finish(last)));
   }
   test.assert_eq_array(replies.concat(statuses), ["a", "b", "0"])
 }
@@ -188,8 +240,8 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
   };
   let _ = c.stdin.write("kept");
   let echoed = read_reply(c, 4);
-  let (status, _) = process.finish(c);
-  test.assert_eq_array([echoed, status.to_string()], ["kept", "0"])
+  let status = ending(process.finish(c));
+  test.assert_eq_array([echoed, status], ["kept", "0"])
 }
 
 // A read that gets fewer bytes than it asks for gives those bytes alone. The
@@ -224,6 +276,9 @@ function main(): i32 {
   let r = test.new("process");
   r = r.it("reader and pipe lifetimes", test_reader_lifetime);
   r = r.it("terminating signal", test_terminating_signal);
+  r = r.it("waits for children", test_waits);
+  r = r.it("the numbers of processes", test_process_numbers);
+  r = r.it("the errors of exec", test_exec_errors);
   r = r.it("output and status", test_output_and_status);
   r = r.it("input and large output", test_input_and_large_output);
   r = r.it("argument 0 and the environment", test_argument_zero_and_environment);

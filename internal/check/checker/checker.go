@@ -6554,6 +6554,7 @@ type checker struct {
 	openBinders       map[*ast.Var]openBinder
 	openBinderReads   map[*ast.Ident]*ast.Var
 	letJoins          map[*ast.Ident]bool
+	wideRecvs         []wideRecv
 	openUsePassedOver bool
 	litDefaulting     bool
 	current           *ast.FuncDecl
@@ -9230,15 +9231,24 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 		return a
 	}
 	if an, aok := a.(ast.NumberType); aok && an.Polymorphic {
-		switch b.(type) {
-		case ast.NumberType, ast.FloatType:
-			return b
+		switch bt := b.(type) {
+		case ast.NumberType:
+			bt.Integral = bt.Integral || an.Integral && bt.Polymorphic
+			return bt
+		case ast.FloatType:
+			if !an.Integral {
+				return b
+			}
 		}
 	}
 	if bn, bok := b.(ast.NumberType); bok && bn.Polymorphic {
 		switch a.(type) {
-		case ast.NumberType, ast.FloatType:
+		case ast.NumberType:
 			return a
+		case ast.FloatType:
+			if !bn.Integral {
+				return a
+			}
 		}
 	}
 	if af, aok := a.(ast.FloatType); aok && af.Polymorphic {
@@ -10158,6 +10168,10 @@ func (c *checker) unknownMethodMessage(typeName, method string, recv ast.Type) s
 }
 
 func (c *checker) errUnknownMethod(n *ast.FieldAccess, namespace string, recv ast.Type) {
+	if w := c.wideReceiver(recv, n.Target); w != nil {
+		c.settleNumeric(n.Target, w)
+		recv = w
+	}
 	e := c.report(c.currentModule(), n.P, "E043", c.unknownMethodMessage(namespace, n.Field, recv))
 	if e == nil {
 		return
@@ -11096,11 +11110,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"proc_fork":              "process.fork from \"std/process\"",
 	"proc_exec":              "process.exec from \"std/process\"",
 	"proc_exec_as":           "process.exec_as from \"std/process\"",
-	"proc_waitpid":           "process.wait_code from \"std/process\"",
-	"proc_waitpid_nohang":    "process.wait_code_now from \"std/process\"",
-	"proc_waitpid_status":    "process.wait_status from \"std/process\"",
+	"proc_waitpid":           "process.wait_for from \"std/process\"",
+	"proc_waitpid_nohang":    "process.try_wait from \"std/process\"",
+	"proc_waitpid_status":    "process.wait_for from \"std/process\"",
 	"proc_wait_any":          "process.wait_any from \"std/process\"",
-	"proc_wait_any_nohang":   "process.wait_any_now from \"std/process\"",
+	"proc_wait_any_nohang":   "process.try_wait_any from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -12314,8 +12328,12 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if n.WasAnnotated {
 			c.markReadCallArgs(n.Init)
 		}
-		reported := len(c.errors)
+		reported, recvs := len(c.errors), len(c.wideRecvs)
 		got := c.checkExpr(n.Init, s)
+		if n.Type == nil && len(c.wideRecvs) > recvs {
+			c.settleWideReceivers(recvs)
+			got = c.postSettleType(n.Init, got)
+		}
 		if !n.WasAnnotated && len(c.errors) > reported {
 			// A type from an earlier check of a value that now fails is not kept.
 			n.Type = nil
@@ -15313,6 +15331,13 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 		c.failedExprs[e] = true
 		c.failures++
 	}
+	if nt, number := t.(ast.NumberType); number && nt.Integral {
+		if _, local := e.(*ast.Ident); local {
+			// A branch converts an integer local to a float.
+			nt.Integral = false
+			t = nt
+		}
+	}
 	switch t.(type) {
 	case ast.NumberType, ast.FloatType:
 		if c.numericTypes == nil {
@@ -16537,13 +16562,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							tt = w
 						}
 					}
-					w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target}))
-					if w == nil && callExpected == nil {
-						w = c.wideReadJoin(tt, fa.Target)
-					}
-					if w != nil {
-						c.settleNumeric(fa.Target, w)
-						tt = w
+					if w := c.wideReceiver(tt, fa.Target); w != nil {
+						step := litArrayStepArg(n, fa) >= 0
+						if sig := c.info.FuncSigs[mangled]; !step && sig != nil && containsParamType(sig.Result) {
+							c.wideRecvs = append(c.wideRecvs, wideRecv{fa.Target, tt, w})
+						} else if !step || callExpected == nil {
+							c.settleNumeric(fa.Target, w)
+							tt = w
+						}
 					}
 					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
@@ -17017,6 +17043,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 		}
+		for i, at := range argTypes {
+			if i >= len(ft.Params) || sub == nil {
+				break
+			}
+			if want := substituteType(ft.Params[i], sub); integralAtFloat(at, want) {
+				c.errArgMismatch(n, i, recvIsArg0, want, at)
+			}
+		}
 		if genericFn != nil {
 			// A method call that a first check lowered has its receiver as argument 0.
 			methodRecv := recvIsArg0 || n.Method != nil
@@ -17377,6 +17411,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.IntWidth = common.NormalWidth()
 				n.IsUnsigned = !common.IsSigned()
 			}
+			common.Integral = common.Polymorphic
 			return common
 		case "+?", "-?", "*?", "/?", "%?", "<<?", ">>?":
 			c.requireInteger(n.P, lt, n.Op)
@@ -17440,6 +17475,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.IntWidth = common.NormalWidth()
 				n.IsUnsigned = !common.IsSigned()
 			}
+			common.Integral = common.Polymorphic
 			return common
 		case "<", ">", "<=", ">=":
 			if isLanes(lt) || isLanes(rt) {
@@ -18336,6 +18372,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				for _, f := range n.Fields {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
 						want := substituteType(ft, sub)
+						if got := c.numericTypes[f.Value]; integralAtFloat(got, want) {
+							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s", f.Name, want, got)
+							clashed = true
+							continue
+						}
 						c.settleNumeric(f.Value, want)
 						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
@@ -19553,7 +19594,7 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
-	if c.unjoined[e] {
+	if c.unjoined[e] || isFloat(hint) && c.integral(e) {
 		return
 	}
 	branch := c.branchValue
@@ -20179,8 +20220,10 @@ func (c *checker) elemSettleable(have, want ast.Type) bool {
 	case ast.NumberType:
 		if h.Polymorphic {
 			switch want.(type) {
-			case ast.NumberType, ast.FloatType:
+			case ast.NumberType:
 				return true
+			case ast.FloatType:
+				return !h.Integral
 			}
 		}
 	case ast.FloatType:
@@ -20191,6 +20234,23 @@ func (c *checker) elemSettleable(have, want ast.Type) bool {
 		}
 	}
 	return c.assignable(want, have)
+}
+
+// integral reports an open integer that takes no float type, such as `7 % 2`.
+func (c *checker) integral(e ast.Expr) bool {
+	t, ok := c.numericTypes[e].(ast.NumberType)
+	return ok && t.Integral
+}
+
+// integralAtFloat reports a type that has an open integer with no float form
+// where want has a float.
+func integralAtFloat(have, want ast.Type) bool {
+	for _, path := range numberPaths(have, nil) {
+		if n, ok := typeAt(have, path).(ast.NumberType); ok && n.Integral && isFloat(typeAt(want, path)) {
+			return true
+		}
+	}
+	return false
 }
 
 func isPolymorphicNumeric(t ast.Type) bool {
@@ -20204,6 +20264,9 @@ func isPolymorphicNumeric(t ast.Type) bool {
 }
 
 func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
+	if c.integral(e) {
+		return
+	}
 	width := hf.NormalWidth()
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -20342,7 +20405,7 @@ func (c *checker) givesNoWidth(expected ast.Type) bool {
 }
 
 func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
-	if c.unjoined[e] || !holdsUntypedFloat(t) {
+	if c.unjoined[e] || !holdsUntypedFloat(t) || isFloat(t) && c.integral(e) {
 		return
 	}
 	switch x := e.(type) {
@@ -21818,7 +21881,7 @@ func (c *checker) floatJoinedLabels(call *ast.Call, fn *ast.FuncDecl, i int, sub
 				c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 					isLit, litFloat := bareNumberLit(e)
 					isFloat := len(rest) == 0 && (litFloat || c.floatLitTree(e))
-					literals = literals && len(rest) == 0 && (isLit || isFloat || c.intLiteralTree(e))
+					literals = literals && len(rest) == 0 && !c.integral(e) && (isLit || isFloat || c.intLiteralTree(e))
 					float = float || isFloat
 				})
 			}
@@ -22563,6 +22626,7 @@ func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
 		return ast.NumberType{}, false
 	}
 	if ln.NormalWidth() == rn.NormalWidth() {
+		ln.Integral = ln.Integral || rn.Integral
 		return ln, true
 	}
 	if ln.NormalWidth() > rn.NormalWidth() {

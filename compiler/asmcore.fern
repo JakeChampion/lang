@@ -4026,6 +4026,7 @@ pub function part_of(s: EmitState): Part {
   let words: u8[] = [];
   if s.recs != 0 as usize {
     words = buf_take_bytes(s.recs);
+    buf_free(s.recs);
   }
   Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) }
 }
@@ -5640,17 +5641,20 @@ pub function emit_str_box_data_from(s: EmitState, first: i32): EmitState {
   st
 }
 
-pub function const_agg_kind(packed: string): i32 {
+@derive(cmp.Eq)
+pub enum AggKind { ArrayAgg, StructAgg, ClosureAgg }
+
+pub function const_agg_kind(packed: string): AggKind {
   if packed.len() >= 2 && (packed[0] == b'8' || packed[0] == b'4' || packed[0] == b'o') && packed[1] == b'|' {
-    return 1;
+    return ArrayAgg;
   }
   if packed.len() >= 2 && packed[0] == b'0' && packed[1] == b'|' {
-    return 1;
+    return ArrayAgg;
   }
   if packed.len() > 2 && packed[0] == b'1' && packed[1] == b'|' {
-    return 3;
+    return ClosureAgg;
   }
-  2
+  StructAgg
 }
 
 pub function emit_const_agg_data(s: EmitState): EmitState {
@@ -5658,13 +5662,13 @@ pub function emit_const_agg_data(s: EmitState): EmitState {
 }
 
 pub function emit_const_agg_data_from(s: EmitState, first: i32): EmitState {
-  emit_const_agg_blocks(s, first, 0)
+  emit_const_agg_blocks(s, first, None)
 }
 
 // Every constant aggregate goes to the constant data section. An array
 // literal that a builtin writes in place is a heap box, not a constant
 // (ssaunits.raw_reached), so no aggregate here is ever written.
-pub function emit_const_agg_blocks(s: EmitState, first: i32, only: i32): EmitState {
+pub function emit_const_agg_blocks(s: EmitState, first: i32, only: Option[AggKind]): EmitState {
   if s.const_aggs.len() <= first {
     return s;
   }
@@ -5673,17 +5677,19 @@ pub function emit_const_agg_blocks(s: EmitState, first: i32, only: i32): EmitSta
   let i = first;
   while i < st.const_aggs.len() {
     let e = st.const_aggs[i];
-    let array = const_agg_kind(e) == 1;
-    if only != 0 && const_agg_kind(e) != only {
-      i += 1;
-      continue;
+    let kind = const_agg_kind(e);
+    if let Some(wanted) = only {
+      if kind != wanted {
+        i += 1;
+        continue;
+      }
     }
     let home = const_data_section(s);
     if home != cur {
       st = st.write(home + "    .balign 8\n");
       cur = home;
     }
-    st = emit_const_agg_block(st, i, e, array);
+    st = emit_const_agg_block(st, i, e, kind == ArrayAgg);
     i += 1;
   }
   st
@@ -5756,7 +5762,7 @@ pub function emit_const_agg_refs(s: EmitState): EmitState {
   let i = 0;
   while i < s.const_aggs.len() {
     let e = s.const_aggs[i];
-    if const_agg_kind(e) == 2 || ir.const_struct_type_is(e, "0") {
+    if const_agg_kind(e) == StructAgg || ir.const_struct_type_is(e, "0") {
       let vals = ir.const_struct_values(e);
       for vi in 0..vals.len() {
         if const_agg_holds_box(vals[vi]) {

@@ -78,20 +78,21 @@ import "std/process";
 function main(): i32 {
     let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 11; }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 11; };
+    let process.InParent(pid) = forked else {
         clock.sleep_millis(60000 as i64);
         exit(0);
-    }
+    };
     print("ready");
-    if (process.wait_code(pid) != 0 - 4) { return 12; }
+    let interrupted = process.wait_any();
+    if (match (interrupted) { Err(Interrupted()) => false, _ => true }) { return 12; }
     if (!signal.taken(usr1)) { return 13; }
     match (signal.send(pid, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 14; }
     }
-    if (process.wait_code(pid) != 128 + 9) { return 15; }
+    let Ok(process.Killed(sig)) = process.wait_for(pid) else { return 15; };
+    if (sig != signal.SIGKILL) { return 16; }
     print("done");
     return 0;
 }

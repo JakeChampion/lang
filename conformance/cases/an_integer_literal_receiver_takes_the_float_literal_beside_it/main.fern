@@ -1,0 +1,54 @@
+// An integer literal in the receiver of a method takes the float type of a
+// float literal in an argument. The destination gives the width.
+import "std/option";
+
+enum Opt[T] {
+  Has(T),
+  Non
+}
+
+struct Box[T] {
+  v: T
+}
+
+function (self: Opt[T]) or(d: T): T {
+  match self {
+    Has(v) => v,
+    Non => d
+  }
+}
+
+function (self: Box[T]) alt(d: T): T {
+  if false {
+    d
+  } else {
+    self.v
+  }
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function orr[T](a: T, b: Opt[T]): T {
+  b.or(a)
+}
+
+function main(): () {
+  print(Has(5).or(1.5) + 0.25);
+  print(Box { v: 5 }.alt(1.5) + 0.25);
+  print(Has(16777217).or(1.5));
+  let narrow: f32 = Has(16777217).or(1.5);
+  print(narrow);
+  print(ident(Has(5)).or(1.5) + 0.25);
+  print(Has(5).or(Has(1).or(1.5)) + 0.25);
+  let nested: f32 = Has(16777217).or(Has(1).or(Has(2).or(1.5)));
+  print(nested);
+  print(Has([5, 2]).or([1.5])[0] + 0.25);
+  print(Has((5, 2)).or((1.5, 2)).0 + 0.25);
+  print(Has(Has(5)).or(Has(1.5)).or(2) + 0.25);
+  print(orr(5, Has(1.5)));
+  print(Some(5).unwrap_or(1.5) + 0.25);
+  let y: f32 = 1.5;
+  print(Has(y).or(Has(1).or(1.5)));
+}

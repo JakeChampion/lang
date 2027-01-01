@@ -14,9 +14,9 @@ func TestProcWaitAnyBuiltinSignature(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"no arguments and an i64 result", `import "std/process"; function main(): i32 { let r: i64 = process.wait_any(); return (r >> 32) as i32; }`, ""},
-		{"an argument is refused", `import "std/process"; function main(): i32 { let r: i64 = process.wait_any(0 - 1); return 0; }`, "argument"},
-		{"the result is not an i32", `import "std/process"; function main(): i32 { let r: i32 = process.wait_any(); return r; }`, "i64"},
+		{"no arguments, a process and its end", `import "std/process"; function main(): i32 { let Ok((pid, end)) = process.wait_any() else { return 1; }; return pid.number() + end.code(); }`, ""},
+		{"an argument is refused", `import "std/process"; function main(): i32 { let _ = process.wait_any(0 - 1); return 0; }`, "argument"},
+		{"the result is not an i32", `import "std/process"; function main(): i32 { let r: i32 = process.wait_any(); return r; }`, "Result"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

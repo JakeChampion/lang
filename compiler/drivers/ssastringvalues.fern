@@ -1,3 +1,4 @@
+import "../ssacondition" as condition;
 import "../ssastringvalue" as value;
 
 function require(ok: bool, group: string): () {
@@ -142,11 +143,11 @@ function boundaries(): () {
   let n = value.add(last, value.words(last), 3 as i64);
   let b = value.times_eight(last, n);
   require(value.valid(last, value.add(last, b, 7 as i64)) && !value.valid(last, value.add(last, b, 8 as i64)), "exact unsigned64 overflow boundary");
-  require(value.compare(last, b, 1073741824 as i64).less == 0, "oversized full-width comparison");
+  require(value.compare(last, b, 1073741824 as i64).less == condition.Fails, "oversized full-width comparison");
   let uncertain = row(1 as i64, 10 as i64, 0, 7);
   let c = value.compare(uncertain, value.words(uncertain), 5 as i64);
-  require(c.less == -1 && c.equal == -1 && c.less_equal == -1, "uncertain correlated predicate");
-  require(value.compare(uncertain, value.words(uncertain), -(1 as i64)).less == -1, "unsupported comparison bound");
+  require(c.less == condition.Unknown && c.equal == condition.Unknown && c.less_equal == condition.Unknown, "uncertain correlated predicate");
+  require(value.compare(uncertain, value.words(uncertain), -(1 as i64)).less == condition.Unknown, "unsupported comparison bound");
 }
 
 pub function run(): () {

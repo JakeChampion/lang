@@ -1,7 +1,6 @@
 import "std/filesystem";
 import "../x86_native";
 import "../arm64_native";
-import "../elf";
 import "../elfimage";
 import "../util";
 
@@ -50,7 +49,7 @@ function main(): i32 {
     for kind in ["static", "pie", "g"] {
       let image: u8[] = [];
       if x86 {
-        image = elfimage.x86_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", kind == "pie", elf.elf_x86_page_align());
+        image = elfimage.x86_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", kind == "pie", false);
       } else {
         image = elfimage.arm64_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", false, kind == "pie");
       }

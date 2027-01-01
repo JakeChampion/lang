@@ -1925,6 +1925,8 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	if len(c.litLocals) == 0 {
 		return
 	}
+	c.propagateLitLocals(body)
+	c.settleWideReceivers(0)
 	for {
 		c.propagateLitLocals(body)
 		var open *litLocal

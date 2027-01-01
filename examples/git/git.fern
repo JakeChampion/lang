@@ -18,6 +18,7 @@ import "./alternates";
 import "./batchformat";
 import "./objectfilter";
 import "./midx";
+import "std/builder";
 import "std/process";
 import "std/rand";
 import "std/errno";
@@ -838,7 +839,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
   if out.stderr.len() > 0 {
     let _ = stderr().write_bytes(out.stderr);
   }
-  if out.status != 0 {
+  if out.exit != process.Exited(0) {
     return Err("unable to read files to diff");
   }
   Ok(out.stdout)
@@ -1996,23 +1997,22 @@ function sq_quote_table(): u8[] {
 // Quote each argument for the shell. Git also escapes ! outside the quotes.
 function sq_quote(argv: string[]): () {
   let table: u8[] = [];
-  let out = buf_new(128);
+  let out = builder.new(128);
   for i in 1..argv.len() {
     let arg = argv[i];
-    buf_push(out, " '");
+    out.push(" '");
     if __memchr(arg, 39, 0) < 0 && __memchr(arg, 33, 0) < 0 {
-      buf_push(out, arg);
+      out.push(arg);
     } else {
       if table.len() == 0 {
         table = sq_quote_table();
       }
-      buf_push_expanded(out, arg, table);
+      out.push_expanded(arg, table);
     }
-    buf_push_byte(out, 39);
+    out.push_byte(39);
   }
-  buf_push_byte(out, 10);
-  put(buf_take_bytes(out));
-  buf_free(out);
+  out.push_byte(10);
+  put(out.take_bytes());
 }
 
 function show_gitdir(argv: string[], index: i32, cwd: string): i32 {

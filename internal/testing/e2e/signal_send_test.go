@@ -15,7 +15,7 @@ function main(): i32 {
     // and signal 0 delivers nothing. The Ok proves the pid reaches the kernel
     // unfiltered: process_alive answers false for this same argument, because
     // a liveness question is about one process and this is not one.
-    match (signal.probe(0)) {
+    match (signal.probe(signal.OwnGroup)) {
         Ok(_) => {},
         Err(_) => { return 1; }
     }
@@ -24,7 +24,8 @@ function main(): i32 {
     // kill(2) returns has a named IoError variant, so each arrives as
     // Other(path, strerror, errno) — and the path is empty, because the primitive
     // never saw the text a caller parsed the pid out of.
-    match (signal.probe(4194304)) {
+    let Some(none) = signal.target_of(4194304) else { return 7; };
+    match (signal.probe(none)) {
         Ok(_) => { return 2; },
         Err(e) => {
             match (e) {
@@ -47,20 +48,19 @@ const signalSendDeliverySource = `import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 1; }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 1; };
+    let process.InParent(pid) = forked else {
         clock.sleep_millis(60000 as i64);
         // Only reachable if the signal never arrived. A distinct code so a
         // child that outlives the sleep is not read as a clean exit.
         exit(70);
-    }
+    };
     match (signal.send(pid, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
     // proc_waitpid reports a signal death as 128+signal.
-    let st: i32 = process.wait_code(pid);
+    let st: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     if (st != 137) { return 3; }
     return 0;
 }

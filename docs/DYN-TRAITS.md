@@ -838,8 +838,7 @@ reference (#10073).
 The vtable-referenced drop fns are reached only by indirect call, so the
 wasm build roots them (`ip.Vtables[*].Drop` + `__drop_dyn_*`) past IR
 dead-function elimination, and the drop worklist is seeded from the
-vtable drop slots. The retired Go implementation had unit coverage for
-`TestCollectVtablesDropSlot`. Current tests include
+vtable drop slots. The tests include
 `internal/testing/e2e/rc_dyn_vtable_param_test.go` and `internal/testing/e2e/rc_heap_bump_dyn_trait_test.go`
 (bounded loop, no-underflow, multi-trait merged drop slot, borrowed-param
 no-drop).

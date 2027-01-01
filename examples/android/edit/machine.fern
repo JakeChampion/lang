@@ -91,11 +91,14 @@ pub function (m: Machine) start(path: string): string {
   }
 }
 
-// Closes the terminal and gives the status of its program.
-function (m: Machine) finished(): (i32, i32) {
+// Closes the terminal and gives how its program ended.
+function (m: Machine) finished(): process.Exit {
   match m.terminal.replace(None) {
-    Some(c) => pty.finish(c),
-    None => (0, 0),
+    Some(c) => match pty.finish(c) {
+      Ok(exit) => exit,
+      Err(_) => process.Exited(127),
+    },
+    None => process.Exited(0),
   }
 }
 
@@ -110,10 +113,10 @@ function (m: Machine) printed(): Option[page.Msg] {
     return Some(page.Printed(bytes));
   }
   m.unwatch(c.output.fd);
-  let _ = signal.send(-c.pid, signal.SIGKILL);
-  let (status, sig) = m.finished();
-  log.info(f"edit: ended {status} {sig}");
-  Some(page.Ended(if sig == 0 { status } else { 128 + sig }))
+  let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
+  let code = m.finished().code();
+  log.info(f"edit: ended {code}");
+  Some(page.Ended(code))
 }
 
 // The message of the process with the number `which`, whose descriptor has
@@ -132,7 +135,7 @@ pub function (m: Machine) feed(line: string): () {
 // Stops the program and each process that it started.
 pub function (m: Machine) stop(): () {
   if let Some(c) = m.terminal.get() {
-    let _ = signal.send(-c.pid, signal.SIGKILL);
+    let _ = signal.send_to(signal.Group(c.pid), signal.SIGKILL);
   }
 }
 

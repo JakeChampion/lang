@@ -1,4 +1,5 @@
 import "std/array";
+import "std/builder";
 
 function expand_set(s: string): u8[] {
   let n = s.len();
@@ -36,12 +37,11 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
   }
   let reader = stdin();
   let writer = stdout();
-  let out = buf_new(4096);
+  let out = builder.new(4096);
   let prev = -1;
   loop {
     match reader.read_chunk_bytes(4096) {
       Err(_) => {
-        buf_free(out);
         eprint("tr: input read failed");
         return 1;
       },
@@ -54,27 +54,25 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
           let in_set = member[b] != 0;
           if del {
             if !in_set {
-              buf_push_byte(out, b);
+              out.push_byte(b);
             }
           } else if squeeze {
             if !in_set || b != prev {
-              buf_push_byte(out, b);
+              out.push_byte(b);
             }
             prev = b;
           } else if !in_set || set2.len() > 0 {
-            buf_push_byte(out, mapped[b] as i32);
+            out.push_byte(mapped[b] as i32);
           }
         }
-        let bytes = buf_take_bytes(out);
+        let bytes = out.take_bytes();
         if let Err(_) = writer.write_bytes(bytes) {
-          buf_free(out);
           eprint("tr: output write failed");
           return 1;
         }
       }
     }
   }
-  buf_free(out);
   0
 }
 

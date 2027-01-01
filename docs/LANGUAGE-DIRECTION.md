@@ -50,8 +50,9 @@ device drivers, and kernels — the language being able to own the
 machine, not only run on one. The anchoring long-term goal is an
 entire operating system written from the ground up in Fern, with
 the self-host compiler running on it as the finish line. Epic #6506
-splits the OS-dependent runtime surface from the pure one;
-`BARE-METAL-PLAN.md` is what follows it, and records why the
+split the OS-dependent runtime surface from the pure one, and epic
+#14248 reached that line on qemu.
+`BARE-METAL-PLAN.md` holds the design, and records why the
 binding constraint is the memory model (an interrupt handler is a
 second context racing non-atomic refcounts) rather than the missing
 inline asm — and why per-process heaps make that constraint and an

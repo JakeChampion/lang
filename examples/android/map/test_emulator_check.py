@@ -21,5 +21,12 @@ class MiddleTests(unittest.TestCase):
         self.assertIsNone(check.middle(NODES, "Close"))
 
 
+class SaysTests(unittest.TestCase):
+    def test_a_text_over_the_map_is_a_part_of_its_name(self):
+        nodes = [("250 m, Turn left onto E9, 1 min, 950 m, Steps, End, Fern Town", 160, 296), ("Steps", 182, 510)]
+        self.assertTrue(check.says(nodes, "Turn left onto E9"))
+        self.assertFalse(check.says(nodes, "Turn left onto E"))
+
+
 if __name__ == "__main__":
     unittest.main()

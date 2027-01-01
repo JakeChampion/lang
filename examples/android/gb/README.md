@@ -283,6 +283,7 @@ the console they do.
 | Cartridge | A plain memory of 32 KB, a flash memory of 64 KB or 128 KB, or a small memory with a serial line (EEPROM) of 512 bytes or 8 KB. A text in the ROM tells the kind. The length of the first request tells the size of a small memory. |
 | Clock | The clock of a cartridge gives the date and the time of the phone. |
 | Motor and sensors | The motor of a cartridge that shakes, and the sensors of how the person holds the console, of its turn and of the light. |
+| Empty addresses | A read of an address with no memory gives the bits that are still on the bus, as on the console: those of an instruction or of a copy. |
 
 The second machine does not have these parts:
 
@@ -290,8 +291,6 @@ The second machine does not have these parts:
   parts of the machine get the time of an instruction after it ends.
 - A list of games. A ROM that does not have the text of its memory gets
   a plain memory.
-- The values that the console gives for a read of an address with no
-  memory.
 
 ## What the third machine has
 
@@ -610,8 +609,8 @@ repository.
 
 The second machine ran six public test ROMs of Julian Smolka: `arm`,
 `thumb`, `memory`, `sram`, `flash64` and `flash128`. Each one passed. The
-ROM `bios` of that set does not pass: it reads the values of the ROM of
-the system, which the app does not have.
+ROM `bios` of that set passes too: it looks at the values that a program
+gets when it reads the ROM of the system.
 
 The second machine also ran 43 games from the Homebrew Hub of gbdev.io
 that their makers give with their source. Each game ran for 1800 frames

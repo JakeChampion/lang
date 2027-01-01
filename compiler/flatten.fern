@@ -26,7 +26,7 @@ import "std/string";
 import "core/map";
 import "std/option";
 
-pub struct ImportedEnum { name: string, prefix: string }
+pub struct ImportedEnum { name: string, prefix: string, variants: string[] }
 
 // The members `m.f` of an imported module that do not name a declaration of
 // the module. `methods` has the calls that is_method_path accepts. `types` has
@@ -39,20 +39,20 @@ pub function no_member_paths(): MemberPaths {
 
 pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], paths: MemberPaths, consts: util.NameIndex, shared: sharednodes.SharedNodes }
 
-function imported_enum_prefix(name: string, ctx: RewriteCtx): string {
+function imported_enum(name: string, ctx: RewriteCtx): Option[ImportedEnum] {
   for en in ctx.imported_enums {
     if en.name == name {
-      return en.prefix;
+      return Some(en);
     }
   }
-  ""
+  None
 }
 
 function imported_enums(imports: LoadedModule[], pfxs: string[]): ImportedEnum[] {
   let out: ImportedEnum[] = [];
   for i in 0..imports.len() {
     for en in imports[i].mod.enums {
-      out = out.append(ImportedEnum { name: util.mangled(pfxs[i], en.name), prefix: pfxs[i] });
+      out = out.append(ImportedEnum { name: util.mangled(pfxs[i], en.name), prefix: pfxs[i], variants: en.variant_names });
     }
   }
   out
@@ -819,9 +819,8 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
       let member_dot = util.index_of_byte(rest, b'.', 0);
       if member_dot >= 0 {
         let en = lookup_reexport(prefix + util.NAME_SEP + slice_unchecked(rest, 0, member_dot), ctx);
-        let owner = imported_enum_prefix(en, ctx);
-        if owner.len() > 0 {
-          return en + "." + mangled_name(owner, slice_unchecked(rest, member_dot + 1, rest.len()).to_owned());
+        if let Some(owner) = imported_enum(en, ctx) {
+          return en + "." + mangled_name(owner.prefix, slice_unchecked(rest, member_dot + 1, rest.len()).to_owned());
         }
       }
       let rb = typeref.first_bracket(rest);
@@ -938,6 +937,11 @@ function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if id.builtin || ctx.locals.has(id.name) {
         return ast.ExprIdent(ast.ExprIdent { ...id });
       }
+      // A derive, whose code has no line, names the type of a field in an
+      // associated call.
+      if id.line == 0 && (id.name.contains(".") || id.name.contains("[")) {
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: rewrite_type_name(id.name, ctx) });
+      }
       return ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare_value(id.name, ctx) });
     },
     ast.ExprFieldAccess(fa) => {
@@ -954,7 +958,8 @@ function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
             return ast.ExprIdent(ast.ExprIdent { ...id, name: mangled, ty: "" });
           }
           if !ctx.locals.has(id.name) && is_in(id.name, ctx.enumnames) {
-            return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare(id.name, ctx) }), field: mangle_bare(fa.field, ctx) });
+            let field = if util.has_str(ctx.own_variants, fa.field) { mangle_bare(fa.field, ctx) } else { fa.field };
+            return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare(id.name, ctx) }), field: field });
           }
         },
         _ => {}
@@ -962,9 +967,10 @@ function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       let obj = rewrite_expr(fa.obj, ctx);
       if let ast.ExprFieldAccess(_) = fa.obj {
         if let ast.ExprIdent(id) = obj {
-          let owner = imported_enum_prefix(id.name, ctx);
-          if owner.len() > 0 && !ctx.locals.has(id.name) {
-            return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj, field: mangled_name(owner, fa.field) });
+          if let Some(owner) = imported_enum(id.name, ctx) {
+            if util.has_str(owner.variants, fa.field) && !ctx.locals.has(id.name) {
+              return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj, field: mangled_name(owner.prefix, fa.field) });
+            }
           }
         }
       }

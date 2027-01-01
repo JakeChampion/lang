@@ -4,7 +4,7 @@ name: Perf main
 #
 # scripts/rebank-main sets the baseline rows that main moved. It ran only as
 # the last job of the Perf lane in the suite of main (ci-main.yml). One suite
-# of main is active at a time, and a push replaces the suite that waits. On a
+# of main is active at a time, and it tests all the merges that waited. On a
 # day with many merges, hours pass between two complete suites. A row that a
 # merge moved stayed off its pin for that time, and the Perf lane of each
 # open pull request failed on it.
@@ -16,17 +16,27 @@ on:
   push:
     branches: [main]
 
-# One run is active and the newest push waits, so each run that starts ends.
+# One run is active and each push waits. main-newest.yml ends a run that has a
+# newer push behind it.
 concurrency:
   group: perf-main
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
 
 jobs:
+  newest:
+    name: Newest
+    uses: ./.github/workflows/main-newest.yml
+    permissions:
+      actions: read
+
   perf:
     name: Perf
+    needs: newest
+    if: ${{ !cancelled() && needs.newest.outputs.superseded != 'true' }}
     uses: ./.github/workflows/perf.yml
     with:
       record: false

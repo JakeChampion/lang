@@ -139,7 +139,7 @@ function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.St
     return machine.State { ...s, flags: shape_comparison(r, w, op) };
   }
   if op.width == 64 && machine.same_word(w, machine.identity(holding.ObjectWord, 0)) && op.immediate == 65536 {
-    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: -1, less_equal: -1 }, signed: condition.unknown_order(), sign: -1 } };
+    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: condition.Unknown, less_equal: condition.Unknown }, signed: condition.unknown_order(), sign: condition.Unknown } };
   }
   let v = machine.number(r, w, op.width);
   if !value.valid(r, v) || op.immediate < 0 {
@@ -157,21 +157,21 @@ function shape_comparison(r: value.Interval, w: machine.Word, op: isa.Op): condi
   if op.immediate != 1112494674 && op.immediate != 1934589965 && op.immediate != 1196576599 {
     return condition.unknown_flags();
   }
-  let different = condition.Comparison { less: -1, equal: 0, less_equal: -1 };
-  condition.Flags { order: different, signed: different, sign: -1 }
+  let different = condition.Comparison { less: condition.Unknown, equal: condition.Fails, less_equal: condition.Unknown };
+  condition.Flags { order: different, signed: different, sign: condition.Unknown }
 }
 
 function test(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let input = s.regs[op.source];
   if op.width == 64 && machine.same_word(input, machine.identity(holding.NegativeLengthWord, 0)) {
-    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: 0, less_equal: 0 }, signed: condition.Comparison { less: 1, equal: 0, less_equal: 1 }, sign: 1 } };
+    return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: condition.Fails, less_equal: condition.Fails }, signed: condition.Comparison { less: condition.Holds, equal: condition.Fails, less_equal: condition.Holds }, sign: condition.Holds } };
   }
   let v = machine.number(r, input, op.width);
   if !machine.positive_signed(r, v, op.width) {
     return machine.State { ...s, flags: condition.unknown_flags() };
   }
   let cmp = value.compare(r, v, 0 as i64);
-  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } }
+  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: condition.Fails } }
 }
 
 function words(r: value.Interval): value.Value {
@@ -388,12 +388,12 @@ function heap_operation(s: machine.State, r: value.Interval, op: isa.Op): machin
 }
 
 function heap_comparison(s: machine.State, right: machine.Word): machine.State {
-  let less = -1;
+  let less = condition.Unknown;
   if machine.same_word(right, machine.identity(holding.HeapStartWord, 0)) {
-    less = if s.family == release.BelowHeap { 1 } else { 0 };
+    less = if s.family == release.BelowHeap { condition.Holds } else { condition.Fails };
   }
   if machine.same_word(right, machine.identity(holding.HeapEndWord, 0)) {
-    less = if s.family == release.AboveHeap { 0 } else { 1 };
+    less = if s.family == release.AboveHeap { condition.Fails } else { condition.Holds };
   }
-  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: less, equal: -1, less_equal: -1 }, signed: condition.unknown_order(), sign: -1 } }
+  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: less, equal: condition.Unknown, less_equal: condition.Unknown }, signed: condition.unknown_order(), sign: condition.Unknown } }
 }

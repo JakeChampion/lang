@@ -108,14 +108,14 @@ function main(): i32 {
     let size: i64 = 1048576i64;
     let region: i64 = __worker_region(size);
     if (region <= 0i64) { return 91; }
-    let pid: i32 = process.fork();
-    if (pid < 0) { return 92; }
-    if (pid == 0) {
+    let Ok(forked) = process.fork() else { return 92; };
+    let process.InParent(pid) = forked else {
       __heap_adopt(region + 64i64, region + size);
       let root: usize = __send_root(__send_copy(Some("worker-" + 7.to_string())));
       __worker_exit(region, root);
-    }
-    if (process.wait_code(pid) != 0) { return 93; }
+      exit(92);
+    };
+    if (match (process.wait_for(pid)) { Ok(end) => end != process.Exited(0), Err(_) => true }) { return 93; }
     let root: usize = __worker_reap(region);
     if (root == 0) { return 94; }
     let old: Option[string] = __send_adopt(root);
@@ -219,7 +219,7 @@ function spin(): i32 {
 
 function main(): i32 {
   let (w, pid) = worker.spawn((): i32 => spin()).pid();
-  print(match pid { Some(n) => n, None => 0 });
+  print(match pid { Some(p) => p.number(), None => 0 });
   if (args().len() > 1) {
     let none: i32[] = [];
     print(none[3]);

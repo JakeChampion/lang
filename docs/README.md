@@ -97,8 +97,8 @@ which ones.
 | `INTERP-ARRAY-INPLACE-WRITE.md` | [reference] | How the oracle interpreter counts array owners so `arr.with(i, v)` writes in place (#7287), and how the self-hosted interpreter moves a value at its last use (#16387). |
 | `NATIVE-REGISTER-POOLS.md` | [reference] | Register homes, emitter temporaries and fixed clobbers of the SSA register allocator on arm64 and x86-64 (#12210). |
 | `RUNTIME-INTRINSICS.md` | [reference] | The raw-memory intrinsic floor (syscalls, scratch, environ, raw loads and stores) the Fern runtime helpers are built on. |
-| `RUNTIME-IN-FERN.md` | [tracker] | Rewriting the runtime helpers in Fern (#2649): Tiers 0–2 done, and syscall leaves moving onto shared Fern source. |
-| `BARE-METAL-PLAN.md` | [plan] | Scope below the OS (guest libraries, drivers, kernels, an OS in Fern), why the interrupt/RC memory model gates it, and the order of work; nothing built. |
+| `RUNTIME-IN-FERN.md` | [reference] | Which runtime helpers are Fern source, which stay hand-written and why, with the history of the migration (#2649). |
+| `BARE-METAL-PLAN.md` | [reference] | Scope below the OS (guest libraries, drivers, kernels, an OS in Fern), the interrupt and RC rule, and each step with its test; the six milestones run on qemu. |
 | `COMPILER-PERFORMANCE.md` | [plan] | Controlled compiler measurements, current profiles, and priorities for parser and compiler performance. |
 | `FETCH-PROTOCOL-SPLIT.md` | [record] | `std/fetch` gives each program HTTP/3 and QUIC: the measurements, three ways to let a program leave them out, and the decision to keep the module as it is. |
 | `MULTICORE-RESEARCH.md` | [research] | Survey of parallelism: share-nothing workers with per-worker heaps, given non-atomic refcounts (#5366). |
@@ -138,8 +138,7 @@ which ones.
 | `INTERNAL-RUNTIME.md` | [reference] | Runtime source modules, declaration selection, source diagnostics, and checks. |
 | `SELFHOST-SEMANTIC-SOURCE.md` | [reference] | The typed lowering (`semsource.fern`) from checked source to semantic SSA, which produces every function body. |
 | `SELFHOST-SSA-BACKEND.md` | [reference] | The register-allocating SSA backend, the only emitter on arm64 and x86-64: lift, allocation, emission and measurements. |
-| `SELF-HOST-AUDIT.md` | [tracker] | Code-quality audit of `compiler/` with SH-NNN findings, mirrored as the open checklist in #2849. |
-| `SELFHOST-CHECKER-PORT.md` | [tracker] | Porting the Go checker's rules and coded diagnostics to `compiler/checker.fern`. |
+| `SELF-HOST-AUDIT.md` | [tracker] | Code-quality audit of `compiler/` with SH-NNN findings; SH-024 and SH-052 are open. |
 | `BOOTSTRAP-RESEARCH.md` | [research] | How Rust, Zig, Crystal, OCaml, Go, TinyCC and others bootstrapped; its recommended strategy became BOOTSTRAP.md. |
 | `CLOSURE-CONV-SELF-HOST-IR.md` | [record] | Capturing-closure-argument lowering on the self-host IR path; shipped. |
 | `EFFECT-A-LOWERSTATE-INPLACE-PLAN.md` | [record] | A plan to move LowerState accumulation in place; superseded when measurement showed the rebuild was already in place. |
@@ -155,6 +154,7 @@ which ones.
 | `SELF-HOST-REMAINING-PLAN.md` | [record] | The per-module plan for widening what the self-host compiler could compile (goal 1); complete. |
 | `SELFHOST-AST-RETIREMENT.md` | [record] | The retirement of the self-host's AST emitters; every backend now routes IR-or-error. |
 | `SELFHOST-CALLABLE-CONTRACTS.md` | [record] | The self-host checker keeping callable parameter types and arity, with E004/E038 through projections (#8962). |
+| `SELFHOST-CHECKER-PORT.md` | [record] | The port of the Go checker's rules and coded diagnostics to `compiler/checker.fern`; done. |
 | `SELFHOST-CHECKER.md` | [record] | The original narrow Option/Result type guard in the self-host emitter; superseded by the checker port. |
 | `SELFHOST-DECLARATION-CONTRACTS.md` | [record] | Exact type contracts for self-host declarations and a shared semantic type adapter (#8968). |
 | `SELFHOST-ERASED-ELEMENT-RETURN.md` | [record] | A silent miscompile of `T[] -> T` generics on x86-64; fixed by monomorphising when the return mentions the type variable. |
@@ -240,8 +240,8 @@ which ones.
 | `WASI-PREVIEW2.md` | [record] | The WASI Preview 1 to 2 component migration; complete, with components composed in-tree. |
 | `WASI-PREVIEW3-ASYNC-PLAN.md` | [record] | Preview-3 component-model async; async exports, async imports and `Stream[T]` shipped for scalar types. |
 | `WASM-COMPONENT-GENERATOR.md` | [record] | A generated wasm component envelope in the self-host; complete. |
-| `WASM-STRING-BOX.md` | [plan] | The plan to make each wasm32 string the `[data, len]` box of the native targets, so that a slice needs no copy (#15740). |
 | `WASM-REACTOR-PLAN.md` | [record] | The wasm reactor on Preview-2 pollables and the composition blocker it hit; shipped. |
+| `WASM-STRING-BOX.md` | [record] | The change that made each wasm32 string the `[data, len]` box of the native targets, so that a slice needs no copy (#15740); done. |
 | `WIT-BRING-YOUR-OWN.md` | [record] | Compiling against a user-supplied WIT world; P1–P6 shipped in both compilers. |
 
 ## Stdlib
@@ -262,7 +262,7 @@ which ones.
 | `FEATURE-AUDIT.md` | [tracker] | Every built-in and stdlib function against every backend and the interpreter, with a log of the bugs found and fixed. |
 | `SOTA-STDLIB-MATRIX-2026.md` | [tracker] | The execution matrix over the blueprint: verdict, prerequisite, phase and acceptance gate per row. |
 | `ATLAS-PLATFORM-PLAN.md` | [plan] | The external Atlas blueprint reconciled against Fern: SIMD, dispatch, allocator and concurrency substrate, the fused-intrinsic SIMD ABI, and a sequenced plan, partly landed. |
-| `NET-P8-HTTP3-PLAN.md` | [plan] | Networking P8: QUIC and HTTP/3, slice by slice; slices 1–7 landed, and the rest are open. |
+| `NET-P8-HTTP3-PLAN.md` | [plan] | Networking P8: QUIC and HTTP/3, slice by slice; slices 1 to 9 and 0-RTT landed, and the rest of slice 10 (speed) is open. |
 | `DEXER-PLAN.md` | [plan] | A DEX compiler in Fern for the Java and Kotlin libraries of an Android app: its parts, its checks and its limits; parts 1 to 3 landed. |
 | `AI-RUNTIME.md` | [plan] | Model inference in the standard library: the layers and modules of `std/ai`, the tensor value, the errors, and the pinned first language model. |
 | `AI-BENCHMARKS.md` | [reference] | Model inference: the measurements of a run, the record of the harness, the baseline of 2026-12-22, and the profile. |
@@ -312,10 +312,10 @@ which ones.
 | `SANITIZER.md` | [reference] | `-sanitize` / `FERN_SANITIZE=1`: rc over-release, use-after-free quarantine and leak census, with output and exit codes. |
 | `TEST-GATES.md` | [reference] | Which suites prove what for which kind of change, which look authoritative and are not, and what nothing gates. |
 | `TRANSLATION-VALIDATION.md` | [reference] | SMT (Z3) translation validation of compiler rewrites, Alive2-style; the first slice validates strength reduction (#5543). |
-| `COMPLEXITY-CAMPAIGN.md` | [tracker] | The campaign to cut cyclomatic complexity in first-party Fern sources, slice by slice, against the lint ratchet. |
 | `DIAGNOSTIC-UX-RESEARCH.md` | [research] | Survey of compiler diagnostics (Elm, Rust, ReasonML, TypeScript) and what Fern's would need to match them (#4413). |
 | `IDE-COMPILATION-RESEARCH.md` | [research] | Survey of rust-analyzer-style incremental compilation for `fern -lsp`: what to port and in what order (#4415). |
 | `READING-NOTES-2026-10-21.md` | [research] | Seven outside sources (CRAP, Highlights, packslip, STE, MultiTable, constmap, usage) read against the code on 2026-10-21, with the decision each led to. |
+| `COMPLEXITY-CAMPAIGN.md` | [record] | The finished campaign to cut cyclomatic complexity in first-party Fern sources, slice by slice, against the lint ratchet. |
 | `PLAYGROUND-SELFHOST-WASM.md` | [record] | Whether the self-host compiler can power the browser playground; it can, and has since 2026-09-28. |
 | `TEST-RUNNER-MIGRATION.md` | [record] | An early audit of moving 72 Go test files to the pure-Fern TAP runner; its counts are out of date. |
 | `TOOLCHAIN-SELF-HOSTING.md` | [record] | Building every target with no external toolchain on `$PATH`; complete. |

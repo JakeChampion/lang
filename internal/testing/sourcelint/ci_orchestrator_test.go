@@ -15,6 +15,7 @@ import (
 const ciFile = "ci.yml"
 const ciSuiteFile = "ci-suite.yml"
 const ciMainFile = "ci-main.yml"
+const mainNewestFile = "main-newest.yml"
 
 const reaperFile = "cancel-on-failure.yml"
 const preflightFile = "preflight.yml"
@@ -185,7 +186,7 @@ func TestCICallsEveryLane(t *testing.T) {
 	for _, wf := range workflowFiles(t) {
 		src := workflowSource(t, wf)
 		on, ok := onBlock(src)
-		if !ok || !strings.Contains(on, "workflow_call:") || wf == reaperFile || wf == ciFile || wf == ciSuiteFile {
+		if !ok || !strings.Contains(on, "workflow_call:") || wf == reaperFile || wf == ciFile || wf == ciSuiteFile || wf == mainNewestFile {
 			continue
 		}
 		ids := called[wf]
@@ -297,30 +298,39 @@ func TestCIQueuesPullRequests(t *testing.T) {
 	}
 }
 
-func TestMainCICoalescesPendingRuns(t *testing.T) {
+func TestMainCITestsOnlyTheNewestPush(t *testing.T) {
 	main := workflowSource(t, ciMainFile)
 	conc, ok := topLevelBlock(main, "concurrency")
 	if !ok || !strings.Contains(conc, "group: ci-main-latest") ||
 		!strings.Contains(conc, "cancel-in-progress: false") {
 		t.Fatal("main must share one lock and preserve the active run")
 	}
-	for _, line := range strings.Split(conc, "\n") {
-		if queue, ok := strings.CutPrefix(strings.TrimSpace(line), "queue:"); ok && strings.TrimSpace(queue) != "single" {
-			t.Fatal("main must retain only one pending run, using the default or queue: single")
+	for _, wf := range []string{ciMainFile, "perf-main.yml", mainRedFile} {
+		conc, _ := topLevelBlock(workflowSource(t, wf), "concurrency")
+		if !strings.Contains(conc, "cancel-in-progress: false") || !strings.Contains(conc, "queue: max") {
+			t.Errorf("%s: without `cancel-in-progress: false` and `queue: max`, GitHub cancels runs on main", wf)
+		}
+	}
+	for wf, lane := range map[string]string{ciMainFile: ciFile, "perf-main.yml": "perf.yml"} {
+		jobs := workflowJobs(t, wf)
+		if len(jobs) != 2 || jobs[0].id != "newest" || jobs[0].usesFile() != mainNewestFile ||
+			jobs[1].usesFile() != lane || jobs[1].keys["needs"] != "newest" ||
+			jobs[1].keys["if"] != "${{ !cancelled() && needs.newest.outputs.superseded != 'true' }}" {
+			t.Errorf("%s must call %s, then %s unless a newer push waits: each waiting push "+
+				"otherwise runs in full, and the queue never empties", wf, mainNewestFile, lane)
 		}
 	}
 	inner, _ := topLevelBlock(workflowSource(t, ciSuiteFile), "concurrency")
 	if strings.Contains(inner, "ci-main-latest") || !strings.Contains(inner, "format('ci-run-{0}', github.run_id)") {
 		t.Fatal("nested CI must use its own per-run group outside the PR queue and main lock")
 	}
-	jobs := workflowJobs(t, ciMainFile)
-	if len(jobs) != 1 || jobs[0].usesFile() != ciFile || jobs[0].keys["name"] != "Validate" ||
-		jobs[0].keys["secrets"] != "inherit" || jobs[0].keys["if"] != "" {
-		t.Fatal("main must call the shared CI unconditionally as Validate with inherited secrets")
+	validate := workflowJobs(t, ciMainFile)[1]
+	if validate.keys["name"] != "Validate" || validate.keys["secrets"] != "inherit" {
+		t.Fatal("main must call the shared CI as Validate with inherited secrets")
 	}
 	for scope, level := range permissionRequests(workflowSource(t, ciFile)) {
-		if jobs[0].perms[scope] != level {
-			t.Errorf("main caller grants %s: %q, nested CI requires %q", scope, jobs[0].perms[scope], level)
+		if validate.perms[scope] != level {
+			t.Errorf("main caller grants %s: %q, nested CI requires %q", scope, validate.perms[scope], level)
 		}
 	}
 	perms, _ := topLevelBlock(workflowSource(t, ciFile), "permissions")
