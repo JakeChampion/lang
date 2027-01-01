@@ -9617,7 +9617,7 @@ function without_norc_boxes(all: Produced[], mod: ast.Module): Produced[] {
   }
   for i in 0..mod.funcs.len() {
     if all[i].ok && norc.scalar_tuple(mod.funcs[i].ret_type) && norc.marked(mod, mod.funcs[i]) && builds_tuple(all[i].func) {
-      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"));
+      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because an export keeps its tuple in a box"));
     }
   }
   all
