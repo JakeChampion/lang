@@ -14063,7 +14063,41 @@ pub function is_unary_load(ins: SInst): bool {
   ins.kind_tag == UnaryIns && (ins.ir_kind == ir.LoadI32Kind || ins.ir_kind == ir.LoadKind)
 }
 
+// Bits `lsb` to `lsb + width - 1` of `source`, at bit `to` of the result. The
+// bits below are 0. The bits above are copies of the top bit of a `signed`
+// field, and 0 for another field. A width of 0 is no field.
+pub struct Field { source: i32, lsb: i32, width: i32, to: i32, signed: bool }
+
+pub function field_inst(ins: SInst, w: Field): SInst {
+  let sign = if w.signed { 1 } else { 0 };
+  SInst { ...ins, kind_tag: UnaryIns, ir_kind: ir.BitfieldKind, args: [w.source], imm: w.width | w.lsb << 7 | w.to << 14 | sign << 21, str: "" }
+}
+
+pub function field_of(ins: SInst): Field {
+  Field { source: ins.args[0], lsb: ins.imm >> 7 & 127, width: ins.imm & 127, to: ins.imm >> 14 & 127, signed: (ins.imm >> 21 & 1) != 0 }
+}
+
+function field_facts(w: Field): i32 {
+  let top = w.to + w.width;
+  if w.signed {
+    return if top <= 32 { EXT_I32 } else { 0 };
+  }
+  if top <= 8 {
+    return EXT_BYTE;
+  }
+  if top <= 16 {
+    return EXT_U16;
+  }
+  if top < 32 {
+    return 3;
+  }
+  if top == 32 { EXT_U32 } else { 0 }
+}
+
 function unary_facts(ins: SInst, held: i32): i32 {
+  if ins.ir_kind == ir.BitfieldKind {
+    return field_facts(field_of(ins));
+  }
   if is_unary_load(ins) {
     return if ins.ir_kind == ir.LoadKind { EXT_U16 } else { EXT_I32 };
   }
@@ -14736,6 +14770,10 @@ function operand_bits(ins: SInst, k: i32, result: i32, f: SFunc, def_b: i32[], d
         return bits;
       }
       return result;
+    }
+    if ins.ir_kind == ir.BitfieldKind {
+      let w = field_of(ins);
+      return demand_bits(w.lsb + w.width);
     }
     if ins.ir_kind == ir.RotrKind && rotr_width(ins) == 32 || ins.ir_kind == ir.BswapKind && op_width(ins) == 32 {
       return 32;
@@ -16293,7 +16331,7 @@ pub function copy_source(defs: SInst[], v: i32): SInst {
   def_of(defs, copy_root(defs, v))
 }
 
-function const_value(defs: SInst[], v: i32): i64 {
+pub function const_value(defs: SInst[], v: i32): i64 {
   let d = copy_source(defs, v);
   if d.kind_tag == ConstIntIns {
     return d.imm as i64;

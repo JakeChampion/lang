@@ -23,6 +23,7 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./ssabitfield";
 import "./ssastride";
 import "./platforms";
 import "std/string";
@@ -2280,6 +2281,9 @@ function ssa_unary_asm(ins: ssa.SInst, d: string): string {
   }
   let k = ins.ir_kind;
   let to = ssa.cast_target(ins);
+  if k == ir.BitfieldKind {
+    return ssa_bitfield(ins, d, d);
+  }
   if k == ir.NotKind {
     return "    cmp " + d + ", #0\n    cset " + d + ", eq\n";
   }
@@ -2318,6 +2322,16 @@ function ssa_unary_load(ins: ssa.SInst): bool {
   ins.ir_kind == ir.LoadI32Kind || ins.ir_kind == ir.LoadKind
 }
 
+// The bits of `src` that the field of `ins` holds, in `d`.
+function ssa_bitfield(ins: ssa.SInst, src: string, d: string): string {
+  let w = ssa.field_of(ins);
+  if w.lsb == w.to && !w.signed {
+    return "    and " + d + ", " + src + ", #" + util.i64_to_string((1i64 << w.width as i64) - 1i64 << w.lsb as i64) + "\n";
+  }
+  let op = (if w.signed { "sbf" } else { "ubf" }) + (if w.to == 0 { "x " } else { "iz " });
+  "    " + op + d + ", " + src + ", #" + util.i32_to_string(w.lsb + w.to) + ", #" + util.i32_to_string(w.width) + "\n"
+}
+
 function ssa_unary_from(ins: ssa.SInst, src: string, d: string): string {
   let w = ssa_wreg(d);
   let ws = ssa_wreg(src);
@@ -2329,6 +2343,9 @@ function ssa_unary_from(ins: ssa.SInst, src: string, d: string): string {
   }
   let k = ins.ir_kind;
   let to = ssa.cast_target(ins);
+  if k == ir.BitfieldKind {
+    return ssa_bitfield(ins, src, d);
+  }
   if k == ir.NotKind {
     return "    cmp " + src + ", #0\n    cset " + d + ", eq\n";
   }
@@ -6913,7 +6930,8 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let t_emit = ircore.report_clock(timed);
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
-  let prepared = ssaprepare.with_selects(certified);
+  let chosen = ssaprepare.with_selects(certified);
+  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: ssabitfield.fields(chosen.formed.f) } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);
   let entry = ircore.release_entry(r, platforms.Arm64Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_arm64(prepared, label_name, entry, context, s);
