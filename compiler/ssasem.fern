@@ -4673,8 +4673,7 @@ pub function owned_words(f: Func): bool[] {
           continue;
         }
         let read = (ins.kind_tag == ssa.RecordGetSem || ins.kind_tag == ssa.VariantGetSem) && is_usize(f.values[ins.result]) && finalizer_of(f, f.values[ins.args[0]]).len() > 0;
-        let copy = (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem) && out.len() > 0 && ins.args[0] >= 0 && out[ins.args[0]];
-        if read || copy || selects_owned_word(ins, out) || returns_for_owned_word(f, ins, out) {
+        if read || out.len() > 0 && (copies_owned_word(ins, out) || selects_owned_word(ins, out) || returns_for_owned_word(f, ins, out)) {
           if out.len() == 0 {
             out = __alloc_bool(f.graph.nvals);
           }
@@ -4687,8 +4686,12 @@ pub function owned_words(f: Func): bool[] {
   out
 }
 
+function copies_owned_word(ins: ssa.SInst, owned: bool[]): bool {
+  (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem) && ins.args[0] >= 0 && owned[ins.args[0]]
+}
+
 function selects_owned_word(ins: ssa.SInst, owned: bool[]): bool {
-  if ins.kind_tag != ssa.PhiIns || owned.len() == 0 {
+  if ins.kind_tag != ssa.PhiIns {
     return false;
   }
   for a in ins.args {
@@ -4702,7 +4705,7 @@ function selects_owned_word(ins: ssa.SInst, owned: bool[]): bool {
 // A call can return a word that it takes, and the compiler cannot see that
 // it does. So a word result of a call with an owned word is an owned word.
 function returns_for_owned_word(f: Func, ins: ssa.SInst, owned: bool[]): bool {
-  if ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem || owned.len() == 0 || !is_usize(f.values[ins.result]) {
+  if ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem || !is_usize(f.values[ins.result]) {
     return false;
   }
   for a in ins.args {

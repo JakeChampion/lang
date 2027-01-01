@@ -25,14 +25,21 @@ function max_leaf_blocks(): i32 {
   16
 }
 
-function code_blocks(g: ssa.SFunc): i32 {
+// Whether more blocks than max_leaf_blocks hold code.
+function many_code_blocks(g: ssa.SFunc): bool {
+  if g.blocks.len() <= max_leaf_blocks() {
+    return false;
+  }
   let n = 0;
   for b in g.blocks {
     if b.term.kind_tag != ssa.BrTerm || !only_constants(b.insts) {
       n += 1;
+      if n > max_leaf_blocks() {
+        return true;
+      }
     }
   }
-  n
+  false
 }
 
 function only_constants(insts: ssa.SInst[]): bool {
@@ -89,14 +96,15 @@ struct Rewrite { f: ssasem.Func, changed: bool }
 // roots[i] is the function that funcs0[i] is a copy of, or i.
 pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[], unnamed: bool[], always: bool[], idle: bool[], size: bool, whole: bool, roots: i32[]): Inlined {
   let ix = util.name_index(names);
-  let callees = callees_of_all(funcs0, ix);
-  let calls = call_counts_by_root(callees, roots, idle);
-  let sp = splice_plan(funcs0, ix, callees, calls, inlinable, unnamed, always, size);
-  let done = splice_rounds(funcs0, callees, rewrite, modes, sp);
-  let rounds = unrolled_all(done.out, rewrite, sp);
+  let owners = resource_owners(funcs0);
+  let scans = scans_of(funcs0, ix, owners);
+  let calls = call_counts_by_root(scans.callees, roots, idle);
+  let sp = splice_plan(funcs0, ix, owners, scans.callees, calls, inlinable, unnamed, always, size);
+  let done = unrolled_all(splice_rounds(funcs0, scans, rewrite, modes, sp), rewrite);
+  let rounds = done.out;
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
-  let gone = spliced_away(sp, ctors, calls, call_counts(callees_of_all(rounds.funcs, ix), none_of(rounds.funcs.len())));
+  let gone = spliced_away(sp, ctors, calls, call_counts(done.callees, none_of(rounds.funcs.len())));
   let scalars = scalar_all(without_spliced(rounds, ix, gone, rewrite, unnamed), names, rewrite, unnamed, modes);
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
@@ -113,11 +121,12 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passin
 // so the result can be spliced into a function that these stages did not see.
 function body_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[]): ssasem.Func[] {
   let ix = util.name_index(names);
-  let callees = callees_of_all(funcs0, ix);
-  let calls = call_counts_by_root(callees, own_roots(funcs0.len()), none_of(funcs0.len()));
-  let sp = splice_plan(funcs0, ix, callees, calls, inlinable, inlinable, none_of(funcs0.len()), false);
-  let done = splice_rounds(funcs0, callees, rewrite, modes, sp);
-  scrutinee_reads_all(split_all(unrolled_all(done.out, rewrite, sp), rewrite, modes)).funcs
+  let owners = resource_owners(funcs0);
+  let scans = scans_of(funcs0, ix, owners);
+  let calls = call_counts_by_root(scans.callees, own_roots(funcs0.len()), none_of(funcs0.len()));
+  let sp = splice_plan(funcs0, ix, owners, scans.callees, calls, inlinable, inlinable, none_of(funcs0.len()), false);
+  let done = unrolled_all(splice_rounds(funcs0, scans, rewrite, modes, sp), rewrite);
+  scrutinee_reads_all(split_all(done.out, rewrite, modes)).funcs
 }
 
 // A callee whose result goes to an area has one more parameter, the area,
@@ -140,15 +149,18 @@ function max_unrolled_insts(): i32 {
 // has its body spliced once into each of those calls. A walk of a tree then
 // meets a leaf without a call: the copy tests the child, and only a child with
 // children of its own makes the call.
-function unrolled_all(own out: Inlined, rewrite: bool[], sp: Spliceable): Inlined {
+function unrolled_all(own rounds: Rounds, rewrite: bool[]): Rounds {
+  let sp = rounds.sp;
   if sp.size {
-    return out;
+    return rounds;
   }
+  let out = rounds.out;
+  let callees = rounds.callees;
   for i in 0..out.funcs.len() {
     if !rewrite[i] || !sp.inlinable[i] {
       continue;
     }
-    let sites = self_calls(out.funcs[i], sp.ix, i);
+    let sites = if util.has_i32(callees[i], i) { self_calls(out.funcs[i], sp.ix, i) } else { [] };
     if sites.len() == 2 && unrollable(out.funcs[i]) {
       let f = out.funcs[i];
       let g = f;
@@ -157,9 +169,10 @@ function unrolled_all(own out: Inlined, rewrite: bool[], sp: Spliceable): Inline
         g = splice(g, site.block, site.inst, f, sp.ix.names[i]);
       }
       out = Inlined { ...out, funcs: out.funcs.with(i, g), rewritten: out.rewritten.with(i, true) };
+      callees = callees.with(i, callees_of(g, sp.ix));
     }
   }
-  out
+  Rounds { out: out, sp: sp, callees: callees }
 }
 
 struct CallSite { block: i32, inst: i32 }
@@ -221,7 +234,7 @@ function calls_any(b: ssa.SBlock): bool {
   false
 }
 
-function splice_plan(funcs0: ssasem.Func[], ix: util.NameIndex, callees: i32[][], calls: i32[], inlinable: bool[], unnamed: bool[], always: bool[], size: bool): Spliceable {
+function splice_plan(funcs0: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners, callees: i32[][], calls: i32[], inlinable: bool[], unnamed: bool[], always: bool[], size: bool): Spliceable {
   let cycle = ownership.cycles(callees);
   let deep = called_from_cycle(callees, cycle);
   let leaves: bool[] = [];
@@ -239,7 +252,7 @@ function splice_plan(funcs0: ssasem.Func[], ix: util.NameIndex, callees: i32[][]
     let once_limit = if deep[i] { max_once_in_cycle_insts() } else { max_once_insts() };
     once = once.append(is_shared || other && once_spliceable(f, calls[i], once_limit));
   }
-  Spliceable { ix: ix, owners: resource_owners(funcs0), leaves: leaves, once: once, shared: shared, small: small, inlinable: inlinable, calls: calls, unnamed: unnamed, always: always, cycle: cycle, size: size }
+  Spliceable { ix: ix, owners: owners, leaves: leaves, once: once, shared: shared, small: small, inlinable: inlinable, calls: calls, unnamed: unnamed, always: always, cycle: cycle, size: size }
 }
 
 function dump_wanted(funcs: ssasem.Func[]): () {
@@ -365,11 +378,10 @@ function grown_tiny(sofar: Inlined, sizes: i32[], callees: i32[][], sp: Spliceab
   }
   let no_ctors = none_of(tiny.len());
   let fresh = current_words(w, sofar.funcs, sp.ix, sp.owners);
-  let words = fresh.found;
   for i in 0..sofar.funcs.len() {
     let f = sofar.funcs[i];
     if !tiny[i] && sizes[i] <= max_tiny_insts() && sp.inlinable[i] && !sp.leaves[i] && sp.cycle[i] < 0 && !lends_view(f) && spliceable(f, max_tiny_insts()) && !loops(f.graph)
-      && !calls_spliceable(callees[i], sp, no_ctors, tiny, i) && !calls_with_read_word(f, sofar.funcs, sp.ix, words, sp.owners) {
+      && !calls_spliceable(callees[i], sp, no_ctors, tiny, i) && !borrows_word(fresh, i, sofar.funcs, sp.ix, sp.owners) {
       tiny = tiny.with(i, true);
     }
   }
@@ -542,9 +554,6 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
 // it returns, but in a spliced body the caller can release the owner after
 // its last read, before a call that uses the word.
 function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): u8[] {
-  if !may_have_word_seed(f, funcs, ix, words, owners) {
-    return [];
-  }
   // Bit 0 marks eligible values. Bit 1 marks words read from memory. Bit 2
   // marks the words of ssasem.owned_words, which a call can take.
   let read = __alloc_u8(f.values.len());
@@ -577,7 +586,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
         }
       }
       read = read.with(ins.result, 1u8);
-      let seed = memory_read(ins, f, funcs, ix, words, owners, bodies);
+      let seed = memory_read(ins, f, funcs, word_source(ins, ix, bodies), words, owners);
       seeded = seeded || seed;
       if seed || reads_any(ins.args, read) || forwards_owned(ins, f, read) {
         read = read.with(ins.result, 3u8);
@@ -600,24 +609,6 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
     }
   }
   read
-}
-
-function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): bool {
-  let bodies: i32[] = [];
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if ins.result < 0 || !can_hold_word(f.values[ins.result]) {
-        continue;
-      }
-      if ins.kind_tag == ssa.CallValueSem && bodies.len() == 0 {
-        bodies = closure_bodies(f, ix);
-      }
-      if memory_read(ins, f, funcs, ix, words, owners, bodies) {
-        return true;
-      }
-    }
-  }
-  false
 }
 
 function numeric_load(ins: ssa.SInst, f: ssasem.Func): bool {
@@ -709,16 +700,15 @@ function can_hold_word(t: typeinfo.Type): bool {
 
 // Follow return values through known callees before the splice rounds.
 // A function is examined again only when one of its callees starts to return a word.
-function returned_words(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): bool[] {
-  let callees = all_word_callees(funcs, ix);
-  returned_words_since(funcs, ix, owners, none_of(funcs.len()), all_of(funcs.len()), word_callers(callees), callees)
+function returned_words(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): Words {
+  current_words(scans_of(funcs, ix, owners).words, funcs, ix, owners)
 }
 
 // The least fixpoint is unchanged for a function that reaches no stale one
 // through its callees. The others are found again one strongly connected
 // component at a time, callees first. A component is found again only when
 // it holds a stale function or calls a component whose answer changed.
-function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners, prev: bool[], stale: bool[], callers: i32[][], callees: i32[][]): bool[] {
+function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners, prev: bool[], stale: bool[], callers: i32[][], sources: i32[][], seeded: bool[]): bool[] {
   let inside = none_of(funcs.len());
   let region: i32[] = [];
   for i in 0..funcs.len() {
@@ -738,7 +728,7 @@ function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: 
       }
     }
   }
-  let sccs = region_sccs(region, inside, callees, funcs.len());
+  let sccs = region_sccs(region, inside, sources, funcs.len());
   let dirty = none_of(sccs.members.len());
   for i in region {
     if stale[i] {
@@ -758,7 +748,7 @@ function returned_words_since(funcs: ssasem.Func[], ix: util.NameIndex, owners: 
       while grew {
         grew = false;
         for m in members {
-          if !words[m] && returns_word(funcs[m], funcs, ix, words, owners) {
+          if !words[m] && (seeded[m] || any_ready(sources[m], words)) && returns_word(funcs[m], funcs, ix, words, owners) {
             words = words.with(m, true);
             grew = true;
           }
@@ -867,101 +857,106 @@ function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, 
 }
 
 // The returned words of each function, and the functions changed since they
-// were found. callees and callers hold the call edges once linked is set; a
-// changed function's edges are found again with its answer.
-struct Words { found: bool[], stale: bool[], any_stale: bool, linked: bool, callees: i32[][], callers: i32[][] }
+// were found. The rest follows each change at once: the sources and the
+// seeded mark of each CallScan, and the sources inverted. callers can also
+// hold a function that no longer has the source.
+struct Words { found: bool[], stale: bool[], any_stale: bool, sources: i32[][], callers: i32[][], seeded: bool[] }
 
-function unknown_words(n: i32): Words {
-  Words { found: none_of(n), stale: all_of(n), any_stale: n > 0, linked: false, callees: [], callers: [] }
+// False when function i has no value that read_word_values marks.
+function (w: Words) may_read(i: i32): bool {
+  w.seeded[i] || any_ready(w.sources[i], w.found)
 }
 
 function current_words(w: Words, funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): Words {
   if !w.any_stale {
     return w;
   }
-  let edges = linked_words(w, funcs, ix);
-  Words { ...edges, found: returned_words_since(funcs, ix, owners, w.found, w.stale, edges.callers, edges.callees), stale: none_of(funcs.len()), any_stale: false }
+  Words { ...w, found: returned_words_since(funcs, ix, owners, w.found, w.stale, w.callers, w.sources, w.seeded), stale: none_of(funcs.len()), any_stale: false }
 }
 
-function changed_words(w: Words, i: i32): Words {
-  Words { ...w, stale: w.stale.with(i, true), any_stale: true }
+function changed_words(own w: Words, i: i32, now: CallScan): Words {
+  Words { ...w, stale: w.stale.with(i, true), any_stale: true, sources: w.sources.with(i, now.sources), callers: with_caller(w.callers, now.sources, i), seeded: w.seeded.with(i, now.seeded) }
 }
 
-// The call edges of funcs: all of them the first time, then the edges of each
-// stale function in place of its old ones.
-function linked_words(w: Words, funcs: ssasem.Func[], ix: util.NameIndex): Words {
-  if !w.linked {
-    let callees = all_word_callees(funcs, ix);
-    return Words { ...w, linked: true, callees: callees, callers: word_callers(callees) };
-  }
-  let callees = w.callees;
-  let callers = w.callers;
-  for i in 0..funcs.len() {
-    if w.stale[i] {
-      for at in callees[i] {
-        callers = callers.with(at, without_i32(callers[at], i));
-      }
-      let now = word_callees(funcs[i], ix);
-      for at in now {
-        callers = callers.with(at, callers[at].append(i));
-      }
-      callees = callees.with(i, now);
+// `callers` with i as a caller of each function of `sources`.
+function with_caller(own callers: i32[][], sources: i32[], i: i32): i32[][] {
+  for at in sources {
+    let n = callers[at].len();
+    if n == 0 || callers[at][n - 1] != i {
+      callers = callers.with(at, callers[at].append(i));
     }
   }
-  Words { ...w, callees: callees, callers: callers }
+  callers
 }
 
-function without_i32(xs: i32[], n: i32): i32[] {
-  let out: i32[] = [];
-  for x in xs {
-    if x != n {
-      out = out.append(x);
-    }
-  }
-  out
-}
+// The calls of a function. callees is as callees_of. sources holds the
+// functions whose result memory_read takes from words. seeded is true when
+// memory_read is true for a value whatever those results are.
+struct CallScan { callees: i32[], sources: i32[], seeded: bool }
 
-// The functions whose result memory_read takes from words in f, each once.
-function word_callees(f: ssasem.Func, ix: util.NameIndex): i32[] {
-  let out: i32[] = [];
+// `none` marks no function.
+function call_scan(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, none: bool[], owners: ResourceOwners): CallScan {
+  let callees: i32[] = [];
+  let closures: i32[] = [];
+  let seeded = false;
   let bodies: i32[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      let at = called(ins, ix);
-      if at < 0 && ins.kind_tag == ssa.CallValueSem {
-        if bodies.len() == 0 {
-          bodies = closure_bodies(f, ix);
+      if ins.kind_tag == ssa.CallValueSem && bodies.len() == 0 {
+        bodies = closure_bodies(f, ix);
+      }
+      let at = word_source(ins, ix, bodies);
+      if at >= 0 {
+        if ins.kind_tag == ssa.CallSem {
+          callees = callees.append(at);
+        } else {
+          closures = closures.append(at);
         }
-        at = closure_callee(bodies, ins);
       }
-      if at >= 0 && util.index_of_i32(out, at) < 0 {
-        out = out.append(at);
-      }
+      seeded = seeded || ins.result >= 0 && can_hold_word(f.values[ins.result]) && memory_read(ins, f, funcs, at, none, owners);
     }
   }
-  out
+  CallScan { callees: callees, sources: if closures.len() == 0 { callees } else { util.append_all(callees, closures) }, seeded: seeded }
 }
 
-function all_word_callees(funcs: ssasem.Func[], ix: util.NameIndex): i32[][] {
-  let out: i32[][] = [];
+// The function that `ins` calls by name, or through a closure of `bodies`.
+function word_source(ins: ssa.SInst, ix: util.NameIndex, bodies: i32[]): i32 {
+  if ins.kind_tag == ssa.CallValueSem { closure_callee(bodies, ins) } else { called(ins, ix) }
+}
+
+struct Scans { callees: i32[][], words: Words }
+
+// The scan of each function, with each returned word unknown.
+function scans_of(funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): Scans {
+  let n = funcs.len();
+  let none = none_of(n);
+  let callees: i32[][] = [];
+  let sources: i32[][] = [];
+  let seeded: bool[] = [];
   for f in funcs {
-    out = out.append(word_callees(f, ix));
+    let scan = call_scan(f, funcs, ix, none, owners);
+    callees = callees.append(scan.callees);
+    sources = sources.append(scan.sources);
+    seeded = seeded.append(scan.seeded);
   }
-  out
+  Scans { callees: callees, words: Words { found: none, stale: all_of(n), any_stale: n > 0, sources: sources, callers: word_callers(sources), seeded: seeded } }
 }
 
-// The callees, inverted.
-function word_callers(callees: i32[][]): i32[][] {
+// The sources, inverted.
+function word_callers(sources: i32[][]): i32[][] {
   let out: i32[][] = [];
-  while out.len() < callees.len() {
+  for _ in sources {
     out = out.append([]);
   }
-  for i in 0..callees.len() {
-    for at in callees[i] {
-      out = out.with(at, out[at].append(i));
-    }
+  for i in 0..sources.len() {
+    out = with_caller(out, sources[i], i);
   }
   out
+}
+
+// calls_with_read_word of function `at`.
+function borrows_word(w: Words, at: i32, funcs: ssasem.Func[], ix: util.NameIndex, owners: ResourceOwners): bool {
+  w.may_read(at) && calls_with_read_word(funcs[at], funcs, ix, w.found, owners)
 }
 
 function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners): bool {
@@ -995,8 +990,12 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
   false
 }
 
-// `bodies` is `closure_bodies(f, ix)` when `ins` is a call of a value.
-function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, bodies: i32[]): bool {
+// `at` is the word_source of `ins`. The names that the compiler gives a
+// meaning start with two underscores.
+function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], at: i32, words: bool[], owners: ResourceOwners): bool {
+  if at >= 0 && funcs[at].graph.blocks.len() > 0 && !ins.str.starts_with("__") {
+    return words[at];
+  }
   let k = ins.kind_tag;
   if k == ssa.CallSem && ssabytes.raw_word_read(ins.str) {
     return true;
@@ -1009,10 +1008,6 @@ function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: u
     return false;
   }
   if k == ssa.CallSem || k == ssa.CallValueSem {
-    let at = called(ins, ix);
-    if at < 0 && k == ssa.CallValueSem {
-      at = closure_callee(bodies, ins);
-    }
     if at >= 0 && funcs[at].graph.blocks.len() > 0 {
       return words[at];
     }
@@ -1256,14 +1251,13 @@ function small_branch_body(f: ssasem.Func): bool {
 // branch's limit, so that the branch can still be spliced into its callers.
 // A host that returns a box is spliced so that its callers take the box
 // apart, and a callee kept out of it stops that.
-function kept_out(funcs: ssasem.Func[], callees: i32[][], calls: i32[], shared: bool[], own once: bool[]): bool[] {
+function kept_out(funcs: ssasem.Func[], sizes: i32[], callees: i32[][], calls: i32[], shared: bool[], own once: bool[]): bool[] {
   for h in 0..funcs.len() {
-    if !shared[h] || !small_branch_body(funcs[h]) {
+    if !shared[h] {
       continue;
     }
-    let host = count_insts(funcs[h].graph);
     for g in callees[h] {
-      if g >= 0 && g != h && once[g] && !shared[g] && calls[g] == 1 && host + count_insts(funcs[g].graph) > max_shared_insts() {
+      if g != h && once[g] && !shared[g] && calls[g] == 1 && sizes[h] + sizes[g] > max_shared_insts() && small_branch_body(funcs[h]) {
         once = once.with(g, false);
       }
     }
@@ -1373,9 +1367,9 @@ function without_body(f: ssasem.Func): ssasem.Func {
 
 struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: bool[], once: bool[], shared: bool[], small: bool[], inlinable: bool[], calls: i32[], unnamed: bool[], always: bool[], cycle: i32[], size: bool }
 
-struct Rounds { out: Inlined, sp: Spliceable }
+struct Rounds { out: Inlined, sp: Spliceable, callees: i32[][] }
 
-function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: bool[], modes: passing.Mode[][], sp: Spliceable): Rounds {
+function splice_rounds(funcs0: ssasem.Func[], own scans: Scans, rewrite: bool[], modes: passing.Mode[][], sp: Spliceable): Rounds {
   let out = Inlined { funcs: funcs0, rewritten: [], spliced: [], modes: [], laid: sempair.no_layout() };
   let alone: bool[] = [];
   for i in 0..funcs0.len() {
@@ -1385,9 +1379,11 @@ function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: boo
   let once = alone;
   let planned = sizes_of(funcs0);
   let sizes = planned;
-  let words = unknown_words(funcs0.len());
+  let callees = scans.callees;
+  let words = scans.words;
   let tries = no_tries(funcs0.len());
   let folded = false;
+  let was_folded = false;
   let settled = none_of(funcs0.len());
   let was = settled;
   let round = 0;
@@ -1401,12 +1397,13 @@ function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: boo
     unpacks = unpackers_of(out, sizes, s, fresh, unpacks);
     bodies = constructor_bodies(out.funcs, s, fresh, bodies);
     if folded {
-      s = grown_shared(out, s);
+      s = grown_shared(out, s, if was_folded { fresh } else { all_of(funcs0.len()) });
+      was_folded = true;
       once = s.once;
     }
     let ctors = constructor_leaves(out.funcs, s, bodies);
-    s = Spliceable { ...s, once: kept_out(out.funcs, callees, s.calls, s.shared, s.once) };
-    once = kept_out(out.funcs, callees, s.calls, s.shared, grown_unpackers(out, callees, s, ctors, unpacks, grown_forced(out, s, once)));
+    s = Spliceable { ...s, once: kept_out(out.funcs, sizes, callees, s.calls, s.shared, s.once) };
+    once = kept_out(out.funcs, sizes, callees, s.calls, s.shared, grown_unpackers(out, callees, s, ctors, unpacks, grown_forced(out, s, once)));
     let ready: bool[] = [];
     let j = 0;
     while j < out.funcs.len() {
@@ -1460,7 +1457,7 @@ function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: boo
       merged = merged.with(j, true);
     }
   }
-  Rounds { out: out, sp: Spliceable { ...s, once: merged } }
+  Rounds { out: out, sp: Spliceable { ...s, once: merged }, callees: callees }
 }
 
 // `fresh` marks the functions that changed after the last call. A function
@@ -1478,7 +1475,8 @@ function grown_leaves(sofar: Inlined, sp: Spliceable, fresh: bool[]): Spliceable
   Spliceable { ...sp, leaves: leaves }
 }
 
-function grown_shared(sofar: Inlined, sp: Spliceable): Spliceable {
+// `fresh` is as in grown_leaves.
+function grown_shared(sofar: Inlined, sp: Spliceable, fresh: bool[]): Spliceable {
   if sp.size {
     return sp;
   }
@@ -1486,7 +1484,7 @@ function grown_shared(sofar: Inlined, sp: Spliceable): Spliceable {
   let once = sp.once;
   let small = sp.small;
   for i in 0..sofar.funcs.len() {
-    if !shared[i] && !sp.leaves[i] && sofar.rewritten[i] && sp.inlinable[i] && shared_body(sofar.funcs[i], sp.calls[i], sp.cycle[i], sp.unnamed[i]) {
+    if !shared[i] && fresh[i] && !sp.leaves[i] && sofar.rewritten[i] && sp.inlinable[i] && shared_body(sofar.funcs[i], sp.calls[i], sp.cycle[i], sp.unnamed[i]) {
       shared = shared.with(i, true);
       once = once.with(i, true);
       small = small.with(i, small_shared_body(sofar.funcs[i]));
@@ -1543,14 +1541,14 @@ function flags_marked(own t: Tries, ready: bool[], ctors: bool[], shared: bool[]
 // The last attempt on i changed nothing, and nothing that it read has changed.
 function tried_already(t: Tries, i: i32, callees: i32[], words: Words): bool {
   let since = t.tried[i];
-  if since < 0 || words.callees.len() != t.stamp.len() {
+  if since < 0 {
     return false;
   }
   for c in callees {
     if t.stamp[c] >= since {
       return false;
     }
-    for k in words.callees[c] {
+    for k in words.sources[c] {
       if t.stamp[k] >= since {
         return false;
       }
@@ -1569,27 +1567,28 @@ function tried_at(own t: Tries, i: i32, changed: bool): Tries {
 function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: bool[], modes: passing.Mode[][], ix: util.NameIndex, owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], small: bool[], own w: Words, own t0: Tries): Round {
   let funcs = prev.funcs;
   let state = current_words(w, funcs, ix, owners);
-  let words = state.found;
-  let t = flags_marked(t0, ready, ctors, shared, small, words);
+  let t = flags_marked(t0, ready, ctors, shared, small, state.found);
   let rewritten = prev.rewritten;
   let changed = false;
   let touched = none_of(funcs.len());
+  let none = touched;
   let i = 0;
   while i < funcs.len() {
     if rewrite[i] && (sizes[i] <= max_caller_insts() || any_no_larger_than_its_call(funcs, sizes, callees[i], ready)
       || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state) {
-      let spliced = splice_calls(funcs[i], callees[i], sizes[i], i, funcs, sizes, planned, ix, words, owners, ready, ctors, shared, small, false);
+      let spliced = splice_calls(funcs[i], callees[i], sizes[i], i, funcs, sizes, planned, ix, state, owners, ready, ctors, shared, small, false);
       if spliced.changed {
         spliced = Rewrite { ...spliced, f: semdead.prune(split_constructions(spliced.f, modes[i]).f).f };
       }
       t = tried_at(t, i, spliced.changed);
       if spliced.changed {
         sizes = sizes.with(i, count_insts(spliced.f.graph));
-        callees = callees.with(i, callees_of(spliced.f, ix));
+        let scan = call_scan(spliced.f, funcs, ix, none, owners);
+        callees = callees.with(i, scan.callees);
         funcs = funcs.with(i, spliced.f);
         rewritten = rewritten.with(i, true);
         touched = touched.with(i, true);
-        state = changed_words(state, i);
+        state = changed_words(state, i, scan);
         changed = true;
       }
     }
@@ -1791,7 +1790,12 @@ function kept_callees(once: bool[], ready: bool[], was: bool[], callees: i32[][]
 function awaits(f: ssasem.Func, callees: i32[], ix: util.NameIndex, once: bool[], settled: bool[], shared: bool[], small: bool[], self: i32): bool {
   let may_wait = false;
   for j in callees {
-    may_wait = may_wait || j != self && once[j] && !settled[j];
+    if j != self && once[j] && !settled[j] {
+      if !shared[j] {
+        return true;
+      }
+      may_wait = true;
+    }
   }
   if !may_wait {
     return false;
@@ -1801,9 +1805,6 @@ function awaits(f: ssasem.Func, callees: i32[], ix: util.NameIndex, once: bool[]
     for ins in b.insts {
       let j = called(ins, ix);
       if j >= 0 && j != self && once[j] && !settled[j] {
-        if !shared[j] {
-          return true;
-        }
         if whole.len() == 0 {
           whole = sempair.whole_values(f, ix, shared, false);
         }
@@ -2313,7 +2314,7 @@ function constructor_leaves(funcs: ssasem.Func[], sp: Spliceable, bodies: bool[]
 }
 
 function constructor_body(f: ssasem.Func): bool {
-  if f.graph.takes_env || code_blocks(f.graph) > max_leaf_blocks() || lends_view(f) {
+  if f.graph.takes_env || many_code_blocks(f.graph) {
     return false;
   }
   if f.graph.blocks[f.graph.entry].preds.len() > 0 {
@@ -2342,7 +2343,7 @@ function constructor_body(f: ssasem.Func): bool {
       }
     }
   }
-  returned >= 0 && (n <= max_leaf_insts() || f.params.len() == 0) && built_kind(defs_of(f.graph).insts[returned].kind_tag)
+  returned >= 0 && (n <= max_leaf_insts() || f.params.len() == 0) && !lends_view(f) && built_kind(defs_of(f.graph).insts[returned].kind_tag)
 }
 
 function constructor_kind(k: ssa.InstKind): bool {
@@ -2436,7 +2437,7 @@ function leaf_body(f: ssasem.Func, ignored: i32): bool {
 }
 
 function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
-  if f.graph.takes_env && ignored < 0 || code_blocks(f.graph) > max_leaf_blocks() {
+  if f.graph.takes_env && ignored < 0 || many_code_blocks(f.graph) {
     return false;
   }
   if f.graph.blocks[f.graph.entry].preds.len() > 0 {
@@ -2540,7 +2541,7 @@ struct Small {
 }
 
 // The callees that `splice_small` can splice into the function `self`.
-struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], ctor_ok: bool[] }
+struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: Words, owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], ctor_ok: bool[] }
 
 // The callee of `ins` when its body is straight and no larger than its
 // call, and the splice needs no examination of the caller. -1 if not.
@@ -2552,7 +2553,7 @@ function (p: SmallPlan) callee(ins: ssa.SInst, top: bool): i32 {
   if p.ctors[at] && !(top && marked(p.ctor_ok, ins.result)) {
     return -1;
   }
-  if calls_with_read_word(p.funcs[at], p.funcs, p.ix, p.words, p.owners) { -1 } else { at }
+  if borrows_word(p.words, at, p.funcs, p.ix, p.owners) { -1 } else { at }
 }
 
 function (p: SmallPlan) calls_one(insts: ssa.SInst[]): bool {
@@ -2770,8 +2771,9 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
   Rewrite { f: ssasem.renamed_values(out, s.swap), changed: true }
 }
 
-function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], small: bool[], closures: bool): Rewrite {
+function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: Words, owners: ResourceOwners, ready: bool[], ctors: bool[], shared: bool[], small: bool[], closures: bool): Rewrite {
   let f = f0;
+  // The size of f, or -1 after a splice until the next test needs it.
   let fsize = size;
   let first_changed = false;
   let any_small = false;
@@ -2787,7 +2789,7 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
     let first = splice_small(f0, SmallPlan { self: self, funcs: funcs, sizes: sizes, ix: ix, words: words, owners: owners, ready: ready, ctors: ctors, shared: shared, ctor_ok: ctor_ok });
     if first.changed {
       f = first.f;
-      fsize = count_insts(f.graph);
+      fsize = -1;
       first_changed = true;
     }
   }
@@ -2822,8 +2824,11 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
           at = -1;
         }
       }
+      if at >= 0 && fsize < 0 {
+        fsize = count_insts(f.graph);
+      }
       // Every splice path must keep an owner alive through a borrowed-word call.
-      if at >= 0 && at != self && !calls_with_read_word(funcs[at], funcs, ix, words, owners)
+      if at >= 0 && at != self && !borrows_word(words, at, funcs, ix, owners)
         && (fsize + sizes[at] <= max_caller_insts() || ctors[at] && funcs[at].params.len() == 0 || no_larger_than_its_call(funcs[at], sizes[at])
         || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared)) && contracts_agree(f, funcs[at]) {
         done += 1;
@@ -2836,12 +2841,12 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
             }
             swap = swap.with(ip.from, ip.to);
           }
-          fsize = count_insts(f.graph);
+          fsize = -1;
           continue;
         }
         f = splice(ssasem.renamed_values(f, swap), bi, k, funcs[at], ix.names[at]);
         swap = [];
-        fsize = count_insts(f.graph);
+        fsize = -1;
         spliced = true;
       }
       k += 1;
