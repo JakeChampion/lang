@@ -21692,11 +21692,12 @@ func numberPaths(t ast.Type, path []int) [][]int {
 	return out
 }
 
-// floatLitTree reports a tree of float literals with no integer literal.
+// floatLitTree reports a tree of float literals with no integer literal. A
+// read of a composite literal is not such a tree.
 func (c *checker) floatLitTree(e ast.Expr) bool {
 	_, isInt := c.litTreeLocals(e, nil)
 	_, isFloat := c.litFloatTreeLocals(e, nil)
-	return isFloat && !isInt
+	return isFloat && !isInt && len(c.litReadParts(signedOperand(e))) == 0
 }
 
 // refuseFloatArgs adds to refused each argument of call that gives a float

@@ -2168,10 +2168,12 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		return c.litReadLocals(x, acc, c.litTreeLocals)
 	case *ast.Index:
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		return c.litReadLocals(x, acc, c.litTreeLocals)
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litTreeLocals(x.Operand, acc)
@@ -2221,6 +2223,20 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 	return acc, false
 }
 
+// litReadLocals gives the locals that tree finds in each literal part that e, a
+// read of a composite literal such as `(x, 1).0`, can yield.
+func (c *checker) litReadLocals(e ast.Expr, acc []*litLocal, tree func(ast.Expr, []*litLocal) ([]*litLocal, bool)) ([]*litLocal, bool) {
+	parts := c.litReadParts(e)
+	for _, p := range parts {
+		locals, open := tree(p, acc)
+		if !open {
+			return acc, false
+		}
+		acc = locals
+	}
+	return acc, len(parts) > 0
+}
+
 // litFloatTreeLocals is litTreeLocals for a float literal tree.
 func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
 	switch x := e.(type) {
@@ -2239,10 +2255,16 @@ func (c *checker) litFloatTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, 
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
+		if acc, open := c.litReadLocals(x, acc, c.litFloatTreeLocals); open {
+			return acc, true
+		}
 		return c.litFloatCallLocals(x, acc)
 	case *ast.Index:
 		if ll := c.litFloatPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
+		}
+		if acc, open := c.litReadLocals(x, acc, c.litFloatTreeLocals); open {
+			return acc, true
 		}
 		return c.litFloatCallLocals(x, acc)
 	case *ast.Unary:
@@ -3202,10 +3224,9 @@ func (c *checker) settleIndexOperand(e ast.Expr, t ast.Type) ast.Type {
 	return t
 }
 
-// deferLitReceiver keeps an open literal receiver open: the method takes
-// the width the receiver settles to, from any use in the function.
 // litReceiverLocal is the literal local that a receiver of type t reads: the
-// local itself, or a local that a generic call such as `id(x)` returns.
+// local itself, a local that a generic call such as `id(x)` returns, or a local
+// in a literal that it reads, such as `(x, 1).0`.
 func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 	_, isFloat := t.(ast.FloatType)
 	_, isInt := t.(ast.NumberType)
@@ -3230,6 +3251,13 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 			return nil
 		}
 	case *ast.Binary, *ast.Unary, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+	case *ast.FieldAccess, *ast.Index:
+		if parts := c.wholeReadArgs(x, nil); len(parts) > 0 {
+			if locals, open := c.litPartLocalsAll(parts, nil, isFloat); open && len(locals) > 0 {
+				return locals[0]
+			}
+			return nil
+		}
 	default:
 		return nil
 	}
@@ -3247,6 +3275,36 @@ func (c *checker) litReceiverLocal(recv ast.Expr, t ast.Type) *litLocal {
 		return nil
 	}
 	return locals[0]
+}
+
+// wholeReadArgs gives the argument parts that e, a read at path of a generic call
+// that returns its type parameter, can yield, such as the `x` of `id((x, 1)).0`.
+func (c *checker) wholeReadArgs(e ast.Expr, path []int) []argPart {
+	switch x := e.(type) {
+	case *ast.FieldAccess:
+		if k, err := strconv.Atoi(x.Field); err == nil {
+			return c.wholeReadArgs(x.Target, append([]int{k}, path...))
+		}
+	case *ast.Index:
+		if !x.IsString && !x.IsSlice {
+			return c.wholeReadArgs(x.Array, append([]int{0}, path...))
+		}
+	case *ast.Call:
+		call, fn, declared := c.genericCallProjection(x)
+		pt, whole := declared.(ast.ParamType)
+		if call == nil || !whole || len(path) == 0 {
+			return nil
+		}
+		parts, ok := typeParamArgParts(fn, call, pt.Name)
+		if !ok {
+			return nil
+		}
+		for i := range parts {
+			parts[i].path = append(slices.Clone(parts[i].path), path...)
+		}
+		return parts
+	}
+	return nil
 }
 
 // litPartLocal is the literal part of a composite local that recv reads,
@@ -3522,6 +3580,8 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 	return &ast.FuncType{Params: params, ParamOwn: ft.ParamOwn, ResultOwn: ft.ResultOwn, Result: substituteType(declared.Result, own)}
 }
 
+// deferLitReceiver keeps an open literal receiver open: the method takes
+// the width the receiver settles to, from any use in the function.
 func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, prefer []string) *litLocal {
 	ll := c.litReceiverLocal(recv, t)
 	if ll == nil || ll.fixed {
@@ -3548,6 +3608,7 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 			_, tree = recv.(*ast.Ident)
 			if !tree {
 				c.settleNumeric(recv, w)
+				c.retypeLitStructs(recv)
 			}
 		}
 		ft := c.info.FuncSigs[callee.Name]

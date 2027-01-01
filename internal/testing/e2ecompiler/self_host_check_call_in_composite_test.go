@@ -272,6 +272,30 @@ func TestSelfHostCheckFloatCallInAConstructorAgreesWithGo(t *testing.T) {
 	})
 }
 
+// A read of a part with no destination leaves the local in that part open, as a
+// read of the local does (#22372).
+func TestSelfHostCheckReadOfAPartLeavesALocalOpen(t *testing.T) {
+	before := "struct Box[T] {\n  v: T\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let w: i32 = 3;\n  let q = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  let z: i64 = q;\n  return 0;\n}\n", []string{
+		"print((q, 1).0);",
+		"print([q][0]);",
+		"print([q, 2][0]);",
+		"print([(q, 1)][0].0);",
+		"print(Box { v: q }.v);",
+		"print((q + 1, 1).0);",
+		"print((-q, 1).0);",
+		"print(ident((q, 1).0));",
+		"print(ident((q, 1)).0);",
+		"print(ident([q])[0]);",
+		"print(two((q, 1), (2, 1)).0);",
+		"print(ident(ident((q, 1))).0);",
+		"print([q, w][0]);",
+	})
+}
+
 // The type that a use gives to the result of a method sets the width of the
 // wide literals in the receiver.
 func TestSelfHostCheckWideReceiverTakesTheTypeOfItsUse(t *testing.T) {
