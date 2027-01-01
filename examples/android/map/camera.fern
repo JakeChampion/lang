@@ -101,7 +101,7 @@ pub function (c: Camera) place(v: View, x: f64, y: f64): (f64, f64) {
 }
 
 // The camera that has the place p.0, p.1 under the pixel x, y.
-function (c: Camera) with_place(v: View, p: (f64, f64), x: f64, y: f64): Camera {
+pub function (c: Camera) with_place(v: View, p: (f64, f64), x: f64, y: f64): Camera {
   let now = c.place(v, x, y);
   Camera { ...c, x: c.x + p.0 - now.0, y: c.y + p.1 - now.1 }
 }

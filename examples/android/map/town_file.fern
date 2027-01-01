@@ -1,0 +1,13 @@
+// Writes the map file of the town of the tests to the path of the first
+// argument. emulator_check.py gives the file to the app.
+import "std/filesystem";
+import "std/result";
+import "./town";
+
+function main(): i32 {
+  let Ok(w) = filesystem.writer(args()[1]) else {
+    return 1;
+  };
+  let wrote = w.write_bytes(town.file());
+  if w.close().is_ok() && wrote.is_ok() { 0 } else { 1 }
+}

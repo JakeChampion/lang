@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Drives the Fern Map APK on a running Android emulator.
 
-Usage: emulator_check.py APK OUT_DIR
+Usage: emulator_check.py APK TOWN OUT_DIR
 
 The check starts the app and requires its first picture: the sea and the land
 have their colours on the screen. A drag and a fling must give a line with the
 times of the frames. A search for a town must put the pin on the map. Then the
 check gives the emulator a place with `adb emu geo fix`, and the button "My
 place" must show the blue dot there. A different app gives the app a map file,
-and the app must keep it after a restart. The back key must close the app. It
+and the app must keep it after a restart. TOWN is the map file that
+town_file.fern writes. The app gets it too, and the emulator drives a part of a
+trip in this town: the app must read the next turn to the driver, and its
+service must be in the foreground. The back key must close the app. The check
 fails on a crash in logcat. OUT_DIR gets the frames, the trees of the screen
 and logcat.
 """
@@ -34,6 +37,11 @@ LAND = ((0xF4, 0xF1, 0xEA), (0x23, 0x26, 0x2B))
 PIN = (217, 48, 37)
 DOT = (66, 133, 244)
 LONGITUDE, LATITUDE = "-0.1276", "51.5072"
+# The units of the town around the earth, and the places of its streets. See
+# town.fern.
+AROUND = 1 << 27
+FIRST, BLOCK = 100, 160
+TURN = r"map: says .*[Tt]urn left onto E9"
 
 
 def drawn(pixels, colours):
@@ -127,15 +135,23 @@ def check_place(out, width):
     colour(out, "place", DOT, (width // 50) ** 2, "the blue dot")
 
 
-def check_file(out):
+def give(name, path):
+    """Opens the map file `path` in the app, as a files app does."""
     shell = ["su", "shell"] if adb("shell", "id", "-u").strip() == "0" else []
-    uri = downloaded(NAME, MIME, WORLD.read_bytes())
+    uri = downloaded(name, MIME, Path(path).read_bytes())
     if not uri:
-        return
+        return None, ""
     said = adb("shell", *shell, "am", "start", "-W", "--grant-read-uri-permission", "-a", "android.intent.action.VIEW",
                "-d", uri, "-t", MIME, "-p", PACKAGE, check=False)
+    return uri, said.strip()
+
+
+def check_file(out):
+    uri, said = give(NAME, WORLD)
+    if not uri:
+        return
     if not wait_for(r"map: 1 map files"):
-        fail(f"the app did not take the map file: {said.strip()}")
+        fail(f"the app did not take the map file: {said}")
         return
     adb("shell", "content", "delete", "--uri", uri, check=False)
     adb("shell", "am", "force-stop", PACKAGE)
@@ -148,7 +164,55 @@ def check_file(out):
         fail("the app lost the map file at a restart")
 
 
-def main(apk, out):
+def degrees(across, down):
+    """The longitude and the latitude of a place between the streets of the
+    town. It is on the equator, where the two have the same scale."""
+    return tuple(f"{(FIRST + BLOCK * street) / AROUND * 360 * sign:.7f}" for street, sign in ((across, 1), (down, -1)))
+
+
+def drive_to(across, down):
+    adb("emu", "geo", "fix", *degrees(across, down), check=False)
+    time.sleep(1)
+
+
+def check_drive(out, town):
+    uri, said = give("fern-town.pmtiles", town)
+    if not uri:
+        return
+    if not wait_for(r"map: 2 map files"):
+        fail(f"the app did not take the town: {said}")
+        return
+    adb("shell", "content", "delete", "--uri", uri, check=False)
+    longitude, latitude = (f"{float(d):.5f}" for d in degrees(17, 9))
+    if not tap(out, "town", "Search") or not tap(out, "address", "A town"):
+        return
+    time.sleep(1)
+    adb("shell", "input", "text", f"{latitude},{longitude}")
+    if not tap(out, "pair", f"{latitude}, {longitude}") or not tap(out, "place-card", "Route"):
+        return
+    deadline = time.time() + 30
+    while time.time() < deadline and not find(out, "trip", "Start"):
+        drive_to(2, 3)
+    if not tap(out, "trip", "Start"):
+        return
+    # From the street E3 to E8 on S2, with a speed of 13 metres each second.
+    for quarter in range(1, 21):
+        drive_to(2, 3 + quarter / 4)
+        if lines(TURN):
+            break
+    screen(out, "drive")
+    for m in lines(r"map: says (.*)"):
+        print(f"drive: the voice says {m!r}", flush=True)
+    if not wait_for(TURN):
+        fail("the app did not read the next turn")
+    service = adb("shell", "dumpsys", "activity", "services", PACKAGE, check=False)
+    if "isForeground=true" not in service:
+        fail("the service of the drive is not in the foreground")
+    tap(out, "drive", "End")
+    tap(out, "place-card", "Close")
+
+
+def main(apk, town, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("shell", "cmd", "location", "set-location-enabled", "true", check=False)
     adb("uninstall", PACKAGE, check=False)
@@ -161,6 +225,7 @@ def main(apk, out):
         check_search(out, size[0])
         check_place(out, size[0])
         check_file(out)
+        check_drive(out, town)
 
     closed = False
     for _ in range(4):
@@ -182,6 +247,6 @@ def main(apk, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         sys.exit(__doc__)
     main(*sys.argv[1:])

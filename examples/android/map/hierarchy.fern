@@ -1,0 +1,492 @@
+// A contraction hierarchy: the order of the nodes of a road graph, and the
+// shortcuts that go past a node. With it a search looks only at roads that go
+// up in the order, so a route through a country looks at some hundreds of
+// nodes and not at a million.
+//
+// The nodes come out of the graph one after the other. When the node `v` comes
+// out, each shortest way u, v, w that has no other way as short gets a
+// shortcut from u to w.
+import "core/map";
+import "std/array";
+import "std/i32";
+import "std/i64";
+import "std/option";
+
+// The links of each node to the nodes after it in the order. The links of the
+// node v are from `starts[v]` to `starts[v + 1]`. A link has the other node, the
+// cost, and the directions: UP for the way from v, DOWN for the way to v.
+// `mids` is the node that a shortcut goes through, or -1 - e for the edge `e`.
+pub struct Hierarchy { starts: i32[], ends: i32[], costs: i32[], ways: i32[], mids: i32[] }
+
+pub const UP: i32 = 1;
+
+pub const DOWN: i32 = 2;
+
+// A cost that no route has.
+pub const FAR: i32 = 2000000000;
+
+// A heap of numbers: the smallest one is at the index 0. A number has a cost
+// in its high 32 bits and a node in its low 32 bits.
+pub function pushed(own heap: i64[], v: i64): own i64[] {
+  let i = heap.len();
+  heap = heap.append(v);
+  while i > 0 && heap[i - 1 >> 1] > v {
+    heap = heap.with(i, heap[i - 1 >> 1]);
+    i = i - 1 >> 1;
+  }
+  heap.with(i, v)
+}
+
+// The heap without its smallest number.
+pub function popped(own heap: i64[]): own i64[] {
+  let n = heap.len() - 1;
+  let v = heap[n];
+  heap = heap.take(n);
+  if n == 0 {
+    return heap;
+  }
+  let i = 0;
+  while 2 * i + 1 < n {
+    let c = 2 * i + 1;
+    if c + 1 < n && heap[c + 1] < heap[c] {
+      c += 1;
+    }
+    if heap[c] >= v {
+      break;
+    }
+    heap = heap.with(i, heap[c]);
+    i = c;
+  }
+  heap.with(i, v)
+}
+
+pub function entry(cost: i32, node: i32): i64 {
+  cost as i64 << 32 | node as i64
+}
+
+// The links that the nodes still have. Each node has a chain of links from
+// `first`, and `free` is the chain of the links that nobody uses.
+struct Net { first: i32[], next: i32[], ends: i32[], costs: i32[], ways: i32[], mids: i32[], free: i32 }
+
+// The state of one small search. `costs` is FAR for each node that is not in
+// `seen`.
+struct Search { costs: i32[], seen: i32[], heap: i64[] }
+
+function filled(n: i32, v: i32): i32[] {
+  let out: i32[] = [];
+  for _i in 0..n {
+    out = out.append(v);
+  }
+  out
+}
+
+// Adds the way from a to b, or from b to a, unless the net has one that costs
+// no more.
+function (own net: Net) improved(a: i32, b: i32, cost: i32, way: i32, mid: i32): Net {
+  let Net { first, next, ends, costs, ways, mids, free } = net;
+  let i = first[a];
+  let better = true;
+  while i >= 0 {
+    if ends[i] == b {
+      if (ways[i] & way) != 0 {
+        if costs[i] <= cost {
+          better = false;
+        } else if ways[i] == way {
+          costs = costs.with(i, cost);
+          mids = mids.with(i, mid);
+          better = false;
+        } else {
+          ways = ways.with(i, ways[i] & ~way);
+        }
+      } else if costs[i] == cost && mids[i] == mid {
+        ways = ways.with(i, ways[i] | way);
+        better = false;
+      }
+    }
+    i = next[i];
+  }
+  if better {
+    if free >= 0 {
+      let k = free;
+      free = next[k];
+      next = next.with(k, first[a]);
+      ends = ends.with(k, b);
+      costs = costs.with(k, cost);
+      ways = ways.with(k, way);
+      mids = mids.with(k, mid);
+      first = first.with(a, k);
+    } else {
+      let k = next.len();
+      next = next.append(first[a]);
+      ends = ends.append(b);
+      costs = costs.append(cost);
+      ways = ways.append(way);
+      mids = mids.append(mid);
+      first = first.with(a, k);
+    }
+  }
+  Net { first: first, next: next, ends: ends, costs: costs, ways: ways, mids: mids, free: free }
+}
+
+// The most nodes that one small search looks at. A search that stops too early
+// gives a shortcut that no route needs, and the routes stay right.
+const MOST: i32 = 60;
+
+// The costs without those of the nodes `seen`.
+function cleared(own costs: i32[], seen: [i32]): i32[] {
+  for v in seen {
+    costs = costs.with(v, FAR);
+  }
+  costs
+}
+
+// The costs from `from` to the nodes near it, without the node `past`, up to
+// the cost `limit`.
+function (own s: Search) spread(net: Net, from: i32, past: i32, limit: i32): Search {
+  let Search { costs, seen, heap } = s;
+  costs = cleared(costs, seen).with(from, 0);
+  seen = seen.take(0).append(from);
+  heap = pushed(heap.take(0), entry(0, from));
+  let count = 0;
+  while heap.len() > 0 && count < MOST {
+    let cost = (heap[0] >> 32) as i32;
+    let v = heap[0] as i32;
+    heap = popped(heap);
+    if cost > limit {
+      break;
+    }
+    if cost > costs[v] {
+      continue;
+    }
+    count += 1;
+    let i = net.first[v];
+    while i >= 0 {
+      let w = net.ends[i];
+      let all = cost + net.costs[i];
+      if w != past && all < costs[w] && (net.ways[i] & UP) != 0 {
+        if costs[w] == FAR {
+          seen = seen.append(w);
+        }
+        costs = costs.with(w, all);
+        heap = pushed(heap, entry(all, w));
+      }
+      i = net.next[i];
+    }
+  }
+  Search { costs: costs, seen: seen, heap: heap }
+}
+
+// The links of `v`, as four arrays.
+struct Links { ends: i32[], costs: i32[], ways: i32[], mids: i32[] }
+
+function (net: Net) links(v: i32): Links {
+  let ends: i32[] = [];
+  let costs: i32[] = [];
+  let ways: i32[] = [];
+  let mids: i32[] = [];
+  let i = net.first[v];
+  while i >= 0 {
+    ends = ends.append(net.ends[i]);
+    costs = costs.append(net.costs[i]);
+    ways = ways.append(net.ways[i]);
+    mids = mids.append(net.mids[i]);
+    i = net.next[i];
+  }
+  Links { ends: ends, costs: costs, ways: ways, mids: mids }
+}
+
+// The shortcuts that take the place of `v`, as four numbers for each one: the
+// two ends, the cost, and 0.
+function shortcuts(net: Net, own s: Search, v: i32, l: Links): (Search, i32[]) {
+  let out: i32[] = [];
+  let most = 0;
+  for j in 0..l.ends.len() {
+    if (l.ways[j] & UP) != 0 {
+      most = most.max(l.costs[j]);
+    }
+  }
+  for i in 0..l.ends.len() {
+    if (l.ways[i] & DOWN) != 0 {
+      let u = l.ends[i];
+      s = s.spread(net, u, v, l.costs[i] + most);
+      for j in 0..l.ends.len() {
+        let w = l.ends[j];
+        let cost = l.costs[i] + l.costs[j];
+        if w != u && (l.ways[j] & UP) != 0 && s.costs[w] > cost {
+          out = out.append(u).append(w).append(cost);
+        }
+      }
+    }
+  }
+  (s, out)
+}
+
+// The net without the links of other nodes to `v`.
+function (own net: Net) without(v: i32, l: Links): Net {
+  let Net { first, next, ends, costs, ways, mids, free } = net;
+  for u in l.ends {
+    let last = -1;
+    let i = first[u];
+    while i >= 0 {
+      let after = next[i];
+      if ends[i] == v {
+        if last < 0 {
+          first = first.with(u, after);
+        } else {
+          next = next.with(last, after);
+        }
+        next = next.with(i, free);
+        free = i;
+      } else {
+        last = i;
+      }
+      i = after;
+    }
+  }
+  Net { first: first, next: next, ends: ends, costs: costs, ways: ways, mids: mids, free: free }
+}
+
+// How late a node comes out. A node that needs few shortcuts comes out early,
+// and a node beside nodes that came out comes out later, so the order spreads
+// over the map.
+function rank(links: i32, more: i32, level: i32): i32 {
+  1000 * level + 2000 * more / links.max(1) + 100000
+}
+
+// The edges of a graph as links.
+function net_of(count: i32, from: [i32], to: [i32], ways: [i32], costs: [i32]): Net {
+  let net = Net { first: filled(count, -1), next: [], ends: [], costs: [], ways: [], mids: [], free: -1 };
+  for e in 0..from.len() {
+    if from[e] != to[e] {
+      for (way, back) in [(UP, DOWN), (DOWN, UP)] {
+        if (ways[e] & way) != 0 {
+          net = net.improved(from[e], to[e], costs[e], way, -1 - e).improved(to[e], from[e], costs[e], back, -1 - e);
+        }
+      }
+    }
+  }
+  net
+}
+
+// The hierarchy of a graph with `count` nodes. The edge `e` is between the
+// nodes `from[e]` and `to[e]`. `ways[e]` is UP for a way from the first node to
+// the second, DOWN for the way back, or the two. It costs `costs[e]`, which is
+// more than 0.
+pub function build(count: i32, from: [i32], to: [i32], ways: [i32], costs: [i32]): Hierarchy {
+  let net = net_of(count, from, to, ways, costs);
+  let s = Search { costs: filled(count, FAR), seen: [], heap: [] };
+  let levels = filled(count, 0);
+  let heap: i64[] = [];
+  for v in 0..count {
+    let l = net.links(v);
+    let (next, cuts) = shortcuts(net, s, v, l);
+    s = next;
+    heap = pushed(heap, entry(rank(l.ends.len(), cuts.len() / 3, 0), v));
+  }
+  let starts = filled(count + 1, 0);
+  let order: i32[] = [];
+  let out = Links { ends: [], costs: [], ways: [], mids: [] };
+  while heap.len() > 0 {
+    let v = heap[0] as i32;
+    heap = popped(heap);
+    let l = net.links(v);
+    let (next, cuts) = shortcuts(net, s, v, l);
+    s = next;
+    let now = entry(rank(l.ends.len(), cuts.len() / 3, levels[v]), v);
+    if heap.len() > 0 && now > heap[0] {
+      heap = pushed(heap, now);
+      continue;
+    }
+    net = net.without(v, l);
+    for c in 0..cuts.len() / 3 {
+      let (u, w, cost) = (cuts[3 * c], cuts[3 * c + 1], cuts[3 * c + 2]);
+      net = net.improved(u, w, cost, UP, v).improved(w, u, cost, DOWN, v);
+    }
+    for u in l.ends {
+      levels = levels.with(u, levels[u].max(levels[v] + 1));
+    }
+    order = order.append(v);
+    starts = starts.with(v, out.ends.len());
+    out = out.more(l);
+  }
+  in_order(starts, order, out)
+}
+
+function (own a: Links) more(b: Links): Links {
+  let Links { ends, costs, ways, mids } = a;
+  for i in 0..b.ends.len() {
+    ends = ends.append(b.ends[i]);
+    costs = costs.append(b.costs[i]);
+    ways = ways.append(b.ways[i]);
+    mids = mids.append(b.mids[i]);
+  }
+  Links { ends: ends, costs: costs, ways: ways, mids: mids }
+}
+
+// The hierarchy with the links of the node 0 first, then those of the node 1,
+// from the links in the order `order`. The links of the node `order[k]` go from
+// `starts[order[k]]` up to those of `order[k + 1]`.
+function in_order(starts: [i32], order: [i32], l: Links): Hierarchy {
+  let stops = filled(order.len(), 0);
+  for k in 0..order.len() {
+    stops = stops.with(order[k], if k + 1 < order.len() { starts[order[k + 1]] } else { l.ends.len() });
+  }
+  let out = Hierarchy { starts: [0], ends: [], costs: [], ways: [], mids: [] };
+  for v in 0..order.len() {
+    out = out.with_links(l, starts[v], stops[v]);
+  }
+  out
+}
+
+function (own h: Hierarchy) with_links(l: Links, from: i32, to: i32): Hierarchy {
+  let Hierarchy { starts, ends, costs, ways, mids } = h;
+  for i in from..to {
+    ends = ends.append(l.ends[i]);
+    costs = costs.append(l.costs[i]);
+    ways = ways.append(l.ways[i]);
+    mids = mids.append(l.mids[i]);
+  }
+  Hierarchy { starts: starts.append(ends.len()), ends: ends, costs: costs, ways: ways, mids: mids }
+}
+
+// A place where a route starts or ends: a node, and the cost between the place
+// and the node.
+pub struct Gate { node: i32, cost: i32 }
+
+// A route: its cost, the edges in their order, and the gates that it uses.
+pub struct Found { cost: i32, edges: i32[], first: i32, last: i32 }
+
+// One side of a search: the cost of each node that it saw, and the link that
+// came to it.
+struct Side { costs: Map[i32, i32], from: Map[i32, i32], heap: i64[] }
+
+function side(gates: [Gate]): Side {
+  let s = Side { costs: map_new(1024), from: map_new(1024), heap: [] };
+  for g in gates {
+    s = s.reached(g.node, g.cost, -1);
+  }
+  s
+}
+
+// Notes that the side comes to `v` for `cost`, over the link `link`.
+function (own s: Side) reached(v: i32, cost: i32, link: i32): Side {
+  if cost >= s.costs.get(v).unwrap_or(FAR) {
+    return s;
+  }
+  let Side { costs, from, heap } = s;
+  Side { costs: costs.insert(v, cost), from: from.insert(v, link), heap: pushed(heap, entry(cost, v)) }
+}
+
+// Takes the nearest node of the side and looks at its links in the direction
+// `way`.
+function (own s: Side) step(h: Hierarchy, way: i32): Side {
+  let (cost, v) = ((s.heap[0] >> 32) as i32, s.heap[0] as i32);
+  let Side { costs, from, heap } = s;
+  let out = Side { costs: costs, from: from, heap: popped(heap) };
+  if cost > out.costs.get(v).unwrap_or(FAR) {
+    return out;
+  }
+  for i in h.starts[v]..h.starts[v + 1] {
+    // A node that has a shorter way from above is on no shortest route.
+    if (h.ways[i] & way) == 0 && out.costs.get(h.ends[i]).unwrap_or(FAR) + h.costs[i] < cost {
+      return out;
+    }
+  }
+  for i in h.starts[v]..h.starts[v + 1] {
+    if (h.ways[i] & way) != 0 {
+      out = out.reached(h.ends[i], cost + h.costs[i], i);
+    }
+  }
+  out
+}
+
+// The first entry of a heap, or one after each real entry for an empty heap.
+function top_of(heap: i64[]): i64 {
+  if heap.len() == 0 { entry(FAR, 0) } else { heap[0] }
+}
+
+// The shortest route from one of the gates `from` to one of the gates `to`, or
+// None.
+pub function (h: Hierarchy) route(from: [Gate], to: [Gate]): Option[Found] {
+  let (a, b) = (side(from), side(to));
+  let (best, top) = (FAR, -1);
+  let forth = true;
+  while a.heap.len() > 0 || b.heap.len() > 0 {
+    let near = top_of(a.heap).min(top_of(b.heap));
+    if (near >> 32) as i32 >= best {
+      break;
+    }
+    forth = top_of(a.heap) <= top_of(b.heap);
+    let v = near as i32;
+    let sum = a.costs.get(v).unwrap_or(FAR) as i64 + b.costs.get(v).unwrap_or(FAR) as i64;
+    if sum < best as i64 {
+      best = sum as i32;
+      top = v;
+    }
+    if forth {
+      a = a.step(h, UP);
+    } else {
+      b = b.step(h, DOWN);
+    }
+  }
+  if top < 0 { None } else { Some(h.unpacked(a.from, b.from, best, top)) }
+}
+
+// The node that has the link `i`.
+function (h: Hierarchy) owner(i: i32): i32 {
+  let (low, high) = (0, h.starts.len() - 1);
+  while high - low > 1 {
+    let middle = (low + high) / 2;
+    if h.starts[middle] <= i {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  low
+}
+
+// The link of `v` to `w` in the direction `way`.
+function (h: Hierarchy) link(v: i32, w: i32, way: i32): i32 {
+  for i in h.starts[v]..h.starts[v + 1] {
+    if h.ends[i] == w && (h.ways[i] & way) != 0 {
+      return i;
+    }
+  }
+  -1
+}
+
+// Adds the edges of the link `i` in the direction `way`.
+function (h: Hierarchy) with_edges(own out: i32[], i: i32, way: i32): i32[] {
+  let middle = h.mids[i];
+  if middle < 0 {
+    return out.append(-1 - middle);
+  }
+  let (low, high) = (h.owner(i), h.ends[i]);
+  let (a, b) = if way == UP { (low, high) } else { (high, low) };
+  h.with_edges(h.with_edges(out, h.link(middle, a, DOWN), DOWN), h.link(middle, b, UP), UP)
+}
+
+// The route over the node `top` from the links of the two sides.
+function (h: Hierarchy) unpacked(up: Map[i32, i32], down: Map[i32, i32], cost: i32, top: i32): Found {
+  let climb: i32[] = [];
+  let first = top;
+  let i = up.get(top).unwrap_or(-1);
+  while i >= 0 {
+    climb = climb.append(i);
+    first = h.owner(i);
+    i = up.get(first).unwrap_or(-1);
+  }
+  let edges: i32[] = [];
+  for k in 0..climb.len() {
+    edges = h.with_edges(edges, climb[climb.len() - 1 - k], UP);
+  }
+  let last = top;
+  i = down.get(top).unwrap_or(-1);
+  while i >= 0 {
+    edges = h.with_edges(edges, i, DOWN);
+    last = h.owner(i);
+    i = down.get(last).unwrap_or(-1);
+  }
+  Found { cost: cost, edges: edges, first: first, last: last }
+}

@@ -6,10 +6,12 @@ import "std/android/gl";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/location";
+import "std/android/service";
 import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/app";
 import "std/android/ui/painter";
+import "std/android/voice";
 import "std/clock";
 import "std/f64";
 import "std/i64";
@@ -18,6 +20,7 @@ import "std/log";
 import "std/option";
 import "std/utf8";
 import "./archive";
+import "./journey";
 import "./look";
 import "./map";
 import "./stage";
@@ -56,6 +59,93 @@ pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): () {
 
 @jni("dev.fern.map.Where", "void onStatusChanged(java.lang.String, int, android.os.Bundle)")
 pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): () {}
+
+const DRIVE: string = "dev.fern.map.Drive";
+
+// The foreground service that keeps the fixes and the voice on during a drive,
+// while the window of the app is away.
+@jni("dev.fern.map.Drive extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
+pub function drive_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+  0 as usize
+}
+
+@jni("dev.fern.map.Drive", "int onStartCommand(android.content.Intent, int, int)")
+pub function drive_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+  service.command(env, thiz, intent, notice("The app shows the way."))
+}
+
+function notice(text: string): service.Notice {
+  service.Notice { channel: "drive", channel_name: "The way of a trip", title: "Fern Map", text: text, action: "", stop: "End", unlock: false }
+}
+
+const NOTIFY: string = "android.permission.POST_NOTIFICATIONS";
+
+// The notification of the drive, and the voice. `text` is that of the
+// notification, or "" with no drive. `words` wait for the voice, which needs some
+// time at its start.
+struct Guide { text: Cell[string], voice: Cell[Option[voice.Voice]], ready: Cell[bool], words: Cell[string] }
+
+function guide(): Guide {
+  Guide { text: cell_new(""), voice: cell_new(None), ready: cell_new(false), words: cell_new("") }
+}
+
+// Starts the drive with its first text, gives the notification the next text, or
+// ends the drive.
+function (g: Guide) drive(ctx: usize, text: Option[string]): () {
+  let old = g.text.get();
+  let next = text.unwrap_or("");
+  if next == old {
+    return;
+  }
+  g.text.set(next);
+  if next == "" {
+    service.stop(ctx, DRIVE);
+    android.keep_screen_on(ctx, false);
+    return;
+  }
+  if old != "" {
+    service.update(ctx, DRIVE, notice(next));
+    return;
+  }
+  if android.sdk_version(ctx) >= 33 && !android.has_permission(ctx, NOTIFY) {
+    android.request_permissions(ctx, [NOTIFY]);
+  }
+  let started = service.start(ctx, DRIVE);
+  log.info(f"map: drive on {started}");
+  android.keep_screen_on(ctx, true);
+  if g.voice.get().is_none() {
+    g.voice.set(voice.new(ctx));
+  }
+}
+
+function (g: Guide) say(ctx: usize, text: string): () {
+  log.info("map: says " + text);
+  if !g.ready.get() {
+    g.words.set(text);
+    return;
+  }
+  if let Some(v) = g.voice.get() {
+    let _ = voice.say(ctx, v, text);
+  }
+}
+
+// The voice can speak now. The texts of the app are in English.
+function (g: Guide) speaks(ctx: usize): () {
+  g.ready.set(true);
+  if let Some(v) = g.voice.get() {
+    let _ = voice.set_language(ctx, v, "en");
+    if g.words.get() != "" {
+      let _ = voice.say(ctx, v, g.words.get());
+    }
+  }
+}
+
+function (g: Guide) close(ctx: usize): () {
+  g.drive(ctx, None);
+  if let Some(v) = g.voice.get() {
+    voice.close(ctx, v);
+  }
+}
 
 // The time between two fixes.
 const PERIOD_MS: i64 = 1000i64;
@@ -139,9 +229,21 @@ function watched(w: Watch, st: stage.Stage): Watch {
   Watch { started: started, first: now, last: now, frames: 0, worst: 0i64 }
 }
 
-function system(e: android.Event): Option[map.Msg] {
+function system(ctx: usize, g: Guide, e: android.Event): Option[map.Msg] {
   if let Some(location.Moved(f)) = location.event(e) {
-    return Some(map.Moved(f.latitude, f.longitude, f.accuracy as f64));
+    return Some(map.Moved(journey.Fix { latitude: f.latitude, longitude: f.longitude, metres: f.accuracy as f64, speed: f.speed as f64, heading: f.bearing as f64, ms: f.ms }));
+  }
+  if let Some(service.Stopped) = service.event(e) {
+    return Some(map.End);
+  }
+  match voice.event(e) {
+    Some(voice.Ready) => {
+      g.speaks(ctx);
+    },
+    Some(voice.Failed(why)) => {
+      log.warn("map: no voice: " + why.message());
+    },
+    Some(voice.Done) | None => {}
   }
   if let android.Posted(kind, level) = e {
     if kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN {
@@ -151,7 +253,7 @@ function system(e: android.Event): Option[map.Msg] {
   None
 }
 
-function device(ctx: usize, st: stage.Stage): map.Device {
+function device(ctx: usize, st: stage.Stage, g: Guide): map.Device {
   let listener: Cell[Option[location.Location]] = cell_new(None);
   map.Device {
     now: (): i64 => clock.monotonic_nanos(),
@@ -160,12 +262,15 @@ function device(ctx: usize, st: stage.Stage): map.Device {
     locate: (on: bool): bool => locate(ctx, listener, on),
     ask: (): () => location.ask(ctx, true),
     take: (): Option[(i32, string)] => sent(ctx),
+    say: (text: string): () => g.say(ctx, text),
+    drive: (text: Option[string]): () => g.drive(ctx, text),
     languages: android.languages(ctx),
     show: (l: look.Look): () => stage.show(st, l),
     show_regions: (fs: archive.MapFile[]): () => {
       stage.show_regions(st, fs);
       log.info(f"map: {fs.len()} map files");
     },
+    show_way: (points: i32[]): () => stage.show_way(st, points),
     trim: (): () => stage.trim(st),
     busy: (): bool => stage.busy(st),
   }
@@ -178,12 +283,13 @@ function maps_dir(ctx: usize): string {
 function app_main(ctx: usize): usize {
   let begin = clock.monotonic_nanos();
   let st = stage.new(stage.Source { world: world(ctx), regions: [] }, (): i64 => clock.monotonic_nanos(), (): text.Fonts => text.system(ctx, FAMILY, WEIGHTS), text.system_fallbacks(ctx, FAMILY));
-  let dev = device(ctx, st);
+  let g = guide();
+  let dev = device(ctx, st, g);
   let first = map.start(dev);
   stage.show_regions(st, map.files(first.regions));
   let p = map.program(dev);
   let inner = p.system;
-  let whole = p.with_system((e: android.Event): Option[map.Msg] => match system(e) {
+  let whole = p.with_system((e: android.Event): Option[map.Msg] => match system(ctx, g, e) {
     Some(m) => Some(m),
     None => inner(e),
   });
@@ -192,6 +298,7 @@ function app_main(ctx: usize): usize {
     watch.set(watched(watch.get(), st));
     stage.under(st, q)
   });
+  g.close(ctx);
   log.info("map: closed");
   0 as usize
 }

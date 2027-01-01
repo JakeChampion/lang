@@ -6,7 +6,8 @@ tiles, the decoder, the triangles, the letters and the gestures. The app uses
 no map library.
 
 The app has a map of the whole world with few details. A person adds a region
-with streets as a file.
+with streets as a file. In such a region, the app finds the way for a car, and
+it tells the driver each turn.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -35,10 +36,22 @@ The app needs Android 8 or later.
 | `paint.fern` | The meshes of the tiles on the GPU, and the order of a frame. |
 | `names.fern` | The names that have room on the window, and the places of their letters. |
 | `room.fern` | The boxes that the names take. |
-| `marks.fern` | The blue dot and the pin. |
+| `marks.fern` | The blue dot, the arrow of a car and the pin. |
+| `line.fern` | The line of a trip. |
 | `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
 | `places.fern` | The search. |
 | `store.fern` | The directory with the map files of the app. |
+| `roads.fern` | The roads of one tile, cut at the places where they meet. |
+| `graph.fern` | The roads of all the tiles of a file as one graph. |
+| `hierarchy.fern` | The order of the nodes of the graph, and the search for the fastest way. |
+| `trip.fern` | The times of the roads, and a route from one place on a road to another. |
+| `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
+| `roadfile.fern` | The file with the graph of a map file. |
+| `track.fern` | The road that a car is on, from its last fixes. |
+| `drive.fern` | The place of the car on its trip, and the words of the voice. |
+| `journey.fern` | The states of a trip, and the work that finds it. |
+| `panel.fern` | The rows of a trip on the screen. |
+| `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
 
 These modules of the standard library do the work:
 
@@ -76,6 +89,37 @@ longitude, such as `51.5, -0.12`.
 
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
+
+## Routes
+
+`Route` is on the card of a place. It finds the fastest way for a car from the
+place of the phone. The map shows the line of the trip, and the card shows its
+time and its length. `Steps` shows all the turns. `Start` begins the drive:
+
+- The map leans and turns with the car. It shows more of the road when the car
+  goes fast.
+- A voice says each turn two times: some time before it, and then just before
+  it. The texts are in English.
+- A notification shows the next turn. A foreground service keeps the fixes and
+  the voice on while the window is away or the screen is off.
+- When the car leaves the way, the app finds a new one from the road of the car.
+
+All this is work of the phone, with no network. The roads come from the vector
+tiles of the region, because the app has no other data of them. A tile is made
+for the eye. Two roads that meet can have no common point in it. A road that
+goes into the next tile can have two places on the edge between the two.
+`roads.fern` and `graph.fern` find these places and join the roads.
+
+The graph is a contraction hierarchy (Geisberger and others, 2008). The first
+route in a region makes the graph of the region. The app then keeps it in a file
+next to the map file, and the next routes only read it.
+
+The fixes of a phone are often nearer to a different street than to the street
+of the car. `track.fern` compares the last 12 fixes with the roads, and it takes
+the most probable series of roads (a hidden Markov model, Newson and Krumm,
+2009). `route_test.fern` simulates a drive with errors in the fixes. The app
+found the right street for all 107 fixes, and the nearest street was right for
+57 of them.
 
 ## Add a region
 
@@ -120,6 +164,17 @@ are not times of a phone.
 | Read the places, at the first letter of a search | 3 to 5 ms |
 | Search for `p`, `san` and `paris` | 0.7 ms, 0.9 ms and 3.4 ms |
 
+The roads of a region come from its tiles of the zoom 14 or 15:
+
+| Region | Map file | Tiles | Roads in the graph | Make the graph | Its file | Read the file |
+|---|---|---|---|---|---|---|
+| The middle of London | 8 MB | 56 | 76,191 | 0.3 s | 3.9 MB | 6 ms |
+| Amsterdam, Utrecht, Den Haag and Rotterdam | 209 MB | 6992 | 1,227,394 | 9 to 11 s | 68 MB | 75 to 82 ms |
+
+To make the larger graph needs 240 MB of memory. In this region, 970 searches
+between random places took 0.1 ms on average, and 0.44 ms at most. The full trip from Amsterdam to Den Haag, with its line and its steps,
+takes 3.2 ms.
+
 All the tiles of the world have 929,477 triangles, and they need 22 MB on the GPU.
 The app makes a large tile in steps, over more than one frame. It frees the
 tiles that it did not use when they need more than 128 MB. The APK for arm64
@@ -145,15 +200,22 @@ The second line comes at the start of the next movement.
 | `build_test.fern` | The land and the sea at their places, the languages of the names, damaged tiles, and the room of the names. |
 | `places_test.fern` | The search. |
 | `map_test.fern` | The app on a simulated phone. |
-| `gpu_test.fern` | The pixels of the map, with the OpenGL ES of Mesa. |
+| `hierarchy_test.fern` | The fastest ways, against a plain search on random graphs. |
+| `route_test.fern` | The roads of a tile, the trips and their steps, the file of the roads, the road of a car, and a drive. |
+| `gpu_test.fern` | The pixels of the map and of the line of a trip, with the OpenGL ES of Mesa. |
 
 `emulator_check.py` drives the APK on an emulator. It moves the map and
 searches for a town. It then sets the place of the phone with `adb emu geo fix`,
-and gives the app a map file.
+and gives the app a map file. At the end it drives in the town of the tests, and the
+voice must read the next turn.
 
 ## What it does not have
 
-- A route from one place to another, and the instructions for it.
+- Forbidden turns and speed limits. The tiles do not have them, so a route can
+  take a turn that a sign forbids. Obey the signs.
+- The time of a turn or of a traffic light in the time of a trip.
+- Routes for a bicycle or on foot, and the traffic.
+- Instructions in a language that is not English.
 - A search in the names of a region, such as its streets.
 - Icons for the points of interest. The map shows their names.
 - Terrain, satellite pictures and 3D buildings.

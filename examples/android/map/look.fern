@@ -2,9 +2,11 @@
 import "core/cmp";
 import "./camera";
 
-// The place of the phone. `metres` is the radius in which it is.
+// The place of the phone. `metres` is the radius in which it is. `heading` is
+// the direction of a car on a trip as an angle, 0 for the east and more to the
+// right.
 @derive(cmp.Eq)
-pub struct Me { x: f64, y: f64, metres: f64 }
+pub struct Me { x: f64, y: f64, metres: f64, heading: Option[f64] }
 
 // The marks on the map: the place of the phone, and the pin of the place that
 // the person chose.

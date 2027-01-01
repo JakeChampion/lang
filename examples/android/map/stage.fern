@@ -15,6 +15,7 @@ import "std/i64";
 import "./archive";
 import "./build";
 import "./camera";
+import "./line";
 import "./look";
 import "./marks";
 import "./names";
@@ -31,12 +32,15 @@ struct Kept { ready: paint.Ready, used: i64 }
 // The programs and the letters, which the GPU keeps for one context.
 struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes }
 
+// The points of the trip, and its line on the GPU.
+struct Way { points: i32[], line: Option[line.Line] }
+
 // The tile that the last frame did not complete.
 struct Work { tile: camera.Tile, job: build.Job }
 
 // `missing` has the tiles that no region has. `bytes` is the size of the
 // tiles on the GPU. `busy` is true while the window needs one more frame.
-struct Show { source: Source, look: Option[look.Look], tools: Option[Tools], work: Option[Work], tiles: Map[i64, Kept], missing: Map[i64, bool], memory: names.Memory, bytes: i64, frame: i64, last: i64, busy: bool, count: i32 }
+struct Show { source: Source, look: Option[look.Look], tools: Option[Tools], work: Option[Work], tiles: Map[i64, Kept], missing: Map[i64, bool], memory: names.Memory, bytes: i64, frame: i64, last: i64, busy: bool, count: i32, way: Way }
 
 pub struct Stage { show: Cell[Show], now: () => i64, fonts: () => text.Fonts, find: (i32, i32) => fonts.Found[] }
 
@@ -53,7 +57,7 @@ pub const WORLD_ZOOM: i32 = 5;
 // The state for the cell while a function has the true state. That function
 // then changes the state and makes no copy of it.
 function empty(): own Show {
-  Show { source: Source { world: None, regions: [] }, look: None, tools: None, work: None, tiles: map_new(8), missing: map_new(8), memory: names.memory(), bytes: 0i64, frame: 0i64, last: 0i64, busy: false, count: 0 }
+  Show { source: Source { world: None, regions: [] }, look: None, tools: None, work: None, tiles: map_new(8), missing: map_new(8), memory: names.memory(), bytes: 0i64, frame: 0i64, last: 0i64, busy: false, count: 0, way: Way { points: [], line: None } }
 }
 
 // A stage with the archives `source`. `now` is a clock in ns, and `fonts`
@@ -97,10 +101,25 @@ pub function show_regions(st: Stage, regions: archive.MapFile[]): () {
   st.show.set(Show { ...s, source: Source { world: s.source.world, regions: regions }, missing: map_new(128), busy: true });
 }
 
+// The map shows the line of a trip through these points from now on, or no line
+// for no points.
+pub function show_way(st: Stage, points: i32[]): () {
+  let s = bare(st.show.replace(empty()));
+  st.show.set(Show { ...s, way: Way { points: points, line: None }, busy: true });
+}
+
+// The state with no line on the GPU.
+function bare(own s: Show): Show {
+  if let Some(l) = s.way.line {
+    line.free(l);
+  }
+  Show { ...s, way: Way { points: s.way.points, line: None } }
+}
+
 // Gives the memory of the GPU back. The next frame makes its tiles and its
 // letters again.
 pub function trim(st: Stage): () {
-  let s = freed(st.show.replace(empty()));
+  let s = bare(freed(st.show.replace(empty())));
   if let Some(t) = s.tools {
     t.mesh.close();
     t.letters.close();
@@ -169,7 +188,7 @@ function (own s: Show) with_step(t: camera.Tile, groups: style.Group[], tag: str
 
 // Reads the tile `t`.
 function (own s: Show) started(t: camera.Tile): Show {
-  let Show { source, look, tools, work: _old, tiles, missing, memory, bytes, frame, last, busy, count } = s;
+  let Show { source, look, tools, work: _old, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let (next, data) = source.tile(t);
   let work: Option[Work] = None;
   if data.is_none() && t.z > WORLD_ZOOM {
@@ -177,12 +196,12 @@ function (own s: Show) started(t: camera.Tile): Show {
   } else {
     work = Some(Work { tile: t, job: build.start(data.unwrap_or([])) });
   }
-  Show { source: next, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count }
+  Show { source: next, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
 // Does one step of the tile that is not complete.
 function (own s: Show) continued(groups: style.Group[], tag: string): Show {
-  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count } = s;
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let next: Option[Work] = None;
   if let Some(w) = work {
     let Work { tile, job } = w;
@@ -194,7 +213,7 @@ function (own s: Show) continued(groups: style.Group[], tag: string): Show {
       next = Some(Work { tile: tile, job: job.step(groups, tile.z, tag) });
     }
   }
-  Show { source: source, look: look, tools: tools, work: next, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count }
+  Show { source: source, look: look, tools: tools, work: next, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
 // The tiles that draw `t` now: the tile itself, or the nearest tile above it,
@@ -231,7 +250,7 @@ function (own s: Show) evicted(): Show {
   if s.bytes <= BUDGET {
     return s;
   }
-  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count } = s;
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let old = cmp.sort_by(tiles.entries().filter((e: (i64, Kept)): bool => e.1.used < frame), (a: (i64, Kept), b: (i64, Kept)): i32 => if a.1.used < b.1.used { -1 } else if a.1.used > b.1.used { 1 } else { 0 });
   for e in old {
     if bytes > BUDGET {
@@ -240,7 +259,7 @@ function (own s: Show) evicted(): Show {
       tiles = tiles.remove(e.0);
     }
   }
-  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count }
+  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
 // The tile that the last frame did not complete, when the window still needs
@@ -282,19 +301,22 @@ function (own s: Show) gathered(st: Stage, l: look.Look): (Show, paint.Shown[]) 
 
 // Notes that the frame uses a tile.
 function (own s: Show) touched(key: i64): Show {
-  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count } = s;
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   if let Some(k) = tiles.get(key) {
     if k.used != frame {
       tiles = tiles.insert(key, Kept { ready: k.ready, used: frame });
     }
   }
-  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count }
+  Show { source: source, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
 // The state with its tools for the context. A new context has no tile and no
 // letter of the context before it.
 function (own s: Show) equipped(st: Stage, fresh: bool): Show {
-  let out = if fresh { Show { ...s, tools: None, tiles: map_new(128), bytes: 0i64, memory: names.memory() } } else { s };
+  let out = if fresh { Show { ...s, tools: None, tiles: map_new(128), bytes: 0i64, memory: names.memory(), way: Way { points: s.way.points, line: None } } } else { s };
+  if out.way.line.is_none() && out.way.points.len() > 0 {
+    out = Show { ...out, way: Way { points: out.way.points, line: Some(line.line(out.way.points)) } };
+  }
   if out.tools.is_some() {
     return out;
   }
@@ -329,14 +351,17 @@ pub function draw_map(st: Stage, c: gl.Canvas, l: look.Look, fresh: bool): () {
 
 // Draws the tiles and then the names.
 function (own s: Show) painted(c: gl.Canvas, l: look.Look, shown: paint.Shown[], ms: f64, find: (i32, i32) => fonts.Found[]): Show {
-  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count } = s;
+  let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let Some(t) = tools else {
-    return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0 };
+    return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0, way: way };
   };
   let Tools { mesh, letters, shapes } = t;
   paint.frame(c, mesh, l.cam, l.view, shown, l.dark, l.density);
+  if let Some(trip) = way.line {
+    line.paint(c, mesh, trip, l.cam, l.view, l.density);
+  }
   let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, shown, l.dark, l.density, ms.min(50.0), find);
   ls.draw(c, batch);
   marks.draw_all(c, mesh, shapes, l.marks, l.cam, l.view, l.density);
-  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen) }
+  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
 }

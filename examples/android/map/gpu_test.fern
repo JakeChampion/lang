@@ -16,6 +16,7 @@ import "std/result";
 import "std/truetype";
 import "./archive";
 import "./camera";
+import "./graph";
 import "./look";
 import "./stage";
 import "./style";
@@ -87,6 +88,7 @@ function seas(f: draw.Frame, l: look.Look): bool {
 // 3. The same is true for a dark map that leans.
 // 4. The place of the phone and the pin show.
 // 5. The map is the same after the system took the memory.
+// 6. The line of a trip and the arrow of the car show, and the line goes away.
 pub function check(): i32 {
   let Some(c) = gl.open_offscreen(W, H) else {
     return 0;
@@ -104,7 +106,7 @@ pub function check(): i32 {
   out = 10 * out + (if seas(second, night) { 1 } else { 0 });
   let (mx, my) = camera.place_of(0.0, 44.0);
   let (px, py) = camera.place_of(-6.0, 45.5);
-  let marked = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 90000.0 }), pin: Some((px, py)) } };
+  let marked = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 90000.0, heading: None }), pin: Some((px, py)) } };
   let third = picture(st, c, marked, false, "marks");
   let s = day.cam.spot(day.view, px, py);
   let red = third.pixel(s.x as i32, (s.y - 12.0 * DENSITY) as i32);
@@ -112,7 +114,20 @@ pub function check(): i32 {
   stage.trim(st);
   let fourth = picture(st, c, day, false, "again");
   out = 10 * out + (if testkit.differ(first, fourth, 3) < 200 { 1 } else { 0 });
-  for f in [first, second, third, fourth] {
+  let world_at = (longitude: f64, latitude: f64): i32[] => {
+    let (x, y) = camera.place_of(longitude, latitude);
+    [(x * graph.WORLD) as i32, (y * graph.WORLD) as i32]
+  };
+  stage.show_way(st, world_at(-6.0, 45.5).concat(world_at(0.0, 44.0)).concat(world_at(2.0, 47.0)));
+  let drive = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 0.0, heading: Some(0.0) }), pin: None } };
+  let fifth = picture(st, c, drive, false, "way");
+  let blue = draw.rgb(74, 144, 255);
+  let between = (my + camera.place_of(0.0, 47.0).1) / 2.0;
+  let on = shows(fifth, day, 1.0, camera.degrees_of(0.0, between).1, blue);
+  stage.show_way(st, []);
+  let sixth = picture(st, c, day, false, "no-way");
+  out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && testkit.differ(first, sixth, 3) < 200 { 1 } else { 0 });
+  for f in [first, second, third, fourth, fifth, sixth] {
     draw.release(f);
   }
   out

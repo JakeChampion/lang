@@ -6,14 +6,20 @@ import "std/f64";
 import "std/filesystem";
 import "std/i32";
 import "std/i64";
+import "std/option";
 import "std/result";
 import "std/test";
 import "std/truetype";
 import "./archive";
 import "./camera";
+import "./graph";
+import "./journey";
 import "./look";
 import "./map";
+import "./drive";
+import "./guide";
 import "./places";
+import "./town";
 
 const MS: i64 = 1000000i64;
 
@@ -22,10 +28,10 @@ function dir(): string {
 }
 
 // What the phone has and what the app told it.
-struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32] }
+struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32] }
 
 function phone(): Phone {
-  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0) }
+  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0) }
 }
 
 function device(p: Phone): map.Device {
@@ -39,6 +45,9 @@ function device(p: Phone): map.Device {
     },
     ask: (): () => p.asked.set(p.asked.get() + 1),
     take: (): Option[(i32, string)] => p.sent.replace(None),
+    say: (text: string): () => p.said.set(p.said.get() + text + "\n"),
+    drive: (text: Option[string]): () => p.notice.set(text.unwrap_or("")),
+    show_way: (points: i32[]): () => p.way.set(points.len()),
     languages: ["de-CH"],
     show: (_l: look.Look): () => {},
     show_regions: (fs: archive.MapFile[]): () => p.shown.set(fs.len()),
@@ -64,6 +73,11 @@ function fonts(): text.Fonts {
   text.from_faces(faces, [400, 500, 700])
 }
 
+// A fix of a phone that does not move.
+function fix(latitude: f64, longitude: f64): map.Msg {
+  map.Moved(journey.Fix { latitude: latitude, longitude: longitude, metres: 12.0, speed: 0.0, heading: 0.0, ms: 0i64 })
+}
+
 // Another app sends the file `name` of the assets.
 function send_file(p: Phone, name: string): () {
   if let Ok(r) = filesystem.reader(dir() + "/assets/" + name) {
@@ -86,6 +100,35 @@ function rest(own s: sim.Sim[map.Model, map.Msg], p: Phone): sim.Sim[map.Model, 
     n += 1;
   }
   t
+}
+
+// An app with the map of a small town, and the card of the place at E9 and S17.
+// The phone is at E3 and S2.
+function in_town(p: Phone): sim.Sim[map.Model, map.Msg] {
+  let path = p.dir + "/../fern-map-town.pmtiles";
+  if let Ok(w) = filesystem.writer(path) {
+    let _ = w.write_bytes(town.file());
+    let _ = w.close();
+  }
+  let s = app(p);
+  if let Ok(r) = filesystem.reader(path) {
+    p.sent.set(Some((r.fd, "town.pmtiles")));
+  }
+  s = rest(sim.jobs_done(sim.event(s, android.Resume)), p);
+  let _ = filesystem.remove(path);
+  let (longitude, latitude) = degrees(town.corner(17), town.corner(9));
+  s = sim.type_in(sim.tap(s, "Search"), "search", f"{latitude}, {longitude}");
+  rest(sim.enter(s), p)
+}
+
+function degrees(x: f64, y: f64): (f64, f64) {
+  camera.degrees_of(x / graph.WORLD, y / graph.WORLD)
+}
+
+// A fix at the time `second` of a car that goes to `heading`.
+function drive_fix(x: f64, y: f64, heading: f64, second: i32): map.Msg {
+  let (longitude, latitude) = degrees(x, y);
+  map.Moved(journey.Fix { latitude: latitude, longitude: longitude, metres: 5.0, speed: 10.0, heading: heading, ms: second as i64 * 1000i64 })
 }
 
 // The app after one finger went to the left.
@@ -200,17 +243,17 @@ function main(): i32 {
     if !p.fixes.get() {
       return test.fail("no fixes");
     }
-    s = rest(sim.send(s, map.Moved(52.5, 13.4, 12.0)), p);
+    s = rest(sim.send(s, fix(52.5, 13.4)), p);
     if !near(middle(s), 13.4, 52.5) || zoom(s) < 14.9 {
       return test.fail(f"the first fix: {middle(s).0} {middle(s).1}");
     }
-    s = rest(sim.send(s, map.Moved(52.51, 13.41, 12.0)), p);
+    s = rest(sim.send(s, fix(52.51, 13.41)), p);
     if !near(middle(s), 13.41, 52.51) {
       return test.fail("the second fix");
     }
     s = swiped(s, p);
     let (longitude, _) = middle(s);
-    s = rest(sim.send(s, map.Moved(52.6, 13.5, 12.0)), p);
+    s = rest(sim.send(s, fix(52.6, 13.5)), p);
     held((middle(s).0 - longitude).abs() < 1.0e-9, "a map that the person moved goes back")
   });
   r = r.it("the fixes stop with the app and start again", (): test.TestOutcome => {
@@ -273,6 +316,67 @@ function main(): i32 {
     let at = middle(s);
     let again = rest(sim.relaunch(sim.event(s, android.Pause), map.start(device(p))), p);
     held(near(middle(again), at.0, at.1), f"{middle(again).0} {middle(again).1}")
+  });
+  r = r.it("a route goes from the phone to the place", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.tap(in_town(p), "Route");
+    if !p.fixes.get() || !sim.shows(s, "The app waits for the place of the phone.") {
+      return test.fail("no wait");
+    }
+    s = sim.send(s, drive_fix(town.corner(2), town.corner(3), 180.0, 0));
+    s = rest(sim.jobs_done(s), p);
+    // 14 blocks with a secondary street and 6 with another one.
+    if !sim.shows(s, "1.0 km") || p.way.get() == 0 {
+      return test.fail("no trip");
+    }
+    s = sim.tap(s, "Steps");
+    if !sim.shows(s, "Turn left onto E9") || !sim.shows(s, "You arrive") {
+      return test.fail("the steps");
+    }
+    s = sim.tap(sim.back(s), "Close");
+    held(p.way.get() == 0 && filesystem.entries(p.dir).unwrap_or([]).len() == 2, "the line")
+  });
+  r = r.it("a drive speaks, goes on without the window, and finds a new way", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.send(sim.tap(in_town(p), "Route"), drive_fix(town.corner(2), town.corner(3), 180.0, 0));
+    s = sim.tap(rest(sim.jobs_done(s), p), "Start");
+    for i in 1..6 {
+      s = rest(sim.send(s, drive_fix(town.corner(2), town.corner(3) + 33.0 * (i as f64), 180.0, i)), p);
+    }
+    if !sim.shows(s, "Turn left onto E9") || !p.said.get().starts_with("In ") || p.notice.get() == "" {
+      return test.fail("the next step: " + p.said.get());
+    }
+    if (s.shell.app.cam.turn.abs() - 3.14159).abs() > 0.01 {
+      return test.fail(f"the map turned by {s.shell.app.cam.turn}");
+    }
+    s = sim.event(s, android.Pause);
+    if !p.fixes.get() {
+      return test.fail("the fixes stopped");
+    }
+    // The car turns into E5, which is not on the way.
+    for i in 0..8 {
+      s = sim.send(s, drive_fix(town.corner(2) + 33.0 * (i as f64), town.corner(5), 90.0, 6 + i));
+    }
+    s = sim.jobs_done(s);
+    let journey.Driving(d) = s.shell.app.journey.stage else {
+      return test.fail("no new way");
+    };
+    if d.trip.steps[0].name != "E5" {
+      return test.fail("the new way starts on " + d.trip.steps[0].name);
+    }
+    // The car drives the rest.
+    let t = d.trip;
+    for i in 1..t.points.len() / 2 {
+      let (x, y) = (t.points[2 * i] as f64, t.points[2 * i + 1] as f64);
+      s = sim.send(s, drive_fix(x, y, 90.0, 14 + 4 * i));
+    }
+    held(p.said.get().ends_with("You arrive.\n") && p.notice.get() == "" && !s.shell.app.journey.drives(), p.said.get())
+  });
+  r = r.it("a place on no map file has no route", (): test.TestOutcome => {
+    let p = phone();
+    let s = sim.send(sim.tap(in_town(p), "Route"), fix(52.5, 13.4));
+    s = sim.jobs_done(s);
+    held(sim.texts(s).join(" ").contains("No map file has the streets from here to this place."), sim.texts(s).join(" / "))
   });
   r = r.it("the credit of a file has no marks of HTML", (): test.TestOutcome => {
     let text = "<a href=\"https://www.openstreetmap.org/copyright\">&copy; OpenStreetMap</a> contributors";

@@ -16,8 +16,9 @@ const SHORTEST: f64 = 250.0;
 const LONGEST: f64 = 2800.0;
 
 // `long` is the length of the path, and `ms` is its time. `dx` and `dy` go from
-// the first place to the last one, and `far` is their length.
-pub struct Flight { from: camera.Camera, to: camera.Camera, since: i64, ms: f64, long: f64, dx: f64, dy: f64, far: f64 }
+// the first place to the last one, and `far` is their length. An `even` flight
+// has the same speed from the start to the end.
+pub struct Flight { from: camera.Camera, to: camera.Camera, since: i64, ms: f64, long: f64, dx: f64, dy: f64, far: f64, even: bool }
 
 // The part of the map that the window shows at a zoom.
 function span(v: camera.View, zoom: f64): f64 {
@@ -52,7 +53,13 @@ pub function flight(v: camera.View, from: camera.Camera, to: camera.Camera, now:
     let (_, _, r0, r1) = ends(v, from, end, far);
     (r1 - r0).abs() / CURVE
   };
-  Flight { from: from, to: end, since: now, ms: (long / SPEED * 1000.0).max(SHORTEST).min(LONGEST), long: long, dx: dx, dy: dy, far: far }
+  Flight { from: from, to: end, since: now, ms: (long / SPEED * 1000.0).max(SHORTEST).min(LONGEST), long: long, dx: dx, dy: dy, far: far, even: false }
+}
+
+// A flight of `ms` milliseconds with the same speed, for a camera that follows a
+// car.
+pub function glide(v: camera.View, from: camera.Camera, to: camera.Camera, now: i64, ms: f64): Flight {
+  Flight { ...flight(v, from, to, now), ms: ms, even: true }
 }
 
 // The camera at the time `now`, and whether the flight is at its end.
@@ -62,7 +69,7 @@ pub function (f: Flight) at(v: camera.View, now: i64): (camera.Camera, bool) {
     return (f.to, true);
   }
   let part = t.max(0.0);
-  let eased = part * part * (3.0 - 2.0 * part);
+  let eased = if f.even { part } else { part * part * (3.0 - 2.0 * part) };
   let (way, zoom) = f.along(v, eased);
   let turn = f.from.turn + camera.wrapped(f.to.turn - f.from.turn) * eased;
   (camera.Camera { x: f.from.x + f.dx * way, y: f.from.y + f.dy * way, zoom: zoom, turn: turn, lean: f.from.lean + (f.to.lean - f.from.lean) * eased }.held(v), false)

@@ -31,16 +31,30 @@ func TestAndroidMapBuild(t *testing.T) {
 }
 
 // map_test.fern runs the app on a simulated phone: the search, the gestures,
-// the buttons, the place of the phone, a map file of another app, and the last
-// place after a restart.
+// the buttons, the place of the phone, a map file of another app, the last place
+// after a restart, and a drive from its question to its end.
 func TestAndroidMapApp(t *testing.T) {
 	runAppSuite(t, mapApp, "map_test.fern")
 }
 
+// route_test.fern checks the routes on a small town: the meeting places of the
+// streets, the trips with their steps, the roads in a file, the street of a fix,
+// and a drive that leaves its way.
+func TestAndroidMapRoute(t *testing.T) {
+	runAppSuite(t, mapApp, "route_test.fern")
+}
+
+// hierarchy_test.fern compares the shortest routes of the contraction hierarchy
+// with those of a plain search, on random graphs.
+func TestAndroidMapHierarchy(t *testing.T) {
+	runAppSuite(t, mapApp, "hierarchy_test.fern")
+}
+
 // gpu_test.fern draws the map with Mesa: the sea, the land and the names, a
-// dark map that leans, the marks, and the map after the system took the memory.
+// dark map that leans, the marks, the map after the system took the memory, and
+// the line of a trip.
 func TestAndroidMapGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/map/gpu_test.fern", "11111")
+	runGLCheck(t, "examples/android/map/gpu_test.fern", "111111")
 }
 
 // fern -apk builds the map from the [android] table of its fern.toml: the
@@ -69,12 +83,12 @@ func TestAndroidMapApk(t *testing.T) {
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.map", "Fern Map", "dev.fern.map.Main", "android.intent.action.VIEW", "application/vnd.pmtiles", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"} {
+	for _, s := range []string{"dev.fern.map", "Fern Map", "dev.fern.map.Main", "android.intent.action.VIEW", "application/vnd.pmtiles", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "dev.fern.map.Drive", "android.permission.FOREGROUND_SERVICE_LOCATION"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	if n := bytes.Count(man, utf16le("android.permission.")); n != 2 {
-		t.Errorf("the manifest names %d permissions, want 2", n)
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 5 {
+		t.Errorf("the manifest names %d permissions, want 5", n)
 	}
 }
