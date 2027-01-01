@@ -513,6 +513,45 @@ function main(): i32 {
 	}
 }
 
+// A record with a finalizer in the frame has no release. The certifier counts
+// the drop of its parts as the release, so a lost drop and a second drop are
+// findings. The certifier walks a part of the loop of std/serve again, and the
+// record comes from outside that part.
+func TestSelfHostRcCertifyRecordInTheFrame(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, tc := range []struct{ name, fn, src string }{
+		{"lent", "f", `import "core/mem";
+struct G { n: i32, name: string }
+impl mem.Drop for G { function (self: Self) drop(): () { print(self.name); } }
+@noinline function read(g: G): i32 { return g.n + g.name.len(); }
+@noinline function f(n: i32): i32 { let g = G { n: n, name: "g" + n.to_string() }; return read(g); }
+function main(): i32 { return f(1); }
+`},
+		{"walked-in-part", "serve____serve_loop", `import "std/http";
+import "std/platform";
+import "std/serve";
+function main(): i32 {
+  return serve.exit_code(serve.supervise_shutdown(8080, serve.config(), (req: HttpRequest, plat: platform.Host): HttpResponse => http.ok("ok"), (reason: string): () => eprint(reason)));
+}
+`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(src, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+			if code != 0 {
+				t.Fatalf("mutate compile: exit %d\n%s", code, out)
+			}
+			m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants ` + tc.fn + ` refuted=(\d+) weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+			if m == nil || m[1] == "0" || m[2] != "0" {
+				t.Fatalf("mutants of %s: want one refuted and none missed, got %v", tc.fn, m)
+			}
+		})
+	}
+}
+
 // The drop of a tree walks its last child in a loop. The cursor is a phi of
 // the parameter and children, and a test against the parameter decides
 // whether to release it. A child is below the parameter, so it is not the

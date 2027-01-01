@@ -409,13 +409,14 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
   let want = if kind == LoseRetain { rcsigs.Retain } else { rcsigs.Release };
   let lits = literal_values(f);
   let dies = only_to_exit(f);
+  let defs = ssa.def_sites_of(f);
   let at_block: i32[] = [];
   let at_inst: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     let kept = kind != LoseRelease || !dies[bi];
     for ii in 0..insts.len() {
-      if kept && counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0]) {
+      if kept && (counting(insts[ii], g, want) || want == rcsigs.Release && rccertify.ends_frame_record(f, defs, insts[ii])) && !lits.contains(insts[ii].args[0]) {
         at_block = at_block.append(bi);
         at_inst = at_inst.append(ii);
       }
