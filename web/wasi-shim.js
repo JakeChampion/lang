@@ -27,6 +27,30 @@ class ExitSignal {
   }
 }
 
+// The exit code of a program that a trap stops, as wasmtime gives it.
+const TRAP_EXIT = 134;
+
+// trapReport is the text for a trap: its cause, and the functions of the
+// program that were open, with the innermost one first. A module has their
+// names only after a build with -g. It is "" for an error that is not a trap.
+// A browser reports a stack overflow as a RangeError or an InternalError.
+export function trapReport(e) {
+  if (!(e instanceof WebAssembly.RuntimeError) && !/call stack|recursion/.test(e.message)) return "";
+  const calls = trapCalls(e.stack ?? "");
+  return "trap: " + e.message + "\n" + (calls.length ? "backtrace:\n" + calls.map((name) => "  " + name + "\n").join("") : "");
+}
+
+// The frame of a named function in V8, Safari and Firefox, in that order.
+const WASM_FRAMES = [/^\s*at (?:async )?(.+) \(wasm:/, /wasm-function\[(\D.*)\]@/, /^([^@]+)@.*:wasm-function\[/];
+
+// The names of the functions of the Fern runtime start with "__fern_".
+function trapCalls(stack) {
+  return stack
+    .split("\n")
+    .map((line) => WASM_FRAMES.map((frame) => line.match(frame)).find((m) => m)?.[1])
+    .filter((name) => name && !name.startsWith("__fern_") && !name.startsWith("wasm-function["));
+}
+
 // runCoreWasm instantiates a preview-1 core module and runs its
 // `_start`, returning the captured stdout / stderr and the exit code.
 //
@@ -45,13 +69,14 @@ class ExitSignal {
 //
 // The exit code is the guest's own: the emitted `_start` ends in
 // proc_exit(main()), so a program that returns 20 reports 20 without
-// having to call exit() itself.
+// having to call exit() itself. A trap gives 134, and its report comes after
+// the stderr of the guest.
 //
 // A guest can also stay up and wait for its input, where `canSuspend` is
 // true. `opts.read` is then an async function that gives the next bytes of
 // stdin, or null at the end. The guest waits in fd_read until the promise
 // settles. `opts.onStdout` and `opts.onStderr` get each write when it
-// occurs, as bytes, and the result then holds none of them.
+// occurs, as bytes, and the result then holds only the report of a trap.
 export const canSuspend = typeof WebAssembly.Suspending === "function" && typeof WebAssembly.promising === "function";
 
 export async function runCoreWasm(module, opts = {}) {
@@ -239,7 +264,10 @@ export async function runCoreWasm(module, opts = {}) {
     if (e instanceof ExitSignal) {
       exitCode = e.code & 0xff;
     } else {
-      throw e;
+      const report = trapReport(e);
+      if (!report) throw e;
+      exitCode = TRAP_EXIT;
+      stderrChunks.push(encoder.encode(report));
     }
   }
 
