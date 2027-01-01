@@ -168,6 +168,16 @@ The median `plan` of `compiler/drivers/checker_check_run.fern` goes from 6,280 m
 A `fork` divides the huge pages of the parent into small pages: the parent goes from 536 MB of huge pages to 20 MB during `check`.
 A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. The CPU time of `plan` did not change, so the compiler does not do this.
 
+A trial on main `ca966e0136` divided the unit plans (`semlower.rows_planned`) between processes, as the lowering step does. The output was the same, and the time did not decrease.
+The plans are about 1.6 s of the self-build. The median total of five runs was 43,076 ms before and 43,839 ms after.
+One more `fork` at this point costs 770,000 page faults, 1.4 s of system time and 1.5 s of user time, because the processes copy each page on which they change a reference count.
+A step of `plan` must thus have much more than 1.6 s of work before its own workers are useful.
+
+With `-jobs 4`, one process runs for 22 s of the 45 s of a self-build. Almost all of that time is in `plan`.
+On the same computer, three separate compiles at the same time take as long as one, so the processors are not the limit.
+
+`perf record -e cpu-clock` gives the time of each function, where callgrind gives its instructions. They are not the same in `plan`, because its functions wait for memory: `NameIndex.find` is 1.9% of the instructions and 3.2% of the time.
+
 ## Quick builds
 
 `-quick` makes a compile faster and the program slower.
