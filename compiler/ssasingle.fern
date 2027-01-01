@@ -51,6 +51,76 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   if !has_f32_values(f) {
     return f;
   }
+  float_elements(single_chains(f))
+}
+
+// A read of 4 bytes of an array element that only an fs_from_bits or an
+// f32_from_bits reads is a load of an f32. A store of an fs_bits or an f32_bits
+// is a store of an f32. The value then stays in the float registers.
+function float_elements(f: ssa.SFunc): ssa.SFunc {
+  let defs = ssa.inst_defs(f);
+  let uses = ssa.use_counts(f);
+  let same = __alloc_i32(f.nvals);
+  // The access at the other end of the value becomes an access of an f32.
+  let float = __alloc_bool(f.nvals);
+  let found = false;
+  for blk in f.blocks {
+    for ins in blk.insts {
+      let v = element_bits(ins, defs, uses);
+      if v >= 0 {
+        found = true;
+        float = float.with(v, true);
+        let cast = if ins.kind_tag == ssa.UnaryIns { ins } else { defs[v] };
+        if cast.ir_kind == ir.FsFromBitsKind || cast.ir_kind == ir.FsBitsKind {
+          same = same.with(cast.result, cast.args[0] + 1);
+        }
+      }
+    }
+  }
+  if !found {
+    return f;
+  }
+  let blocks: ssa.SBlock[] = [];
+  for blk in f.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in blk.insts {
+      insts = insts.append(float_element(ins, float));
+    }
+    blocks = blocks.append(ssa.SBlock { ...blk, insts: insts });
+  }
+  without(ssa.SFunc { ...f, blocks: blocks }, same)
+}
+
+// The value that `ins` and an array access share as the bits of an f32, or -1.
+function element_bits(ins: ssa.SInst, defs: ssa.SInst[], uses: i32[]): i32 {
+  let n = defs.len();
+  if ins.kind_tag == ssa.UnaryIns && (ins.ir_kind == ir.FsFromBitsKind || ins.ir_kind == ir.F32FromBitsKind) && in_range(ins.args[0], n) {
+    let v = ins.args[0];
+    return if defs[v].kind_tag == ssa.ArrAtIns && ssa.mark_bits(defs[v].str) == 32 && uses[v] == 1 { v } else { -1 };
+  }
+  if ins.kind_tag == ssa.ArrStIns && ssa.mark_bits(ins.str) == 32 && in_range(ins.args[2], n) {
+    let v = ins.args[2];
+    let bits = defs[v].kind_tag == ssa.UnaryIns && (defs[v].ir_kind == ir.FsBitsKind || defs[v].ir_kind == ir.F32BitsKind);
+    return if bits && uses[v] == 1 { v } else { -1 };
+  }
+  -1
+}
+
+function float_element(ins: ssa.SInst, float: bool[]): ssa.SInst {
+  let n = float.len();
+  if ins.kind_tag == ssa.ArrAtIns && in_range(ins.result, n) && float[ins.result] || ins.kind_tag == ssa.ArrStIns && in_range(ins.args[2], n) && float[ins.args[2]] {
+    return ssa.SInst { ...ins, str: "f32" };
+  }
+  if ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.F32FromBitsKind && in_range(ins.args[0], n) && float[ins.args[0]] {
+    return unary(ir.FsWidenKind, ins.result, ins.args[0]);
+  }
+  if ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.F32BitsKind && in_range(ins.result, n) && float[ins.result] {
+    return unary(ir.FsNarrowKind, ins.result, ins.args[0]);
+  }
+  ins
+}
+
+function single_chains(f: ssa.SFunc): ssa.SFunc {
   f = without_rounds(f, exact_values(f));
   let defs = ssa.inst_defs(f);
   let plan = plan_of(f, defs);
@@ -169,9 +239,11 @@ function without_rounds(f: ssa.SFunc, exact: bool[]): ssa.SFunc {
       }
     }
   }
-  if !found {
-    return f;
-  }
+  if found { without(f, same) } else { f }
+}
+
+// The function with no definition of a value that `same` replaces.
+function without(f: ssa.SFunc, same: i32[]): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   for blk in f.blocks {
     let insts: ssa.SInst[] = [];

@@ -1728,7 +1728,7 @@ function ssa_mov_rr(s: asmcore.EmitState, dst: string, src: string): asmcore.Emi
 }
 
 function ssa_ldst(s: asmcore.EmitState, load: bool, reg: string, base: string, off: i32): asmcore.EmitState {
-  let size = if reg[0] == b'w' { 4 } else { 8 };
+  let size = if reg[0] == b'w' || reg[0] == b's' { 4 } else { 8 };
   if (off < -256 || off > 255) && (off < 0 || off % size != 0 || off / size > 4095) {
     return ssa_ldst_wide(s, load, reg, base, off);
   }
@@ -3657,13 +3657,18 @@ function ssa_release_entry(entry: ssaprepare.ReleaseEntry, lp: string, s: asmcor
 }
 
 // The register that holds the element that a store writes, or `scratch`. A
-// whole word can come from a float register.
+// whole word or an f32 can come from a float register.
 function ssa_stored_src(ins: ssa.SInst, reg_of: i32[], scratch: string): string {
   let v = ins.args[2];
-  if ssa.mark_bits(ins.str) == 0 && ssa_fhome(reg_of, v) != "" {
+  if ssa.float_mark(ins.str) && ssa_fhome(reg_of, v) != "" {
     return ssa_fhome(reg_of, v);
   }
   ssa_src(reg_of, v, scratch)
+}
+
+// The 4-byte form of `r`, a float register or a general register.
+function ssa_r4(r: string): string {
+  if ssa_is_d(r) { ssa_sreg(r) } else { ssa_wreg(r) }
 }
 
 function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
@@ -3770,7 +3775,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   }
   if ssa_elem_bytes(ins.str) == 4 {
     s = s.write("    add x5, " + a + ", " + b + ", lsl #2\n");
-    return ssa_ldst(s, false, ssa_wreg(c), "x5", 8);
+    return ssa_ldst(s, false, ssa_r4(c), "x5", 8);
   }
   if ssa_elem_bytes(ins.str) == 2 {
     s = s.write("    add x5, " + a + ", " + b + ", lsl #1\n");
@@ -3838,7 +3843,7 @@ function ssa_elem_write_at(s: asmcore.EmitState, mark: string, v: string, a: str
     return ssa_half(s, "strh", ssa_wreg(v), a, 8 + 2 * c);
   }
   if bytes == 4 {
-    return ssa_ldst(s, false, ssa_wreg(v), a, 8 + 4 * c);
+    return ssa_ldst(s, false, ssa_r4(v), a, 8 + 4 * c);
   }
   ssa_ldst(s, false, v, a, 8 + 8 * c)
 }
@@ -3909,10 +3914,11 @@ function ssa_half(s: asmcore.EmitState, op: string, reg: string, base: string, o
   s.write("    " + op + " " + reg + ", [" + base + ", " + scratch + "]\n")
 }
 
-// A 4-byte load into the 64-bit `d`, which `signed` extends with the sign.
+// A 4-byte load into the 64-bit `d`, which `signed` extends with the sign. An
+// f32 goes to the low 4 bytes of a float register.
 function ssa_load32(s: asmcore.EmitState, signed: bool, d: string, base: string, off: i32): asmcore.EmitState {
   if !signed {
-    return ssa_ldst(s, true, ssa_wreg(d), base, off);
+    return ssa_ldst(s, true, ssa_r4(d), base, off);
   }
   if off >= 0 && off % 4 == 0 && off / 4 <= 4095 {
     return s.write("    ldrsw " + d + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
@@ -5304,6 +5310,9 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     return ssa_store(reg_of, ins.result, d, s);
   }
   if k == ssa.LdScaledIns {
+    if ins.str == "f32" && ssa_fhome(reg_of, ins.result) != "" {
+      d = ssa_fhome(reg_of, ins.result);
+    }
     let shift = if ssa_elem_bytes(ins.str) == 2 { "1" } else { "2" };
     s = s.write("    " + ssa_sum_load(ins.str, d) + ", [" + a + ", " + ssa_src(reg_of, ins.args[1], "x5") + ", lsl #" + shift + "]\n");
     return ssa_store(reg_of, ins.result, d, s);
@@ -5324,14 +5333,14 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
       return s.write("    str " + fp + ", " + at + "\n");
     }
   }
-  let c = ssa_src(reg_of, ins.args[2], "x6");
+  let c = if ins.str == "f32" { ssa_stored_src(ins, reg_of, "x6") } else { ssa_src(reg_of, ins.args[2], "x6") };
   s = ssa_load(reg_of, ins.args[2], c, s);
   if k == ssa.StIdxIns {
     return s.write("    str " + c + ", " + at + "\n");
   }
   if ins.str != "" {
     let half = ssa_elem_bytes(ins.str) == 2;
-    return s.write("    " + (if half { "strh " } else { "str " }) + ssa_wreg(c) + ", [" + a + ", " + ssa_src(reg_of, ins.args[1], "x5") + ", lsl #" + (if half { "1" } else { "2" }) + "]\n");
+    return s.write("    " + (if half { "strh " } else { "str " }) + ssa_r4(c) + ", [" + a + ", " + ssa_src(reg_of, ins.args[1], "x5") + ", lsl #" + (if half { "1" } else { "2" }) + "]\n");
   }
   s.write("    strb " + ssa_wreg(c) + ", " + at + "\n")
 }
@@ -5381,8 +5390,8 @@ function ssa_sum_load(mark: string, d: string): string {
   if mark == "i32" {
     return "ldrsw " + d;
   }
-  if mark == "u32" {
-    return "ldr " + ssa_wreg(d);
+  if mark == "u32" || mark == "f32" {
+    return "ldr " + ssa_r4(d);
   }
   if mark == "i64" {
     return "ldr " + d;
