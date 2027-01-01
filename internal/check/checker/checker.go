@@ -11005,6 +11005,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"read_file":              "filesystem.read from \"std/filesystem\"",
 	"read_file_bytes":        "filesystem.read_bytes from \"std/filesystem\"",
 	"write_file":             "filesystem.write from \"std/filesystem\"",
+	"secret_map":             "secret.new from \"std/crypto/secret\"",
+	"secret_lock":            "secret.new from \"std/crypto/secret\"",
+	"secret_unmap":           "secret.new from \"std/crypto/secret\"",
 	"write_file_bytes":       "filesystem.write_bytes from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
@@ -18706,6 +18709,9 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
 	case *ast.BlockExpr:
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
+	case *ast.FieldAccess, *ast.Index:
+		locals, open := c.litTreeLocals(e, nil)
+		return open && len(locals) > 0 && c.readsLiteralPart(e)
 	}
 	return c.armReadsIntLitLocal(e)
 }
@@ -19497,8 +19503,8 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
 		if isCompositeType(hint) {
 			c.settleGenericCallByHint(ix, hint)
-			c.settleWholeElement(ix, hint)
 		}
+		c.settleWholeElement(ix, hint)
 	}
 	switch hn := hint.(type) {
 	case ast.NumberType:
@@ -20321,7 +20327,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 // literal can yield a float literal, where the read has the float type t.
 func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
 	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
-	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.openNumericArg(p) }) {
 		return
 	}
 	for _, p := range parts {
@@ -21313,8 +21319,10 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			}
 		}
 		// An integer literal local does not become a float, so the type
-		// argument that it binds stays an integer.
-		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] }) {
+		// argument that it binds stays an integer. The check of the instance
+		// reports a read of a literal beside a float.
+		beside := isFloat(call.TypeArgs[i])
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && c.readsLiteralPart(a)) }) {
 			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
 			continue
 		}

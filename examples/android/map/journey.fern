@@ -1,0 +1,198 @@
+// The trip of the person from the first question to the end: the search for a
+// way, the trip that waits for its start, and the drive.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/filesystem";
+import "std/math";
+import "std/option";
+import "std/result";
+import "std/i64";
+import "./archive";
+import "./camera";
+import "./drive";
+import "./graph";
+import "./guide";
+import "./roadfile";
+import "./track";
+import "./trip";
+
+// `Waiting` needs the place of the phone. `Looking` has a worker that looks for
+// a way.
+pub enum Stage {
+  Still,
+  Waiting,
+  Looking,
+  Failed(string),
+  Ready(guide.Trip),
+  Driving(drive.Drive),
+}
+
+// `to` is the place at the end, in parts of the world. `recent` has the last
+// fixes, the newest one last, and `ms` is the time of that one. `turn` is the
+// number of the last question to a worker. `ask` is true in the step that must
+// start that worker, and `again` when the drive goes on after its answer.
+pub struct Journey { stage: Stage, to: (f64, f64), recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool }
+
+// A fix of the phone. `speed` is in metres each second, and `heading` is the
+// direction in degrees from the north.
+@derive(cmp.Eq)
+pub struct Fix { latitude: f64, longitude: f64, metres: f64, speed: f64, heading: f64, ms: i64 }
+
+// The answer of a worker.
+pub enum Answer { Way(guide.Trip), NoMap, NoWay }
+
+pub function none(): Journey {
+  Journey { stage: Still, to: (0.0, 0.0), recent: [], ms: 0i64, turn: 0, ask: false, again: false }
+}
+
+// The speed from which a fix has a true direction.
+const MOVES: f64 = 2.5;
+
+// The most fixes that find the road of the car.
+const RECENT: i32 = 12;
+
+// A pause after which older fixes say nothing about the road.
+const PAUSE_MS: i64 = 10000i64;
+
+function in_world(f: Fix): track.Fix {
+  let (x, y) = camera.place_of(f.longitude, f.latitude);
+  let heading = if f.speed < MOVES { None } else { Some((f.heading - 90.0) * math.PI / 180.0) };
+  track.Fix { x: x * graph.WORLD, y: y * graph.WORLD, metres: f.metres, heading: heading }
+}
+
+// Asks for a way to the place x, y.
+pub function (j: Journey) to_place(x: f64, y: f64): Journey {
+  let next = Journey { ...j, to: (x, y), stage: Waiting };
+  if next.recent.len() == 0 { next } else { next.looking(false) }
+}
+
+function (j: Journey) looking(again: bool): Journey {
+  Journey { ...j, stage: Looking, turn: j.turn + 1, ask: true, again: again }
+}
+
+// The journey in the step after its question to a worker.
+pub function (j: Journey) asked(): Journey {
+  if j.ask { Journey { ...j, ask: false } } else { j }
+}
+
+// The journey ends, and an answer that comes later has no effect.
+pub function (j: Journey) ended(): Journey {
+  Journey { ...j, stage: Still, turn: j.turn + 1, ask: false }
+}
+
+// True while the fixes must go on with no window.
+pub function (j: Journey) drives(): bool {
+  match j.stage {
+    Driving(_) => true,
+    Looking => j.again,
+    _ => false,
+  }
+}
+
+// The line of the trip on the map.
+pub function (j: Journey) line(): Option[guide.Trip] {
+  match j.stage {
+    Ready(t) => Some(t),
+    Driving(d) => Some(d.trip),
+    _ => None,
+  }
+}
+
+// The journey with the answer to the question `turn`.
+pub function (j: Journey) answered(turn: i32, a: Answer): Journey {
+  if turn != j.turn {
+    return j;
+  }
+  let stage = match a {
+    Way(t) => if j.again { Driving(drive.start(t)) } else { Ready(t) },
+    NoMap => Failed("No map file has the streets from here to this place."),
+    NoWay => Failed("The map has no road from here to this place."),
+  };
+  Journey { ...j, stage: stage }
+}
+
+pub function (j: Journey) started(): Journey {
+  match j.stage {
+    Ready(t) => Journey { ...j, stage: Driving(drive.start(t)) },
+    _ => j,
+  }
+}
+
+// The journey after a fix, and the text for the voice.
+pub function (j: Journey) moved(f: Fix): (Journey, Option[string]) {
+  let here = in_world(f);
+  let old = if f.ms - j.ms > PAUSE_MS { [] } else { j.recent.take_last(RECENT - 1) };
+  let next = Journey { ...j, recent: old.append(here), ms: f.ms };
+  match next.stage {
+    Waiting => (next.looking(false), None),
+    Driving(d) => next.driven(d.moved(here.x, here.y, f.metres, (f.ms - j.ms) as f64 / 1000.0)),
+    _ => (next, None),
+  }
+}
+
+function (j: Journey) driven(d: drive.Drive): (Journey, Option[string]) {
+  if d.lost() {
+    return (j.looking(true), None);
+  }
+  let (next, text) = d.spoken();
+  (Journey { ...j, stage: if next.done() { Still } else { Driving(next) } }, text)
+}
+
+// The index of the first map file that has the streets of both places.
+function file_for(maps: string[], x0: f64, y0: f64, x1: f64, y1: f64): Option[(string, archive.MapFile)] {
+  for m in maps {
+    if let Some(f) = archive.open(archive.Path(m)) {
+      let h = f.archive.header;
+      let (west, north) = camera.place_of(h.west, h.north);
+      let (east, south) = camera.place_of(h.east, h.south);
+      if h.max_zoom >= roadfile.LEAST && x0.min(x1) >= west && x0.max(x1) <= east && y0.min(y1) >= north && y0.max(y1) <= south {
+        return Some((m, f));
+      }
+    }
+  }
+  None
+}
+
+// The size of a file, which tells an old file of roads from a new one.
+function size(path: string): i64 {
+  match filesystem.metadata(path) {
+    Ok(m) => m.size,
+    Err(_) => 0i64,
+  }
+}
+
+// The roads of a map file. The first time, this makes their file.
+function roads_of(path: string, own f: archive.MapFile): Option[trip.Ways] {
+  let (bytes, to) = (size(path), roadfile.path_of(path));
+  if let Some(w) = roadfile.read(to, bytes) {
+    return Some(w);
+  }
+  let made = roadfile.make(f)?;
+  let _ = roadfile.write(to, bytes, made);
+  Some(made)
+}
+
+// Looks for the way from the last of the fixes to `to`. It reads the map files
+// `maps`, so it is the work of a worker.
+pub function way(maps: string[], recent: track.Fix[], to: (f64, f64)): Answer {
+  let here = recent[recent.len() - 1];
+  let found = file_for(maps, here.x / graph.WORLD, here.y / graph.WORLD, to.0, to.1);
+  let Some((path, file)) = found else {
+    return NoMap;
+  };
+  let Some(w) = roads_of(path, file) else {
+    return NoMap;
+  };
+  let t = track.start();
+  for f in recent {
+    t = t.moved(w, f);
+  }
+  let Some(from) = t.place().or(trip.nearest(w.graph, here.x, here.y)) else {
+    return NoWay;
+  };
+  match guide.plan_from(w, trip.Spot { ...from, heading: here.heading }, to.0 * graph.WORLD, to.1 * graph.WORLD) {
+    Some(made) => Way(made),
+    None => NoWay,
+  }
+}

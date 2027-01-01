@@ -1,0 +1,88 @@
+// The parts of the screen that belong to a trip: the card with its time, the
+// next step during the drive, and the page with all the steps.
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "./buttons";
+import "./drive";
+import "./guide";
+import "./journey";
+
+// The messages of the buttons.
+pub struct Acts[M] { go: M, begin: M, steps: M, end: M }
+
+// The angle of the arrow for a step, and whether it has a ring.
+// fern-lint: allow cyclomatic-complexity
+function shape(t: guide.Turn): (f64, bool) {
+  match t {
+    guide.Leave | guide.Join => (0.0, false),
+    guide.Left => (-90.0, false),
+    guide.Right => (90.0, false),
+    guide.SlightLeft | guide.ExitLeft => (-45.0, false),
+    guide.SlightRight | guide.ExitRight => (45.0, false),
+    guide.SharpLeft => (-135.0, false),
+    guide.SharpRight => (135.0, false),
+    guide.Back => (180.0, false),
+    guide.KeepLeft => (-25.0, false),
+    guide.KeepRight => (25.0, false),
+    guide.Round(n) => (if n == 1 { 75.0 } else if n == 2 { 0.0 } else { -75.0 }, true),
+    guide.Arrive => (0.0, true),
+  }
+}
+
+function arrow[M](t: guide.Turn, color: i32, side: f64): ui.El[M] {
+  let (degrees, round) = shape(t);
+  ui.canvas[M](f"turn {degrees} {round} {color}", buttons.turn(color, degrees, round)).width(side).height(side)
+}
+
+function capital(s: string): string {
+  s.take(1).to_ascii_upper() + s.drop(1)
+}
+
+// The sum of a trip, such as "1 h 5 min" and "61 km".
+function total[M](seconds: i32, metres: f64): ui.El[M] {
+  ui.column([ui.text[M](drive.time(seconds)).sized(20.0).weighted(500), ui.text[M](drive.distance(metres, false)).colored(ui.Muted)]).spaced(2.0).wide()
+}
+
+function note[M](words: string): ui.El[M] {
+  ui.text[M](words).wrapped().colored(ui.Muted).grow(1.0)
+}
+
+// The low part of the card of a place.
+pub function trip_row[M](j: journey.Journey, a: Acts[M]): ui.El[M] {
+  let kids: ui.El[M][] = match j.stage {
+    journey.Still | journey.Driving(_) => [ui.space[M]().grow(1.0), ui.button("Route", a.go)],
+    journey.Waiting => [note("The app waits for the place of the phone.")],
+    journey.Looking => [note("The app looks for the way. The first time with a map file, this can take a minute.")],
+    journey.Failed(why) => [note(why), ui.text_button("Try again", a.go)],
+    journey.Ready(t) => [total(t.seconds, t.metres[t.metres.len() - 1]), ui.text_button("Steps", a.steps), ui.button("Start", a.begin)],
+  };
+  ui.row(kids).aligned(ui.Center).spaced(8.0).wide()
+}
+
+// The next step, over the map.
+pub function next_step[M](d: drive.Drive, ink: i32): ui.El[M] {
+  let (s, far) = d.next();
+  let words = ui.column([ui.text[M](drive.distance(far, false)).sized(26.0).weighted(500).colored(ui.OnPrimary), ui.text[M](capital(drive.action(s))).wrapped().colored(ui.OnPrimary)]).spaced(2.0).wide();
+  ui.row([arrow[M](s.turn, ink, 64.0), words]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 10.0).background(ui.Primary).rounded(20.0).wide()
+}
+
+// The bar at the bottom during a drive.
+pub function drive_bar[M](d: drive.Drive, a: Acts[M]): ui.El[M] {
+  ui.row([total(d.seconds(), d.left()), ui.text_button("Steps", a.steps), ui.button("End", a.end)]).aligned(ui.Center).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+}
+
+// The bar while a worker looks for a new way.
+pub function again_bar[M](a: Acts[M]): ui.El[M] {
+  ui.row([note("The car left the way. The app looks for a new one."), ui.button("End", a.end)]).aligned(ui.Center).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+}
+
+// The steps of a trip, each one with its distance from the start.
+pub function steps[M](t: guide.Trip, ink: i32): ui.El[M] {
+  let rows: ui.El[M][] = [];
+  for s in t.steps {
+    let words = ui.column([ui.text[M](capital(drive.action(s))).wrapped(), ui.text[M](if s.point == 0 { drive.time(t.seconds) } else { "after " + drive.distance(t.metres[s.point], false) }).sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
+    rows = rows.append(ui.row([arrow[M](s.turn, ink, 44.0), words]).aligned(ui.Center).spaced(12.0).padding_xy(16.0, 8.0).wide());
+  }
+  ui.column(rows).wide().scroll("steps").grow(1.0)
+}

@@ -1012,13 +1012,11 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
 function shown_lines(s: string, ranges: (i32, i32)[], n: i32): (string[], i32[]) {
   let lines: string[] = [];
   let levels: i32[] = [];
-  if bidi.plain_ascii(s) {
+  if bidi.as_written(s) {
     for i in 0..n {
-      let (a, b) = ranges[i];
-      lines = lines.append(s.slice_snap(a, b));
       levels = levels.append(0);
     }
-    return (lines, levels);
+    return (text.spans(s, ranges.take(n)), levels);
   }
   let r = bidi.resolve(s, bidi.Auto);
   for i in 0..n {

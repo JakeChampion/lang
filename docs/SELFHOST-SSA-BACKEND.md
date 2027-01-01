@@ -434,8 +434,9 @@ one construction per variant, and split reads a match on the call off those
 constructions, so the variant is never built. A function is paired only when
 every caller takes the value apart, by matching on it, projecting it, or
 returning it from a function that is paired too. A body the splicer left
-dead, spliced into every caller and named by nothing, is no caller: what it
-keeps whole is never built. One caller keeping the variant whole would
+dead, spliced into every caller and named by nothing, is no caller.
+`seminline.without_spliced` empties each such body before the stages that read
+every use, the field layout included. One caller keeping the variant whole would
 have to build the box the callee no longer builds, and where the callee built
 it in the box of a node it was consuming, as `std/pvec`'s path rebuild does,
 that box was free. Pairing `__pv_with_in` regardless took `pvec_with` from
@@ -577,6 +578,10 @@ numbers in which one field is such a record.
 
 A field is laid out when every read of it takes it apart: a variant test, a
 payload read, a field read, or handing it to a field laid out the same way.
+A phi whose arguments are all such reads can also carry the field. It becomes
+one phi for each part, and each use of it must take it apart
+(`sempair.joined_reads`). So a helper that returns one of two fields from a
+`match` does not box them in the caller that it is spliced into.
 That is checked across the whole program, and any read that keeps the field
 whole leaves it boxed. A record is left alone when code outside these bodies
 could see its layout: it reaches a callee with no body here, a map, a dynamic
@@ -586,7 +591,7 @@ every function's schema and in the module's (`Built.laid`), and its struct
 declaration replaces the module's own for the backends
 (`irtables.replaced_decls`), which is where wasm reads each field's width.
 `TestSelfHostLaidFields` pins the shapes across a module boundary on the
-three targets.
+three targets, and `TestSelfHostLaidJoins` pins the phis.
 
 ## What the lift admits, and what declines
 

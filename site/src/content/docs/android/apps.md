@@ -37,6 +37,7 @@ phones and on x86-64 emulators.
 | GB | An emulator of the Game Boy, Game Boy Color and Game Boy Advance consoles: it runs a ROM file that the person chose, with sound, a pad and buttons for the fingers, and the files of cartridges with a battery | [`fern-gb.apk`][gb] | [`gb`][gb-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Read | A reader of EPUB books and PDF files: pages with justified text and hyphens, the pages of a PDF file, the table of contents, and 8 sizes | [`fern-read.apk`][read] | [`read`][read-src] |
+| Map | A map of the world with 7584 places to search for, which needs no network. It shows a region with streets from a PMTiles file, and it can take the region out of a large file on a web server | [`fern-map.apk`][map] | [`map`][map-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
@@ -100,6 +101,7 @@ APKs.
 [gb]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-gb.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
 [read]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-read.apk
+[map]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-map.apk
 [ask]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-ask.apk
 [dictate]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dictate.apk
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
@@ -131,6 +133,7 @@ APKs.
 [gb-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/gb
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
 [read-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/read
+[map-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/map
 [ask-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ask
 [dictate-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dictate
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie

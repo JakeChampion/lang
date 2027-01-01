@@ -307,6 +307,32 @@ page tables. A thread pays neither cost.
 A workload shows the fork cost when its bodies run for less than these
 times. A parent with a heap of hundreds of MiB shows it too.
 
+#### A map tile
+
+`examples/android/map` decodes map tiles and makes their triangles. It is a
+workload with short bodies and large results. A tile gives 1.1 MB, and a fling
+can need 50 tiles in a second. These are averages of 28 tiles of London at the
+zooms 12 to 15, on an x86-64 cloud server with 4 processors:
+
+| What | Time |
+|---|---|
+| The tile on the loop thread | 4.5 ms |
+| The tile in one worker, from the spawn to the end of the join | 9.6 ms |
+| The same with no result, only the work | 7.8 ms |
+| A tile, with 4 workers at a time | 3.1 ms |
+| Time of the loop thread for one worker: the spawn | 0.4 ms |
+| Time of the loop thread for one worker: the join of a worker that is ready | 0.9 ms |
+
+The worker needs about two times the processor time. Most of the difference is
+page faults. The body writes to free blocks of the heap of the parent. The
+kernel copies each page at the first write, which gave 1,100 faults for a tile.
+The same work on the loop thread had none.
+
+A worker thus takes 1.3 ms of the loop thread in place of 4.5 ms. The map does
+not use one. It makes a tile in steps on the loop thread, so a frame has no long
+pause. The times of a phone are not known. The process of an Android app has
+more memory mappings than this program, so a fork can cost more there.
+
 ### `__send_copy`
 
 `__send_copy(v)` is a builtin that returns a fresh deep copy of a send-safe

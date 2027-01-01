@@ -2,7 +2,9 @@
 // when the cell owns its content: a cell of owned values that each store
 // gave an owned value. A snapshot can read the content before the call. A
 // name that an assignment gets at the last read of another name owns the
-// value.
+// value. The result can go to an `own` parameter or an `own` receiver in the
+// same statement. A name that the code makes after the call has the new
+// content.
 
 import "std/filesystem";
 function shut(own w: Writer): i32 {
@@ -100,6 +102,40 @@ function assigned_at_the_last_read(dir: string): Result[i32, IoError] {
   return Ok(n + shut(x));
 }
 
+struct Held { w: Writer }
+
+function (own h: Held) ended(box: Box): i32 {
+  return shut(h.w) + box.slot.get().len();
+}
+
+struct Box { slot: Cell[Held[]], one: Cell[Held] }
+
+function result_as_an_argument(dir: string): Result[i32, IoError] {
+  let c = cell_new(filesystem.writer(dir + "/p.txt")?);
+  let n = shut(c.replace(filesystem.writer(dir + "/q.txt")?));
+  return Ok(n + shut(take(c)));
+}
+
+function result_as_a_receiver(box: Box, w: Writer): i32 {
+  return box.one.replace(Held { w: w }).ended(box);
+}
+
+function name_made_after_the_call(box: Box, w: Writer): i32 {
+  let old = box.one.replace(Held { w: w });
+  let n = old.ended(box);
+  let now = box.one.get();
+  return if now.w.fd >= 0 { n + 1 } else { n };
+}
+
+function content_of_a_field(dir: string): Result[i32, IoError] {
+  let none: Held[] = [];
+  let box = Box { slot: cell_new(none), one: cell_new(Held { w: filesystem.writer(dir + "/r.txt")? }) };
+  let b = filesystem.writer(dir + "/s.txt")?;
+  let c = filesystem.writer(dir + "/t.txt")?;
+  let n = result_as_a_receiver(box, b) + name_made_after_the_call(box, c);
+  return Ok(n + shut(c));
+}
+
 function report(label: string, r: Result[i32, IoError]): () {
   match (r) {
     Ok(n) => {
@@ -126,7 +162,9 @@ function main(): i32 {
       report("snapshot read before the call", snapshot_read_before_the_call(dir));
       report("cell of an array of a local", cell_of_an_array_of_a_local(dir));
       report("assigned at the last read", assigned_at_the_last_read(dir));
-      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt"] {
+      report("result as an argument", result_as_an_argument(dir));
+      report("content of a field", content_of_a_field(dir));
+      for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt", "p.txt", "q.txt", "r.txt", "s.txt", "t.txt"] {
         let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);

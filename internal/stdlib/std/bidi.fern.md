@@ -936,13 +936,30 @@ pub function resolve(text: string, direction: Direction): Resolved {
   Resolved { cps: cps, cls: cls, levels: ls, direction: direction, plain: true }
 }
 
-// True when each byte of `text` is a printable ASCII character, a tab or a
-// line feed. Each line of such a text is shown as it is written, from left
-// to right.
-pub function plain_ascii(text: string): bool {
-  for i in 0..text.len() {
+// True when each character of `text` is one of these: an ASCII character
+// that shows, a tab, a line feed, U+00A0 to U+057F but not U+00AD, or U+2010
+// to U+2027. No such character goes from right to left and none is removed,
+// so each line of the text is shown as it is written. A text with another
+// character gives false, and `resolve` finds its order.
+pub function as_written(text: string): bool {
+  let n = text.len();
+  let i = 0;
+  while i < n {
     let b = text[i] as i32;
-    if (b < 32 || b > 126) && b != 9 && b != 10 {
+    if b < 128 {
+      if (b < 32 || b == 127) && b != 9 && b != 10 {
+        return false;
+      }
+      i += 1;
+    } else if b >= 194 && b <= 213 && i + 1 < n {
+      let c = text[i + 1] as i32;
+      if b == 194 && (c < 160 || c == 173) {
+        return false;
+      }
+      i += 2;
+    } else if b == 226 && i + 2 < n && text[i + 1] as i32 == 128 && text[i + 2] as i32 >= 144 && text[i + 2] as i32 <= 167 {
+      i += 3;
+    } else {
       return false;
     }
   }

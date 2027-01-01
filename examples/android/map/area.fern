@@ -1,0 +1,205 @@
+// A part of a large archive of tiles on a server, as a map file of its own. The
+// plan has the place of each tile of the area in the large archive, and all the
+// bytes of the new file before its tiles. Thus a download that stopped goes on
+// from the bytes that the file has.
+import "core/cmp";
+import "core/map";
+import "std/array";
+import "std/f64";
+import "std/filesystem";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/pmtiles";
+import "std/result";
+import "./camera";
+
+// The sides in degrees.
+@derive(cmp.Eq)
+pub struct Area { west: f64, south: f64, east: f64, north: f64 }
+
+// `head` has the bytes before the tiles. Part `k` of the data is `lens[k]` bytes
+// from `from[k]` of the large archive. `size` is the bytes of the whole new
+// file, and `tiles` the number of its tiles.
+pub struct Plan { head: u8[], from: i64[], lens: i32[], size: i64, tiles: i32 }
+
+// The most tiles of an area. The Netherlands has about 120,000.
+pub const MOST_TILES: i32 = 600000;
+
+// The most bytes of one tile, of the metadata and of a directory.
+const MOST: i32 = 16777216;
+
+// The ids of the tiles of the area for the levels to `deepest`, the lowest id
+// first, or None for more than MOST_TILES.
+pub function ids(a: Area, least: i32, deepest: i32): Option[i64[]] {
+  let (x0, y0) = camera.place_of(a.west, a.north);
+  let (x1, y1) = camera.place_of(a.east, a.south);
+  let out: i64[] = [];
+  for z in least..deepest + 1 {
+    let side = (1 << z) as f64;
+    let last = (1 << z) - 1;
+    let (left, right) = (column(x0 * side, last), column(x1 * side, last));
+    let (top, bottom) = (column(y0 * side, last), column(y1 * side, last));
+    let many = (right - left + 1).max(0) as i64 * ((bottom - top + 1).max(0) as i64);
+    if out.len() as i64 + many > MOST_TILES as i64 {
+      return None;
+    }
+    let level: i64[] = [];
+    for x in left..right + 1 {
+      for y in top..bottom + 1 {
+        level = level.append(pmtiles.tile_id(z, x, y));
+      }
+    }
+    out = out.concat(cmp.sort(level));
+  }
+  Some(out)
+}
+
+function column(v: f64, last: i32): i32 {
+  v.floor().max(0.0).min(last as f64) as i32
+}
+
+// The plan for the area `a` of the archive that `read` gives.
+pub function plan(read: (i64, i32) => Result[u8[], IoError], a: Area): Result[Plan, string] {
+  let all = pmtiles.open(read, MOST).map_err(said)?;
+  let h = all.header;
+  let pmtiles.Mvt = h.kind else {
+    return Err("The archive has no vector tiles.");
+  };
+  let cut = Area { west: a.west.max(h.west), south: a.south.max(h.south), east: a.east.min(h.east), north: a.north.min(h.north) };
+  if cut.west >= cut.east || cut.south >= cut.north {
+    return Err("The archive has no map of this area.");
+  }
+  let Some(wanted) = ids(cut, h.min_zoom, h.max_zoom) else {
+    return Err("The area is too large. Zoom in and try again.");
+  };
+  let about = all.metadata(read, MOST).map_err(said)?;
+  let places = places_of(read, all, wanted)?;
+  let Places { entries, from, lens, tiles, bytes } = places;
+  let (longitude, latitude) = ((cut.west + cut.east) / 2.0, (cut.south + cut.north) / 2.0);
+  let head = pmtiles.head(pmtiles.Header { ...h, west: cut.west, south: cut.south, east: cut.east, north: cut.north, center_zoom: h.max_zoom.min(12), center_longitude: longitude, center_latitude: latitude }, entries, about);
+  let size = head.len() as i64 + bytes;
+  Ok(Plan { head: head, from: from.map((at: i64): i64 => at + h.tiles.offset), lens: lens, size: size, tiles: tiles })
+}
+
+// The text of an error for a person.
+function said(e: pmtiles.TileError): string {
+  match e {
+    pmtiles.ReadIo(io) => io.message(),
+    pmtiles.NotAnArchive => "The file on the server is not a .pmtiles file.",
+    _ => "The app cannot read the file on the server.",
+  }
+}
+
+// The entries of the new archive, and the parts of data in their order.
+struct Places { entries: pmtiles.Directory, from: i64[], lens: i32[], tiles: i32, bytes: i64 }
+
+// The places of the tiles `ids`. Tiles with the same data have it one time in
+// the new archive.
+function places_of(read: (i64, i32) => Result[u8[], IoError], all: pmtiles.Archive, ids: i64[]): Result[Places, string] {
+  let now = all;
+  let known: Map[i64, i64] = map_new(1024);
+  let (ns, runs, sizes, offsets) = ([] as i64[], [] as i32[], [] as i32[], [] as i64[]);
+  let (from, lens, tiles, bytes) = ([] as i64[], [] as i32[], 0, 0i64);
+  for id in ids {
+    let (next, found) = now.find(read, id);
+    now = next;
+    let Some(s) = found.map_err(said)? else {
+      continue;
+    };
+    let offset = known.get(s.offset).unwrap_or(bytes);
+    if offset == bytes {
+      known = known.insert(s.offset, offset);
+      from = from.append(s.offset);
+      lens = lens.append(s.len as i32);
+      bytes += s.len;
+    }
+    tiles += 1;
+    let n = ns.len() - 1;
+    if n >= 0 && offsets[n] == offset && ns[n] + runs[n] as i64 == id {
+      runs = runs.with(n, runs[n] + 1);
+    } else {
+      ns = ns.append(id);
+      runs = runs.append(1);
+      sizes = sizes.append(s.len as i32);
+      offsets = offsets.append(offset);
+    }
+  }
+  Ok(Places { entries: pmtiles.Directory { ids: ns, runs: runs, lens: sizes, offsets: offsets }, from: from, lens: lens, tiles: tiles, bytes: bytes })
+}
+
+// The most bytes of one request, and the most bytes between two parts that one
+// request reads and does not keep. A request costs about as much time as this
+// number of bytes.
+const PIECE: i64 = 4194304i64;
+
+const GAP: i64 = 65536i64;
+
+// Gets the bytes of the plan that the file at `path` does not have yet. It stops
+// with no error when `go_on` is false. The file is whole when its size is that
+// of the plan.
+pub function fetch(p: Plan, read: (i64, i32) => Result[u8[], IoError], path: string, go_on: () => bool): Result[(), IoError] {
+  let (k, size) = resumed(p, path);
+  let old = filesystem.appender(path)?;
+  old.close()?;
+  filesystem.resize(path, size)?;
+  let w = filesystem.appender(path)?;
+  let got = pumped(p, read, w, k, size == 0i64, go_on);
+  let closed = w.close();
+  got?;
+  closed
+}
+
+// The first part that the file does not have, and the bytes of the file that
+// are good.
+function resumed(p: Plan, path: string): (i32, i64) {
+  let have = match filesystem.metadata(path) {
+    Ok(m) => m.size,
+    Err(_) => 0i64,
+  };
+  let size = p.head.len() as i64;
+  if have < size {
+    return (0, 0i64);
+  }
+  let k = 0;
+  while k < p.lens.len() && size + p.lens[k] as i64 <= have {
+    size += p.lens[k] as i64;
+    k += 1;
+  }
+  (k, size)
+}
+
+function pumped(p: Plan, read: (i64, i32) => Result[u8[], IoError], w: Writer, first: i32, fresh: bool, go_on: () => bool): Result[(), IoError] {
+  if fresh {
+    w.write_bytes(p.head)?;
+  }
+  let k = first;
+  while k < p.from.len() && go_on() {
+    let (next, end) = group(p, k);
+    let at = p.from[k];
+    let data = read(at, (end - at) as i32)?;
+    if data.len() as i64 != end - at {
+      return Err(Other("the archive", "the server gave too few bytes", 5));
+    }
+    let out: u8[] = [];
+    for i in k..next {
+      let from = (p.from[i] - at) as i32;
+      out = out.concat(data.slice(from, from + p.lens[i]));
+    }
+    w.write_bytes(out)?;
+    k = next;
+  }
+  Ok(())
+}
+
+// The parts from `k` that one request reads: the part after the last one, and
+// the end of their bytes in the large archive.
+function group(p: Plan, k: i32): (i32, i64) {
+  let end = p.from[k] + p.lens[k] as i64;
+  let next = k + 1;
+  while next < p.from.len() && p.from[next] >= end && p.from[next] - end <= GAP && p.from[next] + p.lens[next] as i64 - p.from[k] <= PIECE {
+    end = p.from[next] + p.lens[next] as i64;
+    next += 1;
+  }
+  (next, end)
+}

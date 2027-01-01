@@ -32,6 +32,8 @@ An app with more than one canvas on a context calls `make_current` before step 1
 
 An app can draw with its own OpenGL ES calls on the context of the canvas, for example a simulation that runs in its own shaders. The context is OpenGL ES 3 where the device has it, and OpenGL ES 2 on other devices. The app makes its calls between two draws of the canvas, and then calls `resume`. `resume` gives the canvas the OpenGL ES state that its draws need. `examples/android/fluid` draws in this way.
 
+`program` makes a program from two shaders, and `uniform` finds a uniform of it. `std/android/mesh` draws triangles with its own programs.
+
 Positions are in pixels, from the top left corner of the window. Each texture pixel goes on one window pixel, so an image at a whole pixel position keeps its sharp edges.
 
 ## Contracts
@@ -203,6 +205,9 @@ function gl_active_texture(unit: i32): ();
 @import("libGLESv2.so", "glTexParameteri")
 function gl_tex_parameter(target: i32, name: i32, value: i32): ();
 
+@import("libGLESv2.so", "glGetError")
+function gl_get_error(): i32;
+
 @import("libGLESv2.so", "glGetIntegerv")
 function gl_get_integer(name: i32, out: usize): ();
 
@@ -318,7 +323,7 @@ function shader(kind: i32, source: string): i32 {
 
 // The program of the shaders from `vertex` and `fragment`, with each
 // attribute of `attributes` at its index, or 0 when it does not link.
-function program(vertex: string, fragment: string, attributes: string[]): i32 {
+pub function program(vertex: string, fragment: string, attributes: string[]): i32 {
   let vs = shader(GL_VERTEX_SHADER, vertex);
   let fs = shader(GL_FRAGMENT_SHADER, fragment);
   if vs == 0 || fs == 0 {
@@ -348,7 +353,8 @@ function program(vertex: string, fragment: string, attributes: string[]): i32 {
   id
 }
 
-function uniform(program: i32, name: string): i32 {
+// The location of the uniform `name` of a program.
+pub function uniform(program: i32, name: string): i32 {
   let s = jni.cstr(name);
   let at = gl_uniform_location(program, s);
   jni.free_buffer(s);
@@ -953,17 +959,35 @@ pub function (t: Texture) smooth(): Texture {
   t
 }
 
-// The most pixels of one side of a texture, or 0 with no current context.
-pub function most_side(): i32 {
-  let side = 0;
+// The number with the name `name` in the state of the context. It is 0 for a
+// name that the context does not know, and with no current context.
+function integer(name: i32): i32 {
+  let n = 0;
   unsafe {
     let out: usize = __alloc(8);
     __store_i32(out, 0);
-    gl_get_integer(3379, out);
-    side = __load_i32(out);
+    gl_get_integer(name, out);
+    n = __load_i32(out);
     __free(out, 8);
   }
-  side
+  n
+}
+
+// The most pixels of one side of a texture, or 0 with no current context.
+pub function most_side(): i32 {
+  integer(3379)
+}
+
+// The major version of OpenGL ES of the current context: 3, or 2 on a device
+// that has no OpenGL ES 3.
+pub function version(): i32 {
+  let n = integer(33307);
+  // OpenGL ES 2 does not know the name, and it keeps an error for that.
+  if n == 0 {
+    let _ = gl_get_error();
+    return 2;
+  }
+  n
 }
 
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame

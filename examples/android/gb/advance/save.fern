@@ -2,6 +2,7 @@
 // stays when the power is off: a plain memory of 32 KB, a flash memory
 // of 64 KB or 128 KB that takes commands, or a small memory of 512 bytes
 // or 8 KB with a line of one bit. A text in the ROM tells the kind.
+import "./motion";
 import "./state";
 
 // The words of the memory, from the word SAVES.
@@ -121,7 +122,7 @@ function place(g: state.Gba, a: i32): i32 {
 pub function read(g: state.Gba, a: i32): i32 {
   let kind = state.get(g, KIND);
   if kind == 0 || kind == SMALL {
-    return 0xFF;
+    return motion.read(g, a);
   }
   if state.get(g, NAMED) != 0 && (a & 0xFFFE) == 0 {
     let names = [0x32, 0x1B, 0x62, 0x13];
@@ -198,6 +199,8 @@ pub function write(g: state.Gba, a: i32, v: i32): () {
     state.set(g, DIRTY, 1);
   } else if kind == FLASH_64 || kind == FLASH_128 {
     flash(g, a & 0xFFFF, v);
+  } else {
+    motion.write(g, a, v);
   }
 }
 

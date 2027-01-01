@@ -9,6 +9,7 @@ import "./cable";
 import "./cart";
 import "./cpu";
 import "./mem";
+import "./tilt";
 
 // The buttons, as the bits of `press`.
 pub const RIGHT: i32 = 1;
@@ -219,6 +220,24 @@ pub function color(m: Machine): bool {
 // for a cartridge with a clock.
 pub function time(m: Machine, now: i64): () {
   cart.told(m.g, now);
+}
+
+// The motor of the cartridge ran after the last call.
+pub function shook(m: Machine): bool {
+  cart.shook(m.g)
+}
+
+// The cartridge has a sensor of how the person holds the console.
+pub function tilts(m: Machine): bool {
+  mem.get(m.g, mem.MAPPER) == cart.MBC7
+}
+
+// The person holds the console so that the parts `x` and `y` of the weight of
+// the sensor push to the right and to the top.
+pub function held(m: Machine, x: f32, y: f32): () {
+  if tilts(m) {
+    tilt.held(m.g, x, y);
+  }
 }
 
 // The frames of sound since the last call, left then right.

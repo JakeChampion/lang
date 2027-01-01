@@ -1,0 +1,151 @@
+// Tests of the contraction hierarchy: its routes cost the same as those of a
+// search that looks at each road.
+import "std/array";
+import "std/i32";
+import "std/option";
+import "std/test";
+import "./hierarchy";
+
+// The next number of a simple random sequence.
+function next(seed: i32): i32 {
+  (seed as i64 * 48271i64 % 2147483647i64) as i32
+}
+
+// `ways` has hierarchy.UP for a street from `from` to `to`.
+struct Roads { count: i32, from: i32[], to: i32[], ways: i32[], costs: i32[] }
+
+// A town: streets in a grid of `wide` by `wide`, where some are missing, some
+// have one direction, and some long roads go over the others.
+function town(wide: i32, start: i32): Roads {
+  let seed = start;
+  let from: i32[] = [];
+  let to: i32[] = [];
+  let ways: i32[] = [];
+  let costs: i32[] = [];
+  for v in 0..wide * wide {
+    for (ok, w) in [(v % wide + 1 < wide, v + 1), (v + wide < wide * wide, v + wide), (v % 7 == 0, v * 31 % (wide * wide))] {
+      seed = next(seed);
+      let kind = seed % 10;
+      let cost = 1 + seed / 10 % 50;
+      if ok && kind > 0 && w != v {
+        from = from.append(v);
+        to = to.append(w);
+        ways = ways.append(if kind > 3 { hierarchy.UP | hierarchy.DOWN } else if kind > 1 { hierarchy.UP } else { hierarchy.DOWN });
+        costs = costs.append(cost);
+      }
+    }
+  }
+  Roads { count: wide * wide, from: from, to: to, ways: ways, costs: costs }
+}
+
+// The cost from `a` to each node, from a search that looks at each edge until
+// nothing changes.
+function all_costs(r: Roads, a: i32): i32[] {
+  let out: i32[] = [];
+  for v in 0..r.count {
+    out = out.append(if v == a { 0 } else { hierarchy.FAR });
+  }
+  let changed = true;
+  while changed {
+    changed = false;
+    for i in 0..r.from.len() {
+      for (way, v, w) in [(hierarchy.UP, r.from[i], r.to[i]), (hierarchy.DOWN, r.to[i], r.from[i])] {
+        if (r.ways[i] & way) != 0 && out[v] != hierarchy.FAR && out[v] + r.costs[i] < out[w] {
+          out = out.with(w, out[v] + r.costs[i]);
+          changed = true;
+        }
+      }
+    }
+  }
+  out
+}
+
+// Whether the edges go from `a` to `b` with no gap, and cost `cost`.
+function right(r: Roads, edges: [i32], a: i32, b: i32, cost: i32): bool {
+  let (at, sum) = (a, 0);
+  for i in edges {
+    if r.from[i] == at && (r.ways[i] & hierarchy.UP) != 0 {
+      at = r.to[i];
+    } else if r.to[i] == at && (r.ways[i] & hierarchy.DOWN) != 0 {
+      at = r.from[i];
+    } else {
+      return false;
+    }
+    sum += r.costs[i];
+  }
+  at == b && sum == cost
+}
+
+function test_routes(): test.TestOutcome {
+  for start in 1..6 {
+    let r = town(4 + 3 * start, start * 1000 + 7);
+    let h = hierarchy.build(r.count, r.from, r.to, r.ways, r.costs);
+    for k in 0..8 {
+      let a = k * 37 % r.count;
+      let costs = all_costs(r, a);
+      for b in 0..r.count {
+        match h.route([hierarchy.Gate { node: a, cost: 0 }], [hierarchy.Gate { node: b, cost: 0 }]) {
+          Some(f) => {
+            if f.cost != costs[b] || !right(r, f.edges, a, b, f.cost) {
+              return test.fail(f"town {start}, {a} to {b}: {f.cost}, want {costs[b]}");
+            }
+          },
+          None => {
+            if costs[b] != hierarchy.FAR {
+              return test.fail(f"town {start}, {a} to {b}: no route, want {costs[b]}");
+            }
+          }
+        }
+      }
+    }
+  }
+  test.pass()
+}
+
+// A route takes the gates that make it the shortest.
+function test_gates(): test.TestOutcome {
+  let r = town(12, 99);
+  let h = hierarchy.build(r.count, r.from, r.to, r.ways, r.costs);
+  let (from, to) = ([(3, 40), (17, 5), (60, 90)], [(100, 12), (143, 0), (77, 33)]);
+  let best = hierarchy.FAR;
+  for (a, x) in from {
+    let costs = all_costs(r, a);
+    for (b, y) in to {
+      if costs[b] != hierarchy.FAR {
+        best = best.min(costs[b] + x + y);
+      }
+    }
+  }
+  let gate = (g: (i32, i32)): hierarchy.Gate => hierarchy.Gate { node: g.0, cost: g.1 };
+  let Some(f) = h.route(from.map(gate), to.map(gate)) else {
+    return test.fail("no route");
+  };
+  let ends = from.any((g: (i32, i32)): bool => g.0 == f.first) && to.any((g: (i32, i32)): bool => g.0 == f.last);
+  test.assert_true(f.cost == best && ends)
+}
+
+function test_heap(): test.TestOutcome {
+  let heap: i64[] = [];
+  let seed = 5;
+  for _i in 0..500 {
+    seed = next(seed);
+    heap = hierarchy.pushed(heap, hierarchy.entry(seed % 100, seed % 1000));
+  }
+  let last = -1i64;
+  while heap.len() > 0 {
+    if heap[0] < last {
+      return test.fail("the heap is not in order");
+    }
+    last = heap[0];
+    heap = hierarchy.popped(heap);
+  }
+  test.pass()
+}
+
+function main(): i32 {
+  let r = test.new("map hierarchy");
+  r = r.it("a heap gives the smallest number first", test_heap);
+  r = r.it("each route costs the same as in a search of all the roads", test_routes);
+  r = r.it("a route takes the best gates", test_gates);
+  r.finish()
+}

@@ -1,0 +1,4 @@
+10:20: error[E043]: field "a": expected f64[], got i32[]
+11:30: error[E043]: field "a": expected f64[], got i32[]
+12:20: error[E043]: field "a": expected (f64, i32), got (i32, i32)
+13:20: error[E043]: field "a": expected f64[], got i32[]
