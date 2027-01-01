@@ -2676,6 +2676,21 @@ function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: i
   (ok, next)
 }
 
+function lane_kind_code(kind: typeinfo.LaneKind): i64 {
+  match kind {
+    FloatLane => 0i64,
+    SignedLane => 1i64,
+    UnsignedLane => 2i64,
+  }
+}
+
+function lane_kind_of(code: i64): typeinfo.LaneKind {
+  if code == 0i64 {
+    return FloatLane;
+  }
+  if code == 1i64 { SignedLane } else { UnsignedLane }
+}
+
 function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   if let VHandle(value) = v {
     let handle = interpheap.NativeHandle { reader: value.r, writer: value.w, directory: value.d };
@@ -2703,6 +2718,26 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
         let root = interpheap.allocate_closure(heap, code, captured.text, captured.edges);
         cell_bits_text(h, 70, edges.len() as i64);
         return (true, edges.append(root));
+      },
+      // A capture can be a type, or a slot with no value.
+      VType(t) => {
+        buf_push_byte(h, 84);
+        cell_name_text(h, t.name);
+        return (true, edges);
+      },
+      VErr(e) => {
+        cell_bits_text(h, 69, if e.abort { 1i64 } else { 0i64 });
+        cell_name_text(h, e.msg);
+        return (true, edges);
+      },
+      VLanes(l) => {
+        cell_bits_text(h, 76, l.width as i64);
+        cell_word_text(h, lane_kind_code(l.kind));
+        cell_word_text(h, l.bits.len() as i64);
+        for bits in l.bits {
+          cell_word_text(h, bits);
+        }
+        return (true, edges);
       },
       _ => {}
     }
@@ -2751,7 +2786,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
     },
     VStruct(st) => {
       if let Some(end) = st.end {
-        buf_push_byte(h, 69);
+        buf_push_byte(h, 68);
         cell_word_text(h, edges.len() as i64);
         edges = edges.append(end);
       }
@@ -2952,7 +2987,23 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let values = cell_parts_value(s, at, edges, heap, keys.seen);
     return Got { value: VMap(VMap { keys: keys.values, values: values.values, key: cell_key(heap, keyed) }), seen: values.seen };
   }
+  if tag == 84 {
+    return Got { value: VType(VType { name: cell_name_value(s, at) }), seen: seen };
+  }
   if tag == 69 {
+    let abort = cell_word_value(s, at) != 0i64;
+    return Got { value: VErr(VErr { msg: cell_name_value(s, at), abort: abort }), seen: seen };
+  }
+  if tag == 76 {
+    let width = cell_word_value(s, at) as i32;
+    let kind = lane_kind_of(cell_word_value(s, at));
+    let bits: i64[] = [];
+    for _ in 0..cell_word_value(s, at) as i32 {
+      bits = bits.append(cell_word_value(s, at));
+    }
+    return Got { value: VLanes(VLanes { width: width, kind: kind, bits: bits }), seen: seen };
+  }
+  if tag == 68 {
     let end = edges[cell_word_value(s, at) as i32];
     let got = cell_compound_value(s, at, edges, heap, seen, keyed);
     if let VStruct(sv) = got.value {
