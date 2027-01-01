@@ -16,7 +16,11 @@ import "./ast";
 import "./astpasses";
 import "./checker";
 import "./semsource";
+import "./ssasem";
 import "./util";
+function escape_text(e: ssasem.ViewEscape): string {
+  match e { ssasem.NoEscape => "none", ssasem.SliceEscape => "slice", ssasem.TextEscape => "text", ssasem.ViewStored => "view", ssasem.WordStored => "word" }
+}
 function main(): i32 {
   let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(args()[1]))));
   let built = semsource.build_module(mod);
@@ -28,10 +32,10 @@ function main(): i32 {
   }
   let i: i32 = 0;
   for p in built.decls {
-    print(ast.decl_key(mod.funcs[i]) + ":" + util.i32_to_string(p.view_escape));
+    print(ast.decl_key(mod.funcs[i]) + ":" + escape_text(p.view_escape));
     i = i + 1;
   }
-  for p in built.instances { print(p.key + ":" + util.i32_to_string(p.view_escape)); }
+  for p in built.instances { print(p.key + ":" + escape_text(p.view_escape)); }
   return 0;
 }
 
@@ -43,29 +47,29 @@ function main(): i32 {
 	for _, tc := range []struct {
 		name, source, want string
 	}{
-		{"local-string", `function f(): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return f().len(); }`, "f:1\nmain:0\n"},
-		{"local-str", `function f(): [u8] { let s: string = "a" + args()[0]; let v: str = slice_unchecked(s, 0, 1); return v.as_bytes(); }`, "f:1\n"},
-		{"parameter", `function f(s: string): [u8] { return s.as_bytes(); }`, "f:0\n"},
-		{"str-parameter", `function f(s: str): [u8] { return s.as_bytes(); }`, "f:0\n"},
-		{"static", `function f(): [u8] { return "a".as_bytes(); }`, "f:0\n"},
-		{"call", `function view(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s: string = "a" + args()[0]; return view(s); }`, "view:0\nf:1\n"},
-		{"record", `struct Holder { bytes: [u8] } function f(): Holder { let s: string = "a" + args()[0]; return Holder { bytes: s.as_bytes() }; }`, "f:1\n"},
-		{"owned-array", `function f(): u8[] { return [1, 2, 3]; }`, "f:0\n"},
-		{"ordinary-array-view", `function f(): [i32] { let xs: i32[] = [1, 2, 3]; return xs[:]; }`, "f:1\n"},
-		{"string-view-record", `struct Holder { text: str } function f(): Holder { let s: string = "a" + args()[0]; return Holder { text: slice_unchecked(s, 0, 1) }; }`, "f:2\n"},
-		{"safe-array-unsafe-string", `struct Holder { bytes: [u8], text: str } function f(xs: [u8]): Holder { let s: string = "a" + args()[0]; return Holder { bytes: xs, text: slice_unchecked(s, 0, 1) }; }`, "f:2\n"},
-		{"generic", `function hold[T](x: T): T { return x; } function f(): [u8] { let s: string = "a" + args()[0]; return hold(s.as_bytes()); }`, "hold:0\nf:1\nhold:0\n"},
-		{"generic-local", `function local[T](x: T): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return local(1).len(); }`, "main:0\nlocal__i32:1\n"},
-		{"branch-local", `function f(p: string, flag: bool): [u8] { let s: string = p; if (flag) { s = "a" + args()[0]; } return s.as_bytes(); }`, "f:1\n"},
-		{"reassigned-parameter", `function f(p: string): [u8] { let s: string = "a" + args()[0]; s = p; return s.as_bytes(); }`, "f:0\n"},
-		{"field-parameter-view-record", `struct T { text: string } struct Holder { text: str } function f(t: T): Holder { return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:0\n"},
-		{"nested-field-parameter-view-record", `struct T { text: string } struct O { t: T } struct Holder { text: str } function f(o: O): Holder { let u = o; return Holder { text: slice_unchecked(u.t.text, 0, 1) }; }`, "f:0\n"},
-		{"field-local-view-record", `struct T { text: string } struct Holder { text: str } function f(): Holder { let t = T { text: "a" + args()[0] }; return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:2\n"},
-		{"string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a: string[] = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
-		{"literal-string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a = [mk("f")]; return a; }`, "mk:0\nf:2\n"},
-		{"string-array-parameter", `function f(a: string[]): str[] { return a; }`, "f:0\n"},
-		{"recursive-view-result", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { match (l) { Chain.Cons(v, rest) => { let w: str = v; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:0\n"},
-		{"recursive-view-result-of-a-local", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { let s = "a" + args()[0]; match (l) { Chain.Cons(_, rest) => { let w: str = s; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:2\n"},
+		{"local-string", `function f(): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return f().len(); }`, "f:slice\nmain:none\n"},
+		{"local-str", `function f(): [u8] { let s: string = "a" + args()[0]; let v: str = slice_unchecked(s, 0, 1); return v.as_bytes(); }`, "f:slice\n"},
+		{"parameter", `function f(s: string): [u8] { return s.as_bytes(); }`, "f:none\n"},
+		{"str-parameter", `function f(s: str): [u8] { return s.as_bytes(); }`, "f:none\n"},
+		{"static", `function f(): [u8] { return "a".as_bytes(); }`, "f:none\n"},
+		{"call", `function view(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s: string = "a" + args()[0]; return view(s); }`, "view:none\nf:slice\n"},
+		{"record", `struct Holder { bytes: [u8] } function f(): Holder { let s: string = "a" + args()[0]; return Holder { bytes: s.as_bytes() }; }`, "f:slice\n"},
+		{"owned-array", `function f(): u8[] { return [1, 2, 3]; }`, "f:none\n"},
+		{"ordinary-array-view", `function f(): [i32] { let xs: i32[] = [1, 2, 3]; return xs[:]; }`, "f:slice\n"},
+		{"string-view-record", `struct Holder { text: str } function f(): Holder { let s: string = "a" + args()[0]; return Holder { text: slice_unchecked(s, 0, 1) }; }`, "f:text\n"},
+		{"safe-array-unsafe-string", `struct Holder { bytes: [u8], text: str } function f(xs: [u8]): Holder { let s: string = "a" + args()[0]; return Holder { bytes: xs, text: slice_unchecked(s, 0, 1) }; }`, "f:text\n"},
+		{"generic", `function hold[T](x: T): T { return x; } function f(): [u8] { let s: string = "a" + args()[0]; return hold(s.as_bytes()); }`, "hold:none\nf:slice\nhold:none\n"},
+		{"generic-local", `function local[T](x: T): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return local(1).len(); }`, "main:none\nlocal__i32:slice\n"},
+		{"branch-local", `function f(p: string, flag: bool): [u8] { let s: string = p; if (flag) { s = "a" + args()[0]; } return s.as_bytes(); }`, "f:slice\n"},
+		{"reassigned-parameter", `function f(p: string): [u8] { let s: string = "a" + args()[0]; s = p; return s.as_bytes(); }`, "f:none\n"},
+		{"field-parameter-view-record", `struct T { text: string } struct Holder { text: str } function f(t: T): Holder { return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:none\n"},
+		{"nested-field-parameter-view-record", `struct T { text: string } struct O { t: T } struct Holder { text: str } function f(o: O): Holder { let u = o; return Holder { text: slice_unchecked(u.t.text, 0, 1) }; }`, "f:none\n"},
+		{"field-local-view-record", `struct T { text: string } struct Holder { text: str } function f(): Holder { let t = T { text: "a" + args()[0] }; return Holder { text: slice_unchecked(t.text, 0, 1) }; }`, "f:text\n"},
+		{"string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a: string[] = [mk("f")]; return a; }`, "mk:none\nf:text\n"},
+		{"literal-string-array-local", `function mk(p: string): string { return p + "!"; } function f(): str[] { let a = [mk("f")]; return a; }`, "mk:none\nf:text\n"},
+		{"string-array-parameter", `function f(a: string[]): str[] { return a; }`, "f:none\n"},
+		{"recursive-view-result", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { match (l) { Chain.Cons(v, rest) => { let w: str = v; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:none\n"},
+		{"recursive-view-result-of-a-local", `enum Chain[T] { Cons(T, Chain[T]), Nil } function f(l: Chain[string]): Chain[str] { let s = "a" + args()[0]; match (l) { Chain.Cons(_, rest) => { let w: str = s; return Chain.Cons(w, f(rest)); }, Chain.Nil => { return Chain.Nil; } } }`, "f:text\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := runX86_64Bin(runner, bin, tc.source).CombinedOutput()

@@ -2063,18 +2063,17 @@ function ssa_rhs_scratch(reg_of: i32[], v: i32, s: asmcore.EmitState): string {
   "x5"
 }
 
-// A 32-bit shift by a register count, in `d`. `mode` is that of
-// `ssa.narrow_shifts`.
-function ssa_shift32(ins: ssa.SInst, reg_of: i32[], mode: i32, d: string, s: asmcore.EmitState): asmcore.EmitState {
+// A 32-bit shift by a register count, in `d`.
+function ssa_shift32(ins: ssa.SInst, reg_of: i32[], form: ssa.ShiftForm, d: string, s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   s = ssa_read(reg_of, ins.args[1], "x5", s);
   let a = ssa_src(reg_of, ins.args[0], "x4");
   let n = ssa_src(reg_of, ins.args[1], "x5");
-  if mode == 0 {
+  if form == ssa.WideShift {
     return s.write("    and w5, " + ssa_wreg(n) + ", #31\n" + ssa_bin3_asm(ins.ir_kind, d, a, "x5"));
   }
   s = s.write(ssa_bin3_asm(ins.ir_kind, ssa_wreg(d), ssa_wreg(a), ssa_wreg(n)));
-  if mode == 1 { s.write("    sxtw " + d + ", " + ssa_wreg(d) + "\n") } else { s }
+  if form == ssa.SignedShift { s.write("    sxtw " + d + ", " + ssa_wreg(d) + "\n") } else { s }
 }
 
 function ssa_bin_in_place(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
@@ -4696,7 +4695,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -5556,8 +5555,8 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
   } else if k == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) && (fr.imm.is_imm[ins.args[1]] || ins.imm == 64) {
     return ssa_bin_in_place(ins, reg_of, fr, s);
   } else if k == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) {
-    let mode = if ins.result < fr.shift32.len() { fr.shift32[ins.result] } else { 0 };
-    s = ssa_shift32(ins, reg_of, mode, d, s);
+    let form = if ins.result < fr.shift32.len() { fr.shift32[ins.result] } else { ssa.WideShift };
+    s = ssa_shift32(ins, reg_of, form, d, s);
   } else if k == ssa.BinaryIns && ssa_div_tag(ins.ir_kind) && fr.imm.konst[ins.args[1]] {
     s = ssa_read(reg_of, ins.args[0], "x4", s);
     s = ssa_div_const(ins.ir_kind, ins.imm, fr.imm.value[ins.args[1]], ssa_src(reg_of, ins.args[0], "x4"), d, s);
@@ -8823,10 +8822,10 @@ pub function emit_rodata_pools_arm64(s: asmcore.EmitState, darwin: bool): asmcor
     s = s.write(".Lfern_sbox_end:\n");
   }
   if reloc {
-    s = asmcore.emit_const_agg_blocks(s, 0, 1);
-    s = asmcore.emit_const_agg_blocks(s, 0, 2);
+    s = asmcore.emit_const_agg_blocks(s, 0, Some(asmcore.ArrayAgg));
+    s = asmcore.emit_const_agg_blocks(s, 0, Some(asmcore.StructAgg));
     s = s.write("    .balign 8\n.Lfern_cfn_begin:\n");
-    s = asmcore.emit_const_agg_blocks(s, 0, 3);
+    s = asmcore.emit_const_agg_blocks(s, 0, Some(asmcore.ClosureAgg));
     s = s.write(".Lfern_cfn_end:\n");
     s = s.write("    .balign 8\n.Lfern_cref_begin:\n");
     s = asmcore.emit_const_agg_refs(s);

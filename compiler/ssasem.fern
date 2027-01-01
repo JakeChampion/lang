@@ -1,3 +1,4 @@
+import "core/cmp";
 import "./ast";
 import "./ssa";
 import "./sourcepos";
@@ -3835,38 +3836,43 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
   guard_error(f, facts)
 }
 
-struct ViewSources { params: i32[], escapes: bool, pending: bool, seen: bool[], escape_kind: i32 }
+// How a result or a stored value outlives the storage that it reads. A slice
+// has E063 and a text has E065. ViewStored is a view in a variable that
+// outlives the storage of the view. WordStored is a word, such as a handle,
+// from a value with a finalizer, when the word stays past the block of that
+// value.
+@derive(cmp.Eq)
+pub enum ViewEscape { NoEscape, SliceEscape, TextEscape, ViewStored, WordStored }
+
+struct ViewSources { params: i32[], escapes: bool, pending: bool, seen: bool[], escape_kind: ViewEscape }
 
 // owned_escape_kind is the escape kind of a value of type t that reaches a
 // view result, where no view on the path set the kind: an owned value that
-// holds text is E065 (2), and any other owned value is E063 (1).
-function owned_escape_kind(kind: i32, t: typeinfo.Type): i32 {
-  if kind != 0 {
+// holds text is a TextEscape, and any other owned value is a SliceEscape.
+function owned_escape_kind(kind: ViewEscape, t: typeinfo.Type): ViewEscape {
+  if kind != NoEscape {
     return kind;
   }
-  if holds_text(t) {
-    return 2;
-  }
-  1
+  if holds_text(t) { TextEscape } else { SliceEscape }
 }
 
 function holds_text(t: typeinfo.Type): bool {
   is_text(t) || typeinfo.any_child(t, holds_text)
 }
 
-function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: string[], v: i32, kind: i32, acc: ViewSources): ViewSources {
+function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: string[], v: i32, kind: ViewEscape, acc: ViewSources): ViewSources {
   if v < 0 || v >= defs.len() || acc.escapes || acc.seen[v] {
     return acc;
   }
   let out = ViewSources { ...acc, seen: acc.seen.with(v, true) };
-  if kind == 0 {
+  if kind == NoEscape {
     if let typeinfo.TypeArray(a) = f.values[v] {
       if a.view {
-        kind = 1;
+        kind = SliceEscape;
       }
     }
     if is_view(f.values[v]) {
-      kind = 2;
+      kind = TextEscape;
     }
   }
   let d = defs[v];
@@ -3930,15 +3936,15 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
   ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) }
 }
 
-pub struct ResultAnchor { escapes: bool, pending: bool, params: i32[], escape_kind: i32 }
+pub struct ResultAnchor { escapes: bool, pending: bool, params: i32[], escape_kind: ViewEscape }
 
 pub function result_anchor(f: Func, anchors: Anchor[], names: string[]): ResultAnchor {
   let defs = ssa.inst_defs(f.graph);
   let seen = __alloc_bool(defs.len());
-  let acc = ViewSources { params: [], escapes: false, pending: false, seen: seen, escape_kind: 0 };
+  let acc = ViewSources { params: [], escapes: false, pending: false, seen: seen, escape_kind: NoEscape };
   for b in f.graph.blocks {
     if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 {
-      acc = view_sources(f, defs, anchors, names, b.term.value, 0, acc);
+      acc = view_sources(f, defs, anchors, names, b.term.value, NoEscape, acc);
     }
   }
   ResultAnchor { escapes: acc.escapes, pending: !acc.escapes && acc.pending, params: acc.params, escape_kind: acc.escape_kind }

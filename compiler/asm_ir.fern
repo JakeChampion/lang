@@ -11012,17 +11012,17 @@ function ssa_shift(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitS
   if fr.imm.is_imm[ins.args[1]] {
     return ssa_bin_in_place(ins, reg_of, fr, s);
   }
-  let mode = if ins.result < fr.shift32.len() { fr.shift32[ins.result] } else { 0 };
-  ssa_shiftx(ins, reg_of, mode, s)
+  let form = if ins.result < fr.shift32.len() { fr.shift32[ins.result] } else { ssa.WideShift };
+  ssa_shiftx(ins, reg_of, form, s)
 }
 
 // A shift by a register count is one BMI2 shlx, shrx or sarx, which reads
 // the count from any register and the source from a register or a slot. A
-// 32-bit count uses a mask, unless a mode of `ssa.narrow_shifts` lets the
+// 32-bit count uses a mask, unless the form from `ssa.narrow_shifts` lets the
 // 32-bit instruction mask it.
-function ssa_shiftx(ins: ssa.SInst, reg_of: i32[], mode: i32, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_shiftx(ins: ssa.SInst, reg_of: i32[], form: ssa.ShiftForm, s: asmcore.EmitState): asmcore.EmitState {
   let count = ssa_src(reg_of, ins.args[1], "%r11");
-  if ins.imm != 64 && mode == 0 {
+  if ins.imm != 64 && form == ssa.WideShift {
     s = ssa_load(reg_of, ins.args[1], "%r11", s).write("    andl $31, %r11d\n");
     count = "%r11";
   } else {
@@ -11034,10 +11034,10 @@ function ssa_shiftx(ins: ssa.SInst, reg_of: i32[], mode: i32, s: asmcore.EmitSta
     src = ssa_slot(ssa.spill_slot(reg_of[ins.args[0]]), s);
   }
   let d = ssa_dst(reg_of, ins.result);
-  if mode != 0 {
+  if form != ssa.WideShift {
     let mnem = ssa_shiftx_mnem(ins.ir_kind);
     s = s.write("    " + slice_unchecked(mnem, 0, 4) + "l " + ssa_r32(count) + ", " + ssa_rhs32(src) + ", " + ssa_r32(d) + "\n");
-    if mode == 1 {
+    if form == ssa.SignedShift {
       s = s.write("    movslq " + ssa_r32(d) + ", " + d + "\n");
     }
   } else {
@@ -12696,7 +12696,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
   ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s))
 }
 
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: bool[], read_next: bool[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], leaf: bool, bare: bool, epilogue: string, imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32 }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: bool[], read_next: bool[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], leaf: bool, bare: bool, epilogue: string, imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32 }
 
 // With `test`, `b` is the immediate mask of an `and` whose result the compare tested against zero.
 // load_bits is not 0 when the compare reads one operand from memory, with a

@@ -66,9 +66,9 @@ pub function byte_test(s: shared.State, op: isa.Op): shared.State {
     return shared.State { ...s, flags: condition.unknown_flags() };
   }
   let low = (w.low.identity % 8 + 8) % 8;
-  let eq = if (low & op.immediate) == 0 { 1 } else { 0 };
-  let cmp = condition.Comparison { less: 0, equal: eq, less_equal: eq };
-  shared.State { ...s, flags: condition.Flags { order: cmp, signed: cmp, sign: 0 } }
+  let eq = if (low & op.immediate) == 0 { condition.Holds } else { condition.Fails };
+  let cmp = condition.Comparison { less: condition.Fails, equal: eq, less_equal: eq };
+  shared.State { ...s, flags: condition.Flags { order: cmp, signed: cmp, sign: condition.Fails } }
 }
 
 pub function shift(s: shared.State, r: value.Interval, op: isa.Op): shared.State {
@@ -191,10 +191,10 @@ pub function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, 
     }
     if op.kind == instruction.BranchIns {
       let taken = condition.branch(s.flags, op.condition);
-      if taken < 0 {
+      if taken == condition.Unknown {
         return false;
       }
-      pc = if taken == 1 { op.target } else { pc + 1 };
+      pc = if taken == condition.Holds { op.target } else { pc + 1 };
     } else {
       s = step(s, r, pc, op, ops);
       if !s.ok {

@@ -217,10 +217,10 @@ function path(p: isa.Program, r: value.Interval): bool {
     }
     if op.kind == instruction.BranchIns {
       let taken = condition.unsigned_branch(s.flags.order, op.condition);
-      if taken < 0 {
+      if taken == condition.Unknown {
         return false;
       }
-      pc = if taken == 1 { op.target } else { pc + 1 };
+      pc = if taken == condition.Holds { op.target } else { pc + 1 };
     } else {
       s = step(s, r, op);
       if !s.ok {

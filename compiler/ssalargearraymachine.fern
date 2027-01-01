@@ -25,7 +25,7 @@ function numeric(r: value.Interval, v: value.Value): machine.Word {
 }
 
 function number(r: value.Interval, w: machine.Word, width: i32): value.Value {
-  if w.low.kind != holding.NumberWord || !value.valid(r, w.low.number) || value.compare(r, w.low.number, 4294967295 as i64).less_equal != 1 {
+  if w.low.kind != holding.NumberWord || !value.valid(r, w.low.number) || value.compare(r, w.low.number, 4294967295 as i64).less_equal != condition.Holds {
     return value.unknown();
   }
   if width == 32 {

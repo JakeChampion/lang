@@ -221,10 +221,10 @@ function comparison(s: shared.State, r: ranges.Interval, op: isa.Op): shared.Sta
     let a = s.regs[op.destination];
     let b = s.regs[op.source];
     if a.low.kind != holding.UnknownWord && a.high.kind != holding.UnknownWord && shared.same_word(a, b) {
-      return shared.with_order(s, condition.Comparison { less: 0, equal: 1, less_equal: 1 });
+      return shared.with_order(s, condition.Comparison { less: condition.Fails, equal: condition.Holds, less_equal: condition.Holds });
     }
     if shared.same_word(a, shared.identity(holding.ListHeadWord, 0)) && shared.same_word(b, shared.identity(holding.ObjectWord, 0)) || shared.same_word(a, shared.identity(holding.ObjectWord, 0)) && shared.same_word(b, shared.identity(holding.ListHeadWord, 0)) {
-      return shared.with_order(s, condition.Comparison { less: -1, equal: 0, less_equal: -1 });
+      return shared.with_order(s, condition.Comparison { less: condition.Unknown, equal: condition.Fails, less_equal: condition.Unknown });
     }
   }
   let operand = if op.kind == instruction.CompareImmediateIns { op.source } else { op.destination };
@@ -233,7 +233,7 @@ function comparison(s: shared.State, r: ranges.Interval, op: isa.Op): shared.Sta
     return shared.with_order(s, condition.unknown_order());
   }
   if op.width == 64 && shared.same_word(s.regs[operand], shared.identity(holding.OversizedWord, 0)) && threshold.offset <= 17179869184 as i64 {
-    return shared.with_order(s, condition.Comparison { less: 0, equal: 0, less_equal: 0 });
+    return shared.with_order(s, condition.Comparison { less: condition.Fails, equal: condition.Fails, less_equal: condition.Fails });
   }
   let v = number(r, s.regs[operand], op.width);
   if !nonnegative(r, v) {
@@ -299,7 +299,7 @@ function execute(s: shared.State, r: ranges.Interval, item: decoder.WideOp, pc: 
   let op = item.instruction;
   if op.kind == instruction.BranchIns {
     let taken = condition.unsigned_branch(s.flags.order, op.condition);
-    return Flow { state: shared.State { ...s, ok: s.ok && taken >= 0 }, next: if taken == 1 { op.target } else { pc + 1 } };
+    return Flow { state: shared.State { ...s, ok: s.ok && taken != condition.Unknown }, next: if taken == condition.Holds { op.target } else { pc + 1 } };
   }
   let next = if op.kind == instruction.MoveWideIns { write(s, r, op.destination, numeric(r, value.number(r, item.immediate))) } else { step(s, r, op) };
   Flow { state: next, next: pc + 1 }
