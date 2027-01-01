@@ -46,7 +46,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_class_loader, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_class_loader, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ClassLoader { ref: got })
@@ -100,7 +100,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_class, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_class, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Class { ref: got })
@@ -151,7 +151,7 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_new_instance, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_new_instance, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -202,7 +202,7 @@ pub function (c: LooperClass) release(e: jni.Env): () {
 // android.os.Looper.getMainLooper()Landroid/os/Looper;
 pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_main_looper, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_main_looper, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Looper { ref: got })
@@ -254,7 +254,7 @@ pub function (c: HandlerClass) release(e: jni.Env): () {
 pub function (c: HandlerClass) new(e: jni.Env, a0: Looper): Result[Handler, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Handler { ref: got })
@@ -321,7 +321,7 @@ pub function (c: MediaSessionClass) new(e: jni.Env, a0: Context, a1: string): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaSession { ref: got })
@@ -330,7 +330,7 @@ pub function (c: MediaSessionClass) new(e: jni.Env, a0: Context, a1: string): Re
 // android.media.session.MediaSession.getSessionToken()Landroid/media/session/MediaSession$Token;
 pub function (c: MediaSessionClass) get_session_token(e: jni.Env, self: MediaSession): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_session_token, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_session_token, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -339,7 +339,9 @@ pub function (c: MediaSessionClass) get_session_token(e: jni.Env, self: MediaSes
 // android.media.session.MediaSession.release()V
 pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_release_, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_release_, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -349,7 +351,9 @@ pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Re
 pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_active, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_active, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -360,7 +364,9 @@ pub function (c: MediaSessionClass) set_callback(e: jni.Env, self: MediaSession,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_set_callback, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_callback, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -370,7 +376,9 @@ pub function (c: MediaSessionClass) set_callback(e: jni.Env, self: MediaSession,
 pub function (c: MediaSessionClass) set_metadata(e: jni.Env, self: MediaSession, a0: MediaMetadata): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_metadata, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_metadata, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -380,7 +388,9 @@ pub function (c: MediaSessionClass) set_metadata(e: jni.Env, self: MediaSession,
 pub function (c: MediaSessionClass) set_playback_state(e: jni.Env, self: MediaSession, a0: PlaybackState): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_playback_state, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_playback_state, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -478,7 +488,7 @@ pub function (c: PlaybackState_BuilderClass) release(e: jni.Env): () {
 // android.media.session.PlaybackState.Builder.<init>()V
 pub function (c: PlaybackState_BuilderClass) new(e: jni.Env): Result[PlaybackState_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackState_Builder { ref: got })
@@ -494,7 +504,7 @@ pub function (c: PlaybackState_BuilderClass) add_custom_action(e: jni.Env, self:
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_add_custom_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_custom_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackState_Builder { ref: got })
@@ -503,7 +513,7 @@ pub function (c: PlaybackState_BuilderClass) add_custom_action(e: jni.Env, self:
 // android.media.session.PlaybackState.Builder.build()Landroid/media/session/PlaybackState;
 pub function (c: PlaybackState_BuilderClass) build(e: jni.Env, self: PlaybackState_Builder): Result[PlaybackState, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackState { ref: got })
@@ -513,7 +523,7 @@ pub function (c: PlaybackState_BuilderClass) build(e: jni.Env, self: PlaybackSta
 pub function (c: PlaybackState_BuilderClass) set_actions(e: jni.Env, self: PlaybackState_Builder, a0: i64): Result[PlaybackState_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_actions, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_actions, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackState_Builder { ref: got })
@@ -525,7 +535,7 @@ pub function (c: PlaybackState_BuilderClass) set_state(e: jni.Env, self: Playbac
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_long(args, 1, a1);
   jni.jvalue_set_f32(args, 2, a2);
-  let got = jni.invoke(e, 0, self.object(), c.id_set_state, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_state, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PlaybackState_Builder { ref: got })
@@ -584,7 +594,7 @@ pub function (c: MediaMetadata_BuilderClass) release(e: jni.Env): () {
 // android.media.MediaMetadata.Builder.<init>()V
 pub function (c: MediaMetadata_BuilderClass) new(e: jni.Env): Result[MediaMetadata_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaMetadata_Builder { ref: got })
@@ -593,7 +603,7 @@ pub function (c: MediaMetadata_BuilderClass) new(e: jni.Env): Result[MediaMetada
 // android.media.MediaMetadata.Builder.build()Landroid/media/MediaMetadata;
 pub function (c: MediaMetadata_BuilderClass) build(e: jni.Env, self: MediaMetadata_Builder): Result[MediaMetadata, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaMetadata { ref: got })
@@ -606,7 +616,7 @@ pub function (c: MediaMetadata_BuilderClass) put_bitmap(e: jni.Env, self: MediaM
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_put_bitmap, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_bitmap, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaMetadata_Builder { ref: got })
@@ -619,7 +629,7 @@ pub function (c: MediaMetadata_BuilderClass) put_long(e: jni.Env, self: MediaMet
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_long(args, 1, a1);
-  let got = jni.invoke(e, 0, self.object(), c.id_put_long, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_long, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaMetadata_Builder { ref: got })
@@ -634,7 +644,7 @@ pub function (c: MediaMetadata_BuilderClass) put_string(e: jni.Env, self: MediaM
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_put_string, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_string, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(MediaMetadata_Builder { ref: got })
@@ -689,7 +699,7 @@ pub function (c: BitmapClass) create_bitmap(e: jni.Env, a0: jni.Object, a1: i32,
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_object(args, 3, a3.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_bitmap, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_create_bitmap, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Bitmap { ref: got })

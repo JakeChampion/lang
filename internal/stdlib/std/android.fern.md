@@ -1777,12 +1777,10 @@ pub(package) function free_points(at: usize, n: i32): () {
 // None when the event has no pointer or a call throws.
 pub(package) function motion_touch(e: jni.Env, motion: jni.Object): Option[(i32, i32, TouchPointer[])] {
   let class = jni.get_object_class(e, motion);
-  let none = jni.jvalue_alloc(0);
-  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionMasked", "()I"), none);
-  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionIndex", "()I"), none);
-  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getPointerCount", "()I"), none);
-  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getEventTime", "()J"), none);
-  jni.free_args(none);
+  let action = jni.call_int(e, motion, "getActionMasked", "()I", []);
+  let index = jni.call_int(e, motion, "getActionIndex", "()I", []);
+  let count = jni.call_int(e, motion, "getPointerCount", "()I", []);
+  let ms = jni.call_long(e, motion, "getEventTime", "()J", []);
   let id_of = jni.get_method_id(e, class.borrow(), "getPointerId", "(I)I");
   let tool_of = jni.get_method_id(e, class.borrow(), "getToolType", "(I)I");
   let x_of = jni.get_method_id(e, class.borrow(), "getX", "(I)F");
@@ -1790,9 +1788,12 @@ pub(package) function motion_touch(e: jni.Env, motion: jni.Object): Option[(i32,
   let pointers: TouchPointer[] = [];
   if jni.check(e).is_ok() {
     for k in 0..count {
-      let which = jni.jvalues([k as usize]);
-      let sample = TouchSample { ns: ms as i64 * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
-      pointers = pointers.append(TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
+      let which = jni.jvalues([jni.Int(k)]);
+      // Each of these methods takes the int of `which`.
+      unsafe {
+        let sample = TouchSample { ns: ms * 1000000i64, x: jni.call_float_method_a(e, motion, x_of, which), y: jni.call_float_method_a(e, motion, y_of, which) };
+        pointers = pointers.append(TouchPointer { id: jni.call_int_method_a(e, motion, id_of, which), tool: jni.call_int_method_a(e, motion, tool_of, which), samples: [sample] });
+      }
       jni.free_args(which);
     }
   }
@@ -4439,10 +4440,7 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
 
 // A new object of `class` from its constructor with no arguments.
 function new_plain(e: jni.Env, class: jni.Class): jni.Local {
-  let none = jni.jvalue_alloc(0);
-  let obj = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), none);
-  jni.free_args(none);
-  obj
+  jni.new_object(e, class, "()V", [])
 }
 
 // The class name that tells the service the role of an item.

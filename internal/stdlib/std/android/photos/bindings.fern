@@ -54,7 +54,9 @@ pub function (c: ActivityClass) release(e: jni.Env): () {
 pub function (c: ActivityClass) start_activity(e: jni.Env, self: Activity, a0: Intent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_start_activity, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_start_activity, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -69,7 +71,9 @@ pub function (c: ActivityClass) start_intent_sender_for_result(e: jni.Env, self:
   jni.jvalue_set_int(args, 3, a3 as usize);
   jni.jvalue_set_int(args, 4, a4 as usize);
   jni.jvalue_set_int(args, 5, a5 as usize);
-  jni.invoke(e, 9, self.object(), c.id_start_intent_sender_for_result, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_start_intent_sender_for_result, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -124,7 +128,7 @@ pub function (c: PendingIntentClass) release(e: jni.Env): () {
 // android.app.PendingIntent.getIntentSender()Landroid/content/IntentSender;
 pub function (c: PendingIntentClass) get_intent_sender(e: jni.Env, self: PendingIntent): Result[IntentSender, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_intent_sender, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_intent_sender, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(IntentSender { ref: got })
@@ -180,7 +184,7 @@ pub function (c: ContentResolverClass) load_thumbnail(e: jni.Env, self: ContentR
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_object(args, 2, a2.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_load_thumbnail, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_load_thumbnail, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Bitmap { ref: got })
@@ -204,7 +208,7 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
   jni.jvalue_set_object(args, 2, s2.object());
   jni.jvalue_set_object(args, 3, a3);
   jni.jvalue_set_object(args, 4, s4.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_query, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_query, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Cursor { ref: got })
@@ -255,7 +259,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ContentResolver { ref: got })
@@ -327,7 +331,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -337,7 +341,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
 pub function (c: IntentClass) add_flags(e: jni.Env, self: Intent, a0: i32): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_add_flags, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_add_flags, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -348,7 +352,7 @@ pub function (c: IntentClass) create_chooser(e: jni.Env, a0: Intent, a1: CharSeq
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_chooser, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_create_chooser, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -361,7 +365,7 @@ pub function (c: IntentClass) put_extra(e: jni.Env, self: Intent, a0: string, a1
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_put_extra, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_extra, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -374,7 +378,7 @@ pub function (c: IntentClass) put_parcelable_array_list_extra(e: jni.Env, self: 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_put_parcelable_array_list_extra, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_put_parcelable_array_list_extra, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -387,7 +391,7 @@ pub function (c: IntentClass) set_data_and_type(e: jni.Env, self: Intent, a0: Ur
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_data_and_type, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_data_and_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -399,7 +403,7 @@ pub function (c: IntentClass) set_type(e: jni.Env, self: Intent, a0: string): Re
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_type, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_type, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -501,7 +505,9 @@ pub function (c: CursorClass) release(e: jni.Env): () {
 // android.database.Cursor.close()V
 pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_close, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_close, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -510,7 +516,7 @@ pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.Ja
 // android.database.Cursor.getCount()I
 pub function (c: CursorClass) get_count(e: jni.Env, self: Cursor): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_count, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_count, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -520,7 +526,7 @@ pub function (c: CursorClass) get_count(e: jni.Env, self: Cursor): Result[i32, j
 pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 6, self.object(), c.id_get_long, args);
+  let got = unsafe { jni.invoke(e, 6, self.object(), c.id_get_long, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -530,7 +536,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
 pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_string, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_string, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -541,7 +547,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
 // android.database.Cursor.moveToNext()Z
 pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_move_to_next, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_move_to_next, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -600,7 +606,7 @@ pub function (c: BitmapClass) release(e: jni.Env): () {
 // android.graphics.Bitmap.getHeight()I
 pub function (c: BitmapClass) get_height(e: jni.Env, self: Bitmap): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_height, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_height, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -616,7 +622,9 @@ pub function (c: BitmapClass) get_pixels(e: jni.Env, self: Bitmap, a0: jni.Objec
   jni.jvalue_set_int(args, 4, a4 as usize);
   jni.jvalue_set_int(args, 5, a5 as usize);
   jni.jvalue_set_int(args, 6, a6 as usize);
-  jni.invoke(e, 9, self.object(), c.id_get_pixels, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_get_pixels, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -625,7 +633,7 @@ pub function (c: BitmapClass) get_pixels(e: jni.Env, self: Bitmap, a0: jni.Objec
 // android.graphics.Bitmap.getWidth()I
 pub function (c: BitmapClass) get_width(e: jni.Env, self: Bitmap): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_width, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_width, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -683,7 +691,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Uri { ref: got })
@@ -824,7 +832,7 @@ pub function (c: MediaStoreClass) create_trash_request(e: jni.Env, a0: ContentRe
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
   jni.jvalue_set_int(args, 2, jni.jbool(a2));
-  let got = jni.invoke_static(e, 0, c.class.borrow(), id, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PendingIntent { ref: got })
@@ -837,7 +845,7 @@ pub function (c: MediaStoreClass) get_generation(e: jni.Env, a0: Context, a1: st
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke_static(e, 6, c.class.borrow(), c.id_get_generation, args);
+  let got = unsafe { jni.invoke_static(e, 6, c.class.borrow(), c.id_get_generation, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i64)
@@ -890,7 +898,7 @@ pub function (c: SizeClass) new(e: jni.Env, a0: i32, a1: i32): Result[Size, jni.
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Size { ref: got })
@@ -986,7 +994,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
@@ -996,7 +1004,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 1, self.object(), c.id_add, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)

@@ -346,9 +346,7 @@ function set_bars(ctx: android.App): () {
   if failed(e) || class.is_null() {
     return;
   }
-  let a = jni.jvalues([]);
-  let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
-  jni.free_args(a);
+  let task = jni.new_object(e, class.borrow(), "()V", []);
   if !failed(e) && !task.is_null() {
     if let Ok(j) = bindings.classes(e) {
       let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act.raw()) }, task.object()));
@@ -1015,9 +1013,7 @@ function stop_ask(ctx: android.App, pkg: string, what: string, seq: i32): () {
     let text = jni.new_string(e, [count, what, pkg, host, name, label].join("\n"));
     let set = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), jni.new_global_ref(e, text.object()).raw());
     drop(e, text);
-    let a = jni.jvalues([]);
-    let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
-    jni.free_args(a);
+    let task = jni.new_object(e, class.borrow(), "()V", []);
     if !failed(e) && !task.is_null() {
       let posted = done(j.activity.run_on_ui_thread(e, unsafe { bindings.activity_from_raw(act.raw()) }, task.object()));
       drop(e, task);

@@ -18,6 +18,10 @@ A local reference to an object is a `Local`, and one to a class is a `LocalClass
 
 A global reference to an object is a `Global`, one to a class is a `GlobalClass`, and a weak one is a `WeakGlobal`. Each one has its own function that deletes it, and that function takes no other reference. Delete each global reference one time. A call takes the `ref` of a global reference, or the `borrow` of a global class.
 
+An argument of a Java method is a `Value`: a reference, a boolean, an int and so on. `call_object` and its family find a method by its name and its signature. Each one compares the kinds of the arguments, and the kind of the result, with the signature. A call that does not fit throws an `IllegalArgumentException` in place of the call. The comparison does not know the class of a reference, so the program makes sure of that class.
+
+The functions that take the ID of a method, such as `call_int_method_a`, are `unsafe`, because an ID does not have the signature. Use them only where the cost of the lookup matters, and in the code that `std/jni/bind` writes.
+
 Each type that holds a pointer, a reference or an ID of the JVM is opaque. A function of this module that calls the JVM gives one. A program that has a raw value from the JVM builds one with the `unsafe` function of the type, such as `local_from_raw`. That program is then responsible for the value. `raw` reads the value.
 
 ## Module assembly
@@ -937,18 +941,43 @@ pub function set_int_array_region(env: Env, array: Object, start: i32, values: [
   }
 }
 
-// A jvalue array of `args`. Free it with free_args.
-pub function jvalues(args: usize[]): Args {
-  unsafe {
-    let n: i32 = args.len();
-    let buf: usize = alloc_buffer(n * 8);
-    let i = 0;
-    while i < n {
-      __store_i64(buf + (i * 8) as usize, args[i] as i64);
-      i += 1;
+// One argument of a Java method. `Int` is also the argument of a byte, a
+// short or a char parameter.
+pub enum Value {
+  Ref(Object),
+  Bool(bool),
+  Int(i32),
+  Long(i64),
+  Float(f32),
+  Double(f64),
+}
+
+// A jvalue array of `values`. Free it with free_args.
+pub function jvalues(values: Value[]): Args {
+  let args = jvalue_alloc(values.len());
+  for i in 0..values.len() {
+    match values[i] {
+      Ref(o) => {
+        jvalue_set_object(args, i, o);
+      },
+      Bool(b) => {
+        jvalue_set_int(args, i, jbool(b));
+      },
+      Int(n) => {
+        jvalue_set_int(args, i, n as usize);
+      },
+      Long(n) => {
+        jvalue_set_long(args, i, n);
+      },
+      Float(x) => {
+        jvalue_set_f32(args, i, x);
+      },
+      Double(x) => {
+        jvalue_set_f64(args, i, x);
+      }
     }
-    return Args { ptr: buf };
   }
+  args
 }
 
 // The address of the jvalue array.
@@ -1010,48 +1039,54 @@ pub function jvalue_set_f64(args: Args, idx: i32, d: f64): Args {
   }
 }
 
+// The functions from here that take the ID of a method compare nothing with
+// its signature. The caller makes sure that the method belongs to the class
+// of the object, that `args` has the values that it takes, and that the
+// function is the one for its result. `call_object` and its family compare
+// all of this.
+
 // A new object of `clazz`, made by the constructor `ctor` with the jvalue
 // array `args`.
-pub function new_object_a(env: Env, clazz: Class, ctor: MethodId, args: Args): Local {
+pub unsafe function new_object_a(env: Env, clazz: Class, ctor: MethodId, args: Args): Local {
   Local { ref: call3(env, 30, clazz.ref, ctor.id, args.ptr) }
 }
 
-pub function call_object_method_a(env: Env, obj: Object, method: MethodId, args: Args): Local {
+pub unsafe function call_object_method_a(env: Env, obj: Object, method: MethodId, args: Args): Local {
   Local { ref: call3(env, 36, obj.ref, method.id, args.ptr) }
 }
 
-pub function call_boolean_method_a(env: Env, obj: Object, method: MethodId, args: Args): i32 {
+pub unsafe function call_boolean_method_a(env: Env, obj: Object, method: MethodId, args: Args): i32 {
   (call3(env, 39, obj.ref, method.id, args.ptr) & 255 as usize) as i32
 }
 
-pub function call_int_method_a(env: Env, obj: Object, method: MethodId, args: Args): i32 {
+pub unsafe function call_int_method_a(env: Env, obj: Object, method: MethodId, args: Args): i32 {
   call3(env, 51, obj.ref, method.id, args.ptr) as i32
 }
 
-pub function call_long_method_a(env: Env, obj: Object, method: MethodId, args: Args): usize {
+pub unsafe function call_long_method_a(env: Env, obj: Object, method: MethodId, args: Args): usize {
   call3(env, 54, obj.ref, method.id, args.ptr)
 }
 
-pub function call_float_method_a(env: Env, obj: Object, method: MethodId, args: Args): f32 {
+pub unsafe function call_float_method_a(env: Env, obj: Object, method: MethodId, args: Args): f32 {
   call3_f32(env, 57, obj.ref, method.id, args.ptr)
 }
 
-pub function call_double_method_a(env: Env, obj: Object, method: MethodId, args: Args): f64 {
+pub unsafe function call_double_method_a(env: Env, obj: Object, method: MethodId, args: Args): f64 {
   call3_f64(env, 60, obj.ref, method.id, args.ptr)
 }
 
-pub function call_void_method_a(env: Env, obj: Object, method: MethodId, args: Args): usize {
+pub unsafe function call_void_method_a(env: Env, obj: Object, method: MethodId, args: Args): usize {
   call3(env, 63, obj.ref, method.id, args.ptr)
 }
 
-pub function call_static_object_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): Local {
+pub unsafe function call_static_object_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): Local {
   Local { ref: call3(env, 116, clazz.ref, method.id, args.ptr) }
 }
 
 // Calls the void method `method` of the class `clazz` on `obj`, with no
 // virtual dispatch: an override in a subclass calls the method that it
 // replaces, as `super` does in Java.
-pub function call_nonvirtual_void_method_a(env: Env, obj: Object, clazz: Class, method: MethodId, args: Args): usize {
+pub unsafe function call_nonvirtual_void_method_a(env: Env, obj: Object, clazz: Class, method: MethodId, args: Args): usize {
   call4(env, 93, obj.ref, clazz.ref, method.id, args.ptr)
 }
 
@@ -1095,51 +1130,244 @@ pub function thread_env(vm: JavaVm): Option[Env] {
   }
 }
 
-pub function call_static_int_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): i32 {
+pub unsafe function call_static_int_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): i32 {
   call3(env, 131, clazz.ref, method.id, args.ptr) as i32
 }
 
-pub function call_static_boolean_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): i32 {
+pub unsafe function call_static_boolean_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): i32 {
   (call3(env, 119, clazz.ref, method.id, args.ptr) & 255 as usize) as i32
 }
 
-pub function call_static_long_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): usize {
+pub unsafe function call_static_long_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): usize {
   call3(env, 134, clazz.ref, method.id, args.ptr)
 }
 
-pub function call_static_float_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): f32 {
+pub unsafe function call_static_float_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): f32 {
   call3_f32(env, 137, clazz.ref, method.id, args.ptr)
 }
 
-pub function call_static_double_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): f64 {
+pub unsafe function call_static_double_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): f64 {
   call3_f64(env, 140, clazz.ref, method.id, args.ptr)
 }
 
-pub function call_static_void_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): usize {
+pub unsafe function call_static_void_method_a(env: Env, clazz: Class, method: StaticMethodId, args: Args): usize {
   call3(env, 143, clazz.ref, method.id, args.ptr)
 }
 
-// Calls the object method `name` of `obj`, with the signature `sig` and the
-// arguments `values`, and gives its result.
-pub function call_object(env: Env, obj: Object, name: string, sig: string, values: usize[]): Local {
-  let args = jvalues(values);
+// True when a parameter whose type starts with the letter `c` takes `v`.
+function takes(c: u8, v: Value): bool {
+  match v {
+    Ref(_) => c == b'L' || c == b'[',
+    Bool(_) => c == b'Z',
+    Int(_) => c == b'I' || c == b'B' || c == b'S' || c == b'C',
+    Long(_) => c == b'J',
+    Float(_) => c == b'F',
+    Double(_) => c == b'D',
+  }
+}
+
+// The place after the type that starts at `at` in the signature `sig`.
+function after_type(sig: string, at: i32): i32 {
+  let i = at;
+  while i < sig.len() && sig[i] == b'[' {
+    i += 1;
+  }
+  if i < sig.len() && sig[i] == b'L' {
+    while i < sig.len() && sig[i] != b';' {
+      i += 1;
+    }
+  }
+  i + 1
+}
+
+// True when a method with the signature `sig` takes `values`, and the type
+// of its result starts with a letter of `results`.
+function fits(sig: string, values: Value[], results: string): bool {
+  if !sig.starts_with("(") {
+    return false;
+  }
+  let at = 1;
+  for v in values {
+    if at >= sig.len() || !takes(sig[at], v) {
+      return false;
+    }
+    at = after_type(sig, at);
+  }
+  if at + 1 >= sig.len() || sig[at] != b')' {
+    return false;
+  }
+  for r in results.bytes() {
+    if r == sig[at + 1] {
+      return true;
+    }
+  }
+  false
+}
+
+// The kinds of `values`, for a message.
+function kinds(values: Value[]): string {
+  let out: string[] = [];
+  for v in values {
+    out = out.append(match v {
+      Ref(_) => "object",
+      Bool(_) => "boolean",
+      Int(_) => "int",
+      Long(_) => "long",
+      Float(_) => "float",
+      Double(_) => "double",
+    });
+  }
+  "(" + out.join(", ") + ")"
+}
+
+// A method that takes the arguments in `args`.
+struct Ready { method: usize, args: Args }
+
+// Finds the method `name` of `clazz` for a call with `values`. `lookup` is
+// the entry of the table that finds it. None leaves an exception pending:
+// that of the lookup, or an IllegalArgumentException when `sig` does not fit
+// `values` and `results`.
+function ready(env: Env, lookup: i32, clazz: Class, name: string, sig: string, results: string, values: Value[]): Option[Ready] {
+  if !fits(sig, values, results) {
+    let refused = find_class(env, "java/lang/IllegalArgumentException");
+    throw_new(env, refused.borrow(), name + sig + " does not fit the call: the arguments are " + kinds(values) + ", and the result type must start with one of " + results);
+    delete_local_class(env, refused);
+    return None;
+  }
+  let method = member_id(env, lookup, clazz.ref, name, sig);
+  if method == 0 as usize {
+    return None;
+  }
+  Some(Ready { method: method, args: jvalues(values) })
+}
+
+// Calls the method `name` of `obj` through the entry `index` of the table.
+function call_entry(env: Env, index: i32, results: string, obj: Object, name: string, sig: string, values: Value[]): usize {
   let class = get_object_class(env, obj);
-  let got = call_object_method_a(env, obj, get_method_id(env, class.borrow(), name, sig), args);
-  free_args(args);
+  let got = 0 as usize;
+  if let Some(r) = ready(env, GET_METHOD_ID, class.borrow(), name, sig, results, values) {
+    got = call3(env, index, obj.ref, r.method, r.args.ptr);
+    free_args(r.args);
+  }
   delete_local_class(env, class);
   got
 }
 
-// Calls the void method `name` of `obj`, with the signature `sig` and the
-// arguments `values`. It is false, and it clears the exception, when the
-// method throws.
-pub function call_void(env: Env, obj: Object, name: string, sig: string, values: usize[]): bool {
-  let args = jvalues(values);
+// Calls the static method `name` of `clazz` through the entry `index`.
+function call_static_entry(env: Env, index: i32, results: string, clazz: Class, name: string, sig: string, values: Value[]): usize {
+  let Some(r) = ready(env, GET_STATIC_METHOD_ID, clazz, name, sig, results, values) else {
+    return 0 as usize;
+  };
+  let got = call3(env, index, clazz.ref, r.method, r.args.ptr);
+  free_args(r.args);
+  got
+}
+
+// The functions from here find a method by its name and its signature `sig`.
+// They compare the kinds of `values` and the kind of the result with `sig`.
+// A call that does not fit throws an IllegalArgumentException in place of
+// the call. After an exception, the result is null, false or 0. The
+// exception stays pending, but `call_void` and `call_super` clear it.
+
+// Calls the object method `name` of `obj` and gives its result.
+pub function call_object(env: Env, obj: Object, name: string, sig: string, values: Value[]): Local {
+  Local { ref: call_entry(env, 36, "L[", obj, name, sig, values) }
+}
+
+pub function call_boolean(env: Env, obj: Object, name: string, sig: string, values: Value[]): bool {
+  (call_entry(env, 39, "Z", obj, name, sig, values) & 255 as usize) != 0 as usize
+}
+
+pub function call_char(env: Env, obj: Object, name: string, sig: string, values: Value[]): i32 {
+  (call_entry(env, 45, "C", obj, name, sig, values) & 65535 as usize) as i32
+}
+
+pub function call_int(env: Env, obj: Object, name: string, sig: string, values: Value[]): i32 {
+  call_entry(env, 51, "I", obj, name, sig, values) as i32
+}
+
+pub function call_long(env: Env, obj: Object, name: string, sig: string, values: Value[]): i64 {
+  call_entry(env, 54, "J", obj, name, sig, values) as i64
+}
+
+pub function call_float(env: Env, obj: Object, name: string, sig: string, values: Value[]): f32 {
   let class = get_object_class(env, obj);
-  let done: usize = call_void_method_a(env, obj, get_method_id(env, class.borrow(), name, sig), args);
-  free_args(args);
+  let got = 0.0f32;
+  if let Some(r) = ready(env, GET_METHOD_ID, class.borrow(), name, sig, "F", values) {
+    got = call3_f32(env, 57, obj.ref, r.method, r.args.ptr);
+    free_args(r.args);
+  }
   delete_local_class(env, class);
+  got
+}
+
+pub function call_double(env: Env, obj: Object, name: string, sig: string, values: Value[]): f64 {
+  let class = get_object_class(env, obj);
+  let got = 0.0;
+  if let Some(r) = ready(env, GET_METHOD_ID, class.borrow(), name, sig, "D", values) {
+    got = call3_f64(env, 60, obj.ref, r.method, r.args.ptr);
+    free_args(r.args);
+  }
+  delete_local_class(env, class);
+  got
+}
+
+// Calls the void method `name` of `obj`. It is false, and it clears the
+// exception, when the method throws. The log has the exception of a call
+// that does not fit, and that of a method that `obj` does not have.
+pub function call_void(env: Env, obj: Object, name: string, sig: string, values: Value[]): bool {
+  let class = get_object_class(env, obj);
+  let done = call_void_of(env, obj, class.borrow(), true, name, sig, values);
+  delete_local_class(env, class);
+  done
+}
+
+// Calls the void method `name` of the class `clazz` on `obj`, as `super`
+// does in Java. The result is that of `call_void`.
+pub function call_super(env: Env, obj: Object, clazz: Class, name: string, sig: string, values: Value[]): bool {
+  call_void_of(env, obj, clazz, false, name, sig, values)
+}
+
+function call_void_of(env: Env, obj: Object, clazz: Class, is_virtual: bool, name: string, sig: string, values: Value[]): bool {
+  let Some(r) = ready(env, GET_METHOD_ID, clazz, name, sig, "V", values) else {
+    exception_describe(env);
+    clear_if_thrown(env);
+    return false;
+  };
+  if is_virtual {
+    call3(env, 63, obj.ref, r.method, r.args.ptr);
+  } else {
+    call4(env, 93, obj.ref, clazz.ref, r.method, r.args.ptr);
+  }
+  free_args(r.args);
   !clear_if_thrown(env)
+}
+
+// A new object of `clazz`, made by the constructor with the signature `sig`.
+pub function new_object(env: Env, clazz: Class, sig: string, values: Value[]): Local {
+  let Some(r) = ready(env, GET_METHOD_ID, clazz, "<init>", sig, "V", values) else {
+    return Local { ref: 0 as usize };
+  };
+  let made = call3(env, 30, clazz.ref, r.method, r.args.ptr);
+  free_args(r.args);
+  Local { ref: made }
+}
+
+// Calls the static object method `name` of `clazz` and gives its result.
+pub function call_static_object(env: Env, clazz: Class, name: string, sig: string, values: Value[]): Local {
+  Local { ref: call_static_entry(env, 116, "L[", clazz, name, sig, values) }
+}
+
+pub function call_static_boolean(env: Env, clazz: Class, name: string, sig: string, values: Value[]): bool {
+  (call_static_entry(env, 119, "Z", clazz, name, sig, values) & 255 as usize) != 0 as usize
+}
+
+pub function call_static_int(env: Env, clazz: Class, name: string, sig: string, values: Value[]): i32 {
+  call_static_entry(env, 131, "I", clazz, name, sig, values) as i32
+}
+
+pub function call_static_long(env: Env, clazz: Class, name: string, sig: string, values: Value[]): i64 {
+  call_static_entry(env, 134, "J", clazz, name, sig, values) as i64
 }
 
 // The class `name`, in the Java form "a.b.C", loaded through the class
@@ -1148,7 +1376,7 @@ pub function call_void(env: Env, obj: Object, name: string, sig: string, values:
 pub function load_class(env: Env, obj: Object, name: string): LocalClass {
   let loader = call_object(env, obj, "getClassLoader", "()Ljava/lang/ClassLoader;", []);
   let jname = new_string(env, name);
-  let class = call_object(env, loader.object(), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", [jname.ref]);
+  let class = call_object(env, loader.object(), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", [Ref(jname.object())]);
   delete_local_ref(env, jname);
   delete_local_ref(env, loader);
   LocalClass { ref: class.ref }
@@ -1389,12 +1617,12 @@ pub function check_lookup(env: Env, class: GlobalClass): Result[(), JavaError] {
 
 // Calls the method `method` of `obj`. `result` is the place of the kind of
 // its result in `RESULTS`, and `args` is a jvalue array.
-pub function invoke(env: Env, result: i32, obj: Object, method: MethodId, args: Args): usize {
+pub unsafe function invoke(env: Env, result: i32, obj: Object, method: MethodId, args: Args): usize {
   call3(env, CALL_METHOD + 3 * result, obj.ref, method.id, args.ptr)
 }
 
 // Calls the static method `method` of the class `clazz`.
-pub function invoke_static(env: Env, result: i32, clazz: Class, method: StaticMethodId, args: Args): usize {
+pub unsafe function invoke_static(env: Env, result: i32, clazz: Class, method: StaticMethodId, args: Args): usize {
   call3(env, CALL_STATIC + 3 * result, clazz.ref, method.id, args.ptr)
 }
 

@@ -821,7 +821,7 @@ function churn(env: usize, n: i32): usize {
   while (i < n) {
     last = jni.new_string(unsafe { jni.env_from_raw(env) }, "hello, " + i.to_string()).raw();
     let name: usize = jni.cstr("java/lang/String" + i.to_string());
-    let args = jni.jvalues([name, i as usize]);
+    let args = jni.jvalues([jni.Ref(unsafe { jni.object_from_raw(name) }), jni.Int(i)]);
     let zeros = jni.jvalue_alloc(3);
     unsafe {
       if (__load_i64(args.raw() + 8) != i as i64 || __load_i64(zeros.raw() + 16) != 0) {
@@ -1237,13 +1237,13 @@ func TestStdJNICallMethodA(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_int(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return jni.call_int_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([10 as usize, 20 as usize, 12 as usize]));
+    return unsafe { jni.call_int_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([jni.Int(10), jni.Int(20), jni.Int(12)])) };
 }
 function p_dbl(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([3 as usize, 4 as usize])) * 4.0) as i32;
+    return (unsafe { jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([jni.Int(3), jni.Int(4)])) } * 4.0) as i32;
 }
 function p_void(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    jni.call_void_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([7 as usize]));
+    unsafe { jni.call_void_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, jni.jvalues([jni.Int(7)])); }
     return 0;
 }
 function main(): i32 { return 0; }`
@@ -1298,23 +1298,23 @@ func TestStdJNIStaticCallsAndStringOf(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_obj(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    return jni.call_static_object_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([5 as usize, 6 as usize])).raw() as i32;
+    return unsafe { jni.call_static_object_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([jni.Int(5), jni.Int(6)])) }.raw() as i32;
 }
 function p_int(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    return jni.call_static_int_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([30 as usize, 12 as usize]));
+    return unsafe { jni.call_static_int_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([jni.Int(30), jni.Int(12)])) };
 }
 function p_void(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    jni.call_static_void_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([9 as usize]));
+    unsafe { jni.call_static_void_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.class_from_raw(k) }, unsafe { jni.static_method_id_from_raw(m) }, jni.jvalues([jni.Int(9)])); }
     return 0;
 }
 function p_more(env: usize, cls: usize, j: usize): i32 {
     let k = unsafe { jni.class_from_raw(0 as usize) };
     let m = unsafe { jni.static_method_id_from_raw(0 as usize) };
     let a = jni.no_args();
-    if (jni.call_static_boolean_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 1) { return 1; }
-    if (jni.call_static_long_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 5000000000 as usize) { return 2; }
-    if (jni.call_static_float_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 1.5f32) { return 3; }
-    if (jni.call_static_double_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) != 2.25) { return 4; }
+    if (unsafe { jni.call_static_boolean_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) } != 1) { return 1; }
+    if (unsafe { jni.call_static_long_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) } != 5000000000 as usize) { return 2; }
+    if (unsafe { jni.call_static_float_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) } != 1.5f32) { return 3; }
+    if (unsafe { jni.call_static_double_method_a(unsafe { jni.env_from_raw(j) }, k, m, a) } != 2.25) { return 4; }
     return 42;
 }
 function p_str(env: usize, cls: usize, j: usize, s: usize, m: usize): i32 {
@@ -1391,7 +1391,7 @@ function p(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
     a = jni.jvalue_set_f64(a, 0, 2.5);
     a = jni.jvalue_set_int(a, 1, 4 as usize);
     a = jni.jvalue_set_f32(a, 2, 1.5 as f32);
-    return (jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, a) * 4.0) as i32;
+    return (unsafe { jni.call_double_method_a(unsafe { jni.env_from_raw(j) }, unsafe { jni.object_from_raw(obj) }, unsafe { jni.method_id_from_raw(m) }, a) } * 4.0) as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"p"}
@@ -1878,6 +1878,9 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 		{"an object deleted as a local one", "jni.delete_local_ref(e, unsafe { jni.object_from_raw(o) })", "expected jni.Local, got jni.Object"},
 		{"a global class deleted as a local one", "jni.delete_local_class(e, jni.new_global_class(e, c))", "expected jni.LocalClass, got jni.GlobalClass"},
 		{"a borrowed class deleted", "jni.delete_local_class(e, c)", "expected jni.LocalClass, got jni.Class"},
+		{"a number as an argument", "jni.call_void(e, unsafe { jni.object_from_raw(o) }, \"setTag\", \"(Ljava/lang/Object;)V\", [4194304 as usize]) as usize", "expected jni.Value, got usize"},
+		{"a number in a jvalue array", "jni.jvalues([o]).raw()", "expected jni.Value, got usize"},
+		{"a raw call in safe code", "jni.call_object_method_a(e, unsafe { jni.object_from_raw(o) }, jni.get_method_id(e, c, \"m\", \"()V\"), jni.no_args()).raw()", "unsafe function \"jni.call_object_method_a\" is called outside an unsafe block"},
 		{"a local class deleted as an object", "jni.delete_local_ref(e, l)", "expected jni.Local, got jni.LocalClass"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")

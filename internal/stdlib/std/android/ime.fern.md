@@ -516,16 +516,12 @@ function view_of(e: jni.Env, service: jni.Object, class_name: string, table: usi
   if jni.check(e).is_err() || class.is_null() {
     return unsafe { jni.local_from_raw(0 as usize) };
   }
-  let ctor = jni.optional_method_id(e, class.borrow(), "<init>", VIEW_CTOR);
-  let field = jni.optional_static_field_id(e, class.borrow(), "fern", "J");
-  let (Some(ctor), Some(field)) = (ctor, field) else {
+  let Some(field) = jni.optional_static_field_id(e, class.borrow(), "fern", "J") else {
     let dropped: usize = jni.delete_local_class(e, class);
     return unsafe { jni.local_from_raw(0 as usize) };
   };
   let set: usize = jni.set_static_long_field(e, class.borrow(), field, table);
-  let args = jni.jvalues([service.raw()]);
-  let made = jni.new_object_a(e, class.borrow(), ctor, args);
-  jni.free_args(args);
+  let made = jni.new_object(e, class.borrow(), VIEW_CTOR, [jni.Ref(service)]);
   let dropped: usize = jni.delete_local_class(e, class);
   if jni.check(e).is_err() {
     return unsafe { jni.local_from_raw(0 as usize) };
@@ -561,7 +557,7 @@ pub unsafe function input_view(e: jni.Env, service: jni.Object, view_class: stri
   set_word(table, TOLD, 0 as usize);
   let holder = jni.call_object(e, made.object(), "getHolder", "()Landroid/view/SurfaceHolder;", []);
   if jni.check(e).is_ok() && !holder.is_null() {
-    let added = jni.call_void(e, holder.object(), "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [made.raw()]);
+    let added = jni.call_void(e, holder.object(), "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [jni.Ref(made.object())]);
     let gone: usize = jni.delete_local_ref(e, holder);
   }
   made.raw()
@@ -594,7 +590,7 @@ pub function finished(e: jni.Env): () {
 
 // The onUpdateSelection of the service, with its six positions.
 pub function selected(e: jni.Env, service: jni.Object, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): () {
-  call_super(e, service, "onUpdateSelection", "(IIIIII)V", [was_start as usize, was_end as usize, start as usize, end as usize, composing_start as usize, composing_end as usize]);
+  call_super(e, service, "onUpdateSelection", "(IIIIII)V", [jni.Int(was_start), jni.Int(was_end), jni.Int(start), jni.Int(end), jni.Int(composing_start), jni.Int(composing_end)]);
   let sent = send(e, Selected(start, end));
 }
 
@@ -606,20 +602,17 @@ const HIDDEN: i32 = 100;
 
 // The onConfigurationChanged of the service, with the new Configuration.
 pub function configured(e: jni.Env, service: jni.Object, config: jni.Object): () {
-  call_super(e, service, "onConfigurationChanged", "(Landroid/content/res/Configuration;)V", [config.raw()]);
+  call_super(e, service, "onConfigurationChanged", "(Landroid/content/res/Configuration;)V", [jni.Ref(config)]);
   later(e, service, CONCEAL, SETTLED);
 }
 
 // Calls the void method `name` of InputMethodService on `service`.
-function call_super(e: jni.Env, service: jni.Object, name: string, sig: string, values: usize[]): () {
+function call_super(e: jni.Env, service: jni.Object, name: string, sig: string, values: jni.Value[]): () {
   let class = jni.find_class(e, SERVICE_CLASS);
   if jni.check(e).is_err() {
     return;
   }
-  let args = jni.jvalues(values);
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), name, sig), args);
-  jni.free_args(args);
-  let checked = jni.check(e).is_ok();
+  let done = jni.call_super(e, service, class.borrow(), name, sig, values);
   let dropped: usize = jni.delete_local_class(e, class);
 }
 
@@ -630,8 +623,8 @@ function later(e: jni.Env, service: jni.Object, what: i32, wait: i32): () {
   if table == 0 as usize || word(table, HANDLER) == 0 as usize {
     return;
   }
-  let removed = jni.call_void(e, object_at(table, HANDLER), "removeMessages", "(I)V", [what as usize]);
-  let sent = call_flag(e, object_at(table, HANDLER), "sendEmptyMessageDelayed", "(IJ)Z", [what as usize, wait as usize]);
+  let removed = jni.call_void(e, object_at(table, HANDLER), "removeMessages", "(I)V", [jni.Int(what)]);
+  let sent = call_flag(e, object_at(table, HANDLER), "sendEmptyMessageDelayed", "(IJ)Z", [jni.Int(what), jni.Long(wait as i64)]);
 }
 
 // The onDestroy of the service: the loop gets Destroyed, the references of
@@ -720,12 +713,12 @@ pub function surface_destroyed(e: jni.Env, view: jni.Object, holder: jni.Object)
 // The onMeasure of the view.
 pub function measured(e: jni.Env, view: jni.Object, width_spec: i32, height_spec: i32): () {
   let table = table_from(e, view);
-  let height = 0 as usize;
+  let height = 0;
   if table != 0 as usize && word(table, SERVICE) != 0 as usize {
     let keys = (word(table, HEIGHT) as i32) as f32 * density(e, object_at(table, SERVICE));
-    height = (keys as i32) as usize + word(table, BELOW);
+    height = keys as i32 + word(table, BELOW) as i32;
   }
-  let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
+  let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [jni.Int(width_spec & SIZE_MASK), jni.Int(height)]);
 }
 
 // The onApplyWindowInsets of the view, with its WindowInsets. It gives the
@@ -737,11 +730,7 @@ pub function insets(e: jni.Env, view: jni.Object, given: jni.Object): usize {
   if table == 0 as usize || given.is_null() {
     return given.raw();
   }
-  let class = jni.get_object_class(e, given);
-  let none = jni.jvalue_alloc(0);
-  let bottom: i32 = jni.call_int_method_a(e, given, jni.get_method_id(e, class.borrow(), "getSystemWindowInsetBottom", "()I"), none);
-  jni.free_args(none);
-  let dropped: usize = jni.delete_local_class(e, class);
+  let bottom = jni.call_int(e, given, "getSystemWindowInsetBottom", "()I", []);
   if jni.check(e).is_err() || bottom < 0 {
     return given.raw();
   }
@@ -842,13 +831,9 @@ const SET_TEXT: string = "(Ljava/lang/CharSequence;I)Z";
 
 // Calls the boolean method `name` of `obj`. It is false when the method
 // gives false or throws.
-function call_flag(e: jni.Env, obj: jni.Object, name: string, sig: string, values: usize[]): bool {
-  let args = jni.jvalues(values);
-  let class = jni.get_object_class(e, obj);
-  let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class.borrow(), name, sig), args);
-  jni.free_args(args);
-  let dropped: usize = jni.delete_local_class(e, class);
-  jni.check(e).is_ok() && got != 0
+function call_flag(e: jni.Env, obj: jni.Object, name: string, sig: string, values: jni.Value[]): bool {
+  let got = jni.call_boolean(e, obj, name, sig, values);
+  jni.check(e).is_ok() && got
 }
 
 // The text of the CharSequence `seq`, or "" for null and after a throw.
@@ -866,7 +851,7 @@ function text_of(e: jni.Env, seq: jni.Local): string {
 // The text before the cursor of the editor of `ic`, at most `n`
 // characters, or "".
 function text_before(e: jni.Env, ic: jni.Object, n: i32): string {
-  text_of(e, jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]))
+  text_of(e, jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [jni.Int(n), jni.Int(0)]))
 }
 
 // The number of UTF-16 code units of the last character of `text`: its
@@ -899,18 +884,18 @@ function erase_one(e: jni.Env, service: jni.Object, ic: jni.Local): () {
   if ic.is_null() || erased_text(e, ic.object()) {
     return;
   }
-  let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [KEY_DELETE as usize]);
+  let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [jni.Int(KEY_DELETE)]);
 }
 
 // Tells if the editor of `ic` gave a selection or a character to remove.
 function erased_text(e: jni.Env, ic: jni.Object): bool {
-  let selected = text_of(e, jni.call_object(e, ic, "getSelectedText", "(I)Ljava/lang/CharSequence;", [0 as usize]));
+  let selected = text_of(e, jni.call_object(e, ic, "getSelectedText", "(I)Ljava/lang/CharSequence;", [jni.Int(0)]));
   if selected.len() > 0 {
     let kept = call_flag(e, ic, "finishComposingText", "()Z", []);
-    return call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, "").raw(), 1 as usize]);
+    return call_flag(e, ic, "commitText", SET_TEXT, [jni.Ref(jni.new_string(e, "").object()), jni.Int(1)]);
   }
   let n = last_units(text_before(e, ic, ERASE_UNITS));
-  n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [n as usize, 0 as usize])
+  n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [jni.Int(n), jni.Int(0)])
 }
 
 // The cursor of the editor of `ic`, in UTF-16 code units from the start of
@@ -920,13 +905,11 @@ function cursor_of(e: jni.Env, ic: jni.Object): i32 {
   if jni.check(e).is_err() || class.is_null() {
     return -1;
   }
-  let none = jni.jvalue_alloc(0);
-  let request = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), none);
-  jni.free_args(none);
+  let request = jni.new_object(e, class.borrow(), "()V", []);
   if jni.check(e).is_err() || request.is_null() {
     return -1;
   }
-  let got = jni.call_object(e, ic, "getExtractedText", "(Landroid/view/inputmethod/ExtractedTextRequest;I)Landroid/view/inputmethod/ExtractedText;", [request.raw(), 0 as usize]);
+  let got = jni.call_object(e, ic, "getExtractedText", "(Landroid/view/inputmethod/ExtractedTextRequest;I)Landroid/view/inputmethod/ExtractedText;", [jni.Ref(request.object()), jni.Int(0)]);
   if jni.check(e).is_err() || got.is_null() {
     return -1;
   }
@@ -952,20 +935,20 @@ function replace_text(e: jni.Env, ic: jni.Object, order: string): () {
   let (stays, live) = whole.split_at(numbers[2]);
   let begun = call_flag(e, ic, "beginBatchEdit", "()Z", []);
   let at = cursor_of(e, ic) - numbers[0] - numbers[1];
-  if at >= 0 && call_flag(e, ic, "setComposingRegion", "(II)Z", [at as usize, (at + numbers[0] + numbers[1]) as usize]) {
-    let put = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.new_string(e, whole).raw(), 1 as usize]);
+  if at >= 0 && call_flag(e, ic, "setComposingRegion", "(II)Z", [jni.Int(at), jni.Int(at + numbers[0] + numbers[1])]) {
+    let put = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.Ref(jni.new_string(e, whole).object()), jni.Int(1)]);
     let mid = at + units(stays, 0);
     if live.len() > 0 {
-      let marked = call_flag(e, ic, "setComposingRegion", "(II)Z", [mid as usize, (mid + units(live, 0)) as usize]);
+      let marked = call_flag(e, ic, "setComposingRegion", "(II)Z", [jni.Int(mid), jni.Int(mid + units(live, 0))]);
     } else {
       let kept = call_flag(e, ic, "finishComposingText", "()Z", []);
     }
   } else {
-    let cleared = call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, "").raw(), 1 as usize]);
-    let gone = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [numbers[0] as usize, 0 as usize]);
-    let put = call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, stays).raw(), 1 as usize]);
+    let cleared = call_flag(e, ic, "commitText", SET_TEXT, [jni.Ref(jni.new_string(e, "").object()), jni.Int(1)]);
+    let gone = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [jni.Int(numbers[0]), jni.Int(0)]);
+    let put = call_flag(e, ic, "commitText", SET_TEXT, [jni.Ref(jni.new_string(e, stays).object()), jni.Int(1)]);
     if live.len() > 0 {
-      let back = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.new_string(e, live).raw(), 1 as usize]);
+      let back = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.Ref(jni.new_string(e, live).object()), jni.Int(1)]);
     }
   }
   let ended = call_flag(e, ic, "endBatchEdit", "()Z", []);
@@ -1004,7 +987,7 @@ function shade(e: jni.Env, service: jni.Object, light: bool): () {
   if jni.check(e).is_err() || bars.is_null() {
     return;
   }
-  let set = jni.call_void(e, bars.object(), "setSystemBarsAppearance", "(II)V", [(if light { LIGHT_BAR } else { 0 }) as usize, LIGHT_BAR as usize]);
+  let set = jni.call_void(e, bars.object(), "setSystemBarsAppearance", "(II)V", [jni.Int(if light { LIGHT_BAR } else { 0 }), jni.Int(LIGHT_BAR)]);
 }
 
 // The view that has the whole window of `service`, or null.
@@ -1024,14 +1007,11 @@ function turn(e: jni.Env, service: jni.Object, from: i32, to: i32): bool {
   if view.is_null() {
     return false;
   }
-  let class = jni.get_object_class(e, view.object());
-  let none = jni.jvalue_alloc(0);
-  let now: i32 = jni.call_int_method_a(e, view.object(), jni.get_method_id(e, class.borrow(), "getVisibility", "()I"), none);
-  jni.free_args(none);
+  let now = jni.call_int(e, view.object(), "getVisibility", "()I", []);
   if jni.check(e).is_err() || now != from {
     return false;
   }
-  jni.call_void(e, view.object(), "setVisibility", "(I)V", [to as usize])
+  jni.call_void(e, view.object(), "setVisibility", "(I)V", [jni.Int(to)])
 }
 
 // The volume of a sound effect that the phone selects.
@@ -1050,7 +1030,7 @@ function run(e: jni.Env, service: jni.Object, m: handler.Command): () {
     return;
   }
   if m.what == HIDE {
-    let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
+    let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [jni.Int(0)]);
     return;
   }
   if m.what == LAYOUT {
@@ -1066,20 +1046,20 @@ function run(e: jni.Env, service: jni.Object, m: handler.Command): () {
     return;
   }
   if m.what == KEY {
-    let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [m.arg as usize]);
+    let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [jni.Int(m.arg)]);
     return;
   }
   if m.what == TAP {
     let table = table_from(e, service);
     if table != 0 as usize && word(table, VIEW) != 0 as usize {
-      let felt = call_flag(e, object_at(table, VIEW), "performHapticFeedback", "(I)Z", [KEYBOARD_TAP as usize]);
+      let felt = call_flag(e, object_at(table, VIEW), "performHapticFeedback", "(I)Z", [jni.Int(KEYBOARD_TAP)]);
     }
     return;
   }
   if m.what == SOUND {
-    let manager = jni.call_object(e, service, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [jni.new_string(e, "audio").raw()]);
+    let manager = jni.call_object(e, service, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [jni.Ref(jni.new_string(e, "audio").object())]);
     if jni.check(e).is_ok() && !manager.is_null() {
-      let played = jni.call_void(e, manager.object(), "playSoundEffect", "(IF)V", [m.arg as usize, f32_bits(SYSTEM_VOLUME) as usize]);
+      let played = jni.call_void(e, manager.object(), "playSoundEffect", "(IF)V", [jni.Int(m.arg), jni.Float(SYSTEM_VOLUME)]);
     }
     return;
   }
@@ -1115,17 +1095,17 @@ function run(e: jni.Env, service: jni.Object, m: handler.Command): () {
 // Runs a command that changes the text field of the input connection `ic`.
 function change_field(e: jni.Env, ic: jni.Object, m: handler.Command): () {
   if m.what == COMMIT && !m.obj.is_null() {
-    let done = call_flag(e, ic, "commitText", SET_TEXT, [m.obj.raw(), 1 as usize]);
+    let done = call_flag(e, ic, "commitText", SET_TEXT, [jni.Ref(m.obj.object()), jni.Int(1)]);
   } else if m.what == COMPOSE && !m.obj.is_null() {
-    let done = call_flag(e, ic, "setComposingText", SET_TEXT, [m.obj.raw(), 1 as usize]);
+    let done = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.Ref(m.obj.object()), jni.Int(1)]);
   } else if m.what == FINISH {
     let done = call_flag(e, ic, "finishComposingText", "()Z", []);
   } else if m.what == DELETE {
-    let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [(m.arg >> 16) as usize, (m.arg & 0xffff) as usize]);
+    let done = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [jni.Int(m.arg >> 16), jni.Int(m.arg & 0xffff)]);
   } else if m.what == ACT {
-    let done = call_flag(e, ic, "performEditorAction", "(I)Z", [m.arg as usize]);
+    let done = call_flag(e, ic, "performEditorAction", "(I)Z", [jni.Int(m.arg)]);
   } else if m.what == EDIT {
-    let done = call_flag(e, ic, "performContextMenuAction", "(I)Z", [m.arg as usize]);
+    let done = call_flag(e, ic, "performContextMenuAction", "(I)Z", [jni.Int(m.arg)]);
   }
 }
 
@@ -1354,9 +1334,7 @@ function give_items(e: jni.Env, table: usize, text: string): () {
       return;
     }
     let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), table);
-    let none = jni.jvalue_alloc(0);
-    let nodes = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), none);
-    jni.free_args(none);
+    let nodes = jni.new_object(e, class.borrow(), "()V", []);
     if jni.check(e).is_err() || nodes.is_null() {
       return;
     }

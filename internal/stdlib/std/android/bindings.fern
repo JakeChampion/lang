@@ -76,7 +76,7 @@ pub function (c: ContextClass) check_self_permission(e: jni.Env, self: Context, 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 5, self.object(), c.id_check_self_permission, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_check_self_permission, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -85,7 +85,7 @@ pub function (c: ContextClass) check_self_permission(e: jni.Env, self: Context, 
 // android.content.Context.getApplicationContext()Landroid/content/Context;
 pub function (c: ContextClass) get_application_context(e: jni.Env, self: Context): Result[Context, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_application_context, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_application_context, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Context { ref: got })
@@ -94,7 +94,7 @@ pub function (c: ContextClass) get_application_context(e: jni.Env, self: Context
 // android.content.Context.getApplicationInfo()Landroid/content/pm/ApplicationInfo;
 pub function (c: ContextClass) get_application_info(e: jni.Env, self: Context): Result[ApplicationInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_application_info, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_application_info, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ApplicationInfo { ref: got })
@@ -103,7 +103,7 @@ pub function (c: ContextClass) get_application_info(e: jni.Env, self: Context): 
 // android.content.Context.getCacheDir()Ljava/io/File;
 pub function (c: ContextClass) get_cache_dir(e: jni.Env, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_cache_dir, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_cache_dir, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(File { ref: got })
@@ -112,7 +112,7 @@ pub function (c: ContextClass) get_cache_dir(e: jni.Env, self: Context): Result[
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_content_resolver, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -121,7 +121,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 // android.content.Context.getFilesDir()Ljava/io/File;
 pub function (c: ContextClass) get_files_dir(e: jni.Env, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_files_dir, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_files_dir, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(File { ref: got })
@@ -130,7 +130,7 @@ pub function (c: ContextClass) get_files_dir(e: jni.Env, self: Context): Result[
 // android.content.Context.getNoBackupFilesDir()Ljava/io/File;
 pub function (c: ContextClass) get_no_backup_files_dir(e: jni.Env, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_no_backup_files_dir, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_no_backup_files_dir, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(File { ref: got })
@@ -139,7 +139,7 @@ pub function (c: ContextClass) get_no_backup_files_dir(e: jni.Env, self: Context
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -150,7 +150,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
 // android.content.Context.getResources()Landroid/content/res/Resources;
 pub function (c: ContextClass) get_resources(e: jni.Env, self: Context): Result[Resources, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_resources, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_resources, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Resources { ref: got })
@@ -162,7 +162,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -172,7 +172,9 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 pub function (c: ContextClass) register_component_callbacks(e: jni.Env, self: Context, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_register_component_callbacks, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_register_component_callbacks, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -244,7 +246,9 @@ pub function (c: ActivityClass) add_content_view(e: jni.Env, self: Activity, a0:
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_add_content_view, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_add_content_view, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -261,7 +265,7 @@ pub function (c: ActivityClass) get_on_back_invoked_dispatcher(e: jni.Env, self:
     return Err(jni.absent("android.app.Activity.getOnBackInvokedDispatcher"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(OnBackInvokedDispatcher { ref: got })
@@ -270,7 +274,7 @@ pub function (c: ActivityClass) get_on_back_invoked_dispatcher(e: jni.Env, self:
 // android.app.Activity.getWindow()Landroid/view/Window;
 pub function (c: ActivityClass) get_window(e: jni.Env, self: Activity): Result[Window, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_window, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_window, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Window { ref: got })
@@ -279,7 +283,7 @@ pub function (c: ActivityClass) get_window(e: jni.Env, self: Activity): Result[W
 // android.app.Activity.getWindowManager()Landroid/view/WindowManager;
 pub function (c: ActivityClass) get_window_manager(e: jni.Env, self: Activity): Result[WindowManager, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_window_manager, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_window_manager, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(WindowManager { ref: got })
@@ -296,7 +300,7 @@ pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: jni.Env, self: 
     return Err(jni.absent("android.app.Activity.isInPictureInPictureMode"));
   };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -306,7 +310,7 @@ pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: jni.Env, self: 
 pub function (c: ActivityClass) move_task_to_back(e: jni.Env, self: Activity, a0: bool): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 1, self.object(), c.id_move_task_to_back, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_move_task_to_back, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -317,7 +321,9 @@ pub function (c: ActivityClass) request_permissions(e: jni.Env, self: Activity, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_request_permissions, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_request_permissions, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -335,7 +341,9 @@ pub function (c: ActivityClass) set_picture_in_picture_params(e: jni.Env, self: 
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), id, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), id, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -345,7 +353,9 @@ pub function (c: ActivityClass) set_picture_in_picture_params(e: jni.Env, self: 
 pub function (c: ActivityClass) set_requested_orientation(e: jni.Env, self: Activity, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_requested_orientation, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_requested_orientation, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -355,7 +365,9 @@ pub function (c: ActivityClass) set_requested_orientation(e: jni.Env, self: Acti
 pub function (c: ActivityClass) set_volume_control_stream(e: jni.Env, self: Activity, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_volume_control_stream, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_volume_control_stream, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -406,7 +418,7 @@ pub function (c: FileClass) release(e: jni.Env): () {
 // java.io.File.getAbsolutePath()Ljava/lang/String;
 pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_absolute_path, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_absolute_path, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -459,7 +471,7 @@ pub function (c: IntentClass) release(e: jni.Env): () {
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_action, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -615,7 +627,7 @@ pub function (c: KeyCharacterMapClass) get(e: jni.Env, self: KeyCharacterMap, a0
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 5, self.object(), c.id_get, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -625,7 +637,7 @@ pub function (c: KeyCharacterMapClass) get(e: jni.Env, self: KeyCharacterMap, a0
 pub function (c: KeyCharacterMapClass) load(e: jni.Env, a0: i32): Result[KeyCharacterMap, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_load, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_load, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(KeyCharacterMap { ref: got })
@@ -683,7 +695,7 @@ pub function (c: Settings_SystemClass) get_int(e: jni.Env, a0: jni.Object, a1: s
   jni.jvalue_set_object(args, 0, a0);
   jni.jvalue_set_object(args, 1, s1.object());
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args);
+  let got = unsafe { jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -741,7 +753,7 @@ pub function (c: AudioManagerClass) release(e: jni.Env): () {
 pub function (c: AudioManagerClass) get_stream_max_volume(e: jni.Env, self: AudioManager, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_stream_max_volume, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_stream_max_volume, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -751,7 +763,7 @@ pub function (c: AudioManagerClass) get_stream_max_volume(e: jni.Env, self: Audi
 pub function (c: AudioManagerClass) get_stream_volume(e: jni.Env, self: AudioManager, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_stream_volume, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_stream_volume, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -763,7 +775,9 @@ pub function (c: AudioManagerClass) set_stream_volume(e: jni.Env, self: AudioMan
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_stream_volume, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_stream_volume, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -814,7 +828,7 @@ pub function (c: PowerManagerClass) release(e: jni.Env): () {
 // android.os.PowerManager.isPowerSaveMode()Z
 pub function (c: PowerManagerClass) is_power_save_mode(e: jni.Env, self: PowerManager): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_is_power_save_mode, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_is_power_save_mode, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -867,7 +881,7 @@ pub function (c: TimeZoneClass) release(e: jni.Env): () {
 // java.util.TimeZone.getDefault()Ljava/util/TimeZone;
 pub function (c: TimeZoneClass) get_default(e: jni.Env): Result[TimeZone, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(TimeZone { ref: got })
@@ -877,7 +891,7 @@ pub function (c: TimeZoneClass) get_default(e: jni.Env): Result[TimeZone, jni.Ja
 pub function (c: TimeZoneClass) get_offset(e: jni.Env, self: TimeZone, a0: i64): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_offset, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_offset, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -928,7 +942,7 @@ pub function (c: ResourcesClass) release(e: jni.Env): () {
 // android.content.res.Resources.getConfiguration()Landroid/content/res/Configuration;
 pub function (c: ResourcesClass) get_configuration(e: jni.Env, self: Resources): Result[Configuration, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_configuration, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_configuration, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Configuration { ref: got })
@@ -995,7 +1009,7 @@ pub function (c: ConfigurationClass) release(e: jni.Env): () {
 // android.content.res.Configuration.getLayoutDirection()I
 pub function (c: ConfigurationClass) get_layout_direction(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_layout_direction, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_layout_direction, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1004,7 +1018,7 @@ pub function (c: ConfigurationClass) get_layout_direction(e: jni.Env, self: Conf
 // android.content.res.Configuration.getLocales()Landroid/os/LocaleList;
 pub function (c: ConfigurationClass) get_locales(e: jni.Env, self: Configuration): Result[LocaleList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_locales, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_locales, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(LocaleList { ref: got })
@@ -1115,7 +1129,7 @@ pub function (c: LocaleListClass) release(e: jni.Env): () {
 // android.os.LocaleList.toLanguageTags()Ljava/lang/String;
 pub function (c: LocaleListClass) to_language_tags(e: jni.Env, self: LocaleList): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_to_language_tags, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_to_language_tags, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -1174,7 +1188,7 @@ pub function (c: WindowClass) release(e: jni.Env): () {
 // android.view.Window.getAttributes()Landroid/view/WindowManager$LayoutParams;
 pub function (c: WindowClass) get_attributes(e: jni.Env, self: Window): Result[WindowManager_LayoutParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_attributes, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_attributes, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(WindowManager_LayoutParams { ref: got })
@@ -1183,7 +1197,7 @@ pub function (c: WindowClass) get_attributes(e: jni.Env, self: Window): Result[W
 // android.view.Window.getDecorView()Landroid/view/View;
 pub function (c: WindowClass) get_decor_view(e: jni.Env, self: Window): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_decor_view, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_decor_view, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(View { ref: got })
@@ -1193,7 +1207,9 @@ pub function (c: WindowClass) get_decor_view(e: jni.Env, self: Window): Result[V
 pub function (c: WindowClass) set_attributes(e: jni.Env, self: Window, a0: WindowManager_LayoutParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_attributes, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_attributes, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1204,7 +1220,9 @@ pub function (c: WindowClass) set_flags(e: jni.Env, self: Window, a0: i32, a1: i
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_flags, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_flags, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1295,7 +1313,7 @@ pub function (c: ViewClass) release(e: jni.Env): () {
 pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(View { ref: got })
@@ -1304,7 +1322,9 @@ pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaE
 // android.view.View.clearFocus()V
 pub function (c: ViewClass) clear_focus(e: jni.Env, self: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_clear_focus, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_clear_focus, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1313,7 +1333,7 @@ pub function (c: ViewClass) clear_focus(e: jni.Env, self: View): Result[(), jni.
 // android.view.View.getHeight()I
 pub function (c: ViewClass) get_height(e: jni.Env, self: View): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_height, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_height, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1323,7 +1343,9 @@ pub function (c: ViewClass) get_height(e: jni.Env, self: View): Result[i32, jni.
 pub function (c: ViewClass) get_location_in_window(e: jni.Env, self: View, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_get_location_in_window, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_get_location_in_window, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1333,7 +1355,9 @@ pub function (c: ViewClass) get_location_in_window(e: jni.Env, self: View, a0: j
 pub function (c: ViewClass) get_location_on_screen(e: jni.Env, self: View, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  jni.invoke(e, 9, self.object(), c.id_get_location_on_screen, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_get_location_on_screen, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1342,7 +1366,7 @@ pub function (c: ViewClass) get_location_on_screen(e: jni.Env, self: View, a0: j
 // android.view.View.getParent()Landroid/view/ViewParent;
 pub function (c: ViewClass) get_parent(e: jni.Env, self: View): Result[ViewParent, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_parent, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_parent, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(ViewParent { ref: got })
@@ -1351,7 +1375,7 @@ pub function (c: ViewClass) get_parent(e: jni.Env, self: View): Result[ViewParen
 // android.view.View.getWidth()I
 pub function (c: ViewClass) get_width(e: jni.Env, self: View): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_width, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_width, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1360,7 +1384,7 @@ pub function (c: ViewClass) get_width(e: jni.Env, self: View): Result[i32, jni.J
 // android.view.View.getWindowToken()Landroid/os/IBinder;
 pub function (c: ViewClass) get_window_token(e: jni.Env, self: View): Result[IBinder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_window_token, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_window_token, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(IBinder { ref: got })
@@ -1370,7 +1394,7 @@ pub function (c: ViewClass) get_window_token(e: jni.Env, self: View): Result[IBi
 pub function (c: ViewClass) on_apply_window_insets(e: jni.Env, self: View, a0: WindowInsets): Result[WindowInsets, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_on_apply_window_insets, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_on_apply_window_insets, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(WindowInsets { ref: got })
@@ -1380,7 +1404,9 @@ pub function (c: ViewClass) on_apply_window_insets(e: jni.Env, self: View, a0: W
 pub function (c: ViewClass) on_initialize_accessibility_node_info(e: jni.Env, self: View, a0: AccessibilityNodeInfo): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_on_initialize_accessibility_node_info, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_on_initialize_accessibility_node_info, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1391,7 +1417,7 @@ pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 1, self.object(), c.id_perform_accessibility_action, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_perform_accessibility_action, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1401,7 +1427,7 @@ pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View,
 pub function (c: ViewClass) perform_haptic_feedback(e: jni.Env, self: View, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 1, self.object(), c.id_perform_haptic_feedback, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_perform_haptic_feedback, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1410,7 +1436,9 @@ pub function (c: ViewClass) perform_haptic_feedback(e: jni.Env, self: View, a0: 
 // android.view.View.requestApplyInsets()V
 pub function (c: ViewClass) request_apply_insets(e: jni.Env, self: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, 9, self.object(), c.id_request_apply_insets, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_request_apply_insets, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1419,7 +1447,7 @@ pub function (c: ViewClass) request_apply_insets(e: jni.Env, self: View): Result
 // android.view.View.requestFocus()Z
 pub function (c: ViewClass) request_focus(e: jni.Env, self: View): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 1, self.object(), c.id_request_focus, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_request_focus, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1437,7 +1465,9 @@ pub function (c: ViewClass) request_unbuffered_dispatch(e: jni.Env, self: View, 
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), id, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), id, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1447,7 +1477,9 @@ pub function (c: ViewClass) request_unbuffered_dispatch(e: jni.Env, self: View, 
 pub function (c: ViewClass) send_accessibility_event(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_send_accessibility_event, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_send_accessibility_event, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1457,7 +1489,9 @@ pub function (c: ViewClass) send_accessibility_event(e: jni.Env, self: View, a0:
 pub function (c: ViewClass) set_accessibility_delegate(e: jni.Env, self: View, a0: View_AccessibilityDelegate): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_accessibility_delegate, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_accessibility_delegate, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1467,7 +1501,9 @@ pub function (c: ViewClass) set_accessibility_delegate(e: jni.Env, self: View, a
 pub function (c: ViewClass) set_important_for_accessibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_important_for_accessibility, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_important_for_accessibility, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1477,7 +1513,9 @@ pub function (c: ViewClass) set_important_for_accessibility(e: jni.Env, self: Vi
 pub function (c: ViewClass) set_on_apply_window_insets_listener(e: jni.Env, self: View, a0: View_OnApplyWindowInsetsListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_on_apply_window_insets_listener, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_on_apply_window_insets_listener, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1487,7 +1525,9 @@ pub function (c: ViewClass) set_on_apply_window_insets_listener(e: jni.Env, self
 pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_system_ui_visibility, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_system_ui_visibility, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1625,7 +1665,7 @@ pub function (c: WindowInsetsClass) get_insets(e: jni.Env, self: WindowInsets, a
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Insets { ref: got })
@@ -1643,7 +1683,7 @@ pub function (c: WindowInsetsClass) is_visible(e: jni.Env, self: WindowInsets, a
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 1, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -1698,7 +1738,7 @@ pub function (c: WindowInsets_TypeClass) release(e: jni.Env): () {
 // android.view.WindowInsets.Type.displayCutout()I
 pub function (c: WindowInsets_TypeClass) display_cutout(e: jni.Env): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_display_cutout, args);
+  let got = unsafe { jni.invoke_static(e, 5, c.class.borrow(), c.id_display_cutout, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1707,7 +1747,7 @@ pub function (c: WindowInsets_TypeClass) display_cutout(e: jni.Env): Result[i32,
 // android.view.WindowInsets.Type.ime()I
 pub function (c: WindowInsets_TypeClass) ime(e: jni.Env): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_ime, args);
+  let got = unsafe { jni.invoke_static(e, 5, c.class.borrow(), c.id_ime, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1716,7 +1756,7 @@ pub function (c: WindowInsets_TypeClass) ime(e: jni.Env): Result[i32, jni.JavaEr
 // android.view.WindowInsets.Type.systemBars()I
 pub function (c: WindowInsets_TypeClass) system_bars(e: jni.Env): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_system_bars, args);
+  let got = unsafe { jni.invoke_static(e, 5, c.class.borrow(), c.id_system_bars, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -1845,7 +1885,9 @@ pub function (c: OnBackInvokedDispatcherClass) register_on_back_invoked_callback
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_object(args, 1, a1.object());
-  jni.invoke(e, 9, self.object(), c.id_register_on_back_invoked_callback, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_register_on_back_invoked_callback, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -1935,7 +1977,7 @@ pub function (c: WindowManagerClass) release(e: jni.Env): () {
 // android.view.WindowManager.getDefaultDisplay()Landroid/view/Display;
 pub function (c: WindowManagerClass) get_default_display(e: jni.Env, self: WindowManager): Result[Display, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_default_display, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_default_display, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Display { ref: got })
@@ -2064,7 +2106,7 @@ pub function (c: DisplayClass) release(e: jni.Env): () {
 // android.view.Display.getMode()Landroid/view/Display$Mode;
 pub function (c: DisplayClass) get_mode(e: jni.Env, self: Display): Result[Display_Mode, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_mode, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_mode, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Display_Mode { ref: got })
@@ -2073,7 +2115,7 @@ pub function (c: DisplayClass) get_mode(e: jni.Env, self: Display): Result[Displ
 // android.view.Display.getSupportedModes()[Landroid/view/Display$Mode;
 pub function (c: DisplayClass) get_supported_modes(e: jni.Env, self: Display): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_supported_modes, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_supported_modes, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -2130,7 +2172,7 @@ pub function (c: Display_ModeClass) release(e: jni.Env): () {
 // android.view.Display.Mode.getModeId()I
 pub function (c: Display_ModeClass) get_mode_id(e: jni.Env, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_mode_id, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_mode_id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -2139,7 +2181,7 @@ pub function (c: Display_ModeClass) get_mode_id(e: jni.Env, self: Display_Mode):
 // android.view.Display.Mode.getPhysicalHeight()I
 pub function (c: Display_ModeClass) get_physical_height(e: jni.Env, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_physical_height, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_physical_height, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -2148,7 +2190,7 @@ pub function (c: Display_ModeClass) get_physical_height(e: jni.Env, self: Displa
 // android.view.Display.Mode.getPhysicalWidth()I
 pub function (c: Display_ModeClass) get_physical_width(e: jni.Env, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_physical_width, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_physical_width, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -2157,7 +2199,7 @@ pub function (c: Display_ModeClass) get_physical_width(e: jni.Env, self: Display
 // android.view.Display.Mode.getRefreshRate()F
 pub function (c: Display_ModeClass) get_refresh_rate(e: jni.Env, self: Display_Mode): Result[f32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.call_float_method_a(e, self.object(), c.id_get_refresh_rate, args);
+  let got = unsafe { jni.call_float_method_a(e, self.object(), c.id_get_refresh_rate, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got)
@@ -2213,7 +2255,7 @@ pub function (c: PictureInPictureParams_BuilderClass) release(e: jni.Env): () {
 // android.app.PictureInPictureParams.Builder.<init>()V
 pub function (c: PictureInPictureParams_BuilderClass) new(e: jni.Env): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(PictureInPictureParams_Builder { ref: got })
@@ -2222,7 +2264,7 @@ pub function (c: PictureInPictureParams_BuilderClass) new(e: jni.Env): Result[Pi
 // android.app.PictureInPictureParams.Builder.build()Landroid/app/PictureInPictureParams;
 pub function (c: PictureInPictureParams_BuilderClass) build(e: jni.Env, self: PictureInPictureParams_Builder): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_build, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_build, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -2232,7 +2274,7 @@ pub function (c: PictureInPictureParams_BuilderClass) build(e: jni.Env, self: Pi
 pub function (c: PictureInPictureParams_BuilderClass) set_aspect_ratio(e: jni.Env, self: PictureInPictureParams_Builder, a0: Rational): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_set_aspect_ratio, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_set_aspect_ratio, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PictureInPictureParams_Builder { ref: got })
@@ -2250,7 +2292,7 @@ pub function (c: PictureInPictureParams_BuilderClass) set_auto_enter_enabled(e: 
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, 0, self.object(), id, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), id, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(PictureInPictureParams_Builder { ref: got })
@@ -2303,7 +2345,7 @@ pub function (c: RationalClass) new(e: jni.Env, a0: i32, a1: i32): Result[Ration
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Rational { ref: got })
@@ -2402,7 +2444,7 @@ pub function (c: SystemClass) clear_property(e: jni.Env, a0: string): Result[str
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_clear_property, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_clear_property, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -2416,7 +2458,7 @@ pub function (c: SystemClass) get_property(e: jni.Env, a0: string): Result[strin
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_property, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_get_property, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -2433,7 +2475,7 @@ pub function (c: SystemClass) set_property(e: jni.Env, a0: string, a1: string): 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, s0.object());
   jni.jvalue_set_object(args, 1, s1.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_set_property, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_set_property, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -2548,7 +2590,7 @@ pub function (c: EditTextClass) release(e: jni.Env): () {
 pub function (c: EditTextClass) new(e: jni.Env, a0: Context): Result[EditText, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(EditText { ref: got })
@@ -2557,7 +2599,7 @@ pub function (c: EditTextClass) new(e: jni.Env, a0: Context): Result[EditText, j
 // android.widget.EditText.getText()Landroid/text/Editable;
 pub function (c: EditTextClass) get_text(e: jni.Env, self: EditText): Result[Editable, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_text, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_text, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Editable { ref: got })
@@ -2567,7 +2609,9 @@ pub function (c: EditTextClass) get_text(e: jni.Env, self: EditText): Result[Edi
 pub function (c: EditTextClass) set_selection(e: jni.Env, self: EditText, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_selection, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_selection, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2635,7 +2679,9 @@ pub function (c: TextViewClass) release(e: jni.Env): () {
 pub function (c: TextViewClass) add_text_changed_listener(e: jni.Env, self: TextView, a0: TextWatcher): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_add_text_changed_listener, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_add_text_changed_listener, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2644,7 +2690,7 @@ pub function (c: TextViewClass) add_text_changed_listener(e: jni.Env, self: Text
 // android.widget.TextView.length()I
 pub function (c: TextViewClass) length(e: jni.Env, self: TextView): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_length, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_length, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)
@@ -2654,7 +2700,9 @@ pub function (c: TextViewClass) length(e: jni.Env, self: TextView): Result[i32, 
 pub function (c: TextViewClass) set_ime_options(e: jni.Env, self: TextView, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_ime_options, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_ime_options, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2664,7 +2712,9 @@ pub function (c: TextViewClass) set_ime_options(e: jni.Env, self: TextView, a0: 
 pub function (c: TextViewClass) set_input_type(e: jni.Env, self: TextView, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_input_type, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_input_type, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2674,7 +2724,9 @@ pub function (c: TextViewClass) set_input_type(e: jni.Env, self: TextView, a0: i
 pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: TextView, a0: TextView_OnEditorActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_on_editor_action_listener, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_on_editor_action_listener, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2684,7 +2736,9 @@ pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: 
 pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_single_line, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_single_line, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2694,7 +2748,9 @@ pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: 
 pub function (c: TextViewClass) set_text(e: jni.Env, self: TextView, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_text, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_text, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -2752,7 +2808,7 @@ pub function (c: EditableClass) replace(e: jni.Env, self: Editable, a0: i32, a1:
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_object(args, 2, a2.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_replace, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_replace, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Editable { ref: got })
@@ -2883,7 +2939,7 @@ pub function (c: ViewGroup_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i32):
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(ViewGroup_LayoutParams { ref: got })
@@ -2938,7 +2994,7 @@ pub function (c: InputMethodManagerClass) hide_soft_input_from_window(e: jni.Env
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 1, self.object(), c.id_hide_soft_input_from_window, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_hide_soft_input_from_window, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -2949,7 +3005,7 @@ pub function (c: InputMethodManagerClass) show_soft_input(e: jni.Env, self: Inpu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 1, self.object(), c.id_show_soft_input, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_show_soft_input, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -3039,7 +3095,7 @@ pub function (c: CharSequenceClass) release(e: jni.Env): () {
 // java.lang.CharSequence.toString()Ljava/lang/String;
 pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_to_string, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_to_string, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -3138,7 +3194,7 @@ pub function (c: AccessibilityEventClass) release(e: jni.Env): () {
 pub function (c: AccessibilityEventClass) obtain(e: jni.Env, a0: i32): Result[AccessibilityEvent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AccessibilityEvent { ref: got })
@@ -3148,7 +3204,9 @@ pub function (c: AccessibilityEventClass) obtain(e: jni.Env, a0: i32): Result[Ac
 pub function (c: AccessibilityEventClass) set_package_name(e: jni.Env, self: AccessibilityEvent, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_package_name, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_package_name, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3205,7 +3263,7 @@ pub function (c: AccessibilityRecordClass) release(e: jni.Env): () {
 // android.view.accessibility.AccessibilityRecord.getText()Ljava/util/List;
 pub function (c: AccessibilityRecordClass) get_text(e: jni.Env, self: AccessibilityRecord): Result[List, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_text, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_text, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(List { ref: got })
@@ -3215,7 +3273,9 @@ pub function (c: AccessibilityRecordClass) get_text(e: jni.Env, self: Accessibil
 pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: AccessibilityRecord, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_class_name, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_class_name, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3225,7 +3285,9 @@ pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: Acce
 pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: AccessibilityRecord, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_enabled, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_enabled, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3236,7 +3298,9 @@ pub function (c: AccessibilityRecordClass) set_source(e: jni.Env, self: Accessib
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_set_source, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_source, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3289,7 +3353,7 @@ pub function (c: ViewParentClass) request_send_accessibility_event(e: jni.Env, s
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_object(args, 1, a1.object());
-  let got = jni.invoke(e, 1, self.object(), c.id_request_send_accessibility_event, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_request_send_accessibility_event, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -3341,7 +3405,7 @@ pub function (c: ListClass) release(e: jni.Env): () {
 pub function (c: ListClass) add(e: jni.Env, self: List, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0);
-  let got = jni.invoke(e, 1, self.object(), c.id_add, args);
+  let got = unsafe { jni.invoke(e, 1, self.object(), c.id_add, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok((got & 255 as usize) != 0 as usize)
@@ -3422,7 +3486,9 @@ pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): () {
 pub function (c: AccessibilityNodeInfoClass) add_action(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, 9, self.object(), c.id_add_action, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_add_action, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3433,7 +3499,9 @@ pub function (c: AccessibilityNodeInfoClass) add_child(e: jni.Env, self: Accessi
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_add_child, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_add_child, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3443,7 +3511,7 @@ pub function (c: AccessibilityNodeInfoClass) add_child(e: jni.Env, self: Accessi
 pub function (c: AccessibilityNodeInfoClass) obtain_view(e: jni.Env, a0: View): Result[AccessibilityNodeInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain_view, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain_view, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AccessibilityNodeInfo { ref: got })
@@ -3454,7 +3522,7 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: jni.Env, a0: Vie
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_object(args, 0, a0.object());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain_view_int, args);
+  let got = unsafe { jni.invoke_static(e, 0, c.class.borrow(), c.id_obtain_view_int, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(AccessibilityNodeInfo { ref: got })
@@ -3464,7 +3532,9 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: jni.Env, a0: Vie
 pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_accessibility_focused, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_accessibility_focused, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3474,7 +3544,9 @@ pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.En
 pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_bounds_in_parent, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_bounds_in_parent, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3484,7 +3556,9 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: jni.Env, se
 pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_bounds_in_screen, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_bounds_in_screen, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3494,7 +3568,9 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: jni.Env, se
 pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_class_name, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_class_name, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3504,7 +3580,9 @@ pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: Ac
 pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_clickable, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_clickable, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3514,7 +3592,9 @@ pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: Acc
 pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_enabled, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_enabled, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3524,7 +3604,9 @@ pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: Acces
 pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_long_clickable, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_long_clickable, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3534,7 +3616,9 @@ pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self
 pub function (c: AccessibilityNodeInfoClass) set_package_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_package_name, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_package_name, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3544,7 +3628,9 @@ pub function (c: AccessibilityNodeInfoClass) set_package_name(e: jni.Env, self: 
 pub function (c: AccessibilityNodeInfoClass) set_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_parent, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_parent, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3554,7 +3640,9 @@ pub function (c: AccessibilityNodeInfoClass) set_parent(e: jni.Env, self: Access
 pub function (c: AccessibilityNodeInfoClass) set_text(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, a0.object());
-  jni.invoke(e, 9, self.object(), c.id_set_text, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_text, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3572,7 +3660,9 @@ pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self
   };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), id, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), id, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3582,7 +3672,9 @@ pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self
 pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, 9, self.object(), c.id_set_visible_to_user, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_set_visible_to_user, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())
@@ -3639,7 +3731,7 @@ pub function (c: RectClass) new(e: jni.Env, a0: i32, a1: i32, a2: i32, a3: i32):
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
+  let got = unsafe { jni.new_object_a(e, c.class.borrow(), c.id_new, args) }.raw();
   jni.free_args(args);
   jni.check(e)?;
   Ok(Rect { ref: got })
@@ -3650,7 +3742,9 @@ pub function (c: RectClass) offset(e: jni.Env, self: Rect, a0: i32, a1: i32): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, 9, self.object(), c.id_offset, args);
+  unsafe {
+    jni.invoke(e, 9, self.object(), c.id_offset, args);
+  }
   jni.free_args(args);
   jni.check(e)?;
   Ok(())

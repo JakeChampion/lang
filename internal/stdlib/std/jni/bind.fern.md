@@ -709,19 +709,17 @@ function converted(t: classfile.Type, bound: string[]): string {
 // `m`, for the result `t`. A float or a double has a function of its own.
 function call_start(m: Bound, t: classfile.Type): string {
   let slot = result_index(t);
-  // Place 9 is void.
-  let got = if slot == 9 { "  " } else { "  let got = " };
   if m.java == "<init>" {
-    return got + "jni.new_object_a(e, ";
+    return "jni.new_object_a(e, ";
   }
   let of = if m.is_static { "static_" } else { "" };
   let end = if m.is_field { "_field(e, " } else { "_method_a(e, " };
   if slot == 7 || slot == 8 {
     let kind = if slot == 7 { "float" } else { "double" };
-    return got + "jni." + (if m.is_field { "get_" } else { "call_" }) + of + kind + end;
+    return "jni." + (if m.is_field { "get_" } else { "call_" }) + of + kind + end;
   }
   let name = if m.is_field { "read_" + of + "field" } else if m.is_static { "invoke_static" } else { "invoke" };
-  got + "jni." + name + "(e, " + slot.to_string() + ", "
+  "jni." + name + "(e, " + slot.to_string() + ", "
 }
 
 // The lines after the call: the check for an exception and the result.
@@ -786,8 +784,9 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   for i in 0..sig.params.len() {
     out += argument(i, sig.params[i], bound);
   }
-  let tail = if m.java == "<init>" { ".raw()" } else { "" };
-  out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
+  // The jvalue array has the types of the descriptor, and so has the ID.
+  let call = call_start(m, result) + target(m) + ", " + id_value(m) + ", args)";
+  out += if result_index(result) == 9 { "  unsafe {\n    " + call + ";\n  }\n" } else if m.java == "<init>" { "  let got = unsafe { " + call + " }.raw();\n" } else { "  let got = unsafe { " + call + " };\n" };
   out + "  jni.free_args(args);\n" + ending(result, bound)
 }
 
@@ -821,7 +820,7 @@ function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, boun
   let t = type_name(c.name);
   let out = "// " + java_name(c.name) + "." + m.java + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, [], bound) + "): Result[" + fern_type(kind, bound) + ", jni.JavaError] {\n";
-  out += absent_lines(c, m) + call_start(m, kind) + target(m) + ", " + id_value(m) + ");\n";
+  out += absent_lines(c, m) + "  let got = " + call_start(m, kind) + target(m) + ", " + id_value(m) + ");\n";
   out + ending(kind, bound)
 }
 

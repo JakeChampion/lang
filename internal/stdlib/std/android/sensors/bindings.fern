@@ -48,7 +48,7 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_package_name, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_package_name, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
@@ -62,7 +62,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_object(args, 0, s0.object());
-  let got = jni.invoke(e, 0, self.object(), c.id_get_system_service, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_system_service, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(unsafe { jni.object_from_raw(got) })
@@ -113,7 +113,7 @@ pub function (c: WindowManagerClass) release(e: jni.Env): () {
 // android.view.WindowManager.getDefaultDisplay()Landroid/view/Display;
 pub function (c: WindowManagerClass) get_default_display(e: jni.Env, self: WindowManager): Result[Display, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 0, self.object(), c.id_get_default_display, args);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_default_display, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(Display { ref: got })
@@ -164,7 +164,7 @@ pub function (c: DisplayClass) release(e: jni.Env): () {
 // android.view.Display.getRotation()I
 pub function (c: DisplayClass) get_rotation(e: jni.Env, self: Display): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 5, self.object(), c.id_get_rotation, args);
+  let got = unsafe { jni.invoke(e, 5, self.object(), c.id_get_rotation, args) };
   jni.free_args(args);
   jni.check(e)?;
   Ok(got as i32)

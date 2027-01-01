@@ -26,9 +26,6 @@ var androidNumberParams = map[string]string{
 	"std/jni.fern.md jvalue_set_int v":            "a Java primitive",
 	"std/jni.fern.md write_field value":           "a Java primitive",
 	"std/jni.fern.md write_static_field value":    "a Java primitive",
-	"std/jni.fern.md jvalues args":                "untyped jvalue slots (#22457)",
-	"std/jni.fern.md call_object values":          "untyped jvalue slots (#22457)",
-	"std/jni.fern.md call_void values":            "untyped jvalue slots (#22457)",
 }
 
 var (

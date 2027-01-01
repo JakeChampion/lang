@@ -254,8 +254,7 @@ function roots(): files.Root[] {
 function has_access(ctx: android.App): bool {
   let e = android.env(ctx);
   let environment = jni.find_class(e, "android/os/Environment");
-  let method = jni.get_static_method_id(e, environment.borrow(), "isExternalStorageManager", "()Z");
-  let granted = jni.call_static_boolean_method_a(e, environment.borrow(), method, jni.no_args()) != 0;
+  let granted = jni.call_static_boolean(e, environment.borrow(), "isExternalStorageManager", "()Z", []);
   let class_ref = jni.delete_local_class(e, environment);
   jni.check(e).is_ok() && granted
 }
@@ -264,29 +263,23 @@ function has_access(ctx: android.App): bool {
 function ask_access(ctx: android.App): bool {
   let e = android.env(ctx);
   let uri_class = jni.find_class(e, "android/net/Uri");
-  let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, "package:dev.fern.files");
-  let args = jni.jvalues([text.raw()]);
-  let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, args);
-  jni.free_args(args);
+  let uri = jni.call_static_object(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;", [jni.Ref(text.object())]);
   let text_ref = jni.delete_local_ref(e, text);
   let uri_ref = jni.delete_local_class(e, uri_class);
   if jni.check(e).is_err() || uri.is_null() {
     return false;
   }
   let intent_class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, intent_class.borrow(), "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
   let action = jni.new_string(e, "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
-  let init = jni.jvalues([action.raw(), uri.raw()]);
-  let intent = jni.new_object_a(e, intent_class.borrow(), ctor, init);
-  jni.free_args(init);
+  let intent = jni.new_object(e, intent_class.borrow(), "(Ljava/lang/String;Landroid/net/Uri;)V", [jni.Ref(action.object()), jni.Ref(uri.object())]);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
   let class_ref = jni.delete_local_class(e, intent_class);
   if jni.check(e).is_err() || intent.is_null() {
     return false;
   }
-  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.raw()]);
+  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [jni.Ref(intent.object())]);
   let intent_ref = jni.delete_local_ref(e, intent);
   ok
 }
