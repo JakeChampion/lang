@@ -29,6 +29,7 @@ function pad[M](e: El[M], n: i32): El[M] { return e; }
 function two[M](a: El[M], b: El[M]): El[M] { return a; }
 function (e: El[M]) wide(): El[M] { return e; }
 enum Msg { A, B }
+struct Two[T] { a: T, b: T }
 `
 	// Sixteen functions hold the nest, so the time of the nests is well above
 	// the noise of the machine.
@@ -119,6 +120,9 @@ enum Msg { A, B }
 		}},
 		{"arithmetic on an if value of a generic call beside a float", 12, func(n int) string {
 			return "El { n: [" + strings.Repeat("1 + (if (c > 0) { same(", n) + "7" + strings.Repeat(") } else { 3 })", n) + ", 2.5][0] as i32 }"
+		}},
+		{"a read of a struct literal in a struct literal beside a float", 8, func(n int) string {
+			return "El { n: { let t = Two { a: " + strings.Repeat("(Two { a: ", n) + "(2, 1)" + strings.Repeat(", b: (2.5, 1) }.a.0, 1)", n) + ", b: (2.5, 1) }; t.b.1 } }"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

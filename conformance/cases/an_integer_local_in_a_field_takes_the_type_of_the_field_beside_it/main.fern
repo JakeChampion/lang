@@ -1,0 +1,116 @@
+import "std/option";
+
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function above(n: i32, low: i32): bool {
+  n > low
+}
+
+function form1(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: (x, 1), b: (f, 1) };
+  if r.a.0 == f - 1 { 1 } else { 0 }
+}
+
+function form2(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: [x], b: [f] };
+  if r.a[0] == f - 1 { 1 } else { 0 }
+}
+
+function form3(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: ((x, 1), 1), b: ((f, 1), 1) };
+  if r.a.0.0 == f - 1 { 1 } else { 0 }
+}
+
+function form4(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: Two { a: x, b: 1 }, b: Two { a: f, b: 1 } };
+  if r.a.a == f - 1 { 1 } else { 0 }
+}
+
+function form5(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: Some(x), b: Some(f) };
+  if r.a.unwrap_or(0) == f - 1 { 1 } else { 0 }
+}
+
+function form6(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: Some((x, 1)), b: Some((f, 1)) };
+  if r.b.is_some() { 1 } else { 0 }
+}
+
+function form7(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: (Some(x), 1), b: (Some(f), 1) };
+  if r.a.0.unwrap_or(0) == f - 1 { 1 } else { 0 }
+}
+
+function form8(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: (x + 1, 3), b: (f, 1) };
+  if r.a.0 == f { 1 } else { 0 }
+}
+
+function form9(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: [if on { x } else { 2 }], b: [f] };
+  if r.a[0] == f - 1 { 1 } else { 0 }
+}
+
+function form10(on: bool, f: i64): i32 {
+  let x = 1;
+  let r = Two { a: (x, 1), b: (f, 2.5) };
+  if r.a.1 / 4.0 == 0.25 && r.a.0 == f - 1 { 1 } else { 0 }
+}
+
+function form11(on: bool, f: i64): i32 {
+  let x = 1;
+  let g: u8 = 3;
+  let r = Two { a: (x, 300), b: (f, g as u64) };
+  if r.a.1 == 297 + r.b.1 { 1 } else { 0 }
+}
+
+function form12(on: bool, f: i64): i32 {
+  let x = 1;
+  let v = (1, 1);
+  let r = Two { a: v, b: (f, 1) };
+  if r.a.0 == f - 1 && v.0 == f - 1 { 1 } else { 0 }
+}
+
+function form13(on: bool, f: i64): i32 {
+  let x = 1;
+  let v = [1];
+  let r = Two { a: [v], b: [[f]] };
+  if r.a[0][0] == f - 1 { 1 } else { 0 }
+}
+
+function form14(on: bool, f: i64): i32 {
+  let z: f64 = [-[2, 3][0]][0];
+  if z / 4.0 == -0.5 { 1 } else { 0 }
+}
+
+function main(): i32 {
+  let on = above(2, 1);
+  let ok = 0;
+  ok += form1(on, 2);
+  ok += form2(on, 2);
+  ok += form3(on, 2);
+  ok += form4(on, 2);
+  ok += form5(on, 2);
+  ok += form6(on, 2);
+  ok += form7(on, 2);
+  ok += form8(on, 2);
+  ok += form9(on, 2);
+  ok += form10(on, 2);
+  ok += form11(on, 2);
+  ok += form12(on, 2);
+  ok += form13(on, 2);
+  ok += form14(on, 2);
+  ok + 28
+}
