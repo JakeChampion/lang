@@ -53189,12 +53189,12 @@ function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Ty
     }
   }
   member = s.resolved_member(member, receiver);
-  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: receiver_spelling(receiver) }), ty: ft, known: true }
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: checked_spelling(receiver) }), ty: ft, known: true }
 }
 
-// The spelling of the type t of a receiver, for the monomorphiser. A declared
-// type parameter has its name. A type with an unknown part has no spelling.
-function receiver_spelling(t: typeinfo.Type): string {
+// The spelling of the checked type t, for the monomorphiser. A declared type
+// parameter has its name. A type with an unknown part has no spelling.
+function checked_spelling(t: typeinfo.Type): string {
   let named = named_tparams(t);
   if type_contains_unknown(named) {
     return "";
@@ -54253,7 +54253,7 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
       sig: callable.sig,
     });
   }
-  ast.StmtVar(ast.StmtVar { ...v, init: init })
+  ast.StmtVar(ast.StmtVar { ...v, init: init, init_ty: checked_spelling(t) })
 }
 
 // annotate_stmt annotates a statement that declares no local.
