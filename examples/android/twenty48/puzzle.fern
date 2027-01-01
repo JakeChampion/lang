@@ -1,0 +1,176 @@
+// The puzzles of Fern 2048: a board that is nearly full, and a goal. Each
+// puzzle comes from a search that found an answer. Every function is pure.
+import "core/cmp";
+import "std/array";
+import "std/string";
+import "./ai";
+import "./board";
+import "./modes";
+
+// The player makes a tile of the power `target` in `moves` moves or less. With
+// the target 0, the player makes that count of moves before the game ends.
+pub struct Puzzle { start: board.Position, target: i32, moves: i32 }
+
+pub const OPEN: i32 = 0;
+
+pub const SOLVED: i32 = 1;
+
+pub const FAILED: i32 = 2;
+
+// The moves that the player has more than the answer that the search found.
+const SPARE: i32 = 2;
+
+// The positions that the search keeps at each depth.
+const WIDTH: i32 = 60;
+
+struct Node { p: board.Position, dirs: string, value: i64 }
+
+function reached(p: board.Position, target: i32): bool {
+  target > 0 && board.best(p.cells) >= target
+}
+
+// The moves from `start` to a tile of the power `target` in `depth` moves at
+// most, one digit each. With the target 0, `depth` moves that do not end the
+// game. None when the search finds no such moves.
+pub function solve(start: board.Position, target: i32, depth: i32): Option[string] {
+  let level = [Node { p: start, dirs: "", value: 0 }];
+  for _ in 0..depth {
+    let next: Node[] = [];
+    for node in level {
+      for dir in 0..4 {
+        if let Some(p) = board.advanced(node.p, dir) {
+          let dirs = node.dirs + dir.to_string();
+          if reached(p, target) {
+            return Some(dirs);
+          }
+          if board.can_move(p.cells) {
+            next = next.append(Node { p: p, dirs: dirs, value: ai.value(p.cells) });
+          }
+        }
+      }
+    }
+    if next.len() == 0 {
+      return None;
+    }
+    level = cmp.sort_by(next, (a: Node, b: Node): i32 => b.value.cmp(a.value)).take(WIDTH);
+  }
+  if target == 0 {
+    return Some(level[0].dirs);
+  }
+  None
+}
+
+function free(cells: i32[]): i32 {
+  cells.filter((v: i32): bool => v == 0).len()
+}
+
+// The first position of a game of the player of ai.fern that has a tile 64 or
+// 128 and 3 empty cells or less.
+function crowded(seed: i64): Option[board.Position] {
+  let p = board.new_game(seed, 4).now;
+  loop {
+    p = board.advanced(p, ai.choose(p.cells))?;
+    let most = board.best(p.cells);
+    if most > 7 || !board.can_move(p.cells) {
+      return None;
+    }
+    if most >= 6 && free(p.cells) <= 3 {
+      return Some(p);
+    }
+  }
+}
+
+// A puzzle from the position `p`: the largest tile becomes two times as large.
+// An answer of less than 5 moves is too easy.
+function doubled(p: board.Position): Option[Puzzle] {
+  let target = board.best(p.cells) + 1;
+  let n = solve(p, target, 16)?.len();
+  if n < 5 {
+    return None;
+  }
+  Some(Puzzle { start: started(p), target: target, moves: n + SPARE })
+}
+
+// The position with a score and a count of moves of 0.
+function started(p: board.Position): board.Position {
+  board.Position { ...p, score: 0, moves: 0 }
+}
+
+// The puzzle of the day `day`, which is the same on each phone.
+pub function daily(day: i32): Puzzle {
+  let seed = modes.daily_seed(day);
+  for k in 1..60 {
+    if let Some(p) = crowded(seed + k as i64 * 7919 & 2147483647) {
+      if let Some(z) = doubled(p) {
+        return z;
+      }
+    }
+  }
+  // Each new board permits some moves.
+  let p = board.new_game(seed, 4).now;
+  Puzzle { start: started(p), target: 5, moves: 24 }
+}
+
+// A puzzle from the end of a game with the positions `all`: to live longer
+// than the game did. None when the search finds no better moves.
+pub function rescue(all: board.Position[]): Option[Puzzle] {
+  for back in [8, 14, 22, 34] {
+    if all.len() <= back {
+      return None;
+    }
+    let p = all[all.len() - 1 - back];
+    let moves = back + 6;
+    if let Some(_) = solve(p, 0, moves) {
+      return Some(Puzzle { start: started(p), target: 0, moves: moves });
+    }
+  }
+  None
+}
+
+pub function (z: Puzzle) left(now: board.Position): i32 {
+  z.moves - now.moves
+}
+
+pub function (z: Puzzle) status(now: board.Position): i32 {
+  if reached(now, z.target) {
+    return SOLVED;
+  }
+  let can = board.can_move(now.cells);
+  if z.left(now) <= 0 && z.target == 0 && can {
+    return SOLVED;
+  }
+  if z.left(now) <= 0 || !can {
+    return FAILED;
+  }
+  OPEN
+}
+
+// The goal in words.
+pub function (z: Puzzle) goal(): string {
+  if z.target == 0 {
+    return "SURVIVE";
+  }
+  "MAKE " + (1 << z.target).to_string()
+}
+
+// The line of the file of the puzzle for `z`, which is of the day `day`. A
+// puzzle from a game of the player has the day -1.
+pub function (z: Puzzle) text(day: i32): string {
+  f"goal {z.target}\nlimit {z.moves}\npuzzle {day}\nboard {board.position_text(z.start)}\n"
+}
+
+// The puzzle and its day in the text of its file.
+pub function parse(text: string): Option[(Puzzle, i32)] {
+  let target = modes.number_after(text, "goal ", -1);
+  let moves = modes.number_after(text, "limit ", -1);
+  for line in text.split("\n") {
+    if line.starts_with("board ") && target >= 0 && target <= 17 && moves > 0 {
+      for n in 3..6 {
+        if let Some(p) = board.parse_position(line.drop(6).to_owned(), n * n) {
+          return Some((Puzzle { start: p, target: target, moves: moves }, modes.number_after(text, "puzzle ", -1)));
+        }
+      }
+    }
+  }
+  None
+}

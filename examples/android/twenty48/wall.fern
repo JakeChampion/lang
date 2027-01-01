@@ -1,0 +1,74 @@
+// The live wallpaper of Fern 2048: the board of the player, or a slow game that
+// the phone plays. It draws on a frame and does no other I/O.
+import "std/android/draw";
+import "../look";
+import "./ai";
+import "./board";
+import "./ui";
+
+// `time` is the seconds since the last move, `last_ns` the time of the last
+// frame, and `next_ns` the time of the next move. `own` tells that the board is
+// the one of the player, which does not move.
+pub struct Wall { game: board.Game, own: bool, time: f64, last_ns: i64, next_ns: i64 }
+
+// The time between two moves.
+const MOVE_NS: i64 = 2000000000;
+
+// The time that a game that ended shows.
+const END_NS: i64 = 6000000000;
+
+pub function new(seed: i64): Wall {
+  Wall { game: board.new_game(seed, 4), own: false, time: 9.0, last_ns: 0, next_ns: 0 }
+}
+
+// The wallpaper when a person sees it again. `own` is the game of the player, or
+// None for the game of the phone.
+pub function seen(w: Wall, own: Option[board.Game], seed: i64): Wall {
+  if let Some(g) = own {
+    return Wall { ...w, game: board.placed(g.now, []), own: true, time: 9.0 };
+  }
+  if w.own {
+    return new(seed);
+  }
+  Wall { ...w, last_ns: 0, next_ns: 0 }
+}
+
+pub function (w: Wall) animates(): bool {
+  ui.animates(w.game, w.time)
+}
+
+// The milliseconds to the next move, or -1 for a board that does not move.
+pub function (w: Wall) wait_ms(ns: i64): i32 {
+  if w.own {
+    return -1;
+  }
+  if w.next_ns <= ns {
+    return 0;
+  }
+  ((w.next_ns - ns) / 1000000 + 1) as i32
+}
+
+// The wallpaper at the time `ns`. `seed` is for a new game. The phone moves when
+// its time comes, and the tiles move by the time since the last frame.
+pub function (w: Wall) at(ns: i64, seed: i64): Wall {
+  if w.own {
+    return w;
+  }
+  if ns >= w.next_ns {
+    if w.game.state == board.OVER {
+      return Wall { ...new(seed), last_ns: ns, next_ns: ns + MOVE_NS };
+    }
+    let g = board.moved(board.gone_on(w.game), ai.choose(w.game.now.cells));
+    let next = if g.state == board.OVER { END_NS } else { MOVE_NS };
+    return Wall { ...w, game: g, time: 0.0, last_ns: ns, next_ns: ns + next };
+  }
+  if !w.animates() {
+    return w;
+  }
+  Wall { ...w, time: w.time + (ns - w.last_ns) as f64 / 1.0e9, last_ns: ns }
+}
+
+pub function render(f: draw.Frame, w: Wall): () {
+  f.fill(0, 0, f.width(), f.height(), look.bg());
+  ui.grid(f, ui.layout(f.width(), f.height(), 0, board.side(w.game.now.cells), 0), w.game, w.time);
+}
