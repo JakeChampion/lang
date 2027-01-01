@@ -186,6 +186,23 @@ func (r *reach) values(vs []Value) {
 	}
 }
 
+// elements opens the values of an array or a map, which have one type. The
+// first one shows that values such as numbers and strings hold nothing, so a
+// large array of them costs one look.
+func (r *reach) elements(vs []Value) {
+	if len(vs) > 0 && !holdsNothing(vs[0]) {
+		r.values(vs)
+	}
+}
+
+func holdsNothing(v Value) bool {
+	switch v.(type) {
+	case nil, *binding, *Struct, *Enum, *Map, *Cell, *Closure, Array, DynBox:
+		return false
+	}
+	return true
+}
+
 func (r *reach) value(v Value) {
 	switch x := v.(type) {
 	case *binding, *Struct, *Enum, *Map, *Cell, *Closure:
@@ -194,7 +211,7 @@ func (r *reach) value(v Value) {
 		}
 	case Array:
 		if x.b.bytes == nil && r.first(x.b) {
-			r.values(x.b.e[:x.b.held])
+			r.elements(x.b.e[:x.b.held])
 		}
 	case DynBox:
 		r.value(x.V)
@@ -213,8 +230,8 @@ func (r *reach) parts(v Value) {
 	case *Enum:
 		r.values(x.Payloads)
 	case *Map:
-		r.values(x.keys)
-		r.values(x.vals)
+		r.elements(x.keys)
+		r.elements(x.vals)
 	case *Cell:
 		r.value(x.V)
 	case *Closure:
