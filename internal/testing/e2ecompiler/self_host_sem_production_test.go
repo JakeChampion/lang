@@ -2574,9 +2574,9 @@ import "std/io";
 function main(): i32 {
     let text: string = "";
     match (io.read_all_stdin()) { Ok(input) => { text = input; }, Err(_) => { return 253; } }
-    let w: Writer = stdout();
+    let w: Writer = io.stdout();
     let _ = w.write(text);
-    let e: Writer = stderr();
+    let e: Writer = io.stderr();
     let _ = e.write("");
     return text.len();
 }
@@ -3030,6 +3030,7 @@ function main(): i32 { return sockets(); }
 	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/filemode";
 import "std/filesystem";
 import "std/filetime";
+import "std/io";
 import "std/terminal";
 import "std/workdir";
 function files(dir: string): i32 {
@@ -3075,7 +3076,7 @@ function terminal(): i32 {
         Ok(w) => { if (w.rows >= 0i64) { n = n + 1; } },
         Err(_) => { n = n + 1; }
     }
-    let r: Reader = stdin();
+    let r: Reader = io.stdin();
     if (!r.isatty()) { n = n + 1; }
     match (r.window_size()) {
         Ok(w) => { if (w.cols >= 0i64) { n = n + 1; } },

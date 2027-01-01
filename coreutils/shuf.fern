@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/array";
+import "std/io";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -74,7 +75,7 @@ function count_cap(): u64 {
 struct Rand { r: Reader, name: string, open: bool, buf: u8[], pos: i32, num: u64, max: u64, dead: bool, why: string }
 
 function rand_closed(): Rand {
-  Rand { r: stdin(), name: "", open: false, buf: [], pos: 0, num: 0 as u64, max: 0 as u64, dead: false, why: "" }
+  Rand { r: io.stdin(), name: "", open: false, buf: [], pos: 0, num: 0 as u64, max: 0 as u64, dead: false, why: "" }
 }
 
 function rand_open(name: string): Rand {
@@ -357,7 +358,7 @@ function input_size(r: Reader): i64 {
 
 function open_input(path: string): Reader {
   if path == "-" {
-    return stdin();
+    return io.stdin();
   }
   match filesystem.reader(path) {
     Ok(r) => {
@@ -368,7 +369,7 @@ function open_input(path: string): Reader {
       exit(1);
     }
   }
-  stdin()
+  io.stdin()
 }
 
 function read_fatal(e: IoError): () {

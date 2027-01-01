@@ -3,6 +3,7 @@ import "std/filesystem";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
+import "std/io";
 import "std/process";
 
 const EXIT_TROUBLE: i32 = 2;
@@ -350,7 +351,7 @@ function diff_failed(t: u8[], at: i32): () {
     }
   }
   let bytes = h.take_bytes();
-  let _ = stderr().write_bytes(bytes);
+  let _ = io.stderr().write_bytes(bytes);
   exit(EXIT_TROUBLE);
 }
 
@@ -371,7 +372,7 @@ function scan_line(t: u8[], at: i32, base: i32, lead: i32, edscript: bool): (i64
       h.push(gnu.prog() + ":");
       h.push_bytes_range(t, i + 1, end);
       let bytes = h.take_bytes();
-      let _ = stderr().write_bytes(bytes);
+      let _ = io.stderr().write_bytes(bytes);
     } else {
       len -= 1;
     }
@@ -616,7 +617,7 @@ function flush(o: Out): () {
     return;
   }
   let bytes = o.buf.take_bytes();
-  if let Err(e) = stdout().write_bytes(bytes) {
+  if let Err(e) = io.stdout().write_bytes(bytes) {
     // GNU diff3 names standard output only when stdio first writes at the close.
     if bytes.len() > gnu.stdio_new().cap {
       gnu.error("write failed");

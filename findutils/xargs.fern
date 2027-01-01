@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/i64";
 import "std/errno";
@@ -644,7 +645,7 @@ function shown(argv: string[], printable: [i32]): string {
 
 // A command may start only after its trace or prompt has been written.
 function write_trace(own run: Run, text: string): Run {
-  let w = stderr();
+  let w = io.stderr();
   if let Err(e) = w.write(text) {
     stop(run, "Failed to write to stderr: " + gnu.io_error_text(e), 1);
   }
@@ -832,7 +833,7 @@ function stream_status(run: Run, code: i32): i32 {
   if !run.stdin_failed {
     return if run.limits_write_failed { EXIT_USAGE } else { code };
   }
-  match stdin().close() {
+  match io.stdin().close() {
     Ok(_) => {
       gnu.error("error closing file");
     },
@@ -1042,7 +1043,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, ma
 }
 
 function show_limits(o: Opts, command: string): Result[(), IoError] {
-  let w = stderr();
+  let w = io.stderr();
   let env = cmdline.env_size(o.env);
   let posix = cmdline.posix_limit();
   let out = "Your environment variables take up " + env.to_string() + " bytes\n";
@@ -1062,7 +1063,7 @@ function show_limits(o: Opts, command: string): Result[(), IoError] {
 
 function open_input(o: Opts): Reader {
   if !o.has_arg_file {
-    return stdin();
+    return io.stdin();
   }
   match filesystem.reader(o.arg_file) {
     Ok(r) => {
@@ -1072,7 +1073,7 @@ function open_input(o: Opts): Reader {
       fail("Cannot open input file " + gnu.quote(o.arg_file) + ": " + gnu.io_error_text(e), 1);
     }
   }
-  stdin()
+  io.stdin()
 }
 
 function opts_new(): Opts {

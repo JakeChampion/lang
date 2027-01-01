@@ -169,7 +169,7 @@ function rate(count: i32, ms: i64): string {
 }
 
 function show(text: string): () {
-  let _ = stdout().write(text);
+  let _ = io.stdout().write(text);
 }
 
 function told[T, E: error.Error](r: Result[T, E]): Result[T, string] {

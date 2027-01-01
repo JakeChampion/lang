@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/array";
+import "std/io";
 import "std/string";
 import "std/io_buffered";
 import "std/time";
@@ -308,7 +309,7 @@ function read_size(): i32 {
 }
 
 function src_closed(): Src {
-  Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 }
+  Src { r: io.stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 }
 }
 
 function src_release(own s: Src): () {
@@ -1040,7 +1041,7 @@ function now_seconds(): i64 {
 
 function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, io_buffered.BufWriter) {
   if name == "-" {
-    return (Src { r: stdin(), name: "-", is_stdin: true, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: now_seconds(), mnsec: 0 as i64 }, true, o);
+    return (Src { r: io.stdin(), name: "-", is_stdin: true, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: now_seconds(), mnsec: 0 as i64 }, true, o);
   }
   let mt = 0 as i64;
   let ns = 0 as i64;
@@ -1265,7 +1266,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
         if !held[col] && !eofs[col] {
           let k = slot[col];
           let seen = srcs[k];
-          let (taken, rest) = srcs.swap_at(k, Src { ...seen, r: stdin(), open: false });
+          let (taken, rest) = srcs.swap_at(k, Src { ...seen, r: io.stdin(), open: false });
           srcs = rest;
           let got = src_line_after_ff(taken, full[col]);
           full = full.with(col, false);

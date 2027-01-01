@@ -9330,7 +9330,7 @@ func TestArm64ReadLine(t *testing.T) {
 	src := `import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(_)) => { return 1; },
         Ok(None()) => { return 0; },
         Err(_) => { return 2; }

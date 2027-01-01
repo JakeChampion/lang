@@ -5,6 +5,7 @@
 import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
+import "std/io";
 import "std/rand";
 import "./bech32";
 import "./format";
@@ -140,7 +141,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
   }
   let name = if rest.len() == 1 { rest[0] } else { "" };
   let input = if name == "" || name == "-" {
-    stdin()
+    io.stdin()
   } else {
     match filesystem.reader(name) {
       Ok(r) => r,
@@ -170,7 +171,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
       },
     }
   } else {
-    stdout()
+    io.stdout()
   };
   if let Ok(st) = out.stat() {
     if st.is_file && (st.mode & 4u32) != 0u32 {

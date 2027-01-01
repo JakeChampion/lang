@@ -6,7 +6,7 @@ function main(): i32 {
   let total: i32 = 0;
   let done: bool = false;
   while (!done) {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
       Ok(Some(line)) => {
         match (line.trim().parse[i32]()) {
           Ok(n) => {

@@ -468,7 +468,7 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: buil
     } else if size > 0 {
       let text = raw(h.take_bytes());
       let end = if size < 1024 { text.last_index_of("\n").unwrap_or(-1) + 1 } else { size };
-      wrote = stdout().write(slice_unchecked(text, 0, end));
+      wrote = io.stdout().write(slice_unchecked(text, 0, end));
       if wrote.is_ok() {
         h.push_range(text, end, size);
       }
@@ -621,7 +621,7 @@ function haystack(ctx: Ctx, it: walk.Item, name: string): Result[Haystack, strin
   let path = it.path;
   if path == "-" {
     // Every "-" operand reads from the same standard input position.
-    return read_stdin_haystack(stdin());
+    return read_stdin_haystack(io.stdin());
   }
   if ctx.pre != "" && preprocessed(ctx, name) {
     return preprocess(ctx, path, name);
@@ -912,7 +912,7 @@ function search_parallel(ctx: Ctx, w: walk.Walk, found: walk.Found, threads: i32
   for part in results {
     r = merge(ctx, r, part, h);
   }
-  let _ = stdout().write_bytes(h.take_bytes());
+  let _ = io.stdout().write_bytes(h.take_bytes());
   r
 }
 
@@ -922,16 +922,16 @@ function stdout_chunk(h: builder.Builder, text: string): Result[(), IoError] {
   let at = text.last_index_of("\n").unwrap_or(-1) + 1;
   if h.len() > 0 && (at > 0 || h.len() + text.len() > 1024) {
     let prior = h.take_bytes();
-    if let Err(e) = stdout().write_bytes(prior) {
+    if let Err(e) = io.stdout().write_bytes(prior) {
       h.push(raw(prior));
       return Err(e);
     }
   }
   if at > 0 {
-    stdout().write(slice_unchecked(text, 0, at))?;
+    io.stdout().write(slice_unchecked(text, 0, at))?;
   }
   if text.len() - at >= 1024 {
-    stdout().write(slice_unchecked(text, at, text.len()))?;
+    io.stdout().write(slice_unchecked(text, at, text.len()))?;
   } else {
     h.push_range(text, at, text.len());
   }
@@ -970,7 +970,7 @@ function merge(ctx: Ctx, r0: Part, part: Part, h: builder.Builder): Part {
 }
 
 function print_raw(text: string): () {
-  let _ = stdout().write(text);
+  let _ = io.stdout().write(text);
 }
 
 // 0 when a line is selected, 1 when none is, and 2 after an error. With
@@ -988,7 +988,7 @@ function status(matched: bool, failed: bool, quiet: bool): i32 {
 // Whether the standard input can be read: a file, a pipe or a socket, as
 // ripgrep's heuristic asks.
 function stdin_readable(): bool {
-  let Ok(st) = stdin().stat() else {
+  let Ok(st) = io.stdin().stat() else {
     return false;
   };
   let kind = st.mode & 0o170000u32;
@@ -1202,16 +1202,16 @@ function path_order(a: string, b: string): i32 {
 // until the next write. The line writer also releases completed lines.
 function list_chunk(h: builder.Builder, text: string, cap: i32, line: bool): Result[(), IoError] {
   if h.len() + text.len() > cap && h.len() > 0 {
-    stdout().write_bytes(h.take_bytes())?;
+    io.stdout().write_bytes(h.take_bytes())?;
   }
   if text.len() >= cap {
-    stdout().write(text)?;
+    io.stdout().write(text)?;
     return Ok(());
   }
   if line {
     if let Some(at) = text.last_index_of("\n") {
       h.push_range(text, 0, at + 1);
-      stdout().write_bytes(h.take_bytes())?;
+      io.stdout().write_bytes(h.take_bytes())?;
       h.push_range(text, at + 1, text.len());
       return Ok(());
     }
@@ -1261,13 +1261,13 @@ function list_files(ctx: Ctx, items: walk.Item[], o: flags.Options): i32 {
       break;
     }
   }
-  let _ = stdout().write_bytes(h.take_bytes());
+  let _ = io.stdout().write_bytes(h.take_bytes());
   status(r.matched, r.failed, ctx.quiet)
 }
 
 // The file of the standard output, which a walk skips.
 function stdout_file(): (i64, i64) {
-  let Ok(st) = stdout().stat() else {
+  let Ok(st) = io.stdout().stat() else {
     return (0i64, 0i64);
   };
   if !st.is_file {
@@ -1738,7 +1738,7 @@ function search_serial(ctx: Ctx, re: matcher.Matcher, items: walk.Item[]): Part 
   let output = builder.new(1024);
   let r = search_items(ctx, re, items, h, output);
   let _ = stdout_chunk(output, raw(h.take_bytes()));
-  let _ = stdout().write_bytes(output.take_bytes());
+  let _ = io.stdout().write_bytes(output.take_bytes());
   r
 }
 
@@ -1791,7 +1791,7 @@ function unique_patterns(patterns: string[]): string[] {
 
 function read_patterns(path: string): Result[string[], string] {
   if path == "-" {
-    return patterns_from(stdin(), "<stdin>");
+    return patterns_from(io.stdin(), "<stdin>");
   }
   let reader = match filesystem.reader(path) {
     Ok(r) => r,
@@ -1855,7 +1855,7 @@ function list_types(types: ignore.Types, o: flags.Options): i32 {
       return output_error(e);
     }
   }
-  let _ = stdout().write_bytes(h.take_bytes());
+  let _ = io.stdout().write_bytes(h.take_bytes());
   0
 }
 
@@ -1863,7 +1863,7 @@ function write_special(text: string): i32 {
   if target_os() != "wasi" {
     let _ = signal.ignore(signal.SIGPIPE);
   }
-  if let Err(e) = stdout().write(text) {
+  if let Err(e) = io.stdout().write(text) {
     return output_error(e);
   }
   0

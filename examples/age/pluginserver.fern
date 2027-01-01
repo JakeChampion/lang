@@ -6,6 +6,7 @@ import "./format";
 import "./goflag";
 import "./plugin";
 import "./text";
+import "std/io";
 
 // The stanzas and the labels of one recipient.
 pub struct Wrapped { stanzas: format.Stanza[], labels: string[] }
@@ -39,7 +40,7 @@ pub function quoted_list(items: string[]): string {
 
 // age's fatalf: the message with no newline, and exit 1.
 function fatal(msg: string): i32 {
-  let _ = stderr().write(msg);
+  let _ = io.stderr().write(msg);
   1
 }
 
@@ -151,7 +152,7 @@ function ok_or_fail(own s: Session): (Session, Result[format.Stanza, string]) {
 
 // age's fatalInteractf: the conversation is broken.
 function broken(own s: Session, msg: string): Session {
-  let _ = stderr().write(msg);
+  let _ = io.stderr().write(msg);
   Session { ...s, broken: true }
 }
 
@@ -566,14 +567,14 @@ function identity_v1[K](h: Handlers[K], own s: Session): i32 {
 
 // age's Plugin.Main for the state machine of --age-plugin.
 pub function serve[K](h: Handlers[K], machine: string): i32 {
-  let s = Session { conn: plugin.conn_of(stdin(), stdout(), h.name), broken: false };
+  let s = Session { conn: plugin.conn_of(io.stdin(), io.stdout(), h.name), broken: false };
   if machine == "recipient-v1" {
     return recipient_v1(h, s);
   }
   if machine == "identity-v1" {
     return identity_v1(h, s);
   }
-  let _ = stderr().write("unknown state machine " + q(machine));
+  let _ = io.stderr().write("unknown state machine " + q(machine));
   4
 }
 

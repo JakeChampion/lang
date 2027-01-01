@@ -5,6 +5,7 @@
 // Natively, that write reached the next file that took the closed descriptor.
 import "std/filesystem";
 import "core/map";
+import "std/io";
 
 function write_late(path: string, next: string): Result[(), IoError] {
   let w: Writer = filesystem.writer(path)?;
@@ -12,7 +13,7 @@ function write_late(path: string, next: string): Result[(), IoError] {
   let m = empty.insert(1, w);
   w.close()?;
   let r: Writer = filesystem.writer(next)?;
-  m.get_or(1, stderr()).write("late")?;
+  m.get_or(1, io.stderr()).write("late")?;
   r.close()?;
   return Ok(());
 }

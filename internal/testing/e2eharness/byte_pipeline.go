@@ -7,8 +7,10 @@ import (
 	"testing"
 )
 
-const BytePipelineProgram = `function main(): i32 {
-  let r = stdin();
+const BytePipelineProgram = `import "std/io";
+
+function main(): i32 {
+  let r = io.stdin();
   let h = buf_new(8);
   while (true) {
     match (r.read_chunk_bytes(127)) {
@@ -21,7 +23,7 @@ const BytePipelineProgram = `function main(): i32 {
   }
   let result = buf_take_bytes(h);
   buf_free(h);
-  let w = stdout();
+  let w = io.stdout();
   match (w.write_bytes(result)) {
     Err(_) => { return 2; },
     Ok(_) => {},

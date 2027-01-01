@@ -10,6 +10,7 @@ import "std/binary";
 import "std/clock";
 import "std/i32";
 import "std/i64";
+import "std/io";
 import "std/ip/packet";
 import "std/option";
 import "std/poll";
@@ -61,7 +62,7 @@ function ready(ms: i32): bool {
 }
 
 function give(p: u8[]): () {
-  let _ = stdout().write_bytes(p);
+  let _ = io.stdout().write_bytes(p);
 }
 
 // Lets the connection `f` do its service. Its own port is the service.
@@ -152,7 +153,7 @@ function main(): i32 {
     let more = ready((due - t).max(0) as i32);
     let n = 0;
     while more && n < TURN {
-      let p = stdin().read_chunk_bytes(65536).unwrap_or([]);
+      let p = io.stdin().read_chunk_bytes(65536).unwrap_or([]);
       let (next, lost) = link.turn();
       link = next;
       if !lost {

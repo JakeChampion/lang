@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/array";
+import "std/io";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/locale";
@@ -1076,7 +1077,7 @@ function run(files: string[], st: Settings): i32 {
     let name = files[fi];
     fi += 1;
     let is_stdin = name == "-";
-    let r = stdin();
+    let r = io.stdin();
     let opened = true;
     if is_stdin {
       used_stdin = true;
@@ -1137,7 +1138,7 @@ function run(files: string[], st: Settings): i32 {
   }
 
   if used_stdin {
-    if let Err(e) = stdin().close() {
+    if let Err(e) = io.stdin().close() {
       s = State { ...s, o: report(s.o, "closing standard input: " + gnu.io_error_text(e)), ok: false };
     }
   }

@@ -1,6 +1,8 @@
 // A field value that stores a field the literal keeps from its base takes
 // that part of the base. The literal then holds the part two times, so the
 // local does not own it.
+import "std/io";
+
 struct State { out: Writer, n: i32, name: string, label: string }
 
 function bump(own s: State, by: i32): State {
@@ -16,6 +18,6 @@ function step(own s0: State, k: i32): State {
 }
 
 function main(): i32 {
-  let s = step(State { out: stdout(), n: 1, name: "a", label: "" }, 1);
+  let s = step(State { out: io.stdout(), n: 1, name: "a", label: "" }, 1);
   return s.n;
 }

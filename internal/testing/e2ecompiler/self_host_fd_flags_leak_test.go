@@ -15,6 +15,7 @@ func TestSelfHostWasmFdFlagsReleasesScratch(t *testing.T) {
 	}
 	src := filepath.Join(dir, "main.fern")
 	const program = `import "std/filesystem";
+import "std/io";
 function main(): i32 {
   match (filesystem.reader("input")) {
     Ok(r) => {
@@ -23,7 +24,7 @@ function main(): i32 {
         match (r.flags()) { Ok(n) => { if (n != 1 as i64) { return 1; } }, Err(_) => { return 2; } }
         // Unsupported variants must release the fresh empty error path.
         match (r.syncfs()) { Ok(_) => { return 5; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 6; } } } }
-        match (r.splice_to(stdout(), 1)) { Ok(_) => { return 7; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 8; } } } }
+        match (r.splice_to(io.stdout(), 1)) { Ok(_) => { return 7; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 8; } } } }
         i = i + 1;
       }
       unsafe { let _ = r.close_unchecked(); }

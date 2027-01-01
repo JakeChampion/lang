@@ -24,12 +24,12 @@ func TestSelfHostWasmComponentAssert(t *testing.T) {
 		{"assert-fail", `print("before"); assert(false, "overflow"); print("after");`, "before\n", "assertion failed: overflow\n", 1},
 		{"exit-ok", `eprint("done"); exit(0); print("after");`, "", "done\n", 0},
 		{"exit-error", `print("before"); eprint("failed"); exit(7); print("after");`, "before\n", "failed\n", 1},
-		{"writer-exit", `let w = stderr(); let _ = w.write("error\n"); exit(1);`, "", "error\n", 1},
+		{"writer-exit", `let w = io.stderr(); let _ = w.write("error\n"); exit(1);`, "", "error\n", 1},
 	} {
 		for _, mode := range []string{"self-host", "bootstrap"} {
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
 				src := filepath.Join(t.TempDir(), "assert.fern")
-				if err := os.WriteFile(src, []byte(fmt.Sprintf("function main(): i32 { %s return 0; }\n", tc.body)), 0o644); err != nil {
+				if err := os.WriteFile(src, []byte(fmt.Sprintf("import \"std/io\";\nfunction main(): i32 { %s return 0; }\n", tc.body)), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				bin := filepath.Join(t.TempDir(), "assert.wasm")

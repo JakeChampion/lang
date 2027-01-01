@@ -6,8 +6,7 @@ import (
 )
 
 func TestHandleVoidOperationsComposeWithQuestionMark(t *testing.T) {
-	src := `function f(own r: Reader, own d: Dir): Result[i32, IoError] {
-		let w: Writer = stdout();
+	src := `function f(own w: Writer, own r: Reader, own d: Dir): Result[i32, IoError] {
 		w.write("hi\n")?;
 		w.write_bytes([104 as u8])?;
 		w.truncate(0 as i64)?;
@@ -33,8 +32,7 @@ func TestHandleVoidOperationsComposeWithQuestionMark(t *testing.T) {
 }
 
 func TestHandleWriteIsNotOption(t *testing.T) {
-	src := `function f(): i32 {
-		let w: Writer = stdout();
+	src := `function f(w: Writer): i32 {
 		match (w.write("x")) {
 			Some(e) => { return 1; },
 			None => { return 0; }

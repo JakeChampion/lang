@@ -10,7 +10,7 @@ var wasmReadLineSrcs = []struct{ name, src string }{
 	{"io_read_line", `import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { return line.len() % 7; },
         _ => { return 100; }
     }

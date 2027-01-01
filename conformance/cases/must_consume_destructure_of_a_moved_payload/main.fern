@@ -1,5 +1,7 @@
 // A match on an own parameter at its last use takes the value. A
 // destructure of its payload moves the fields.
+import "std/io";
+
 struct Out { items: i32[], w: Writer }
 
 struct Call { purpose: string, r: Out }
@@ -40,8 +42,8 @@ function nested(own c: Option[Option[Call]]): i32 {
 }
 
 function main(): () {
-  print(run(Some(Call { purpose: "abc", r: Out { items: [1, 2, 3], w: stdout() } })));
+  print(run(Some(Call { purpose: "abc", r: Out { items: [1, 2, 3], w: io.stdout() } })));
   print(run(None));
-  print(nested(Some(Some(Call { purpose: "de", r: Out { items: [4, 5], w: stdout() } }))));
+  print(nested(Some(Some(Call { purpose: "de", r: Out { items: [4, 5], w: io.stdout() } }))));
   print(nested(Some(None)));
 }

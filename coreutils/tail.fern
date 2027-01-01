@@ -49,6 +49,7 @@
 // prints one line and exits 1 with NO `Try …` line; an unknown
 // `--follow` value lists the valid ones and adds it.
 import "std/filesystem";
+import "std/io";
 import "std/number_parse";
 import "std/string";
 import "std/array";
@@ -832,7 +833,7 @@ function file_new(path: string): File {
   if path == "-" {
     pretty = "standard input";
   }
-  File { name: path, pretty: pretty, r: stdin(), has_fd: false, is_stdin: path == "-", size: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, mode: 0 as u32, dev: 0 as i64, ino: 0 as i64, errnum: 0, err_text: "", ignore: false, tailable: true, unchanged: 0 as u64 }
+  File { name: path, pretty: pretty, r: io.stdin(), has_fd: false, is_stdin: path == "-", size: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, mode: 0 as u32, dev: 0 as i64, ino: 0 as i64, errnum: 0, err_text: "", ignore: false, tailable: true, unchanged: 0 as u64 }
 }
 
 function record(f: File, r: Reader, pos: i64, st: FileStat): File {
@@ -840,7 +841,7 @@ function record(f: File, r: Reader, pos: i64, st: FileStat): File {
 }
 
 function close_file(own f: File): File {
-  let closed = File { ...f, r: stdin(), has_fd: false };
+  let closed = File { ...f, r: io.stdin(), has_fd: false };
   if f.has_fd && !f.is_stdin {
     let _ = f.r.close();
   }
@@ -849,7 +850,7 @@ function close_file(own f: File): File {
 
 function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, gnu.Stream) {
   let spec = f;
-  let r = stdin();
+  let r = io.stdin();
   if !spec.is_stdin {
     match filesystem.reader(spec.name) {
       Ok(fd) => {
@@ -920,7 +921,7 @@ function recheck(own f: File, s: Settings): File {
   let spec = f;
   let prev_errnum = spec.errnum;
   let opened = true;
-  let nr = stdin();
+  let nr = io.stdin();
   if !spec.is_stdin {
     match filesystem.reader(spec.name) {
       Ok(fd) => {
@@ -974,7 +975,7 @@ function recheck(own f: File, s: Settings): File {
   if !ok {
     if opened && !spec.is_stdin {
       let _ = nr.close();
-      nr = stdin();
+      nr = io.stdin();
     }
     spec = close_file(spec);
   } else if prev_errnum != 0 && prev_errnum != errno.ENOENT {
@@ -994,7 +995,7 @@ function recheck(own f: File, s: Settings): File {
   } else {
     if !spec.is_stdin {
       let _ = nr.close();
-      nr = stdin();
+      nr = io.stdin();
     }
   }
   if new_file {
@@ -1051,7 +1052,7 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
         continue;
       }
       let seen = fs[i];
-      let (f, others) = fs.swap_at(i, File { ...seen, r: stdin(), has_fd: false });
+      let (f, others) = fs.swap_at(i, File { ...seen, r: io.stdin(), has_fd: false });
       fs = others;
       if !f.has_fd {
         fs = fs.with(i, recheck(f, s));
@@ -1135,7 +1136,7 @@ function drop_piped_stdin(files: File[]): (File[], i32) {
 pub function main(): i32 {
   let argv = args();
   let stdout_err = "";
-  match stdout().stat() {
+  match io.stdout().stat() {
     Ok(_) => {},
     Err(e) => {
       stdout_err = gnu.io_error_text(e);

@@ -28,6 +28,7 @@ func spliceToSource(dir string, spliced bool) string {
 		want = 1
 	}
 	return fmt.Sprintf(`import "std/filesystem";
+import "std/io";
 // copy moves r to w: 1 when some bytes went by splice, 0 when every byte
 // was read and written, negative on a failure.
 function copy(r: Reader, w: Writer): i32 {
@@ -94,7 +95,7 @@ function main(): i32 {
     let _ = a.close();
 
     let Ok(r3) = filesystem.reader(%[1]q) else { return 30; };
-    let how3: i32 = copy(r3, stdout());
+    let how3: i32 = copy(r3, io.stdout());
     let _ = r3.close();
     if (how3 < 0) { return 31; }
     if (how3 != %[3]d) { return 32; }

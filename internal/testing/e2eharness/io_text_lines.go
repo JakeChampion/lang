@@ -11,7 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-const ioTextLineProgram = `import "std/io_buffered" as io;
+const ioTextLineProgram = `import "std/io" as stdio;
+import "std/io_buffered" as io;
 import "std/utf8";
 import "std/i32";
 function error_kind(e: IoError): i32 {
@@ -22,7 +23,7 @@ function error_kind(e: IoError): i32 {
     return 3;
 }
 function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = stdio.stdin();
     let lr: io.LineReader = io.line_reader_new(r, TERM, CHUNK);
     let held: string[] = [];
     let step: i32 = 0;

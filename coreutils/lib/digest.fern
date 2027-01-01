@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/utf8";
@@ -425,7 +426,7 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): 
 
 pub function digest_path(path: string, kind: i32, bits: i32): Sum {
   if path == "-" {
-    return digest_reader(stdin(), kind, bits, false);
+    return digest_reader(io.stdin(), kind, bits, false);
   }
   match filesystem.reader(path) {
     Ok(r) => {
@@ -952,7 +953,7 @@ function report(s: Settings, st: Check, file: string): (bool, io_buffered.BufWri
 
 function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[bool]]): (bool, io_buffered.BufWriter) {
   if file == "-" {
-    let st = check_lines(a, s, stdin(), "standard input", o, legacy);
+    let st = check_lines(a, s, io.stdin(), "standard input", o, legacy);
     return report(s, st, "standard input");
   }
   match filesystem.reader(file) {

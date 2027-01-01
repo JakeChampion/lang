@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "./lib/gnu";
 
@@ -1882,7 +1883,7 @@ pub function main(): i32 {
   validate(sc.modes);
 
   let dev = "standard input";
-  let r = stdin();
+  let r = io.stdin();
   if sc.has_device {
     dev = sc.device;
     match filesystem.reader_with(sc.device, 2) {

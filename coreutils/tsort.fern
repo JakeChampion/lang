@@ -118,7 +118,7 @@ function error_name(name: Name): () {
   b.push(gnu.prog() + ": ");
   b.push_bytes_range(name.data, name.lo, name.hi);
   b.push_byte(10);
-  let _ = stderr().write_bytes(b.take_bytes());
+  let _ = io.stderr().write_bytes(b.take_bytes());
 }
 
 function run(text: u8[], fname: string): i32 {
@@ -285,7 +285,7 @@ pub function main(): i32 {
   if operands.len() == 1 {
     path = operands[0];
   }
-  let reader = stdin();
+  let reader = io.stdin();
   if path != "-" {
     reader = match filesystem.reader(path) {
       Ok(r) => r,

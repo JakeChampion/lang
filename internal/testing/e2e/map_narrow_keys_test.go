@@ -10,6 +10,7 @@ import (
 
 const mapNarrowKeysSrc = `import "core/map";
 import "std/i32";
+import "std/io";
 function neg(i: i32): i32 { return 0 - i; }
 function check(): i32 {
     let m: Map[i32, i32] = map_new(4);
@@ -48,7 +49,7 @@ function check(): i32 {
     return 0;
 }
 function main(): i32 {
-    let _ = stdout().write("check=" + check().to_string() + "\n");
+    let _ = io.stdout().write("check=" + check().to_string() + "\n");
     return 0;
 }`
 

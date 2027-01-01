@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -485,7 +486,7 @@ function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.St
   if stdin_input {
     name = "standard input";
   }
-  let r = stdin();
+  let r = io.stdin();
   if !stdin_input {
     match filesystem.reader(path) {
       Ok(f) => {

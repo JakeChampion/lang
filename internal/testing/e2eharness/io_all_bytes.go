@@ -12,7 +12,7 @@ func IOAllBytesInput() []byte {
 
 const IOAllBytesProgram = `import "std/io";
 function main(): i32 {
-    let r: Reader = stdin();
+    let r: Reader = io.stdin();
     match (io.read_all_bytes(r)) {
         Err(_) => { return 1; },
         Ok(bytes) => {

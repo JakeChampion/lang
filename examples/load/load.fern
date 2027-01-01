@@ -15,6 +15,7 @@ import "std/http/h2";
 import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
+import "std/io";
 import "std/net";
 import "std/process";
 import "std/quic/conn" as quic;
@@ -450,7 +451,7 @@ function run(given: options.Options): i32 {
     return debug_run(o, j);
   }
   let tally = report.tally_for(o.breakdown, o.format == "csv" || o.db_url.len() > 0);
-  if o.tui && stdout().isatty() && j.connections > 0 {
+  if o.tui && io.stdout().isatty() && j.connections > 0 {
     tally = shown(j);
   } else if j.connections > 0 {
     tally = parts(j, 0, reactors(o, j.connections));
@@ -465,10 +466,10 @@ function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64)
     let text = match o.format {
       "json" => tally.json(elapsed),
       "csv" => tally.csv(),
-      _ => tally.styled_summary(elapsed, o.unit, report.Style { on: o.color && !env_set("NO_COLOR") && o.output.len() == 0 && stdout().isatty() }),
+      _ => tally.styled_summary(elapsed, o.unit, report.Style { on: o.color && !env_set("NO_COLOR") && o.output.len() == 0 && io.stdout().isatty() }),
     };
     if o.output.len() == 0 {
-      let _ = stdout().write(text);
+      let _ = io.stdout().write(text);
     } else {
       match filesystem.write(o.output, text) {
         Ok(_) => {},
@@ -635,7 +636,7 @@ function draw_live(own r: Run, now: i64): (Run, Option[i64]) {
     Err(_) => "Error",
   };
   let text = l.frame(now, rows, cols, r.tally.codes(), report.ranked_errors(r.tally), f"{files} / {process.max_open_files()}");
-  let _ = stdout().write(text);
+  let _ = io.stdout().write(text);
   let next = now + l.frame_ns;
   (Run { ...r, live: Some(tui.Live { ...l, next_frame: next }) }, Some(next))
 }
@@ -645,7 +646,7 @@ function keys(own r: Run): Run {
   let Some(l) = r.live else {
     return r;
   };
-  match stdin().read_chunk_bytes(64) {
+  match io.stdin().read_chunk_bytes(64) {
     Ok(got) => {
       return Run { ...r, live: Some(l.keys(got, clock.monotonic_nanos())) };
     },
@@ -2363,7 +2364,7 @@ function debug_run(o: options.Options, job: Job): i32 {
     status = 1;
   }
   if o.output.len() == 0 {
-    let _ = stdout().write(text);
+    let _ = io.stdout().write(text);
   } else {
     let _ = filesystem.write(o.output, text);
   }

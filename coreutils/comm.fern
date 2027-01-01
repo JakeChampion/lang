@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -240,7 +241,7 @@ pub function main(): i32 {
 
 function open_input(name: string): Reader {
   if name == "-" {
-    return stdin();
+    return io.stdin();
   }
   match filesystem.reader(name) {
     Ok(f) => {

@@ -98,7 +98,7 @@ func TestInterpScriptReadLine(t *testing.T) {
 	if err := os.WriteFile(src, []byte(`import "std/io";
 
 function main(): i32 {
-    match (io.read_line(stdin())) {
+    match (io.read_line(io.stdin())) {
         Ok(Some(line)) => { return line.len(); },
         Ok(None()) => { return 0; },
         Err(_) => { return 99; }

@@ -142,21 +142,23 @@ g [abc]
 open_writer_with no create NotFound
 missing NotFound
 `},
-	{name: "stdio handles", src: `function main(): i32 {
-    let so = stdout();
+	{name: "stdio handles", src: `import "std/io";
+
+function main(): i32 {
+    let so = io.stdout();
     match (so.stat()) { Ok(s) => { print(f"stdout stat size {s.size} file {s.is_file}"); }, Err(e) => { print("stdout stat " + kind(e)); } }
     match (so.seek(0 as i64, 0)) { Ok(_) => { print("stdout seek ok"); }, Err(e) => { print("stdout seek " + kind(e)); } }
     unit("stdout fsync", so.fsync());
     unit("stdout truncate", so.truncate(0 as i64));
     match (so.flags()) { Ok(b) => { print(f"stdout flags {b}"); }, Err(e) => { print("stdout flags " + kind(e)); } }
     match (so.write_some_bytes([65 as u8, 10 as u8])) { Ok(n) => { print(f"write_some_bytes {n}"); }, Err(e) => { print("write_some_bytes " + kind(e)); } }
-    let si = stdin();
+    let si = io.stdin();
     line("stdin", "none", io.read_line(si));
     match (si.read_chunk(100)) { Ok(c) => { print("stdin rest [" + c + "]"); }, Err(e) => { print("stdin " + kind(e)); } }
     line("stdin", "eof", io.read_line(si));
     match (si.flags()) { Ok(b) => { print(f"stdin flags {b}"); }, Err(e) => { print("stdin flags " + kind(e)); } }
     unit("stdin close", si.close());
-    let se = stderr();
+    let se = io.stderr();
     unsafe { unit("stderr close", se.close_unchecked()); }
     unit("stderr write", se.write("lost"));
     unit("stderr close again", se.close());

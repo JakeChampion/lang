@@ -31,8 +31,8 @@ func TestSelfHostWasmIOScratchReleased(t *testing.T) {
 		{"read_line", `import "std/io";
 function main(): i32 {
     let n: i32 = 0;
-    match (io.read_line(stdin())) { Ok(Some(l)) => { n = l.len(); }, _ => { n = 50; } }
-    match (io.read_line(stdin())) { Ok(Some(l)) => { n = n + 100; }, _ => { n = n + 1; } }
+    match (io.read_line(io.stdin())) { Ok(Some(l)) => { n = l.len(); }, _ => { n = 50; } }
+    match (io.read_line(io.stdin())) { Ok(Some(l)) => { n = n + 100; }, _ => { n = n + 1; } }
     return n;
 }`, "hello\n", 7, nil},
 		{"stat", `import "std/filesystem";

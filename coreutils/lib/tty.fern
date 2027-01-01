@@ -1,3 +1,4 @@
+import "std/io";
 import "std/string";
 import "std/array";
 import "std/filesystem";
@@ -70,7 +71,7 @@ pub function name_of_stdin(): Option[string] {
     return None;
   }
   let want: i64 = 0;
-  match stdin().stat() {
+  match io.stdin().stat() {
     Ok(st) => {
       if !is_char_device(st) {
         return None;

@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/io";
 import "std/string";
 import "std/simd";
 import "std/array";
@@ -722,7 +723,7 @@ pub function main(): i32 {
     cfg = if cfg.wide { Cfg { ...cfg, blanks: locale.blanks() } } else { field_sets(cfg) };
   }
 
-  let r = stdin();
+  let r = io.stdin();
   if files.in_name != "-" {
     match filesystem.reader(files.in_name) {
       Ok(f) => {
@@ -734,7 +735,7 @@ pub function main(): i32 {
       }
     }
   }
-  let w = stdout();
+  let w = io.stdout();
   if files.out_name != "-" {
     match filesystem.writer(files.out_name) {
       Ok(f) => {

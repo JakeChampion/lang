@@ -2866,7 +2866,7 @@ func TestRetiredIoBuiltinsAreUnknown(t *testing.T) {
 		`function f(): i32 { return udp_send("127.0.0.1", 8125, "x"); }`,
 		`function f(b: u8[]): i32 { return udp_send_bytes("127.0.0.1", 8125, b); }`,
 		`function f(): Option[string] { return read_line(); }`,
-		`function f(): Option[string] { return stdin().read_line(); }`,
+		`function f(r: Reader): Option[string] { return r.read_line(); }`,
 	} {
 		if err := checkSource(t, src); err == nil {
 			t.Errorf("%s: want an error, the builtin is retired", src)
@@ -7417,8 +7417,8 @@ func TestVariantLiteralWithTheNameOfAHandle(t *testing.T) {
 function value(m: Msg): i32 {
 	return match (m) { Writer { n } => n, Dir => 0 };
 }
-function main(): i32 {
-	return value(Writer { n: 2 }) + stdout().fd;
+function total(w: Writer): i32 {
+	return value(Writer { n: 2 }) + w.fd;
 }`); err != nil {
 		t.Errorf("a variant with the name of a handle must check clean, got %v", err)
 	}

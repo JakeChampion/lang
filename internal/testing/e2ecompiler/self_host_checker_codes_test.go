@@ -1,7 +1,6 @@
 package e2ecompiler
 
 import (
-	"bytes"
 	"fmt"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"os"
@@ -48,7 +47,7 @@ func goCheckerCodes(t *testing.T, dir, src string) []string {
 func goCheckerDiagCodes(t *testing.T, dir, src string) []string {
 	t.Helper()
 	p := filepath.Join(dir, "gocheck_input.fern")
-	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(e2eharness.StubStdio(src)), 0o644); err != nil {
 		t.Fatalf("write gocheck input: %v", err)
 	}
 	prog, _, err := modload.Load(p)
@@ -136,7 +135,7 @@ func hostDriverBin(t *testing.T, driverFile string) string {
 // checkerCodesOutput is what a checker driver binary prints for src on its stdin.
 func checkerCodesOutput(bin, src string) (string, error) {
 	cmd := exec.Command(bin)
-	cmd.Stdin = strings.NewReader(src)
+	cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
 	out, err := cmd.Output()
 	if err == nil {
 		return string(out), nil
@@ -4636,7 +4635,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := driverCodes(out)
 
@@ -4665,7 +4664,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(wrapped))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(wrapped))
 			got := driverCodes(runCheckerDriver(t, cmd, tc.name))
 			got = e2eharness.SharedCodes(got)
 			want := goCheckerCodes(t, dir, wrapped)
@@ -5484,7 +5483,7 @@ function main(): i32 { return 0; }`},
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := e2eharness.SharedCodes(driverCodes(out))
 			want := goCheckerCodes(t, dir, tc.src)
@@ -5504,7 +5503,7 @@ function main(): i32 { return 0; }`},
 		} else {
 			cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 		}
-		cmd.Stdin = bytes.NewReader([]byte(src))
+		cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
 		out := runCheckerDriver(t, cmd, "map-import-reported-once-per-program")
 		var mapDiags []driverDiag
 		for _, d := range driverDiags(out) {

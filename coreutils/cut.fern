@@ -2,6 +2,7 @@ import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "core/cmp";
+import "std/io";
 import "std/string";
 import "std/u64";
 import "std/io_buffered";
@@ -490,7 +491,7 @@ function run(files: string[], s: Settings): i32 {
   let have_reader = false;
   let is_stdin = false;
   let name = "";
-  let r = stdin();
+  let r = io.stdin();
   let chunk: u8[] = [];
   let pos = 0;
   let delimat = -1;
@@ -537,7 +538,7 @@ function run(files: string[], s: Settings): i32 {
             fi += 1;
             is_stdin = name == "-";
             if is_stdin {
-              r = stdin();
+              r = io.stdin();
               have_reader = true;
             } else {
               let opened = false;
@@ -563,7 +564,7 @@ function run(files: string[], s: Settings): i32 {
           }
           if !is_stdin {
             let _ = r.close();
-            r = stdin();
+            r = io.stdin();
           }
           have_reader = false;
         } else {
@@ -596,7 +597,7 @@ function run(files: string[], s: Settings): i32 {
           } else {
             if !is_stdin {
               let _ = r.close();
-              r = stdin();
+              r = io.stdin();
             }
             have_reader = false;
             if suffix.len() > 0 {

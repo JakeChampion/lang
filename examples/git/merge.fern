@@ -1542,7 +1542,7 @@ pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: str
     filter_bytes(Some(r), path, body, if driver.process.is_some() { None } else if clean { driver.clean } else { driver.smudge })
   };
   for warning in warnings {
-    let _ = stderr().write_bytes(warning.bytes());
+    let _ = io.stderr().write_bytes(warning.bytes());
   }
   if fatal != "" {
     return Err(fatal);
