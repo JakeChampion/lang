@@ -131,6 +131,22 @@ The parent merges the parts in the order of the functions and puts the final num
 Thus the output is byte-identical for each count, and `TestSelfHostJobsKeepTheOutput` checks this.
 A small module has only one part and starts no process.
 
+One self-build of `compiler/fern.fern` for `x86-64-linux` with `-jobs 4`, on a 4-core x86-64 Linux container with no other work and the certifier memo off.
+Each number is the median of five runs (2027-01-01).
+
+| Phase | One part for each process ms | Ownership beside `prepare`, and parts for the free process ms |
+| --- | --: | --: |
+| `check` | 4,800 | 3,080 |
+| `prepare` | 4,310 | 3,750 |
+| `plan` | 23,860 | 24,790 |
+| `emit` | 7,710 | 7,400 |
+| total | 43,460 | 41,980 |
+
+About 600 ms of work moves from `prepare` to `plan`, because the second compiler ends the `prepare` phase earlier.
+
+A `fork` divides the huge pages of the parent into small pages: the parent goes from 536 MB of huge pages to 20 MB during `check`.
+A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. The CPU time of `plan` did not change, so the compiler does not do this.
+
 ## Quick builds
 
 `-quick` makes a compile faster and the program slower.
@@ -552,6 +568,34 @@ Ownership certification keeps a memo of each block in its rounds.
 It copied the inputs of each block in each round and compared them with the memo.
 A mark on each block whose inputs change now replaces the copy and the compare.
 The fixed checker compile went from 62,567,352,552 to 62,053,642,023 instructions (-0.82%) at main `8979d4f8cf`.
+
+### Monomorphization and the semantic plan (2027-01-01)
+
+The base is main `dce5b31327`, and the input is `compiler/drivers/checker_run.fern` of that commit for `x86-64-linux`.
+`valgrind --tool=callgrind` counts the instructions of one compile with `-jobs 1` and the certifier memo off.
+Each compiler is built with `-g`. The output bytes are the same in each row.
+
+| Change | Before | After |
+| --- | --: | --: |
+| Monomorphization keeps a function that no generic type reaches, and one analysis verifies each produced graph | 70,856,729,682 | 68,335,620,027 |
+| The plan makes a liveness flow only when it reads it, and one match finds the schemas of a type | 68,335,620,027 | 68,099,966,776 |
+| An id tells a pass that it read a schema before | 68,099,966,776 | 67,123,050,262 |
+| The struct and enum passes also keep a function that only calls a generic function | 67,123,050,262 | 66,826,855,821 |
+
+The four changes remove 5.69% of the instructions.
+
+The layout passes also skip the entries of a schema table that they read before.
+With that change, on a later main, one compile goes from 72,055,579,406 to 67,589,960,769 instructions (-6.2%).
+
+These trials gained less than 0.3%, so the code does not have them:
+
+| Trial | Change in instructions |
+| --- | ---: |
+| The same ids in `semsource.with_flat_records` | -0.14% |
+| `semthread` uses the analysis of its last round again | -0.08% |
+| `seminline` and `semdead` leave earlier when they have no candidate | -0.07% |
+| `seminline` skips a function that cannot return a word that the caller reads | -0.05% |
+| `semsink` skips `sink_rereads` when no call lends a parent value | -0.01% |
 
 ## Priorities
 

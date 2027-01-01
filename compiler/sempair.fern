@@ -3358,6 +3358,8 @@ pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[])
   let any = lay.list.len() > 0;
   let out: ssasem.Func[] = [];
   let changed: bool[] = [];
+  let records_out: i32[] = [];
+  let enums_out: i32[] = [];
   for i in 0..funcs.len() {
     let f = funcs[i];
     let c = any && rewrite[i] && touches(f, lay);
@@ -3365,7 +3367,12 @@ pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[])
       f = relaid(f, lay);
     }
     if any {
-      f = with_laid_shapes(f, lay);
+      let shapes = laid_shapes(f.records, f.enums, lay, records_out, enums_out);
+      records_out = shapes.records_out;
+      enums_out = shapes.enums_out;
+      if shapes.changed {
+        f = ssasem.Func { ...f, records: shapes.records, enums: shapes.enums, schema_checked: false };
+      }
     }
     out = out.append(f);
     changed = changed.append(c);
@@ -3377,12 +3384,18 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let seen = union_members(funcs);
   let list: Relay[] = [];
   let read: i32[] = [];
+  let met_records: i32[] = [];
+  let met_enums: i32[] = [];
   for i in 0..funcs.len() {
     if !rewrite[i] {
       continue;
     }
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      if semrecords.place_of(met_records, f.records.ids[at]) >= 0 {
+        continue;
+      }
+      met_records = semrecords.with_place(met_records, f.records.ids[at], 0);
       let rec = f.records.list[at];
       let key = ssasem.type_key(rec.ty);
       if seen.has(key) {
@@ -3397,6 +3410,10 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
       }
     }
     for at in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      if semrecords.place_of(met_enums, f.enums.ids[at]) >= 0 {
+        continue;
+      }
+      met_enums = semrecords.with_place(met_enums, f.enums.ids[at], 0);
       let e = f.enums.list[at];
       let key = ssasem.type_key(e.ty);
       if seen.has(key) {
@@ -3420,8 +3437,13 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
 function union_members(funcs: ssasem.Func[]): util.NameIndex {
   let out = util.name_index([]);
   let read: i32[] = [];
+  let met: i32[] = [];
   for f in funcs {
     for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      if semrecords.place_of(met, f.enums.ids[i]) >= 0 {
+        continue;
+      }
+      met = semrecords.with_place(met, f.enums.ids[i], 0);
       let e = f.enums.list[i];
       if e.layout != semrecords.MemberStructs {
         continue;
@@ -3940,38 +3962,48 @@ function field_reads(r: Relay, i: i32, rd: Reads, ins: ssa.SInst): ssa.SInst[] {
   out
 }
 
-function with_laid_shapes(f: ssasem.Func, lay: Layout): ssasem.Func {
-  let records = laid_records(f.records, lay);
-  let enums = laid_enums(f.enums, lay);
-  if records.is_none() && enums.is_none() {
-    return f;
-  }
-  ssasem.Func { ...f, records: records.unwrap_or(f.records), enums: enums.unwrap_or(f.enums), schema_checked: false }
-}
+// The tables of a function or of a module. `changed` is set when `lay` lays
+// out an entry of them. `records_out` and `enums_out` have a place for the ids
+// of the entries that no layout names.
+pub struct Shapes { records: semrecords.Records, enums: semrecords.Enums, changed: bool, records_out: i32[], enums_out: i32[] }
 
-// `records` with each record that `lay` lays out, or None without one.
-pub function laid_records(records: semrecords.Records, lay: Layout): Option[semrecords.Records] {
-  if !records.list.any((rec: semrecords.Record): bool => box_index(lay, rec.ty, "") >= 0) {
-    return None;
-  }
-  let list: semrecords.Record[] = [];
-  for rec in records.list {
+// The tables with each record and each variant that `lay` lays out.
+pub function laid_shapes(records: semrecords.Records, enums: semrecords.Enums, lay: Layout, own records_out: i32[], own enums_out: i32[]): Shapes {
+  let recs = records.list;
+  let relaid_records = false;
+  for i in 0..recs.len() {
+    if semrecords.place_of(records_out, records.ids[i]) >= 0 {
+      continue;
+    }
+    let rec = recs[i];
     let r = box_index(lay, rec.ty, "");
-    list = list.append(if r >= 0 { semrecords.Record { ...rec, fields: lay.list[r].laid, declared: if rec.declared.len() > 0 { rec.declared } else { rec.fields }, checked: false } } else { rec });
+    if r >= 0 {
+      recs = recs.with(i, semrecords.Record { ...rec, fields: lay.list[r].laid, declared: if rec.declared.len() > 0 { rec.declared } else { rec.fields }, checked: false });
+      relaid_records = true;
+    } else {
+      records_out = semrecords.with_place(records_out, records.ids[i], 0);
+    }
   }
-  Some(semrecords.records_of(list))
-}
-
-// `enums` with each variant that `lay` lays out, or None without one.
-pub function laid_enums(enums: semrecords.Enums, lay: Layout): Option[semrecords.Enums] {
-  if !enums.list.any((e: semrecords.Enum): bool => lay.types.find(e.ty) >= 0) {
-    return None;
+  let es = enums.list;
+  let relaid_enums = false;
+  for i in 0..es.len() {
+    if semrecords.place_of(enums_out, enums.ids[i]) >= 0 {
+      continue;
+    }
+    if lay.types.find(es[i].ty) >= 0 {
+      es = es.with(i, laid_enum(es[i], lay));
+      relaid_enums = true;
+    } else {
+      enums_out = semrecords.with_place(enums_out, enums.ids[i], 0);
+    }
   }
-  let list: semrecords.Enum[] = [];
-  for e in enums.list {
-    list = list.append(if lay.types.find(e.ty) >= 0 { laid_enum(e, lay) } else { e });
+  Shapes {
+    records: if relaid_records { semrecords.Records { ...records, list: recs, start: semrecords.own_start() } } else { records },
+    enums: if relaid_enums { semrecords.Enums { ...enums, list: es, start: semrecords.own_start() } } else { enums },
+    changed: relaid_records || relaid_enums,
+    records_out: records_out,
+    enums_out: enums_out,
   }
-  Some(semrecords.enums_of(list))
 }
 
 function laid_enum(e: semrecords.Enum, lay: Layout): semrecords.Enum {
