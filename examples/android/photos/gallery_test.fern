@@ -459,7 +459,7 @@ function test_edit_tones(): test.TestOutcome {
 // A finger on a corner of the cut moves two sides, one inside it moves the
 // cut, and a cut keeps a width.
 function test_edit_frame(): test.TestOutcome {
-  let at = (x: f64, y: f64): ui.Finger => ui.Finger { id: 0, x: x, y: y };
+  let at = (x: f64, y: f64): ui.Finger => ui.finger(0, x, y);
   let go = (e: edit.Edit, a: ui.Finger, b: ui.Finger): edit.Edit => edit.dragged(e, edit.held(e, a, 560.0, 560.0), b, 560.0, 560.0);
   let say = (e: edit.Edit): string => [e.left, e.top, e.right, e.bottom].map((v: f64): string => ((v * 100.0).round() as i32).to_string()).join(",");
   let small = go(edit.none(), at(0.01, 0.02), at(0.31, 0.22));
