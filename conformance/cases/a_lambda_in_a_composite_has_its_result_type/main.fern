@@ -1,0 +1,33 @@
+// A lambda that is a part of an array, a tuple or a variant has the result
+// type that the checker gives it, with no declared type at its place.
+struct Pair { f: () => i32, n: i32 }
+
+function twice(f: (i32) => i32, x: i32): i32 {
+  f(f(x))
+}
+
+function main(): i32 {
+  let es = [() => 41, () => 2];
+  print(es[0]() + es[1]());
+  let t = (() => 7, 1);
+  let g = t.0;
+  print(g() + t.1);
+  let o = Some(() => 5);
+  match o {
+    Some(h) => {
+      print(h());
+    },
+    None => {},
+  }
+  let k = 3;
+  let adders = [(x: i32) => x + k, (x: i32) => x * k];
+  print(twice(adders[0], 1) + twice(adders[1], 1));
+  let words = [() => "a", () => "b"];
+  print(words[0]() + words[1]());
+  let wide = [() => 5000000000];
+  print(wide[0]() + 1);
+  let ps = [Pair { f: () => 9, n: 1 }];
+  let pf = ps[0].f;
+  print(pf() + ps[0].n);
+  0
+}

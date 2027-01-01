@@ -1,0 +1,45 @@
+// A constructor call, a tuple or an array that holds a generic call of
+// literals takes the type of a wide literal: beside it in an array, across a
+// comparison, and through an outer call.
+import "std/option";
+
+function ident[T](a: T): T {
+  a
+}
+
+function two[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  let list = [Some(ident((2, 1)).0), Some(5000000000)];
+  print(list[0].unwrap_or(1));
+  let pairs = [(ident((3, 1)).0, 1), (5000000000, 1)];
+  print(pairs[0].0);
+  let nested = [[ident((4, 1)).0], [5000000000]];
+  print(nested[0][0]);
+  let sums = [Some(ident(4) + 1), Some(5000000000)];
+  print(sums[0].unwrap_or(1));
+  print(Some(ident(2)) == Some(5000000000));
+  print(Some(5000000000) != Some(ident((2, 1)).0));
+  print((ident((2, 1)).0, 1) == (5000000000, 1));
+  print([ident((2, 1)).0] == [5000000000]);
+  print(Some(-ident(2)) == Some(5000000000));
+  print(ident(Some(ident(2))).unwrap_or(4) + 5000000000);
+  print(ident(Some(ident((3, 1)).0)).unwrap_or(4) + 5000000000);
+  print(two(None, Some(ident((4, 1)))).unwrap_or((1, 1)).0 + 5000000000);
+  let r = ident(ident(Some(ident(5)))).unwrap_or(4);
+  print(r + 5000000000);
+  let q = 7;
+  print(Some(ident((q, 1)).0).unwrap_or(4) + 5000000000);
+  print(q);
+  let byte: u8 = ident(Some(ident(250))).unwrap_or(4);
+  print(byte + 10);
+  let u: u8 = 7;
+  let options = [Some(ident((30, 1))), Some((u, 1))];
+  print(options[0].unwrap_or((1, 1)).0);
+  print([Some(ident((30, 1))), Some((q, 1))][0].unwrap_or((1, 1)).0);
+  let bytes = [[u], [ident(250)]];
+  print(bytes[1][0] + 10);
+  0
+}

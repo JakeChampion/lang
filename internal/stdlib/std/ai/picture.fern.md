@@ -8,7 +8,7 @@ The model is the vision part of an Idefics3 checkpoint, which SmolVLM has. A `Co
 
 `rows` has three steps. First, the picture is cut into squares of `patch` pixels, and a matrix gives `hidden` values for each square. The position of the square adds a learned row.
 
-Second, a stack of encoder blocks runs. Each block has a layer norm and attention from each square to all the squares. Then it has a second layer norm and an MLP with the tanh form of GELU.
+Second, a stack of encoder blocks runs. Each block has a layer norm and attention from each square to all the squares. Then it has a second layer norm and an MLP with the tanh form of GELU. `Shape.stack` gives such a stack to other modules too, with the exact form of GELU or with attention only to the rows before each row. `std/ai/clip` has one stack for pictures and one for words.
 
 Third, the connector joins each group of `shrink` by `shrink` squares into one row. A matrix then gives the row the width of the language model.
 
@@ -254,7 +254,8 @@ pub function part(o: json.JsonObject, name: string): Result[json.JsonObject, Err
   Ok(inner)
 }
 
-function eps_of(o: json.JsonObject): Result[f32, Error] {
+// The value that each layer norm adds.
+pub function eps_of(o: json.JsonObject): Result[f32, Error] {
   let Some(json.JNumber(text)) = o.get("layer_norm_eps") else {
     return Err(BadField("layer_norm_eps"));
   };
@@ -322,13 +323,20 @@ pub function words_config(text: string): Result[decoder.Config, Error] {
 // to each output.
 pub struct Dense { w: tensor.Tensor, bias: f32[] }
 
+// The sizes of a stack of encoder blocks. `exact` selects the GELU of the
+// normal distribution function, and the tanh form is the other one.
+pub struct Shape { hidden: i32, layers: i32, heads: i32, mlp: i32, eps: f32, exact: bool }
+
 // The weights of one encoder block.
 pub struct Layer { norm_in: Dense, q: Dense, k: Dense, v: Dense, o: Dense, norm_mid: Dense, up: Dense, down: Dense }
+
+// The blocks of an encoder with their weights.
+pub struct Stack { shape: Shape, layers: Layer[] }
 
 // A vision encoder with its weights. `patch` gives the values of a
 // square, and `places` has one row for each square. `join` is the matrix
 // of the connector.
-pub struct Model { config: Config, patch: Dense, places: f32[], layers: Layer[], norm: Dense, join: tensor.Tensor }
+pub struct Model { config: Config, patch: Dense, places: f32[], stack: Stack, norm: Dense, join: tensor.Tensor }
 
 // The tensor `name` of `all`, which must have `rows` rows of `cols` values.
 pub function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
@@ -364,29 +372,50 @@ pub function norm(all: safetensors.Tensors, at: string, count: i32): Result[Dens
   Ok(Dense { w: tensor.of([1, count], gain), bias: vector(all, at + "bias", count)? })
 }
 
-function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error] {
-  let at = "model.vision_model.encoder.layers." + n.to_string() + ".";
+// One block, with the names of its tensors from `at`.
+function (c: Shape) layer(all: safetensors.Tensors, at: string): Result[Layer, Error] {
   let h = c.hidden;
   Ok(Layer { norm_in: norm(all, at + "layer_norm1.", h)?, q: dense(all, at + "self_attn.q_proj.", h, h)?, k: dense(all, at + "self_attn.k_proj.", h, h)?, v: dense(all, at + "self_attn.v_proj.", h, h)?, o: dense(all, at + "self_attn.out_proj.", h, h)?, norm_mid: norm(all, at + "layer_norm2.", h)?, up: dense(all, at + "mlp.fc1.", c.mlp, h)?, down: dense(all, at + "mlp.fc2.", h, c.mlp)? })
 }
 
-// The matrix of the squares. The file has 4 sizes for it: the outputs,
-// the 3 channels, and the two sides of a square.
-function patch_of(c: Config, all: safetensors.Tensors): Result[Dense, Error] {
-  let name = "model.vision_model.embeddings.patch_embedding.weight";
+// The blocks with the names `at + "0."`, `at + "1."` and so on.
+pub function (c: Shape) stack(all: safetensors.Tensors, at: string): Result[Stack, Error] {
+  let layers: Layer[] = [];
+  for n in 0..c.layers {
+    layers = layers.append(c.layer(all, at + n.to_string() + ".")?);
+  }
+  Ok(Stack { shape: c, layers: layers })
+}
+
+function (d: Dense) in_blocks(): Dense {
+  Dense { w: d.w.in_blocks(), bias: d.bias }
+}
+
+// The stack with its matrices in blocks, as `tensor.Tensor.in_blocks`
+// makes them.
+pub function (s: Stack) in_blocks(): Stack {
+  let layers = s.layers.map((l: Layer): Layer => Layer { ...l, q: l.q.in_blocks(), k: l.k.in_blocks(), v: l.v.in_blocks(), o: l.o.in_blocks(), up: l.up.in_blocks(), down: l.down.in_blocks() });
+  Stack { shape: s.shape, layers: layers }
+}
+
+// The matrix `name` that gives `hidden` values for a square of `patch`
+// pixels on each side. The file has 4 sizes for it: the outputs, the 3
+// channels, and the two sides of a square.
+pub function patch_matrix(all: safetensors.Tensors, name: string, hidden: i32, patch: i32): Result[tensor.Tensor, Error] {
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
   let s = found.shape;
-  if s.len() != 4 || s[0] != c.hidden || s[1] != 3 || s[2] != c.patch || s[3] != c.patch || found.data.len() != found.count() {
+  if s.len() != 4 || s[0] != hidden || s[1] != 3 || s[2] != patch || s[3] != patch || found.data.len() != found.count() {
     return Err(WrongShape(name));
   }
-  Ok(Dense { w: tensor.of([c.hidden, 3 * c.patch * c.patch], found.data), bias: vector(all, "model.vision_model.embeddings.patch_embedding.bias", c.hidden)? })
+  Ok(tensor.of([hidden, 3 * patch * patch], found.data))
 }
 
-function places_of(c: Config, all: safetensors.Tensors): Result[f32[], Error] {
-  let count = c.side() * c.side() * c.hidden;
-  let found = matrix(all, "model.vision_model.embeddings.position_embedding.weight", c.side() * c.side(), c.hidden)?;
+// The values of the matrix `name` of `rows` rows of `cols` values.
+pub function values(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[f32[], Error] {
+  let count = rows * cols;
+  let found = matrix(all, name, rows, cols)?;
   let out = __alloc_f32(count);
   for i in 0..count {
     out = out.with(i, found.at(i));
@@ -397,14 +426,13 @@ function places_of(c: Config, all: safetensors.Tensors): Result[f32[], Error] {
 // The encoder of the configuration `c` with the tensors `all` of an
 // Idefics3 checkpoint.
 pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
-  let patch = patch_of(c, all)?;
-  let places = places_of(c, all)?;
-  let layers: Layer[] = [];
-  for n in 0..c.layers {
-    layers = layers.append(layer(c, all, n)?);
-  }
+  let at = "model.vision_model.embeddings.patch_embedding.";
+  let patch = Dense { w: patch_matrix(all, at + "weight", c.hidden, c.patch)?, bias: vector(all, at + "bias", c.hidden)? };
+  let places = values(all, "model.vision_model.embeddings.position_embedding.weight", c.side() * c.side(), c.hidden)?;
+  let shape = Shape { hidden: c.hidden, layers: c.layers, heads: c.heads, mlp: c.mlp, eps: c.eps, exact: false };
+  let stack = shape.stack(all, "model.vision_model.encoder.layers.")?;
   let group = c.hidden * c.shrink * c.shrink;
-  Ok(Model { config: c, patch: patch, places: places, layers: layers, norm: norm(all, "model.vision_model.post_layernorm.", c.hidden)?, join: matrix(all, "model.connector.modality_projection.proj.weight", c.out, group)? })
+  Ok(Model { config: c, patch: patch, places: places, stack: stack, norm: norm(all, "model.vision_model.post_layernorm.", c.hidden)?, join: matrix(all, "model.connector.modality_projection.proj.weight", c.out, group)? })
 }
 ```
 
@@ -695,40 +723,43 @@ function part_of(side: i32, part: i32, all: i32): i32 {
 
 ```fern
 <<squares>>=
-// The values of the squares of the picture `rgb`: one row for each
-// square, from the top row of squares. A row has the red values of the
-// square, then the green values, then the blue values. A byte of 0 gives
-// -1, and a byte of 255 gives 1.
-function (c: Config) squares(rgb: [u8]): f32[] {
-  let p = c.patch;
-  let side = c.side();
+// The values of the squares of `p` pixels on each side of the picture
+// `rgb`, which has `image` pixels on each side: one row for each square,
+// from the top row of squares. A row has the red values of the square,
+// then the green values, then the blue values. A byte becomes a number
+// from 0 to 1. Then `mean` is subtracted, and `spread` divides the result.
+// The two have a value for each colour.
+pub function squares(rgb: [u8], image: i32, p: i32, mean: [f32], spread: [f32]): Result[f32[], Error] {
+  if rgb.len() != image * image * 3 {
+    return Err(BadPicture);
+  }
+  let side = image / p;
   let width = 3 * p * p;
   let out = __alloc_f32(side * side * width);
   for row in 0..side {
     for col in 0..side {
       let to = (row * side + col) * width;
       for y in 0..p {
-        let from = ((row * p + y) * c.image + col * p) * 3;
+        let from = ((row * p + y) * image + col * p) * 3;
         for x in 0..p {
           for channel in 0..3 {
             let value = (rgb[from + x * 3 + channel] as i32) as f32 * 0.00392156862745098f32;
-            out = out.with(to + (channel * p + y) * p + x, (value - 0.5f32) / 0.5f32);
+            out = out.with(to + (channel * p + y) * p + x, (value - mean[channel]) / spread[channel]);
           }
         }
       }
     }
   }
-  out
+  Ok(out)
 }
 
-// The rows of the squares of the picture `rgb`, before the first block.
+// The rows of the squares of the picture `rgb`, before the first block. A
+// byte of 0 gives -1, and a byte of 255 gives 1.
 function (m: Model) placed(rgb: [u8]): Result[f32[], Error] {
   let c = m.config;
-  if rgb.len() != c.image * c.image * 3 {
-    return Err(BadPicture);
-  }
-  let rows = c.side() * c.side();
-  let x = checked(tensor.linear(c.squares(rgb), rows, m.patch.w, m.patch.bias))?;
+  let half = [0.5f32, 0.5f32, 0.5f32];
+  let cut = squares(rgb, c.image, c.patch, half, half)?;
+  let x = checked(tensor.linear(cut, c.side() * c.side(), m.patch.w, m.patch.bias))?;
   checked(tensor.add(x, m.places))
 }
 ```
@@ -743,9 +774,9 @@ pub function normed(x: [f32], width: i32, n: Dense, eps: f32): Result[f32[], Err
 }
 
 // What the attention of the block `l` adds to the `rows` rows `x`. Each
-// row reads all the rows.
-function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
-  let c = m.config;
+// row reads all the rows, or with `causal` only itself and the rows before
+// it.
+function (c: Shape) attention(l: Layer, x: [f32], rows: i32, causal: bool): Result[f32[], Error] {
   let dim = c.hidden / c.heads;
   let a = normed(x, c.hidden, l.norm_in, c.eps)?;
   let q = checked(tensor.linear(a, rows, l.q.w, l.q.bias))?;
@@ -753,30 +784,35 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let v = checked(tensor.linear(a, rows, l.v.w, l.v.bias))?;
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.heads, dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.heads, dim);
-  let mixed = checked(tensor.attend(q, c.heads, dim, keys, values, rows, rows, 0))?;
+  let (first, more) = if causal { (1, 1) } else { (rows, 0) };
+  let mixed = checked(tensor.attend(q, c.heads, dim, keys, values, rows, first, more))?;
   checked(tensor.linear(mixed, rows, l.o.w, l.o.bias))
 }
 
 // One block: the `rows` rows `x` after the attention and the MLP.
-function (m: Model) block(l: Layer, own x: f32[], rows: i32): Result[f32[], Error] {
-  let c = m.config;
-  let mixed = m.attention(l, x, rows)?;
+function (c: Shape) block(l: Layer, own x: f32[], rows: i32, causal: bool): Result[f32[], Error] {
+  let mixed = c.attention(l, x, rows, causal)?;
   x = checked(tensor.add(x, mixed))?;
   let b = normed(x, c.hidden, l.norm_mid, c.eps)?;
-  let up = tensor.gelu_tanhs(checked(tensor.linear(b, rows, l.up.w, l.up.bias))?);
-  let more = checked(tensor.linear(up, rows, l.down.w, l.down.bias))?;
+  let up = checked(tensor.linear(b, rows, l.up.w, l.up.bias))?;
+  let bent = if c.exact { tensor.gelus(up) } else { tensor.gelu_tanhs(up) };
+  let more = checked(tensor.linear(bent, rows, l.down.w, l.down.bias))?;
   checked(tensor.add(x, more))
+}
+
+// The `rows` rows `x` after all the blocks.
+pub function (s: Stack) run(own x: f32[], rows: i32, causal: bool): Result[f32[], Error] {
+  for l in s.layers {
+    x = s.shape.block(l, x, rows, causal)?;
+  }
+  Ok(x)
 }
 
 // The rows of the encoder for the picture `rgb`, after the last block and
 // its layer norm: one row of `hidden` values for each square.
 pub function (m: Model) seen(rgb: [u8]): Result[f32[], Error] {
   let c = m.config;
-  let rows = c.side() * c.side();
-  let x = m.placed(rgb)?;
-  for l in m.layers {
-    x = m.block(l, x, rows)?;
-  }
+  let x = m.stack.run(m.placed(rgb)?, c.side() * c.side(), false)?;
   normed(x, c.hidden, m.norm, c.eps)
 }
 ```

@@ -1,0 +1,52 @@
+// The number in a literal takes the type of the value beside the call or the
+// read that gives it.
+import "std/option";
+
+struct Box[T] { v: T[] }
+
+struct One[T] { v: T }
+
+enum Held[T] { Many(T[]), Nothing }
+
+function (b: Box[T]) first(): T {
+  b.v[0]
+}
+
+function (h: Held[T]) first(or: T): T {
+  match h {
+    Many(xs) => xs[0],
+    Nothing => or,
+  }
+}
+
+function first_of[T](b: Box[T]): T {
+  b.v[0]
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function second[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  let u: u64 = 3;
+  print(Box { v: [5000000000] }.first() + u);
+  print(first_of(Box { v: [18000000000000000000] }) + u);
+  print(u == ident(Box { v: [3] }).first());
+  print(second(u, ident(ident(Box { v: [18000000000000000000] })).first()));
+  print(Many([5000000000]).first(1) + u);
+  print((18000000000000000000, 1).0 + u);
+  print(u == One { v: 5000000000 }.v);
+  print(u + One { v: (5000000000, 1) }.v.0);
+  print(u - [2, 1][0]);
+  print(Some(Some(5000000000)).unwrap_or(None).unwrap_or(2) + u);
+  let x: u64 = ident(Box { v: [18000000000000000000] }).first() + 1;
+  print(x);
+  let small: u8 = 250;
+  print(small + Box { v: [6] }.first());
+  print(ident(Box { v: [5000000000] }).first() + 1);
+  0
+}

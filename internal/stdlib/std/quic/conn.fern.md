@@ -63,11 +63,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 pub function (c: Conn) events_taken(): Conn>>
 
-<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]>>
+<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, frames.StreamId), string]>>
 
 <<16 function (c: Conn) __checked(): Result[Conn, string]>>
 
-<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn>>
+<<17 pub function (c: Conn) written(id: frames.StreamId, data: u8[], fin: bool): Conn>>
 
 <<18 function (c: Conn) __fail(code: frames.TransportError, frame_type: i64, reason: string, now: i64): Conn>>
 
@@ -356,7 +356,7 @@ pub struct Conn {
   // early_streams are the streams that carried data in 0-RTT.
   zero_rtt: bool,
   early_recv: Option[packet.Keys],
-  early_streams: i64[],
+  early_streams: frames.StreamId[],
 }
 
 // Cid is one connection ID with its sequence number and the stateless reset
@@ -661,7 +661,7 @@ pub function (c: Conn) resumed(): bool {
 
 // early_stream says stream id carried data in 0-RTT, which an attacker
 // can replay (RFC 9001 section 9.2).
-pub function (c: Conn) early_stream(id: i64): bool {
+pub function (c: Conn) early_stream(id: frames.StreamId): bool {
   for s in c.early_streams {
     if s == id {
       return true;
@@ -798,19 +798,18 @@ pub function (c: Conn) sent(): Conn {
 }
 ```
 
-### `15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]`
+### `15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, frames.StreamId), string]`
 
 ```fern
-<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]>>=
-pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string] {
+<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, frames.StreamId), string]>>=
+pub function (c: Conn) open_stream(uni: bool): Result[(Conn, frames.StreamId), string] {
   if !c.__app_ready() {
     return Err("quic: the connection is not established");
   }
   let cur = Conn { ...c, streams: c.streams.open(uni) };
-  if cur.streams.refused != "" {
+  let Some(id) = cur.streams.last_opened else {
     return Err("quic: " + cur.streams.refused);
-  }
-  let id = cur.streams.last_opened;
+  };
   Ok((cur, id))
 }
 
@@ -832,11 +831,11 @@ pub function (c: Conn) blocked_open(uni: bool): Conn {
   Conn { ...c, streams: c.streams.blocked_open(uni) }
 }
 
-pub function (c: Conn) write(id: i64, data: u8[], fin: bool): Result[Conn, string] {
+pub function (c: Conn) write(id: frames.StreamId, data: u8[], fin: bool): Result[Conn, string] {
   c.written(id, data, fin).__checked()
 }
 
-pub function (c: Conn) read(id: i64): Result[(Conn, u8[], bool), string] {
+pub function (c: Conn) read(id: frames.StreamId): Result[(Conn, u8[], bool), string] {
   let cur = c.read_into(id);
   if cur.refused() != "" {
     return Err("quic: " + cur.refused());
@@ -846,11 +845,11 @@ pub function (c: Conn) read(id: i64): Result[(Conn, u8[], bool), string] {
   Ok((cur.read_taken(), data, fin))
 }
 
-pub function (c: Conn) reset_stream(id: i64, code: i64): Result[Conn, string] {
+pub function (c: Conn) reset_stream(id: frames.StreamId, code: i64): Result[Conn, string] {
   c.stream_reset(id, code).__checked()
 }
 
-pub function (c: Conn) stop_sending(id: i64, code: i64): Result[Conn, string] {
+pub function (c: Conn) stop_sending(id: frames.StreamId, code: i64): Result[Conn, string] {
   c.sending_stopped(id, code).__checked()
 }
 ```
@@ -867,23 +866,23 @@ function (c: Conn) __checked(): Result[Conn, string] {
 }
 ```
 
-### `17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn`
+### `17 pub function (c: Conn) written(id: frames.StreamId, data: u8[], fin: bool): Conn`
 
 ```fern
-<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn>>=
-pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn {
+<<17 pub function (c: Conn) written(id: frames.StreamId, data: u8[], fin: bool): Conn>>=
+pub function (c: Conn) written(id: frames.StreamId, data: u8[], fin: bool): Conn {
   Conn { ...c, streams: c.streams.write(id, data, fin) }
 }
 
-pub function (c: Conn) read_into(id: i64): Conn {
+pub function (c: Conn) read_into(id: frames.StreamId): Conn {
   Conn { ...c, streams: c.streams.read(id) }
 }
 
-pub function (c: Conn) stream_reset(id: i64, code: i64): Conn {
+pub function (c: Conn) stream_reset(id: frames.StreamId, code: i64): Conn {
   Conn { ...c, streams: c.streams.reset(id, code) }
 }
 
-pub function (c: Conn) sending_stopped(id: i64, code: i64): Conn {
+pub function (c: Conn) sending_stopped(id: frames.StreamId, code: i64): Conn {
   Conn { ...c, streams: c.streams.stop(id, code) }
 }
 
@@ -903,7 +902,7 @@ pub function (c: Conn) read_taken(): Conn {
   Conn { ...c, streams: streams.Streams { ...c.streams, read_data: [] } }
 }
 
-pub function (c: Conn) buffered(id: i64): i64 {
+pub function (c: Conn) buffered(id: frames.StreamId): i64 {
   c.streams.buffered(id)
 }
 
@@ -2095,9 +2094,8 @@ function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
     let Some(ticket) = c.config.resume else {
       return c;
     };
-    let suite = keyschedule.cipher_suite(ticket.tls.suite_code()).unwrap_or(__suite(c));
     let s = c.spaces[recovery.ApplicationSpace.index()];
-    return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(packet.keys(suite, t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
+    return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(packet.keys(ticket.tls.cipher_suite(), t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
   }
   match c.__peer_transport_params() {
     Ok(p) => {

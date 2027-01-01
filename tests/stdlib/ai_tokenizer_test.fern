@@ -84,6 +84,38 @@ function test_pattern(): test.TestOutcome {
   test.assert_eq(compare(good("{\"type\":\"NFC\"}", PATTERN), ai_tokenizer_vectors.pattern()), "240 cases")
 }
 
+// The form of CLIP: small letters, words with an end mark, and the pattern
+// that leaves out white space.
+function test_clip(): test.TestOutcome {
+  test.assert_eq(compare(ai_tokenizer_vectors.clip_file(), ai_tokenizer_vectors.clip_words()), "240 cases")
+}
+
+function clip_changed(from: string, to: string): string {
+  let text = ai_tokenizer_vectors.clip_file();
+  if !text.contains(from) {
+    return "the fixture does not have " + from;
+  }
+  fault(text.replace(from, to))
+}
+
+function test_clip_faults(): test.TestOutcome {
+  let got = [
+    clip_changed("{\"type\":\"Lowercase\"}", "{\"type\":\"NFKC\"}"),
+    clip_changed("\"content\":\" \"}", "\"content\":\"_\"}"),
+    clip_changed("\"normalizers\":", "\"other\":"),
+    clip_changed("\"behavior\":\"Removed\"", "\"behavior\":\"Isolated\""),
+    clip_changed("\"continuing_subword_prefix\":null", "\"continuing_subword_prefix\":\"##\""),
+  ];
+  let want = [
+    "tokenizer: the normalizer is a Sequence that is not NFC, Replace and Lowercase, which is not supported",
+    "tokenizer: the normalizer is a Sequence that is not NFC, Replace and Lowercase, which is not supported",
+    "tokenizer: the file has no correct normalizer.normalizers",
+    "tokenizer: the pre_tokenizer is Split into words that is not Removed with invert, which is not supported",
+    "tokenizer: the model is BPE with continuing_subword_prefix, which is not supported",
+  ];
+  test.assert_eq(got.join("\n"), want.join("\n"))
+}
+
 function test_tokens(): test.TestOutcome {
   let Ok(t) = tokenizer.parse(good("null", DIGITS)) else {
     return test.fail("the file does not parse");
@@ -140,7 +172,7 @@ function test_unsupported_parts(): test.TestOutcome {
     fault(file("null", BYTE_LEVEL, "{\"type\":\"TemplateProcessing\"}", decoder, model)),
     fault(file("null", BYTE_LEVEL, "null", "{\"type\":\"Metaspace\"}", model)),
     fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"WordPiece\",\"vocab\":{}}")),
-    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"end_of_word_suffix\":\"</w>\",\"vocab\":{},\"merges\":[]}")),
+    fault(file("null", BYTE_LEVEL, "null", decoder, "{\"type\":\"BPE\",\"dropout\":0.1,\"vocab\":{},\"merges\":[]}")),
     fault(file("null", BYTE_LEVEL, "{\"type\":\"ByteLevel\"}", decoder, model)),
   ];
   let want = [
@@ -156,7 +188,7 @@ function test_unsupported_parts(): test.TestOutcome {
     "tokenizer: the post_processor is TemplateProcessing, which is not supported",
     "tokenizer: the decoder is Metaspace, which is not supported",
     "tokenizer: the model is WordPiece, which is not supported",
-    "tokenizer: the model is BPE with end_of_word_suffix, which is not supported",
+    "tokenizer: the model is BPE with dropout, which is not supported",
     "ok",
   ];
   test.assert_eq(got.join("\n"), want.join("\n"))
@@ -188,7 +220,7 @@ function test_bad_files(): test.TestOutcome {
     "tokenizer: the vocabulary has no correct piece ab of a merge",
     "tokenizer: the vocabulary has no correct piece b of a merge",
     "tokenizer: the file has no correct model.merges",
-    "tokenizer: the added token x is one with single_word, lstrip, rstrip or normalized, which is not supported",
+    "tokenizer: the added token x is one with single_word, lstrip or rstrip, which is not supported",
   ];
   test.assert_eq(got.join("\n"), want.join("\n"))
 }
@@ -209,6 +241,8 @@ function main(): i32 {
   r = r.it("the tokens of the reference, with the byte-level split only", test_bytes);
   r = r.it("the tokens of the reference, with the NFC normalizer", test_composed);
   r = r.it("the tokens of the reference, with the Split pattern of Qwen", test_pattern);
+  r = r.it("the tokens of the reference with the form of CLIP", test_clip);
+  r = r.it("a part of the CLIP form that the module does not have is an error", test_clip_faults);
   r = r.it("the number of tokens and the token of a piece", test_tokens);
   r = r.it("a stream keeps the bytes of a character that is not complete", test_stream);
   r = r.it("a part that the module does not have is an error with its name", test_unsupported_parts);

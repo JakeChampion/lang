@@ -347,6 +347,22 @@ function test_viewer_errors(): test.TestOutcome {
   test.assert_eq(lines.join("\n"), "files: the program cannot open DIR/config.json\ntrue\nfiles: picture: the configuration has the model_type llama, which is not supported")
 }
 
+// The errors of a directory that is not a CLIP checkpoint.
+function test_finder_errors(): test.TestOutcome {
+  let Ok(dir) = filesystem.make_temporary_directory("ai-files-test") else {
+    return test.fail("there is no temporary directory");
+  };
+  let why = (): string => match files.open_finder(dir) {
+    Ok(_) => "a finder",
+    Err(e) => e.message().replace(dir, "DIR"),
+  };
+  let none = why();
+  let wrote = write_file(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
+  let other = why();
+  let gone = filesystem.remove(dir + "/config.json").is_ok() && filesystem.remove_directory(dir).is_ok();
+  test.assert_eq(f"{none}\n{wrote} {gone}\n{other}", "files: the program cannot open DIR/config.json\ntrue true\nfiles: picture: the configuration has the model_type llama, which is not supported")
+}
+
 function four(n: i32): u8[] {
   [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8]
 }
@@ -571,6 +587,7 @@ function main(): i32 {
   r = r.it("a copy with matrices of F16", test_halve);
   r = r.it("a copy that the program cannot make", test_halve_faults);
   r = r.it("a directory with no viewer is an error", test_viewer_errors);
+  r = r.it("a directory with no finder is an error", test_finder_errors);
   r = r.it("the tensors of a GGUF file at a path", test_load_blocks);
   r = r.it("a GGUF file with a long header", test_load_blocks_long_header);
   r = r.it("a GGUF file at a path that is short, wrong or not there", test_load_blocks_faults);

@@ -55,12 +55,14 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/crypto";
+import "core/cmp";
 ```
 
 ### `3 pub enum Hash`
 
 ```fern
 <<3 pub enum Hash>>=
+@derive(cmp.Eq)
 pub enum Hash {
   Sha256,
   Sha384,
@@ -128,6 +130,7 @@ pub function (a: Aead) key_len(): i32 {
 
 ```fern
 <<7 pub enum CipherSuite>>=
+@derive(cmp.Eq)
 pub enum CipherSuite {
   Aes128GcmSha256,
   Aes256GcmSha384,

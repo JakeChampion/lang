@@ -539,7 +539,7 @@ function test_resumption(): test.TestOutcome {
           let Some(offer) = client.offered(t, "tls.example", time.timestamp_from_unix_millis(WALL_MS)) else {
             return test.fail("ticket metadata");
           };
-          if t.suite_code() != keyschedule.Aes128GcmSha256.code() || !t.valid_for().eq(time.duration_seconds(7200)) || hex.encode(offer.psk) != hex.encode(got.1) {
+          if t.cipher_suite() != keyschedule.Aes128GcmSha256 || !t.valid_for().eq(time.duration_seconds(7200)) || hex.encode(offer.psk) != hex.encode(got.1) {
             return test.fail("the ticket kept");
           }
           let refused = client.config("tls.example", roots(OTHER_ROOT)).with_ticket(t);

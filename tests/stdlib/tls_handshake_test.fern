@@ -1,4 +1,5 @@
 import "std/tls/sigscheme";
+import "std/tls/suites";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -806,7 +807,7 @@ function test_two_shares(): test.TestOutcome {
           answered = e.message();
         }
       }
-      answered = answered + " | " + client_outcome(start.client.read(retry_record(0x001d, [])));
+      answered = answered + " | " + client_outcome(start.client.read(retry_record(keyshare.Listed(keyshare.X25519), [])));
     },
     Err(e) => {
       return test.fail(e.message());
@@ -833,12 +834,12 @@ function test_two_shares(): test.TestOutcome {
   test.assert_eq(answered + " | " + x25519 + " | " + hybrid, " sign | 47 tls handshake: illegal HelloRetryRequest group | ping pong | ping pong")
 }
 
-function retry_record(group: i32, cookie: u8[]): u8[] {
-  let exts: message.Extension[] = [message.ext_selected_version(message.TLS13), message.ext_retry_group(group)];
+function retry_record(group: keyshare.NamedGroup, cookie: u8[]): u8[] {
+  let exts: message.Extension[] = [message.ext_selected_version(message.TLS13), message.Extension { kind: message.ExtKeyShare, data: [(group.code() >> 8) as u8, (group.code() & 255) as u8] }];
   if cookie.len() > 0 {
     exts = exts.append(message.Extension { kind: message.ExtCookie, data: cookie });
   }
-  record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: message.retry_random(), session_id: [], cipher_suite: 0x1301, extensions: exts })))
+  record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: message.retry_random(), session_id: [], cipher_suite: suites.Tls13(keyschedule.Aes128GcmSha256), extensions: exts })))
 }
 
 function default_client(): Result[handshake.ClientStep, handshake.HandshakeError] {
@@ -849,13 +850,13 @@ function default_client(): Result[handshake.ClientStep, handshake.HandshakeError
 function test_retry_cookie(): test.TestOutcome {
   match default_client() {
     Ok(start) => {
-      match start.client.read(retry_record(0x001d, [0 as u8, 2 as u8, 7 as u8, 7 as u8])) {
+      match start.client.read(retry_record(keyshare.Listed(keyshare.X25519), [0 as u8, 2 as u8, 7 as u8, 7 as u8])) {
         Ok(step) => {
           let shape = second_hello_shape(step.output);
           if shape != "x25519 32 cookie 00020707" {
             return test.fail(shape);
           }
-          return test.assert_eq(client_outcome(step.client.read(retry_record(0x001d, []))), "10 tls handshake: unexpected handshake message 2");
+          return test.assert_eq(client_outcome(step.client.read(retry_record(keyshare.Listed(keyshare.X25519), []))), "10 tls handshake: unexpected handshake message 2");
         },
         Err(e) => {
           return test.fail(e.message());
@@ -884,7 +885,7 @@ function second_hello_shape(rec: u8[]): string {
           if let Some(c) = message.find(h.extensions, message.ExtCookie) {
             cookie = hex.encode(c);
           }
-          if shares.len() != 1 || shares[0].group != 0x001d {
+          if shares.len() != 1 || shares[0].group != keyshare.Listed(keyshare.X25519) {
             return "shares";
           }
           return "x25519 " + shares[0].key.len().to_string() + " cookie " + cookie;
@@ -916,10 +917,10 @@ function client_outcome(r: Result[handshake.ClientStep, handshake.HandshakeError
 function test_retry_refusals(): test.TestOutcome {
   match default_client() {
     Ok(start) => {
-      if client_outcome(start.client.read(retry_record(0x11ec, []))) != "47 tls handshake: illegal HelloRetryRequest group" {
+      if client_outcome(start.client.read(retry_record(keyshare.Listed(keyshare.X25519MlKem768), []))) != "47 tls handshake: illegal HelloRetryRequest group" {
         return test.fail("the group already shared");
       }
-      if client_outcome(start.client.read(retry_record(0x0018, []))) != "47 tls handshake: illegal HelloRetryRequest group" {
+      if client_outcome(start.client.read(retry_record(keyshare.Unlisted(0x0018), []))) != "47 tls handshake: illegal HelloRetryRequest group" {
         return test.fail("a group not offered");
       }
     },
@@ -927,7 +928,7 @@ function test_retry_refusals(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  if client_refusal(retry_record(0x0018, [])) != "40 tls handshake: the server asks for a group this client cannot make" {
+  if client_refusal(retry_record(keyshare.Unlisted(0x0018), [])) != "40 tls handshake: the server asks for a group this client cannot make" {
     return test.fail("an unimplemented group");
   }
   let cc = handshake.client_config("example.com");
@@ -1079,7 +1080,7 @@ function test_server_refusals(): test.TestOutcome {
   if server_refusal(hello_without(message.ExtSignatureAlgorithms, [])) != "109 tls handshake: missing signature_algorithms" {
     return test.fail("no signature_algorithms");
   }
-  let stray = message.ext_key_shares([message.KeyShareEntry { group: 0x001d, key: pattern(3, 32) }, message.KeyShareEntry { group: 0x11ec, key: pattern(4, 1216) }]);
+  let stray = message.ext_key_shares([message.KeyShareEntry { group: keyshare.Listed(keyshare.X25519), key: pattern(3, 32) }, message.KeyShareEntry { group: keyshare.Listed(keyshare.X25519MlKem768), key: pattern(4, 1216) }]);
   if server_refusal(hello_without(message.ExtKeyShare, [stray])) != "47 tls handshake: illegal key share for a group not in supported_groups" {
     return test.fail("a share outside supported_groups");
   }
@@ -1248,8 +1249,8 @@ function test_resumption_refusals(): test.TestOutcome {
     }
   }
   let offer = message.ext_pre_shared_key(message.OfferedPsks { identities: [message.PskIdentity { identity: "t".bytes(), obfuscated_age: 0 as u32 }], binders: [zeros(32)] });
-  let share = message.KeyShareEntry { group: 0x001d, key: pattern(7, 32) };
-  let base: message.Extension[] = [message.ext_supported_versions([message.TLS13]), message.ext_supported_groups([0x001d]), message.ext_key_shares([share]), message.ext_signature_algorithms([sigscheme.Ed25519])];
+  let share = message.KeyShareEntry { group: keyshare.Listed(keyshare.X25519), key: pattern(7, 32) };
+  let base: message.Extension[] = [message.ext_supported_versions([message.TLS13]), message.ext_supported_groups([keyshare.Listed(keyshare.X25519)]), message.ext_key_shares([share]), message.ext_signature_algorithms([sigscheme.Ed25519])];
   if hello_refusal(base.append(offer)) != "109 tls handshake: missing psk_key_exchange_modes" {
     return test.fail("without modes: " + hello_refusal(base.append(offer)));
   }
@@ -1257,7 +1258,7 @@ function test_resumption_refusals(): test.TestOutcome {
 }
 
 function hello_refusal(exts: message.Extension[]): string {
-  let h = message.ClientHello { random: pattern(8, 32), session_id: [], cipher_suites: [0x1301], extensions: exts };
+  let h = message.ClientHello { random: pattern(8, 32), session_id: [], cipher_suites: [suites.Tls13(keyschedule.Aes128GcmSha256)], extensions: exts };
   match handshake.server_new(handshake.server_config([ed_public()], [sigscheme.Ed25519]), pattern(2, handshake.server_entropy(handshake.server_config([ed_public()], [sigscheme.Ed25519])))) {
     Ok(s) => {
       match s.read(record.frame(record.Handshake, 0x0301, message.encode(message.ClientHelloMsg(h)))) {

@@ -1,4 +1,6 @@
 import "std/tls/sigscheme";
+import "std/tls/suites";
+import "std/tls/keyshare";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -173,27 +175,9 @@ function test_forged_record(): test.TestOutcome {
   test.pass()
 }
 
-// The TLS 1.3 suite code that a TLS 1.2 suite maps to, or 0.
-function mapped(code: i32): i32 {
-  match tls12.suite(code) {
-    Some(suite) => {
-      return suite.code();
-    },
-    None => {
-      return 0;
-    }
-  }
-  0
-}
-
 function test_suites(): test.TestOutcome {
-  if mapped(0xc02f) != 0x1301 || mapped(0xc02b) != 0x1301 || mapped(0xc030) != 0x1302 {
-    return test.fail("AES-GCM suites");
-  }
-  if mapped(0xcca9) != 0x1303 {
-    return test.fail("ChaCha20-Poly1305 suite");
-  }
-  test.assert_eq(mapped(0x009c), 0)
+  let mapped = tls12.SUITES.map((s: suites.Suite12): i32 => s.tls13().code());
+  test.assert_eq(f"{mapped[0]} {mapped[1]} {mapped[2]} {mapped[3]} {mapped[4]} {mapped[5]}", "4865 4865 4866 4866 4867 4867")
 }
 
 function test_downgraded(): test.TestOutcome {
@@ -215,7 +199,7 @@ function test_key_exchange(): test.TestOutcome {
   let body = bytes("03001d20").concat(filled(32, 9)).concat(bytes("08040003aabbcc"));
   match tls12.key_exchange(tls12.handshake_message(message.KindServerKeyExchange, body)) {
     Ok(kx) => {
-      if kx.group != 0x001d || kx.scheme != sigscheme.RsaPssSha256 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
+      if kx.group != keyshare.Listed(keyshare.X25519) || kx.scheme != sigscheme.RsaPssSha256 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
         return test.fail("group, scheme or point");
       }
       if hex.encode(kx.params) != "03001d20" + hex.encode(filled(32, 9)) || hex.encode(kx.signature) != "aabbcc" {
@@ -306,7 +290,7 @@ function started(tls12_offered: bool): handshake.ClientStep {
   exit(97);
 }
 
-function server_hello(random: u8[], suite: i32, exts: message.Extension[]): u8[] {
+function server_hello(random: u8[], suite: suites.Suite, exts: message.Extension[]): u8[] {
   record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: random, session_id: [], cipher_suite: suite, extensions: exts })))
 }
 
@@ -331,13 +315,13 @@ function test_hello_offers_tls12(): test.TestOutcome {
 }
 
 function test_suite_signatures(): test.TestOutcome {
-  for code in [0xc02f, 0xc030, 0xcca8] {
-    if !tls12.allows_signature(code, sigscheme.RsaPkcs1Sha256) || !tls12.allows_signature(code, sigscheme.RsaPssSha256) || tls12.allows_signature(code, sigscheme.EcdsaSha256) || tls12.allows_signature(code, sigscheme.Ed25519) {
+  for suite in [suites.RsaAes128Gcm, suites.RsaAes256Gcm, suites.RsaChaCha20Poly1305] {
+    if !tls12.allows_signature(suite, sigscheme.RsaPkcs1Sha256) || !tls12.allows_signature(suite, sigscheme.RsaPssSha256) || tls12.allows_signature(suite, sigscheme.EcdsaSha256) || tls12.allows_signature(suite, sigscheme.Ed25519) {
       return test.fail("ECDHE_RSA signature schemes");
     }
   }
-  for code in [0xc02b, 0xc02c, 0xcca9] {
-    if !tls12.allows_signature(code, sigscheme.EcdsaSha256) || !tls12.allows_signature(code, sigscheme.Ed25519) || tls12.allows_signature(code, sigscheme.RsaPkcs1Sha256) || tls12.allows_signature(code, sigscheme.RsaPssSha256) {
+  for suite in [suites.EcdsaAes128Gcm, suites.EcdsaAes256Gcm, suites.EcdsaChaCha20Poly1305] {
+    if !tls12.allows_signature(suite, sigscheme.EcdsaSha256) || !tls12.allows_signature(suite, sigscheme.Ed25519) || tls12.allows_signature(suite, sigscheme.RsaPkcs1Sha256) || tls12.allows_signature(suite, sigscheme.RsaPssSha256) {
       return test.fail("ECDHE_ECDSA signature schemes");
     }
   }
@@ -346,7 +330,7 @@ function test_suite_signatures(): test.TestOutcome {
 
 function test_server_hello12(): test.TestOutcome {
   let ems = [message.Extension { kind: message.ExtExtendedMasterSecret, data: [] }];
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != None {
+  if alert_after(started(true).client, server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), ems)) != None {
     return test.fail("a TLS 1.2 ServerHello");
   }
   // A ServerHello that leaves out its extensions: legacy_version, random, an empty session_id, the suite, no compression.
@@ -355,16 +339,16 @@ function test_server_hello12(): test.TestOutcome {
     return test.fail("a ServerHello without extended_master_secret must fail the handshake");
   }
   let marked = filled(24, 7).concat(bytes("444f574e47524401"));
-  if alert_after(started(true).client, server_hello(marked, 0xc02f, ems)) != Some(alert.IllegalParameter) {
+  if alert_after(started(true).client, server_hello(marked, suites.Tls12(suites.RsaAes128Gcm), ems)) != Some(alert.IllegalParameter) {
     return test.fail("the downgrade sentinel");
   }
-  if alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != Some(alert.IllegalParameter) {
+  if alert_after(started(true).client, server_hello(server_random(), suites.Unlisted(0x009c), ems)) != Some(alert.IllegalParameter) {
     return test.fail("a suite the client did not offer");
   }
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: message.ExtUnlisted(35), data: [] }])) != Some(alert.UnsupportedExtension) {
+  if alert_after(started(true).client, server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), [message.Extension { kind: message.ExtUnlisted(35), data: [] }])) != Some(alert.UnsupportedExtension) {
     return test.fail("an extension the client did not offer");
   }
-  test.assert_eq(alert_after(started(false).client, server_hello(server_random(), 0xc02f, ems)).unwrap_or(alert.CloseNotify).code(), 70)
+  test.assert_eq(alert_after(started(false).client, server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), ems)).unwrap_or(alert.CloseNotify).code(), 70)
 }
 
 function asking(): handshake.Client {
@@ -389,10 +373,10 @@ function handshake_record(m: u8[]): u8[] {
 function test_certificate_status(): test.TestOutcome {
   let ems = message.Extension { kind: message.ExtExtendedMasterSecret, data: [] };
   let status = message.Extension { kind: message.ExtStatusRequest, data: [] };
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != Some(alert.UnsupportedExtension) {
+  if alert_after(started(true).client, server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), [ems, status])) != Some(alert.UnsupportedExtension) {
     return test.fail("a status_request that the client did not offer");
   }
-  let flight = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
+  let flight = server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
   match asking().read(flight) {
     Ok(step) => {
       if hex.encode(step.client.stapled) != "3003" {
@@ -407,11 +391,11 @@ function test_certificate_status(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  let unannounced = server_hello(server_random(), 0xc02f, [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
+  let unannounced = server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, message.certificate_status(bytes("3003")))));
   if alert_after(asking(), unannounced) != Some(alert.UnexpectedMessage) {
     return test.fail("a CertificateStatus that the ServerHello did not announce");
   }
-  let empty = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, bytes("01000000"))));
+  let empty = server_hello(server_random(), suites.Tls12(suites.RsaAes128Gcm), [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.KindCertificateStatus, bytes("01000000"))));
   test.assert_eq(alert_after(asking(), empty).unwrap_or(alert.CloseNotify).code(), 50)
 }
 

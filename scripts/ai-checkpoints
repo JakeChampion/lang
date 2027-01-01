@@ -83,6 +83,26 @@ expect() {
   fi
 }
 
+# score LABEL WANT COMMAND...: the output of the command starts with a
+# number that is WANT, or 5 from it at most.
+score() {
+  local label="$1" want="$2" out got
+  shift 2
+  if ! out="$("$@" 2>&1)"; then
+    echo "FAIL $label: the command failed"
+    echo "$out"
+    failed=1
+    return
+  fi
+  got="${out%% *}"
+  if [ "$got" -ge "$((want - 5))" ] && [ "$got" -le "$((want + 5))" ]; then
+    echo "PASS $label"
+  else
+    echo "FAIL $label: want $want, got: $out"
+    failed=1
+  fi
+}
+
 # The scores of Qwen3 with the steps of examples/android/ask. The least
 # scores are below the scores of docs/AI-RUNTIME.md, because a different
 # processor can give a different token.
@@ -111,6 +131,7 @@ check() {
   trap 'rm -rf "$bin"' EXIT
   "$fern" -stdlib "$root/internal/stdlib" -o "$bin/ask" "$root/examples/ai/ask.fern"
   "$fern" -stdlib "$root/internal/stdlib" -o "$bin/logits" "$root/examples/ai/logits.fern"
+  "$fern" -stdlib "$root/internal/stdlib" -o "$bin/find" "$root/examples/ai/find.fern"
   (cd "$root/examples/android/dictate" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/moonshine_tool" moonshine_tool.fern)
   (cd "$root/examples/android/ask" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/measure" measure.fern)
 
@@ -214,6 +235,13 @@ check() {
   expect "Qwen3-VL-2B answers a question about a picture with the tokens of the reference" \
     "tokens: 28715 389 279 2168 3897 11 279 7015 374 7407 304 279 8416 1290 13348 315 279" \
     "$bin/ask" --checkpoint qwen3-vl-2b-q8 --limit 17 --tokens --picture "$root/examples/ai/checkpoints/house.png" "$dir/qwen3-vl-2b-q8" "Where is the sun?"
+
+  # The scores of transformers 5.27.1 are 399.2 and 276.4. The tool gives
+  # the matrices of the model 8 bits.
+  score "TinyCLIP gives a picture of a house the score of the reference for its words" \
+    399 "$bin/find" "$dir/tinyclip" "a red house" "$root/examples/ai/checkpoints/house.png"
+  score "TinyCLIP gives a picture of a house a lower score for other words" \
+    276 "$bin/find" "$dir/tinyclip" "clouds" "$root/examples/ai/checkpoints/house.png"
 
   # The tokens of greedy generation of transformers 5.27.1.
   expect "Moonshine gives the tokens of the reference for the recording" \

@@ -74,7 +74,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 1>>=
 // This module reads and writes TLS records and handshake messages.
+import "std/tls/keyshare";
 import "std/tls/sigscheme";
+import "std/tls/suites";
 import "std/utf8";
 import "core/error";
 import "core/cmp";
@@ -280,9 +282,9 @@ pub function (e: MsgError) message(): string {
 <<6 pub struct Extension>>=
 pub struct Extension { kind: ExtensionKind, data: u8[] }
 
-pub struct ClientHello { random: u8[], session_id: u8[], cipher_suites: i32[], extensions: Extension[] }
+pub struct ClientHello { random: u8[], session_id: u8[], cipher_suites: suites.Suite[], extensions: Extension[] }
 
-pub struct ServerHello { random: u8[], session_id: u8[], cipher_suite: i32, extensions: Extension[] }
+pub struct ServerHello { random: u8[], session_id: u8[], cipher_suite: suites.Suite, extensions: Extension[] }
 
 pub struct NewSessionTicket { lifetime: u32, age_add: u32, nonce: u8[], ticket: u8[], extensions: Extension[] }
 
@@ -440,13 +442,13 @@ function __ext_list(exts: Extension[]): u8[] {
 
 function __client_hello_body(h: ClientHello): u8[] {
   let out = __bytes(__u16([], LEGACY_VERSION), h.random);
-  out = __vec16(__vec8(out, h.session_id), __u16s(h.cipher_suites));
+  out = __vec16(__vec8(out, h.session_id), __u16s(h.cipher_suites.map((c: suites.Suite): i32 => c.code())));
   __vec16(__vec8(out, [0 as u8]), __ext_list(h.extensions))
 }
 
 function __server_hello_body(h: ServerHello): u8[] {
   let out = __vec8(__bytes(__u16([], LEGACY_VERSION), h.random), h.session_id);
-  __vec16(__u8(__u16(out, h.cipher_suite), 0), __ext_list(h.extensions))
+  __vec16(__u8(__u16(out, h.cipher_suite.code()), 0), __ext_list(h.extensions))
 }
 
 function __certificate_body(c: Certificate): u8[] {
@@ -621,8 +623,8 @@ function __hello_head(b: [u8], what: string): Result[VectorSpan, MsgError] {
 
 function __client_hello(b: [u8]): Result[Message, MsgError] {
   let sid = __hello_head(b, "ClientHello")?;
-  let suites = __vec(b, sid.to, 2, 2, 65534, "cipher_suites")?;
-  let comp = __vec(b, suites.to, 1, 1, 255, "legacy_compression_methods")?;
+  let offered = __vec(b, sid.to, 2, 2, 65534, "cipher_suites")?;
+  let comp = __vec(b, offered.to, 1, 1, 255, "legacy_compression_methods")?;
   if comp.to - comp.from != 1 || b[comp.from] != 0 {
     return Err(IllegalParameter("legacy_compression_methods"));
   }
@@ -630,7 +632,7 @@ function __client_hello(b: [u8]): Result[Message, MsgError] {
   if ext.to != b.len() {
     return Err(__decode_error("ClientHello"));
   }
-  Ok(ClientHelloMsg(ClientHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suites: __read_u16s(b[suites.from:suites.to], "cipher_suites")?, extensions: __read_exts(b[ext.from:ext.to])? }))
+  Ok(ClientHelloMsg(ClientHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suites: __read_u16s(b[offered.from:offered.to], "cipher_suites")?.map(suites.from_code), extensions: __read_exts(b[ext.from:ext.to])? }))
 }
 
 function __server_hello(b: [u8]): Result[Message, MsgError] {
@@ -639,7 +641,7 @@ function __server_hello(b: [u8]): Result[Message, MsgError] {
   if b[sid.to + 2] != 0 {
     return Err(IllegalParameter("legacy_compression_method"));
   }
-  let suite = __get16(b, sid.to);
+  let suite = suites.from_code(__get16(b, sid.to));
   // A TLS 1.2 ServerHello may leave out its extensions (RFC 5246 §7.4.1.3).
   if sid.to + 3 == b.len() {
     return Ok(ServerHelloMsg(ServerHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suite: suite, extensions: [] }));
@@ -880,13 +882,13 @@ pub function selected_version(d: [u8]): Result[i32, MsgError] {
   Ok(__get16(d, 0))
 }
 
-pub function ext_supported_groups(groups: i32[]): Extension {
-  Extension { kind: ExtSupportedGroups, data: __vec16([], __u16s(groups)) }
+pub function ext_supported_groups(groups: keyshare.NamedGroup[]): Extension {
+  Extension { kind: ExtSupportedGroups, data: __vec16([], __u16s(groups.map((g: keyshare.NamedGroup): i32 => g.code()))) }
 }
 
-pub function supported_groups(d: [u8]): Result[i32[], MsgError] {
+pub function supported_groups(d: [u8]): Result[keyshare.NamedGroup[], MsgError] {
   let s = __whole(d, 2, 2, 65535, "supported_groups")?;
-  __read_u16s(d[s.from:s.to], "supported_groups")
+  Ok(__read_u16s(d[s.from:s.to], "supported_groups")?.map(keyshare.named_group))
 }
 
 pub function ext_signature_algorithms(schemes: sigscheme.SignatureScheme[]): Extension {
@@ -903,7 +905,7 @@ pub function signature_algorithms(d: [u8]): Result[sigscheme.SignatureScheme[], 
 
 ```fern
 <<20 pub struct KeyShareEntry>>=
-pub struct KeyShareEntry { group: i32, key: u8[] }
+pub struct KeyShareEntry { group: keyshare.NamedGroup, key: u8[] }
 ```
 
 ### `21 function __entry(own out: u8[], e: KeyShareEntry): u8[]`
@@ -911,7 +913,7 @@ pub struct KeyShareEntry { group: i32, key: u8[] }
 ```fern
 <<21 function __entry(own out: u8[], e: KeyShareEntry): u8[]>>=
 function __entry(own out: u8[], e: KeyShareEntry): u8[] {
-  __vec16(__u16(out, e.group), e.key)
+  __vec16(__u16(out, e.group.code()), e.key)
 }
 ```
 
@@ -935,12 +937,12 @@ pub function key_shares(d: [u8]): Result[KeyShareEntry[], MsgError] {
   let at = list.from;
   while at < list.to {
     __need(d, at, 2, "key_share")?;
-    let group = __get16(d, at);
+    let group = keyshare.named_group(__get16(d, at));
     let key = __vec(d, at + 2, 2, 1, 65535, "key_share")?;
     let i = 0;
     while i < out.len() {
       if out[i].group == group {
-        return Err(IllegalParameter("repeated key share " + group.to_string()));
+        return Err(IllegalParameter("repeated key share " + group.code().to_string()));
       }
       i += 1;
     }
@@ -960,18 +962,18 @@ pub function key_share(d: [u8]): Result[KeyShareEntry, MsgError] {
   if key.to != d.len() {
     return Err(__decode_error("key_share"));
   }
-  Ok(KeyShareEntry { group: __get16(d, 0), key: __copy(d, key.from, key.to) })
+  Ok(KeyShareEntry { group: keyshare.named_group(__get16(d, 0)), key: __copy(d, key.from, key.to) })
 }
 
-pub function ext_retry_group(group: i32): Extension {
-  Extension { kind: ExtKeyShare, data: __u16([], group) }
+pub function ext_retry_group(group: keyshare.Group): Extension {
+  Extension { kind: ExtKeyShare, data: __u16([], group.code()) }
 }
 
-pub function retry_group(d: [u8]): Result[i32, MsgError] {
+pub function retry_group(d: [u8]): Result[keyshare.NamedGroup, MsgError] {
   if d.len() != 2 {
     return Err(__decode_error("key_share"));
   }
-  Ok(__get16(d, 0))
+  Ok(keyshare.named_group(__get16(d, 0)))
 }
 
 pub function ext_alpn(protocols: string[]): Extension {
