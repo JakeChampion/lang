@@ -100,10 +100,11 @@ The output bytes are the same for each compiler and each count of processes.
 The plan used the declared modes first, and then planned each changed function again with the inferred modes.
 The inference reads only the graphs, so it now runs first.
 
-A trial ran some passes of `plan` in worker processes, and it is not kept.
+A trial ran other passes of `plan` in worker processes, and it is not kept.
 A worker writes reference counts, so the kernel copies the pages that the parent and the worker share.
 Each of three spans had 110,000 to 170,000 page faults for each worker, and the system time went from 1.5 s to more than 5 s.
 The trial showed no clear gain in wall time on a machine that also did other work.
+The lowering of the functions is the one part of `plan` that uses more than one process (see "Parallel phases").
 
 ## Parallel phases
 
@@ -120,6 +121,11 @@ In the phase table, the wait for that worker is in `prepare`.
 An instance that the limits refuse can have no end, so the parent then waits before `prepare`.
 
 A worker returns only diagnostics. The parent puts them in the order of the functions, and `TestSelfHostJobsKeepTheDiagnostics` checks this.
+
+At the end of `plan`, the functions are lowered to IR (`semlower.rows_lowered`).
+Each function is lowered alone, and its IR is flat data, so a worker can send it back at a low cost.
+The parent lowers a refused function again to find the reason.
+A small module starts no process for this step.
 
 The emitter divides the functions into parts of almost equal numbers of IR operations.
 There are at most four parts for each process, and each process takes the next part that no process has (`worker.divide_outcomes`).
@@ -143,6 +149,21 @@ Each number is the median of five runs (2027-01-01).
 | total | 43,460 | 41,980 |
 
 About 600 ms of work moves from `prepare` to `plan`, because the second compiler ends the `prepare` phase earlier.
+
+The next table compares main `2d29317bfb` with parallel lowering and the changes to the semantic plan below.
+The input and the options are the same. Each number is the median of five runs (2027-01-01).
+
+| Phase | Before ms | After ms |
+| --- | --: | --: |
+| `check` | 3,330 | 3,320 |
+| `prepare` | 2,550 | 2,540 |
+| `plan` | 25,470 | 23,330 |
+| `emit` | 7,750 | 8,020 |
+| total | 42,250 | 40,770 |
+
+In an earlier run, the lowering step went from 2,830 ms to 1,570 ms.
+The workers cost 950,000 more page faults and 1.6 s more system time in total.
+The median `plan` of `compiler/drivers/checker_check_run.fern` goes from 6,280 ms to 5,737 ms. That of `compiler/drivers/lexer_check_run.fern` does not change, because it is too small for a worker.
 
 A `fork` divides the huge pages of the parent into small pages: the parent goes from 536 MB of huge pages to 20 MB during `check`.
 A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. The CPU time of `plan` did not change, so the compiler does not do this.
@@ -598,6 +619,16 @@ The four changes remove 5.69% of the instructions.
 
 The layout passes also skip the entries of a schema table that they read before.
 With that change, on a later main, one compile goes from 72,055,579,406 to 67,589,960,769 instructions (-6.2%).
+
+A later series has these changes:
+
+- A schema holds its id and the ids that it needs, and the verifier compares ids.
+- The module keeps the answer that an enum has no fields.
+- `ssarc` decides one time that a type is recursive.
+- `seminline` reads the calls of a changed function one time, and prepares a record split only when a read resolves.
+- `sempair` reads a function again only when it can matter.
+
+Against main `fb2c600b7d`, one compile goes from 67,746,235,102 to 66,318,076,168 instructions (-2.1%).
 
 These trials gained less than 0.3%, so the code does not have them:
 
