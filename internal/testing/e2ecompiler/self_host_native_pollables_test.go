@@ -13,19 +13,19 @@ func TestSelfHostNativePollables(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "pollables.fern")
 	const program = `
+import "std/builder";
 import "std/poll";
 @noinline
-function mark(h: usize, value: i32): i32 { buf_push_byte(h, 65); return value; }
+function mark(h: builder.Builder, value: i32): i32 { h.push_byte(65); return value; }
 function main(): i32 {
- let h: usize = buf_new(8);
+ let h = builder.new(8);
  let live: i32 = mark(h, 37);
  let fd: i32 = poll.socket(mark(h, -1)).token;
  let low: i32 = poll.socket(mark(h, -2147483647 - 1)).token;
  let high: i32 = poll.socket(mark(h, 2147483647)).token;
  let _ = poll.socket(mark(h, 3)).token;
- let count: i32 = buf_len(h);
- let text: string = buf_take(h);
- buf_free(h);
+ let count: i32 = h.len();
+ let text: string = h.take();
  if (fd != -1 || low != -2147483647 - 1 || high != 2147483647 || poll.socket(0).token != 0) { return 91; }
  if (live != 37 || count != 5 || text.len() != 5) { return 93; }
  for b in text { if (b != 65 as u8) { return 94; } }

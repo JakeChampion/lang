@@ -737,7 +737,7 @@ function main(): i32 {
     while (i < 26) {
         let j: i32 = 0;
         while (j < 26) {
-            buf_push_byte(g.code, 0);
+            g.code.push_byte(0);
             g = x86_label(g, slice_unchecked(alpha, i, i + 1) + slice_unchecked(alpha, j, j + 1));
             j = j + 1;
         }
@@ -748,8 +748,6 @@ function main(): i32 {
     if (x86_label_off(g, "zz") != 676) { return 18; }
     if (x86_label_off(g, "mm") != 325) { return 19; }
     if (x86_label_off(g, "zzz") != (0 - 1)) { return 20; }
-    buf_free(f.code);
-    buf_free(g.code);
     return 0;
 }
 `

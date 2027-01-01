@@ -14,6 +14,7 @@ import (
 )
 
 const semsourcePrintFixture = `
+import "std/builder";
 import "std/string";
 import "std/filesystem";
 import "core/map";
@@ -622,17 +623,16 @@ function narrow_bits(x: f64): i32 { let y: f32 = x as f32; return f32_bits(y); }
 function widened(b: i32): f64 { return (f32_from_bits(b)) as f64; }
 function narrow_sum(a: f32, b: f32): f32 { return a + b * 0.5; }
 // The pointer-width integer is an address: it converts to and from every
-// integer width, and the string builder's handle is one. The narrowing
+// integer width. The narrowing
 // direction keeps only the low half of a real address, which is the source's
 // to mean — native admits it, and E069 is the checker's warning about it.
 function handle_out(h: usize): i64 { return h as i64; }
 function handle_in(n: i64): usize { return n as usize; }
 function built_buf(n: i32): string {
-    let b: usize = buf_new(n);
-    buf_push(b, "ab");
-    buf_push_byte(b, 99);
-    let s: string = buf_take(b);
-    buf_free(b);
+    let b = builder.new(n);
+    b.push("ab");
+    b.push_byte(99);
+    let s: string = b.take();
     return s;
 }
 // An address and the box it names share a slot, so both directions of the
@@ -1032,7 +1032,8 @@ func goldenDiff(want, got string) string {
 		len(w), len(g), at+1, window(w), window(g))
 }
 
-const semsourceRCProgram = `import "std/filesystem";
+const semsourceRCProgram = `import "std/builder";
+import "std/filesystem";
 import "std/clock";
 import "core/map";
 import "std/string";
@@ -2516,11 +2517,10 @@ const TAG: string = "ab";
 @noinline function tick(n: i32): () { if (n > 0) { print("tick"); } }
 @noinline function ticked(n: i32): i32 { tick(n); return n + 1; }
 @noinline function built(s: string): i32 {
-    let h: usize = buf_new(8);
-    buf_push(h, "ab");
-    buf_push(h, s);
-    let t: string = buf_take(h);
-    buf_free(h);
+    let h = builder.new(8);
+    h.push("ab");
+    h.push(s);
+    let t: string = h.take();
     return t.len();
 }
 @noinline function find_byte(s: string, b: i32): i32 { return __memchr(s, b, 1); }
@@ -2844,28 +2844,28 @@ struct Half { v: f32, n: i32 }
 @noinline function f32_field(x: f64): i32 { let h: Half = Half { v: x as f32, n: 1 }; return f32_bits(h.v) + h.n; }
 @noinline function f32_cmp(a: f32, b: f32): i32 { if (a < b) { return 1; } return 0; }
 @noinline function f32_from_int(n: i32): i32 { return f32_bits(n as f32); }
-// The string builder through its pointer-width handle: the handle round-trips
-// through an i64 and back, the whole address on a register backend, and the
-// bytes come back as a string of this function's own.
+// The bytes of a builder come back as a string of this function's own.
 @noinline function buf_text(k: i32): i32 {
-    let b: usize = buf_new(8);
+    let b = builder.new(8);
     let i: i32 = 0;
-    while (i < k) { buf_push(b, "ab"); i = i + 1; }
-    buf_push_range(b, "xyz", 1, 3);
-    buf_push_byte(b, 33);
-    let n: i32 = buf_len(b);
-    let s: string = buf_take(b);
-    buf_free(b);
+    while (i < k) { b.push("ab"); i = i + 1; }
+    b.push_range("xyz", 1, 3);
+    b.push_byte(33);
+    let n: i32 = b.len();
+    let s: string = b.take();
     return n + s.len();
 }
-@noinline function buf_handle_round(k: i32): i32 {
-    let b: usize = buf_new(4);
-    let w: i64 = b as i64;
-    let back: usize = w as usize;
-    buf_push(b, "q");
-    let n: i32 = buf_len(back);
-    buf_free(back);
-    return n + k;
+// An address goes through an i64 and back whole on a register backend.
+@noinline function addr_round(k: i32): i32 {
+    unsafe {
+        let b: usize = __alloc(4);
+        let w: i64 = b as i64;
+        let back: usize = w as usize;
+        __store_u8(b, 1);
+        let n: i32 = __load_u8(back) as i32;
+        __free(back, 4);
+        return n + k;
+    }
 }
 // Mixed-width address arithmetic against a real address, through explicit
 // casts: the offsets are the differences from the base, so a cast placed on
@@ -2889,7 +2889,7 @@ struct Half { v: f32, n: i32 }
     return 0;
 }
 @noinline function addr_walk(n: i32): i32 {
-    let base: usize = buf_new(64);
+    let base: usize = unsafe { __alloc(64) };
     let fwd: usize = base + (n as usize);
     let neg: i32 = 0 - 3;
     let back: usize = base + (neg as usize);
@@ -2904,7 +2904,7 @@ struct Half { v: f32, n: i32 }
     d = d + ((nested as i32) - (base as i32));
     let lit: usize = 300;
     d = d + ((lit as u8) as i32);
-    buf_free(base);
+    unsafe { __free(base, 64); }
     return d;
 }
 // Each compare casts the i32 operand, in both orders.
@@ -2915,13 +2915,13 @@ struct Half { v: f32, n: i32 }
 // above it. On wasm both answer true and must, since the address is the i32
 // there and the two extensions are the same value.
 @noinline function addr_order(n: i32): i32 {
-    let base: usize = buf_new(16);
+    let base: usize = unsafe { __alloc(16) };
     let k: i32 = 0;
     if (base > (n as usize)) { k = k + 1; }
     if ((n as usize) < base) { k = k + 2; }
     let neg: i32 = 0 - 3;
     if (base + (neg as usize) < base) { k = k + 4; }
-    buf_free(base);
+    unsafe { __free(base, 16); }
     return k;
 }
 // The if-EXPRESSION value block. It is inlined, not called, so its arms join
@@ -3818,7 +3818,7 @@ function main(): i32 {
     print_int(f32_round_int(16777217.0)); print(""); print_int(f32_lit_bits()); print("");
     print_int(f32_sum_bits(16777216.0 as f32, 1.0 as f32)); print(""); print_int(f32_field(0.5)); print("");
     print_int(f32_cmp(1.0 as f32, 2.0 as f32)); print(""); print_int(f32_from_int(3)); print("");
-    print_int(buf_text(2)); print(""); print_int(buf_handle_round(5)); print("");
+    print_int(buf_text(2)); print(""); print_int(addr_round(5)); print("");
     print_int(cap_fn(3)); print("");
     print_int(map_tally("ab", "cd")); print(""); print_int(map_words("ab", "cd")); print("");
     print_int(map_hand("k")); print("");
@@ -3983,7 +3983,7 @@ func TestSelfHostSemanticSourceRC(t *testing.T) {
 			if err != nil {
 				t.Fatalf("semantic lowering: %v\n%s", err, diagnostics.String())
 			}
-			for _, name := range []string{"pick", "pair", "boxed", "carry", "count_even", "fill", "first_of", "keep", "chain", "twice", "count_down", "grow", "make", "wrap", "unwrap", "tally", "greet", "boxed_local", "boxed_carry", "shape", "measure", "sum_shapes", "consume", "boxed_shape", "hold", "mk_node", "node_size", "node_sum", "leaf", "fork", "tree_sum", "build_sum", "chain_len", "chain_build", "mk_s2", "proj", "total", "make_counter", "twice_total", "size_of", "eat_size", "fresh_size", "text_size", "inner_size", "sum_all", "grown_size", "grow_to", "push_temp", "borrow_acc", "push_borrowed", "set_borrowed", "push_field_len", "set_field_at", "push_elem_len", "elem_push", "push_kept", "build_rows", "push_word", "word_lens", "set_word_borrowed", "word_set", "words", "word_bytes", "rows", "row_total", "sum_for", "skip_two", "until_two_for", "first_gt", "shadow_for", "temp_for", "nested_for", "copy_words", "head_of", "mid_of", "temp_slice", "scan_slices", "grown", "boxed_len", "deep_len", "paired_len", "longs_len", "span_len", "div_of", "rem_of", "bit_ops", "shifts", "int_min", "ratio_of", "bump", "pure_copy", "reorder", "from_temp", "retag", "nested_up", "out_of_order", "byte_at", "first_last", "temp_byte", "outlives", "checksum", "byte_wrap", "byte_shift", "byte_mask", "wide_wrap", "wide_mul", "narrow", "upper", "wide_shift", "wide_product", "wide_low", "wide_byte", "wide_narrow", "wide_neg", "wide_count", "wide_hex", "wide_cmp", "wide_div", "wide_of", "wide_hi", "wide_call", "view_len", "copied", "scan_views", "lent_views", "view_of_temp", "scale", "ratio", "float_cmp", "float_loop", "float_call", "wide_float", "wide_fields", "span_wide", "mk_wide", "mk_span", "wide_lit", "wide_sum", "wide_lit_sum", "wide_grow", "wide_set", "wide_copy_set", "uwide_lit", "uwide_sum", "uwide_lit_sum", "uwide_grow", "uwide_set", "uwide_copy_set", "wide_pair", "wide_pair_sum", "float_pair", "float_pair_sum", "float_arr", "float_sum", "float_lit_sum", "float_grow", "set_at", "fill_squares", "copy_set", "set_word", "word_swap", "shared_word", "set_p", "halves", "unpack", "unpack_discard", "unpack_words", "based", "tagged", "tick", "ticked", "built", "find_byte", "bump_each", "line_each", "word_recs", "dbl", "negate", "apply_int", "call_twice", "head_of_arr", "apply_arr", "lend_array", "text_len", "apply_text", "lend_text", "boxed_of", "apply_box", "drop_box", "box_via", "pick_fn", "shift_by", "shift_loop", "pick_shift", "shape_code", "eat_shape", "node_tag", "tag_probe", "shape_codes", "env_len", "touch_env", "read_len", "dir_count", "wrapped_len", "drop_opt", "pick_opt", "mk_result", "has_args", "emit_byte", "bits_to_int", "underflow_now", "bytes_len", "stat_seen", "lstat_seen", "shared_pushes", "slot_n", "note_n", "held_n", "slot_share", "note_share", "slot_pair", "note_pair", "slot_held", "u32_cmp", "u32_div", "u32_rem", "u32_shift", "u32_wrap", "u32_widen", "u32_signed", "u32_byte", "u32_float", "u32_of_f64", "u64_cmp", "u64_div", "u64_rem", "u64_shift", "u64_from_i32", "u64_from_u32", "u64_narrow", "u64_float", "u64_of_f64", "ord_bits", "ord_view", "ord_temp", "add_at", "or_over", "fold_acc", "fold_twice", "fold_loop", "folded_sum", "folded_twice", "folded_loop", "folded_flag", "held_across", "keep_words", "add_word", "fold_words", "words_kept", "words_grown", "words_lambda", "words_held", "pick_len", "pick_word", "pick_word_len", "pick_kept", "pick_flip", "pick_nested", "cap_text", "cap_words", "cap_pick", "cap_loop", "cap_held", "cap_rec", "made_dir", "wrote", "unlinked", "removed", "cell_count", "cell_share", "cell_words", "cell_wide", "cell_float", "cell_closure", "f32_round_int", "f32_lit_bits", "f32_sum_bits", "f32_field", "f32_cmp", "f32_from_int", "buf_text", "buf_handle_round", "via_cap", "cap_fn", "map_tally", "map_words", "map_eat", "map_hand", "alloc_bytes", "scan_temp", "addr_walk", "addr_order", "addr_text", "addr_eq", "float_bits", "wide_some", "wide_maybe", "float_some", "float_maybe", "mixed_res", "wide_or_text", "text_methods", "points", "point_eq", "map_vstr", "map_vwords", "acc_push", "acc_push_own", "acc_fill", "acc_kept", "acc_loop", "tags_add", "tags_total", "acc_osz", "acc_via", "acc_via_fill", "acc_via_kept", "acc_via_shared", "thread_step", "thread_run", "thread_shared", "sat_mix", "chk_count", "chk_wide", "sat_byte", "chk_unsigned", "vb_words", "vb_rows", "lit_of", "lit_int", "churn", "lit_bytes", "set_kept", "fill_field", "set_shared_field", "set_word_field", "word_field_set", "map_ints", "map_int_words", "map_get_hit", "map_get_int", "opt_has", "opt_words", "lam_inferred", "lam_text", "float_bound", "map_lit_words", "show", "show_pt", "labelled_sum", "inc_by", "inc_calls", "nested_arms", "mk_out", "nested_case", "guarded_pick", "guarded_words", "for_pairs", "mk_dp", "struct_unpack", "at_unpack", "nested_unpack", "guarded_and", "qualified_pick", "assoc_make", "tm_word", "tm_show", "tm_sum", "tm_words", "sm_pick", "sm_show", "map_vrec", "map_venum", "map_varr", "checked_head", "checked_mid", "checked_temp", "checked_miss", "checked_split", "checked_scan", "open_base", "open_window", "try_even", "try_quarter", "try_opt", "try_head", "try_view", "try_parse", "try_msg", "try_loop", "tick_ns", "napped", "reused_step", "reuse_loop", "reuse_shared", "sigil_code", "cross_step", "cross_back", "cross_back_code", "cross_loop", "cross_wide", "tuple_step", "tuple_loop", "tuple_from_rec", "rec_from_tuple", "empty_push", "chain_le32", "chain_fill", "chain_kept", "chain_words", "chain_words_run", "chain_tail", "chain_tail_run", "reread_one", "reread_chain", "reread_loop", "spare", "loop_raw", "loop_fill", "loop_kept", "loop_early", "loop_early_run", "loop_drop", "loop_pre", "loop_pre_fill", "loop_skip", "loop_skip_run", "loop_inside", "sib_read", "sib_steal", "view_of", "view_via", "tail_of", "views_kept", "print_int"} {
+			for _, name := range []string{"pick", "pair", "boxed", "carry", "count_even", "fill", "first_of", "keep", "chain", "twice", "count_down", "grow", "make", "wrap", "unwrap", "tally", "greet", "boxed_local", "boxed_carry", "shape", "measure", "sum_shapes", "consume", "boxed_shape", "hold", "mk_node", "node_size", "node_sum", "leaf", "fork", "tree_sum", "build_sum", "chain_len", "chain_build", "mk_s2", "proj", "total", "make_counter", "twice_total", "size_of", "eat_size", "fresh_size", "text_size", "inner_size", "sum_all", "grown_size", "grow_to", "push_temp", "borrow_acc", "push_borrowed", "set_borrowed", "push_field_len", "set_field_at", "push_elem_len", "elem_push", "push_kept", "build_rows", "push_word", "word_lens", "set_word_borrowed", "word_set", "words", "word_bytes", "rows", "row_total", "sum_for", "skip_two", "until_two_for", "first_gt", "shadow_for", "temp_for", "nested_for", "copy_words", "head_of", "mid_of", "temp_slice", "scan_slices", "grown", "boxed_len", "deep_len", "paired_len", "longs_len", "span_len", "div_of", "rem_of", "bit_ops", "shifts", "int_min", "ratio_of", "bump", "pure_copy", "reorder", "from_temp", "retag", "nested_up", "out_of_order", "byte_at", "first_last", "temp_byte", "outlives", "checksum", "byte_wrap", "byte_shift", "byte_mask", "wide_wrap", "wide_mul", "narrow", "upper", "wide_shift", "wide_product", "wide_low", "wide_byte", "wide_narrow", "wide_neg", "wide_count", "wide_hex", "wide_cmp", "wide_div", "wide_of", "wide_hi", "wide_call", "view_len", "copied", "scan_views", "lent_views", "view_of_temp", "scale", "ratio", "float_cmp", "float_loop", "float_call", "wide_float", "wide_fields", "span_wide", "mk_wide", "mk_span", "wide_lit", "wide_sum", "wide_lit_sum", "wide_grow", "wide_set", "wide_copy_set", "uwide_lit", "uwide_sum", "uwide_lit_sum", "uwide_grow", "uwide_set", "uwide_copy_set", "wide_pair", "wide_pair_sum", "float_pair", "float_pair_sum", "float_arr", "float_sum", "float_lit_sum", "float_grow", "set_at", "fill_squares", "copy_set", "set_word", "word_swap", "shared_word", "set_p", "halves", "unpack", "unpack_discard", "unpack_words", "based", "tagged", "tick", "ticked", "built", "find_byte", "bump_each", "line_each", "word_recs", "dbl", "negate", "apply_int", "call_twice", "head_of_arr", "apply_arr", "lend_array", "text_len", "apply_text", "lend_text", "boxed_of", "apply_box", "drop_box", "box_via", "pick_fn", "shift_by", "shift_loop", "pick_shift", "shape_code", "eat_shape", "node_tag", "tag_probe", "shape_codes", "env_len", "touch_env", "read_len", "dir_count", "wrapped_len", "drop_opt", "pick_opt", "mk_result", "has_args", "emit_byte", "bits_to_int", "underflow_now", "bytes_len", "stat_seen", "lstat_seen", "shared_pushes", "slot_n", "note_n", "held_n", "slot_share", "note_share", "slot_pair", "note_pair", "slot_held", "u32_cmp", "u32_div", "u32_rem", "u32_shift", "u32_wrap", "u32_widen", "u32_signed", "u32_byte", "u32_float", "u32_of_f64", "u64_cmp", "u64_div", "u64_rem", "u64_shift", "u64_from_i32", "u64_from_u32", "u64_narrow", "u64_float", "u64_of_f64", "ord_bits", "ord_view", "ord_temp", "add_at", "or_over", "fold_acc", "fold_twice", "fold_loop", "folded_sum", "folded_twice", "folded_loop", "folded_flag", "held_across", "keep_words", "add_word", "fold_words", "words_kept", "words_grown", "words_lambda", "words_held", "pick_len", "pick_word", "pick_word_len", "pick_kept", "pick_flip", "pick_nested", "cap_text", "cap_words", "cap_pick", "cap_loop", "cap_held", "cap_rec", "made_dir", "wrote", "unlinked", "removed", "cell_count", "cell_share", "cell_words", "cell_wide", "cell_float", "cell_closure", "f32_round_int", "f32_lit_bits", "f32_sum_bits", "f32_field", "f32_cmp", "f32_from_int", "buf_text", "addr_round", "via_cap", "cap_fn", "map_tally", "map_words", "map_eat", "map_hand", "alloc_bytes", "scan_temp", "addr_walk", "addr_order", "addr_text", "addr_eq", "float_bits", "wide_some", "wide_maybe", "float_some", "float_maybe", "mixed_res", "wide_or_text", "text_methods", "points", "point_eq", "map_vstr", "map_vwords", "acc_push", "acc_push_own", "acc_fill", "acc_kept", "acc_loop", "tags_add", "tags_total", "acc_osz", "acc_via", "acc_via_fill", "acc_via_kept", "acc_via_shared", "thread_step", "thread_run", "thread_shared", "sat_mix", "chk_count", "chk_wide", "sat_byte", "chk_unsigned", "vb_words", "vb_rows", "lit_of", "lit_int", "churn", "lit_bytes", "set_kept", "fill_field", "set_shared_field", "set_word_field", "word_field_set", "map_ints", "map_int_words", "map_get_hit", "map_get_int", "opt_has", "opt_words", "lam_inferred", "lam_text", "float_bound", "map_lit_words", "show", "show_pt", "labelled_sum", "inc_by", "inc_calls", "nested_arms", "mk_out", "nested_case", "guarded_pick", "guarded_words", "for_pairs", "mk_dp", "struct_unpack", "at_unpack", "nested_unpack", "guarded_and", "qualified_pick", "assoc_make", "tm_word", "tm_show", "tm_sum", "tm_words", "sm_pick", "sm_show", "map_vrec", "map_venum", "map_varr", "checked_head", "checked_mid", "checked_temp", "checked_miss", "checked_split", "checked_scan", "open_base", "open_window", "try_even", "try_quarter", "try_opt", "try_head", "try_view", "try_parse", "try_msg", "try_loop", "tick_ns", "napped", "reused_step", "reuse_loop", "reuse_shared", "sigil_code", "cross_step", "cross_back", "cross_back_code", "cross_loop", "cross_wide", "tuple_step", "tuple_loop", "tuple_from_rec", "rec_from_tuple", "empty_push", "chain_le32", "chain_fill", "chain_kept", "chain_words", "chain_words_run", "chain_tail", "chain_tail_run", "reread_one", "reread_chain", "reread_loop", "spare", "loop_raw", "loop_fill", "loop_kept", "loop_early", "loop_early_run", "loop_drop", "loop_pre", "loop_pre_fill", "loop_skip", "loop_skip_run", "loop_inside", "sib_read", "sib_steal", "view_of", "view_via", "tail_of", "views_kept", "print_int"} {
 				d := diagnostics.String()
 				if !strings.Contains(d, "produced "+name+"\n") && !strings.Contains(d, "."+name+"\n") && !strings.Contains(d, "produced "+name+"__") && !strings.Contains(d, "spliced "+name+"\n") {
 					t.Fatalf("%s was not produced:\n%s", name, d)

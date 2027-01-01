@@ -5,7 +5,7 @@ import "strings"
 func ByteBuilderMapsSource(allocations bool) string {
 	probe := ""
 	if allocations {
-		probe = `let reserved = buf_new(10000);
+		probe = `let reserved = builder.new(10000);
     let before = __heap_alloc_count();
     let repeat = 0;
     while (repeat < 1000) {
@@ -14,16 +14,17 @@ func ByteBuilderMapsSource(allocations bool) string {
         push(reserved, 2, alias, held);
         repeat = repeat + 1;
     }
-    if (__heap_alloc_count() != before || buf_len(reserved) != 8000) { buf_free(reserved); return 5; }
-    buf_free(reserved);`
+    if (__heap_alloc_count() != before || reserved.len() != 8000) { return 5; }
+   `
 	}
 	return strings.Replace(byteBuilderMapsProgram, "// Allocation probe", probe, 1)
 }
 
-const byteBuilderMapsProgram = `function push(h: usize, kind: i32, src: u8[], table: u8[]): () {
-    if (kind == 0) { buf_push_bytes_mapped(h, src, table); }
-    else if (kind == 1) { buf_push_bytes_filtered(h, src, table); }
-    else { buf_push_bytes_expanded(h, src, table); }
+const byteBuilderMapsProgram = `import "std/builder";
+function push(h: builder.Builder, kind: i32, src: u8[], table: u8[]): () {
+    if (kind == 0) { h.push_bytes_mapped(src, table); }
+    else if (kind == 1) { h.push_bytes_filtered(src, table); }
+    else { h.push_bytes_expanded(src, table); }
 }
 function slow(kind: i32, src: u8[], table: u8[]): u8[] {
     let out: u8[] = [];
@@ -62,18 +63,17 @@ function main(): i32 {
             i = 0;
             while (i < width) { table = table.with(i, ((i * 37 + i / 8) % 256) as u8); i = i + 1; }
             for kind in [0, 1, 2] {
-                let h = buf_new(1);
-                buf_push_byte(h, 255);
+                let h = builder.new(1);
+                h.push_byte(255);
                 push(h, kind, src, table);
-                buf_push_byte(h, 128);
-                let got = buf_take_bytes(h);
+                h.push_byte(128);
+                let got = h.take_bytes();
                 let want = slow(kind, src, table);
-                if (got.len() != want.len() + 2 || got[0] != 255 as u8 || got[got.len() - 1] != 128 as u8) { buf_free(h); return 1; }
+                if (got.len() != want.len() + 2 || got[0] != 255 as u8 || got[got.len() - 1] != 128 as u8) { return 1; }
                 i = 0;
-                while (i < want.len()) { if (got[i + 1] != want[i]) { buf_free(h); return 2; } i = i + 1; }
+                while (i < want.len()) { if (got[i + 1] != want[i]) { return 2; } i = i + 1; }
                 push(h, kind, src, table);
-                let next = buf_take_bytes(h);
-                buf_free(h);
+                let next = h.take_bytes();
                 if (!equal(next, want) || got[0] != 255 as u8) { return 3; }
             }
         }
@@ -83,12 +83,11 @@ function main(): i32 {
     let alias = src;
     let table: u8[] = [128 as u8];
     let held = table;
-    let h = buf_new(0);
+    let h = builder.new(0);
     push(h, 0, src, table);
     src = src.with(0, 1 as u8);
     table = table.with(0, 2 as u8);
-    let got = buf_take_bytes(h);
-    buf_free(h);
+    let got = h.take_bytes();
     if (!equal(got, [128 as u8, 255 as u8, 128 as u8]) || alias[0] != 0 as u8 || held[0] != 128 as u8) { return 4; }
     // Allocation probe
     return 0;

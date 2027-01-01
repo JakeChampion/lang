@@ -13,7 +13,7 @@ func ByteReductionsSource(compiled bool) string {
     }
     if (__heap_alloc_count() != before) { return 11; }
     // 16,843,010 bytes of 255 sum to 2^32 + 254. Build in bounded chunks.
-    let h: usize = buf_new(16843010);
+    let h = builder.new(16843010);
     let chunk: u8[] = __alloc_u8(65536);
     let fill: i32 = 0;
     while (fill < chunk.len()) {
@@ -22,22 +22,24 @@ func ByteReductionsSource(compiled bool) string {
     }
     repeat = 0;
     while (repeat < 257) {
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
         repeat = repeat + 1;
     }
-    buf_push_bytes_range(h, chunk, 0, 258);
-    let large: u8[] = buf_take_bytes(h);
-    buf_free(h);
+    h.push_bytes_range(chunk, 0, 258);
+    let large: u8[] = h.take_bytes();
     if (large.len() != 16843010 || sum(large) != 254) { return 12; }
     let wrapped: sysv_sum.SysvSum = sysv_sum.new().update(large).update(large);
     if (wrapped.sum != 508 || wrapped.byte_count() != (33686020 as u64)) { return 14; }
-    let prefix_builder: usize = buf_new(8421505);
-    buf_push_bytes_range(prefix_builder, large, 0, 8421505);
-    let prefix: u8[] = buf_take_bytes(prefix_builder);
-    buf_free(prefix_builder);
+    let prefix_builder = builder.new(8421505);
+    prefix_builder.push_bytes_range(large, 0, 8421505);
+    let prefix: u8[] = prefix_builder.take_bytes();
     if (sum(prefix) != 0 - 2147483521) { return 13; }`
 	}
-	return strings.Replace(byteReductionsProgram, "// Compiled probes", probe, 1)
+	program := strings.Replace(byteReductionsProgram, "// Compiled probes", probe, 1)
+	if compiled {
+		program = "import \"std/builder\";\n" + program
+	}
+	return program
 }
 
 const byteReductionsProgram = `import "std/hash/bsd_sum";

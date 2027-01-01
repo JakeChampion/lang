@@ -8,21 +8,20 @@ import (
 )
 
 const BytePipelineProgram = `import "std/io";
-
+import "std/builder";
 function main(): i32 {
   let r = io.stdin();
-  let h = buf_new(8);
+  let h = builder.new(8);
   while (true) {
     match (r.read_chunk_bytes(127)) {
-      Err(_) => { buf_free(h); return 1; },
+      Err(_) => { return 1; },
       Ok(chunk) => {
         if (chunk.len() == 0) { break; }
-        buf_push_bytes_range(h, chunk, 0, chunk.len());
+        h.push_bytes_range(chunk, 0, chunk.len());
       }
     }
   }
-  let result = buf_take_bytes(h);
-  buf_free(h);
+  let result = h.take_bytes();
   let w = io.stdout();
   match (w.write_bytes(result)) {
     Err(_) => { return 2; },
