@@ -3377,13 +3377,20 @@ function finalizer_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Sco
   if fa.field != "drop" {
     return out;
   }
-  for m in s.trait_providers("drop", recv_type) {
+  if !has_finalizer(recv_type, s) {
+    return out;
+  }
+  let msg = "`drop` is a finalizer, not a method to call: the runtime runs " + util.demangle(recv_type) + "'s `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized";
+  out.append(dg_at("E073", msg, fa.line, fa.col + 1))
+}
+
+function has_finalizer(type_name: string, s: Scope): bool {
+  for m in s.trait_providers("drop", type_name) {
     if last_name_segment(m.impl_trait) == "Drop" {
-      let msg = "`drop` is a finalizer, not a method to call: the runtime runs " + util.demangle(recv_type) + "'s `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized";
-      return out.append(dg_at("E073", msg, fa.line, fa.col + 1));
+      return true;
     }
   }
-  out
+  false
 }
 
 function decl_file_label(fd: ast.FuncDecl): string {
@@ -42220,9 +42227,14 @@ function send_unsafe_erased_reason(name: string, s: Scope): string {
   "type parameter " + name + " is not known to be send-safe"
 }
 
+const SEND_FINALIZER: string = "its `drop` releases what the value owns, and a copy would own it too";
+
 function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: string[]): string {
   if util.has_str(seen, st.name) {
     return "";
+  }
+  if has_finalizer(st.name, s) {
+    return SEND_FINALIZER;
   }
   let below: string[] = seen.append(st.name);
   let Some(sig) = s.lookup_struct(st.name) else {
@@ -42241,6 +42253,9 @@ function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: stri
 function send_unsafe_union_reason(u: typeinfo.TypeUnion, s: Scope, seen: string[]): string {
   if util.has_str(seen, u.name) {
     return "";
+  }
+  if has_finalizer(u.name, s) {
+    return SEND_FINALIZER;
   }
   let below: string[] = seen.append(u.name);
   let Some(us) = s.lookup_union(u.name) else {

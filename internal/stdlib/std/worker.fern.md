@@ -6,7 +6,7 @@ This module runs a closure as a worker and joins its result.
 
 A worker owns its heap. A value crosses the worker boundary only by copy: the captures of the closure at `spawn`, and the result at `join`.
 Both checkers admit only a send-safe value at the boundary (E100). A send-safe value is a scalar, a string, or a struct, enum, array, tuple or map of send-safe values.
-A `Cell`, a function value, a `dyn` value, a view, a handle and a `@must_consume` value are not send-safe.
+A `Cell`, a function value, a `dyn` value, a view, a handle, a `@must_consume` value and a value with a `drop` are not send-safe.
 
 A type parameter is send-safe when its bound names `Send`. The bound holds for every send-safe type argument (E021 otherwise).
 
