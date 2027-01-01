@@ -463,11 +463,11 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				continue
 			}
 			elems := litStepElems(base)
-			if len(elems) == 0 {
+			if len(elems) == 0 && !emptyArrayLit(base) {
 				return nil
 			}
 			for _, el := range elems {
-				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openLitRead(el) && !c.openCompositeRead(el) {
+				if !emptyArrayLit(el) && !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openFloatLitRead(el) && !c.openLitRead(el) && !c.openCompositeRead(el) {
 					return nil
 				}
 				out = append(out, el)
@@ -588,6 +588,12 @@ func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
 		return parts
 	}
 	return []ast.Expr{e}
+}
+
+// emptyArrayLit is true for an array literal with no elements.
+func emptyArrayLit(e ast.Expr) bool {
+	al, ok := e.(*ast.ArrayLit)
+	return ok && len(al.Elems) == 0
 }
 
 // litReadRoot is true for a composite literal, or a read of one, that a read
