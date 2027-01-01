@@ -15931,6 +15931,21 @@ function stdlib_only_wrapper(name: string): string {
   if name == "vsock_connect" {
     return "net.connect_vsock from \"std/net\"";
   }
+  if name == "tcp_accept_with" {
+    return "net.accept_with from \"std/net\"";
+  }
+  if name == "tcp_addr_into" {
+    return "net.addr_into from \"std/net\"";
+  }
+  if name == "tcp_send_buf" {
+    return "net.write_buf from \"std/net\"";
+  }
+  if name == "tcp_sendfile" {
+    return "net.send_file from \"std/net\"";
+  }
+  if name == "tcp_socket_ctl" {
+    return "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"";
+  }
   if name == "udp_bind" {
     return "net.udp_socket from \"std/net\"";
   }
@@ -26290,8 +26305,8 @@ function struct_lit_fields_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): b
 }
 
 // int_literal_side is true for an integer literal tree whose leaves may also
-// be reads of composite literals whose parts are all integer literal trees, and
-// for a value block that yields such trees.
+// be reads of composite literals whose values are all such sides, and for a
+// value block that yields such trees.
 function int_literal_side(e: ast.Expr, s: Scope): bool {
   if int_literal_tree(e) || arms_literal_kind(value_if_results(e)) == 1 {
     return true;
@@ -26309,8 +26324,8 @@ function int_literal_side(e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
     return u.op == ast.NegOp && int_literal_side(u.operand, s);
   }
-  let parts = lit_read_parts(e);
-  parts.len() > 0 && parts.all(int_literal_tree) && lit_read_settles(e, typeinfo.t_i32(), s)
+  let values = lit_read_values(e);
+  values.len() > 0 && values.all((value: ast.Expr) => int_literal_side(value, s)) && lit_read_settles(e, typeinfo.t_i32(), s)
 }
 
 // float_read_side is true for a read of a composite literal whose parts are
@@ -26542,6 +26557,54 @@ function lit_element_values(e: ast.Expr): ast.Expr[] {
     }
   }
   [e]
+}
+
+// lit_read_values gives each value that the read e of a composite literal can
+// yield. A value can be an expression of any form, which lit_read_parts does
+// not permit. It is empty when e is not such a read.
+function lit_read_values(e: ast.Expr): ast.Expr[] {
+  let out: ast.Expr[] = [];
+  if let ast.ExprIndex(ix) = e {
+    for base in lit_read_values_or_self(ix.array) {
+      let ast.ExprArray(a) = base else {
+        return [];
+      };
+      for element in a.elements {
+        out = util.append_all(out, lit_element_values(element));
+      }
+    }
+    return out;
+  }
+  let ast.ExprFieldAccess(fa) = e else {
+    return [];
+  };
+  for base in lit_read_values_or_self(fa.obj) {
+    if let ast.ExprTuple(et) = base {
+      let k = digit_string_to_i32(fa.field);
+      if k < 0 || k >= et.elements.len() {
+        return [];
+      }
+      out = out.append(et.elements[k]);
+      continue;
+    }
+    let ast.ExprStructLit(sl) = base else {
+      return [];
+    };
+    let fi = util.index_of_str(sl.field_names, fa.field);
+    if fi < 0 || fi >= sl.field_values.len() {
+      return [];
+    }
+    out = out.append(sl.field_values[fi]);
+  }
+  out
+}
+
+function lit_read_values_or_self(e: ast.Expr): ast.Expr[] {
+  let values = lit_read_values(e);
+  if values.len() == 0 {
+    return [e];
+  }
+  values
 }
 
 function lit_read_parts_or_self(e: ast.Expr, locals: bool): ast.Expr[] {
@@ -52535,9 +52598,27 @@ function args_need_param_types(args: ast.Expr[]): bool {
     if let ast.ExprStructLit(_) = arg {
       return true;
     }
-    if lit_arg_literal(arg) || lit_read_parts(arg).len() > 0 {
+    if lit_arg_literal(arg) || lit_read_parts(arg).len() > 0 || lit_read_operand(arg) {
       return true;
     }
+  }
+  false
+}
+
+// lit_read_operand is true for a read of a composite literal, and for an
+// operator on such a read, such as `-[2, 3][0]`.
+function lit_read_operand(e: ast.Expr): bool {
+  if let ast.ExprUnary(u) = e {
+    return u.op == ast.NegOp && lit_read_operand(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return ast.gives_integer(b.op) && (lit_read_operand(b.left) || lit_read_operand(b.right));
+  }
+  if let ast.ExprIndex(ix) = e {
+    return lit_read_root(ix.array);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return lit_read_root(fa.obj);
   }
   false
 }
@@ -52661,10 +52742,13 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
     return settle_float_side(e, t, s);
   }
   if is_float(t) {
+    if lit_read_number_side(e, s) && !block_operand(e) {
+      return settle_float_side(e, t, s);
+    }
     return settle_float_part(e, t);
   }
   // A literal at i32 stays open, so a later use can still give it a width.
-  if is_integer(t) && !type_eq(t, typeinfo.t_i32()) && int_literal_tree(e) {
+  if is_integer(t) && !type_eq(t, typeinfo.t_i32()) && (int_literal_tree(e) || lit_read_number_side(e, s) && !block_operand(e)) {
     return settle_int_side(e, t, s);
   }
   if let ast.ExprCall(c) = e {
@@ -58044,6 +58128,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     }
   }
   s = lit_keyed(s, st);
+  c = gcall_view(c, s);
   if !lit_call_memoed(c, s) {
     return lit_call_local_once(c, s, st);
   }
@@ -58076,7 +58161,6 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
   let no_names: string[] = [];
   let no_types: typeinfo.Type[] = [];
   let none = t_unknown("not a literal call local");
-  c = gcall_view(c, s);
   if c.type_args.len() > 0 {
     return (none, st, false, no_names, no_types);
   }
@@ -61980,12 +62064,23 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
     if c.args.len() > 0 && reaches_wide_part(fa.obj) {
       return true;
     }
+  }
+  lit_chain_joins_args(c, s, st)
+}
+
+// lit_chain_joins_args is lit_joins_args for a receiver that reaches no wide
+// part. Then no receiver below it reaches one.
+function lit_chain_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  if literal_insert(c) {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
     // A wide or a typed part decides the same part of the receiver alone.
     if c.args.any((a: ast.Expr) => holds_wide_part(a) || (lit_composite(a) || is_struct_lit(a)) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
       return true;
     }
     if let ast.ExprCall(rc) = fa.obj {
-      return c.args.len() > 0 && lit_joins_args(rc, s, st);
+      return c.args.len() > 0 && lit_chain_joins_args(rc, s, st);
     }
   }
   wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_open(c.args, s, st)
@@ -70433,7 +70528,7 @@ function map_value_tails(body: ast.Stmt[], f: (ast.Expr) => ast.Expr): ast.Stmt[
 }
 
 function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
-  if lit_read_parts(e).len() > 0 {
+  if lit_read_parts(e).len() > 0 || lit_number_read(e) {
     return read_of_type(settle_read_path(e, [], (part: ast.Expr) => lit_settle_arg(part, tag)), if tag == LIT_OPEN_FLOAT_TAG { "f64" } else { tag });
   }
   if let Some(block) = map_block_values(e, if tag == LIT_OPEN_FLOAT_TAG { "f64" } else { tag }, (tail: ast.Expr) => lit_settle_arg(tail, tag)) {
@@ -70487,19 +70582,11 @@ function lit_open_number_read(e: ast.Expr, s: Scope): bool {
   lit_number_read(e) && (settles(typeinfo.t_f32()) && settles(typeinfo.t_f64()) || settles(typeinfo.t_i64()) && (settles(typeinfo.t_i32()) || settles(typeinfo.t_u64())))
 }
 
-// lit_number_read is true when e reads a number literal out of a composite
-// literal, such as `[5, 3][1]` or `(5, 3).0`.
+// lit_number_read is true when e reads a lit_number_arg out of a composite
+// literal, such as `[5, 3][1]`, `(5, 3).0` or `[-[5, 3][1]][0]`.
 function lit_number_read(e: ast.Expr): bool {
-  let parts = lit_read_parts(e);
-  if parts.len() == 0 {
-    return false;
-  }
-  for part in parts {
-    if !lit_arg_literal(part) && !float_literal_tree(part) {
-      return false;
-    }
-  }
-  true
+  let values = lit_read_values(e);
+  values.len() > 0 && values.all(lit_number_arg)
 }
 
 // settle_read_path applies settle to each part that e yields at the end of

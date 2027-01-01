@@ -204,3 +204,105 @@ func TestSelfHostJoinOfPartsReadsBeforeTheRelease(t *testing.T) {
 		assertBalancedCensus(t, stderr)
 	}
 }
+
+const joinOfPartsProg = `import "std/bench";
+
+struct Dec { at: i32, sum: i32, seen: i32[] }
+
+struct Conn { dec: Dec, inbox: u8[], block: u8[], n: i32 }
+
+struct Run { conn: Conn, out: u8[] }
+
+struct Outer { run: Run, id: i32 }
+
+function bytes_of(c: Conn, inbox: bool): u8[] {
+  if inbox { c.inbox } else { c.block }
+}
+
+@noinline
+function next(d: Dec, block: u8[]): Dec {
+  Dec { ...d, at: d.at + 1, sum: d.sum + block[d.at] as i32 }
+}
+
+// The join picks a part of r.conn, which lives on until the update.
+@noinline
+function summed(r: Run, inbox: bool): Run {
+  let c = r.conn;
+  let block = bytes_of(c, inbox);
+  let d = Dec { ...c.dec, at: 0 };
+  while d.at < block.len() {
+    d = next(d, block);
+  }
+  Run { ...r, conn: Conn { ...c, dec: d, n: c.n + 1 } }
+}
+
+// The join is read after the update, which drops both parts.
+@noinline
+function emptied(r: Run, inbox: bool): (Run, i32) {
+  let c = r.conn;
+  let block = bytes_of(c, inbox);
+  let after = Run { ...r, conn: Conn { ...c, inbox: [], block: [], n: c.n + 1 } };
+  (after, block.len() * 1000 + block[0] as i32)
+}
+
+// Only one arm picks a part of o.run.conn.
+@noinline
+function mixed(o: Outer, other: u8[], k: bool): Outer {
+  let c = o.run.conn;
+  let block = if k { c.block } else { other };
+  let d = Dec { ...c.dec, at: 0 };
+  while d.at < block.len() {
+    d = next(d, block);
+  }
+  Outer { ...o, run: Run { ...o.run, conn: Conn { ...c, dec: d } } }
+}
+
+@noinline
+function fresh(): Run {
+  Run { conn: Conn { dec: Dec { at: 0, sum: 0, seen: [7] }, inbox: "abc".bytes(), block: "de".bytes(), n: 0 }, out: [] }
+}
+
+function main(): i32 {
+  let r = fresh();
+  let before = bench.alloc_count();
+  for i in 0..1000 {
+    r = summed(r, i % 2 == 0);
+  }
+  let made = bench.alloc_count() - before;
+  let held = fresh();
+  let (left, first) = emptied(held, true);
+  let (_, second) = emptied(fresh(), false);
+  let o = Outer { run: fresh(), id: 1 };
+  let other = "xyz".bytes();
+  for i in 0..10 {
+    o = mixed(o, other, i % 3 == 0);
+  }
+  if r.conn.n != 1000 || r.conn.dec.sum != 247500 || r.conn.dec.seen[0] != 7 {
+    return 1;
+  }
+  if first != 3097 || second != 2100 || held.conn.inbox.len() != 3 || left.conn.inbox.len() != 0 {
+    return 2;
+  }
+  if o.run.conn.dec.sum != 4 * 201 + 6 * 363 || other.len() != 3 {
+    return 3;
+  }
+  if made > 100 { 4 } else { 0 }
+}
+`
+
+// A join can pick a part of `r.conn` while `r.conn` itself lives on. The take
+// of `r.conn` then makes it the value that lends (ssaunits.part_lends), and the
+// update writes in its box. Exit 4 is an update that made a new box.
+func TestSelfHostJoinOfPartsKeepsTheUpdateInPlace(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		stderr, code := cli.exitOf(t, joinOfPartsProg, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1")
+		if code != 0 {
+			t.Fatalf("%s: exit %d, want 0\n%s", target, code, stderr)
+		}
+		allocs, frees, live := parseLeakcheck(t, "join-of-parts", stderr)
+		if allocs != frees || live != 0 {
+			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
+		}
+	}
+}

@@ -38,7 +38,7 @@ func TestSelfHostWrittenLiteralIsHeapX86_64(t *testing.T) {
 		{"udp-sender", "import \"std/net\"; import \"std/result\"; function main(): i32 { let e: u8[] = [0u8, 0u8, 0u8, 0u8]; let n = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); n = net.recv_into(s, __alloc_u8(4), e).unwrap_or(0); } return e[0] as i32; }", copy, true, true},
 		{"read-only-callee", peek + "function main(): i32 { let e: i32[] = [0, 0, 0, 0]; return peek(e); }", box, false, true},
 		{"tcp_recv_into", "function main(): i32 { let b: u8[] = [0u8, 0u8]; let r = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); r = tcp_recv_into(s, b); } return (b[0] as i32) & 0; }", copy, true, true},
-		{"tcp_addr_into", "function main(): i32 { let b: u8[] = [0u8, 0u8, 0u8, 0u8]; let r = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); r = tcp_addr_into(s, false, b); } return (b[0] as i32) & 0; }", copy, true, true},
+		{"socket-address", "import \"std/net\"; import \"std/result\"; function main(): i32 { let b: u8[] = [0u8, 0u8, 0u8, 0u8]; let r = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); r = net.addr_into(s, false, b).unwrap_or(0); } return (b[0] as i32) & 0; }", copy, true, true},
 		{"udp-both", "import \"std/net\"; import \"std/result\"; function main(): i32 { let b: u8[] = [0u8, 0u8]; let f: u8[] = [1u8, 1u8]; let r = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); r = net.recv_into(s, b, f).unwrap_or(0); } return ((b[0] as i32) + (f[0] as i32)) & 0; }", copy, true, true},
 		{"read-only-bytes", peekBytes + "function main(): i32 { let b: u8[] = [0u8, 0u8]; return peek(b); }", copy, false, true},
 	} {

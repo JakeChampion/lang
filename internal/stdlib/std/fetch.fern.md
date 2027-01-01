@@ -112,7 +112,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<46 struct __H2Call>>
 
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...>>
 
 <<48 struct __Conn>>
 
@@ -938,7 +938,7 @@ pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out:
 // of descriptors that `async.wait_any` takes can hold it.
 pub struct MailId { number: i32 }
 
-pub struct Mail { id: MailId, fd: i32, stream: Option[h2.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
+pub struct Mail { id: MailId, fd: i32, stream: Option[frame.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
 
 pub struct Answer { status: i32, headers: HeaderMap, body: u8[], trailers: HeaderMap }
 
@@ -1341,11 +1341,11 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
   streams
 }
 
-function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result[Answer, FetchError]): i32 {
+function __mail_deliver(sh: Shared, fd: i32, stream: frame.StreamId, answer: Result[Answer, FetchError]): i32 {
   let mail = sh.mail.get();
   let i = 0;
   while i < mail.len() {
-    if mail[i].fd == fd && mail[i].stream.is_some_and((s: h2.StreamId): bool => s.number == stream.number) {
+    if mail[i].fd == fd && mail[i].stream.is_some_and((s: frame.StreamId): bool => s.number == stream.number) {
       sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
       return 1;
     }
@@ -2390,7 +2390,7 @@ function __open_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 // its body that the caller did not take, and whether the body ended.
 struct __H2Got { head: Option[HttpResponse], pieces: u8[][], ended: bool }
 
-function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
+function __h2_sorted(events: h2.Event[], stream: frame.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
   let head = got.head;
   let pieces = got.pieces;
   let ended = got.ended;
@@ -2430,7 +2430,7 @@ function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Res
 struct __H2Headed { call: __H2Call, got: __H2Got }
 
 // Sends the request of `call`, and reads until the head of the response.
-function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Headed, FetchError] {
+function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[__H2Headed, FetchError] {
   let got = __H2Got { head: None, pieces: [], ended: false };
   while true {
     let conn = __send_all(tr, call.conn, call.out)?;
@@ -2456,9 +2456,9 @@ function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2
 
 // The stream of a response over HTTP/2 whose body the caller reads. `keep`
 // is false when the answer came before the end of the body of the request.
-struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: h2.StreamId, pieces: Cell[u8[][]], ended: Cell[bool], done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
+struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: frame.StreamId, pieces: Cell[u8[][]], ended: Cell[bool], done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
 
-function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: h2.StreamId): Reply {
+function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: frame.StreamId): Reply {
   let none: u8[][] = [];
   let f = __H2Flow { line: cell_new(__line_of(__no_conn())), h2: cell_new(None), stream: stream, pieces: cell_new(none), ended: cell_new(false), done: cell_new(false), keep: !headed.call.up.open, place: place, timeouts: req.timeouts, started: started };
   f.line.set(__line_of(headed.call.conn));
@@ -3230,7 +3230,7 @@ function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i
 
 // __h2_asked opens the stream of the request. A body from a file comes
 // after, from __h2_fed.
-function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, h2.StreamId), FetchError] {
+function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, frame.StreamId), FetchError] {
   let up = __upload(req)?;
   let (sent, opened) = __h2_stream(call.h2, req, t, up);
   let Some(stream) = opened else {
@@ -3239,7 +3239,7 @@ function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call
   Ok((__H2Call { ...call, h2: sent.conn.with_body_limit(stream, req.limits.body), out: sent.output, up: up }, stream))
 }
 
-function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
+function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[frame.StreamId]) {
   if up.open {
     return hc.request_producing(__outgoing_head(req, t, up.left));
   }
@@ -3248,12 +3248,12 @@ function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.
 
 // The stream takes a piece when it holds less than one. When the window of
 // the server is shut, the caller reads, and waits for it to open.
-function __h2_feeds(call: __H2Call, stream: h2.StreamId): bool {
+function __h2_feeds(call: __H2Call, stream: frame.StreamId): bool {
   call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536
 }
 
 // __h2_fed gives the next piece of the file to the stream, or ends the body.
-function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Call, FetchError] {
+function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[__H2Call, FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = call.up.file else {
     return Ok(call);
@@ -3294,11 +3294,11 @@ function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): ()
 struct __H2Call { conn: __Conn, h2: h2.Conn, out: u8[], up: __Upload }
 ```
 
-### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...`
+### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...`
 
 ```fern
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>=
-function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[(__H2Call, HttpResponse), FetchError] {
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Resul...>>=
+function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: frame.StreamId): Result[(__H2Call, HttpResponse), FetchError] {
   while true {
     let conn = __send_all(tr, call.conn, call.out)?;
     if __h2_feeds(call, stream) {
@@ -3324,7 +3324,7 @@ function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __
   }
 }
 
-function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[HttpResponse, FetchError]] {
+function __h2_answer(events: h2.Event[], stream: frame.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match e {
       h2.Answered(sid, resp) => {

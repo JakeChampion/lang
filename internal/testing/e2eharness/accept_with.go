@@ -1,6 +1,6 @@
 package e2eharness
 
-// AcceptWithCloexecProbe reads the open flags of a socket tcp_accept_with
+// AcceptWithCloexecProbe reads the open flags of a socket net.accept_with
 // returned from /proc/self/fdinfo: close-on-exec on both forms, non-blocking
 // only when asked. The file is Linux's, so the probe answers ok elsewhere,
 // and it runs on the compiled targets only: the interpreter's socket numbers
@@ -9,7 +9,7 @@ func AcceptWithCloexecProbe() string {
 	return `import "std/filesystem";
 import "core/int";
 import "std/string";
-
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -51,7 +51,7 @@ function main(): i32 {
     let port: i32 = tcp_local_port(ln);
     let c1: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
     if (c1.fd < 0) { return fail(2); }
-    let a1: Socket = tcp_accept_with(ln, false);
+    let a1: Socket = net_open(net.accept_with(ln, false));
     if (a1.fd < 0) { return fail(3); }
     // O_CLOEXEC is 02000000 and O_NONBLOCK is 04000.
     let f1: i32 = flags_of_fd(a1.fd);
@@ -60,15 +60,15 @@ function main(): i32 {
     if ((f1 & 2048) != 0) { return fail(6); }
     let c2: Socket = tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(7); }
-    let a2: Socket = tcp_accept_with(ln, true);
+    let a2: Socket = net_open(net.accept_with(ln, true));
     if (a2.fd < 0) { return fail(8); }
     let f2: i32 = flags_of_fd(a2.fd);
     if (f2 < 0) { return fail(9); }
     if ((f2 & 524288) == 0) { return fail(10); }
     if ((f2 & 2048) == 0) { return fail(11); }
-    // A bad listener is refused with the errno, as tcp_accept answers it.
+    // A bad listener is refused with the errno, as net.accept refuses it.
     let bad: Socket = tcp_listen_with([1u8], 0, 4, false);
-    if (tcp_accept_with(bad, true).fd >= 0) { return fail(12); }
+    if (net_open(net.accept_with(bad, true)).fd >= 0) { return fail(12); }
     tcp_close(c1);
     tcp_close(a1);
     tcp_close(c2);

@@ -10951,6 +10951,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
+	"tcp_accept_with":        "net.accept_with from \"std/net\"",
+	"tcp_addr_into":          "net.addr_into from \"std/net\"",
+	"tcp_send_buf":           "net.write_buf from \"std/net\"",
+	"tcp_sendfile":           "net.send_file from \"std/net\"",
+	"tcp_socket_ctl":         "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"",
 	"udp_bind":               "net.udp_socket from \"std/net\"",
 	"udp_bind_shared":        "net.udp_socket_shared from \"std/net\"",
 	"udp_bind_with":          "net.udp_socket_with from \"std/net\"",

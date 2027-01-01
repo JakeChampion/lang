@@ -96,7 +96,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<41 function __h2_pending_max(): i32>>
 
-<<42 function __h2_stream_reset(c: __Conns, fd: i32, sid: h2.StreamId): __Conns>>
+<<42 function __h2_stream_reset(c: __Conns, fd: i32, sid: frame.StreamId): __Conns>>
 
 <<43 function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, t: ...>>
 
@@ -2182,7 +2182,7 @@ function __h2_event[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own f
 }
 
 function __h2_pulls_woken[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fd: i32, opts: Config, clk: __Clock): (__Conns, __Flights) {
-  let streams: h2.StreamId[] = [];
+  let streams: frame.StreamId[] = [];
   let producers: bool[] = [];
   for fl in fls.all {
     if let OnH2(stream) = fl.carrier {
@@ -2217,14 +2217,14 @@ function __is_producer(fl: __Flight): bool {
   }
 }
 
-function __on_h2_stream(fl: __Flight, stream: h2.StreamId): bool {
+function __on_h2_stream(fl: __Flight, stream: frame.StreamId): bool {
   match fl.carrier {
     OnH2(own_stream) => own_stream.number == stream.number,
     _ => false,
   }
 }
 
-function __flight_on_stream(fls: __Flights, fd: i32, stream: h2.StreamId, producer: bool): i32 {
+function __flight_on_stream(fls: __Flights, fd: i32, stream: frame.StreamId, producer: bool): i32 {
   let i: i32 = 0;
   while i < fls.all.len() {
     if fls.all[i].fd == fd && __on_h2_stream(fls.all[i], stream) && __is_producer(fls.all[i]) == producer {
@@ -2311,7 +2311,7 @@ function __h2_turn_with[D: async.Driver, S](drv: D, lent: __Lent, own c: __Conns
   (flushed.0, st)
 }
 
-function __h2_step_with[S](lent: __Lent, own c: __Conns, at: i32, conn: h2.Conn, stream: h2.StreamId, req: HttpRequest, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop): (__Conns, h2.Conn, S, u8[]) {
+function __h2_step_with[S](lent: __Lent, own c: __Conns, at: i32, conn: h2.Conn, stream: frame.StreamId, req: HttpRequest, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop): (__Conns, h2.Conn, S, u8[]) {
   c = __serve_started(c, at);
   let stepped: (S, HttpResponse) = (st, http.text(503, ""));
   if !__serve_not_ready(req, opts, stop) {
@@ -2431,9 +2431,9 @@ struct __H2Answered { conn: h2.Conn, conns: __Conns, fls: __Flights, out: u8[] }
 
 struct __H2Body { data: Cell[u8[]], ended: Cell[i32], consumed: Cell[i32], fault: Cell[Option[StreamFault]], done: Cell[bool] }
 
-struct __H2Pull { fd: i32, stream: h2.StreamId, body: __H2Body }
+struct __H2Pull { fd: i32, stream: frame.StreamId, body: __H2Body }
 
-struct __H2Producer { fd: i32, stream: h2.StreamId, producer: ChunkProducer, index: i32, trailers: HeaderMap, running: bool }
+struct __H2Producer { fd: i32, stream: frame.StreamId, producer: ChunkProducer, index: i32, trailers: HeaderMap, running: bool }
 ```
 
 ### `41 function __h2_pending_max(): i32`
@@ -2444,7 +2444,7 @@ function __h2_pending_max(): i32 {
   65536
 }
 
-function __pull_at(c: __Conns, fd: i32, stream: h2.StreamId): i32 {
+function __pull_at(c: __Conns, fd: i32, stream: frame.StreamId): i32 {
   let i = 0;
   while i < c.pulls.len() {
     if c.pulls[i].fd == fd && c.pulls[i].stream.number == stream.number {
@@ -2455,7 +2455,7 @@ function __pull_at(c: __Conns, fd: i32, stream: h2.StreamId): i32 {
   -1
 }
 
-function __producer_at(c: __Conns, fd: i32, stream: h2.StreamId): i32 {
+function __producer_at(c: __Conns, fd: i32, stream: frame.StreamId): i32 {
   let i = 0;
   while i < c.producers.len() {
     if c.producers[i].fd == fd && c.producers[i].stream.number == stream.number {
@@ -2531,7 +2531,7 @@ function __h2_body_next(body: __H2Body, fd: i32): Option[u8[]] {
   }
 }
 
-function __h2_arrived(own c: __Conns, fd: i32, sid: h2.StreamId, bytes: u8[]): own __Conns {
+function __h2_arrived(own c: __Conns, fd: i32, sid: frame.StreamId, bytes: u8[]): own __Conns {
   let pi: i32 = __pull_at(c, fd, sid);
   if pi < 0 {
     return c;
@@ -2541,7 +2541,7 @@ function __h2_arrived(own c: __Conns, fd: i32, sid: h2.StreamId, bytes: u8[]): o
   c
 }
 
-function __h2_body_ended(own c: __Conns, fd: i32, sid: h2.StreamId): own __Conns {
+function __h2_body_ended(own c: __Conns, fd: i32, sid: frame.StreamId): own __Conns {
   let pi: i32 = __pull_at(c, fd, sid);
   if pi < 0 {
     return c;
@@ -2558,7 +2558,7 @@ function __pull_tidied(own c: __Conns, pi: i32): own __Conns {
   c
 }
 
-function __h2_responded(own a: __H2Answered, at: i32, sid: h2.StreamId): own __H2Answered {
+function __h2_responded(own a: __H2Answered, at: i32, sid: frame.StreamId): own __H2Answered {
   let pi = __pull_at(a.conns, a.conns.fds[at], sid);
   if pi < 0 {
     return a;
@@ -2568,11 +2568,11 @@ function __h2_responded(own a: __H2Answered, at: i32, sid: h2.StreamId): own __H
 }
 ```
 
-### `42 function __h2_stream_reset(c: __Conns, fd: i32, sid: h2.StreamId): __Conns`
+### `42 function __h2_stream_reset(c: __Conns, fd: i32, sid: frame.StreamId): __Conns`
 
 ```fern
-<<42 function __h2_stream_reset(c: __Conns, fd: i32, sid: h2.StreamId): __Conns>>=
-function __h2_stream_reset(own c: __Conns, fd: i32, sid: h2.StreamId): own __Conns {
+<<42 function __h2_stream_reset(c: __Conns, fd: i32, sid: frame.StreamId): __Conns>>=
+function __h2_stream_reset(own c: __Conns, fd: i32, sid: frame.StreamId): own __Conns {
   let pi = __pull_at(c, fd, sid);
   if pi >= 0 {
     let body = c.pulls[pi].body;
@@ -2587,7 +2587,7 @@ function __h2_stream_reset(own c: __Conns, fd: i32, sid: h2.StreamId): own __Con
   c
 }
 
-function __h2_streamed[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, sid: h2.StreamId, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
+function __h2_streamed[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, sid: frame.StreamId, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
   let empty: u8[] = [];
   let no_fault: Option[StreamFault] = None;
   let body = __H2Body { data: cell_new(empty), ended: cell_new(0), consumed: cell_new(0), fault: cell_new(no_fault), done: cell_new(false) };
@@ -2606,7 +2606,7 @@ function __joined(a: u8[], b: u8[]): u8[] {
   a.concat(b)
 }
 
-function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: h2.StreamId, resp: HttpResponse): own __H2Answered {
+function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: frame.StreamId, resp: HttpResponse): own __H2Answered {
   resp = __with_alt_svc(a.conns, resp);
   let conn = a.conn;
   conn = conn.with_date(a.conns.date);
@@ -2627,7 +2627,7 @@ function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
   }
 }
 
-function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: h2.StreamId): own __H2Answered {
+function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: frame.StreamId): own __H2Answered {
   while true {
     let fd = a.conns.fds[at];
     let pi = __producer_at(a.conns, fd, sid);
@@ -2685,7 +2685,7 @@ function __h2_producer_failed(own a: __H2Answered, at: i32, pi: i32): own __H2An
 
 ```fern
 <<43 function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, t: ...>>=
-function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, stream: h2.StreamId, t: async.Task[Option[u8[]]], wake: async.Wake, opts: Config): (__Conns, __Flights) {
+function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, stream: frame.StreamId, t: async.Task[Option[u8[]]], wake: async.Wake, opts: Config): (__Conns, __Flights) {
   let at = __conns_index(c, fl.fd);
   let pi = __producer_at(c, fl.fd, stream);
   if at < 0 || pi < 0 {
@@ -2734,7 +2734,7 @@ function __h2_more[D: async.Driver](drv: D, own a: __H2Answered, at: i32): own _
     return a;
   }
   let fd = a.conns.fds[at];
-  let streams: h2.StreamId[] = [];
+  let streams: frame.StreamId[] = [];
   for p in a.conns.producers {
     if p.fd == fd && !p.running {
       streams = streams.append(p.stream);
@@ -2771,7 +2771,7 @@ function __h2_answered[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answere
   a
 }
 
-function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, stream: h2.StreamId, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
+function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered, at: i32, stream: frame.StreamId, req: HttpRequest, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop): own __H2Answered {
   let conns = a.conns;
   conns = __serve_started(conns, at);
   match __serve_start(handler, lent.host, req, "HTTP/2", true, Idle, opts, stop) {
@@ -2786,7 +2786,7 @@ function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered
   }
 }
 
-function __h2_answer[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, at: i32, fl: __Flight, stream: h2.StreamId, resp: HttpResponse, opts: Config): (__Conns, __Flights) {
+function __h2_answer[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, at: i32, fl: __Flight, stream: frame.StreamId, resp: HttpResponse, opts: Config): (__Conns, __Flights) {
   match c.framing[at] {
     Http2(conn) => {
       c = __serve_count_from(c, fl.method, resp.status, fl.since);
@@ -3970,7 +3970,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
 <<57 struct __Flight>>=
 // What carries the answer of a request: the connection `fd` itself, a stream
 // of that connection, or a stream of the QUIC connection with this serial.
-enum __Carrier { Alone, OnH2(h2.StreamId), OnH3(i32, frames.StreamId) }
+enum __Carrier { Alone, OnH2(frame.StreamId), OnH3(i32, frames.StreamId) }
 
 struct __Flight { job: __Job, wait: async.Wait, fd: i32, set: i32[], due: i64, method: string, version: string, kept: bool, behind: __Behind, body: Option[__Body], idle: i64, ends: i64, carrier: __Carrier, since: i64, grpc: bool }
 

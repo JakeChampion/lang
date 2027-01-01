@@ -36,12 +36,13 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	src = strings.Replace(src, async, "import \"std/errno\";\nimport \"std/platform\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
-	// net.udp_socket_with has other parameters than its builtin.
-	const bind = "udp_bind_with("
-	if !strings.Contains(src, bind) {
-		t.Fatal("std/serve's UDP listener changed; update its bounded census fixture")
+	// These std/net functions have other parameters or results than their builtins.
+	for _, builtin := range []string{"udp_bind_with", "tcp_accept_with", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
+		if !strings.Contains(src, builtin+"(") {
+			t.Fatalf("std/serve no longer calls %s; update its bounded census fixture", builtin)
+		}
+		src = strings.ReplaceAll(src, builtin+"(", "census_"+builtin+"(")
 	}
-	src = strings.ReplaceAll(src, bind, "census_udp_bind(")
 	src = StdlibAsProgram(t, src)
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
@@ -92,9 +93,25 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "\n  (conns, flights, completed)\n}", 1)
-	return src[:start] + body + burst + src[end:] + UdpCalls + `
-function census_udp_bind(ip: u8[], port: i32, shared: bool): Socket {
-    return udp_open(net.udp_socket_with(udp_address(ip, port), shared));
+	return src[:start] + body + burst + src[end:] + NetCalls + `
+function census_udp_bind_with(ip: u8[], port: i32, shared: bool): Socket {
+    return net_open(net.udp_socket_with(net_address(ip, port), shared));
+}
+function census_tcp_accept_with(listener: Socket, nonblocking: bool): Socket {
+    return net_open(net.accept_with(listener, nonblocking));
+}
+function census_tcp_send_buf(s: Socket, b: usize, from: i32): i32 {
+    return net_count(net.write_buf(s, b, from));
+}
+function census_tcp_sendfile(s: Socket, fd: i32, max: i32): i32 {
+    return net_count(net.send_file(s, fd, max));
+}
+function census_tcp_socket_ctl(s: Socket, op: i32, arg: i32): i32 {
+    if (op == 1) { return net_done(net.set_nodelay(s, arg != 0)); }
+    if (op == 3) { return net_done(net.set_nonblocking(s, arg != 0)); }
+    if (op == 6) { return net_count(net.send_queue(s)); }
+    assert(op == 8);
+    return net_done(net.steer_by_cpu(s));
 }
 function census_millis_timeout(ms: i32): Option[time.Duration] {
     if (ms < 0) { return None; }
