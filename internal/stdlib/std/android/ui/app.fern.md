@@ -85,13 +85,18 @@ function italic_weights(): i32[] {
   [400, 700]
 }
 
-// The sans-serif fonts of the system.
-function system_fonts(ctx: android.App): text.Fonts {
+// The sans-serif fonts of the system, with its fixed-width font when `fixed`
+// is true.
+function system_fonts(ctx: android.App, fixed: bool): text.Fonts {
   let fs = text.system_with_italics(ctx, "sans-serif", weights(), italic_weights());
-  if fs.faces.len() > 0 {
+  if fs.faces.len() == 0 {
+    fs = text.system_with_italics(ctx, "Roboto", weights(), italic_weights());
+  }
+  if !fixed {
     return fs;
   }
-  text.system_with_italics(ctx, "Roboto", weights(), italic_weights())
+  let mono = text.system(ctx, "monospace", [400, 700]);
+  fs.with_fixed(mono.faces, mono.weights)
 }
 
 // `under` gives the picture that an app draws under its screen: the
@@ -179,7 +184,7 @@ pub function run[S, M](ctx: android.App, own state: S, p: ui.Program[S, M]): S {
 // the GPU draws.
 pub function run_over[S, M](ctx: android.App, own state: S, p: ui.Program[S, M], under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): S {
   let dev = device(ctx, under);
-  let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx), dev);
+  let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx, p.fixed), dev);
   let last = android.run(ctx, first, (own s: ui.Shell[S, M], e: android.Event): ui.Shell[S, M] => ui.step(s, p, e), (s: ui.Shell[S, M]): i32 => ui.wait(s, p));
   last.app
 }
