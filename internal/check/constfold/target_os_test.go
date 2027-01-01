@@ -46,6 +46,29 @@ function main(): i32 {
 	}
 }
 
+func TestFoldWithLeavesALocalNamedLikeATargetBuiltin(t *testing.T) {
+	prog, err := parser.Parse(`function f(target_arch: () => string): string {
+    let out: string = target_arch();
+    if (out == "x") {
+        function target_os(): string { return "mine"; }
+        out = target_os();
+    }
+    return target_os();
+}`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if err := FoldWith(prog, Inputs{TargetOS: "darwin", TargetArch: "arm64"}); err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	if left := targetOSCalls(prog); left != 1 {
+		t.Errorf("%d target_os() calls are left, want the call of the local function only", left)
+	}
+	if left := targetArchCalls(prog); left != 1 {
+		t.Errorf("%d target_arch() calls are left, want the call of the parameter", left)
+	}
+}
+
 func TestFoldWithoutTargetLeavesTargetOS(t *testing.T) {
 	prog, err := parser.Parse(`function os(): string { return target_os(); }`)
 	if err != nil {
