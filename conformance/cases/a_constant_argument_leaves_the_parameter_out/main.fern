@@ -1,0 +1,170 @@
+import "std/string";
+
+// Each call gives the same value.
+@noinline
+function scaled(x: i32, m: i32): i32 {
+  if m == 1 {
+    return x * 3;
+  }
+  let t = 0;
+  for i in 0..x {
+    t += i * m;
+  }
+  t
+}
+
+// The second value comes after a call that ends the first walk of main.
+@noinline
+function two(x: i32, m: i32): i32 {
+  if m == 1 { x + 1 } else { x - m }
+}
+
+// A function value passes a value that no call names.
+@noinline
+function taken(x: i32, flag: bool): i32 {
+  if flag { x + 7 } else { x - 7 }
+}
+
+@noinline
+function apply(f: (i32, bool) => i32, x: i32): i32 {
+  f(x, false)
+}
+
+// The recursive call gives the parameter on.
+@noinline
+function down(n: i32, step: i32, acc: i32): i32 {
+  if n <= 0 {
+    return acc;
+  }
+  let rest = down(n - step, step, acc + 1);
+  rest + step
+}
+
+// The loop of a self tail call gives the parameter another value.
+@noinline
+function steps(n: i32, step: i32, acc: i32): i32 {
+  if n <= 0 {
+    return acc;
+  }
+  steps(n - step, if step == 1 { 2 } else { 1 }, acc * 2 + step)
+}
+
+// The loop of a self tail call gives the other parameters on.
+@noinline
+function summed(xs: i32[], i: i32, by: i32, acc: i32): i32 {
+  if i >= xs.len() {
+    return acc;
+  }
+  summed(xs, i + 1, by, acc + xs[i] * by)
+}
+
+trait Shape {
+  function (self: Self) size(double: bool): i32;
+}
+
+struct Options { level: i32, strict: bool }
+
+// Each record has the same fields, so each read of them gives a constant.
+@noinline
+function checked(o: Options, xs: i32[]): i32 {
+  let t = 0;
+  for x in xs {
+    if o.strict && x > o.level {
+      return -1;
+    }
+    t += x + o.level;
+  }
+  t
+}
+
+struct Dot { r: i32 }
+
+struct Box { w: i32, h: i32 }
+
+impl Shape for Dot {
+  @noinline
+  function (self: Self) size(double: bool): i32 {
+    if double { self.r * 2 } else { self.r }
+  }
+}
+
+impl Shape for Box {
+  @noinline
+  function (self: Self) size(double: bool): i32 {
+    if double { self.w * self.h * 2 } else { self.w * self.h }
+  }
+}
+
+@noinline
+function measure(s: dyn Shape): i32 {
+  s.size(false)
+}
+
+// The result is a view of an argument.
+@noinline
+function first(s: str, skip: bool, n: i32): str {
+  if skip {
+    return s.drop(1).take(n);
+  }
+  s.take(n)
+}
+
+// Two functions give each other the parameter.
+@noinline
+function even(n: i32, yes: i32, no: i32): i32 {
+  if n == 0 { yes } else { odd(n - 1, yes, no) }
+}
+
+@noinline
+function odd(n: i32, yes: i32, no: i32): i32 {
+  if n == 0 { no } else { even(n - 1, yes, no) }
+}
+
+@noinline
+function pick[T](a: T, b: T, left: bool): T {
+  if left { a } else { b }
+}
+
+// A wide constant is not an i32.
+@noinline
+function wide(n: i32, k: i64): i64 {
+  if k == 5000000000i64 { n as i64 } else { k }
+}
+
+// The constant comes from a call that always gives it.
+@noinline
+function level(n: i32): i32 {
+  if n > 100 { 4 } else { 4 }
+}
+
+@noinline
+function packed(n: i32, level: i32): i32 {
+  if level > 6 {
+    return n * 100;
+  }
+  n + level
+}
+
+function main(): i32 {
+  let n = args().len() - args().len() + 5;
+  print(scaled(n, 1).to_string() + " " + scaled(n + 4, 1).to_string());
+  print(two(n, 1).to_string() + " " + two(n, 2).to_string() + " " + two(n, 9).to_string());
+  print(taken(n, true).to_string() + " " + apply(taken, n).to_string());
+  print(down(n, 2, 0).to_string() + " " + down(n * 3, 2, 10).to_string());
+  print(steps(n * 2, 1, 0).to_string());
+  print(summed([1, 2, 3, n], 0, 3, 0).to_string());
+  print(checked(Options { level: 3, strict: false }, [n, 9]).to_string());
+  let shapes: (dyn Shape)[] = [Dot { r: n }, Box { w: n, h: 2 }];
+  let total = Dot { r: 3 }.size(true) + Box { w: 3, h: n }.size(true);
+  for s in shapes {
+    total = total * 10 + measure(s);
+  }
+  print(total.to_string());
+  let text = "abcdef" + n.to_string();
+  print(first(text, true, n).to_owned() + " " + first(text, true, 2).to_owned());
+  print(even(n, 11, 22).to_string() + " " + odd(n, 11, 22).to_string());
+  print(pick(n, 3, true).to_string() + " " + pick("left", "right", false) + " " + pick("l" + n.to_string(), "r", false));
+  print(wide(n, 5000000000i64).to_string() + " " + wide(n + 1, 5000000000i64).to_string());
+  print(packed(n, level(n)).to_string());
+  0
+}

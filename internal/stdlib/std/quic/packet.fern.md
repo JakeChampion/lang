@@ -40,7 +40,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 pub struct Unprotected>>
 
-<<13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError]>>
+<<13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: Option[i64]): Result[Unprotected, PacketError]>>
 
 <<14 pub struct Long>>
 
@@ -219,8 +219,13 @@ pub function pn_len(pn: i64, largest_acked: Option[i64]): i32 {
   4
 }
 
-pub function decode_pn(largest: i64, truncated: i64, bits: i32): i64 {
-  let expected = largest + 1;
+// The packet number whose low `bits` bits are `truncated`. `largest` is the
+// largest packet number that arrived in the space.
+pub function decode_pn(largest: Option[i64], truncated: i64, bits: i32): i64 {
+  let expected = match largest {
+    Some(pn) => pn + 1,
+    None => 0,
+  };
   let win = 1 as i64 << bits as i64;
   let hwin = win / 2;
   let candidate = expected - (expected & win - 1) | truncated;
@@ -505,11 +510,11 @@ function __open(k: Keys, pn: i64, own buf: u8[], n: i32): Option[u8[]] {
 pub struct Unprotected { header: u8[], body_at: i32, pn: i64, key_phase: bool, spin: bool, reserved_ok: bool }
 ```
 
-### `13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError]`
+### `13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: Option[i64]): Result[Unprotected, PacketError]`
 
 ```fern
-<<13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError]>>=
-pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError] {
+<<13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: Option[i64]): Result[Unprotected, PacketError]>>=
+pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: Option[i64]): Result[Unprotected, PacketError] {
   if h.pn_at + 4 + 16 > h.end {
     return Err(PacketTooShortToSample);
   }
@@ -556,7 +561,7 @@ pub function open_unprotected(datagram: [u8], h: Header, u: Unprotected, k: Keys
   }
 }
 
-pub function open(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Opened, PacketError] {
+pub function open(datagram: [u8], h: Header, k: Keys, largest: Option[i64]): Result[Opened, PacketError] {
   let u = unprotect(datagram, h, k, largest)?;
   open_unprotected(datagram, h, u, k)
 }

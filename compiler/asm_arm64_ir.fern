@@ -6631,7 +6631,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     fr = SsaFrame { ...fr, compact: total };
   }
   let fp_save = save - fr.compact;
-  let dbg = asmcore.dbg_vars(fn_label, alloc, r, formed.repl, if s.var_rows { seen_vals } else { [] }, seen_slots, ssa_dbg_locs(reg_of, fp_save, seen_vals.len() > 0), ssa.position_count(f));
+  let dbg = asmcore.dbg_vars(s.var_rows, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, fp_save, seen_vals.len() > 0), ssa.position_count(f));
   let early_homes = ssa_early_homes(f, fr, reg_of, s);
   let split = if !leaf && drop == 0 && !rtprofile.on(s.profile) { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
   let fr_early = SsaFrame { ...fr, frameless: true };

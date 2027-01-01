@@ -2712,6 +2712,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, methodTraitKey(fn), fn.Name, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, fn.Name)
 		}
+		if fn.MethodRecv != "" {
+			if c.methodDecls == nil {
+				c.methodDecls = map[string][]*ast.FuncDecl{}
+			}
+			c.methodDecls[fn.MethodSimpleName] = append(c.methodDecls[fn.MethodSimpleName], fn)
+		}
 		// A method's receiver is its first parameter once hoisted, as a second
 		// check of the same program sees it.
 		if fn.MethodRecv != "" && strings.HasPrefix(fn.Name, "__method_") && len(fn.Params) > 0 && fn.Params[0].Own {
@@ -6569,6 +6575,8 @@ type checker struct {
 	// typedJoinCalls holds each generic call of an open value that a typed
 	// value of a join settles, when a bad element of the join fails it.
 	typedJoinCalls map[*ast.Call]bool
+	// methodDecls holds the methods of each simple name.
+	methodDecls map[string][]*ast.FuncDecl
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -15772,7 +15780,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		openArg := c.openArrayArg == n
 		c.openArrayArg = nil
 		var elemExpected ast.Type
-		if at, ok := c.expectedType.(ast.ArrayType); ok {
+		switch at := c.expectedType.(type) {
+		case ast.ArrayType:
+			elemExpected = at.Elem
+		case ast.SliceType:
 			elemExpected = at.Elem
 		}
 		c.expectedType = nil
@@ -16915,6 +16926,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		argTypes := make([]ast.Type, len(n.Args))
 		var placeSub map[string]ast.Type
 		for i := range n.Args {
+			// An earlier argument binds what the expected type of the call leaves open.
+			for tp, bound := range sub {
+				if _, ok := hintSub[tp]; !ok {
+					hintSub[tp] = bound
+				}
+			}
 			if i == 0 || recvIsArg0 && i == 1 {
 				placeSub = maps.Clone(sub)
 			}
@@ -16948,7 +16965,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isCall && !containsParamType(pt) && c.mayLeaveTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
-					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
+					} else if !isCall && c.closedHere(pt) && c.givesOpenCall(n.Args[i], s) {
 						// It also binds those of a call that a value block argument gives.
 						c.expectedType = pt
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
@@ -16963,7 +16980,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
-					} else if _, isArray := pt.(ast.ArrayType); isArray {
+					} else if isArrayOrView(pt) {
 						// An array argument gives the parts that an earlier argument leaves open.
 						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !c.holdsOpenEnum(pt) {
 							c.expectedType = pt
@@ -17006,7 +17023,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, s)
+				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil

@@ -14494,7 +14494,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if canary > 0 {
     save = canary;
   }
-  let dbg = asmcore.dbg_vars(fn_label, alloc, r, formed.repl, if s.var_rows { seen_vals } else { [] }, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
+  let dbg = asmcore.dbg_vars(s.var_rows, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
   let epilogue = ssa_epilogue_for(saved);
   if leaf {
     epilogue = ssa_epilogue_mark();

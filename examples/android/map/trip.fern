@@ -8,41 +8,34 @@ import "std/math";
 import "std/option";
 import "./graph";
 import "./hierarchy";
+import "./modes";
 import "./roads";
 
-// The roads of a region, with the order of the nodes for cars.
-pub struct Ways { graph: graph.Graph, car: hierarchy.Hierarchy }
+// The roads of a region, with the order of the nodes for one way to travel.
+pub struct Ways { graph: graph.Graph, net: hierarchy.Hierarchy, who: modes.Profile }
 
-// The bit of an edge that is a part of a large net of roads for cars. A car
-// park behind a closed gate is not.
-pub const MAIN: i32 = 4096;
-
-// The least count of nodes of a large net.
+// The least count of nodes of a large net. A car park behind a closed gate is a
+// small net.
 const LARGE: i32 = 400;
 
-// The usual speed of a car on a road of a class, in km/h.
-const SPEEDS: i32[] = [105, 85, 55, 48, 40, 28, 10, 12];
-
-const LINK_SPEED: i32 = 45;
-
-// The time of a car on the edge `e`, in tenths of a second.
-function seconds(g: graph.Graph, e: i32): i32 {
+// The time on the edge `e`, in tenths of a second.
+function seconds(g: graph.Graph, e: i32, who: modes.Profile): i32 {
   let kind = g.kinds[e];
-  if (kind & (roads.CAR | roads.CAR_BACK)) == 0 {
+  if (kind & (who.ahead | who.back)) == 0 {
     return 1;
   }
-  let speed = if (kind & roads.LINK) != 0 { LINK_SPEED } else { SPEEDS[kind & 15] };
-  1 + (g.length(e) * 36.0 / (speed as f64)) as i32
+  let speed = if (kind & roads.LINK) != 0 { who.link } else { who.speeds[kind & 15] };
+  1 + (g.length(e) * 36.0 / speed) as i32
 }
 
-function ways_of(kind: i32): i32 {
-  (if (kind & roads.CAR) != 0 { hierarchy.UP } else { 0 }) | (if (kind & roads.CAR_BACK) != 0 { hierarchy.DOWN } else { 0 })
+function ways_of(kind: i32, who: modes.Profile): i32 {
+  (if (kind & who.ahead) != 0 { hierarchy.UP } else { 0 }) | (if (kind & who.back) != 0 { hierarchy.DOWN } else { 0 })
 }
 
-// The edges of each node, for cars.
+// The edges of each node, for one way to travel.
 struct Chains { first: i32[], next: i32[] }
 
-function chains(g: graph.Graph): Chains {
+function chains(g: graph.Graph, who: modes.Profile): Chains {
   let first: i32[] = [];
   for _n in g.xs {
     first = first.append(-1);
@@ -50,7 +43,7 @@ function chains(g: graph.Graph): Chains {
   let next: i32[] = [];
   for e in 0..g.from.len() {
     next = next.append(-1).append(-1);
-    if ways_of(g.kinds[e]) != 0 {
+    if ways_of(g.kinds[e], who) != 0 {
       next = next.with(2 * e, first[g.from[e]]);
       first = first.with(g.from[e], 2 * e);
       next = next.with(2 * e + 1, first[g.to[e]]);
@@ -60,16 +53,16 @@ function chains(g: graph.Graph): Chains {
   Chains { first: first, next: next }
 }
 
-// The node at the other end of the entry `i`, or None when a car cannot go
-// there. With `back`, the car comes from there.
-function (c: Chains) beyond(g: graph.Graph, i: i32, back: bool): Option[i32] {
+// The node at the other end of the entry `i`, or None when the person cannot go
+// there. With `back`, the person comes from there.
+function (c: Chains) beyond(g: graph.Graph, who: modes.Profile, i: i32, back: bool): Option[i32] {
   let e = i / 2;
   let way = if i % 2 == 0 != back { hierarchy.UP } else { hierarchy.DOWN };
-  if (ways_of(g.kinds[e]) & way) == 0 { None } else if i % 2 == 0 { Some(g.to[e]) } else { Some(g.from[e]) }
+  if (ways_of(g.kinds[e], who) & way) == 0 { None } else if i % 2 == 0 { Some(g.to[e]) } else { Some(g.from[e]) }
 }
 
 // The nodes in the order in which a walk over the roads leaves them.
-function leaving(g: graph.Graph, c: Chains): i32[] {
+function leaving(g: graph.Graph, who: modes.Profile, c: Chains): i32[] {
   let at = c.first.map((i: i32): i32 => i);
   let seen: bool[] = g.xs.map((x: i32): bool => false);
   let out: i32[] = [];
@@ -89,7 +82,7 @@ function leaving(g: graph.Graph, c: Chains): i32[] {
         continue;
       }
       at = at.with(v, c.next[i]);
-      if let Some(w) = c.beyond(g, i, false) {
+      if let Some(w) = c.beyond(g, who, i, false) {
         if !seen[w] {
           seen = seen.with(w, true);
           stack = stack.append(w);
@@ -100,11 +93,11 @@ function leaving(g: graph.Graph, c: Chains): i32[] {
   out
 }
 
-// The edges with the bit MAIN. In one net, a car can go from each node to each
+// The kinds of the edges with the bit `main`. In one net, a person can go from each node to each
 // other node and back (the method of Kosaraju).
-function with_nets(g: graph.Graph): i32[] {
-  let c = chains(g);
-  let order = leaving(g, c);
+function with_nets(g: graph.Graph, who: modes.Profile): i32[] {
+  let c = chains(g, who);
+  let order = leaving(g, who, c);
   let net: i32[] = g.xs.map((x: i32): i32 => -1);
   let sizes: i32[] = [];
   let stack: i32[] = [];
@@ -123,7 +116,7 @@ function with_nets(g: graph.Graph): i32[] {
       size += 1;
       let i = c.first[v];
       while i >= 0 {
-        if let Some(w) = c.beyond(g, i, true) {
+        if let Some(w) = c.beyond(g, who, i, true) {
           if net[w] < 0 {
             net = net.with(w, id);
             stack = stack.append(w);
@@ -134,36 +127,43 @@ function with_nets(g: graph.Graph): i32[] {
     }
     sizes = sizes.append(size);
   }
-  marked(g, net, sizes)
+  marked(g, who, net, sizes)
 }
 
-// The kinds of the edges, with MAIN for a way of a car inside one large net.
+// The kinds of the edges, with `main` for a way inside one large net.
 // `net` is the net of each node.
-function marked(g: graph.Graph, net: [i32], sizes: [i32]): i32[] {
+function marked(g: graph.Graph, who: modes.Profile, net: [i32], sizes: [i32]): i32[] {
   let out: i32[] = [];
   for e in 0..g.kinds.len() {
     let (a, b) = (net[g.from[e]], net[g.to[e]]);
-    out = out.append(if a >= 0 && a == b && sizes[a] >= LARGE && ways_of(g.kinds[e]) != 0 { g.kinds[e] | MAIN } else { g.kinds[e] });
+    out = out.append(if a >= 0 && a == b && sizes[a] >= LARGE && ways_of(g.kinds[e], who) != 0 { g.kinds[e] | who.main } else { g.kinds[e] });
   }
   out
 }
 
-// The roads with the order of their nodes.
-pub function ready(g: graph.Graph): Ways {
-  let whole = graph.Graph { ...g, kinds: with_nets(g) };
+// The roads with the large nets of each way to travel.
+pub function netted(own g: graph.Graph): graph.Graph {
+  let out = g;
+  for who in modes.profiles() {
+    out = graph.Graph { ...out, kinds: with_nets(out, who) };
+  }
+  out
+}
+
+// The order of the nodes for one way to travel.
+pub function order(g: graph.Graph, who: modes.Profile): hierarchy.Hierarchy {
   let ways: i32[] = [];
   let costs: i32[] = [];
-  for e in 0..whole.from.len() {
-    ways = ways.append(ways_of(whole.kinds[e]));
-    costs = costs.append(seconds(whole, e));
+  for e in 0..g.from.len() {
+    ways = ways.append(ways_of(g.kinds[e], who));
+    costs = costs.append(seconds(g, e, who));
   }
-  let car = hierarchy.build(whole.xs.len(), whole.from, whole.to, ways, costs);
-  Ways { graph: whole, car: car }
+  hierarchy.build(g.xs.len(), g.from, g.to, ways, costs)
 }
 
 // A place on a road: on the edge `edge`, after the part `part` of its length.
 // `far` is the distance in metres from the place that the person gave.
-// `heading` is the direction of a car that moves there, as an angle, 0 for the
+// `heading` is the direction of a person that moves there, as an angle, 0 for the
 // east and more to the right.
 pub struct Spot { edge: i32, part: f64, x: f64, y: f64, far: f64, heading: Option[f64] }
 
@@ -211,11 +211,11 @@ pub function spots(g: graph.Graph, x: f64, y: f64, who: i32, most: f64): Spot[] 
   out
 }
 
-// The nearest place on a road for cars, or None.
-pub function nearest(g: graph.Graph, x: f64, y: f64): Option[Spot] {
+// The nearest place on a road for the person, or None.
+pub function nearest(g: graph.Graph, who: modes.Profile, x: f64, y: f64): Option[Spot] {
   for most in [60.0, 400.0, 3000.0] {
     let best: Option[Spot] = None;
-    for s in spots(g, x, y, MAIN, most) {
+    for s in spots(g, x, y, who.main, most) {
       if s.far < best.map((b: Spot): f64 => b.far).unwrap_or(1.0e18) {
         best = Some(s);
       }
@@ -242,45 +242,44 @@ pub function heading(g: graph.Graph, s: Spot): f64 {
   angle
 }
 
-// One edge of a trip. With `back`, the car goes from its last node to its
+// One edge of a trip. With `back`, the person goes from its last node to its
 // first.
 pub struct Leg { edge: i32, back: bool }
 
-// The time in tenths of a second that a car needs to turn back.
-const BACK: i32 = 600;
-
-// The time to turn back, when the car at `s` moves and the trip starts in the
+// The time to turn back, when the person at `s` moves and the trip starts in the
 // other direction.
-function against(g: graph.Graph, s: Spot, back: bool): i32 {
+function against(w: Ways, s: Spot, back: bool): i32 {
   match s.heading {
-    Some(h) => if (h - heading(g, s)).cos() < 0.0 != back { BACK } else { 0 },
+    Some(h) => if (h - heading(w.graph, s)).cos() < 0.0 != back { w.who.turn } else { 0 },
     None => 0,
   }
 }
 
-// The gates of a place. With `leave` the car starts at the place, and without it
-// the car comes to the place.
-function gates(g: graph.Graph, s: Spot, leave: bool): hierarchy.Gate[] {
-  let (ways, cost) = (ways_of(g.kinds[s.edge]), seconds(g, s.edge) as f64);
+// The gates of a place. With `leave` the person starts at the place, and without it
+// the person comes to the place.
+function gates(w: Ways, s: Spot, leave: bool): hierarchy.Gate[] {
+  let g = w.graph;
+  let (ways, cost) = (ways_of(g.kinds[s.edge], w.who), seconds(g, s.edge, w.who) as f64);
   let to_end = hierarchy.Gate { node: g.to[s.edge], cost: (cost * (1.0 - s.part)) as i32 };
   let to_start = hierarchy.Gate { node: g.from[s.edge], cost: (cost * s.part) as i32 };
   let out: hierarchy.Gate[] = [];
   if (ways & hierarchy.UP) != 0 {
-    out = out.append(if leave { hierarchy.Gate { ...to_end, cost: to_end.cost + against(g, s, false) } } else { to_start });
+    out = out.append(if leave { hierarchy.Gate { ...to_end, cost: to_end.cost + against(w, s, false) } } else { to_start });
   }
   if (ways & hierarchy.DOWN) != 0 {
-    out = out.append(if leave { hierarchy.Gate { ...to_start, cost: to_start.cost + against(g, s, true) } } else { to_end });
+    out = out.append(if leave { hierarchy.Gate { ...to_start, cost: to_start.cost + against(w, s, true) } } else { to_end });
   }
   out
 }
 
 // The time of the way on one edge, or `hierarchy.FAR`.
-function straight(g: graph.Graph, a: Spot, b: Spot): i32 {
+function straight(w: Ways, a: Spot, b: Spot): i32 {
+  let g = w.graph;
   let way = if b.part >= a.part { hierarchy.UP } else { hierarchy.DOWN };
-  if a.edge != b.edge || (ways_of(g.kinds[a.edge]) & way) == 0 {
+  if a.edge != b.edge || (ways_of(g.kinds[a.edge], w.who) & way) == 0 {
     return hierarchy.FAR;
   }
-  ((b.part - a.part).abs() * (seconds(g, a.edge) as f64)) as i32 + against(g, a, b.part < a.part)
+  ((b.part - a.part).abs() * (seconds(g, a.edge, w.who) as f64)) as i32 + against(w, a, b.part < a.part)
 }
 
 // The route and an edge meet at the node `here` of the edge. Of an edge that is
@@ -293,8 +292,8 @@ function meets(node: i32, here: i32, there: i32, nearer: bool): bool {
 // and the last one are only in part on the trip.
 pub function legs(w: Ways, a: Spot, b: Spot): Option[(Leg[], i32)] {
   let g = w.graph;
-  let near = straight(g, a, b);
-  let found = w.car.route(gates(g, a, true), gates(g, b, false));
+  let near = straight(w, a, b);
+  let found = w.net.route(gates(w, a, true), gates(w, b, false));
   let around = match found {
     Some(f) => f.cost,
     None => hierarchy.FAR,

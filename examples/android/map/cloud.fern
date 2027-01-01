@@ -1,0 +1,342 @@
+// The tiles of a server on the internet. The map asks for the tiles that its
+// window needs, and workers get them. Each tile is a file of its own in a
+// directory, so the map reads it again with no network.
+import "core/cmp";
+import "core/map";
+import "std/array";
+import "std/clock";
+import "std/fetch";
+import "std/filesystem";
+import "std/http";
+import "std/i32";
+import "std/i64";
+import "std/json";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/time";
+import "std/utf8";
+import "std/worker";
+import "./camera";
+
+// The deepest level of the server.
+pub const DEEPEST: i32 = 14;
+
+// The most bytes of one tile, and of all the tiles on the phone.
+const MOST: i32 = 16777216;
+
+const ROOM: i64 = 268435456i64;
+
+// The ms from one look at the workers to the next.
+const LOOK: i32 = 40;
+
+const TIDY: string = "tidy";
+
+// The time in ns with no request after one that failed.
+const PAUSE: i64 = 10000000000i64;
+
+// The seconds after which the address of the tiles is old.
+const FRESH: i64 = 86400i64;
+
+// The names of the makers of the data.
+pub const CREDIT: string = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
+
+// `here` tells for a key if the file of the tile is on the phone. `wanted` has
+// the tiles that the last frame needs, the most important first. `until` is the
+// end of a pause, or 0. `tidy` is true until a worker has the work to free old
+// tiles.
+struct State { here: Map[i64, bool], wanted: camera.Tile[], until: i64, tidy: bool, on: bool }
+
+// The tiles on the phone and those that the map needs. `url` has the TileJSON of
+// the server, and `dir` the files of the tiles.
+pub struct Cloud { state: Cell[State], url: string, dir: string, now: () => i64 }
+
+function empty(): State {
+  State { here: map_new(8), wanted: [], until: 0i64, tidy: false, on: false }
+}
+
+pub function new(url: string, dir: string, now: () => i64): Cloud {
+  Cloud { state: cell_new(State { here: map_new(256), wanted: [], until: 0i64, tidy: true, on: true }), url: url, dir: dir, now: now }
+}
+
+// Permits requests to the server, or stops them. The tiles on the phone stay.
+pub function allow(c: Cloud, on: bool): () {
+  let s = c.state.replace(empty());
+  c.state.set(State { ...s, on: on, until: 0i64, wanted: [] });
+}
+
+function path_of(dir: string, name: string): string {
+  dir + "/" + name + ".mvt"
+}
+
+function name_of(t: camera.Tile): string {
+  f"{t.z}-{t.x}-{t.y}"
+}
+
+// Whether the phone has the tile.
+pub function has(c: Cloud, t: camera.Tile): bool {
+  if t.z > DEEPEST {
+    return false;
+  }
+  if let Some(known) = c.state.get().here.get(t.key()) {
+    return known;
+  }
+  let there = filesystem.metadata(path_of(c.dir, name_of(t))).is_ok();
+  let s = c.state.replace(empty());
+  c.state.set(State { ...s, here: s.here.insert(t.key(), there) });
+  there
+}
+
+// The bytes of a tile that the phone has. When the system removed the file, the
+// next frame asks for it again.
+pub function read(c: Cloud, t: camera.Tile): Option[u8[]] {
+  let data = filesystem.read_bytes(path_of(c.dir, name_of(t))).ok();
+  if data.is_none() {
+    let s = c.state.replace(empty());
+    c.state.set(State { ...s, here: s.here.insert(t.key(), false) });
+  }
+  data
+}
+
+// Asks for these tiles in place of those of the last call. A tile that a worker
+// gets now still comes.
+pub function want(c: Cloud, ts: camera.Tile[]): () {
+  let s = c.state.replace(empty());
+  c.state.set(if s.on { State { ...s, wanted: ts } } else { s });
+}
+
+// A worker with one connection, and the key of the tile that it gets. The key is
+// -1 for other work.
+struct Line { service: worker.Service, key: Option[i64] }
+
+// The workers, one for each connection that OpenFreeMap permits.
+pub struct Crew { a: Line, b: Line, c: Line, d: Line }
+
+function line(c: Cloud): own Line {
+  let (url, dir) = (c.url, c.dir);
+  Line { service: worker.service((): own Net => net(url, dir), (own n: Net, request: u8[], out: worker.Outbox): own Net => n.served(utf8.from_bytes_lossy(request), out)), key: None }
+}
+
+// Starts the workers. Each one has a copy of the memory of the app, so this is
+// for the start of the app, while it is small.
+pub function crew(c: Cloud): own Crew {
+  Crew { a: line(c), b: line(c), c: line(c), d: line(c) }
+}
+
+// Takes the tiles that came, and gives the idle workers their next ones. True
+// when the map must draw again.
+pub function (own w: Crew) worked(c: Cloud): own (Crew, bool) {
+  let Crew { a, b, c: third, d } = w;
+  let (a1, k1, r1) = a.polled(c);
+  let (b1, k2, r2) = b.polled(c);
+  let (c1, k3, r3) = third.polled(c);
+  let (d1, k4, r4) = d.polled(c);
+  let s = c.state.get();
+  // The frame after a pause asks for its tiles again.
+  let again = s.until != 0i64 && s.until <= c.now();
+  if again {
+    let old = c.state.replace(empty());
+    c.state.set(State { ...old, until: 0i64 });
+  }
+  let busy = [k1, k2, k3, k4];
+  let (a2, n1) = a1.fed(c, busy);
+  let (b2, n2) = b1.fed(c, n1);
+  let (c2, n3) = c1.fed(c, n2);
+  let (d2, _) = d1.fed(c, n3);
+  (Crew { a: a2, b: b2, c: c2, d: d2 }, r1 || r2 || r3 || r4 || again && s.on)
+}
+
+// The next work of an idle worker. `busy` has the keys that the workers have.
+function next(c: Cloud, busy: i64[]): Option[(string, i64)] {
+  let s = c.state.replace(empty());
+  if s.until != 0i64 || !s.on {
+    c.state.set(s);
+    return None;
+  }
+  let State { here, wanted, until, tidy, on } = s;
+  let out: Option[(string, i64)] = None;
+  let k = 0;
+  while out.is_none() && k < wanted.len() {
+    let key = wanted[k].key();
+    if !busy.contains(key) && !here.get(key).unwrap_or(false) {
+      out = Some((name_of(wanted[k]), key));
+    }
+    k += 1;
+  }
+  // The old tiles go away when the network gives new ones.
+  if out.is_none() && tidy && here.len() > 0 {
+    out = Some((TIDY, -1i64));
+    tidy = false;
+  }
+  c.state.set(State { here: here, wanted: wanted.drop(k), until: until, tidy: tidy, on: on });
+  out
+}
+
+function (own l: Line) fed(c: Cloud, busy: i64[]): own (Line, i64[]) {
+  let Line { service, key } = l;
+  if service.busy() {
+    return (Line { service: service, key: key }, busy);
+  }
+  match next(c, busy) {
+    Some((name, k)) => (Line { service: service.request(name.bytes()), key: Some(k) }, busy.append(k)),
+    None => (Line { service: service, key: None }, busy),
+  }
+}
+
+// Notes that the tile with the key is there, or starts a pause.
+function noted(c: Cloud, key: i64, ok: bool): () {
+  let s = c.state.replace(empty());
+  let State { here, wanted, until, tidy, on } = s;
+  c.state.set(State { here: if ok { here.insert(key, true) } else { here }, wanted: wanted, until: if ok { until } else { c.now() + PAUSE }, tidy: tidy, on: on });
+}
+
+// The line after its events, its key or -1, and whether a tile came.
+function (own l: Line) polled(c: Cloud): own (Line, i64, bool) {
+  let Line { service, key } = l;
+  let k = key.unwrap_or(-1i64);
+  let ok = false;
+  while service.busy() {
+    let (after, e) = service.poll();
+    service = after;
+    match e {
+      worker.Part(p) => {
+        ok = p.len() == 1 && p[0] == 1u8;
+      },
+      worker.Nothing => {
+        return (Line { service: service, key: key }, k, false);
+      },
+      worker.End => {
+        if k >= 0i64 {
+          noted(c, k, ok);
+        }
+        return (Line { service: service, key: None }, -1i64, ok);
+      },
+      worker.Gone(_) => {
+        if k >= 0i64 {
+          noted(c, k, false);
+        }
+        return (line(c), -1i64, false);
+      }
+    }
+  }
+  (Line { service: service, key: None }, -1i64, false)
+}
+
+// The ms until the next call of `worked`, or -1 when there is no work.
+pub function (w: Crew) wait(c: Cloud): i32 {
+  let s = c.state.get();
+  if w.a.service.busy() || w.b.service.busy() || w.c.service.busy() || w.d.service.busy() {
+    return LOOK;
+  }
+  if !s.on {
+    return -1;
+  }
+  if s.until != 0i64 { ((s.until - c.now()) / 1000000i64).max(LOOK as i64) as i32 } else if s.wanted.len() > 0 { 1 } else { -1 }
+}
+
+// The rest of this module is the work of a worker.
+
+// `template` is the address of a tile, or "" before the first request.
+struct Net { url: string, dir: string, sockets: fetch.Sockets, template: string }
+
+function net(url: string, dir: string): own Net {
+  Net { url: url, dir: dir, sockets: fetch.sockets(), template: "" }
+}
+
+function (n: Net) get(url: string): Option[u8[]] {
+  let seconds = (s: i64): time.Duration => time.duration_seconds(s);
+  let policy = fetch.Policy { ...fetch.public_policy(), public_only: false };
+  let req = fetch.get(url).with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_timeouts(fetch.Timeouts { connect: seconds(10i64), inactivity: seconds(15i64), total: seconds(40i64) });
+  let r = fetch.send_on(n.sockets, req, policy).ok()?;
+  match r.status {
+    200 => Some(r.body.bytes()),
+    // The server has nothing at this place.
+    204 | 404 => Some([]),
+    _ => None,
+  }
+}
+
+// The address of the tiles from a TileJSON.
+function template_in(text: string): Option[string] {
+  let d = json.parse_document(text).ok()?;
+  d.as_string(d.at(d.get(d.root(), "tiles")?, 0)?)
+}
+
+// The worker with the address of the tiles. The address has the day of the data
+// in it, so the app asks for it each day, and it uses the old one when no answer
+// comes.
+function (own n: Net) ready(): Net {
+  if n.template != "" {
+    return n;
+  }
+  let file = n.dir + "/source.json";
+  let age = filesystem.metadata(file).map((m: FileStat): i64 => clock.unix_millis() / 1000i64 - m.mtime).unwrap_or(FRESH);
+  let old = filesystem.read(file).unwrap_or("");
+  if age >= 0i64 && age < FRESH {
+    if let Some(t) = template_in(old) {
+      return Net { ...n, template: t };
+    }
+  }
+  let text = utf8.from_bytes_lossy(n.get(n.url).unwrap_or([]));
+  let Some(t) = template_in(text) else {
+    return Net { ...n, template: template_in(old).unwrap_or("") };
+  };
+  let _ = put(n.dir, "source.json", text.bytes());
+  Net { ...n, template: t }
+}
+
+// Writes a file as a whole or not at all. Two workers can write the same file.
+function put(dir: string, name: string, data: u8[]): bool {
+  let _ = filesystem.make_directories(dir);
+  let part = f"{dir}/{name}.{clock.monotonic_nanos()}.part";
+  let done = filesystem.write_bytes(part, data).is_ok() && filesystem.replace(part, dir + "/" + name).is_ok();
+  if !done {
+    let _ = filesystem.remove(part);
+  }
+  done
+}
+
+function (own n: Net) served(request: string, out: worker.Outbox): own Net {
+  if request == TIDY {
+    tidied(n.dir, ROOM);
+    return n;
+  }
+  let next = n.ready();
+  let ok = next.kept(request);
+  let _ = out.emit([if ok { 1u8 } else { 0u8 }]);
+  next
+}
+
+// Gets the tile with the name `name` into its file.
+function (n: Net) kept(name: string): bool {
+  let p = name.split("-");
+  if n.template == "" || p.len() != 3 {
+    return false;
+  }
+  let Some(data) = n.get(n.template.replace("{z}", p[0]).replace("{x}", p[1]).replace("{y}", p[2])) else {
+    return false;
+  };
+  put(n.dir, name + ".mvt", data)
+}
+
+// Removes the oldest files of the directory until the rest has at most `room`
+// bytes.
+pub function tidied(dir: string, room: i64): () {
+  let all: (i64, i64, string)[] = [];
+  let sum = 0i64;
+  for name in filesystem.entries(dir).unwrap_or([]) {
+    if let Ok(m) = filesystem.metadata(dir + "/" + name) {
+      if name.ends_with(".mvt") || name.ends_with(".part") && clock.unix_millis() / 1000i64 - m.mtime > FRESH {
+        all = all.append((m.mtime, m.size, name));
+        sum += m.size;
+      }
+    }
+  }
+  for f in cmp.sort_by(all, (a: (i64, i64, string), b: (i64, i64, string)): i32 => if a.0 < b.0 { -1 } else if a.0 > b.0 { 1 } else { 0 }) {
+    if sum <= room {
+      return;
+    }
+    let _ = filesystem.remove(dir + "/" + f.2);
+    sum -= f.1;
+  }
+}

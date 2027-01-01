@@ -621,6 +621,8 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
 | Four functions stop before they make a closure or walk a body when the answer is empty | `compiler/drivers/checker_check_run.fern` | 65,649,134,349 | 65,266,097,590 | -0.58% |
 | The same change | The program that imports `std/fetch` | 44,493,810,934 | 44,378,741,744 | -0.26% |
+| The certifier finds the reads of a load in an index, and not in a scan of the body for each store | The program that imports `std/fetch` | 44,444,502,284 | 43,833,731,793 | -1.37% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,001,904,688 | 65,992,901,065 | -0.01% |
 
 Negative results:
 
@@ -650,6 +652,12 @@ The predicates got faster, but the compiler spliced more bodies into the program
 
 The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
 `docs/SHARED-CLEANUP-TAILS.md` has the cause, a design, and the measurement that stopped the design.
+
+No pass folds functions with equal code, because few of them stay.
+The count compares the x86-64 bodies, with the names of local labels removed, and repeats until no more pairs are equal.
+Equal copies are 1.57% of the compiler, 0.76% of `examples/jq`, 0.45% of `examples/git`, 0.43% of `examples/load` and 0.65% of `ls`.
+Closures with equal captures share one drop helper. Before that, the count for `examples/jq` was 3.45%.
+Most of the copies that stay in the compiler are instances of `astwalk.fold_stmt_nodes` and `astwalk.fold_expr_nodes`.
 
 Ownership certification keeps a memo of each block in its rounds.
 It copied the inputs of each block in each round and compared them with the memo.

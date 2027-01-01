@@ -4,7 +4,8 @@
 Usage: emulator_check.py APK TOWN OUT_DIR
 
 The check starts the app and requires its first picture: the sea and the land
-have their colours on the screen. A drag and a fling must give a line with the
+have their colours on the screen. The check then turns the internet off in the
+app, so that no server has an effect on it. A drag and a fling must give a line with the
 times of the frames. A search for a town must put the pin on the map. Then the
 check gives the emulator a place with `adb emu geo fix`, and the button "My
 place" must show the blue dot there. A different app gives the app a map file,
@@ -103,6 +104,12 @@ def check_picture(out):
     if sea < least or land < least:
         fail(f"the map has {sea} pixels of the sea and {land} of the land, want {least} or more")
     return width, height
+
+
+def go_offline(out):
+    if tap(out, "menu-offline", "Map files") and tap(out, "internet", "Use the internet, on"):
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
 
 
 def check_moves(out, width, height):
@@ -236,6 +243,7 @@ def main(apk, town, out):
     start()
     size = check_picture(out)
     if size:
+        go_offline(out)
         check_moves(out, *size)
         check_search(out, size[0])
         check_place(out, size[0])

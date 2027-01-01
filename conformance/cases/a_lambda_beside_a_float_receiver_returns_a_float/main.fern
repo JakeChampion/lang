@@ -1,0 +1,31 @@
+// The integer literal that a lambda returns takes the float of a literal
+// receiver. An integer literal beside the call then takes that float too.
+import "std/option";
+
+enum Slot[T] { Full(T), Empty }
+
+struct Held[T] { v: T }
+
+function (s: Slot[T]) or(other: () => T): T {
+  match s {
+    Full(v) => v,
+    Empty => other(),
+  }
+}
+
+function (h: Held[T]) after(next: () => T): T {
+  next()
+}
+
+function main(): i32 {
+  print(f"{Full(3.5).or(() => 4)} {Held { v: 3.5 }.after(() => 4)}");
+  let sum = Some(3.5).unwrap_or_else(() => 4) + 1;
+  let part = Held { v: 3.5 }.after(() => 4) / 8 + 1;
+  let less = 1 < Full(3.5).or(() => 4);
+  print(f"{sum} {part} {less}");
+  let narrow: f32 = Held { v: 3.5 }.after(() => 4) / 8;
+  let given: f64 = 0.25;
+  let typed = Full(3.5).or(() => 4) + given;
+  print(f"{narrow} {typed}");
+  0
+}

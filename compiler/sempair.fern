@@ -700,13 +700,35 @@ function keeps_result(callee: ssasem.Func, wide: bool, built: bool, value: i32, 
   whole[value] || semscalarreturn.eligible(callee, callee.result) && scalar_whole[value]
 }
 
-// always_built says f builds every value it returns, and takes no value
-// whose box the build could reuse. Records with different types can reuse
+// What the returns of a function give: a box that the function builds, a static
+// constant with a payload, or a value from a different place. A variant with no
+// payload is none of them, because no code builds a box for it.
+struct Returned { built: bool, constant: bool, unknown: bool }
+
+function (r: Returned) with_value(defs: ssa.SInst[], v: i32, depth: i32): Returned {
+  if semscalarreturn.built_value(defs, v, 0) {
+    return Returned { ...r, built: true };
+  }
+  if v < 0 || v >= defs.len() || depth > 8 {
+    return Returned { ...r, unknown: true };
+  }
+  let d = ssa.copy_source(defs, v);
+  if d.kind_tag == ssa.VariantNewSem && d.args.len() == 0 {
+    return r;
+  }
+  if d.kind_tag == ssa.PhiIns {
+    return d.args.fold(r, (all: Returned, a: i32): Returned => all.with_value(defs, a, depth + 1));
+  }
+  if semscalarreturn.constant_value(defs, v, 0) { Returned { ...r, constant: true } } else { Returned { ...r, unknown: true } }
+}
+
+// always_built says f builds the box of every value it returns, and takes no
+// value whose box the build could reuse. Records with different types can reuse
 // the same box when they have the same number of fields. A caller that keeps
 // the result whole builds it again from the returned words, and that is the
-// one value f would have built. A result in an enum area can also be a
-// constant when another return builds a value: the area then saves the boxes
-// of the built payloads for the callers that take the result apart.
+// one box f would have built. A result in an enum area can also be a constant:
+// the area then saves the boxes of the built payloads for the callers that
+// take the result apart.
 function always_built(f: ssasem.Func): bool {
   let slots = field_count(f, f.result);
   for p in f.params {
@@ -715,20 +737,13 @@ function always_built(f: ssasem.Func): bool {
     }
   }
   let defs = ssa.inst_defs(f.graph);
-  let constants = false;
-  let built = false;
+  let all = Returned { built: false, constant: false, unknown: false };
   for b in f.graph.blocks {
     if b.term.kind_tag == ssa.RetTerm {
-      if semscalarreturn.built_value(defs, b.term.value, 0) {
-        built = true;
-      } else if semscalarreturn.constant_value(defs, b.term.value, 0) {
-        constants = true;
-      } else {
-        return false;
-      }
+      all = all.with_value(defs, b.term.value, 0);
     }
   }
-  !constants || built && semscalarreturn.area_enum(f, f.result)
+  all.built && !all.unknown && (!all.constant || semscalarreturn.area_enum(f, f.result))
 }
 
 // The paired function that `ins` calls: by name, or through a function value
