@@ -100,9 +100,10 @@ func TestSelfHostInterpManagedSocketIdentity(t *testing.T) {
 }
 
 const reactorStdCalls = `import "std/reactor";
+import "std/result";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
 function new_set(): i32 { return reactor.open().token; }
-function watch_reads(set: i32, fd: i32): i32 { return reactor.Reactor { token: set }.watch(fd, 1); }
+function watch_reads(set: i32, fd: i32): i32 { return if (reactor.Reactor { token: set }.watch(fd, reactor.READ).is_ok()) { 0 } else { 1 }; }
 function wait_set(set: i32, events: i32[], ms: i32): i32 { return reactor.Reactor { token: set }.wait(events, ms); }
 function close_set(set: i32): i32 { return reactor.Reactor { token: set }.close(); }
 `

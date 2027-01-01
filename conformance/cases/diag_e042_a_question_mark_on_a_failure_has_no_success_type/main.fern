@@ -1,0 +1,19 @@
+// The failure variant gives no success type, and the place does not give one in
+// its stead: the function can return the operand.
+
+function result(): Result[i32, string] {
+  let n: i32 = Err("x")?;
+  Ok(n)
+}
+
+function option(): Option[i32] {
+  let n: i32 = None?;
+  Some(n)
+}
+
+function range(): Result[u8, string] {
+  let n: u8 = Ok(300)?;
+  Ok(n)
+}
+
+function main(): i32 { 0 }

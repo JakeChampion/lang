@@ -29,6 +29,13 @@ pub const WON: i32 = 1;
 
 pub const OVER: i32 = 2;
 
+// The power of the tile that wins a game of two players: 128. The second
+// player makes each larger tile very hard.
+pub const DUO_GOAL: i32 = 7;
+
+// The tiles moved, and the second player has to put the new tile.
+pub const PLACE: i32 = 3;
+
 // The sounds of one move, one bit each.
 pub const S_SLIDE: i32 = 1;
 
@@ -98,7 +105,7 @@ function added(p: Position): (Position, i32) {
 }
 
 // The game at the position `p`, with no last move.
-function placed(p: Position, past: Position[]): Game {
+pub function placed(p: Position, past: Position[]): Game {
   let state = PLAY;
   if !can_move(p.cells) {
     state = OVER;
@@ -199,6 +206,53 @@ function pushed(before: i32[], dir: i32): Push {
   Push { cells: cells, slides: slides, merged: merged, gain: gain, changed: changed }
 }
 
+// The position after a move in the direction `dir` and its new tile, or None
+// for a move that changes no tile.
+pub function advanced(p: Position, dir: i32): Option[Position] {
+  let out = pushed(p.cells, dir);
+  if !out.changed {
+    return None;
+  }
+  Some(added(Position { ...p, cells: out.cells, score: p.score + out.gain, moves: p.moves + 1 }).0)
+}
+
+// The tiles of `cells` after they go in the direction `dir`, with no new tile,
+// and the score of the move. The score is -1 for a move that changes no tile.
+pub function swept(cells: i32[], dir: i32): (i32[], i32) {
+  let out = pushed(cells, dir);
+  if !out.changed {
+    return (out.cells, -1);
+  }
+  (out.cells, out.gain)
+}
+
+// The cell and the power of the new tile that the move `dir` gives, or None
+// for a move that changes no tile.
+pub function landing(p: Position, dir: i32): Option[(i32, i32)] {
+  let out = pushed(p.cells, dir);
+  if !out.changed {
+    return None;
+  }
+  let (now, c) = added(Position { ...p, cells: out.cells });
+  Some((c, now.cells[c]))
+}
+
+// The state and the sounds of a game whose cells were `before` and are `now`.
+// The last move merged tiles when `gain` is not 0.
+function outcome(before: [i32], now: [i32], gain: i32, goal: i32): (i32, i32) {
+  let sounds = S_SLIDE;
+  if gain > 0 {
+    sounds |= S_MERGE;
+  }
+  if best(before) < goal && best(now) >= goal {
+    return (WON, sounds | S_WON);
+  }
+  if !can_move(now) {
+    return (OVER, sounds | S_OVER);
+  }
+  (PLAY, sounds)
+}
+
 // The game after a move in the direction `dir`. A move that changes no tile
 // gives the same position.
 pub function moved(g: Game, dir: i32): Game {
@@ -210,20 +264,33 @@ pub function moved(g: Game, dir: i32): Game {
     return Game { ...g, sounds: 0 };
   }
   let (now, c) = added(Position { ...g.now, cells: p.cells, score: g.now.score + p.gain, moves: g.now.moves + 1 });
-  let state = PLAY;
-  let sounds = S_SLIDE;
-  if p.merged.len() > 0 {
-    sounds |= S_MERGE;
-  }
-  let goal = goal(g.now.cells);
-  if best(g.now.cells) < goal && best(p.cells) >= goal {
-    state = WON;
-    sounds |= S_WON;
-  } else if !can_move(now.cells) {
-    state = OVER;
-    sounds |= S_OVER;
-  }
+  let (state, sounds) = outcome(g.now.cells, now.cells, p.gain, goal(now.cells));
   Game { now: now, past: [g.now].concat(g.past).take(UNDOS), slides: p.slides, merged: p.merged, fresh: [c], gain: p.gain, state: state, sounds: sounds }
+}
+
+// The game after a move in the direction `dir` in a game of two players: the
+// second player puts the new tile.
+pub function pushed_only(g: Game, dir: i32): Game {
+  let t = moved(g, dir);
+  if t.sounds == 0 {
+    return t;
+  }
+  let now = Position { ...t.now, cells: t.now.cells.with(t.fresh[0], 0) };
+  let (state, sounds) = outcome(g.now.cells, now.cells, t.gain, DUO_GOAL);
+  if state == PLAY {
+    state = PLACE;
+  }
+  Game { ...t, now: now, past: [], fresh: [], state: state, sounds: sounds }
+}
+
+// The game after the second player put a tile of the power `power` in the cell
+// `c`. Nothing changes when the cell is not empty.
+pub function put(g: Game, c: i32, power: i32): Game {
+  if g.state != PLACE || c < 0 || c >= g.now.cells.len() || g.now.cells[c] != 0 {
+    return Game { ...g, sounds: 0 };
+  }
+  let t = placed(Position { ...g.now, cells: g.now.cells.with(c, power) }, []);
+  Game { ...t, fresh: [c], sounds: S_SLIDE | (if t.state == OVER { S_OVER } else { 0 }) }
 }
 
 // The game goes on after the tile that wins.
@@ -254,16 +321,21 @@ pub function largest_merge(g: Game): i32 {
   most
 }
 
+// The line of the file of a game for the position `p`.
+pub function position_text(p: Position): string {
+  let out = p.score.to_string() + " " + p.moves.to_string() + " " + p.seed.to_string();
+  for v in p.cells {
+    out += " " + v.to_string();
+  }
+  out
+}
+
 // The text of the file of the game `g`: one position on each line, the
 // position now first.
 pub function text(g: Game): string {
   let out = "";
   for p in [g.now].concat(g.past) {
-    out += p.score.to_string() + " " + p.moves.to_string() + " " + p.seed.to_string();
-    for v in p.cells {
-      out += " " + v.to_string();
-    }
-    out += "\n";
+    out += position_text(p) + "\n";
   }
   out
 }
@@ -277,7 +349,7 @@ function number(word: string): i32 {
 
 // The position in the line `line` of the file of a game with `count` cells. A
 // board of `count` cells has no tile above 2 to the power `count` + 1.
-function parse_position(line: string, count: i32): Option[Position] {
+pub function parse_position(line: string, count: i32): Option[Position] {
   let words = line.split(" ");
   if words.len() != count + 3 {
     return None;

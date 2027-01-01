@@ -184,13 +184,17 @@ const LIT_FLOAT_INT: i32 = 64;
 // integer operators.
 const LIT_NUMBER: i32 = 128;
 
-// Reads of a local, or of a part of one, and floats with no suffix, below
-// `-`, `+`, `*` and `/`.
-const LIT_PLACES: i32 = 256;
-
 // A tree with a read of a local, or of a part of one, below `-`, `+`, `*`
 // and `/`. One operand of a binary operator gives it.
-const LIT_PLACE: i32 = 512;
+const LIT_PLACE: i32 = 256;
+
+// A tree with a call that is not a value block, below `-` and the integer
+// operators. One operand of a binary operator gives it.
+const LIT_CALL: i32 = 512;
+
+// A tree that can hold an operator with no float form, such as `%`. A read of
+// a literal gives it, because this class does not look into the literal.
+const LIT_KEEPS: i32 = 1024;
 
 pub function binary(op: Operator, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
   ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)), scalar: scalar_of(ty) })
@@ -434,16 +438,16 @@ function lit_class(e: Expr): i32 {
       return b.lit;
     },
     ExprIdent(_) => {
-      return LIT_PLACES | LIT_PLACE;
+      return LIT_PLACE;
     },
     ExprIndex(ix) => {
-      return LIT_READ | place_class(ix.array);
+      return read_class(ix.array);
     },
     ExprFieldAccess(fa) => {
-      return LIT_READ | place_class(fa.obj);
+      return read_class(fa.obj);
     },
-    ExprCall(_) => {
-      return LIT_NUMBER;
+    ExprCall(c) => {
+      return if is_value_block(c) { LIT_NUMBER } else { LIT_NUMBER | LIT_CALL };
     },
     _ => {
       return 0;
@@ -451,13 +455,9 @@ function lit_class(e: Expr): i32 {
   }
 }
 
-// The place bits of a read of a part of e.
-function place_class(e: Expr): i32 {
-  let places = LIT_PLACES | LIT_PLACE;
-  if (lit_class(e) & places) == places {
-    return places;
-  }
-  0
+// The class of a read of a part of e.
+function read_class(e: Expr): i32 {
+  if (lit_class(e) & LIT_PLACE) != 0 { LIT_READ | LIT_PLACE } else { LIT_READ | LIT_KEEPS }
 }
 
 function number_class(n: ExprNumber): i32 {
@@ -466,9 +466,9 @@ function number_class(n: ExprNumber): i32 {
       return 0;
     }
     if float_settled_int(n) {
-      return LIT_FLOAT | LIT_READ | LIT_NUMBER | LIT_PLACES | LIT_FLOAT_INT;
+      return LIT_FLOAT | LIT_READ | LIT_NUMBER | LIT_FLOAT_INT;
     }
-    return LIT_FLOAT | LIT_READ | LIT_NUMBER | LIT_PLACES;
+    return LIT_FLOAT | LIT_READ | LIT_NUMBER;
   }
   if n.suffix.len() > 0 || is_unit_literal(n) {
     return LIT_OPERAND;
@@ -520,13 +520,13 @@ function unary_class(op: UnaryOperator, operand: Expr): i32 {
 function binary_class(op: Operator, left: i32, right: i32): i32 {
   let both = left & right;
   if op == AddOp || op == SubOp || op == MulOp {
-    return both | (left | right) & LIT_PLACE;
+    return both | (left | right) & (LIT_PLACE | LIT_CALL | LIT_KEEPS);
   }
   if op == DivOp {
-    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER | LIT_PLACES) | (left | right) & LIT_PLACE;
+    return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER) | (left | right) & (LIT_PLACE | LIT_CALL | LIT_KEEPS);
   }
   if gives_integer(op) {
-    return both & (LIT_INT | LIT_READ | LIT_NUMBER);
+    return both & (LIT_INT | LIT_READ | LIT_NUMBER) | (left | right) & LIT_CALL | LIT_KEEPS;
   }
   0
 }
@@ -567,11 +567,21 @@ pub function float_settled_tree(e: Expr): bool {
   (lit_class(e) & LIT_FLOAT_INT) != 0
 }
 
-// True when e reads a local, or a part of one, below floats with no suffix
-// and `-`, `+`, `*` and `/`.
-pub function float_place_tree(e: Expr): bool {
-  let places = LIT_PLACES | LIT_PLACE;
-  (lit_class(e) & places) == places
+// True when e reads a local, or a part of one, below `-`, `+`, `*` and `/`.
+pub function reads_place(e: Expr): bool {
+  (lit_class(e) & LIT_PLACE) != 0
+}
+
+// False when e has no operator without a float form, and no read of a literal
+// that can hold one.
+pub function can_keep_integer(e: Expr): bool {
+  (lit_class(e) & LIT_KEEPS) != 0
+}
+
+// True when e has a call that is not a value block, below `-` and the integer
+// operators.
+pub function has_operand_call(e: Expr): bool {
+  (lit_class(e) & LIT_CALL) != 0
 }
 
 // False for a tree that is a number literal of no kind.

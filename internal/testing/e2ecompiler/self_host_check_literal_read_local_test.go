@@ -2,7 +2,7 @@ package e2ecompiler
 
 import "testing"
 
-const literalReadLocalBefore = "import \"std/option\";\nstruct Box[T] {\n  v: T,\n}\n" +
+const literalReadLocalBefore = "import \"core/map\";\nimport \"std/option\";\nstruct Box[T] {\n  v: T,\n}\n" +
 	"function id[T](a: T): T { a }\nfunction main(): i32 {\n  let n: u8 = 5;\n  let on = n > 2;\n  let t = [3];\n  let p = (3, 1);\n  let k = 3;\n  let x = 2.5;\n  "
 
 // A later use gives its type to a literal local that a read of a composite
@@ -47,7 +47,7 @@ func TestSelfHostCheckEmptyArrayBesideLiteralsAgreesWithGo(t *testing.T) {
 		"let y = [([4], 1), ([], 2)]; let q: (u64[], i32)[] = y;",
 		"let y = [Some([]), Some([4])]; let q: Option[u64[]][] = y;",
 		"let y = Some([[4], []]); let q: Option[u64[][]] = y;",
-		"let y = { \"k\": [[4], []] }; let q: Map[string, u64[][]] = y;",
+		"let y = Map { \"k\": [[4], []] }; let q: Map[string, u64[][]] = y;",
 		"let y = if on { [[4], []] } else { [[9]] }; let q: u64[][] = y;",
 		"let y = if on { [[], t] } else { [[9]] }; let q: u64[][] = y;",
 		"let y = if on { ([4], []) } else { ([9], [3]) }; let q: (u64[], u8[]) = y;",

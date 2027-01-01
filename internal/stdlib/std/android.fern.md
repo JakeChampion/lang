@@ -3552,8 +3552,12 @@ function field_request(ctx: usize, r: UiRequest): () {
       return;
     }
     if r.op == FIELD_SHOW {
+      // Android sets the text of the field again when the count of its lines
+      // changes.
+      Context.c_store_quiet(ctx, 1);
       // TYPE_TEXT_FLAG_MULTI_LINE is 131072.
       let kind = set_field_kind(e, unsafe { bindings.text_view_from_raw(field) }, (r.a >> 17 & 1) == 0, r.a, r.b | NO_EXTRACT_UI);
+      Context.c_store_quiet(ctx, 0);
     }
     if r.data != 0 as usize {
       let cursor = -1;

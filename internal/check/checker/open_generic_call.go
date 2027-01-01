@@ -676,8 +676,10 @@ func (c *checker) callNominal(e ast.Expr, open bool, s *scope) string {
 // the parameter open too.
 func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	if fa, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
-		recv, isCall := fa.Target.(*ast.Call)
-		return isCall && c.leavesTypeParamOpen(recv, s)
+		if recv, isCall := fa.Target.(*ast.Call); isCall && c.leavesTypeParamOpen(recv, s) {
+			return true
+		}
+		return c.methodLeavesParamOpen(call, fa, s)
 	}
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || len(call.TypeArgs) > 0 {
@@ -695,13 +697,71 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	return false
 }
 
+// methodLeavesParamOpen reports a call of a method whose result names a type
+// parameter of the method that no argument binds, as in `s.parse()`. It reads
+// the type of the receiver only when the methods of that name differ in this.
+func (c *checker) methodLeavesParamOpen(call *ast.Call, fa *ast.FieldAccess, s *scope) bool {
+	if len(call.TypeArgs) > 0 {
+		return false
+	}
+	open := map[string]bool{}
+	total := 0
+	for _, fn := range c.methodDecls[fa.Field] {
+		if len(fn.Params) != len(call.Args)+1 {
+			continue
+		}
+		total++
+		if c.ownParamOpen(call, fn, s) {
+			open[fn.MethodRecv] = true
+		}
+	}
+	if len(open) == 0 || len(open) == total {
+		return len(open) > 0
+	}
+	recv, ok := receiverNamespace(c.checkExpr(fa.Target, s))
+	return ok && open[recv]
+}
+
+// ownParamOpen reports a type parameter of the method fn that its result names
+// and that neither the receiver nor an argument of call binds.
+func (c *checker) ownParamOpen(call *ast.Call, fn *ast.FuncDecl, s *scope) bool {
+	for _, tp := range fn.TypeParams {
+		if typeMentionsParam(fn.Params[0].Type, tp) || !typeMentionsParam(fn.ReturnType, tp) || boundsMention(fn, tp) {
+			continue
+		}
+		bound := false
+		for i, arg := range call.Args {
+			if typeMentionsParam(fn.Params[i+1].Type, tp) && c.bindsTypeParam(arg, s) {
+				bound = true
+				break
+			}
+		}
+		if !bound {
+			return true
+		}
+	}
+	return false
+}
+
+// mayLeaveTypeParamOpen is leavesTypeParamOpen, and it is also true for a
+// method call with no type arguments. The method is not known before the check
+// of its receiver. The elements settle a step on a literal array.
+func (c *checker) mayLeaveTypeParamOpen(call *ast.Call, s *scope) bool {
+	if _, isMethod := call.Callee.(*ast.FieldAccess); isMethod {
+		return len(call.TypeArgs) == 0 && !litArrayRooted(call) && !c.litStepOnLocal(call, s)
+	}
+	return c.leavesTypeParamOpen(call, s)
+}
+
 // givesOpenCall reports that e is a call that leaves a type parameter open,
-// or an array, a tuple, a value block or an operator with one operand that
-// gives such a call as a value. A `?` can have such a call as its operand.
+// or an array, a tuple or a value block that gives such a call as a value. It
+// is true for each operand of `?`, which can be a method call.
 func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *ast.Call:
 		return c.leavesTypeParamOpen(n, s)
+	case *ast.TryOp:
+		return true
 	case *ast.IfExpr:
 		return c.givesOpenCall(n.Then, s) || c.givesOpenCall(n.Else, s)
 	case *ast.MatchExpr:
@@ -712,10 +772,6 @@ func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
 		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
 	case *ast.TupleLit:
 		return slices.ContainsFunc(n.Elems, func(el ast.Expr) bool { return c.givesOpenCall(el, s) })
-	case *ast.Unary:
-		return c.givesOpenCall(n.Operand, s)
-	case *ast.TryOp:
-		return true
 	}
 	return false
 }
@@ -1200,10 +1256,6 @@ func (c *checker) defaultJoinedFloatParts(n *ast.Var, s *scope) {
 func (c *checker) joinExpects(want ast.Type) bool {
 	if want == nil {
 		return false
-	}
-	if et, ok := want.(ast.EnumType); ok && slices.ContainsFunc(et.Args, isOpenResidual) {
-		et.Args = slices.DeleteFunc(slices.Clone(et.Args), isOpenResidual)
-		want = et
 	}
 	_, open := paramTypeNotIn(want, c.typeParamsInScope())
 	return !open

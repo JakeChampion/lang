@@ -1,0 +1,56 @@
+import "std/io";
+import "../x86_native";
+import "../arm64_native";
+
+// Assembles many snippets in one process, each as a program of its own. A line
+// of "%%" ends a snippet. Each snippet gives one line: "ok" and its bytes in
+// hexadecimal, or "refused" and the line that the assembler does not know.
+
+const HEX: string = "0123456789abcdef";
+
+function report(text: u8[], code: i32, unknown: string[]): () {
+  if unknown.len() > 0 {
+    print("refused " + unknown[0]);
+    return;
+  }
+  let digits: u8[] = [];
+  for b in 0..code {
+    let v = text[b] as i32;
+    digits = digits.append(HEX[v >> 4]);
+    digits = digits.append(HEX[v & 15]);
+  }
+  unsafe {
+    print("ok " + string_from_bytes_unchecked(digits));
+  }
+}
+
+function main(): i32 {
+  let av = args();
+  if av.len() < 2 || av[1] != "x86" && av[1] != "arm64" {
+    eprint("usage: asm_cases_run x86|arm64 < SNIPPETS");
+    return 2;
+  }
+  match io.read_all_stdin() {
+    Err(_) => {
+      eprint("asm_cases_run: cannot read UTF-8 stdin");
+      1
+    },
+    Ok(src) => {
+      for snippet in src.split("\n%%\n") {
+        if snippet != "" {
+          if av[1] == "x86" {
+            let a = x86_native.x86_gas_assemble(snippet + "\n");
+            report(a.text, x86_native.x86_code_len(a), a.unknown);
+          } else {
+            let p = arm64_native.arm64_gas_program(snippet + "\n");
+            let tv = arm64_native.macho_text_vaddr(p.asm.text.len(), 0, p.data.len(), p.bss_size);
+            let dv = arm64_native.macho_data_vaddr(p.asm.text.len(), 0, p.data.len(), p.bss_size);
+            p = arm64_native.arm64_gas_link(p, tv, dv);
+            report(p.asm.text, arm64_native.arm64_code_len(p), p.unknown);
+          }
+        }
+      }
+      0
+    },
+  }
+}

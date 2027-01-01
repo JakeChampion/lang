@@ -13,6 +13,8 @@ func TestReactorOneShotWatch(t *testing.T) {
 	src := filepath.Join(dir, "oneshot.fern")
 	prog := `import "std/async";
 import "std/process";
+import "std/reactor";
+import "std/result";
 import "std/time";
 function main(): i32 {
   let p: Pipe = match (process.new_pipe()) {
@@ -23,16 +25,16 @@ function main(): i32 {
   let d: async.RealDriver = async.real_driver();
   let fd: i32 = p.r.fd;
   if (!d.oneshot()) { return 12; }
-  if (d.watch(fd, 1) < 0) { return 13; }
+  if (d.watch(fd, reactor.READ).is_err()) { return 13; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 14; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 15; }
-  if (d.unwatch(fd) < 0) { return 16; }
-  if (d.watch(fd, 1 | async.ONESHOT) < 0) { return 17; }
+  d.unwatch(fd);
+  if (d.watch(fd, reactor.READ.with(reactor.ONESHOT)).is_err()) { return 17; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 18; }
   if (d.wait(4, Some(time.duration_millis(50))).len() != 0) { return 19; }
-  if (d.watch(fd, 1 | async.ONESHOT) < 0) { return 20; }
+  if (d.watch(fd, reactor.READ.with(reactor.ONESHOT)).is_err()) { return 20; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 21; }
-  if (d.watch(fd, 1) < 0) { return 22; }
+  if (d.watch(fd, reactor.READ).is_err()) { return 22; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 23; }
   if (d.wait(4, Some(time.duration_millis(0))).len() != 2) { return 24; }
   return 0;

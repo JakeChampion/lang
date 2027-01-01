@@ -138,6 +138,7 @@ function test_undo(): test.TestOutcome {
   let s = sim.tap(opened(f, 1000), "New note");
   let first = sim.says(s, "Undo, not available");
   s = line(line(s, 200, 600, 700, 900), 200, 900, 700, 600);
+  let read = sim.spoken(s).filter((t: string): bool => t.starts_with("Undo") || t.starts_with("Pen")).join(" ");
   s = sim.tap(s, "Undo");
   let one = strokes(f);
   s = sim.tap(sim.tap(s, "Redo"), "Eraser");
@@ -145,7 +146,7 @@ function test_undo(): test.TestOutcome {
   s = line(s, 450, 500, 450, 1000);
   let none = strokes(f);
   s = sim.tap(s, "Undo");
-  test.assert_eq(f"{first} {one} {two} {none} {strokes(f)}", "true 1 2 0 2")
+  test.assert_eq(f"{first} {read} {one} {two} {none} {strokes(f)}", "true Undo Pen 1 2 0 2")
 }
 
 // A tap on the pen that is in use opens its colors. The page closes them.

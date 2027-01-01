@@ -1,0 +1,67 @@
+// The passes that simplify the graph of a lifted body.
+
+import "./ssa";
+import "./passcheck";
+
+pub function form(f: ssa.SFunc): ssa.Formed {
+  let ck = passcheck.passes();
+  let g = ck.after("lift", f);
+  g = ck.after("without-lines", ssa.without_lines(g));
+  g = ck.after("slot-calls", ssa.slot_calls(g));
+  g = ck.after("literal-counts", ssa.literal_counts(g));
+  let folded = ck.formed("trivial-phis", ssa.prune_trivial_phis(g));
+  g = ck.after("constant-phis", ssa.constant_phis(folded.f));
+  let merged = ck.formed("merge-duplicates", ssa.merge_duplicates(g, false));
+  g = ck.after("f32-round-trips", ssa.fold_f32_round_trips(merged.f));
+  g = ck.after("replaced-splats", ssa.drop_replaced_splats(g));
+  g = ck.after("fold-constant-operations", ssa.fold_constant_operations(g));
+  g = ck.after("product-operands", ssa.share_product_operands(g));
+  g = ck.after("shifted-products", ssa.shifted_products(g));
+  let plain = ck.formed("fold-identities", ssa.fold_identities(g));
+  let shared = ck.formed("shape-loads", ssa.share_shape_loads(plain.f));
+  g = ck.after("field-loads", ssa.narrow_field_loads(shared.f));
+  g = ck.after("lane-identities", ssa.fold_lane_identities(g));
+  g = ck.after("fuse-rotates", ssa.fuse_rotates(g));
+  g = ck.after("fold-offsets", ssa.fold_offsets(g));
+  g = ck.after("prune-dead", ssa.prune_dead(g));
+  let unwrapped = ck.formed("low-wraps", ssa.drop_low_wraps(g));
+  let extended = ck.formed("fold-extensions", ssa.fold_extensions(unwrapped.f));
+  g = ck.after("signed-conversions", ssa.signed_conversions(extended.f));
+  let bytes = ck.formed("sum-access", ssa.fold_sum_access(g));
+  if bytes.repl.len() > 0 {
+    g = ck.after("sum-access-prune", ssa.prune_dead(bytes.f));
+  }
+  let t = ssa.thread_bool_joins(g);
+  if t.changed {
+    g = ck.after("bool-joins", ssa.prune_dead(t.f));
+  }
+  let fw = ssa.thread_forwarding(g);
+  g = ck.after("thread-forwarding", fw.f);
+  let trimmed: i32[] = [];
+  if fw.changed {
+    // A join that lost a predecessor can be left with one value on every edge.
+    let pruned = ck.formed("forwarding-phis", ssa.prune_trivial_phis(ssa.prune_dead(g)));
+    g = pruned.f;
+    trimmed = pruned.repl;
+  }
+  g = ck.after("switch-chains", ssa.switch_or_chains(g).f);
+  g = ck.after("constant-switches", ssa.constant_switches(g).f);
+  g = ck.after("zero-splats", ssa.zero_splats(g));
+  g = ck.after("lane-shuffles", ssa.fold_lane_shuffles(g));
+  let dominated = ck.formed("merge-dominated", ssa.merge_duplicates(g, true));
+  g = ck.after("inert-counts", ssa.drop_inert_counts(dominated.f));
+  // An unsigned group check reads only the low half of its first index.
+  g = ck.after("group-checks", ssa.unsigned_group_checks(g));
+  g = ck.after("extended-indices", ssa.zero_extended_indices(g));
+  g = ck.after("extended-reads", ssa.zero_extended_reads(g));
+  let grouped = ck.formed("group-wraps", ssa.drop_low_wraps(g));
+  g = ck.after("byte-stores", ssa.combine_byte_stores(grouped.f));
+  g = ck.after("sink-loads", ssa.sink_loads(g));
+  g = ck.after("known-tests", ssa.known_tests_threaded(g));
+  let hoisted = ck.formed("hoist-invariants", ssa.hoisted_invariants(g));
+  let repl = folded.repl;
+  for r in [merged.repl, plain.repl, shared.repl, unwrapped.repl, extended.repl, bytes.repl, trimmed, dominated.repl, grouped.repl, hoisted.repl] {
+    repl = ssa.compose_repl(repl, r);
+  }
+  ssa.Formed { f: ck.after("range-branches", ssa.unsigned_range_branches(hoisted.f)), repl: repl }
+}

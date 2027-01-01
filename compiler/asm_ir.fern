@@ -23,6 +23,7 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./passcheck";
 import "./platforms";
 import "std/builder";
 import "std/string";
@@ -14399,17 +14400,20 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
+  let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let limited = if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
-  let f = ssa.hoisted_constants(ssa.hoisted_lane_counts(ssa.shared_sum_offsets(limited), false), true);
+  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  f = ck.after("sum-offsets", ssa.shared_sum_offsets(f));
+  f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, false));
+  f = ck.after("hoist-constants", ssa.hoisted_constants(f, true));
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, []);
   let alloc = ssa_allocate(f, imm, floats, prepared.lowered.ops, s);
   let indexed = ssa.loop_index_copy(f, alloc.reg_of);
   if indexed.nvals != f.nvals {
-    f = indexed;
+    f = ck.after("loop-index", indexed);
     imm = ssa_imms(f, s);
     s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
     floats = ssa.float_values(f, []);
@@ -14424,7 +14428,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     let again = ssa_allocate(tried.f, imm2, floats2, prepared.lowered.ops, s2);
     let split = ssa.entry_homes(tried.f, again, ssa_saved_regs(again.reg_of), floats2);
     if (ssa.spill_cost(split.f, split.alloc.reg_of, ssa_spill_costs([])) + tried.cost) * 10 < ssa.spill_cost(entered.f, entered.alloc.reg_of, ssa_spill_costs([])) * 9 {
-      f = tried.f;
+      f = ck.after("split-spilled", tried.f);
       imm = imm2;
       alloc = again;
       s = s2;
@@ -14432,7 +14436,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
   }
   if entered.f.nvals != f.nvals {
-    f = entered.f;
+    f = ck.after("entry-homes", entered.f);
     alloc = entered.alloc;
     imm = ssa_imms(f, s);
     s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
@@ -14444,11 +14448,11 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if saved.len() == ssa_nsaved() && spilled_slots >= ssa_nsaved() {
     let before = f.nvals;
     if let Some(w) = ssa.array_loop_home(f, alloc, saved) {
-      f = ssa.with_loop_home(f, w);
+      f = ck.after("loop-home", ssa.with_loop_home(f, w));
       alloc = ssa.with_loop_allocation(alloc, w);
     }
     if let Some(g) = ssa.guarded_loop_home(f, alloc, saved, bp) {
-      f = ssa.with_guarded_home(f, g);
+      f = ck.after("guarded-home", ssa.with_guarded_home(f, g));
       alloc = ssa.with_loop_allocation(alloc, g.window);
     }
     if f.nvals != before {
@@ -14481,7 +14485,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if canary > 0 {
     save = canary;
   }
-  let dbg = asmcore.dbg_vars(fn_label, alloc, r, formed.repl, if s.var_rows { seen_vals } else { [] }, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
+  let dbg = asmcore.dbg_vars(s.var_rows, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
   let epilogue = ssa_epilogue_for(saved);
   if leaf {
     epilogue = ssa_epilogue_mark();
@@ -15674,7 +15678,7 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.unit_abis(lowered)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if !s.has_named(fns[i].name) {

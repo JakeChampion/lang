@@ -65,8 +65,15 @@ check("a last job that ended covers nothing", await starts({ runs: active([{ nam
 check("a run that GitHub left covers nothing", await starts({ runs: active([], "2020-01-01T00:00:00Z") }), both);
 check("an API error starts both", await starts({ fail: true }), both);
 
-check("main moved: the next run starts", (await run(next, { self: { head_sha: "a" } })).dispatched, [5]);
-check("main did not move: nothing starts", (await run(next, { self: { head_sha: "b" } })).dispatched, []);
+const follows = async (args) => (await run(next, { self: { run_number: 20, head_sha: "a" }, ...args })).dispatched;
+const waiting = (run_number, status = "pending", created_at = now) => ({ run_number, status, created_at });
+check("main moved: the next run starts", await follows({}), [5]);
+check("main did not move: nothing starts", await follows({ head: "a" }), []);
+check("a later run that waits starts the next one", await follows({ runs: [waiting(21), waiting(20, "in_progress")] }), []);
+check("this run and an earlier one are not later", await follows({ runs: [waiting(20, "in_progress"), waiting(19, "in_progress")] }), [5]);
+check("a later run that ended starts nothing more", await follows({ runs: [waiting(21, "completed")] }), [5]);
+check("a later run that GitHub left starts nothing", await follows({ runs: [waiting(21, "queued", "2020-01-01T00:00:00Z")] }), [5]);
+check("an API error starts the next run", await follows({ fail: true }), [5]);
 
 const self = { run_number: 20, head_sha: "a" };
 const superseded = async (args) => (await run(newest, { self, ...args })).superseded;

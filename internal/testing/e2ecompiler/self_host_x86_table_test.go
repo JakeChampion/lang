@@ -8,7 +8,7 @@ import (
 	"github.com/jakechampion/lang/internal/tables/x86tbl"
 )
 
-func TestSelfHostX86TableRowsMatchGas(t *testing.T) {
+func x86TableCases() []string {
 	var cases []string
 	for _, fam := range x86tbl.Named {
 		for _, o := range fam.Ops {
@@ -40,6 +40,11 @@ func TestSelfHostX86TableRowsMatchGas(t *testing.T) {
 			cases = append(cases, "lock "+sp+"q %rax, (%rbx)")
 		}
 	}
+	return cases
+}
+
+func TestSelfHostX86TableRowsMatchGas(t *testing.T) {
+	cases := x86TableCases()
 	if len(cases) < 300 {
 		t.Fatalf("the tables produced only %d cases", len(cases))
 	}

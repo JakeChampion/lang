@@ -68,7 +68,7 @@ function main(): i32 {
     _ => { return 254; }
   }
 }
-`, f.Source)
+`, e2eharness.BuiltinStdio(f.Source))
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

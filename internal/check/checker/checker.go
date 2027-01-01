@@ -106,6 +106,35 @@ type Info struct {
 	litDefaults []func()
 }
 
+// constructsFailure is true when e is a constructor call of the failure variant
+// of the `?`-able enum t. Such a call gives no success type.
+func (c *checker) constructsFailure(e ast.Expr, t ast.EnumType) bool {
+	call, ok := e.(*ast.Call)
+	if !ok || !call.IsVariantCall {
+		return false
+	}
+	ed := c.info.Enums[t.Name]
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
+}
+
+// tryOperandWant is the type that `e?` expects of e when want is the type that
+// it expects of `e?`: the result type of the function, with want as its success
+// type. It is nil when there is no such type.
+func (c *checker) tryOperandWant(want ast.Type) ast.Type {
+	if want == nil || c.current == nil || c.inferReturns != nil && c.current.ReturnUnannotated {
+		return nil
+	}
+	ret, ok := c.current.ReturnType.(ast.EnumType)
+	if !ok {
+		return nil
+	}
+	if wrapped, ok := c.tryEnumWithOk(ret, want); ok {
+		return wrapped
+	}
+	return nil
+}
+
 func (c *checker) tryEnumWithOk(t ast.EnumType, ok ast.Type) (ast.EnumType, bool) {
 	shape, isTry := c.info.TryShapes[t.Name]
 	if !isTry {
@@ -2682,6 +2711,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			}
 			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, methodTraitKey(fn), fn.Name, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, fn.Name)
+		}
+		if fn.MethodRecv != "" {
+			if c.methodDecls == nil {
+				c.methodDecls = map[string][]*ast.FuncDecl{}
+			}
+			c.methodDecls[fn.MethodSimpleName] = append(c.methodDecls[fn.MethodSimpleName], fn)
 		}
 		// A method's receiver is its first parameter once hoisted, as a second
 		// check of the same program sees it.
@@ -6396,6 +6431,8 @@ func isScalarBuiltinMethod(mangled string) bool {
 func IsPrimitiveDisplayMethod(name string) bool { return isScalarBuiltinMethod(name) }
 
 type checker struct {
+	// typed holds the type of each operand of the node that checkAround checks.
+	typed map[ast.Expr]ast.Type
 	// failedExprs holds each expression that has no type because its check
 	// reported an error, or because a part of it failed or reads a poisoned
 	// name. failures counts each time an expression fails.
@@ -6538,6 +6575,8 @@ type checker struct {
 	// typedJoinCalls holds each generic call of an open value that a typed
 	// value of a join settles, when a bad element of the join fails it.
 	typedJoinCalls map[*ast.Call]bool
+	// methodDecls holds the methods of each simple name.
+	methodDecls map[string][]*ast.FuncDecl
 	// argCalls holds the calls in an argument of a generic call whose
 	// parameter is still open, and the open call of each one that does.
 	argCalls       map[*ast.Call]*openCall
@@ -8001,7 +8040,7 @@ func (c *checker) buildCheckedLowered(n *ast.Binary, t ast.NumberType, s *scope)
 		Then: id("None"),
 		Else: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{id(sN)}},
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Left, t}, typedExpr{n.Right, t}) == nil {
 		return nil
 	}
 	return block
@@ -8034,7 +8073,7 @@ func (c *checker) buildCheckedCast(n *ast.DowncastExpr, src, dst ast.NumberType,
 		Then: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{id(tN)}},
 		Else: id("None"),
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Inner, src}) == nil {
 		return nil
 	}
 	return block
@@ -8062,88 +8101,10 @@ func (c *checker) buildCheckedCharCast(n *ast.DowncastExpr, src ast.NumberType, 
 		Then: &ast.Call{P: p, Callee: id("Some"), Args: []ast.Expr{&ast.CastExpr{P: p, Inner: id(wN), Target: ast.CharType{}}}},
 		Else: id("None"),
 	}}
-	if c.checkExpr(block, s) == nil {
+	if c.checkAround(block, s, typedExpr{n.Inner, src}) == nil {
 		return nil
 	}
 	return block
-}
-
-// openResidual names the residual of the expected type of the operand of a `?`.
-const openResidual = "?residual"
-
-func isOpenResidual(t ast.Type) bool {
-	pt, ok := t.(ast.ParamType)
-	return ok && pt.Name == openResidual
-}
-
-// failsAlways reports that e is a failure constructor, or a value block with
-// one in each branch.
-func failsAlways(e ast.Expr) bool {
-	switch n := e.(type) {
-	case *ast.IfExpr:
-		return failsAlways(n.Then) && failsAlways(n.Else)
-	case *ast.MatchExpr:
-		return !slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return !failsAlways(arm.Body) })
-	case *ast.BlockExpr:
-		return n.Tail != nil && failsAlways(n.Tail)
-	case *ast.Call:
-		switch callee := n.Callee.(type) {
-		case *ast.Ident:
-			return callee.Name == "Err"
-		case *ast.FieldAccess:
-			enum, ok := callee.Target.(*ast.Ident)
-			return ok && enum.Name == "Result" && callee.Field == "Err"
-		}
-	}
-	return false
-}
-
-// tryOperandWant is the type that the operand e of a `?` takes from want, the
-// type of the place of the `?`. Only the success payload comes from want. The
-// other type arguments stay open, because the `?` can convert the residual.
-//
-// An operand that always fails takes nothing: it has no success payload.
-func (c *checker) tryOperandWant(e ast.Expr, want ast.Type) ast.Type {
-	switch e.(type) {
-	case *ast.Call, *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
-	default:
-		return nil
-	}
-	if failsAlways(e) {
-		return nil
-	}
-	if want == nil || c.current == nil {
-		return nil
-	}
-	ret, ok := c.current.ReturnType.(ast.EnumType)
-	if !ok {
-		return nil
-	}
-	shape, ok := c.info.TryShapes[ret.Name]
-	payload, generic := shape.Ok.(ast.ParamType)
-	decl := c.info.Enums[ret.Name]
-	if !ok || !generic || decl == nil {
-		return nil
-	}
-	args := make([]ast.Type, len(decl.TypeParams))
-	for i, tp := range decl.TypeParams {
-		args[i] = ast.ParamType{Name: openResidual}
-		if tp == payload.Name {
-			args[i] = want
-		}
-	}
-	return ast.EnumType{Name: ret.Name, Args: args}
-}
-
-// tryOperandLocal binds the operand of n to a local of its type src. The block
-// that converts the error has a check of its own, and the place of the `?` can
-// be the only source of src. An open literal width stays open in the operand.
-func (c *checker) tryOperandLocal(n *ast.TryOp, src ast.EnumType) ([]ast.Stmt, ast.Expr) {
-	if holdsPolymorphicNumeric(src) {
-		return nil, n.Inner
-	}
-	name := fmt.Sprintf("__try_src_%d", c.tryConvN)
-	return []ast.Stmt{&ast.Var{P: n.P, Name: name, Type: src, Init: n.Inner}}, &ast.Ident{P: n.P, Name: name}
 }
 
 func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType, s *scope) (ast.Expr, bool) {
@@ -8160,18 +8121,17 @@ func (c *checker) tryConvertErrToDyn(n *ast.TryOp, srcEnum, retEnum ast.EnumType
 	errBind := fmt.Sprintf("__try_err_%d", c.tryConvN)
 	p := n.P
 	resultDyn := ast.EnumType{Name: "Result", Args: []ast.Type{srcEnum.Args[0], dt}}
-	stmts, operand := c.tryOperandLocal(n, srcEnum)
-	mapMatch := &ast.MatchExpr{P: p, Tag: operand, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{
 				&ast.CastExpr{P: p, Inner: &ast.Ident{P: p, Name: errBind}, Target: dt}}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: append(stmts,
+	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultDyn, Init: mapMatch},
-	), Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
-	if t := c.checkExpr(block, s); t == nil {
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	if t := c.checkAround(block, s, typedExpr{n.Inner, srcEnum}); t == nil {
 		return nil, false
 	}
 	return block, true
@@ -8214,17 +8174,16 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 	fromCall := &ast.Call{P: p,
 		Callee: &ast.FieldAccess{P: p, Target: &ast.Ident{P: p, Name: tn}, Field: "from"},
 		Args:   []ast.Expr{&ast.Ident{P: p, Name: errBind}}}
-	stmts, operand := c.tryOperandLocal(n, srcEnum)
-	mapMatch := &ast.MatchExpr{P: p, Tag: operand, Arms: []*ast.MatchExprArm{
+	mapMatch := &ast.MatchExpr{P: p, Tag: n.Inner, Arms: []*ast.MatchExprArm{
 		{P: p, VariantName: "Ok", Bindings: []string{okBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Ok"}, Args: []ast.Expr{&ast.Ident{P: p, Name: okBind}}}},
 		{P: p, VariantName: "Err", Bindings: []string{errBind},
 			Body: &ast.Call{P: p, Callee: &ast.Ident{P: p, Name: "Err"}, Args: []ast.Expr{fromCall}}},
 	}}
-	block := &ast.BlockExpr{P: p, Stmts: append(stmts,
+	block := &ast.BlockExpr{P: p, Stmts: []ast.Stmt{
 		&ast.Var{P: p, Name: tmp, Type: resultConv, Init: mapMatch},
-	), Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
-	if t := c.checkExpr(block, s); t == nil {
+	}, Tail: &ast.TryOp{P: p, Inner: &ast.Ident{P: p, Name: tmp}}}
+	if t := c.checkAround(block, s, typedExpr{n.Inner, srcEnum}); t == nil {
 		return nil, false
 	}
 	return block, true
@@ -8253,7 +8212,7 @@ func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) 
 			return nil, false
 		}
 		call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: opMethod}, Args: []ast.Expr{n.Right}}
-		rtt := c.checkExpr(call, s)
+		rtt := c.checkAround(call, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt})
 		n.ArithCall = call
 		return rtt, true
 	}
@@ -8265,7 +8224,7 @@ func (c *checker) compositeOpOverload(n *ast.Binary, lt, rt ast.Type, s *scope) 
 	tn, _ := methodTypeName(lt)
 	if c.implementsNamed(lt, arithOpTrait[opMethod]) {
 		call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: opMethod}, Args: []ast.Expr{n.Right}}
-		rtt := c.checkExpr(call, s)
+		rtt := c.checkAround(call, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt})
 		n.ArithCall = call
 		return rtt, true
 	}
@@ -15419,7 +15378,33 @@ func (c *checker) checkExprAt(e ast.Expr, s *scope, want ast.Type) ast.Type {
 	return t
 }
 
+// typedExpr is an expression that has its check, and the type that it gave.
+type typedExpr struct {
+	e ast.Expr
+	t ast.Type
+}
+
+// checkAround checks e, a node that the checker made around operands that have
+// their check. A second check of an operand would double the time at each
+// level of a nest.
+func (c *checker) checkAround(e ast.Expr, s *scope, operands ...typedExpr) ast.Type {
+	if c.typed == nil {
+		c.typed = map[ast.Expr]ast.Type{}
+	}
+	for _, o := range operands {
+		c.typed[o.e] = o.t
+	}
+	t := c.checkExpr(e, s)
+	for _, o := range operands {
+		delete(c.typed, o.e)
+	}
+	return t
+}
+
 func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
+	if t, ok := c.typed[e]; ok {
+		return t
+	}
 	before := len(c.errors)
 	failuresBefore := c.failures
 	t := c.boundedType(e, c.checkExprInner(e, s))
@@ -16968,7 +16953,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 						c.intArgCalls[call] = true
 					}
-					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
+					if isCall && !containsParamType(pt) && c.mayLeaveTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
 					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
@@ -17029,7 +17014,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, s)
+				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
@@ -17621,7 +17606,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
-						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
+						if rt2 := c.checkAround(cmpCall, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt}); rt2 != nil {
 							if nt, isNum := rt2.(ast.NumberType); !isNum || nt.NormalWidth() != 32 {
 								c.errfCode(n.P, "E041", "cannot order values of type %s with %q: its `cmp` method must return i32", lt, n.Op)
 							}
@@ -17738,7 +17723,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
-						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
+						if rt2 := c.checkAround(eqCall, s, typedExpr{n.Left, lt}, typedExpr{n.Right, rt}); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {
 								c.errfCode(n.P, "E041", "cannot compare values of type %s with %q: its `eq` method must return bool", lt, n.Op)
 							}
@@ -17798,7 +17783,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if pt, ok := t.(ast.ParamType); ok {
 				if _, _, found := c.resolveTraitMethodForParam(pt.Name, "neg"); found {
 					call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Operand, Field: "neg"}, Args: nil}
-					rtt := c.checkExpr(call, s)
+					rtt := c.checkAround(call, s, typedExpr{n.Operand, t})
 					n.NegCall = call
 					n.CheckedType = rtt
 					return rtt
@@ -17809,7 +17794,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				tn, _ := methodTypeName(t)
 				if c.implementsNamed(t, arithOpTrait["neg"]) {
 					call := &ast.Call{Callee: &ast.FieldAccess{Target: n.Operand, Field: "neg"}, Args: nil}
-					rtt := c.checkExpr(call, s)
+					rtt := c.checkAround(call, s, typedExpr{n.Operand, t})
 					n.NegCall = call
 					n.CheckedType = rtt
 					return rtt
@@ -18165,7 +18150,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.settleNumeric(n, result)
 		return result
 	case *ast.TryOp:
-		inner := c.checkExprAt(n.Inner, s, c.tryOperandWant(n.Inner, c.expectedType))
+		c.expectedType = c.tryOperandWant(c.expectedType)
+		inner := c.checkExpr(n.Inner, s)
+		c.expectedType = nil
 		if inner == nil {
 			return nil
 		}
@@ -18196,7 +18183,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		srcOkT, okResolved := c.tryPayloadType(srcEnum, srcShape.Ok)
-		if !okResolved || unboundEnumArg(srcOkT) {
+		if !okResolved || unboundEnumArg(srcOkT) || c.constructsFailure(n.Inner, srcEnum) {
 			c.errfCode(n.P, "E042", "`?` on %s has no success type: its operand does not give one, so return the operand instead", demangle(srcEnum.Name))
 			return nil
 		}
@@ -18805,6 +18792,9 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 			}
 		}
 	case *ast.TryOp:
+		if want := c.tryOperandWant(dst); want != nil {
+			c.refineCallTypeArgsFromDest(x.Inner, want)
+		}
 	}
 }
 

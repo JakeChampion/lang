@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1259,6 +1260,44 @@ function main(): i32 {
 	}
 }
 
+// step updates a list in a record on N conditions. Each update has two
+// uniqueness tokens, and one of them has its last use a few blocks below its
+// test. The walks of that token end at that use, and they must still decide
+// each load (#21729).
+func TestSelfHostRcCertifyConditionalUpdates(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const updates = 40
+	var b strings.Builder
+	b.WriteString(`struct E { a: i32[], n: i32 }
+struct Walk { e: E, v: i32 }
+@noinline function mk(own w: Walk, d: i32): Walk { if d > 0 { let c = mk(w, d - 1); return Walk { ...c, v: c.v + 1 }; } w }
+@noinline function step(own w0: Walk, i: i32): Walk {
+  let w = mk(w0, i & 1);
+`)
+	for k := range updates {
+		fmt.Fprintf(&b, "  if (w.e.a[%d] & %d) == i { let s = w.e.a.with(i, %d); w = Walk { ...w, e: E { ...w.e, a: s, n: %d } }; }\n", k%4, k%7+1, k, k)
+	}
+	b.WriteString(`  w
+}
+function main(): i32 { step(Walk { e: E { a: [1, 2, 3, 4], n: 0 }, v: 0 }, args().len()).e.n }
+`)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census step tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("step: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants step refuted=\d+ weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] != "0" {
+		t.Fatalf("mutants of step: want none missed:\n%s", out)
+	}
+}
+
 // inherited takes pair_words from its owned record on two paths, each under
 // its own uniqueness token, and joins them before the result area. Each token
 // proves its own input of the join. The walks of the other token see that
@@ -1403,7 +1442,7 @@ function f(own s: string, n: i32): string {
 }
 
 function main(): i32 {
-  let t = f("a" + "b", 1);
+  let t = f("a" + "b", args().len());
   return t.len();
 }
 `

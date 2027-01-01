@@ -72,13 +72,14 @@ func TestSelfHostArm64DarwinWorkers(t *testing.T) {
 		const src = `import "std/poll";
 import "std/process";
 import "std/reactor";
+import "std/result";
 function main(): i32 {
   let Ok(p) = process.new_pipe() else { return 1; };
   let linked = reactor.Reactor { token: -1 }.watch_parent();
   let _ = p.w.close();
   let ready = poll.wait([p.r.fd], 5000);
   let _ = p.r.close();
-  return if (linked == 0 && ready == 0) { 0 } else { 1 };
+  return if (linked.is_ok() && ready == 0) { 0 } else { 1 };
 }
 `
 		if out, err := exec.Command(compile(t, src)).CombinedOutput(); err != nil {

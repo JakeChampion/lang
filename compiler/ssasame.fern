@@ -138,7 +138,7 @@ function tested_twice(f: ssa.SFunc): bool {
       }
     }
   }
-  let seen: i32[] = [];
+  let seen = __alloc_bool(f.nvals);
   for b in f.blocks {
     let k = own_test(b);
     if k < 0 {
@@ -148,10 +148,10 @@ function tested_twice(f: ssa.SFunc): bool {
     if v < 0 || zeros[v] || !zeros[b.insts[k].args[1]] {
       continue;
     }
-    if util.index_of_i32(seen, v) >= 0 {
+    if seen[v] {
       return true;
     }
-    seen = seen.append(v);
+    seen = seen.with(v, true);
   }
   false
 }

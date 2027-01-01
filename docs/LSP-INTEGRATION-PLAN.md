@@ -26,10 +26,25 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   message while it runs. A check starts only when no message waits, so
   changes that arrive together get one check, of the last text. A change
   stops the check that runs, because its result is for an old text. The
-  server checks the oldest text first. It answers `shutdown` after the last
-  check, so a client that writes a whole session gets its diagnostics. The
-  worker takes its heap with it, so the server holds only what the requests
-  read. On WASI the check runs before the server reads the next message.
+  server checks the oldest text first. A change can name a range of the text
+  (`textDocumentSync` 2) or have the whole text. The server answers
+  `shutdown` after the last check, so a client that writes a whole session
+  gets its diagnostics. The worker takes its heap with it, so the server
+  holds only what the requests read. On WASI the check runs before the server reads the next message.
+- **An edit in the body of one function gets a quick check first.** After a
+  full check, the server loads the document (`Live` in `fern.fern`).
+  `lspedit.edited` puts a change into that load: it parses only the changed
+  function again. The quick check then checks the changed functions and reads
+  the functions that these reach (`treeshake.part_of`). It publishes its
+  findings together with the old findings of the other functions, at their new
+  lines. The full check runs after it, and its findings replace them. Thus a
+  defect of the quick check cannot stay. The text of a finding can differ in
+  the quick check: a list of methods has only the loaded ones. A
+  literate document gets only the full check. The same is true for a change
+  outside a body, in a trait's own method, or in a body that does not parse.
+- **`FERN_DEBUG_LSP=1`** writes to stderr which check ran, and if its findings
+  are new. `TestSelfHostLSPRandomEditsX86_64` uses it to compare the two
+  checks after random edits.
 - **Workspace mode.** Every open file:// document stands in for its file on
   disk wherever an import reaches it, a manifest dependency's modules
   included (`modloader.Buffers`). A finding belongs to the module its

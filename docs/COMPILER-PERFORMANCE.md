@@ -168,6 +168,18 @@ The median `plan` of `compiler/drivers/checker_check_run.fern` goes from 6,280 m
 A `fork` divides the huge pages of the parent into small pages: the parent goes from 536 MB of huge pages to 20 MB during `check`.
 A trial made the huge pages again with `MADV_COLLAPSE` after the workers ended. The CPU time of `plan` did not change, so the compiler does not do this.
 
+A trial on main `ca966e0136` divided the unit plans (`semlower.rows_planned`) between processes, as the lowering step does. The output was the same, and the time did not decrease.
+The plans are about 1.6 s of the self-build. The median total of five runs was 43,076 ms before and 43,839 ms after.
+One more `fork` at this point costs 770,000 page faults, 1.4 s of system time and 1.5 s of user time.
+The probable cause is that the processes copy each page on which they change a reference count.
+
+A step of `plan` must thus have much more than 1.6 s of work before its own workers are useful.
+
+With `-jobs 4`, one process runs for 22 s of the 45 s of a self-build. Almost all of that time is in `plan`.
+On the same computer, three separate compiles at the same time take as long as one, so the processors are not the limit.
+
+`perf record -e cpu-clock` gives the time of each function, where callgrind gives its instructions. They are not the same in `plan`, because its functions wait for memory: `NameIndex.find` is 1.9% of the instructions and 3.2% of the time.
+
 ## Quick builds
 
 `-quick` makes a compile faster and the program slower.
@@ -356,6 +368,20 @@ An external comparison must describe the work that each compiler performs.
 Record diagnostics, optimization level, dependencies, cache state, and generated-code quality.
 Publish results for each workload rather than a single score across different language semantics.
 
+## Edits in the language server
+
+An edit in the body of one function gets a quick check before the full one ([the language server](LSP-INTEGRATION-PLAN.md)).
+The table has the time from the change to the findings of the quick check.
+Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-01).
+
+| Document | Lines | Quick check, median | 90% | Most | Full check |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A generated module | 2,006 | 29 ms | 33 ms | 63 ms | 0.2 s |
+| `compiler/checker.fern` | 73,000 | 740 ms | 788 ms | 1,123 ms | 5 s to 6 s |
+
+The quick check of `checker.fern` takes 140 ms for a function that reaches few others.
+Half of its functions reach about 2,700 others, and the ownership rules read the bodies of these.
+
 ## Current profile
 
 A production-mode compiler compiled the fixed checker and imports on Linux x86-64 with the proof cache disabled.
@@ -497,6 +523,23 @@ For `compiler/drivers/checker_run.fern` the counts are 69,729,143,386 and 69,009
 The first program has one very large function with many tested tokens, so it gains more.
 The census rows, the mutant verdicts and the output do not change for either program.
 
+The walks that `token_loads` builds now end at the last use of the box of their token (`near_uses`).
+They do so when more than half of the blocks are below that use.
+A function with N conditional updates of a list in a record has 2N tokens.
+For half of them, the blocks up to the last use are 11.
+Callgrind counts cold x86-64 compiles on main `185ec568ab`, with `-jobs 1`:
+
+| Program | Before | After |
+| --- | ---: | ---: |
+| One function with 240 such updates | 18.25 G | 14.14 G |
+| `compiler/drivers/arm64_asm_bench_run.fern` | 9,562,382,491 | 9,498,178,661 |
+| `jxl_decode_test.fern` | 13.248 G | 13.259 G |
+
+The time still grows with the square of N, because the token of the outer record has a use below each update.
+The census rows and the mutant verdicts do not change.
+For 5,121 programs of this repository, the loads that depend on a token are the same as with whole walks.
+A walk that ends at the last test of the token is not correct: a reuse of the box or a join of it with null can come later, and the origin of a load depends on them.
+
 These trials gave the same output, and they are not kept.
 The first four rows compile `arm64_asm_bench_run.fern`.
 Each row compares the trial with the source just before it.
@@ -576,9 +619,13 @@ The next table uses `-jobs 1`.
 | The same change | The program that imports `std/fetch` | 45,019,948,659 | 45,017,640,969 | -0.01% |
 | The search for live helpers reads each constant one time, and the search for an enum does not match on its key | `compiler/drivers/checker_check_run.fern` | 65,723,714,588 | 65,379,828,164 | -0.52% |
 | The same change | The program that imports `std/fetch` | 44,561,430,908 | 44,457,629,048 | -0.23% |
+| Four functions stop before they make a closure or walk a body when the answer is empty | `compiler/drivers/checker_check_run.fern` | 65,649,134,349 | 65,266,097,590 | -0.58% |
+| The same change | The program that imports `std/fetch` | 44,493,810,934 | 44,378,741,744 | -0.26% |
 
 Negative results:
 
+- `ow_body_lenders` and `ow_held_rows` of the checker read each function again in each round. A worklist of the functions that name a changed row gave no gain.
+  The checker driver took 0.02% more instructions, and the program that imports `std/fetch` took 0.10% fewer. The first round changes 308 rows, so the second round reads almost each function.
 - A removal of unreached functions at the first reach pass of the lowering made the compile slower.
   It took 53.96 billion instructions against 52.07 billion, and the binary was 31 KB larger.
 - A proof cache that the jobs of one CI run share saves little. A cold cache took 68 seconds for 58 compiles of standard library tests, and a warm cache took 61 seconds.
@@ -603,6 +650,12 @@ The predicates got faster, but the compiler spliced more bodies into the program
 
 The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
 `docs/SHARED-CLEANUP-TAILS.md` has the cause, a design, and the measurement that stopped the design.
+
+No pass folds functions with equal code, because few of them stay.
+The count compares the x86-64 bodies, with the names of local labels removed, and repeats until no more pairs are equal.
+Equal copies are 1.57% of the compiler, 0.76% of `examples/jq`, 0.45% of `examples/git`, 0.43% of `examples/load` and 0.65% of `ls`.
+Closures with equal captures share one drop helper. Before that, the count for `examples/jq` was 3.45%.
+Most of the copies that stay in the compiler are instances of `astwalk.fold_stmt_nodes` and `astwalk.fold_expr_nodes`.
 
 Ownership certification keeps a memo of each block in its rounds.
 It copied the inputs of each block in each round and compared them with the memo.
