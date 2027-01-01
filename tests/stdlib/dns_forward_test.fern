@@ -74,8 +74,7 @@ function test_udp(): test.TestOutcome {
   let Ok(s) = net.udp_socket(local(0)) else {
     return test.fail("no UDP socket");
   };
-  let port = port_of(s);
-  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 1u8).with(1, 8u8), answer(q, 129u8, 2u8).with(13, 98u8), answer(q, 1u8, 3u8), [1u8], answer(q, 129u8, 4u8)]), [port]);
+  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 1u8).with(1, 8u8), answer(q, 129u8, 2u8).with(13, 98u8), answer(q, 1u8, 3u8), [1u8], answer(q, 129u8, 4u8)]), [port_of(s)]);
   let _ = net.close(s);
   test.assert_eq(f"{same} {said}", f"true {query().len() + 1} 4")
 }
@@ -91,11 +90,11 @@ function test_second(): test.TestOutcome {
   let Ok(s) = net.udp_socket(local(0)) else {
     return test.fail("no UDP socket");
   };
-  let (first, port) = (port_of(silent), port_of(s));
-  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 5u8)]), [first, port]);
+  let first = port_of(silent);
+  let (same, said) = both((): u8[] => serve_udp(s, (q: u8[]): u8[][] => [answer(q, 129u8, 5u8)]), [first, port_of(s)]);
   let none = asked([first]);
-  let _ = net.close(silent);
   let _ = net.close(s);
+  let _ = net.close(silent);
   test.assert_eq(f"{same} {said} {none} {asked([])}", f"true {query().len() + 1} 5 {dns.NoReply.message()} {dns.NoNameserver.message()}")
 }
 
@@ -109,7 +108,6 @@ function test_tcp(): test.TestOutcome {
   };
   let port = port_of(s);
   let Ok(listener) = net.listen_at(local(port), net.listen_options()) else {
-    let _ = net.close(s);
     return test.fail("no TCP listener");
   };
   let (same, said) = both((): u8[] => {

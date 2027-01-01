@@ -270,12 +270,7 @@ func (c *checker) openLitRead(e ast.Expr) bool {
 		return c.openLitRead(u.Operand)
 	}
 	if b, ok := e.(*ast.Binary); ok {
-		open := func(x ast.Expr) bool { return c.intLiteralTree(x) || c.openLitRead(x) }
-		switch b.Op {
-		case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "+|", "-|", "*|", "<<|":
-			return open(b.Left) && open(b.Right) && (c.openLitRead(b.Left) || c.openLitRead(b.Right))
-		}
-		return false
+		return c.openOperands(b, c.openLitRead)
 	}
 	switch e.(type) {
 	case *ast.IfExpr, *ast.MatchExpr:
@@ -295,6 +290,17 @@ func (c *checker) openPlaceTakes(e ast.Expr, want ast.Type) bool {
 	}
 	id, path := c.litPlacePath(e)
 	return id != nil && isFloat(typeAt(c.litCompositeReads[id].Type, path)) == isFloat(want)
+}
+
+// openOperands reports whether b is arithmetic on integer literals and on one
+// operand or two that open takes.
+func (c *checker) openOperands(b *ast.Binary, open func(ast.Expr) bool) bool {
+	switch b.Op {
+	case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "+|", "-|", "*|", "<<|":
+		l, r := open(b.Left), open(b.Right)
+		return (l || r) && (l || c.intLiteralTree(b.Left)) && (r || c.intLiteralTree(b.Right))
+	}
+	return false
 }
 
 // intOnlyLitRead reports whether the open literal read e has an operator that
@@ -490,8 +496,15 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 }
 
 // openIntLitRead is true when e reads an integer literal local that no use
-// has settled. A read of a literal part settles that local too.
+// has settled, or is a sign or arithmetic on such a read and on integer
+// literals. A read of a literal part settles that local too.
 func (c *checker) openIntLitRead(e ast.Expr) bool {
+	if u, ok := e.(*ast.Unary); ok {
+		return u.Op == "-" && c.openIntLitRead(u.Operand)
+	}
+	if b, ok := e.(*ast.Binary); ok {
+		return c.openOperands(b, c.openIntLitRead)
+	}
 	id, ok := e.(*ast.Ident)
 	if !ok {
 		return false

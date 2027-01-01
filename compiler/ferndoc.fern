@@ -6,9 +6,13 @@ import "./typeref";
 import "./util";
 import "./docsummary";
 import "std/string";
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum DeclKind { ConstDecl, FunctionDecl, StructDecl, EnumDecl, TraitDecl }
 
 pub struct DocDecl {
-  kind: string,
+  kind: DeclKind,
   name: string,
   line: i32,
   col: i32,
@@ -130,28 +134,28 @@ pub function public_decls(mod: ast.Module): DocDecl[] {
     let fd = mod.funcs[i];
     if fd.is_const {
       if fd.is_pub {
-        out = insert_sorted(out, DocDecl { kind: "const", name: fd.name, line: fd.line, col: fd.col, index: i, doc: "" });
+        out = insert_sorted(out, DocDecl { kind: ConstDecl, name: fd.name, line: fd.line, col: fd.col, index: i, doc: "" });
       }
     } else if fd.is_pub && !starts_with_dunder(fd.name) && !on_private_type(fd, private) {
-      out = insert_sorted(out, DocDecl { kind: "function", name: fd.name, line: fd.line, col: fd.col, index: i, doc: "" });
+      out = insert_sorted(out, DocDecl { kind: FunctionDecl, name: fd.name, line: fd.line, col: fd.col, index: i, doc: "" });
     }
   }
   for si in 0..mod.structs.len() {
     let sd = mod.structs[si];
     if sd.is_pub && sd.enum_owner.len() == 0 {
-      out = insert_sorted(out, DocDecl { kind: "struct", name: sd.name, line: sd.line, col: sd.col, index: si, doc: "" });
+      out = insert_sorted(out, DocDecl { kind: StructDecl, name: sd.name, line: sd.line, col: sd.col, index: si, doc: "" });
     }
   }
   for ei in 0..mod.enums.len() {
     let ed = mod.enums[ei];
     if ed.is_pub {
-      out = insert_sorted(out, DocDecl { kind: "enum", name: ed.name, line: ed.line, col: ed.col, index: ei, doc: "" });
+      out = insert_sorted(out, DocDecl { kind: EnumDecl, name: ed.name, line: ed.line, col: ed.col, index: ei, doc: "" });
     }
   }
   for di in 0..mod.trait_decls.len() {
     let td = mod.trait_decls[di];
     if td.is_pub {
-      out = insert_sorted(out, DocDecl { kind: "trait", name: td.name, line: td.line, col: td.col, index: di, doc: "" });
+      out = insert_sorted(out, DocDecl { kind: TraitDecl, name: td.name, line: td.line, col: td.col, index: di, doc: "" });
     }
   }
   out
@@ -472,17 +476,13 @@ pub function render_page(src: string, mod_path: string, links: SourceLinks): str
 
   for i in 0..decls.len() {
     let d = decls[i];
-    if d.kind == "function" {
-      out += render_func(mod.funcs[d.index], d.doc);
-    } else if d.kind == "const" {
-      out += render_const(mod.funcs[d.index], d.doc);
-    } else if d.kind == "struct" {
-      out += render_struct(mod.structs[d.index], d.doc);
-    } else if d.kind == "enum" {
-      out += render_enum(mod.enums[d.index], mod.structs, d.doc);
-    } else if d.kind == "trait" {
-      out += render_trait(mod.trait_decls[d.index], d.doc);
-    }
+    out += match d.kind {
+      FunctionDecl => render_func(mod.funcs[d.index], d.doc),
+      ConstDecl => render_const(mod.funcs[d.index], d.doc),
+      StructDecl => render_struct(mod.structs[d.index], d.doc),
+      EnumDecl => render_enum(mod.enums[d.index], mod.structs, d.doc),
+      TraitDecl => render_trait(mod.trait_decls[d.index], d.doc),
+    };
     out += source_link(links, d.line);
   }
   out + render_impls(mod.impls)

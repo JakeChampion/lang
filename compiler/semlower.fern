@@ -1057,7 +1057,10 @@ function typed_for(annotated: ast.Module, target: platforms.Target): Typed {
 
 pub struct Verdict { ok: bool, errors: util.Diag[], rows: VerdictRow[] }
 
-pub struct VerdictRow { name: string, state: string, why: string }
+// What the lowering did with a function. `Refused` has the reason.
+pub enum VerdictState { Produced, Refused(string), Extern, Spliced, Template }
+
+pub struct VerdictRow { name: string, state: VerdictState }
 
 pub function verdict(mod: ast.Module, target: platforms.Target): Verdict {
   verdict_annotated(checker.annotate_module(mod), target)
@@ -1096,7 +1099,7 @@ pub function verdict_annotated(annotated: ast.Module, target: platforms.Target):
   let ok = true;
   for i in 0..inf.rows.keep.len() {
     let row = verdict_row(im, inf, i);
-    if row.state == "refused" {
+    if let Refused(_) = row.state {
       ok = false;
     }
     rows = rows.append(row);
@@ -1110,19 +1113,29 @@ function verdict_row(im: ast.Module, inf: Inference, i: i32): VerdictRow {
     name = ast.decl_key(im.funcs[i]);
   }
   if inf.rows.keep[i] {
-    return VerdictRow { name: name, state: "produced", why: "" };
+    return VerdictRow { name: name, state: Produced };
   }
   if inf.rows.why[i].len() > 0 {
-    return VerdictRow { name: name, state: "refused", why: inf.rows.why[i] };
+    return VerdictRow { name: name, state: Refused(inf.rows.why[i]) };
   }
   let p = produced_at(inf.built, im, i);
   if p.bodyless {
-    return VerdictRow { name: name, state: "extern", why: "" };
+    return VerdictRow { name: name, state: Extern };
   }
   if p.dropped {
-    return VerdictRow { name: name, state: "spliced", why: "" };
+    return VerdictRow { name: name, state: Spliced };
   }
-  VerdictRow { name: name, state: "template", why: "" }
+  VerdictRow { name: name, state: Template }
+}
+
+function state_text(state: VerdictState): string {
+  match state {
+    Produced => "ir",
+    Refused(why) => "refused: " + why,
+    Extern => "extern",
+    Spliced => "spliced",
+    Template => "template",
+  }
 }
 
 pub function verdict_text(v: Verdict): string {
@@ -1134,13 +1147,7 @@ pub function verdict_text(v: Verdict): string {
     }
   }
   for row in v.rows {
-    if row.state == "produced" {
-      out = out + row.name + ": ir\n";
-    } else if row.state == "refused" {
-      out = out + row.name + ": refused: " + row.why + "\n";
-    } else {
-      out = out + row.name + ": " + row.state + "\n";
-    }
+    out = out + row.name + ": " + state_text(row.state) + "\n";
   }
   if v.ok {
     return out + "module: IR\n";

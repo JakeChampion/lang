@@ -27,6 +27,10 @@ func TestSelfHostArm64DarwinSocketSetupReclaimsDescriptors(t *testing.T) {
 func checkSelfHostSocketSetup(t *testing.T, targets []string) {
 	t.Helper()
 	driver := selfHostCLIForHost(t).cli
+	stdlib, err := filepath.Abs("../../stdlib")
+	if err != nil {
+		t.Fatal(err)
+	}
 	connectErrno := e2eharness.NativeSocketConnectError(t)
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
@@ -53,7 +57,7 @@ func checkSelfHostSocketSetup(t *testing.T, targets []string) {
 						if err := os.WriteFile(src, []byte(e2eharness.NativeSocketFailureProbe(operation, target == "arm64-darwin", zero, connectErrno)), 0o644); err != nil {
 							t.Fatal(err)
 						}
-						cmd := exec.Command(driver, "-target", target, "-o", bin, src)
+						cmd := exec.Command(driver, "-target", target, "-o", bin, src, stdlib)
 						cmd.Env = append(os.Environ(), "FERN_STRICT_IR=1")
 						if out, err := cmd.CombinedOutput(); err != nil {
 							t.Fatalf("self-host build: %v\n%s", err, out)

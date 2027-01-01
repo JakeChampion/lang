@@ -1779,7 +1779,7 @@ function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typei
   if ast.int_literal_tree(e) && ssasem.is_integer(expected) {
     return expected;
   }
-  if (checker.numeric_literal_kind(e) != 0 || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected) {
+  if (checker.numeric_literal_kind(e) != checker.NoLiteral || ast.is_unsettled_int_literal(e)) && ssasem.is_float(expected) {
     return expected;
   }
   let l = settled_in(types.operands[0].whole, s);
@@ -11762,7 +11762,7 @@ function unnamed(all: Produced[], names: string[], spliced: bool[], mod: ast.Mod
   for p in all {
     for b in p.func.graph.blocks {
       for ins in b.insts {
-        let k = ix.find(ins.str);
+        let k = if ins.str.len() > 0 { ix.find(ins.str) } else { -1 };
         if k >= 0 {
           out = out.with(at[k], false);
         }

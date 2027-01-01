@@ -11,7 +11,7 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], kerned: [], slant: 0.0 }
+  truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], kerned: [], kern_values: [], slant: 0.0 }
 }
 
 function test_metrics(): test.TestOutcome {
@@ -84,7 +84,7 @@ function covered_font(cover: i32[]): Option[truetype.Font] {
   truetype.parse(data.with(st + 2, (to >> 8) as u8).with(st + 3, to as u8))
 }
 
-// The length of the kerning table of `font`, the pairs of glyphs whose
+// Whether `font` keeps values in its kerning table, the pairs of glyphs whose
 // kerning changes with it, and the kerning of "AV".
 function kerning_report(font: Option[truetype.Font]): string {
   let Some(f) = font else {
@@ -99,11 +99,11 @@ function kerning_report(font: Option[truetype.Font]): string {
       }
     }
   }
-  (fast.kerned.len() == f.glyphs).to_string() + " " + wrong.to_string() + " " + fast.kerning(f.glyph(65), f.glyph(86)).to_string()
+  (fast.kern_values.len() > 0).to_string() + " " + wrong.to_string() + " " + fast.kerning(f.glyph(65), f.glyph(86)).to_string()
 }
 
 // The kerning table gives the kerning of each pair, for a coverage table of
-// glyphs and of ranges. A font whose ranges are not in order has no table.
+// glyphs and of ranges. Ranges that are not in order are searched in the font.
 function test_kerning_table(): test.TestOutcome {
   let fonts = [Some(font()), covered_font([2, 1, 1, 2, 0]), covered_font([2, 2, 3, 3, 1, 1, 1, 0])];
   test.assert_eq(fonts.map((f: Option[truetype.Font]): string => kerning_report(f)).join(", "), "true 0 -120, true 0 -120, false 0 0")

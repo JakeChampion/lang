@@ -4,10 +4,15 @@ import "./capvocab";
 import "./docsummary";
 import "core/map";
 import "std/string";
+import "core/cmp";
+
+// Where the source of a dependency comes from.
+@derive(cmp.Eq)
+pub enum DepKind { WorkspaceDep, VersionDep, PathDep, UrlDep }
 
 pub struct Dep {
   name: string,
-  kind: string,
+  kind: DepKind,
   path: string,
   url: string,
   hash: string,
@@ -553,7 +558,7 @@ pub function validate_index_key(key: string): Result[string, string] {
 }
 
 function parse_dep(name: string, val: string): Result[Dep, string] {
-  let d = Dep { name: name, kind: "", path: "", url: "", hash: "", version: "", governed: false, caps: [], line: 0 };
+  let d = Dep { name: name, kind: PathDep, path: "", url: "", hash: "", version: "", governed: false, caps: [], line: 0 };
   if val.len() == 0 || val[0] != b'{' {
     match parse_string(val) {
       Ok(value) => {
@@ -601,7 +606,7 @@ function with_dep_field(d: Dep, part: string): Result[Dep, string] {
     if v != "true" {
       return Err("workspace must be `true` (the only supported value), got " + docsummary.quote(v));
     }
-    return Ok(Dep { ...d, kind: "workspace" });
+    return Ok(Dep { ...d, kind: WorkspaceDep });
   }
   if k == "capabilities" {
     match parse_capabilities(v) {
@@ -653,7 +658,7 @@ function with_dep_string(d: Dep, k: string, s: string): Result[Dep, string] {
 
 function classified(d: Dep): Result[Dep, string] {
   let remote = d.url.len() > 0 || d.hash.len() > 0;
-  if d.kind == "workspace" {
+  if d.kind == WorkspaceDep {
     if d.path.len() > 0 || remote || d.version.len() > 0 {
       return Err("a `workspace` dependency takes no path/url/hash/version");
     }
@@ -663,7 +668,7 @@ function classified(d: Dep): Result[Dep, string] {
     if d.path.len() > 0 || remote {
       return Err("a `version` dependency takes no path/url/hash (the version resolves through the index)");
     }
-    return Ok(Dep { ...d, kind: "version" });
+    return Ok(Dep { ...d, kind: VersionDep });
   }
   source_classified(d, remote)
 }
@@ -673,10 +678,10 @@ function source_classified(d: Dep, remote: bool): Result[Dep, string] {
     if remote {
       return Err("a dependency is either `path` or `url`+`hash`, not both");
     }
-    return Ok(Dep { ...d, kind: "path" });
+    return Ok(Dep { ...d, kind: PathDep });
   }
   if d.url.len() > 0 && d.hash.len() > 0 {
-    return Ok(Dep { ...d, kind: "url" });
+    return Ok(Dep { ...d, kind: UrlDep });
   }
   if remote {
     return Err("url dependencies need BOTH `url` and `hash` — the hash is the identity, the url just a mirror hint");
@@ -742,10 +747,15 @@ function ordered_caps(values: string[]): string[] {
   out
 }
 
+// The name of a kind, as a manifest writes it.
+pub function dep_kind_text(kind: DepKind): string {
+  match kind { WorkspaceDep => "workspace", VersionDep => "version", PathDep => "path", UrlDep => "url" }
+}
+
 pub function dep_path(m: Manifest, name: string): Option[string] {
   let i = 0;
   while i < m.deps.len() {
-    if m.deps[i].name == name && m.deps[i].kind == "path" {
+    if m.deps[i].name == name && m.deps[i].kind == PathDep {
       return Some(m.deps[i].path + "");
     }
     i += 1;
@@ -764,15 +774,13 @@ pub function has_dep(m: Manifest, name: string): bool {
   false
 }
 
-pub function dep_kind(m: Manifest, name: string): string {
-  let i = 0;
-  while i < m.deps.len() {
-    if m.deps[i].name == name {
-      return m.deps[i].kind + "";
+pub function dep_kind(m: Manifest, name: string): Option[DepKind] {
+  for d in m.deps {
+    if d.name == name {
+      return Some(d.kind);
     }
-    i += 1;
   }
-  ""
+  None
 }
 
 pub function dep_version(m: Manifest, name: string): string {
@@ -822,7 +830,7 @@ pub function dep_caps(m: Manifest, name: string): string[] {
 pub function dep_hash(m: Manifest, name: string): Option[string] {
   let i = 0;
   while i < m.deps.len() {
-    if m.deps[i].name == name && m.deps[i].kind == "url" && m.deps[i].hash.len() > 0 {
+    if m.deps[i].name == name && m.deps[i].kind == UrlDep && m.deps[i].hash.len() > 0 {
       return Some(m.deps[i].hash + "");
     }
     i += 1;

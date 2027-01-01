@@ -15,6 +15,7 @@ import "./passing";
 import "./ir";
 import "std/string";
 import "std/option";
+import "core/cmp";
 
 function max_leaf_insts(): i32 {
   40
@@ -2231,13 +2232,13 @@ function updater(f: ssasem.Func): bool {
   let n = 0;
   for ins in b.insts {
     let role = updater_role(f, ins);
-    if role < 0 || role == 2 && built >= 0 {
+    if role == OtherStep || role == BuildStep && built >= 0 {
       return false;
     }
-    if role == 2 {
+    if role == BuildStep {
       built = ins.result;
     }
-    if role > 0 {
+    if role != FreeStep {
       n += 1;
     }
   }
@@ -2248,18 +2249,23 @@ function updater_shape(f: ssasem.Func): bool {
   straight(f) && !f.graph.takes_env && !lends_view(f) && typeinfo.is_record(f.result)
 }
 
-function updater_role(f: ssasem.Func, ins: ssa.SInst): i32 {
+// What an instruction does in the body of an updater. `OtherStep` is one that
+// an updater cannot have.
+@derive(cmp.Eq)
+enum UpdaterRole { FreeStep, CountedStep, BuildStep, OtherStep }
+
+function updater_role(f: ssasem.Func, ins: ssa.SInst): UpdaterRole {
   let k = ins.kind_tag;
   if k == ssa.ParamIns || line_mark(k) {
-    return 0;
+    return FreeStep;
   }
   if ssa.is_literal(k) || k == ssa.CopyIns || k == ssa.RecordGetSem || k == ssa.WithSem || k == ssa.AppendSem {
-    return 1;
+    return CountedStep;
   }
   if k == ssa.RecordNewSem && record_param(f, ssasem.update_base(ins)) {
-    return 2;
+    return BuildStep;
   }
-  -1
+  OtherStep
 }
 
 function record_param(f: ssasem.Func, v: i32): bool {
@@ -2777,6 +2783,9 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
   }
   let done = 0;
   let swap: i32[] = [];
+  // The whole values of f after `whole_done` splices. Only a splice changes them.
+  let whole: bool[] = [];
+  let whole_done = -1;
   let bi = 0;
   while bi < f.graph.blocks.len() && done < max_splices() {
     let k = 0;
@@ -2794,7 +2803,12 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
         f = ssasem.renamed_values(f, swap);
         swap = [];
         let r = f.graph.blocks[bi].insts[k].result;
-        if !shared_call_saves_box(f, funcs[at], r, small[at], ix, shared) {
+        if small[at] && whole_done != done {
+          whole = sempair.whole_values(f, ix, shared, false);
+          whole_done = done;
+        }
+        let apart = small[at] && !whole_at(whole, r);
+        if !apart && !shared_call_saves_box(f, funcs[at], r) {
           at = -1;
         }
       }
@@ -2827,10 +2841,8 @@ function splice_calls(f0: ssasem.Func, callees: i32[], size: i32, self: i32, fun
   Rewrite { f: ssasem.renamed_values(f, swap), changed: first_changed || done > 0 }
 }
 
-function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: bool, ix: util.NameIndex, shared: bool[]): bool {
-  let apart = small && !whole_at(sempair.whole_values(f, ix, shared, false), r);
-  let projected = record_leaf(callee) && reads_parts_of(f, r);
-  apart || projected || returned_only(f, r) && takes_apart(f, r)
+function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32): bool {
+  record_leaf(callee) && reads_parts_of(f, r) || returned_only(f, r) && takes_apart(f, r)
 }
 
 function returned_only(f: ssasem.Func, v: i32): bool {

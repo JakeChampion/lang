@@ -40,8 +40,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 // This module configures process signals and reports caught signals.
 
 import "core/cmp";
-
-<<the signals>>
+import "std/signal/names";
+pub use "std/signal/names".{Signal, SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGKILL, SIGPIPE, SIGALRM, SIGTERM, SIGTTIN, SIGTTOU, sigchld, sigcont, sigusr1, sigusr2, of};
 
 <<the policy of a signal>>
 
@@ -50,86 +50,24 @@ import "core/cmp";
 <<the sets of signals>>
 ```
 
-### The signals
-
-```fern
-<<the signals>>=
-// A signal of the host. Its number is 1 or more.
-@derive(cmp.Eq)
-pub opaque struct Signal { number: i32 }
-
-pub const SIGHUP: Signal = Signal { number: 1 };
-
-pub const SIGINT: Signal = Signal { number: 2 };
-
-pub const SIGQUIT: Signal = Signal { number: 3 };
-
-pub const SIGABRT: Signal = Signal { number: 6 };
-
-pub const SIGKILL: Signal = Signal { number: 9 };
-
-pub const SIGPIPE: Signal = Signal { number: 13 };
-
-pub const SIGALRM: Signal = Signal { number: 14 };
-
-pub const SIGTERM: Signal = Signal { number: 15 };
-
-pub const SIGTTIN: Signal = Signal { number: 21 };
-
-pub const SIGTTOU: Signal = Signal { number: 22 };
-
-// The signal for the exit of a child.
-pub function sigchld(): Signal {
-  __of_host(17, 20)
-}
-
-pub function sigcont(): Signal {
-  __of_host(18, 19)
-}
-
-pub function sigusr1(): Signal {
-  __of_host(10, 30)
-}
-
-pub function sigusr2(): Signal {
-  __of_host(12, 31)
-}
-
-// A signal whose number is not the same on each host.
-function __of_host(linux: i32, darwin: i32): Signal {
-  Signal { number: if target_os() == "darwin" { darwin } else { linux } }
-}
-
-// The signal with the number `number`, or None when the host has no such
-// signal.
-pub function of(number: i32): Option[Signal] {
-  let last = if target_os() == "darwin" { 31 } else { 64 };
-  if number >= 1 && number <= last { Some(Signal { number: number }) } else { None }
-}
-
-pub function (s: Signal) number(): i32 {
-  s.number
-}
-```
-
 ### The policy of a signal
 
 ```fern
 <<the policy of a signal>>=
-pub function ignore(sig: Signal): Result[(), IoError] {
-  __outcome(signal_ignore(sig.number))
+pub function ignore(sig: names.Signal): Result[(), IoError] {
+  __outcome(signal_ignore(sig.number()))
 }
 
-pub function default(sig: Signal): Result[(), IoError] {
-  __outcome(signal_default(sig.number))
+pub function default(sig: names.Signal): Result[(), IoError] {
+  __outcome(signal_default(sig.number()))
 }
 
-pub function catch(sig: Signal): Result[(), IoError] {
-  __outcome(signal_catch(sig.number))
+pub function catch(sig: names.Signal): Result[(), IoError] {
+  __outcome(signal_catch(sig.number()))
 }
 
-pub function catch_interrupting(sig: Signal): Result[(), IoError] {
-  __outcome(signal_catch_interrupting(sig.number))
+pub function catch_interrupting(sig: names.Signal): Result[(), IoError] {
+  __outcome(signal_catch_interrupting(sig.number()))
 }
 
 // The error number for a signal that has no policy to change.
@@ -150,8 +88,8 @@ function __outcome(status: i32): Result[(), IoError] {
 pub enum Disposition { Default, Ignored, Caught }
 
 // The disposition of `sig`, or None for a signal that the host does not have.
-pub function disposition(sig: Signal): Option[Disposition] {
-  match signal_disposition(sig.number) {
+pub function disposition(sig: names.Signal): Option[Disposition] {
+  match signal_disposition(sig.number()) {
     0 => Some(Default),
     1 => Some(Ignored),
     2 => Some(Caught),
@@ -167,13 +105,13 @@ pub function disposition(sig: Signal): Option[Disposition] {
 ```fern
 <<the delivery of a signal>>=
 // Sends `sig` to the caller.
-pub function raise(sig: Signal): Result[(), IoError] {
-  __outcome(signal_raise(sig.number))
+pub function raise(sig: names.Signal): Result[(), IoError] {
+  __outcome(signal_raise(sig.number()))
 }
 
 // Sends `sig` to the process `pid`.
-pub function send(pid: i32, sig: Signal): Result[(), IoError] {
-  signal_send(pid, sig.number)
+pub function send(pid: i32, sig: names.Signal): Result[(), IoError] {
+  signal_send(pid, sig.number())
 }
 
 // Asks whether the caller can send a signal to the process `pid`.
@@ -182,8 +120,8 @@ pub function probe(pid: i32): Result[(), IoError] {
 }
 
 // Whether the process caught `sig` after the last call for it.
-pub function taken(sig: Signal): bool {
-  signal_taken(sig.number)
+pub function taken(sig: names.Signal): bool {
+  signal_taken(sig.number())
 }
 ```
 
@@ -195,7 +133,7 @@ pub function taken(sig: Signal): bool {
 @derive(cmp.Eq)
 pub opaque struct Set { bits: i64 }
 
-pub function set_of(signals: [Signal]): Set {
+pub function set_of(signals: [names.Signal]): Set {
   let bits: i64 = 0;
   for s in signals {
     bits |= __bit(s);
@@ -203,11 +141,11 @@ pub function set_of(signals: [Signal]): Set {
   Set { bits: bits }
 }
 
-function __bit(sig: Signal): i64 {
-  1 as i64 << (sig.number - 1) as i64
+function __bit(sig: names.Signal): i64 {
+  1 as i64 << (sig.number() - 1) as i64
 }
 
-pub function (s: Set) has(sig: Signal): bool {
+pub function (s: Set) has(sig: names.Signal): bool {
   (s.bits & __bit(sig)) != 0
 }
 

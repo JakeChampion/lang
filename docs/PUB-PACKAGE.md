@@ -71,8 +71,8 @@ through a library qualifier.
 Compiler-generated `FromJson` methods retain access to the JSON derive helpers.
 Source-written methods follow the normal visibility rule.
 
-The `f64.pow10_*` tables, decimal buffer writers, `digit_pairs`, and
-`io_buffered.BufBlock` also use `pub(package)`.
+The `f64.pow10_*` tables, decimal buffer writers, `digit_pairs`, and the raw
+handle of a `builder.Builder` also use `pub(package)`.
 The table test runs within the library package and checks all 619 entries.
 Public writer methods provide buffered output.
 The `OrdNode`, `HNode`, and `OrdSplit` declarations no longer form a public

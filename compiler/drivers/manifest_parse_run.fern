@@ -18,7 +18,7 @@ function data(m: fern_toml.Manifest): string {
     if d.governed {
       governed = "true";
     }
-    out = out + "|dep " + docsummary.quote(d.name) + "|" + d.kind + "|" + docsummary.quote(d.path)
+    out = out + "|dep " + docsummary.quote(d.name) + "|" + fern_toml.dep_kind_text(d.kind) + "|" + docsummary.quote(d.path)
       + "|" + docsummary.quote(d.url) + "|" + docsummary.quote(d.hash) + "|" + docsummary.quote(d.version)
       + "|" + governed + "|" + util.i32_to_string(d.line);
     for cap in d.caps {

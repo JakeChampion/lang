@@ -1,3 +1,4 @@
+import "./gas";
 import "./util";
 import "std/string";
 
@@ -2071,8 +2072,9 @@ pub function elf_wx_text_off(note: bool): i32 {
   elf_text_align(elf_eh_size() + elf_image_phnum(true, note, true) * elf_ph_size())
 }
 
-pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: i32[], sec_filter: i32, text_end: i32): (string[], i32[], i32[]) {
-  let idx = elf_func_sym_order(lab_names, lab_offs, lab_secs, sec_filter);
+// Empty `lab_secs` means that each label is in .text.
+pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: gas.Section[], text_end: i32): (string[], i32[], i32[]) {
+  let idx = elf_func_sym_order(lab_names, lab_offs, lab_secs);
   let names: string[] = [];
   let offsets: i32[] = [];
   let sizes: i32[] = [];
@@ -2086,16 +2088,11 @@ pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: i3
   (names, offsets, sizes)
 }
 
-function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: i32[], sec_filter: i32): i32[] {
+function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: gas.Section[]): i32[] {
   let idx: i32[] = [];
   for i in 0..lab_names.len() {
-    let keep = lab_names[i].len() > 0 && !util.is_inner_label(lab_names[i]);
-    if keep && sec_filter >= 0 {
-      if i >= lab_secs.len() || lab_secs[i] != sec_filter {
-        keep = false;
-      }
-    }
-    if keep {
+    let in_text = lab_secs.len() == 0 || lab_secs[i] == gas.TextSection;
+    if in_text && lab_names[i].len() > 0 && !util.is_inner_label(lab_names[i]) {
       idx = idx.append(i);
     }
   }

@@ -1,0 +1,15 @@
+// An operator on a literal local in a composite literal that the program
+// reads, and a read of such a local, take the type of the place of the read.
+struct Two[T] { a: T, b: T }
+
+function main(): i32 {
+  let n: i64 = 5000000000;
+  let x = 1;
+  let first = Two { a: [-[x, 3][0]][0], b: n };
+  let y = 40;
+  let second = Two { a: [[y, 3][0] + 1][0], b: n };
+  let m: u8 = 250;
+  let w = 5;
+  let small = Two { a: [w + 1][0], b: m };
+  if small.a + small.b == 0 && first.b == second.b { (second.a - first.a) as i32 } else { 0 }
+}

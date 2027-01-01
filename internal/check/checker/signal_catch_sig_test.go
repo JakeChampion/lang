@@ -45,7 +45,7 @@ function main(): i32 { let r: i32 = signal.ignore(signal.SIGPIPE); return r; }`,
 		{"raise takes one signal", `import "std/signal";
 function main(): i32 { let _ = signal.raise(); return 0; }`, "argument"},
 		{"raise does not take a number", `import "std/signal";
-function main(): i32 { let _ = signal.raise(15); return 0; }`, "signal.Signal"},
+function main(): i32 { let _ = signal.raise(15); return 0; }`, "names.Signal"},
 		{"raise takes a signal", `import "std/signal";
 function main(): i32 { let _ = signal.raise("TERM"); return 0; }`, "string"},
 	}

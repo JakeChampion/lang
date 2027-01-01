@@ -335,7 +335,7 @@ function main(): i32 {
     let b2: i32 = x86_label_idx(bl, "bs");
     let b3: i32 = x86_label_idx(bl, "ds");
     let b4: i32 = x86_label_idx(bl, "end");
-    if (b2 < 0 || bl.lab_secs[b2] != 2 || bl.lab_offs[b2] != 12) { return 105; }
+    if (b2 < 0 || bl.lab_secs[b2] != BssSection || bl.lab_offs[b2] != 12) { return 105; }
     if (b3 < 0 || bl.lab_offs[b3] != 14 || b4 < 0 || bl.lab_offs[b4] != 30) { return 106; }
     let dl: X86Asm = x86_gas_assemble("    .data\nqs: .quad 1, -2\nls: .long 3, 4\nnext: .quad 5\n");
     if (dl.rodata.len() != 32 || dl.rodata[0] != 1 || dl.rodata[8] != 254 || dl.rodata[15] != 255) { return 107; }
@@ -348,7 +348,7 @@ function main(): i32 {
     // none of it in the data blob, and its label resolves past the code.
     let ro: X86Asm = x86_gas_assemble(".text\nnop\n.section .rodata\nk: .quad 7\n.data\nd: .quad 9\n");
     let rk: i32 = x86_label_idx(ro, "k");
-    if (ro.rodata.len() != 16 || ro.rodata[0] != 9 || x86_code_len(ro) != 1 || ro.text.len() != 24 || ro.text[16] as i32 != 7 || rk < 0 || ro.lab_secs[rk] != 3) { return 110; }
+    if (ro.rodata.len() != 16 || ro.rodata[0] != 9 || x86_code_len(ro) != 1 || ro.text.len() != 24 || ro.text[16] as i32 != 7 || rk < 0 || ro.lab_secs[rk] != RodataSection) { return 110; }
     // A load-time address cannot live in read-only data.
     if (x86_gas_assemble(".section .rodata\nt: .quad t\n").unknown.len() != 1) { return 111; }
     // The packed-SSE2 front end, assembled as the __memchr kernel emits it
@@ -593,9 +593,9 @@ function main(): i32 {
     let a: X86Asm = x86_gas_assemble(".bss\nfour: .quad 0, 0, 0, 0\nnext: .quad 0\nlast: .skip 1\n");
     if (a.bss_size != 41) { return 1; }
     let n: i32 = x86_label_idx(a, "next");
-    if (n < 0 || a.lab_secs[n] != 2 || a.lab_offs[n] != 32) { return 2; }
+    if (n < 0 || a.lab_secs[n] != BssSection || a.lab_offs[n] != 32) { return 2; }
     let l: i32 = x86_label_idx(a, "last");
-    if (l < 0 || a.lab_secs[l] != 2 || a.lab_offs[l] != 40) { return 3; }
+    if (l < 0 || a.lab_secs[l] != BssSection || a.lab_offs[l] != 40) { return 3; }
     return 0;
 }
 `
