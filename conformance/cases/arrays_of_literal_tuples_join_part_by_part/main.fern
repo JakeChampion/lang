@@ -27,8 +27,17 @@ function reads(x: f32): () {
   print(pr(2.5, (id(2), 3).0));
 }
 
+// A part that is not a literal leaves the literal beside it open.
+function beside(c: bool): () {
+  let first = [[(c, 2)], [(true, 5000000000)]];
+  print(f"{first[0][0].1} {first[1][0].1}");
+  let last = [[(true, 5000000000)], [(c, 2)]];
+  print(f"{last[0][0].1} {last[1][0].1}");
+}
+
 function main(): i32 {
   nested();
   reads(1.5);
+  beside(true);
   0
 }

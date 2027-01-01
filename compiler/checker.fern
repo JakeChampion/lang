@@ -16920,13 +16920,49 @@ function mx_variant_beside_union(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function mx_elem_store(e: ast.Expr, elem: typeinfo.Type): VbStore {
+  let es: ast.Expr[] = if let ast.ExprArray(ea) = e { ea.elements } else { [] };
+  VbStore { t: elem, e: mx_shared_literal(es) }
+}
+
+// mx_shared_literal is an element that stands for each element of es. A part
+// that is a literal in each element stays a literal, and each other part is
+// unknown, so `[(c, 2)]` gives a tuple with an unknown part and `2`.
+function mx_shared_literal(es: ast.Expr[]): ast.Expr {
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-  if let ast.ExprArray(ea) = e {
-    if ea.elements.len() > 0 && mx_unsettled_elements(ea.elements) {
-      return VbStore { t: elem, e: ea.elements[0] };
-    }
+  if es.len() == 0 {
+    return none;
   }
-  VbStore { t: elem, e: none }
+  if mx_unsettled_elements(es) {
+    return es[0];
+  }
+  if let ast.ExprTuple(first) = es[0] {
+    let parts: ast.Expr[] = [];
+    for i in 0..first.elements.len() {
+      let column: ast.Expr[] = [];
+      for x in es {
+        let ast.ExprTuple(t) = x else {
+          return none;
+        };
+        if t.elements.len() != first.elements.len() {
+          return none;
+        }
+        column = column.append(t.elements[i]);
+      }
+      parts = parts.append(mx_shared_literal(column));
+    }
+    return ast.ExprTuple(ast.ExprTuple { ...first, elements: parts });
+  }
+  if let ast.ExprArray(first) = es[0] {
+    let inner: ast.Expr[] = [];
+    for x in es {
+      let ast.ExprArray(a) = x else {
+        return none;
+      };
+      inner = util.append_all(inner, a.elements);
+    }
+    return ast.ExprArray(ast.ExprArray { ...first, elements: [mx_shared_literal(inner)] });
+  }
+  none
 }
 
 function mx_map_value_store(e: ast.Expr, value: typeinfo.Type): VbStore {

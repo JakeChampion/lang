@@ -30,6 +30,13 @@ func TestSelfHostCheckLiteralFieldsJoinAgreesWithGo(t *testing.T) {
 		"let t = Two { a: [(2, 2.5)], b: [(2.5, 1)] }; let f: f32 = t.a[0].0;",
 		"let a = [[id(2), 3][0], 5000000000]; let f: i32 = a[0];",
 		"let a = [[id(2), 3][0], x]; let f: f32 = a[0];",
+		"let a = [[(c, 2)], [(true, 5000000000)]]; let z: i64 = a[0][0].1;",
+		"let a = [[(true, 5000000000)], [(c, 2)]]; let z: i32 = a[1][0].1;",
+		"let a = [[(c, n), (c, 2)], [(true, 5000000000)]]; let z: i64 = a[0][1].1;",
+		"let k: i32 = 7; let a = [[(c, 2), (c, k)], [(true, 5000000000)]];",
+		"let a = [[(c, 2), (c, 6000000000)], [(true, 5)]];",
+		"let a = [[((c, 2), 1)], [((true, 5000000000), 1)]];",
+		"let a = [[(c, 2)], [(true, 2.5)]]; let z: f64 = a[0][0].1;",
 		"let z: f64 = -[2, 3][0];",
 		"let z: i64 = -[id(2), 3][0];",
 	})
