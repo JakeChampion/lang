@@ -1915,8 +1915,8 @@ function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): str
   method_spelling(fd)
 }
 
-// stamp_or_inferred is ty, the type that the checker gave e. The routing of an
-// inherited default is before the checker, so it infers the type.
+// stamp_or_inferred is ty, the type that the checker gave e. The checker also
+// routes the calls of an instance before it gives types, and then ty is empty.
 function stamp_or_inferred(ty: string, e: ast.Expr, ctx: BoundUse): string {
   if ty.len() > 0 { ty } else { mono_infer(e, ctx.env, ctx.funcs) }
 }
@@ -2612,21 +2612,6 @@ pub function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, trai
     }
   }
   None
-}
-
-pub function route_inherited_defaults(mod: ast.Module): ast.Module {
-  let funcs = mod.funcs;
-  let mf = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
-  for i in 0..funcs.len() {
-    let fd = funcs[i];
-    if fd.impl_trait.len() > 0 && is_inherited_default(mod.impls, mod.trait_reqs, fd) {
-      let base = typeref.receiver_namespace(fd.receiver_type);
-      let ctx = BoundUse { env: env_from_decl(fd), funcs: mf, ord: [], eq: [], routed: [fd.receiver_type], bases: [base], traits: [[fd.impl_trait]], by_trait: false };
-      let (body, after) = bc_body(fd.body, ctx);
-      funcs = funcs.with(i, ast.FuncDecl { ...fd, body: body });
-    }
-  }
-  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], fd: ast.FuncDecl): bool {

@@ -51967,7 +51967,7 @@ function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
     env = admission_env(mod, input);
   }
   let sigs = env.sigs.sigs;
-  mod = qualify_variants_in(mod, env, whole_focus(mod));
+  mod = route_defaults_in(qualify_variants_in(mod, env, whole_focus(mod)), env, whole_focus(mod));
   let facts = pass_facts(mod, env, [], const_init(mod));
   if facts.const_inits.diags.len() > 0 {
     return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod });
@@ -53021,7 +53021,7 @@ pub function ill_typed_hint(raw_mod: ast.Module): util.Diag[] {
   let (filled, _) = defaultargs.fill_with_diags(raw_mod);
   let prepared = prepared_module(filled, []);
   let env = module_env(prepared);
-  let mod = qualify_variants_in(prepared, env, whole_focus(prepared));
+  let mod = route_defaults_in(qualify_variants_in(prepared, env, whole_focus(prepared)), env, whole_focus(prepared));
   for func in mod.funcs {
     let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
     if !check_func_body(func, fs) {
@@ -55574,7 +55574,7 @@ function whole_focus(mod: ast.Module): Focus {
 }
 
 function annotate_module_in(mod: ast.Module, env: ModuleEnv, focus: Focus): ast.Module {
-  annotate_prepared(pretype_module_in(settle_literal_locals_in(qualify_variants_in(mod, env, focus), env, focus), env, focus), env, focus)
+  annotate_prepared(pretype_module_in(settle_literal_locals_in(route_defaults_in(qualify_variants_in(mod, env, focus), env, focus), env, focus), env, focus), env, focus)
 }
 
 // rmod is qualified, its literal locals are settled, and it is pretyped.
@@ -57195,6 +57195,97 @@ function pretyped(mod: ast.Module, env: ModuleEnv, hits: BodyHits): ast.Module {
     }
   }
   ast.Module { ...mod, funcs: nfuncs }
+}
+
+// route_defaults_in gives each call in an inherited default on its own receiver
+// type the method of the trait of the default, also when the type has a method
+// with the same name from a different trait.
+function route_defaults_in(mod: ast.Module, env: ModuleEnv, focus: Focus): ast.Module {
+  let nfuncs: ast.FuncDecl[] = [];
+  for i in 0..mod.funcs.len() {
+    let func = mod.funcs[i];
+    if focus.funcs[i] && func.impl_trait.len() > 0 && typeinfer.is_inherited_default(mod.impls, mod.trait_reqs, func) {
+      let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
+      let d = DefaultBody { s: fs, funcs: mod.funcs, owner: typeref.receiver_namespace(func.receiver_type) };
+      func = ast.FuncDecl { ...func, body: routed_body(func.body, d) };
+    }
+    nfuncs = nfuncs.append(func);
+  }
+  ast.Module { ...mod, funcs: nfuncs }
+}
+
+// The scope in the body of an inherited default. owner is the namespace of the
+// receiver type.
+struct DefaultBody { s: Scope, funcs: ast.FuncDecl[], owner: string }
+
+function routed_body(stmts: ast.Stmt[], d: DefaultBody): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    let (routed, _, _) = astwalk.map_stmt_where(st, d, routed_stmt, routed_expr, astwalk.descend_all);
+    out = out.append(routed);
+    d = DefaultBody { ...d, s: bind_stmt(routed, d.s) };
+  }
+  out
+}
+
+function routed_in(e: ast.Expr, d: DefaultBody): ast.Expr {
+  let (out, _, _) = astwalk.map_expr_where(e, d, routed_stmt, routed_expr, astwalk.descend_all);
+  out
+}
+
+function routed_stmt(st: ast.Stmt, d: DefaultBody): (ast.Stmt, DefaultBody, bool) {
+  if let ast.StmtIf(f) = st {
+    return (ast.StmtIf(ast.StmtIf { ...f, cond: routed_in(f.cond, d), then_body: routed_body(f.then_body, d), else_body: routed_body(f.else_body, d) }), d, true);
+  }
+  if let ast.StmtWhile(w) = st {
+    return (ast.StmtWhile(ast.StmtWhile { ...w, cond: routed_in(w.cond, d), body: routed_body(w.body, d) }), d, true);
+  }
+  if let ast.StmtFor(fr) = st {
+    let inner = DefaultBody { ...d, s: for_body_scope(fr, d.s) };
+    return (ast.StmtFor(ast.StmtFor { ...fr, iter: routed_in(fr.iter, d), body: routed_body(fr.body, inner) }), d, true);
+  }
+  if let ast.StmtMatch(m) = st {
+    let whole = check_expr(m.scrutinee, d.s);
+    let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
+      let inner = DefaultBody { ...d, s: annotate_arm_scope(arm, d.s, whole) };
+      ast.MatchArm { ...arm, body: routed_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => routed_in(g, inner)) }
+    });
+    return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: routed_in(m.scrutinee, d), arms: arms }), d, true);
+  }
+  (st, d, false)
+}
+
+function routed_expr(e: ast.Expr, d: DefaultBody): (ast.Expr, DefaultBody, bool) {
+  if let ast.ExprLambda(lm) = e {
+    let inner = DefaultBody { ...d, s: lambda_body_scope(lm, d.s) };
+    return (ast.ExprLambda(ast.ExprLambda { ...lm, body: routed_body(lm.body, inner) }), d, true);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      let callee = ast.ExprFieldAccess { ...fa, obj: routed_in(fa.obj, d), field: default_method(fa, d) };
+      return (ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: c.args.map((a: ast.Expr): ast.Expr => routed_in(a, d)) }), d, true);
+    }
+  }
+  (e, d, false)
+}
+
+// The name of the method that the call of fa takes in an inherited default.
+function default_method(fa: ast.ExprFieldAccess, d: DefaultBody): string {
+  let owner = "";
+  let receiver = true;
+  if let ast.ExprIdent(id) = fa.obj {
+    if !d.s.is_bound(id.name) {
+      receiver = false;
+      owner = id.name;
+    }
+  }
+  if receiver {
+    owner = checked_spelling(member_type(check_expr(fa.obj, d.s)));
+  }
+  if owner.len() == 0 || typeref.receiver_namespace(owner) != d.owner {
+    return fa.field;
+  }
+  typeinfer.trait_provider_index(d.funcs, d.owner, [d.s.default_trait], fa.field, receiver).map((at: i32): string => typeinfer.method_spelling(d.funcs[at])).unwrap_or(fa.field)
 }
 
 // qualify_variants_in rewrites a bare variant that two visible enums declare to
