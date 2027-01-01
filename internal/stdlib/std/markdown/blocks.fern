@@ -181,8 +181,9 @@ function span(from: i32, to: i32): i64 {
 // is true after the last line.
 struct Kept { refs: Map[string, refs.Ref], on: bool, tables: bool, line: i32, ls: i32, cur: i32, prev: i32, end: bool }
 
-// `pos` holds the positions of the records, as Doc does.
-struct P { log: i64[], segs: i64[], nseg: i32, st: i32[], depth: i32, pos: i32[], kept: Kept }
+// `pos` holds the positions of the records, as Doc does. No thematic break
+// starts before the byte `no_rule` on the lines left to read.
+struct P { log: i64[], segs: i64[], nseg: i32, st: i32[], depth: i32, pos: i32[], no_rule: i32, kept: Kept }
 
 @inline
 function sget(p: P, d: i32, field: i32): i32 {
@@ -624,7 +625,10 @@ function take_defs(p: P, src: u8[], d: i32): (P, bool) {
   if p.kept.tables && contains_table(src, p.segs, from, to) {
     return (p, true);
   }
-  let (end, found) = read_defs(src, p.segs, from, to, p.kept.refs);
+  // The record gives up the map, so the map grows in place.
+  let refs = p.kept.refs;
+  p = P { ...p, kept: Kept { ...p.kept, refs: Map { } } };
+  let (end, found) = read_defs(src, p.segs, from, to, refs);
   let k = from;
   let pos = 0;
   while pos < end {
@@ -731,12 +735,13 @@ function setext_level(src: u8[], le: i32, i: i32): i32 {
   2
 }
 
-// True for three or more `*`, `-` or `_` of one kind, with only spaces and
-// tabs between them.
-function is_rule(src: u8[], le: i32, i: i32): bool {
+// -1 when a thematic break starts at `i`: three or more `*`, `-` or `_` of one
+// kind, with only spaces and tabs between them. Else the first byte after `i`
+// where one can start.
+function rule_stop(src: u8[], le: i32, i: i32): i32 {
   let c = at(src, le, i);
   if c != 42 && c != 45 && c != 95 {
-    return false;
+    return i + 1;
   }
   let count = 0;
   let j = i;
@@ -748,7 +753,7 @@ function is_rule(src: u8[], le: i32, i: i32): bool {
     j += 1;
     d = at(src, le, j);
   }
-  count >= 3 && d == 10
+  if count >= 3 && d == 10 { -1 } else { j }
 }
 
 // The end of the text of an ATX heading: the line without a closing
@@ -814,7 +819,7 @@ pub function parse_options(source: u8[], positions: bool, tables: bool): Doc {
   }
   let st: i32[] = __alloc_i32(SS * 8).with(S_LAST, NONE);
   let kept = Kept { refs: Map { }, on: positions, tables: tables, line: 0, ls: 0, cur: 0, prev: 0, end: false };
-  let p = P { log: [], segs: __alloc_i64(lines), nseg: 0, st: st, depth: 1, pos: [], kept: kept };
+  let p = P { log: [], segs: __alloc_i64(lines), nseg: 0, st: st, depth: 1, pos: [], no_rule: 0, kept: kept };
   let pos = bom_length(src);
   let line = 0;
   while pos < n {
@@ -1122,9 +1127,13 @@ function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool
       return (q, true, off, col, partial);
     }
   }
-  if !(ck == PARAGRAPH && !all) && is_rule(src, le, fns) {
-    let (o, c1, t) = advance(src, le, off, col, partial, le - off, false);
-    return (add_child(p, src, cd, RULE, line, fns), true, o, c1, t);
+  if !(ck == PARAGRAPH && !all) && fns >= p.no_rule {
+    let stop = rule_stop(src, le, fns);
+    if stop < 0 {
+      let (o, c1, t) = advance(src, le, off, col, partial, le - off, false);
+      return (add_child(p, src, cd, RULE, line, fns), true, o, c1, t);
+    }
+    p = P { ...p, no_rule: stop };
   }
   open_item(p, src, le, line, cd, c, ck, fns, indent, off, col, partial)
 }
