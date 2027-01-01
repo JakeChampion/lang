@@ -406,10 +406,10 @@ function main(): i32 { clock.sleep_millis(5); return 7; }`,
 	runCase("process_alive",
 		`import "std/process";
 function main(): i32 {
-  if (!process.is_alive(1)) { return 90; }
-  if (process.is_alive(4194304)) { return 91; }
-  if (process.is_alive(0)) { return 92; }
-  if (process.is_alive(0 - 1)) { return 93; }
+  let Some(first) = process.pid_of(1) else { return 92; };
+  let Some(none) = process.pid_of(4194304) else { return 93; };
+  if (!process.is_alive(first)) { return 90; }
+  if (process.is_alive(none)) { return 91; }
   return 7;
 }`,
 		7)

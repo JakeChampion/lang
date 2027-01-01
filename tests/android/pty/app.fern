@@ -7,6 +7,7 @@ import "std/android";
 import "std/android/launch";
 import "std/log";
 import "std/pty";
+import "std/signal";
 import "std/string";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
@@ -136,9 +137,12 @@ function ended(own s: App): App {
   let at_end = s.stage == ENDING;
   if let Some(c) = s.shell {
     android.unwatch(c.output.fd);
-    let (status, signal) = pty.wait(c);
+    let end = match pty.wait(c) {
+      Ok(how) => "status " + how.code().to_string() + " signal " + how.signal().map_or(0, (sig: signal.Signal): i32 => sig.number()).to_string(),
+      Err(_) => "lost",
+    };
     pty.close(c);
-    log.warn("ptytest: end " + at_end.to_string() + " status " + status.to_string() + " signal " + signal.to_string());
+    log.warn("ptytest: end " + at_end.to_string() + " " + end);
   }
   log.warn("ptytest: done");
   App { ctx: ctx, stage: DONE, shell: None, reply: "" }

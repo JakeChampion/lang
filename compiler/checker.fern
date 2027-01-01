@@ -16482,19 +16482,19 @@ function stdlib_only_wrapper(name: string): string {
     return "process.exec_as from \"std/process\"";
   }
   if name == "proc_waitpid" {
-    return "process.wait_code from \"std/process\"";
+    return "process.wait_for from \"std/process\"";
   }
   if name == "proc_waitpid_nohang" {
-    return "process.wait_code_now from \"std/process\"";
+    return "process.try_wait from \"std/process\"";
   }
   if name == "proc_waitpid_status" {
-    return "process.wait_status from \"std/process\"";
+    return "process.wait_for from \"std/process\"";
   }
   if name == "proc_wait_any" {
     return "process.wait_any from \"std/process\"";
   }
   if name == "proc_wait_any_nohang" {
-    return "process.wait_any_now from \"std/process\"";
+    return "process.try_wait_any from \"std/process\"";
   }
   ""
 }

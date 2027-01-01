@@ -11101,11 +11101,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"proc_fork":              "process.fork from \"std/process\"",
 	"proc_exec":              "process.exec from \"std/process\"",
 	"proc_exec_as":           "process.exec_as from \"std/process\"",
-	"proc_waitpid":           "process.wait_code from \"std/process\"",
-	"proc_waitpid_nohang":    "process.wait_code_now from \"std/process\"",
-	"proc_waitpid_status":    "process.wait_status from \"std/process\"",
+	"proc_waitpid":           "process.wait_for from \"std/process\"",
+	"proc_waitpid_nohang":    "process.try_wait from \"std/process\"",
+	"proc_waitpid_status":    "process.wait_for from \"std/process\"",
 	"proc_wait_any":          "process.wait_any from \"std/process\"",
-	"proc_wait_any_nohang":   "process.wait_any_now from \"std/process\"",
+	"proc_wait_any_nohang":   "process.try_wait_any from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

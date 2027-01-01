@@ -24,9 +24,8 @@ import "std/process";
 function main(): i32 {
   let drv: async.RealDriver = async.real_driver();
   if (drv.watch_signal(signal.sigchld()) < 0) { return 10; }
-  let pid: i32 = process.fork();
-  if (pid < 0) { return 11; }
-  if (pid == 0) { exit(7); }
+  let Ok(forked) = process.fork() else { return 11; };
+  let process.InParent(pid) = forked else { exit(7); };
   let seen: bool = false;
   let tries: i32 = 0;
   while (!seen && tries < 50) {
@@ -39,7 +38,7 @@ function main(): i32 {
     tries = tries + 1;
   }
   if (!seen) { return 12; }
-  if (process.wait_code_now(pid) != 7) { return 13; }
+  if (match (process.try_wait(pid)) { Ok(Some(end)) => end != process.Exited(7), _ => true }) { return 13; }
   if (drv.unwatch_signal(signal.sigchld()) < 0) { return 14; }
   drv.close();
   return 0;

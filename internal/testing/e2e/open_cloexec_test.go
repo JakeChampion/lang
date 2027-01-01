@@ -26,15 +26,12 @@ function main(): i32 {
     if (e.fd < 3) {
         return 14;
     }
-    let pid: i32 = process.fork();
-    if (pid < 0) {
-        return 15;
-    }
-    if (pid == 0) {
-        process.exec("/bin/sh", ["-c", "for fd in 3 4 5 6 7 8 9; do if (: <&$fd) 2>/dev/null; then exit 9; fi; done; exit 7"]);
+    let Ok(forked) = process.fork() else { return 15; };
+    let process.InParent(pid) = forked else {
+        let _ = process.exec("/bin/sh", ["-c", "for fd in 3 4 5 6 7 8 9; do if (: <&$fd) 2>/dev/null; then exit 9; fi; done; exit 7"]);
         exit(16);
-    }
-    let code: i32 = process.wait_code(pid);
+    };
+    let code: i32 = match (process.wait_for(pid)) { Ok(end) => end.code(), Err(_) => 80 };
     let _ = r.close();
     let _ = e.close();
     let _ = d.close();

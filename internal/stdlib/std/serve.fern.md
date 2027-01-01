@@ -192,7 +192,9 @@ import "std/number_parse";
 import "std/signal";
 import "core/error";
 import "core/cmp";
+import "std/errno";
 import "std/platform";
+import "std/process/child";
 import "std/fetch";
 import "std/http/trace";
 import "std/http/cookie";
@@ -5334,8 +5336,8 @@ function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, 
   if sup.h3_free.len() > 0 {
     h3_sock = sup.h3_free[0];
   }
-  let pid = proc_fork();
-  if pid == -38 {
+  let number = proc_fork();
+  if number == -errno.ENOSYS {
     eprint("serve: supervision unavailable; serving single-process");
     __snapshot_pipe_close(snap);
     drv.unwatch_signal(signal.sigchld());
@@ -5350,19 +5352,18 @@ function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, 
     }
     return (alone, Some(worker(own, Config { ...opts, workers: 1, h3_sock: h3_sock }, None)));
   }
-  if pid < 0 {
+  if number < 0 {
     __snapshot_pipe_close(snap);
-    return (sup, Some(Ok(pid)));
+    return (sup, Some(Ok(number)));
   }
-  if pid == 0 {
+  let Some(pid) = child.pid_of(number) else {
     drv.close();
     let loop_opts = Config { ...opts, stop_with_parent: true, h3_sock: h3_sock };
     if listener < 0 {
       loop_opts = Config { ...loop_opts, workers: 1 };
     }
     exit(exit_code(worker(own, loop_opts, __snapshot_writer(snap))));
-    return (sup, None);
-  }
+  };
   let held = -1;
   let free = sup.tcp_free;
   if listener < 0 {
@@ -5592,7 +5593,7 @@ function __supervisor_release(shared: __Listen, sup: __Supervisor): () {
 
 ```fern
 <<70 struct __Supervisor>>=
-struct __Supervisor { pids: i32[], spawned: i64[], pipes: i32[], readers: Option[Reader][], partial: string[], snaps: string[], quic: i32[], h3_free: i32[], tcp: i32[], tcp_free: i32[], backoff_ms: i64, fork_after: i64, fast_deaths: i32, stopping: bool, worst: i32, crashed: i32 }
+struct __Supervisor { pids: child.Pid[], spawned: i64[], pipes: i32[], readers: Option[Reader][], partial: string[], snaps: string[], quic: i32[], h3_free: i32[], tcp: i32[], tcp_free: i32[], backoff_ms: i64, fork_after: i64, fast_deaths: i32, stopping: bool, worst: i32, crashed: i32 }
 ```
 
 ### `71 function (s: __Supervisor) gave_up(): bool`
@@ -5642,13 +5643,18 @@ function __supervisor_stop(sup: __Supervisor, sig: signal.Signal): __Supervisor 
 function __supervisor_reap(sup: __Supervisor): __Supervisor {
   let i = 0;
   while i < sup.pids.len() {
-    let code = proc_waitpid_nohang(sup.pids[i]);
-    if code == -1 {
-      i += 1;
-      continue;
-    }
-    if code < 0 {
-      code = 0 - code;
+    let code = 0;
+    match child.try_wait(sup.pids[i]) {
+      Ok(None()) => {
+        i += 1;
+        continue;
+      },
+      Ok(Some(end)) => {
+        code = end.code();
+      },
+      Err(e) => {
+        code = errno.of(e);
+      }
     }
     let lived_ms = now_unix_ms() - sup.spawned[i];
     if let Some(r) = sup.readers[i] {
@@ -5664,7 +5670,7 @@ function __supervisor_reap(sup: __Supervisor): __Supervisor {
     if sup.tcp[i] >= 0 {
       listeners = listeners.append(sup.tcp[i]);
     }
-    sup = __Supervisor { ...sup, pids: __without_index_i32(sup.pids, i), spawned: __without_index_i64(sup.spawned, i), pipes: __without_index_i32(sup.pipes, i), readers: __without_index_reader(sup.readers, i), partial: __without_index_str(sup.partial, i), snaps: __without_index_str(sup.snaps, i), quic: __without_index_i32(sup.quic, i), h3_free: freed, tcp: __without_index_i32(sup.tcp, i), tcp_free: listeners };
+    sup = __Supervisor { ...sup, pids: __without_index_pid(sup.pids, i), spawned: __without_index_i64(sup.spawned, i), pipes: __without_index_i32(sup.pipes, i), readers: __without_index_reader(sup.readers, i), partial: __without_index_str(sup.partial, i), snaps: __without_index_str(sup.snaps, i), quic: __without_index_i32(sup.quic, i), h3_free: freed, tcp: __without_index_i32(sup.tcp, i), tcp_free: listeners };
     if sup.stopping {
       if code > sup.worst {
         sup = __Supervisor { ...sup, worst: code };
@@ -5699,6 +5705,16 @@ function __without_index_i32(xs: i32[], at: i32): i32[] {
       out = out.append(xs[i]);
     }
     i += 1;
+  }
+  out
+}
+
+function __without_index_pid(xs: child.Pid[], at: i32): child.Pid[] {
+  let out: child.Pid[] = [];
+  for k in 0..xs.len() {
+    if k != at {
+      out = out.append(xs[k]);
+    }
   }
   out
 }

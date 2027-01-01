@@ -30,14 +30,11 @@ function main(): i32 {
         pay = pay + "x";
         j = j + 1;
     }
-    let pids: i32[] = [];
+    let pids: process.Pid[] = [];
     let w: i32 = 0;
     while (w < %d) {
-        let pid: i32 = process.fork();
-        if (pid < 0) {
-            return 20;
-        }
-        if (pid == 0) {
+        let Ok(forked) = process.fork() else { return 20; };
+        let process.InParent(pid) = forked else {
             let line: string = "worker " + w.to_string() + " " + pay;
             let i: i32 = 0;
             while (i < %d) {
@@ -45,13 +42,13 @@ function main(): i32 {
                 i = i + 1;
             }
             exit(0);
-        }
+        };
         pids = pids.append(pid);
         w = w + 1;
     }
     let k: i32 = 0;
     while (k < pids.len()) {
-        if (process.wait_code(pids[k]) != 0) {
+        if (match (process.wait_for(pids[k])) { Ok(end) => end != process.Exited(0), Err(_) => true }) {
             return 21;
         }
         k = k + 1;

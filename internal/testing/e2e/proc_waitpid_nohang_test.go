@@ -12,51 +12,43 @@ import (
 const procWaitpidNohangSource = `import "std/signal";
 import "std/clock";
 import "std/process";
+import "std/errno";
+function childless(waited: Result[Option[process.Exit], IoError]): bool {
+    return match (waited) { Err(e) => errno.of(e) == 10, Ok(_) => false };
+}
 function main(): i32 {
-    // No children at all: -ECHILD, the same failure the blocking sibling
-    // reports. Not -1, which would claim a child is still running.
-    if (process.wait_code_now(0 - 1) != 0 - 10) { return 1; }
+    // Process 1 is no child of this program.
+    let Some(other) = process.pid_of(1) else { return 1; };
+    if (!childless(process.try_wait(other))) { return 1; }
 
-    let kid: i32 = process.fork();
-    if (kid < 0) { return 2; }
-    if (kid == 0) {
+    let Ok(forked) = process.fork() else { return 2; };
+    let process.InParent(kid) = forked else {
         clock.sleep_millis(400 as i64);
-        exit(7);
-    }
-    // The child is alive and has nothing to report, so the call returns
-    // rather than blocking — and returns -1, where wait4 itself answers 0
-    // and 0 is what a clean exit decodes to.
-    if (process.wait_code_now(kid) != 0 - 1) { return 3; }
+        exit(137);
+    };
+    let Ok(None()) = process.try_wait(kid) else { return 3; };
+    let Ok(process.Exited(137)) = process.wait_for(kid) else { return 4; };
+    if (!childless(process.try_wait(kid))) { return 5; }
 
-    // The blocking wait on -1 reaps whoever exits first and reports the
-    // status without the pid; the probe below is how the pid comes back.
-    if (process.wait_code(0 - 1) != 7) { return 4; }
-    if (process.wait_code_now(kid) != 0 - 10) { return 5; }
-
-    // A signal death decodes to 128+signal, as proc_waitpid does. The kill
-    // is asynchronous, so this polls for reapability rather than assuming
-    // the child is already gone — which is also the only shape in which a
-    // dropped WNOHANG would hang instead of failing.
-    let k2: i32 = process.fork();
-    if (k2 < 0) { return 6; }
-    if (k2 == 0) {
+    // The kill is asynchronous, so this polls for the end of the child.
+    let Ok(again) = process.fork() else { return 6; };
+    let process.InParent(k2) = again else {
         clock.sleep_millis(60000 as i64);
         exit(70);
-    }
+    };
     match (signal.send(k2, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 7; }
     }
-    let tries: i32 = 0;
-    let got: i32 = 0 - 1;
-    while (tries < 5000) {
-        got = process.wait_code_now(k2);
-        if (got != 0 - 1) { break; }
+    for _ in 0..5000 {
+        match (process.try_wait(k2)) {
+            Ok(None()) => {},
+            Ok(Some(end)) => { return if (end == process.Killed(signal.SIGKILL)) { 0 } else { 8 }; },
+            Err(_) => { return 9; }
+        }
         clock.sleep_millis(1 as i64);
-        tries = tries + 1;
     }
-    if (got != 137) { return 8; }
-    return 0;
+    return 10;
 }
 `
 
@@ -74,10 +66,10 @@ func TestArm64ProcWaitpidNohang(t *testing.T) {
 }
 
 const procWaitpidNohangInterpSource = `import "std/process";
+import "std/errno";
 function main(): i32 {
-    if (process.wait_code_now(0 - 1) != 0 - 10) { return 1; }
-    if (process.wait_code_now(1) != 0 - 10) { return 2; }
-    return 0;
+    let Some(pid) = process.pid_of(1) else { return 1; };
+    return match (process.try_wait(pid)) { Err(e) => if (errno.of(e) == 10) { 0 } else { 2 }, Ok(_) => 3 };
 }
 `
 
@@ -89,7 +81,7 @@ func TestInterpProcWaitpidNohang(t *testing.T) {
 
 func TestWASMProcWaitpidNohangRefused(t *testing.T) {
 	src := `import "std/process";
-function main(): i32 { return process.wait_code_now(1); }`
+function main(): i32 { let Some(pid) = process.pid_of(1) else { return 1; }; let _ = process.try_wait(pid); return 0; }`
 	prog, _, err := modload.LoadSource(src)
 	if err != nil {
 		t.Fatalf("load: %v", err)
