@@ -196,9 +196,12 @@ function call_bound_params(fd: ast.FuncDecl, from: i32, rvars: string[], rcts: s
   for p in fd.params {
     vars = typeref.type_str_vars(typeinfer.param_spelling(p), vars);
   }
-  let binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, vars);
-  if expected.len() > 0 {
-    binds = typeinfer.bind_unify(fd.ret_type, expected, vars, binds, funcs);
+  let binds = typeinfer.MEnv { mnames: fd.all_type_params, mtypes: c.type_args };
+  if vars.len() > 0 && !gives_type_args(c, fd) {
+    binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, vars);
+    if expected.len() > 0 {
+      binds = typeinfer.bind_unify(fd.ret_type, expected, vars, binds, funcs);
+    }
   }
   let cts: string[] = [];
   for v in vars {
