@@ -651,6 +651,12 @@ The predicates got faster, but the compiler spliced more bodies into the program
 The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
 `docs/SHARED-CLEANUP-TAILS.md` has the cause, a design, and the measurement that stopped the design.
 
+No pass folds functions with equal code, because few of them stay.
+The count compares the x86-64 bodies, with the names of local labels removed, and repeats until no more pairs are equal.
+Equal copies are 1.57% of the compiler, 0.76% of `examples/jq`, 0.45% of `examples/git`, 0.43% of `examples/load` and 0.65% of `ls`.
+Closures with equal captures share one drop helper. Before that, the count for `examples/jq` was 3.45%.
+Most of the copies that stay in the compiler are instances of `astwalk.fold_stmt_nodes` and `astwalk.fold_expr_nodes`.
+
 Ownership certification keeps a memo of each block in its rounds.
 It copied the inputs of each block in each round and compared them with the memo.
 A mark on each block whose inputs change now replaces the copy and the compare.
