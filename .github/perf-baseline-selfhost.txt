@@ -167,7 +167,7 @@ selfhost/x86-64-linux/hex_encode.emit	1694
 selfhost/arm64-linux/hex_encode.emit	1905
 selfhost/wasm32-wasi/hex_encode.emit	1529
 selfhost/x86-64-linux/base64_encode.emit	2010
-selfhost/arm64-linux/base64_encode.emit	2163
+selfhost/arm64-linux/base64_encode.emit	2141
 selfhost/wasm32-wasi/base64_encode.emit	2303
 selfhost/x86-64-linux/hex_decode.emit	2268
 selfhost/arm64-linux/hex_decode.emit	2452
