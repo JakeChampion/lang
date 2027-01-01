@@ -94,7 +94,7 @@ pub const PERSISTENT_CONGESTION_THRESHOLD: i64 = 3;
 
 pub enum Resend {
   CryptoRange(i64, i32),
-  StreamRange(i64, i64, i32, bool),
+  StreamRange(frames.StreamId, i64, i32, bool),
   Again(frames.Frame),
 }
 

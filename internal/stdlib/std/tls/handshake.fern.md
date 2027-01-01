@@ -92,7 +92,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<37 function __server_hello(c: Client, raw: message.Raw, out: Out): Result[ClientRun, HandshakeError]>>
 
-<<38 function __retry_group(c: Client, h: message.ServerHello): Result[i32, HandshakeError]>>
+<<38 function __retry_group(c: Client, h: message.ServerHello): Result[keyshare.Group, HandshakeError]>>
 
 <<39 function __encrypted_extensions(c: Client, exts: message.Extension[]): Result[Client, HandshakeError]>>
 
@@ -169,6 +169,7 @@ import "std/tls/message";
 import "std/tls/alert";
 import "std/tls/record";
 import "std/tls/sigscheme";
+import "std/tls/suites";
 import "std/tls/tls12";
 import "std/utf8";
 import "std/option";
@@ -533,10 +534,6 @@ function __same(a: [u8], b: [u8]): bool {
     i += 1;
   }
   true
-}
-
-function __same_hash(a: keyschedule.Hash, b: keyschedule.Hash): bool {
-  a.size() == b.size()
 }
 
 function __zeros(n: i32): u8[] {
@@ -1078,7 +1075,7 @@ pub struct Client {
   share: keyshare.ClientShare,
   more_shares: keyshare.ClientShare[],
   spare: u8[],
-  retry_suite: i32,
+  retry_suite: Option[keyschedule.CipherSuite],
   hs: keyschedule.HandshakeSecret,
   client_hs: u8[],
   server_hs: u8[],
@@ -1098,7 +1095,7 @@ pub struct Client {
   server_ap: u8[],
   peer_extensions: message.Extension[],
   tls12: bool,
-  suite12: i32,
+  suite12: Option[suites.Suite12],
   server_random: u8[],
   key_exchange: Option[tls12.KeyExchange],
   master12: u8[],
@@ -1118,29 +1115,18 @@ function __client_step(c: Client, out: Out): ClientStep {
   ClientStep { client: Client { ...c, conn: f.conn }, output: f.out.output, data: f.out.data, events: f.out.events }
 }
 
-function __offers(config: ClientConfig): i32[] {
-  let out: i32[] = [];
-  let i = 0;
-  while i < config.suites.len() {
-    out = out.append(config.suites[i].code());
-    i += 1;
-  }
+function __offers(config: ClientConfig): suites.Suite[] {
+  let out = config.suites.map((s: keyschedule.CipherSuite): suites.Suite => suites.Tls13(s));
   if config.tls12 {
-    for code in tls12.SUITES {
-      out = out.append(code);
+    for s in tls12.SUITES {
+      out = out.append(suites.Tls12(s));
     }
   }
   out
 }
 
-function __group_codes(config: ClientConfig): i32[] {
-  let out: i32[] = [];
-  let i = 0;
-  while i < config.groups.len() {
-    out = out.append(config.groups[i].code());
-    i += 1;
-  }
-  out
+function __named(g: keyshare.Group): keyshare.NamedGroup {
+  keyshare.Listed(g)
 }
 ```
 
@@ -1201,7 +1187,7 @@ function __sni(name: string): string {
 function __hello_extensions(config: ClientConfig, shares: keyshare.ClientShare[]): message.Extension[] {
   let entries: message.KeyShareEntry[] = [];
   for sh in shares {
-    entries = entries.append(message.KeyShareEntry { group: sh.group.code(), key: sh.public });
+    entries = entries.append(message.KeyShareEntry { group: __named(sh.group), key: sh.public });
   }
   let exts: message.Extension[] = [];
   let sni = __sni(config.server_name);
@@ -1212,7 +1198,7 @@ function __hello_extensions(config: ClientConfig, shares: keyshare.ClientShare[]
   if config.tls12 {
     versions = versions.append(tls12.VERSION);
   }
-  exts = exts.append(message.ext_supported_versions(versions)).append(message.ext_supported_groups(__group_codes(config))).append(message.ext_key_shares(entries)).append(message.ext_signature_algorithms(config.schemes));
+  exts = exts.append(message.ext_supported_versions(versions)).append(message.ext_supported_groups(config.groups.map(__named))).append(message.ext_key_shares(entries)).append(message.ext_signature_algorithms(config.schemes));
   if config.tls12 {
     for e in tls12.hello_extensions() {
       exts = exts.append(e);
@@ -1285,7 +1271,7 @@ pub function client_from_hello(hello: message.ClientHello, share: keyshare.Clien
 function __offering(hello: message.ClientHello, resume: Option[Resumption]): Result[message.ClientHello, HandshakeError] {
   match resume {
     Some(r) => {
-      if !__has(hello.cipher_suites, r.suite.code()) {
+      if !hello.cipher_suites.contains(suites.Tls13(r.suite)) {
         return Err(BadConfig("the ticket's suite is not offered"));
       }
       return Ok(__bound(hello, r, []));
@@ -1336,7 +1322,7 @@ function __client_from_hello(hello: message.ClientHello, share: keyshare.ClientS
   let bytes = message.encode(message.ClientHelloMsg(hello));
   let w = __plain_out(Conn { ...__conn_for(config.quic), transcript: bytes }, 0x0301, bytes);
   let hs = keyschedule.HandshakeSecret { hash: keyschedule.Sha256, secret: [] };
-  let c = Client { conn: w.conn, state: WaitServerHello, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: 0, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] };
+  let c = Client { conn: w.conn, state: WaitServerHello, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: None, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: None, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] };
   match config.resume {
     Some(r) => {
       if message.find(hello.extensions, message.ExtEarlyData).is_some() {
@@ -1366,15 +1352,9 @@ struct ClientRun { client: Client, out: Out }
 // Validate the negotiated version before the version-specific ServerHello state transition.
 // fern-lint: allow cyclomatic-complexity
 function __server_hello(c: Client, raw: message.Raw, out: Out): Result[ClientRun, HandshakeError] {
-  let h = message.ServerHello { random: [], session_id: [], cipher_suite: 0, extensions: [] };
-  match __decode(raw)? {
-    message.ServerHelloMsg(sh) => {
-      h = sh;
-    },
-    _ => {
-      return Err(OutOfOrder(raw.kind));
-    }
-  }
+  let message.ServerHelloMsg(h) = __decode(raw)? else {
+    return Err(OutOfOrder(raw.kind));
+  };
   if h.is_retry() {
     return __hello_retry(c, raw, h, out);
   }
@@ -1382,8 +1362,10 @@ function __server_hello(c: Client, raw: message.Raw, out: Out): Result[ClientRun
     return __server_hello12(c, raw, h, out);
   }
   let suite = __check_server_hello(c, h)?;
-  if c.retry_suite != 0 && h.cipher_suite != c.retry_suite {
-    return Err(Illegal("cipher suite after a HelloRetryRequest"));
+  if let Some(asked) = c.retry_suite {
+    if suite != asked {
+      return Err(Illegal("cipher suite after a HelloRetryRequest"));
+    }
   }
   let shared = __agree(c, h)?;
   let psk = __selected_psk(c, h, suite)?;
@@ -1402,7 +1384,7 @@ function __selected_psk(c: Client, h: message.ServerHello, suite: keyschedule.Ci
     Some(d) => {
       match c.resume {
         Some(r) => {
-          if __code(message.selected_psk(d))? != 0 || !__same_hash(r.suite.hash(), suite.hash()) {
+          if __code(message.selected_psk(d))? != 0 || r.suite.hash() != suite.hash() {
             return Err(Illegal("pre_shared_key"));
           }
           return Ok(r.psk);
@@ -1448,7 +1430,7 @@ function __check_server_hello(c: Client, h: message.ServerHello): Result[keysche
 }
 
 function __hello_retry(c: Client, raw: message.Raw, h: message.ServerHello, out: Out): Result[ClientRun, HandshakeError] {
-  if c.retry_suite != 0 {
+  if c.retry_suite.is_some() {
     return Err(OutOfOrder(raw.kind));
   }
   let suite = __check_server_hello(c, h)?;
@@ -1459,7 +1441,7 @@ function __hello_retry(c: Client, raw: message.Raw, h: message.ServerHello, out:
   let resume: Option[Resumption] = None;
   match c.resume {
     Some(r) => {
-      if __same_hash(r.suite.hash(), suite.hash()) {
+      if r.suite.hash() == suite.hash() {
         hello = __bound(hello, r, before);
         resume = Some(r);
       }
@@ -1470,45 +1452,37 @@ function __hello_retry(c: Client, raw: message.Raw, h: message.ServerHello, out:
   let transcript = __cat(before, ch2);
   __at_key_change(c.conn)?;
   let w = __plain_out(Conn { ...c.conn, transcript: transcript }, 0x0303, ch2);
-  let next = Client { ...c, conn: w.conn, hello: hello, share: share, more_shares: [], spare: [], retry_suite: h.cipher_suite, resume: resume, early: __early_answered(c.early, false) };
+  let next = Client { ...c, conn: w.conn, hello: hello, share: share, more_shares: [], spare: [], retry_suite: Some(suite), resume: resume, early: __early_answered(c.early, false) };
   Ok(ClientRun { client: next, out: Out { ...out, output: __join(out.output, w.bytes) } })
 }
 
 function __retry_share(c: Client, h: message.ServerHello): Result[keyshare.ClientShare, HandshakeError] {
-  let code = __retry_group(c, h)?;
-  match keyshare.group(code) {
-    Some(g) => {
-      if c.spare.len() < g.client_entropy() {
-        return Err(Entropy(c.spare.len(), g.client_entropy()));
-      }
-      match keyshare.client_share(g, c.spare[0:g.client_entropy()]) {
-        Ok(share) => {
-          return Ok(share);
-        },
-        Err(e) => {
-          return Err(KeyShare(e));
-        }
-      }
-    },
-    None => {
-      return Err(HandshakeFailure("the server asks for a group this client cannot make"));
-    }
+  let g = __retry_group(c, h)?;
+  if c.spare.len() < g.client_entropy() {
+    return Err(Entropy(c.spare.len(), g.client_entropy()));
   }
+  keyshare.client_share(g, c.spare[0:g.client_entropy()]).map_err((e: keyshare.KeyShareError): HandshakeError => KeyShare(e))
 }
 ```
 
-### `38 function __retry_group(c: Client, h: message.ServerHello): Result[i32, HandshakeError]`
+### `38 function __retry_group(c: Client, h: message.ServerHello): Result[keyshare.Group, HandshakeError]`
 
 ```fern
-<<38 function __retry_group(c: Client, h: message.ServerHello): Result[i32, HandshakeError]>>=
-function __retry_group(c: Client, h: message.ServerHello): Result[i32, HandshakeError] {
+<<38 function __retry_group(c: Client, h: message.ServerHello): Result[keyshare.Group, HandshakeError]>>=
+function __retry_group(c: Client, h: message.ServerHello): Result[keyshare.Group, HandshakeError] {
   let offered = __codes(message.supported_groups(__ext(c.hello.extensions, message.ExtSupportedGroups, "supported_groups")?))?;
   match message.retry_group(__ext(h.extensions, message.ExtKeyShare, "key_share")?) {
-    Ok(code) => {
-      if __sends_share(c, code) || !__has(offered, code) {
+    Ok(keyshare.Listed(g)) => {
+      if __sent_share(c, g).is_some() || !offered.contains(keyshare.Listed(g)) {
         return Err(Illegal("HelloRetryRequest group"));
       }
-      return Ok(code);
+      return Ok(g);
+    },
+    Ok(unlisted) => {
+      if offered.contains(unlisted) {
+        return Err(HandshakeFailure("the server asks for a group this client cannot make"));
+      }
+      return Err(Illegal("HelloRetryRequest group"));
     },
     Err(e) => {
       return Err(Message(e));
@@ -1520,7 +1494,7 @@ function __retry_extensions(first: message.Extension[], retry: message.Extension
   let out: message.Extension[] = [];
   for e in first {
     if e.kind == message.ExtKeyShare {
-      out = out.append(message.ext_key_shares([message.KeyShareEntry { group: share.group.code(), key: share.public }]));
+      out = out.append(message.ext_key_shares([message.KeyShareEntry { group: __named(share.group), key: share.public }]));
     } else {
       out = out.append(e);
     }
@@ -1531,18 +1505,14 @@ function __retry_extensions(first: message.Extension[], retry: message.Extension
   out
 }
 
-function __offered_suite(c: Client, code: i32): Result[keyschedule.CipherSuite, HandshakeError] {
-  match keyschedule.cipher_suite(code) {
-    Some(s) => {
-      if __has(c.hello.cipher_suites, code) {
-        return Ok(s);
-      }
-    },
-    None => {
-      return Err(Illegal("cipher suite"));
-    }
+function __offered_suite(c: Client, chosen: suites.Suite): Result[keyschedule.CipherSuite, HandshakeError] {
+  if !c.hello.cipher_suites.contains(chosen) {
+    return Err(Illegal("cipher suite"));
   }
-  Err(Illegal("cipher suite"))
+  match chosen {
+    suites.Tls13(s) => Ok(s),
+    suites.Tls12(_) | suites.Unlisted(_) => Err(Illegal("cipher suite")),
+  }
 }
 
 function __hello_extensions_only(c: Client, h: message.ServerHello): Result[bool, HandshakeError] {
@@ -1575,33 +1545,25 @@ function __version(d: u8[]): Result[i32, HandshakeError] {
   }
 }
 
-function __sent_share(c: Client, code: i32): Option[keyshare.ClientShare] {
-  if c.share.group.code() == code {
+function __sent_share(c: Client, group: keyshare.Group): Option[keyshare.ClientShare] {
+  if c.share.group == group {
     return Some(c.share);
   }
   for sh in c.more_shares {
-    if sh.group.code() == code {
+    if sh.group == group {
       return Some(sh);
     }
   }
   None
 }
 
-function __sends_share(c: Client, code: i32): bool {
-  match __sent_share(c, code) {
-    Some(_) => {
-      return true;
-    },
-    None => {
-      return false;
-    }
-  }
-}
-
 function __agree(c: Client, h: message.ServerHello): Result[u8[], HandshakeError] {
   match message.key_share(__ext(h.extensions, message.ExtKeyShare, "key_share")?) {
     Ok(e) => {
-      let Some(share) = __sent_share(c, e.group) else {
+      let keyshare.Listed(group) = e.group else {
+        return Err(Illegal("key share group"));
+      };
+      let Some(share) = __sent_share(c, group) else {
         return Err(Illegal("key share group"));
       };
       match share.shared_secret(e.key) {
@@ -2019,18 +1981,19 @@ function __has_extension(exts: message.Extension[], kind: message.ExtensionKind)
 // Check the TLS 1.2 ServerHello extensions before the single committed state transition.
 // fern-lint: allow cyclomatic-complexity
 function __server_hello12(c: Client, raw: message.Raw, h: message.ServerHello, out: Out): Result[ClientRun, HandshakeError] {
-  if c.retry_suite != 0 {
+  if c.retry_suite.is_some() {
     return Err(Illegal("TLS 1.2 after a HelloRetryRequest"));
   }
   if tls12.downgraded(h.random) {
     return Err(Illegal("a downgrade to TLS 1.2"));
   }
-  if !__has(c.hello.cipher_suites, h.cipher_suite) {
+  if !c.hello.cipher_suites.contains(h.cipher_suite) {
     return Err(Illegal("cipher suite"));
   }
-  let Some(suite) = tls12.suite(h.cipher_suite) else {
+  let suites.Tls12(suite12) = h.cipher_suite else {
     return Err(Illegal("cipher suite"));
   };
+  let suite = suite12.tls13();
   let extended = false;
   let alpn = "";
   for e in h.extensions {
@@ -2063,7 +2026,7 @@ function __server_hello12(c: Client, raw: message.Raw, h: message.ServerHello, o
     return Err(HandshakeFailure("TLS 1.2 requires extended_master_secret"));
   }
   let conn = Conn { ...c.conn, suite: suite, tls12: true, transcript: __join(c.conn.transcript, raw.bytes) };
-  Ok(ClientRun { client: Client { ...c, conn: conn, state: Wait12Certificate, suite12: h.cipher_suite, alpn: alpn, server_random: h.random, peer_extensions: h.extensions }, out: out })
+  Ok(ClientRun { client: Client { ...c, conn: conn, state: Wait12Certificate, suite12: Some(suite12), alpn: alpn, server_random: h.random, peer_extensions: h.extensions }, out: out })
 }
 
 // Keep the ordered TLS 1.2 client message states and their transcript updates together.
@@ -2117,12 +2080,15 @@ function __client_message12(c: Client, raw: message.Raw, out: Out): Result[Clien
 
 // The server's ECDHE parameters: an offered curve with no post-quantum part, signed with an offered scheme.
 function __key_exchange12(c: Client, raw: message.Raw, out: Out): Result[ClientRun, HandshakeError] {
+  let Some(suite) = c.suite12 else {
+    return Err(Misuse("server key exchange"));
+  };
   let kx = tls12.key_exchange(raw.bytes).map_err((e: message.MsgError): HandshakeError => Message(e))?;
   let offered = __codes(message.supported_groups(__ext(c.hello.extensions, message.ExtSupportedGroups, "supported_groups")?))?;
-  if !__has(offered, kx.group) || kx.group != keyshare.X25519.code() && kx.group != keyshare.Secp256r1.code() {
+  if !offered.contains(kx.group) || kx.group != keyshare.Listed(keyshare.X25519) && kx.group != keyshare.Listed(keyshare.Secp256r1) {
     return Err(Illegal("named_curve"));
   }
-  if !__offered_schemes(c).contains(kx.scheme) || !tls12.allows_signature(c.suite12, kx.scheme) {
+  if !__offered_schemes(c).contains(kx.scheme) || !tls12.allows_signature(suite, kx.scheme) {
     return Err(Illegal("signature scheme"));
   }
   let signed = __cat(__join(c.hello.random, c.server_random), kx.params);
@@ -2132,29 +2098,22 @@ function __key_exchange12(c: Client, raw: message.Raw, out: Out): Result[ClientR
 
 // The client's share on the server's curve: a sent share or the curve half of a sent hybrid, which the TLS 1.3
 // handshake did not use, or a new one from the spare entropy.
-function __share12(c: Client, group: i32): Result[keyshare.ClientShare, HandshakeError] {
-  if c.share.classical().group.code() == group {
+function __share12(c: Client, named: keyshare.NamedGroup): Result[keyshare.ClientShare, HandshakeError] {
+  let keyshare.Listed(group) = named else {
+    return Err(Illegal("named_curve"));
+  };
+  if c.share.classical().group == group {
     return Ok(c.share.classical());
   }
   for sh in c.more_shares {
-    if sh.classical().group.code() == group {
+    if sh.classical().group == group {
       return Ok(sh.classical());
     }
   }
-  let Some(g) = keyshare.group(group) else {
-    return Err(Illegal("named_curve"));
-  };
-  if c.spare.len() < g.client_entropy() {
-    return Err(Entropy(c.spare.len(), g.client_entropy()));
+  if c.spare.len() < group.client_entropy() {
+    return Err(Entropy(c.spare.len(), group.client_entropy()));
   }
-  match keyshare.client_share(g, c.spare[0:g.client_entropy()]) {
-    Ok(sh) => {
-      return Ok(sh);
-    },
-    Err(e) => {
-      return Err(KeyShare(e));
-    }
-  }
+  keyshare.client_share(group, c.spare[0:group.client_entropy()]).map_err((e: keyshare.KeyShareError): HandshakeError => KeyShare(e))
 }
 
 // After the ServerHelloDone: the client's certificate when the server asked for one, the ClientKeyExchange, a
@@ -2528,7 +2487,7 @@ pub function client_restore(saved: [u8]): Result[Client, HandshakeError] {
       return Err(Misuse("client_restore"));
     }
   }
-  Ok(Client { conn: conn, state: ClientConnected, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: 0, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] })
+  Ok(Client { conn: conn, state: ClientConnected, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: None, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: None, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] })
 }
 ```
 
@@ -2643,13 +2602,15 @@ pub function server_entropy(config: ServerConfig): i32 {
 
 ```fern
 <<50 pub struct Server>>=
+// The group and the suite that a HelloRetryRequest of this server names.
+struct Retry { group: keyshare.Group, suite: keyschedule.CipherSuite }
+
 pub struct Server {
   conn: Conn,
   state: ServerState,
   config: ServerConfig,
   entropy: u8[],
-  retry_group: i32,
-  retry_suite: i32,
+  retry: Option[Retry],
   scheme: Option[sigscheme.SignatureScheme],
   hs: keyschedule.HandshakeSecret,
   client_hs: u8[],
@@ -2691,7 +2652,7 @@ pub function server_new(config: ServerConfig, entropy: [u8]): Result[Server, Han
     return Err(Entropy(entropy.len(), server_entropy(config)));
   }
   let hs = keyschedule.HandshakeSecret { hash: keyschedule.Sha256, secret: [] };
-  Ok(Server { conn: __conn_for(config.quic), state: WaitClientHello, config: config, entropy: __copy(entropy), retry_group: 0, retry_suite: 0, scheme: None, hs: hs, client_hs: [], server_hs: [], flight: [], server_name: "", alpn: "", parked: None, resumed: false, res_master: [], finished_hash: [], client_chain: [], peer_extensions: [], early: false })
+  Ok(Server { conn: __conn_for(config.quic), state: WaitClientHello, config: config, entropy: __copy(entropy), retry: None, scheme: None, hs: hs, client_hs: [], server_hs: [], flight: [], server_name: "", alpn: "", parked: None, resumed: false, res_master: [], finished_hash: [], client_chain: [], peer_extensions: [], early: false })
 }
 ```
 
@@ -2756,7 +2717,7 @@ function __choose_share(s: Server, h: message.ClientHello): Result[Choice, Hands
   let shares = __client_shares(h)?;
   let i = 0;
   while i < shares.len() {
-    if !__has(groups, shares[i].group) {
+    if !groups.contains(shares[i].group) {
       return Err(Illegal("key share for a group not in supported_groups"));
     }
     i += 1;
@@ -2765,7 +2726,7 @@ function __choose_share(s: Server, h: message.ClientHello): Result[Choice, Hands
   while g < s.config.groups.len() {
     let j = 0;
     while j < shares.len() {
-      if shares[j].group == s.config.groups[g].code() {
+      if shares[j].group == keyshare.Listed(s.config.groups[g]) {
         return Ok(Choice { group: s.config.groups[g], key: shares[j].key, retry: false });
       }
       j += 1;
@@ -2775,9 +2736,9 @@ function __choose_share(s: Server, h: message.ClientHello): Result[Choice, Hands
   __retry_choice(s, groups)
 }
 
-function __retry_choice(s: Server, groups: i32[]): Result[Choice, HandshakeError] {
+function __retry_choice(s: Server, groups: keyshare.NamedGroup[]): Result[Choice, HandshakeError] {
   for want in s.config.groups {
-    if __has(groups, want.code()) {
+    if groups.contains(keyshare.Listed(want)) {
       return Ok(Choice { group: want, key: [], retry: true });
     }
   }
@@ -2858,7 +2819,7 @@ function __offers_tls13(h: message.ClientHello): Result[bool, HandshakeError] {
 function __pick_suite(s: Server, h: message.ClientHello): Result[keyschedule.CipherSuite, HandshakeError] {
   let i = 0;
   while i < s.config.suites.len() {
-    if __has(h.cipher_suites, s.config.suites[i].code()) {
+    if h.cipher_suites.contains(suites.Tls13(s.config.suites[i])) {
       return Ok(s.config.suites[i]);
     }
     i += 1;
@@ -2954,8 +2915,8 @@ function __client_hello(first: Server, raw: message.Raw, out: Out): Result[Serve
   let h = __as_client_hello(raw)?;
   let s = Server { ...first, peer_extensions: h.extensions };
   let n = __negotiated_terms(s, h)?;
-  if s.retry_group != 0 {
-    __check_second_hello(s, n)?;
+  if let Some(retry) = s.retry {
+    __check_second_hello(retry, n)?;
   } else if n.choice.retry {
     return __retry_request(s, raw, h, n, out);
   }
@@ -2997,18 +2958,18 @@ function __offered_psks(h: message.ClientHello): Result[Option[message.OfferedPs
 function __serve_hello(s: Server, raw: message.Raw, h: message.ClientHello, n: Negotiated, psk: [u8], index: i32, early: bool, out: Out): Result[ServerRun, HandshakeError] {
   let suite = n.suite;
   let share = __answer_share(s, n.choice)?;
-  let exts = [message.ext_key_share(message.KeyShareEntry { group: n.choice.group.code(), key: share.public }), message.ext_selected_version(message.TLS13)];
+  let exts = [message.ext_key_share(message.KeyShareEntry { group: __named(n.choice.group), key: share.public }), message.ext_selected_version(message.TLS13)];
   if psk.len() > 0 {
     exts = exts.append(message.ext_selected_psk(index));
   }
-  let sh = message.ServerHello { random: __copy(s.entropy[0:32]), session_id: h.session_id, cipher_suite: suite.code(), extensions: exts };
+  let sh = message.ServerHello { random: __copy(s.entropy[0:32]), session_id: h.session_id, cipher_suite: suites.Tls13(suite), extensions: exts };
   let sh_bytes = message.encode(message.ServerHelloMsg(sh));
   let conn = Conn { ...s.conn, suite: suite, transcript: __cat(__cat(__copy(s.conn.transcript), raw.bytes), sh_bytes) };
   __at_key_change(conn)?;
   let plain = __plain_out(conn, 0x0303, sh_bytes);
   conn = plain.conn;
   let output = __join(out.output, plain.bytes);
-  if s.retry_group == 0 && !conn.quic {
+  if s.retry.is_none() && !conn.quic {
     output = __compat_ccs(output, h);
   }
   let hs = keyschedule.early_secret(suite.hash(), psk).handshake_secret(share.shared_secret);
@@ -3080,7 +3041,7 @@ function __compat_ccs(own output: u8[], h: message.ClientHello): u8[] {
 ```fern
 <<60 function __retry_request(s: Server, raw: message.Raw, h: message.ClientHello, n: Negotiated, out: Out): Res...>>=
 function __retry_request(s: Server, raw: message.Raw, h: message.ClientHello, n: Negotiated, out: Out): Result[ServerRun, HandshakeError] {
-  let hrr = message.ServerHello { random: message.retry_random(), session_id: h.session_id, cipher_suite: n.suite.code(), extensions: [message.ext_selected_version(message.TLS13), message.ext_retry_group(n.choice.group.code())] };
+  let hrr = message.ServerHello { random: message.retry_random(), session_id: h.session_id, cipher_suite: suites.Tls13(n.suite), extensions: [message.ext_selected_version(message.TLS13), message.ext_retry_group(n.choice.group)] };
   let hrr_bytes = message.encode(message.ServerHelloMsg(hrr));
   let digest = n.suite.hash().digest(raw.bytes);
   let conn = Conn { ...s.conn, transcript: __cat(__cat([254 as u8, 0 as u8, 0 as u8, digest.len() as u8], digest), hrr_bytes) };
@@ -3090,14 +3051,14 @@ function __retry_request(s: Server, raw: message.Raw, h: message.ClientHello, n:
   if !conn.quic {
     output = __compat_ccs(output, h);
   }
-  Ok(ServerRun { server: Server { ...s, conn: plain.conn, retry_group: n.choice.group.code(), retry_suite: n.suite.code() }, out: Out { ...out, output: output } })
+  Ok(ServerRun { server: Server { ...s, conn: plain.conn, retry: Some(Retry { group: n.choice.group, suite: n.suite }) }, out: Out { ...out, output: output } })
 }
 
-function __check_second_hello(s: Server, n: Negotiated): Result[bool, HandshakeError] {
-  if n.choice.retry || n.choice.group.code() != s.retry_group {
+function __check_second_hello(asked: Retry, n: Negotiated): Result[bool, HandshakeError] {
+  if n.choice.retry || n.choice.group != asked.group {
     return Err(Illegal("second ClientHello without the share asked for"));
   }
-  if n.suite.code() != s.retry_suite {
+  if n.suite != asked.suite {
     return Err(Illegal("second ClientHello changes the cipher suite"));
   }
   Ok(true)
@@ -3232,7 +3193,7 @@ function __server_run(s: Server, wire: [u8], out: Out): Result[ServerStep, Hands
     } else {
       at = record.record_end(wire, at);
     }
-    let ccs = __client_flight_due(r.server.state) || r.server.state == WaitClientHello && r.server.retry_group != 0;
+    let ccs = __client_flight_due(r.server.state) || r.server.state == WaitClientHello && r.server.retry.is_some();
     let a = __absorb(r.server.conn, rec, ccs, r.server.state == ServerConnected, r.out)?;
     let state = r.server.state;
     if a.out.closed {
@@ -3365,7 +3326,7 @@ pub function (s: Server) resume(choice: Option[Resumed]): Result[ServerStep, Han
 // under QUIC, without a HelloRetryRequest, on the first PSK, with a ticket
 // that allows it, for the same ALPN.
 function __takes_early(s: Server, c: Resumed, alpn: string, h: message.ClientHello): bool {
-  if !s.config.early_data || !s.conn.quic || s.retry_group != 0 {
+  if !s.config.early_data || !s.conn.quic || s.retry.is_some() {
     return false;
   }
   c.index == 0 && c.early && c.alpn == alpn && message.find(h.extensions, message.ExtEarlyData).is_some()

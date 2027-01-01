@@ -52,7 +52,7 @@ function wide_field(t: typeinfo.Type): bool {
 }
 
 function candidate(f: ssasem.Func, r: semrecords.Record): bool {
-  if r.views || r.nests_func || r.secret || r.declared.len() > 0 || r.fields.len() == 0 {
+  if r.views || r.nests_func || r.secret || r.fields.len() == 0 {
     return false;
   }
   for fl in r.fields {

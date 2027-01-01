@@ -5,11 +5,17 @@ import "std/http/qpack";
 import "std/hex";
 import "std/codec";
 import "std/option";
+import "std/quic/frames";
+
+// The stream with the number n.
+function sid(n: i64): frames.StreamId {
+  frames.StreamId { number: n }
+}
 
 struct Got { decoder: qpack.Decoder, fields: qpack.Field[], blocked: bool }
 
 function decode_on(d: qpack.Decoder, stream: i64, section: u8[]): Result[Got, qpack.QpackError] {
-  let next = d.decode(stream, section);
+  let next = d.decode(sid(stream), section);
   if let Some(e) = next.failed {
     return Err(e);
   }
@@ -445,10 +451,10 @@ function test_largest_integer(): test.TestOutcome {
 function test_cancellation(): test.TestOutcome {
   match section(qpack.decoder(220 as i64, 1 as i64, 16384 as i64), 4 as i64, "03811011") {
     Ok(r) => {
-      let (d1, first) = instructions(r.0.cancel(4 as i64));
-      let (d2, second) = instructions(d1.cancel(132 as i64));
+      let (d1, first) = instructions(r.0.cancel(sid(4)));
+      let (d2, second) = instructions(d1.cancel(sid(132)));
       let again = result_text(section(d2, 8 as i64, "03811011"));
-      let (_, empty) = instructions(qpack.decoder(0 as i64, 0 as i64, 16384 as i64).cancel(4 as i64));
+      let (_, empty) = instructions(qpack.decoder(0 as i64, 0 as i64, 16384 as i64).cancel(sid(4)));
       return test.assert_eq(hex.encode(first) + " " + hex.encode(second) + " " + again + "[" + hex.encode(empty) + "]", "44 7f45 ok blocked| []");
     },
     Err(e) => {

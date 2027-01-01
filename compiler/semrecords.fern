@@ -2,6 +2,8 @@ import "./typeinfo";
 import "./semtypes";
 import "./util";
 import "core/cmp";
+import "std/array";
+import "std/string";
 
 pub struct Field { name: string, ty: typeinfo.Type }
 
@@ -62,6 +64,12 @@ pub function no_records(): Records {
 }
 
 pub struct Variant { name: string, fields: Field[] }
+
+// Whether `fields` differ from the fields of the declaration. A field that is
+// not in the declaration has a `$` in its name.
+pub function (v: Variant) relaid(): bool {
+  v.fields.any((fl: Field): bool => fl.name.contains("$"))
+}
 
 // lends_text holds when a value of type from can stand as type to: the two
 // types differ only where a part of from is a `string` and the same part of

@@ -106,11 +106,11 @@ function noted(evs: h3q.Event[], f: Fetches): Fetches {
   for e in evs {
     match e {
       h3q.Responded(id, resp) => {
-        print(f"fern h3 client: stream {id} -> {shown(resp)}");
+        print(f"fern h3 client: stream {id.number} -> {shown(resp)}");
         next = Fetches { ...next, owed: next.owed - 1, answered: next.answered + 1 };
       },
       h3q.StreamDropped(id, code) => {
-        print(f"fern h3 client: stream {id} failed {code.code()}");
+        print(f"fern h3 client: stream {id.number} failed {code.code()}");
         next = Fetches { ...next, owed: next.owed - 1 };
       },
       h3q.Ended(why) => {

@@ -89,7 +89,7 @@ function max_box_saving_caller_insts(): i32 {
   6000
 }
 
-pub struct Inlined { funcs: ssasem.Func[], rewritten: bool[], spliced: bool[], modes: passing.Mode[][], laid: semrecords.Record[] }
+pub struct Inlined { funcs: ssasem.Func[], rewritten: bool[], spliced: bool[], modes: passing.Mode[][], laid: sempair.Layout }
 
 struct Rewrite { f: ssasem.Func, changed: bool }
 
@@ -1348,7 +1348,7 @@ struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: bool[], 
 struct Rounds { out: Inlined, sp: Spliceable }
 
 function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: bool[], modes: passing.Mode[][], sp: Spliceable): Rounds {
-  let out = Inlined { funcs: funcs0, rewritten: [], spliced: [], modes: [], laid: [] };
+  let out = Inlined { funcs: funcs0, rewritten: [], spliced: [], modes: [], laid: sempair.no_layout() };
   let alone: bool[] = [];
   for i in 0..funcs0.len() {
     out = Inlined { ...out, rewritten: out.rewritten.append(false) };
@@ -1595,7 +1595,7 @@ function fields_all(prev: Inlined, names: string[], rewrite: bool[]): Inlined {
       rewritten = rewritten.with(i, true);
     }
   }
-  Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records }
+  Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.lay }
 }
 
 function split_result_fields(f: ssasem.Func, modes: passing.Mode[]): ssasem.Func {

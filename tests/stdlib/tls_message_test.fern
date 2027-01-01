@@ -1,5 +1,8 @@
 import "std/option";
 import "std/tls/sigscheme";
+import "std/tls/keyschedule";
+import "std/tls/keyshare";
+import "std/tls/suites";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -124,7 +127,7 @@ function test_client_hello_fields(): test.TestOutcome {
       if hex.encode(h.random) != "cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7" || h.session_id.len() != 0 {
         return test.fail("random and session id");
       }
-      if hexes(h.cipher_suites) != " 4865 4867 4866" {
+      if hexes(h.cipher_suites.map((c: suites.Suite): i32 => c.code())) != " 4865 4867 4866" {
         return test.fail("cipher suites");
       }
       let kinds: i32[] = [];
@@ -157,7 +160,7 @@ function test_client_hello_fields(): test.TestOutcome {
         Some(d) => {
           match message.key_shares(d) {
             Ok(shares) => {
-              if shares.len() != 1 || shares[0].group != 0x001d || hex.encode(shares[0].key) != "99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c" {
+              if shares.len() != 1 || shares[0].group != keyshare.Listed(keyshare.X25519) || hex.encode(shares[0].key) != "99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c" {
                 return test.fail("key share");
               }
             },
@@ -196,14 +199,14 @@ function test_client_hello_fields(): test.TestOutcome {
 function test_server_hello_fields(): test.TestOutcome {
   match decoded(server_hello()) {
     message.ServerHelloMsg(h) => {
-      if h.cipher_suite != 0x1301 || h.is_retry() {
+      if h.cipher_suite != suites.Tls13(keyschedule.Aes128GcmSha256) || h.is_retry() {
         return test.fail("cipher suite");
       }
       match message.find(h.extensions, message.ExtKeyShare) {
         Some(d) => {
           match message.key_share(d) {
             Ok(e) => {
-              if e.group != 0x001d || hex.encode(e.key) != "c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f" {
+              if e.group != keyshare.Listed(keyshare.X25519) || hex.encode(e.key) != "c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f" {
                 return test.fail("key share");
               }
             },
@@ -246,8 +249,8 @@ function test_server_flight_fields(): test.TestOutcome {
         Some(d) => {
           match message.supported_groups(d) {
             Ok(g) => {
-              if hexes(g) != " 29 23 24 25 256 257 258 259 260" {
-                return test.fail("supported_groups" + hexes(g));
+              if hexes(g.map((n: keyshare.NamedGroup): i32 => n.code())) != " 29 23 24 25 256 257 258 259 260" {
+                return test.fail("supported_groups" + hexes(g.map((n: keyshare.NamedGroup): i32 => n.code())));
               }
             },
             Err(err) => {
@@ -306,11 +309,11 @@ function test_server_flight_fields(): test.TestOutcome {
 }
 
 function test_build_client_hello(): test.TestOutcome {
-  let share = message.KeyShareEntry { group: 0x001d, key: __codec_bytes(hex.decode("99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c")) };
+  let share = message.KeyShareEntry { group: keyshare.Listed(keyshare.X25519), key: __codec_bytes(hex.decode("99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c")) };
   let exts: message.Extension[] = [
     message.ext_server_name("server"),
     message.Extension { kind: message.ExtRenegotiationInfo, data: [0 as u8] },
-    message.ext_supported_groups([0x001d, 0x0017, 0x0018, 0x0019, 0x0100, 0x0101, 0x0102, 0x0103, 0x0104]),
+    message.ext_supported_groups([keyshare.Listed(keyshare.X25519), keyshare.Listed(keyshare.Secp256r1), keyshare.Unlisted(0x0018), keyshare.Unlisted(0x0019), keyshare.Unlisted(0x0100), keyshare.Unlisted(0x0101), keyshare.Unlisted(0x0102), keyshare.Unlisted(0x0103), keyshare.Unlisted(0x0104)]),
     message.Extension { kind: message.ExtUnlisted(0x0023), data: [] },
     message.ext_key_shares([share]),
     message.ext_supported_versions([message.TLS13]),
@@ -318,7 +321,7 @@ function test_build_client_hello(): test.TestOutcome {
     message.ext_psk_modes([1]),
     message.Extension { kind: message.ExtUnlisted(0x001c), data: [0x40 as u8, 0x01 as u8] },
   ];
-  let h = message.ClientHello { random: __codec_bytes(hex.decode("cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7")), session_id: [], cipher_suites: [0x1301, 0x1303, 0x1302], extensions: exts };
+  let h = message.ClientHello { random: __codec_bytes(hex.decode("cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7")), session_id: [], cipher_suites: [suites.Tls13(keyschedule.Aes128GcmSha256), suites.Tls13(keyschedule.ChaCha20Poly1305Sha256), suites.Tls13(keyschedule.Aes256GcmSha384)], extensions: exts };
   test.assert_eq(hex.encode(message.encode(message.ClientHelloMsg(h))), hex.encode(client_hello()))
 }
 
@@ -366,7 +369,7 @@ function test_build_server_extensions(): test.TestOutcome {
   if hex.encode(message.ext_selected_version(message.TLS13).data) != "0304" {
     return test.fail("selected version");
   }
-  if hex.encode(message.ext_retry_group(0x11ec).data) != "11ec" {
+  if hex.encode(message.ext_retry_group(keyshare.X25519MlKem768).data) != "11ec" {
     return test.fail("retry group");
   }
   if hex.encode(message.ext_alpn(["h2", "http/1.1"]).data) != "000c02683208687474702f312e31" {
@@ -470,7 +473,7 @@ function test_refusals(): test.TestOutcome {
 }
 
 function test_retry(): test.TestOutcome {
-  let h = message.ServerHello { random: __codec_bytes(hex.decode("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")), session_id: [], cipher_suite: 0x1301, extensions: [message.ext_selected_version(message.TLS13), message.ext_retry_group(0x11ec)] };
+  let h = message.ServerHello { random: __codec_bytes(hex.decode("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")), session_id: [], cipher_suite: suites.Tls13(keyschedule.Aes128GcmSha256), extensions: [message.ext_selected_version(message.TLS13), message.ext_retry_group(keyshare.X25519MlKem768)] };
   match decoded(message.encode(message.ServerHelloMsg(h))) {
     message.ServerHelloMsg(back) => {
       return test.assert_eq(back.is_retry(), true);
@@ -518,6 +521,30 @@ function test_signature_schemes(): test.TestOutcome {
   test.assert_eq(names, "1025=rsa_pkcs1_sha256 1027=ecdsa_secp256r1_sha256 1281=rsa_pkcs1_sha384 1283=ecdsa_secp384r1_sha384 1537=rsa_pkcs1_sha512 1539=ecdsa_secp521r1_sha512 2052=rsa_pss_rsae_sha256 2053=rsa_pss_rsae_sha384 2054=rsa_pss_rsae_sha512 2055=ed25519 ")
 }
 
+// Each code from a peer keeps its number, with a name or without one.
+function test_codes_keep_their_number(): test.TestOutcome {
+  let named = 0;
+  let groups = 0;
+  for n in 0..65536 {
+    if suites.from_code(n).code() != n || keyshare.named_group(n).code() != n {
+      return test.fail(f"the code {n} changes");
+    }
+    match suites.from_code(n) {
+      suites.Unlisted(_) => {},
+      _ => {
+        named += 1;
+      }
+    }
+    match keyshare.named_group(n) {
+      keyshare.Unlisted(_) => {},
+      _ => {
+        groups += 1;
+      }
+    }
+  }
+  test.assert_eq(f"{named} suites, {groups} groups", "9 suites, 4 groups")
+}
+
 function main(): i32 {
   let r = test.new("std/tls/message");
   r = r.it("RFC 8448 messages round trip", test_round_trip);
@@ -533,6 +560,7 @@ function main(): i32 {
   r = r.it("HelloRetryRequest", test_retry);
   r = r.it("each signature scheme keeps its code", test_signature_schemes);
   r = r.it("each kind of message and extension keeps its code", test_kinds);
+  r = r.it("each suite and group keeps its number", test_codes_keep_their_number);
   r.finish()
 }
 
