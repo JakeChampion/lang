@@ -2,6 +2,7 @@ import "./ast";
 import "./astbuild";
 import "./util";
 import "./astwalk";
+import "./lexical";
 import "./platforms";
 
 function lit_int(v: i64, suffix: string): ast.Expr {
@@ -355,9 +356,10 @@ pub function fold_target_name(mod: ast.Module, target: platforms.Target): ast.Mo
       funcs = funcs.append(fd);
       continue;
     }
-    let (body, a2) = astwalk.map_stmts_where(fd.body, acc, to_keep_stmt, to_expr, to_applies);
+    let f = lexical.apart(fd, named);
+    let (body, a2) = astwalk.map_stmts_where(f.body, acc, to_keep_stmt, to_expr, to_applies);
     acc = a2;
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
+    funcs = funcs.append(ast.FuncDecl { ...f, body: body });
   }
   ast.Module { ...mod, funcs: funcs }
 }

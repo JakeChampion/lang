@@ -1,0 +1,33 @@
+// A loop with no end never releases a value from before it. That is not a
+// leak, and the compiler must take the function. The program does not enter
+// the loop.
+import "std/binary";
+
+function pattern(): u8[] {
+  let out: u8[] = [];
+  for i in 0..1000 {
+    out = out.append((i * 7) as u8);
+  }
+  out
+}
+
+function serve(): i32 {
+  let data = pattern();
+  let n = 0;
+  while true {
+    let all: u8[] = [];
+    all = binary.append_bytes(all, data[0:n % 100]);
+    n += all.len() + 1;
+    if n > 100000000 {
+      print(f"{n}");
+    }
+  }
+}
+
+function main(): i32 {
+  if args().len() > 1000 {
+    return serve();
+  }
+  print(f"{pattern().len()}");
+  0
+}

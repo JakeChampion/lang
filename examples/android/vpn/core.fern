@@ -4,7 +4,7 @@ import "std/array";
 import "std/i32";
 import "std/wireguard";
 import "./names";
-import "./packet";
+import "./questions";
 
 // What went through the tunnel. `sent` and `received` are the bytes of the
 // IP packets. `asked` and `blocked` are numbers of DNS questions.
@@ -34,11 +34,11 @@ pub function remembered(recent: string[], name: string): string[] {
 }
 
 // The answer for the DNS question in `p` when the block list has its name.
-function filtered(own c: Core, p: [u8]): (Core, Option[u8[]]) {
+function filtered(own c: Core, p: u8[]): (Core, Option[u8[]]) {
   if c.block.count == 0 {
     return (c, None);
   }
-  let Some(q) = packet.question(p) else {
+  let Some(q) = questions.question(p) else {
     return (c, None);
   };
   let t = c.tally;
@@ -46,11 +46,11 @@ function filtered(own c: Core, p: [u8]): (Core, Option[u8[]]) {
     return (Core { ...c, tally: Tally { ...t, asked: t.asked + 1i64 } }, None);
   }
   let recent = remembered(c.recent, q.name);
-  (Core { ...c, tally: Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 }, recent: recent }, Some(packet.refused(p, q)))
+  (Core { ...c, tally: Tally { ...t, asked: t.asked + 1i64, blocked: t.blocked + 1i64 }, recent: recent }, Some(questions.refused(q)))
 }
 
 // The packet `p` of the phone, at the time `now` in milliseconds.
-pub function (own c: Core) outgoing(p: [u8], now: i64): (Core, Out) {
+pub function (own c: Core) outgoing(p: u8[], now: i64): (Core, Out) {
   let (c2, answer) = filtered(c, p);
   if answer.is_some() {
     return (c2, Out { answer: answer, packet: None, datagrams: [], event: wireguard.Quiet });
