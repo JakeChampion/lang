@@ -90,6 +90,7 @@ var stdlibModuleReach = map[string]string{
 	"std/android/location/bindings":           "cabi",
 	"std/android/media":                       "atomics,cabi,now",
 	"std/android/media/bindings":              "cabi",
+	"std/android/mesh":                        "atomics,cabi,now",
 	"std/android/motion":                      "",
 	"std/android/nfc":                         "atomics,cabi,now",
 	"std/android/nfc/bindings":                "cabi",

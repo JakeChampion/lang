@@ -111,6 +111,13 @@ func TestAndroidGLCanvas(t *testing.T) {
 	runGLCheck(t, "tests/android/gl/check.fern", "1111111111")
 }
 
+// std/android/mesh draws polygons with a hole and in parts, inside bounds, at
+// a size and a turn. Its lines keep their width in pixels, have smooth edges
+// and have dashes. The canvas draws again after it.
+func TestAndroidGLMesh(t *testing.T) {
+	runGLCheck(t, "tests/android/gl/mesh.fern", "1111")
+}
+
 // Two canvases of one context draw on two surfaces of different sizes in
 // turn, each with its own layer and the one texture. One surface is
 // destroyed while the other draws, and its canvas goes on a new surface.

@@ -1,0 +1,128 @@
+// Draws with std/android/mesh on an offscreen canvas and reads the pixels
+// back. It is a shared object: check() gives one digit for each check that
+// passes. internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/mesh";
+import "std/tessellate";
+
+const SIDE: i32 = 64;
+
+// The two pixels differ by at most 3 in each channel.
+function near(a: i32, b: i32): bool {
+  for shift in [0, 8, 16, 24] {
+    if ((a >> shift & 255) - (b >> shift & 255)).abs() > 3 {
+      return false;
+    }
+  }
+  true
+}
+
+// Whether the frame has each colour of `want` at the place before it, and
+// `digit` when it does.
+function digit_of(c: gl.Canvas, want: (i32, i32, i32)[], digit: i32): i32 {
+  let f = c.read();
+  let good = true;
+  for w in want {
+    good = good && near(f.pixel(w.0, w.1), w.2);
+  }
+  draw.release(f);
+  if good { digit } else { 0 }
+}
+
+function everywhere(): mesh.Bounds {
+  mesh.Bounds { x0: -32768.0, y0: -32768.0, x1: 32768.0, y1: 32768.0 }
+}
+
+// 1 when a square with a hole fills its pixels and no pixel of the hole, and
+// a part of the mesh draws only that part.
+function filled(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let points = [8, 8, 40, 8, 40, 40, 8, 40, 16, 16, 16, 24, 24, 24, 24, 16, 48, 48, 60, 48, 60, 60, 48, 60];
+  let first = tessellate.fill([], points[0:16], [0, 4], 0);
+  let count = first.len();
+  let m = mesh.polygons(points, tessellate.fill(first, [48, 48, 60, 48, 60, 60, 48, 60], [0], 8));
+  let red = draw.rgb(255, 0, 0);
+  let to = mesh.flat(32.0, 32.0, 1.0, 0.0, SIDE, SIDE);
+  c.clear(bg);
+  p.begin(c);
+  p.fill(m, mesh.Part { from: 0, count: count }, to, everywhere(), red, 1.0);
+  p.fill(m, mesh.Part { from: count, count: 6 }, to, everywhere(), draw.rgba(0, 0, 255, 128), 1.0);
+  p.finish(c);
+  mesh.free(m);
+  let half = draw.over(draw.rgba(0, 0, 255, 128), bg);
+  digit_of(c, [(8, 8, red), (39, 39, red), (7, 8, bg), (40, 39, bg), (16, 16, bg), (23, 23, bg), (24, 24, red), (48, 48, half), (59, 59, half), (60, 60, bg)], 1)
+}
+
+// 10 when nothing shows outside the bounds, a mesh with no triangle draws
+// nothing, and the size and the turn of the matrix hold. A quarter turn to the
+// right puts the right side at the bottom.
+function placed(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let bar = [0, -2, 12, -2, 12, 2, 0, 2];
+  let m = mesh.polygons(bar, tessellate.fill([], bar, [0], 0));
+  let none = mesh.polygons([], []);
+  let green = draw.rgb(0, 200, 0);
+  c.clear(bg);
+  p.begin(c);
+  let quarter = 1.5707963267948966;
+  p.fill(m, m.all(), mesh.flat(0.0, 0.0, 2.0, quarter, SIDE, SIDE), mesh.Bounds { x0: 2.0, y0: -100.0, x1: 10.0, y1: 1.0 }, green, 1.0);
+  p.fill(none, none.all(), mesh.flat(0.0, 0.0, 2.0, 0.0, SIDE, SIDE), everywhere(), green, 1.0);
+  p.finish(c);
+  mesh.free(m);
+  mesh.free(none);
+  digit_of(c, [(32, 35, bg), (32, 36, green), (32, 51, green), (32, 52, bg), (35, 40, green), (30, 40, green), (29, 40, bg), (40, 32, bg)], 10)
+}
+
+// 100 when a line has its width in pixels at two sizes, a line of half a
+// pixel has half its colour, and the edge between two pixels is smooth.
+function lined(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let m = mesh.lines(tessellate.stroke(tessellate.no_lines(), [0, 0, 1000, 0], 0, 2, false, tessellate.Miter, tessellate.Butt));
+  let black = draw.rgb(0, 0, 0);
+  let pen = mesh.Pen { width: 4.0, unit: 1.0, on: 0.0, off: 0.0 };
+  c.clear(bg);
+  p.begin(c);
+  p.line(m, m.all(), mesh.flat(32.0, 22.0, 1.0, 0.0, SIDE, SIDE), everywhere(), pen, black, 1.0);
+  p.line(m, m.all(), mesh.flat(320.0, 80.0, 0.1, 0.0, SIDE, SIDE), everywhere(), mesh.Pen { ...pen, unit: 10.0 }, black, 1.0);
+  p.line(m, m.all(), mesh.flat(32.0, -8.5, 1.0, 0.0, SIDE, SIDE), everywhere(), mesh.Pen { ...pen, width: 0.5 }, black, 1.0);
+  p.line(m, m.all(), mesh.flat(32.0, -18.5, 1.0, 0.0, SIDE, SIDE), everywhere(), pen, black, 1.0);
+  p.finish(c);
+  mesh.free(m);
+  let gray = draw.over(draw.rgba(0, 0, 0, 128), bg);
+  digit_of(c, [(5, 7, bg), (5, 8, black), (5, 11, black), (5, 12, bg), (5, 21, bg), (5, 22, black), (5, 25, black), (5, 26, bg), (5, 40, gray), (5, 39, bg), (5, 48, gray), (5, 49, black), (5, 51, black), (5, 52, gray), (5, 53, bg)], 100)
+}
+
+// 1000 when a dash has its two parts, and the canvas draws again after the
+// painter.
+function dashed(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let m = mesh.lines(tessellate.stroke(tessellate.no_lines(), [0, 0, 64, 0], 0, 2, false, tessellate.Round, tessellate.Butt));
+  let black = draw.rgb(0, 0, 0);
+  let fr = draw.offscreen(4, 4);
+  fr.store(0, 0, 4, 4, draw.rgb(0, 0, 255));
+  let t = gl.texture(fr);
+  draw.release(fr);
+  c.clear(bg);
+  p.begin(c);
+  p.line(m, m.all(), mesh.flat(32.0, 22.0, 1.0, 0.0, SIDE, SIDE), everywhere(), mesh.Pen { width: 6.0, unit: 1.0, on: 8.0, off: 4.0 }, black, 1.0);
+  p.finish(c);
+  c.draw(t, 50, 50, 1.0, 0, SIDE);
+  gl.free(t);
+  mesh.free(m);
+  digit_of(c, [(2, 10, black), (6, 10, black), (9, 10, bg), (10, 10, bg), (14, 10, black), (21, 10, bg), (51, 51, draw.rgb(0, 0, 255)), (55, 55, bg)], 1000)
+}
+
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(SIDE, SIDE) else {
+    return 0;
+  };
+  let Some(p) = mesh.painter() else {
+    return 0;
+  };
+  let bg = draw.rgb(240, 240, 240);
+  let n = filled(c, p, bg) + placed(c, p, bg) + lined(c, p, bg) + dashed(c, p, bg);
+  p.close();
+  gl.close(c);
+  n
+}
+
+function main(): i32 {
+  0
+}
