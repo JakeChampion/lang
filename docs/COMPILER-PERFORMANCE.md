@@ -541,12 +541,13 @@ Other changes to the standard library merged between the two measurements.
 The emit processes take the next free part, so the count of the largest process can change between two runs.
 Use `-jobs 1` for a comparison, which gives one process and a stable count.
 The next table uses `-jobs 1`.
-The change is: a record or an enum names its schemas one time in a module.
 
-| Program | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| `compiler/drivers/checker_check_run.fern` | 66,761,352,923 | 66,188,614,303 | -0.86% |
-| The program that imports `std/fetch` | 45,889,301,186 | 45,842,504,296 | -0.10% |
+| Change | Program | Before | After | Difference |
+| --- | --- | ---: | ---: | ---: |
+| A record or an enum names its schemas one time in a module | `compiler/drivers/checker_check_run.fern` | 66,761,352,923 | 66,188,614,303 | -0.86% |
+| The same change | The program that imports `std/fetch` | 45,889,301,186 | 45,842,504,296 | -0.10% |
+| Two passes find a known record or enum by its id | `compiler/drivers/checker_check_run.fern` | 66,599,789,204 | 66,344,753,108 | -0.38% |
+| The same change | The program that imports `std/fetch` | 45,876,218,819 | 45,872,185,281 | -0.01% |
 
 Negative results:
 
