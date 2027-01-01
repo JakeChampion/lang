@@ -13750,11 +13750,16 @@ function has_unsigned_conversion(f: SFunc): bool {
   false
 }
 
-// A native 32-bit shift reads only five bits of its count. Mode 1 needs sign
-// extension afterwards, and mode 2 has its result. A right shift needs a source
-// that is proven narrow, and a left shift needs uses that read only the low 32
-// bits. Mode 0 keeps the full-width shift.
-pub function narrow_shifts(f: SFunc, imm: Imms): i32[] {
+// How a 32-bit shift selects its instruction. WideShift is the full-width
+// shift. The other two are the native 32-bit shift, which reads only five bits
+// of its count, and SignedShift then extends the sign of the result.
+@derive(cmp.Eq)
+pub enum ShiftForm { WideShift, SignedShift, NarrowShift }
+
+// The form of the shift that defines each value. A narrow right shift needs a
+// source that is proven narrow, and a narrow left shift needs uses that read
+// only the low 32 bits.
+pub function narrow_shifts(f: SFunc, imm: Imms): ShiftForm[] {
   let any = false;
   for blk in f.blocks {
     for ins in blk.insts {
@@ -13766,22 +13771,22 @@ pub function narrow_shifts(f: SFunc, imm: Imms): i32[] {
   }
   let facts = ext_facts(f, def_sites_of(f));
   let required = low_demand(f, false).required;
-  let modes = __alloc_i32(f.nvals);
+  let forms = util.filled(f.nvals, WideShift);
   for blk in f.blocks {
     for ins in blk.insts {
       if narrow_shift_candidate(ins, imm) {
         let held = fact_of(facts, ins.args[0]);
         if ins.ir_kind == ir.ShrSKind && (held & EXT_I32) != 0 {
-          modes = modes.with(ins.result, if (held & EXT_U32) != 0 { 2 } else { 1 });
+          forms = forms.with(ins.result, if (held & EXT_U32) != 0 { NarrowShift } else { SignedShift });
         } else if ins.ir_kind == ir.ShrUKind && (held & EXT_U32) != 0 {
-          modes = modes.with(ins.result, 2);
+          forms = forms.with(ins.result, NarrowShift);
         } else if ins.ir_kind == ir.ShlKind && required[ins.result] <= 32 {
-          modes = modes.with(ins.result, 2);
+          forms = forms.with(ins.result, NarrowShift);
         }
       }
     }
   }
-  modes
+  forms
 }
 
 function narrow_shift_candidate(ins: SInst, imm: Imms): bool {

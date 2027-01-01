@@ -26,8 +26,8 @@ pub struct Instructions {
 function comparison(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instructions): shared.State {
   let w = s.regs[op.source];
   if op.width == 64 && shared.same_word(w, shared.identity(holding.ObjectWord, 0)) && op.immediate == 65536 {
-    let f = condition.Comparison { less: 0, equal: -1, less_equal: -1 };
-    return shared.State { ...s, flags: condition.Flags { order: f, signed: condition.unknown_order(), sign: 0 } };
+    let f = condition.Comparison { less: condition.Fails, equal: condition.Unknown, less_equal: condition.Unknown };
+    return shared.State { ...s, flags: condition.Flags { order: f, signed: condition.unknown_order(), sign: condition.Fails } };
   }
   let v = ops.number(r, w, op.width);
   if !ops.nonnegative(r, v) || op.immediate < 0 {
@@ -45,7 +45,7 @@ function test(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instructions
     return shared.State { ...s, flags: condition.unknown_flags() };
   }
   let cmp = ops.compare(r, v, 0 as i64);
-  shared.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } }
+  shared.State { ...s, flags: condition.Flags { order: condition.Comparison { less: condition.Fails, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: condition.Fails } }
 }
 
 pub function final_registers(s: shared.State, r: affine.Interval, expected_register: (affine.Interval, i32) => shared.Word): bool {
@@ -120,10 +120,10 @@ pub function path(p: isa.ArrayProgram, r: affine.Interval, register_entry: bool,
     }
     if op.kind == instruction.BranchIns {
       let taken = condition.branch(s.flags, op.condition);
-      if taken < 0 {
+      if taken == condition.Unknown {
         return false;
       }
-      pc = if taken == 1 { op.target } else { pc + 1 };
+      pc = if taken == condition.Holds { op.target } else { pc + 1 };
     } else {
       s = step(s, r, pc, op, ops);
       if !s.ok {
