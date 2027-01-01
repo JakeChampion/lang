@@ -728,3 +728,67 @@ function main(): i32 {
 func TestSelfHostSplicedChainTakesTheElement(t *testing.T) {
 	runRereadProgram(t, "spliced_chain_takes_the_element.fern", splicedChainTakesTheElementProg)
 }
+
+// A call consumes a row before the branch that stores a row back. Each step
+// allocates its row and the list of that row, and does not copy the rows. A
+// list of rows with a second holder keeps its rows.
+const rereadSpentRowProg = `struct Row { a: i32[] }
+
+struct Table { rows: Row[], n: i32 }
+
+struct Facts { table: Table, k: i32 }
+
+@noinline function facts(t: Table, k: i32): Facts {
+  return Facts { table: t, k: k };
+}
+
+@noinline function grown(x: Facts, row: Row): Row {
+  return Row { a: row.a.append(x.k) };
+}
+
+@noinline function step(own t: Table, i: i32): Table {
+  let row = grown(facts(t, i), t.rows[i]);
+  if (row.a.len() == 1) {
+    t = Table { ...t, rows: t.rows.with(i, row) };
+  }
+  return t;
+}
+
+function table(n: i32): Table {
+  let rows: Row[] = [];
+  for i in 0..n {
+    rows = rows.append(Row { a: [] });
+  }
+  return Table { rows: rows, n: n };
+}
+
+function main(): i32 {
+  let t = table(200);
+  let before = __heap_alloc_count();
+  for i in 0..200 {
+    t = step(t, i);
+  }
+  let n = __heap_alloc_count() - before;
+  for i in 0..200 {
+    if (t.rows[i].a.len() != 1 || t.rows[i].a[0] != i) {
+      return 1;
+    }
+  }
+  let held = table(3).rows;
+  let next = step(Table { rows: held, n: 3 }, 1);
+  if (held[1].a.len() != 0 || next.rows[1].a.len() != 1) {
+    return 3;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  if (n != 400 as i64) {
+    return 2;
+  }
+  return 0;
+}
+`
+
+func TestSelfHostRereadSpentRowBeforeStore(t *testing.T) {
+	runRereadProgram(t, "reread_spent_row.fern", rereadSpentRowProg)
+}

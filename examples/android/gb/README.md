@@ -356,7 +356,7 @@ The fifth machine does not have these parts:
 - The chips of the cartridges from Korea, and the memory with a serial line of
   a few cartridges of the Game Gear.
 - The cable between two Game Gear consoles.
-- The light gun, the wheel, the 3-D glasses and the cards.
+- The wheel, the 3-D glasses and the cards.
 - A change of the scroll in the middle of a line.
 
 ## What the sixth machine has
@@ -407,11 +407,13 @@ FLIP Y turns up and down round.
 
 ## The light gun
 
-Some games of the NES and the SNES are for a light gun. Put the setting
+Some games of the NES, the SNES and the Master System are for a light gun. Put the setting
 TOUCH to LIGHT GUN before you start such a game. Then tap the target on the
 picture. A finger on the picture points the gun and holds its trigger.
 
 - The gun is in the second port of the console. The first pad stays.
+- On the Master System, the gun is in the first port. The buttons of the first
+  pad also stay.
 - On the SNES, the button Start is also the pause button of the gun, and
   Select is also its cursor button. A game can ask you to shoot at the middle
   of the picture first. Do this, because the game measures the gun with it.
@@ -420,7 +422,8 @@ picture. A finger on the picture points the gun and holds its trigger.
 - A game of two persons on two phones has no light gun.
 
 The gun of the NES looks for bright pixels near its point while the display
-draws them, as the gun of the console does.
+draws them, as the gun of the console does. The gun of the Master System does
+the same.
 
 ## The mouse
 
@@ -520,6 +523,7 @@ run of characters.
 | `sega/sega.fern` | The fifth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `sega/cpu.fern`, `sega/bus.fern`, `sega/state.fern` | The processor, the address space with the ports, and the block of memory of the fifth machine. |
 | `sega/vdp.fern`, `sega/classic.fern`, `sega/psg.fern` | The display, its first modes, and the sound of the fifth machine. |
+| `sega/light.fern` | The light gun of the fifth machine. |
 | `sega/cart.fern` | The header and the mark of a ROM of the fifth machine, and the places of its banks. |
 | `fine.fern` | The picture with 512 dots in a line, or with the lines of two half pictures, for the fourth and the sixth machine. |
 | `drive/drive.fern` | The sixth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |

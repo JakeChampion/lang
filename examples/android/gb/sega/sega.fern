@@ -84,6 +84,12 @@ pub function press(m: Machine, keys: i32, two: i32): () {
   block.set(m.g, state.KEYS, keys & 0x3F | (two & 0x3F) << 6 | (if start { START } else { 0 }));
 }
 
+// The light gun in the first port, in the form of gun.fern. Only the Master
+// System has one.
+pub function point(m: Machine, word: i32): () {
+  block.set(m.g, state.GUN, if block.get(m.g, state.KIND) == state.MASTER { word } else { 0 });
+}
+
 // The machine runs for `seconds` seconds, to the end of an instruction.
 pub function run(m: Machine, seconds: f64): () {
   let from = block.get(m.g, state.CYCLES);
@@ -216,7 +222,9 @@ pub function resume(m: Machine, bytes: [u8]): bool {
     }
   }
   let rate = block.get(m.g, psg.RATE);
+  let aim = block.get(m.g, state.GUN);
   block.put(m.g, 0, bytes);
+  block.set(m.g, state.GUN, aim);
   block.set(m.g, psg.RATE, rate);
   block.set(m.g, state.RAM_DIRTY, 1);
   true
