@@ -279,6 +279,47 @@ function main(): i32 {
 }
 
 var dropOrderCases = []dropCase{
+	{"handle-outlives-call-result-and-payload", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+enum Slot { Full(usize), Empty }
+impl mem.Drop for Slot {
+    function (self: Slot) drop(): () {
+        print("drop slot");
+        match (self) { Full(h) => { buf_free(h); }, Empty => {} }
+    }
+}
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+@noinline function slot(n: i32): Slot { return Slot.Full(buf_new(n)); }
+@noinline function same(h: usize): usize { return h; }
+function size(b: Blk): i32 { return buf_len(same(b.h)); }
+function through_call(): i32 {
+    let b: Blk = make(8);
+    buf_push(b.h, "abc");
+    let n = size(b);
+    print("sized");
+    return n;
+}
+function payload(): i32 {
+    let s: Slot = slot(8);
+    match (s) {
+        Full(h) => {
+            buf_push(h, "p");
+            print("payload");
+            print(buf_take(h));
+        },
+        Empty => {}
+    }
+    return 5;
+}
+function main(): i32 {
+    print("= " + through_call().to_string());
+    print("= " + payload().to_string());
+    return 0;
+}
+`, "drop\nsized\n= 3\npayload\ndrop slot\np\n= 5"},
 	{"handle-outlives-last-read-of-owner", `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {

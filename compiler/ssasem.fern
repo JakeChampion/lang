@@ -4667,10 +4667,10 @@ function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   -1
 }
 
-// The words that a field of a record with a finalizer holds, such as a
-// handle, and their copies. The finalizer can free what the word names, so
-// the plan keeps the record for as long as the word lives. Empty when the
-// function has none.
+// The words that a field of a record or a payload of a union with a
+// finalizer holds, such as a handle, and their copies. The finalizer can
+// free what the word names, so the plan keeps the owner for as long as the
+// word lives. Empty when the function has none.
 pub function owned_words(f: Func): bool[] {
   let out: bool[] = [];
   if f.finalizers.len() == 0 {
@@ -4684,7 +4684,7 @@ pub function owned_words(f: Func): bool[] {
         if ins.result < 0 || out.len() > 0 && out[ins.result] {
           continue;
         }
-        let read = ins.kind_tag == ssa.RecordGetSem && is_usize(f.values[ins.result]) && finalizer_of(f, f.values[ins.args[0]]).len() > 0;
+        let read = (ins.kind_tag == ssa.RecordGetSem || ins.kind_tag == ssa.VariantGetSem) && is_usize(f.values[ins.result]) && finalizer_of(f, f.values[ins.args[0]]).len() > 0;
         let copy = (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem) && out.len() > 0 && ins.args[0] >= 0 && out[ins.args[0]];
         if read || copy {
           if out.len() == 0 {

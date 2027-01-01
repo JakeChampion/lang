@@ -71,11 +71,6 @@ impl mem.Drop for Builder {
 pub function new(capacity: i32): Builder {
   Builder { handle: buf_new(capacity) }
 }
-
-// The handle, for a builtin of the standard library that reads a builder.
-pub(package) function (b: Builder) raw(): usize {
-  b.handle
-}
 ```
 
 ### The appends
@@ -162,29 +157,30 @@ pub function (b: Builder) push_bytes_expanded(bytes: [u8], table: u8[]): () {
 
 ### The appends of base 64 and base 32
 
-These methods do the whole groups of a range and leave the last part group to the caller. The range stops at the ends of `bytes`.
+These methods do each complete group of a range. A last group that is not complete stays for the caller. The range stops at the ends of `bytes`.
 
 ```fern
 <<the appends of base 64 and base 32>>=
-// Appends 4 characters of `alphabet` for each whole group of 3 bytes of
+// Appends 4 characters of `alphabet` for each complete group of 3 bytes of
 // `bytes` from `start` to `end`. An `alphabet` of less than 64 bytes stops
 // the program.
 pub function (b: Builder) push_base64(bytes: u8[], start: i32, end: i32, alphabet: u8[]): () {
   buf_push_base64(b.handle, bytes, start, end, alphabet);
 }
 
-// Appends 8 characters of `alphabet` for each whole group of 5 bytes of
+// Appends 8 characters of `alphabet` for each complete group of 5 bytes of
 // `bytes` from `start` to `end`. An `alphabet` of less than 32 bytes stops
 // the program.
 pub function (b: Builder) push_base32(bytes: u8[], start: i32, end: i32, alphabet: u8[]): () {
   buf_push_base32(b.handle, bytes, start, end, alphabet);
 }
 
-// Appends 5 bytes for each whole group of 8 characters of `bytes` from
-// `start` to `end`, and stops at the first group that has a character of no
-// value. `ranges` holds 4 bytes: the first character and the count of the
-// values from 0, then the first character and the count of the other values.
-// The result is the offset after the last group that it decoded.
+// Appends 5 bytes for each complete group of 8 characters of `bytes` from
+// `start` to `end`. It stops at the first group that has a character of no
+// value. The result is the offset after the last group that it decoded.
+// `ranges` holds 4 bytes that give two runs of the alphabet. Bytes 0 and 1
+// are the first character and the length of the run that starts at value 0.
+// Bytes 2 and 3 are the same for the run of the values that follow.
 pub function (b: Builder) decode_base32(bytes: u8[], start: i32, end: i32, ranges: u8[]): i32 {
   buf_decode_base32(b.handle, bytes, start, end, ranges)
 }

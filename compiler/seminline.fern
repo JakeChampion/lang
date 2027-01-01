@@ -575,7 +575,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
       read = read.with(ins.result, 1u8);
       let seed = memory_read(ins, f, funcs, ix, words, owners, bodies);
       seeded = seeded || seed;
-      if seed || reads_any(ins.args, read) || forwards_owned(ins, read) {
+      if seed || reads_any(ins.args, read) || forwards_owned(ins, f, read) {
         read = read.with(ins.result, 3u8);
       }
     }
@@ -588,7 +588,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
     more = false;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.result >= 0 && read[ins.result] == 1u8 && (reads_any(ins.args, read) || forwards_owned(ins, read)) {
+        if ins.result >= 0 && read[ins.result] == 1u8 && (reads_any(ins.args, read) || forwards_owned(ins, f, read)) {
           read = read.with(ins.result, 3u8);
           more = true;
         }
@@ -1038,10 +1038,14 @@ function copied_scalar_result(name: string): bool {
     || name == "__rmemchr" || name == "__mismatch"
 }
 
-// An instruction that is not a call and makes a word from an owned word. The
-// plan does not keep the owner for its result.
-function forwards_owned(ins: ssa.SInst, read: u8[]): bool {
-  ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem && reads_owned(ins.args, read)
+// An instruction that can make a word from an owned word. The plan does not
+// keep the owner for its result. A call can return its argument, but only a
+// `usize` result can be that word.
+function forwards_owned(ins: ssa.SInst, f: ssasem.Func, read: u8[]): bool {
+  if (ins.kind_tag == ssa.CallSem || ins.kind_tag == ssa.CallValueSem) && !ssasem.is_usize(f.values[ins.result]) {
+    return false;
+  }
+  reads_owned(ins.args, read)
 }
 
 function reads_owned(args: i32[], read: u8[]): bool {
