@@ -495,35 +495,36 @@ builds an exact box when no append takes the result. When a later `+` takes
 the result as its receiver, the first `+` builds the grown box
 (`ssarc.first_of_chain`), so `"a" + b + ", " + c` allocates one time.
 
-The **capacity-carrying builder** (#8773) is the other half. A builder is a
-`usize` — the address of a control block holding data, length, capacity and
-the reserve — so an append is a compare, a memcpy and a length store, with
+The **capacity-carrying builder** (#8773) is the other half. A program uses it
+as the `Builder` of `std/builder`. The `Builder` owns the address of a control
+block that holds data, length, capacity and the reserve. So an append is a compare, a memcpy and a length store, with
 no refcount check (the buffer is uniquely owned by construction) and no
 size class re-derived per call. Growth doubles, so the prefix re-copy is
 amortised away rather than softened.
 
 ```
-buf_new(cap) / buf_push(b, s) / buf_push_range(b, s, lo, hi) /
-buf_push_bytes_range(b, bytes, lo, hi) /
-buf_push_byte(b, x) / buf_len(b) / buf_take(b) / buf_take_bytes(b) / buf_free(b)
+builder.new(cap) / b.push(s) / b.push_range(s, lo, hi) /
+b.push_bytes_range(bytes, lo, hi) /
+b.push_byte(x) / b.len() / b.take() / b.take_bytes()
 ```
 
-`buf_take` returns independently owned, valid UTF-8 text. Valid input is
+`take` returns independently owned, valid UTF-8 text. Valid input is
 copied unchanged; each malformed maximal subpart becomes U+FFFD. For example,
 the incomplete prefix `E2 82` becomes one replacement character, while
 `E0 80 80` becomes three. Appends can split a valid scalar across calls;
 validation happens when the accumulated result is taken.
 
 Extraction resets the byte length and retains the builder's capacity.
-Later appends and freeing the builder do not alter an extracted result.
+Later appends and the release of the builder do not alter an extracted result.
 Output storage is sized to the repaired text, so its allocation and release
-use the same size class (#9179). A builder has no automatic drop: callers
-must call `buf_free`, or use `std/io_buffered`'s writers to manage it.
+use the same size class (#9179). A `Builder` has `mem.Drop`, so its memory goes
+after its last use. The `buf_*` builtins below it are for the standard library
+only (E097).
 
-`buf_take_bytes(b): u8[]` extracts arbitrary bytes into an independently
+`take_bytes(): u8[]` extracts arbitrary bytes into an independently
 owned array and resets the builder length while retaining its reserve.
-Later pushes or freeing the builder do not change the extracted array.
-`buf_push_bytes_range(b, bytes, lo, hi)` borrows a `u8[]` and appends its
+Later pushes or the release of the builder do not change the extracted array.
+`push_bytes_range(bytes, lo, hi)` borrows a `u8[]` and appends its
 half-open byte range, clamping bounds to the array. Empty or inverted ranges
 append nothing. It reserves once and copies packed arrays in bulk; neither
 appending nor extracting requires an intermediate string.
@@ -533,9 +534,9 @@ input must be rejected rather than replaced. In particular, an I/O API that
 promises `InvalidUtf8` must validate raw bytes before any lossy extraction.
 
 The table-based pushes also accept raw arrays:
-`buf_push_bytes_mapped`, `buf_push_bytes_filtered`, and
-`buf_push_bytes_expanded` borrow both their input and lookup table.
-The input of `buf_push_bytes_expanded` is a `[u8]` view, so it can push a
+`push_bytes_mapped`, `push_bytes_filtered`, and
+`push_bytes_expanded` borrow both their input and lookup table.
+The input of `push_bytes_expanded` is a `[u8]` view, so it can push a
 range of an array or the bytes of a string.
 `BufWriter.write_bytes_mapped`, `.write_bytes_filtered`, and
 `.write_bytes_expanded` add the same operations with buffered output and

@@ -569,3 +569,44 @@ func TestReactorBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program makes text and bytes through the Builder of std/builder.
+func TestBuilderBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ builtin, args, wrapper string }{
+		{"buf_new", "8", "builder.new(8)"},
+		{"buf_free", "h", "b.clear()"},
+		{"buf_push", "h, \"a\"", "b.push(\"a\")"},
+		{"buf_push_range", "h, \"abc\", 0, 2", "b.push_range(\"abc\", 0, 2)"},
+		{"buf_push_byte", "h, 1", "b.push_byte(1)"},
+		{"buf_push_bytes_range", "h, t, 0, 1", "b.push_bytes_range(t, 0, 1)"},
+		{"buf_push_decimal", "h, 1 as u64", "b.push_decimal(1)"},
+		{"buf_push_u64", "h, 1 as u64", "b.push_u64(1)"},
+		{"buf_push_mapped", "h, \"a\", t", "b.push_mapped(\"a\", t)"},
+		{"buf_push_bytes_mapped", "h, t, t", "b.push_bytes_mapped(t, t)"},
+		{"buf_push_filtered", "h, \"a\", t", "b.push_filtered(\"a\", t)"},
+		{"buf_push_bytes_filtered", "h, t, t", "b.push_bytes_filtered(t, t)"},
+		{"buf_push_expanded", "h, \"a\", t", "b.push_expanded(\"a\", t)"},
+		{"buf_push_bytes_expanded", "h, t, t", "b.push_bytes_expanded(t, t)"},
+		{"buf_push_base64", "h, t, 0, 1, t", "b.push_base64(t, 0, 1, t)"},
+		{"buf_push_base32", "h, t, 0, 1, t", "b.push_base32(t, 0, 1, t)"},
+		{"buf_decode_base32", "h, t, 0, 1, t", "b.decode_base32(t, 0, 1, t)"},
+		{"buf_len", "h", "b.len()"},
+		{"buf_take", "h", "b.take()"},
+		{"buf_take_bytes", "h", "b.take_bytes()"},
+		{"buf_clear", "h", "b.clear()"},
+	} {
+		t.Run(tc.builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let h: usize = 0; let t: u8[] = [1]; let _ = "+tc.builtin+"("+tc.args+"); return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "from \"std/builder\"") {
+				t.Fatalf("want E097 naming std/builder, got %v", err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/builder\";\nfunction main(): i32 { let b = builder.new(8); let t: u8[] = [1]; let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

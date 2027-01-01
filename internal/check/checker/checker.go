@@ -11119,6 +11119,28 @@ var StdlibOnlyBuiltins = map[string]string{
 	"proc_waitpid_status":    "process.wait_for from \"std/process\"",
 	"proc_wait_any":          "process.wait_any from \"std/process\"",
 	"proc_wait_any_nohang":   "process.try_wait_any from \"std/process\"",
+
+	"buf_new":                 "builder.new from \"std/builder\"",
+	"buf_free":                "builder.new from \"std/builder\"",
+	"buf_push":                "Builder.push from \"std/builder\"",
+	"buf_push_range":          "Builder.push_range from \"std/builder\"",
+	"buf_push_byte":           "Builder.push_byte from \"std/builder\"",
+	"buf_push_bytes_range":    "Builder.push_bytes_range from \"std/builder\"",
+	"buf_push_decimal":        "Builder.push_decimal from \"std/builder\"",
+	"buf_push_u64":            "Builder.push_u64 from \"std/builder\"",
+	"buf_push_mapped":         "Builder.push_mapped from \"std/builder\"",
+	"buf_push_bytes_mapped":   "Builder.push_bytes_mapped from \"std/builder\"",
+	"buf_push_filtered":       "Builder.push_filtered from \"std/builder\"",
+	"buf_push_bytes_filtered": "Builder.push_bytes_filtered from \"std/builder\"",
+	"buf_push_expanded":       "Builder.push_expanded from \"std/builder\"",
+	"buf_push_bytes_expanded": "Builder.push_bytes_expanded from \"std/builder\"",
+	"buf_push_base64":         "Builder.push_base64 from \"std/builder\"",
+	"buf_push_base32":         "Builder.push_base32 from \"std/builder\"",
+	"buf_decode_base32":       "Builder.decode_base32 from \"std/builder\"",
+	"buf_len":                 "Builder.len from \"std/builder\"",
+	"buf_take":                "Builder.take from \"std/builder\"",
+	"buf_take_bytes":          "Builder.take_bytes from \"std/builder\"",
+	"buf_clear":               "Builder.clear from \"std/builder\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
