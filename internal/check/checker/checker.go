@@ -12320,6 +12320,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		if n.Type == nil {
 			if got == nil {
+				if openArrayLit(n.Init) {
+					c.errOpenArray(n.P)
+				}
 				if c.failedExprs[n.Init] {
 					s.poisonVar(n.Name, n)
 				} else {
@@ -12418,6 +12421,8 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		if !ok {
 			if got != nil {
 				c.errfCode(n.P, "E024", "tuple destructure needs a tuple expression, got %s", got)
+			} else if openArrayLit(n.Init) {
+				c.errOpenArray(n.P)
 			}
 			s.poisonAll(n.Names)
 			return
