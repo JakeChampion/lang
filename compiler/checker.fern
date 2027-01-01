@@ -10138,6 +10138,9 @@ function reads_local_part(e: ast.Expr, s: Scope): bool {
   if parts.len() == 0 {
     parts = result_type_args(e, s);
   }
+  if parts.len() == 0 {
+    return false;
+  }
   let reads = (part: ast.Expr): bool => reads_int_local(part, s) || reads_marked_local(part, s) || reads_local_part(part, s) || local_literal_value(part, s);
   let local = (): bool => parts.any(reads) && parts.all((part: ast.Expr): bool => unsettled_tree(part, s.lit_locals) || reads(part));
   if !parts.any(nests) {
@@ -20707,6 +20710,9 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
 // One part or more reads such a local.
 function local_literal_composite(e: ast.Expr, s: Scope): bool {
   let parts = composite_parts(e);
+  if parts.len() == 0 {
+    return false;
+  }
   let local = (part: ast.Expr): bool => reads_int_local(part, s) || local_literal_value(part, s) || reads_marked_local(part, s) || local_literal_composite(part, s);
   parts.any(local) && parts.all((part: ast.Expr): bool => local(part) || int_literal_side(part, s) || literal_only(part))
 }
@@ -32269,6 +32275,9 @@ function ocl_def_loans(defs: OclDef[], i: i32, at: i32, copy: bool, at_def: i32[
 // The lenders of each row that only assignments give. A local that a
 // closure assigns keeps none: the walk does not see that assignment.
 function ocl_late_lenders(fn: ast.FuncDecl, defs: OclDef[], targets: i32[], copies: bool[], at_def: i32[], facts: OclFacts): string[][] {
+  if facts.updates.names.len() == 0 {
+    return facts.rows.map((_: OclCapture[]): string[] => []);
+  }
   let all: string[] = [];
   let walked: string[] = [];
   for st in fn.body {

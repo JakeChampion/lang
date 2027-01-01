@@ -3698,11 +3698,20 @@ pub function without_constant_drops(p: Plan): Plan {
   let steps = p.steps;
   for i in 0..p.steps.len() {
     let drops = p.steps[i].drops;
-    if !drops.all((d: i32): bool => !constant_drop(p, d)) {
+    if drops_constant(p, drops) {
       steps = steps.with(i, Step { ...p.steps[i], drops: drops.filter((d: i32): bool => !constant_drop(p, d)) });
     }
   }
   Plan { ...p, steps: steps }
+}
+
+function drops_constant(p: Plan, drops: i32[]): bool {
+  for d in drops {
+    if constant_drop(p, d) {
+      return true;
+    }
+  }
+  false
 }
 
 function constant_drop(p: Plan, v: i32): bool {
