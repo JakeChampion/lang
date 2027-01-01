@@ -5,6 +5,7 @@ import "../irtables";
 import "../ast";
 import "../ir";
 import "../ssa";
+import "../ssaform";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
@@ -91,7 +92,7 @@ function sparse_checks(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc): () {
   }
   require(changed, 83);
   expect(ssa.SFunc { ...mapped, blocks: blocks }, d, r, false, "undefined reuse operand", 84);
-  expect(ssa.form(f).f, d, r, true, "proved guarded two-child partial replacement", 85);
+  expect(ssaform.form(f).f, d, r, true, "proved guarded two-child partial replacement", 85);
 }
 
 function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {

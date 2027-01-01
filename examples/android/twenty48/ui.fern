@@ -1,18 +1,12 @@
-// The look of Fern 2048: the board, the scores and the pages of the app, in
+// The look of Fern 2048: the board, the scores and the launcher icon, in
 // the dot-matrix style of look.fern. It draws on a frame and does no other
 // I/O, so the host tests it on a frame in memory.
-import "std/android";
 import "std/android/draw";
 import "std/string";
 import "../arcade";
 import "../look";
 import "../matrix";
 import "./board";
-import "./modes";
-import "./stats";
-
-// The page of the record, after the pages of arcade.fern.
-pub const STATS: i32 = 5;
 
 // The seconds in which the tiles of a move go to their cells, and the
 // seconds after that in which the merged tiles and the new tile grow.
@@ -32,59 +26,23 @@ const RING_S: f64 = 0.3;
 
 pub const RING_POWER: i32 = 7;
 
-// `time` is the seconds since the last move. `live` tells that the player
-// can continue the game. `sure` tells that the NEW button asks for a second
-// tap. `scores` is the table of the best scores, and `place` the place in it
-// of the game that ended, or -1. `top` is the height of the part of the
-// window that the system covers. `sound` tells that the sound is on.
-pub struct View { page: i32, mode: i32, game: board.Game, time: f64, live: bool, sure: bool, scores: i32[], place: i32, stats: stats.Stats, top: i32, sound: bool }
-
-// The ids of the buttons. The button of the mode `m` is MODE + m, and the
-// button that moves the tiles in the direction `d` is MOVE + d. Only an
-// accessibility service can press a MOVE button.
-pub const PLAY: i32 = 1;
-
-pub const OPEN_SETTINGS: i32 = 2;
-
-pub const OPEN_STATS: i32 = 3;
-
-pub const DONE: i32 = 4;
-
-pub const SOUND: i32 = 5;
-
-pub const UNDO: i32 = 6;
-
-pub const NEW: i32 = 7;
-
-pub const GO_ON: i32 = 8;
-
-pub const END: i32 = 9;
-
-pub const MODE: i32 = 20;
-
-pub const MOVE: i32 = 30;
-
-// The id of the first text that an accessibility service reads.
-const TEXT: i32 = 40;
-
-// A button that works now. `spoken` is its text for an accessibility service.
-pub struct Button { id: i32, r: look.Rect, spoken: string }
-
 // Where the board is on the window: it starts at `x0` and `y0`, and each
 // cell is `cell` pixels wide with `gap` pixels around it. The scores are in
-// the bar at `bar_y`. The buttons `undo` and `fresh` are below the board.
-// `card` is the card of a game that stopped, with its two buttons.
-pub struct Layout { x0: i32, y0: i32, side: i32, cell: i32, gap: i32, bar_y: i32, undo: look.Rect, fresh: look.Rect, card: look.Rect, card_undo: look.Rect, card_next: look.Rect }
+// the bar at `bar_y`. The rows of buttons start at `row_y`, each one is
+// `row_h` high, and `space` is between two rows. `card` is the card of a game
+// that stopped.
+pub struct Layout { x0: i32, y0: i32, side: i32, cell: i32, gap: i32, bar_y: i32, row_y: i32, row_h: i32, space: i32, card: look.Rect }
 
-// The layout of a window of `w` by `h` with a board of `n` by `n`: the
-// scores, the board and its buttons are together in the middle of the room
-// below `top`.
-pub function layout(w: i32, h: i32, top: i32, n: i32): Layout {
+// The layout of a window of `w` by `h` with a board of `n` by `n` and `rows`
+// rows of buttons: all of it is together in the middle of the room below
+// `top`.
+pub function layout(w: i32, h: i32, top: i32, n: i32, rows: i32): Layout {
   let y = arcade.at_least(top, arcade.dp(w, h, 12));
   let bar = arcade.dp(w, h, 84);
   let space = arcade.dp(w, h, 20);
   let bh = arcade.dp(w, h, 52);
-  let most = h - y - bar - 2 * space - bh;
+  let below = rows * (bh + space);
+  let most = h - y - bar - space - below;
   if most > w - 2 * arcade.dp(w, h, 16) {
     most = w - 2 * arcade.dp(w, h, 16);
   }
@@ -92,16 +50,10 @@ pub function layout(w: i32, h: i32, top: i32, n: i32): Layout {
   let cell = (most - (n + 1) * gap) / n;
   let side = cell * n + (n + 1) * gap;
   let x0 = (w - side) / 2;
-  let bar_y = y + (h - y - bar - side - 2 * space - bh) / 2;
+  let bar_y = y + (h - y - bar - side - space - below) / 2;
   let y0 = bar_y + bar;
-  let bw = (side - space) / 2;
-  let by = y0 + side + space;
   let cw = side * 92 / 100;
   let ch = arcade.dp(w, h, 160);
-  let card = look.Rect { x: x0 + (side - cw) / 2, y: y0 + (side - ch) / 2, w: cw, h: ch };
-  let inside = arcade.dp(w, h, 16);
-  let pw = (cw - 3 * inside) / 2;
-  let py = card.y + ch - inside - bh;
   Layout {
     x0: x0,
     y0: y0,
@@ -109,208 +61,26 @@ pub function layout(w: i32, h: i32, top: i32, n: i32): Layout {
     cell: cell,
     gap: gap,
     bar_y: bar_y,
-    undo: look.Rect { x: x0, y: by, w: bw, h: bh },
-    fresh: look.Rect { x: x0 + side - bw, y: by, w: bw, h: bh },
-    card: card,
-    card_undo: look.Rect { x: card.x + inside, y: py, w: pw, h: bh },
-    card_next: look.Rect { x: card.x + 2 * inside + pw, y: py, w: pw, h: bh },
+    row_y: y0 + side + space,
+    row_h: bh,
+    space: space,
+    card: look.Rect { x: x0 + (side - cw) / 2, y: y0 + (side - ch) / 2, w: cw, h: ch },
   }
 }
 
-function layout_of(w: i32, h: i32, v: View): Layout {
-  layout(w, h, v.top, board.side(v.game.now.cells))
+// The place of the button `k` of the `count` buttons of the row `row` below
+// the board.
+pub function (l: Layout) slot(row: i32, k: i32, count: i32): look.Rect {
+  let gap = l.space / 2;
+  let bw = (l.side - (count - 1) * gap) / count;
+  look.Rect { x: l.x0 + k * (bw + gap), y: l.row_y + row * (l.row_h + l.space), w: bw, h: l.row_h }
 }
 
-// The button of the mode `mode` on the title, above the PLAY button.
-pub function mode_button(w: i32, h: i32, mode: i32): look.Rect {
-  let n = modes.LABELS.len();
-  let bw = arcade.dp(w, h, 84);
-  let gap = arcade.dp(w, h, 8);
-  let bh = arcade.dp(w, h, 44);
-  let x = (w - n * bw - (n - 1) * gap) / 2;
-  look.Rect { x: x + mode * (bw + gap), y: arcade.button(w, h).y - arcade.dp(w, h, 20) - bh, w: bw, h: bh }
-}
-
-// The buttons on the title that open the settings and the record. They
-// share the place of the button for the settings of arcade.fern. In a wide
-// window they are in the two top corners.
-pub function settings_button(w: i32, h: i32): look.Rect {
-  let r = arcade.settings_button(w, h);
-  if w > h {
-    return r;
-  }
-  look.Rect { ...r, x: w / 2 + arcade.dp(w, h, 6) }
-}
-
-pub function stats_button(w: i32, h: i32): look.Rect {
-  let r = arcade.settings_button(w, h);
-  if w > h {
-    return look.Rect { ...r, x: w - r.x - r.w };
-  }
-  look.Rect { ...r, x: w / 2 - arcade.dp(w, h, 6) - r.w }
-}
-
-// Tells that the card of a game that stopped shows: the tiles are at rest.
-function stopped(v: View): bool {
-  v.game.state != board.PLAY && !moves(v.game, v.time)
-}
-
-// The words on the button that starts or continues a game.
-function play_label(v: View): string {
-  if v.live {
-    return "CONTINUE";
-  }
-  "PLAY"
-}
-
-function title_buttons(w: i32, h: i32, v: View): Button[] {
-  let out: Button[] = [];
-  for m in 0..modes.LABELS.len() {
-    let chosen = "";
-    if m == v.mode {
-      chosen = ", selected";
-    }
-    out = out.append(Button { id: MODE + m, r: mode_button(w, h, m), spoken: modes.spoken(m) + chosen });
-  }
-  out.concat([
-    Button { id: PLAY, r: arcade.button(w, h), spoken: play_label(v) },
-    Button { id: OPEN_STATS, r: stats_button(w, h), spoken: "Stats" },
-    Button { id: OPEN_SETTINGS, r: settings_button(w, h), spoken: "Settings" },
-  ])
-}
-
-// The buttons that work now.
-pub function buttons(w: i32, h: i32, v: View): Button[] {
-  if v.page == arcade.TITLE {
-    return title_buttons(w, h, v);
-  }
-  if v.page == arcade.PLAYING {
-    return play_buttons(w, h, v);
-  }
-  if v.page == arcade.ENDED {
-    return [Button { id: PLAY, r: arcade.button(w, h), spoken: "Play again" }];
-  }
-  let done = Button { id: DONE, r: arcade.button(w, h), spoken: "Done" };
-  if v.page == STATS {
-    return [done];
-  }
-  if v.page == arcade.SETTINGS {
-    let sound = "Sound, off";
-    if v.sound {
-      sound = "Sound, on";
-    }
-    return [Button { id: SOUND, r: arcade.sound_row(w, h), spoken: sound }, done];
-  }
-  []
-}
-
-// The buttons of the page of the game: the ones below the board, or the ones
-// on the card.
-function play_buttons(w: i32, h: i32, v: View): Button[] {
-  let l = layout_of(w, h, v);
-  if v.game.state == board.PLAY {
-    let new = Button { id: NEW, r: l.fresh, spoken: "New game" };
-    if v.sure {
-      new = Button { ...new, spoken: "New game: press again to end this game" };
-    }
-    if v.game.past.len() == 0 {
-      return [new];
-    }
-    return [Button { id: UNDO, r: l.undo, spoken: "Undo" }, new];
-  }
-  if !stopped(v) {
-    return [];
-  }
-  let undo = Button { id: UNDO, r: l.card_undo, spoken: "Undo" };
-  if v.game.state == board.WON {
-    return [undo, Button { id: GO_ON, r: l.card_next, spoken: "Go on" }];
-  }
-  [undo, Button { id: END, r: l.card_next, spoken: "End the game" }]
-}
-
-// The id of the button at (`x`, `y`), or 0.
-pub function button_at(w: i32, h: i32, v: View, x: f32, y: f32): i32 {
-  for b in buttons(w, h, v) {
-    if look.contains(b.r, x, y) {
-      return b.id;
-    }
-  }
-  0
-}
-
-function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
-  android.AccessItem { id: id, x: r.x, y: r.y, w: r.w, h: r.h, text: text, actions: actions }
-}
-
-// What an accessibility service reads for the row `row` of the board.
-function spoken_row(cells: [i32], row: i32): string {
-  let n = board.side(cells);
-  let out = f"Row {row + 1}: ";
-  for k in 0..n {
-    if k > 0 {
-      out += ", ";
-    }
-    let v = cells[row * n + k];
-    if v == 0 {
-      out += "empty";
-    } else {
-      out += (1 << v).to_string();
-    }
-  }
-  out
-}
-
-// The items of the page of the game: the scores, and each row of the board
-// or the card. The buttons that move the tiles are below the other buttons,
-// because a service takes the swipes of the finger.
-function play_items(w: i32, h: i32, v: View): android.AccessItem[] {
-  let l = layout_of(w, h, v);
-  let out = [item(TEXT, look.Rect { x: l.x0, y: l.bar_y, w: l.side, h: l.y0 - l.bar_y }, f"Score {v.game.now.score}, best {best_score(v)}", 0)];
-  if stopped(v) {
-    let head = "No moves";
-    if v.game.state == board.WON {
-      head = "You made " + goal_text(v.game);
-    }
-    return out.append(item(TEXT + 1, look.Rect { ...l.card, h: l.card_undo.y - l.card.y }, head, 0));
-  }
-  let n = board.side(v.game.now.cells);
-  for row in 0..n {
-    let at = cell_corner(l, n, row * n);
-    out = out.append(item(TEXT + 1 + row, look.Rect { x: l.x0, y: at.1, w: l.side, h: l.cell }, spoken_row(v.game.now.cells, row), 0));
-  }
-  if v.game.state != board.PLAY {
-    return out;
-  }
-  let y = l.undo.y + l.undo.h + arcade.dp(w, h, 4);
-  let order = [board.LEFT, board.UP, board.DOWN, board.RIGHT];
-  let words = ["Move left", "Move up", "Move down", "Move right"];
-  for k in 0..order.len() {
-    out = out.append(item(MOVE + order[k], look.Rect { x: w * k / 4, y: y, w: w / 4, h: h - y }, words[k], android.ACCESS_CLICK));
-  }
-  out
-}
-
-// The items of the view `v` for an accessibility service.
-pub function items(w: i32, h: i32, v: View): android.AccessItem[] {
-  let out: android.AccessItem[] = [];
-  let y = arcade.at_least(v.top, arcade.dp(w, h, 12));
-  let head = look.Rect { x: 0, y: y, w: w, h: h / 4 };
-  if v.page == arcade.PLAYING {
-    out = play_items(w, h, v);
-  } else if v.page == arcade.ENDED {
-    out = [item(TEXT, head, f"Game over. Score {v.game.now.score}. Best tile {1 << board.best(v.game.now.cells)}", 0)];
-  } else if v.page == arcade.TITLE {
-    out = [item(TEXT, head, f"Fern 2048. Best score {first(v.scores)}", 0)];
-  } else if v.page == STATS {
-    let rows = stats_rows(v.stats);
-    for k in 0..rows.len() {
-      out = out.append(item(TEXT + k, stats_row(w, h, k), rows[k].0 + ": " + rows[k].1, 0));
-    }
-  }
-  for b in buttons(w, h, v) {
-    out = out.append(item(b.id, b.r, b.spoken, android.ACCESS_CLICK));
-  }
-  out
+// The place of the button `k` of the two buttons on the card.
+pub function (l: Layout) on_card(k: i32): look.Rect {
+  let inside = l.space * 4 / 5;
+  let bw = (l.card.w - 3 * inside) / 2;
+  look.Rect { x: l.card.x + inside + k * (bw + inside), y: l.card.y + l.card.h - inside - l.row_h, w: bw, h: l.row_h }
 }
 
 // The top left corner on the window of the cell `c` of a board of `n` by `n`.
@@ -371,7 +141,7 @@ pub function number(power: i32): string {
 
 // A tile with its corner at (`x`, `y`) in a cell of `cell` pixels, at
 // `percent` of its size. The dots of a long number are small, so they touch.
-function tile(f: draw.Frame, x: i32, y: i32, cell: i32, power: i32, percent: i32): () {
+pub function tile(f: draw.Frame, x: i32, y: i32, cell: i32, power: i32, percent: i32): () {
   let side = cell * percent / 100;
   if side < 4 {
     return;
@@ -418,7 +188,7 @@ function pop(p: f64, power: i32): i32 {
 // Tells that the tiles of the game `g` move at `time` seconds after the last
 // move.
 pub function moves(g: board.Game, time: f64): bool {
-  g.fresh.len() > 0 && time < SLIDE_S + GROW_S
+  (g.fresh.len() > 0 || g.slides.len() > 0) && time < SLIDE_S + GROW_S
 }
 
 // Tells that the picture of the game `g` changes at `time` seconds after
@@ -478,184 +248,104 @@ pub function empty_color(): i32 {
   look.surface()
 }
 
-function grid(f: draw.Frame, l: Layout, v: View): () {
-  let n = board.side(v.game.now.cells);
+// The board of the game `g` with no buttons.
+pub function grid(f: draw.Frame, l: Layout, g: board.Game, time: f64): () {
+  let n = board.side(g.now.cells);
   for c in 0..n * n {
     let at = cell_corner(l, n, c);
     f.round_rect(at.0, at.1, l.cell, l.cell, l.cell / 8, empty_color());
   }
-  tiles(f, l, v.game, v.time);
-  let on = v.game.state == board.PLAY;
-  button(f, l.undo, "UNDO", on && v.game.past.len() > 0);
-  if v.sure {
-    look.pill(f, l.fresh, "SURE?", look.red(), look.ink());
-  } else {
-    button(f, l.fresh, "NEW", on);
+  tiles(f, l, g, time);
+}
+
+// A small board with no numbers, `side` pixels wide, with an edge in `edge`.
+pub function mini(f: draw.Frame, x: i32, y: i32, side: i32, cells: [i32], edge: i32): () {
+  let n = board.side(cells);
+  let t = side / 24 + 1;
+  f.round_rect(x, y, side, side, side / 10, edge);
+  f.round_rect(x + t, y + t, side - 2 * t, side - 2 * t, side / 10, look.bg());
+  let step = (side - 3 * t) / n;
+  for c in 0..n * n {
+    let color = empty_color();
+    if cells[c] > 0 {
+      color = tile_color(cells[c]);
+    }
+    f.round_rect(x + 2 * t + c % n * step, y + 2 * t + c / n * step, step - t, step - t, t, color);
   }
 }
 
-// A button below the board. It is dark when it does not work.
-function button(f: draw.Frame, r: look.Rect, label: string, on: bool): () {
-  if on {
-    look.outlined(f, r, label, label_color());
-  } else {
-    look.outlined(f, r, label, look.outline());
+// The direction of each place of `marks`, as dots of a grid of 3 by 3.
+const ARROWS: string[] = ["100110100", "111010000", "001011001", "000010111"];
+
+// The marks of the next tile: for each direction, a small disc in the cell
+// where the move puts the new tile, with the number of the tile and an arrow.
+pub function marks(f: draw.Frame, l: Layout, p: board.Position): () {
+  let n = board.side(p.cells);
+  for dir in 0..4 {
+    if let Some(at) = board.landing(p, dir) {
+      let corner = cell_corner(l, n, at.0);
+      let half = l.cell / 2;
+      let x = corner.0 + dir % 2 * half + half / 2;
+      let y = corner.1 + dir / 2 * half + half / 2;
+      f.disc(x, y, half * 48 / 100, look.red());
+      let p2 = arcade.at_least(half / 9, 1);
+      let left = x - half * 37 / 100;
+      for k in 0..9 {
+        if ARROWS[dir].as_bytes()[k] == 49u8 {
+          f.disc(left + k % 3 * p2 + p2 / 2, y - p2 + k / 3 * p2, p2 / 2, look.ink());
+        }
+      }
+      matrix.text_dots(f, x + half * 5 / 100, y - matrix.height(p2) / 2, number(at.1), half * 7 / 100 + 1, half / 26 + 1, look.ink());
+    }
   }
 }
 
 // The color of a label on the page of the game.
-function label_color(): i32 {
+pub function label_color(): i32 {
   draw.rgb(190, 190, 190)
 }
 
-// The first score of the table, or 0.
-function first(scores: [i32]): i32 {
-  if scores.len() == 0 {
-    return 0;
-  }
-  scores[0]
-}
+// The bar above the board. `left` and `right` are its two values with their
+// labels, and `middle` is the label between them. `gain` is the score of the
+// last move, or 0. `ghost` has the cells of a small board between the values,
+// or none, and `edge` is the color of its edge.
+pub struct Bar { left: (string, string), middle: string, right: (string, string), gain: i32, time: f64, ghost: i32[], edge: i32 }
 
-function best_score(v: View): i32 {
-  arcade.at_least(v.game.now.score, first(v.scores))
-}
-
-// The bar above the board: the score, the mode and the best score. The score
-// of the last move goes up in the place of the label of the score.
-function bar(f: draw.Frame, l: Layout, v: View): () {
+// Draws the bar. The score of the last move goes up in the place of the label
+// of the left value.
+pub function bar(f: draw.Frame, l: Layout, b: Bar): () {
   let w = f.width();
   let h = f.height();
   let end = l.x0 + l.side;
-  let label = modes.LABELS[v.mode];
+  let middle = arcade.dp(w, h, 72);
   let small = matrix.fit_pitch("SCORE DAILY BEST", l.side, arcade.at_least(arcade.dp(w, h, 3), 1));
-  let score = v.game.now.score.to_string();
-  let best = best_score(v).to_string();
-  let big = matrix.fit_pitch(score + "  " + best, l.side, arcade.at_least(arcade.dp(w, h, 5), 1));
+  let big = matrix.fit_pitch(b.left.1 + "  " + b.right.1, l.side, arcade.at_least(arcade.dp(w, h, 5), 1));
+  if b.ghost.len() > 0 {
+    let room = (l.side - middle) / 2 - arcade.dp(w, h, 10);
+    small = matrix.fit_pitch("MOVES", room, small);
+    big = matrix.fit_pitch(b.left.1, room, matrix.fit_pitch(b.right.1, room, big));
+    mini(f, w / 2 - middle / 2, l.bar_y, middle, b.ghost, b.edge);
+  } else {
+    arcade.centred(f, w / 2, l.bar_y, b.middle, matrix.fit_pitch(b.middle, l.side * 36 / 100, small), look.muted());
+  }
   let y2 = l.bar_y + matrix.height(small) + arcade.dp(w, h, 10);
-  if v.game.gain > 0 && v.time < GAIN_S {
-    let up = part(v.time, RISE_S);
+  if b.gain > 0 && b.time < GAIN_S {
+    let up = part(b.time, RISE_S);
     let y = l.bar_y + (arcade.dp(w, h, 8) as f64 * (1.0 - up)) as i32;
-    matrix.text(f, l.x0, y, "+" + v.game.gain.to_string(), small, look.faded(look.red(), (20.0 * up) as i32));
+    matrix.text(f, l.x0, y, "+" + b.gain.to_string(), small, look.faded(look.red(), (20.0 * up) as i32));
   } else {
-    matrix.text(f, l.x0, l.bar_y, "SCORE", small, label_color());
+    matrix.text(f, l.x0, l.bar_y, b.left.0, small, label_color());
   }
-  matrix.text(f, l.x0, y2, score, big, look.ink());
-  arcade.centred(f, w / 2, l.bar_y, label, small, look.muted());
-  matrix.text(f, end - matrix.width("BEST", small), l.bar_y, "BEST", small, label_color());
-  matrix.text(f, end - matrix.width(best, big), y2, best, big, label_color());
+  matrix.text(f, l.x0, y2, b.left.1, big, look.ink());
+  matrix.text(f, end - matrix.width(b.right.0, small), l.bar_y, b.right.0, small, label_color());
+  matrix.text(f, end - matrix.width(b.right.1, big), y2, b.right.1, big, label_color());
 }
 
-// The number of the tile that wins.
-function goal_text(g: board.Game): string {
-  (1 << board.goal(g.now.cells)).to_string()
-}
-
-// The card of a game that stopped: `head`, UNDO and the button `next`.
-function card(f: draw.Frame, l: Layout, head: string, next: string): () {
+// The card of a game that stopped, with the words `head` above its buttons.
+pub function card(f: draw.Frame, l: Layout, head: string): () {
   look.card(f, l.card, look.muted());
-  let room = look.Rect { ...l.card, h: l.card_undo.y - l.card.y };
+  let room = look.Rect { ...l.card, h: l.on_card(0).y - l.card.y };
   look.dots_in(f, room, head, arcade.at_least(arcade.dp(f.width(), f.height(), 5), 1), look.ink());
-  look.outlined_on(f, l.card_undo, "UNDO", label_color(), look.surface());
-  look.pill(f, l.card_next, next, look.ink(), look.bg());
-}
-
-// The labels and the values of the page of the record.
-function stats_rows(s: stats.Stats): (string, string)[] {
-  let tile = "-";
-  if s.tile > 0 {
-    tile = (1 << s.tile).to_string();
-  }
-  [("GAMES", s.games.to_string()), ("WON", f"{s.wins} ({stats.win_percent(s)}%)"), ("BEST TILE", tile), ("MOVES", s.moves.to_string())]
-}
-
-// The place of the row `k` of the page of the record.
-function stats_row(w: i32, h: i32, k: i32): look.Rect {
-  let rw = arcade.dp(w, h, 320);
-  look.Rect { x: (w - rw) / 2, y: h * 28 / 100 + k * arcade.dp(w, h, 48), w: rw, h: arcade.dp(w, h, 40) }
-}
-
-function record(f: draw.Frame, v: View): () {
-  let w = f.width();
-  let h = f.height();
-  let top = arcade.at_least(v.top, arcade.dp(w, h, 12));
-  let p = arcade.at_least(arcade.dp(w, h, 3), 1);
-  arcade.centred(f, w / 2, top + h * 9 / 100, "STATS", arcade.at_least(arcade.dp(w, h, 6), 1), look.ink());
-  let rows = stats_rows(v.stats);
-  for k in 0..rows.len() {
-    let r = stats_row(w, h, k);
-    matrix.text(f, r.x, r.y, rows[k].0, p, look.muted());
-    matrix.text(f, r.x + r.w - matrix.width(rows[k].1, p), r.y, rows[k].1, p, look.ink());
-  }
-  look.pill(f, arcade.button(w, h), "DONE", look.ink(), look.bg());
-}
-
-// The name of the game.
-pub const NAME: string = "2048";
-
-// The title: the name, a row of tiles, and the table of scores.
-function title(f: draw.Frame, v: View): () {
-  let w = f.width();
-  let h = f.height();
-  let y = arcade.heading(f, v.top, NAME);
-  let end = mode_button(w, h, 0).y - arcade.dp(w, h, 24);
-  if w <= h {
-    let cell = w * 15 / 100;
-    let gap = w * 3 / 100;
-    let powers = [1, 4, 8, board.GOAL];
-    let x = (w - 4 * cell - 3 * gap) / 2;
-    for k in 0..powers.len() {
-      tile(f, x + k * (cell + gap), y, cell, powers[k], 100);
-    }
-    y += cell + arcade.dp(w, h, 56);
-  }
-  arcade.table(f, y, end, v.scores, v.place);
-  for m in 0..modes.LABELS.len() {
-    if m == v.mode {
-      look.pill(f, mode_button(w, h, m), modes.LABELS[m], label_color(), look.bg());
-    } else {
-      look.outlined(f, mode_button(w, h, m), modes.LABELS[m], look.muted());
-    }
-  }
-  look.pill(f, arcade.button(w, h), play_label(v), look.ink(), look.bg());
-  look.outlined(f, stats_button(w, h), "STATS", look.muted());
-  look.outlined(f, settings_button(w, h), "SETTINGS", look.muted());
-}
-
-// The line about the game on the last page.
-function detail(g: board.Game): string {
-  "BEST TILE " + (1 << board.best(g.now.cells)).to_string() + "   MOVES " + g.now.moves.to_string()
-}
-
-// Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width(), f.height(), look.bg());
-  if v.page == arcade.TITLE {
-    title(f, v);
-    return;
-  }
-  if v.page == arcade.ENDED {
-    arcade.ended(f, v.top, v.game.now.score, v.scores, v.place, detail(v.game));
-    return;
-  }
-  if v.page == arcade.SETTINGS {
-    arcade.settings(f, v.top, v.sound);
-    return;
-  }
-  if v.page == STATS {
-    record(f, v);
-    return;
-  }
-  let l = layout_of(f.width(), f.height(), v);
-  grid(f, l, v);
-  bar(f, l, v);
-  if !stopped(v) {
-    return;
-  }
-  if v.game.state == board.WON {
-    card(f, l, goal_text(v.game) + "!", "GO ON");
-  } else {
-    card(f, l, "NO MOVES", "END");
-  }
 }
 
 // The launcher icon on a square frame: four tiles on a black disc, with

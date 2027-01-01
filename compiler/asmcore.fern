@@ -15,6 +15,7 @@ import "./platforms";
 import "./ir";
 import "./irtables";
 import "./ssa";
+import "./ssaform";
 import "./byteconst";
 import "./ssa_lift";
 import "./physicalbody";
@@ -628,7 +629,7 @@ pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
         name = ast.decl_key(mod.funcs[fi]);
       }
       if let Ok(lifted) = ssa_lift.lift_with_lanes(name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
-        let f = ssa.form(lifted.func);
+        let f = ssaform.form(lifted.func);
         for leaf in ssa.leaf_of(name, f.f) {
           out = out.append(leaf);
         }

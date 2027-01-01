@@ -203,35 +203,47 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
   }
   let parent = __stat_pid(false);
   let (ended, open) = __end_pipe();
-  let pid = proc_fork();
-  if pid < 0 {
+  let forked = child.fork();
+  if let Ok(child.InChild) = forked {
+    __run_worker(region, size, parent, body);
+  }
+  let Ok(child.InParent(pid)) = forked else {
     __close_end(ended);
     __close_end(open);
     __unmap_region(region, size, false);
     return None;
-  }
-  if pid == 0 {
-    // The worker ends when its parent ends, so no worker runs detached:
-    // Linux sends the signal, and on macOS a watchdog process sends it. A
-    // parent that ended before this call sends nothing, so the worker also
-    // ends when the link finds no parent (-3), or when its parent is not the
-    // process that made it.
-    let linked = reactor_ctl(-1, 6, 0, 0);
-    let now = __stat_pid(true);
-    if linked == -3 || parent > 0 && now > 0 && now != parent {
-      unsafe {
-        __worker_exit(region, 0 as usize);
-      }
-    }
-    unsafe {
-      let out = body();
-      __heap_adopt(region + 64i64, region + size);
-      let root = __send_root(__send_copy(Some(out)));
-      __worker_exit(region, root);
-    }
-  }
+  };
   __close_end(open);
-  Some(Worker { sched: None, index: 0, pid: child.pid_of(pid), region: region, size: size, ended: ended })
+  Some(Worker { sched: None, index: 0, pid: Some(pid), region: region, size: size, ended: ended })
+}
+
+// Runs `body` in the worker, leaves its result in the region, and ends the
+// process.
+function __run_worker[T: Send](region: i64, size: i64, parent: i32, body: () => T): () {
+  unsafe {
+    if __orphaned(parent) {
+      __worker_exit(region, 0 as usize);
+    }
+    let out = body();
+    __heap_adopt(region + 64i64, region + size);
+    let root = __send_root(__send_copy(Some(out)));
+    __worker_exit(region, root);
+  }
+}
+
+// Links the worker that calls this to its parent `parent`, and tells whether
+// the parent ended before the link. The worker ends when its parent ends, so
+// no worker runs detached: Linux sends the signal, and on macOS a watchdog
+// process sends it. `parent` is not positive when the host does not tell it.
+function __orphaned(parent: i32): bool {
+  let link = reactor.Reactor { token: -1 }.watch_parent();
+  if let Err(e) = link {
+    if errno.of(e) == errno.ESRCH {
+      return true;
+    }
+  }
+  let now = __stat_pid(true);
+  parent > 0 && now > 0 && now != parent
 }
 
 // The two descriptors of a new pipe, the read end first, or -1 for each
@@ -479,7 +491,9 @@ pub function (own w: Worker[T]) pid(): (Worker[T], Option[child.Pid]) {
 ```fern
 <<16 dependencies>>=
 import "std/async";
+import "std/errno";
 import "std/process/child";
+import "std/reactor";
 import "std/result";
 import "std/signal";
 ```
@@ -532,7 +546,7 @@ pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T] {
     let drv = async.real_driver();
     let sig = signal.sigchld();
     let ignored = signal.stop_ignoring(sig);
-    if drv.watch_signal(sig) >= 0 {
+    if drv.watch_signal(sig).is_ok() {
       let (f, v, r) = __wait_signal(drv, rest);
       drv.unwatch_signal(sig);
       drv.close();
@@ -680,37 +694,31 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
     region = __worker_region(4096i64);
   }
   let parent = __stat_pid(false);
-  let pid = -1;
-  if region > 0i64 {
-    pid = proc_fork();
-  }
-  if pid == 0 {
-    let linked = reactor_ctl(-1, 6, 0, 0);
-    let now = __stat_pid(true);
+  let forked = if region > 0i64 { child.fork() } else { Err(Unsupported) };
+  if let Ok(child.InChild) = forked {
     unsafe {
       __fd_close(jw.fd);
       __fd_close(rr.fd);
     }
-    if !(linked == -3 || parent > 0 && now > 0 && now != parent) {
+    if !__orphaned(parent) {
       serve(jr, rw);
     }
     unsafe {
       __worker_exit(region, 0 as usize);
     }
     return None;
-  } else {
-    if region > 0i64 {
-      __unmap_region(region, 4096i64, false);
-    }
-    let _ = jr.close();
-    let _ = rw.close();
-    let Some(child) = child.pid_of(pid) else {
-      let _ = jw.close();
-      let _ = rr.close();
-      return None;
-    };
-    return Some(__Slot { pid: child, to: jw, from: rr });
   }
+  if region > 0i64 {
+    __unmap_region(region, 4096i64, false);
+  }
+  let _ = jr.close();
+  let _ = rw.close();
+  let Ok(child.InParent(pid)) = forked else {
+    let _ = jw.close();
+    let _ = rr.close();
+    return None;
+  };
+  Some(__Slot { pid: pid, to: jw, from: rr })
 }
 
 // The loop of a worker of a pool: an input, the handler, an output, until

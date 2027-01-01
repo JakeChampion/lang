@@ -5,6 +5,7 @@ import "../ircore";
 import "../asmcore";
 import "../ast";
 import "../ssa";
+import "../ssaform";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
@@ -198,7 +199,7 @@ pub function run(source: string, target: platforms.Target): () {
   for r in cache {
     if r.ok && !r.superseded {
       let lifted = match ssa_lift.lift_from_ir_prod(r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(98); } };
-      fs = fs.append(ssa.form(ssa.inline_leaves(lifted.func, leaves)).f);
+      fs = fs.append(ssaform.form(ssa.inline_leaves(lifted.func, leaves)).f);
     }
   }
   let f = found(fs, "replace");

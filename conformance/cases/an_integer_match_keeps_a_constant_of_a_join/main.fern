@@ -25,9 +25,33 @@ import "std/i32";
   }
 }
 
+// The same, with a string for the key and for the constant.
+@noinline function named(id: string, v: i32): string {
+  if id == "debug" {
+    return "1";
+  } else if id == "merge" {
+    return "2";
+  } else if id == "stable" {
+    return "3";
+  } else if id == "unique" {
+    return "4";
+  } else {
+    let mode = "none";
+    if id == "sort" {
+      mode = from_call(v).to_string();
+    } else if id == "check" {
+      mode = from_call(v + 1).to_string();
+    }
+    return "mode " + mode;
+  }
+}
+
 function main(): i32 {
   for id in [100, 20, 3, 17, 18, 2, 0, 4, 19, -1] {
     print(pick(id, 5).to_string());
+  }
+  for id in ["debug", "merge", "stable", "unique", "sort", "check", "", "other", "sorts"] {
+    print(named(id, 5));
   }
   return 0;
 }

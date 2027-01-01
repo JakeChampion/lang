@@ -70,6 +70,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/async";
 import "std/number_parse";
 import "std/rand";
+import "std/reactor";
 import "std/signal";
 import "std/time";
 import "std/worker";
@@ -151,7 +152,7 @@ function __sim_interest(s: Sim, fd: i32): i32 {
   0
 }
 
-function __sim_rewatch(s: Sim, fd: i32, row: string): i32 {
+function __sim_rewatch(s: Sim, fd: i32, row: string): () {
   let out = "";
   for r in __sim_rows(s.watched.get()) {
     if __sim_field(r, 0) != fd {
@@ -159,7 +160,6 @@ function __sim_rewatch(s: Sim, fd: i32, row: string): i32 {
     }
   }
   s.watched.set(out + row);
-  0
 }
 
 function __roll(drv: Sim, n: i32): i32 {
@@ -205,10 +205,11 @@ pub function (s: Sim) now(): time.Instant {
 }
 
 impl async.Driver for Sim {
-  function (self: Sim) watch(fd: i32, interest: i32): i32 {
-    __sim_rewatch(self, fd, fd.to_string() + ":" + (interest & 3).to_string() + ";")
+  function (self: Sim) watch(fd: i32, interest: reactor.Interest): Result[(), IoError] {
+    __sim_rewatch(self, fd, fd.to_string() + ":" + (interest.bits & 3).to_string() + ";");
+    Ok(())
   }
-  function (self: Sim) unwatch(fd: i32): i32 {
+  function (self: Sim) unwatch(fd: i32): () {
     __sim_rewatch(self, fd, "");
     let kept = "";
     for r in __sim_rows(self.readiness.get()) {
@@ -217,7 +218,6 @@ impl async.Driver for Sim {
       }
     }
     self.readiness.set(kept);
-    0
   }
   function (self: Sim) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     let timeout_ms = time.timeout_millis(timeout);
@@ -265,14 +265,14 @@ impl async.Driver for Sim {
     self.readiness.set(kept);
     async.end_pairs(events, n)
   }
-  function (self: Sim) watch_signal(sig: signal.Signal): i32 {
-    self.watch(-sig.number(), 1)
+  function (self: Sim) watch_signal(sig: signal.Signal): Result[(), IoError] {
+    self.watch(-sig.number(), reactor.READ)
   }
-  function (self: Sim) unwatch_signal(sig: signal.Signal): i32 {
-    self.unwatch(-sig.number())
+  function (self: Sim) unwatch_signal(sig: signal.Signal): () {
+    return self.unwatch(-sig.number());
   }
-  function (self: Sim) watch_parent(): i32 {
-    0
+  function (self: Sim) watch_parent(): Result[(), IoError] {
+    Ok(())
   }
   function (self: Sim) close(): i32 {
     0

@@ -3,7 +3,9 @@ package e2eharness
 func ReactorProbe() string {
 	return `import "std/clock";
 import "core/int";
+import "std/errno";
 import "std/reactor";
+import "std/result";
 ` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
@@ -76,6 +78,10 @@ function expect_both(r: reactor.Reactor, want_a: i32, ready_a: i32, want_b: i32,
     return fail(check);
 }
 
+function refused(r: Result[(), IoError]): i32 {
+    return match (r) { Ok(_) => 0, Err(e) => errno.of(e) };
+}
+
 function main(): i32 {
     let r = reactor.open();
     if (r.token < 0) { return fail(1); }
@@ -87,19 +93,19 @@ function main(): i32 {
     let ln: Socket = net_listen(any, 0, 4, false);
     if (ln.fd < 0) { return fail(5); }
     let port: i32 = net_port(ln);
-    if (r.watch(ln.fd, 1) != 0) { return fail(6); }
+    if (r.watch(ln.fd, reactor.READ).is_err()) { return fail(6); }
     if (wait_until(r, events, 20) != 0) { return fail(7); }
     // Interest 4 is EPOLLEXCLUSIVE, which the kernel refuses on a
     // modification: asking it of a descriptor already in the set proves
     // the bit reached epoll_ctl rather than being masked off.
-    if (target_os() == "linux" && r.watch(ln.fd, 5) != 0 - einval()) { return fail(31); }
+    if (target_os() == "linux" && refused(r.watch(ln.fd, reactor.READ.with(reactor.EXCLUSIVE))) != einval()) { return fail(31); }
     let c: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c.fd < 0) { return fail(8); }
     if (expect_ready(r, ln.fd, 1, 2000, 9) != 0) { return 9; }
     let a: Socket = net_accept(ln);
     if (a.fd < 0) { return fail(10); }
-    if (r.watch(a.fd, 1) != 0) { return fail(11); }
-    if (r.unwatch(ln.fd) != 0) { return fail(12); }
+    if (r.watch(a.fd, reactor.READ).is_err()) { return fail(11); }
+    if (r.unwatch(ln.fd).is_err()) { return fail(12); }
     // A host may report a new connection readable before any bytes come
     // (wasmtime 51 does), so a read clears that before the idle wait.
     if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(39); }
@@ -111,9 +117,9 @@ function main(): i32 {
     let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
     if (net_read(a, buf) != 2) { return fail(16); }
     if (buf[0] != 104u8 || buf[1] != 105u8) { return fail(17); }
-    if (r.watch(c.fd, 2) != 0) { return fail(18); }
+    if (r.watch(c.fd, reactor.WRITE).is_err()) { return fail(18); }
     if (expect_ready(r, c.fd, 2, 2000, 19) != 0) { return 19; }
-    if (r.watch(c.fd, 1) != 0) { return fail(20); }
+    if (r.watch(c.fd, reactor.READ).is_err()) { return fail(20); }
     if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(21); }
     // Reading until -EAGAIN is what clears a readiness the host reported
     // spuriously, so the idle wait after it must be quiet. A serve loop
@@ -136,16 +142,16 @@ function main(): i32 {
     // two pairs. The connection reaches the listener on the host's time
     // (Darwin's loopback is asynchronous), so the listener is waited for
     // alone, with a unwatched, before both are watched for the one wait.
-    if (r.unwatch(a.fd) != 0) { return fail(36); }
-    if (r.watch(ln.fd, 1) != 0) { return fail(32); }
+    if (r.unwatch(a.fd).is_err()) { return fail(36); }
+    if (r.watch(ln.fd, reactor.READ).is_err()) { return fail(32); }
     let c2: Socket = net_dial([127u8, 0u8, 0u8, 1u8], port, false);
     if (c2.fd < 0) { return fail(33); }
     if (expect_ready(r, ln.fd, 1, 2000, 37) != 0) { return 37; }
-    if (r.watch(a.fd, 1) != 0) { return fail(38); }
+    if (r.watch(a.fd, reactor.READ).is_err()) { return fail(38); }
     if (expect_both(r, ln.fd, 1, a.fd, 1, 2000, 34) != 0) { return 34; }
     net_close(c2);
-    if (r.unwatch(ln.fd) != 0) { return fail(35); }
-    if (r.unwatch(a.fd) != 0) { return fail(42); }
+    if (r.unwatch(ln.fd).is_err()) { return fail(35); }
+    if (r.unwatch(a.fd).is_err()) { return fail(42); }
     net_close(a);
     net_close(ln);
     if (r.close() != 0) { return fail(30); }

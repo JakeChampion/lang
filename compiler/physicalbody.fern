@@ -92,6 +92,26 @@ pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
 }
 
 pub function abis(c: Collection): rccertify.Abis {
+  abis_where(c, (_: string): bool => true)
+}
+
+// The ABIs of the names that the bodies of a runtime module hold. Such a
+// module has a contract for each builtin, and calls only a few of them.
+pub function unit_abis(lowered: Lowered): rccertify.Abis {
+  let names: string[] = [];
+  for body in lowered.bodies {
+    names = names.append(body.name);
+    for op in body.ops {
+      if op.str.len() > 0 {
+        names = names.append(op.str);
+      }
+    }
+  }
+  let held = util.name_index(names);
+  abis_where(collection(lowered), (name: string): bool => held.has(name))
+}
+
+function abis_where(c: Collection, holds: (string) => bool): rccertify.Abis {
   let names: string[] = [];
   let modes: passing.Mode[][] = [];
   let results: bool[] = [];
@@ -104,6 +124,9 @@ pub function abis(c: Collection): rccertify.Abis {
     lenders = util.append_all(lenders, m.lent);
     let lent = util.name_index(m.lent);
     for k in m.contracts {
+      if !holds(k.name) {
+        continue;
+      }
       names = names.append(k.name);
       modes = modes.append(counted_modes(m, k));
       results = results.append(ssasem.counted_in(m.enums, m.finalizers, k.result) && !lent.has(k.name));

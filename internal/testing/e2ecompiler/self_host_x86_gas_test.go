@@ -314,9 +314,9 @@ function main(): i32 {
     // A no-base SIB "disp(,%index,scale)" is its own addressing mode; the
     // empty base field read as register -1 and was masked to a real one.
     let nb: GasMem = x86_gas_parse_mem("0(,%rcx,8)");
-    if (!nb.no_base || !nb.has_index || nb.index != 1 || nb.scale != 8) { return 31; }
+    if (nb.base != X86_NO_BASE || !nb.has_index || nb.index != 1 || nb.scale != 8) { return 31; }
     let wb: GasMem = x86_gas_parse_mem("8(%rsp,%rcx,8)");
-    if (wb.no_base) { return 32; }
+    if (wb.base == X86_NO_BASE) { return 32; }
     // SH-005 on the DIRECTIVE side: an unrecognised directive is recorded,
     // not silently ignored — it would shift every symbol after it.
     let ud: X86Asm = x86_gas_assemble("    .section .rodata\n    .octa 1\n");

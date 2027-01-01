@@ -647,7 +647,7 @@ func chachaPolyFormCases() []string {
 	}
 }
 
-func TestSelfHostX86FormsMatchGas(t *testing.T) {
+func x86FormCases() []string {
 	var cases []string
 	cases = append(cases, aluFormCases()...)
 	cases = append(cases, shiftFormCases()...)
@@ -660,8 +660,11 @@ func TestSelfHostX86FormsMatchGas(t *testing.T) {
 	cases = append(cases, chachaPolyFormCases()...)
 	cases = append(cases, montFormCases()...)
 	cases = append(cases, scryptFormCases()...)
-	cases = append(cases, halfFormCases()...)
+	return append(cases, halfFormCases()...)
+}
 
+func TestSelfHostX86FormsMatchGas(t *testing.T) {
+	cases := x86FormCases()
 	if len(cases) < 300 {
 		t.Fatalf("the matrix produced only %d cases; it is meant to be a product of mnemonics, forms and widths", len(cases))
 	}

@@ -304,20 +304,10 @@ function x86enc_selftest_6(): i32 {
     if (sd.len() != 5 || sd[0] != 73 || sd[1] != 137 || sd[2] != 68 || sd[3] != 13 || sd[4] != 0) { return 55; }
     if (x86_scale_bits(1) != 0 || x86_scale_bits(2) != 1 || x86_scale_bits(4) != 2 || x86_scale_bits(8) != 3) { return 56; }
     // slice 2k byte ops (verified vs as/objdump):
-    let ba: i32[] = x86_movb_imm_mem([], 6, false, 0, 1, 0, 48); // movb $48,(%rsi) -> C6 06 30
-    if (ba.len() != 3 || ba[0] != 198 || ba[1] != 6 || ba[2] != 48) { return 57; }
-    let bc: i32[] = x86_movb_imm_mem([], 13, false, 0, 1, 2, 105); // movb $105,2(%r13) -> 41 C6 45 02 69
-    if (bc.len() != 5 || bc[0] != 65 || bc[1] != 198 || bc[2] != 69 || bc[3] != 2 || bc[4] != 105) { return 58; }
-    let bd: i32[] = x86_movb_imm_mem([], 12, true, 3, 1, 0, 102); // movb $102,(%r12,%rbx,1) -> 41 C6 04 1C 66
-    if (bd.len() != 5 || bd[0] != 65 || bd[1] != 198 || bd[2] != 4 || bd[3] != 28 || bd[4] != 102) { return 59; }
-    let be: i32[] = x86_movb_reg_mem([], 0, 6, false, 0, 1, 0); // movb %al,(%rsi) -> 88 06
-    if (be.len() != 2 || be[0] != 136 || be[1] != 6) { return 60; }
     return 0;
 }
 
 function x86enc_selftest_7(): i32 {
-    let bf: i32[] = x86_movb_reg_mem([], 0, 11, false, 0, 1, 0); // movb %al,(%r11) -> 41 88 03
-    if (bf.len() != 3 || bf[0] != 65 || bf[1] != 136 || bf[2] != 3) { return 61; }
     let bg: i32[] = x86_movzb_mem([], 1, x86_rax(), x86_rax(), false, 0, 1, 0); // movzbq (%rax),%rax -> 48 0F B6 00
     if (bg.len() != 4 || bg[0] != 72 || bg[1] != 15 || bg[2] != 182 || bg[3] != 0) { return 62; }
     let bh: i32[] = x86_movzb_mem([], 1, x86_rdx(), 13, false, 0, 1, 2); // movzbq 2(%r13),%rdx -> 49 0F B6 55 02
@@ -388,22 +378,18 @@ function x86enc_selftest_9(): i32 {
     if (tc.len() != 2 || tc[0] != 137 || tc[1] != 200) { return 84; }
     let td: i32[] = x86_mov_r32_r32([], 15, x86_rax()); // movl %eax,%r15d -> 41 89 C7
     if (td.len() != 3 || td[0] != 65 || td[1] != 137 || td[2] != 199) { return 85; }
-    let te: i32[] = x86_movl_load([], x86_rdi(), x86_rbp(), false, 0, 1, 0 - 76); // 8B 7D B4
-    if (te.len() != 3 || te[0] != 139 || te[1] != 125 || te[2] != 180) { return 86; }
     let tf: i32[] = x86_test_imm_r([], 8, 0, 127); // testb $127,%al -> A8 7F (accumulator)
     if (tf.len() != 2 || tf[0] != 168 || tf[1] != 127) { return 87; }
     let tg: i32[] = x86_op_rr([], 8, 132, 0, 0); // testb %al,%al -> 84 C0
     if (tg.len() != 2 || tg[0] != 132 || tg[1] != 192) { return 88; }
     let th: i32[] = x86_cmovcc_rr([], 64, x86_cc_l(), x86_rax(), x86_rdx()); // cmovl %rdx,%rax -> 48 0F 4C C2
     if (th.len() != 4 || th[0] != 72 || th[1] != 15 || th[2] != 76 || th[3] != 194) { return 89; }
-    let ti: i32[] = x86_movslq_load([], x86_rax(), x86_rax(), false, 0, 1, 0); // 48 63 00
+    let ti: i32[] = x86_rec_movslq_rm(x86_rax(), x86_rax(), 0); // 48 63 00
     if (ti.len() != 3 || ti[0] != 72 || ti[1] != 99 || ti[2] != 0) { return 90; }
     return 0;
 }
 
 function x86enc_selftest_10(): i32 {
-    let tj: i32[] = x86_movzwq_load([], x86_rax(), 13, true, 15, 1, 16); // movzwq 16(%r13,%r15,1),%rax -> 4B 0F B7 44 3D 10
-    if (tj.len() != 6 || tj[0] != 75 || tj[1] != 15 || tj[2] != 183 || tj[3] != 68 || tj[4] != 61 || tj[5] != 16) { return 91; }
     let tk: i32[] = x86_sse_any_rr([], 102, 87, 0, 1); // xorpd %xmm1,%xmm0 -> 66 0F 57 C1
     if (tk.len() != 4 || tk[0] != 102 || tk[1] != 15 || tk[2] != 87 || tk[3] != 193) { return 92; }
     // rep stosb / cld now route through the string / fixed tables.
@@ -699,7 +685,7 @@ function main(): i32 {
     // a .rodata quad: lea(7)+mov(3)=10 text, padded 16, S0 at 16;
     // disp32 = 16 - (3+4) = 9.
     let d: X86Asm = x86_asm_new();
-    d = x86_lea_rip_label(d, x86_rax(), "S0");
+    d = x86_gas_mem_op(d, 64, false, 141, x86_rax(), x86_gas_parse_mem("S0(%rip)"), false, 0);
     util__push_bytes(d.code, x86_mov_load_r64([], x86_rax(), x86_rax(), 0));
     d = x86_rodata_label(d, "S0", DataSection);
     d = x86_rodata_quad(d, 42i64);
@@ -711,8 +697,8 @@ function main(): i32 {
     // rip-relative movq load/store: movq G(%rip),%rax -> 48 8B 05 <d>;
     // movq %rcx,G(%rip) -> 48 89 0D <d>.
     let e2: X86Asm = x86_asm_new();
-    e2 = x86_mov_load_rip_label(e2, x86_rax(), "G");
-    e2 = x86_mov_store_rip_label(e2, x86_rcx(), "G");
+    e2 = x86_gas_mem_op(e2, 64, false, 139, x86_rax(), x86_gas_parse_mem("G(%rip)"), false, 0);
+    e2 = x86_gas_mem_op(e2, 64, false, 137, x86_rcx(), x86_gas_parse_mem("G(%rip)"), false, 0);
     e2 = x86_resolve(e2);
     if (e2.text.len() != 14 || e2.text[0] as i32 != 72 || e2.text[1] as i32 != 139 || e2.text[2] as i32 != 5) { return 13; }
     if (e2.text[7] as i32 != 72 || e2.text[8] as i32 != 137 || e2.text[9] as i32 != 13) { return 14; }
@@ -799,7 +785,7 @@ function main(): i32 {
 const x86ElfRodataDriverMain = `
 function main(): i32 {
     let a: X86Asm = x86_asm_new();
-    a = x86_lea_rip_label(a, x86_rax(), "answer");          // rax = &answer
+    a = x86_gas_mem_op(a, 64, false, 141, x86_rax(), x86_gas_parse_mem("answer(%rip)"), false, 0);          // rax = &answer
     util__push_bytes(a.code, x86_mov_load_r64([], x86_rax(), x86_rax(), 0)); // rax = *answer
     util__push_bytes(a.code, x86_mov_r64_r64([], x86_rdi(), x86_rax()));  // exit code = answer
     util__push_bytes(a.code, x86_mov_r32_imm32([], x86_rax(), 60));

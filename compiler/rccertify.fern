@@ -5997,13 +5997,10 @@ function no_hold(): Hold {
 
 function token_cut(w: Walk, tok: i32, hold: bool): Cut {
   let f = w.f;
-  let pr = Pruned { dropped: util.minus_ones(f.blocks.len()), terms: [], phis: [] };
-  for b in f.blocks {
-    pr = Pruned { ...pr, terms: pr.terms.append(b.term) };
-  }
+  let pr = Pruned { dropped: util.minus_ones(f.blocks.len()), terms: f.blocks.map((b: ssa.SBlock): ssa.STerm => b.term), phis: [] };
   let box = token_root(w, w.regions, tok);
   pr = drop_phi_edges(w, pr, tok, box, hold, 0);
-  let reach = reached_over(w, pr.terms);
+  let reach = reached_over(w, pr);
   let fixed = fixed_phis(w, pr, reach, box);
   let changed = true;
   while changed {
@@ -6012,11 +6009,8 @@ function token_cut(w: Walk, tok: i32, hold: bool): Cut {
     while bi < f.blocks.len() {
       let t = pr.terms[bi];
       if reach[bi] && t.kind_tag == ssa.BrIfTerm && t.t != t.f {
-        let ts = tested(w, t.cond);
-        let fx = -1;
-        if ts.word >= 0 {
-          fx = fixed[w.root[ts.word]];
-        }
+        let ts = split_test(w, bi);
+        let fx = if ts.word >= 0 { fixed[w.root[ts.word]] } else { -1 };
         if fx >= 0 {
           let other = t.t;
           if ts.on_true == (fx == 1) {
@@ -6029,15 +6023,16 @@ function token_cut(w: Walk, tok: i32, hold: bool): Cut {
       bi += 1;
     }
     if changed {
-      reach = reached_over(w, pr.terms);
+      reach = reached_over(w, pr);
       fixed = fixed_phis(w, pr, reach, box);
     }
   }
   Cut { tok: tok, hold: hold, box: box, pr: pr, reach: reach, fixed: fixed }
 }
 
-// The function with only the edges of `cut`.
-function pruned_func(w: Walk, cut: Cut): PrunedFunc {
+// The function with only the edges of `cut`. A block that is not in `near`
+// stays as it is, when `near` has blocks.
+function pruned_func(w: Walk, cut: Cut, near: bool[]): PrunedFunc {
   let f = w.f;
   let pr = cut.pr;
   let hold = cut.hold;
@@ -6046,13 +6041,17 @@ function pruned_func(w: Walk, cut: Cut): PrunedFunc {
   if hold {
     want = 1;
   }
-  for v in 0..cut.fixed.len() {
+  for v in w.phis {
     if cut.fixed[v] == want && util.index_of_i32(rew, v) < 0 {
       rew = rew.append(v);
     }
   }
   let out: ssa.SBlock[] = [];
   for bi in 0..f.blocks.len() {
+    if near.len() > 0 && !near[bi] {
+      out = out.append(f.blocks[bi]);
+      continue;
+    }
     let term = pr.terms[bi];
     if !cut.reach[bi] {
       term = ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
@@ -6275,21 +6274,29 @@ function drop_edge(w: Walk, own pr: Pruned, pb: i32, sid: i32): Pruned {
   pr
 }
 
-function reached_over(w: Walk, terms: ssa.STerm[]): bool[] {
-  let out = __alloc_bool(terms.len());
+// The blocks that the entry reaches when the edges that `pr` drops are gone.
+function reached_over(w: Walk, pr: Pruned): bool[] {
   let entry = w.at[w.f.entry];
-  out = out.with(entry, true);
-  let stack: i32[] = [entry];
-  let sp = 1;
-  while sp > 0 {
-    sp -= 1;
-    let bi = stack[sp];
-    for e in 0..ssa.edge_count(terms[bi]) {
-      let sid = ssa.successor_id(terms[bi], e);
-      if sid >= 0 && w.at[sid] >= 0 && !out[w.at[sid]] {
-        out = out.with(w.at[sid], true);
-        stack = util.pushed(stack, sp, w.at[sid]);
-        sp += 1;
+  let out = __alloc_bool(pr.terms.len()).with(entry, true);
+  let work = [entry];
+  while work.len() > 0 {
+    let bi = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    if pr.dropped[bi] < 0 {
+      for at in w.edge_at[bi]..w.edge_at[bi + 1] {
+        let si = w.splits.to[at];
+        if si >= 0 && !out[si] {
+          out = out.with(si, true);
+          work = work.append(si);
+        }
+      }
+    } else {
+      for e in 0..ssa.edge_count(pr.terms[bi]) {
+        let si = w.at[ssa.successor_id(pr.terms[bi], e)];
+        if si >= 0 && !out[si] {
+          out = out.with(si, true);
+          work = work.append(si);
+        }
       }
     }
   }
@@ -6344,13 +6351,15 @@ struct Assumed { ok: bool, w: Walk, p: Progress, rounds: i32 }
 // has only the roots of the region, and walk_finished gives the other parts.
 struct TokenRegion { on: bool, w: Walk, at: i32[], reach: bool[], rest: Option[Started] }
 
-function pruned_walk(w: Walk, cut: Cut): TokenRegion {
+// `near` has the blocks that the walk keeps, or nothing when it keeps each
+// block that the token's block reaches.
+function pruned_walk(w: Walk, cut: Cut, near: bool[]): TokenRegion {
   let from = w.defs.block[cut.tok];
   if !cut.reach[from] {
     return TokenRegion { on: false, w: w, at: [], reach: [], rest: None };
   }
-  let pf = pruned_func(w, cut);
-  let sub = extracted(pf.f, w.at, from);
+  let pf = pruned_func(w, cut, near);
+  let sub = extracted(pf.f, w.at, from, near);
   let at = ssa.block_positions(sub);
   let dom = ssadeps.dominates_at(sub, at);
   let reach = ssadeps.reachable_from_dom(dom);
@@ -6385,10 +6394,10 @@ function with_apart(own c: TokenWalks, tok: i32, pr: TokenRegion): TokenWalks {
 // The walks of `tok` with their takes, debts and tracked roots.
 function with_finished_walks(own c: TokenWalks, w: Walk, tok: i32): TokenWalks {
   if c.held[tok] < 0 {
-    c = with_held(c, tok, pruned_walk(w, token_cut(w, tok, true)));
+    c = with_held(c, tok, pruned_walk(w, token_cut(w, tok, true), []));
   }
   if c.apart[tok] < 0 {
-    c = with_apart(c, tok, pruned_walk(w, token_cut(w, tok, false)));
+    c = with_apart(c, tok, pruned_walk(w, token_cut(w, tok, false), []));
   }
   let h = c.held[tok];
   let a = c.apart[tok];
@@ -6417,6 +6426,9 @@ function walk_assuming(w: Walk, lv: Live, p0: Progress, pr: TokenRegion): Assume
 //
 // Only the value that is the box can make a borrowed load the frame's. A load
 // with no twin can stay unproved, and the walks that assume the token decide it.
+//
+// A load depends on the token only above the last use of its box. When most of
+// the blocks are below that use, the walks end there (`near_uses`).
 struct TokenLoads { loads: i32[], walks: TokenWalks }
 
 function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bool[], maybe_at: i32[]): TokenLoads {
@@ -6425,6 +6437,7 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
     out = out.append(absent());
   }
   let clash = __alloc_bool(w.f.nvals);
+  let uses = box_uses(w);
   for tok in tested_tokens(w, reach) {
     let from = w.defs.block[tok];
     if from < 0 || count_true(decided_by(w, tok, unproved, maybe_at)) == 0 {
@@ -6438,14 +6451,22 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
     if !borrowed.any((v: i32): bool => cut.reach[w.defs.block[v]]) {
       continue;
     }
-    let held = pruned_walk(w, cut);
+    let near = near_uses(w, uses, cut);
+    if near.len() > 0 {
+      borrowed = borrowed.filter((v: i32): bool => near[w.defs.block[v]]);
+    }
+    let held = pruned_walk(w, cut, near);
     let owned = borrowed.filter((v: i32): bool => count_under(held, v) == 1);
-    walks = with_held(walks, tok, held);
+    if near.len() == 0 {
+      walks = with_held(walks, tok, held);
+    }
     if owned.len() == 0 {
       continue;
     }
-    walks = with_apart(walks, tok, pruned_walk(w, token_cut(w, tok, false)));
-    let null_tok = walks.built[walks.apart[tok]];
+    let null_tok = pruned_walk(w, token_cut(w, tok, false), near);
+    if near.len() == 0 {
+      walks = with_apart(walks, tok, null_tok);
+    }
     for v in owned {
       let apart = count_under(null_tok, v);
       if apart < 0 {
@@ -6464,6 +6485,114 @@ function token_loads(own walks: TokenWalks, w: Walk, reach: bool[], unproved: bo
     }
   }
   TokenLoads { loads: out, walks: walks }
+}
+
+// The blocks that test, store into or call with each root, the results of a
+// reuse of each root with the joins of them, and the joins that read each root.
+struct BoxUses { blocks: util.Groups, reuses: util.Groups, joins: util.Groups }
+
+function box_uses(w: Walk): BoxUses {
+  let roots: i32[] = [];
+  let at: i32[] = [];
+  let of: i32[] = [];
+  let names: i32[] = [];
+  let reused = __alloc_bool(w.f.nvals);
+  let read: i32[] = [];
+  let joins: i32[] = [];
+  for bi in 0..w.f.blocks.len() {
+    let word = w.splits.word[bi];
+    if word >= 0 {
+      roots = roots.append(w.root[word]);
+      at = at.append(bi);
+    }
+    for ins in w.f.blocks[bi].insts {
+      let stores = ins.kind_tag == ssa.StAtIns || ins.kind_tag == ssa.ArrStIns;
+      if (stores || ins.kind_tag == ssa.CallIns) && ins.args.len() > 0 && ins.args[0] >= 0 {
+        roots = roots.append(w.root[ins.args[0]]);
+        at = at.append(bi);
+        if is_reuse(ins) && ins.result >= 0 {
+          of = of.append(w.root[ins.args[0]]);
+          names = names.append(w.root[ins.result]);
+          reused = reused.with(ins.result, true);
+        }
+      }
+    }
+  }
+  for p in w.phis {
+    for a in def_in(w, p).args {
+      if a >= 0 && reused[a] {
+        of = of.append(w.root[a]);
+        names = names.append(w.root[p]);
+      } else if a >= 0 && a != p && !zero_at(w, a) {
+        read = read.append(w.root[a]);
+        joins = joins.append(p);
+      }
+    }
+  }
+  BoxUses { blocks: util.grouped(roots, at, w.f.nvals), reuses: util.grouped(of, names, w.f.nvals), joins: util.grouped(read, joins, w.f.nvals) }
+}
+
+// Whether each input of the join `p` that a block of `below` gives is null or
+// one of `names`.
+function joins_only(w: Walk, p: i32, names: i32[], below: bool[]): bool {
+  let preds = w.f.blocks[w.defs.block[p]].preds;
+  let args = def_in(w, p).args;
+  for i in 0..args.len() {
+    let pb = if i < preds.len() { w.at[preds[i]] } else { -1 };
+    if args[i] >= 0 && args[i] != p && pb >= 0 && below[pb] && !zero_at(w, args[i]) && util.index_of_i32(names, w.root[args[i]]) < 0 {
+      return false;
+    }
+  }
+  true
+}
+
+// The blocks below the token of `cut` that a path to a use of its box goes
+// through. The origin of a load depends on a use below it. The result is empty
+// when it has half of the blocks below the token or more.
+function near_uses(w: Walk, uses: BoxUses, cut: Cut): bool[] {
+  let from = w.defs.block[cut.tok];
+  let below = reached_from(w, from).with(from, true);
+  let out = __alloc_bool(below.len()).with(from, true);
+  let work = [from];
+  let names = [w.root[cut.tok], cut.box];
+  let open = names;
+  while open.len() > 0 {
+    let name = open[open.len() - 1];
+    open = open.truncate(open.len() - 1);
+    for k in uses.blocks.first[name]..uses.blocks.first[name + 1] {
+      let bi = uses.blocks.items[k];
+      if below[bi] && !out[bi] {
+        out = out.with(bi, true);
+        work = work.append(bi);
+      }
+    }
+    for k in uses.reuses.first[name]..uses.reuses.first[name + 1] {
+      let other = uses.reuses.items[k];
+      if util.index_of_i32(names, other) < 0 {
+        names = names.append(other);
+        open = open.append(other);
+      }
+    }
+    for k in uses.joins.first[name]..uses.joins.first[name + 1] {
+      let p = uses.joins.items[k];
+      if util.index_of_i32(names, w.root[p]) < 0 && joins_only(w, p, names, below) {
+        names = names.append(w.root[p]);
+        open = open.append(w.root[p]);
+      }
+    }
+  }
+  while work.len() > 0 {
+    let at = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for pid in w.f.blocks[at].preds {
+      let pb = w.at[pid];
+      if pb >= 0 && below[pb] && !out[pb] {
+        out = out.with(pb, true);
+        work = work.append(pb);
+      }
+    }
+  }
+  if count_true(out) * 2 < count_true(below) { out } else { [] }
 }
 
 // The blocks that only the null side of a test of `tok` enters.
@@ -6539,8 +6668,14 @@ function any_token_load(loads: i32[]): bool {
   false
 }
 
-function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
-  let region = reached_in(f, at, from).with(from, true);
+function extracted(f: ssa.SFunc, at: i32[], from: i32, near: bool[]): ssa.SFunc {
+  let below = reached_in(f, at, from).with(from, true);
+  let region = below;
+  for bi in 0..near.len() {
+    if !near[bi] {
+      region = region.with(bi, false);
+    }
+  }
   let blocks: ssa.SBlock[] = [];
   let stubbed = __alloc_bool(f.blocks.len());
   let bi = 0;
@@ -6554,11 +6689,25 @@ function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
     if region[bi] {
       for pid in f.blocks[bi].preds {
         let pb = at[pid];
-        if pb >= 0 && !region[pb] && !stubbed[pb] {
+        if pb >= 0 && !below[pb] && !stubbed[pb] {
           stubbed = stubbed.with(pb, true);
           blocks = blocks.append(ssa.SBlock { id: pid, insts: [], term: into_region(f.blocks[pb].term, at, region), preds: [] });
         }
       }
+    }
+  }
+  for bi in 0..near.len() {
+    if !below[bi] || region[bi] {
+      continue;
+    }
+    let preds: i32[] = [];
+    for pid in f.blocks[bi].preds {
+      if at[pid] >= 0 && region[at[pid]] {
+        preds = preds.append(pid);
+      }
+    }
+    if preds.len() > 0 {
+      blocks = blocks.append(ssa.SBlock { id: f.blocks[bi].id, insts: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] }, preds: preds });
     }
   }
   ssa.SFunc { ...f, blocks: blocks, entry: f.blocks[from].id }

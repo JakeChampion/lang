@@ -2,6 +2,10 @@ name: Next main run
 
 # The last job of ci-main.yml and perf-main.yml. It starts a new run of the
 # same workflow when main has a newer commit. main-start.yml depends on it.
+#
+# It starts nothing when a later run waits. That run ends after this one, and
+# its last job does the same. Without this rule, two waiting runs would each
+# start one, and the pairs would never end. An error starts a run.
 
 on:
   workflow_call:
@@ -23,6 +27,21 @@ jobs:
             const { data: self } = await github.rest.actions.getWorkflowRun({
               owner, repo, run_id: context.runId,
             });
+            // GitHub can leave a run without an end for weeks.
+            const oldest = Date.now() - 12 * 3600 * 1000;
+            try {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: self.workflow_id, branch: "main", event: "workflow_dispatch", per_page: 20,
+              });
+              const later = data.workflow_runs.find((run) => run.run_number > self.run_number &&
+                run.status !== "completed" && Date.parse(run.created_at) >= oldest);
+              if (later) {
+                core.notice(`${later.html_url} waits, and it starts the next run`);
+                return;
+              }
+            } catch (e) {
+              core.warning(`could not read the later runs, so one starts: ${e.message}`);
+            }
             await github.rest.actions.createWorkflowDispatch({
               owner, repo, workflow_id: self.workflow_id, ref: "main",
             });
