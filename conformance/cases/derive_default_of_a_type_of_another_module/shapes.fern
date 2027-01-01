@@ -1,0 +1,10 @@
+import "core/cmp";
+
+@derive(cmp.Default)
+pub struct Point { x: i32, y: i64 }
+
+@derive(cmp.Default)
+pub enum Mode { Idle(i32), Busy }
+
+@derive(cmp.Default)
+pub struct Box[T] { v: T }
