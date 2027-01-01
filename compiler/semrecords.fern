@@ -7,7 +7,8 @@ import "std/string";
 
 pub struct Field { name: string, ty: typeinfo.Type }
 
-// declared is the fields as written when fields holds some of them in parts, and empty otherwise.
+// declared is the fields as written when fields holds some of them in parts or as
+// the integer of a newtype, and empty otherwise.
 // `secret` marks a record of a `@secret` struct, whose drop wipes the
 // numeric arrays that it holds alone and its scalar fields.
 // `flat` marks a record whose arrays semflat plans to lay out flat.
