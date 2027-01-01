@@ -231,6 +231,7 @@ function main(): i32 {
 <<*>>=
 // This module reads CSS style sheets.
 import "core/cmp";
+import "core/map";
 import "std/builder";
 import "std/encoding";
 import "std/f64";
@@ -2280,15 +2281,20 @@ A match looks at the element, at its attributes, at the elements before it, and 
 // keys of each element of the path: its name without the prefix, its ID
 // and its classes. A match then does not read them from the document for
 // each selector. `above` has a bit for each key of the elements above the
-// last element. A style pass also gives `olds` and `starts`: for each
-// element of the path, `olds` has the element children of its parent
-// from the first one to the element, and `starts` has the start of that
-// list. A different tree has two empty lists.
-struct Tree { d: xml.Document, path: i32[], known: bool, locals: string[], ids: string[], classes: string[], above: u64, olds: i32[], starts: i32[] }
+// last element. `rows` has the last row that a match read for each depth of
+// the path.
+struct Tree { d: xml.Document, path: i32[], known: bool, locals: string[], ids: string[], classes: string[], above: u64, rows: Cell[Row[]] }
+
+// The element children `nodes` of the node `parent`, in the order of the
+// document. The other lists are empty until a selector reads a type. `kinds`
+// has a number for the name of each child, `places` has the place of the
+// child in the children with that name, and `counts` has the count of the
+// children for each number.
+struct Row { parent: i32, nodes: i32[], kinds: i32[], places: i32[], counts: i32[] }
 
 // The tree of the last element of `path`, without the keys.
 function tree(d: xml.Document, path: i32[]): Tree {
-  Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64, olds: [], starts: [] }
+  Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64, rows: no_rows() }
 }
 
 // The bit of the name `name` of the kind `kind` in a set of keys.
@@ -2325,7 +2331,7 @@ function keyed_tree(d: xml.Document, path: i32[]): Tree {
     ids = ids.append(id);
     classes = classes.append(class);
   }
-  Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above, olds: [], starts: [] }
+  Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above, rows: no_rows() }
 }
 
 // Does the tree have the keys of the element `node` at the depth `depth`?
@@ -2388,105 +2394,102 @@ function same_name(d: xml.Document, a: i32, b: i32): bool {
   d.local(a) == d.local(b) && d.namespace(a) == d.namespace(b)
 }
 
-// Does the child `child` count for the place of `node`?
-function counts(d: xml.Document, child: i32, node: i32, typed: bool): bool {
-  if child == node || !d.is_element(child) {
-    return child == node;
-  }
-  !typed || same_name(d, child, node)
+function no_rows(): Cell[Row[]] {
+  let none: Row[] = [];
+  cell_new(none)
 }
 
-// The place of the element `node` in the element children of `parent`,
-// from 1. With `typed`, only the children with the name of `node` count.
-// With `last`, the count starts at the last child. 0 when `node` is not a
-// child of `parent`.
-function ordinal(d: xml.Document, parent: i32, node: i32, typed: bool, last: bool): i32 {
-  let count = 0;
-  let place = 0;
+// The element children of `parent`, without the lists for the types.
+function row_of(d: xml.Document, parent: i32): Row {
+  let nodes: i32[] = [];
   let at = d.first(parent);
   while true {
     let Some(child) = at else {
-      return if place == 0 { 0 } else if last { count - place + 1 } else { place };
+      return Row { parent: parent, nodes: nodes, kinds: [], places: [], counts: [] };
     };
-    if counts(d, child, node, typed) {
-      count += 1;
-      place = if child == node { count } else { place };
-    }
-    if child == node && !last {
-      return place;
-    }
-    at = d.next(parent, child);
-  }
-}
-
-// The element children of `parent` before `node`, in the order of the
-// document.
-function elements_before(d: xml.Document, parent: i32, node: i32): i32[] {
-  let out: i32[] = [];
-  let at = d.first(parent);
-  while true {
-    let Some(child) = at else {
-      return out;
-    };
-    if child == node {
-      return out;
-    }
     if d.is_element(child) {
-      out = out.append(child);
+      nodes = nodes.append(child);
     }
     at = d.next(parent, child);
   }
 }
 
-// The count of the element children of `parent` after `node`. With
-// `typed`, only the children with the name of `node` count.
-function later(d: xml.Document, parent: i32, node: i32, typed: bool): i32 {
-  let count = 0;
-  let at = d.next(parent, node);
-  while true {
-    let Some(child) = at else {
-      return count;
-    };
-    if d.is_element(child) && (!typed || same_name(d, child, node)) {
-      count += 1;
+// `row` with the lists for the types.
+function (row: Row) with_types(d: xml.Document): Row {
+  let known: Map[string, i32] = Map { };
+  let kinds: i32[] = [];
+  let places: i32[] = [];
+  let counts: i32[] = [];
+  for k in 0..row.nodes.len() {
+    let node = row.nodes[k];
+    let kind = if k > 0 && same_name(d, row.nodes[k - 1], node) { kinds[k - 1] } else { NONE };
+    if kind == NONE {
+      let name = d.local(node) + " " + d.namespace(node);
+      kind = known.get(name).unwrap_or(counts.len());
+      if kind == counts.len() {
+        known = known.insert(name, kind);
+        counts = counts.append(0);
+      }
     }
-    at = d.next(parent, child);
+    counts = counts.with(kind, counts[kind] + 1);
+    kinds = kinds.append(kind);
+    places = places.append(counts[kind]);
   }
+  Row { ...row, kinds: kinds, places: places, counts: counts }
 }
 
-// Does the tree have the element children of the parent of `node` that
-// are before `node`, which is at the depth `depth`?
-function (t: Tree) tracks(depth: i32, node: i32): bool {
-  depth < t.starts.len() && node == t.path[depth]
+// The place in `row.nodes` of the element `node`, or -1. The nodes are in
+// increasing order.
+function (row: Row) find(node: i32): i32 {
+  let from = 0;
+  let to = row.nodes.len();
+  while from < to {
+    let mid = (from + to) / 2;
+    if row.nodes[mid] < node {
+      from = mid + 1;
+    } else {
+      to = mid;
+    }
+  }
+  if from < row.nodes.len() && row.nodes[from] == node { from } else { -1 }
 }
 
-// The end in `t.olds` of the list of the depth `depth`: the place after
-// the element of the path.
-function (t: Tree) level_end(depth: i32): i32 {
-  if depth + 1 < t.starts.len() { t.starts[depth + 1] } else { t.olds.len() }
+// The row of the element at the depth `depth` of the path. With `typed`, it
+// has the lists for the types. The tree keeps the row for the siblings of the
+// element.
+function (t: Tree) row(depth: i32, typed: bool): Row {
+  let parent = parent_of(t, depth);
+  let rows = t.rows.get();
+  let held = depth < rows.len() && rows[depth].parent == parent;
+  if held && (!typed || rows[depth].kinds.len() > 0) {
+    return rows[depth];
+  }
+  let row = if held { rows[depth] } else { row_of(t.d, parent) };
+  if typed {
+    row = row.with_types(t.d);
+  }
+  // The cell gives up the rows, so the array changes in place.
+  t.rows.set([]);
+  while rows.len() <= depth {
+    rows = rows.append(Row { parent: NONE, nodes: [], kinds: [], places: [], counts: [] });
+  }
+  t.rows.set(rows.with(depth, row));
+  row
 }
 
 // The place of the element `node` at the depth `depth` in the element
-// children of its parent, as `ordinal` gives it.
+// children of its parent, from 1. With `typed`, only the children with the
+// name of `node` count. With `last`, the count starts at the last child. 0
+// when `node` is not a child of the parent.
 function place_of(t: Tree, depth: i32, node: i32, typed: bool, last: bool): i32 {
-  if !t.tracks(depth, node) {
-    return ordinal(t.d, parent_of(t, depth), node, typed, last);
+  let row = t.row(depth, typed);
+  let k = row.find(node);
+  if k < 0 {
+    return 0;
   }
-  if last {
-    return 1 + later(t.d, parent_of(t, depth), node, typed);
-  }
-  let from = t.starts[depth];
-  let to = t.level_end(depth);
-  if !typed {
-    return to - from;
-  }
-  let count = 0;
-  for k in from..to {
-    if same_name(t.d, t.olds[k], node) {
-      count += 1;
-    }
-  }
-  count
+  let place = if typed { row.places[k] } else { k + 1 };
+  let count = if typed { row.counts[row.kinds[k]] } else { row.nodes.len() };
+  if last { count - place + 1 } else { place }
 }
 
 // Does the element `node` have no element and no text in it?
@@ -2734,12 +2737,12 @@ function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: 
   FailsAll
 }
 
-// Match the parts from `rest` with the elements `from` to `to` of
-// `list`, which are the element children before an element at the depth
-// `depth`, from the last one. With `next`, only the last one can match.
-function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: bool, list: i32[], from: i32, to: i32): Outcome {
+// Match the parts from `rest` with the first `to` elements of `list`, which
+// are the element children before an element at the depth `depth`, from the
+// last one. With `next`, only the last one can match.
+function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: bool, list: i32[], to: i32): Outcome {
   let k = to - 1;
-  while k >= from {
+  while k >= 0 {
     let r = s.chain(rest, end, t, depth, list[k]);
     if next || r != Fails {
       return r;
@@ -2757,11 +2760,8 @@ function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i3
   if how == C_CHILD || how == C_DESCENDANT {
     return s.above(rest, end, t, depth, how == C_CHILD);
   }
-  if t.tracks(depth, node) {
-    return s.beside(rest, end, t, depth, how == C_NEXT, t.olds, t.starts[depth], t.level_end(depth) - 1);
-  }
-  let before = elements_before(t.d, parent_of(t, depth), node);
-  s.beside(rest, end, t, depth, how == C_NEXT, before, 0, before.len())
+  let row = t.row(depth, false);
+  s.beside(rest, end, t, depth, how == C_NEXT, row.nodes, row.find(node))
 }
 
 // Match the parts from `at` to `end` with the element `node` at the
@@ -5200,7 +5200,7 @@ For one element, the pass writes each declaration to a slate in the order of the
 
 An element has no copy of the values of its parent. It has a link to the nearest element above it with an entry for an inherited property, and `value` follows the links. Thus the memory of a style is in proportion to the count of the declarations, and an element with no declaration adds no entry. `initial` for an inherited property writes an entry with no value, which stops the search.
 
-The pass also keeps the element children that are before each element of the path. A selector with `+` or `~`, and `:nth-child()`, read that list. They do not read the children of the parent from the first child again.
+The pass also keeps the element children of the parent of each element of the path. It makes the list when a selector with `+`, `~` or a pseudo-class such as `:nth-child()` first reads it. Thus the siblings of an element do not read the children of the parent again.
 
 ```fern
 <<computed styles>>=
@@ -5571,8 +5571,7 @@ struct Pass {
   classes: string[],
   under: u64[],
   index: i32[],
-  olds: i32[],
-  starts: i32[],
+  rows: Cell[Row[]],
   words: Words,
   scratch: u64[],
   slate: Slate,
@@ -5612,8 +5611,7 @@ function pass(st: Styler): Pass {
     classes: [],
     under: [],
     index: [],
-    olds: [],
-    starts: [],
+    rows: no_rows(),
     words: st.words,
     scratch: [],
     slate: Slate { stamp: [], win: [], touched: [], epoch: 0 },
@@ -5642,7 +5640,6 @@ function (own p: Pass) entered(d: xml.Document, node: i32): Pass {
   let depth = p.path.len();
   let above = if depth == 0 { 0u64 } else { p.under[depth - 1] };
   let bits = above | bit_of(E_TYPE, local) | class_bits(class) | (if id == "" { 0u64 } else { bit_of(E_ID, id) });
-  let starts = if p.starts.len() == depth { p.starts.append(p.olds.len()) } else { p.starts };
   Pass {
     ...p,
     path: p.path.append(node),
@@ -5650,15 +5647,12 @@ function (own p: Pass) entered(d: xml.Document, node: i32): Pass {
     ids: p.ids.append(id),
     classes: p.classes.append(class),
     under: p.under.append(bits),
-    olds: p.olds.append(node),
-    starts: starts,
   }
 }
 
 // `p` without its last element.
 function (own p: Pass) left(): Pass {
   let depth = p.path.len() - 1;
-  let below = p.starts.len() > depth + 1;
   Pass {
     ...p,
     path: p.path.truncate(depth),
@@ -5667,8 +5661,6 @@ function (own p: Pass) left(): Pass {
     classes: p.classes.truncate(depth),
     under: p.under.truncate(depth),
     index: p.index.truncate(depth),
-    olds: if below { p.olds.truncate(p.starts[depth + 1]) } else { p.olds },
-    starts: if below { p.starts.truncate(depth + 1) } else { p.starts },
   }
 }
 
@@ -5697,7 +5689,7 @@ function (own p: Pass) with_inline(st: Styler, own s: Slate, keys: u64[], inline
 function (own p: Pass) cascaded(st: Styler, d: xml.Document, node: i32): Pass {
   let depth = p.path.len() - 1;
   let above = if depth == 0 { 0u64 } else { p.under[depth - 1] };
-  let keys = st.ranked(st.hits(Tree { d: d, path: p.path, known: true, locals: p.locals, ids: p.ids, classes: p.classes, above: above, olds: p.olds, starts: p.starts }, 0));
+  let keys = st.ranked(st.hits(Tree { d: d, path: p.path, known: true, locals: p.locals, ids: p.ids, classes: p.classes, above: above, rows: p.rows }, 0));
   let s = st.laid(Slate { ...p.slate }.fresh(p.words.names.len()), keys, 0, keys.len(), false);
   let inline = d.attribute(node, "style").unwrap_or("");
   if inline != "" {
