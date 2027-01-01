@@ -67,6 +67,9 @@ Unsupported constructs refuse the whole function with a reason.
     decides a test before the variants that the program builds do. So a field
     that is always `None` has no `Some` arm, although the program builds a
     `Some` of the same type for other fields.
+  - A branch whose other side cannot run keeps its test until the ownership
+    plan is made, because the plan reads the variant of a value off the test.
+    Then `ssarc.without_impossible` makes it a jump, and the test is gone.
   - Roots are the tree-shaker's (`main`, exports, Drop
     finalizers, async entries), plus the runtime helpers and live map keys'
     `hash` and `eq`. A derived method is not a root: a call, a dyn arm or a
