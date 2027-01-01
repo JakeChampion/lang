@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/stdlib"
 )
 
 // androidNumberParams lists each `usize` parameter of a safe public function
@@ -58,6 +60,14 @@ func TestAndroidSafeFunctionsTakeNoRawAddress(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		if strings.HasSuffix(rel, ".fern.md") {
+			// The examples in the prose are not functions of the module.
+			module, err := stdlib.ReadModule(stdlib.ModuleName(rel))
+			if err != nil {
+				return err
+			}
+			text = []byte(module.Code)
+		}
 		files++
 		for n, line := range strings.Split(string(text), "\n") {
 			m := safePubFunction.FindStringSubmatch(line)
@@ -68,7 +78,7 @@ func TestAndroidSafeFunctionsTakeNoRawAddress(t *testing.T) {
 				key := rel + " " + m[1] + " " + p[1]
 				seen[key] = true
 				if _, ok := androidNumberParams[key]; !ok {
-					t.Errorf("%s:%d: the safe function %q takes %q as a usize: give the parameter an opaque type, make the function `pub unsafe`, or list a value parameter in androidNumberParams", rel, n+1, m[1], p[1])
+					t.Errorf("%s: line %d of the code: the safe function %q takes %q as a usize: give the parameter an opaque type, make the function `pub unsafe`, or list a value parameter in androidNumberParams", rel, n+1, m[1], p[1])
 				}
 			}
 		}
