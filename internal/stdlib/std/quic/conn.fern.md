@@ -77,7 +77,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 pub function (c: Conn) update_keys(now: time.Instant): Result[Conn, string]>>
 
-<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...>>
+<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, first: Option[i64], now: i64)...>>
 
 <<23 pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn>>
 
@@ -266,7 +266,7 @@ struct Space {
   send: Option[packet.Keys],
   recv: Option[packet.Keys],
   next_pn: i64,
-  largest_recv: i64,
+  largest_recv: Option[i64],
   largest_recv_at: i64,
   ranges: frames.AckRange[],
   ack_wanted: bool,
@@ -321,11 +321,13 @@ pub struct Conn {
   key_next_send: Option[packet.Keys],
   key_next_recv: Option[packet.Keys],
   key_previous_recv: Option[packet.Keys],
-  key_first_recv: i64,
-  key_previous_max: i64,
+  // The first packet number of this key phase that arrived, or None while an
+  // update of this side waits for the first packet of the peer.
+  key_first_recv: Option[i64],
+  // The largest packet number that arrived in the phase before this one.
+  key_previous_max: Option[i64],
   key_first_sent: i64,
   key_unacked: bool,
-  key_awaiting_peer: bool,
   key_generate_at: i64,
   key_discard_at: i64,
   key_sent: i64,
@@ -374,7 +376,7 @@ struct Probe { path: u8[], data: u8[], until: i64, received: i64, sent: i64, pre
 ```fern
 <<6 function __space(): Space>>=
 function __space(): Space {
-  Space { send: None, recv: None, next_pn: 0 as i64, largest_recv: 0 - 1 as i64, largest_recv_at: 0 as i64, ranges: [], ack_wanted: false, crypto_out: [], crypto_sent: 0 as i64, crypto_lost: [], crypto_in: streams.reassembly(), discarded: false, ecn: __no_marks(), peer_ecn: __no_marks() }
+  Space { send: None, recv: None, next_pn: 0 as i64, largest_recv: None, largest_recv_at: 0 as i64, ranges: [], ack_wanted: false, crypto_out: [], crypto_sent: 0 as i64, crypto_lost: [], crypto_in: streams.reassembly(), discarded: false, ecn: __no_marks(), peer_ecn: __no_marks() }
 }
 
 function __no_marks(): frames.Ecn {
@@ -423,7 +425,7 @@ function __tls_server_config(c: Config, chain: u8[][], schemes: sigscheme.Signat
 
 function __base(c: Config, server: bool, scid: u8[], dcid: u8[], odcid: u8[], now: i64): Conn {
   let r = recovery.new(c.max_datagram, server).with_max_ack_delay(time.duration_millis(25));
-  Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: Handshaking, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(recovery.InitialSpace), __no_plan(recovery.HandshakeSpace), __no_plan(recovery.ApplicationSpace)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: 0 as i64, key_previous_max: -1i64, key_first_sent: 0 as i64, key_unacked: false, key_awaiting_peer: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] }
+  Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: Handshaking, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(recovery.InitialSpace), __no_plan(recovery.HandshakeSpace), __no_plan(recovery.ApplicationSpace)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: Some(0 as i64), key_previous_max: None, key_first_sent: 0 as i64, key_unacked: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] }
 }
 ```
 
@@ -725,7 +727,7 @@ pub function (c: Conn) path(): u8[] {
 // rotate_dcid addresses the peer by the next connection ID it issued and
 // retires the one in use. Without a spare ID the connection is unchanged.
 pub function (c: Conn) rotate_dcid(): Conn {
-  let Some(next) = __cid_after(c.remote_cids, c.dcid_seq) else {
+  let Some(next) = __cid_from(c.remote_cids, c.dcid_seq + 1) else {
     return c;
   };
   Conn { ...c, pending: c.pending.append(frames.RetireConnectionId(c.dcid_seq)), remote_cids: __cids_minus(c.remote_cids, c.dcid_seq), dcid: next.id, dcid_seq: next.seq }
@@ -1015,7 +1017,7 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
     Some(largest) => largest >= c.key_first_sent,
     None => false,
   };
-  if c.key_awaiting_peer || c.key_unacked || !acked {
+  if c.key_first_recv.is_none() || c.key_unacked || !acked {
     return Err("quic: current key phase is not acknowledged");
   }
   let Some(send) = c.key_next_send else {
@@ -1024,22 +1026,22 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
   let Some(recv) = c.key_next_recv else {
     return Err("quic: next keys are not prepared");
   };
-  Ok(c.__promote_keys(send, recv, -1i64, now, false))
+  Ok(c.__promote_keys(send, recv, None, now))
 }
 ```
 
-### `22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...`
+### `22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, first: Option[i64], now: i64)...`
 
 ```fern
-<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...>>=
-function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool): Conn {
+<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, first: Option[i64], now: i64)...>>=
+// Starts the next key phase. `first` is the packet of the peer that started
+// it, or None when this side does.
+function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, first: Option[i64], now: i64): Conn {
   let s = c.spaces[recovery.ApplicationSpace.index()];
   let pto = c.recovery.pto_ns(recovery.ApplicationSpace);
-  let discard = 0;
-  if remote {
-    discard = now + 3 * pto;
-  }
-  Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(send), recv: Some(recv) }), key_phase: !c.key_phase, key_previous_recv: s.recv, key_previous_max: s.largest_recv, key_first_recv: pn, key_first_sent: s.next_pn, key_next_send: None, key_next_recv: None, key_unacked: remote, key_awaiting_peer: !remote, key_generate_at: now + pto, key_discard_at: discard, key_sent: 0 as i64 }
+  let remote = first.is_some();
+  let discard = if remote { now + 3 * pto } else { 0 };
+  Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(send), recv: Some(recv) }), key_phase: !c.key_phase, key_previous_recv: s.recv, key_previous_max: s.largest_recv, key_first_recv: first, key_first_sent: s.next_pn, key_next_send: None, key_next_recv: None, key_unacked: remote, key_generate_at: now + pto, key_discard_at: discard, key_sent: 0 as i64 }
 }
 
 function (c: Conn) __key_timers(now: i64): Conn {
@@ -1069,7 +1071,7 @@ function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, no
     return (current, CurrentKey);
   }
   if let Some(old) = c.key_previous_recv {
-    if c.__previous_kept(now) && (c.key_awaiting_peer || u.pn < c.key_first_recv) {
+    if c.__previous_kept(now) && !c.__in_phase(u.pn) {
       return (old, PreviousKey);
     }
   }
@@ -1092,14 +1094,14 @@ function (c: Conn) __previous_kept(now: i64): bool {
 function (c: Conn) __key_authenticated(o: packet.Opened, phase: __KeyPhase, now: i64): Conn {
   match phase {
     CurrentKey => c.__key_current(o.pn, now),
-    PreviousKey => Conn { ...c, key_previous_max: __max(c.key_previous_max, o.pn) },
+    PreviousKey => Conn { ...c, key_previous_max: Some(__above(o.pn, c.key_previous_max)) },
     NextKey => c.__keys_updated_by_peer(o.pn, now),
     EarlyKey => c.__fail(frames.KeyUpdateError, 0 as i64, "key update before next keys are available", now),
   }
 }
 
 function (c: Conn) __keys_updated_by_peer(pn: i64, now: i64): Conn {
-  if !c.recovery.handshake_confirmed || c.key_unacked || pn <= c.spaces[recovery.ApplicationSpace.index()].largest_recv {
+  if !c.recovery.handshake_confirmed || c.key_unacked || !__is_above(pn, c.spaces[recovery.ApplicationSpace.index()].largest_recv) {
     return c.__fail(frames.KeyUpdateError, 0 as i64, "premature or nonmonotonic key update", now);
   }
   let Some(send) = c.key_next_send else {
@@ -1108,21 +1110,44 @@ function (c: Conn) __keys_updated_by_peer(pn: i64, now: i64): Conn {
   let Some(recv) = c.key_next_recv else {
     return c.__fail(frames.KeyUpdateError, 0 as i64, "receive keys unavailable", now);
   };
-  c.__promote_keys(send, recv, pn, now, true)
+  c.__promote_keys(send, recv, Some(pn), now)
 }
 
 function (c: Conn) __key_current(pn: i64, now: i64): Conn {
-  if c.key_awaiting_peer || pn < c.key_first_recv {
-    if pn <= c.key_previous_max {
-      return c.__fail(frames.KeyUpdateError, 0 as i64, "new keys used below an old-phase packet number", now);
-    }
-    let discard = c.key_discard_at;
-    if c.key_awaiting_peer {
-      discard = now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace);
-    }
-    return Conn { ...c, key_first_recv: pn, key_awaiting_peer: false, key_discard_at: discard };
+  if c.__in_phase(pn) {
+    return c;
   }
-  c
+  if !__is_above(pn, c.key_previous_max) {
+    return c.__fail(frames.KeyUpdateError, 0 as i64, "new keys used below an old-phase packet number", now);
+  }
+  let discard = match c.key_first_recv {
+    Some(_) => c.key_discard_at,
+    None => now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace),
+  };
+  Conn { ...c, key_first_recv: Some(pn), key_discard_at: discard }
+}
+
+// The packet `pn` is not before the first packet of this key phase.
+function (c: Conn) __in_phase(pn: i64): bool {
+  match c.key_first_recv {
+    Some(first) => pn >= first,
+    None => false,
+  }
+}
+
+// The packet `pn` is after each packet up to `largest`.
+function __is_above(pn: i64, largest: Option[i64]): bool {
+  match largest {
+    Some(n) => pn > n,
+    None => true,
+  }
+}
+
+function __above(pn: i64, largest: Option[i64]): i64 {
+  match largest {
+    Some(n) => __max(pn, n),
+    None => pn,
+  }
 }
 ```
 
@@ -1471,13 +1496,8 @@ function __counted(e: frames.Ecn, mark: i32): frames.Ecn {
 }
 
 function (s: Space) __received(pn: i64, eliciting: bool, now: i64): Space {
-  let largest = s.largest_recv;
-  let at = s.largest_recv_at;
-  if pn > largest {
-    largest = pn;
-    at = now;
-  }
-  Space { ...s, ranges: __add_range(s.ranges, pn), largest_recv: largest, largest_recv_at: at, ack_wanted: s.ack_wanted || eliciting }
+  let at = if __is_above(pn, s.largest_recv) { now } else { s.largest_recv_at };
+  Space { ...s, ranges: __add_range(s.ranges, pn), largest_recv: Some(__above(pn, s.largest_recv)), largest_recv_at: at, ack_wanted: s.ack_wanted || eliciting }
 }
 
 // __frames acts on each frame of the payload as the reader reads it.
@@ -1573,11 +1593,10 @@ function (c: Conn) __retired_by_peer(seq: i64, now: i64): Conn {
   if seq >= c.local_next {
     return c.__fail(frames.ProtocolViolation, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID for a sequence number never issued", now);
   }
-  let k = __cid_index(c.local_cids, seq);
-  if k < 0 {
+  let Some(known) = __cid_of(c.local_cids, seq) else {
     return c;
-  }
-  if __same(c.local_cids[k].id, c.on_dcid) {
+  };
+  if __same(known.id, c.on_dcid) {
     return c.__fail(frames.ProtocolViolation, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID names the connection ID it arrived on", now);
   }
   Conn { ...c, local_cids: __cids_minus(c.local_cids, seq), cids_version: c.cids_version + 1 }.__cids_offered()
@@ -1621,9 +1640,8 @@ function (c: Conn) __cid_offered(n: frames.NewConnectionId, now: i64): Conn {
   if c.dcid.len() == 0 {
     return c.__fail(frames.ProtocolViolation, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID from a peer with a zero-length connection ID", now);
   }
-  let k = __cid_index(c.remote_cids, n.sequence);
-  if k >= 0 {
-    if __same(c.remote_cids[k].id, n.id) && __same(c.remote_cids[k].token, n.reset_token) {
+  if let Some(known) = __cid_of(c.remote_cids, n.sequence) {
+    if __same(known.id, n.id) && __same(known.token, n.reset_token) {
       return c.__retire_prior(n.retire_prior_to).__retires_limited(now);
     }
     return c.__fail(frames.ProtocolViolation, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a sequence number with another connection ID", now);
@@ -1696,7 +1714,7 @@ function (c: Conn) __retire_prior(prior: i64): Conn {
   if cur.dcid_seq >= prior {
     return cur;
   }
-  let Some(next) = __cid_after(cur.remote_cids, -1i64) else {
+  let Some(next) = __cid_from(cur.remote_cids, prior) else {
     return cur;
   };
   Conn { ...cur, dcid: next.id, dcid_seq: next.seq }
@@ -1724,21 +1742,21 @@ function (c: Conn) __migrating(path: [u8], received: i64, now: i64): Conn {
   Conn { ...c, path: to, probe: Some(pr), pending: c.pending.append(frames.PathChallenge(data)), ecn_failed: false }.rotate_dcid()
 }
 
-function __cid_index(ids: Cid[], seq: i64): i32 {
-  for i in 0..ids.len() {
-    if ids[i].seq == seq {
-      return i;
+// The connection ID with the sequence number `seq`.
+function __cid_of(ids: Cid[], seq: i64): Option[Cid] {
+  for id in ids {
+    if id.seq == seq {
+      return Some(id);
     }
   }
-  -1
+  None
 }
 
-// __cid_after is the connection ID with the lowest sequence number above
-// `seq`.
-function __cid_after(ids: Cid[], seq: i64): Option[Cid] {
+// The connection ID with the lowest sequence number that is not below `seq`.
+function __cid_from(ids: Cid[], seq: i64): Option[Cid] {
   let best: Option[Cid] = None;
   for k in ids {
-    if k.seq > seq {
+    if k.seq >= seq {
       match best {
         Some(b) => {
           if k.seq < b.seq {

@@ -696,6 +696,68 @@ function main(): i32 {
 }
 `
 
+// The one caller that keeps a result whole does not run in the loop. The
+// returns of `at` and `joined` with no payload build no box, so the other
+// callers still get the words.
+const pairEmptyReturnProg = `import "std/bench";
+
+@noinline function at(xs: i32[], want: i32): Option[i32] {
+  for i in 0..xs.len() {
+    if xs[i] == want {
+      return Some(i);
+    }
+  }
+  None
+}
+
+@noinline function joined(n: i32): Option[i32] {
+  if n % 3 == 0 { None } else { Some(n * 2) }
+}
+
+@noinline function kept(xs: i32[], want: i32): (i32[], Option[i32], Option[i32]) {
+  let found = at(xs, want);
+  let twice = joined(want);
+  (xs, found, twice)
+}
+
+function main(): i32 {
+  let xs = [5, 6, 7];
+  let total = 0;
+  let a0 = bench.alloc_count();
+  for i in 0..30 {
+    if let Some(k) = at(xs, 4 + i % 5) {
+      total += k;
+    }
+    total += match joined(i) {
+      Some(n) => n,
+      None => 100,
+    };
+  }
+  let allocated = bench.alloc_count() - a0;
+  for want in 4..8 {
+    let (same, found, twice) = kept(xs, want);
+    total += same.len();
+    if let Some(k) = found {
+      total += 1000 * (k + 1);
+    }
+    if let Some(n) = twice {
+      total += 10000 * n;
+    }
+  }
+  print(total.to_string() + " " + allocated.to_string());
+  if total != 327630 {
+    return 1;
+  }
+  if allocated != 0 {
+    return 2;
+  }
+  if __rc_underflow_count() != 0 {
+    return 99;
+  }
+  0
+}
+`
+
 const pairSplitProg = `import "std/bench";
 
 struct Sealed { record: u8[], next: string }
@@ -2368,7 +2430,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"empty-return", pairEmptyReturnProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

@@ -79,4 +79,4 @@
 # unbaselined arch reports UNBASELINED rather than failing.
 
 x86_64/checker.cliff_bytes	18679489
-x86_64/checker.cliff_count	376870
+x86_64/checker.cliff_count	381317
