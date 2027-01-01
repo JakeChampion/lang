@@ -17551,26 +17551,32 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   mx_literal_call_arms(out, exprs, scopes)
 }
 
-// mx_literal_call_arms is types with the integer type of the first typed arm
+// mx_literal_call_arms is types with the number type of the first typed arm
 // at each arm that is a generic call that only integer literals bind, such as
-// `id(5)`. The order of the arms has no effect.
+// `id(5)`, or a read of such a call. An arm with a float type gives its type
+// when no arm with an integer type does. The order of the arms has no effect.
 function mx_literal_call_arms(types: typeinfo.Type[], exprs: ast.Expr[], scopes: Scope[]): typeinfo.Type[] {
   let open: bool[] = [];
   let typed = t_unknown("no typed arm");
+  let float = t_unknown("no float arm");
   for i in 0..types.len() {
     let s = join_scope(scopes, i);
-    let call = is_integer(types[i]) && !int_literal_tree(exprs[i]) && integer_literal_call(exprs[i], s);
+    let call = is_integer(types[i]) && lit_open_integer(exprs[i], s);
     open = open.append(call);
     if is_unknown(typed) && !call && is_integer(types[i]) && !is_poly_int(types[i]) && typed_join_value(exprs[i], s) {
       typed = types[i];
     }
+    if is_unknown(float) && is_float(types[i]) {
+      float = types[i];
+    }
   }
-  if is_unknown(typed) {
+  let given = if is_unknown(typed) { float } else { typed };
+  if is_unknown(given) {
     return types;
   }
   let out: typeinfo.Type[] = [];
   for i in 0..types.len() {
-    out = out.append(if open[i] { typed } else { types[i] });
+    out = out.append(if open[i] { given } else { types[i] });
   }
   out
 }
@@ -20596,14 +20602,23 @@ function int_literal_parts(e: ast.Expr, gives: bool, s: Scope): bool {
   parts.len() > 0 && parts.all((part: ast.Expr) => join_literal_kind(part, gives, s) == IntegerLiteral)
 }
 
-// open_number_parts gives the values whose literals decide the type of the
-// number e: the parts that a read can yield, or the operands of arithmetic.
-function open_number_parts(e: ast.Expr, s: Scope): ast.Expr[] {
+// number_operands gives the operands of arithmetic over numbers.
+function number_operands(e: ast.Expr): ast.Expr[] {
   if let ast.ExprUnary(u) = e {
     return if u.op == ast.NegOp { [u.operand] } else { [] };
   }
   if let ast.ExprBinary(b) = e {
     return if ast.gives_integer(b.op) { [b.left, b.right] } else { [] };
+  }
+  []
+}
+
+// open_number_parts gives the values whose literals decide the type of the
+// number e: the parts that a read can yield, or the operands of arithmetic.
+function open_number_parts(e: ast.Expr, s: Scope): ast.Expr[] {
+  let operands = number_operands(e);
+  if operands.len() > 0 {
+    return operands;
   }
   let parts = reads_of_call_args(e, s);
   if parts.len() > 0 { parts } else { lit_read_parts_of(e, true) }
@@ -52790,7 +52805,7 @@ function settle_float_part(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if float_literal_tree(e) && settled_number(t) {
     return lit_float_scalar(e, typeinfo.spelling(t));
   }
-  e
+  if lit_read_parts(e).len() > 0 { lit_settle_yielded(e, t) } else { e }
 }
 
 // settle_block_at is the value block c, whose callee is lm, with each
@@ -58272,6 +58287,12 @@ function lit_operand_literals(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer, k
   lit_call_literals(c.args[p], s, st, k)
 }
 
+// lit_literal_operand is true for an integer literal, and for a read of a
+// composite literal that gives one, such as `[2, 3][0]`.
+function lit_literal_operand(e: ast.Expr, s: Scope): bool {
+  int_literal_tree(e) || lit_read_parts(e).len() > 0 && integer_literal_value(e, s)
+}
+
 // lit_operands_beside ties each integer literal of the arithmetic e to the
 // group k, such as the `1` of `id(2) + 1`. An integer literal beside a float
 // call, such as `id(2.5) + 1`, stays an integer, and the checker refuses it.
@@ -58282,7 +58303,7 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
   let (values, is_block) = literals.branch_leaves(e, []);
   if is_block {
     for value in values {
-      if int_literal_tree(value) {
+      if lit_literal_operand(value, s) {
         st = LitInfer { ...st, operands: st.operands.append(value), operand_ids: st.operand_ids.append(k) };
       } else {
         st = lit_operands_beside(value, s, st, k);
@@ -58297,7 +58318,7 @@ function lit_operands_beside(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitIn
     return st;
   }
   for side in [b.left, b.right] {
-    if int_literal_tree(side) {
+    if lit_literal_operand(side, s) {
       st = LitInfer { ...st, operands: st.operands.append(side), operand_ids: st.operand_ids.append(k) };
     } else {
       st = lit_operands_beside(side, s, st, k);
@@ -58313,6 +58334,10 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   let (pt, pst, place) = lit_open_place(e, s, st);
   if place {
     return lit_link(pst, [lit_id(pt), k]);
+  }
+  if lit_call_part_read(e) {
+    let (rt, rst, found) = lit_call_or_field_local(e, s, st);
+    return if found && lit_id(rt) >= 0 { lit_link(rst, [k, lit_id(rt)]) } else { st };
   }
   if let ast.ExprBinary(b) = e {
     return lit_call_literals(b.right, s, lit_call_literals(b.left, s, st, k), k);
@@ -58522,7 +58547,7 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
         }
       }
       if float || lit_float_group(out, ids) {
-        out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+        out = lit_mark_float(out, k);
       }
       out = lit_link(out, ids);
       let at = util.index_of_str(bn, tp);
@@ -59324,7 +59349,7 @@ function lit_read_integers(e: ast.Expr, s: Scope): bool {
 }
 
 function lit_leaf_kind(e: ast.Expr, s: Scope): i32 {
-  if int_literal_tree(e) || lit_field_or_index(e) && (int_literal_side(e, s) || lit_read_integers(e, s)) {
+  if int_literal_tree(e) || lit_field_or_index(e) && (int_literal_side(e, s) || lit_read_integers(e, s) || lit_integer_read(e, s)) {
     return INT_LEAF;
   }
   if lit_yields_float(e) {
@@ -59781,7 +59806,7 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
     st = lit_call_literals(v, s, st, k);
   }
   if float {
-    st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+    st = lit_mark_float(st, k);
   } else if values.any((v: ast.Expr) => value_leaf_any(v, wide_int_tree)) {
     st = LitInfer { ...st, wides: st.wides.append(k) };
   }
@@ -60479,7 +60504,7 @@ function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     g = next.parent.len();
     out = lit_call_literals(e, s, lit_new(next, lit_no_binding()), g);
     if lit_float_group(out, ids) || value_leaf_any(e, (x: ast.Expr) => lit_float_leaf(x, s)) {
-      out = LitInfer { ...out, width: out.width.with(g, LIT_FLOAT_LITERAL_WIDTH) };
+      out = lit_mark_float(out, g);
     }
     out = LitInfer { ...lit_link_tree(out, ids, g), open_wide: was_open };
   }
@@ -60988,11 +61013,28 @@ function lit_integer_call(e: ast.Expr, s: Scope, st: LitInfer): bool {
   is_integer(t) || lit_id(t) >= 0 || lit_open_tail_id(e, lit_keyed(s, st)) >= 0
 }
 
+// lit_integer_read is true for an integer that a part of a generic call gives,
+// such as `id([5])[0]`, when only integer literals bind the part. It is also
+// true for arithmetic on such a read.
+function lit_integer_read(e: ast.Expr, s: Scope): bool {
+  if int_literal_tree(e) || open_number_parts(e, s).len() == 0 {
+    return false;
+  }
+  let t = check_expr(e, s);
+  is_integer(t) && literal_parts_take(e, t, typeinfo.t_f64(), s)
+}
+
+// lit_open_integer is true for a generic call that only integer literals bind,
+// for a read of one, and for arithmetic on them.
+function lit_open_integer(e: ast.Expr, s: Scope): bool {
+  !int_literal_tree(e) && (integer_literal_call(e, s) || lit_integer_read(e, s))
+}
+
 // lit_note_tail notes a value e of a branch value block: whether it is open,
 // as a value with an open literal local in it or a value that a match binds to
 // an open argument, or else e as a value that can give the type.
 function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st) || lit_integer_call(e, s, st) {
+  if lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st) || lit_integer_call(e, s, st) || lit_integer_read(e, s) {
     return LitInfer { ...st, sib_open: true };
   }
   // A generic call that struct literals of literals bind is open too.
@@ -61267,6 +61309,14 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if (is_integer(want) || is_float(want)) && !lit_field_or_index(e) {
     st = lit_open_leaves(e, want, s, st);
   }
+  if lit_call_part_read(e) && (is_float(want) || settled_number(want)) {
+    // A read that is a branch value has a group, which the walk of its block gave.
+    let k = lit_open_tail_id(e, lit_keyed(s, st));
+    if k >= 0 {
+      let group = if is_float(want) { lit_open_as_float(st, [k]) } else { st };
+      return if settled_number(want) { lit_fix(group, [k], want) } else { group };
+    }
+  }
   if lit_call_place(e, s) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
     if found {
@@ -61279,6 +61329,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
         return lit_demanded_call(e, call, lifted, s, st);
       }
     }
+  }
+  if is_float(want) && lit_open_call_arithmetic(e, s) {
+    return lit_float_operands_demand(e, want, s, st);
   }
   if is_integer(want) && settled_number(want) && value_leaf_any(e, lit_call_part_read) {
     if let ast.ExprUnary(u) = e {
@@ -61391,6 +61444,40 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     _ => {}
   }
   lit_other_demand(e, want, s, st)
+}
+
+// lit_open_call_arithmetic is true for arithmetic that holds a generic call, or
+// a read of one, when only integer literals bind each operand.
+function lit_open_call_arithmetic(e: ast.Expr, s: Scope): bool {
+  number_operands(e).len() > 0 && value_leaf_any(e, call_or_part_read) && lit_open_integer(e, s)
+}
+
+function call_or_part_read(e: ast.Expr): bool {
+  plain_call(e) || lit_call_part_read(e)
+}
+
+// lit_call_operands ties the literal operands beside each generic call that e
+// yields to the group k.
+function lit_call_operands(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
+  let (leaves, block) = scoped_leaves(e, s);
+  if block {
+    for v in leaves {
+      st = lit_call_operands(v.value, v.scope, st, k);
+    }
+    return st;
+  }
+  if lit_open_call_arithmetic(e, s) { lit_operands_beside(e, s, st, k) } else { st }
+}
+
+// lit_float_operands_demand gives the float type want to each operand of the
+// arithmetic e, such as `id([2])[0] + 1`. Only integer literals bind e.
+function lit_float_operands_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let k = st.parent.len();
+  st = lit_open_as_float(lit_new(st, lit_no_binding()), [k]);
+  if settled_number(want) {
+    st = lit_fix(st, [k], want);
+  }
+  lit_operands_beside(e, s, lit_call_literals(e, s, st, k), k)
 }
 
 // lit_method_read_demand gives the type want to the literal markers that a
@@ -61598,6 +61685,11 @@ function lit_call_field_local(fa: ast.ExprFieldAccess, s: Scope, st: LitInfer): 
 function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if let ast.ExprCall(c) = e {
     return lit_call_local(c, s, st);
+  }
+  // A read that is a branch value has a group, which the walk of its block gave.
+  let tail = lit_open_tail_id(e, lit_keyed(s, st));
+  if tail >= 0 {
+    return (lit_marker(tail), st, true);
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_call_field_local(fa, s, st);
@@ -62950,6 +63042,14 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   lit_expr(e, s, at)
 }
 
+// lit_demand_beside gives the open operand e the type of the operand other. An
+// open read at the default type does not fix e, because a float can still take
+// the two operands.
+function lit_demand_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let t = check_expr(other, s);
+  if type_eq(t, typeinfo.t_i32()) && lit_integer_read(other, s) { st } else { demand_typed(e, t, s, st) }
+}
+
 // lit_binary infers the operands of b. opened is true when the walk of an outer
 // operator opened the calls that the operands read.
 function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): LitInfer {
@@ -62992,10 +63092,10 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
     return lit_operand(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
   if lo && !ro {
-    return lit_operand(b.right, s, demand_typed(b.left, check_expr(b.right, s), s, rst));
+    return lit_operand(b.right, s, lit_demand_beside(b.left, b.right, s, rst));
   }
   if ro && !lo {
-    return lit_operand(b.left, s, demand_typed(b.right, check_expr(b.left, s), s, rst));
+    return lit_operand(b.left, s, lit_demand_beside(b.right, b.left, s, rst));
   }
   if lo && ro && (open_wide(b.left, s) || open_wide(b.right, s)) {
     rst = demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, rst));
@@ -63344,6 +63444,9 @@ function gcall_linked(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if is_float(want) && lit_open_call_arithmetic(e, s) {
+    return lit_float_operands_demand(e, want, s, st);
+  }
   let (seed, ids, at) = lit_whole_tree_at(e, s, gcall_linked(e, s, st));
   if seed {
     return lit_fix(at, ids, want);
@@ -70031,7 +70134,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       if lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_leaf(x, s)) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
-      nst = lit_call_literals(v.init, s, nst, k);
+      nst = lit_call_operands(v.init, s, lit_call_literals(v.init, s, nst, k), k);
       return (s.bind(v.name, lit_marker(k)), lit_link(nst, ids.append(k)));
     },
     ast.StmtAssign(a) => {
@@ -70256,7 +70359,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   st = lit_free_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if seed {
-    let marked = lit_call_literals(a.value, s, seeded, tk);
+    let marked = lit_call_operands(a.value, s, lit_call_literals(a.value, s, seeded, tk), tk);
     if !typeinfer.is_value_local_name(a.target) {
       return lit_link(marked, lit_not_wide(ids).append(tk));
     }

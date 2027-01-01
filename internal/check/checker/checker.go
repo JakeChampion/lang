@@ -20444,6 +20444,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		// literals of the arguments of the call.
 		switch root := readRoot(x).(type) {
 		case *ast.Call:
+			if isFloat(t) && isInteger(c.numericTypes[x]) && c.openCallRead(x) {
+				c.settleWholeElement(x, t)
+			}
 			if slices.ContainsFunc(root.TypeArgs, openComposite) {
 				c.promoteCallArgs(root)
 			}
@@ -22024,6 +22027,9 @@ func (c *checker) openNumericArg(e ast.Expr) bool {
 			return leaf == e || !c.openNumericArg(leaf)
 		})
 	case *ast.FieldAccess, *ast.Index:
+		if c.openCallRead(x) {
+			return true
+		}
 		parts := c.litReadParts(x)
 		return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.openNumericArg(p) })
 	case *ast.Unary:
@@ -22038,6 +22044,13 @@ func (c *checker) openNumericArg(e ast.Expr) bool {
 		}
 	}
 	return false
+}
+
+// openCallRead reports a read e of a part of a generic call that only literals
+// bind, such as `id([2, 3])[0]`, while the part has no width.
+func (c *checker) openCallRead(e ast.Expr) bool {
+	call, ok := readRoot(e).(*ast.Call)
+	return ok && slices.ContainsFunc(call.TypeArgs, openComposite) && isPolymorphicNumeric(c.numericTypes[e])
 }
 
 func (c *checker) openGenericCall(e ast.Expr) bool {
