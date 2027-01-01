@@ -7915,6 +7915,10 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     }
   }
   if !is_method && name == "map_new" {
+    let written = constructor_type_args(c, 2, s);
+    if written.len() == 2 {
+      return t_map(written[0], written[1]);
+    }
     return t_map(t_unknown(MAP_NEW_KEY), t_unknown(MAP_NEW_VALUE));
   }
   if !is_method && name == "cell_new" {
@@ -8638,16 +8642,18 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
 }
 
 // widen_literal_bindings gives each type parameter that an earlier integer
-// literal bound the wider type of the two literals.
+// literal bound, in an argument or in the receiver, the wider type of the two
+// literals.
 function widen_literal_bindings(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[], tn: TypeNames, w: ArgWalk, types: typeinfo.Type[]): typeinfo.Type[] {
-  if !w.tiers.any((t: i32) => t == INT_LITERAL_TIER) {
+  if !w.tiers.any((t: i32) => t == INT_LITERAL_TIER) && !w.types.any(is_poly_int) {
     return types;
   }
   let (ns, ts) = gc_bind_param(r, at, tparams, tn, [], []);
   for j in 0..ns.len() {
     let k = util.index_of_str(w.names, ns[j]);
-    if k >= 0 && w.tiers[k] == INT_LITERAL_TIER {
-      types = types.with(k, wider_literal(types[k], ts[j]));
+    if k >= 0 && (w.tiers[k] == INT_LITERAL_TIER || is_poly_int(w.types[k])) {
+      let bound = if is_poly_int(w.types[k]) { w.types[k] } else { types[k] };
+      types = types.with(k, wider_literal(bound, ts[j]));
     }
   }
   types
@@ -22750,7 +22756,8 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
     ast.ExprIdent(id) => {
       out = named_callee_diags(c, id, s, out);
       if s.ident_binding(id) < 0 {
-        out = util.append_diags(out, callable_arg_diags(c, free_builtin_sig(id.name, s), s));
+        out = util.append_diags(out, constructor_type_arg_diags(c, id));
+        out = util.append_diags(out, callable_arg_diags(c, constructor_sig(c, id, s), s));
         out = util.append_diags(out, lane_index_diags(id.name, c));
         out = util.append_diags(out, sysreg_name_diags(id.name, c));
         out = util.append_diags(out, display_arg_diags(c, s));
@@ -22782,7 +22789,7 @@ function named_callee_diags(c: ast.ExprCall, id: ast.ExprIdent, s: Scope, out: u
     out = util.append_diags(out, place_assign_diags(c.args[0], c.args[1], c.line, c.col, s));
   }
   if id.name == "cell_new" && c.args.len() == 1 && s.ident_binding(id) < 0 {
-    let cnat = check_expr(c.args[0], s);
+    let cnat = typeinfo.cell_elem(cell_new_type(c, s));
     out = util.append_diags(out, e057_diag(type_label(named_tparams(cnat)), cnat, s, expr_line(c.args[0]), expr_col(c.args[0])));
   }
 
@@ -25998,7 +26005,40 @@ function slice_unchecked_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
   t_unknown("slice_unchecked: first argument must be a string")
 }
 
+// The type arguments that the call c of map_new or cell_new writes, or an empty
+// array when it does not write `count` of them.
+function constructor_type_args(c: ast.ExprCall, count: i32, s: Scope): typeinfo.Type[] {
+  if c.type_args.len() != count {
+    return [];
+  }
+  c.type_args.map((t: string) => type_from_spelling(t, s.type_names()))
+}
+
+// The parameter types of the call c of the builtin id, which has its written
+// type arguments.
+function constructor_sig(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): typeinfo.Type {
+  if id.name == "cell_new" {
+    let written = constructor_type_args(c, 1, s);
+    if written.len() == 1 {
+      return t_func(written, typeinfo.t_cell(written[0]));
+    }
+  }
+  free_builtin_sig(id.name, s)
+}
+
+function constructor_type_arg_diags(c: ast.ExprCall, id: ast.ExprIdent): util.Diag[] {
+  let count = if id.name == "map_new" { 2 } else if id.name == "cell_new" { 1 } else { return []; };
+  if c.type_args.len() == 0 || c.type_args.len() == count {
+    return [];
+  }
+  [dg_at("E040", util.arity_message(id.name, count, c.type_args.len(), "type argument"), c.line, c.col)]
+}
+
 function cell_new_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
+  let written = constructor_type_args(c, 1, s);
+  if written.len() == 1 {
+    return typeinfo.t_cell(written[0]);
+  }
   if c.args.len() != 1 {
     return t_struct("Cell");
   }
@@ -26019,7 +26059,7 @@ function cell_new_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if id.name == "cell_new" && c.args.len() == 1 && !s.known(id.name) {
+      if id.name == "cell_new" && c.args.len() == 1 && c.type_args.len() == 0 && !s.known(id.name) {
         return settles_to(c.args[0], typeinfo.cell_elem(want), s);
       }
     }
@@ -52805,6 +52845,11 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   if args_need_param_types(nargs) {
     nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
   }
+  if let ast.ExprIdent(id) = c.callee {
+    if id.name == "cell_new" && s.ident_binding(id) < 0 {
+      nargs = settle_args_at_params(nargs, constructor_type_args(c, 1, s), s);
+    }
+  }
   nargs = stamped_args(c, nargs, s);
   nargs = display_rewrite(c, nargs, s);
   nargs = settle_shared_literal_typevars(c, nargs, s);
@@ -58118,7 +58163,7 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     return (parts[0], next, true);
   }
   // A literal part never settles an open call beside it (#20655).
-  if !lit_composite(c.args[p]) && !is_struct_lit(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
+  if !is_struct_lit(c.args[p]) && !lit_whole_literal(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(c.args[p], s, st);
@@ -68706,7 +68751,7 @@ function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
 // holds_wide_part takes. The call joins that part with the same part of each
 // other argument. lit_joins_args does this for the receiver of a method.
 function wide_part_call(c: ast.ExprCall): bool {
-  if let ast.ExprIdent(_) = c.callee { c.args.any(holds_wide_part) } else { false }
+  if let ast.ExprIdent(_) = c.callee { c.args.any(reaches_wide_part) } else { false }
 }
 
 // holds_wide_part is true when a part of the composite or variant literal e
@@ -68725,18 +68770,29 @@ function composite_or_payloads(e: ast.Expr): ast.Expr[] {
 }
 
 // reaches_wide_part is true when the value e holds_wide_part, or comes from a
-// call on such a value, such as `id(Some(5000000000))`.
+// call, a field or an index that reads such a value, such as
+// `id(Some(5000000000))` or `Box { v: Some(5000000000) }.v`.
 function reaches_wide_part(e: ast.Expr): bool {
-  if holds_wide_part(e) {
-    return true;
-  }
-  let ast.ExprCall(c) = e else {
-    return false;
-  };
-  if let ast.ExprFieldAccess(fa) = c.callee {
+  if let ast.ExprFieldAccess(fa) = e {
     return reaches_wide_part(fa.obj);
   }
-  !ast.is_value_block(c) && c.args.any(reaches_wide_part)
+  if let ast.ExprIndex(ix) = e {
+    return reaches_wide_part(ix.array);
+  }
+  let parts = composite_parts(e);
+  if let ast.ExprCall(c) = e {
+    if ast.is_value_block(c) {
+      return false;
+    }
+    if !variant_value(e) {
+      if let ast.ExprFieldAccess(fa) = c.callee {
+        return reaches_wide_part(fa.obj);
+      }
+      return c.args.any(reaches_wide_part);
+    }
+    parts = c.args;
+  }
+  parts.any((part: ast.Expr) => wide_int_tree(part) || reaches_wide_part(part))
 }
 
 function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {

@@ -11468,16 +11468,41 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
     return funcs;
   }
   let out: ssasem.Func[] = [];
+  // `lists[k]` is the marked start of each table whose start has the id `ids[k]`.
+  let ids: i32[] = [];
+  let lists: semrecords.Record[][] = [];
   for f in funcs {
     let list = f.records.list;
-    for i in 0..list.len() {
-      if semflat.planned(plan, list[i].ty) {
-        list = list.with(i, semrecords.Record { ...list[i], flat: true });
+    let start = f.records.start;
+    if start.id == 0 {
+      list = marked_flat(plan, list, 0);
+    } else {
+      let k = util.index_of_i32(ids, start.id);
+      if k < 0 {
+        k = ids.len();
+        ids = ids.append(start.id);
+        lists = lists.append(marked_flat(plan, list.slice(0, start.len), 0));
+      }
+      let more = list.slice(start.len, list.len());
+      list = lists[k];
+      if more.len() > 0 {
+        list = marked_flat(plan, list.concat(more), start.len);
       }
     }
     out = out.append(ssasem.Func { ...f, records: semrecords.Records { ...f.records, list: list } });
   }
   out
+}
+
+// `list` with a mark on each record from the place `first` that the plan lays
+// out flat.
+function marked_flat(plan: semflat.Plan, own list: semrecords.Record[], first: i32): semrecords.Record[] {
+  for i in first..list.len() {
+    if semflat.planned(plan, list[i].ty) {
+      list = list.with(i, semrecords.Record { ...list[i], flat: true });
+    }
+  }
+  list
 }
 
 function merge_pure_calls(all: Produced[], names: string[]): Produced[] {

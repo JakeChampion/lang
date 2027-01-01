@@ -4496,6 +4496,8 @@ function main(): i32 { return 0; }
 		{"let-fn-type-gives-lambda-result-missing-return", "function main(): i32 { let f: (i32) => i64 = (x: i32) => { print(\"a\"); }; return 0; }\n", []string{"E052"}},
 		{"let-fn-type-keeps-written-lambda-result", "function main(): i32 { let f: (i32) => i64 = (x: i32): i32 => x; return 0; }\n", []string{"E003"}},
 		{"wide-receiver-takes-an-i32-argument", "enum Opt[T] { Has(T), Non }\nfunction (self: Opt[T]) or(d: T): T { return match self { Has(v) => v, Non => d }; }\nfunction main(): i32 { let q: i32 = 3; print(Has(5000000000).or(q)); return 0; }\n", []string{"E047"}},
+		{"wide-read-takes-an-i32-argument", "enum Opt[T] { Has(T), Non }\nfunction (self: Opt[T]) or(d: T): T { return match self { Has(v) => v, Non => d }; }\nfunction main(): i32 { let q: i32 = 3; print((Has(5000000000), 1).0.or(q)); return 0; }\n", []string{"E047"}},
+		{"wide-read-beside-a-small-literal", "enum Opt[T] { Has(T), Non }\nfunction (self: Opt[T]) or(d: T): T { return match self { Has(v) => v, Non => d }; }\nfunction main(): i32 { print((Has(5000000000), 1).0.or(1)); return 0; }\n", []string{}},
 		{"wide-receiver-beside-a-small-literal", "enum Opt[T] { Has(T), Non }\nfunction (self: Opt[T]) or(d: T): T { return match self { Has(v) => v, Non => d }; }\nfunction main(): i32 { print(Has(5000000000).or(1)); return 0; }\n", []string{}},
 		{"let-fn-type-array-element-takes-the-result-of-its-place", "function main(): i32 { let fs: ((i32) => i64)[] = [(x: i32) => x]; return 0; }\n", nil},
 		{"let-fn-type-array-element-refused-value", "function main(): i32 { let fs: ((i32) => string)[] = [(x: i32) => x]; return 0; }\n", []string{"E002"}},

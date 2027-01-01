@@ -165,6 +165,9 @@ pub const NO_WORD: i32 = 135;
 // before it.
 pub const WHOLE: i32 = 136;
 
+// The light gun in the second port, in the form of gun.fern.
+pub const GUN: i32 = 137;
+
 // The registers of the display that are wider than a byte.
 pub const H_SCROLL: i32 = 48;
 
