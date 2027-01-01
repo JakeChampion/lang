@@ -14916,7 +14916,7 @@ function offset_candidates(f: SFunc): bool {
   }
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == LdAtIns || ins.kind_tag == StAtIns) && ins.args.len() > 0 && marked(sums, ins.args[0]) {
+      if (ins.kind_tag == LdAtIns || ins.kind_tag == StAtIns || is_i32_load(ins)) && ins.args.len() > 0 && marked(sums, ins.args[0]) {
         return true;
       }
     }
@@ -14924,8 +14924,13 @@ function offset_candidates(f: SFunc): bool {
   false
 }
 
+function is_i32_load(ins: SInst): bool {
+  ins.kind_tag == UnaryIns && ins.ir_kind == ir.LoadI32Kind
+}
+
 function offset_access(defs: SInst[], ins: SInst): SInst {
-  if ins.kind_tag != LdAtIns && ins.kind_tag != StAtIns || ins.str != "" || ins.counted || ins.args.len() == 0 || ins.args[0] < 0 {
+  let word = is_i32_load(ins);
+  if !word && (ins.kind_tag != LdAtIns && ins.kind_tag != StAtIns || ins.str != "") || ins.counted || ins.args.len() == 0 || ins.args[0] < 0 {
     return no_inst();
   }
   let at = def_of(defs, ins.args[0]);
@@ -14935,6 +14940,9 @@ function offset_access(defs: SInst[], ins: SInst): SInst {
   let off = ins.imm as i64 + offset_const(defs, at.args[1]);
   if off < ins.imm as i64 || off > 1073741824i64 {
     return no_inst();
+  }
+  if word {
+    return SInst { ...no_inst(), kind_tag: LdAtIns, result: ins.result, args: [at.args[0]], imm: off as i32, str: "i32" };
   }
   SInst { ...ins, args: ins.args.with(0, at.args[0]), imm: off as i32 }
 }

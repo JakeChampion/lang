@@ -2198,3 +2198,4 @@ a_wide_literal_in_a_composite_widens_the_other_arguments 0
 arrays_of_literal_tuples_join_part_by_part 0
 two_instances_of_a_generic_function_have_two_names  0
 read_of_a_generic_call_takes_the_float_of_a_branch 0
+a_string_match_of_many_arms 0

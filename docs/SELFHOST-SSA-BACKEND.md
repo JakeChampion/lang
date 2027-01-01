@@ -630,7 +630,7 @@ emitted, in the order it was admitted:
   code puts `bti j` in front of each branch. An entry with phi moves goes to
   a stub that makes them. An index outside the entries takes the default
   edge. The drop helpers of an enum make the op, and so does a chain of more
-  than four tests of one value against variants or integer constants
+  than four tests of one value against variants, integer constants or strings
   (`chain_from` in `compiler/ssarc.fern`). A match on a boxed enum needs at
   least seven variants for a table (`docs/RC-DESIGN.md`).
 - **A chain of integer tests** (#22587): `chain_from` takes the `==` and `!=`
@@ -644,6 +644,13 @@ emitted, in the order it was admitted:
   (`asmcore.flags_reach`). WebAssembly has no flags, so it compares twice.
   Entries with the same target and no edge work share one stub, so an
   or-pattern stays a switch of two targets, which is one test of a bit.
+- **A chain of string tests** (#22588): `chain_from` takes more than four
+  tests of one string against literals. `text_search` reads the length one
+  time and searches it as an integer. Literals of one length then have a
+  search of the word of four bytes that separates them best. The words that
+  no search read are the last tests. A literal of more than 16 bytes has one
+  call for a full compare in their place. A switch on one byte in place of
+  the word did not make a match of 32 keywords faster.
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the
