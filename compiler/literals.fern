@@ -1,7 +1,12 @@
 import "./ast";
 import "./astbuild";
 
+// settle_int_tree gives the number type tag to the integer literal tree e. A
+// tree with an operator that has no float form stays an integer.
 pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
+  if (tag == "f32" || tag == "f64") && ast.int_literal_tree(e) && !ast.is_unsettled_int_literal(e) {
+    return e;
+  }
   match e {
     ast.ExprNumber(n) => {
       let is_float = n.is_float || tag == "f32" || tag == "f64";

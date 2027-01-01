@@ -1,0 +1,21 @@
+// `%`, a shift and a bit operator give an integer. That integer takes no
+// float type from a declared type or from a value beside it.
+function id[T](a: T): T {
+  a
+}
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let on = true;
+  let a: f64 = 7 % 2;
+  let b: f64 = if on { 2 } else { 7 | 2 };
+  let c = if on { 7 % 2 } else { 2.5 };
+  let d = if on { 2.5 } else { id(1 << 2) };
+  let e = [7, 7 % 2, 2.5];
+  let f = pick(7 % 2, 2.5);
+  let g = if on { Some(7 & 2) } else { Some(2.5) };
+  return 0;
+}
