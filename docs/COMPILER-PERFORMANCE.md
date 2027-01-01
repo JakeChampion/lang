@@ -507,6 +507,7 @@ Later changes on the same program, each with the same output bytes:
 | An array literal of plain values joins with less work | 41,252,240,923 | 40,904,151,771 |
 | A run of small integer literals joins one time | 39,929,110,558 | 39,545,752,051 |
 | A small integer literal in an array settles with no search | 39,866,625,339 | 39,673,124,939 |
+| The pass over the instances takes the folded consts | 32,423,867,725 | 32,282,781,875 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.

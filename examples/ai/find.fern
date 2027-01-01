@@ -1,0 +1,72 @@
+// Finds pictures by words, with a CLIP checkpoint.
+//
+//   find DIR TEXT FILE...
+//
+// DIR has the files of the checkpoint. The tool prints one line for each
+// PNG or JPEG file: its score and its name, with the best file first. The
+// score is 1000 times the cosine of the angle between the row of the text
+// and the row of the picture.
+
+import "core/cmp";
+import "std/ai/files";
+import "std/ai/tensor";
+import "std/filesystem";
+
+const USAGE: string = "usage: find DIR TEXT FILE...";
+
+struct Found { score: f32, file: string }
+
+function row_of(f: files.Finder, file: string): Result[f32[], string] {
+  let Ok(data) = filesystem.read_bytes(file) else {
+    return Err("the tool cannot read " + file);
+  };
+  match f.picture(data) {
+    Ok(row) => {
+      return Ok(row);
+    },
+    Err(e) => {
+      return Err(file + ": " + e.message());
+    }
+  }
+}
+
+function search(dir: string, text: string, names: string[]): Result[Found[], string] {
+  let f = match files.open_finder(dir) {
+    Ok(f) => f,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let want = match f.text(text) {
+    Ok(row) => row,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  let all: Found[] = [];
+  for name in names {
+    let row = row_of(f, name)?;
+    all = all.append(Found { score: tensor.dot(want, 0, row, 0, want.len()), file: name });
+  }
+  Ok(cmp.sort_by(all, (a: Found, b: Found): i32 => if a.score > b.score { -1 } else if a.score < b.score { 1 } else { 0 }))
+}
+
+function main(): i32 {
+  let given = args();
+  if given.len() < 4 {
+    eprint(USAGE);
+    return 2;
+  }
+  match search(given[1], given[2], given.drop(3)) {
+    Ok(all) => {
+      for x in all {
+        print(f"{(x.score * 1000.0f32 + 0.5f32) as i32} {x.file}");
+      }
+      return 0;
+    },
+    Err(why) => {
+      eprint("find: " + why);
+      return 1;
+    }
+  }
+}

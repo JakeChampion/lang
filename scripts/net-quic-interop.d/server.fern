@@ -2,6 +2,7 @@ import "std/filesystem";
 import "std/net";
 import "std/quic/conn";
 import "std/quic/streams";
+import "std/quic/frames";
 import "std/quic/packet";
 import "std/tls/identity";
 import "std/async";
@@ -67,7 +68,7 @@ function shown(step: conn.Conn): conn.Conn {
   cur
 }
 
-function echo(c: conn.Conn, id: i64): conn.Conn {
+function echo(c: conn.Conn, id: frames.StreamId): conn.Conn {
   let Ok(r) = c.read(id) else {
     return c;
   };
@@ -75,7 +76,7 @@ function echo(c: conn.Conn, id: i64): conn.Conn {
     return r.0;
   };
   if r.2 {
-    print(f"fern server: echoed stream {id} to its end");
+    print(f"fern server: echoed stream {id.number} to its end");
   }
   w
 }

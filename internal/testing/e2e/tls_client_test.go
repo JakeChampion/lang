@@ -33,6 +33,8 @@ import (
 func TestTLSClientAgainstGo(t *testing.T) {
 	bin := buildFernCLI(t)
 	w := startTLSWorld(t)
+	// More than the window of a stream, so the client must open it again.
+	w.big = 4500000
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "tls_client.fern")
 	if err := os.WriteFile(srcPath, []byte(w.source(time.Minute)), 0o644); err != nil {
@@ -60,6 +62,7 @@ func TestTLSClientAgainstGo(t *testing.T) {
 
 func TestTLSClientAgainstGoInterp(t *testing.T) {
 	w := startTLSWorld(t)
+	w.big = 100000
 	p := filepath.Join(t.TempDir(), "tls_client.fern")
 	// The interpreter executes cryptographic arithmetic as Fern operations.
 	// Give interop requests a separate budget from the native clients.
@@ -79,6 +82,7 @@ type tlsWorld struct {
 	caFile, clientCert, clientKey       string
 	main, retry, rsa, ed, bad, echo, px int
 	mtls, h2                            int
+	big                                 int
 	tls12ec, tls12rsa, tls12chacha      int
 	greet, early, cut, sink             int
 	mainConns, h2Conns, sunk            atomic.Int64
@@ -154,7 +158,7 @@ func (w *tlsWorld) source(total time.Duration) string {
 		"@TOTAL@", strconv.Itoa(int(total/time.Second)),
 		"@MAIN@", strconv.Itoa(w.main), "@RETRY@", strconv.Itoa(w.retry), "@RSA@", strconv.Itoa(w.rsa),
 		"@ED@", strconv.Itoa(w.ed), "@BAD@", strconv.Itoa(w.bad), "@ECHO@", strconv.Itoa(w.echo), "@PROXY@", strconv.Itoa(w.px),
-		"@MTLS@", strconv.Itoa(w.mtls), "@CLIENT_CERT@", w.clientCert, "@CLIENT_KEY@", w.clientKey, "@H2@", strconv.Itoa(w.h2),
+		"@MTLS@", strconv.Itoa(w.mtls), "@CLIENT_CERT@", w.clientCert, "@CLIENT_KEY@", w.clientKey, "@H2@", strconv.Itoa(w.h2), "@BIG@", strconv.Itoa(w.big),
 		"@TLS12EC@", strconv.Itoa(w.tls12ec), "@TLS12RSA@", strconv.Itoa(w.tls12rsa), "@TLS12CHACHA@", strconv.Itoa(w.tls12chacha),
 		"@GREET@", strconv.Itoa(w.greet), "@EARLY@", strconv.Itoa(w.early), "@CUT@", strconv.Itoa(w.cut), "@SINK@", strconv.Itoa(w.sink),
 	).Replace(tlsClientSource)
@@ -507,6 +511,13 @@ function cut(roots: verify.Roots): string {
   return "";
 }
 
+function sized(name: string, r: Result[HttpResponse, fetch.FetchError]): () {
+  print(name + ": " + match r {
+    Ok(resp) => resp.status.to_string() + " bytes=" + resp.body_bytes().len().to_string(),
+    Err(e) => "error " + e.message(),
+  });
+}
+
 function main(): i32 {
   let tr: fetch.Sockets = fetch.sockets();
   show("first", fetch.send_on(tr, interop_get("https://localhost:@MAIN@/a"), proxies("")));
@@ -530,12 +541,15 @@ function main(): i32 {
   show("h2 again", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/l").with_body(BodyText("body-bytes")), proxies("")));
   show("h2 file", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/m").with_body(BodyFile(upload_file())), proxies("")));
   opened("open over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/q"), proxies("")));
-  counted("open big over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
+  counted("open big over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big?n=@BIG@"), proxies("")));
   opened("open beside h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/s").with_http1(), proxies("")));
   show("h2 kept", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/r"), proxies("")));
-  left("open left over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
+  left("open left over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big?n=@BIG@"), proxies("")));
   show("after left", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/t"), proxies("")));
   fetch.close_idle(over_h2);
+  let large: fetch.Sockets = fetch.sockets();
+  sized("h2 large", fetch.send_on(large, interop_get("https://localhost:@H2@/big?n=@BIG@").with_limits(http.HttpLimits { ...http.limits(), body: @BIG@ }), proxies("")));
+  sized("h2 over the limit", fetch.send_on(large, interop_get("https://localhost:@H2@/big?n=@BIG@").with_limits(http.HttpLimits { ...http.limits(), body: @BIG@ - 1 }), proxies("")));
   match (verify.system_roots()) {
     Some(roots) => {
       print("TLS 1.3 only: " + tls13_only(roots));
@@ -584,11 +598,13 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 		"h2 again: 200 /l HTTP/2.0 h2 body=10 x-fern=-",
 		"h2 file: 200 /m HTTP/2.0 h2 body=300000 x-fern=-",
 		"open over h2: 200 /q HTTP/2.0 h2 body=0 x-fern=-",
-		"open big over h2: 200 bytes=300000 pieces>1=true",
+		"open big over h2: 200 bytes=" + strconv.Itoa(w.big) + " pieces>1=true",
 		"open beside h2: 200 /s HTTP/1.1 http/1.1 body=0 x-fern=-",
 		"h2 kept: 200 /r HTTP/2.0 h2 body=0 x-fern=-",
 		"open left over h2: 200 true true",
 		"after left: 200 /t HTTP/1.1 http/1.1 body=0 x-fern=-",
+		"h2 large: 200 bytes=" + strconv.Itoa(w.big),
+		"h2 over the limit: error response body past its limit",
 		"TLS 1.3 only: tls handshake: the peer sent alert 70",
 		"given: " + ok("/h", "X25519MLKEM768"),
 		"none: error TLS: the peer's certificate is not trusted: tls verify: no path from the certificate reaches a trusted root",
@@ -611,10 +627,11 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 	if n := w.sunk.Swap(0); n != 262144 {
 		t.Errorf("the sink server read %d bytes, want 262144", n)
 	}
-	// One for HTTP/2, and one for the request for HTTP/1.1. The request after
+	// One for HTTP/2, one for the large bodies, and one for the request for
+	// HTTP/1.1. The request after
 	// the response that the client closed takes the idle HTTP/1.1 connection.
-	if n := w.h2Conns.Swap(0); n != 2 {
-		t.Errorf("the HTTP/2 server took %d connections, want 2", n)
+	if n := w.h2Conns.Swap(0); n != 3 {
+		t.Errorf("the HTTP/2 server took %d connections, want 3", n)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -658,8 +675,8 @@ func serveTLSH2(t *testing.T, cert tls.Certificate, state func(net.Conn, http.Co
 			fern = "-"
 		}
 		if r.URL.Path == "/big" {
-			// More than the window of a stream, so the client must open it again.
-			rw.Write(bytes.Repeat([]byte{'b'}, 300000))
+			n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+			rw.Write(bytes.Repeat([]byte{'b'}, n))
 			return
 		}
 		fmt.Fprintf(rw, "%s %s %s body=%d x-fern=%s", r.URL.Path, r.Proto, r.TLS.NegotiatedProtocol, len(body), fern)

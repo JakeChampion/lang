@@ -1,0 +1,27 @@
+import "./kinds";
+
+pub function bad(): IoError {
+  Other("x", "y", 5)
+}
+
+pub function kind(): kinds.Kind {
+  Other("k")
+}
+
+pub function show(e: IoError): string {
+  match e {
+    Other(a, b, c) => a,
+    _ => "rest",
+  }
+}
+
+pub function show_kind(k: kinds.Kind): string {
+  match k {
+    Other(a) => a,
+    This => "this",
+  }
+}
+
+pub function pick(c: bool): IoError {
+  if c { Other("p", "q", 1) } else { Other("r", "s", 2) }
+}

@@ -103,6 +103,14 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
       }
     }
   }
+  if (req.path == "/large" || req.path == "/over") {
+    let limit = if req.path == "/large" { 3000000 } else { 2999999 };
+    let large = fetch.get("https://8.8.8.8:" + plat.env("UP_PORT").unwrap_or("") + "/large").with_limits(http.HttpLimits { ...http.limits(), body: limit });
+    return http.ok(match plat.http(large) {
+      Ok(resp) => "bytes " + resp.body_bytes().len().to_string(),
+      Err(e) => e.message(),
+    });
+  }
   let host: string = "";
   match (req.headers.get("host")) {
     Some(h) => {
@@ -468,6 +476,10 @@ func (w *serveH2World) driveShared(t *testing.T, cmd *exec.Cmd) {
 			held.Add(1)
 			<-release
 		}
+		if r.URL.Path == "/large" {
+			rw.Write(make([]byte, 3000000))
+			return
+		}
 		fmt.Fprintf(rw, "%s", r.Proto)
 	}))
 	up.EnableHTTP2 = true
@@ -524,14 +536,17 @@ func (w *serveH2World) driveShared(t *testing.T, cmd *exec.Cmd) {
 			t.Fatalf("held request answered %q, want \"up 200 HTTP/2.0\"\nserver stderr:\n%s", got, stderr)
 		}
 	}
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Get("http://" + addr + "/up")
-	if err != nil {
-		t.Fatalf("GET /up after the release: %v", err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if string(body) != "up 200 HTTP/2.0" || conns.Load() != 1 {
-		t.Fatalf("after the release: %q on %d upstream connections, want \"up 200 HTTP/2.0\" on 1", body, conns.Load())
+	// A response over the limit of its request leaves the connection open.
+	for _, c := range [][2]string{{"/large", "bytes 3000000"}, {"/over", "response body past its limit"}, {"/up", "up 200 HTTP/2.0"}} {
+		resp, err := (&http.Client{Timeout: 30 * time.Second}).Get("http://" + addr + c[0])
+		if err != nil {
+			t.Fatalf("GET %s after the release: %v", c[0], err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if string(body) != c[1] || conns.Load() != 1 {
+			t.Fatalf("GET %s after the release: %q on %d upstream connections, want %q on 1", c[0], body, conns.Load(), c[1])
+		}
 	}
 }
 

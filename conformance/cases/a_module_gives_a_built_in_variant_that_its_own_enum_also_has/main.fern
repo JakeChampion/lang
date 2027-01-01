@@ -1,0 +1,11 @@
+// A module that is not the entry module gives a variant of a built-in enum,
+// and an enum that it imports has a variant of the same name.
+import "./lib";
+
+function main(): i32 {
+  print(lib.show(lib.bad()));
+  print(lib.show_kind(lib.kind()));
+  print(lib.show(lib.pick(true)));
+  print(lib.show(lib.pick(false)));
+  0
+}

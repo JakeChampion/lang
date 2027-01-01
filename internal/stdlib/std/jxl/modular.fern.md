@@ -266,8 +266,8 @@ function log2(v: i64): i32 {
 }
 
 @inline
-function weight(s: Weighted, k: i32, n: i32, ne: i32, nw: i32): i64 {
-  let e = s.errors[n + k] as i64 + s.errors[ne + k] as i64 + s.errors[nw + k] as i64 & 4294967295i64;
+function weight(s: Weighted, k: i32, sum: i32): i64 {
+  let e = sum as i64 & 4294967295i64;
   let shift = (log2(e + 1i64) - 5).max(0) as i64;
   4i64 + (s.w[k] * s.inverse[(e >> shift) as i32] >> shift)
 }
@@ -286,10 +286,11 @@ function weigh(own s: Weighted, x: i32, y: i32, top: i32, left: i32, topright: i
   let n = up + 5 * x;
   let ne = if x + 1 < s.width { n + 5 } else { n };
   let nw = if x > 0 { n - 5 } else { n };
-  let w0 = weight(s, 0, n, ne, nw);
-  let w1 = weight(s, 1, n, ne, nw);
-  let w2 = weight(s, 2, n, ne, nw);
-  let w3 = weight(s, 3, n, ne, nw);
+  let near = __i32x4_load_elems(s.errors, n) + __i32x4_load_elems(s.errors, ne) + __i32x4_load_elems(s.errors, nw);
+  let w0 = weight(s, 0, __i32x4_lane(near, 0));
+  let w1 = weight(s, 1, __i32x4_lane(near, 1));
+  let w2 = weight(s, 2, __i32x4_lane(near, 2));
+  let w3 = weight(s, 3, __i32x4_lane(near, 3));
   let north = top as i64 << 3i64;
   let west = left as i64 << 3i64;
   let east = topright as i64 << 3i64;
@@ -332,9 +333,11 @@ function learned(own s: Weighted, value: i32, x: i32, y: i32): Weighted {
   let c = miss(s.c, v);
   let d = miss(s.d, v);
   let e = s.errors;
+  let now = __i32x4_of(a, b, c, d);
+  let sums = __i32x4_load_elems(e, next) + now;
   Weighted {
     ...s,
-    errors: e.with(at, a).with(at + 1, b).with(at + 2, c).with(at + 3, d).with(at + 4, (s.sum - v) as i32).with(next, e[next] + a).with(next + 1, e[next + 1] + b).with(next + 2, e[next + 2] + c).with(next + 3, e[next + 3] + d),
+    errors: __i32x4_with_elems(__i32x4_with_elems(e, at, now), next, sums).with(at + 4, (s.sum - v) as i32),
   }
 }
 ```
@@ -486,6 +489,68 @@ function with_near(own p: i32[], n: Near, x: i32, before: i32): i32[] {
   p.with(3, x).with(4, n.top.abs()).with(5, n.left.abs()).with(6, n.top).with(7, n.left).with(8, n.left - before).with(9, n.left + n.top - n.topleft).with(10, n.left - n.topleft).with(11, n.topleft - n.top).with(12, n.top - n.topright).with(13, n.top - n.toptop).with(14, n.left - n.leftleft)
 }
 
+// The property of all the decisions of a tree. It is -1 when they have
+// different ones, or a value that a table does not have.
+function only_property(nodes: [i32]): i32 {
+  let p = nodes[0];
+  for i in 0..nodes.len() / 4 {
+    let at = 4 * i;
+    if nodes[at] >= 0 && (nodes[at] != p || nodes[at + 1] < -MOST_ENTRY || nodes[at + 1] > MOST_ENTRY - 2) {
+      return -1;
+    }
+  }
+  p
+}
+
+// The table has a leaf for each value of a property from `-MOST_ENTRY` to
+// `MOST_ENTRY - 1`. A value outside has the leaf of the nearest one.
+const MOST_ENTRY: i32 = 512;
+
+function leaves_of(nodes: [i32]): i32[] {
+  let out = __alloc_i32(2 * MOST_ENTRY);
+  for v in 0..2 * MOST_ENTRY {
+    let at = 0;
+    while nodes[at] >= 0 {
+      at = if v - MOST_ENTRY > nodes[at + 1] { nodes[at + 2] } else { nodes[at + 3] };
+    }
+    out = out.with(v, at);
+  }
+  out
+}
+
+// The samples of a channel whose tree reads only one property: the largest
+// error of the weighted predictor when `by_error` is true, or the sum of the
+// sample to the left and the one above less the one between them.
+function table_samples(own s: entropy.In, data: [u8], c: entropy.Codes, f: Flat, leaves: [i32], by_error: bool, header: Weights, w: i32, h: i32): (i32[], entropy.In) {
+  let nodes = f.nodes;
+  let px = __alloc_i32(w * h);
+  let state = weighted(header, w);
+  let cur = s;
+  let at = 0;
+  for y in 0..h {
+    for x in 0..w {
+      let n = near(px, at, x, y, w);
+      if f.weighted {
+        state = weigh(state, x, y, n.top, n.left, n.topright, n.topleft, n.toptop);
+      }
+      let p = if by_error { state.worst } else { n.left + n.top - n.topleft };
+      let leaf = leaves[p.max(-MOST_ENTRY).min(MOST_ENTRY - 1) + MOST_ENTRY];
+      let g = guess(-1 - nodes[leaf], n, state.sum);
+      cur = entropy.read(cur, data, c, nodes[leaf + 1]);
+      let v = entropy.signed(cur.v) * nodes[leaf + 3] + nodes[leaf + 2] + g;
+      px = px.with(at, v);
+      at += 1;
+      if f.weighted {
+        state = learned(state, v, x, y);
+      }
+    }
+    if entropy.failed(cur) {
+      return (px, entropy.spoiled(cur));
+    }
+  }
+  (px, cur)
+}
+
 function samples(own s: entropy.In, data: [u8], c: entropy.Codes, tree: Tree, header: Weights, list: [Channel], k: i32, group: i32): (i32[], entropy.In) {
   let f = flat_tree(tree, c.map, k, group);
   let w = list[k].w;
@@ -493,6 +558,10 @@ function samples(own s: entropy.In, data: [u8], c: entropy.Codes, tree: Tree, he
   let nodes = f.nodes;
   if nodes.len() == 4 && !f.weighted {
     return plain_samples(s, data, c, nodes, w, h);
+  }
+  let p = only_property(nodes);
+  if p == 9 || p == 15 {
+    return table_samples(s, data, c, f, leaves_of(nodes), p == 15, header, w, h);
   }
   tree_samples(s, data, c, f, header, list, k, group)
 }

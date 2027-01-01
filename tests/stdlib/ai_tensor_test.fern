@@ -1,5 +1,6 @@
 // Tests of std/ai/tensor against the values of NumPy in
 // ai_tensor_vectors.fern, and the error of each wrong shape.
+import "core/cmp";
 import "std/ai/tensor";
 import "std/f32";
 import "std/result";
@@ -538,6 +539,24 @@ function test_blocks_of(): test.TestOutcome {
   test.assert_eq(head.join(" ") + " " + bytes.len().to_string() + " " + text.join(" ") + " " + why(tensor.blocks_of(values(33, 1))), "0 60 127 129 1 255 0 0 1 255 340 true true false false false false tensor: blocks_of: the number of values is not a multiple of 32")
 }
 
+// `in_blocks` gives the blocks of `blocks_of`, for `f32` values and for
+// halves. A tensor that cannot be in blocks stays as it is.
+function test_in_blocks(): test.TestOutcome {
+  let v = values(5 * 64, 23);
+  let want = tensor.blocks_of(v).unwrap_or([]);
+  let known = tensor.of([5, 64], v).in_blocks();
+  let halves: u8[] = [];
+  for i in 0..2 * 32 {
+    // 1 and -2 as BF16.
+    halves = if i % 2 == 0 { halves.append(128u8).append(63u8) } else { halves.append(0u8).append(192u8) };
+  }
+  let small = tensor.of_half([2, 32], halves).in_blocks();
+  let again = known.in_blocks();
+  let row = tensor.of([320], v).in_blocks();
+  let odd = tensor.of([8, 40], v).in_blocks();
+  test.assert_eq(f"{known.blocks == want && known.is_matrix(5, 64)} {small.blocks.len()} {(small.at(0) - 1.0f32).abs() < 0.01f32} {(small.at(63) + 2.0f32).abs() < 0.01f32} {again.blocks == want} {row.blocks.len()} {odd.blocks.len()}", "true 68 true true true 0 0")
+}
+
 // The largest difference that the steps of the input can make for the
 // row `row` of `x` and the row `o` of the matrix `w` of blocks. A value is
 // at most half a step from its byte, and the step as an F16 value is at
@@ -804,6 +823,7 @@ function main(): i32 {
   r = r.it("the shape of a matrix of F16 values in a file", test_narrow_shape);
   r = r.it("the f32 value of an F16 value", test_half_value);
   r = r.it("blocks_of gives the scale and the bytes of each block", test_blocks_of);
+  r = r.it("in_blocks puts a matrix of any type in blocks", test_in_blocks);
   r = r.it("blocks_of gives the bytes of the plain steps", test_blocks_plain);
   r = r.it("a matrix of blocks gives the rows of its values within the bound", test_blocks_matrix);
   r = r.it("a matrix of blocks reads each byte value and an input that is not a number", test_blocks_ends);

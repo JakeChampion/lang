@@ -2035,7 +2035,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
       }
       if pv.elems.len() > 0 {
         let tuple = print_tuple_elems(pv.elems);
-        return if pv.type_name.len() == 0 { tuple } else { head + "(" + tuple + ")" };
+        return if pv.type_name.len() == 0 { head + tuple } else { head + "(" + tuple + ")" };
       }
       if pv.binding.len() == 0 {
         if always_parens && !pv.type_name.contains(".") {
@@ -3503,9 +3503,6 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
       out += "own ";
     }
     out += m.ret_type;
-  }
-  if m.body.len() == 0 {
-    return (out + ";\n", pf);
   }
   let (clauses, written, cf) = print_clauses(drop_prelude(m.body, prelude), 1, pf);
   let (body, g) = print_body(written, gives_value(m.ret_type), 1, cf);

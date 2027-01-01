@@ -6579,9 +6579,9 @@ function emit_ir_runtime_part_8(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq %rsp, %rbp\n");
     s = s.write("    pushq %rbx\n");
     s = s.write("    pushq %r12\n");
-    s = s.write("    movq %rdi, %rbx\n");
-    s = s.write("    cmpq $16, %rbx\n");
-    s = s.write("    jae .Lbufnew_cap\n");
+    s = s.write("    movl %edi, %ebx\n");
+    s = s.write("    cmpl $16, %ebx\n");
+    s = s.write("    jge .Lbufnew_cap\n");
     s = s.write("    movq $16, %rbx\n");
     s = s.write(".Lbufnew_cap:\n");
     s = s.write("    movq $32, %rdi\n");

@@ -5,8 +5,10 @@
 import "std/filesystem";
 import "core/cmp";
 import "core/iter";
+import "std/ai/install";
 import "std/android";
 import "std/android/draw";
+import "std/android/folder";
 import "std/android/photos";
 import "std/android/ui";
 import "std/array";
@@ -14,6 +16,7 @@ import "std/f64";
 import "std/i32";
 import "std/i64";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/tz";
@@ -23,9 +26,19 @@ import "../zoom";
 import "./days";
 import "./edit";
 import "./picture";
+import "./places";
+import "./rows";
+import "./search";
+import "./store";
+import "./world";
 
 // What the program asks of the phone. `small` gives a picture of at most
 // some pixels each way, and `whole` gives one with at most some pixels.
+// `cache` is the directory of the small pictures, or "" for none. `browse`
+// opens an address in the browser. `pick` shows the picker of files, and
+// `open_file` gives a descriptor of the file that the person chose. `world`
+// gives the file of the map. `places` is true when the app can read the
+// places of the photos, and `ask_places` asks for that.
 pub struct Device {
   access: () => photos.Access,
   ask: () => (),
@@ -38,6 +51,13 @@ pub struct Device {
   show: (photos.Item) => bool,
   trash: (photos.Item[]) => bool,
   save: (string, u8[]) => bool,
+  browse: (string) => bool,
+  pick: () => bool,
+  open_file: (string) => Option[i32],
+  world: () => u8[],
+  places: () => bool,
+  ask_places: () => (),
+  cache: string,
   today: () => i32,
   zone: tz.Zone,
 }
@@ -69,7 +89,7 @@ pub const FOLDER: string = "Pictures/Fern Photos";
 // The bytes of the small pictures that the program keeps.
 const SMALL_BYTES: i32 = 100663296;
 
-pub enum Page { Days, Albums, Album(string), One(i64) }
+pub enum Page { Days, Albums, Map, Search, Album(string), Place(i32), One(i64) }
 
 pub struct Album { folder: string, name: string, count: i32, first: i32 }
 
@@ -84,7 +104,7 @@ pub struct Draft { edit: edit.Edit, base: draw.Image, draft: draw.Image, made: i
 pub struct Copy { item: photos.Item, edit: edit.Edit, image: Option[draw.Image] }
 
 // What the program asks of the device after an update.
-pub enum Want { Nothing, Ask, Share(photos.Item[]), Show(photos.Item), Trash(photos.Item[]), Save(photos.Item, u8[]) }
+pub enum Want { Nothing, Ask, Share(photos.Item[]), Show(photos.Item), Trash(photos.Item[]), Save(photos.Item, u8[]), Browse(string), Pick, Take(string), OpenMap, AskPlaces }
 
 // `items` and `days` are the photos that show, and `coming` has those of a
 // reading that did not end. `shown` has the indexes of the photos of the
@@ -122,11 +142,14 @@ pub struct Model {
   copy_start: Option[Copy],
   want: Want,
   note: string,
+  search: search.State,
+  map: places.State,
 }
 
 pub enum Msg {
   Tick,
   Resumed,
+  Paused,
   Cells(i32, i32),
   Range(i32, i32),
   Made(photos.Item[], Option[draw.Image][]),
@@ -151,9 +174,18 @@ pub enum Msg {
   Frame(ui.Finger[], f64, f64),
   Save,
   MadeCopy(photos.Item, u8[]),
+  Trimmed,
+  Seek(search.Msg),
+  Get(string),
+  Choose,
+  Chosen(string),
+  OnMap(places.Msg),
+  OpenPlace(i32),
+  AskPlaces,
 }
 
-pub function start(): Model {
+// `dir` is the directory for the places of the photos.
+pub function start(kit: search.Kit, dir: string): Model {
   Model {
     access: photos.Nothing,
     look: true,
@@ -187,6 +219,8 @@ pub function start(): Model {
     copy_start: None,
     want: Nothing,
     note: "",
+    search: search.start(kit),
+    map: places.start(dir),
   }
 }
 
@@ -216,8 +250,38 @@ function indexes(m: Model, page: Page): i32[] {
   let all = (0..m.items.len()).collect();
   match page {
     Album(folder) => all.filter((i: i32): bool => m.items[i].folder() == folder),
-    Days | Albums | One(_) => all,
+    Search => found(m),
+    Place(city) => all.filter(in_place(m, city)),
+    Days | Albums | Map | One(_) => all,
   }
+}
+
+// The places of the photos that the search found, the best first.
+function found(m: Model): i32[] {
+  let at: Map[i64, i32] = Map { };
+  for i in 0..m.items.len() {
+    at = at.insert(m.items[i].id, i);
+  }
+  let out: i32[] = [];
+  for id in m.search.found {
+    if let Some(i) = at.get(id) {
+      out = out.append(i);
+    }
+  }
+  out
+}
+
+// Tells whether the photo with an index is in the group of a city.
+function in_place(m: Model, city: i32): (i32) => bool {
+  let ids: Map[i64, bool] = Map { };
+  for id in m.map.group(city).map((g: places.Group): i64[] => g.ids).unwrap_or([]) {
+    ids = ids.insert(id, true);
+  }
+  (i: i32): bool => ids.get(m.items[i].id).is_some()
+}
+
+function shelf_of(m: Model, shown: i32[]): days.Shelf {
+  if let Search = m.pages.top() { days.plain(shown.len(), m.cols) } else { days.shelf(shown.map((i: i32): i32 => m.days[i]), m.cols) }
 }
 
 // `m` with the rows of its page. The page of one photo keeps the rows of
@@ -227,13 +291,13 @@ function arranged(m: Model): Model {
     return m;
   }
   let shown = indexes(m, m.pages.top());
-  Model { ...m, shown: shown, shelf: days.shelf(shown.map((i: i32): i32 => m.days[i]), m.cols), from: 0, to: 0 }
+  Model { ...m, shown: shown, shelf: shelf_of(m, shown), from: 0, to: 0 }
 }
 
 // `m` with the photos `items`, the newest first.
 function filled(m: Model, items: photos.Item[], zone: tz.Zone): Model {
   let sorted = cmp.sort_by(items, (a: photos.Item, b: photos.Item): i32 => if a.taken > b.taken { -1 } else if a.taken < b.taken { 1 } else { 0 });
-  let next = Model { ...m, items: sorted, days: sorted.map((i: photos.Item): i32 => days.day_of(i.taken, zone)), albums: albums_of(sorted) };
+  let next = Model { ...m, search: search.State { ...m.search, at: 0 }, map: m.map.relisted(), items: sorted, days: sorted.map((i: photos.Item): i32 => days.day_of(i.taken, zone)), albums: albums_of(sorted) };
   still_there(m, next)
 }
 
@@ -285,7 +349,7 @@ function shown_one(m: Model, k: i32): Model {
 
 // Only the decoder of Android reads `i`.
 function hard(m: Model, i: photos.Item): bool {
-  i.is_video() || !["image/jpeg", "image/png", "image/webp", "image/gif"].contains(i.mime) || m.hard.contains(i.id)
+  i.is_video() || !["image/jpeg", "image/png", "image/webp", "image/gif", "image/jxl"].contains(i.mime) || m.hard.contains(i.id)
 }
 
 pub function small_of(m: Model, id: i64): Option[draw.Image] {
@@ -297,12 +361,25 @@ pub function small_of(m: Model, id: i64): Option[draw.Image] {
   None
 }
 
+// The newest photo of `g`, when it is still there.
+function first_of(m: Model, g: places.Group): Option[photos.Item] {
+  m.items.find((i: photos.Item): bool => i.id == g.ids[0])
+}
+
 // The photos of the rows from `from` to `to` of the page.
 function in_rows(m: Model, from: i32, to: i32): photos.Item[] {
   let out: photos.Item[] = [];
   if let Albums = m.pages.top() {
     for a in m.albums.drop(from * album_cols(m)).take((to - from) * album_cols(m)) {
       out = out.append(m.items[a.first]);
+    }
+    return out;
+  }
+  if let Map = m.pages.top() {
+    for g in m.map.shown().drop(from).take(to - from) {
+      if let Some(i) = first_of(m, g) {
+        out = out.append(i);
+      }
     }
     return out;
   }
@@ -416,7 +493,7 @@ function gone_back(m: Model): Model {
   let popped = Model { ...m, pages: m.pages.pop(), whole: None, note: "" };
   match m.pages.top() {
     One(_) => popped,
-    Days | Albums | Album(_) => arranged(popped),
+    Days | Albums | Map | Search | Album(_) | Place(_) => arranged(popped),
   }
 }
 
@@ -524,6 +601,36 @@ pub function copy_name(name: string): string {
   stem + "_edit.jpg"
 }
 
+// `m` after a message of the search.
+function sought(m: Model, msg: search.Msg): Model {
+  let hard = if let search.Indexed(Ok((_, ids))) = msg { ids } else { [] };
+  let next = Model { ...m, search: search.acted(m.search, msg), hard: m.hard.concat(hard) };
+  match m.pages.top() {
+    Search => if next.search.found == m.search.found { next } else { arranged(next) },
+    Days | Albums | Map | Album(_) | Place(_) | One(_) => next,
+  }
+}
+
+// `m` with the next photos for the search, when no small picture is in work.
+function searched(m: Model): Model {
+  if m.reading || m.running > 0 || m.side == 0 { m } else { Model { ...m, search: search.next(m.search, m.items) } }
+}
+
+// `m` with the next jobs of the map.
+function mapped(m: Model): Model {
+  if m.reading { m } else { Model { ...m, map: places.next(m.map, m.items) } }
+}
+
+// The page of the tab `i`. The map needs its file from the device.
+function tabbed(m: Model, i: i32): Model {
+  let next = turned(m, ui.nav([Days, Albums, Map, Search][i]));
+  if i == MAP && !m.map.open { asked(next, OpenMap) } else { next }
+}
+
+function awake(m: Model, on: bool): Model {
+  Model { ...m, search: search.State { ...m.search, awake: on } }
+}
+
 function asked(m: Model, want: Want): Model {
   Model { ...m, want: want, note: "" }
 }
@@ -531,13 +638,14 @@ function asked(m: Model, want: Want): Model {
 // fern-lint: allow cyclomatic-complexity
 function acted(m: Model, msg: Msg): Model {
   match msg {
-    Tick => m,
-    Resumed => Model { ...m, look: true },
+    Tick | Trimmed => m,
+    Resumed => Model { ...awake(m, true), look: true },
+    Paused => awake(m, false),
     Cells(cols, side) => arranged(Model { ...m, cols: cols, side: side, small: if side == m.side { m.small } else { [] } }),
     Range(from, to) => Model { ...m, from: from, to: to },
     Made(items, images) => made(m, items, images),
     MadeWhole(item, image) => whole_made(m, item, image),
-    Tab(i) => turned(m, ui.nav(if i == 0 { Days } else { Albums })),
+    Tab(i) => tabbed(m, i),
     OpenAlbum(folder) => turned(m, ui.nav(Albums).push(Album(folder))),
     Tap(k) => if m.picked.len() > 0 { pick(m, k, k + 1) } else { shown_one(m, k) },
     Hold(k) => pick(m, k, k + 1),
@@ -552,11 +660,18 @@ function acted(m: Model, msg: Msg): Model {
     Save => saving(m),
     MadeCopy(item, file) => asked(m, Save(item, file)),
     Play => if let Some(item) = one(m) { asked(m, Show(item)) } else { m },
+    Seek(what) => sought(m, what),
+    Get(address) => asked(m, Browse(address)),
+    Choose => asked(m, Pick),
+    Chosen(address) => asked(m, Take(address)),
+    OnMap(what) => Model { ...m, map: places.acted(m.map, what) },
+    OpenPlace(city) => turned(m, m.pages.push(Place(city))),
+    AskPlaces => asked(m, AskPlaces),
   }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  supplied(acted(Model { ...m, start: [], whole_start: None, copy_start: m.copy_next, copy_next: None }, msg))
+  mapped(searched(supplied(acted(Model { ...m, search: search.stepped(m.search), map: places.State { ...m.map, jobs: [] }, start: [], whole_start: None, copy_start: m.copy_next, copy_next: None }, msg))))
 }
 
 // --- the device
@@ -577,6 +692,14 @@ function performed(m: Model, d: Device): Model {
     Show(item) => said(next, d.show(item), "No app can play this video."),
     Trash(items) => said(next, d.trash(items), "Android does not move these files to the trash."),
     Save(item, file) => saved(next, d, item, file),
+    Browse(address) => said(next, d.browse(address), "No app can open this address."),
+    Pick => said(next, d.pick(), "Android shows no picker of files."),
+    Take(address) => took(next, d.open_file(address)),
+    OpenMap => Model { ...next, map: places.State { ...next.map, open: true, data: d.world(), allowed: d.places() } },
+    AskPlaces => {
+      d.ask_places();
+      next
+    },
   }
 }
 
@@ -588,6 +711,14 @@ function saved(m: Model, d: Device, item: photos.Item, file: u8[]): Model {
   }
   let draft = m.draft.map((was: Draft): Draft => Draft { ...was, saving: false });
   Model { ...m, draft: draft, note: "The app did not save the copy." }
+}
+
+// Gives the file that the person chose to a worker.
+function took(m: Model, file: Option[i32]): Model {
+  match file {
+    Some(fd) => Model { ...m, search: search.queued(search.State { ...m.search, copying: true, note: "" }, search.Take(fd)) },
+    None => Model { ...m, note: "The app could not read the file." },
+  }
 }
 
 // The pixels of a photo that only Android reads, for its copy.
@@ -603,7 +734,7 @@ function decoded_copy(m: Model, d: Device, copy: Copy): Model {
 function looked(m: Model, d: Device): Model {
   let access = d.access();
   let seen = d.generation();
-  let next = Model { ...m, look: false, access: access, today: d.today() };
+  let next = Model { ...m, look: false, access: access, today: d.today(), map: places.State { ...m.map, allowed: d.places() } };
   if seen == m.seen && same_access(access, m.access) {
     return next;
   }
@@ -651,7 +782,7 @@ pub function effects(own m: Model, d: Device): own Model {
   if let Some(item) = next_hard(next) {
     return kept(next, Shot { id: item.id, image: d.small(item, next.side).unwrap_or(empty()) });
   }
-  next
+  Model { ...next, search: search.gathered(next.search, (i: photos.Item): bool => hard(next, i), (i: photos.Item): Option[draw.Image] => d.small(i, next.side)) }
 }
 
 // The loop runs again at once while the device has work.
@@ -660,7 +791,7 @@ pub function wait(m: Model): i32 {
     Nothing => false,
     _ => true,
   };
-  if m.look || m.reading || copies || m.whole_hard.is_some() || next_hard(m).is_some() { 0 } else { -1 }
+  if m.look || m.reading || copies || m.whole_hard.is_some() || m.search.waits() || m.map.waits(m.items) || next_hard(m).is_some() { 0 } else { -1 }
 }
 
 // --- the workers
@@ -672,11 +803,21 @@ function file_of(i: photos.Item): u8[] {
   filesystem.read_bytes(i.path).unwrap_or([])
 }
 
-pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
+// The work for other processes after `msg`. `cache` is the directory of the
+// small pictures.
+pub function jobs(cache: string, m: Model, msg: Msg): own worker.Worker[Msg][] {
   let out: worker.Worker[Msg][] = [];
   let side = m.side;
   for batch in m.start {
-    out = out.append(worker.spawn((): Msg => Made(batch, batch.map((i: photos.Item): Option[draw.Image] => picture.square(file_of(i), side)))));
+    out = out.append(worker.spawn((): Msg => Made(batch, batch.map((i: photos.Item): Option[draw.Image] => store.small(cache, i, side, (): u8[] => file_of(i))))));
+  }
+  if let Cells(_, _) = msg {
+    if cache != "" {
+      out = out.append(worker.spawn((): Msg => {
+        store.trim(cache, store.MOST);
+        Trimmed
+      }));
+    }
   }
   if let Some(item) = m.whole_start {
     out = out.append(worker.spawn((): Msg => MadeWhole(item, picture.whole(file_of(item), MOST_PIXELS))));
@@ -684,7 +825,62 @@ pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
   if let Some(copy) = m.copy_start {
     out = out.append(worker.spawn((): Msg => MadeCopy(copy.item, copied(copy))));
   }
+  for job in m.search.jobs {
+    out = out.append(searcher(cache, m, job));
+  }
+  for job in m.map.jobs {
+    out = out.append(mapper(m, job));
+  }
   out
+}
+
+// The worker for a job of the map.
+function mapper(m: Model, job: places.Job): worker.Worker[Msg] {
+  let dir = m.map.dir;
+  let data = m.map.data;
+  match job {
+    places.Load => worker.spawn((): Msg => OnMap(places.Loaded(rows.read(dir, places.WIDTH)))),
+    places.Locate(items) => worker.spawn((): Msg => OnMap(places.Located(places.located(dir, items)))),
+    places.Collect => {
+      let all = m.map.rows;
+      let items = m.items;
+      worker.spawn((): Msg => OnMap(places.Collected(places.grouped(data, all, items))))
+    },
+    places.Draw(region, width) => {
+      let box = m.map.box;
+      worker.spawn((): Msg => OnMap(places.Drew(box, places.drawn(data, region, width, box.dark))))
+    },
+  }
+}
+
+// The worker for a job of the search.
+function searcher(cache: string, m: Model, job: search.Job): worker.Worker[Msg] {
+  let kit = m.search.kit;
+  match job {
+    search.Load => worker.spawn((): Msg => Seek(search.Loaded(kit.missing(), rows.read(kit.rows(), kit.width)))),
+    search.Index(batch) => {
+      let side = m.side;
+      worker.spawn((): Msg => Seek(search.Indexed(search.indexed(kit, batch, (i: photos.Item): Option[draw.Image] => store.small(cache, i, side, (): u8[] => file_of(i))))))
+    },
+    search.Seek(text) => {
+      let all = m.search.rows;
+      let items = m.items;
+      worker.spawn((): Msg => Seek(search.Found(text, search.sought(kit, all, items, text))))
+    },
+    search.Take(fd) => {
+      let made = worker.spawn((): Msg => {
+        let why = search.taken(kit, fd);
+        Seek(search.Taken(why, kit.missing()))
+      });
+      // The worker process has its own copy of the descriptor.
+      if worker.parallel() {
+        if let Ok(mine) = process.reader_on(fd) {
+          let closed = mine.close();
+        }
+      }
+      made
+    },
+  }
 }
 
 function copied(copy: Copy): u8[] {
@@ -716,6 +912,9 @@ function list_name(p: Page): string {
   match p {
     Days => "days",
     Albums => "albums",
+    Map => "map",
+    Search => "search",
+    Place(_) => "place",
     Album(folder) => "album:" + folder,
     One(_) => "",
   }
@@ -727,6 +926,13 @@ pub function visible(m: Model, screen: ui.Screen, layout: ui.Layout, input: ui.I
   let side = (cell * screen.d).round() as i32;
   if cols != m.cols || side != m.side {
     return Some(Cells(cols, side));
+  }
+  if let Map = m.pages.top() {
+    let (w, h) = map_size(screen);
+    let box = places.Box { width: (w * screen.d) as i32, height: (h * screen.d) as i32, dark: screen.dark };
+    if m.map.needs(box) {
+      return Some(OnMap(places.Sized(box)));
+    }
   }
   for s in layout.scrollers {
     if s.name == list_name(m.pages.top()) {
@@ -804,14 +1010,22 @@ function tools(m: Model): ui.El[Msg][] {
   [ui.text_button("Share", Share), ui.text_button("Delete", Trash)]
 }
 
+const TABS: string[] = ["Photos", "Albums", "Map", "Search"];
+
+// The place of the tab with the map.
+const MAP: i32 = 2;
+
 function top_bar(m: Model): ui.El[Msg] {
   if m.picked.len() > 0 {
     return ui.app_bar(m.picked.len().to_string() + " selected", Some(Back), tools(m));
   }
   match m.pages.top() {
     Album(folder) => ui.app_bar(folder.split("/")[folder.split("/").len() - 1], Some(Back), []),
-    Albums => ui.tabs(["Photos", "Albums"], 1, (i: i32): Msg => Tab(i)),
-    Days | One(_) => ui.tabs(["Photos", "Albums"], 0, (i: i32): Msg => Tab(i)),
+    Albums => ui.tabs(TABS, 1, (i: i32): Msg => Tab(i)),
+    Map => ui.tabs(TABS, MAP, (i: i32): Msg => Tab(i)),
+    Search => ui.tabs(TABS, 3, (i: i32): Msg => Tab(i)),
+    Place(city) => ui.app_bar(m.map.group(city).map((g: places.Group): string => g.name).unwrap_or(""), Some(Back), []),
+    Days | One(_) => ui.tabs(TABS, 0, (i: i32): Msg => Tab(i)),
   }
 }
 
@@ -828,11 +1042,150 @@ function notices(m: Model): ui.El[Msg][] {
   out
 }
 
+// A file of the model that the phone does not have.
+function file_row(k: search.Kit, f: install.File): ui.El[Msg] {
+  let texts = ui.column([ui.text[Msg](f.name).weighted(500), ui.text[Msg](((f.size as i64 + 500000i64) / 1000000i64).max(1i64).to_string() + " MB").sized(12.0).colored(ui.Muted)]).grow(1.0);
+  ui.row([texts, ui.text_button("Download", Get(k.address(f)))]).aligned(ui.Center).wide()
+}
+
+// The page of the search for a phone with no model.
+function model_view(s: search.State): ui.El[Msg] {
+  let rows = [ui.text[Msg]("A model on this phone finds photos by words. This app has no internet permission, so the browser downloads the files of the model. Then choose each file here.").wrapped()];
+  rows = rows.concat(s.missing.map((f: install.File): ui.El[Msg] => file_row(s.kit, f)));
+  let last = if s.copying { ui.text[Msg]("Copying…").colored(ui.Muted) } else { ui.button("Choose a file", Choose) };
+  ui.column(rows.append(last).concat(search_note(s))).spaced(16.0).padding(16.0).wide().grow(1.0)
+}
+
+function search_note(s: search.State): ui.El[Msg][] {
+  if s.note == "" { [] } else { [ui.text[Msg](s.note).wrapped().colored(ui.Error)] }
+}
+
+function search_words(m: Model): string {
+  let hint = if m.search.text == "" { "Write what the photo shows, in English." } else { "The best photo is first." };
+  if m.search.at < m.items.len() { hint + f" {m.search.at} of {m.items.len()} photos are ready." } else { hint }
+}
+
+function search_view(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let s = m.search;
+  if !s.loaded {
+    return ui.column([ui.text[Msg]("Reading…").colored(ui.Muted)]).centered().wide().grow(1.0);
+  }
+  if s.missing.len() > 0 {
+    return model_view(s);
+  }
+  let field = ui.field[Msg]("words", s.text, "A red house").on_edit((text: string): Msg => Seek(search.Edited(text))).on_submit(Seek(search.Again));
+  let head = ui.column([field, ui.text[Msg](search_words(m)).sized(12.0).colored(ui.Muted)].concat(search_note(s))).spaced(8.0).padding(16.0).wide();
+  ui.column([head, grid(m, screen)]).wide().grow(1.0)
+}
+
+// The size of the map in dp: above the list of the places, or beside it on
+// a wide screen.
+function map_size(screen: ui.Screen): (f64, f64) {
+  let (w, h) = (screen.width(), screen.height());
+  if w > h { (w / 2.0, h - BAR) } else { (w, (h * 0.45).min(w * 0.8)) }
+}
+
+// `e` with its left top corner at `x` and `y` dp of its stack.
+function placed(e: ui.El[Msg], x: f64, y: f64): ui.El[Msg] {
+  ui.column([ui.box[Msg]().height(y).width(1.0), ui.row([ui.box[Msg]().width(x).height(1.0), e])])
+}
+
+// The space of the name of a city in dp.
+const NAME_WIDE: f64 = 90.0;
+
+const NAME_HIGH: f64 = 20.0;
+
+// The names of the largest cities that show. A name has free space around
+// it.
+function names(cities: world.City[], r: world.Region, w: f64, h: f64): ui.El[Msg][] {
+  let out: ui.El[Msg][] = [];
+  let taken: (f64, f64)[] = [];
+  for c in cities {
+    let x = (c.x - r.x) / r.w * w;
+    let y = (c.y - r.y) / r.h * h;
+    let free = taken.all((t: (f64, f64)): bool => (t.0 - x).abs() > NAME_WIDE || (t.1 - y).abs() > NAME_HIGH);
+    if x > 2.0 && y > NAME_HIGH && x < w - NAME_WIDE && y < h - NAME_HIGH && free {
+      taken = taken.append((x, y));
+      let dot = ui.box[Msg]().width(4.0).height(4.0).rounded(2.0).background(ui.Muted);
+      let name = ui.row([dot, ui.text[Msg](c.name).sized(11.0).colored(ui.Muted).clamped(1)]).spaced(3.0).aligned(ui.Center).height(NAME_HIGH);
+      out = out.append(placed(name, x - 2.0, y - NAME_HIGH / 2.0));
+    }
+    if out.len() == 12 {
+      break;
+    }
+  }
+  out
+}
+
+// A dot for each place, larger for more photos.
+function pins(groups: places.Group[], r: world.Region, color: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    for g in groups {
+      let radius = (h as f64 / 80.0 * (1.0 + (g.ids.len() as f64).log10() / 2.0)) as i32 + 2;
+      let cx = x + ((g.x - r.x) / r.w * (w as f64)) as i32;
+      let cy = y + ((g.y - r.y) / r.h * (h as f64)) as i32;
+      if cx - radius > x && cx + radius < x + w && cy - radius > y && cy + radius < y + h {
+        f.disc(cx, cy, radius + 2, draw.rgb(255, 255, 255));
+        f.disc(cx, cy, radius, color);
+      }
+    }
+  }
+}
+
+function map_picture(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let (w, h) = map_size(screen);
+  let layers = [ui.box[Msg]().width(w).height(h).background(ui.Track)];
+  let r = m.map.region();
+  if let Some(d) = m.map.picture() {
+    let scale = d.image.width as f64 / d.region.w;
+    let (left, columns) = window(d.image.width, r.w / d.region.w, (r.x + r.w / 2.0 - d.region.x) / d.region.w);
+    let (top, lines) = window(d.image.height, r.h / d.region.h, (r.y + r.h / 2.0 - d.region.y) / d.region.h);
+    let key = f"map:{d.region.x}:{d.region.y}:{scale}:{m.map.box.dark}";
+    layers = layers.append(ui.picture[Msg](key, d.image).part(left, top, columns, lines).width(w).height(h)).concat(names(d.cities, r, w, h));
+  }
+  let groups = m.map.shown();
+  layers = layers.append(ui.canvas[Msg](f"pins:{r.x}:{r.y}:{r.w}:{screen.dark}:{groups.map((g: places.Group): string => g.ids.len().to_string()).join(",")}", pins(groups, r, screen.theme.primary)).width(w).height(h));
+  ui.stack(layers).width(w).height(h).on_fingers("map", (all: ui.Finger[]): Msg => OnMap(places.Fingers(all))).described("The map of the photos")
+}
+
+function place_row(m: Model, g: places.Group): ui.El[Msg] {
+  let picture = match first_of(m, g) {
+    Some(i) => cover(m, i, 56.0),
+    None => ui.box[Msg]().width(56.0).height(56.0).background(ui.Track),
+  };
+  let count = if g.ids.len() == 1 { "1 photo" } else { g.ids.len().to_string() + " photos" };
+  let below = if g.land == "" { count } else { g.land + ", " + count };
+  let texts = ui.column([ui.text[Msg](g.name).weighted(500).clamped(1), ui.text[Msg](below).sized(12.0).colored(ui.Muted).clamped(1)]).spaced(2.0).justified(ui.Center).grow(1.0);
+  ui.row([picture.rounded(8.0), texts]).spaced(16.0).aligned(ui.Center).padding_xy(16.0, 8.0).wide().on_tap(OpenPlace(g.city)).described(g.name + ", " + count)
+}
+
+// The places on the part of the map that shows, or what the person must do.
+function place_list(m: Model): ui.El[Msg] {
+  if !m.map.allowed {
+    return ui.column([ui.text[Msg]("Android gives the place of a photo only after you allow it. The places stay on the phone.").wrapped(), ui.button("Allow places", AskPlaces)]).spaced(16.0).padding(16.0).wide().grow(1.0);
+  }
+  let groups = m.map.shown();
+  if groups.len() > 0 {
+    return ui.list("map", groups.len(), 72.0, (r: i32): ui.El[Msg] => place_row(m, groups[r])).wide().grow(1.0);
+  }
+  let words = if m.map.busy || m.map.stale { "Reading…" } else { "No photo here has a place." };
+  ui.column([ui.text[Msg](words).colored(ui.Muted)]).centered().wide().grow(1.0)
+}
+
+function map_view(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let parts = [map_picture(m, screen), place_list(m)];
+  if screen.width() > screen.height() { ui.row(parts).wide().grow(1.0) } else { ui.column(parts).wide().grow(1.0) }
+}
+
 function pages_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   let body = if m.items.len() == 0 {
     ui.column([ui.text[Msg](if m.reading || m.look { "Reading…" } else { "There are no photos." }).colored(ui.Muted)]).centered().wide().grow(1.0)
   } else if let Albums = m.pages.top() {
     album_list(m, screen)
+  } else if let Search = m.pages.top() {
+    search_view(m, screen)
+  } else if let Map = m.pages.top() {
+    map_view(m, screen)
   } else {
     grid(m, screen)
   };
@@ -983,7 +1336,8 @@ function back(m: Model): Option[Msg] {
 pub function program(d: Device): ui.Program[Model, Msg] {
   let system = (e: android.Event): Option[Msg] => match e {
     android.Resume => Some(Resumed),
-    _ => None,
+    android.Pause => Some(Paused),
+    _ => folder.event(e).map((address: string): Msg => Chosen(address)),
   };
-  ui.program(view, update).with_jobs(jobs).with_effects((own m: Model): own Model => effects(m, d)).with_tick(wait, Tick).with_back(back).with_visible(visible).with_system(system).with_theme(look_ui.theme)
+  ui.program(view, update).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => jobs(d.cache, m, msg)).with_effects((own m: Model): own Model => effects(m, d)).with_tick(wait, Tick).with_back(back).with_visible(visible).with_system(system).with_theme(look_ui.theme)
 }

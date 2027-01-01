@@ -1,0 +1,31 @@
+struct Box[T] {
+  v: T,
+}
+
+function (b: Box[T]) me(): Box[T] {
+  b
+}
+
+function ident[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let a = Box { v: 2 };
+  print(a.me().v);
+  print(a.v + 5000000000);
+  let b = Box { v: 3 };
+  let c = ident((b, 1)).0.v;
+  print(c);
+  print(b.v + 5000000000);
+  let d = Box { v: 250 };
+  let e = Box { v: d }.v;
+  let byte: u8 = d.v;
+  print(byte + 10);
+  print(e.v + 10);
+  let f = Box { v: 2.5 };
+  print(f.me().v);
+  let half: f32 = f.v;
+  print(half);
+  0
+}

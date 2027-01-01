@@ -2,7 +2,7 @@ package e2e
 
 import "testing"
 
-// std/android/folder against a mock JNI table: the picker, its result with
+// std/android/folder against a mock JNI table: the pickers, their result with
 // the right that the app keeps, the files of two levels of folders, the
 // descriptor of one file, and each call that Android refuses. Each cursor
 // closes, and no reference stays.
@@ -13,6 +13,7 @@ import "std/i64";
 import "std/jni";
 function line(f: folder.File): string { return f.id + "|" + f.name + "|" + f.mime + "|" + f.size.to_string() + "|" + f.changed.to_string(); }
 pub function choose(ctx: usize): i32 { return if (folder.pick(ctx, 77)) { 1 } else { 0 }; }
+pub function choose_file(ctx: usize): i32 { return if (folder.pick_file(ctx, "text/plain", 77)) { 1 } else { 0 }; }
 pub function result(e: usize, activity: usize, code: i32, data: usize): () { folder.picked(unsafe { jni.env_from_raw(e) }, activity, code, data); }
 pub function chosen(kind: i32, arg: usize): i32 {
   return match (folder.event(android.Posted(kind, arg))) {
@@ -44,7 +45,7 @@ pub function drop(ctx: usize): () { folder.drop(ctx, "content://tree/notes"); }
 enum { ACTIVITY = 100, RESOLVER = 101, INTENT = 102, DATA = 103, URI = 104, LIST = 105, DOCUMENT = 106, CURSOR = 107, ARRAY = 108, FILE_OF = 109, THROWN = 110 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int frames, globals, pending, opened, closed, started, taken, dropped, level, row, endless;
+static int frames, globals, pending, opened, closed, one, started, taken, dropped, level, row, endless;
 static uintptr_t next = 1000;
 static const char *fail, *null_result;
 static struct { uintptr_t id; char text[96]; } strings[4096];
@@ -83,7 +84,7 @@ static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char
   return 0;
 }
 static uintptr_t made(uintptr_t e, uintptr_t cls, const char *name, const uintptr_t *args) {
-  assert(!strcmp(string_of(args[0]), "android.intent.action.OPEN_DOCUMENT_TREE"));
+  assert(!strcmp(string_of(args[0]), one ? "android.intent.action.OPEN_DOCUMENT" : "android.intent.action.OPEN_DOCUMENT_TREE"));
   return INTENT;
 }
 static const struct { const char *id, *name, *mime; int64_t size, changed; } rows[2][2] = {
@@ -97,6 +98,8 @@ static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uint
   if (!strcmp(name, "getCause")) return 0;
   if (!strcmp(name, "getContentResolver")) { assert(obj == ACTIVITY); return RESOLVER; }
   if (!strcmp(name, "addFlags")) { assert(obj == INTENT && (int)args[0] == 65); return INTENT; }
+  if (!strcmp(name, "addCategory")) { assert(one == 1 && obj == INTENT && !strcmp(string_of(args[0]), "android.intent.category.OPENABLE")); one = 2; return INTENT; }
+  if (!strcmp(name, "setType")) { assert(one == 2 && obj == INTENT && !strcmp(string_of(args[0]), "text/plain")); one = 3; return INTENT; }
   if (!strcmp(name, "startActivityForResult")) { assert(obj == ACTIVITY && args[0] == INTENT && (int)args[1] == 77); started++; return 0; }
   if (!strcmp(name, "getData")) { assert(obj == DATA); return URI; }
   if (!strcmp(name, "takePersistableUriPermission")) { assert(obj == RESOLVER && args[0] == URI && (int)args[1] == 1); taken++; return 0; }
@@ -163,10 +166,10 @@ static void *loop(void *arg) {
 int main(int argc, char **argv) {
   void *lib = dlopen(argv[1], RTLD_NOW);
   assert(lib);
-  int (*choose)(uintptr_t) = dlsym(lib, "choose"), (*count)(uintptr_t) = dlsym(lib, "count"), (*same)(uintptr_t) = dlsym(lib, "same"), (*open_one)(uintptr_t) = dlsym(lib, "open");
+  int (*choose)(uintptr_t) = dlsym(lib, "choose"), (*count)(uintptr_t) = dlsym(lib, "count"), (*choose_file)(uintptr_t) = dlsym(lib, "choose_file"), (*same)(uintptr_t) = dlsym(lib, "same"), (*open_one)(uintptr_t) = dlsym(lib, "open");
   void (*result)(uintptr_t, uintptr_t, int, uintptr_t) = dlsym(lib, "result"), (*drop)(uintptr_t) = dlsym(lib, "drop");
   int (*chosen)(int, uintptr_t) = dlsym(lib, "chosen");
-  assert(choose && count && same && open_one && result && drop && chosen);
+  assert(choose && choose_file && count && same && open_one && result && drop && chosen);
   uintptr_t table[240] = {[6]=(uintptr_t)find, [15]=(uintptr_t)exception, [17]=(uintptr_t)clear, [19]=(uintptr_t)push,
     [20]=(uintptr_t)pop, [21]=(uintptr_t)global, [22]=(uintptr_t)release, [23]=(uintptr_t)local, [30]=(uintptr_t)made,
     [31]=(uintptr_t)class_of, [33]=(uintptr_t)method, [36]=(uintptr_t)invoke, [39]=(uintptr_t)invoke, [51]=(uintptr_t)invoke,
@@ -183,6 +186,10 @@ int main(int argc, char **argv) {
   assert(choose(c) == 1 && started == 1);
   clean();
   fail = "startActivityForResult"; assert(choose(c) == 0 && started == 1); fail = 0;
+  clean();
+
+  one = 1; assert(choose_file(c) == 1 && started == 2 && one == 3);
+  one = 1; fail = "setType"; assert(choose_file(c) == 0 && started == 2); fail = 0; one = 0;
   clean();
 
   result(e, ACTIVITY, 0, 0);
@@ -216,5 +223,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "choose,result,chosen,count,same,open,drop", check)
+	androidJNIMockCheck(t, src, "choose,choose_file,result,chosen,count,same,open,drop", check)
 }
