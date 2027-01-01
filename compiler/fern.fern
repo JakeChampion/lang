@@ -78,6 +78,7 @@ import "core/error";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/worker";
 import "std/filemode";
 import "std/system";
 import "std/terminal";
@@ -4795,7 +4796,7 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
 }
 
 function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, target_given: bool, embed_dir: string): Checked {
-  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given)
+  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given, 1)
 }
 
 function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, embed_dir: string): Loaded {
@@ -4807,11 +4808,11 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
   load_checked(Sources { ...s, open: open }, root, target, embed_dir)
 }
 
-function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool): Checked {
+function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
   if ld.refused.len() > 0 {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
-  check_bundle(ld.b, entry_path, target, target_given, 1)
+  check_bundle(ld.b, entry_path, target, target_given, jobs)
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -5486,13 +5487,17 @@ struct Server {
   uris: string[],
   srcs: string[],
   published: string[],
-  docs: Doc[],
+  // What the requests read, and None until one asks for it.
+  docs: Option[Doc][],
+  // The documents whose text no check has read, the newest change last.
+  unchecked: string[],
+  jobs: i32,
   shutdown: bool,
 }
 
 struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
-function serve_lsp(pos: string[], embedded_root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
+function serve_lsp(pos: string[], embedded_root: string, target: platforms.Target, target_given: bool, embed_dir: string, jobs: i32): i32 {
   let root = embedded_root;
   if pos.len() > 1 || pos.len() == 1 && root.len() > 0 {
     return usage(embedded_root.len() > 0);
@@ -5500,46 +5505,130 @@ function serve_lsp(pos: string[], embedded_root: string, target: platforms.Targe
   if pos.len() == 1 {
     root = util.clean_path(pos[0]);
   }
-  run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false })
+  run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], unchecked: [], jobs: jobs, shutdown: false })
 }
 
 pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: platforms.Target, target_given: bool): i32 {
-  run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false })
+  run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], unchecked: [], jobs: 1, shutdown: false })
 }
 
 function run_lsp(s: Server): i32 {
+  match lsp_session(s) {
+    Ok(status) => status,
+    Err(e) => {
+      eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
+      2
+    },
+  }
+}
+
+// A check runs beside the loop that reads the messages, and it starts when no
+// message waits. A change stops it, because its result would be for an old
+// text.
+function lsp_session(s: Server): Result[i32, IoError] {
   let inp = lsp.stdin_input();
+  let check: Option[worker.Worker[Found[]]] = None;
   while true {
+    if check.is_none() && s.unchecked.len() > 0 && !lsp.waits(inp) {
+      check = Some(lsp_check(s));
+    }
+    if let Some(running) = check {
+      let (held, ended) = running.end_fd();
+      check = None;
+      if !lsp.first(inp, ended) {
+        s = lsp_checked(s, held)?;
+        continue;
+      }
+      check = Some(held);
+    }
     let f = lsp.read_frame(inp);
     inp = f.inp;
     if f.done {
+      lsp_stop(check);
       if f.err.len() > 0 {
         eprint(mode_message("-lsp", f.err));
-        return 2;
+        return Ok(2);
       }
-      return 0;
+      return Ok(0);
     }
-    match lsp.parse_message(f.body) {
-      Some(m) => {
-        if m.method == "exit" {
-          if s.shutdown {
-            return 0;
-          }
-          return 1;
-        }
-        match lsp_handle(s, m) {
-          Ok(next) => {
-            s = next;
-          },
-          Err(e) => {
-            eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
-            return 2;
-          }
-        }
-      },
-      None => {}
+    let Some(m) = lsp.parse_message(f.body) else {
+      continue;
+    };
+    if m.method == "exit" {
+      lsp_stop(check);
+      return Ok(if s.shutdown { 0 } else { 1 });
+    }
+    if m.method == "shutdown" || lsp_changes(m.method) {
+      lsp_stop(check);
+      check = None;
+    }
+    if m.method == "shutdown" {
+      // A client that writes a whole session gets the diagnostics of the last
+      // text of each document.
+      while s.unchecked.len() > 0 {
+        s = lsp_checked(s, lsp_check(s))?;
+      }
+    }
+    s = lsp_handle(s, m)?;
+  }
+}
+
+function lsp_changes(method: string): bool {
+  method == "textDocument/didOpen" || method == "textDocument/didChange" || method == "textDocument/didClose"
+}
+
+function lsp_stop(own check: Option[worker.Worker[Found[]]]): () {
+  if let Some(running) = check {
+    running.stop();
+  }
+}
+
+// The diagnostics of the open document `doc`, as the JSON that the client
+// gets.
+struct Found { doc: i32, diags: string }
+
+// A worker that checks the document with the oldest text that no check has
+// read. An importer that opened later then gives the last findings of a
+// module.
+function lsp_check(s: Server): worker.Worker[Found[]] {
+  let open = Server { ...s, docs: [] };
+  worker.spawn((): Found[] => lsp_findings(open))
+}
+
+function lsp_findings(s: Server): Found[] {
+  let i = util.index_of_str(s.uris, s.unchecked[0]);
+  let path = lsp_doc_path(s.uris[i]);
+  let c = check_loaded(load_source(path, s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir), path, s.target, s.target_given, s.jobs);
+  let files = lsp_checked_files(c, s.root);
+  let out = [lsp_finding(s, c, files, i)];
+  for j in 0..s.uris.len() {
+    let other = lsp_doc_path(s.uris[j]);
+    if j != i && other != "-" && util.has_str(files, other) {
+      out = out.append(lsp_finding(s, c, files, j));
     }
   }
+  out
+}
+
+function lsp_finding(s: Server, c: Checked, files: string[], i: i32): Found {
+  Found { doc: i, diags: lsp.json_array(lsp_diagnostics(s, c, files, lsp_doc_path(s.uris[i]), s.srcs[i])) }
+}
+
+// Publishes what the worker `check` of lsp_check finds.
+function lsp_checked(s: Server, own check: worker.Worker[Found[]]): Result[Server, IoError] {
+  let uri = s.unchecked[0];
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri) };
+  match check.outcome() {
+    Joined(found) => {
+      for f in found {
+        s = lsp_publish(s, f)?;
+      }
+    },
+    Ended(status) => {
+      eprint(mode_message("-lsp", "the check of " + uri + " ended with status " + util.i32_to_string(status)));
+    }
+  }
+  Ok(s)
 }
 
 function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
@@ -5568,12 +5657,12 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
 function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   let uri = lsp.document_uri(m.params);
   if m.method == "textDocument/didOpen" {
-    return lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text"));
+    return Ok(lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text")));
   }
   if m.method == "textDocument/didChange" {
     match lsp.changed_text(m.params) {
       Some(text) => {
-        return lsp_update(s, uri, text);
+        return Ok(lsp_update(s, uri, text));
       },
       None => {}
     }
@@ -5585,46 +5674,37 @@ function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   Ok(s)
 }
 
-function lsp_update(s: Server, uri: string, src: string): Result[Server, IoError] {
+// Takes the text of a document. The check of it and the load for a request
+// come later.
+function lsp_update(s: Server, uri: string, src: string): Server {
   let i = util.index_of_str(s.uris, uri);
   if i >= 0 && s.srcs[i] == src {
-    return Ok(s);
+    return s;
   }
-  let opened = i < 0;
-  if opened {
-    s = Server { ...s, uris: s.uris.append(uri), srcs: s.srcs.append(src), published: s.published.append("") };
-    i = s.uris.len() - 1;
-  } else {
-    s = Server { ...s, srcs: s.srcs.with(i, src) };
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri) };
+  if i < 0 {
+    return Server { ...s, uris: s.uris.append(uri), srcs: s.srcs.append(src), published: s.published.append(""), docs: s.docs.append(None) };
   }
-  let path = lsp_doc_path(uri);
-  let ld = load_source(path, src, lsp_buffers(s), s.root, s.target, s.embed_dir);
-  let c = check_loaded(ld, path, s.target, s.target_given);
-  if opened {
-    s = Server { ...s, docs: s.docs.append(lsp_doc(ld)) };
-  } else {
-    s = Server { ...s, docs: s.docs.with(i, lsp_doc(ld)) };
-  }
-  let files = lsp_checked_files(c, s.root);
-  s = lsp_publish(s, i, lsp_diagnostics(s, c, files, path, src))?;
-  let j = 0;
-  while j < s.uris.len() {
-    let other = lsp_doc_path(s.uris[j]);
-    if j != i && other != "-" && util.has_str(files, other) {
-      s = lsp_publish(s, j, lsp_diagnostics(s, c, files, other, s.srcs[j]))?;
-    }
-    j += 1;
-  }
-  Ok(s)
+  Server { ...s, srcs: s.srcs.with(i, src), docs: s.docs.with(i, None) }
 }
 
-function lsp_publish(s: Server, i: i32, diags: string[]): Result[Server, IoError] {
-  let ds = lsp.json_array(diags);
-  if ds == s.published[i] {
+function lsp_without(uris: string[], uri: string): string[] {
+  let out: string[] = [];
+  for u in uris {
+    if u != uri {
+      out = out.append(u);
+    }
+  }
+  out
+}
+
+// Sends the diagnostics of a document, if the client does not have them.
+function lsp_publish(s: Server, f: Found): Result[Server, IoError] {
+  if f.diags == s.published[f.doc] {
     return Ok(s);
   }
-  lsp.send(lsp.publish_diagnostics(s.uris[i], ds))?;
-  Ok(Server { ...s, published: s.published.with(i, ds) })
+  lsp.send(lsp.publish_diagnostics(s.uris[f.doc], f.diags))?;
+  Ok(Server { ...s, published: s.published.with(f.doc, f.diags) })
 }
 
 function lsp_doc_path(uri: string): string {
@@ -5662,7 +5742,7 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
   let uris: string[] = [];
   let srcs: string[] = [];
   let published: string[] = [];
-  let docs: Doc[] = [];
+  let docs: Option[Doc][] = [];
   for i in 0..s.uris.len() {
     if s.uris[i] != uri {
       uris = uris.append(s.uris[i]);
@@ -5672,22 +5752,30 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs })
+  Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri) })
 }
 
-function lsp_doc(ld: Loaded): Doc {
-  let b = ld.b;
-  Doc { loaded: b.errs.len() == 0, prog: lspquery.program(b.merged, b.entry, b.loaded, b.srcs), files: b.files, maps: b.maps }
+function lsp_loaded(s: Server, i: i32): Doc {
+  if let Some(d) = s.docs[i] {
+    return d;
+  }
+  let b = load_source(lsp_doc_path(s.uris[i]), s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir).b;
+  let prog = lspquery.program(b.merged, b.entry, b.loaded, b.srcs);
+  let loaded = b.errs.len() == 0;
+  Doc { loaded: loaded, prog: if loaded { lspquery.viewed(prog) } else { prog }, files: b.files, maps: b.maps }
 }
 
 function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   let uri = lsp.document_uri(m.params);
   let i = util.index_of_str(s.uris, uri);
-  if i < 0 || !s.docs[i].loaded {
+  if i < 0 {
     return (s, lsp_no_answer(m.method));
   }
-  let d = Doc { ...s.docs[i], prog: lspquery.viewed(s.docs[i].prog) };
-  s = Server { ...s, docs: s.docs.with(i, d) };
+  let d = lsp_loaded(s, i);
+  s = Server { ...s, docs: s.docs.with(i, Some(d)) };
+  if !d.loaded {
+    return (s, lsp_no_answer(m.method));
+  }
   let q = Asked { uri: uri, path: lsp_doc_path(uri), text: lsp.text_of(s.srcs[i]), d: d };
   if m.method == "textDocument/documentSymbol" {
     return (s, lsp_symbols(q));
@@ -9071,7 +9159,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   if command == LspCommand {
-    return serve_lsp(pos, embedded_root, target, target_given, embed_dir);
+    return serve_lsp(pos, embedded_root, target, target_given, embed_dir, job_count(o.jobs_text).max(1));
   }
   if command == ReplCommand {
     return run_repl_paths(pos, embedded_root, target, st);

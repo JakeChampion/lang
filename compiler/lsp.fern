@@ -1,3 +1,4 @@
+import "std/poll";
 import "std/array";
 import "std/json";
 import "std/number_parse";
@@ -26,6 +27,39 @@ function fill(inp: Input, eof: string): Result[Input, string] {
       return Err("could not read LSP input: " + e.message());
     }
   }
+}
+
+// Whether a message, or the end of the input, can be read without a wait. Only
+// the systems that poll a descriptor see a message that `inp` does not hold.
+pub function waits(inp: Input): bool {
+  if holds_message(inp.pending) {
+    return true;
+  }
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
+    return poll.wait([inp.r.fd], 0) >= 0;
+  }
+  false
+}
+
+// Whether the next message, or the end of the input, comes before `fd` is
+// ready. A fd below 0 is ready.
+pub function first(inp: Input, fd: i32): bool {
+  if holds_message(inp.pending) {
+    return true;
+  }
+  if fd >= 0 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+    let ready = poll.wait([inp.r.fd, fd], -1);
+    while ready < 0 {
+      ready = poll.wait([inp.r.fd, fd], -1);
+    }
+    return ready == 0;
+  }
+  false
+}
+
+function holds_message(pending: string): bool {
+  let at = util.index_of_sub(pending, "\r\n\r\n");
+  at >= 0 && pending.len() - at - 4 >= content_length(slice_unchecked(pending, 0, at).to_owned())
 }
 
 pub function read_frame(inp: Input): Frame {
