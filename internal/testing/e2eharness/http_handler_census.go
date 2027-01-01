@@ -36,8 +36,8 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	src = strings.Replace(src, async, "import \"std/errno\";\nimport \"std/platform\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
-	// These std/net functions have other parameters or results than their builtins.
-	for _, builtin := range []string{"udp_bind_with", "tcp_accept_with", "tcp_close", "tcp_listen_with", "tcp_local_port", "tcp_recv_into", "tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
+	// These std/net and std/process functions have other parameters or results than their builtins.
+	for _, builtin := range []string{"proc_fork", "udp_bind_with", "tcp_accept_with", "tcp_close", "tcp_listen_with", "tcp_local_port", "tcp_recv_into", "tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl"} {
 		if !strings.Contains(src, builtin+"(") {
 			t.Fatalf("std/serve no longer calls %s; update its bounded census fixture", builtin)
 		}
@@ -99,6 +99,14 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "\n  (conns, flights, completed)\n}", 1)
 	return src[:start] + body + burst + src[end:] + NetCalls + `
+function census_proc_fork(): i32 {
+    match (child.fork()) {
+        Ok(child.InChild) => { return 0; },
+        Ok(child.InParent(pid)) => { return pid.number(); },
+        Err(Other(_, _, number)) => { return -number; },
+        Err(_) => { return -1; }
+    }
+}
 function census_udp_bind_with(ip: u8[], port: i32, shared: bool): Socket {
     return net_open(net.udp_socket_with(net_address(ip, port), shared));
 }
