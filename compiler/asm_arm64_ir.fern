@@ -4435,7 +4435,7 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = s.need("args");
     sym = "__fern_args";
   } else if ins.str == "map_hash_seed" {
-    s = s.need("random_i32").need("map_hash_seed");
+    s = asmcore.need_map_seed(s);
     sym = "__fern_map_hash_seed";
   } else if ins.str.starts_with("arr_push_owned") {
     s = s.need("arr_push");
@@ -11518,7 +11518,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: bool): asmcore.Em
   s = s.write("    .align 3\n");
   s = s.write("__fern_rc_underflow: .quad 0\n");
   s = s.write("    .align 3\n");
-  s = s.write("__fern_map_seed: .quad 0\n");
+  s = s.write(asmcore.map_seed_word(s));
   s = s.write("    .align 3\n");
   s = s.write("    .globl __fern_arr_push_shared\n");
   s = s.write("__fern_arr_push_shared: .quad 0\n");
@@ -13942,13 +13942,17 @@ function emit_rt_collections_and_proc_part_14(s: asmcore.EmitState, darwin: bool
     s = s.write("    add x1, x1, :lo12:__fern_map_seed\n");
     s = s.write("    ldr w0, [x1]\n");
     s = s.write("    cbnz w0, .Lmapseed_ret\n");
-    s = s.write(rt_frame(s));
-    s = s.write("    bl __fn___fern_random_i32\n");
-    s = s.write("    orr w0, w0, #1\n");
-    s = s.write("    adrp x1, __fern_map_seed\n");
-    s = s.write("    add x1, x1, :lo12:__fern_map_seed\n");
-    s = s.write("    str w0, [x1]\n");
-    s = s.write(rt_unframe(s));
+    if asmcore.process_entry(s) {
+      s = s.write(rt_frame(s));
+      s = s.write("    bl __fn___fern_random_i32\n");
+      s = s.write("    orr w0, w0, #1\n");
+      s = s.write("    adrp x1, __fern_map_seed\n");
+      s = s.write("    add x1, x1, :lo12:__fern_map_seed\n");
+      s = s.write("    str w0, [x1]\n");
+      s = s.write(rt_unframe(s));
+    } else {
+      s = s.write("    movz w0, #" + asmcore.FIXED_MAP_SEED + "\n");
+    }
     s = s.write(".Lmapseed_ret:\n");
     s = s.write("    ret\n");
     s = s.write(".size __fern_map_hash_seed, .-__fern_map_hash_seed\n");
