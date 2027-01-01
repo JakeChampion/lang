@@ -64,24 +64,18 @@ pub function question(p: [u8]): Option[Question] {
   if at + 4 > p.len() { None } else { Some(Question { name: name, udp: udp, end: at + 4 }) }
 }
 
-// The packet for the phone that answers `q` of the packet `p` with "no such
-// name": the addresses and the ports change places.
-pub function refused(p: [u8], q: Question): u8[] {
+// The packet for the phone with the DNS message `message`, which answers
+// `q` of the packet `p`: the addresses and the ports change places.
+pub function replied(p: [u8], q: Question, message: [u8]): u8[] {
   let v6 = q.udp == 40;
   let size = if v6 { 16 } else { 4 };
   let from = if v6 { 8 } else { 12 };
   let source = binary.append_bytes([], p[from:from + size]);
   let target = binary.append_bytes([], p[from + size:from + 2 * size]);
-  let dns_at = q.udp + 8;
-  let length = q.end - q.udp;
+  let length = 8 + message.len();
 
   let udp: u8[] = binary.append_u16_be(binary.append_bytes(binary.append_bytes([], p[q.udp + 2:q.udp + 4]), p[q.udp:q.udp + 2]), length as u16);
-  udp = binary.append_bytes(udp.append(0u8).append(0u8), p[dns_at:q.end]);
-  // QR, the opcode and RD of the question, and then RA with NXDOMAIN.
-  udp = udp.with(10, (udp[10] as i32 & 121 | 128) as u8).with(11, 131u8);
-  for i in 14..20 {
-    udp = udp.with(i, 0u8);
-  }
+  udp = binary.append_bytes(udp.append(0u8).append(0u8), message);
   let sum = ip.transport_checksum(target, source, UDP, udp);
   if sum == 0 {
     sum = 65535;
@@ -100,4 +94,30 @@ pub function refused(p: [u8], q: Question): u8[] {
     head = head.with(10, (check >> 8) as u8).with(11, (check & 255) as u8);
   }
   head.concat(udp)
+}
+
+// The DNS message of the question `q` in the packet `p`.
+pub function message(p: [u8], q: Question): u8[] {
+  binary.append_bytes([], p[q.udp + 8:p.len()])
+}
+
+// The packet that answers `q` with no record and with the code `code`.
+function empty_answer(p: [u8], q: Question, code: i32): u8[] {
+  let dns = binary.append_bytes([], p[q.udp + 8:q.end]);
+  // QR, the opcode and RD of the question, and then RA with the code.
+  dns = dns.with(2, (dns[2] as i32 & 121 | 128) as u8).with(3, (128 | code) as u8);
+  for i in 6..12 {
+    dns = dns.with(i, 0u8);
+  }
+  replied(p, q, dns)
+}
+
+// The answer "no such name".
+pub function refused(p: [u8], q: Question): u8[] {
+  empty_answer(p, q, 3)
+}
+
+// The answer for a question that no server took.
+pub function failed(p: [u8], q: Question): u8[] {
+  empty_answer(p, q, 2)
 }

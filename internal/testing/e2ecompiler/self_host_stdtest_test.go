@@ -429,6 +429,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"string_short_needle", langSrcAbs(t, "tests/stdlib/string_short_needle_test.fern"), ""},
 		{"linediff", langSrcAbs(t, "tests/stdlib/linediff_test.fern"), ""},
 		{"dns", langSrcAbs(t, "tests/stdlib/dns_test.fern"), ""},
+		{"dns_forward", langSrcAbs(t, "tests/stdlib/dns_forward_test.fern"), ""},
 		{"fail_fast", langSrcAbs(t, "tests/stdlib/fail_fast_test.fern"), ""},
 		{"quiet_mode", langSrcAbs(t, "tests/stdlib/quiet_mode_test.fern"), ""},
 		{"skip_and_subsuites", langSrcAbs(t, "tests/stdlib/skip_and_subsuites_test.fern"), ""},

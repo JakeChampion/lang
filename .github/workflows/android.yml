@@ -164,10 +164,10 @@ name: Android
 # accessibility service on, clicks its Quick Settings tile, and requires
 # darker pixels to the last row, a touch that goes through, and the first
 # pixels again after a second click.
-# examples/android/vpn is a WireGuard client: its check gives it a tunnel to
-# a server on this computer and a block list, and requires answers for pings
-# through the tunnel, no address for a blocked name, and the end of the
-# interface after the switch goes off.
+# examples/android/vpn is a blocker of names and a WireGuard client: its check
+# gives it a block list, and then a tunnel to a server on this computer. It
+# requires no address for a blocked name, answers for pings through the
+# tunnel, and the end of the interface after the switch goes off.
 #
 # examples/android/paper is a home screen: its check makes it the home app,
 # opens the app list, finds Paper in it, and goes back with the back key.

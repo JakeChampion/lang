@@ -1,6 +1,12 @@
-// Packets of a phone for the tests.
+// A phone for the tests: its packets, and a socket in the place of its
+// interface.
 import "std/binary";
+import "std/clock";
+import "std/net";
+import "std/poll";
+import "std/result";
 import "std/string";
+import "./pump";
 
 pub function zeros(n: i32): u8[] {
   let out: u8[] = [];
@@ -25,4 +31,53 @@ pub function question(v6: bool, name: string): u8[] {
     return head.concat([0xfdu8]).concat(zeros(14)).concat([2u8, 0xfdu8]).concat(zeros(14)).concat([1u8]).concat(udp);
   }
   binary.append_u16_be([0x45u8, 0u8], (20 + size) as u16).concat([0u8, 0u8, 0x40u8, 0u8, 64u8, 17u8, 0u8, 0u8, 10u8, 0u8, 0u8, 2u8, 10u8, 0u8, 0u8, 1u8]).concat(udp)
+}
+
+// A clock in milliseconds.
+pub function now(): i64 {
+  clock.monotonic_nanos() / 1000000
+}
+
+// A socket on this computer, and its address.
+pub function local(): (Socket, net.SocketAddr) {
+  let Ok(s) = net.udp_socket(net.socket_addr(net.ipv4_loopback(), 0)) else {
+    exit(3);
+  };
+  let port = net.local_port(s).unwrap_or(0);
+  (s, net.socket_addr(net.ipv4_loopback(), port))
+}
+
+// One datagram that arrives in two seconds, or None.
+pub function arrived(s: Socket): Option[(u8[], net.SocketAddr)] {
+  if poll.wait([s.fd], 2000) != 0 {
+    return None;
+  }
+  let buf = __alloc_u8(2048);
+  let Ok((n, from)) = net.recv_from(s, buf) else {
+    return None;
+  };
+  Some((buf.slice(0, n), from))
+}
+
+// The phone for the process of the packets. It binds its own socket, and
+// tells the address to the test with one byte. A datagram of one byte is
+// the end of the interface.
+pub function phone(app: net.SocketAddr): pump.Phone {
+  let (mine, _) = local();
+  if net.set_nonblocking(mine, true).is_err() || net.send_to(mine, [1u8], app).is_err() {
+    exit(3);
+  }
+  pump.Phone {
+    fd: mine.fd,
+    take: (): pump.Taken => {
+      let buf = __alloc_u8(2048);
+      match net.recv_from(mine, buf) {
+        Ok((1, _)) => pump.Gone,
+        Ok((n, _)) => pump.Packet(buf.slice(0, n)),
+        Err(_) => pump.Nothing,
+      }
+    },
+    give: (p: [u8]): bool => net.send_many(mine, app.packed(), [binary.append_bytes([], p)]).is_ok(),
+    uptime: now,
+  }
 }

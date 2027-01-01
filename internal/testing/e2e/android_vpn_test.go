@@ -78,7 +78,7 @@ pub function begin(ctx: usize): i32 { return if (vpn.start(ctx, "dev.fern.vpntes
 pub function open(ctx: usize, service: usize, only: i32): i32 {
   let s = vpn.Service { held: unsafe { jni.global_from_raw(service) } };
   let all = [vpn.Network { address: "0.0.0.0", bits: 0 }, vpn.Network { address: "::", bits: 0 }];
-  let t = vpn.Tunnel { name: "Home", mtu: 1420, addresses: [vpn.Network { address: "10.0.0.2", bits: 32 }], routes: all, dns: ["10.0.0.1"], search: ["lan"], only: if (only == 1) { ["a.b"] } else { [] }, without: if (only == 1) { [] } else { ["gone", "c.d"] } };
+  let t = vpn.Tunnel { name: "Home", mtu: 1420, addresses: [vpn.Network { address: "10.0.0.2", bits: 32 }], routes: all, dns: ["10.0.0.1"], search: ["lan"], only: if (only == 1) { ["a.b"] } else { [] }, without: if (only == 1) { [] } else { ["gone", "c.d"] }, split: only == 1 };
   return vpn.establish(ctx, s, t).unwrap_or(-1);
 }
 pub function close(ctx: usize, service: usize): () { vpn.stop(ctx, vpn.Service { held: unsafe { jni.global_from_raw(service) } }); }
@@ -169,6 +169,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   if (is(id, "establish")) return bare ? 0 : FILE_OF;
   const char *s = args ? string_of(args[0]) : 0;
   if (is(id, "setMtu")) sprintf(calls + strlen(calls), "setMtu(%d);", (int)args[0]);
+  else if (is(id, "allowFamily")) sprintf(calls + strlen(calls), "allowFamily(%d);", (int)args[0]);
   else if (is(id, "setMetered")) sprintf(calls + strlen(calls), "setMetered(%d);", (int)(uint8_t)args[0]);
   else if (is(id, "setConfigureIntent")) { require(args[0] == PENDING, "the button of the settings"); strcat(calls, "settings;"); }
   else if (is(id, "addAddress") || is(id, "addRoute")) sprintf(calls + strlen(calls), "%s(%s/%d);", names[id - 1], s, (int)args[1]);
@@ -336,8 +337,8 @@ int main(int argc, char **argv) {
   called(want, "a tunnel for each app but two, one of which the phone does not have");
   older = 1;
   require(open_it(c, SERVICE, 1) == 77, "an interface below API level 29");
-  sprintf(want, "%saddAllowedApplication(a.b);settings;", parts);
-  called(want, "a tunnel for one app");
+  sprintf(want, "%sallowFamily(2);allowFamily(10);addAllowedApplication(a.b);settings;", parts);
+  called(want, "a tunnel for one app, with both families outside it");
   require(guard(c, SERVICE) == 1, "protect, and no settings below API level 29");
   older = 0;
   require(guard(c, SERVICE) == 3, "a VPN that is always on, with no lockdown");

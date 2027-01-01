@@ -5,14 +5,17 @@ Usage: emulator_check.py APK PEER OUT_DIR
 
 PEER is the program of peer.fern: a WireGuard server on this computer, which
 the emulator reaches at 10.0.2.2. It answers each ping and each DNS question
-by itself. The check installs the APK, which fern -apk wrote, and shares the
-configuration of the server with the app. The app must ask before it adds
-the tunnel. The app then downloads a block list from this computer, and the
-switch turns the VPN on, with the consent from appops. Pings must go through
-the tunnel, to an address and to a name. A name of the block list must have
-no address, and the server must not see the question. After the switch goes
-off, the interface must be gone. It fails on a crash in logcat. OUT_DIR gets
-the frames, the trees of the screen, the output of PEER and logcat.
+by itself. The check installs the APK, which fern -apk wrote. The app
+downloads a block list from this computer, and the switch turns the VPN on
+with no server, with the consent from appops. A name of the list must have
+no address, and a different name must have the answer of the network.
+
+The check then shares the configuration of PEER with the app, which must ask
+before it adds the tunnel. Pings must go through the tunnel, to an address
+and to a name, and PEER must not see a question for a name of the list.
+After the switch goes off, the interface must be gone. It fails on a crash
+in logcat. OUT_DIR gets the frames, the trees of the screen, the output of
+PEER and logcat.
 """
 
 import http.server
@@ -29,7 +32,7 @@ from emulator import adb, buttons, crashes, dump, fail, finish, logcat, save_log
 
 PACKAGE = "dev.fern.vpn"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
-LIST = b"# a block list\n0.0.0.0 ads.test\n"
+LIST = b"# a block list\n0.0.0.0 ads.test\n0.0.0.0 example.org\n"
 
 
 def serve_list():
@@ -94,8 +97,9 @@ def ping(where, count):
     return int(got.group(1)) if got else 0, said.strip()
 
 
-def interface():
-    return "10.9.0.2" in adb("shell", "ip", "-o", "addr", check=False)
+def interface(address):
+    """Whether the phone has an interface with this address."""
+    return address in adb("shell", "ip", "-o", "addr", check=False)
 
 
 def add_tunnel(out, conf):
@@ -112,7 +116,7 @@ def add_list(out, port):
     adb("shell", "input", "text", f"http://10.0.2.2:{port}/list")
     time.sleep(1)
     adb("shell", "input", "keyevent", "66")
-    if not node(out, "listed", "10.0.2.2:" + str(port) + ", 1 name, on"):
+    if not node(out, "listed", "10.0.2.2:" + str(port) + ", 2 names, on"):
         fail("the app did not get the block list")
     screen(out, "lists")
     # One back closes the keyboard, when it is open.
@@ -120,6 +124,21 @@ def add_list(out, port):
         if node(out, "after-lists", "VPN, ", timeout=2):
             return
         back()
+
+
+def check_direct(out):
+    """The VPN with no server: the phone asks the servers of the network."""
+    got, text = ping("www.example.org", 1)
+    if got or "unknown host" not in text:
+        fail("a blocked name has an address with no server: " + text)
+    _, text = ping("example.com", 1)
+    if not re.search(r"PING example\.com \(", text):
+        fail("the servers of the network gave no address: " + text)
+    if not node(out, "direct", "VPN, On, on"):
+        fail("the app does not show that the VPN is on")
+    if not node(out, "direct", "Blocked names, "):
+        fail("the app does not show the blocked names")
+    screen(out, "direct")
 
 
 def check_tunnel(out, said):
@@ -161,12 +180,18 @@ def main(apk, peer, out):
         # Encrypted DNS of Android goes past each block list.
         adb("shell", "settings", "put", "global", "private_dns_mode", "off")
 
-        add_tunnel(out, conf)
+        adb("shell", "am", "start", "-W", "-n", ACTIVITY)
         add_list(out, serve_list())
         tap(out, "off", "VPN, ")
         if not wait_for("vpn: the interface is open"):
             fail("the interface did not open")
-        elif not interface():
+        elif not interface("10.111.222.1"):
+            fail("the phone has no interface for the questions")
+        else:
+            check_direct(out)
+        add_tunnel(out, conf)
+        time.sleep(2)
+        if not interface("10.9.0.2"):
             fail("the phone has no interface with the address of the tunnel")
         else:
             check_tunnel(out, said)
@@ -174,7 +199,7 @@ def main(apk, peer, out):
             if not wait_for("vpn: the service stops"):
                 fail("the service did not stop")
             time.sleep(2)
-            if interface():
+            if interface("10.9.0.2"):
                 fail("the interface is still there after the switch went off")
             if not node(out, "end", "VPN, Off, off"):
                 fail("the app does not show that the VPN is off")

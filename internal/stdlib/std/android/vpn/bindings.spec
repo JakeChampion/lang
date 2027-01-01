@@ -7,6 +7,6 @@ android.content.Context getClassLoader getPackageManager getPackageName startSer
 android.content.Intent <init>(Landroid/content/Context;Ljava/lang/Class;)V
 android.content.pm.PackageManager getLaunchIntentForPackage
 android.net.VpnService prepare protect(I)Z isAlwaysOn? isLockdownEnabled?
-android.net.VpnService$Builder <init> setSession setMtu setConfigureIntent addAddress(Ljava/lang/String;I)Landroid/net/VpnService$Builder; addRoute(Ljava/lang/String;I)Landroid/net/VpnService$Builder; addDnsServer(Ljava/lang/String;)Landroid/net/VpnService$Builder; addSearchDomain addAllowedApplication addDisallowedApplication setMetered? establish
+android.net.VpnService$Builder <init> setSession setMtu setConfigureIntent addAddress(Ljava/lang/String;I)Landroid/net/VpnService$Builder; addRoute(Ljava/lang/String;I)Landroid/net/VpnService$Builder; addDnsServer(Ljava/lang/String;)Landroid/net/VpnService$Builder; addSearchDomain allowFamily addAllowedApplication addDisallowedApplication setMetered? establish
 android.os.ParcelFileDescriptor detachFd
 java.lang.ClassLoader loadClass(Ljava/lang/String;)Ljava/lang/Class;

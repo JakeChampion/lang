@@ -24,7 +24,7 @@ import "./pump";
 import "./settings";
 
 @derive(cmp.Eq)
-pub enum Page { Home, One(i32), Apps, Lists, Recent, Add, Offer }
+pub enum Page { Home, One(i32), Apps, Lists, Recent, Add, Offer, Dns }
 
 // The VPN is off, Android asks the person, Android starts the service, or
 // the interface of the phone is open.
@@ -35,7 +35,7 @@ pub enum State { Off, Asking, Starting, On }
 pub struct Rule { always: bool, lockdown: bool }
 
 @secret
-pub struct Model { set: settings.Settings, state: State, rule: Rule, report: Option[pump.Report], page: Page, problem: string, link: string, loading: bool, needle: string, apps: apps.App[], dir: string, tile: string, file: string, offer: string, due: Due }
+pub struct Model { set: settings.Settings, state: State, rule: Rule, report: Option[pump.Report], page: Page, problem: string, link: string, server: string, loading: bool, needle: string, apps: apps.App[], dir: string, tile: string, file: string, offer: string, due: Due }
 
 // The program: the model, and the process that moves the packets.
 pub struct App { m: Model, work: Option[worker.Service] }
@@ -75,14 +75,24 @@ pub enum Msg {
   Again(settings.List),
   Listed(settings.List, string),
   Listen(settings.List),
+  Server(string),
+  Encrypt(string),
   Drop(i32),
   System,
 }
 
-// What the interface needs: the configuration, the apps with the tunnel
-// and without it, and the files of the block lists.
+// The configuration of a WireGuard server, and its text.
 @secret
-pub struct Setup { name: string, conf: config.Config, text: string, only: string[], without: string[], lists: string[] }
+pub struct Wire { conf: config.Config, text: string }
+
+// What answers the phone: a WireGuard server, or only the block lists with
+// the DNS server of a link.
+pub enum Way { Tunnelled(Wire), Direct(string) }
+
+// What the interface needs: the way, the apps with the VPN and without it,
+// and the files of the block lists.
+@secret
+pub struct Setup { name: string, way: Way, only: string[], without: string[], lists: string[] }
 
 // The phone. `consent` asks the person to allow the VPN. `start` starts the
 // service, and `Started` tells that it runs. `open` makes the interface in
@@ -108,7 +118,7 @@ pub struct Phone {
 }
 
 pub function start(phone: Phone): App {
-  let m = Model { set: settings.restored(phone.load()), state: Off, rule: Rule { always: false, lockdown: false }, report: None, page: Home, problem: "", link: "", loading: false, needle: "", apps: [], dir: phone.dir, tile: "?", file: "", offer: "", due: Nothing };
+  let m = Model { set: settings.restored(phone.load()), state: Off, rule: Rule { always: false, lockdown: false }, report: None, page: Home, problem: "", link: "", server: "", loading: false, needle: "", apps: [], dir: phone.dir, tile: "?", file: "", offer: "", due: Nothing };
   App { m: m, work: None }
 }
 
@@ -126,17 +136,27 @@ function stopped(own m: Model, why: string): own Model {
   Model { ...m, state: Off, report: None, problem: why, due: Shut }
 }
 
-// Gives the interface the chosen tunnel.
-function opened(own m: Model, phone: Phone): own Model {
-  let Some(t) = m.set.tunnel(m.set.chosen) else {
-    return stopped(m, "Add a tunnel first.");
+// The name and the way of the chosen tunnel, or of no tunnel.
+function chosen(s: settings.Settings): Option[(string, Way)] {
+  let Some(t) = s.tunnel(s.chosen) else {
+    return Some(("Fern VPN", Direct(s.doh)));
   };
-  let Ok(conf) = config.parse(t.text) else {
+  let conf = config.parse(t.text).ok()?;
+  Some((t.name, Tunnelled(Wire { conf: conf, text: t.text })))
+}
+
+// Opens the interface for the settings.
+function opened(own m: Model, phone: Phone): own Model {
+  let missing = m.set.missing();
+  if missing != "" {
+    return stopped(m, missing);
+  }
+  let Some((name, way)) = chosen(m.set) else {
     return stopped(m, "The phone cannot read this tunnel.");
   };
   let (only, without) = m.set.apps(phone.me);
   let lists = m.set.lists.filter((l: settings.List): bool => l.on).map((l: settings.List): string => list_file(m.dir, l.id));
-  let setup = Setup { name: t.name, conf: conf, text: t.text, only: only, without: without, lists: lists };
+  let setup = Setup { name: name, way: way, only: only, without: without, lists: lists };
   Model { ...m, state: On, report: None, problem: "", due: Interface(setup) }
 }
 
@@ -157,8 +177,9 @@ function turned(own m: Model, phone: Phone): own Model {
   if m.state != Off {
     return stopped(m, "");
   }
-  if m.set.tunnels.len() == 0 {
-    return failed(m, "Add a tunnel first.");
+  let missing = m.set.missing();
+  if missing != "" {
+    return failed(m, missing);
   }
   match phone.consent() {
     Given => {
@@ -252,6 +273,17 @@ function listed(own m: Model, msg: Msg, phone: Phone): own Model {
   }
 }
 
+// The state with the DNS server of the link `text`, or for "" with the
+// servers of the network.
+function encrypted(own m: Model, phone: Phone, text: string): own Model {
+  let link = if text.trim() == "" { "" } else { full_link(text) };
+  if link.starts_with("http://") {
+    return failed(m, "This link has no encryption. It must start with https.");
+  }
+  let set = settings.Settings { ...m.set, doh: link };
+  changed(Model { ...m, server: "", problem: "" }, phone, set)
+}
+
 function opens(own m: Model, page: Page, phone: Phone): own Model {
   let found = if page == Apps && m.apps.len() == 0 { phone.apps() } else { m.apps };
   Model { ...m, page: page, apps: found, problem: "" }
@@ -327,6 +359,12 @@ function update(own m: Model, msg: Msg, phone: Phone): own Model {
     Needle(text) => {
       return Model { ...m, needle: text };
     },
+    Server(text) => {
+      return Model { ...m, server: text };
+    },
+    Encrypt(text) => {
+      return encrypted(m, phone, text);
+    },
     System => {
       phone.system();
       return m;
@@ -366,7 +404,7 @@ function settled(own a: App, phone: Phone): own App {
       dropped(work, phone);
       if next.is_none() {
         phone.close();
-        return App { m: Model { ...stopped(m, "Android did not accept this tunnel."), due: Nothing }, work: None };
+        return App { m: Model { ...stopped(m, "Android did not accept the settings of this VPN."), due: Nothing }, work: None };
       }
       return App { m: Model { ...m, due: Nothing }, work: next };
     }
@@ -476,6 +514,9 @@ pub function status(m: Model): string {
   if m.state != On {
     return "Starting";
   }
+  if m.set.chosen == 0 {
+    return "On";
+  }
   let Some(r) = m.report else {
     return "Waiting for the server";
   };
@@ -487,12 +528,13 @@ pub function status(m: Model): string {
 function effects(own m: Model, phone: Phone): own Model {
   let name = match m.set.tunnel(m.set.chosen) {
     Some(t) => t.name,
-    None => "",
+    None => "No server",
   };
+  let ready = m.set.missing() == "";
   let about = if m.state != Off { status(m) } else if m.problem != "" { "Open the app" } else { name };
-  let tile = f"{about}|{m.state != Off}|{m.set.tunnels.len() > 0}";
+  let tile = f"{about}|{m.state != Off}|{ready}";
   if tile != m.tile {
-    phone.tile(m.set.tunnels.len() > 0, m.state != Off, about);
+    phone.tile(ready, m.state != Off, about);
   }
   let k = m.set.saved();
   let file = k.encode();
@@ -547,40 +589,49 @@ function counted(n: i32, one: string, many: string): string {
 function apps_text(s: settings.Settings): string {
   let n = counted(s.packages.len(), "app", "apps");
   match s.scope {
-    Every => "Each app uses the tunnel",
+    Every => "Each app uses the VPN",
     Only => "Only " + n,
     Without => "Each app but " + n,
   }
 }
 
-function traffic(r: pump.Report): ui.El[Msg] {
+// What went through the tunnel, and what the lists blocked.
+function traffic(r: pump.Report, tunnel: bool): ui.El[Msg][] {
   let t = r.tally;
+  let bytes = if tunnel { [muted(f"Sent {size_text(t.sent)}, received {size_text(t.received)}")] } else { [] };
   let blocked = if t.blocked > 0 { [link_row("Blocked names", f"{t.blocked} of {t.asked} questions", Recent)] } else { [] };
-  ui.card([muted(f"Sent {size_text(t.sent)}, received {size_text(t.received)}")].concat(blocked)).wide()
+  let rows = bytes.concat(blocked);
+  if rows.len() == 0 { [] } else { [ui.card(rows).wide()] }
+}
+
+function tunnels(s: settings.Settings): ui.El[Msg] {
+  let rows = [choice("No server", s.chosen == 0, Choose(0))].concat(s.tunnels.map((t: settings.Tunnel): ui.El[Msg] => tunnel_row(t, t.id == s.chosen)));
+  if s.tunnels.len() == 0 {
+    rows = rows.append(muted("The phone blocks the names of your lists itself. To send the traffic through a WireGuard server, add a tunnel."));
+  }
+  ui.card(rows.append(ui.text_button("Add a tunnel", Open(Add)))).wide()
 }
 
 function home(m: Model): ui.El[Msg][] {
   let s = m.set;
-  let kids: ui.El[Msg][] = [];
-  if s.tunnels.len() == 0 {
-    kids = kids.append(ui.card([ui.text("Add your first tunnel").sized(18.0).weighted(500), muted("Your VPN provider, your router or your server gives you a WireGuard configuration: a file, a text or a QR code."), ui.button("Add a tunnel", Open(Add))]).spaced(12.0).wide());
-  } else {
-    kids = kids.append(ui.card([switch_row("VPN", status(m), m.state != Off, Turn)]).wide());
-  }
+  let kids: ui.El[Msg][] = [ui.card([switch_row("VPN", status(m), m.state != Off, Turn)]).wide()];
   if let Some(r) = m.report {
-    kids = kids.append(traffic(r));
-  }
-  if s.tunnels.len() > 0 {
-    let rows = s.tunnels.map((t: settings.Tunnel): ui.El[Msg] => tunnel_row(t, t.id == s.chosen));
-    kids = kids.append(ui.card(rows.append(ui.text_button("Add a tunnel", Open(Add)))).wide());
+    kids = kids.concat(traffic(r, s.chosen > 0));
   }
   let on = s.lists.filter((l: settings.List): bool => l.on).len();
   let about = if m.rule.lockdown { "Always on, and nothing goes past it" } else if m.rule.always { "Always on" } else { "Turn on \"Always-on VPN\" in Android" };
-  kids.append(ui.card([link_row("Apps", apps_text(s), Apps), ui.divider(), link_row("Block lists", if on == 0 { "None" } else { counted(on, "list", "lists") }, Lists), ui.divider(), ui.row([words("Always-on VPN", about)]).padding_xy(0.0, 12.0).wide().on_tap(System).described("Always-on VPN, " + about)]).wide())
+  let rows = [link_row("Block lists", if on == 0 { "None" } else { counted(on, "list", "lists") }, Lists), ui.divider()];
+  // A tunnel has its own DNS server.
+  if s.chosen == 0 {
+    rows = rows.append(link_row("DNS server", server_name(s.doh), Dns)).append(ui.divider());
+  }
+  rows = rows.append(link_row("Apps", apps_text(s), Apps)).append(ui.divider());
+  kids.append(tunnels(s)).append(ui.card(rows.append(ui.row([words("Always-on VPN", about)]).padding_xy(0.0, 12.0).wide().on_tap(System).described("Always-on VPN, " + about))).wide())
 }
 
 function add_page(): ui.El[Msg][] {
   [
+    muted("Your VPN provider, your router or your server gives you a WireGuard configuration: a file, a text or a QR code."),
     ui.card([ui.text("From a file").weighted(500), muted("A file with the name of the tunnel, such as home.conf."), ui.button("Open a file", Pick(Tunnel))]).spaced(12.0).wide(),
     ui.card([ui.text("From a text").weighted(500), muted("Copy the configuration in a different app, and come back. For a QR code, scan it with Fern Scan and copy its text."), ui.button("Paste", Paste)]).spaced(12.0).wide(),
   ]
@@ -625,7 +676,7 @@ function offer(m: Model): ui.El[Msg][] {
 function apps_page(m: Model): ui.El[Msg][] {
   let s = m.set;
   let head: ui.El[Msg][] = [
-    choice("Each app uses the tunnel", s.scope == settings.Every, Use(settings.Every)),
+    choice("Each app uses the VPN", s.scope == settings.Every, Use(settings.Every)),
     choice("Only the apps of the list", s.scope == settings.Only, Use(settings.Only)),
     choice("Each app but those of the list", s.scope == settings.Without, Use(settings.Without)),
   ];
@@ -650,6 +701,36 @@ function lists_page(m: Model): ui.El[Msg][] {
     [ui.field("link", m.link, "Link of a list").on_edit((text: string): Msg => Link(text)).on_submit(Download), ui.button("Download", Download), ui.outlined_button("Open a file", Pick(List))]
   };
   [muted("While the VPN is on, the phone finds no address for a name of your lists. A list is a hosts file, one name for each line, or the domain rules of an ad blocker. An app that uses its own encrypted DNS goes past the lists, and so does \"Private DNS\" of Android.")].concat(rows).append(ui.card(add).spaced(12.0).wide())
+}
+
+// Public DNS servers, and their links.
+const SERVERS: (string, string)[] = [("Quad9", "https://dns.quad9.net/dns-query"), ("Cloudflare", "https://cloudflare-dns.com/dns-query"), ("Google", "https://dns.google/dns-query")];
+
+function server_name(link: string): string {
+  for (name, l) in SERVERS {
+    if l == link {
+      return name + ", encrypted";
+    }
+  }
+  if link == "" { "The servers of the network" } else { host_of(link) + ", encrypted" }
+}
+
+function dns_page(m: Model): ui.El[Msg][] {
+  let now = m.set.doh;
+  let rows: ui.El[Msg][] = [choice(server_name(""), now == "", Encrypt(""))];
+  let known = now == "";
+  for (_, link) in SERVERS {
+    rows = rows.append(choice(server_name(link), now == link, Encrypt(link)));
+    known = known || now == link;
+  }
+  if !known {
+    rows = rows.append(choice(server_name(now), true, Encrypt(now)));
+  }
+  [
+    muted("The DNS server finds the address for each name, so it knows which names your phone uses. With encryption, the network between does not."),
+    ui.card(rows).wide(),
+    ui.card([ui.field("server", m.server, "Link of a different server").on_edit((text: string): Msg => Server(text)).on_submit(Encrypt(m.server)), ui.button("Use this server", Encrypt(m.server))]).spaced(12.0).wide(),
+  ]
 }
 
 function recent_page(m: Model): ui.El[Msg][] {
@@ -681,6 +762,7 @@ pub function view(a: App, _: ui.Screen): ui.El[Msg] {
     Recent => framed(m, "Blocked names", "recent", recent_page(m)),
     Add => framed(m, "Add a tunnel", "add", add_page()),
     Offer => framed(m, "A shared tunnel", "offer", offer(m)),
+    Dns => framed(m, "DNS server", "dns", dns_page(m)),
   }
 }
 

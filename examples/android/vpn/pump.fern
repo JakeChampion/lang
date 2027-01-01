@@ -18,16 +18,9 @@ import "./names";
 // What a read of the interface gave.
 pub enum Taken { Packet(u8[]), Nothing, Gone }
 
-// The parts of the phone that the pump uses. `fd` is the descriptor of the
-// interface. `uptime` is a clock in milliseconds that runs while the phone
-// sleeps. `find` gives the address of a host name.
-pub struct Phone {
-  fd: i32,
-  take: () => Taken,
-  give: ([u8]) => bool,
-  uptime: () => i64,
-  find: (string) => Option[net.IpAddr],
-}
+// The interface of the phone. `fd` is its descriptor. `uptime` is a clock in
+// milliseconds that runs while the phone sleeps.
+pub struct Phone { fd: i32, take: () => Taken, give: ([u8]) => bool, uptime: () => i64 }
 
 // What the pump tells the app. `connected` is the number of seconds since
 // the last handshake, or -1 for none. `recent` has the last names that the
@@ -61,7 +54,7 @@ const SLOT_BYTES: i32 = 65536;
 
 // The time between two reports, and between two questions for the address
 // of a server.
-const REPORT_MS: i64 = 1000;
+pub const REPORT_MS: i64 = 1000;
 
 const FIND_MS: i64 = 5000;
 
@@ -214,13 +207,14 @@ function received(own c: core.Core, own l: Lines, v6: bool, phone: Phone): (core
 
 // What the pump knows of the servers. `hosts` has the host and the port of
 // each peer. `missing` has the peers whose address it must find, at the
-// time `at`, and `fresh` those that never had one.
-struct Servers { hosts: (string, i32)[], missing: i32[], fresh: i32[], at: i64, gap: i64 }
+// time `at`, and `fresh` those that never had one. `find` gives the address
+// of a host.
+struct Servers { find: (string) => Option[net.IpAddr], hosts: (string, i32)[], missing: i32[], fresh: i32[], at: i64, gap: i64 }
 
 // The address of the server of the peer `i`.
-function address(s: Servers, i: i32, phone: Phone): Option[u8[]] {
+function address(s: Servers, i: i32): Option[u8[]] {
   let (host, port) = s.hosts[i];
-  let ip = phone.find(host)?;
+  let ip = s.find(host)?;
   Some(net.socket_addr(ip, port).packed())
 }
 
@@ -233,7 +227,7 @@ function found(own c: core.Core, own l: Lines, own s: Servers, phone: Phone): (c
   let fresh: i32[] = [];
   for i in s.missing {
     let first = s.fresh.contains(i);
-    let Some(at) = address(s, i, phone) else {
+    let Some(at) = address(s, i) else {
       missing = missing.append(i);
       if first {
         fresh = fresh.append(i);
@@ -248,7 +242,7 @@ function found(own c: core.Core, own l: Lines, own s: Servers, phone: Phone): (c
     }
   }
   let gap = if missing.len() == 0 { FIND_MS } else { (2 * s.gap).min(LONGEST_GAP_MS) };
-  (work, to.flushed(), Servers { hosts: s.hosts, missing: missing, fresh: fresh, at: phone.uptime() + gap, gap: gap })
+  (work, to.flushed(), Servers { ...s, missing: missing, fresh: fresh, at: phone.uptime() + gap, gap: gap })
 }
 
 // Runs the timers of the protocol.
@@ -305,7 +299,8 @@ function rest(c: core.Core, s: Servers, t: Told, now: i64, news: bool): i32 {
 }
 
 // Moves the packets until the app asks for the end, or the interface ends.
-pub function run(own c: core.Core, conf: config.Config, phone: Phone, box: worker.Outbox): () {
+// `find` gives the address of a host name.
+pub function run(own c: core.Core, conf: config.Config, phone: Phone, find: (string) => Option[net.IpAddr], box: worker.Outbox): () {
   let hosts = conf.peers.map((p: config.Peer): (string, i32) => (p.host, p.port));
   let named: i32[] = [];
   for i in 0..hosts.len() {
@@ -313,7 +308,7 @@ pub function run(own c: core.Core, conf: config.Config, phone: Phone, box: worke
       named = named.append(i);
     }
   }
-  let servers = Servers { hosts: hosts, missing: named, fresh: named, at: phone.uptime(), gap: FIND_MS };
+  let servers = Servers { find: find, hosts: hosts, missing: named, fresh: named, at: phone.uptime(), gap: FIND_MS };
   let lines = Lines { v4: line(net.ipv4_unspecified(), conf.port), v6: line(net.ipv6_unspecified(), conf.port) };
   let told = Told { last: report(c, hosts.len(), phone.uptime()), at: 0 };
   let work = c;

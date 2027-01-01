@@ -496,7 +496,7 @@ pub function (x: VpnService_Builder) local(): jni.Local {
 }
 
 // The class android.net.VpnService.Builder and the IDs of its members.
-pub struct VpnService_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add_address: jni.MethodId, id_add_allowed_application: jni.MethodId, id_add_disallowed_application: jni.MethodId, id_add_dns_server: jni.MethodId, id_add_route: jni.MethodId, id_add_search_domain: jni.MethodId, id_establish: jni.MethodId, id_set_configure_intent: jni.MethodId, id_set_metered: Option[jni.MethodId], id_set_mtu: jni.MethodId, id_set_session: jni.MethodId }
+pub struct VpnService_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add_address: jni.MethodId, id_add_allowed_application: jni.MethodId, id_add_disallowed_application: jni.MethodId, id_add_dns_server: jni.MethodId, id_add_route: jni.MethodId, id_add_search_domain: jni.MethodId, id_allow_family: jni.MethodId, id_establish: jni.MethodId, id_set_configure_intent: jni.MethodId, id_set_metered: Option[jni.MethodId], id_set_mtu: jni.MethodId, id_set_session: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -517,6 +517,8 @@ pub function vpn_service_builder_class(e: jni.Env): Result[VpnService_BuilderCla
   jni.check_lookup(e, held)?;
   let id_add_search_domain = jni.get_method_id(e, class, "addSearchDomain", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
   jni.check_lookup(e, held)?;
+  let id_allow_family = jni.get_method_id(e, class, "allowFamily", "(I)Landroid/net/VpnService$Builder;");
+  jni.check_lookup(e, held)?;
   let id_establish = jni.get_method_id(e, class, "establish", "()Landroid/os/ParcelFileDescriptor;");
   jni.check_lookup(e, held)?;
   let id_set_configure_intent = jni.get_method_id(e, class, "setConfigureIntent", "(Landroid/app/PendingIntent;)Landroid/net/VpnService$Builder;");
@@ -526,7 +528,7 @@ pub function vpn_service_builder_class(e: jni.Env): Result[VpnService_BuilderCla
   jni.check_lookup(e, held)?;
   let id_set_session = jni.get_method_id(e, class, "setSession", "(Ljava/lang/String;)Landroid/net/VpnService$Builder;");
   jni.check_lookup(e, held)?;
-  Ok(VpnService_BuilderClass { class: held, id_new: id_new, id_add_address: id_add_address, id_add_allowed_application: id_add_allowed_application, id_add_disallowed_application: id_add_disallowed_application, id_add_dns_server: id_add_dns_server, id_add_route: id_add_route, id_add_search_domain: id_add_search_domain, id_establish: id_establish, id_set_configure_intent: id_set_configure_intent, id_set_metered: id_set_metered, id_set_mtu: id_set_mtu, id_set_session: id_set_session })
+  Ok(VpnService_BuilderClass { class: held, id_new: id_new, id_add_address: id_add_address, id_add_allowed_application: id_add_allowed_application, id_add_disallowed_application: id_add_disallowed_application, id_add_dns_server: id_add_dns_server, id_add_route: id_add_route, id_add_search_domain: id_add_search_domain, id_allow_family: id_allow_family, id_establish: id_establish, id_set_configure_intent: id_set_configure_intent, id_set_metered: id_set_metered, id_set_mtu: id_set_mtu, id_set_session: id_set_session })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -613,6 +615,16 @@ pub function (c: VpnService_BuilderClass) add_search_domain(e: jni.Env, self: Vp
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_add_search_domain, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  Ok(VpnService_Builder { ref: got })
+}
+
+// android.net.VpnService.Builder.allowFamily(I)Landroid/net/VpnService$Builder;
+pub function (c: VpnService_BuilderClass) allow_family(e: jni.Env, self: VpnService_Builder, a0: i32): Result[VpnService_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, 0, self.ref, c.id_allow_family, args);
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(VpnService_Builder { ref: got })

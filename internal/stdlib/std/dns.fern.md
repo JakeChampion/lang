@@ -211,6 +211,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<89 function resolve_with(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError]>>
 
 <<90 pub function netd_request(name: string): Option[u8[]]>>
+
+<<91 pub function forward(query: u8[], timeout: time.Duration): Result[u8[], DnsError]>>
 ```
 
 ### `module introduction`
@@ -231,6 +233,7 @@ import "std/number_parse";
 import "std/string";
 import "std/array";
 import "std/binary";
+import "std/base64";
 import "core/error";
 import "core/cmp";
 ```
@@ -1708,17 +1711,21 @@ function take_reply(sock: Socket, q: Message): Result[Option[Message], DnsError]
 ```fern
 <<44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]>>=
 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError] {
-  let bytes = encode(q)?;
-  let framed: u8[] = [];
-  framed = put16(framed, bytes.len());
-  let sock = send_tcp(ns, framed.concat(bytes))?;
-  let got = read_framed(sock, now_ms() + timeout.as_millis());
-  tcp_close(sock);
-  let reply = decode(got?)?;
+  let reply = decode(tcp_reply(ns, encode(q)?, now_ms() + timeout.as_millis())?)?;
   if reply.id != q.id || !reply.response || !reply.answers_question(q.questions[0]) {
     return Err(Malformed);
   }
   Ok(reply)
+}
+
+// The message that answers the message `bytes` over TCP.
+function tcp_reply(ns: net.SocketAddr, bytes: u8[], deadline: i64): Result[u8[], DnsError] {
+  let framed: u8[] = [];
+  framed = put16(framed, bytes.len());
+  let sock = send_tcp(ns, framed.concat(bytes))?;
+  let got = read_framed(sock, deadline);
+  tcp_close(sock);
+  got
 }
 ```
 
@@ -3326,9 +3333,18 @@ function netd_lookup(name: string): Result[net.IpAddr[], DnsError] {
   let Some(request) = netd_request(name) else {
     return Err(NoSuchName);
   };
+  netd_call(request, time.duration_seconds(10 as i64), (b: [u8]): Option[Result[net.IpAddr[], DnsError]] => match netd_reply(b) {
+    NetdMore => None,
+    NetdDone(r) => Some(r),
+  })
+}
+
+// Sends `request` to netd. `done` gives the result when the bytes are the
+// whole reply.
+function netd_call[T](request: u8[], wait: time.Duration, done: ([u8]) => Option[Result[T, DnsError]]): Result[T, DnsError] {
   match net.connect_unix(NETD_SOCKET) {
     Ok(sock) => {
-      let reply: Result[net.IpAddr[], DnsError] = netd_exchange(sock, request);
+      let reply = netd_exchange(sock, request, wait, done);
       let closed = net.close(sock);
       return reply;
     },
@@ -3338,19 +3354,19 @@ function netd_lookup(name: string): Result[net.IpAddr[], DnsError] {
   }
 }
 
-function netd_exchange(sock: Socket, request: u8[]): Result[net.IpAddr[], DnsError] {
+function netd_exchange[T](sock: Socket, request: u8[], wait: time.Duration, done: ([u8]) => Option[Result[T, DnsError]]): Result[T, DnsError] {
   if let Some(e) = netd_send(sock, request) {
     return Err(e);
   }
   let got: u8[] = [];
   for k in 0..256 {
-    match net.read_deadline(sock, 4096, time.duration_seconds(10 as i64)) {
+    match net.read_deadline(sock, 4096, wait) {
       Ok(net.Chunk(c)) => {
         if c.len() == 0 {
           return Err(NoReply);
         }
         got = got.concat(c);
-        if let NetdDone(r) = netd_reply(got) {
+        if let Some(r) = done(got) {
           return r;
         }
       },
@@ -3385,5 +3401,128 @@ function netd_send(sock: Socket, request: u8[]): Option[DnsError] {
     return Some(NoReply);
   }
   None
+}
+```
+
+### `91 pub function forward(query: u8[], timeout: time.Duration): Result[u8[], DnsError]`
+
+A program that answers DNS questions for others sends a message on as it is.
+Then the server also gets the flags and the options that this module does not
+know. On Android,
+netd takes the message from the command `resnsend` in base64. Its reply has
+two big-endian 32-bit words: a DNS code, or an error number below zero, and
+the length of the message that follows.
+
+```fern
+<<91 pub function forward(query: u8[], timeout: time.Duration): Result[u8[], DnsError]>>=
+// The longest message for netd, whose commands have a limit of 1024 bytes.
+const NETD_QUERY: i32 = 700;
+
+// The command for the DNS message `query` and the default network, or None
+// when the message is too long.
+pub function netd_query(query: u8[]): Option[u8[]] {
+  if query.len() > NETD_QUERY {
+    return None;
+  }
+  Some(("resnsend 0 0 " + base64.encode(query)).bytes().append(0u8))
+}
+
+// The DNS message in the bytes that netd sent so far, or None while it is
+// not whole.
+pub function netd_answer(b: [u8]): Option[Result[u8[], DnsError]] {
+  if b.len() < 4 {
+    return None;
+  }
+  if (binary.u32_be_at(b, 0) as i32) < 0 {
+    return Some(Err(ServerFailure));
+  }
+  if b.len() < 8 {
+    return None;
+  }
+  let n = binary.u32_be_at(b, 4) as i32;
+  if n < 12 || n > 65535 {
+    return Some(Err(Malformed));
+  }
+  if b.len() < 8 + n { None } else { Some(Ok(binary.append_bytes([], b[8:8 + n]))) }
+}
+
+// Sends the DNS message `query` to the name servers of the system, and
+// gives the message that answers it. `timeout` is for each server.
+pub function forward(query: u8[], timeout: time.Duration): Result[u8[], DnsError] {
+  if target_os() == "android" {
+    let Some(request) = netd_query(query) else {
+      return Err(Malformed);
+    };
+    return netd_call(request, timeout, netd_answer);
+  }
+  forward_to(system_conf().nameservers, query, timeout)
+}
+
+// Sends the DNS message `query` to each of `servers` until one answers.
+pub function forward_to(servers: net.SocketAddr[], query: u8[], timeout: time.Duration): Result[u8[], DnsError] {
+  let asked = question_end(query)?;
+  let last: Result[u8[], DnsError] = Err(NoNameserver);
+  for ns in servers {
+    last = forward_one(ns, query, asked, now_ms() + timeout.as_millis());
+    if let Ok(_) = last {
+      return last;
+    }
+  }
+  last
+}
+
+// The end of the first question of a message.
+function question_end(query: u8[]): Result[i32, DnsError] {
+  if query.len() < 17 {
+    return Err(Malformed);
+  }
+  let at = decode_name(query, 12)?;
+  if at.next + 4 > query.len() { Err(Malformed) } else { Ok(at.next + 4) }
+}
+
+function forward_one(ns: net.SocketAddr, query: u8[], asked: i32, deadline: i64): Result[u8[], DnsError] {
+  let sock = send_udp(ns, query)?;
+  let got = udp_answer(sock, query, asked, deadline);
+  let shut = net.close(sock);
+  let reply = got?;
+  // The flag for an answer that is too long for a datagram.
+  if (reply[2] & 2u8) != 0u8 { tcp_reply(ns, query, deadline) } else { Ok(reply) }
+}
+
+// The first datagram that answers the message `query`.
+function udp_answer(sock: Socket, query: u8[], asked: i32, deadline: i64): Result[u8[], DnsError] {
+  let buf = zero_bytes(UDP_PAYLOAD);
+  while true {
+    let left = (deadline - now_ms()) as i32;
+    if left <= 0 || !readable_within(sock.fd, left) {
+      return Err(NoReply);
+    }
+    match net.recv_from(sock, buf) {
+      Ok((n, _)) => {
+        if answers(buf[0:n], query, asked) {
+          return Ok(buf.take(n));
+        }
+      },
+      Err(e) => {
+        if !e.eq(net.WouldBlock) {
+          return Err(NetFailed(e));
+        }
+      }
+    }
+  }
+}
+
+// Whether the message `reply` is an answer with the number and the question
+// of `query`.
+function answers(reply: [u8], query: u8[], asked: i32): bool {
+  if reply.len() < asked || (reply[2] & 128u8) == 0u8 {
+    return false;
+  }
+  for i in 0..asked {
+    if reply[i] != query[i] && (i < 2 || i > 11) {
+      return false;
+    }
+  }
+  true
 }
 ```

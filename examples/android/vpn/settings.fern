@@ -24,12 +24,14 @@ pub enum Scope { Every, Only, Without }
 // is the number of its names.
 pub struct List { id: i32, name: string, source: string, count: i32, on: bool }
 
-// `chosen` is the id of the tunnel that the switch turns on.
+// `chosen` is the id of the tunnel that the switch turns on, or 0 for none:
+// then the VPN takes only the DNS questions. They go to the server of the
+// link `doh`, or for "" to the servers of the network.
 @secret
-pub struct Settings { tunnels: Tunnel[], chosen: i32, scope: Scope, packages: string[], lists: List[] }
+pub struct Settings { tunnels: Tunnel[], chosen: i32, scope: Scope, packages: string[], lists: List[], doh: string }
 
 pub function empty(): Settings {
-  Settings { tunnels: [], chosen: 0, scope: Every, packages: [], lists: [] }
+  Settings { tunnels: [], chosen: 0, scope: Every, packages: [], lists: [], doh: "" }
 }
 
 pub function (s: Settings) tunnel(id: i32): Option[Tunnel] {
@@ -72,12 +74,17 @@ pub function (s: Settings) with_tunnel(name: string, text: string): Result[Setti
 
 pub function (s: Settings) without_tunnel(id: i32): Settings {
   let left = s.tunnels.filter((t: Tunnel): bool => t.id != id);
-  let chosen = if s.chosen != id { s.chosen } else if left.len() > 0 { left[0].id } else { 0 };
+  let chosen = if s.chosen == id { 0 } else { s.chosen };
   Settings { ...s, tunnels: left, chosen: chosen }
 }
 
 pub function (s: Settings) renamed(id: i32, name: string): Settings {
   Settings { ...s, tunnels: s.tunnels.map((t: Tunnel): Tunnel => if t.id == id { Tunnel { ...t, name: name } } else { t }) }
+}
+
+// What the person must do before the VPN has an effect, or "".
+pub function (s: Settings) missing(): string {
+  if s.chosen > 0 || s.doh != "" || s.lists.any((l: List): bool => l.on) { "" } else { "Add a block list or a tunnel, or choose an encrypted DNS server." }
 }
 
 // The id that the next list gets.
@@ -126,7 +133,7 @@ function scope_number(s: Scope): i64 {
 }
 
 pub function (s: Settings) saved(): kv.Store {
-  let k = kv.empty("").set_int("chosen", s.chosen as i64).set_int("scope", scope_number(s.scope)).set("apps", s.packages.join(" "));
+  let k = kv.empty("").set_int("chosen", s.chosen as i64).set_int("scope", scope_number(s.scope)).set("apps", s.packages.join(" ")).set("doh", s.doh);
   k = k.set("tunnels", s.tunnels.map((t: Tunnel): string => t.id.to_string()).join(" ")).set("lists", s.lists.map((l: List): string => l.id.to_string()).join(" "));
   for t in s.tunnels {
     k = k.set(f"tunnel.{t.id}.name", t.name).set(f"tunnel.{t.id}.text", t.text);
@@ -150,5 +157,5 @@ pub function restored(k: kv.Store): Settings {
     2 => Without,
     _ => Every,
   };
-  Settings { tunnels: tunnels, chosen: k.int("chosen", 0) as i32, scope: scope, packages: words(k.text("apps", "")), lists: lists }
+  Settings { tunnels: tunnels, chosen: k.int("chosen", 0) as i32, scope: scope, packages: words(k.text("apps", "")), lists: lists, doh: k.text("doh", "") }
 }

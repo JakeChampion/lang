@@ -79,8 +79,12 @@ function phone(f: Fake): page.Phone {
       true
     },
     open: (s: page.Setup): own Option[worker.Service] => {
-      call(f, f"open {s.name} {s.conf.peers[0].host} only={s.only.join(",")} without={s.without.join(",")} lists={s.lists.len()}");
-      if s.conf.peers[0].host == "none.test" { None } else { Some(reporter()) }
+      let host = match s.way {
+        page.Tunnelled(w) => w.conf.peers[0].host,
+        page.Direct(link) => "[" + link + "]",
+      };
+      call(f, f"open {s.name} {host} only={s.only.join(",")} without={s.without.join(",")} lists={s.lists.len()}");
+      if host == "none.test" { None } else { Some(reporter()) }
     },
     unwatch: (_: i32): () => {},
     close: (): () => call(f, "close"),
@@ -161,7 +165,7 @@ function test_add(): test.TestOutcome {
   let shown = sim.shows(s, "home.test:51820") && sim.shows(s, "10.0.0.2/32, fd00::2/128") && sim.shows(s, "10.0.0.1") && sim.shows(s, "PostUp");
   s = sim.back(sim.back(sim.type_in(s, "name", "Home")));
   let again = page.start(phone(f));
-  test.assert_eq(f"{refused} {shown} {s.shell.app.m.problem == ""} {sim.shows(s, "VPN") && sim.shows(s, "Home")} {again.m.set.tunnels[0].name} {again.m.set.chosen} {taken(f)}", "true true true true Home 1 tile false false ;tile false false Open the app;tile true false Tunnel;tile true false Home;")
+  test.assert_eq(f"{refused} {shown} {s.shell.app.m.problem == ""} {sim.shows(s, "VPN") && sim.shows(s, "Home")} {again.m.set.tunnels[0].name} {again.m.set.chosen} {taken(f)}", "true true true true Home 1 tile false false No server;tile false false Open the app;tile true false Tunnel;tile true false Home;")
 }
 
 // A text of a different app waits for the person, and changes no tunnel
@@ -214,7 +218,7 @@ function test_broken(): test.TestOutcome {
   let dead = f"{s.shell.app.m.problem} {s.shell.app.work.is_none()} {taken(f)}";
   s = sim.send(sim.back(s), page.Picked(page.Tunnel, "none.conf", conf("none.test").bytes()));
   s = sim.send(sim.send(s, page.Turn), page.Started(page.Rule { always: false, lockdown: false }));
-  test.assert_eq(f"{dead}{s.shell.app.m.problem} {s.shell.app.work.is_none()}", "The VPN stopped because of an error. true close;tile true false Open the app;Android did not accept this tunnel. true")
+  test.assert_eq(f"{dead}{s.shell.app.m.problem} {s.shell.app.work.is_none()}", "The VPN stopped because of an error. true close;tile true false Open the app;Android did not accept the settings of this VPN. true")
 }
 
 // What Android can do to the VPN, and what it gives after that.
@@ -240,7 +244,7 @@ function test_always_on(): test.TestOutcome {
   let none = sim.send(opened(f), page.Started(page.Rule { always: true, lockdown: true }));
   let first = taken(f);
   let s = sim.send(ready(f), page.Started(page.Rule { always: true, lockdown: true }));
-  test.assert_eq(f"{first}{none.shell.app.m.problem} {taken(f)} {sim.shows(s, "Always on, and nothing goes past it")}", "close;tile false false Open the app;Add a tunnel first. open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server; true")
+  test.assert_eq(f"{first}{none.shell.app.m.problem} {taken(f)} {sim.shows(s, "Always on, and nothing goes past it")}", "close;tile false false Open the app;Add a block list or a tunnel, or choose an encrypted DNS server. open home home.test only= without=dev.fern.vpn lists=0;tile true true Waiting for the server; true")
 }
 
 // A change of the apps opens the interface again.
@@ -300,11 +304,34 @@ function test_two(): test.TestOutcome {
   let off = taken(f);
   let left = s.shell.app.m.set;
   s = sim.tap(sim.tap(s, "Details of work"), "Remove this tunnel");
-  test.assert_eq(f"{second}{first}{off} {left.chosen} {sim.shows(s, "Add your first tunnel")} {s.shell.app.m.set.chosen}", "open work work.test only= without=dev.fern.vpn lists=0;open home home.test only= without=dev.fern.vpn lists=0;close;tile true false work; 2 true 0")
+  test.assert_eq(f"{second}{first}{off} {left.chosen} {sim.shows(s, "add a tunnel")} {s.shell.app.m.set.chosen}", "open work work.test only= without=dev.fern.vpn lists=0;open home home.test only= without=dev.fern.vpn lists=0;close;tile false false No server; 0 false 0")
+}
+
+// With no tunnel, the VPN takes the DNS questions. It needs a block list or
+// an encrypted server, and a link with no encryption is refused.
+function test_direct(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f), "VPN");
+  let refused = s.shell.app.m.problem;
+  s = sim.tap(s, "DNS server");
+  s = sim.tap(sim.type_in(s, "server", "http://dns.test/q"), "Use this server");
+  let plain = s.shell.app.m.problem;
+  s = sim.tap(sim.type_in(s, "server", "dns.test/q"), "Use this server");
+  saved(s, "dns");
+  let own = sim.shows(s, "dns.test, encrypted");
+  s = sim.tap(sim.back(sim.tap(s, "Quad9, encrypted")), "VPN");
+  let _ = taken(f);
+  s = sim.send(s, page.Started(page.Rule { always: false, lockdown: false }));
+  s = after_event(s);
+  saved(s, "direct");
+  let shown = sim.shows(s, "Quad9, encrypted") && sim.shows(s, "3 of 40 questions") && !sim.shows(s, "Sent");
+  let open = taken(f);
+  s = sim.send(s, page.Encrypt(""));
+  test.assert_eq(f"{refused}|{plain}|{own} {shown}|{open}|{s.shell.app.m.state == page.Off} {taken(f)}", "Add a block list or a tunnel, or choose an encrypted DNS server.|This link has no encryption. It must start with https.|true true|open Fern VPN [https://dns.quad9.net/dns-query] only= without=dev.fern.vpn lists=0;tile true true On;|true close;tile false false Open the app;")
 }
 
 function test_file(): test.TestOutcome {
-  let s = settings.Settings { tunnels: [settings.Tunnel { id: 3, name: "a\tb", text: "x\ny" }], chosen: 3, scope: settings.Without, packages: ["a.b", "c.d"], lists: [settings.List { id: 2, name: "l", source: "https://x", count: 9, on: false }] };
+  let s = settings.Settings { tunnels: [settings.Tunnel { id: 3, name: "a\tb", text: "x\ny" }], chosen: 3, scope: settings.Without, packages: ["a.b", "c.d"], lists: [settings.List { id: 2, name: "l", source: "https://x", count: 9, on: false }], doh: "https://d/q" };
   let b = settings.restored(kv.decode("", s.saved().encode()).unwrap_or(kv.empty("")));
   let e = settings.restored(kv.empty(""));
   test.assert_eq(f"{b.saved().encode() == s.saved().encode()} {b.tunnels[0].text == "x\ny"} {b.lists[0].on} {b.lists[0].count} {e.tunnels.len()} {settings.name_of(" office.conf")} {settings.name_of(".conf")}", "true true false 9 0 office Tunnel")
@@ -322,6 +349,7 @@ function main(): i32 {
   r = r.it("the block lists", test_lists);
   r = r.it("a list with no server", test_no_server);
   r = r.it("two tunnels", test_two);
+  r = r.it("no tunnel", test_direct);
   r = r.it("the file", test_file);
   r.finish()
 }

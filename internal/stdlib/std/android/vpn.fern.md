@@ -263,7 +263,13 @@ pub struct Network { address: string, bits: i32 }
 // phone. With `only`, they go into it from those packages only. With
 // `without`, they go into it from each package but those. `dns` has the
 // addresses of the name servers, and `search` the domains of short names.
-pub struct Tunnel { name: string, mtu: i32, addresses: Network[], routes: Network[], dns: string[], search: string[], only: string[], without: string[] }
+// With `split`, each other packet takes its usual way. Without it, Android
+// drops the packets of IPv4 or IPv6 when the interface has no address and
+// no route of that family.
+pub struct Tunnel { name: string, mtu: i32, addresses: Network[], routes: Network[], dns: string[], search: string[], only: string[], without: string[], split: bool }
+
+// AF_INET and AF_INET6 of android.system.OsConstants.
+const FAMILIES: i32[] = [2, 10];
 
 // FLAG_IMMUTABLE and FLAG_UPDATE_CURRENT of PendingIntent.
 const PENDING_FLAGS: i32 = 201326592;
@@ -312,6 +318,11 @@ function built(e: jni.Env, c: bindings.Classes, s: Service, t: Tunnel): Result[O
   }
   for domain in t.search {
     chained(e, to.add_search_domain(e, b, domain))?;
+  }
+  if t.split {
+    for family in FAMILIES {
+      chained(e, to.allow_family(e, b, family))?;
+    }
   }
   for name in t.only {
     listed(e, c, b, name, true);

@@ -460,7 +460,7 @@ jobs:
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
             | A to-do list with a text field      | `fern-todo.apk`        |
             | A darker screen with a colour       | `fern-dim.apk`         |
-            | A WireGuard VPN with block lists    | `fern-vpn.apk`         |
+            | A blocker of ads, and WireGuard     | `fern-vpn.apk`         |
             | A fluid simulation on the GPU       | `fern-fluid.apk`       |
             | The smallest NativeActivity         | `fern-native.apk`      |
 

@@ -32,6 +32,8 @@ import "./core";
 import "./names";
 import "./page";
 import "./pump";
+import "./resolver";
+import "./upstream";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
@@ -110,6 +112,12 @@ const PACKAGE: string = "dev.fern.vpn";
 // An MTU that also fits a path with a smaller one than Ethernet.
 const MTU: i32 = 1280;
 
+// The address of the DNS server of a phone with no tunnel, and an MTU that
+// has room for a large answer in one packet.
+const RESOLVER: string = "10.111.222.2";
+
+const ANSWER_MTU: i32 = 16384;
+
 // The ident of the loop for the reports of the pump.
 const REPORTS: i32 = android.IDENT_APP;
 
@@ -135,16 +143,9 @@ function blocked(files: string[]): names.Names {
   out
 }
 
-// The whole work of the process of the pump.
-function pumped(fd: i32, mtu: i32, text: string, files: string[], box: worker.Outbox): () {
-  let Ok(conf) = config.parse(text) else {
-    return ();
-  };
+// The whole work of the process of the packets.
+function pumped(fd: i32, mtu: i32, way: page.Way, files: string[], box: worker.Outbox): () {
   let Some(link) = vpn.link(fd, mtu) else {
-    return ();
-  };
-  let peers = conf.peers((_: string): Option[net.IpAddr] => None);
-  let Ok(dev) = wireguard.device(conf.key, peers, mtu, vpn.uptime_ms(), clock.unix_millis()) else {
     return ();
   };
   let phone = pump.Phone {
@@ -156,14 +157,24 @@ function pumped(fd: i32, mtu: i32, text: string, files: string[], box: worker.Ou
     },
     give: (p: [u8]): bool => link.give(p),
     uptime: vpn.uptime_ms,
-    find: found,
   };
-  pump.run(core.core(dev, blocked(files)), conf, phone, box);
+  match way {
+    page.Tunnelled(w) => tunnelled(w.conf, mtu, files, phone, box),
+    page.Direct(server) => resolver.run(blocked(files), phone, if server == "" { upstream.network } else { upstream.encrypted(server) }, box),
+  }
 }
 
-function started(fd: i32, mtu: i32, text: string, files: string[]): worker.Service {
+function tunnelled(conf: config.Config, mtu: i32, files: string[], phone: pump.Phone, box: worker.Outbox): () {
+  let peers = conf.peers((_: string): Option[net.IpAddr] => None);
+  let Ok(dev) = wireguard.device(conf.key, peers, mtu, vpn.uptime_ms(), clock.unix_millis()) else {
+    return ();
+  };
+  pump.run(core.core(dev, blocked(files)), conf, phone, found, box);
+}
+
+function started(fd: i32, mtu: i32, way: page.Way, files: string[]): worker.Service {
   let s = worker.service((): own i32 => 0, (own n: i32, _: u8[], box: worker.Outbox): own i32 => {
-    pumped(fd, mtu, text, files, box);
+    pumped(fd, mtu, way, files, box);
     n
   });
   s.request([])
@@ -182,36 +193,60 @@ function network_text(a: u8[]): string {
   ip.to_string()
 }
 
-// The pump of a new interface for the tunnel `s`. The old interface closes
-// after the new one opens.
-function opened(ctx: usize, h: Held, s: page.Setup): own Option[worker.Service] {
-  let Some(service) = h.service.get() else {
-    return None;
-  };
-  let c = s.conf;
-  let mtu = if c.mtu > 0 { c.mtu } else { MTU };
+// The interface for the configuration `c`. A tunnel that takes each packet
+// of IPv4 and has no address of IPv6 stops IPv6, which would go past it.
+function tunnel(c: config.Config, s: page.Setup): vpn.Tunnel {
   let routes: vpn.Network[] = [];
   for p in c.peers {
     for a in p.allowed {
       routes = routes.append(vpn.Network { address: network_text(a.address), bits: a.bits });
     }
   }
-  let t = vpn.Tunnel {
+  vpn.Tunnel {
     name: s.name,
-    mtu: mtu,
+    mtu: if c.mtu > 0 { c.mtu } else { MTU },
     addresses: c.addresses.map((a: config.Address): vpn.Network => vpn.Network { address: a.ip.to_string(), bits: a.bits }),
     routes: routes,
     dns: c.dns.map((a: net.IpAddr): string => a.to_string()),
     search: c.search,
     only: s.only,
     without: s.without,
+    split: !routes.any((r: vpn.Network): bool => r.bits == 0),
+  }
+}
+
+// The interface that takes only the DNS questions, for an address that no
+// server has.
+function questions(s: page.Setup): vpn.Tunnel {
+  vpn.Tunnel {
+    name: s.name,
+    mtu: ANSWER_MTU,
+    addresses: [vpn.Network { address: "10.111.222.1", bits: 32 }],
+    routes: [vpn.Network { address: RESOLVER, bits: 32 }],
+    dns: [RESOLVER],
+    search: [],
+    only: s.only,
+    without: s.without,
+    split: true,
+  }
+}
+
+// The process for a new interface. The old interface closes after the new
+// one opens.
+function opened(ctx: usize, h: Held, s: page.Setup): own Option[worker.Service] {
+  let Some(service) = h.service.get() else {
+    return None;
+  };
+  let t = match s.way {
+    page.Tunnelled(w) => tunnel(w.conf, s),
+    page.Direct(_) => questions(s),
   };
   let Some(fd) = vpn.establish(ctx, service, t) else {
     return None;
   };
   drop_interface(h);
   h.fd.set(fd);
-  let pump = started(fd, mtu, s.text, s.lists);
+  let pump = started(fd, t.mtu, s.way, s.lists);
   if !android.watch(pump.event_fd(), REPORTS) {
     log.warn("vpn: the loop does not hear the pump");
   }

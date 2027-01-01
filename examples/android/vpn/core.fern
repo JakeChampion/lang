@@ -27,7 +27,8 @@ function of_device(own o: wireguard.Output): Out {
   Out { answer: None, packet: o.packet, datagrams: o.datagrams, event: o.event }
 }
 
-function remembered(recent: string[], name: string): string[] {
+// The names of `recent` with `name` at the end.
+pub function remembered(recent: string[], name: string): string[] {
   let from = (recent.len() - RECENT + 1).max(0);
   recent.slice(from, recent.len()).append(name)
 }

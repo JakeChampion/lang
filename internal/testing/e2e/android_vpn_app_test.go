@@ -25,6 +25,12 @@ func TestAndroidVPNAppPump(t *testing.T) {
 	runAppSuite(t, vpnApp, "pump_test.fern")
 }
 
+// resolver_test.fern runs the process of a phone with no tunnel, and a
+// server of names over HTTP.
+func TestAndroidVPNAppResolver(t *testing.T) {
+	runAppSuite(t, vpnApp, "resolver_test.fern")
+}
+
 // page_test.fern runs the pages on the simulator of std/android/ui with a
 // phone that writes down what the app asks of it.
 func TestAndroidVPNAppPages(t *testing.T) {
