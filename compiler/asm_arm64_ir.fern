@@ -1434,9 +1434,9 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   ssa_exit(fr, s, target)
 }
 
-function ssa_pair(s: asmcore.EmitState, load: bool, mode: i32, a: string, b: string, off: i32): asmcore.EmitState {
+function ssa_pair(s: asmcore.EmitState, load: bool, mode: i32, a: string, b: string, off: i32, base: string = "sp"): asmcore.EmitState {
   if s.records() {
-    let w = arm64_native.arm64_rec_pair(load, mode, a, b, "sp", off);
+    let w = arm64_native.arm64_rec_pair(load, mode, a, b, base, off);
     if w >= 0 {
       return s.word(w);
     }
@@ -1446,12 +1446,12 @@ function ssa_pair(s: asmcore.EmitState, load: bool, mode: i32, a: string, b: str
     m = "    ldp ";
   }
   if mode == 3 {
-    return s.write(m + a + ", " + b + ", [sp, #" + util.i32_to_string(off) + "]!\n");
+    return s.write(m + a + ", " + b + ", [" + base + ", #" + util.i32_to_string(off) + "]!\n");
   }
   if mode == 2 {
-    return s.write(m + a + ", " + b + ", [sp, #" + util.i32_to_string(off) + "]\n");
+    return s.write(m + a + ", " + b + ", [" + base + ", #" + util.i32_to_string(off) + "]\n");
   }
-  s.write(m + a + ", " + b + ", [sp], #" + util.i32_to_string(off) + "\n")
+  s.write(m + a + ", " + b + ", [" + base + "], #" + util.i32_to_string(off) + "\n")
 }
 
 function ssa_ldst_wb(s: asmcore.EmitState, load: bool, pre: bool, reg: string, off: i32): asmcore.EmitState {
@@ -4917,6 +4917,41 @@ function ssa_add_does(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bo
   ssa_extend_add_pair(fr, blk, ii) || ssa_shift_add_pair(fr, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii)
 }
 
+// The instruction at `ii` and the one after it read or write two adjacent words
+// of one box, each in a register. One ldp or stp does both.
+function ssa_word_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bool {
+  if ii + 1 >= blk.insts.len() {
+    return false;
+  }
+  let x = blk.insts[ii];
+  let y = blk.insts[ii + 1];
+  if x.kind_tag != ssa.LdAtIns && x.kind_tag != ssa.StAtIns || y.kind_tag != x.kind_tag || ssa_elem_bytes(x.str) != 8 || ssa_elem_bytes(y.str) != 8 {
+    return false;
+  }
+  let off = x.imm.min(y.imm);
+  if x.args[0] != y.args[0] || !ssa_in_x(reg_of, x.args[0]) || x.imm.max(y.imm) - off != 8 || off % 8 != 0 || off < -512 || off > 504 {
+    return false;
+  }
+  if x.kind_tag == ssa.StAtIns {
+    return ssa_word_source(fr, reg_of, x.args[1]) && ssa_word_source(fr, reg_of, y.args[1]);
+  }
+  ssa_in_x(reg_of, x.result) && ssa_in_x(reg_of, y.result) && reg_of[x.result] != reg_of[y.result] && reg_of[x.result] != reg_of[x.args[0]]
+}
+
+// A store takes the word `v` from a register, or the zero register for the
+// one immediate that it takes.
+function ssa_word_source(fr: SsaFrame, reg_of: i32[], v: i32): bool {
+  fr.imm.is_imm[v] || ssa_in_x(reg_of, v)
+}
+
+function ssa_word_pair_emit(fr: SsaFrame, reg_of: i32[], x: ssa.SInst, y: ssa.SInst, s: asmcore.EmitState): asmcore.EmitState {
+  let load = x.kind_tag == ssa.LdAtIns;
+  let low = if x.imm < y.imm { x } else { y };
+  let high = if x.imm < y.imm { y } else { x };
+  let reg = (ins: ssa.SInst): string => if load { ssa_reg(reg_of[ins.result]) } else if fr.imm.is_imm[ins.args[1]] { "xzr" } else { ssa_reg(reg_of[ins.args[1]]) };
+  ssa_pair(s, load, 2, reg(low), reg(high), low.imm, ssa_reg(reg_of[x.args[0]]))
+}
+
 // The lane load at `ii` reads at its address, and the instruction after it
 // moves that address by a constant in the same register. One load with a
 // post-index does both. The load emits nothing.
@@ -6724,6 +6759,12 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
+      } else if !san_redzone_on(s) && !(emitted + 1 < pool_sites.len() && pool_sites[emitted + 1]) && ii + 1 < blk.insts.len() - fu.n && ssa_word_pair(fr, reg_of, blk, ii) {
+        s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
+        s = ssa_word_pair_emit(fr, reg_of, ins, blk.insts[ii + 1], s);
+        ii += 1;
+        emitted += 1;
+        s = asmcore.dbg_label(s, dbg, fn_label, pos + ii);
       } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, cold.by_pos[pos + ii], s);
