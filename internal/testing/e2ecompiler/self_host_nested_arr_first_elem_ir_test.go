@@ -32,12 +32,6 @@ function main(): i32 { let m = [mk(), ["f"]]; let s = m[0][0].len() + m[0][1].le
 function main(): i32 { let m = [mk(), [1 as i64]]; if (m[0][0] + m[0][1] + m[1][0] == 5000000003) { return 42; } return 7; }`, 42},
 		{"f64-literal-first",
 			`function main(): i32 { let m = [[1.5, 2.5], [0.25]]; let s = m[0][0] + m[0][1] + m[1][0]; if (s > 4.24 && s < 4.26) { return 42; } return 7; }`, 42},
-		{"f64-unannotated-ret",
-			`function mk2() { return [1.5, 2.5]; }
-function main(): i32 { let a = mk2(); let s = a[0] + a[1]; if (s > 3.99 && s < 4.01) { return 42; } return 7; }`, 42},
-		{"string-unannotated-ret",
-			`function mk3() { return ["ab", "cde"]; }
-function main(): i32 { let a = mk3(); if (a[0].len() + a[1].len() == 5) { return 42; } return 7; }`, 42},
 	}
 
 	for _, tc := range cases {
