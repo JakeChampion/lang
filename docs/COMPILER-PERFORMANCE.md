@@ -356,6 +356,20 @@ An external comparison must describe the work that each compiler performs.
 Record diagnostics, optimization level, dependencies, cache state, and generated-code quality.
 Publish results for each workload rather than a single score across different language semantics.
 
+## Edits in the language server
+
+An edit in the body of one function gets a quick check before the full one ([the language server](LSP-INTEGRATION-PLAN.md)).
+The table has the time from the change to the findings of the quick check.
+Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-01).
+
+| Document | Lines | Quick check, median | 90% | Most | Full check |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A generated module | 2,006 | 29 ms | 33 ms | 63 ms | 0.2 s |
+| `compiler/checker.fern` | 73,000 | 740 ms | 788 ms | 1,123 ms | 5 s to 6 s |
+
+The quick check of `checker.fern` takes 140 ms for a function that reaches few others.
+Half of its functions reach about 2,700 others, and the ownership rules read the bodies of these.
+
 ## Current profile
 
 A production-mode compiler compiled the fixed checker and imports on Linux x86-64 with the proof cache disabled.

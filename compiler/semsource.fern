@@ -10972,10 +10972,11 @@ pub function quick_passes(): PassSwitches {
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
-pub struct BuildOpts { jobs: i32, debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
+// given has the keys of the functions that are not built.
+pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
 
 pub function plain_build(): BuildOpts {
-  BuildOpts { jobs: 1, debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
+  BuildOpts { given: util.name_index([]), jobs: 1, debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -10995,11 +10996,14 @@ function stores_view(all: Produced[]): bool {
   false
 }
 
-pub function check_bodies(mod: ast.Module): util.Diag[] {
-  let built = produce_module(mod, false, plain_build());
+// The diagnostics of the bodies of `mod`, without the functions with a key in
+// `given`.
+pub function check_bodies(mod: ast.Module, given: util.NameIndex): util.Diag[] {
+  let opts = BuildOpts { ...plain_build(), given: given };
+  let built = produce_module(mod, false, opts);
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
-    built = produce_module(mod, false, BuildOpts { ...plain_build(), debug_lines: true });
+    built = produce_module(mod, false, BuildOpts { ...opts, debug_lines: true });
   }
   body_diags(mod, built)
 }
@@ -11034,7 +11038,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   while i < mod.funcs.len() {
     let fd = mod.funcs[i];
     let p = template_entry(ast.decl_key(fd), false, "uninstantiated generic", true);
-    if !generic_decl(fd) {
+    if !generic_decl(fd) && !opts.given.has(ast.decl_key(fd)) {
       let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout, envs);
       p = if direct.has(fd.name) { unlocked_c_calls(made.p) } else { made.p };
       memo = made.memo;
