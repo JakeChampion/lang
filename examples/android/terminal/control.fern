@@ -252,7 +252,20 @@ function painted(own a: App): App {
 
 // Draws the terminal and shows it on the window.
 function drawn(own a: App): App {
+  shown(painted(a))
+}
+
+// Draws the terminal for a frame of the display. The window keeps its picture
+// when no row and no cursor changed.
+function refreshed(own a: App): App {
+  let (fresh, places, cursor) = (a.fresh, a.view.places, a.painter.cursor);
   a = painted(a);
+  let still = !fresh && places == a.view.places && !a.view.changed.any((c: bool): bool => c) && paint.same(cursor, a.painter.cursor);
+  if still { a } else { shown(a) }
+}
+
+// Shows the picture on the window.
+function shown(own a: App): App {
   if a.window == 0 as usize {
     return a;
   }
@@ -295,12 +308,34 @@ function unwatched(a: App): () {
   }
 }
 
+// The number of the next line that goes to the scrollback, and the number of
+// lines there.
+function history_end(a: App): (i64, i32) {
+  if let Some(s) = a.session {
+    return (s.term.screen.history.next, s.term.screen.history.count);
+  }
+  (0i64, 0)
+}
+
+// Keeps the lines of the scrollback in view at their rows after new output.
+// `before` is the number of the next line before that output.
+function held(own a: App, before: i64): App {
+  if a.back == 0 {
+    return a;
+  }
+  let (next, count) = history_end(a);
+  let back = (a.back as i64 + next - before).max(0i64).min(count as i64) as i32;
+  let finger = Finger { ...a.finger, back: a.finger.back + back - a.back };
+  App { ...a, back: back, finger: finger }
+}
+
 // Reads the output of the program that waits.
 function ready(own a: App): App {
   if !has_session(a) || ended(a) {
     return a;
   }
-  a = on_session(a, (own s: session.Session): session.Session => s.read(65536));
+  let (before, _) = history_end(a);
+  a = held(on_session(a, (own s: session.Session): session.Session => s.read(65536)), before);
   if ended(a) {
     unwatched(a);
   }
@@ -439,7 +474,7 @@ pub function step(own a: App, e: android.Event): App {
       return drawn(laid_out(App { ...a, left: l, top: t, right: r, bottom: b }));
     },
     android.Vsync(_) => {
-      return drawn(App { ...a, asked: false });
+      return refreshed(App { ...a, asked: false });
     },
     _ => {
       return input_step(a, e);
