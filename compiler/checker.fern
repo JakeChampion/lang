@@ -20115,7 +20115,9 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
       within = c.args;
     }
   }
-  if within.len() == 0 {
+  // A read that can yield an integer local is an integer literal, as
+  // local_literal_value tells.
+  if within.len() == 0 && !reads_local_part(e, s) {
     within = parts;
   }
   if within.len() > 0 { open_composite_tier(within, s) } else { open_literal_call_tier(e, s) }
@@ -20371,22 +20373,10 @@ function reads_of_call_args(e: ast.Expr, s: Scope): ast.Expr[] {
 // returned_args gives the arguments of the generic call e whose parameter has
 // the result type parameter as its type, or their reads when e reads a call.
 function returned_args(e: ast.Expr, s: Scope): ast.Expr[] {
-  let ast.ExprCall(c) = e else {
+  let ast.ExprCall(_) = e else {
     return reads_of_call_args(e, s);
   };
-  if !lit_whole_read(e, s) {
-    return [];
-  }
-  let Some(sig) = gcall_sig(c, s) else {
-    return [];
-  };
-  let out: ast.Expr[] = [];
-  for k in 0..sig.param_type_names.len().min(c.args.len()) {
-    if sig.param_type_names[k] == sig.ret_type_name {
-      out = out.append(c.args[k]);
-    }
-  }
-  out
+  if lit_whole_read(e, s) { result_type_args(e, s) } else { [] }
 }
 
 // open_literal_call is true for a generic call that only literals bind, and
@@ -67573,13 +67563,21 @@ function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): bool {
 
 // lit_takes_literals is lit_literal_field that also takes a value with no
 // integer literal, and a composite or a constructor call of such values, such
-// as `(y, 1)`.
+// as `(y, 1)`. A read that can yield an open local, such as `[-x, 2][0]`, is
+// not a typed value.
 function lit_takes_literals(v: ast.Expr, s: Scope): bool {
-  if !lit_holds_int_literal(v) || lit_literal_field(v, s) {
+  if lit_literal_field(v, s) || !lit_holds_int_literal(v) && !(lit_field_or_index(v) && lit_yields_open_local(v, s)) {
     return true;
   }
   let parts = composite_or_payloads(v);
   parts.len() > 0 && parts.all((part: ast.Expr) => lit_takes_literals(part, s))
+}
+
+// lit_yields_open_local is true when a local of literals gives the number e or
+// a part that e can yield, also through arithmetic or a generic call.
+function lit_yields_open_local(e: ast.Expr, s: Scope): bool {
+  let open = (part: ast.Expr): bool => lit_yields_open_local(part, s);
+  lit_local_read(e, s) || open_number_parts(e, s).any(open) || result_type_args(e, s).any(open)
 }
 
 // lit_local_arith is true for arithmetic on integer literals and reads of
