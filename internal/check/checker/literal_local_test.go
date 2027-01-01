@@ -108,6 +108,15 @@ func TestLiteralLocalTakesOneType(t *testing.T) {
 		{"an empty array column that a later row fills", "let p = [([], []), ([1], []), ([], [2])]; let q = [[[]], [[1]]];", ""},
 		{"an empty array column that no row fills", "let p = [([], [1]), ([], [2])];", "E020"},
 		{"an element of another shape adds no E020", "let p = [([], 0), ([1], 1, 2)]; let q = [([], 0), (1, 2)];", "E034,E034"},
+		{"an empty array literal in each branch", "let p = if args().len() > 0 { [] } else { [] };", "E020"},
+		{"an empty array literal as a lambda result", "let p = () => [];", "E020"},
+		{"a dropped empty array literal", "[];", "E020"},
+		{"an empty array literal in each match arm", "let p = match args().len() > 0 { true => [], false => [] };", "E020"},
+		{"an empty array literal as a match subject part", "match Some([]) { Some(_) => {}, None => {} }", "E020"},
+		{"a dropped append on an empty array literal", "[].append(1);", "E055"},
+		{"an element of an empty array literal", "let x: i32 = [][0];", "E020"},
+		{"a tuple part beside an empty array literal", "let n = ([], 1).1;", "E020"},
+		{"a tuple part that is an empty array literal in a typed destination", "let p: i32[] = ([], 1).0;", ""},
 		{"value fixed by the literal", "let x = 300; let b: u8 = x;", "E047"},
 	}
 	for _, c := range cases {

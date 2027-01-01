@@ -1,0 +1,15 @@
+5:3: error[E020]: empty array literal needs a type annotation
+6:3: error[E020]: empty array literal needs a type annotation
+7:3: error[E020]: empty array literal needs a type annotation
+8:3: error[E020]: empty array literal needs a type annotation
+9:3: error[E020]: empty array literal needs a type annotation
+10:18: error[E020]: empty array literal needs a type annotation
+11:16: error[E020]: empty array literal needs a type annotation
+12:18: error[E020]: empty array literal needs a type annotation
+13:16: error[E020]: empty array literal needs a type annotation
+14:13: error[E020]: empty array literal needs a type annotation
+18:3: error[E020]: empty array literal needs a type annotation
+20:5: error[E020]: empty array literal needs a type annotation
+22:5: error[E020]: empty array literal needs a type annotation
+24:7: error[E020]: empty array literal needs a type annotation
+25:3: error[E020]: empty array literal needs a type annotation

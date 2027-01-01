@@ -884,11 +884,16 @@ func (c *checker) hintNames(fn *ast.FuncDecl, hintSub map[string]ast.Type) map[s
 
 // dropHintBindings removes each binding of sub that names a type parameter
 // of fn through its hint. An open call in the argument gave the hint back,
-// so the binding binds nothing. Each parameter it removes goes in open.
+// so the binding binds nothing. Each parameter it removes goes in open. An
+// array with no element type binds nothing too.
 func dropHintBindings(fn *ast.FuncDecl, hints map[string]string, sub map[string]ast.Type, open map[string]bool) {
 	for _, tp := range fn.TypeParams {
 		bound, ok := sub[tp]
 		if !ok {
+			continue
+		}
+		if holdsOpenArrayPart(bound) {
+			delete(sub, tp)
 			continue
 		}
 		for _, name := range hints {

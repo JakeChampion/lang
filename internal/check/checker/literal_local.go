@@ -4411,8 +4411,6 @@ func openArrayLit(e ast.Expr) bool {
 		}
 	case *ast.ArrayLit:
 		return openElements(x.Elems)
-	case *ast.Index:
-		return openArrayLit(x.Array)
 	}
 	return false
 }
@@ -4461,8 +4459,6 @@ func emptyArrayRooted(e ast.Expr) bool {
 	return ok && len(lit.Elems) == 0
 }
 
-// holdsOpenArray is true when t is, or holds in a tuple or array part, an
-// array with no element type.
 // elemlessArray reports the type of an empty array literal.
 func elemlessArray(t ast.Type) bool {
 	at, ok := t.(ast.ArrayType)
@@ -4496,6 +4492,23 @@ func holdsOpenArrayPart(t ast.Type) bool {
 	return false
 }
 
+// keepsOpenArray reports that e, a value of the type t, is or holds an empty
+// array literal that nothing gives an element type. An array literal whose
+// elements do not join has its E034 instead.
+func (c *checker) keepsOpenArray(t ast.Type, e ast.Expr) bool {
+	root := litStepRoot(e)
+	if lit, ok := root.(*ast.ArrayLit); ok && c.joinFailedArrays[lit] {
+		return false
+	}
+	return holdsOpenArray(t) && openArrayLit(e) || holdsOpenArrayPart(t) && !readsLocal(root)
+}
+
+func (c *checker) errOpenArray(pos ast.Position) {
+	c.errfCode(pos, "E020", "empty array literal needs a type annotation")
+}
+
+// holdsOpenArray is true when t is, or holds in a tuple or array part, an
+// array with no element type.
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:

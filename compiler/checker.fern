@@ -8417,7 +8417,12 @@ function open_params_at(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: S
   if c.type_args.len() > 0 {
     return out;
   }
-  let bound = closed_bindings(bn, bt, s);
+  let bound: string[] = [];
+  for name in closed_bindings(bn, bt, s) {
+    if !unsettled_array(bt[util.index_of_str(bn, name)]) {
+      bound = bound.append(name);
+    }
+  }
   if !is_unknown(dest) {
     let no_types: typeinfo.Type[] = [];
     let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), [], no_types);
@@ -9159,7 +9164,7 @@ function nothing_binds(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope, bn: 
 
 function no_argument_binds(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope, bn: string[], bt: typeinfo.Type[]): bool {
   for k in 0..c.args.len() {
-    if k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && (open_argument(c.args[k], s) || holds_open_payload(c.args[k], s) || !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s)) {
+    if k < sig.param_type_names.len() && type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_array_open_in(c.args[k], s) && (open_argument(c.args[k], s) || holds_open_payload(c.args[k], s) || !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s)) {
       return false;
     }
   }
@@ -9182,7 +9187,7 @@ function open_method_params(c: ast.ExprCall, msig: MethodSig, mb: MethodBinding,
     let open = true;
     for k in 0..c.args.len().min(msig.param_type_names.len()).min(msig.param_types.len()) {
       let pref = typeref.parse_type_ref(msig.param_type_names[k]);
-      if type_ref_names_any(pref, [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], pref, tp, s) && !method_arg_refused(c, k, msig, mb, s) {
+      if type_ref_names_any(pref, [tp]) && !binds_nothing(c.args[k], s) && !leaves_array_open_in(c.args[k], s) && !leaves_open(c.args[k], pref, tp, s) && !method_arg_refused(c, k, msig, mb, s) {
         open = false;
         break;
       }
@@ -9336,6 +9341,10 @@ function binds_nothing(e: ast.Expr, s: Scope): bool {
       return false;
     },
     ast.ExprCall(c) => {
+      if ast.is_value_block(c) {
+        let (leaves, ok) = scoped_leaves(e, s);
+        return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => binds_nothing(v.value, v.scope));
+      }
       return ctor_pins_nothing(c, s);
     },
     ast.ExprStructLit(sl) => {
@@ -19997,7 +20006,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
         }
         if v.type_name.len() == 0 {
           if holds_open_array(v.init) {
-            out = out.append(dg_at("E020", "empty array literal needs a type annotation", v.line, v.col));
+            out = out.append(open_array_diag(v.line, v.col));
           }
         }
       },
@@ -20841,10 +20850,64 @@ function holds_open_array(e: ast.Expr): bool {
   if let ast.ExprArray(arr) = root {
     return arr.elem_ty.len() == 0 && open_elements(arr.elements);
   }
-  if let ast.ExprIndex(ix) = root {
-    return holds_open_array(ix.array);
+  false
+}
+
+// leaves_array_open is true when e, a value of the type t, is not an empty
+// array literal itself but holds one that nothing gives an element type. The
+// literal is the value of a branch or the payload of a constructor.
+function leaves_array_open(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
+  unsettled_array(t) && !holds_open_array(e) && !reads_open_array(e, s)
+}
+
+// leaves_array_open_in is true for an argument that is or holds an empty array
+// literal that nothing gives an element type.
+function leaves_array_open_in(arg: ast.Expr, s: Scope): bool {
+  let at = check_expr(arg, s);
+  !is_unknown(at) && unsettled_array(at) && !reads_open_array(arg, s)
+}
+
+// reads_open_array is true for a read of a value that has the E020 itself. A
+// local has it at its declaration, and a tuple read has it at the tuple where
+// a part that it does not read is open. A generic call has an E040.
+function reads_open_array(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprIndex(ix) = e {
+    return reads_open_array(ix.array, s);
+  }
+  if let ast.ExprCall(c) = e {
+    if is_array_step(c) {
+      return reads_open_array(array_step(c).0, s);
+    }
+    return !ast.is_value_block(c) && !variant_ctor_call(c, s);
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let typeinfo.TypeTuple(tt) = check_expr(fa.obj, s) {
+      return open_part_beside(fa.field, tt) || reads_open_array(fa.obj, s);
+    }
+    return true;
+  }
+  ow_ident_name(e).len() > 0
+}
+
+// open_part_beside is true when a part of the tuple type tt other than the
+// part `field` holds an empty array literal with no element type. No use of
+// the read gives that type.
+function open_part_beside(field: string, tt: typeinfo.TypeTuple): bool {
+  let read = digit_string_to_i32(field);
+  for i in 0..tt.elements.len() {
+    if i != read && unsettled_array(tt.elements[i]) {
+      return true;
+    }
   }
   false
+}
+
+function unsettled_array(t: typeinfo.Type): bool {
+  unknown_with_reason(t, EMPTY_ARRAY_ELEMENT) || typeinfo.any_child(t, unsettled_array)
+}
+
+function open_array_diag(line: i32, col: i32): util.Diag {
+  dg_at("E020", "empty array literal needs a type annotation", line, col)
 }
 
 // open_elements is true when an array literal with the elements els has an
@@ -22647,8 +22710,12 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
   if let ast.ExprFieldAccess(efa) = c.callee {
     if let ast.ExprArray(root) = array_step_root(efa.obj) {
       if !step && root.elem_ty.len() == 0 && open_elements(root.elements) {
-        return out.append(dg_at("E020", "empty array literal needs a type annotation", root.line, root.col));
+        return out.append(open_array_diag(root.line, root.col));
       }
+    }
+    // An argument can give the element type.
+    if c.args.len() == 0 && leaves_array_open(efa.obj, check_expr(efa.obj, s), s) {
+      return out.append(open_array_diag(expr_line(efa.obj), expr_col(efa.obj)));
     }
   }
   match c.callee {
@@ -25016,6 +25083,9 @@ function call_diags_index(ix: ast.ExprIndex, s: Scope, out: util.Diag[]): util.D
   if !is_unknown(iarrt) && !idxable && !generic_fn_value_arg(ix.array, s) {
     out = out.append(dg_at("E034", "indexing non-array value of type " + type_label(iarrt), ix.line, ix.col));
   }
+  if unknown_with_reason(array_elem_type_of(iarrt), EMPTY_ARRAY_ELEMENT) && !reads_open_array(ix.array, s) {
+    out = out.append(open_array_diag(expr_line(ix.array), expr_col(ix.array)));
+  }
   if idxable && int_literal_tree(ix.index) {
     out = util.append_diags(out, int_range_diags(ix.index, "i32", false));
   }
@@ -25095,7 +25165,11 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
       }
     },
     typeinfo.TypeTuple(tt) => {
-      out = util.append_diags(out, tuple_field_diags(fa.field, tt, fa.line, fa.col));
+      let faults = tuple_field_diags(fa.field, tt, fa.line, fa.col);
+      if faults.len() == 0 && open_part_beside(fa.field, tt) && !reads_open_array(fa.obj, s) {
+        faults = [open_array_diag(expr_line(fa.obj), expr_col(fa.obj))];
+      }
+      out = util.append_diags(out, faults);
     },
     _ => {
       if !is_unknown(ot) {
@@ -26938,8 +27012,8 @@ function (s: Scope) bound_method_param_types(c: ast.ExprCall, asig: MethodSig, r
 }
 
 function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
-  if holds_open_array(fr.iter) {
-    return [dg_at("E020", "empty array literal needs a type annotation", fr.line, fr.col)];
+  if holds_open_array(fr.iter) || leaves_array_open(fr.iter, check_expr(fr.iter, s), s) {
+    return [open_array_diag(fr.line, fr.col)];
   }
   let none: util.Diag[] = [];
   if let ast.ExprCall(rc) = fr.iter {
@@ -28008,10 +28082,16 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
         match v.init {
           ast.ExprLambda(lm) => {
             vsc = rec_local_scope(v, cur);
+            if v.type_name.len() == 0 && unsettled_array(check_expr(v.init, vsc)) {
+              out = out.append(open_array_diag(v.line, v.col));
+            }
             cur = cur.bind(v.name, lambda_fn_type(lm, cur));
           },
           _ => {
             let ivt = check_expr(v.init, cur);
+            if v.type_name.len() == 0 && !is_unknown(ivt) && leaves_array_open(v.init, ivt, cur) {
+              out = out.append(open_array_diag(v.line, v.col));
+            }
             if is_func_type(ivt) {
               vsc = cur.bind(v.name, ivt);
               cur = vsc;
@@ -28031,8 +28111,13 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
       },
       ast.StmtExpr(x) => {
         out = util.append_diags(out, call_diags(x.value, cur));
-        out = util.append_diags(out, e055_diag(x.value, cur));
+        let unused = e055_diag(x.value, cur);
+        out = util.append_diags(out, unused);
         out = util.append_diags(out, discarded_result_diag(x.value, cur));
+        let dropped = check_expr(x.value, cur);
+        if unused.len() == 0 && !is_unknown(dropped) && unsettled_array(dropped) && !reads_open_array(x.value, cur) {
+          out = out.append(open_array_diag(expr_line(x.value), expr_col(x.value)));
+        }
       },
       ast.StmtAssign(a) => {
         out = util.append_diags(out, dest_call_diags(a.value, cur.lookup(a.target), cur));
@@ -28062,6 +28147,9 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
       ast.StmtMatch(m) => {
         out = util.append_diags(out, call_diags(m.scrutinee, cur));
         let mst = check_expr(m.scrutinee, cur);
+        if leaves_array_open(m.scrutinee, mst, cur) {
+          out = out.append(open_array_diag(expr_line(m.scrutinee), expr_col(m.scrutinee)));
+        }
         if m.sugar.len() > 0 {
           let written = ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: m.scrutinee, arms: m.sugar, line: m.line, col: m.col, origin: m.origin };
           out = util.append_diags(out, sugar_exhaustive_diags(written, cur));
@@ -51719,7 +51807,7 @@ function value_block_tail_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope):
     if int_literal_tree(r.value) {
       return unsettled_marked(t, r.value, bs.lit_locals, true);
     }
-    if !open_call(t) && !names_whole_type(t, bs) {
+    if !open_call(t) && !names_whole_type(t, bs) && !unsettled_array(t) {
       return t_unknown("value block tail");
     }
     return t;

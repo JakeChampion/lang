@@ -1,0 +1,31 @@
+// An empty array literal needs a type in each value that holds it: a branch, a
+// block tail, a payload, a lambda result, and a value that the program drops.
+function main(): i32 {
+  let c = true;
+  let branch = if c { [] } else { [] };
+  let block = { let z = 1; [] };
+  let payload = if c { Some([]) } else { None };
+  let parts = (if c { [] } else { [] }, 1);
+  let result = () => [];
+  let element = (if c { [] } else { [] })[0];
+  let count = (if c { [] } else { [] }).len();
+  let some = Some([]).is_some();
+  let second = ([], 1).1;
+  match Some([]) {
+    Some(_) => {},
+    None => {}
+  }
+  for q in if c { [] } else { [] } {}
+  if c {
+    [];
+  } else {
+    [];
+  }
+  Some([]);
+  [];
+  let typed: i32[] = { let z = 1; [] };
+  let maybe: Option[i32[]] = Some([]);
+  typed;
+  maybe;
+  0
+}
