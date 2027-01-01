@@ -271,7 +271,7 @@ pub struct Config {
   io_uring_zc_bytes: i32,
   ktls: bool,
   h3: bool,
-  h3_sock: i32,
+  h3_sock: Option[Socket],
   h3_retry_above: i32,
   // Listen on 127.0.0.1 only, so no other machine reaches the server.
   loopback: bool,
@@ -283,7 +283,7 @@ pub struct Config {
 ```fern
 <<5 pub function config(): Config>>=
 pub function config(): Config {
-  Config { backlog: 65535, reuse_port: false, recv_deadline: __recv_deadline_default(), min_data_rate: 240, data_rate_grace: time.duration_seconds(5 as i64), response_min_data_rate: 240, response_data_rate_grace: time.duration_seconds(5 as i64), keep_alive_idle: time.duration_seconds(130 as i64), keep_alive_requests: 1000, max_connections: 1024, max_connections_per_ip: 100, max_in_flight: 1024, workers: 0, shutdown_grace: time.duration_seconds(2 as i64), readiness_path: "", drain_deadline: time.duration_seconds(30 as i64), limits: http.limits(), stop_with_parent: false, stream_bodies: false, tls: None, cookie_jar: false, http_allow: None, handler_deadline: time.duration_seconds(0 as i64), background_deadline: time.duration_seconds(30 as i64), trace: false, proxy_protocol: false, metrics: metrics.registry(), metrics_port: 0, on_metrics_listen: None, h2: false, io_uring: false, io_uring_zc_bytes: 3072, ktls: false, h3: false, h3_sock: 0 - 1, h3_retry_above: 32, loopback: false }
+  Config { backlog: 65535, reuse_port: false, recv_deadline: __recv_deadline_default(), min_data_rate: 240, data_rate_grace: time.duration_seconds(5 as i64), response_min_data_rate: 240, response_data_rate_grace: time.duration_seconds(5 as i64), keep_alive_idle: time.duration_seconds(130 as i64), keep_alive_requests: 1000, max_connections: 1024, max_connections_per_ip: 100, max_in_flight: 1024, workers: 0, shutdown_grace: time.duration_seconds(2 as i64), readiness_path: "", drain_deadline: time.duration_seconds(30 as i64), limits: http.limits(), stop_with_parent: false, stream_bodies: false, tls: None, cookie_jar: false, http_allow: None, handler_deadline: time.duration_seconds(0 as i64), background_deadline: time.duration_seconds(30 as i64), trace: false, proxy_protocol: false, metrics: metrics.registry(), metrics_port: 0, on_metrics_listen: None, h2: false, io_uring: false, io_uring_zc_bytes: 3072, ktls: false, h3: false, h3_sock: None, h3_retry_above: 32, loopback: false }
 }
 
 pub function (c: Config) with_tls(cfg: server.Config): Result[Config, tls.TlsError] {
@@ -5184,7 +5184,7 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
   }
   let resolved = Config { ...opts, workers: workers };
   let shared = __listen(__adopt(-1), false);
-  let pool: i32[] = [];
+  let pool: Socket[] = [];
   if __per_worker_listeners(resolved) {
     match __worker_pool(port, resolved) {
       Ok(bound) => {
@@ -5202,9 +5202,9 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
   }
   let bound_fd = shared.sock.fd;
   if pool.len() > 0 {
-    bound_fd = pool[0];
+    bound_fd = pool[0].fd;
   }
-  let sup = __Supervisor { pids: [], spawned: [], pipes: [], readers: [], partial: [], snaps: [], quic: [], h3_free: __h3_pool(bound_fd, resolved), tcp: [], tcp_free: pool, backoff_ms: 100 as i64, fork_after: 0 as i64, fast_deaths: 0, stopping: false, worst: 0, crashed: 0 };
+  let sup = __Supervisor { served: [], quic_free: __h3_pool(bound_fd, resolved), tcp_free: pool, backoff_ms: 100 as i64, fork_after: 0 as i64, fast_deaths: 0, stopping: false, worst: 0, crashed: 0 };
   let drv = async.real_driver();
   // The program that started the server can ignore the signal of a child.
   let _ = signal.stop_ignoring(signal.sigchld());
@@ -5219,25 +5219,32 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
   let ex: Option[metrics.Exporter] = None;
   while true {
     let refork_ms = -1;
-    if !sup.stopping && sup.pids.len() < workers {
+    if !sup.stopping && sup.served.len() < workers {
       let wait_ms = sup.fork_after - now_unix_ms();
       if wait_ms <= 0 as i64 {
-        let forked = __supervisor_fork(drv, __worker_listen(shared, sup), shared.sock.fd, worker, resolved, sup);
-        sup = forked.0;
-        match forked.1 {
-          Some(ended) => {
-            __supervisor_release(shared, sup);
+        match __supervisor_fork(drv, shared, worker, resolved, sup) {
+          Launched(next) => {
+            sup = next;
+          },
+          Unsupervised(next, ended) => {
+            __supervisor_release(shared, next);
             return ended;
           },
-          None => {}
+          NotLaunched(e) => {
+            sup = __supervisor_abandon(drv, sup);
+            __exporter_close(drv, ex);
+            drv.close();
+            __supervisor_release(shared, sup);
+            return Ok(-errno.of(e));
+          }
         }
-        if __metrics_enabled(opts) && !__exporter_up(ex) && sup.pids.len() == 1 {
+        if __metrics_enabled(opts) && !__exporter_up(ex) && sup.served.len() == 1 {
           match __exporter(drv, opts, None) {
             Ok(opened) => {
               ex = opened;
             },
             Err(e) => {
-              __supervisor_abandon(drv, sup);
+              sup = __supervisor_abandon(drv, sup);
               drv.close();
               __supervisor_release(shared, sup);
               return Err(e);
@@ -5248,7 +5255,7 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
       }
       refork_ms = wait_ms as i32;
     }
-    if sup.stopping && sup.pids.len() == 0 {
+    if sup.stopping && sup.served.len() == 0 {
       __exporter_close(drv, ex);
       drv.close();
       __supervisor_release(shared, sup);
@@ -5258,7 +5265,7 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
     sup = __supervisor_events(sup, events);
     ex = __supervisor_scrapes(drv, ex, events, sup);
     if sup.gave_up() {
-      __supervisor_abandon(drv, sup);
+      sup = __supervisor_abandon(drv, sup);
       __exporter_close(drv, ex);
       drv.close();
       __supervisor_release(shared, sup);
@@ -5278,17 +5285,17 @@ function __supervisor_events(sup: __Supervisor, events: i32[]): __Supervisor {
     if fd == -signal.sigchld().number() {
       sup = __supervisor_reap(sup);
     }
-    let pipe: i32 = __index_of_i32(sup.pipes, fd);
-    if fd >= 0 && pipe >= 0 {
-      sup = __supervisor_snapshot(sup, pipe);
+    if let Some(i) = sup.served.position((w: __Served): bool => w.reads(fd)) {
+      sup = __supervisor_snapshot(sup, i);
     }
   }
   sup
 }
 
 function __supervisor_snapshot(sup: __Supervisor, i: i32): __Supervisor {
+  let w = sup.served[i];
   let got: u8[] = [];
-  if let Some(r) = sup.readers[i] {
+  if let Some(r) = w.snaps {
     if let Ok(bytes) = r.read_chunk_bytes(65536) {
       got = bytes;
     }
@@ -5296,12 +5303,9 @@ function __supervisor_snapshot(sup: __Supervisor, i: i32): __Supervisor {
   if got.len() == 0 {
     return sup;
   }
-  let framed: (string[], string) = metrics.frames(sup.partial[i] + unsafe { string_from_bytes_unchecked(got) });
-  sup = __Supervisor { ...sup, partial: sup.partial.with(i, framed.1) };
-  if framed.0.len() > 0 {
-    sup = __Supervisor { ...sup, snaps: sup.snaps.with(i, framed.0[framed.0.len() - 1]) };
-  }
-  sup
+  let (framed, partial) = metrics.frames(w.partial + unsafe { string_from_bytes_unchecked(got) });
+  let snap = if framed.len() > 0 { framed[framed.len() - 1] } else { w.snap };
+  __Supervisor { ...sup, served: sup.served.with(i, __Served { ...w, partial: partial, snap: snap }) }
 }
 
 function __supervisor_scrapes(drv: async.RealDriver, ex: Option[metrics.Exporter], events: i32[], sup: __Supervisor): Option[metrics.Exporter] {
@@ -5310,21 +5314,10 @@ function __supervisor_scrapes(drv: async.RealDriver, ex: Option[metrics.Exporter
     let fd: i32 = events[k];
     k = k + 2;
     if __exporter_owns(ex, fd) {
-      ex = __scrape_wake(drv, ex, fd, __merged_of(sup.snaps), !sup.stopping && sup.pids.len() > 0);
+      ex = __scrape_wake(drv, ex, fd, __merged_of(sup.served), !sup.stopping && sup.served.len() > 0);
     }
   }
   ex
-}
-
-function __index_of_i32(xs: i32[], x: i32): i32 {
-  let i: i32 = 0;
-  while i < xs.len() {
-    if xs[i] == x {
-      return i;
-    }
-    i = i + 1;
-  }
-  -1
 }
 ```
 
@@ -5332,58 +5325,54 @@ function __index_of_i32(xs: i32[], x: i32): i32 {
 
 ```fern
 <<68 function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, worker: (i32, Config, Opt...>>=
-function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, worker: (__Listen, Config, Option[Writer]) => Result[i32, ListenError], opts: Config, sup: __Supervisor): (__Supervisor, Option[Result[i32, ListenError]]) {
+function __supervisor_fork(drv: async.RealDriver, shared: __Listen, worker: (__Listen, Config, Option[Writer]) => Result[i32, ListenError], opts: Config, sup: __Supervisor): __Launch {
   let snap = __snapshot_pipe(opts);
-  let h3_sock = -1;
-  if sup.h3_free.len() > 0 {
-    h3_sock = sup.h3_free[0];
-  }
-  let number = proc_fork();
-  if number == -errno.ENOSYS {
-    eprint("serve: supervision unavailable; serving single-process");
-    __snapshot_pipe_close(snap);
-    drv.unwatch_signal(signal.sigchld());
-    drv.unwatch_signal(signal.SIGTERM);
-    drv.unwatch_signal(signal.SIGINT);
-    drv.close();
-    __pool_close(sup.h3_free, h3_sock);
-    let alone = sup;
-    if listener < 0 {
-      __pool_close(sup.tcp_free, own.sock.fd);
-      alone = __Supervisor { ...sup, tcp_free: [own.sock.fd] };
-    }
-    return (alone, Some(worker(own, Config { ...opts, workers: 1, h3_sock: h3_sock }, None)));
-  }
-  if number < 0 {
-    __snapshot_pipe_close(snap);
-    return (sup, Some(Ok(number)));
-  }
-  let Some(pid) = child.pid_of(number) else {
-    drv.close();
-    let loop_opts = Config { ...opts, stop_with_parent: true, h3_sock: h3_sock };
-    if listener < 0 {
-      loop_opts = Config { ...loop_opts, workers: 1 };
-    }
-    exit(exit_code(worker(own, loop_opts, __snapshot_writer(snap))));
+  let quic = __first(sup.quic_free);
+  let tcp = if shared.sock.fd < 0 { __first(sup.tcp_free) } else { None };
+  let listen = match tcp {
+    Some(sock) => __Listen { sock: sock, inherited: false, h3_key: shared.h3_key },
+    None => shared,
   };
-  let held = -1;
-  let free = sup.tcp_free;
-  if listener < 0 {
-    held = own.sock.fd;
-    free = __without_index_i32(free, 0);
-  }
-  let read_end = -1;
-  let reader: Option[Reader] = None;
-  match snap {
-    Some(q) => {
-      let _ = q.w.close();
-      drv.watch(q.r.fd, 1);
-      read_end = q.r.fd;
-      reader = Some(q.r);
+  match child.fork() {
+    Err(e) => {
+      __snapshot_pipe_close(snap);
+      if errno.of(e) != errno.ENOSYS {
+        return NotLaunched(e);
+      }
+      eprint("serve: supervision unavailable; serving single-process");
+      drv.unwatch_signal(signal.sigchld());
+      drv.unwatch_signal(signal.SIGTERM);
+      drv.unwatch_signal(signal.SIGINT);
+      drv.close();
+      __pool_close(sup.quic_free.drop(1));
+      let alone = __Supervisor { ...sup, quic_free: [] };
+      if tcp.is_some() {
+        __pool_close(sup.tcp_free.drop(1));
+        alone = __Supervisor { ...alone, tcp_free: [listen.sock] };
+      }
+      Unsupervised(alone, worker(listen, Config { ...opts, workers: 1, h3_sock: quic }, None))
     },
-    None => {}
+    Ok(child.InChild) => {
+      drv.close();
+      let workers = if tcp.is_some() { 1 } else { opts.workers };
+      let loop_opts = Config { ...opts, stop_with_parent: true, h3_sock: quic, workers: workers };
+      exit(exit_code(worker(listen, loop_opts, __snapshot_writer(snap))));
+    },
+    Ok(child.InParent(pid)) => {
+      let reader: Option[Reader] = None;
+      if let Some(q) = snap {
+        let _ = q.w.close();
+        drv.watch(q.r.fd, 1);
+        reader = Some(q.r);
+      }
+      let w = __Served { pid: pid, since: now_unix_ms(), snaps: reader, partial: "", snap: "", quic: quic, tcp: tcp };
+      Launched(__Supervisor { ...sup, served: sup.served.append(w), quic_free: sup.quic_free.drop(1), tcp_free: if tcp.is_some() { sup.tcp_free.drop(1) } else { sup.tcp_free } })
+    },
   }
-  return (__Supervisor { ...sup, pids: sup.pids.append(pid), spawned: sup.spawned.append(now_unix_ms()), pipes: sup.pipes.append(read_end), readers: sup.readers.append(reader), partial: sup.partial.append(""), snaps: sup.snaps.append(""), quic: sup.quic.append(h3_sock), h3_free: __without_index_i32(sup.h3_free, 0), tcp: sup.tcp.append(held), tcp_free: free }, None);
+}
+
+function __first(pool: Socket[]): Option[Socket] {
+  if pool.len() > 0 { Some(pool[0]) } else { None }
 }
 
 function __metrics_enabled(opts: Config): bool {
@@ -5464,7 +5453,8 @@ function __exposition_of(m: metrics.ServerMetrics, opts: Config): () => string {
   (): string => __loop_exposition(m, opts)
 }
 
-function __merged_of(snaps: string[]): () => string {
+function __merged_of(served: __Served[]): () => string {
+  let snaps = served.map((w: __Served): string => w.snap);
   (): string => metrics.merge(snaps)
 }
 
@@ -5558,36 +5548,29 @@ function __per_worker_listeners(opts: Config): bool {
   opts.reuse_port || opts.workers > 1 && (target_os() == "linux" || target_os() == "android")
 }
 
-function __worker_pool(port: i32, opts: Config): Result[i32[], i32] {
+function __worker_pool(port: i32, opts: Config): Result[Socket[], i32] {
   let each = Config { ...opts, reuse_port: true };
-  let pool: i32[] = [];
+  let pool: Socket[] = [];
   let at = port;
   for i in 0..opts.workers {
     let l = __serve_listener(at, each);
     if l.sock.fd < 0 {
-      __pool_close(pool, -1);
+      __pool_close(pool);
       return Err(l.sock.fd);
     }
     tcp_socket_ctl(l.sock, 8, 0);
     if i == 0 {
       at = tcp_local_port(l.sock);
     }
-    pool = pool.append(l.sock.fd);
+    pool = pool.append(l.sock);
   }
   Ok(pool)
 }
 
-function __worker_listen(shared: __Listen, sup: __Supervisor): __Listen {
-  if shared.sock.fd >= 0 || sup.tcp_free.len() == 0 {
-    return shared;
-  }
-  __Listen { sock: __adopt(sup.tcp_free[0]), inherited: false, h3_key: shared.h3_key }
-}
-
 function __supervisor_release(shared: __Listen, sup: __Supervisor): () {
   __listen_release(shared);
-  __pool_close(sup.tcp_free, -1);
-  __pool_close(sup.tcp, -1);
+  __pool_close(sup.quic_free);
+  __pool_close(sup.tcp_free);
 }
 ```
 
@@ -5595,7 +5578,24 @@ function __supervisor_release(shared: __Listen, sup: __Supervisor): () {
 
 ```fern
 <<70 struct __Supervisor>>=
-struct __Supervisor { pids: child.Pid[], spawned: i64[], pipes: i32[], readers: Option[Reader][], partial: string[], snaps: string[], quic: i32[], h3_free: i32[], tcp: i32[], tcp_free: i32[], backoff_ms: i64, fork_after: i64, fast_deaths: i32, stopping: bool, worst: i32, crashed: i32 }
+// A worker that the supervisor runs, from its time of start `since`. Its
+// sockets go back to the supervisor when it ends, so that they keep the
+// connections that wait in them for its replacement.
+struct __Served { pid: child.Pid, since: i64, snaps: Option[Reader], partial: string, snap: string, quic: Option[Socket], tcp: Option[Socket] }
+
+// Whether the metrics of the worker come from `fd`.
+function (w: __Served) reads(fd: i32): bool {
+  match w.snaps {
+    Some(r) => r.fd == fd,
+    None => false,
+  }
+}
+
+struct __Supervisor { served: __Served[], quic_free: Socket[], tcp_free: Socket[], backoff_ms: i64, fork_after: i64, fast_deaths: i32, stopping: bool, worst: i32, crashed: i32 }
+
+// What the start of a worker gives: the supervisor with the new worker, the
+// result of the server when the target has no processes, or the error.
+enum __Launch { Launched(__Supervisor), Unsupervised(__Supervisor, Result[i32, ListenError]), NotLaunched(IoError) }
 ```
 
 ### `71 function (s: __Supervisor) gave_up(): bool`
@@ -5606,10 +5606,10 @@ function (s: __Supervisor) gave_up(): bool {
   s.fast_deaths >= 8
 }
 
-function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
+function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): __Supervisor {
   let s: __Supervisor = __supervisor_stop(sup, signal.SIGTERM);
   let until: i64 = now_unix_ms() + 5000 as i64;
-  while s.pids.len() > 0 {
+  while s.served.len() > 0 {
     let left: i64 = until - now_unix_ms();
     if left <= 0 as i64 {
       break;
@@ -5617,24 +5617,25 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): () {
     drv.wait(8, Some(time.duration_millis(left)));
     s = __supervisor_reap(s);
   }
-  for pid in s.pids {
-    match signal.send(pid, signal.SIGKILL) {
+  for w in s.served {
+    match signal.send(w.pid, signal.SIGKILL) {
       Ok(_) => {},
       Err(_) => {}
     }
   }
-  while s.pids.len() > 0 {
+  while s.served.len() > 0 {
     drv.wait(8, Some(time.duration_millis(50)));
     s = __supervisor_reap(s);
   }
+  s
 }
 
 function __supervisor_stop(sup: __Supervisor, sig: signal.Signal): __Supervisor {
   if sup.stopping {
     return sup;
   }
-  for pid in sup.pids {
-    match signal.send(pid, sig) {
+  for w in sup.served {
+    match signal.send(w.pid, sig) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -5644,35 +5645,24 @@ function __supervisor_stop(sup: __Supervisor, sig: signal.Signal): __Supervisor 
 
 function __supervisor_reap(sup: __Supervisor): __Supervisor {
   let i = 0;
-  while i < sup.pids.len() {
-    let code = 0;
-    match child.try_wait(sup.pids[i]) {
+  while i < sup.served.len() {
+    let w = sup.served[i];
+    let code = match child.try_wait(w.pid) {
       Ok(None()) => {
         i += 1;
         continue;
       },
-      Ok(Some(end)) => {
-        code = end.code();
-      },
-      Err(e) => {
-        code = errno.of(e);
-      }
-    }
-    let lived_ms = now_unix_ms() - sup.spawned[i];
-    if let Some(r) = sup.readers[i] {
+      Ok(Some(end)) => end.code(),
+      // Another wait of the program took the end of the worker.
+      Err(_) => 134,
+    };
+    let lived_ms = now_unix_ms() - w.since;
+    if let Some(r) = w.snaps {
       unsafe {
         let _ = r.close_unchecked();
       }
     }
-    let freed = sup.h3_free;
-    if sup.quic[i] >= 0 {
-      freed = freed.append(sup.quic[i]);
-    }
-    let listeners = sup.tcp_free;
-    if sup.tcp[i] >= 0 {
-      listeners = listeners.append(sup.tcp[i]);
-    }
-    sup = __Supervisor { ...sup, pids: __without_index_pid(sup.pids, i), spawned: __without_index_i64(sup.spawned, i), pipes: __without_index_i32(sup.pipes, i), readers: __without_index_reader(sup.readers, i), partial: __without_index_str(sup.partial, i), snaps: __without_index_str(sup.snaps, i), quic: __without_index_i32(sup.quic, i), h3_free: freed, tcp: __without_index_i32(sup.tcp, i), tcp_free: listeners };
+    sup = __Supervisor { ...sup, served: sup.served.take(i).concat(sup.served.drop(i + 1)), quic_free: __returned(sup.quic_free, w.quic), tcp_free: __returned(sup.tcp_free, w.tcp) };
     if sup.stopping {
       if code > sup.worst {
         sup = __Supervisor { ...sup, worst: code };
@@ -5699,62 +5689,12 @@ function __supervisor_reap(sup: __Supervisor): __Supervisor {
   sup
 }
 
-function __without_index_i32(xs: i32[], at: i32): i32[] {
-  let out: i32[] = [];
-  let i = 0;
-  while i < xs.len() {
-    if i != at {
-      out = out.append(xs[i]);
-    }
-    i += 1;
+// The pool with the socket that a worker had.
+function __returned(pool: Socket[], had: Option[Socket]): Socket[] {
+  match had {
+    Some(sock) => pool.append(sock),
+    None => pool,
   }
-  out
-}
-
-function __without_index_pid(xs: child.Pid[], at: i32): child.Pid[] {
-  let out: child.Pid[] = [];
-  for k in 0..xs.len() {
-    if k != at {
-      out = out.append(xs[k]);
-    }
-  }
-  out
-}
-
-function __without_index_reader(xs: Option[Reader][], at: i32): Option[Reader][] {
-  let out: Option[Reader][] = [];
-  let i: i32 = 0;
-  while i < xs.len() {
-    if i != at {
-      out = out.append(xs[i]);
-    }
-    i = i + 1;
-  }
-  out
-}
-
-function __without_index_str(xs: string[], at: i32): string[] {
-  let out: string[] = [];
-  let i = 0;
-  while i < xs.len() {
-    if i != at {
-      out = out.append(xs[i]);
-    }
-    i += 1;
-  }
-  out
-}
-
-function __without_index_i64(xs: i64[], at: i32): i64[] {
-  let out: i64[] = [];
-  let i: i32 = 0;
-  while i < xs.len() {
-    if i != at {
-      out = out.append(xs[i]);
-    }
-    i = i + 1;
-  }
-  out
 }
 ```
 
@@ -5843,7 +5783,7 @@ function __quic_socket(port: i32): Socket {
   udp_bind_with(__every_v4(), port, true)
 }
 
-function __h3_pool(listener: i32, opts: Config): i32[] {
+function __h3_pool(listener: i32, opts: Config): Socket[] {
   match opts.tls {
     None => {
       return [];
@@ -5854,29 +5794,23 @@ function __h3_pool(listener: i32, opts: Config): i32[] {
     return [];
   }
   let port = tcp_local_port(__adopt(listener));
-  let pool: i32[] = [];
+  let pool: Socket[] = [];
   let i = 0;
   while i < opts.workers {
     let sock = __quic_socket(port);
     if sock.fd < 0 {
-      __pool_close(pool, -1);
+      __pool_close(pool);
       return [];
     }
-    pool = pool.append(sock.fd);
+    pool = pool.append(sock);
     i += 1;
   }
   pool
 }
 
-function __pool_close(pool: i32[], keep: i32): () {
-  let i = 0;
-  while i < pool.len() {
-    if pool[i] != keep {
-      unsafe {
-        __fd_close(pool[i]);
-      }
-    }
-    i += 1;
+function __pool_close(pool: Socket[]): () {
+  for sock in pool {
+    __shut(sock);
   }
 }
 
@@ -5891,10 +5825,10 @@ function __quic_open[D: async.Driver](drv: D, l: __Listen, opts: Config): __Quic
     return __quic_none();
   };
   let port = tcp_local_port(l.sock);
-  let sock = __adopt(opts.h3_sock);
-  if sock.fd < 0 {
-    sock = __quic_socket(port);
-  }
+  let sock = match opts.h3_sock {
+    Some(shared) => __adopt(shared.fd),
+    None => __quic_socket(port),
+  };
   if sock.fd < 0 {
     return __quic_none();
   }
@@ -5902,7 +5836,7 @@ function __quic_open[D: async.Driver](drv: D, l: __Listen, opts: Config): __Quic
   let gro = net.set_udp_gro(sock, true);
   let marks = net.set_recv_tos(sock, true);
   if drv.watch(sock.fd, LISTENER_INTEREST) < 0 {
-    let closed = net.close(sock);
+    __shut(sock);
     return __quic_none();
   }
   __Quic { ...__quic_none(), sock: Some(sock), port: port, cfg: __h3_marked(h3q.transport(tickets.with_early_data())), key: l.h3_key, inbox: net.inbox(__h3_slots(), 65536) }
