@@ -4,7 +4,7 @@ func ReactorProbe() string {
 	return `import "std/clock";
 import "core/int";
 import "std/reactor";
-
+` + NetImports + NetCalls + `
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -102,9 +102,9 @@ function main(): i32 {
     if (r.unwatch(ln.fd) != 0) { return fail(12); }
     // A host may report a new connection readable before any bytes come
     // (wasmtime 51 does), so a read clears that before the idle wait.
-    if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(39); }
+    if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(39); }
     if (tcp_recv_into(a, [0u8]) != 0 - eagain()) { return fail(40); }
-    if (tcp_socket_ctl(a, 3, 0) != 0) { return fail(41); }
+    if (net_done(net.set_nonblocking(a, false)) != 0) { return fail(41); }
     if (wait_until(r, events, 20) != 0) { return fail(13); }
     if (tcp_send_bytes(c, [104u8, 105u8]) != 2) { return fail(14); }
     if (expect_ready(r, a.fd, 1, 2000, 15) != 0) { return 15; }
@@ -114,7 +114,7 @@ function main(): i32 {
     if (r.watch(c.fd, 2) != 0) { return fail(18); }
     if (expect_ready(r, c.fd, 2, 2000, 19) != 0) { return 19; }
     if (r.watch(c.fd, 1) != 0) { return fail(20); }
-    if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(21); }
+    if (net_done(net.set_nonblocking(a, true)) != 0) { return fail(21); }
     // Reading until -EAGAIN is what clears a readiness the host reported
     // spuriously, so the idle wait after it must be quiet. A serve loop
     // drains every readable event this way, so the empty read must also

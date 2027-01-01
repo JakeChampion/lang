@@ -15922,6 +15922,21 @@ function stdlib_only_wrapper(name: string): string {
   if name == "vsock_connect" {
     return "net.connect_vsock from \"std/net\"";
   }
+  if name == "tcp_accept_with" {
+    return "net.accept_with from \"std/net\"";
+  }
+  if name == "tcp_addr_into" {
+    return "net.addr_into from \"std/net\"";
+  }
+  if name == "tcp_send_buf" {
+    return "net.write_buf from \"std/net\"";
+  }
+  if name == "tcp_sendfile" {
+    return "net.send_file from \"std/net\"";
+  }
+  if name == "tcp_socket_ctl" {
+    return "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"";
+  }
   if name == "udp_bind" {
     return "net.udp_socket from \"std/net\"";
   }

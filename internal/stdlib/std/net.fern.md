@@ -1491,6 +1491,18 @@ pub function write(sock: Socket, data: u8[]): Result[i32, NetError] {
 }
 
 // write_rest sends what a non-blocking socket takes now and returns the bytes it did not take, empty once all are sent.
+// Sends the bytes of the builder `b` of `buf_new` from `from` on, and gives
+// the number of bytes that the socket took. The builder keeps its bytes.
+pub function write_buf(sock: Socket, b: usize, from: i32): Result[i32, NetError] {
+  __socket_count(tcp_send_buf(sock, b, from))
+}
+
+// Sends at most `max` bytes of the open file `fd` from its current position,
+// and gives the number of bytes sent. 0 is the end of the file.
+pub function send_file(sock: Socket, fd: i32, max: i32): Result[i32, NetError] {
+  __socket_count(tcp_sendfile(sock, fd, max))
+}
+
 pub function write_rest(sock: Socket, data: u8[]): Result[u8[], NetError] {
   let n = tcp_send_bytes(sock, data);
   if n >= data.len() {
@@ -1670,6 +1682,12 @@ function __flag(on: bool): i32 {
     return 1;
   }
   0
+}
+
+// Gives each connection of the `reuse_port` group of `sock` to the listener
+// of the CPU that received it. Only Linux and Android can do this.
+pub function steer_by_cpu(sock: Socket): Result[(), NetError] {
+  __socket_result(tcp_socket_ctl(sock, 8, 0))
 }
 
 pub function send_queue(sock: Socket): Result[i32, NetError] {
@@ -2035,6 +2053,11 @@ pub function connect_result(sock: Socket): Result[(), NetError] {
 pub function accept(sock: Socket): Result[Socket, NetError] {
   __tcp_socket(tcp_accept(sock))
 }
+
+// accept, with the new connection non-blocking when `nonblocking` is true.
+pub function accept_with(sock: Socket, nonblocking: bool): Result[Socket, NetError] {
+  __tcp_socket(tcp_accept_with(sock, nonblocking))
+}
 ```
 
 ### `41 function __tcp_socket(own s: Socket): Result[Socket, NetError]`
@@ -2098,6 +2121,12 @@ pub function peer_addr(sock: Socket): Result[SocketAddr, NetError] {
 
 ```fern
 <<43 function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError]>>=
+// Writes the address of the socket, or of its peer when `peer` is true, into
+// `out` as the record that `sender` reads. `out` has SENDER_BYTES bytes or more.
+pub function addr_into(sock: Socket, peer: bool, out: u8[]): Result[i32, NetError] {
+  __socket_count(tcp_addr_into(sock, peer, out))
+}
+
 function __name_of(sock: Socket, peer: bool): Result[SocketAddr, NetError] {
   let rec = __alloc_u8(SENDER_BYTES);
   let r = tcp_addr_into(sock, peer, rec);

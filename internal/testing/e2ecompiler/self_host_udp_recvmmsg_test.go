@@ -23,20 +23,20 @@ import (
 // last byte. The peer marks every datagram with TOS 2 and sends five bytes,
 // a 350-byte UDP_SEGMENT train of 100-byte datagrams, an empty datagram and
 // the closing seven bytes.
-const udpRecvmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
+const udpRecvmmsgProgram = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
     let addr: u8[] = UDP_ADDRESS;
-    let peer = udp_address(addr, UDP_PORT);
-    let fd: Socket = udp_open(net.udp_socket(udp_address(addr, 0)));
+    let peer = net_address(addr, UDP_PORT);
+    let fd: Socket = net_open(net.udp_socket(net_address(addr, 0)));
     assert(fd.fd >= 0);
-    let gro: i32 = udp_done(net.set_udp_gro(fd, true));
-    let tos: i32 = udp_done(net.set_recv_tos(fd, true));
-    assert(udp_count(net.send_to(fd, [104u8, 105u8], peer)) == 2);
+    let gro: i32 = net_done(net.set_udp_gro(fd, true));
+    let tos: i32 = net_done(net.set_recv_tos(fd, true));
+    assert(net_count(net.send_to(fd, [104u8, 105u8], peer)) == 2);
     let inbox = net.inbox(3, 400);
     let closing: bool = false;
     while (!closing) {
         let received = inbox.receive(fd);
         inbox = received.0;
-        let n: i32 = udp_count(received.1);
+        let n: i32 = net_count(received.1);
         assert(n >= 1 && n <= 3 && inbox.len() == n);
         for i in 0..n {
             assert(net.sender(inbox.froms[inbox.sender_at(i):]).eq(peer));
@@ -53,8 +53,8 @@ const udpRecvmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `functi
             }
         }
     }
-    assert(udp_count(net.inbox(0, 400).receive(fd).1) == 0);
-    assert(udp_count(net.inbox(3, 0).receive(fd).1) == -22);
+    assert(net_count(net.inbox(0, 400).receive(fd).1) == 0);
+    assert(net_count(net.inbox(3, 0).receive(fd).1) == -22);
     assert(tcp_close(fd) == 0);
     return 0;
 }

@@ -21,10 +21,10 @@ import (
 // datagrams, marked TOS 2, and an empty datagram; then one message on the
 // connected socket with no address, marked TOS 2. The receiver sees seven
 // datagrams, in order, each with the TOS byte of its message.
-const udpSendmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
+const udpSendmmsgProgram = e2eharness.NetImports + e2eharness.NetCalls + `function main(): i32 {
     let addr: u8[] = UDP_ADDRESS;
     let port: i32 = UDP_PORT;
-    let fd: Socket = udp_open(net.udp_socket(udp_address(addr, 0)));
+    let fd: Socket = net_open(net.udp_socket(net_address(addr, 0)));
     assert(fd.fd >= 0);
     let to: u8[] = [UDP_FAMILY];
     for b in addr { to = to.append(b); }
@@ -42,11 +42,11 @@ const udpSendmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `functi
     let batch = net.batch().add(to, [[1u8, 2u8, 3u8, 4u8, 5u8]], 0).add(to, train, 2).add(to, [empty], 0);
     assert(batch.len() == 3);
     let sent = batch.send(fd);
-    assert(udp_count(sent.1) == 3 && sent.0.len() == 0);
-    assert(udp_done(net.set_peer(fd, udp_address(addr, port))) == 0);
+    assert(net_count(sent.1) == 3 && sent.0.len() == 0);
+    assert(net_done(net.set_peer(fd, net_address(addr, port))) == 0);
     let connected = sent.0.add(empty, [[7u8, 8u8]], 2).send(fd);
-    assert(udp_count(connected.1) == 1);
-    assert(udp_count(connected.0.send(fd).1) == 0);
+    assert(net_count(connected.1) == 1);
+    assert(net_count(connected.0.send(fd).1) == 0);
     assert(tcp_close(fd) == 0);
     return 0;
 }

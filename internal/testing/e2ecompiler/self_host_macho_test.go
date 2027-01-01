@@ -485,10 +485,10 @@ function main(): i32 {
 		7)
 
 	runCase("udp_sendto",
-		e2eharness.UdpImports+e2eharness.UdpCalls+`function main(): i32 {
-  let s: Socket = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
+		e2eharness.NetImports+e2eharness.NetCalls+`function main(): i32 {
+  let s: Socket = net_open(net.udp_socket(net_address([0u8, 0u8, 0u8, 0u8], 0)));
   if (s.fd < 0) { return 1; }
-  let n: i32 = udp_count(net.send_to(s, "abc".bytes(), udp_address([127u8, 0u8, 0u8, 1u8], 39518)));
+  let n: i32 = net_count(net.send_to(s, "abc".bytes(), net_address([127u8, 0u8, 0u8, 1u8], 39518)));
   if (tcp_close(s) < 0) { return 2; }
   return n;
 }`,
