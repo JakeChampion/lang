@@ -13,6 +13,16 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
+// withBareBuilder writes the calls of the Builder h as calls of the buf_*
+// builtins, for a driver that has no standard library and no E097.
+func withBareBuilder(source string) string {
+	source = strings.Replace(source, "import \"std/builder\";\n", "", 1)
+	source = strings.ReplaceAll(source, "builder.Builder", "usize")
+	source = strings.ReplaceAll(source, "builder.new(", "buf_new(")
+	source = regexp.MustCompile(`\bh\.(\w+)\(`).ReplaceAllString(source, "buf_$1(h, ")
+	return strings.ReplaceAll(source, "(h, )", "(h)")
+}
+
 func runBuilderTextInterpreter(t *testing.T, compiler string, runner []string, target, stdlib string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -28,11 +38,7 @@ func runBuilderTextInterpreter(t *testing.T, compiler string, runner []string, t
 	}
 	source := strings.Replace(string(data), "import \"std/utf8\";\n", "", 1)
 	source = strings.Replace(source, "  if (!utf8.is_valid(first) || !utf8.is_valid(second)) { return false; }\n", "", 1)
-	// This driver loads no module and has no checker, so the program calls the builtins.
-	source = strings.Replace(source, "import \"std/builder\";\n", "", 1)
-	source = strings.ReplaceAll(source, "builder.new(", "buf_new(")
-	source = regexp.MustCompile(`\bh\.(\w+)\(`).ReplaceAllString(source, "buf_$1(h, ")
-	source = strings.ReplaceAll(source, "(h, )", "(h)")
+	source = withBareBuilder(source)
 	cmd = runX86_64Bin(runner, bin)
 	cmd.Stdin = bytes.NewBufferString(source)
 	if out, err := cmd.CombinedOutput(); err != nil {
