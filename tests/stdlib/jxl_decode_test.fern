@@ -158,6 +158,20 @@ function test_errors(): test.TestOutcome {
   test.assert_eq(got.join(", "), "the JPEG XL picture has too many pixels, ok, the data is not a JPEG XL file, the JPEG XL header is damaged or not supported")
 }
 
+// A picture decodes with a limit of its own size, and not with a smaller one.
+function test_limit(): test.TestOutcome {
+  let bad: string[] = [];
+  for c in jxl_vectors.cases() {
+    let file = base64.decode(c.data).unwrap_or([]);
+    let size = c.width as i64 * (c.height as i64);
+    let got = outcome(file, size) + ", " + outcome(file, size - 1i64);
+    if got != "ok, the JPEG XL picture has too many pixels" {
+      bad = bad.append(c.name + ": " + got);
+    }
+  }
+  test.assert_eq(bad.join("\n"), "")
+}
+
 // A cut file and a file with one changed bit must not stop the program.
 function test_damage(): test.TestOutcome {
   let seen = 0;
@@ -185,6 +199,7 @@ function main(): i32 {
   r = r.it("the files of the encoder", test_encoder);
   r = r.it("sizes", test_sizes);
   r = r.it("errors", test_errors);
+  r = r.it("the limit is the number of pixels", test_limit);
   r = r.it("damaged files", test_damage);
   r.finish()
 }
