@@ -1,0 +1,102 @@
+// A match on a string with many literals: one length with a shared start, a
+// shared end, a word that differs only in the middle, the empty string, one to
+// three bytes, bytes above 127, and literals longer than an inline compare.
+import "std/array";
+
+@noinline
+function keyword(s: string): i32 {
+  match s {
+    "" => 1,
+    "a" => 2,
+    "b" => 3,
+    "if" => 4,
+    "in" => 5,
+    "let" => 6,
+    "lot" => 7,
+    "for" => 8,
+    "else" => 9,
+    "enum" => 10,
+    "prefix-one" => 11,
+    "prefix-two" => 12,
+    "prefix-six" => 13,
+    "one-suffix" => 14,
+    "two-suffix" => 15,
+    "é" => 16,
+    "ÿÿÿÿ" => 17,
+    "a literal of more than sixteen bytes" => 18,
+    "a literal of more than sixteen bites" => 19,
+    "another text with the same byte count" => 20,
+    _ => 0,
+  }
+}
+
+// The same literal two times, and alternatives with one result.
+@noinline
+function kind(s: string): i32 {
+  match s {
+    "get" | "head" | "options" => 1,
+    "post" | "put" | "patch" => 2,
+    "get" => 3,
+    "delete" => 4,
+    _ => 5,
+  }
+}
+
+// A chain of tests with the literal on each side.
+@noinline
+function chain(s: string, n: i32): i32 {
+  if s == "north" {
+    n + 1
+  } else if "south" == s {
+    n * 2
+  } else if s == "east" {
+    n - 3
+  } else if s == "west" {
+    n * 4
+  } else if s == "up" {
+    n + 5
+  } else {
+    n
+  }
+}
+
+// The first test has a second reader.
+@noinline
+function reread(s: string): i32 {
+  let first = s == "alpha";
+  let n = if first { 1 } else if s == "gamma" { 2 } else if s == "delta" { 3 } else if s == "kappa" { 4 } else if s == "omega" { 5 } else { 6 };
+  if first { n + 10 } else { n }
+}
+
+function main(): i32 {
+  let all = ["", "a", "b", "if", "in", "let", "lot", "for", "else", "enum", "prefix-one", "prefix-two", "prefix-six", "one-suffix", "two-suffix", "é", "ÿÿÿÿ", "a literal of more than sixteen bytes", "a literal of more than sixteen bites", "another text with the same byte count"];
+  let want = 1;
+  for s in all {
+    if keyword(s) != want {
+      return want;
+    }
+    // A view at an odd address, and a text that is one byte longer.
+    let padded = "x" + s + "y";
+    if keyword(slice_unchecked(padded, 1, s.len() + 1)) != want || keyword(slice_unchecked(padded, 1, s.len() + 2)) != 0 {
+      return 100 + want;
+    }
+    want += 1;
+  }
+  for s in ["c", "is", "lat", "elsE", "prefix-sox", "prefix-onE", "tne-suffix", "ÿÿÿþ", "a literal of more than sixteen bxtes", "Else"] {
+    if keyword(s) != 0 {
+      return 50;
+    }
+  }
+  let kinds = ["get", "head", "options", "post", "put", "patch", "delete", "trace"].map(kind);
+  if kinds != [1, 1, 1, 2, 2, 2, 4, 5] {
+    return 60;
+  }
+  let moves = ["north", "south", "east", "west", "up", "down"].map((s: string): i32 => chain(s, 10));
+  if moves != [11, 20, 7, 40, 15, 10] {
+    return 70;
+  }
+  if ["alpha", "gamma", "delta", "kappa", "omega", "sigma"].map(reread) != [11, 2, 3, 4, 5, 6] {
+    return 80;
+  }
+  0
+}

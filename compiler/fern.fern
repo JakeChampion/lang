@@ -67,6 +67,7 @@ import "./cover";
 import "./lsp";
 import "./fmtcheck";
 import "./lspassist";
+import "./lspedit";
 import "./lspquery";
 import "./lsprefs";
 import "./lsptokens";
@@ -4737,12 +4738,12 @@ function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: pl
   if reexports.len() > 0 {
     return Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: entry_r, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: reexports };
   }
-  let merged = flatten.bundle_with_prefixes(entry_r, loaded, target, prefixes);
-  merged = visibility.scope_enums(merged, prefixes, package_roots);
+  Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: merged_module(entry_r, loaded, target, prefixes, package_roots), pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [] }
+}
 
-  merged = defaultargs.fill_module(merged);
-  merged = variantfields.resolve_variant_fields_module(merged);
-  Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: merged, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [] }
+function merged_module(entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, prefixes: string[], package_roots: string[]): ast.Module {
+  let merged = visibility.scope_enums(flatten.bundle_with_prefixes(entry, loaded, target, prefixes), prefixes, package_roots);
+  variantfields.resolve_variant_fields_module(defaultargs.fill_module(merged))
 }
 
 function unloaded_error(rm: modloader.Resolved, ipath: string): string {
@@ -4867,7 +4868,7 @@ function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, t
   let unread: bool[] = if all { [] } else { treeshake.unreached(merged) };
   let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
   // None when the typed program reaches a body that the check did not read.
-  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_diags(typed)) };
+  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_diags(typed, util.name_index([]))) };
   let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs }, bodies);
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
@@ -4934,7 +4935,7 @@ function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_f
   let gate = checker.build_gate_with_file(merged, entry_file);
   let fs = errors_of(gate.diags);
   if !has_error(fs) {
-    fs = with_findings(fs, errors_of(semlower.body_diags(gate.typed)));
+    fs = with_findings(fs, errors_of(semlower.body_diags(gate.typed, util.name_index([]))));
   }
   if !has_error(fs) {
     fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
@@ -5509,8 +5510,17 @@ struct Server {
   docs: Option[Doc][],
   // The documents whose text no check has read, the newest change last.
   unchecked: string[],
+  live: Option[Live],
+  // The last check that loaded a document which is not the live one.
+  found: Option[Found],
   shutdown: bool,
 }
+
+// A document that takes edits without a new load. `open` has the texts of the
+// load, and `found` what the last full check of the document found. `lines`
+// has the line now of each line that this check read. `quick` is set when a
+// quick check has to read the last edit.
+struct Live { uri: string, open: Texts, b: Bundle, edits: lspedit.Edits, found: Checked, lines: i32[], quick: bool }
 
 struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
@@ -5530,7 +5540,7 @@ pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target
 }
 
 function run_lsp(open: Texts): i32 {
-  match lsp_session(Server { open: open, published: [], docs: [], unchecked: [], shutdown: false }) {
+  match lsp_session(Server { open: open, published: [], docs: [], unchecked: [], live: None, found: None, shutdown: false }) {
     Ok(status) => status,
     Err(e) => {
       eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
@@ -5541,19 +5551,24 @@ function run_lsp(open: Texts): i32 {
 
 // A check runs beside the loop that reads the messages, and it starts when no
 // message waits. A change stops it, because its result would be for an old
-// text.
+// text. After an edit of a live document a quick check goes before the full
+// one.
 function lsp_session(s: Server): Result[i32, IoError] {
   let inp = lsp.stdin_input();
-  let check: Option[worker.Worker[Found[]]] = None;
+  let check: Option[worker.Worker[Option[Found]]] = None;
   while true {
-    if check.is_none() && s.unchecked.len() > 0 && !lsp.waits(inp) {
-      check = Some(lsp_check(s));
+    if check.is_none() && !lsp.waits(inp) {
+      if s.unchecked.len() > 0 {
+        check = Some(lsp_check(s, lsp_quick(s)));
+      } else {
+        s = lsp_revived(s);
+      }
     }
     if let Some(running) = check {
       let (held, ended) = running.end_fd();
       check = None;
       if !lsp.first(inp, ended) {
-        s = lsp_checked(s, held)?;
+        s = lsp_checked(s, held, lsp_quick(s))?;
         continue;
       }
       check = Some(held);
@@ -5583,7 +5598,7 @@ function lsp_session(s: Server): Result[i32, IoError] {
       // A client that writes a whole session gets the diagnostics of the last
       // text of each document.
       while s.unchecked.len() > 0 {
-        s = lsp_checked(s, lsp_check(s))?;
+        s = lsp_checked(s, lsp_check(s, false), false)?;
       }
     }
     s = lsp_handle(s, m)?;
@@ -5594,51 +5609,54 @@ function lsp_changes(method: string): bool {
   method == "textDocument/didOpen" || method == "textDocument/didChange" || method == "textDocument/didClose"
 }
 
-function lsp_stop(own check: Option[worker.Worker[Found[]]]): () {
+function lsp_stop(own check: Option[worker.Worker[Option[Found]]]): () {
   if let Some(running) = check {
     running.stop();
   }
 }
 
-// The diagnostics of the open document `doc`, as the JSON that the client
-// gets.
-struct Found { doc: i32, diags: string }
+// What a check of the document `uri` found. `loaded` is false when its load
+// gave the findings.
+struct Found { uri: string, c: Checked, loaded: bool }
+
+// Whether the next check is a quick one.
+function lsp_quick(s: Server): bool {
+  if let Some(l) = s.live {
+    return l.quick && s.unchecked.len() > 0 && s.unchecked[0] == l.uri;
+  }
+  false
+}
 
 // A worker that checks the document with the oldest text that no check has
 // read. An importer that opened later then gives the last findings of a
 // module.
-function lsp_check(s: Server): worker.Worker[Found[]] {
-  let (open, uri) = (s.open, s.unchecked[0]);
-  worker.spawn((): Found[] => lsp_findings(open, uri))
-}
-
-function lsp_findings(s: Texts, uri: string): Found[] {
-  let i = util.index_of_str(s.uris, uri);
-  let path = lsp_doc_path(s.uris[i]);
-  let c = check_loaded(load_source(path, s.srcs[i], lsp_buffers(s), s.root, s.target, s.embed_dir), path, s.target, s.target_given, s.jobs);
-  let files = lsp_checked_files(c, s.root);
-  let out = [lsp_finding(s, c, files, i)];
-  for j in 0..s.uris.len() {
-    let other = lsp_doc_path(s.uris[j]);
-    if j != i && other != "-" && util.has_str(files, other) {
-      out = out.append(lsp_finding(s, c, files, j));
+function lsp_check(s: Server, quick: bool): worker.Worker[Option[Found]] {
+  if quick {
+    if let Some(l) = s.live {
+      return worker.spawn((): Option[Found] => lsp_quick_found(l));
     }
   }
-  out
+  let (open, uri) = (s.open, s.unchecked[0]);
+  worker.spawn((): Option[Found] => Some(lsp_found(open, uri)))
 }
 
-function lsp_finding(s: Texts, c: Checked, files: string[], i: i32): Found {
-  Found { doc: i, diags: lsp.json_array(lsp_diagnostics(s, c, files, lsp_doc_path(s.uris[i]), s.srcs[i])) }
+function lsp_found(s: Texts, uri: string): Found {
+  let path = lsp_doc_path(uri);
+  let ld = load_source(path, s.srcs[util.index_of_str(s.uris, uri)], lsp_buffers(s), s.root, s.target, s.embed_dir);
+  Found { uri: uri, c: check_loaded(ld, path, s.target, s.target_given, s.jobs), loaded: ld.refused.len() == 0 }
 }
 
 // Publishes what the worker `check` of lsp_check finds.
-function lsp_checked(s: Server, own check: worker.Worker[Found[]]): Result[Server, IoError] {
+function lsp_checked(s: Server, own check: worker.Worker[Option[Found]], quick: bool): Result[Server, IoError] {
   let uri = s.unchecked[0];
+  if quick {
+    return lsp_quick_checked(s, check.outcome());
+  }
   s = Server { ...s, unchecked: lsp_without(s.unchecked, uri) };
   match check.outcome() {
     Joined(found) => {
-      for f in found {
-        s = lsp_publish(s, f)?;
+      if let Some(f) = found {
+        return lsp_publish_found(lsp_settled(s, f), f);
       }
     },
     Ended(end) => {
@@ -5646,6 +5664,159 @@ function lsp_checked(s: Server, own check: worker.Worker[Found[]]): Result[Serve
     }
   }
   Ok(s)
+}
+
+// Publishes the findings of a full check, for its document and for each open
+// document that it read.
+function lsp_publish_found(s: Server, f: Found): Result[Server, IoError] {
+  lsp_trace("full check");
+  let files = lsp_checked_files(f.c, s.open.root);
+  let doc = util.index_of_str(s.open.uris, f.uri);
+  s = lsp_publish(s, doc, lsp_diagnostics(s.open, f.c, files, lsp_doc_path(f.uri), s.open.srcs[doc]))?;
+  for j in 0..s.open.uris.len() {
+    let other = lsp_doc_path(s.open.uris[j]);
+    if j != doc && other != "-" && util.has_str(files, other) {
+      s = lsp_publish(s, j, lsp_diagnostics(s.open, f.c, files, other, s.open.srcs[j]))?;
+    }
+  }
+  Ok(s)
+}
+
+// `s` after the full check `f`. The live document takes what it found if its
+// text is the one that the check read. A text that does not load leaves the
+// live document as it is.
+function lsp_settled(s: Server, f: Found): Server {
+  if !f.loaded {
+    return s;
+  }
+  if let Some(l) = s.live {
+    if l.edits.text == s.open.srcs[util.index_of_str(s.open.uris, f.uri)] {
+      return Server { ...s, live: Some(Live { ...l, edits: lspedit.settled(l.edits), found: f.c, lines: lspedit.line_numbers(l.edits.text), quick: false }) };
+    }
+  }
+  Server { ...s, found: Some(f) }
+}
+
+// `s` with the last document that a check loaded as the live one. The text of
+// a literate document is not the text that the parser reads, so it is never
+// live.
+function lsp_revived(s: Server): Server {
+  let Some(f) = s.found else {
+    return s;
+  };
+  let i = util.index_of_str(s.open.uris, f.uri);
+  if i < 0 || f.c.maps[0].doc.len() > 0 {
+    return Server { ...s, found: None };
+  }
+  let b = lsp_bundle(s.open, i);
+  lsp_trace("loaded");
+  Server { ...s, found: None, live: Some(Live { uri: f.uri, open: s.open, b: b, edits: lspedit.none(s.open.srcs[i]), found: f.c, lines: lspedit.line_numbers(s.open.srcs[i]), quick: false }) }
+}
+
+// The live document after a change of the document `uri` to `src`. It stays at
+// its text when it cannot take the change, because a later change can complete
+// this one.
+function lsp_edited(live: Option[Live], uri: string, src: string): Option[Live] {
+  let Some(l) = live else {
+    return None;
+  };
+  if l.uri != uri {
+    return None;
+  }
+  let Some(e) = lspedit.edited(l.edits, l.b.entry, src) else {
+    return Some(Live { ...l, quick: false });
+  };
+  Some(Live { ...l, edits: e, lines: lspedit.moved(l.lines, e.last), quick: true })
+}
+
+// Publishes what a quick check found, with what the last full check found
+// outside the functions that changed.
+function lsp_quick_checked(s: Server, found: worker.Outcome[Option[Found]]): Result[Server, IoError] {
+  let Some(l) = s.live else {
+    return Ok(s);
+  };
+  s = Server { ...s, live: Some(Live { ...l, quick: false }) };
+  if let Joined(Some(f)) = found {
+    let files = lsp_checked_files(f.c, s.open.root);
+    let path = lsp_doc_path(l.uri);
+    let kept: Finding[] = [];
+    for k in l.found.findings {
+      if f.loaded && (util.pos_file_index(k.diag.line) > 0 || k.diag.line <= 0 || l.lines[k.diag.line - 1] > 0) {
+        kept = kept.append(k);
+      }
+    }
+    let old = Checked { ...l.found, findings: kept, maps: l.found.maps.with(0, lspedit.line_map(path, l.lines)) };
+    let all = Checked { ...f.c, findings: lsp_joined(lsp_placed(old), lsp_placed(f.c)), maps: [] };
+    lsp_trace("quick check");
+    return lsp_publish(s, util.index_of_str(s.open.uris, l.uri), lsp_diagnostics(s.open, all, files, path, l.edits.text));
+  }
+  Ok(s)
+}
+
+// `old` and each finding of `new` that it does not have.
+function lsp_joined(old: Finding[], new: Finding[]): Finding[] {
+  let out = old;
+  for f in new {
+    if !old.any((o: Finding): bool => o.diag.line == f.diag.line && o.diag.col == f.diag.col && o.diag.code == f.diag.code) {
+      out = out.append(f);
+    }
+  }
+  out
+}
+
+// The findings of `c` at their places in the documents.
+function lsp_placed(c: Checked): Finding[] {
+  c.findings.map((f: Finding): Finding => Finding { ...f, diag: util.doc_diag(c.maps, f.diag) })
+}
+
+// With FERN_DEBUG_LSP, the server writes to stderr what each check changed.
+function lsp_trace(text: string): () {
+  if util.debug_flag("FERN_DEBUG_LSP", "FERN_LSP") {
+    eprint("lsp: " + text);
+  }
+}
+
+// What the unsettled functions of a live document have wrong. The check reads
+// these functions and the ones that they reach.
+function lsp_quick_found(l: Live): Option[Found] {
+  let b = l.b;
+  let t = l.open;
+  let path = lsp_doc_path(l.uri);
+  let maps = b.maps.with(0, lspedit.line_map(path, l.edits.lines));
+  let found = (fs: Finding[], loaded: bool): Option[Found] => Some(Found { uri: l.uri, c: Checked { findings: fs, entry: path, files: b.files, maps: maps, ok: fs.len() == 0 }, loaded: loaded });
+  let parsed = parse_findings(ast.Module { ...b.entry, funcs: l.edits.decls });
+  if parsed.len() > 0 {
+    return found(parsed, false);
+  }
+  let words = lspedit.words(l.edits);
+  let entry = lspedit.outline(lspedit.with_edits(b.entry, l.edits), l.edits.funcs, words);
+  let loaded: flatten.LoadedModule[] = [];
+  for m in b.loaded {
+    loaded = loaded.append(flatten.LoadedModule { ...m, mod: lspedit.outline(m.mod, [], words) });
+  }
+  let made = merged_module(entry, loaded, t.target, flatten.assign_prefixes(loaded), b.package_roots);
+  let (folded, bad) = fold_embedded_assets(Bundle { ...b, merged: made }, t.embed_dir);
+  if bad.len() > 0 {
+    return None;
+  }
+  let hidden = errors_of(visibility.export_diags(entry, b.entry_ident, loaded, b.package_roots));
+  if hidden.len() > 0 {
+    return found(hidden, false);
+  }
+  let (merged, focus) = lspedit.spliced(b.merged, b.entry, l.edits, folded.merged)?;
+  let part = treeshake.part_of(merged, focus);
+  let fs = part_findings(part, path, t.jobs)?;
+  found(util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true)
+}
+
+// None when the check needs a body that the part does not have.
+function part_findings(part: treeshake.Part, entry_path: string, jobs: i32): Option[Finding[]] {
+  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.part_reaches_unread(typed, part.unread) { None } else { Some(semlower.body_diags(typed, treeshake.given_keys(part))) };
+  let (mt, passed) = checker.check_module_beside(part.mod, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: part.given, jobs: jobs }, bodies);
+  let Some(made) = passed else {
+    return if mt.diags.len() > 0 { Some(errors_of(mt.diags)) } else { None };
+  };
+  Some(util.append_all(errors_of(mt.diags), errors_of(made?)))
 }
 
 function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
@@ -5677,7 +5848,8 @@ function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
     return Ok(lsp_update(s, uri, lsp.get_string(lsp.get_value(m.params, "textDocument"), "text")));
   }
   if m.method == "textDocument/didChange" {
-    match lsp.changed_text(m.params) {
+    let i = util.index_of_str(s.open.uris, uri);
+    match lsp.changed_text(m.params, if i < 0 { "" } else { s.open.srcs[i] }) {
       Some(text) => {
         return Ok(lsp_update(s, uri, text));
       },
@@ -5699,7 +5871,7 @@ function lsp_update(s: Server, uri: string, src: string): Server {
   if i >= 0 && open.srcs[i] == src {
     return s;
   }
-  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri) };
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri), live: lsp_edited(s.live, uri, src), found: None };
   if i < 0 {
     return Server { ...s, open: Texts { ...open, uris: open.uris.append(uri), srcs: open.srcs.append(src) }, published: s.published.append(""), docs: s.docs.append(None) };
   }
@@ -5717,12 +5889,15 @@ function lsp_without(uris: string[], uri: string): string[] {
 }
 
 // Sends the diagnostics of a document, if the client does not have them.
-function lsp_publish(s: Server, f: Found): Result[Server, IoError] {
-  if f.diags == s.published[f.doc] {
+function lsp_publish(s: Server, doc: i32, diags: string[]): Result[Server, IoError] {
+  let json = lsp.json_array(diags);
+  if json == s.published[doc] {
+    lsp_trace("no change");
     return Ok(s);
   }
-  lsp.send(lsp.publish_diagnostics(s.open.uris[f.doc], f.diags))?;
-  Ok(Server { ...s, published: s.published.with(f.doc, f.diags) })
+  lsp_trace("new diagnostics");
+  lsp.send(lsp.publish_diagnostics(s.open.uris[doc], json))?;
+  Ok(Server { ...s, published: s.published.with(doc, json) })
 }
 
 function lsp_doc_path(uri: string): string {
@@ -5770,15 +5945,18 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  Ok(Server { ...s, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri) })
+  Ok(Server { ...s, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri), live: None, found: None })
+}
+
+function lsp_bundle(open: Texts, i: i32): Bundle {
+  load_source(lsp_doc_path(open.uris[i]), open.srcs[i], lsp_buffers(open), open.root, open.target, open.embed_dir).b
 }
 
 function lsp_loaded(s: Server, i: i32): Doc {
   if let Some(d) = s.docs[i] {
     return d;
   }
-  let open = s.open;
-  let b = load_source(lsp_doc_path(open.uris[i]), open.srcs[i], lsp_buffers(open), open.root, open.target, open.embed_dir).b;
+  let b = lsp_bundle(s.open, i);
   let prog = lspquery.program(b.merged, b.entry, b.loaded, b.srcs);
   let loaded = b.errs.len() == 0;
   Doc { loaded: loaded, prog: if loaded { lspquery.viewed(prog) } else { prog }, files: b.files, maps: b.maps }

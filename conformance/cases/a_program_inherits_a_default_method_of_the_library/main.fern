@@ -4,18 +4,19 @@
 
 import "std/async";
 import "std/net";
+import "std/reactor";
 import "std/signal";
 import "std/time";
 
 struct Idle { name: string }
 
 impl async.Driver for Idle {
-  function (self: Self) watch(fd: i32, interest: i32): i32 { 0 }
-  function (self: Self) unwatch(fd: i32): i32 { 0 }
+  function (self: Self) watch(fd: i32, interest: reactor.Interest): Result[(), IoError] { Ok(()) }
+  function (self: Self) unwatch(fd: i32): () {}
   function (self: Self) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] { events }
-  function (self: Self) watch_signal(sig: signal.Signal): i32 { 0 }
-  function (self: Self) unwatch_signal(sig: signal.Signal): i32 { 0 }
-  function (self: Self) watch_parent(): i32 { 0 }
+  function (self: Self) watch_signal(sig: signal.Signal): Result[(), IoError] { Ok(()) }
+  function (self: Self) unwatch_signal(sig: signal.Signal): () {}
+  function (self: Self) watch_parent(): Result[(), IoError] { Ok(()) }
   function (self: Self) close(): i32 { 0 }
 }
 

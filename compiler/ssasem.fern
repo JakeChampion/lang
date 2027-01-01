@@ -5,6 +5,7 @@ import "./sourcepos";
 import "./util";
 import "./ssalive";
 import "./ssadeps";
+import "./ssacheck";
 import "./semtypes";
 import "./semrecords";
 import "./typeinfo";
@@ -274,12 +275,16 @@ pub function same_contract(a: Contract, b: Contract): bool {
   true
 }
 
+pub function takes_env(c: Contract): bool {
+  c.params.len() > 0 && typeinfo.is_env(c.params[0])
+}
+
 pub function contracts_of(list: Contract[]): Contracts {
   let names: string[] = [];
   let envs: Contract[] = [];
   for c in list {
     names = names.append(c.name);
-    if c.params.len() > 0 && typeinfo.is_env(c.params[0]) {
+    if takes_env(c) {
       envs = envs.append(c);
     }
   }
@@ -3009,7 +3014,16 @@ pub function is_lend_helper(name: string): bool {
 // The per-type helper that `__send_root` calls: it takes its value and
 // returns its word, so the address can be handed to another process.
 pub function release_helper_name(t: typeinfo.Type): string {
-  "__sem_release_" + type_key(t)
+  "__sem_release_" + release_key(t)
+}
+
+// The key of the helpers that drop and release a value of `t`. They read only
+// the captures of an environment, so closures with equal captures share them.
+pub function release_key(t: typeinfo.Type): string {
+  if let typeinfo.TypeEnv(env) = t {
+    return key_args(if env.takes { "__env$$" } else { "__env" }, env.captures);
+  }
+  type_key(t)
 }
 
 pub function is_release_helper(name: string): bool {
@@ -5428,6 +5442,27 @@ pub function analyze(f: Func): Analysis {
     return failed(why);
   }
   analyze_parents(f, borrow_parents(f), g)
+}
+
+// The first fault of f, or "". It names the instruction where one shows it.
+pub function fault(f: Func): string {
+  let why = ssacheck.fault(f.graph);
+  if why != "" {
+    return why;
+  }
+  why = shape_error(f);
+  if why != "" {
+    return why;
+  }
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      let wrong = instruction_error(ins, f);
+      if wrong != "" {
+        return ssacheck.here(b, ins, wrong);
+      }
+    }
+  }
+  analyze(f).why
 }
 
 // For each function of the module, by name, the parameter that its result is

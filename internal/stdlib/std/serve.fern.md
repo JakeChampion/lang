@@ -194,6 +194,7 @@ import "core/error";
 import "core/cmp";
 import "std/errno";
 import "std/platform";
+import "std/reactor";
 import "std/process/child";
 import "std/fetch";
 import "std/http/trace";
@@ -557,7 +558,7 @@ function __lent_to(own lent: __Lent, peer: Option[net.SocketAddr]): own __Lent {
   __Lent { host: lent.host.with_peer(peer) }
 }
 
-struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: i32, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
+struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: i64[], due: i64, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: reactor.Interest, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
 
 // The open connections of each peer key, in an open-addressing table whose
 // size is a power of two. A zero key marks an empty slot, and no peer key is 0.
@@ -1043,7 +1044,7 @@ function __tail_park[D: async.Driver](drv: D, own c: __Conns, at: i32, producer:
   match c.framing[at] {
     Pulling(b) => {},
     _ => {
-      drv.watch(c.fds[at], __read_interest(c, c.tls[at]));
+      __rewatch(drv, c, at, __read_interest(c, c.tls[at]));
     }
   }
   __Conns { ...c, tails: c.tails.with(at, ParkedTail(producer, index, end)), deadlines: c.deadlines.with(at, __held_deadline()), due: __sooner(c.due, __held_deadline()), parked: c.parked.append(fl) }
@@ -1433,7 +1434,7 @@ function __serve_accept[D: async.Driver](drv: D, listener: Socket, own c: __Conn
   if opts.proxy_protocol {
     tls = __awaiting(tls);
   }
-  if drv.watch(sock.fd, __read_interest(c, tls)) < 0 {
+  if drv.watch(sock.fd, __read_interest(c, tls)).is_err() {
     tcp_close(sock);
     return c;
   }
@@ -2078,7 +2079,7 @@ function __serve_drain[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: C
   if !c.keep[at] {
     return (__serve_close(drv, c, at), -1);
   }
-  if drv.watch(c.fds[at], __read_interest(c, c.tls[at])) < 0 {
+  if drv.watch(c.fds[at], __read_interest(c, c.tls[at])).is_err() {
     return (__serve_close(drv, c, at), -1);
   }
   let parsed = __serve_behind(http.parse_request_framed_from(c.bufs[at], c.offs[at], opts.limits, c.last), c.last);
@@ -3039,29 +3040,39 @@ function __serve_send_out[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
   (__serve_pend(drv, c, at, rest, opts), Partial)
 }
 
-function __pending_interest(c: __Conns, at: i32): i32 {
+// Changes the interest in a connection that the driver watches. When that
+// fails, the deadline of the connection closes it.
+function __rewatch[D: async.Driver](drv: D, c: __Conns, at: i32, interest: reactor.Interest): () {
+  let _ = drv.watch(c.fds[at], interest);
+}
+
+function __pending_interest(c: __Conns, at: i32): reactor.Interest {
   match c.framing[at] {
     Http2(conn) => {
-      return __read_interest(c, c.tls[at]) | 2;
+      return __read_interest(c, c.tls[at]).with(reactor.WRITE);
     },
     _ => {
-      return 2;
+      return reactor.WRITE;
     }
   }
 }
 
-function __read_interest(c: __Conns, tls: __Tls): i32 {
+function __read_interest(c: __Conns, tls: __Tls): reactor.Interest {
   if let Plain = tls {
-    return 9;
+    return __read_ahead();
   }
   c.tls_reads
 }
 
-function __tls_reads(opts: Config): i32 {
+function __tls_reads(opts: Config): reactor.Interest {
   if __ktls_asked(opts) {
-    return 1;
+    return reactor.READ;
   }
-  9
+  __read_ahead()
+}
+
+function __read_ahead(): reactor.Interest {
+  reactor.READ.with(reactor.AHEAD)
 }
 ```
 
@@ -3070,7 +3081,7 @@ function __tls_reads(opts: Config): i32 {
 ```fern
 <<47 function __serve_pend[D: async.Driver](drv: D, c: __Conns, at: i32, rest: u8[], opts: Config): __Conns>>=
 function __serve_pend[D: async.Driver](drv: D, own c: __Conns, at: i32, rest: u8[], opts: Config): own __Conns {
-  drv.watch(c.fds[at], __pending_interest(c, at));
+  __rewatch(drv, c, at, __pending_interest(c, at));
   let first = c.pending[at].len() == 0;
   __drain_deadline(__Conns { ...c, pending: c.pending.with(at, rest) }, at, opts, first)
 }
@@ -3110,7 +3121,7 @@ function __serve_produce[D: async.Driver](drv: D, own c: __Conns, at: i32, opts:
   if !__in_flight(c, at) {
     return (c, Whole);
   }
-  drv.watch(c.fds[at], __pending_interest(c, at));
+  __rewatch(drv, c, at, __pending_interest(c, at));
   (c, Partial)
 }
 
@@ -3190,7 +3201,7 @@ function __zc_write[D: async.Driver](drv: D, own c: __Conns, at: i32, body: u8[]
   if c.zc_bytes > 0 {
     let s = drv.send_zc(c.socks[at], body, off);
     if s >= 0 {
-      drv.watch(c.fds[at], 8);
+      __rewatch(drv, c, at, reactor.AHEAD);
       c = __drain_deadline(c, at, opts, true);
       return (__Conns { ...c, tails: c.tails.with(at, ZcTail(body, off, s)), zc_held: c.zc_held.append(body), zc_slots: c.zc_slots.append(s), zc_free: c.zc_free.append(false) }, Partial, true);
     }
@@ -3272,7 +3283,7 @@ function __file_tail_send[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
         return (c, Whole, false);
       }
       if n == 0 - __eagain() {
-        drv.watch(c.fds[at], __pending_interest(c, at));
+        __rewatch(drv, c, at, __pending_interest(c, at));
         return (__drain_deadline(c, at, opts, true), Partial, true);
       }
       if n <= 0 {
@@ -3282,7 +3293,7 @@ function __file_tail_send[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
       if rest <= 0 as i64 {
         return __tail_range_done(drv, c, at);
       }
-      drv.watch(c.fds[at], __pending_interest(c, at));
+      __rewatch(drv, c, at, __pending_interest(c, at));
       return (__Conns { ...c, tails: c.tails.with(at, FileTail(r, rest, after)) }, Partial, true);
     },
     _ => {
@@ -3314,7 +3325,7 @@ function __sent_range[D: async.Driver](drv: D, c: __Conns, at: i32, next: Option
           return (moved, Whole, true);
         },
         _ => {
-          drv.watch(c.fds[at], __pending_interest(c, at));
+          __rewatch(drv, c, at, __pending_interest(c, at));
           return (moved, Partial, true);
         }
       }
@@ -3350,7 +3361,7 @@ function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: bool): o
 
 ```fern
 <<49 const LISTENER_INTEREST: i32>>=
-const LISTENER_INTEREST: i32 = 5;
+const LISTENER_INTEREST: reactor.Interest = reactor.Interest { bits: 5 };
 ```
 
 ### `50 function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop`
@@ -3364,11 +3375,21 @@ function __stop_begin(stop: __Stop, sig: signal.Signal): __Stop {
   __Stop { ...stop, at: monotonic_ns(), sig: Some(sig) }
 }
 
+// A signal that the driver cannot watch keeps its default action, which ends
+// the process.
+function __watch_stops(drv: async.RealDriver): () {
+  let _ = drv.watch_signal(signal.SIGTERM);
+  let _ = drv.watch_signal(signal.SIGINT);
+}
+
 function __serve_stop_sources(drv: async.RealDriver, opts: Config): __Stop {
-  drv.watch_signal(signal.SIGTERM);
-  drv.watch_signal(signal.SIGINT);
-  if opts.stop_with_parent && drv.watch_parent() == 0 - 3 {
-    return __stop_begin(__stop_none(), signal.SIGTERM);
+  __watch_stops(drv);
+  if opts.stop_with_parent {
+    if let Err(e) = drv.watch_parent() {
+      if errno.of(e) == errno.ESRCH {
+        return __stop_begin(__stop_none(), signal.SIGTERM);
+      }
+    }
   }
   __stop_none()
 }
@@ -3502,7 +3523,7 @@ function __serve_gate[D: async.Driver](drv: D, listener: Socket, c: __Conns, opt
     return false;
   }
   if !accepting && !full {
-    return drv.watch(listener.fd, LISTENER_INTEREST) >= 0;
+    return drv.watch(listener.fd, LISTENER_INTEREST).is_ok();
   }
   accepting
 }
@@ -3851,7 +3872,7 @@ function __body_settled[D: async.Driver](drv: D, own c: __Conns, at: i32, body: 
   if rest.len() > 0 {
     c = __Conns { ...c, bufs: c.bufs.with(at, rest.concat(__bytes_from(c.bufs[at], c.offs[at]))), offs: c.offs.with(at, 0) };
   }
-  drv.watch(c.fds[at], __read_interest(c, c.tls[at]));
+  __rewatch(drv, c, at, __read_interest(c, c.tls[at]));
   if body.state.get() != BodyRead {
     return __Conns { ...c, keep: c.keep.with(at, false) };
   }
@@ -4278,19 +4299,17 @@ function __serve_abandon[D: async.Driver](drv: D, own c: __Conns, fd: i32): __Co
 
 function __flight_watch[D: async.Driver](drv: D, fl: __Flight): __Flight {
   let w = fl.wait;
-  let once = 0;
-  if drv.oneshot() {
-    once = async.ONESHOT;
-  }
+  let oneshot = drv.oneshot();
   let keeps = drv.keeps();
   let i = 0;
   while i + 1 < w.set.len() {
     let interest = w.set[i + 1];
     if !async.is_hole(w.set[i], interest) && !__own_connection(fl, w.set[i]) && interest != fetch.MAIL_INTEREST {
       if !__kept_pair(keeps, interest) {
-        let watched = drv.watch(w.set[i], async.interest_bits(interest) | once);
+        let wanted = reactor.Interest { bits: async.interest_bits(interest) };
+        let _ = drv.watch(w.set[i], if oneshot { wanted.with(reactor.ONESHOT) } else { wanted });
       } else if (interest & async.WATCHED) == 0 {
-        let kept = drv.watch(w.set[i], async.interest_bits(interest));
+        let _ = drv.watch(w.set[i], reactor.Interest { bits: async.interest_bits(interest) });
       }
     }
     i += 2;
@@ -4315,7 +4334,7 @@ function __flight_unwatch[D: async.Driver](drv: D, fl: __Flight, fired: i32): ()
   let i = 0;
   while i + 1 < fl.set.len() {
     if !async.is_hole(fl.set[i], fl.set[i + 1]) && !__own_connection(fl, fl.set[i]) && fl.set[i + 1] != fetch.MAIL_INTEREST && i / 2 != spent && !__kept_pair(keeps, fl.set[i + 1]) {
-      let unwatched = drv.unwatch(fl.set[i]);
+      drv.unwatch(fl.set[i]);
     }
     i += 2;
   }
@@ -4327,7 +4346,7 @@ function __kept_pair(keeps: bool, interest: i32): bool {
 
 function __orphan_event[D: async.Driver](drv: D, pool: fetch.Idle, fd: i32): () {
   if pool.armed(fd) {
-    let unwatched: i32 = drv.unwatch(fd);
+    drv.unwatch(fd);
     pool.disarm(fd);
   }
 }
@@ -4703,7 +4722,7 @@ function __shared_event[D: async.Driver](drv: D, pool: fetch.Idle, own c: __Conn
   let s: fetch.Shared = fetch.shared_of(pool);
   match s.event(fd, (readiness & 1) != 0) {
     Some(dead) => {
-      let unwatched: i32 = drv.unwatch(dead);
+      drv.unwatch(dead);
       s.close(dead);
     },
     None => {}
@@ -4757,17 +4776,17 @@ function __shared_turn[D: async.Driver](drv: D, pool: fetch.Idle, own c: __Conns
   c = woken.0;
   fls = woken.1;
   for fd in s.unwatched() {
-    let watched: i32 = drv.watch(fd, 1);
+    let _ = drv.watch(fd, reactor.READ);
   }
   let (writing, drained) = s.flush();
   for fd in writing {
-    let watched: i32 = drv.watch(fd, 3);
+    let _ = drv.watch(fd, reactor.READ.with(reactor.WRITE));
   }
   for fd in drained {
-    let watched: i32 = drv.watch(fd, 1);
+    let _ = drv.watch(fd, reactor.READ);
   }
   for fd in s.expired(clock.instant(), idle) {
-    let unwatched: i32 = drv.unwatch(fd);
+    drv.unwatch(fd);
     s.close(fd);
   }
   (c, fls)
@@ -4777,7 +4796,7 @@ function __shared_close[D: async.Driver](drv: D, pool: fetch.Idle): () {
   match pool.shared {
     Some(s) => {
       for fd in s.sockets() {
-        let unwatched: i32 = drv.unwatch(fd);
+        drv.unwatch(fd);
         s.close(fd);
       }
     },
@@ -4797,11 +4816,10 @@ function __init_platform(): platform.Host {
 function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, on_stop: (string) => (), snap: Option[Writer]): Result[i32, ListenError] {
   let listener = l.sock;
   let drv = __loop_driver(opts);
-  let watched = drv.watch(listener.fd, LISTENER_INTEREST);
-  if watched < 0 {
+  if let Err(e) = drv.watch(listener.fd, LISTENER_INTEREST) {
     drv.close();
     __listen_release(l);
-    return Ok(watched);
+    return Ok(-errno.of(e));
   }
   let ex = __loop_exporter(drv, l, opts, snap)?;
   let accepting = true;
@@ -4997,11 +5015,10 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
   let listener = l.sock;
   let st = init;
   let drv = __loop_driver(opts);
-  let watched = drv.watch(listener.fd, LISTENER_INTEREST);
-  if watched < 0 {
+  if let Err(e) = drv.watch(listener.fd, LISTENER_INTEREST) {
     drv.close();
     __listen_release(l);
-    return Ok(watched);
+    return Ok(-errno.of(e));
   }
   let ex = __loop_exporter(drv, l, opts, snap)?;
   let accepting = true;
@@ -5208,14 +5225,12 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
   let drv = async.real_driver();
   // The program that started the server can ignore the signal of a child.
   let _ = signal.stop_ignoring(signal.sigchld());
-  let chld = drv.watch_signal(signal.sigchld());
-  if chld < 0 {
+  if let Err(e) = drv.watch_signal(signal.sigchld()) {
     drv.close();
     __supervisor_release(shared, sup);
-    return Ok(chld);
+    return Ok(-errno.of(e));
   }
-  drv.watch_signal(signal.SIGTERM);
-  drv.watch_signal(signal.SIGINT);
+  __watch_stops(drv);
   let ex: Option[metrics.Exporter] = None;
   while true {
     let refork_ms = -1;
@@ -5362,7 +5377,7 @@ function __supervisor_fork(drv: async.RealDriver, shared: __Listen, worker: (__L
       let reader: Option[Reader] = None;
       if let Some(q) = snap {
         let _ = q.w.close();
-        drv.watch(q.r.fd, 1);
+        let _ = drv.watch(q.r.fd, reactor.READ);
         reader = Some(q.r);
       }
       let w = __Served { pid: pid, since: now_unix_ms(), snaps: reader, partial: "", snap: "", quic: quic, tcp: tcp };
@@ -5835,7 +5850,7 @@ function __quic_open[D: async.Driver](drv: D, l: __Listen, opts: Config): __Quic
   let nb = net.set_nonblocking(sock, true);
   let gro = net.set_udp_gro(sock, true);
   let marks = net.set_recv_tos(sock, true);
-  if drv.watch(sock.fd, LISTENER_INTEREST) < 0 {
+  if drv.watch(sock.fd, LISTENER_INTEREST).is_err() {
     __shut(sock);
     return __quic_none();
   }

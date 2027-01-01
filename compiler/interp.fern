@@ -4732,22 +4732,25 @@ function call_host_signal(name: string, args: Value[]): Value {
 
 function reactor_by_op(r: reactor.Reactor, op: i32, fd: i32, arg: i32): i32 {
   if op == 1 {
-    return r.watch(fd, arg);
+    return status_of(r.watch(fd, reactor.Interest { bits: arg }));
   }
   if op == 2 {
-    return r.unwatch(fd);
+    return status_of(r.unwatch(fd));
   }
   if op == 3 {
     return r.close();
   }
   if op == 4 {
-    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => r.watch_signal(sig));
+    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => match r.watch_signal(sig) {
+      Ok(w) => w.fd,
+      Err(e) => -errno.of(e),
+    });
   }
   if op == 5 {
-    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => r.unwatch_signal(sig, arg));
+    return signal.of(fd).map_or(-errno.EINVAL, (sig: signal.Signal): i32 => status_of(r.unwatch_signal(reactor.SignalWatch { sig: sig, fd: arg })));
   }
   if op == 6 {
-    return r.watch_parent();
+    return status_of(r.watch_parent());
   }
   if target_os() == "wasi" { -28 } else { -22 }
 }

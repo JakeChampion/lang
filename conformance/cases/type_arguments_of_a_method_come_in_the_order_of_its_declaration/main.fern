@@ -1,0 +1,58 @@
+struct Code {
+  text: string,
+}
+
+struct Box[V] {
+  v: V,
+}
+
+trait Make {
+  function make(s: string): Self;
+}
+
+impl Make for i64 {
+  function make(s: string): i64 {
+    s.len() as i64
+  }
+}
+
+impl Make for string {
+  function make(s: string): string {
+    s + "!"
+  }
+}
+
+function (c: Code) pair[T: Make, W](w: W): (T, W) {
+  (T.make(c.text), w)
+}
+
+function (b: Box[V]) pair[T: Make, W](w: W, s: string): (T, W, V) {
+  (T.make(s), w, b.v)
+}
+
+function (b: Box[V]) conv[T: Make](s: string): T {
+  T.make(s)
+}
+
+function twice(n: i64): i64 {
+  n * 2
+}
+
+function same[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let c = Code { text: "abcd" };
+  let given: (i64, string) = c.pair("w");
+  print(given.0.to_string() + " " + given.1);
+  let written = c.pair[string, i32](5);
+  print(written.0 + " " + written.1.to_string());
+
+  let b = Box { v: 7 };
+  print(twice(b.conv("xyz")).to_string());
+  print(twice(same(b.conv("xy"))).to_string());
+  let t: (i64, string, i32) = b.pair("w", "abc");
+  print(t.0.to_string() + " " + t.1 + " " + t.2.to_string());
+  0
+}

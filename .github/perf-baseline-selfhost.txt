@@ -57,8 +57,8 @@ selfhost/arm64-linux/deflate_encode.emit	7562
 selfhost/arm64-linux/enum_match.emit	1332
 selfhost/arm64-linux/http_hello.emit	18977
 selfhost/arm64-linux/int_loop.emit	385
-selfhost/arm64-linux/map_int.emit	5209
-selfhost/arm64-linux/map_probe_chain.emit	5218
+selfhost/arm64-linux/map_int.emit	5149
+selfhost/arm64-linux/map_probe_chain.emit	5158
 selfhost/arm64-linux/map_string.emit	6563
 selfhost/arm64-linux/ordmap_insert.emit	6756
 selfhost/arm64-linux/pmap_insert.emit	4360
@@ -108,7 +108,7 @@ selfhost/wasm32-wasi/string_rfind_byte.emit	1559
 selfhost/wasm32-wasi/string_scan.emit	1403
 selfhost/wasm32-wasi/string_slice.emit	514
 selfhost/wasm32-wasi/struct_drop.emit	1534
-selfhost/wasm32-wasi/tokenize.emit	892
+selfhost/wasm32-wasi/tokenize.emit	880
 selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10131
 selfhost/wasm32-wasi/utf8_ingest_validated.emit	11421
 selfhost/x86-64-linux/array_append.emit	1304
@@ -125,9 +125,9 @@ selfhost/x86-64-linux/deflate_encode.emit	7142
 selfhost/x86-64-linux/enum_match.emit	1088
 selfhost/x86-64-linux/http_hello.emit	17646
 selfhost/x86-64-linux/int_loop.emit	298
-selfhost/x86-64-linux/map_int.emit	5415
-selfhost/x86-64-linux/map_probe_chain.emit	5421
-selfhost/x86-64-linux/map_string.emit	6714
+selfhost/x86-64-linux/map_int.emit	5340
+selfhost/x86-64-linux/map_probe_chain.emit	5346
+selfhost/x86-64-linux/map_string.emit	6639
 selfhost/x86-64-linux/ordmap_insert.emit	6418
 selfhost/x86-64-linux/pmap_insert.emit	4110
 selfhost/x86-64-linux/pvec_with.emit	3440
@@ -142,7 +142,7 @@ selfhost/x86-64-linux/string_rfind_byte.emit	1934
 selfhost/x86-64-linux/string_scan.emit	2456
 selfhost/x86-64-linux/string_slice.emit	1119
 selfhost/x86-64-linux/struct_drop.emit	2800
-selfhost/x86-64-linux/tokenize.emit	1215
+selfhost/x86-64-linux/tokenize.emit	1233
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9193
 selfhost/x86-64-linux/utf8_ingest_validated.emit	9849
 selfhost/x86-64-linux/perceus_cfold.emit	2259
@@ -187,9 +187,9 @@ selfhost/wasm32-wasi/draw_blend.emit	1771
 selfhost/x86-64-linux/draw_fill.emit	1773
 selfhost/arm64-linux/draw_fill.emit	1930
 selfhost/wasm32-wasi/draw_fill.emit	1643
-selfhost/x86-64-linux/draw_mask.emit	2238
-selfhost/arm64-linux/draw_mask.emit	2577
-selfhost/wasm32-wasi/draw_mask.emit	2606
+selfhost/x86-64-linux/draw_mask.emit	2380
+selfhost/arm64-linux/draw_mask.emit	2551
+selfhost/wasm32-wasi/draw_mask.emit	3006
 selfhost/x86-64-linux/draw_rgba.emit	2353
 selfhost/arm64-linux/draw_rgba.emit	2507
 selfhost/wasm32-wasi/draw_rgba.emit	2816
