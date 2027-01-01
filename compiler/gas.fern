@@ -34,6 +34,39 @@ pub function escape(line: string, i: i32): (i32, i32) {
   (e, 2)
 }
 
+// The value of a number with an optional sign: decimal, 0x hexadecimal, 0b
+// binary, or octal after a 0. It wraps at 64 bits, as an assembler reads it.
+// None is a text that is not such a number, or a number of more than 64 bits.
+pub function number(tok: str): Option[i64] {
+  let n = tok.len();
+  let i = 0;
+  let negative = n > 0 && tok[0] == b'-';
+  if negative || n > 0 && tok[0] == b'+' {
+    i = 1;
+  }
+  let radix = 10u64;
+  if i + 1 < n && tok[i] == b'0' {
+    let mark = tok[i + 1] | 32;
+    radix = if mark == b'x' { 16u64 } else if mark == b'b' { 2u64 } else { 8u64 };
+    i += if radix == 8u64 { 1 } else { 2 };
+  }
+  if i == n {
+    return None;
+  }
+  let most = 18446744073709551615u64;
+  let last = most / radix;
+  let value = 0u64;
+  while i < n {
+    let d = util.hex_value(tok[i]);
+    if d < 0 || d as u64 >= radix || value > last || most - value * radix < d as u64 {
+      return None;
+    }
+    value = value * radix + d as u64;
+    i += 1;
+  }
+  Some((if negative { 0u64 - value } else { value }) as i64)
+}
+
 pub function words_i32(words: u8[], at: i32): i32 {
   words[at] as i32 | words[at + 1] as i32 << 8 | words[at + 2] as i32 << 16 | words[at + 3] as i32 << 24
 }

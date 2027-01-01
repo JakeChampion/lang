@@ -73,8 +73,8 @@ toolchain_present
 	}
 }
 
-// A lane that asks for the cross binutils must not continue without objdump.
-func TestCrossToolchainRequiresRequestedObjdump(t *testing.T) {
+// A lane that asks for a tool must not continue without it.
+func TestCrossToolchainRequiresRequestedTools(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("bash unavailable")
@@ -87,9 +87,14 @@ func TestCrossToolchainRequiresRequestedObjdump(t *testing.T) {
 	if len(predicate) == 0 {
 		t.Fatal("action readiness predicate not found")
 	}
-	for present, want := range map[string]bool{
-		"aarch64-linux-gnu-objdump qemu-aarch64": true,
-		"qemu-aarch64":                           false,
+	for _, tc := range []struct {
+		ask, present string
+		want         bool
+	}{
+		{"WANT_BINUTILS=true", "aarch64-linux-gnu-objdump qemu-aarch64", true},
+		{"WANT_BINUTILS=true", "qemu-aarch64", false},
+		{"WANT_LLVM_MC=true", "llvm-mc-18 qemu-aarch64", true},
+		{"WANT_LLVM_MC=true", "qemu-aarch64", false},
 	} {
 		script := string(predicate) + `
 command() {
@@ -101,9 +106,9 @@ command() {
 toolchain_present
 `
 		cmd := exec.Command(bash, "-c", script)
-		cmd.Env = []string{"QEMU_PKG=qemu-user", "WANT_GCC=false", "WANT_BINUTILS=true", "PRESENT=" + present}
-		if out, err := cmd.CombinedOutput(); (err == nil) != want {
-			t.Errorf("with %q installed: ready=%v, want %v\n%s", present, err == nil, want, out)
+		cmd.Env = []string{"QEMU_PKG=qemu-user", "WANT_GCC=false", tc.ask, "PRESENT=" + tc.present}
+		if out, err := cmd.CombinedOutput(); (err == nil) != tc.want {
+			t.Errorf("%s with %q installed: ready=%v, want %v\n%s", tc.ask, tc.present, err == nil, tc.want, out)
 		}
 	}
 }
