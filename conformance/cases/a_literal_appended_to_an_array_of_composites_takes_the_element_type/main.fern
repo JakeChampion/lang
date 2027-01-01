@@ -1,0 +1,42 @@
+// A composite literal that `append` or `with` puts in an array literal takes
+// the type of the elements, and the array takes its declared type.
+import "std/option";
+
+struct Box[T] { v: T }
+
+function half[T](xs: T[], f: (T) => f64): f64 {
+  let sum = 0.0;
+  for x in xs {
+    sum = sum + f(x);
+  }
+  sum / 2.0
+}
+
+function main(): i32 {
+  let rows = [[3.5]].append([4]);
+  print(half(rows, (r: f64[]) => r[0]).to_string());
+  let pairs = [(3.5, 1)].append((4, 1)).append((5, 2));
+  print(half(pairs, (p: (f64, i32)) => p.0).to_string());
+  let some = [Some(3.5)].append(Some(4));
+  print(half(some, (o: Option[f64]) => o.unwrap_or(0.0)).to_string());
+  let boxes = [Box { v: 3.5 }].append(Box { v: 4 });
+  print(half(boxes, (b: Box[f64]) => b.v).to_string());
+  let typed: f64[][] = [[3.5], [1.5]].with(1, [4, 5]);
+  print((typed[1][0] / typed[1][1]).to_string());
+  let narrow: f32[][] = [[3.5]].append([4]);
+  print((narrow[1][0] / 8.0).to_string());
+  let big: i64[][] = [[3]].append([4]);
+  print((big[1][0] * 5000000000).to_string());
+  let small: (u8, i32)[] = [(3, 1)].with(0, (250, 1));
+  let first: u8 = small[0].0;
+  print(first.to_string());
+  let held: Box[u8][] = [Box { v: 3 }].append(Box { v: 250 });
+  let second: u8 = held[1].v;
+  print(second.to_string());
+  let q: i64 = 7;
+  let mixed: i64[][] = [[3]].append([q]);
+  print((mixed[0][0] * 5000000000 + mixed[1][0]).to_string());
+  let whole = [[3]].append([4]);
+  print((whole[1][0] / 3).to_string());
+  0
+}

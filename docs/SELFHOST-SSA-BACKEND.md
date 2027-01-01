@@ -534,7 +534,29 @@ array part keeps the bounds facts of its field: `ssabounds.caller_facts`
 gives each array parameter the length and the bound of the elements that its
 callers give it.
 
-## A record's field laid out as its parts
+## A struct of one integer is that integer
+
+`struct StreamId { number: i64 }` gives a number a type of its own. At run time
+its value is the number, with no box (`semnewtype`). The pass runs when the
+functions of the module are complete and before a pass reads ownership. It
+replaces the type in each value, contract and schema, and a construction or a
+read of the struct becomes a copy. So `StreamId[]` is an `i64[]`, and
+`Option[StreamId]` is an `Option[i64]`.
+
+These structs keep their boxes, because something names them by their type: the
+key of a map, a value of a `dyn` type, a member of a union, a struct that a
+builtin or a function with no body here takes, a struct in the signature of an
+exported function, and a struct that is `@secret` or has a finalizer.
+`FERN_DEBUG_NEWTYPES=1` prints each one with the reason.
+
+A slot of a closure environment holds 32 bits on wasm. A captured struct of 64
+bits keeps its box in the environment, and the body of the closure reads the
+number. The environment of a `once` closure keeps the box for each width.
+
+`FERN_DEBUG_NO_NEWTYPES=1` turns the pass off. `TestSelfHostNewtypes` pins the
+values and the allocations on three targets.
+
+## A field laid out as its parts
 
 The same shapes as fields: a record field that is a record of one to four
 scalars, or an Option of one or of a scalar, is laid out inside its record's
@@ -544,6 +566,14 @@ becomes a box of `task, set, timeout$0, timeout$1, timeout$2`, so building it
 builds no Option and no Duration. A construction takes each such operand apart
 the way a call takes an argument apart, on the same driver
 (`sempair.split_calls`), and a read of the field becomes one read per part.
+
+The fields of a variant of an enum get the same layout in the box of the
+variant (`sempair.variant_relays`). `Got(Id, string)` with
+`struct Id { n: i64 }` is one box, as `Got(i64, string)` is. An enum whose
+variants have one field at most can return in the pair words or in an area.
+In such an enum, a payload gets the layout only when it stays one word.
+`TestSelfHostLaidVariants` pins the variants, and an array of records of
+numbers in which one field is such a record.
 
 A field is laid out when every read of it takes it apart: a variant test, a
 payload read, a field read, or handing it to a field laid out the same way.

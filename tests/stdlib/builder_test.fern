@@ -1,0 +1,224 @@
+import "std/test";
+import "std/builder";
+import "std/string";
+
+function test_push(): test.TestOutcome {
+  let b = builder.new(4);
+  b.push("one");
+  b.push(" ");
+  b.push("two");
+  test.assert_eq(b.take(), "one two")
+}
+
+function test_grows_past_its_capacity(): test.TestOutcome {
+  let b = builder.new(0);
+  for i in 0..1000 {
+    b.push_byte(97 + i % 26);
+  }
+  let text = b.take();
+  test.assert_true(text.len() == 1000 && text.bytes()[999] == (97 + 999 % 26) as u8)
+}
+
+function test_push_range(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_range("abcdef", 1, 4);
+  b.push_range("abcdef", 6, 6);
+  test.assert_eq(b.take(), "bcd")
+}
+
+function test_push_byte_keeps_the_low_bits(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_byte(0x141);
+  let bytes = b.take_bytes();
+  test.assert_true(bytes.len() == 1 && bytes[0] == 0x41 as u8)
+}
+
+function test_push_bytes(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_bytes("abc".bytes());
+  b.push_bytes_range("12345".bytes(), 1, 3);
+  test.assert_eq(b.take(), "abc23")
+}
+
+function test_push_bytes_range_stops_at_the_ends(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_bytes_range("abc".bytes(), -4, 2);
+  b.push_bytes_range("abc".bytes(), 1, 900);
+  test.assert_eq(b.take(), "abbc")
+}
+
+function test_push_decimal(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_decimal(0 as u64);
+  b.push_byte(32);
+  b.push_decimal(18446744073709551615 as u64);
+  test.assert_eq(b.take(), "0 18446744073709551615")
+}
+
+function test_push_u64_puts_the_low_byte_first(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_u64(0x0807060504030201 as u64);
+  let bytes = b.take_bytes();
+  test.assert_true(bytes.len() == 8 && bytes[0] == 1 as u8 && bytes[7] == 8 as u8)
+}
+
+function upper_table(): u8[] {
+  let table: u8[] = [];
+  for c in 0..256 {
+    table = table.append((if c >= 97 && c <= 122 { c - 32 } else { c }) as u8);
+  }
+  table
+}
+
+function test_push_mapped(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_mapped("abc-1", upper_table());
+  b.push_bytes_mapped("xyz".bytes(), upper_table());
+  test.assert_eq(b.take(), "ABC-1XYZ")
+}
+
+function test_push_mapped_keeps_a_byte_with_no_entry(): test.TestOutcome {
+  let b = builder.new(8);
+  let short: u8[] = [0 as u8];
+  b.push_mapped("abc", short);
+  test.assert_eq(b.take(), "abc")
+}
+
+function test_push_filtered(): test.TestOutcome {
+  let drop: u8[] = [];
+  for c in 0..256 {
+    drop = drop.append((if c == 45 { 1 } else { 0 }) as u8);
+  }
+  let b = builder.new(8);
+  b.push_filtered("a-b-c", drop);
+  b.push_bytes_filtered("-d-".bytes(), drop);
+  test.assert_eq(b.take(), "abcd")
+}
+
+function test_push_expanded(): test.TestOutcome {
+  let table: u8[] = [];
+  for c in 0..256 {
+    if c == 60 {
+      table = table.concat([4 as u8, 38 as u8, 108 as u8, 116 as u8, 59 as u8, 0 as u8, 0 as u8, 0 as u8]);
+    } else {
+      table = table.concat([1 as u8, c as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8]);
+    }
+  }
+  let b = builder.new(8);
+  b.push_expanded("a<b", table);
+  b.push_bytes_expanded("<".bytes(), table);
+  test.assert_eq(b.take(), "a&lt;b&lt;")
+}
+
+function test_push_base64(): test.TestOutcome {
+  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".bytes();
+  let b = builder.new(8);
+  b.push_base64("Many hands".bytes(), 0, 10, alphabet);
+  test.assert_eq(b.take(), "TWFueSBoYW5k")
+}
+
+function test_push_base32(): test.TestOutcome {
+  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".bytes();
+  let b = builder.new(8);
+  b.push_base32("foobar".bytes(), 0, 6, alphabet);
+  test.assert_eq(b.take(), "MZXW6YTB")
+}
+
+function test_decode_base32(): test.TestOutcome {
+  let ranges: u8[] = [65 as u8, 26 as u8, 50 as u8, 6 as u8];
+  let b = builder.new(8);
+  let end = b.decode_base32("MZXW6YTBMZXW6!TB".bytes(), 0, 16, ranges);
+  test.assert_true(end == 8 && b.take() == "fooba")
+}
+
+function test_len(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push("abcd");
+  test.assert_eq(b.len(), 4)
+}
+
+function test_take_leaves_the_builder_empty(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push("first");
+  let first = b.take();
+  let empty = b.len();
+  b.push("second");
+  test.assert_true(first == "first" && empty == 0 && b.take() == "second")
+}
+
+function test_take_bytes(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push_byte(255);
+  b.push_byte(0);
+  let bytes = b.take_bytes();
+  test.assert_true(bytes.len() == 2 && bytes[0] == 255 as u8 && bytes[1] == 0 as u8 && b.len() == 0)
+}
+
+function test_clear(): test.TestOutcome {
+  let b = builder.new(8);
+  b.push("gone");
+  b.clear();
+  b.push("kept");
+  test.assert_eq(b.take(), "kept")
+}
+
+function test_a_copy_is_the_same_builder(): test.TestOutcome {
+  let b = builder.new(8);
+  let c = b;
+  b.push("left ");
+  c.push("right");
+  test.assert_eq(b.take(), "left right")
+}
+
+struct Page { out: builder.Builder, lines: i32 }
+
+function line(p: Page, text: string): Page {
+  p.out.push(text);
+  p.out.push_byte(10);
+  Page { ...p, lines: p.lines + 1 }
+}
+
+function test_a_struct_field_holds_a_builder(): test.TestOutcome {
+  let p = Page { out: builder.new(8), lines: 0 };
+  for i in 0..3 {
+    p = line(p, "row");
+  }
+  test.assert_true(p.lines == 3 && p.out.take() == "row\nrow\nrow\n")
+}
+
+function test_many_builders_free(): test.TestOutcome {
+  let total = 0;
+  for i in 0..20000 {
+    let b = builder.new(64);
+    b.push("abcdefgh");
+    total += b.len();
+  }
+  test.assert_eq(total, 160000)
+}
+
+function main(): i32 {
+  let r = test.new("std/builder");
+  r = r.it("push", test_push);
+  r = r.it("grows past its capacity", test_grows_past_its_capacity);
+  r = r.it("push_range", test_push_range);
+  r = r.it("push_byte keeps the low bits", test_push_byte_keeps_the_low_bits);
+  r = r.it("push_bytes", test_push_bytes);
+  r = r.it("push_bytes_range stops at the ends", test_push_bytes_range_stops_at_the_ends);
+  r = r.it("push_decimal", test_push_decimal);
+  r = r.it("push_u64 puts the low byte first", test_push_u64_puts_the_low_byte_first);
+  r = r.it("push_mapped", test_push_mapped);
+  r = r.it("push_mapped keeps a byte with no entry", test_push_mapped_keeps_a_byte_with_no_entry);
+  r = r.it("push_filtered", test_push_filtered);
+  r = r.it("push_expanded", test_push_expanded);
+  r = r.it("push_base64", test_push_base64);
+  r = r.it("push_base32", test_push_base32);
+  r = r.it("decode_base32", test_decode_base32);
+  r = r.it("len", test_len);
+  r = r.it("take leaves the builder empty", test_take_leaves_the_builder_empty);
+  r = r.it("take_bytes", test_take_bytes);
+  r = r.it("clear", test_clear);
+  r = r.it("a copy is the same builder", test_a_copy_is_the_same_builder);
+  r = r.it("a struct field holds a builder", test_a_struct_field_holds_a_builder);
+  r = r.it("many builders free", test_many_builders_free);
+  r.finish()
+}

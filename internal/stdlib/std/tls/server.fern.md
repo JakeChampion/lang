@@ -261,7 +261,8 @@ function __then(own a: u8[], b: u8[]): u8[] {
 function __record(s: Session, record: [u8], now: i64): Result[Step, tls.Failure] {
   match s.server.read_alerting(record) {
     Ok(step) => {
-      return __signed(s, step, now);
+      let next = __signed(s.config, s.ticket_entropy, step, now)?;
+      return Ok(Step { session: Session { ...s, server: next.server }, output: next.output, data: next.data, closed: next.closed, rekeyed: next.rekeyed });
     },
     Err(r) => {
       return Err(tls.Failure { error: tls.HandshakeFailed(r.error), alert: r.alert });
@@ -372,7 +373,11 @@ function __failed(srv: handshake.Server, r: Result[handshake.ServerStep, handsha
   }
 }
 
-function __signed(s: Session, first: handshake.ServerStep, now: i64): Result[Step, tls.Failure] {
+// The state of the handshake after the server answers the events of a read.
+struct Signed { server: handshake.Server, output: u8[], data: u8[], closed: bool, rekeyed: handshake.KernelKeys }
+
+// The state before the read is not an argument, so the caller can change that state in place.
+function __signed(config: Config, ticket_entropy: u8[], first: handshake.ServerStep, now: i64): Result[Signed, tls.Failure] {
   let srv = first.server;
   let output = first.output;
   let data = first.data;
@@ -380,7 +385,7 @@ function __signed(s: Session, first: handshake.ServerStep, now: i64): Result[Ste
   let closed = false;
   let i = 0;
   while i < events.len() {
-    let next = __answered(s, srv, events[i], now)?;
+    let next = __answered(config, ticket_entropy, srv, events[i], now)?;
     closed = closed || __peer_closed(events[i]);
     srv = next.server;
     output = __cat(output, next.output);
@@ -388,7 +393,7 @@ function __signed(s: Session, first: handshake.ServerStep, now: i64): Result[Ste
     events = __more(events, next.events);
     i += 1;
   }
-  Ok(Step { session: Session { ...s, server: srv }, output: output, data: data, closed: closed, rekeyed: handshake.rekeyed(srv.cipher_suite(), events) })
+  Ok(Signed { server: srv, output: output, data: data, closed: closed, rekeyed: handshake.rekeyed(srv.cipher_suite(), events) })
 }
 
 function __no_keys(): handshake.KernelKeys {
@@ -406,10 +411,10 @@ function __peer_closed(e: handshake.Event): bool {
   }
 }
 
-function __answered(s: Session, srv: handshake.Server, e: handshake.Event, now: i64): Result[handshake.ServerStep, tls.Failure] {
+function __answered(config: Config, ticket_entropy: u8[], srv: handshake.Server, e: handshake.Event, now: i64): Result[handshake.ServerStep, tls.Failure] {
   match e {
     handshake.SignNeeded(sg) => {
-      match s.config.identity.key.sign(sg.scheme, sg.signed) {
+      match config.identity.key.sign(sg.scheme, sg.signed) {
         Ok(sig) => {
           return __failed(srv, srv.signature(sig));
         },
@@ -419,10 +424,10 @@ function __answered(s: Session, srv: handshake.Server, e: handshake.Event, now: 
       }
     },
     handshake.ResumeOffered(offer) => {
-      return __failed(srv, srv.resume(__resumable(s.config, lookup_ticket(s.config.ticket_key, offer, now), now)));
+      return __failed(srv, srv.resume(__resumable(config, lookup_ticket(config.ticket_key, offer, now), now)));
     },
     handshake.VerifyClient(v) => {
-      match __client_trusted(s.config, v, now) {
+      match __client_trusted(config, v, now) {
         Ok(_) => {
           return __failed(srv, srv.verdict(true));
         },
@@ -432,8 +437,8 @@ function __answered(s: Session, srv: handshake.Server, e: handshake.Event, now: 
       }
     },
     handshake.Connected => {
-      if s.config.tickets {
-        return __failed(srv, srv.ticket(issue_ticket(s.config.ticket_key, s.config.ticket_lifetime, srv, s.ticket_entropy, now, false)));
+      if config.tickets {
+        return __failed(srv, srv.ticket(issue_ticket(config.ticket_key, config.ticket_lifetime, srv, ticket_entropy, now, false)));
       }
     },
     _ => {}

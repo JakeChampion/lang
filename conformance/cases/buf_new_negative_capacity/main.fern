@@ -1,0 +1,11 @@
+// A negative capacity is the smallest capacity, and the builder still grows.
+
+function main(): i32 {
+  let b = buf_new(-1);
+  for i in 0..4096 {
+    buf_push(b, "0123456789abcdef");
+  }
+  print(buf_len(b));
+  buf_free(b);
+  0
+}

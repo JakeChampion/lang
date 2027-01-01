@@ -574,7 +574,10 @@ function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, li
     ast.PatVariant(pv) => {
       if pv.elems.len() > 0 {
         if pv.type_name.len() == 0 {
-          return wrap_tuple_pattern(path, scrut, pv.elems, line, col);
+          if pv.at_binding.len() > 0 {
+            body = [astbuild.as_header(astbuild.s_var_at(pv.at_binding, "", astbuild.e_ident_at(scrut, line, col), line, col))].concat(body);
+          }
+          return wrap_tuple_pattern(body, scrut, pv.elems, line, col);
         }
         tuple_slot = true;
       } else {

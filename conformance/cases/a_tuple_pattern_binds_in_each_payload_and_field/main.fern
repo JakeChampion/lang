@@ -1,0 +1,45 @@
+struct Bx[T] { v: T }
+
+enum E { V(i32, (i32, i32)), W((i32, i32), (i32, i32)), X(Bx[(i32, i32)], (string, i32), i32), N }
+
+function f(e: E): i32 {
+  match e {
+    V(3, (p, q)) => p,
+    V(a, w @ (p, 5)) => a + p + w.1,
+    V(a, (p, q)) => a + p + q,
+    W((a, b), w @ (p, q)) => a * b + p * q + w.0,
+    X(Bx { v: w @ (p, 2) }, (s, n), k) => p + w.1 + n + k + s.len() as i32,
+    X(Bx { v: (p, q) }, r @ (s, n), k) when r.1 == 7 => p,
+    X(_, _, k) => k,
+    N => 0,
+  }
+}
+
+function main(): i32 {
+  print(f(E.V(1, (2, 3))));
+  print(f(E.V(3, (20, 3))));
+  print(f(E.V(4, (20, 5))));
+  print(f(E.W((1, 2), (3, 4))));
+  print(f(E.X(Bx { v: (1, 2) }, ("abc", 4), 5)));
+  print(f(E.X(Bx { v: (11, 3) }, ("abc", 7), 5)));
+  print(f(E.X(Bx { v: (11, 3) }, ("abc", 8), 55)));
+  let b = Some((1, 7));
+  match b {
+    Some(w @ (p, q)) => {
+      print(w.0 + q);
+    },
+    None => {}
+  }
+  if let Some(w @ (p, 7)) = b {
+    print(w.1 + p);
+  }
+  let c = Bx { v: (1, 7) };
+  match c {
+    Bx { v: w @ (p, q) } => {
+      print(w.0 + q);
+    }
+  }
+  let z = match b { Some(w @ (1, _)) => w.1, _ => 0 };
+  print(z);
+  0
+}

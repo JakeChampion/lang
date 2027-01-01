@@ -36,6 +36,7 @@ and PNG encoders of the standard library and the WebP encoder of the phone.
 [Fern Photos](photos/README.md) is a gallery of the photos and the videos of
 the phone, by day and by album. The decoders of the standard library make its
 small pictures in workers, and Android makes those of videos and HEIC photos.
+A model on the phone finds photos by words.
 
 [Fern Sensors](ble/README.md) is a Bluetooth LE sensor logger. It finds
 heart rate, cycling, running and temperature sensors, and it shows their

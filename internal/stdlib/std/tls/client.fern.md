@@ -120,7 +120,7 @@ pub struct Config { server_name: string, alpn: string[], roots: verify.Roots, re
 
 // verified_chain is empty if the issuing session did not verify its peer.
 // max_early is the most early data the ticket allows, 0 when it allows none.
-pub opaque struct Ticket { identity: u8[], psk: u8[], suite: i32, lifetime: time.Duration, age_add: u32, received: time.Timestamp, server_name: string, max_early: u32, verified_chain: u8[][] }
+pub opaque struct Ticket { identity: u8[], psk: u8[], suite: keyschedule.CipherSuite, lifetime: time.Duration, age_add: u32, received: time.Timestamp, server_name: string, max_early: u32, verified_chain: u8[][] }
 
 pub function (t: Ticket) wire_identity(): u8[] {
   t.identity
@@ -130,7 +130,7 @@ pub function (t: Ticket) valid_for(): time.Duration {
   t.lifetime
 }
 
-pub function (t: Ticket) suite_code(): i32 {
+pub function (t: Ticket) cipher_suite(): keyschedule.CipherSuite {
   t.suite
 }
 
@@ -247,15 +247,8 @@ pub function offered(t: Ticket, server_name: string, now: time.Timestamp): Optio
   if t.server_name != server_name || age.is_negative() || age.cmp(t.lifetime) >= 0 {
     return None;
   }
-  match keyschedule.cipher_suite(t.suite) {
-    Some(suite) => {
-      let obfuscated = age.as_millis() + t.age_add as i64 & 0xffffffff as i64;
-      return Some(handshake.Resumption { identity: t.identity, psk: t.psk, suite: suite, obfuscated_age: obfuscated as u32 });
-    },
-    None => {
-      return None;
-    }
-  }
+  let obfuscated = age.as_millis() + t.age_add as i64 & 0xffffffff as i64;
+  Some(handshake.Resumption { identity: t.identity, psk: t.psk, suite: t.suite, obfuscated_age: obfuscated as u32 })
 }
 ```
 
@@ -521,7 +514,7 @@ pub(package) function ticket_from_peer(c: handshake.Client, t: message.NewSessio
   }
   match c.resumption_psk(t.nonce) {
     Ok(psk) => {
-      return Some(Ticket { identity: t.ticket, psk: psk, suite: c.cipher_suite().code(), lifetime: time.duration_seconds(__ticket_seconds(t.lifetime as i64)), age_add: t.age_add, received: now, server_name: server_name, max_early: __max_early(t), verified_chain: chain });
+      return Some(Ticket { identity: t.ticket, psk: psk, suite: c.cipher_suite(), lifetime: time.duration_seconds(__ticket_seconds(t.lifetime as i64)), age_add: t.age_add, received: now, server_name: server_name, max_early: __max_early(t), verified_chain: chain });
     },
     Err(_) => {
       return None;

@@ -15,6 +15,11 @@ import "std/i64";
 import "std/option";
 import "std/time";
 
+// The stream with the number n.
+function sid(n: i64): frames.StreamId {
+  frames.StreamId { number: n }
+}
+
 const ROOT: string = "3082011c3081cfa00302010202020201300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30243122302006035504030c194665726e20544c5320536572766572205465737420526f6f74302a300506032b6570032100d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737a3233021300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106300506032b65700341007353a91b5ad2e713d51d2fa08f3e800b99afa9e5725cfd746269d03210b1faadccfc942258bb8151da41be07943a4e8a14bd615e96692c8b896872460e827c0a";
 
 const ED_LEAF: string = "3082013e3081f1a00302010202020204300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30163114301206035504030c0b746c732e6578616d706c65302a300506032b6570032100a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0a3533051300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301301c0603551d1104153013820b746c732e6578616d706c658704c0000207300506032b6570034100bdd423797a497344c22bf704b418f31b7b6d0d884b517a57d1421c064fa68de8266518e0ddedfbdf189a71a2bb5bd2ffb7ca885f2a7f9ac0e96cb6d07d83e802";
@@ -107,14 +112,14 @@ function noted(who: string, c: conn.Conn): string {
   for n in c.stream_events() {
     match n {
       streams.Opened(id) => {
-        out = out + who + " opened " + id.to_string() + "; ";
+        out = out + who + " opened " + id.number.to_string() + "; ";
       },
       streams.Readable(_) => {},
       streams.ResetByPeer(id, code) => {
-        out = out + who + " reset " + id.to_string() + " " + code.to_string() + "; ";
+        out = out + who + " reset " + id.number.to_string() + " " + code.to_string() + "; ";
       },
       streams.StopRequested(id, code) => {
-        out = out + who + " stopped " + id.to_string() + " " + code.to_string() + "; ";
+        out = out + who + " stopped " + id.number.to_string() + " " + code.to_string() + "; ";
       }
     }
   }
@@ -763,7 +768,7 @@ struct Echo { p: Pair, size: i32, got: u8[], fin: bool, server_done: bool }
 
 function echo_round(e: Echo, until: i64): Echo {
   let cur = e;
-  if let Ok(c) = cur.p.client.read(0 as i64) {
+  if let Ok(c) = cur.p.client.read(sid(0)) {
     cur = Echo { ...cur, p: Pair { ...cur.p, client: c.0 }, got: cur.got.concat(c.1), fin: cur.fin || c.2 };
   }
   if let Some(s) = cur.p.server {
@@ -780,13 +785,13 @@ function echoed(e: Echo, s: conn.Conn): Echo {
   if e.server_done {
     return e;
   }
-  let r = s.read_into(0 as i64);
+  let r = s.read_into(sid(0));
   if r.refused() != "" {
     return e;
   }
   let data = r.read_data();
   let fin = r.read_fin();
-  let w = r.read_taken().written(0 as i64, data, fin);
+  let w = r.read_taken().written(sid(0), data, fin);
   if w.refused() != "" {
     return e;
   }
@@ -816,7 +821,7 @@ function echo_report(r: Result[Echo, string]): string {
         same = e.got[i] == want[i];
         i += 1;
       }
-      return e.got.len().to_string() + " back, same " + same.to_string() + ", fin " + e.fin.to_string() + ", streams left " + e.p.client.buffered(0 as i64).to_string();
+      return e.got.len().to_string() + " back, same " + same.to_string() + ", fin " + e.fin.to_string() + ", streams left " + e.p.client.buffered(sid(0)).to_string();
     },
     Err(why) => {
       return why;
@@ -864,7 +869,7 @@ function test_bare_refusals(): test.TestOutcome {
         return test.fail("no stream");
       };
       let id = o.1;
-      let none = 1000 as i64;
+      let none = sid(1000);
       let seen: string[] = [];
       let c = o.0.written(none, [1u8], false);
       seen = seen.append(c.refused());
@@ -1172,9 +1177,9 @@ function test_peer_key_update_stream(): test.TestOutcome {
     return test.fail("start");
   };
   let p = settle(p0, 12, 10000 * MS);
-  let f = frames.StreamFrame(frames.StreamData { stream: 0 as i64, offset: 0 as i64, data: entropy(5, 3), fin: true });
+  let f = frames.StreamFrame(frames.StreamData { stream: sid(0), offset: 0 as i64, data: entropy(5, 3), fin: true });
   let step = server_of(p).receive(peer_update(p, frames.encode(f)), at_ns(p.now));
-  let Ok(r) = step.read(0 as i64) else {
+  let Ok(r) = step.read(sid(0)) else {
     return test.fail("updated-key STREAM was not delivered");
   };
   test.assert_eq(hex.encode(r.1) + " " + r.2.to_string(), "050c13 true")

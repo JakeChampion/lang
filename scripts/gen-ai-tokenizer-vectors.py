@@ -8,7 +8,7 @@
 # for each test string in place of the Fern file: the text in hexadecimal,
 # the tokens, the decoded text and the decoded text with no special tokens.
 #
-# It was run with tokenizers 0.21.4.
+# It was run with tokenizers 0.23.3.
 import json
 import random
 import sys
@@ -42,6 +42,12 @@ HAND = [
     "\u0627\u0644\u0639\u0631\u0628\u064a\u0629 123 abc", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", "\u0939\u093f\u0928\u094d\u0926\u0940", "\u2167 \u2160\u2161", "1\u00a02", "a\u2028b", "a\u0085b", "e\u0301\u0301", "\u1e9e", "\U0001d54f", "\u00b2\u00b3",
 ]
 
+# More strings for the CLIP form, which changes the text to small letters.
+FOLDED = [
+    "A photo of a CAT", "\u03a3\u03bf\u03c6\u03cc\u03c2 \u03a3\u039f\u03a6\u039f\u03a3", "\u0130stanbul I\u0307", "\u01c5 \u01c4", "\u1e9e \u00df", "a\u2003\t\n b", "<|startoftext|>a photo<|endoftext|>", "<|STARTOFTEXT|> A", "<|ENDOFTEXT|> A", "a<|StartOfText|>b",
+    "'S 'T it'S IT'S", "''s", "!'s", "year2024", "'tis", "\u0916\u0941\u0936 1\u0967", "\u212b \u2126", "\ufb01 \u0345", "\u10a0 \u13a0 \uab70", "\U00010400 \U0001e900",
+]
+
 PARTS = ["the", "The", " ", "  ", "\n", "\t", "a", "I", "'s", "'ll", "n't", "1", "23", "456", ".", ",", "!", "?", "-", "_", "(", ")", "\u00e9", "\u00df", "\u4e2d", "\u6587", "\U0001f600", "\u00a0", "word", "Token", "izer", "ing", "ed",
          "<|im_start|>", "<|im_end|>", "<|endoftext|>", "<", "|", ">", "im", "\u0301", "x", "Z", "0", "\u0663", "\r\n", "http", "://", "/", "="]
 
@@ -49,16 +55,20 @@ PARTS = ["the", "The", " ", "  ", "\n", "\t", "a", "I", "'s", "'ll", "n't", "1",
 SPLIT = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
 
 
-def strings(count=240, seed=7):
-    out = list(HAND)
+# The pattern of CLIP.
+WORDS = r"<\|startoftext\|>|<\|endoftext\|>|'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+"
+
+
+def strings(first=(), count=240, seed=7):
+    out = list(first) + HAND
     rnd = random.Random(seed)
     while len(out) < count:
         out.append("".join(rnd.choice(PARTS) for _ in range(rnd.randint(1, 14))))
     return out
 
 
-def rows(t):
-    for s in strings():
+def rows(t, first=()):
+    for s in strings(first):
         ids = t.encode(s, add_special_tokens=False).ids
         yield s, ids, t.decode(ids, skip_special_tokens=False), t.decode(ids, skip_special_tokens=True)
 
@@ -77,16 +87,37 @@ def trained():
     return t
 
 
-def cases(name, note, t):
+# A tokenizer of the form of CLIP.
+def clip_form():
+    t = Tokenizer(models.BPE(end_of_word_suffix="</w>", unk_token="<|endoftext|>"))
+    t.normalizer = normalizers.Sequence([normalizers.NFC(), normalizers.Replace(Regex(r"\s+"), " "), normalizers.Lowercase()])
+    t.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Split(Regex(WORDS), "removed", invert=True), pre_tokenizers.ByteLevel(add_prefix_space=False)])
+    alphabet = sorted(pre_tokenizers.ByteLevel.alphabet())
+    trainer = trainers.BpeTrainer(vocab_size=620, special_tokens=alphabet + [c + "</w>" for c in alphabet], end_of_word_suffix="</w>", show_progress=False)
+    t.train_from_iterator(CORPUS.split("\n"), trainer)
+    # The trainer takes the alphabet as added tokens, so the file gets its
+    # added tokens after the training.
+    whole = json.loads(t.to_str())
+    size = len(whole["model"]["vocab"])
+    marks = [("<|startoftext|>", True), ("<|endoftext|>", False)]
+    for i, (text, _) in enumerate(marks):
+        whole["model"]["vocab"][text] = size + i
+    whole["added_tokens"] = [dict(id=size + i, special=True, content=text, single_word=False, lstrip=False, rstrip=False, normalized=late) for i, (text, late) in enumerate(marks)]
+    whole["post_processor"] = dict(type="RobertaProcessing", sep=["<|endoftext|>", size + 1], cls=["<|startoftext|>", size], trim_offsets=False, add_prefix_space=False)
+    whole["decoder"] = dict(type="ByteLevel", add_prefix_space=True, trim_offsets=True)
+    return Tokenizer.from_str(json.dumps(whole))
+
+
+def cases(name, note, t, first=()):
     print(f"// {note}\npub function {name}(): Case[] {{\n  [")
-    for s, ids, whole, plain in rows(t):
+    for s, ids, whole, plain in rows(t, first):
         print(f'    Case {{ text: "{s.encode().hex()}", ids: [{", ".join(map(str, ids))}], whole: "{whole.encode().hex()}", plain: "{plain.encode().hex()}" }},')
     print("  ]\n}\n")
 
 
 def main():
     if len(sys.argv) > 1:
-        for s, ids, whole, plain in rows(Tokenizer.from_file(sys.argv[1])):
+        for s, ids, whole, plain in rows(Tokenizer.from_file(sys.argv[1]), FOLDED):
             print(s.encode().hex() + "\t" + " ".join(map(str, ids)) + "\t" + whole.encode().hex() + "\t" + plain.encode().hex())
         return
     t = trained()
@@ -102,6 +133,9 @@ def main():
     cases("composed", "The tokens with the NFC normalizer and the byte-level pre-tokenizer.", t)
     t.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Split(Regex(SPLIT), "isolated"), pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)])
     cases("pattern", "The tokens with the pre-tokenizer of Qwen: the NFC normalizer, a Split with a pattern, then byte level.", t)
+    t = clip_form()
+    print("// A whole tokenizer file with the form of CLIP.\npub function clip_file(): string {\n  " + fern(json.dumps(json.loads(t.to_str()), ensure_ascii=True, separators=(",", ":"))) + "\n}\n")
+    cases("clip_words", "The tokens with the tokenizer of `clip_file`.", t, FOLDED)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ phones and on x86-64 emulators.
 | Tune | A music player | [`fern-tune.apk`][tune] | [`tune`][tune-src] |
 | Story Deck | An app for Yoto players | [`fern-story-deck.apk`][story-deck] | [`yoto`][story-deck-src] |
 | Press | An image converter | [`fern-press.apk`][press] | [`press`][press-src] |
-| Photos | A gallery of the photos and videos of the phone | [`fern-photos.apk`][photos] | [`photos`][photos-src] |
+| Photos | A gallery of the photos and videos of the phone, with a map and a search by words | [`fern-photos.apk`][photos] | [`photos`][photos-src] |
 | Loyalty | A loyalty card, an NFC reader and writer, and a passport reader | [`fern-loyalty.apk`][loyalty] | [`nfc`][loyalty-src] |
 | Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |

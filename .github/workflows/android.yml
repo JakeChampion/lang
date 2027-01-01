@@ -93,8 +93,9 @@ name: Android
 # that opens the document picker of Android, and requires the empty result
 # of the picker in the app when the back key closes the picker.
 # examples/android/photos is a photo gallery: its check puts two photos and
-# a video on the device, requires them in the grid of the app, and moves a
-# photo to the trash with the dialog of Android.
+# a video on the device, requires them in the grid of the app and the city
+# of one photo on its map, and moves a photo to the trash with the dialog of
+# Android.
 # examples/android/ble is a logger of Bluetooth LE sensors: its check opens
 # the scan screen, which starts a scan, records a session of some seconds,
 # turns the sensor of its simulator page on, which opens the GATT server,

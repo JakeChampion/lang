@@ -46,13 +46,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 function (d: Decoder) __increment(): Decoder>>
 
-<<16 pub function (d: Decoder) decode(stream: i64, section: [u8]): Decoder>>
+<<16 pub function (d: Decoder) decode(stream: frames.StreamId, section: [u8]): Decoder>>
 
-<<17 function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base: i64, at: i32): Decoder>>
+<<17 function (d: Decoder) __decoded(stream: frames.StreamId, section: [u8], required: i64, base: i64, at: i32): Decoder>>
 
-<<18 pub function (d: Decoder) cancel(stream: i64): Decoder>>
+<<18 pub function (d: Decoder) cancel(stream: frames.StreamId): Decoder>>
 
-<<19 function (d: Decoder) __blocked_on(stream: i64): Decoder>>
+<<19 function (d: Decoder) __blocked_on(stream: frames.StreamId): Decoder>>
 
 <<20 function __sec_str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32), QpackError]>>
 
@@ -81,6 +81,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/http/huffman";
+import "std/quic/frames";
 import "std/string";
 import "core/error";
 import "core/cmp";
@@ -335,7 +336,7 @@ function __static(i: i64): Result[Field, QpackError] {
 
 ```fern
 <<13 pub struct Decoder>>=
-pub struct Decoder { table: Table, max_blocked: i64, blocked: i64[], max_list: i64, pending: u8[], out: u8[], reported: i64, fields: Field[], waiting: bool, failed: Option[QpackError] }
+pub struct Decoder { table: Table, max_blocked: i64, blocked: frames.StreamId[], max_list: i64, pending: u8[], out: u8[], reported: i64, fields: Field[], waiting: bool, failed: Option[QpackError] }
 ```
 
 ### `14 pub function decoder(max_capacity: i64, max_blocked: i64, max_list: i64): Decoder`
@@ -499,11 +500,11 @@ function __enc_insert(t: Table, name: string, value: string): Result[Table, Opti
 }
 ```
 
-### `16 pub function (d: Decoder) decode(stream: i64, section: [u8]): Decoder`
+### `16 pub function (d: Decoder) decode(stream: frames.StreamId, section: [u8]): Decoder`
 
 ```fern
-<<16 pub function (d: Decoder) decode(stream: i64, section: [u8]): Decoder>>=
-pub function (d: Decoder) decode(stream: i64, section: [u8]): Decoder {
+<<16 pub function (d: Decoder) decode(stream: frames.StreamId, section: [u8]): Decoder>>=
+pub function (d: Decoder) decode(stream: frames.StreamId, section: [u8]): Decoder {
   let cur = Decoder { ...d, fields: [], waiting: false, failed: None };
   match cur.__prefix(section) {
     Ok(p) => {
@@ -516,11 +517,11 @@ pub function (d: Decoder) decode(stream: i64, section: [u8]): Decoder {
 }
 ```
 
-### `17 function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base: i64, at: i32): Decoder`
+### `17 function (d: Decoder) __decoded(stream: frames.StreamId, section: [u8], required: i64, base: i64, at: i32): Decoder`
 
 ```fern
-<<17 function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base: i64, at: i32): Decoder>>=
-function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base: i64, at: i32): Decoder {
+<<17 function (d: Decoder) __decoded(stream: frames.StreamId, section: [u8], required: i64, base: i64, at: i32): Decoder>>=
+function (d: Decoder) __decoded(stream: frames.StreamId, section: [u8], required: i64, base: i64, at: i32): Decoder {
   if required > d.table.__inserted() {
     return d.__blocked_on(stream);
   }
@@ -528,7 +529,7 @@ function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base:
     Ok(fields) => {
       let cur = Decoder { ...d, blocked: __without(d.blocked, stream), fields: fields };
       if required > 0 {
-        cur = Decoder { ...cur, out: __put_int(cur.out, 128, 7, stream), reported: __max(cur.reported, required) };
+        cur = Decoder { ...cur, out: __put_int(cur.out, 128, 7, stream.number), reported: __max(cur.reported, required) };
       }
       return cur;
     },
@@ -539,23 +540,23 @@ function (d: Decoder) __decoded(stream: i64, section: [u8], required: i64, base:
 }
 ```
 
-### `18 pub function (d: Decoder) cancel(stream: i64): Decoder`
+### `18 pub function (d: Decoder) cancel(stream: frames.StreamId): Decoder`
 
 ```fern
-<<18 pub function (d: Decoder) cancel(stream: i64): Decoder>>=
-pub function (d: Decoder) cancel(stream: i64): Decoder {
+<<18 pub function (d: Decoder) cancel(stream: frames.StreamId): Decoder>>=
+pub function (d: Decoder) cancel(stream: frames.StreamId): Decoder {
   if d.table.max_capacity == 0 {
     return d;
   }
-  Decoder { ...d, blocked: __without(d.blocked, stream), out: __put_int(d.out, 64, 6, stream) }
+  Decoder { ...d, blocked: __without(d.blocked, stream), out: __put_int(d.out, 64, 6, stream.number) }
 }
 ```
 
-### `19 function (d: Decoder) __blocked_on(stream: i64): Decoder`
+### `19 function (d: Decoder) __blocked_on(stream: frames.StreamId): Decoder`
 
 ```fern
-<<19 function (d: Decoder) __blocked_on(stream: i64): Decoder>>=
-function (d: Decoder) __blocked_on(stream: i64): Decoder {
+<<19 function (d: Decoder) __blocked_on(stream: frames.StreamId): Decoder>>=
+function (d: Decoder) __blocked_on(stream: frames.StreamId): Decoder {
   if d.blocked.contains(stream) {
     return Decoder { ...d, waiting: true };
   }
@@ -908,8 +909,8 @@ function (e: Encoder) __put_str(out: u8[], pattern: i32, prefix: i32, s: string)
   __put_int(out, pattern, prefix, bytes.len() as i64).concat(bytes)
 }
 
-function __without(xs: i64[], x: i64): i64[] {
-  let out: i64[] = [];
+function __without(xs: frames.StreamId[], x: frames.StreamId): frames.StreamId[] {
+  let out: frames.StreamId[] = [];
   for y in xs {
     if y != x {
       out = out.append(y);

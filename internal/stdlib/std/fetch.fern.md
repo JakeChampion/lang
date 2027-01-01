@@ -203,6 +203,7 @@ import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
+import "std/quic/frames";
 import "core/cmp";
 ```
 
@@ -3657,7 +3658,7 @@ function __h3_too_early[T: Transport](tr: T, req: Request, t: __Target, started:
 
 // __h3_asked opens the stream of the request. A body from a file comes
 // after, from __h3_fed.
-function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i64, __Upload), FetchError] {
+function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, frames.StreamId, __Upload), FetchError] {
   let up = __upload(req)?;
   match __h3_stream(h, req, t, up) {
     Ok(asked) => {
@@ -3669,14 +3670,14 @@ function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i
   }
 }
 
-function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, i64), string] {
+function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, frames.StreamId), string] {
   if up.open {
     return h.request_producing(__outgoing_head(req, t, up.left));
   }
   h.request(__outgoing(req, t))
 }
 
-function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
+function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
   let quiet = time.instant_nanos(tr.now());
   while true {
     h = __h3_flush(tr, fd, h);
@@ -3707,7 +3708,7 @@ function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32,
 
 // __h3_body_left stops a body that the answer came before the end of, with
 // `RequestCancelled`.
-function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: __Upload): h3q.Conn {
+function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: frames.StreamId, up: __Upload): h3q.Conn {
   if up.open {
     return __h3_flush(tr, fd, h.abort(id, h3.RequestCancelled));
   }
@@ -3716,12 +3717,12 @@ function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: 
 
 // The stream takes a piece when it holds less than one. When the server or
 // the congestion window holds the bytes back, the caller waits for a datagram.
-function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): bool {
+function __h3_feeds(h: h3q.Conn, id: frames.StreamId, up: __Upload): bool {
   up.open && h.quic().buffered(id) < 65536 as i64
 }
 
 // __h3_fed gives the next piece of the file to the stream, or ends the body.
-function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
+function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, id: frames.StreamId, up: __Upload): Result[(h3q.Conn, __Upload), FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = up.file else {
     return Ok((h, up));
@@ -3753,7 +3754,7 @@ function __h3_most(timeouts: Timeouts, started: i64, quiet: i64, now: i64): Resu
   Ok(most)
 }
 
-function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, FetchError]] {
+function __h3_answer(events: h3q.Event[], id: frames.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match e {
       h3q.Responded(sid, resp) => {

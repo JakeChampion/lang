@@ -76,6 +76,7 @@ import "core/cmp";
 
 ```fern
 <<3 pub enum Group>>=
+@derive(cmp.Eq)
 pub enum Group {
   X25519,
   X25519MlKem768,
@@ -119,6 +120,27 @@ pub function group(code: i32): Option[Group] {
     return Some(Secp256r1MlKem768);
   }
   None
+}
+
+// A group in a hello. `Unlisted` holds the code of a group that this module cannot make.
+@derive(cmp.Eq)
+pub enum NamedGroup {
+  Listed(Group),
+  Unlisted(i32),
+}
+
+pub function (g: NamedGroup) code(): i32 {
+  match g {
+    Listed(known) => known.code(),
+    Unlisted(n) => n,
+  }
+}
+
+pub function named_group(code: i32): NamedGroup {
+  match group(code) {
+    Some(g) => Listed(g),
+    None => Unlisted(code),
+  }
 }
 
 pub function (g: Group) client_entropy(): i32 {

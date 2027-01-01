@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 function __put_rest(own out: u8[], f: Frame): u8[]>>
 
-<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]>>
+<<18 pub function put_stream_head(own out: u8[], stream: StreamId, offset: i64, len: i32, fin: bool): u8[]>>
 
 <<19 function __put_ack(own out: u8[], a: Ack): u8[]>>
 
@@ -359,15 +359,41 @@ pub function varint_end(buf: [u8], at: i32): i32 {
 
 ```fern
 <<5 pub struct AckRange>>=
+/// The name of a stream of a connection (RFC 9000 section 2.1). `number` is the
+/// identifier that the frames carry. Bit 0 is set on a stream that the server
+/// opens, and bit 1 on a unidirectional stream.
+@derive(cmp.Eq)
+pub struct StreamId { number: i64 }
+
+/// Whether only the side that opened the stream sends on it.
+pub function (id: StreamId) is_uni(): bool {
+  (id.number & 2) != 0
+}
+
+/// The type of the stream: its two low bits.
+pub function (id: StreamId) kind(): i32 {
+  (id.number & 3) as i32
+}
+
+/// The place of the stream among the streams of its type, from 0.
+pub function (id: StreamId) index(): i64 {
+  id.number >> 2
+}
+
+/// The stream at place `index` among the streams of type `kind`.
+pub function stream_at(kind: i32, index: i64): StreamId {
+  StreamId { number: index * 4 + kind as i64 }
+}
+
 pub struct AckRange { low: i64, high: i64 }
 
 pub struct Ecn { ect0: i64, ect1: i64, ce: i64 }
 
 pub struct Ack { delay: i64, ranges: AckRange[], ecn: Option[Ecn] }
 
-pub struct ResetStream { stream: i64, code: i64, final_size: i64 }
+pub struct ResetStream { stream: StreamId, code: i64, final_size: i64 }
 
-pub struct StreamData { stream: i64, offset: i64, data: u8[], fin: bool }
+pub struct StreamData { stream: StreamId, offset: i64, data: u8[], fin: bool }
 
 pub struct NewConnectionId { sequence: i64, retire_prior_to: i64, id: u8[], reset_token: u8[] }
 
@@ -378,15 +404,15 @@ pub enum Frame {
   Ping,
   AckFrame(Ack),
   ResetStreamFrame(ResetStream),
-  StopSending(i64, i64),
+  StopSending(StreamId, i64),
   Crypto(i64, u8[]),
   NewToken(u8[]),
   StreamFrame(StreamData),
   MaxData(i64),
-  MaxStreamData(i64, i64),
+  MaxStreamData(StreamId, i64),
   MaxStreams(bool, i64),
   DataBlocked(i64),
-  StreamDataBlocked(i64, i64),
+  StreamDataBlocked(StreamId, i64),
   StreamsBlocked(bool, i64),
   NewConnectionIdFrame(NewConnectionId),
   RetireConnectionId(i64),
@@ -451,7 +477,7 @@ pub struct Reader {
   n: i64,
   bytes: u8[],
   frame: Frame,
-  stream: i64,
+  stream: StreamId,
   offset: i64,
   from: i32,
   to: i32,
@@ -472,7 +498,7 @@ pub function reader(): Reader {
 }
 
 function __reader(payload: u8[], at: i32): Reader {
-  Reader { buf: payload, at: at, kind: 0, n: 0, bytes: [], frame: Ping, stream: 0, offset: 0, from: 0, to: 0, fin: false, ack: Ack { delay: 0, ranges: [], ecn: None }, elicited: false, ok: true, failed: None }
+  Reader { buf: payload, at: at, kind: 0, n: 0, bytes: [], frame: Ping, stream: StreamId { number: 0 }, offset: 0, from: 0, to: 0, fin: false, ack: Ack { delay: 0, ranges: [], ecn: None }, elicited: false, ok: true, failed: None }
 }
 
 pub function (r: Reader) started(payload: u8[]): Reader {
@@ -748,7 +774,7 @@ function __stream(own r: Reader): Reader {
     return r;
   }
   let to = r.at + len as i32;
-  Reader { ...r, at: to, stream: id, offset: offset, from: r.at, to: to, fin: (kind & 1) != 0 }
+  Reader { ...r, at: to, stream: StreamId { number: id }, offset: offset, from: r.at, to: to, fin: (kind & 1) != 0 }
 }
 ```
 
@@ -765,14 +791,14 @@ function __stream_control(own r: Reader): Reader {
     if !r.ok {
       return r;
     }
-    return __done(r, StopSending(id, code));
+    return __done(r, StopSending(StreamId { number: id }, code));
   }
   r = __int(r, "final size");
   if !r.ok {
     return r;
   }
   let size = r.n;
-  __done(r, ResetStreamFrame(ResetStream { stream: id, code: code, final_size: size }))
+  __done(r, ResetStreamFrame(ResetStream { stream: StreamId { number: id }, code: code, final_size: size }))
 }
 
 function __handshake_data(own r: Reader): Reader {
@@ -835,9 +861,9 @@ function __stream_limit(own r: Reader, id: i64): Reader {
   }
   let w = r.n;
   if r.kind == MAX_STREAM_DATA {
-    return __done(r, MaxStreamData(id, w));
+    return __done(r, MaxStreamData(StreamId { number: id }, w));
   }
-  __done(r, StreamDataBlocked(id, w))
+  __done(r, StreamDataBlocked(StreamId { number: id }, w))
 }
 
 function __stream_count(own r: Reader, v: i64): Reader {
@@ -987,10 +1013,10 @@ pub function put(own out: u8[], f: Frame): u8[] {
 function __put_rest(own out: u8[], f: Frame): u8[] {
   match f {
     ResetStreamFrame(r) => {
-      return put_varint(put_varint(put_varint(put_varint(out, RESET_STREAM), r.stream), r.code), r.final_size);
+      return put_varint(put_varint(put_varint(put_varint(out, RESET_STREAM), r.stream.number), r.code), r.final_size);
     },
     StopSending(id, code) => {
-      return put_varint(put_varint(put_varint(out, STOP_SENDING), id), code);
+      return put_varint(put_varint(put_varint(out, STOP_SENDING), id.number), code);
     },
     NewToken(token) => {
       return put_varint(put_varint(out, NEW_TOKEN), token.len() as i64).concat(token);
@@ -999,7 +1025,7 @@ function __put_rest(own out: u8[], f: Frame): u8[] {
       return put_varint(put_varint(out, MAX_DATA), v);
     },
     MaxStreamData(id, v) => {
-      return put_varint(put_varint(put_varint(out, MAX_STREAM_DATA), id), v);
+      return put_varint(put_varint(put_varint(out, MAX_STREAM_DATA), id.number), v);
     },
     MaxStreams(bidi, v) => {
       return put_varint(put_varint(out, __pick(bidi, MAX_STREAMS_BIDI, MAX_STREAMS_UNI)), v);
@@ -1008,7 +1034,7 @@ function __put_rest(own out: u8[], f: Frame): u8[] {
       return put_varint(put_varint(out, DATA_BLOCKED), v);
     },
     StreamDataBlocked(id, v) => {
-      return put_varint(put_varint(put_varint(out, STREAM_DATA_BLOCKED), id), v);
+      return put_varint(put_varint(put_varint(out, STREAM_DATA_BLOCKED), id.number), v);
     },
     StreamsBlocked(bidi, v) => {
       return put_varint(put_varint(out, __pick(bidi, STREAMS_BLOCKED_BIDI, STREAMS_BLOCKED_UNI)), v);
@@ -1049,11 +1075,11 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
 }
 ```
 
-### `18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]`
+### `18 pub function put_stream_head(own out: u8[], stream: StreamId, offset: i64, len: i32, fin: bool): u8[]`
 
 ```fern
-<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]>>=
-pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[] {
+<<18 pub function put_stream_head(own out: u8[], stream: StreamId, offset: i64, len: i32, fin: bool): u8[]>>=
+pub function put_stream_head(own out: u8[], stream: StreamId, offset: i64, len: i32, fin: bool): u8[] {
   let kind = STREAM | 2;
   if offset > 0 {
     kind |= 4;
@@ -1061,15 +1087,15 @@ pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, 
   if fin {
     kind |= 1;
   }
-  out = put_varint(put_varint(out, kind), stream);
+  out = put_varint(put_varint(out, kind), stream.number);
   if offset > 0 {
     out = put_varint(out, offset);
   }
   put_varint(out, len as i64)
 }
 
-pub function stream_overhead(stream: i64, offset: i64, len: i32): i32 {
-  let n = 1 + varint_len(stream) + varint_len(len as i64);
+pub function stream_overhead(stream: StreamId, offset: i64, len: i32): i32 {
+  let n = 1 + varint_len(stream.number) + varint_len(len as i64);
   if offset > 0 {
     n += varint_len(offset);
   }
