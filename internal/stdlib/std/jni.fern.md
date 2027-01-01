@@ -727,14 +727,14 @@ pub unsafe function set_static_double_field(env: Env, clazz: Class, field: Stati
 // registers and the float `bits` in the first vector register.
 function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64): () {
   unsafe {
-    let ints: usize = __alloc(128);
+    let ints: usize = __alloc(64);
     let floats: usize = __alloc(80);
     __store_i64(ints, env.ptr as i64);
     __store_i64(ints + 8 as usize, a0 as i64);
     __store_i64(ints + 16 as usize, a1 as i64);
     __store_i64(floats, bits);
     let ignored: usize = __c_callv(method_ptr(env, index), ints, floats, 0);
-    __free(ints, 128);
+    __free(ints, 64);
     __free(floats, 80);
   }
 }

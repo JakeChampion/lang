@@ -77,22 +77,23 @@ function emit_ccall_shim1(s: asmcore.EmitState, variant: string): asmcore.EmitSt
 }
 
 // The shim of a C call with float arguments: __c_callv(fn, ints, floats,
-// kind) loads the eight integer argument registers from `ints` and the eight
+// kind) loads the six integer argument registers from `ints` and the eight
 // vector argument registers from `floats`, as the System V ABI assigns them,
-// and calls fn. Unused registers get values the callee ignores. `kind` says
-// which register holds the result: 0 rax, 1 the f32 in xmm0, 2 the f64. Kind
-// 3 is a struct: rax, rdx, xmm0 and xmm1 go to words 0 to 3 of `floats`.
+// and calls fn. Unused registers get values the callee ignores. The low byte
+// of `kind` says which register holds the result: 0 rax, 1 the f32 in xmm0,
+// 2 the f64. Kind 3 is a struct: rax, rdx, xmm0 and xmm1 go to words 0 to 3
+// of `floats`. The bits above that byte count the stack words, which follow
+// the integer registers in `ints`.
 function emit_ccallv_shim(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("\n__fn___c_callv:\n    pushq %rbp\n    movq %rsp, %rbp\n");
   s = s.write("    movq 16(%rbp), %r11\n    movq 24(%rbp), %rax\n    movq 32(%rbp), %r10\n");
   for i in 0..8 {
     s = s.write("    movq " + util.i32_to_string(8 * i) + "(%r10), %xmm" + util.i32_to_string(i) + "\n");
   }
-  // Integers 6 to 13 go on the stack, in the order of the arguments.
-  s = s.write("    andq $-16, %rsp\n    subq $64, %rsp\n");
-  for i in 0..8 {
-    s = s.write("    movq " + util.i32_to_string(48 + 8 * i) + "(%rax), %r10\n    movq %r10, " + util.i32_to_string(8 * i) + "(%rsp)\n");
-  }
+  // The copy starts at the highest word, so that it touches each page of the
+  // stack in order.
+  s = s.write("    movl 40(%rbp), %ecx\n    shrl $8, %ecx\n    leaq 1(%rcx), %r10\n    andq $-2, %r10\n    shlq $3, %r10\n    andq $-16, %rsp\n    subq %r10, %rsp\n");
+  s = s.write(".Lfern_ccallv_word:\n    testq %rcx, %rcx\n    jz .Lfern_ccallv_regs\n    subq $1, %rcx\n    movq 48(%rax,%rcx,8), %r10\n    movq %r10, (%rsp,%rcx,8)\n    jmp .Lfern_ccallv_word\n.Lfern_ccallv_regs:\n");
   let regs: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
   for i in 0..6 {
     s = s.write("    movq " + util.i32_to_string(8 * i) + "(%rax), " + regs[i] + "\n");
@@ -104,7 +105,7 @@ function emit_ccallv_shim(s: asmcore.EmitState): asmcore.EmitState {
   if s.shared {
     s = s.write(busy_take_x86());
   }
-  s = s.write("    movl 40(%rbp), %ecx\n    cmpl $1, %ecx\n    jne .Lfern_ccallv_f64\n    movd %xmm0, %eax\n    jmp .Lfern_ccallv_done\n");
+  s = s.write("    movzbl 40(%rbp), %ecx\n    cmpl $1, %ecx\n    jne .Lfern_ccallv_f64\n    movd %xmm0, %eax\n    jmp .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_f64:\n    cmpl $2, %ecx\n    jne .Lfern_ccallv_struct\n    movq %xmm0, %rax\n    jmp .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_struct:\n    cmpl $3, %ecx\n    jne .Lfern_ccallv_done\n    movq 32(%rbp), %r10\n");
   s = s.write("    movq %rax, (%r10)\n    movq %rdx, 8(%r10)\n    movq %xmm0, 16(%r10)\n    movq %xmm1, 24(%r10)\n");

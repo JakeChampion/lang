@@ -26,9 +26,6 @@ enum Piece { IntPiece, F64Piece, F32Piece }
 // registers of its kind.
 struct Passing { memory: bool, kinds: Piece[], offs: i32[], regs: i32[] }
 
-// The stack words that __c_callv copies.
-const STACK_WORDS: i32 = 8;
-
 // The result kind of __c_callv that keeps every result register.
 const KIND_STRUCT: string = "3";
 
@@ -435,10 +432,14 @@ pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], target: platforms.
   if b.result.after.len() > 0 {
     out = "    return __out;\n";
   }
+  // The count of the stack words is above the low byte of the kind.
+  let stack = (b.call.nb + 7) / 8;
+  let kind = b.result.kind + (if stack > 0 { " + " + num(256 * stack) } else { "" });
+  let ints = num(8 * (int_regs(b.call) + stack));
   "function " + name + "(" + params + ")" + b.result.ret + " {\n  unsafe {\n"
-    + "    let __ints: usize = __alloc(128);\n    let __floats: usize = __alloc(80);\n" + b.call.pre + b.call.stores
-    + "    let __r: usize = __c_callv(" + callee + ", __ints, __floats, " + b.result.kind + ");\n"
-    + b.result.after + b.call.post + "    __free(__ints, 128);\n    __free(__floats, 80);\n" + out + "  }\n}\n"
+    + "    let __ints: usize = __alloc(" + ints + ");\n    let __floats: usize = __alloc(80);\n" + b.call.pre + b.call.stores
+    + "    let __r: usize = __c_callv(" + callee + ", __ints, __floats, " + kind + ");\n"
+    + b.result.after + b.call.post + "    __free(__ints, " + ints + ");\n    __free(__floats, 80);\n" + out + "  }\n}\n"
 }
 
 // The start of the name of a function that a register frame calls: it takes
@@ -608,9 +609,8 @@ pub function entry_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
   ""
 }
 
-// Why `f` cannot be a C import, or "". `sized` is false where the target has
-// no C convention, and then the stack limit is not checked.
-pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: bool, target: platforms.Target): string {
+// Why `f` cannot be a C import, or "".
+pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
   let fixed = f.import_form.fixed;
   if fixed > f.params.len() {
     return "variadic(" + num(fixed) + ") needs " + num(fixed) + " parameters before the variadic ones (it has " + num(f.params.len()) + ")";
@@ -626,9 +626,6 @@ pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: bool, ta
   }
   if f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok {
     return "the result is " + util.demangle(f.ret_type) + "; a C import returns a bool, an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
-  }
-  if sized && (has_struct(f) || fixed >= 0) && build(f, structs, target).call.nb > 8 * STACK_WORDS {
-    return "the arguments need more than " + num(8 * STACK_WORDS) + " bytes of stack";
   }
   ""
 }

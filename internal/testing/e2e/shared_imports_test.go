@@ -279,8 +279,6 @@ func TestSharedCImportRefusals(t *testing.T) {
 		{"shared object on darwin", `@import("libc.so.6", "getpid") function c(): i32;`, "arm64-darwin", false, "cannot import getpid from libc.so.6; an arm64-darwin import names a dylib"},
 		{"framework on linux", `@import("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", "CGMainDisplayID") function c(): i32;`, "arm64-linux", false, "a native target imports only from a shared object"},
 		{"wit on native", `@import("wasi:random/random@0.2.0", "get-random-u64") function c(): i32;`, "x86-64-linux", false, "cannot import get-random-u64 from wasi:random/random@0.2.0"},
-		{"fifteen params", `@import("libc.so.6", "f") function c(a: i32, b: i32, d: i32, e: i32, g: i32, h: i32, k: i32, l: i32, m: i32, n: i32, o: i32, q: i32, r: i32, t: i32, u: i32): i32;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},
-		{"nine floats", `@import("libm.so.6", "f") function c(a: f64, b: f64, d: f64, e: f64, g: f64, h: f64, k: f64, l: f64, n: f64): f64;`, "x86-64-linux", true, "at most 14 integer parameters and 8 float parameters"},
 		{"string param", `@import("libc.so.6", "puts") function c(s: string): i32;`, "x86-64-linux", true, "parameter s is string; a C import takes bool, integer, usize, f32 and f64 parameters"},
 		{"string result", `@import("libc.so.6", "getenv") function c(n: usize): string;`, "x86-64-linux", true, "the result is string"},
 		{"struct with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(p: P): i32;`, "x86-64-linux", true, "parameter p is P; a C import takes bool, integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
@@ -289,9 +287,7 @@ func TestSharedCImportRefusals(t *testing.T) {
 		{"data with a value type", `@import("libc.so.6", "environ", data) function c(): i32;`, "arm64-linux", true, "a declaration of a data symbol takes no parameters and returns usize"},
 		{"too few fixed parameters", `@import("libc.so.6", "printf", variadic(2)) function c(p: usize): i32;`, "x86-64-linux", true, "variadic(2) needs 2 parameters before the variadic ones (it has 1)"},
 		{"variadic struct", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64 } @import("libc.so.6", "printf", variadic(1)) function c(p: usize, q: B): i32;`, "x86-64-linux", true, "parameter q is B; a variadic argument is a bool, an integer, a usize, an f32 or an f64"},
-		{"variadic above the stack block", `@import("/usr/lib/libSystem.B.dylib", "printf", variadic(1)) function c(p: usize, a: i64, b: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64): i32;`, "arm64-darwin", false, "the arguments need more than 64 bytes of stack"},
 		{"data on a WIT import", `@import("a:b/c", "d", data) function c(): usize;`, "x86-64-linux", true, "applies to a C library"},
-		{"structs above the stack block", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64, b: i64, c: i64, d: i64, e: i64 } @import("libc.so.6", "f") function c(p: B, q: B): i32;`, "x86-64-linux", true, "the arguments need more than 64 bytes of stack"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
