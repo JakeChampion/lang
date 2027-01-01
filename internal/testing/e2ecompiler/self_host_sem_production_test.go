@@ -2961,11 +2961,11 @@ import "std/workdir";
 
 function signals(): i32 {
     let n: i32 = 0;
-    if (signal.ignore(2).is_ok()) { n = n + 1; }
-    if (signal.disposition(2) == Some(signal.Ignored)) { n = n + 1; }
-    if (signal.default(2).is_ok()) { n = n + 1; }
-    let was: i64 = signal.block(0i64);
-    if (was >= 0i64) { n = n + 1; }
+    if (signal.ignore(signal.SIGINT).is_ok()) { n = n + 1; }
+    if (signal.disposition(signal.SIGINT) == Some(signal.Ignored)) { n = n + 1; }
+    if (signal.default(signal.SIGINT).is_ok()) { n = n + 1; }
+    let was = signal.block(signal.set_of([]));
+    if (was == signal.blocked()) { n = n + 1; }
     if (process.niceness() > -21) { n = n + 1; }
     let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
@@ -4893,8 +4893,8 @@ function main(): i32 {
     if (pid == 0) { exit(7); }
     let st: i32 = process.wait_code(pid);
     n = n + st * 1000;
-    let old: i64 = signal.block(0 as i64);
-    if (old >= (0 as i64)) { n = n + 1; }
+    let old = signal.block(signal.set_of([]));
+    if (old == signal.blocked()) { n = n + 1; }
     let tfd: i32 = poll.timer(5).token;
     if (tfd >= 0) { n = n + 1; }
     return n % 256;

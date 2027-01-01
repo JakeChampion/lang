@@ -209,18 +209,18 @@ import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    if (signal.catch(10).is_err()) { return 1; }
+    if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
     match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    match (signal.send(0, 10)) {
+    match (signal.send(0, signal.sigusr1())) {
         Ok(_) => {},
         Err(_) => { return 3; }
     }
     let n: i32 = 0;
     while (n < 5000) {
-        if (signal.taken(10)) {
+        if (signal.taken(signal.sigusr1())) {
             print("caught");
             return 0;
         }
@@ -232,18 +232,18 @@ function main(): i32 {
 		{"raised signal", `import "std/result";
 import "std/signal";
 function main(): i32 {
-    if (signal.catch(10).is_err()) { return 1; }
-    if (signal.raise(10).is_err()) { return 2; }
-    if (!signal.taken(10)) { return 3; }
+    if (signal.catch(signal.sigusr1()).is_err()) { return 1; }
+    if (signal.raise(signal.sigusr1()).is_err()) { return 2; }
+    if (!signal.taken(signal.sigusr1())) { return 3; }
     print("raised");
     return 0;
 }`},
 		{"interrupting catch", `import "std/result";
 import "std/signal";
 function main(): i32 {
-    if (signal.catch_interrupting(10).is_err()) { return 1; }
-    if (signal.raise(10).is_err()) { return 2; }
-    if (!signal.taken(10)) { return 3; }
+    if (signal.catch_interrupting(signal.sigusr1()).is_err()) { return 1; }
+    if (signal.raise(signal.sigusr1()).is_err()) { return 2; }
+    if (!signal.taken(signal.sigusr1())) { return 3; }
     print("caught");
     return 0;
 }`},

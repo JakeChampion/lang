@@ -61,15 +61,21 @@ const signalReadOpsProg = `function main(): i32 {
 // signal builtins are reserved for std/signal (E097).
 func throughStdSignal(prog string) string {
 	return "import \"std/result\";\nimport \"std/signal\";\n" + strings.NewReplacer(
-		"signal_mask(0, 0 as i64)", "signal.blocked()",
+		"let bit: i64 = 2 as i64", "let bit = signal.set_of([signal.SIGINT])",
+		"(signal_mask(0, 0 as i64) & bit) != (0 as i64)", "signal.blocked().has(signal.SIGINT)",
+		"(signal_mask(0, 0 as i64) & bit) == (0 as i64)", "!signal.blocked().has(signal.SIGINT)",
+		"(prev & bit) != (0 as i64)", "prev.has(signal.SIGINT)",
+		"(p2 & bit) == (0 as i64)", "!p2.has(signal.SIGINT)",
+		"let prev: i64 =", "let prev =",
+		"let p2: i64 =", "let p2 =",
 		"signal_mask(0, ", "signal.block(",
 		"signal_mask(1, ", "signal.unblock(",
-		"signal_ignore(2) != 0", "signal.ignore(2).is_err()",
-		"signal_default(2) != 0", "signal.default(2).is_err()",
-		"signal_ignore(", "let _ = signal.ignore(",
-		"signal_default(", "let _ = signal.default(",
-		"signal_disposition(2) != 0", "signal.disposition(2) != Some(signal.Default)",
-		"signal_disposition(2) != 1", "signal.disposition(2) != Some(signal.Ignored)",
+		"signal_ignore(2) != 0", "signal.ignore(signal.SIGINT).is_err()",
+		"signal_default(2) != 0", "signal.default(signal.SIGINT).is_err()",
+		"signal_ignore(13)", "let _ = signal.ignore(signal.SIGPIPE)",
+		"signal_default(13)", "let _ = signal.default(signal.SIGPIPE)",
+		"signal_disposition(2) != 0", "signal.disposition(signal.SIGINT) != Some(signal.Default)",
+		"signal_disposition(2) != 1", "signal.disposition(signal.SIGINT) != Some(signal.Ignored)",
 	).Replace(prog)
 }
 

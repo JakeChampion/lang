@@ -17,9 +17,8 @@ func NativeSocketSendProbe(payload string, shut bool) string {
 		result, rounds = -int(syscall.EPIPE), 32
 	}
 	return "import \"std/signal\";\n" + BytesOf + fmt.Sprintf(NetImports+NetCalls+`function main(): i32 {
-    let sig: i32 = %d;
-    let _ = signal.default(sig);
-    if (signal.disposition(sig) != Some(signal.Default)) { return 92; }
+    let _ = signal.default(signal.SIGPIPE);
+    if (signal.disposition(signal.SIGPIPE) != Some(signal.Default)) { return 92; }
     let data: u8[] = bytes_of(%q);
     // Descriptor 3 is the connected socket that the test passes in.
     unsafe {
@@ -31,9 +30,9 @@ func NativeSocketSendProbe(payload string, shut bool) string {
             i = i + 1;
         }
     }
-    if (signal.disposition(sig) != Some(signal.Default)) { return 93; }
+    if (signal.disposition(signal.SIGPIPE) != Some(signal.Default)) { return 93; }
     return 0;
-}`, int(syscall.SIGPIPE), payload, int(syscall.EBADF), rounds, result)
+}`, payload, int(syscall.EBADF), rounds, result)
 }
 
 func CheckNativeSocketSend(t *testing.T, command *exec.Cmd, payload string, shut bool) {

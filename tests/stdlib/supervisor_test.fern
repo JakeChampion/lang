@@ -143,7 +143,7 @@ function test_an_idle_child_starts_again(): test.TestOutcome {
   }
   let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter);
   let first = s.inspect()[0].pid.unwrap_or(0);
-  let _ = signal.send(first, 9);
+  let _ = signal.send(first, signal.SIGKILL);
   let (s1, notice) = s.wait_for(60000);
   let (s2, answer) = events(s1.request("a", [1 as u8]), 2);
   let info = s2.inspect()[0];
@@ -177,7 +177,7 @@ function test_inspect_reads_a_busy_child(): test.TestOutcome {
   let (s1, seen) = events(s.request("a", [8 as u8]).request("a", [1 as u8]).request("a", [1 as u8]), 1);
   let a = s1.inspect()[0];
   let b = s1.inspect()[1];
-  let _ = signal.send(a.pid.unwrap_or(0), 9);
+  let _ = signal.send(a.pid.unwrap_or(0), signal.SIGKILL);
   let (s2, _) = events(s1, 5);
   s2.close();
   let shape = match a.condition {

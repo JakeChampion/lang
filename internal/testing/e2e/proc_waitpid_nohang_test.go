@@ -43,7 +43,7 @@ function main(): i32 {
         clock.sleep_millis(60000 as i64);
         exit(70);
     }
-    match (signal.send(k2, 9)) {
+    match (signal.send(k2, signal.SIGKILL)) {
         Ok(_) => {},
         Err(_) => { return 7; }
     }
