@@ -71,6 +71,7 @@ import "std/f64";
 import "std/i32";
 import "std/option";
 import "std/pdf";
+import "std/pdf/cmap";
 import "std/pdf/font";
 import "std/pdf/read";
 import "std/result";
@@ -256,21 +257,21 @@ function shown_simple(own o: Out, f: font.Font, t: Style, p: Place, start: f64, 
   (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at)
 }
 
-// The length along the text of the glyph of the code `code` in the
+// The length along the text of the glyph of the identifier `id` in the
 // composite font `f`, for the cell of the glyph. A glyph of a vertical
 // font is as long as the move of the text after it.
-function extent(f: font.Font, t: Style, code: i64): f64 {
-  if f.vertical { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale }
+function extent(f: font.Font, t: Style, id: i32): f64 {
+  if f.vertical { f.tall(id).fall * t.size } else { f.wide(id) * t.size * t.scale }
 }
 
-// The advance of the glyph of the code `code` of `n` bytes in the
-// composite font `f`.
-function advance(f: font.Font, t: Style, n: i32, code: i64): f64 {
+// The advance of the glyph of the code `code` of `n` bytes, which has the
+// identifier `id`, in the composite font `f`.
+function advance(f: font.Font, t: Style, n: i32, code: i64, id: i32): f64 {
   let word = if n == 1 && code == 32i64 { t.word } else { 0.0 };
   if f.vertical {
-    return f.tall(code).fall * t.size + t.spacing + word;
+    return f.tall(id).fall * t.size + t.spacing + word;
   }
-  (f.wide(code) * t.size + t.spacing + word) * t.scale
+  (f.wide(id) * t.size + t.spacing + word) * t.scale
 }
 
 // As `shown_simple`, for the composite font `f`.
@@ -281,19 +282,20 @@ function shown_composite(own o: Out, f: font.Font, t: Style, p: Place, start: f6
   let i = 0;
   while i < b.len() {
     let n = f.length_at(b, i);
-    let code = font.code_of(b[i:i + n]);
+    let code = cmap.code_of(b[i:i + n]);
+    let id = f.id(n, code);
     let (value, before) = f.value(n, code);
     let texted = before.len() > 0;
     if needs_space(gap, blank, texted, value) {
       bytes = bytes.append(32u8);
     }
     if wanted && (texted || value != 0) {
-      marks = marks.with_glyph(bytes.len(), p, at, extent(f, t, code));
+      marks = marks.with_glyph(bytes.len(), p, at, extent(f, t, id));
     }
     bytes = if texted { with_point(bytes.concat(before.as_bytes()), value) } else { with_value(bytes, value, f.texts) };
     blank = if value == 0 { blank } else { !texted && is_blank(value) };
     gap = gap && value == 0;
-    at += advance(f, t, n, code);
+    at += advance(f, t, n, code, id);
     i += n;
   }
   let end = Pen { ...p.pen, x: p.ox + at * p.ax, y: p.oy + at * p.ay };

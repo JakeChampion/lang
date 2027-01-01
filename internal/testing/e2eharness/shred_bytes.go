@@ -142,7 +142,7 @@ func WriteShredPatternFixture(t testing.TB) string {
 	}
 	source := string(data)
 	var fixture strings.Builder
-	fixture.WriteString("import \"std/array\";\n")
+	fixture.WriteString("import \"std/array\";\nimport \"std/builder\";\n")
 	for _, name := range []string{"pattern_groups", "pattern_bytes", "copy_bytes", "pattern_block"} {
 		start := strings.Index(source, "function "+name+"(")
 		if start < 0 {

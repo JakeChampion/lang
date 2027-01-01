@@ -1491,9 +1491,13 @@ pub function write(sock: Socket, data: u8[]): Result[i32, NetError] {
   __socket_count(tcp_send_bytes(sock, data))
 }
 
-// write_rest sends what a non-blocking socket takes now and returns the bytes it did not take, empty once all are sent.
-// Sends the bytes of the builder `b` of `buf_new` from `from` on, and gives
+// Sends the bytes of the builder `b` from `from` on, and gives
 // the number of bytes that the socket took. The builder keeps its bytes.
+pub function write_builder(sock: Socket, b: builder.Builder, from: i32): Result[i32, NetError] {
+  __socket_count(tcp_send_buf(sock, b.raw(), from))
+}
+
+// write_buf is write_builder for the handle of `buf_new`.
 pub function write_buf(sock: Socket, b: usize, from: i32): Result[i32, NetError] {
   __socket_count(tcp_send_buf(sock, b, from))
 }
@@ -1504,6 +1508,7 @@ pub function send_file(sock: Socket, fd: i32, max: i32): Result[i32, NetError] {
   __socket_count(tcp_sendfile(sock, fd, max))
 }
 
+// write_rest sends what a non-blocking socket takes now and returns the bytes it did not take, empty once all are sent.
 pub function write_rest(sock: Socket, data: u8[]): Result[u8[], NetError] {
   let n = tcp_send_bytes(sock, data);
   if n >= data.len() {

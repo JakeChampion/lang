@@ -1297,9 +1297,9 @@ function mono_stmt(st: ast.Stmt, env: typeinfer.MEnv, funcs: monofns.MFns, ins: 
       let iv = mono_call_expected(v.init, typeref.fn_tag_spelling(v.type_name, v.sig), env, funcs, ins);
       let ty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if ty.len() == 0 {
-        ty = typeinfer.mono_infer(v.init, env, funcs);
+        ty = if v.init_ty.len() > 0 { v.init_ty } else { typeinfer.mono_infer(v.init, env, funcs) };
       }
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: typeinfer.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: typeinfer.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
     },
     ast.StmtReturn(r) => {
       let rv = mono_call_expected(r.value, ret_ty, env, funcs, ins);
@@ -3197,7 +3197,7 @@ function drop_type_args(ty: string, name: string): string {
   out
 }
 
-function ms_var_ty(ann: string, init: ast.Expr, ninit: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns): string {
+function ms_var_ty(stamp: string, ann: string, init: ast.Expr, ninit: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns): string {
   if ann.len() > 0 {
     return ann;
   }
@@ -3222,7 +3222,7 @@ function ms_var_ty(ann: string, init: ast.Expr, ninit: ast.Expr, env: typeinfer.
     },
     _ => {}
   }
-  let t = typeinfer.mono_infer(ninit, env, funcs);
+  let t = if stamp.len() > 0 { stamp } else { typeinfer.mono_infer(ninit, env, funcs) };
   if t.len() == 0 {
     if let ast.ExprCall(sc) = ninit {
       let scn = "";
@@ -3347,7 +3347,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs), funcs), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: ms_bind_var(env, v, ms_var_ty(v.init_ty, typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs), funcs), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -4995,7 +4995,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
         vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
       }
       let ninit = retype_enum_assoc(iv.rexpr, nslot.ty, enums, funcs);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until, init_ty: v.init_ty }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
     },
     ast.StmtReturn(r) => {
       let rv = me_expr(r.value, ret_ty, env, enums, structs, funcs, ins);
