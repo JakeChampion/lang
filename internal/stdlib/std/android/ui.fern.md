@@ -714,7 +714,8 @@ pub function (e: El[M]) on_swipe(swiped: (i32) => M): El[M] {
   El { ...e, swipes: Some(swiped) }
 }
 
-// Touches do not go to the elements below this one.
+// Touches and accessibility services do not reach the elements below this
+// one.
 pub function (e: El[M]) modal(): El[M] {
   El { ...e, barrier: true }
 }

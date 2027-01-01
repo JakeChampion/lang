@@ -10039,24 +10039,23 @@ function in_range(t: typeinfo.Type, k: i64): bool {
   k < end && k >= -end
 }
 
-// Whether another instruction of `b` reads `v`.
-function read_inside(b: ssa.SBlock, v: i32): bool {
-  b.insts.any((ins: ssa.SInst): bool => ins.args.contains(v))
-}
-
-// Whether `b` holds only its test: a compare, and constants that nothing else
-// reads. The one reader of a constant can be a phi, which is not in `b`.
+// Whether `b` holds only its test: a compare, and constants that only the test
+// reads. A phi of a later block can be the one reader of a constant.
 function only_tests(known: IntTests, b: ssa.SBlock): bool {
   if b.insts.len() == 1 {
     return true;
   }
   for ins in b.insts {
     let constant = ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstStrIns || (ins.kind_tag == ssa.CastSem || ins.kind_tag == ssa.UnaryIns) && known.defs[ins.args[0]].kind_tag == ssa.ConstIntIns;
-    if known.defs.len() == 0 || ins.result < 0 || known.uses[ins.result] != 1 || ins.result != b.term.cond && !(constant && read_inside(b, ins.result)) {
+    if known.defs.len() == 0 || ins.result < 0 || known.uses[ins.result] != 1 || ins.result != b.term.cond && !(constant && read_in(b, ins.result)) {
       return false;
     }
   }
   true
+}
+
+function read_in(b: ssa.SBlock, v: i32): bool {
+  b.insts.any((ins: ssa.SInst): bool => ins.args.contains(v))
 }
 
 // The values of `f` when it has enough branches for a chain.
