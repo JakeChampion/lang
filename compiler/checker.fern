@@ -54722,11 +54722,51 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
   annotate_typed(settle_wide_beside_float(v.init, s), s)
 }
 
+// The value e of a local of the type t, where each literal of a generic struct
+// that is e, or an element of e, has its type arguments. An argument of a call
+// takes them from the call.
+function literal_instances(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if let ast.ExprStructLit(sl) = e {
+    if generic_struct_lit(sl, s) {
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, written: struct_lit_instance(sl, t, s) });
+    }
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => literal_instances(el, at.elem, s)) });
+    }
+  }
+  if let ast.ExprTuple(et) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if et.elements.len() == tt.elements.len() {
+        let parts: ast.Expr[] = [];
+        for i in 0..et.elements.len() {
+          parts = parts.append(literal_instances(et.elements[i], tt.elements[i], s));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...et, elements: parts });
+      }
+    }
+  }
+  e
+}
+
+// A literal of a generic struct with no written type arguments.
+function generic_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
+  if sl.written.len() > 0 {
+    return false;
+  }
+  let Some(sig) = s.literal_struct(sl) else {
+    return false;
+  };
+  sig.type_params.len() > 0
+}
+
 // Apply the local's type to its annotated initializer and record its callable signature.
 function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type): ast.Stmt {
   if v.type_name.len() > 0 {
     init = settle_int_parts(settle_at(init, t, s), t, s);
   }
+  init = literal_instances(init, settled_literal_parts(t), s);
   let callable = decltypes.fn_param_from_type(v.name, t);
   if callable.type_name == "fn" {
     return ast.StmtVar(ast.StmtVar {
