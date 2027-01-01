@@ -33,7 +33,7 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	}
 	parts = append(parts, c.litReadSiblings(e)...)
 	for _, p := range parts {
-		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) || floatLitAtInt(p, want) {
+		if !unsettledNumericShape(p) && !c.openLitRead(p) && !(isInteger(want) && c.openIntLitRead(p)) && !c.openCallPlace(p) || floatLitAtInt(p, want) || isFloat(want) && c.intOnlyLitRead(p) {
 			return
 		}
 	}
@@ -263,13 +263,48 @@ func (c *checker) readSources(es []ast.Expr) []ast.Expr {
 }
 
 // openLitRead reports whether e reads an integer literal out of a composite
-// literal, such as `[1, 2][1]`, `[(1, 2).0, 3][0]` or `-[1, 2][1]`.
+// literal, such as `[1, 2][1]`, `[(1, 2).0, 3][0]`, `-[1, 2][1]` or
+// `[1, 2][1] + 1`.
 func (c *checker) openLitRead(e ast.Expr) bool {
 	if u, ok := e.(*ast.Unary); ok && u.Op == "-" {
 		return c.openLitRead(u.Operand)
 	}
+	if b, ok := e.(*ast.Binary); ok {
+		open := func(x ast.Expr) bool { return c.intLiteralTree(x) || c.openLitRead(x) }
+		switch b.Op {
+		case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "+|", "-|", "*|", "<<|":
+			return open(b.Left) && open(b.Right) && (c.openLitRead(b.Left) || c.openLitRead(b.Right))
+		}
+		return false
+	}
+	switch e.(type) {
+	case *ast.IfExpr, *ast.MatchExpr:
+		leaves := valueLeaves(e)
+		open := func(x ast.Expr) bool { return c.intLiteralTree(x) || c.openLitRead(x) }
+		return !slices.ContainsFunc(leaves, func(x ast.Expr) bool { return !open(x) }) && slices.ContainsFunc(leaves, c.openLitRead)
+	}
 	parts := c.litReadParts(e)
 	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) && !c.openLitRead(p) })
+}
+
+// intOnlyLitRead reports whether the open literal read e has an operator that
+// a float does not have, such as the `%` of `[1, 2][1] % 2`.
+func (c *checker) intOnlyLitRead(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.intOnlyLitRead(x.Operand)
+	case *ast.Binary:
+		switch x.Op {
+		case "+", "-", "*", "/":
+			return c.intOnlyLitRead(x.Left) || c.intOnlyLitRead(x.Right)
+		}
+		return true
+	case *ast.IfExpr, *ast.MatchExpr:
+		return slices.ContainsFunc(valueLeaves(e), c.intOnlyLitRead)
+	case *ast.Index, *ast.FieldAccess:
+		return slices.ContainsFunc(c.litReadParts(e), c.intOnlyLitRead)
+	}
+	return false
 }
 
 // openCompositeRead reports a read of a literal composite local, or of a part
@@ -413,7 +448,7 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range al.Elems {
-				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) {
+				if !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openLitRead(el) {
 					return nil
 				}
 				out = append(out, el)
