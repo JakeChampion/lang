@@ -54207,7 +54207,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   }
   if let ast.ExprUnary(u) = e {
     if u.op == ast.TryOp {
-      return ast.ExprUnary(ast.ExprUnary { ...u, operand: stamped_at_dest(u.operand, try_operand_dest(dest, s), s) });
+      return ast.ExprUnary(ast.rebuild_unary(u, stamped_at_dest(u.operand, try_operand_dest(dest, s), s), u.line, u.col, u.ty));
     }
     return e;
   }
