@@ -134,15 +134,15 @@ pub function e_unknown(kind: string): ast.Expr {
 }
 
 pub function s_var(name: string, type_name: string, init: ast.Expr): ast.Stmt {
-  ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: 0, col: 0, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [] })
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: 0, col: 0, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [], init_ty: "" })
 }
 
 pub function s_var_at(name: string, type_name: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
-  ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: line, col: col, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [] })
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: line, col: col, sig: None, destr: ast.no_destr(), is_const: false, header: false, lit_until: [], init_ty: "" })
 }
 
 pub function s_destr_at(d: ast.Destr, init: ast.Expr, line: i32, col: i32): ast.Stmt {
-  ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init, line: line, col: col, sig: None, destr: d, is_const: false, header: false, lit_until: [] })
+  ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init, line: line, col: col, sig: None, destr: d, is_const: false, header: false, lit_until: [], init_ty: "" })
 }
 
 pub function s_return(value: ast.Expr): ast.Stmt {

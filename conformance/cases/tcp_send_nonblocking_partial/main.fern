@@ -1,9 +1,10 @@
 // A send on a non-blocking socket takes what the socket accepts now and
 // answers that count, or -EAGAIN when it accepts nothing, on every target
 // (#13329). tcp_send_bytes fills a socket whose peer is not reading until it
-// stalls before the end of an 8 MiB payload. net.write_buf sends the rest from
+// stalls before the end of an 8 MiB payload. net.write_builder sends the rest from
 // where the count left off, waiting on the reactor between attempts while the
 // peer drains, and every byte arrives in order.
+import "std/builder";
 import "std/reactor";
 import "std/errno";
 import "std/net";
@@ -69,14 +70,13 @@ function net_done(r: Result[(), net.NetError]): i32 {
 }
 
 function block(): u8[] {
-  let out: usize = buf_new(65521);
+  let out: builder.Builder = builder.new(65521);
   let i: i32 = 0;
   while (i < 65521) {
-    buf_push_byte(out, i * 31 + (i >> 9) & 255);
+    out.push_byte(i * 31 + (i >> 9) & 255);
     i = i + 1;
   }
-  let bytes: u8[] = buf_take_bytes(out);
-  buf_free(out);
+  let bytes: u8[] = out.take_bytes();
   return bytes;
 }
 
@@ -118,14 +118,14 @@ function main(): i32 {
 
   let total: i32 = 8388608;
   let b: u8[] = block();
-  let payload: usize = buf_new(total);
+  let payload: builder.Builder = builder.new(total);
   let want: crc32.Crc32 = crc32.new();
-  while (buf_len(payload) < total) {
-    let n: i32 = total - buf_len(payload);
+  while (payload.len() < total) {
+    let n: i32 = total - payload.len();
     if (n > b.len()) {
       n = b.len();
     }
-    buf_push_bytes_range(payload, b, 0, n);
+    payload.push_bytes_range(b, 0, n);
     want = want.update(b[0:n]);
   }
 
@@ -146,7 +146,7 @@ function main(): i32 {
   let watching: bool = true;
   while (rx.got < total && tx.failed == 0) {
     if (tx.sent < total) {
-      tx = sent(tx, net_count(net.write_buf(c, payload, tx.sent)));
+      tx = sent(tx, net_count(net.write_builder(c, payload, tx.sent)));
     } else if (watching) {
       r.unwatch(c.fd);
       watching = false;
@@ -157,7 +157,6 @@ function main(): i32 {
       r.wait(events, 1000);
     }
   }
-  buf_free(payload);
   print(f"sent: {tx.sent} failed {tx.failed}");
   print(f"received: {rx.got} crc32 agrees {rx.crc.finish() == want.finish()}");
 

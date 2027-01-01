@@ -43,6 +43,12 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 		}
 		src = strings.ReplaceAll(src, builtin+"(", "census_"+builtin+"(")
 	}
+	// The handle of a builder is for the modules of std/ only.
+	const rawOut = "c.out.raw()"
+	if strings.Count(src, rawOut) != 1 {
+		t.Fatal("std/serve's send of its builder changed; update its bounded census fixture")
+	}
+	src = strings.Replace(src, rawOut, "c.out", 1)
 	src = StdlibAsProgram(t, src)
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
@@ -87,7 +93,6 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
   __shared_close(drv, lent.host.pool);
   __exporter_close(drv, ex);
   drv.close();
-  buf_free(conns.out);
   Ok(0)
 ` + body[closing+1:]
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
@@ -115,8 +120,8 @@ function census_tcp_send_bytes(s: Socket, data: u8[]): i32 {
 function census_tcp_close(own s: Socket): i32 {
     return net_close(s);
 }
-function census_tcp_send_buf(s: Socket, b: usize, from: i32): i32 {
-    return net_count(net.write_buf(s, b, from));
+function census_tcp_send_buf(s: Socket, b: builder.Builder, from: i32): i32 {
+    return net_count(net.write_builder(s, b, from));
 }
 function census_tcp_sendfile(s: Socket, fd: i32, max: i32): i32 {
     return net_count(net.send_file(s, fd, max));

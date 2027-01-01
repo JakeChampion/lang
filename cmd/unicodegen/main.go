@@ -1886,6 +1886,7 @@ func generate() (string, genStats) {
 // Use `+"`go run ./cmd/unicodegen internal/stdlib/std/unicode.fern`"+` to regenerate this file.
 
 import "core/cmp";
+import "std/builder";
 import "std/utf8" as utf8;
 
 `, unicode.Version, normDataVersion(), strings.Fields(gcbVersion)[0], strings.Fields(wbVersion)[0], strings.Fields(bidiVersion)[0])
@@ -2736,19 +2737,18 @@ pub function reverse_graphemes(s: string): string {
     if n == 0 { return ""; }
     let ends = _grapheme_ends(s);
     let bytes = s.bytes();
-    let h = buf_new(n);
+    let h = builder.new(n);
     let i = ends.len() - 1;
     while i >= 0 {
         let start = 0;
         if i > 0 { start = ends[i - 1]; }
-        buf_push_bytes_range(h, bytes, start, ends[i]);
+        h.push_bytes_range(bytes, start, ends[i]);
         i -= 1;
     }
     let result = "";
     unsafe {
-        result = string_from_bytes_unchecked(buf_take_bytes(h));
+        result = string_from_bytes_unchecked(h.take_bytes());
     }
-    buf_free(h);
     result
 }
 

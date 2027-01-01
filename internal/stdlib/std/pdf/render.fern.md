@@ -91,7 +91,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
 - The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
 - An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. The flag `NoRotate` keeps an annotation upright on a page that turns, with its top left corner in its place. The flag `NoZoom` has no effect, because a picture has no usual size.
-- An annotation with no appearance stream paints from its other keys when its kind is one of these: `Link`, `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Square`, `Circle`, `Line`, `PolyLine`, `Polygon`, `Ink` and `Text`. Each other kind then paints nothing, for example `FreeText`, `Stamp` and `Widget`.
+- An annotation with no appearance stream paints from its other keys when its kind is one of these: `Link`, `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Square`, `Circle`, `Line`, `PolyLine`, `Polygon`, `Ink` and `Text`. `std/pdf/field` makes the content for a `FreeText` and a `Widget`, and it gives the keys that have an effect. Each other kind then paints nothing, for example `Stamp`.
 - The colour of such an annotation is `C`, and the colour of its inside is `IC`. An annotation with no `C` is black, but a `Highlight` and a `Text` are yellow. An empty array gives no paint. `CA` is the opacity.
 - The border has the width and the dashes of `BS`, or those of `Border`. It is 1 unit wide when the annotation has neither. The border is all in the rectangle. The radii of the corners in `Border`, and the effects of `BE`, have no effect. The styles `B` and `I` paint as `S`.
 - A `Highlight` multiplies the colours below it. The lines of `Underline`, `StrikeOut` and `Squiggly` have a width from the height of the text. A `Text` paints as a small sheet of paper, for each value of `Name`.
@@ -101,13 +101,13 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A sequence ends at its `EMC`, or at the end of its content stream. The read of a group or of a membership dictionary uses the cost that `std/pdf/read` gives for it.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
 - A font with no font program that the module reads has the glyphs of a substitute font. That is not a Type 3 font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
-- A code of such a simple font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A code of such a composite font has the glyph of its text, when `std/pdf/font` gives one character for it. A character that the substitute font does not have paints nothing.
+- A code of such a simple font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A code of such a composite font has the glyph of its text, when `std/pdf/font` gives one character for it. That is also the case for a font with a predefined character map and no `ToUnicode` map. A character that the substitute font does not have paints nothing.
 - A glyph of a substitute font that is wider than the width that the font gives to its code becomes narrower, to that width. For an italic font, the glyphs of a substitute font that is not italic slant.
 - When the caller gave no substitute font, the text of such a font paints nothing. The widths of that font still move the text after it.
 - A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. A code with no glyph in that map has the glyph that the `post` table of the program names for it.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
-- A composite font with a font program paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. The module does not read the `FontFile` stream of a composite font.
+- The character map of a composite font gives the character identifier of a code, as `std/pdf/font` reads it. The glyph of an identifier is its entry in the `CIDToGIDMap` stream. A font with no such stream has the identifier as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. The module does not read the `FontFile` stream of a composite font.
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
 - A glyph of a Type 3 font has the name that the encoding of the font gives to its code. The `CharProcs` entry of that name is the content stream of the glyph: its *procedure*. The `FontMatrix` takes the units of a glyph to the units of the text. A font with no `FontMatrix` of six numbers has 1000 units of a glyph in one unit of the text.
 - A procedure that starts with `d1` has the colour of the text, and its colour operators do nothing. Such a procedure also does not paint an image that is not a stencil. A procedure that starts with `d0` has its own colours. In each procedure, a stroke starts with the colour of a fill. The module does not read the numbers of `d0` and `d1`: the `Widths` array of the font gives the width of a glyph.
@@ -202,6 +202,8 @@ import "std/jpeg";
 import "std/jpeg2000";
 import "std/option";
 import "std/pdf";
+import "std/pdf/cmap";
+import "std/pdf/field";
 import "std/pdf/font";
 import "std/pdf/func";
 import "std/pdf/read";
@@ -999,7 +1001,7 @@ A simple font finds the glyph of a code in one of two ways. A font with the `Non
 
 The `post` table of a program can name each glyph. A font that uses the characters of its encoding reads those names for a code with no glyph in the map. A code with a name in the `Differences` array has the glyph of that name. Each other code has the glyph whose name is a name of its character.
 
-A code of a composite font is a character identifier. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
+The character map of a composite font gives a character identifier for each code. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
 
 ```fern
 <<fonts>>=
@@ -1027,8 +1029,22 @@ struct Substitute { look: font.Look, font: truetype.Font }
 
 // A substitute font as the program of the font `of`. The glyph
 // `(n - 1) * 65536 + k + 1` is the glyph of the code `k` of `n` bytes. A
-// point of a glyph moves across by `slant` of its height.
+// code of more than two bytes has the glyph `LONG + id + 1` of its
+// identifier `id`. A point of a glyph moves across by `slant` of its
+// height.
 struct Borrowed { font: truetype.Font, of: font.Font, slant: f64 }
+
+const LONG: i32 = 262144;
+
+// The character and the width of the glyph `g` of `b`.
+function (b: Borrowed) shown_as(g: i32): (i32, f64) {
+  let k = (g - 1) % 65536;
+  if g > LONG {
+    return (single(b.of.ids.value(k)), b.of.wide(k));
+  }
+  let n = 1 + (g - 1) / 65536;
+  (character_of(b.of, n, k), if b.of.composite { b.of.wide(b.of.id(n, k as i64)) } else { b.of.width(k) })
+}
 
 // The font program of a font: no program, a program that `std/truetype`
 // reads, a Type 1 program, the glyph procedures of a Type 3 font, or a
@@ -1043,10 +1059,9 @@ function (b: Borrowed) path(g: i32): vector.Path {
   if g < 1 {
     return vector.path();
   }
-  let code = (g - 1) % 65536;
-  let glyph = b.font.glyph(character_of(b.of, 1 + (g - 1) / 65536, code));
+  let (point, w) = b.shown_as(g);
+  let glyph = b.font.glyph(point);
   let natural = b.font.advance(glyph) as f64 / (b.font.units_per_em as f64);
-  let w = if b.of.composite { b.of.wide(code as i64) } else { b.of.width(code) };
   let across = if w > 0.0 && natural > w { w / natural } else { 1.0 };
   b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 })
 }
@@ -1152,13 +1167,19 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
   best
 }
 
+// The character of a text, which is `value.0` after `value.1`, or 0 for a
+// text that is not one known character.
+function single(value: (i32, string)): i32 {
+  let (point, before) = value;
+  if before == "" && point > 0 && point != font.UNKNOWN { point } else { 0 }
+}
+
 // The character of the code `code` of `n` bytes of `f` for a glyph of a
 // substitute font, or 0. The encoding of a simple font gives it, or
 // else the text of the code when that text is one character.
 function character_of(f: font.Font, n: i32, code: i32): i32 {
   if f.composite {
-    let (value, before) = f.value(n, code as i64);
-    return if before == "" && value > 0 && value != font.UNKNOWN { value } else { 0 };
+    return single(f.value(n, code as i64));
   }
   let point = f.encoded[code];
   if point > 0 && point != font.UNKNOWN {
@@ -1523,23 +1544,19 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
 // The glyph of the code `code` of `n` bytes in `c`, or 0 for a code with
 // no glyph.
 function (c: Face) glyph(n: i32, code: i64): i32 {
-  if code < 0i64 || code > 65535i64 {
-    return 0;
-  }
-  let k = code as i32;
   if !c.font.composite {
-    return if k < c.glyphs.len() { c.glyphs[k] } else { 0 };
+    return if code >= 0i64 && code < c.glyphs.len() as i64 { c.glyphs[code as i32] } else { 0 };
   }
   if let Lent(b) = c.program {
-    return if b.font.glyph(character_of(c.font, n, k)) > 0 { (n - 1) * 65536 + k + 1 } else { 0 };
+    let g = if code < 65536i64 { (n - 1) * 65536 + code as i32 + 1 } else { LONG + c.font.id(n, code) + 1 };
+    let (point, _) = b.shown_as(g);
+    return if b.font.glyph(point) > 0 { g } else { 0 };
   }
-  if !c.font.identity {
-    return 0;
-  }
+  let id = c.font.id(n, code).max(0);
   if c.map.len() == 0 {
-    return k;
+    return id;
   }
-  if 2 * k + 1 < c.map.len() { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 }
+  if 2 * id + 1 < c.map.len() { c.map[2 * id] as i32 << 8 | c.map[2 * id + 1] as i32 } else { 0 }
 }
 ```
 
@@ -2656,8 +2673,9 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 // and the work of its mask. A stamp uses 1 more for each 16 pixels of its
 // mask. `most` is the budget of the string.
 function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
-  let w = if c.font.composite { c.font.wide(code) } else { c.font.width(code as i32) };
-  let v = if c.font.vertical { c.font.tall(code) } else { FLAT };
+  let id = if c.font.composite { c.font.id(n, code) } else { 0 };
+  let w = if c.font.composite { c.font.wide(id) } else { c.font.width(code as i32) };
+  let v = if c.font.vertical { c.font.tall(id) } else { FLAT };
   let g = c.glyph(n, code);
   let upem = c.program.units();
   if upem > 0 && g > 0 && t.mode != 3 {
@@ -2675,7 +2693,7 @@ function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: 
   let at = 0;
   while at < b.len() && s.cost <= most {
     let n = if c.font.composite { c.font.length_at(b, at) } else { 1 };
-    s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]), most);
+    s = s.with_code(c, t, ink, n, cmap.code_of(b[at:at + n]), most);
     at += n;
   }
   s
@@ -7186,7 +7204,7 @@ const LINES: string[] = ["Line", "PolyLine", "Ink"];
 // Whether a reader shows the annotation `a` on a screen. A `Popup` shows
 // only when a person opens it.
 function shows(a: read.Annotation): bool {
-  (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind))
+  (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind) || field.KINDS.contains(a.kind))
 }
 
 // The operation of the operator `name` with the numbers `numbers`.
@@ -7548,6 +7566,19 @@ function (own r: Run) marked_by(d: read.Document, a: read.Annotation): Run {
   if ON_TEXT.contains(a.kind) { t.text_marked(d, a) } else { t.shape_marked(d, a, true) }
 }
 
+// `r` after the text of the annotation `a`, a form field or a text with no
+// appearance. `CA` is the opacity.
+function (own r: Run) filled_in(d: read.Document, a: read.Annotation): Run {
+  let (drawn, first) = field.appearance(d, a, r.budget);
+  let (scope, second) = scope_of(d, drawn.resources, r.g.matrix);
+  let (alpha, third) = d.get_with_cost(a.dict, "CA");
+  let part = real_or(alpha, 1.0);
+  let g = r.g.with_number("CA", part).with_number("ca", part);
+  let outer = r.scope;
+  let done = interpreted(d, Run { ...r, g: g, scope: scope, budget: r.budget - first - second - third }, drawn.content);
+  Run { ...done, scope: outer }
+}
+
 // The matrix that keeps the annotation `a` upright on a page that turns
 // to the right by `turn` quarters of a circle. The top left corner of the
 // annotation stays in its place.
@@ -7574,6 +7605,9 @@ function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.M
   }
   let m = upright(a, turn).then(view);
   let start = Run { ...spent, g: first_state(m), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
+  if a.appearance <= 0 && field.KINDS.contains(a.kind) {
+    return start.filled_in(d, a);
+  }
   if a.appearance <= 0 {
     return start.marked_by(d, a);
   }

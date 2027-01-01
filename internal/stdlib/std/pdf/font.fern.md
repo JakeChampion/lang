@@ -12,22 +12,23 @@ A string of a simple font has one code for each byte. `values` has the value of 
 
 `look` tells the family of a font, and whether the font is bold or italic. A program that draws text with a font of its own uses it to find a font that is almost the same.
 
-A string of a composite font has codes of one to four bytes. `length_at(b, at)` gives the length of the code at one place of a string, and `code_of` gives the code of those bytes. `value(n, code)` gives the value of a code, and `wide(code)` gives the width of its glyph.
+A string of a composite font has codes of one to four bytes. `length_at(b, at)` gives the length of the code at one place of a string, and `cmap.code_of` gives the code of those bytes. `value(n, code)` gives the value of a code. `code_for(point)` gives the bytes of a code for a character. `id(n, code)` gives its *character identifier*, and `wide(id)` gives the width of the glyph of that identifier.
 
 ## Contracts
 
 - A file from another program is not trusted. No file makes the module read outside an array, recurse without a limit, or loop without an end.
 - A code with no known text has the value `UNKNOWN`, which is the character U+FFFD.
 - A simple font gets its text from its `ToUnicode` map first. It then uses its `Differences`, and then its base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. A font with no encoding and the name Symbol or ZapfDingbats has the encoding of that font. Each other font with no encoding has `WinAnsiEncoding` when it is a TrueType font, and `StandardEncoding` when it is not.
-- A composite font gets its text from its `ToUnicode` map. A font whose encoding is a `UCS2` or a `UTF16` character map has codes that are UTF-16 code units, and two surrogates are one code.
-- A character map that has a code with a different number of bytes gives the text of that code. The module does not have the predefined character maps of other encodings.
-- A code of a composite font has two bytes, unless the font has a character map that gives the lengths of its codes.
+- A composite font gets its text from its `ToUnicode` map. A font whose encoding is a `UCS2` or a `UTF16` character map has codes that are UTF-16 code units, and two surrogates are one code. Each other code has the character that its identifier has in the collection of the character map. For a map with no collection, the `CIDSystemInfo` of the font below names it.
+- A `ToUnicode` map that has a code with a different number of bytes gives the text of that code.
+- The encoding of a composite font is a predefined character map, which `std/pdf/cmap` has, or a stream. The `UseCMap` entry or the `usecmap` operator of a stream names the map that it starts from, to 4 maps at the most.
+- A font with an encoding that is not known has codes of two bytes, or of the lengths in its `ToUnicode` map. Its codes have no identifiers, so each glyph has the `DW` width.
 - A simple font with no `Widths` array and with the name of one of the 14 standard fonts has the widths of that font. A name that starts with `Arial`, `TimesNewRoman` or `CourierNew` is the name of the standard font with almost the same glyphs.
 - Each other glyph with no width has the width of 0.5 of the font size. In a font whose name starts with `Courier`, the width is 0.6.
 - The family of a font is from the start of its name: `Courier`, `Helvetica`, `Arial`, `Times`, `Symbol` or `ZapfDingbats`. A font with a different name has the family that the `Flags` of its font descriptor give: a font with fixed widths, or else a font with serifs, or else a font with no serifs.
 - A font is bold when its name has `Bold`, or when its `Flags` have the bit `ForceBold`. A font is italic when its name has `Italic` or `Oblique`, or when its `Flags` have the bit `Italic`. The case of the letters of a name makes no difference.
 - A width is in units of the font size.
-- A composite font whose encoding has a name that ends with `-V` is a vertical font. `tall(code)` gives the metrics of a glyph of such a font from the `W2` array, or else from the `DW2` array. A font with no `DW2` array has an origin 0.88 of the font size above the baseline. Its glyphs move the text down by the font size. The origin is at the middle of the width of the glyph.
+- A composite font is a vertical font when the writing mode of its character map is 1. `tall(id)` gives the metrics of a glyph of such a font from the `W2` array, or else from the `DW2` array. A font with no `DW2` array has an origin 0.88 of the font size above the baseline. Its glyphs move the text down by the font size. The origin is at the middle of the width of the glyph.
 - The `ascent` and the `descent` of a font are the parts of the font size above the baseline and below it. They are the `Ascent` and the `Descent` of the font descriptor, and the descent is below 0. A descent above 0 has its sign changed. A font with no such number, or with a number of 0 or of more than 2 font sizes, has 0.8 and -0.2.
 - `font_of` takes the cost of its work from the budget, and gives the budget that stays. Each read of an indirect object uses the cost that `std/pdf/read` gives for it. The bytes of a character map also use the budget. A font that starts with a budget below 0 has an empty character map.
 
@@ -63,6 +64,7 @@ import "std/f64";
 import "std/i32";
 import "std/option";
 import "std/pdf";
+import "std/pdf/cmap";
 import "std/pdf/read";
 import "std/result";
 import "std/string";
@@ -236,11 +238,8 @@ The text of a code is UTF-16, the most significant byte first.
 
 ```fern
 <<character maps>>=
-// The character U+FFFD, for a code with no known text.
-pub const UNKNOWN: i32 = 0xfffd;
-
-// The codes of `bytes` bytes from `low` to `high`.
-struct Codes { bytes: i32, low: i64, high: i64 }
+// The value of a code with no known text.
+pub const UNKNOWN: i32 = cmap.UNKNOWN;
 
 // The text of the keys from `low` to `high`: the key `low + k` has the
 // text `before` and then the character `last + k`. A key is a code and the
@@ -249,31 +248,7 @@ struct Mapped { low: i64, high: i64, before: string, last: i32 }
 
 // The character map of a font: the lengths of its codes, and the text of
 // its codes in the order of their keys.
-struct Chars { spaces: Codes[], maps: Mapped[] }
-
-// The value of the bytes of `b`, the most significant byte first. A
-// string of more than 4 bytes has the value of its last 4 bytes.
-pub function code_of(b: [u8]): i64 {
-  let value = 0i64;
-  let from = (b.len() - 4).max(0);
-  for k in from..b.len() {
-    value = value * 256i64 + b[k] as i64;
-  }
-  value
-}
-
-// The key of the code `code` of `bytes` bytes.
-function key_of(bytes: i32, code: i64): i64 {
-  bytes as i64 * 4294967296i64 + code
-}
-
-// The bytes of the string `o`, or no bytes.
-function string_of(o: pdf.Object): u8[] {
-  if let pdf.Text(bytes) = o {
-    return bytes;
-  }
-  []
-}
+struct Chars { spaces: cmap.Codes[], maps: Mapped[] }
 
 // The code points of the UTF-16 bytes `bytes`.
 function utf16_points(bytes: [u8]): i32[] {
@@ -299,9 +274,9 @@ function with_mapped(own maps: Mapped[], low: i64, high: i64, text: [u8]): Mappe
 function with_pairs(own maps: Mapped[], operands: [pdf.Object]): Mapped[] {
   let k = 0;
   while k + 1 < operands.len() {
-    let code = string_of(operands[k]);
-    let key = key_of(code.len(), code_of(code));
-    maps = with_mapped(maps, key, key, string_of(operands[k + 1]));
+    let code = cmap.string_of(operands[k]);
+    let key = cmap.key_of(code.len(), cmap.code_of(code));
+    maps = with_mapped(maps, key, key, cmap.string_of(operands[k + 1]));
     k += 2;
   }
   maps
@@ -314,38 +289,25 @@ function with_range(own maps: Mapped[], low: i64, high: i64, text: pdf.Object): 
     for k in 0..items.len() {
       let key = low + k as i64;
       if key <= high {
-        maps = with_mapped(maps, key, key, string_of(items[k]));
+        maps = with_mapped(maps, key, key, cmap.string_of(items[k]));
       }
     }
     return maps;
   }
-  with_mapped(maps, low, high, string_of(text))
+  with_mapped(maps, low, high, cmap.string_of(text))
 }
 
 // `maps` and then the ranges in `operands`.
 function with_ranges(own maps: Mapped[], operands: [pdf.Object]): Mapped[] {
   let k = 0;
   while k + 2 < operands.len() {
-    let first = string_of(operands[k]);
-    let low = key_of(first.len(), code_of(first));
-    let high = key_of(first.len(), code_of(string_of(operands[k + 1])));
+    let first = cmap.string_of(operands[k]);
+    let low = cmap.key_of(first.len(), cmap.code_of(first));
+    let high = cmap.key_of(first.len(), cmap.code_of(cmap.string_of(operands[k + 1])));
     maps = with_range(maps, low, high, operands[k + 2]);
     k += 3;
   }
   maps
-}
-
-// `spaces` and then the ranges of codes in `operands`.
-function with_spaces(own spaces: Codes[], operands: [pdf.Object]): Codes[] {
-  let k = 0;
-  while k + 1 < operands.len() {
-    let low = string_of(operands[k]);
-    if low.len() >= 1 && low.len() <= 4 {
-      spaces = spaces.append(Codes { bytes: low.len(), low: code_of(low), high: code_of(string_of(operands[k + 1])) });
-    }
-    k += 2;
-  }
-  spaces
 }
 
 // `maps` in the order of the first key of each.
@@ -367,7 +329,7 @@ function in_order(maps: Mapped[]): Mapped[] {
 
 // The character map in the bytes `stream`.
 function chars_of(stream: [u8]): Chars {
-  let spaces: Codes[] = [];
+  let spaces: cmap.Codes[] = [];
   let maps: Mapped[] = [];
   let at = 0;
   loop {
@@ -376,7 +338,7 @@ function chars_of(stream: [u8]): Chars {
     };
     at = op.next;
     if op.operator == "endcodespacerange" {
-      spaces = with_spaces(spaces, op.operands);
+      spaces = cmap.with_spaces(spaces, op.operands);
     } else if op.operator == "endbfchar" {
       maps = with_pairs(maps, op.operands);
     } else if op.operator == "endbfrange" {
@@ -396,12 +358,12 @@ function (m: Mapped) at(code: i64): i32 {
 // A map that has the code with a different number of bytes gives that
 // text.
 function found(maps: [Mapped], n: i32, code: i64): i32 {
-  let k = mapped(maps, key_of(n, code));
+  let k = mapped(maps, cmap.key_of(n, code));
   if k >= 0 || maps.len() == 0 {
     return k;
   }
   for other in 1..5 {
-    let next = mapped(maps, key_of(other, code));
+    let next = mapped(maps, cmap.key_of(other, code));
     if next >= 0 {
       return next;
     }
@@ -637,15 +599,13 @@ pub struct Font {
   first: i32,
   widths: f64[],
   other: f64,
-  // The lengths of the codes of a composite font. `fixed` is the one
-  // length of each code, or 0.
-  spaces: Codes[],
-  fixed: i32,
+  // The lengths and the character identifiers of the codes of a
+  // composite font, and the characters of those identifiers.
+  codes: cmap.CodeMap,
+  ids: cmap.Texts,
   maps: Mapped[],
   // Whether a code is a code unit of UTF-16.
   direct: bool,
-  // Whether a code is a character identifier.
-  identity: bool,
   wides: Wide[],
   // The metrics of a vertical font. `above` and `fall` are the `y` and
   // the `fall` of each glyph that `talls` does not have.
@@ -908,11 +868,10 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     first: if standard { 0 } else { read.int_of(first_code, 0).max(0).min(256) },
     widths: widths,
     other: other,
-    spaces: [],
-    fixed: 1,
+    codes: cmap.bare([], false),
+    ids: cmap.no_texts(),
     maps: [],
     direct: false,
-    identity: false,
     wides: [],
     above: ABOVE,
     fall: -1.0,
@@ -1012,39 +971,55 @@ function talls_of(o: pdf.Object): Tall[] {
   cmp.sort_by_in_place(talls, (a: Tall, b: Tall): i32 => a.low.cmp(b.low))
 }
 
-// The one length of the codes of `spaces`, or 0 when the lengths differ.
-function fixed_of(spaces: [Codes]): i32 {
-  if spaces.len() == 0 {
-    return 2;
+// The most maps that a stream can start from, one after the other.
+const PARENTS: i32 = 4;
+
+// The character map `encoding` of a composite font: a name or a stream.
+// Also the cost of the read, which is not more than `budget` by much. A
+// name that is not known gives `None`. `depth` is the count of the maps
+// that started from this one.
+function codes_of(d: read.Document, encoding: pdf.Object, budget: i64, depth: i32): (Option[cmap.CodeMap], i64) {
+  let pdf.Ref(number) = encoding else {
+    let found = cmap.known(read.name_of(encoding));
+    let cost = if let Some(m) = found { m.cost() } else { 0i64 };
+    return (found, cost);
+  };
+  if budget < 0i64 || depth > PARENTS {
+    return (None, 0i64);
   }
-  for s in spaces {
-    if s.bytes != spaces[0].bytes {
-      return 0;
-    }
-  }
-  spaces[0].bytes
+  let (stream, first) = d.stream_with_cost(number, d.limit);
+  let Ok(data) = stream else {
+    let (value, second) = d.resolved_with_cost(encoding);
+    let found = cmap.known(read.name_of(value));
+    let third = if let Some(m) = found { m.cost() } else { 0i64 };
+    return (found, first + second + third);
+  };
+  let cost = first + data.bytes.len() as i64;
+  let (dict, second) = d.object_with_cost(number);
+  let (parent, third) = codes_of(d, read.get(dict, "UseCMap"), budget - cost - second, depth + 1);
+  let m = cmap.read_map(data.bytes, parent);
+  let upright = m.vertical || read.int_of(read.get(dict, "WMode"), 0) == 1;
+  (Some(cmap.CodeMap { ...m, vertical: upright }), cost + second + third + m.cost())
 }
 
-// The lengths of the codes of a composite font whose encoding is
-// `encoding`, and the cost of the read. A font with an encoding that is
-// not a known name has the lengths of its character map.
-function spaces_of(d: read.Document, encoding: pdf.Object, chars: Chars, budget: i64): (Codes[], i64) {
+// The characters of the identifiers of a font, and the cost of the read.
+// `collection` is the collection of its character map, or "". The font
+// below it, `below`, then gives the name of its collection.
+function ids_of(d: read.Document, below: pdf.Object, collection: string, budget: i64): (cmap.Texts, i64) {
+  let name = collection;
   let cost = 0i64;
-  if let pdf.Ref(number) = encoding {
-    if budget >= 0i64 {
-      let (stream, more) = d.stream_with_cost(number, d.limit);
-      cost = more;
-      if let Ok(data) = stream {
-        return (chars_of(data.bytes).spaces, cost + data.bytes.len() as i64);
-      }
+  if name == "" {
+    let (system, first) = d.get_with_cost(below, "CIDSystemInfo");
+    let (ordering, second) = d.get_with_cost(system, "Ordering");
+    name = utf8.from_bytes_lossy(cmap.string_of(ordering));
+    cost = first + second;
+  }
+  if budget >= cost {
+    if let Some(ids) = cmap.texts(name) {
+      return (ids, cost + ids.points.len() as i64 / 16i64);
     }
   }
-  let (value, more) = d.resolved_with_cost(encoding);
-  let name = read.name_of(value);
-  if name.starts_with("Identity") || name.contains("UCS2") || name.contains("UTF16") {
-    return ([], cost + more);
-  }
-  (chars.spaces, cost + more)
+  (cmap.no_texts(), cost)
 }
 
 // The width of a glyph with no width of its own, from the `DW` value
@@ -1075,11 +1050,14 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
   let (named, first) = d.resolved_with_cost(encoding);
   let name = read.name_of(named);
   let (below, second) = below_of(d, dict);
-  let (spaces, third) = spaces_of(d, encoding, chars, budget);
+  let (found, third) = codes_of(d, encoding, budget, 0);
+  let direct = name.contains("UCS2") || name.contains("UTF16");
+  let codes = found.unwrap_or(cmap.bare(if direct { [] } else { chars.spaces }, name.ends_with("-V")));
+  let (ids, ninth) = ids_of(d, below, codes.collection, budget - first - second - third);
   let (usual, fourth) = d.get_with_cost(below, "DW");
   let (wides, fifth) = d.get_with_cost(below, "W");
   let (about, sixth) = described(d, dict, below);
-  let vertical = name.ends_with("-V");
+  let vertical = codes.vertical;
   let (falls, seventh) = if vertical { d.get_with_cost(below, "DW2") } else { (pdf.Null, 0i64) };
   let (talls, eighth) = if vertical { d.get_with_cost(below, "W2") } else { (pdf.Null, 0i64) };
   let (above, fall) = usual_tall(falls);
@@ -1095,11 +1073,10 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     first: 0,
     widths: [],
     other: usual_width(usual),
-    spaces: spaces,
-    fixed: fixed_of(spaces),
+    codes: codes,
+    ids: ids,
     maps: chars.maps,
-    direct: name.contains("UCS2") || name.contains("UTF16"),
-    identity: name.starts_with("Identity"),
+    direct: direct,
     wides: wides_of(wides),
     above: above,
     fall: fall,
@@ -1107,7 +1084,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     ascent: about.ascent,
     descent: about.descent,
   };
-  (font, first + second + third + fourth + fifth + sixth + seventh + eighth)
+  (font, first + second + third + fourth + fifth + sixth + seventh + eighth + ninth)
 }
 
 // The font of the dictionary `dict`, and `budget` less the work.
@@ -1131,11 +1108,10 @@ pub function plain(): Font {
     first: 0,
     widths: [],
     other: 0.5,
-    spaces: [],
-    fixed: 1,
+    codes: cmap.bare([], false),
+    ids: cmap.no_texts(),
     maps: [],
     direct: false,
-    identity: false,
     wides: [],
     above: ABOVE,
     fall: -1.0,
@@ -1151,42 +1127,47 @@ pub function (f: Font) width(code: i32): f64 {
   if k >= 0 && k < f.widths.len() { f.widths[k] } else { f.other }
 }
 
-// The metrics for vertical text of the glyph of the code `code` of the
-// composite font `f`.
-pub function (f: Font) tall(code: i64): Vertical {
+// The character identifier of the code `code` of `n` bytes of the
+// composite font `f`. It is 0 for a code that its character map does not
+// have, and -1 for each code of a map that the module does not know.
+pub function (f: Font) id(n: i32, code: i64): i32 {
+  f.codes.id(n, code)
+}
+
+// The metrics for vertical text of the glyph of the identifier `id` of
+// the composite font `f`.
+pub function (f: Font) tall(id: i32): Vertical {
   let low = 0;
-  let high = if f.identity { f.talls.len() } else { 0 };
+  let high = f.talls.len();
   while low < high {
     let mid = (low + high) / 2;
-    if f.talls[mid].low as i64 <= code {
+    if f.talls[mid].low <= id {
       low = mid + 1;
     } else {
       high = mid;
     }
   }
-  if low > 0 && f.talls[low - 1].high as i64 >= code {
+  if low > 0 && f.talls[low - 1].high >= id {
     let t = f.talls[low - 1];
     return Vertical { fall: t.fall, x: t.x, y: t.y };
   }
-  Vertical { fall: f.fall, x: 0.5 * f.wide(code), y: f.above }
+  Vertical { fall: f.fall, x: 0.5 * f.wide(id), y: f.above }
 }
 
-// The width of the glyph of the code `code` of the composite font `f`.
-pub function (f: Font) wide(code: i64): f64 {
-  if !f.identity || f.wides.len() == 0 {
-    return f.other;
-  }
+// The width of the glyph of the identifier `id` of the composite font
+// `f`.
+pub function (f: Font) wide(id: i32): f64 {
   let low = 0;
   let high = f.wides.len();
   while low < high {
     let mid = (low + high) / 2;
-    if f.wides[mid].low as i64 <= code {
+    if f.wides[mid].low <= id {
       low = mid + 1;
     } else {
       high = mid;
     }
   }
-  if low > 0 && f.wides[low - 1].high as i64 >= code { f.wides[low - 1].width } else { f.other }
+  if low > 0 && f.wides[low - 1].high >= id { f.wides[low - 1].width } else { f.other }
 }
 
 // The number of the bytes of the code of `f` at `at` in `b`. Two
@@ -1196,20 +1177,7 @@ pub function (f: Font) length_at(b: [u8], at: i32): i32 {
   if f.direct && left >= 4 && b[at] >> 2u8 == 54u8 && b[at + 2] >> 2u8 == 55u8 {
     return 4;
   }
-  if f.fixed > 0 {
-    return f.fixed.min(left);
-  }
-  for n in 1..5 {
-    if n <= left {
-      let code = code_of(b[at:at + n]);
-      for s in f.spaces {
-        if s.bytes == n && code >= s.low && code <= s.high {
-          return n;
-        }
-      }
-    }
-  }
-  1
+  f.codes.length_at(b, at)
 }
 
 // The value of the code `code` of `n` bytes in the composite font `f`,
@@ -1222,6 +1190,46 @@ pub function (f: Font) value(n: i32, code: i64): (i32, string) {
   if f.direct && n == 4 {
     return (65536 + ((code >> 16i64) as i32 - 0xd800 << 10) + ((code & 65535i64) as i32 - 0xdc00), "");
   }
-  (if f.direct && code > 0i64 && code < 65536i64 { code as i32 } else { UNKNOWN }, "")
+  if f.direct && code > 0i64 && code < 65536i64 {
+    return (code as i32, "");
+  }
+  f.ids.value(f.id(n, code))
+}
+
+// The bytes of the UTF-16 code of the character `point`.
+function utf16_bytes(point: i32): u8[] {
+  if point < 65536 {
+    return cmap.bytes_of(2, point as i64);
+  }
+  let (high, low) = (0xd800 + (point - 65536 >> 10), 0xdc00 + (point & 1023));
+  cmap.bytes_of(2, high as i64).concat(cmap.bytes_of(2, low as i64))
+}
+
+// The bytes of a code whose identifier has the character `point`.
+function (f: Font) code_by_id(point: i32): u8[] {
+  for id in 1..f.ids.points.len() {
+    if f.ids.points[id] == point {
+      let code = f.codes.code_for(id);
+      if code.len() > 0 {
+        return code;
+      }
+    }
+  }
+  []
+}
+
+// The bytes of a code of `f` whose text is the character `point`, or no
+// bytes for a character that `f` does not have.
+pub function (f: Font) code_for(point: i32): u8[] {
+  if !f.composite {
+    return if let Some(code) = f.values.index_of(point) { [code as u8] } else { [] };
+  }
+  for m in f.maps {
+    let key = m.low + (point - m.last) as i64;
+    if m.before == "" && point >= m.last && key <= m.high {
+      return cmap.bytes_of((key >> 32i64) as i32, key & 4294967295i64);
+    }
+  }
+  if f.direct { utf16_bytes(point) } else { f.code_by_id(point) }
 }
 ```

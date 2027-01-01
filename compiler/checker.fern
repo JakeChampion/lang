@@ -53189,12 +53189,12 @@ function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Ty
     }
   }
   member = s.resolved_member(member, receiver);
-  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: receiver_spelling(receiver) }), ty: ft, known: true }
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft), obj_ty: checked_spelling(receiver) }), ty: ft, known: true }
 }
 
-// The spelling of the type t of a receiver, for the monomorphiser. A declared
-// type parameter has its name. A type with an unknown part has no spelling.
-function receiver_spelling(t: typeinfo.Type): string {
+// The spelling of the checked type t, for the monomorphiser. A declared type
+// parameter has its name. A type with an unknown part has no spelling.
+function checked_spelling(t: typeinfo.Type): string {
   let named = named_tparams(t);
   if type_contains_unknown(named) {
     return "";
@@ -54253,7 +54253,7 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
       sig: callable.sig,
     });
   }
-  ast.StmtVar(ast.StmtVar { ...v, init: init })
+  ast.StmtVar(ast.StmtVar { ...v, init: init, init_ty: checked_spelling(t) })
 }
 
 // annotate_stmt annotates a statement that declares no local.
@@ -61134,6 +61134,14 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       }
     }
   }
+  if let ast.ExprBinary(b) = signed_operand(e) {
+    if settled_number(want) && number_lambda_call(e) {
+      let seeded = lit_seed_lambda_args(signed_operand(e), s, st);
+      if takes_number(e, want, lit_keyed(s, seeded)) {
+        return lit_demand(b.right, want, s, lit_demand(b.left, want, s, seeded));
+      }
+    }
+  }
   if is_float(want) && settled_number(want) && lit_block_arithmetic(e, s) {
     for operand in float_operands(e) {
       st = lit_demand(operand, want, s, st);
@@ -62597,7 +62605,17 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
   if let ast.ExprArray(arr) = e {
     // An open element type, as a generic parameter gives, leaves the join to type an open local.
     let out = if settled_type(wa.elem) { st } else { lit_open_join(arr.elements, s, false, st) };
-    let lead = typed_lead(arr, wa.elem, s, out);
+    let at = s;
+    if settled_number(wa.elem) && arr.elements.any(number_lambda_call) {
+      // The literal result of a lambda argument is open, as for a call with a destination.
+      for el in arr.elements {
+        if number_lambda_call(el) {
+          out = lit_seed_lambda_args(el, s, out);
+        }
+      }
+      at = lit_keyed(s, out);
+    }
+    let lead = typed_lead(arr, wa.elem, at, out);
     if !is_unknown(lead) {
       out = lit_lead_reads(arr, s, out);
     }
@@ -62638,6 +62656,33 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
   lit_other_demand(e, typeinfo.TypeArray(wa), s, st)
+}
+
+// takes_number is true when each operand of the arithmetic e has the number
+// type want, or is a literal or an open generic call that can take it.
+function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  let operand = signed_operand(e);
+  if let ast.ExprBinary(b) = operand {
+    return ast.gives_integer(b.op) && takes_number(b.left, want, s) && takes_number(b.right, want, s);
+  }
+  let t = check_expr(operand, s);
+  if open_literal_call(operand, s) || numeric_literal_kind(operand) > 0 {
+    return if is_integer(want) { is_integer(t) } else { is_float(t) };
+  }
+  type_eq(t, want)
+}
+
+// number_lambda_call is true for a call with a lambda argument, and for
+// arithmetic on such a call.
+function number_lambda_call(e: ast.Expr): bool {
+  let operand = signed_operand(e);
+  if let ast.ExprBinary(b) = operand {
+    return ast.gives_integer(b.op) && (number_lambda_call(b.left) || number_lambda_call(b.right));
+  }
+  if let ast.ExprCall(c) = operand {
+    return !ast.is_value_block(c) && holds_lambda(c.args);
+  }
+  false
 }
 
 // float_root_at_integer is true when the array literal that the steps of e
