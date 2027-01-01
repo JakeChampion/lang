@@ -795,9 +795,8 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
       names = names.append(n);
     }
   }
-  let nosec: i32[] = [];
   let end = arm64_native.arm64_code_len(p);
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, nosec, -1, end);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(names, a.lab_offs, [], end);
   let dw: elf.DwSections = elf.dw_sections(
     tv, end,
     sym_names, sym_offs, sym_sizes,
@@ -2484,8 +2483,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
     rel_adds = rel_adds.append(le64_at(p.data, off));
   }
   let pa = p.asm;
-  let nosec: i32[] = [];
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa.lab_names, pa.lab_offs, nosec, -1, text_len);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(pa.lab_names, pa.lab_offs, [], text_len);
   let (vals, sizes) = shared_symbol_ranges(names, sym_names, sym_offs, sym_sizes, tv);
   let imp = so_imports(merged);
   let slots: i32[] = [];
@@ -2526,7 +2524,7 @@ function x86_elf_shared(asm: string, words: u8[], names: string[], soname: strin
     rel_adds = rel_adds.append(le64_at(a.rodata, off));
   }
   let end = x86_native.x86_code_len(a);
-  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, 0, end);
+  let (sym_names, sym_offs, sym_sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, a.lab_secs, end);
   let (vals, sizes) = shared_symbol_ranges(names, sym_names, sym_offs, sym_sizes, tv);
   let imp = so_imports(merged);
   let slots: i32[] = [];

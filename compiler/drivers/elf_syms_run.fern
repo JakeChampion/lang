@@ -1,4 +1,5 @@
 import "../elf";
+import "../gas";
 import "../util";
 
 function x86_exit7(): i32[] {
@@ -183,8 +184,9 @@ function main(): i32 {
 
   let ln: string[] = ["main", ".Lloop", "", "helper", "msg", "helper.r"];
   let lo: i32[] = [16, 20, 24, 4, 0, 8];
-  let ls: i32[] = [0, 0, 0, 0, 1, 0];
-  let (got, go2, gs) = elf.elf_func_symbols(ln, lo, ls, 0, 32);
+  let code = gas.TextSection;
+  let ls: gas.Section[] = [code, code, code, code, gas.DataSection, code];
+  let (got, go2, gs) = elf.elf_func_symbols(ln, lo, ls, 32);
   if got.len() != 2 {
     return 40;
   }
@@ -206,12 +208,12 @@ function main(): i32 {
     return 45;
   }
 
-  if elf.elf_func_symbols(ln, lo, ls, -1, 32).0.len() != 3 {
+  if elf.elf_func_symbols(ln, lo, [], 32).0.len() != 3 {
     return 46;
   }
 
   // Equal addresses sort by name. A symbol beyond the end has size zero.
-  let (aliases, alias_offs, alias_sizes) = elf.elf_func_symbols(["z", "a", "last"], [8, 8, 24], [], -1, 20);
+  let (aliases, alias_offs, alias_sizes) = elf.elf_func_symbols(["z", "a", "last"], [8, 8, 24], [], 20);
   if aliases[0] != "a" || aliases[1] != "z" || alias_offs[2] != 24 || alias_sizes[0] != 0 || alias_sizes[1] != 16 || alias_sizes[2] != 0 {
     return 47;
   }
