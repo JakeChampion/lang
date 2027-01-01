@@ -23373,8 +23373,9 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
       if literal_insert(c) && is_unknown(dest) {
         dest = mlit_joined_dest(ast.ExprCall(c), s);
       }
-      let receiver_want = receiver_dest(c, mfa, check_expr(mfa.obj, s), dest, s);
-      let receiver = type_at(mfa.obj, receiver_want, s);
+      let plain = check_expr(mfa.obj, s);
+      let receiver_want = receiver_dest(c, mfa, plain, dest, s);
+      let receiver = if open_variant(mfa.obj, plain, s) { open_variant_type(c, mfa, plain, dest, s) } else { type_at(mfa.obj, receiver_want, s) };
       let receiver_walk = if literal_insert(c) && mlit_is_desugared(mfa.obj) { dest } else { receiver_want };
       out = util.append_diags(out, dest_call_diags(mfa.obj, receiver_walk, s));
       match receiver {
@@ -27417,9 +27418,9 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
     };
     return s.receiver_want(lsig, receiver);
   }
-  let ast.ExprCall(_) = mfa.obj else {
+  if !receives_type(mfa.obj, s) {
     return none;
-  };
+  }
   if let typeinfo.TypeMap(_) = receiver {
     return none;
   }
@@ -27449,20 +27450,32 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
     return none;
   }
   let (names, types) = gc_bind_param(typeref.parse_type_ref(msig.ret_type_name), dest, vars, s.type_names(), [], []);
-  if names.len() == vars.len() && closed_bindings(names, types, s).len() == vars.len() {
+  if binds_each(vars, closed_bindings(names, types, s)) {
     return type_from_ref_subst(rref, names, types, s.type_names());
   }
   let none_bound: string[] = [];
   let no_types: typeinfo.Type[] = [];
   let (own_names, own_types) = if typeinfo.union_name(receiver).len() > 0 { gc_bind_param(rref, receiver, vars, s.type_names(), none_bound, no_types) } else { (none_bound, no_types) };
   let (arg_names, arg_types) = receiver_vars_from_args(c, msig, vars, own_names, own_types, s);
-  if arg_names.len() == vars.len() {
+  if binds_each(vars, arg_names) {
     return type_from_ref_subst(rref, arg_names, arg_types, s.type_names());
   }
-  if names.len() != vars.len() {
+  if !binds_each(vars, names) {
     return none;
   }
   type_from_ref_subst(rref, names, types, s.type_names())
+}
+
+// binds_each is true when names holds each of vars. It can hold more names:
+// `(T) => U` binds the type parameter U of the method too.
+function binds_each(vars: string[], names: string[]): bool {
+  vars.all((v: string): bool => util.has_str(names, v))
+}
+
+// receives_type is true for a receiver that can take its type from the method
+// call: a call, or a variant with no payload, such as `None`.
+function receives_type(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(_) = e { true } else { constructs_variant(e, s) }
 }
 
 // The types that the arguments of the method call c give to the type
@@ -27473,7 +27486,7 @@ function receiver_vars_from_args(c: ast.ExprCall, msig: MethodSig, vars: string[
   }
   for k in 0..c.args.len() {
     let pref = typeref.parse_type_ref(msig.param_type_names[k]);
-    if !type_ref_names_any(pref, vars) {
+    if !type_ref_names_any(pref, vars) || binds_nothing(c.args[k], s) {
       continue;
     }
     let actual = settled_literal_parts(check_expr(c.args[k], s));
@@ -27517,9 +27530,27 @@ function nominal_name(t: typeinfo.Type): string {
   typeinfo.union_name(t)
 }
 
+// open_variant_type is the type of a receiver that constructs a variant and
+// leaves its type open, such as `None`. plain is its own type. The destination
+// gives the type only when the arguments of c do not.
+function open_variant_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, plain: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if !is_unknown(receiver_dest(c, fa, plain, t_unknown("no destination"), s)) {
+    return plain;
+  }
+  let given = receiver_dest(c, fa, plain, dest, s);
+  if type_contains_unknown(given) { plain } else { given }
+}
+
+function open_variant(e: ast.Expr, plain: typeinfo.Type, s: Scope): bool {
+  constructs_variant(e, s) && (binds_nothing(e, s) || type_contains_unknown(plain))
+}
+
 // The type of the receiver of a method call whose result goes to dest.
 function receiver_type_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let plain = check_expr(fa.obj, s);
+  if open_variant(fa.obj, plain, s) {
+    return open_variant_type(c, fa, plain, dest, s);
+  }
   if !open_call(plain) && !mentions_foreign_type_variable(plain, s) {
     return plain;
   }
@@ -54362,7 +54393,13 @@ function any_generic_call_value(es: ast.Expr[], s: Scope): bool {
 
 // variant_ctor_call is true when c makes a value of a variant.
 pub function constructs_variant(e: ast.Expr, s: Scope): bool {
-  if let ast.ExprCall(c) = e { variant_ctor_call(c, s) } else { false }
+  if let ast.ExprCall(c) = e {
+    return variant_ctor_call(c, s);
+  }
+  if let ast.ExprIdent(_) = e {
+    return binds_nothing(e, s);
+  }
+  if let ast.ExprFieldAccess(_) = e { binds_nothing(e, s) } else { false }
 }
 
 function variant_ctor_call(c: ast.ExprCall, s: Scope): bool {
@@ -62361,7 +62398,8 @@ function lit_arithmetic_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
   }
   let open = lit_open_call_arithmetic(e, s);
   let negation = float_operands(e).len() == 1;
-  if settled_number(want) && number_lambda_call(e) && (negation || literal_lambda_args(e, s)) {
+  let each = if number_lambda_call(e) { negation || literal_lambda_args(e, s) } else { open };
+  if settled_number(want) && each {
     // The literal result of a lambda has a group only in the scope of seeded.
     let seeded = lit_seed_lambda_args(e, s, st);
     if !open && !lit_open_call_arithmetic(e, lit_keyed(s, seeded)) {
@@ -64874,12 +64912,12 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   }
   if name.len() == 0 {
     if let typeinfo.TypeStruct(ts) = t {
-      if ts.args.len() > 0 {
+      if ts.args.len() > 0 || binds_nothing(fa.obj, s) {
         name = ts.name;
       }
     }
     if let typeinfo.TypeUnion(tu) = t {
-      if tu.args.len() > 0 {
+      if tu.args.len() > 0 || binds_nothing(fa.obj, s) {
         name = tu.name;
       }
     }
@@ -67038,6 +67076,28 @@ function lit_settled_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope, st:
   out
 }
 
+// lit_receiver_params is pts, the parameter types of c, where a parameter that
+// names a type parameter of a receiver such as `None` is open. Only the
+// arguments give that type parameter its type, so it is no demand on them.
+function lit_receiver_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return pts;
+  };
+  if !binds_nothing(fa.obj, s) {
+    return pts;
+  }
+  let Some(msig) = gcall_method(fa, s) else {
+    return pts;
+  };
+  let vars = typeref.type_str_vars(msig.receiver_type, []);
+  let out: typeinfo.Type[] = [];
+  for i in 0..pts.len() {
+    let open = i < msig.param_type_names.len() && type_ref_names_any(typeref.parse_type_ref(msig.param_type_names[i]), vars);
+    out = out.append(if open { t_unknown("open receiver") } else { pts[i] });
+  }
+  out
+}
+
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
   out = lit_free_lambda_args(ast.ExprCall(c), s, out);
@@ -67052,7 +67112,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
   if demand || payload.len() > 0 {
-    pts = lit_settled_params(s.call_param_types(c), c, s, out);
+    pts = lit_receiver_params(lit_settled_params(s.call_param_types(c), c, s, out), c, s);
     if pts.len() == 0 {
       pts = payload;
     }
