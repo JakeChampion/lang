@@ -318,10 +318,22 @@ func (c *checker) markLetJoins(e ast.Expr) {
 }
 
 // markReadJoins is markLetJoins for the array or tuple literal e that a read
-// takes a part of. The place of the read decides the type of the join.
-func (c *checker) markReadJoins(e ast.Expr) {
+// takes a part of. The place of the read decides the type of the join. A local
+// that holds an open generic call does not take its type from such a read.
+func (c *checker) markReadJoins(e ast.Expr, s *scope) {
 	switch e.(type) {
 	case *ast.ArrayLit, *ast.TupleLit:
+	default:
+		return
+	}
+	calls := false
+	ast.Walk(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && c.openGenericCalls[s.lookupVarDecl(id.Name)] != nil {
+			calls = true
+		}
+		return !calls
+	})
+	if !calls {
 		c.markLetJoins(e)
 	}
 }
