@@ -367,6 +367,47 @@ function test_a_drag_moves_the_scrollback(): test.TestOutcome {
   ])
 }
 
+// The text of the first row of the view.
+function top_line(a: control.App): string {
+  let Some(s) = a.session else {
+    return "";
+  };
+  s.term.screen.history_text(s.term.screen.history.count - a.back)
+}
+
+// Output of the program does not move the lines of the scrollback in view,
+// and a drag that started before the output goes on from them.
+function test_output_holds_the_scrollback(): test.TestOutcome {
+  let r = started("stty -echo; seq 1 60; read x; seq 61 64; sleep 30");
+  r = until_row(r, "60");
+  r = after(r, android.Vsync(0i64));
+  let ch = r.app.painter.m.ch as f32;
+  r = after(r, android.Touch(0, 100.0f32, 100.0f32));
+  r = after(r, android.Touch(2, 100.0f32, 100.0f32 + 3.0f32 * ch));
+  r = after(r, android.Vsync(0i64));
+  let before = top_line(r.app);
+  let posts = count(r.log, "post");
+  let sent = if let Some(s) = r.app.session { s.write("\n".as_bytes()).is_ok() } else { false };
+  r = until_row(r, "64");
+  r = after(r, android.Vsync(0i64));
+  let (back, held) = (r.app.back, top_line(r.app));
+  let more = count(r.log, "post");
+  r = after(r, android.Touch(2, 100.0f32, 100.0f32 + 4.0f32 * ch));
+  let next = r.app.back;
+  r = after(r, android.Vsync(0i64));
+  let moved = count(r.log, "post");
+  let status = closed(r, "held");
+  all_of([
+    yes("the program got its line", sent),
+    test.assert_eq(held, before),
+    same("the offset goes up by the new lines", back, 7),
+    same("the window keeps its picture", more, posts),
+    same("the drag goes on from the same line", next, 8),
+    same("the drag shows a new picture", moved, posts + 1),
+    same("the status", status, 129),
+  ])
+}
+
 function test_the_back_key(): test.TestOutcome {
   let r = started("read x; sleep 30");
   r = key(r, keys.BACK, 0, 0);
@@ -602,6 +643,7 @@ function main(): i32 {
   r = r.it("the keyboard of the system", test_the_keyboard_of_the_system);
   r = r.it("a tap shows the keyboard", test_a_tap_shows_the_keyboard);
   r = r.it("a drag moves the scrollback", test_a_drag_moves_the_scrollback);
+  r = r.it("output holds the scrollback", test_output_holds_the_scrollback);
   r = r.it("the back key", test_the_back_key);
   r = r.it("the insets change the size", test_the_insets_change_the_size);
   r = r.it("the end of the program", test_the_end_of_the_program);

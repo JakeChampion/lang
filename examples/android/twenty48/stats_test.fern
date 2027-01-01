@@ -1,0 +1,80 @@
+// The record, the modes and the files of Fern 2048, on the host.
+import "std/filesystem";
+import "std/string";
+import "std/test";
+import "../save";
+import "./board";
+import "./modes";
+import "./stats";
+
+function ended(cells: i32[], score: i32, moves: i32): board.Game {
+  let g = board.new_game(5, board.side(cells));
+  board.Game { ...g, now: board.Position { ...g.now, cells: cells, score: score, moves: moves } }
+}
+
+function test_counts(): test.TestOutcome {
+  let s = stats.counted(stats.none(), ended([8, 0, 0, 0, 0, 0, 0, 0, 0], 2000, 90));
+  s = stats.counted(s, ended([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4000, 200));
+  s = stats.counted(s, ended([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, 3));
+  test.assert_eq(f"{s.games} {s.wins} {s.moves} {s.tile} {stats.win_percent(s)} {stats.win_percent(stats.none())}", "2 1 290 9 50 0")
+}
+
+function test_file(): test.TestOutcome {
+  let s = stats.Stats { games: 12, wins: 3, moves: 4100, tile: 11 };
+  let t = stats.parse(stats.text(s));
+  let bad = stats.parse("games x\nwins -4\ntile 7\n");
+  test.assert_eq(f"{t.games} {t.wins} {t.moves} {t.tile} {bad.games} {bad.wins} {bad.moves} {bad.tile} {stats.parse("tile 40\n").tile}", "12 3 4100 11 0 0 0 7 0")
+}
+
+function test_settings(): test.TestOutcome {
+  let out = "";
+  for text in ["", "sound off\n", "sound on\n", modes.settings_text(false, modes.LARGE), "sound on\nmode 9\n"] {
+    let (sound, mode) = modes.parse_settings(text);
+    out += f"{sound} {mode}, ";
+  }
+  test.assert_eq(out, "true 1, false 1, true 1, false 2, true 1, ")
+}
+
+function test_days(): test.TestOutcome {
+  // Each day of some years has its own seed, and the seed is not negative.
+  let seen: i64[] = [];
+  let bad = 0;
+  for day in 20000..21000 {
+    let seed = modes.daily_seed(day);
+    for s in seen {
+      if s == seed {
+        bad += 1;
+      }
+    }
+    if seed < 0 {
+      bad += 1;
+    }
+    seen = seen.append(seed);
+  }
+  let text = modes.daily_text(20819, [900, 40]);
+  test.assert_eq(f"{bad} {modes.daily_day(text)} {modes.daily_day("900\n")}", "0 20819 -1")
+}
+
+function test_save(): test.TestOutcome {
+  // A write replaces the whole file, and it leaves no second file.
+  let Ok(dir) = filesystem.make_temporary_directory("fern-save") else {
+    return test.assert_eq("no directory", "");
+  };
+  let path = dir + "/game";
+  save.write(path, "a long text\n");
+  save.write(path, "short\n");
+  let text = filesystem.read(path).unwrap_or("none");
+  let names = filesystem.entries(dir).unwrap_or([]).join(" ");
+  let removed = filesystem.remove_tree(dir);
+  test.assert_eq(text.trim() + " " + names, "short game")
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 record");
+  r = r.it("the counts", test_counts);
+  r = r.it("the file of the record", test_file);
+  r = r.it("the file of the settings", test_settings);
+  r = r.it("the board of the day", test_days);
+  r = r.it("the write of a file", test_save);
+  r.finish()
+}

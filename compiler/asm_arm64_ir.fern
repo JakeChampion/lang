@@ -24,6 +24,7 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
 import "./ssabitfield";
+import "./ssacondop";
 import "./ssastride";
 import "./platforms";
 import "std/builder";
@@ -5154,12 +5155,17 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
   if reg_of[ins.result] == -1 {
     return s;
   }
-  let a = ssa_select_operand(reg_of, ins.args[1], "x5", s);
-  s = ssa_select_load(reg_of, ins.args[1], a, s);
-  let b = ssa_select_operand(reg_of, ins.args[2], "x6", s);
-  s = ssa_select_load(reg_of, ins.args[2], b, s);
+  let form = ssa.select_form(ins);
+  if form.flip {
+    cc = arm64_native.cond_not(cc);
+  }
+  let a = ssa_select_operand(reg_of, form.kept, "x5", s);
+  s = ssa_select_load(reg_of, form.kept, a, s);
+  let b = ssa_select_operand(reg_of, form.worked, "x6", s);
+  s = ssa_select_load(reg_of, form.worked, b, s);
   let d = ssa_dst(reg_of, ins.result);
-  s = s.write("    csel " + d + ", " + a + ", " + b + ", " + arm64_native.cond_name(cc) + "\n");
+  let op = match form.op { ssa.PlainSelect => "csel ", ssa.IncSelect => "csinc ", ssa.InvSelect => "csinv ", ssa.NegSelect => "csneg " };
+  s = s.write("    " + op + d + ", " + a + ", " + b + ", " + arm64_native.cond_name(cc) + "\n");
   ssa_store(reg_of, ins.result, d, s)
 }
 
@@ -5257,7 +5263,11 @@ function ssa_carry(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore
   ssa_carry_set(ins, reg_of, s)
 }
 
+// The register of a select operand. The value -1 is zero.
 function ssa_select_operand(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): string {
+  if v < 0 {
+    return "xzr";
+  }
   if ssa_in_x(reg_of, v) {
     return ssa_reg(reg_of[v]);
   }
@@ -6956,7 +6966,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let chosen = ssaprepare.with_selects(certified);
-  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: ssabitfield.fields(chosen.formed.f) } };
+  let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: ssacondop.folded(ssabitfield.fields(chosen.formed.f)) } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);
   let entry = ircore.release_entry(r, platforms.Arm64Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_arm64(prepared, label_name, entry, context, s);
@@ -8814,13 +8824,9 @@ function emit_ccallv_shim_arm64(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    ldp x" + util.i32_to_string(2 * i) + ", x" + util.i32_to_string(2 * i + 1) + ", [x10, #" + off + "]\n");
     s = s.write("    ldp d" + util.i32_to_string(2 * i) + ", d" + util.i32_to_string(2 * i + 1) + ", [x11, #" + off + "]\n");
   }
-  // Integers 8 to 15 go on the stack, in the order of the arguments.
-  s = s.write("    sub sp, sp, #64\n");
-  for i in 0..4 {
-    let off = util.i32_to_string(16 * i);
-    s = s.write("    ldp x12, x13, [x10, #" + util.i32_to_string(64 + 16 * i) + "]\n    stp x12, x13, [sp, #" + off + "]\n");
-  }
-  s = s.write("    ldr x12, [x29, #64]\n    cmp w12, #3\n    b.ne .Lfern_ccallv_call\n    ldr x8, [x11, #64]\n.Lfern_ccallv_call:\n");
+  s = s.write("    ldr w12, [x29, #64]\n    lsr w13, w12, #8\n    add x14, x13, #1\n    lsr x14, x14, #1\n    lsl x14, x14, #4\n    mov x15, sp\n    sub x15, x15, x14\n    mov sp, x15\n    add x10, x10, #64\n");
+  s = s.write(".Lfern_ccallv_word:\n    cbz x13, .Lfern_ccallv_regs\n    sub x13, x13, #1\n    ldr x14, [x10, x13, lsl #3]\n    str x14, [x15, x13, lsl #3]\n    b .Lfern_ccallv_word\n.Lfern_ccallv_regs:\n");
+  s = s.write("    and w12, w12, #255\n    cmp w12, #3\n    b.ne .Lfern_ccallv_call\n    ldr x8, [x11, #64]\n.Lfern_ccallv_call:\n");
   if s.shared {
     s = s.write(busy_give_arm64());
   }
@@ -8828,7 +8834,7 @@ function emit_ccallv_shim_arm64(s: asmcore.EmitState): asmcore.EmitState {
   if s.shared {
     s = s.write(busy_take_arm64());
   }
-  s = s.write("    ldr x10, [x29, #64]\n    cmp w10, #1\n    b.ne .Lfern_ccallv_f64\n    fmov w0, s0\n    b .Lfern_ccallv_done\n");
+  s = s.write("    ldrb w10, [x29, #64]\n    cmp w10, #1\n    b.ne .Lfern_ccallv_f64\n    fmov w0, s0\n    b .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_f64:\n    cmp w10, #2\n    b.ne .Lfern_ccallv_struct\n    fmov x0, d0\n    b .Lfern_ccallv_done\n");
   s = s.write(".Lfern_ccallv_struct:\n    cmp w10, #3\n    b.ne .Lfern_ccallv_done\n    ldr x11, [x29, #48]\n");
   s = s.write("    stp x0, x1, [x11]\n    stp d0, d1, [x11, #16]\n    stp d2, d3, [x11, #32]\n");
