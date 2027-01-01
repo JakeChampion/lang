@@ -2,6 +2,7 @@
 // its three memories. draw.fern makes the lines from them.
 import "../block";
 import "../fine";
+import "../gun";
 import "./state";
 
 function get(g: block.Block, word: i32): i32 {
@@ -186,9 +187,27 @@ pub function write(g: block.Block, r: i32, v: i32): () {
 
 // Keeps the place of the display for the registers 213C and 213D.
 pub function latch(g: block.Block): () {
-  set(g, state.H_LATCH, get(g, state.H) / 4);
+  latched(g, get(g, state.H) / 4);
+}
+
+function latched(g: block.Block, h: i32): () {
+  set(g, state.H_LATCH, h);
   set(g, state.V_LATCH, get(g, state.LINE));
   set(g, state.LATCHED, 0x40);
+}
+
+// The dots from the start of a line to its first pixel, and those that the
+// light gun is late.
+const GUN_LATE: i32 = 22 + 18;
+
+// The light gun sees the line that starts, and keeps its place. A game asks
+// the person to shoot at the middle first, so it knows how late the gun is.
+pub function pointed(g: block.Block): () {
+  let w = get(g, state.GUN);
+  let above = if rows(g) == 239 { 8 } else { 1 };
+  if gun.on_picture(w) && get(g, state.LINE) == gun.y(w) + above && !dark(g) {
+    latched(g, gun.x(w) + GUN_LATE);
+  }
 }
 
 // The two halves of a place, one at each read. `bit` is the bit of the

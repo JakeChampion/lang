@@ -34,7 +34,9 @@ pub function is_empty(p: Plan): bool {
 // module calls, so the types of its signature keep their layout.
 pub struct Member { name: string, f: ssasem.Func, live: bool, bodyless: bool, outside: bool }
 
-struct Scan { types: semtypes.TypeIndex, words: semrecords.Field[], why: string[], records: semrecords.Records, enums: semrecords.Enums }
+// `dyns` has the `dyn` types that the scan met. Each function has the same
+// concrete types for one of them, so the scan reads them one time.
+struct Scan { types: semtypes.TypeIndex, words: semrecords.Field[], why: string[], records: semrecords.Records, enums: semrecords.Enums, dyns: semtypes.TypeIndex }
 
 function word(t: typeinfo.Type): bool {
   ssasem.is_i32(t) || ssasem.is_u32(t) || ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t)
@@ -170,8 +172,13 @@ function scan_body(own s: Scan, b: Member, local: util.NameIndex, foreign: util.
     s = kept_keys(s, t);
   }
   for d in f.dyns {
+    if s.dyns.has(d.ty) {
+      continue;
+    }
+    s = Scan { ...s, dyns: semtypes.with_type(s.dyns, d.ty) };
+    let why = "a value of " + typeinfo.spelling(d.ty);
     for t in d.concretes {
-      s = kept(s, t, "a value of " + typeinfo.spelling(d.ty));
+      s = kept(s, t, why);
     }
   }
   for c in f.calls.list {
@@ -267,7 +274,7 @@ function kept_apart(own s: Scan, p: Plan): Scan {
 
 // The newtypes of the module whose schemas are `records` and `enums`.
 pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[]): Plan {
-  let s = Scan { types: semtypes.no_types(), words: [], why: [], records: records, enums: enums };
+  let s = Scan { types: semtypes.no_types(), words: [], why: [], records: records, enums: enums, dyns: semtypes.no_types() };
   for r in records.list {
     if candidate(r, finalizers) {
       s = Scan { ...s, types: semtypes.with_type(s.types, r.ty), words: s.words.append(r.fields[0]), why: s.why.append("") };

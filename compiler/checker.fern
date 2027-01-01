@@ -8642,16 +8642,18 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
 }
 
 // widen_literal_bindings gives each type parameter that an earlier integer
-// literal bound the wider type of the two literals.
+// literal bound, in an argument or in the receiver, the wider type of the two
+// literals.
 function widen_literal_bindings(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[], tn: TypeNames, w: ArgWalk, types: typeinfo.Type[]): typeinfo.Type[] {
-  if !w.tiers.any((t: i32) => t == INT_LITERAL_TIER) {
+  if !w.tiers.any((t: i32) => t == INT_LITERAL_TIER) && !w.types.any(is_poly_int) {
     return types;
   }
   let (ns, ts) = gc_bind_param(r, at, tparams, tn, [], []);
   for j in 0..ns.len() {
     let k = util.index_of_str(w.names, ns[j]);
-    if k >= 0 && w.tiers[k] == INT_LITERAL_TIER {
-      types = types.with(k, wider_literal(types[k], ts[j]));
+    if k >= 0 && (w.tiers[k] == INT_LITERAL_TIER || is_poly_int(w.types[k])) {
+      let bound = if is_poly_int(w.types[k]) { w.types[k] } else { types[k] };
+      types = types.with(k, wider_literal(bound, ts[j]));
     }
   }
   types
@@ -33927,27 +33929,37 @@ function lu_cell_content(e: ast.Expr): string {
   ""
 }
 
-// The new values of a field value `name.f.append(v)` in a self-update
-// `T { ...name, f: name.f.append(v) }`, when no new value reads `name`. The
-// literal replaces the field that the update reads, so the result holds the
-// new values only.
+// The new values of a field value `name.f.append(v)`, or of a chain of such
+// updates, in a literal `T { ...name, f: name.f.append(v) }`, when no new
+// value reads `name`. The literal replaces the field that the update reads,
+// so the result holds the new values only.
 function lu_field_update_parts(fx: LuFn, sl: ast.ExprStructLit, v: ast.Expr, name: string): Option[ast.Expr[]] {
   let Some(u) = lu_builtin_update(fx, v) else {
     return None;
   };
-  let ast.ExprFieldAccess(fa) = u.recv else {
+  let parts = u.values;
+  let recv = u.recv;
+  let inner = lu_builtin_update(fx, recv);
+  while inner.is_some() {
+    if let Some(more) = inner {
+      parts = parts.concat(more.values);
+      recv = more.recv;
+    }
+    inner = lu_builtin_update(fx, recv);
+  }
+  let ast.ExprFieldAccess(fa) = recv else {
     return None;
   };
   let ast.ExprIdent(root) = fa.obj else {
     return None;
   };
-  if root.name != name || lu_read_again(u.values, root) {
+  if root.name != name || lu_read_again(parts, root) {
     return None;
   }
   for i in 0..sl.field_names.len() {
     let fv = sl.field_values[i];
     if sl.field_names[i] == fa.field && ast.expr_line(fv) == ast.expr_line(v) && ast.expr_col(fv) == ast.expr_col(v) {
-      return Some(u.values);
+      return Some(parts);
     }
   }
   None
@@ -37172,10 +37184,14 @@ function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): bool {
 // A struct literal with a base takes its base and the names that it sets.
 // Each must be an owned name at its last use, or the base is a field path
 // that lu_path_spread_taken admits. Each other field value that can hold a
-// handle must be fresh or an unpack.
+// handle must be owned, or an update of the field that it replaces.
 function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: string[]): bool {
+  let base = lit_base_name(sl);
   for v in lu_handle_values(fx, sl) {
-    if !lu_fresh_value(fx, v) && !lu_unpack_expr(fx, v) && !lu_owned_last(fx, v, seen) {
+    if lu_owned_last(fx, v, seen) {
+      continue;
+    }
+    if !lu_parts_owned(fx, base, lu_field_update_parts(fx, sl, v, base).unwrap_or([v]), seen) {
       return false;
     }
   }
@@ -58161,7 +58177,7 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     return (parts[0], next, true);
   }
   // A literal part never settles an open call beside it (#20655).
-  if !lit_composite(c.args[p]) && !is_struct_lit(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
+  if !is_struct_lit(c.args[p]) && !lit_whole_literal(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(c.args[p], s, st);
@@ -68738,7 +68754,7 @@ function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
 // holds_wide_part takes. The call joins that part with the same part of each
 // other argument. lit_joins_args does this for the receiver of a method.
 function wide_part_call(c: ast.ExprCall): bool {
-  if let ast.ExprIdent(_) = c.callee { c.args.any(holds_wide_part) } else { false }
+  if let ast.ExprIdent(_) = c.callee { c.args.any(reaches_wide_part) } else { false }
 }
 
 // holds_wide_part is true when a part of the composite or variant literal e
@@ -68757,18 +68773,29 @@ function composite_or_payloads(e: ast.Expr): ast.Expr[] {
 }
 
 // reaches_wide_part is true when the value e holds_wide_part, or comes from a
-// call on such a value, such as `id(Some(5000000000))`.
+// call, a field or an index that reads such a value, such as
+// `id(Some(5000000000))` or `Box { v: Some(5000000000) }.v`.
 function reaches_wide_part(e: ast.Expr): bool {
-  if holds_wide_part(e) {
-    return true;
-  }
-  let ast.ExprCall(c) = e else {
-    return false;
-  };
-  if let ast.ExprFieldAccess(fa) = c.callee {
+  if let ast.ExprFieldAccess(fa) = e {
     return reaches_wide_part(fa.obj);
   }
-  !ast.is_value_block(c) && c.args.any(reaches_wide_part)
+  if let ast.ExprIndex(ix) = e {
+    return reaches_wide_part(ix.array);
+  }
+  let parts = composite_parts(e);
+  if let ast.ExprCall(c) = e {
+    if ast.is_value_block(c) {
+      return false;
+    }
+    if !variant_value(e) {
+      if let ast.ExprFieldAccess(fa) = c.callee {
+        return reaches_wide_part(fa.obj);
+      }
+      return c.args.any(reaches_wide_part);
+    }
+    parts = c.args;
+  }
+  parts.any((part: ast.Expr) => wide_int_tree(part) || reaches_wide_part(part))
 }
 
 function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {

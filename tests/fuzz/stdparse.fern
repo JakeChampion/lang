@@ -73,6 +73,7 @@ import "std/zip";
 import "std/zstd";
 import "../stdlib/page_checks";
 import "../stdlib/typeset_vectors";
+import "./wireguard";
 
 // Feeds a file to one network-facing parser of the standard library: the
 // HTTP/1 request framer and its chunked-body decoder, the HTTP/2 frame reader
@@ -2605,7 +2606,7 @@ function svg_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|tiles|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|tiles|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset|wireguard|wireguard-config FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2748,6 +2749,14 @@ function main(): i32 {
   }
   if av[1] == "icc" {
     print(icc_summary(raw));
+    return 0;
+  }
+  if av[1] == "wireguard" {
+    print(wireguard.summary(raw));
+    return 0;
+  }
+  if av[1] == "wireguard-config" {
+    print(wireguard.config_summary(raw));
     return 0;
   }
   if av[1] == "png" {

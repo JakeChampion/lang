@@ -14,12 +14,15 @@ import "std/zip";
 import "../arcade";
 import "../compose";
 import "../look";
+import "./block";
 import "./console";
 import "./control";
 import "./demo";
 import "./free";
+import "./gun";
 import "./keys";
 import "./mem";
+import "./nes/state" as nes_state;
 import "./panel";
 import "./party";
 import "./testrom";
@@ -514,7 +517,7 @@ function test_settings(): test.TestOutcome {
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
   let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
-  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0|tilt 0| 0 0 false 2 0 true 0")
+  test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0|tilt 0|gun 0| 0 0 false 2 0 true 0")
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -829,6 +832,41 @@ function test_sensor(): test.TestOutcome {
   s = frames(at(control.App { ...s, tilt: 1 }, android.Resume), 3, 3);
   defer free_machine(s);
   test.assert_eq(got + level(s) + l.senses.get(), "33344 10 33120 101")
+}
+
+// A finger on the picture points the light gun and pulls its trigger. The
+// trigger stays down for some frames after a short tap. The setting LIGHT GUN
+// takes the gun away.
+function test_gun(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let word = (t: control.App): string => {
+    let Some(console.Nes(m)) = t.machine else {
+      return "none";
+    };
+    let w = block.get(m.g, nes_state.GUN);
+    (if w == gun.NONE { "off" } else if gun.on_picture(w) { gun.x(w).to_string() + "/" + gun.y(w).to_string() } else { "away" }) + (if gun.fires(w) { "! " } else { " " })
+  };
+  let s = frames(control.imported(shown(f, l), "duck.nes", testrom.nes(0, 0, 1, "4C00E0", "40")), 0, 2);
+  let got = word(s);
+  s = frames(control.App { ...s, gun: true }, 2, 1);
+  got += word(s);
+  let r = panel.layout_for(W, H, s.top, panel.face(s.machine)).lcd;
+  let x = (r.x + r.w / 2) as f32;
+  let y = (r.y + r.h / 4) as f32;
+  s = fingers(fingers(s, l, 0, [x, y]), l, 1, []);
+  s = frames(s, 3, 1);
+  got += word(s);
+  s = frames(s, 4, 6);
+  got += word(s);
+  s = frames(fingers(s, l, 0, [x + (r.w / 4) as f32, y]), 10, 12);
+  got += word(s);
+  s = frames(fingers(s, l, 1, []), 22, 1);
+  got += word(s);
+  s = frames(control.App { ...s, gun: false }, 23, 1);
+  defer free_machine(s);
+  test.assert_eq(got + word(s), "off away 128/60! 128/60 192/60! 192/60 off ")
 }
 
 // Each page fits a wide window, and a finger finds the buttons there.
@@ -1451,6 +1489,7 @@ function main(): i32 {
   r = r.it("the vibration and the turn of the screen", test_vibration_and_turn);
   r = r.it("the motor of a cartridge", test_motor);
   r = r.it("the sensor of a cartridge", test_sensor);
+  r = r.it("the light gun", test_gun);
   r = r.it("a wide window", test_wide_window);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);

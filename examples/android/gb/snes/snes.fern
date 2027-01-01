@@ -5,6 +5,7 @@ import "std/hash/crc32";
 import "std/array";
 import "../block";
 import "../fine";
+import "../gun";
 import "./bus";
 import "./cart";
 import "./cpu";
@@ -62,7 +63,27 @@ pub function release(m: Machine): () {
 // bit 15 to the bit 4, they are B, Y, Select, Start, up, down, left,
 // right, A, X, L and R.
 pub function press(m: Machine, keys: i32, two: i32): () {
-  block.set(m.g, state.KEYS, keys | two << 16);
+  let second = if block.get(m.g, state.GUN) == gun.NONE { two } else { gun_bits(m.g, keys) };
+  block.set(m.g, state.KEYS, keys | second << 16);
+}
+
+// The bits of the light gun: the trigger, the button of the cursor, the
+// fast fire, the pause, and a point past the picture. Select and Start of
+// the first pad are the cursor and the pause. The low byte tells that a gun
+// is in the port.
+function gun_bits(g: block.Block, keys: i32): i32 {
+  let w = block.get(g, state.GUN);
+  let fire = if gun.fires(w) { 0x8000 } else { 0 };
+  let past = if gun.on_picture(w) { 0 } else { 0x0200 };
+  fire | (keys & 0x2000) << 1 | keys & 0x1000 | past | 0xFF
+}
+
+// The light gun in the second port, in the form of gun.fern.
+pub function point(m: Machine, word: i32): () {
+  if word != block.get(m.g, state.GUN) {
+    block.set(m.g, state.GUN, word);
+    press(m, block.get(m.g, state.KEYS) & 0xFFFF, 0);
+  }
 }
 
 // The time of the main clock, in ticks.
@@ -228,12 +249,14 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   }
   let rate = block.get(m.g, dsp.RATE);
   let whole = block.get(m.g, state.WHOLE);
+  let gun = block.get(m.g, state.GUN);
   block.put(m.g, 0, bytes[0:state.ROM]);
   if two {
     block.put(m.g, block.get(m.g, state.OTHER), bytes[state.ROM:]);
   }
   block.set(m.g, dsp.RATE, rate);
   block.set(m.g, state.WHOLE, whole);
+  block.set(m.g, state.GUN, gun);
   fine.clear(ppu.fine_of(m.g));
   block.set(m.g, state.RAM_DIRTY, 1);
   true

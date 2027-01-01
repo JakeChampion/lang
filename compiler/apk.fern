@@ -195,6 +195,7 @@ pub function service_kinds(): ServiceKind[] {
     ServiceKind { superclass: "android.inputmethodservice.InputMethodService", foreground: false, permission: "android.permission.BIND_INPUT_METHOD", action: "android.view.InputMethod", exported: true, meta: "android.view.im", xml: "method", root: "input-method", icon: "" },
     ServiceKind { superclass: CARD_SERVICE, foreground: false, permission: "android.permission.BIND_NFC_SERVICE", action: "android.nfc.cardemulation.action.HOST_APDU_SERVICE", exported: true, meta: "android.nfc.cardemulation.host_apdu_service", xml: CARD_XML, root: "host-apdu-service", icon: "" },
     ServiceKind { superclass: "android.accessibilityservice.AccessibilityService", foreground: false, permission: "android.permission.BIND_ACCESSIBILITY_SERVICE", action: "android.accessibilityservice.AccessibilityService", exported: true, meta: "android.accessibilityservice", xml: ACCESS_XML, root: "accessibility-service", icon: "" },
+    ServiceKind { superclass: "android.net.VpnService", foreground: false, permission: "android.permission.BIND_VPN_SERVICE", action: "android.net.VpnService", exported: false, meta: "", xml: "", root: "", icon: "" },
     ServiceKind { superclass: "android.app.job.JobService", foreground: false, permission: "android.permission.BIND_JOB_SERVICE", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
   ]
 }

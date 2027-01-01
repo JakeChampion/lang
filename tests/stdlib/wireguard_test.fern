@@ -1,0 +1,590 @@
+import "std/array";
+import "std/crypto/x25519";
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/test";
+import "std/wireguard";
+
+// The messages of a separate implementation in Python, with hashlib and
+// cryptography. It has the same keys, indexes and times as the device here.
+
+const FIRST: string = "0100000044333211183b6f96b072c3b25ef3ed51da0b1b035897dcefaabf8f53f5f86ad7ffc3a4741fd36f07e462c9f02baab20e1dd65d7f186b3ff5dc2fb4bf74a9fb913b5a3051017c84132e41ea981c021fecb1e04d1d994403e961ee92c803daf2331148ebbf70dc001010db27b13585ee089b4391c317fe117e5c24ba9d34c618ba00000000000000000000000000000000";
+
+const ANSWER: string = "02000000feca00004433321169a81199da3f979e5a0364d0efb362ee5791372540917607ac2376802438f8435c793cb30a58afddcbabe83fb499e0fe9a4df4f0cbc8ff7a9f97d28b69692ffa00000000000000000000000000000000";
+
+const DATA_OUT: string = "04000000feca000000000000000000001a0388c62c263c04c91bb14c54cc1b782ade36d2565155f66a9472dfa1dca9af1fdc6c7e11df15909aeda0a2369d9033";
+
+const DATA_IN: string = "04000000443332110000000000000000f51a07e52310d030a9bb38e5607c9497e37d798322b1434c37aaa3bbcdadc1e645b6b27b7d8b1565d33e10c2a7722252";
+
+const EMPTY_IN: string = "04000000443332110100000000000000dea5fdde2a759896f7669369225a9ca3";
+
+const COOKIE_IN: string = "03000000443332113c41464b50555a5f64696e73787d82878c91969ba0a5aaaf319c2511a660315fba0b9cf9b214ef01cd6b2f5d78dcde421b62531efafcfd62";
+
+const SECOND: string = "010000004433021169a81199da3f979e5a0364d0efb362ee5791372540917607ac2376802438f84372145866ae7e6ca2cefcd9d3f3ff70ba8d911546d965b29fd23e1eafa396f3700620fef834725ce55c06bc9680e93d2cfef53a495a22c8dcac6b8d72bb0b9bd2e683b51e8224111c8b2eb47869484b44ac54ece8e567fc63f1a0b75502e8729d854fe9b433404567e70357fa";
+
+const THEIR_FIRST: string = "01000000efbe000069a81199da3f979e5a0364d0efb362ee5791372540917607ac2376802438f84375c8cec4a2fac77748ed700634a9f29b71568141fd8e037e6f3b44f917c42c566f62205e14de2c5e36ab2c367187248e7b8c906cd26363c79ed5956622f8bd5717eb4343d8f7d5fb97d16e8efb79e6fa14956cc4e62ea3026996522100000000000000000000000000000000";
+
+const OUR_ANSWER: string = "0200000044333211efbe0000183b6f96b072c3b25ef3ed51da0b1b035897dcefaabf8f53f5f86ad7ffc3a4744afb40ccdf12bddf065d5c6138105a39e0926b801de6616b232b5a340b7ab27800000000000000000000000000000000";
+
+const THEIR_DATA: string = "04000000443332110000000000000000ba4e443b3497dd9be32242e557bb340da645285e6fe5039a67d1b3d8dee1b76527bf152540867517f8b54c843a54a998";
+
+const OUR_DATA: string = "04000000efbe000000000000000000003a4a2ce07633da6af593a021332136ea5ba3865f63c63582db28fa71f72b910589708bd68c9c3ecf18efecfdf1f1eb9d";
+
+const OUR_COOKIE: string = "03000000efbe00003c41464b50555a5f64696e73787d82878c91969ba0a5aaaf4b4a9d8cca5ffafb7785d07942bd68732d2e7fdf92285fd7d33d394d0fd83806";
+
+const THEIR_SECOND: string = "01000000efbe000069a81199da3f979e5a0364d0efb362ee5791372540917607ac2376802438f84375c8cec4a2fac77748ed700634a9f29b71568141fd8e037e6f3b44f917c42c566f62205e14de2c5e36ab2c367187248e7b8c906cd26363c79ee556a6ede3782da5eef712f0998a50f0d72592165671e9f5425dab23f6b47e5af03d28cd62b9a0cf2d70492c1d2e966f4cbe99";
+
+const WALL: i64 = 1700000000123;
+
+const MTU: i32 = 1420;
+
+function fill(first: i32, n: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..n {
+    out = out.append((first + 5 * i) as u8);
+  }
+  out
+}
+
+// An address of a peer: the bytes of an IPv4 address and of a port.
+function here(): u8[] {
+  [192u8, 0u8, 2u8, 1u8, 0xcau8, 0x6cu8]
+}
+
+function there(): u8[] {
+  [192u8, 0u8, 2u8, 2u8, 0xcau8, 0x6cu8]
+}
+
+function public(key: [u8]): u8[] {
+  match x25519.public_key(key) {
+    Ok(p) => p,
+    Err(_) => [],
+  }
+}
+
+function bytes(text: string): u8[] {
+  match hex.decode(text) {
+    Ok(b) => b,
+    Err(_) => [],
+  }
+}
+
+function v4(a: u8, b: u8, c: u8, d: u8, bits: i32): wireguard.Network {
+  wireguard.Network { address: [a, b, c, d], bits: bits }
+}
+
+function v6(first: u8, last: u8, bits: i32): wireguard.Network {
+  wireguard.Network { address: [first].concat(zeros(14)).append(last), bits: bits }
+}
+
+// The device of the recorded messages, with the bytes that it takes in place
+// of random ones.
+function recorded(random: u8[]): wireguard.Device {
+  let p = wireguard.Peer { ...wireguard.peer(public(fill(77, 32)), there()), shared: fill(150, 32) };
+  made(fill(1, 32), [p], 0).with_random([0x44u8, 0x33u8, 0x22u8, 0x11u8].concat(random))
+}
+
+function made(key: u8[], peers: wireguard.Peer[], now: i64): wireguard.Device {
+  match wireguard.device(key, peers, MTU, now, WALL + now) {
+    Ok(d) => d,
+    Err(e) => {
+      eprint(e.message());
+      exit(1);
+      made(key, peers, now)
+    },
+  }
+}
+
+function packet(from: i32, to: i32, text: string): u8[] {
+  let body = text.as_bytes();
+  let n = 20 + body.len();
+  let head = [0x45u8, 0u8, (n >> 8) as u8, (n & 255) as u8, 0u8, 7u8, 0u8, 0u8, 64u8, 17u8, 0u8, 0u8];
+  head.concat([10u8, 0u8, 0u8, from as u8, 10u8, 0u8, 0u8, to as u8]).concat(body)
+}
+
+function sent(out: wireguard.Output): string[] {
+  out.datagrams.map((d: wireguard.Datagram): string => hex.encode(d.bytes))
+}
+
+function text(out: wireguard.Output): string {
+  match out.packet {
+    Some(p) => hex.encode(p.bytes()),
+    None => f"{out.event}",
+  }
+}
+
+function test_initiator(): test.TestOutcome {
+  let d = recorded(fill(33, 32).concat([0u8, 0u8]));
+  let q = packet(1, 2, "from fern");
+  let (d1, first) = d.send(q, 5);
+  let (d2, second) = d1.receive(there(), bytes(ANSWER), 6);
+  let (d3, third) = d2.receive(there(), bytes(DATA_IN), 7);
+  let (_, fourth) = d3.receive(there(), bytes(EMPTY_IN), 8);
+  let got = sent(first).concat(sent(second)).concat([text(first), text(second), text(third), text(fourth)]);
+  test.assert_eq_array(got, [
+    FIRST, DATA_OUT, "peer 0: a packet waits for the handshake", "peer 0: connected", hex.encode(packet(2, 1, "to fern")), "peer 0: alive",
+  ])
+}
+
+function test_responder(): test.TestOutcome {
+  let d = recorded(fill(33, 32));
+  let (d1, first) = d.receive(there(), bytes(THEIR_FIRST), 5);
+  let (d2, second) = d1.receive(there(), bytes(THEIR_DATA), 6);
+  let (_, third) = d2.send(packet(1, 2, "from fern"), 7);
+  test.assert_eq_array(sent(first).concat(sent(third)).concat([text(first), text(second)]), [
+    OUR_ANSWER, OUR_DATA, "nothing", hex.encode(packet(2, 1, "to fern")),
+  ])
+}
+
+// A server under load gives a cookie, and the next handshake has a code with it.
+function test_cookie_from_peer(): test.TestOutcome {
+  let d = recorded(fill(33, 32).concat([0u8, 0u8]).concat(fill(200, 32)));
+  let (d1, _) = d.connect(0, 5);
+  let (d2, out) = d1.receive(there(), bytes(COOKIE_IN), 6);
+  let (_, second) = d2.tick(6000);
+  test.assert_eq_array(sent(out).concat(sent(second)).concat([text(out)]), [SECOND, "nothing"])
+}
+
+function test_cookie_to_peer(): test.TestOutcome {
+  let d = recorded(fill(120, 32).concat(fill(60, 24)).concat(fill(33, 32))).with_load(true);
+  let (d1, first) = d.receive(there(), bytes(THEIR_FIRST), 5);
+  let (d2, other) = d1.receive(here(), bytes(THEIR_SECOND), 6);
+  let (_, second) = d2.receive(there(), bytes(THEIR_SECOND), 7);
+  test.assert_eq_array(sent(first).concat([text(first), text(other), f"{second.datagrams[0].bytes.len()} {second.event}"]), [
+    OUR_COOKIE, "dropped: the device is under load", "dropped: the device is under load", "92 nothing",
+  ])
+}
+
+// Two devices and the network between them.
+struct Pair { a: wireguard.Device, b: wireguard.Device, log: string[] }
+
+function pair(keepalive: i64): Pair {
+  let (ka, kb) = (fill(1, 32), fill(77, 32));
+  let pa = wireguard.Peer { ...wireguard.peer(public(ka), here()), allowed: [v4(10, 0, 0, 1, 32), v6(0xfd, 1, 128)], endpoint: [] };
+  let pb = wireguard.Peer { ...wireguard.peer(public(kb), there()), keepalive: keepalive };
+  Pair { a: made(ka, [pb], 0), b: made(kb, [pa], 0), log: [] }
+}
+
+// Moves the messages between the devices until there are no more.
+function settled(own p: Pair, to_b: wireguard.Datagram[], to_a: wireguard.Datagram[], now: i64): Pair {
+  let Pair { a, b, log } = p;
+  let (ab, ba) = (to_b, to_a);
+  while ab.len() + ba.len() > 0 {
+    let next_ab: wireguard.Datagram[] = [];
+    let next_ba: wireguard.Datagram[] = [];
+    for m in ab {
+      let (b2, out) = b.receive(here(), m.bytes.clone(), now);
+      b = b2;
+      log = log.append("b " + what(out));
+      next_ba = next_ba.concat(out.datagrams);
+    }
+    for m in ba {
+      let (a2, out) = a.receive(there(), m.bytes.clone(), now);
+      a = a2;
+      log = log.append("a " + what(out));
+      next_ab = next_ab.concat(out.datagrams);
+    }
+    ab = next_ab;
+    ba = next_ba;
+  }
+  Pair { a: a, b: b, log: log }
+}
+
+function what(out: wireguard.Output): string {
+  match out.packet {
+    Some(p) => p.data.slice(p.start + 20, p.end).map((b: u8): string => f"{b - 48u8}").join(""),
+    None => f"{out.event}",
+  }
+}
+
+function says(own p: Pair, a: bool, word: string, now: i64): Pair {
+  let Pair { a: da, b: db, log } = p;
+  if a {
+    let (d, out) = da.send(packet(1, 2, word), now);
+    return settled(Pair { a: d, b: db, log: log }, out.datagrams, [], now);
+  }
+  let (d, out) = db.send(packet(2, 1, word), now);
+  settled(Pair { a: da, b: d, log: log }, [], out.datagrams, now)
+}
+
+// Does the work of both timers up to `end`, and logs each time with a message.
+function waits(own p: Pair, end: i64): Pair {
+  let q = p;
+  while q.a.due().min(q.b.due()) <= end {
+    let now = q.a.due().min(q.b.due());
+    let Pair { a, b, log } = q;
+    let (a2, oa) = a.tick(now);
+    let (b2, ob) = b.tick(now);
+    if oa.datagrams.len() + ob.datagrams.len() > 0 {
+      log = log.append(f"{(now + 500) / 1000} s: a {oa.datagrams.len()}, b {ob.datagrams.len()}");
+    }
+    q = settled(Pair { a: a2, b: b2, log: log }, oa.datagrams, ob.datagrams, now);
+  }
+  q
+}
+
+function test_session(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 100);
+  let p2 = says(says(p, false, "2", 200), true, "3", 300);
+  test.assert_eq_array(p2.log, ["b nothing", "a peer 0: connected", "b 1", "a 2", "b 3"])
+}
+
+// A message with data gets an answer after 10 seconds at most.
+function test_answer(): test.TestOutcome {
+  let p = waits(says(pair(0), true, "1", 1000), 500000);
+  test.assert_eq_array(p.log, ["b nothing", "a peer 0: connected", "b 1", "11 s: a 0, b 1", "a peer 0: alive"])
+}
+
+// The side that started a session starts the next one: with data to send after
+// 120 seconds, or with data that comes after 165 seconds. The other side does
+// it only when the session ended.
+function test_next_session(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 1000);
+  let p2 = says(Pair { ...p, log: ["120"] }, true, "2", 120900);
+  let p3 = says(says(p2, true, "3", 121100), false, "4", 121200);
+  let p4 = says(Pair { ...p3, log: p3.log.append("179") }, false, "5", 300000);
+  let p5 = says(Pair { ...p4, log: p4.log.append("200") }, false, "6", 500000);
+  test.assert_eq_array(p5.log, [
+    "120", "b 2", "b 3", "b nothing", "a peer 0: connected", "b peer 0: connected", "a 4",
+    "179", "a 5", "b nothing", "a peer 0: connected", "b peer 0: connected",
+    "200", "a nothing", "b peer 0: connected", "a 6",
+  ])
+}
+
+// With no answer, the device tries again after 5 seconds, and stops after 90.
+function test_no_answer(): test.TestOutcome {
+  let d = made(fill(1, 32), [wireguard.peer(public(fill(77, 32)), there())], 0);
+  let (d1, _) = d.send(packet(1, 2, "1"), 0);
+  let (left, tries, at) = (d1, 1, 0i64);
+  let last = "";
+  while left.due() < wireguard.NEVER {
+    at = left.due();
+    let (d2, out) = left.tick(at);
+    left = d2;
+    tries += out.datagrams.len();
+    last = f"{out.event}";
+  }
+  test.assert_true(tries >= 17 && tries <= 18 && at >= 90000 && at < 96000 && last == "peer 0: no answer")
+}
+
+// Data that comes near the end of the 90 seconds gets 90 seconds of its own.
+// The device tells of the lost peer, and it keeps the data.
+function test_late_data(): test.TestOutcome {
+  let Pair { a, b, .. } = pair(0);
+  let (left, _) = a.send(packet(1, 2, "1"), 0);
+  while left.due() < 89000 {
+    let now = left.due();
+    let (d, _) = left.tick(now);
+    left = d;
+  }
+  let (kept, _) = left.send(packet(1, 2, "2"), 89000);
+  let (lost, tried) = (kept, wireguard.Output { packet: None, datagrams: [], event: wireguard.Quiet });
+  let at = 89000i64;
+  while tried.event == wireguard.Quiet {
+    at = lost.due();
+    let (d, out) = lost.tick(at);
+    lost = d;
+    tried = out;
+  }
+  let p = settled(Pair { a: lost, b: b, log: [f"{tried.event}"] }, tried.datagrams, [], at);
+  test.assert_eq_array(p.log, ["peer 0: no answer", "b nothing", "a peer 0: connected", "b 1", "b 2"])
+}
+
+// A peer that went away: 15 seconds after data with no answer, the device
+// starts a handshake.
+function test_silence(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 0);
+  let (d, _) = p.a.send(packet(1, 2, "2"), 20000);
+  let at = d.due();
+  let (_, out) = d.tick(at);
+  test.assert_eq(f"{at} {out.datagrams.len()} {out.datagrams[0].bytes.len()}", "15000 1 148")
+}
+
+// A persistent keepalive opens the session, and then sends each 25 seconds.
+function test_keepalive(): test.TestOutcome {
+  let p = waits(pair(25000), 80000);
+  test.assert_eq_array(p.log, [
+    "0 s: a 1, b 0", "b nothing", "a peer 0: connected", "b peer 0: connected", "25 s: a 1, b 0", "b peer 0: alive",
+    "50 s: a 1, b 0", "b peer 0: alive", "75 s: a 1, b 0", "b peer 0: alive",
+  ])
+}
+
+// Each message counts one time, in any order, in the window.
+function test_order(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 0);
+  let Pair { a, b, .. } = p;
+  let messages: u8[][] = [];
+  for _ in 0..9000 {
+    let (a2, out) = a.send(packet(1, 2, "2"), 10);
+    a = a2;
+    messages = messages.append(out.datagrams[0].bytes);
+  }
+  let taken: i32[] = [];
+  // Number 8999 first, then each number from 0 two times.
+  for k in [8999].concat(8999.numbers()).concat(9000.numbers()) {
+    let (b2, out) = b.receive(here(), messages[k].clone(), 20);
+    b = b2;
+    if out.packet.is_some() {
+      taken = taken.append(k);
+    }
+  }
+  test.assert_eq(f"{taken.len()} {taken[0]} {taken[1]} {taken[taken.len() - 1]}", "8128 8999 872 8998")
+}
+
+function (n: i32) numbers(): i32[] {
+  let out: i32[] = [];
+  for k in 0..n {
+    out = out.append(k);
+  }
+  out
+}
+
+// A message with one changed byte has no effect, and the right one then works.
+function test_damage(): test.TestOutcome {
+  let (d, _) = recorded(fill(33, 32).concat([0u8, 0u8])).connect(0, 5);
+  let answer = bytes(ANSWER);
+  // The sender index at 4 to 8 is in no code but the first one.
+  for k in 0..answer.len() - 16 {
+    let (d2, out) = d.receive(there(), answer.with(k, answer[k] ^ 64u8), 6);
+    d = d2;
+    if out.datagrams.len() > 0 || out.packet.is_some() {
+      return test.fail(f"byte {k} of the answer");
+    }
+  }
+  let (d3, out) = d.receive(there(), answer, 7);
+  let data = bytes(DATA_IN);
+  d = d3;
+  for k in 0..data.len() {
+    let (d4, more) = d.receive(there(), data.with(k, data[k] ^ 1u8), 8);
+    d = d4;
+    if more.packet.is_some() {
+      return test.fail(f"byte {k} of the data");
+    }
+  }
+  let (_, good) = d.receive(there(), data, 9);
+  test.assert_true(out.event == wireguard.Connected(0) && good.packet.is_some())
+}
+
+function test_short(): test.TestOutcome {
+  let d = recorded([]);
+  for n in 0..200 {
+    for kind in [0u8, 1u8, 2u8, 3u8, 4u8, 5u8] {
+      let (d2, out) = d.receive(there(), fill(7, n).concat([]).moved_head(kind), 5);
+      d = d2;
+      if out.datagrams.len() > 0 || out.packet.is_some() {
+        return test.fail(f"{n} bytes of type {kind}");
+      }
+    }
+  }
+  test.pass()
+}
+
+// The bytes with a message type in the first four.
+function (data: u8[]) moved_head(kind: u8): u8[] {
+  if data.len() < 4 { data } else { [kind, 0u8, 0u8, 0u8].concat(data.drop(4)) }
+}
+
+function test_routes(): test.TestOutcome {
+  let peers: wireguard.Peer[] = [];
+  let lists = [[v4(0, 0, 0, 0, 0)], [v4(10, 0, 0, 0, 8), v6(0xfd, 0, 16)], [v4(10, 0, 0, 0, 24)], [v4(10, 0, 0, 2, 32), v6(0, 0, 0)]];
+  for k in 0..lists.len() {
+    peers = peers.append(wireguard.Peer { ...wireguard.peer(public(fill(20 + k, 32)), there()), allowed: lists[k] });
+  }
+  let d = made(fill(1, 32), peers, 0);
+  let got: string[] = [];
+  let long = (first: u8): u8[] => [0x60u8].concat(fill(0, 23)).concat([first]).concat(zeros(15));
+  let outside = packet(1, 2, "").with(16, 8u8);
+  let inside = packet(1, 2, "").with(18, 9u8);
+  for p in [packet(1, 2, ""), packet(1, 3, ""), inside, outside, long(0xfdu8), long(0x20u8), [0u8], packet(1, 2, "x".repeat(1401))] {
+    let (d2, out) = d.send(p, 0);
+    d = d2;
+    got = got.append(f"{out.event}");
+  }
+  let waits = (i: i32): string => f"peer {i}: a packet waits for the handshake";
+  test.assert_eq_array(got, [waits(3), waits(2), waits(1), waits(0), waits(1), waits(3), "dropped: the message is malformed", "dropped: the packet is longer than the MTU"])
+}
+
+function zeros(n: i32): u8[] {
+  fill(0, n).map((_: u8): u8 => 0u8)
+}
+
+// A peer can send only from its own networks.
+function test_source(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 0);
+  let Pair { a, b, .. } = p;
+  let (_, one) = a.send(packet(3, 2, "1"), 10);
+  let (_, two) = b.receive(here(), one.datagrams[0].bytes.clone(), 10);
+  test.assert_eq(f"{two.event}", "dropped: the address of the packet does not belong to the peer")
+}
+
+// The device follows a peer to a new address, but not for a false message.
+function test_move(): test.TestOutcome {
+  let p = says(pair(0), true, "1", 0);
+  let Pair { a, b, .. } = p;
+  let (_, out) = a.send(packet(1, 2, "2"), 10);
+  let good = out.datagrams[0].bytes;
+  let away = [1u8];
+  let (b2, _) = b.receive(there(), good.with(20, good[20] ^ 1u8), 10);
+  let before = endpoint(b2);
+  let (b3, _) = b2.receive(away, good.clone(), 10);
+  let (b4, _) = b3.receive(there(), good.clone(), 11);
+  test.assert_eq_array([before, endpoint(b4)], ["c0000201ca6c", "01"])
+}
+
+function endpoint(d: wireguard.Device): string {
+  match d.status(0) {
+    Some(s) => hex.encode(s.endpoint),
+    None => "no peer",
+  }
+}
+
+// A handshake message that a person recorded does not work again.
+function test_replayed_start(): test.TestOutcome {
+  let d = recorded([]);
+  let (d1, _) = d.receive(there(), bytes(THEIR_SECOND), 5);
+  let (d2, again) = d1.receive(there(), bytes(THEIR_SECOND), 5000);
+  let (_, older) = d2.receive(there(), bytes(THEIR_FIRST), 6000);
+  test.assert_eq_array([f"{again.event}", f"{older.event}"], ["dropped: the message came before", "dropped: the message came before"])
+}
+
+function test_queue(): test.TestOutcome {
+  let p = pair(0);
+  let Pair { a, b, .. } = p;
+  let (a1, first) = a.send(packet(1, 2, "0"), 0);
+  a = a1;
+  for k in 1..300 {
+    let (a2, _) = a.send(packet(1, 2, f"{k}"), 1);
+    a = a2;
+  }
+  let p2 = settled(Pair { a: a, b: b, log: [] }, first.datagrams, [], 2);
+  test.assert_eq_array([f"{p2.log.len()}"].concat(p2.log.slice(2, 4)).concat(p2.log.take_last(1)), ["258", "b 44", "b 45", "b 299"])
+}
+
+function test_refusals(): test.TestOutcome {
+  let (k, other) = (fill(1, 32), public(fill(2, 32)));
+  let p = wireguard.peer(other, there());
+  let why = (key: u8[], peers: wireguard.Peer[], mtu: i32): string => match wireguard.device(key, peers, mtu, 0, 0) {
+    Ok(_) => "a device",
+    Err(e) => e.message(),
+  };
+  test.assert_eq_array(
+    [
+      why(k, [p], 1420), why(k.take(31), [p], 1420), why(k, [wireguard.Peer { ...p, key: [] }], 1420), why(k, [wireguard.Peer { ...p, shared: [1u8] }], 1420),
+      why(k, [wireguard.Peer { ...p, key: public(k) }], 1420), why(k, [p, p], 1420), why(k, [p], 575),
+      why(k, [wireguard.Peer { ...p, allowed: [v4(1, 2, 3, 4, 33)] }], 1420), why(k, [wireguard.Peer { ...p, allowed: [wireguard.Network { address: [1u8], bits: 1 }] }], 1420),
+    ],
+    [
+      "a device",
+      "wireguard: the private key has 31 bytes in place of 32",
+      "wireguard: the public key of peer 0 has 0 bytes in place of 32",
+      "wireguard: the preshared key of peer 0 has 1 bytes in place of 32",
+      "wireguard: peer 0 has the key of this device",
+      "wireguard: peers 0 and 1 have one key",
+      "wireguard: an MTU of 575 bytes is not between 576 and 65440",
+      "wireguard: peer 0 has a network with a size that no address has",
+      "wireguard: peer 0 has a network with a size that no address has",
+    ],
+  )
+}
+
+// A network that loses, doubles and delays messages, for 12 minutes. A message
+// has the time of its arrival.
+struct Late { at: i64, to_b: bool, bytes: u8[] }
+
+struct Dice { state: u32 }
+
+function (d: Dice) next(): (Dice, i32) {
+  let s = d.state * 1664525u32 + 1013904223u32;
+  (Dice { state: s }, (s >> 16) as i32)
+}
+
+function posted(net: Late[], dice: Dice, out: wireguard.Output, to_b: bool, now: i64): (Late[], Dice) {
+  let (all, d) = (net, dice);
+  for m in out.datagrams {
+    let (d2, roll) = d.next();
+    let (d3, delay) = d2.next();
+    d = d3;
+    let copies = if roll % 10 < 3 { 0 } else if roll % 10 == 3 { 2 } else { 1 };
+    for c in 0..copies {
+      all = all.append(Late { at: now + (delay % 400 + 300 * c) as i64, to_b: to_b, bytes: m.bytes });
+    }
+  }
+  (all, d)
+}
+
+function test_bad_network(): test.TestOutcome {
+  let p = pair(0);
+  let Pair { a, b, .. } = p;
+  let dice = Dice { state: 7u32 };
+  let wire: Late[] = [];
+  let (sent, got) = (0, 0);
+  for step in 0..1440 {
+    let now = (step * 500) as i64;
+    let arrived = wire.filter((m: Late): bool => m.at <= now);
+    wire = wire.filter((m: Late): bool => m.at > now);
+    for m in arrived {
+      let out = wireguard.Output { packet: None, datagrams: [], event: wireguard.Quiet };
+      if m.to_b {
+        let (d, o) = b.receive(here(), m.bytes.clone(), now);
+        b = d;
+        out = o;
+      } else {
+        let (d, o) = a.receive(there(), m.bytes.clone(), now);
+        a = d;
+        out = o;
+      }
+      if out.packet.is_some() {
+        got += 1;
+      }
+      let (w2, d2) = posted(wire, dice, out, !m.to_b, now);
+      wire = w2;
+      dice = d2;
+    }
+    if step % 2 == 0 {
+      let (a2, out) = a.send(packet(1, 2, "1"), now);
+      a = a2;
+      sent += 1;
+      let (w2, d2) = posted(wire, dice, out, true, now);
+      wire = w2;
+      dice = d2;
+    }
+    let (a3, oa) = a.tick(now);
+    a = a3;
+    let (w3, d3) = posted(wire, dice, oa, true, now);
+    let (b3, ob) = b.tick(now);
+    b = b3;
+    let (w4, d4) = posted(w3, d3, ob, false, now);
+    wire = w4;
+    dice = d4;
+  }
+  // The network loses 30 of 100 messages. The device loses no more.
+  test.assert_true(sent == 720 && got > 460 && got < 540)
+}
+
+function main(): i32 {
+  let r = test.new("std/wireguard");
+  r = r.it("the messages of a device that connects", test_initiator);
+  r = r.it("the messages of a device that answers", test_responder);
+  r = r.it("a cookie from a peer", test_cookie_from_peer);
+  r = r.it("a cookie for a peer", test_cookie_to_peer);
+  r = r.it("two devices", test_session);
+  r = r.it("an answer with no data", test_answer);
+  r = r.it("the next session", test_next_session);
+  r = r.it("a peer that does not answer", test_no_answer);
+  r = r.it("data near the end of the tries", test_late_data);
+  r = r.it("a peer that went away", test_silence);
+  r = r.it("a persistent keepalive", test_keepalive);
+  r = r.it("messages out of order", test_order);
+  r = r.it("damaged messages", test_damage);
+  r = r.it("bytes that are no message", test_short);
+  r = r.it("the networks of the peers", test_routes);
+  r = r.it("the source of a packet", test_source);
+  r = r.it("a peer that moves", test_move);
+  r = r.it("a recorded handshake message", test_replayed_start);
+  r = r.it("packets that wait", test_queue);
+  r = r.it("keys and sizes out of range", test_refusals);
+  r = r.it("a bad network", test_bad_network);
+  r.finish()
+}
