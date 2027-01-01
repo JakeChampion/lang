@@ -8345,10 +8345,29 @@ function exit_provider_call(s: asmcore.EmitState, reg: string): string {
 }
 
 // The stop of a target with no process. A handler that steps over the brk,
-// as a board does to resume after a fault, reaches the trap of
-// __fern_report and not the code after the stop.
+// as a board does to resume after a fault, reaches the trap of __fern_halt
+// and not the code after the stop.
 function hostless_trap(): string {
-  "    brk #1\n    b __fern_report\n"
+  "    brk #1\n    b __fern_halt\n"
+}
+
+// __fern_report with no process: x1 and x2 go to the `log` provider, and the
+// status in x0 goes to the `exit` provider. An abort in a provider only traps.
+function emit_hostless_report(s: asmcore.EmitState): asmcore.EmitState {
+  let out = s;
+  if s.log_provider.len() + s.exit_provider.len() > 0 {
+    out = out.write("    .section .bss\n    .align 3\n__fern_reporting: .quad 0\n    .text\n__fern_report:\n");
+    out = out.write("    adrp x9, __fern_reporting\n    add x9, x9, :lo12:__fern_reporting\n    ldr x10, [x9]\n    cbnz x10, __fern_halt\n    mov x10, #1\n    str x10, [x9]\n    sub sp, sp, #16\n    str x0, [sp]\n");
+  } else {
+    out = out.write("__fern_report:\n");
+  }
+  if s.log_provider.len() > 0 {
+    out = out.write("    sub sp, sp, #32\n    str x1, [sp, #0]\n    str x2, [sp, #16]\n    bl " + s.log_provider + "\n    add sp, sp, #32\n");
+  }
+  if s.exit_provider.len() > 0 {
+    out = out.write("    bl " + s.exit_provider + "\n");
+  }
+  out.write("__fern_halt:\n" + hostless_trap() + ".size __fern_report, .-__fern_report\n")
 }
 
 // The VBAR_EL1 table has 16 slots of 128 bytes. Slots 4 to 7 take an exception
@@ -11219,7 +11238,7 @@ function emit_rt_report(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("__fern_abort_134:\n    mov x0, #134\n");
   }
   if !asmcore.process_entry(s) {
-    return s.write("__fern_report:\n" + hostless_trap() + ".size __fern_report, .-__fern_report\n");
+    return emit_hostless_report(s);
   }
   s = s.write("__fern_report:\n");
   s = s.write("    mov x19, x0\n");

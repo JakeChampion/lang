@@ -745,7 +745,7 @@ symbols" — Fern targets both postures (`docs/BARE-METAL-PLAN.md`). The zero va
 resolves to `EntryProcess` via `OrDefault`, so a descriptor that does not set `Entry`
 keeps the hosted behaviour.
 
-### Where a hostless panic goes: nowhere — it traps
+### Where a hostless panic goes: to the board, and then it traps
 
 Capability gating removes most of the hosted runtime for free: a freestanding program
 *cannot call* `read_file` / `tcp_*` / `print` / the clocks, so nothing reaches their
@@ -760,14 +760,15 @@ way, because nothing in the program has to name them:
 - **`__fern_alloc`'s lazy `mmap`**, because essentially every program allocates.
 
 On an entry shape other than `EntryProcess` all three become a trap — `ud2` on x86-64,
-`brk #1` on arm64 — rather than a syscall. That is the answer to *where does a
-freestanding artifact put a panic message?*: it does not have one, and stopping is the
-only honest thing left. `__fern_report` stays defined, because call sites branch to it.
-Only its body changes, and the backtrace code is not emitted, because nothing can write
-it. A dynamic dispatch with no matching arm also traps, for the same reason.
+`brk #1` on arm64 — rather than a syscall. A board can supply the two halves of a
+report (below). Then `__fern_report` passes its message to the `log` provider and its
+status to the `exit` provider, and it traps after them. Without a provider, it only
+traps. An abort in a provider also only traps, so a report calls each provider at most
+one time. The backtrace code is not emitted. A dynamic dispatch with no matching arm
+traps with no report.
 
-A branch to `__fern_report` follows each trap, and `__fern_report` branches to
-itself after its trap. A board can step over a faulting instruction to resume
+A branch to `__fern_halt` follows each trap, and `__fern_halt` is a trap in
+`__fern_report`. A board can step over a faulting instruction to resume
 after a fault. At a trap, that step thus reaches a trap again, and not the code
 after the stop.
 
@@ -805,9 +806,8 @@ function that only returns.
   unseeded sentinel, so `__fern_alloc` stops instead of bumping a null cursor. (A region
   based at address 0 is therefore not expressible — not a real heap on any target.)
 - **Exhausting the region.** The existing `.Lalloc_oom` bounds check already routes to
-  `__fern_report`, which off the process path is the trap above. So exhaustion is the
-  same "stop" as every other hostless abort rather than an exit code the embedder cannot
-  see anyway.
+  `__fern_report`, which off the process path is the report above. So exhaustion is the
+  same "stop" as every other hostless abort.
 
 ### A board supplies a capability
 
@@ -848,7 +848,8 @@ entry of the build, as an `-export` function is, so the tree-shake keeps it
 `internal/testing/e2ecompiler/self_host_provider_test.go` links a board with a UART at a
 fixed address into a C embedder, and checks the bytes that `print` and `eprint` write.
 
-`__fern_report` still traps. It does not call the provider yet.
+`__fern_report` gives an abort to the same provider. The provider must not allocate,
+because the abort can come from a full heap.
 
 ## The `std/` partition
 

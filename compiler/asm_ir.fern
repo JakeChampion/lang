@@ -5447,7 +5447,7 @@ function emit_report(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("__fern_abort_134:\n    movq $134, %rdi\n");
   }
   if !asmcore.process_entry(s) {
-    return s.write("__fern_report:\n" + hostless_trap());
+    return emit_hostless_report(s);
   }
   s = s.write("__fern_report:\n");
   s = s.write("    movq %rdi, %r15\n");
@@ -16155,10 +16155,30 @@ function exit_provider_call(s: asmcore.EmitState, reg: string): string {
 }
 
 // The stop of a target with no process. A handler that steps over the ud2,
-// as a board does to resume after a fault, reaches the trap of
-// __fern_report and not the code after the stop.
+// as a board does to resume after a fault, reaches the trap of __fern_halt
+// and not the code after the stop.
 function hostless_trap(): string {
-  "    ud2\n    jmp __fern_report\n"
+  "    ud2\n    jmp __fern_halt\n"
+}
+
+// __fern_report with no process: %rsi and %rdx go to the `log` provider, and
+// the status in %rdi goes to the `exit` provider. An abort in a provider only
+// traps.
+function emit_hostless_report(s: asmcore.EmitState): asmcore.EmitState {
+  let out = s;
+  if s.log_provider.len() + s.exit_provider.len() > 0 {
+    out = out.write("    .section .bss\n    .align 8\n__fern_reporting: .quad 0\n    .section .text\n__fern_report:\n");
+    out = out.write("    cmpq $0, __fern_reporting(%rip)\n    jne __fern_halt\n    movq $1, __fern_reporting(%rip)\n    andq $-16, %rsp\n    pushq %rdi\n    pushq %rdi\n");
+  } else {
+    out = out.write("__fern_report:\n");
+  }
+  if s.log_provider.len() > 0 {
+    out = out.write("    pushq %rdx\n    pushq %rsi\n    call " + s.log_provider + "\n    addq $16, %rsp\n");
+  }
+  if s.exit_provider.len() > 0 {
+    out = out.write("    call " + s.exit_provider + "\n");
+  }
+  out.write("__fern_halt:\n" + hostless_trap())
 }
 
 // The IDT has 256 interrupt gates in .bss. Each one starts at the park stub,

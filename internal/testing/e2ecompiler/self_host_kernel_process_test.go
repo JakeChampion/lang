@@ -251,7 +251,7 @@ function spawn(b: Boot, path: string, argv: string[]): () {
 }
 
 function main(): i32 {
-  let Some(b) = boot(4096 as usize) else {
+  let Some(b) = boot(4608 as usize) else {
     print("no boot");
     return 1;
   };
@@ -516,7 +516,8 @@ function main(): i32 {
   }
   ok("out", filesystem.make_directories("/out"));
   ok("output", filesystem.write("/out/result.txt", "made on fernos"));
-  // The 16 MiB kernel heap fits the chunks and one exact-sized copy.
+  // The 18 MiB kernel heap fits the chunks and one exact-sized copy. It does
+  // not fit a copy that grows.
   let large = __alloc_u8(6291457);
   for i in 0..large.len() {
     large = large.with(i, (i % 251) as u8);
