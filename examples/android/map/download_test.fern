@@ -242,8 +242,8 @@ function test_start(): test.TestOutcome {
   let p = phone.phone();
   let w = getting.Want { id: 7i64, url: "http://127.0.0.1:1/a", name: "Here", area: AREA, tag: "t", size: 5000000i64 };
   let g = getting.Get { stage: getting.Sized(w, 3), turn: 1, fresh: false }.started(p.dir);
-  let _ = write_file(p.dir + "/7.part", "0".repeat(1000000));
-  let _ = write_file(p.dir + "/6.part", "old");
+  let _ = filesystem.write(p.dir + "/7.part", "0".repeat(1000000));
+  let _ = filesystem.write(p.dir + "/6.part", "old");
   let s = sim.tap(sim.tap(phone.app(p), "Map files"), "Show the download");
   let words = sim.texts(s).join(" ");
   let held = words.contains("1.0 MB of 5.0 MB. The download stopped.");
