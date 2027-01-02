@@ -14,7 +14,6 @@ pub struct BuiltinCap { builtin: string, capability: string }
 
 pub function builtin_caps(): BuiltinCap[] {
   [
-    BuiltinCap { builtin: "tcp_listen", capability: "net" },
     BuiltinCap { builtin: "tcp_accept", capability: "net" },
     BuiltinCap { builtin: "tcp_accept_with", capability: "net" },
     BuiltinCap { builtin: "tcp_local_port", capability: "net" },

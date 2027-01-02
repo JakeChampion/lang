@@ -93,7 +93,6 @@ func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
 	const params = "s: Socket, own c: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
 	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
 	for _, tc := range []struct{ call, wrapper string }{
-		{"tcp_listen(0).fd", "net.listen_with(0, net.listen_options())"},
 		{"tcp_listen_with(a, 0, 4, false).fd", "net.listen_at(a, net.listen_options())"},
 		{"tcp_connect_with(a, 1, false).fd", "net.connect(a)"},
 		{"tcp_accept(s).fd", "net.accept(s)"},

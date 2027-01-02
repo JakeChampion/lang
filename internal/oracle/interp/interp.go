@@ -1821,7 +1821,6 @@ func New() *Interp {
 	i.Builtins["int__int_to_string"] = &Builtin{Fn: builtinIntToString}
 	i.Builtins["__int_to_string_u64"] = &Builtin{Fn: builtinIntToStringU64}
 	i.Builtins["int____int_to_string_u64"] = &Builtin{Fn: builtinIntToStringU64}
-	i.Builtins["tcp_listen"] = &Builtin{Fn: builtinTcpListen}
 	i.Builtins["tcp_accept"] = &Builtin{Fn: builtinTcpAccept}
 	i.Builtins["tcp_accept_with"] = &Builtin{Fn: builtinTcpAcceptWith}
 	i.Builtins["tcp_local_port"] = &Builtin{Fn: builtinTcpLocalPort}
@@ -1868,27 +1867,6 @@ func New() *Interp {
 	i.Builtins["wasm_name_lookup"] = &Builtin{Fn: builtinWasmNameLookup}
 	i.inheritListener()
 	return i
-}
-
-func builtinTcpListen(i *Interp, args []Value) (Value, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("tcp_listen: expected 1 arg, got %d", len(args))
-	}
-	port, ok := args[0].(Number)
-	if !ok {
-		return nil, fmt.Errorf("tcp_listen: expected number arg, got %T", args[0])
-	}
-	ln, err := tcpNetListen("tcp4", fmt.Sprintf("0.0.0.0:%d", int(port)))
-	if err != nil {
-		return negErrno(err), nil
-	}
-	if i.tcpListeners == nil {
-		i.tcpListeners = map[int64]tcpListenerHandle{}
-	}
-	i.tcpNextHandle++
-	id := i.tcpNextHandle
-	i.tcpListeners[id] = ln
-	return Number(id), nil
 }
 
 func builtinTcpAccept(i *Interp, args []Value) (Value, error) {

@@ -3341,7 +3341,6 @@ function builtin_i32_names(): string[] {
     "wasm_block",
     "wasm_poll",
     "wasm_name_lookup",
-    "tcp_listen",
     "tcp_accept",
     "tcp_accept_with",
     "tcp_local_port",

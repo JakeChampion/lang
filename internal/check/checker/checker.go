@@ -1273,10 +1273,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Result: ast.NumberType{},
 	}
 	sock := ast.StructType{Name: "Socket"}
-	c.info.FuncSigs["tcp_listen"] = &ast.FuncType{
-		Params: []ast.Type{ast.NumberType{}},
-		Result: sock,
-	}
 	c.info.FuncSigs["tcp_accept"] = &ast.FuncType{
 		Params: []ast.Type{sock},
 		Result: sock,
@@ -11077,7 +11073,6 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
-	"tcp_listen":             "net.listen_with from \"std/net\"",
 	"tcp_listen_with":        "net.listen_at from \"std/net\"",
 	"tcp_connect_with":       "net.connect from \"std/net\"",
 	"tcp_accept":             "net.accept from \"std/net\"",

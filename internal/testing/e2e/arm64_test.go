@@ -8295,7 +8295,7 @@ func TestArm64TcpListen(t *testing.T) {
     return 42;
 }`)
 	if code != 42 {
-		t.Errorf("exit = %d, want 42 (tcp_listen + tcp_close on ephemeral port)", code)
+		t.Errorf("exit = %d, want 42 (listen and close on an ephemeral port)", code)
 	}
 }
 
