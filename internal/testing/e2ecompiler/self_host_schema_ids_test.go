@@ -32,6 +32,7 @@ import "./semrecords";
 import "./semsource";
 import "./semtypes";
 import "./typeinfo";
+import "std/process";
 
 struct Met { ids: i32[], types: typeinfo.Type[], shared: i32 }
 
@@ -81,7 +82,7 @@ function needs_faults(): string[] {
 }
 
 function main(): i32 {
-  let built = semsource.build_module(parser.parse_module(lexer.tokenize(args()[1])));
+  let built = semsource.build_module(parser.parse_module(lexer.tokenize(process.arguments()[1])));
   let records = Met { ids: [], types: [], shared: 0 };
   let enums = Met { ids: [], types: [], shared: 0 };
   for p in built.decls {

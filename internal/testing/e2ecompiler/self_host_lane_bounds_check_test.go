@@ -10,7 +10,8 @@ import (
 )
 
 // The arguments are the length of the array, the index, and r or w.
-const laneLoadBoundsProg = `import "std/simd";
+const laneLoadBoundsProg = `import "std/process";
+import "std/simd";
 
 @noinline function read(bytes: u8[], at: i32): i32 {
   return __u8x16_lane(simd.load_u8x16(bytes, at), 0) as i32;
@@ -30,7 +31,7 @@ function number(text: string): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let n = number(argv[1]);
   let at = number(argv[2]);
   let bytes = __alloc_u8(n);
@@ -88,7 +89,8 @@ func TestSelfHostByteLaneBoundsCheck(t *testing.T) {
 // Each function tests the length and then moves 16 bytes at constant places.
 // The guard of proven covers the last place. The guard of short is one
 // byte too small for it.
-const laneGuardProg = `import "std/simd";
+const laneGuardProg = `import "std/process";
+import "std/simd";
 
 @noinline function proven(own work: u8[]): u8[] {
   if (work.len() < 80) {
@@ -119,7 +121,7 @@ function bytes(n: i32): u8[] {
 }
 
 function main(): i32 {
-  let n = args().len() + 77;
+  let n = process.arguments().len() + 77;
   let a = proven(bytes(n + 1));
   if (n + 1 == 80 && (a[16] != 0u8 || a[31] != 15u8 || a[64] != 0u8 || a[79] != 15u8 || a[39] != 1u8)) {
     return 1;
@@ -162,6 +164,8 @@ func TestSelfHostByteLaneLengthGuard(t *testing.T) {
 // array. below has a guard that is one element too large, and above has a
 // guard of one element, not of the two of a lane value.
 const floatLaneGuardProg = `
+import "std/process";
+
 @noinline function guarded(x: f64[], y: f32[], at: i32): f64 {
   if (at < 0 || at > x.len() - 4 || at > y.len() - 4) {
     return 0.0;
@@ -202,7 +206,7 @@ const floatLaneGuardProg = `
 }
 
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let x: f64[] = [1.0, 2.0, 3.0, 4.0, 5.0];
   let y = singles(5);
   if (guarded(x, y, 1) != 13.0 || guarded(x, y, 2) != 0.0 || guarded(x, y, -1) != 0.0) {
@@ -256,7 +260,8 @@ func TestSelfHostFloatLaneGuard(t *testing.T) {
 // joins, the array of nested passes a join in two loops, and each has the
 // length of the array that the test reads. The array of either can have the
 // length of an array with no test.
-const joinedLengthProg = `import "std/simd";
+const joinedLengthProg = `import "std/process";
+import "std/simd";
 
 @noinline function joins(own work: u8[], n: i32): u8[] {
   if (work.len() < 80) {
@@ -296,7 +301,7 @@ JOINS  return simd.with_u8x16(work, 64, simd.splat_u8x16(7u8));
 }
 
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let a = joins(__alloc_u8(80), n);
   let b = nested(__alloc_u8(80), n + 1);
   let c = either(__alloc_u8(80), __alloc_u8(70), n);
@@ -340,9 +345,11 @@ func TestSelfHostByteLaneLengthGuardThroughJoins(t *testing.T) {
 // An array whose size comes from the array of the last iteration has no
 // known length, and the search for its length must end.
 func TestSelfHostArraySizedByItself(t *testing.T) {
-	const prog = `function main(): i32 {
+	const prog = `import "std/process";
+
+function main(): i32 {
   let x: i32[] = __alloc_i32(4);
-  for i in 0..args().len() + 4 {
+  for i in 0..process.arguments().len() + 4 {
     x = __alloc_i32(x.len());
     x = x.with(2, i);
   }

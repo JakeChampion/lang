@@ -111,8 +111,10 @@ func TestSelfHostLowerResultAlignmentContracts(t *testing.T) {
 
 func emitBodyBoundarySource() string {
 	return `import "./ircore";` + "\n" + strings.Split(lowerResultAlignmentProg, "function main(): i32 {")[0] + `
+import "std/process";
+
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let state = body(util.digits_to_i32(av[1]), "stored_name", 3);
   let selected = ircore.body_for_emit("authoritative_name", irtables.lower_result(state));
   return selected.n_params - 3;

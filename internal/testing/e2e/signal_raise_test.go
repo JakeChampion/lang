@@ -12,7 +12,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalRaiseSource = `import "std/result";
+const signalRaiseSource = `import "std/process";
+import "std/result";
 import "std/signal";
 import "std/clock";
 function wait_taken(sig: signal.Signal): bool {
@@ -30,7 +31,7 @@ function main(): i32 {
     if (signal.catch(usr1).is_err()) { return 2; }
     if (signal.raise(usr1).is_err()) { return 3; }
     if (!wait_taken(usr1)) { return 4; }
-    if (args().len() > 1) {
+    if (process.arguments().len() > 1) {
         print("census");
         return 0;
     }

@@ -45,7 +45,7 @@ pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
             callers = with_caller(callers, rows.find(arm), i);
           }
         } else if ins.kind_tag == ssa.CallSem {
-          if ins.str == "__task_park" || ins.str == "__task_park_until" {
+          if is_park(ins.str) {
             marks = marks.with(i, true);
           }
           callers = with_caller(callers, rows.find(ins.str), i);
@@ -92,13 +92,33 @@ function with_caller(own callers: i32[][], callee: i32, i: i32): i32[][] {
   if callee < 0 { callers } else { callers.with(callee, callers[callee].append(i)) }
 }
 
+function is_park(name: string): bool {
+  name == "__task_park" || name == "__task_park_until"
+}
+
+// Whether the task can park in `ins`: the instruction is a site of a
+// suspending function.
+pub function parks_in(ins: ssa.SInst, set: Set): bool {
+  if ins.kind_tag == ssa.CallValueSem {
+    return set.indirect;
+  }
+  if ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
+    return any_suspends(ssasem.dyn_call_arms(ins.str), set);
+  }
+  ins.kind_tag == ssa.CallSem && (is_park(ins.str) || set.rows.has(ins.str))
+}
+
+function any_suspends(arms: string[], set: Set): bool {
+  arms.any((arm: string): bool => set.rows.has(arm))
+}
+
 // Whether a function calls __task_park or __task_park_until. Without such a
 // call no function suspends.
 function any_park(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssa.CallSem && (ins.str == "__task_park" || ins.str == "__task_park_until") {
+        if ins.kind_tag == ssa.CallSem && is_park(ins.str) {
           return true;
         }
       }
@@ -209,7 +229,7 @@ function is_site(o: ir.Op, set: Set): bool {
     return o.str == "__task_park" || o.str == "__fern_task_park" || o.str == "__task_park_until" || o.str == "__fern_task_park_until" || set.rows.has(o.str);
   }
   if o.kind_tag == ir.DynDispatchKind {
-    return o.str.split(",").any((arm: string): bool => set.rows.has(arm));
+    return any_suspends(o.str.split(","), set);
   }
   (o.kind_tag == ir.CallIndirectKind || o.kind_tag == ir.CallClosureDirectKind) && set.indirect
 }
@@ -512,12 +532,26 @@ function site(t: Tx, r: irtables.LowerState, set: Set, ops: ir.Op[], at: i32, k:
   out = out.append(ir.op_store_local(t2.ci));
   out = out.append(ir.op_end());
   let saved = site_saves(t2, r, at, call, util.append_all(args, c.carried));
+  if holds_area(ops, saved) {
+    return Tx { ...t, why: "suspend: " + r.name + ": the address of a result area lives across call site " + util.i32_to_string(k) };
+  }
   out = util.append_all(out, [ir.op_call_direct("__fern_task_mode", 0), ir.op_const_i32(1), ir.op_bin(ir.EqKind, 0, false), ir.op_if(0)]);
   out = util.append_all(out, save_ops(t2, r, saved, k));
   out = out.append(dummy(r));
   out = out.append(ir.op_return());
   out = out.append(ir.op_end());
   Tx { ...t2, out: out, seg: c.carried, saves: t2.saves.append(saved) }
+}
+
+// Whether one of the slots `saved` holds the address of a result area. That
+// area is in a frame that does not live across a park.
+function holds_area(ops: ir.Op[], saved: i32[]): bool {
+  for i in 1..ops.len() {
+    if ops[i].kind_tag == ir.StoreLocalKind && ops[i - 1].kind_tag == ir.AreaKind && util.has_i32(saved, ops[i].i32_imm) {
+      return true;
+    }
+  }
+  false
 }
 
 function save_ops(t: Tx, r: irtables.LowerState, saved: i32[], k: i32): ir.Op[] {

@@ -6,6 +6,7 @@ import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
 import "std/io";
+import "std/process";
 import "std/rand";
 import "./bech32";
 import "./format";
@@ -188,7 +189,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let names = goflag.Names { bools: ["identity"], values: ["o", "output"] };
   let rest = match goflag.parse(goflag.Names { bools: names.bools.append("version"), values: names.values.append("age-plugin") }, array.slice(argv, 1, argv.len())) {
     goflag.Run(_, r) => r,

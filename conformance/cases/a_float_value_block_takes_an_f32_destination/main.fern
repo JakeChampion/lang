@@ -1,3 +1,5 @@
+import "std/process";
+
 struct W[T] { v: T }
 
 struct P { d: f64 }
@@ -11,7 +13,7 @@ function ident[T](v: T): T {
 }
 
 function yes(): bool {
-  return args().len() >= 0;
+  return process.arguments().len() >= 0;
 }
 
 function read(w: W[f32]): f32 {

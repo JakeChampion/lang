@@ -1,3 +1,4 @@
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/i32";
@@ -18,7 +19,7 @@ function same(a: string, b: string, ci: bool): bool {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { count: false, only_dups: false, only_unique: false, ignore_case: false };
   let path = "-";
 

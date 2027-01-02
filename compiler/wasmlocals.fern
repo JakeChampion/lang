@@ -2,20 +2,20 @@ import "./ir";
 import "./util";
 import "./valueclass";
 
-pub struct Frame { ops: ir.Op[], n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[] }
+pub struct Frame { ops: ir.Op[], n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[], f32_slots: i32[] }
 
 struct Scopes { scope_of: i32[], parent: i32[], depth: i32[], loop_start: i32[], loop_end: i32[] }
 
 struct Slots { first: i32[], last: i32[], share: bool[], pinned: bool[] }
 
-pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): Frame {
+pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[], f32_slots: i32[]): Frame {
   let sc = scopes(ops);
   let sl = slots(ops, n_params, n_locals, sc);
   let last = extend_over_loops(sl, sc);
-  let types = slot_types(n_locals, i64_slots, f64_slots, v128_slots);
+  let types = slot_types(n_locals, i64_slots, f64_slots, v128_slots, f32_slots);
   let map = assign(ops, n_params, Slots { ...sl, last: last }, types);
   let new_types = remapped_types(map, types);
-  Frame { ops: rewrite(ops, map), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane) }
+  Frame { ops: rewrite(ops, map), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane), f32_slots: slots_of_type(new_types, valueclass.Single) }
 }
 
 function scopes(ops: ir.Op[]): Scopes {
@@ -140,7 +140,7 @@ function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
   last
 }
 
-pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): valueclass.Class[] {
+pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[], f32_slots: i32[]): valueclass.Class[] {
   let types = util.filled(n_locals, valueclass.Word);
   for s in i64_slots {
     types = types.with(s, valueclass.Wide);
@@ -150,6 +150,9 @@ pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_
   }
   for s in v128_slots {
     types = types.with(s, valueclass.Lane);
+  }
+  for s in f32_slots {
+    types = types.with(s, valueclass.Single);
   }
   types
 }

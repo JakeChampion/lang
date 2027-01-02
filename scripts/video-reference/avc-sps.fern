@@ -1,11 +1,12 @@
 // Emit native AVC sequence metadata for independent syntax checks.
 import "std/filesystem";
+import "std/process";
 import "std/video/avc";
 import "std/video/frame";
 import "../../tests/stdlib/video_avc_check" as check;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

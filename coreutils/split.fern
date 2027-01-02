@@ -581,7 +581,7 @@ function src_read(s: Src, n: i32): (u8[], Src) {
 }
 
 function tmp_root(): string {
-  match env("TMPDIR") {
+  match process.variable("TMPDIR") {
     Some(d) => {
       if d.len() > 0 {
         match filesystem.metadata(d) {
@@ -1459,7 +1459,7 @@ function open_input(path: string): Reader {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let r: (Settings, string[]) = scan(argv);
   let s = r.0;
   let operands = r.1;

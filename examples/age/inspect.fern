@@ -10,6 +10,7 @@ import "./goflag";
 import "./source";
 import "./text";
 import "std/io";
+import "std/process";
 
 const USAGE: string = "Usage:\n    age-inspect [--json] [INPUT]\n\nOptions:\n    --json                      Output machine-readable JSON.\n\nINPUT defaults to standard input. \"-\" may be used as INPUT to explicitly\nread from standard input.";
 
@@ -230,7 +231,7 @@ function print_raw(s: string): () {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   match goflag.parse(NAMES, array.slice(argv, 1, argv.len())) {
     goflag.Help => {
       eprint(USAGE);

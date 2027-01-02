@@ -2,6 +2,7 @@ import "std/filesystem";
 import "../packages/codecs/qoi/qoi";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 function never(): bool {
   false
@@ -33,7 +34,7 @@ function prepare(paths: [string]): Result[(u8[], u8[], qoi.Decoded), i32] {
 }
 
 function main(): i32 {
-  let (input, raw, prepared) = match prepare(args()) { Ok(v) => v, Err(e) => { return e; } };
+  let (input, raw, prepared) = match prepare(process.arguments()) { Ok(v) => v, Err(e) => { return e; } };
   let before_encode = __heap_alloc_count();
   let fresh_before_encode = __heap_bump_bytes();
   let Ok(encoded) = qoi.encode(prepared.image, prepared.color_space, 16777216, never) else {

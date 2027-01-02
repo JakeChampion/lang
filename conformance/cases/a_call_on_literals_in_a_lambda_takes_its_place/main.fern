@@ -1,0 +1,34 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function same[T](x: T): T {
+  x
+}
+
+function boxed[T](x: T): Box[T] {
+  Box { v: x }
+}
+
+function main(): i32 {
+  // A u8 wraps at 256.
+  let scalar: Option[u8] = Some("a").map((v: string) => same(250));
+  print((scalar.unwrap_or(0) + 10).to_string());
+  let whole: Option[Box[u8]] = Some("a").map((v: string) => boxed(251));
+  print((whole.unwrap_or(Box { v: 0 }).v + 10).to_string());
+  let inner: Option[Option[u8]] = Some("a").map((v: string) => Some(v).map((w: string) => 252));
+  print((inner.unwrap_or(None).unwrap_or(0) + 10).to_string());
+  let beside: Option[(u8, Option[u8])] = Some("a").map((v: string) => (253, Some(v).map((w: string) => 254)));
+  let (left, right) = beside.unwrap_or((0, None));
+  print((left + 10).to_string() + " " + (right.unwrap_or(0) + 10).to_string());
+  let local: Option[(u8, string)] = Some("a").map((v: string) => {
+    let k = 255;
+    (k, v)
+  });
+  print((local.unwrap_or((0, "")).0 + 10).to_string());
+  let list: Option[u64[]] = Some("a").map((v: string) => [1, 2].append(5000000000));
+  print((list.unwrap_or([0, 0, 0])[2] * 2).to_string());
+  let float: Option[f32] = Some("a").map((v: string) => same(0.1));
+  print((float.unwrap_or(0.0) as f64 == 0.1).to_string());
+  0
+}

@@ -446,11 +446,13 @@ function main(): i32 {
 	}
 	foldCase := func(t *testing.T, name, src string, wantExit int, unwanted ...string) {
 		t.Helper()
+		// A backtrace adds a runtime helper, which has sums of its own.
+		t.Setenv("FERN_BACKTRACE", "0")
 		srcPath := filepath.Join(dir, name+".fern")
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
 		}
-		defAsm, code := runDriver(t, srcPath)
+		defAsm, code := runDriver(t, srcPath, e2eharness.SelfHostStdlibRoot(t))
 		if code != 0 {
 			t.Fatalf("default emit exited %d, want 0", code)
 		}
@@ -459,7 +461,7 @@ function main(): i32 {
 				t.Errorf("%s: the DEFAULT build left %d %q; constant folding is gated again:\n%s", name, n, u, defAsm)
 			}
 		}
-		optAsm, code := runDriver(t, "-O", srcPath)
+		optAsm, code := runDriver(t, "-O", srcPath, e2eharness.SelfHostStdlibRoot(t))
 		if code != 0 {
 			t.Fatalf("-O emit exited %d, want 0", code)
 		}
@@ -518,17 +520,17 @@ function main(): i32 {
 
 	t.Run("fold-offsets-cancel", func(t *testing.T) {
 		foldCase(t, "foldcancel", "function f(x: i32): i32 { return x + 3329 - 3329; }\n"+
-			"function main(): i32 { return f(args().len() + 40); }\n", 41, "$3329")
+			"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len() + 40); }\n", 41, "$3329")
 	})
 
 	t.Run("fold-offsets-to-a-constant", func(t *testing.T) {
 		foldCase(t, "foldoffset", "function f(x: i32): i32 { return x - 7919 + 15838; }\n"+
-			"function main(): i32 { return f(args().len() + 40) - 7900; }\n", 60, "$15838")
+			"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len() + 40) - 7900; }\n", 60, "$15838")
 	})
 
 	t.Run("fold-offsets-wrap", func(t *testing.T) {
 		foldCase(t, "foldwrap", "function f(x: i32): i32 { return x + 2147483647 - 2147483647; }\n"+
-			"function main(): i32 { return f(args().len() + 2147483646) - 2147483600; }\n", 47, "$2147483647")
+			"import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len() + 2147483646) - 2147483600; }\n", 47, "$2147483647")
 	})
 
 	// A splice makes each argument a constant, so each comparison has two
@@ -2228,12 +2230,12 @@ function main(): i32 {
 			return outPath
 		}
 
-		envBin := build(t, "env", "function main(): i32 { match (env(\"API_KEY\")) { Some(v) => { write(v); return 0; }, None => { write(\"MISS\"); return 1; } } }\n")
+		envBin := build(t, "env", "import \"std/process\";\n\nfunction main(): i32 { match (process.variable(\"API_KEY\")) { Some(v) => { write(v); return 0; }, None => { write(\"MISS\"); return 1; } } }\n")
 		if out, _ := exec.Command(wasmtime, "run", "--env", "API_KEY=sk-xyz", envBin).Output(); string(out) != "sk-xyz" {
 			t.Errorf("env: stdout = %q, want %q", string(out), "sk-xyz")
 		}
 
-		argsBin := build(t, "args", "function main(): i32 { print_int(args().len()); return 0; }\n")
+		argsBin := build(t, "args", "import \"std/process\";\n\nfunction main(): i32 { print_int(process.arguments().len()); return 0; }\n")
 		if out, _ := exec.Command(wasmtime, "run", argsBin, "one", "two").Output(); string(out) != "3" {
 			t.Errorf("args: stdout = %q, want %q (argv0 + 2)", string(out), "3")
 		}
@@ -2324,13 +2326,13 @@ function main(): i32 {
 			return d
 		}
 
-		readEnv := build(t, "read_env", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (env(\"P\")) { Some(v) => { write(v); write(s); return 0; }, None => { write(s); return 0; } } }, Err(e) => { return 1; } } }\n")
+		readEnv := build(t, "read_env", "import \"std/filesystem\";\nimport \"std/process\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (process.variable(\"P\")) { Some(v) => { write(v); write(s); return 0; }, None => { write(s); return 0; } } }, Err(e) => { return 1; } } }\n")
 		d1 := mkdir(t)
 		if out, _ := exec.Command(wasmtime, "run", "--dir", d1+"::/", "--env", "P=X-", readEnv).Output(); string(out) != "X-DATA" {
 			t.Errorf("read+env: stdout = %q, want %q", string(out), "X-DATA")
 		}
 
-		rwEnv := build(t, "rw_env", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (env(\"P\")) { Some(v) => { match (filesystem.write(\"out.txt\", v)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, None => { return 3; } } }, Err(e) => { return 1; } } }\n")
+		rwEnv := build(t, "rw_env", "import \"std/filesystem\";\nimport \"std/process\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { match (process.variable(\"P\")) { Some(v) => { match (filesystem.write(\"out.txt\", v)) { Err(e) => { return 2; }, Ok(_) => {} } return 0; }, None => { return 3; } } }, Err(e) => { return 1; } } }\n")
 		d2 := mkdir(t)
 		if ec := exec.Command(wasmtime, "run", "--dir", d2+"::/", "--env", "P=ENV", rwEnv).Run(); ec != nil {
 			t.Fatalf("rw+env: run failed: %v", ec)
@@ -2348,13 +2350,13 @@ function main(): i32 {
 			t.Errorf("random+write: out.txt = %q, want %q", string(got), "R")
 		}
 
-		readArgs := build(t, "read_args", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { print_int(args().len()); write(s); return 0; }, Err(e) => { return 1; } } }\n")
+		readArgs := build(t, "read_args", "import \"std/filesystem\";\nimport \"std/process\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { print_int(process.arguments().len()); write(s); return 0; }, Err(e) => { return 1; } } }\n")
 		d4 := mkdir(t)
 		if out, _ := exec.Command(wasmtime, "run", "--dir", d4+"::/", readArgs, "a").Output(); string(out) != "2DATA" {
 			t.Errorf("read+args: stdout = %q, want %q (argv0+1, then DATA)", string(out), "2DATA")
 		}
 
-		rwArgs := build(t, "rw_args", "import \"std/filesystem\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { let n = args().len(); match (filesystem.write(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return n - n; }, Err(e) => { return 1; } } }\n")
+		rwArgs := build(t, "rw_args", "import \"std/filesystem\";\nimport \"std/process\";\nfunction main(): i32 { match (filesystem.read(\"in.txt\")) { Ok(s) => { let n = process.arguments().len(); match (filesystem.write(\"out.txt\", s)) { Err(e) => { return 2; }, Ok(_) => {} } return n - n; }, Err(e) => { return 1; } } }\n")
 		d5 := mkdir(t)
 		if ec := exec.Command(wasmtime, "run", "--dir", d5+"::/", rwArgs, "x", "y").Run(); ec != nil {
 			t.Fatalf("rw+args: run failed: %v", ec)
@@ -2370,12 +2372,12 @@ function main(): i32 {
 			t.Skip("wasmtime not on PATH")
 		}
 		srcPath := filepath.Join(dir, "comp_multi.fern")
-		src := "function main(): i32 { let n = args().len(); match (env(\"X\")) { Some(v) => { if (n == 3) { print(\"set3\"); } return 0; }, None => { if (n == 1) { print(\"unset1\"); } return 0; } } }\n"
+		src := "import \"std/process\";\n\nfunction main(): i32 { let n = process.arguments().len(); match (process.variable(\"X\")) { Some(v) => { if (n == 3) { print(\"set3\"); } return 0; }, None => { if (n == 1) { print(\"unset1\"); } return 0; } } }\n"
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
 		}
 		comp := filepath.Join(dir, "comp_multi.wasm")
-		if out, code := runDriver(t, "-target", "wasm32-wasi", "-o", comp, srcPath); code != 0 {
+		if out, code := runDriver(t, "-target", "wasm32-wasi", "-o", comp, srcPath, e2eharness.SelfHostStdlibRoot(t)); code != 0 {
 			t.Fatalf("wasm-component on a multi-WASI program exited %d:\n%s", code, out)
 		}
 		if out, err := exec.Command(wasmtime, "run", "--env", "X=1", comp, "a", "b").Output(); err != nil || string(out) != "set3\n" {

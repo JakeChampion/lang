@@ -81,6 +81,20 @@ pub function data_like(section: Section): bool {
   match section { DataSection | RodataSection | RelroSection => true, NoSection | TextSection | BssSection => false }
 }
 
+// The two labels of `a - b`, or None for another operand.
+pub function label_distance(operand: string): Option[(string, string)] {
+  let at = util.index_of_sub(operand, " - ");
+  if at <= 0 { None } else { Some((slice_unchecked(operand, 0, at).to_owned(), slice_unchecked(operand, at + 3, operand.len()).to_owned())) }
+}
+
+// The bytes `out` with the 32-bit word `v` at `off`.
+pub function with_le32(own out: i32[], off: i32, v: i32): i32[] {
+  for b in 0..4 {
+    out = out.with(off + b, v >> 8 * b & 255);
+  }
+  out
+}
+
 pub function dw_fields(line: string): string[] {
   let out: string[] = [];
   let i = 0;

@@ -25,7 +25,7 @@ func TestSelfHostX86RipImmediateStoreLinks(t *testing.T) {
 	const src = `import "std/process";
 function main(): i32 {
     process.set_arguments(["ripimm", "x"]);
-    if (args().len() != 2) { return 1; }
+    if (process.arguments().len() != 2) { return 1; }
     return 0;
 }`
 

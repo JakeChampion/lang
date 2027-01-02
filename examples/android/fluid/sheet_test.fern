@@ -6,6 +6,7 @@ import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
 import "std/android/text";
+import "std/process";
 import "std/test";
 import "./overlay";
 import "./overlay_test";
@@ -104,7 +105,7 @@ function test_the_picture_shows_each_row_and_its_value(): test.TestOutcome {
   let second = sheet.frame(fs, mt, l, off, 2);
   // A row that is on has its value and its edge in the accent colour.
   let got = (first.width() == l.w).to_string() + " " + (first.height() == l.h).to_string() + " | " + (inked(first, l, 0, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.accent()) > 200).to_string() + " " + (inked(first, l, 2, overlay.accent()) > 200).to_string() + " | " + (inked(second, l, 1, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.ink()) > 200).to_string() + " " + (inked(second, l, 1, overlay.ink()) > 200).to_string();
-  if let Some(out) = env("FLUID_PNG") {
+  if let Some(out) = process.variable("FLUID_PNG") {
     let whole = draw.offscreen(mt.width, mt.height);
     whole.fill(0, 0, mt.width, mt.height, sheet.back());
     overlay_test.over(whole, second, l.x, l.y, 0, mt.height);

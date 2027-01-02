@@ -467,6 +467,7 @@ func TestSelfHostByteCopyLoopBounds(t *testing.T) {
 }
 
 const byteCopyArraySlice = `import "std/array";
+import "std/process";
 
 @noinline function bytes(n: i32): u8[] {
   let a = __alloc_u8(n);
@@ -486,7 +487,7 @@ const byteCopyArraySlice = `import "std/array";
 }
 
 function main(): i32 {
-  let n = args().len() + 99;
+  let n = process.arguments().len() + 99;
   let a = bytes(n);
   let mid = array.slice(a, 3, n - 3);
   if (mid.len() != n - 6 || !same(a, 3, mid)) { return 1; }
@@ -561,8 +562,10 @@ const byteCopyStartFunctions = `@noinline function bytes(n: i32): u8[] {
 // result of the loop: nothing, or the bounds abort.
 func TestSelfHostByteCopyInvariantStart(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	pass := byteCopyStartFunctions + `function main(): i32 {
-  let n = args().len() + 9;
+	pass := byteCopyStartFunctions + `import "std/process";
+
+function main(): i32 {
+  let n = process.arguments().len() + 9;
   let src = bytes(n + 1);
   if (!holds(span(empty(), src, 3, 8), src, 3, 5)) { return 1; }
   if (span(empty(), src, 5, 5).len() != 0 || span(empty(), src, 7, 2).len() != 0) { return 2; }

@@ -14,6 +14,7 @@ import "std/audio/pcm";
 import "std/clock";
 import "./moonshine/model";
 import "./moonshine/vocabulary";
+import "std/process";
 
 function samples(bytes: [u8]): f32[] {
   let out: f32[] = [];
@@ -92,7 +93,7 @@ function run(paths: string[], numbers: bool): Result[string, string] {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   let numbers = paths.len() == 5 && paths[1] == "--tokens";
   let first = if numbers { 2 } else { 1 };
   if paths.len() != first + 3 {

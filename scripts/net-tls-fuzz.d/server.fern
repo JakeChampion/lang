@@ -6,6 +6,7 @@
 import "std/filesystem";
 import "std/net";
 import "std/number_parse";
+import "std/process";
 import "std/time";
 import "std/result";
 import "std/tls";
@@ -58,13 +59,13 @@ function answer(c: server.Connection, echo: bool, answered: i32): string {
 }
 
 function setting(name: string, fallback: string): string {
-  match env(name) { Some(v) => v, None => fallback }
+  match process.variable(name) { Some(v) => v, None => fallback }
 }
 
 function configured(): Result[server.Config, string] {
   let id = identity_of(setting("TLS_CERT", "leaf.pem"), setting("TLS_KEY", "leaf.key"))?;
   let cfg = server.config(id, rand.bytes(32)).map_err((e: tls.TlsError): string => e.message())?.with_alpn(["http/1.1"]);
-  let Some(path) = env("TLS_CLIENT_CA") else {
+  let Some(path) = process.variable("TLS_CLIENT_CA") else {
     return Ok(cfg);
   };
   match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err("roots: " + e.message()) }

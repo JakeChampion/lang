@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/deflate";
 import "std/hash/crc32";
+import "std/process";
 
 function le32(b: [u8], at: i32): i32 {
   b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24
@@ -10,7 +11,7 @@ function le32(b: [u8], at: i32): i32 {
 // the length and the CRC-32 of the output, or "err" and the message. With
 // "reader", the resumable reader decodes each stream.
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(data) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };

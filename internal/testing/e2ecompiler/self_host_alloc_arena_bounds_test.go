@@ -30,9 +30,11 @@ function main(): i32 {
 // allocation size cause instead of returning a pointer below the heap. No
 // checked entry passes such a size, so the probe calls the allocator from
 // patched assembly with a request of minus eight bytes.
-const allocWrappedBumpSrc = `@noinline
+const allocWrappedBumpSrc = `import "std/process";
+
+@noinline
 function keep(n: i32): i32 { let b: u8[] = __alloc_u8(n + 3); return b.len(); }
-function main(): i32 { return keep(args().len()) - 4; }
+function main(): i32 { return keep(process.arguments().len()) - 4; }
 `
 
 func wrappedAllocCall(target string) string {

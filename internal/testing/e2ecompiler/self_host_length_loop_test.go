@@ -10,6 +10,8 @@ import (
 )
 
 const lengthLoopProgram = `
+import "std/process";
+
 struct Sizes { rows: i32, inner: Inner }
 struct Inner { cols: i32 }
 @noinline function by_field(s: Sizes): i32[][] {
@@ -72,7 +74,7 @@ struct Inner { cols: i32 }
   return out;
 }
 function main(): i32 {
-  let n = args().len() as i32 + 2999;
+  let n = process.arguments().len() as i32 + 2999;
   let before = __heap_alloc_count();
   let a = minus(n);
   print(__heap_alloc_count() - before);

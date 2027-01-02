@@ -2,9 +2,11 @@ import "core/cmp";
 
 // The class of an operand slot, of a local or of a result. A Word is a 32-bit
 // integer or a pointer, because wasm32 has one type for the two. A result of
-// the class Unknown takes its type from the declaration.
+// the class Unknown takes its type from the declaration. A Single is an f32,
+// which only a local of a wasm body holds: a lowered body has each f32 value as
+// a Float.
 @derive(cmp.Eq)
-pub enum Class { Unknown, Word, Wide, Float, Lane }
+pub enum Class { Unknown, Word, Wide, Float, Lane, Single }
 
 // The letter of a class in a signature tag.
 pub function letter(c: Class): string {
@@ -14,6 +16,7 @@ pub function letter(c: Class): string {
     Wide => "l",
     Float => "d",
     Lane => "v",
+    Single => "s",
   }
 }
 
@@ -30,5 +33,6 @@ pub function digit(c: Class): i32 {
     Wide => 2,
     Float => 3,
     Lane => 4,
+    Single => 5,
   }
 }

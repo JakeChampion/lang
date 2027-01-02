@@ -7,6 +7,7 @@ import "std/io";
 import "std/number_parse";
 import "core/cmp";
 import "std/clock";
+import "std/process";
 
 function hash(samples: [i32], count: i32, value: u32): u32 {
   for i in 0..count {
@@ -94,7 +95,7 @@ function peak_rss(): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

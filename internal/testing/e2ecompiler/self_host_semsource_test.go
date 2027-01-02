@@ -15,6 +15,7 @@ import (
 
 const semsourcePrintFixture = `
 import "std/builder";
+import "std/process";
 import "std/string";
 import "std/filesystem";
 import "core/map";
@@ -290,7 +291,7 @@ function own_word(n: i32, own a: string[]): string[] { return a.append("x"); }
 function owned_ref_acc(): i32 { return fold_own(["seed"], own_word).len(); }
 function opt_len(name: string): i32 {
     let n: i32 = 0;
-    match (env(name)) {
+    match (process.variable(name)) {
         Some(v) => { n = v.len(); },
         None => { n = 0; }
     }
@@ -808,6 +809,7 @@ function flipped(m: Swap): Swap { match (m) { Front(n, k) => { return Back(k, fl
 const semsourcePrintDriver = `import "std/filesystem";
 import "./passing"; import "./semsource"; import "./ssa"; import "./ssaunits"; import "./typeinfo";
 import "./parser"; import "./platforms"; import "./builtinenums"; import "./ast"; import "./lexer"; import "./util"; import "./lift"; import "./monomorph"; import "./checker"; import "./modloader"; import "./flatten";
+import "std/process";
 function show(p: semsource.Produced): () {
     if (!p.ok) { print("refused " + p.why); return; }
     if (p.template) { print("template instantiated"); return; }
@@ -828,9 +830,9 @@ function show(p: semsource.Produced): () {
 }
 function main(): i32 {
     let src: string = "";
-    match (filesystem.read(args()[1])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
+    match (filesystem.read(process.arguments()[1])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
     let entry = parser.parse_module(lexer.tokenize(src));
-    let g: modloader.Graph = modloader.load_graph(modloader.no_overlay(), args()[1], entry, "");
+    let g: modloader.Graph = modloader.load_graph(modloader.no_overlay(), process.arguments()[1], entry, "");
     entry = g.entry;
     let loaded = g.loaded;
     let missing = g.missing;
@@ -937,9 +939,10 @@ function main(): i32 {
 const semsourceInferDriver = `import "std/filesystem";
 import "./passing"; import "./semsource"; import "./util";
 import "./parser"; import "./builtinenums"; import "./ast"; import "./lexer"; import "./lift"; import "./monomorph";
+import "std/process";
 function main(): i32 {
     let src: string = "";
-    match (filesystem.read(args()[1])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
+    match (filesystem.read(process.arguments()[1])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
     let parsed = parser.parse_module(lexer.tokenize(src));
     let mod = lift.lift_lambdas_typed(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(parsed.structs) }))));
     let built = semsource.with_inferred_modes(semsource.build_module(mod));
@@ -1036,6 +1039,7 @@ const semsourceRCProgram = `import "std/builder";
 import "std/filesystem";
 import "std/clock";
 import "core/map";
+import "std/process";
 import "std/string";
 @noinline function pick(k: i32): i32[] {
     let rows: i32[][] = [[1, 2], [3, 4], [5, 6]];
@@ -3155,13 +3159,13 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
 // only borrows it and the box's own release walks whatever no arm took.
 @noinline function env_len(name: string): i32 {
     let n: i32 = 0 - 1;
-    match (env(name)) {
+    match (process.variable(name)) {
         Some(v) => { n = v.len(); },
         None => { n = 0; }
     }
     return n;
 }
-@noinline function touch_env(name: string): i32 { env(name); return name.len(); }
+@noinline function touch_env(name: string): i32 { process.variable(name); return name.len(); }
 @noinline function read_len(path: string): i32 {
     let n: i32 = 0 - 1;
     match (filesystem.read(path)) {
@@ -3222,7 +3226,7 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
 }
 // The builtins whose result owns nothing but the argument array.
 @noinline function has_args(): i32 {
-    let av: string[] = args();
+    let av: string[] = process.arguments();
     if (av.len() > 0) { return 1; }
     return 0;
 }
@@ -3895,8 +3899,9 @@ const semsourceRCDriver = `import "std/filesystem";
 import "./parser"; import "./platforms"; import "./lexer"; import "./checker"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir";
 import "./wasmframing"; import "./util";
 import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower";
+import "std/process";
 function main(): i32 {
-    let av = args();
+    let av = process.arguments();
     let Some(target) = platforms.named(av[1]) else { return 2; };
     let src: string = "";
     match (filesystem.read(av[2])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }

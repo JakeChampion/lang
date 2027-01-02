@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -403,7 +404,7 @@ function scan(options: Mode, path: string): string {
 }
 
 pub function main(): i32 {
-  let parsed: (Mode, string[]) = parse_mode(args());
+  let parsed: (Mode, string[]) = parse_mode(process.arguments());
   let m = parsed.0;
   let operands = parsed.1;
   if operands.len() > 2 {

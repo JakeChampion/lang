@@ -10,6 +10,8 @@ import (
 )
 
 const referenceFillProgram = `
+import "std/process";
+
 struct Rec { a: i32, s: string, xs: i32[] }
 function blank(): Rec {
   return Rec { a: 0, s: "", xs: [] };
@@ -81,7 +83,7 @@ function text_fill(n: i32): string[] {
   return out;
 }
 function main(): i32 {
-  let k = args().len() as i32 + 40;
+  let k = process.arguments().len() as i32 + 40;
   let r = Rec { a: k, s: "heap" + if (k > 3) { "y" } else { "z" }, xs: [k] };
   let before = __heap_alloc_count();
   let b = shared(3000, r);

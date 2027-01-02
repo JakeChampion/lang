@@ -18,13 +18,14 @@ import "./checker";
 import "./semsource";
 import "./ssasem";
 import "./util";
+import "std/process";
 function escape_text(e: ssasem.ViewEscape): string {
   match e { ssasem.NoEscape => "none", ssasem.SliceEscape => "slice", ssasem.TextEscape => "text", ssasem.ViewStored => "view", ssasem.WordStored => "word" }
 }
 function main(): i32 {
-  let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(args()[1]))));
+  let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(process.arguments()[1]))));
   let built = semsource.build_module(mod);
-  if (args().len() > 2) {
+  if (process.arguments().len() > 2) {
     for d in semsource.check_bodies(mod, util.name_index([])) {
       print(d.code + ":" + util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col));
     }
@@ -100,7 +101,9 @@ func TestSelfHostCLIByteViewEscape(t *testing.T) {
 	t.Run("imported-generic-locations", func(t *testing.T) {
 		dir := t.TempDir()
 		for _, name := range []string{"left", "right"} {
-			source := `pub function view[T](x: T): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); }`
+			source := `import "std/process";
+
+pub function view[T](x: T): [u8] { let s: string = "a" + process.arguments()[0]; return s.as_bytes(); }`
 			if err := os.WriteFile(filepath.Join(dir, name+".fern"), []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -116,7 +119,7 @@ func TestSelfHostCLIByteViewEscape(t *testing.T) {
 			t.Fatalf("imported diagnostics: %v\n%s", err, out)
 		}
 		for _, name := range []string{"left", "right"} {
-			if !strings.Contains(string(out), name+".fern:1:69: error[E063]") {
+			if !strings.Contains(string(out), name+".fern:3:82: error[E063]") {
 				t.Fatalf("missing source location for %s:\n%s", name, out)
 			}
 		}
@@ -125,34 +128,80 @@ func TestSelfHostCLIByteViewEscape(t *testing.T) {
 		name, source string
 		rejected     bool
 	}{
-		{"local-string", `function f(): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return f().len(); }`, true},
-		{"local-str", `function f(): [u8] { let s: string = "a" + args()[0]; let v: str = slice_unchecked(s, 0, 1); return v.as_bytes(); } function main(): i32 { return f().len(); }`, true},
-		{"unused-local-view", `function f(): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return 0; }`, true},
-		{"record", `struct Holder { bytes: [u8] } function f(): Holder { let s: string = "a" + args()[0]; return Holder { bytes: s.as_bytes() }; } function main(): i32 { return f().bytes.len(); }`, true},
-		{"call", `function view(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s: string = "a" + args()[0]; return view(s); } function main(): i32 { return f().len(); }`, true},
-		{"generic", `function local[T](x: T): [u8] { let s: string = "a" + args()[0]; return s.as_bytes(); } function main(): i32 { return local(1).len() + local(true).len(); }`, true},
+		{"local-string", `import "std/process";
+
+function f(): [u8] { let s: string = "a" + process.arguments()[0]; return s.as_bytes(); } function main(): i32 { return f().len(); }`, true},
+		{"local-str", `import "std/process";
+
+function f(): [u8] { let s: string = "a" + process.arguments()[0]; let v: str = slice_unchecked(s, 0, 1); return v.as_bytes(); } function main(): i32 { return f().len(); }`, true},
+		{"unused-local-view", `import "std/process";
+
+function f(): [u8] { let s: string = "a" + process.arguments()[0]; return s.as_bytes(); } function main(): i32 { return 0; }`, true},
+		{"record", `import "std/process";
+
+struct Holder { bytes: [u8] } function f(): Holder { let s: string = "a" + process.arguments()[0]; return Holder { bytes: s.as_bytes() }; } function main(): i32 { return f().bytes.len(); }`, true},
+		{"call", `import "std/process";
+
+function view(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s: string = "a" + process.arguments()[0]; return view(s); } function main(): i32 { return f().len(); }`, true},
+		{"generic", `import "std/process";
+
+function local[T](x: T): [u8] { let s: string = "a" + process.arguments()[0]; return s.as_bytes(); } function main(): i32 { return local(1).len() + local(true).len(); }`, true},
 		{"parameter-string", `function f(s: string): [u8] { return s.as_bytes(); } function main(): i32 { return f("a").len(); }`, false},
 		{"parameter-str", `function f(s: str): [u8] { return s.as_bytes(); } function main(): i32 { return f("a").len(); }`, false},
 		{"static", `function f(): [u8] { return "a".as_bytes(); } function main(): i32 { return f().len(); }`, false},
-		{"owned-copy", `function f(): u8[] { let s: string = "a" + args()[0]; return s.bytes(); } function main(): i32 { return f().len(); }`, false},
-		{"reassigned-parameter", `function f(p: string): [u8] { let s: string = "a" + args()[0]; s = p; return s.as_bytes(); } function main(): i32 { return f("a").len(); }`, false},
-		{"prepared-chain-local", `function first(s: string): [u8] { return second(s); } function second(s: string): [u8] { return third(s); } function third(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s = "a" + args()[0]; return first(s); } function main(): i32 { return f().len(); }`, true},
+		{"owned-copy", `import "std/process";
+
+function f(): u8[] { let s: string = "a" + process.arguments()[0]; return s.bytes(); } function main(): i32 { return f().len(); }`, false},
+		{"reassigned-parameter", `import "std/process";
+
+function f(p: string): [u8] { let s: string = "a" + process.arguments()[0]; s = p; return s.as_bytes(); } function main(): i32 { return f("a").len(); }`, false},
+		{"prepared-chain-local", `import "std/process";
+
+function first(s: string): [u8] { return second(s); } function second(s: string): [u8] { return third(s); } function third(s: string): [u8] { return s.as_bytes(); } function f(): [u8] { let s = "a" + process.arguments()[0]; return first(s); } function main(): i32 { return f().len(); }`, true},
 		{"prepared-chain-parameter", `function first(s: string): [u8] { return second(s); } function second(s: string): [u8] { return third(s); } function third(s: string): [u8] { return s.as_bytes(); } function f(s: string): [u8] { return first(s); } function main(): i32 { return f("a").len(); }`, false},
-		{"prepared-separate-scopes", `function local(): string { let s: string = "a" + args()[0]; return s; } function f(s: string): [u8] { return s.as_bytes(); } function main(): i32 { return f("a").len() + local().len(); }`, false},
-		{"prepared-chain-reassigned", `function first(s: string): [u8] { return second(s); } function second(s: string): [u8] { return s.as_bytes(); } function f(p: string): [u8] { let s: string = "a" + args()[0]; s = p; return first(s); } function main(): i32 { return f("a").len(); }`, false},
+		{"prepared-separate-scopes", `import "std/process";
+
+function local(): string { let s: string = "a" + process.arguments()[0]; return s; } function f(s: string): [u8] { return s.as_bytes(); } function main(): i32 { return f("a").len() + local().len(); }`, false},
+		{"prepared-chain-reassigned", `import "std/process";
+
+function first(s: string): [u8] { return second(s); } function second(s: string): [u8] { return s.as_bytes(); } function f(p: string): [u8] { let s: string = "a" + process.arguments()[0]; s = p; return first(s); } function main(): i32 { return f("a").len(); }`, false},
 		{"dyn-viewless-alternative", `trait Size { function (self: Self) size(): i32; } struct P { bytes: [u8] } struct Q { n: i32 } impl Size for P { function (self: P) size(): i32 { return self.bytes.len(); } } impl Size for Q { function (self: Q) size(): i32 { return self.n; } } function pick(s: string, flag: bool): dyn Size { if (flag) { return P { bytes: s.as_bytes() }; } return Q { n: 1 }; } function main(): i32 { return pick("abc", true).size(); }`, false},
-		{"dyn-local-view-alternative", `trait Size { function (self: Self) size(): i32; } struct P { bytes: [u8] } struct Q { n: i32 } impl Size for P { function (self: P) size(): i32 { return self.bytes.len(); } } impl Size for Q { function (self: Q) size(): i32 { return self.n; } } function pick(flag: bool): dyn Size { if (flag) { let s: string = "a" + args()[0]; return P { bytes: s.as_bytes() }; } return Q { n: 1 }; } function main(): i32 { return pick(true).size(); }`, true},
-		{"dyn-local-view-enum", `trait Size { function (self: Self) size(): i32; } struct Q { n: i32 } struct R { v: string[] } enum E { Seen([u8]), Count(i32) } impl Size for Q { function (self: Q) size(): i32 { return self.n; } } impl Size for R { function (self: R) size(): i32 { return self.v.len(); } } impl Size for E { function (self: E) size(): i32 { return match (self) { Seen(b) => b.len(), Count(n) => n }; } } function pick(k: i32): dyn Size { if (k == 1) { let s: string = "a" + args()[0]; return E.Seen(s.as_bytes()); } if (k == 2) { return R { v: args() }; } return Q { n: 1 }; } function main(): i32 { return pick(args().len()).size(); }`, true},
-		{"stored-record-read-in-loop", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: part.as_bytes() }; } t += d.bytes.len(); } return t; } function main(): i32 { return f(args().len()); }`, false},
-		{"stored-record", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: part.as_bytes() }; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-record-local", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { let q = P { bytes: part.as_bytes() }; d = q; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-record-call", `struct P { bytes: [u8] } enum E { Seen([u8]), No } @noinline function made(s: string): P { return P { bytes: s.as_bytes() }; } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = made(part); } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-tuple", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: ([u8], i32) = (base.as_bytes(), 1); for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = (part.as_bytes(), 2); } t += d.0.len(); } return t + d.0.len(); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-enum", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: E = No; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = Seen(part.as_bytes()); } t += (match (d) { Seen(b) => b.len(), No => 0 }); } return t + (match (d) { Seen(b) => b.len(), No => 0 }); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-array", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: [u8][] = []; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = d.append(part.as_bytes()); } t += d.len(); } return t + d.len(); } function main(): i32 { return f(args().len()); }`, true},
-		{"stored-outer-source", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: base.as_bytes() }; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(args().len()); }`, false},
-		{"stored-slice", `struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: [u8] = base.as_bytes(); for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = part.as_bytes(); } t += d.len(); } return t + d.len(); } function main(): i32 { return f(args().len()); }`, false},
-		{"stored-text-view", `struct V { text: str } function f(n: i32): i32 { let t = 0; let d = V { text: "q" }; for k in 0..n { let part = "ab " + k.to_string(); if (k % 3 == 1) { d = V { text: part.trim() }; } t += d.text.len(); } return t; } function main(): i32 { return f(args().len()); }`, false},
+		{"dyn-local-view-alternative", `import "std/process";
+
+trait Size { function (self: Self) size(): i32; } struct P { bytes: [u8] } struct Q { n: i32 } impl Size for P { function (self: P) size(): i32 { return self.bytes.len(); } } impl Size for Q { function (self: Q) size(): i32 { return self.n; } } function pick(flag: bool): dyn Size { if (flag) { let s: string = "a" + process.arguments()[0]; return P { bytes: s.as_bytes() }; } return Q { n: 1 }; } function main(): i32 { return pick(true).size(); }`, true},
+		{"dyn-local-view-enum", `import "std/process";
+
+trait Size { function (self: Self) size(): i32; } struct Q { n: i32 } struct R { v: string[] } enum E { Seen([u8]), Count(i32) } impl Size for Q { function (self: Q) size(): i32 { return self.n; } } impl Size for R { function (self: R) size(): i32 { return self.v.len(); } } impl Size for E { function (self: E) size(): i32 { return match (self) { Seen(b) => b.len(), Count(n) => n }; } } function pick(k: i32): dyn Size { if (k == 1) { let s: string = "a" + process.arguments()[0]; return E.Seen(s.as_bytes()); } if (k == 2) { return R { v: process.arguments() }; } return Q { n: 1 }; } function main(): i32 { return pick(process.arguments().len()).size(); }`, true},
+		{"stored-record-read-in-loop", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: part.as_bytes() }; } t += d.bytes.len(); } return t; } function main(): i32 { return f(process.arguments().len()); }`, false},
+		{"stored-record", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: part.as_bytes() }; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-record-local", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { let q = P { bytes: part.as_bytes() }; d = q; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-record-call", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } @noinline function made(s: string): P { return P { bytes: s.as_bytes() }; } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = made(part); } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-tuple", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: ([u8], i32) = (base.as_bytes(), 1); for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = (part.as_bytes(), 2); } t += d.0.len(); } return t + d.0.len(); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-enum", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: E = No; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = Seen(part.as_bytes()); } t += (match (d) { Seen(b) => b.len(), No => 0 }); } return t + (match (d) { Seen(b) => b.len(), No => 0 }); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-array", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: [u8][] = []; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = d.append(part.as_bytes()); } t += d.len(); } return t + d.len(); } function main(): i32 { return f(process.arguments().len()); }`, true},
+		{"stored-outer-source", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d = P { bytes: base.as_bytes() }; for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = P { bytes: base.as_bytes() }; } t += d.bytes.len(); } return t + d.bytes.len(); } function main(): i32 { return f(process.arguments().len()); }`, false},
+		{"stored-slice", `import "std/process";
+
+struct P { bytes: [u8] } enum E { Seen([u8]), No } function f(n: i32): i32 { let t = 0; let base = "q" + n.to_string(); let d: [u8] = base.as_bytes(); for k in 0..n { let part = "ab" + k.to_string(); if (k % 3 == 1) { d = part.as_bytes(); } t += d.len(); } return t + d.len(); } function main(): i32 { return f(process.arguments().len()); }`, false},
+		{"stored-text-view", `import "std/process";
+
+struct V { text: str } function f(n: i32): i32 { let t = 0; let d = V { text: "q" }; for k in 0..n { let part = "ab " + k.to_string(); if (k % 3 == 1) { d = V { text: part.trim() }; } t += d.text.len(); } return t; } function main(): i32 { return f(process.arguments().len()); }`, false},
 		{"stored-generic", `struct G[T] { bytes: [u8], x: T } function f[T](n: i32, x: T): i32 { let d = G { bytes: "s".as_bytes(), x: x }; for k in 0..n { let part = "ab" + k.to_string(); if (k > 1) { d = G { bytes: part.as_bytes(), x: x }; } } return d.bytes.len(); } function main(): i32 { return f(3, 1) + f(3, true); }`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,7 +232,9 @@ func TestSelfHostCLIByteViewEscape(t *testing.T) {
 func TestSelfHostCLIBuildReportsViewEscape(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := "import \"std/string\";\n" +
-		`function f(): str[] { let owned = "a" + args()[0]; let xs: str[] = []; xs = xs.append(owned.trim()); return xs; } function main(): i32 { return f().len(); }`
+		`import "std/process";
+
+function f(): str[] { let owned = "a" + process.arguments()[0]; let xs: str[] = []; xs = xs.append(owned.trim()); return xs; } function main(): i32 { return f().len(); }`
 	dir := t.TempDir()
 	path := filepath.Join(dir, "main.fern")
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
@@ -196,8 +247,8 @@ func TestSelfHostCLIBuildReportsViewEscape(t *testing.T) {
 			if err == nil || cmd.ProcessState.ExitCode() != 1 {
 				t.Fatalf("build: %v, exit %d, want 1\n%s", err, cmd.ProcessState.ExitCode(), out)
 			}
-			if strings.Count(string(out), "main.fern:2:1: error[E065]") != 1 || strings.Contains(string(out), "FERN_SEM_IR") {
-				t.Fatalf("want one E065 at main.fern:2:1 and no refusal rows, got:\n%s", out)
+			if strings.Count(string(out), "main.fern:4:1: error[E065]") != 1 || strings.Contains(string(out), "FERN_SEM_IR") {
+				t.Fatalf("want one E065 at main.fern:4:1 and no refusal rows, got:\n%s", out)
 			}
 		})
 	}

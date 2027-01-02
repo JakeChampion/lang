@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/hash/cksum";
@@ -554,7 +555,7 @@ function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (bool, io_b
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let c = Conf { s: digest.settings_new(0), sel: sel_crc(), specified: false, bits: 0, named_bits: false, bits_text: "", raw: false, b64: false, tag_given: false };
   c = Conf { ...c, s: digest.Settings { ...c.s, tag: true, cksum: true } };
   let g = gnu.getopt_new(argv, options(), "cksum", help_text(), 1);

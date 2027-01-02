@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -127,9 +128,9 @@ function literal_output(argv: string[], first: i32, newline: bool, stream: gnu.S
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let posix = false;
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       posix = true;
     },

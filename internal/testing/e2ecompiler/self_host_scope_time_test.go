@@ -34,7 +34,7 @@ func TestSelfHostScopesOfOneFunctionCheckInLinearTime(t *testing.T) {
 			var paths []string
 			for i, n := range []int{0, items, 4 * items} {
 				var b strings.Builder
-				b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+				b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let k = process.arguments().len();\n  let t = 0;\n")
 				for j := range n {
 					fmt.Fprintf(&b, "  "+tc.item+"\n", j)
 				}

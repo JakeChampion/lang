@@ -25,6 +25,7 @@ import "std/i64";
 import "std/jpeg";
 import "std/option";
 import "std/png";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -205,7 +206,7 @@ function started(p: Phone): sim.Sim[gallery.Model, gallery.Msg] {
 }
 
 function saved(s: sim.Sim[gallery.Model, gallery.Msg], name: string): () {
-  if let Some(out) = env("PHOTOS_UI_PNG") {
+  if let Some(out) = process.variable("PHOTOS_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);
@@ -793,7 +794,7 @@ function test_icon(): test.TestOutcome {
   let f = draw.offscreen(192, 192);
   defer draw.release(f);
   icon.icon(f);
-  if let Some(path) = env("PHOTOS_ICON") {
+  if let Some(path) = process.variable("PHOTOS_ICON") {
     let ok = testkit.save_png(f, path);
   }
   let dir = if let Ok(_) = filesystem.read_bytes("examples/android/photos/icon.png") { "examples/android/photos/" } else { "" };

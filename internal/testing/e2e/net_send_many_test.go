@@ -79,6 +79,7 @@ func TestNetSendManyX86_64(t *testing.T) {
 
 const netSendManyClient = `import "std/net";
 import "std/number_parse";
+import "std/process";
 
 function filled(n: i32, b: u8): u8[] {
   let out: u8[] = [];
@@ -91,7 +92,7 @@ function filled(n: i32, b: u8): u8[] {
 }
 
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(port) = argv[1].parse[i32]() else { return 2; };
   let Ok(any) = net.socket_addr_parse("127.0.0.1:0") else { return 2; };
   let Ok(sock) = net.udp_socket(any) else { return 3; };

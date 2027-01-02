@@ -9,6 +9,7 @@ import "std/identity";
 import "std/io";
 import "std/io_buffered";
 import "std/option";
+import "std/process";
 import "std/regex";
 import "std/result";
 import "std/string";
@@ -1019,7 +1020,7 @@ pub function verdict(s: Stack, cfg: Config, path: string, is_dir: bool): i32 {
 // The global gitignore: core.excludesFile of the git configuration, or
 // $XDG_CONFIG_HOME/git/ignore, or $HOME/.config/git/ignore.
 pub function global_path(): string {
-  let home = env("HOME");
+  let home = process.variable("HOME");
   if target_os() != "wasi" {
     if home.is_none() {
       if let Some(user) = pwdb.user_by_uid(identity.user() as i64) {
@@ -1027,7 +1028,7 @@ pub function global_path(): string {
       }
     }
   }
-  let xdg = env("XDG_CONFIG_HOME").unwrap_or("");
+  let xdg = process.variable("XDG_CONFIG_HOME").unwrap_or("");
   let config_dir = if xdg != "" { Some(xdg) } else { home.map((dir: string): string => join(dir, ".config")) };
   let configs: string[] = [];
   if let Some(dir) = home {

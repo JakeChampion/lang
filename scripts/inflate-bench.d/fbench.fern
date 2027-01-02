@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/deflate";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 
 function le32(b: [u8], at: i32): i32 {
@@ -10,7 +11,7 @@ function le32(b: [u8], at: i32): i32 {
 // fbench FILE ROUNDS: zlib_decode every record of FILE ROUNDS times, and
 // print the count of decoded bytes.
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(data) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };

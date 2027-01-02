@@ -7,6 +7,7 @@ import "./format";
 import "./goflag";
 import "./pluginserver";
 import "./tag";
+import "std/process";
 
 const TAG_USAGE: string = "age-plugin-tag is an age plugin for P-256 tagged recipients. These are supported\nnatively by age v1.3.0 and later, but this plugin can be placed in $PATH to add\nsupport to any version and implementation of age that supports plugins.\n\nUsually, tagged recipients are the public side of private keys held in hardware,\nwhere the identity side is handled by a different plugin.";
 
@@ -24,7 +25,7 @@ function unwrap(own s: pluginserver.Session, k: tag.TagKey, stanzas: format.Stan
 }
 
 pub function run(hybrid: bool): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let usage = if hybrid { TAGPQ_USAGE } else { TAG_USAGE };
   let flags = match pluginserver.flags(goflag.Names { bools: [], values: [] }, usage, array.slice(argv, 1, argv.len())) {
     Ok(f) => f,

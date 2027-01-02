@@ -191,7 +191,7 @@ func TestSelfHostJobsKeepTheLaneRefusal(t *testing.T) {
 	call := func(i int) string {
 		return fmt.Sprintf("  if (late_%d(k, k + 1, k + 2, k + 3, k + 4, k + 5, k + 6, k + 7, __f64x2_splat(0.5)) < 0.0) { return 2; }\n", i)
 	}
-	prog = strings.Replace(prog, "  let n = 0;\n", "  let n = 0;\n  let k = args().len();\n"+call(20)+call(380), 1)
+	prog = "import \"std/process\";\n" + strings.Replace(prog, "  let n = 0;\n", "  let n = 0;\n  let k = process.arguments().len();\n"+call(20)+call(380), 1)
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
 	}

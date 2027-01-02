@@ -47,6 +47,7 @@ func TestSelfHostTwoReferenceTailMetadata(t *testing.T) {
 const twoRefMetadataProbe = `import "./passing"; import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
 import "./rccertify"; import "./rcsigs"; import "./drivers/liftedinst";
 import "./ssa"; import "./ir"; import "./util"; import "std/string";
+import "std/process";
 
 function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
     return liftedinst.inst(kind, result, args, imm, str);
@@ -72,7 +73,7 @@ function array_type(): typeinfo.Type { return typeinfo.TypeArray(typeinfo.TypeAr
 function triple_type(): typeinfo.Type { return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })] }); }
 function quad_type(): typeinfo.Type { return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })] }); }
 function main(): i32 {
- let name = args()[1]; let in_callee = name.starts_with("callee-");
+ let name = process.arguments()[1]; let in_callee = name.starts_with("callee-");
  let params: typeinfo.Type[] = []; let modes: passing.Mode[] = []; let result: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
  if (in_callee) { params = [array_type(), array_type(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })]; modes = [passing.Counted, passing.Counted, passing.Value]; result = triple_type(); }
  if (name == "call-return-primary" || name == "call-return-secondary") { result = array_type(); }

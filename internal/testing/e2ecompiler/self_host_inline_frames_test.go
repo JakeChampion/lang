@@ -14,6 +14,7 @@ import (
 
 // The inliner puts mix in step, and step in hot.
 const inlineFramesSrc = `import "std/i64";
+import "std/process";
 function mix(x: i64, i: i32): i64 {
   return (x * 1664525 + 1013904223) ^ (i as i64);
 }
@@ -30,7 +31,7 @@ function step(x: i64, i: i32): i64 {
   }
   return x;
 }
-function main(): i32 { print(hot(args().len() as i64).to_string()); return 7; }
+function main(): i32 { print(hot(process.arguments().len() as i64).to_string()); return 7; }
 `
 
 func TestSelfHostProfileInlinedFrames(t *testing.T) {
@@ -124,7 +125,7 @@ func TestSelfHostDWARFInlinedCalls(t *testing.T) {
 	if err := os.WriteFile(src, []byte(inlineFramesSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"hot > step:13", "hot > step:13 > mix:6", "hot > step:13 > mix:7"}
+	want := []string{"hot > step:14", "hot > step:14 > mix:7", "hot > step:14 > mix:8"}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin"} {
 		t.Run(target, func(t *testing.T) {
 			out := filepath.Join(dir, "inline-"+target)
@@ -175,10 +176,12 @@ func TestSelfHostDWARFLinesOfRewrittenStatements(t *testing.T) {
 	cli := newStrictCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "lines.fern")
-	prog := `@noinline function twice[T](x: T, f: (T) => T): T { return f(f(x)); }
+	prog := `import "std/process";
+
+@noinline function twice[T](x: T, f: (T) => T): T { return f(f(x)); }
 @noinline function note(n: i32): () { print("note"); }
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let y = twice(k, (v: i32): i32 => v + k);
   note(y);
   if (y > 100) {
@@ -199,7 +202,7 @@ function main(): i32 {
 	for _, row := range rowsIn(t, subs, rows, "main") {
 		have[row.Line] = true
 	}
-	for _, line := range []int{4, 5, 6, 7, 8, 10} {
+	for _, line := range []int{6, 7, 8, 9, 10, 12} {
 		if !have[line] {
 			t.Errorf("main has no row for line %d: %v", line, have)
 		}
@@ -212,10 +215,12 @@ func TestSelfHostDWARFLinesOfLambda(t *testing.T) {
 	cli := newStrictCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "lambda.fern")
-	prog := `@noinline function apply(f: (i32) => i32, n: i32): i32 { return f(n) + f(n + 1); }
+	prog := `import "std/process";
+
+@noinline function apply(f: (i32) => i32, n: i32): i32 { return f(n) + f(n + 1); }
 @noinline function plain(x: i32): i32 { return x * 3; }
 function main(): i32 {
-  let k = args().len() as i32;
+  let k = process.arguments().len() as i32;
   let g = (x: i32): i32 => {
     let y = x * k;
     print(f"{y}");
@@ -232,7 +237,7 @@ function main(): i32 {
 		t.Fatalf("-g build: %v\n%s", err, o)
 	}
 	subs, rows := dwarfSubprograms(t, out)
-	for name, lines := range map[string][]int{"main$clo0": {6, 7, 8}, "plain$wrap": {2}} {
+	for name, lines := range map[string][]int{"main$clo0": {8, 9, 10}, "plain$wrap": {4}} {
 		have := map[int]bool{}
 		for _, row := range rowsIn(t, subs, rows, name) {
 			have[row.Line] = true

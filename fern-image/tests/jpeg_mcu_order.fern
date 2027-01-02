@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "../packages/codecs/jpeg/mcu_order" as order;
+import "std/process";
 
 function number(bytes: [u8], at: i32): i32 {
   let value = 0u32;
@@ -58,7 +59,7 @@ function emit(bytes: [u8], index: i32): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() != 2 {
     return 1;
   }

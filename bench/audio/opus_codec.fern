@@ -8,6 +8,7 @@ import "std/io";
 import "std/hex";
 import "std/audio/wire";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/clock";
 
@@ -95,7 +96,7 @@ function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 6 {
     return 2;
   }

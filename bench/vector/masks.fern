@@ -5,6 +5,7 @@
 // masks, and scripts/bench-vector runs the two.
 import "std/clock";
 import "std/f64";
+import "std/process";
 import "std/vector";
 
 function count_of(digits: string): i32 {
@@ -61,7 +62,7 @@ function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): () {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let runs = if argv.len() > 1 { count_of(argv[1]) } else { 1 };
   let none = vector.pen(0.0);
   let round = vector.Pen { width: 4.0, cap: vector.RoundCap, join: vector.RoundJoin, miter_limit: 4.0, dashes: [], phase: 0.0 };

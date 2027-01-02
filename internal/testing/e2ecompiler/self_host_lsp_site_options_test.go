@@ -14,6 +14,7 @@ import "./parser";
 import "./lexer";
 import "./util";
 import "./drivers/rundriver";
+import "std/process";
 
 function site_text(s:lspquery.Site):string {
  return s.name+"|"+s.qual+"|"+s.target+"|"+util.i32_to_string(s.line)+":"+util.i32_to_string(s.col)+":"+util.i32_to_string(s.len)+":"+util.i32_to_string(s.name_col)+":"+util.i32_to_string(s.dot_col)+"|"+s.prev;
@@ -23,7 +24,7 @@ function main():i32 {
  let mod=parser.parse_module(lexer.tokenize(source));
  let p=lspquery.program(mod,mod,[],[source]);
  let q=flatten.Qualifiers{aliases:["math","type"],prefixes:["pkg","kind"],own:"",reexport_keys:["pkg__renamed"],reexport_targets:["dest__name"]};
- let av=args();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
+ let av=process.arguments();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
  print(match(lspquery.site_at(lspquery.module_toks(p,0),q,line,col)){Some(site)=>site_text(site),None=>"NONE"});
  return 0;
 }

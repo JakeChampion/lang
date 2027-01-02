@@ -1,5 +1,6 @@
 import "./interpheap" as heap;
 import "std/number_parse";
+import "std/process";
 
 function require(ok: bool): () {
   if (!ok) {
@@ -28,7 +29,7 @@ function graph(h: heap.Heap, count: i32): () {
 
 function main(): i32 {
   let count: i32 = 8;
-  if let Some(value) = env("FERN_HEAP_PILOT_ROUNDS") {
+  if let Some(value) = process.variable("FERN_HEAP_PILOT_ROUNDS") {
     match (i32.from_text(value)) {
       Ok(n) => {
         count = n;

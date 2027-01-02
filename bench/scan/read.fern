@@ -14,6 +14,7 @@ import "std/datamatrix/scan" as dm_scan;
 import "std/hex";
 import "std/option";
 import "std/pdf417/scan" as pdf_scan;
+import "std/process";
 import "std/qr/scan" as qr_scan;
 import "std/result";
 import "std/vision";
@@ -52,7 +53,7 @@ function read(kind: string, g: vision.Gray): string[] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 4 {
     print("usage: read qr|datamatrix|aztec|pdf417|barcode RUNS FILE...");
     return 2;

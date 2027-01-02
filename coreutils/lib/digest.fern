@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/utf8";
@@ -1147,7 +1148,7 @@ pub function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWri
 }
 
 pub function run(a: Algo): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let s = settings_new(a.bits);
   let g = gnu.getopt_new(argv, options(a), a.name, help_text(a), 1);
   while true {

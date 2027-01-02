@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "./lib/colordb";
 import "./lib/fnmatch";
@@ -397,7 +398,7 @@ function shell_is_csh(shell: string): bool {
 }
 
 function env_or(name: string, fallback: string): string {
-  match env(name) {
+  match process.variable(name) {
     Some(v) => {
       if v.len() == 0 {
         return fallback;
@@ -417,7 +418,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("", "c-shell", opt_csh()));
   opts = opts.append(gnu.flag("p", "print-database", opt_print_db()));
   opts = opts.append(gnu.flag("", "print-ls-colors", opt_print_ls()));
-  let g = gnu.getopt_new(args(), opts, "dircolors", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "dircolors", help_text(), 1);
   let syntax = 0;
   let print_db = false;
   let print_ls = false;
@@ -476,7 +477,7 @@ pub function main(): i32 {
   }
 
   if !print_ls && syntax == 0 {
-    match env("SHELL") {
+    match process.variable("SHELL") {
       Some(shell) => {
         if shell.len() == 0 {
           gnu.error("no SHELL environment variable, and no shell type option given");

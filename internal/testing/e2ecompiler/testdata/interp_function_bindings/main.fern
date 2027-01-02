@@ -4,6 +4,7 @@ import "./parser";
 import "./ast";
 import "./lexer";
 import "std/number_parse";
+import "std/process";
 
 function parse(text: string): ast.Module {
   return parser.parse_module(lexer.tokenize(text));
@@ -28,7 +29,7 @@ function main(): i32 {
   let session = interp.new_session().declare(declarations);
   let entry = parse("function step(): i32 { trial(); }");
   let rounds = 8;
-  if let Some(text) = env("FERN_HEAP_PILOT_ROUNDS") {
+  if let Some(text) = process.variable("FERN_HEAP_PILOT_ROUNDS") {
     if let Ok(n) = i32.from_text(text) {
       rounds = n;
     }

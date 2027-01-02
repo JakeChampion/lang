@@ -923,7 +923,7 @@ function put_range(o: Out, src: u8[], from: i32, to: i32): () {
 
 function main(): i32 {
   gnu.open_std_streams(EXIT_TROUBLE);
-  let argv = args();
+  let argv = process.arguments();
   let parsed = parse(argv);
   let cfg = parsed.0;
   let files = parsed.1;

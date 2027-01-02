@@ -4,6 +4,7 @@
 // upload echoed back, a compressed body, a static file with its
 // validators and a response that says how long it may be cached.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/http";
 import "std/http/router";
@@ -56,7 +57,7 @@ function www(plat: platform.Host): string {
 }
 
 function port(): i32 {
-  let Some(p) = env("PORT") else {
+  let Some(p) = process.variable("PORT") else {
     return 8080;
   };
   p.parse_radix[i32](10).unwrap_or(8080)

@@ -242,7 +242,7 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
 // The child gets the entries of `env`, the other entries of the caller,
 // and the directory.
 function test_spawn_in(): test.TestOutcome {
-  let home = env("HOME").unwrap_or("");
+  let home = process.variable("HOME").unwrap_or("");
   let script = "echo \"$FERN_PTY_ONE-$TERM-$HOME-${PATH:+path}\"; pwd";
   let Ok(c) = pty.spawn_in("sh", ["-c", script], ["FERN_PTY_ONE=1", "TERM=fern-test"], "/", 24, 80) else {
     return test.fail("no start");

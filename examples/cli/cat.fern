@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/io";
@@ -37,7 +38,7 @@ function emit(text: string, o: Opts, counter: i32, prev_blank: bool): (i32, bool
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { number: false, number_nonblank: false, squeeze: false, show_ends: false, show_tabs: false };
   let inputs: string[] = [];
   let status = 0;

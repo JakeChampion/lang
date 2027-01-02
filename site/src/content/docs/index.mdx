@@ -122,11 +122,12 @@ is the heart of a `grep`, with a pattern and some input already filled
 in. Change either one, or the program, and press Run.
 
 <FernPlayground
-  code={`import "std/string";
+  code={`import "std/process";
+import "std/string";
 import "std/io";
 
 function main(): i32 {
-    let argv: string[] = args();
+    let argv: string[] = process.arguments();
     if (argv.len() < 2) {
         eprint("usage: grep PATTERN");
         return 2;

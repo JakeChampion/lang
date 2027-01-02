@@ -209,7 +209,7 @@ pub function buffer_size(): i64 {
 // command would then come from the directory of the file.
 pub function check_path_for_execdir(name: string): () {
   let path = "";
-  match env("PATH") {
+  match process.variable("PATH") {
     Some(v) => {
       path = v;
     },

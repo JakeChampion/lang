@@ -52,9 +52,10 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 				matchBody = `Ok(target) => { if (target != "contents") { return 6; } }, Err(_) => { return 7; }`
 			}
 			source := fmt.Sprintf(`import "std/filesystem";
+import "std/process";
 import "std/string";
 function main(): i32 {
-  let p: string = args().len().to_string() + %q;
+  let p: string = process.arguments().len().to_string() + %q;
   let i: i32 = 0;
   while (i < 30) {
     match (%s) {

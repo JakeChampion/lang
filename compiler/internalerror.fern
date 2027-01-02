@@ -12,7 +12,7 @@ pub const INTERNAL_ERROR_EXIT: i32 = 70;
 // Writes the report and stops the compiler.
 pub function stop(pass: string, why: string): () {
   eprint("fern: internal error: " + why);
-  let _ = report(pass, why, args());
+  let _ = report(pass, why, process.arguments());
   exit(INTERNAL_ERROR_EXIT);
 }
 

@@ -8,6 +8,7 @@ import "std/clock";
 import "std/option";
 import "std/pdf/read";
 import "std/pdf/text";
+import "std/process";
 import "std/result";
 
 // The decimal number of a text, or 1.
@@ -44,7 +45,7 @@ function words(d: read.Document): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 {
     print("usage: text RUNS FILE...");
     return 2;

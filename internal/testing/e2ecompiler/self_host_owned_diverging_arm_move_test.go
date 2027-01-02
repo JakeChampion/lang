@@ -71,6 +71,8 @@ func TestSelfHostOwnedDivergingArmWasm(t *testing.T) {
 func TestSelfHostOwnedDivergingArmRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedDivergingArmDecls + `
+import "std/process";
+
 function by_if(k: i32): i32 {
  let a = Box { v: [k, 2, 3] };
  let n = if (a.v[0] == 3) { let d = take(a); return d * 10; } else { 4 };
@@ -82,7 +84,7 @@ function by_match(k: i32): i32 {
  return take(a) + n;
 }
 function main(): i32 {
- let k = args().len() + 2;
+ let k = process.arguments().len() + 2;
  if (by_if(k) != 30 || by_if(k + 1) != 7) { return 1; }
  if (by_match(k) != 20 || by_match(k + 1) != 7) { return 2; }
  return 0;

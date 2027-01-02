@@ -9,6 +9,7 @@ import "std/io";
 import "std/io_buffered";
 import "std/markdown";
 import "./render";
+import "std/process";
 
 // cmark writes its own name, not the name of the program file.
 const USAGE: string = "Usage:   cmark [FILE*]\n"
@@ -273,7 +274,7 @@ function strerror(e: IoError): string {
 }
 
 function main(): i32 {
-  let c = command(args());
+  let c = command(process.arguments());
   if c.done {
     return c.code;
   }

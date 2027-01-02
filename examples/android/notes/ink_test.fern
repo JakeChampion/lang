@@ -5,6 +5,7 @@ import "std/android/draw";
 import "std/android/testkit";
 import "std/f64";
 import "std/i32";
+import "std/process";
 import "std/test";
 import "./doc";
 import "./ink";
@@ -168,7 +169,7 @@ function picture(dir: string): () {
 }
 
 function main(): i32 {
-  if let Some(dir) = env("NOTES_PNG") {
+  if let Some(dir) = process.variable("NOTES_PNG") {
     picture(dir);
   }
   let r = test.new("notes");

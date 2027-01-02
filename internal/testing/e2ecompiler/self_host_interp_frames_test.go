@@ -126,8 +126,9 @@ func TestSelfHostInterpScopeFrames(t *testing.T) {
 	}
 	writeResolveProject(t, dir, map[string]string{"interp_scope.fern": `import "./interp";
 import "./drivers/rundriver";
+import "std/process";
 function main():i32 {
- let av=args();
+ let av=process.arguments();
  if(av.len()>1 && av[1]=="eval") {
   let value=interp.eval_module(rundriver.parse_stdin("scope_input"));
   let (ok,status)=interp.exit_status(value);

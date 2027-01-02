@@ -1,5 +1,6 @@
 import "std/i32";
 import "std/option";
+import "std/process";
 
 enum Shape[T] {
   Full(T),
@@ -11,7 +12,7 @@ function (self: Shape[T]) size(): i32 {
 }
 
 function main(): i32 {
-  let k = args().len() * 0 + 4;
+  let k = process.arguments().len() * 0 + 4;
   print(((x: i32): i32 => Some(x).unwrap_or(1))(5).to_string());
   print(((x: i32): i32 => x + Some(x + k).unwrap_or(1))(5).to_string());
   print(((x: i32): i32 => Shape.Full(x).size())(9).to_string());

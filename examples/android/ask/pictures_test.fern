@@ -11,6 +11,7 @@ import "std/android/fonts";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/clock";
+import "std/process";
 import "std/result";
 import "std/test";
 import "./fetch";
@@ -31,7 +32,7 @@ function new_dir(name: string): string {
 }
 
 function photo(): u8[] {
-  filesystem.read_bytes(args()[2]).unwrap_or([])
+  filesystem.read_bytes(process.arguments()[2]).unwrap_or([])
 }
 
 // The memory of a phone that runs the small model, and of one that runs
@@ -65,7 +66,7 @@ function started_with(private: string, shared: string, f: fetch.Fetch, picks: Ce
 // The page with the files of the model in its private directory.
 function installed(): sim.Sim[page.Page, page.Msg] {
   let private = new_dir("model");
-  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(process.arguments()[1], private + "-pictures");
   started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0))
 }
 
@@ -130,7 +131,7 @@ function test_other(): test.TestOutcome {
 // Photo opens the screen again with no picture, and the picker starts.
 function test_back(): test.TestOutcome {
   let private = new_dir("model");
-  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(process.arguments()[1], private + "-pictures");
   let picks = cell_new(0);
   let s = until(show(started(private, new_dir("shared"), fetch.no_fetch(), picks), photo()), ready);
   let gone = sim.back(s);
@@ -150,7 +151,7 @@ function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.
     start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + name + (if wifi { " " } else { "* " }));
       let file = name.drop(8);
-      let from = if address.contains("/Qwen") { args()[3] } else { args()[1] };
+      let from = if address.contains("/Qwen") { process.arguments()[3] } else { process.arguments()[1] };
       let put = filesystem.write_bytes(shared + "/" + name, filesystem.read_bytes(from + "/" + file).unwrap_or([]));
       asked.get().len() as i64
     },
@@ -217,7 +218,7 @@ function test_stop_the_download(): test.TestOutcome {
 function test_delete(): test.TestOutcome {
   let label = page.DROP_LABEL + viewers.small().name;
   let private = new_dir("deleted");
-  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(process.arguments()[1], private + "-pictures");
   let s = sim.after(sim.send(started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0)), page.Settings), 30i64);
   let there = sim.shows(s, label);
   s = sim.tap(s, label);
@@ -243,7 +244,7 @@ function test_two_models(): test.TestOutcome {
   let large = viewers.large().name;
   let private = new_dir("two");
   let shared = new_dir("shared");
-  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(process.arguments()[1], private + "-pictures");
   let asked = cell_new("");
   let gone = cell_new(0);
   let system = downloads(shared, asked, gone);

@@ -12,8 +12,10 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const shippedArgsSrc = `function main(): i32 {
-  let a: string[] = args();
+const shippedArgsSrc = `import "std/process";
+
+function main(): i32 {
+  let a: string[] = process.arguments();
   let i: i32 = 1;
   while (i < a.len()) {
     print(a[i]);

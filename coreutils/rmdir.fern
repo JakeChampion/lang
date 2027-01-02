@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -169,7 +170,7 @@ pub function main(): i32 {
   let parents = false;
   let verbose = false;
   let ignore = false;
-  let g = gnu.getopt_new(args(), opts, "rmdir", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "rmdir", help_text(), 1);
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

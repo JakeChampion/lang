@@ -20,7 +20,7 @@ func mergedWritesProgram(n int) string {
 		fmt.Fprintf(&src, "  if ((x >> %d & 1) == 0) { w = w.with(%d, x); } else { w = w.with(%d, 1); }\n", i%31, i%64, (i+7)%64)
 	}
 	src.WriteString("  let s = 0;\n  for i in 0..64 { s = s + w[i]; }\n  return s & 63;\n}\n")
-	src.WriteString("function main(): i32 { return f(__alloc_i32(80), args().len()); }\n")
+	src.WriteString("import \"std/process\";\n\nfunction main(): i32 { return f(__alloc_i32(80), process.arguments().len()); }\n")
 	return src.String()
 }
 
@@ -45,7 +45,9 @@ func TestSelfHostLengthSearchVisitsEachMergeOnce(t *testing.T) {
 
 // swapped and nested put a shorter array into the loop, so the length of the
 // first array does not prove their reads. kept always has the first array.
-const lengthMergeProg = `@noinline function swapped(own a: i32[], m: i32, n: i32): i32 {
+const lengthMergeProg = `import "std/process";
+
+@noinline function swapped(own a: i32[], m: i32, n: i32): i32 {
   let s = 0;
   let len = a.len();
   for i in 0..len {
@@ -76,7 +78,7 @@ const lengthMergeProg = `@noinline function swapped(own a: i32[], m: i32, n: i32
   return s;
 }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   if (n == 1) { return kept(__alloc_i32(8), 3) + swapped(__alloc_i32(8), 8, 9) + nested(__alloc_i32(4), 4, 9); }
   if (n == 2) { return swapped(__alloc_i32(8), 4, 2); }
   return nested(__alloc_i32(8), 4, 1);

@@ -10,6 +10,7 @@ import "std/filesystem";
 import "std/io";
 import "std/json";
 import "std/path";
+import "std/process";
 import "std/string";
 import "./filter";
 import "./input";
@@ -51,7 +52,7 @@ const S_IFDIR: u32 = 0o040000u32;
 // PWD can be inherited from a different directory. Use it only when it
 // names the working directory, including through a symbolic link.
 function current_directory(): Option[string] {
-  if let Some(cwd) = env("PWD") {
+  if let Some(cwd) = process.variable("PWD") {
     if cwd.starts_with("/") {
       match (filesystem.metadata("."), filesystem.metadata(cwd)) {
         (Ok(a), Ok(b)) => {
@@ -175,7 +176,7 @@ pub function search_list(library: string[]): string[] {
 }
 
 function home(): string {
-  match env("HOME") {
+  match process.variable("HOME") {
     Some(h) => h,
     None => "",
   }

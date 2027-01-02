@@ -1,11 +1,13 @@
 // An untyped literal local of a block takes the type of the values beside
 // the block.
+import "std/process";
+
 function two[T](x: T, y: T): T[] {
   return [x, y];
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   let a = [if c { let q = 3; q } else { 2 }, 5000000000];
   print(a[0] + a[1]);
   let b = [if c { let q = 3; let p = q + 1; p } else { let z = 4; z }, 5i64];

@@ -14,8 +14,10 @@ func gateOptionSource() string {
 import "./physicalbody";
 import "./semrecords";
 ` + strings.Split(lowerResultAlignmentProg, "function main(): i32 {")[0] + `
+import "std/process";
+
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let mode = util.digits_to_i32(av[1]);
   let mod = parser.parse_module(lexer.tokenize("function main(x: i64, y: i64): i64 { return x+y; }"));
   let state = irtables.LowerState {

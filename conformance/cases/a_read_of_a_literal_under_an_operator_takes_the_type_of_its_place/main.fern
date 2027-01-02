@@ -1,6 +1,8 @@
 // A read of a composite literal can be the operand of an operator, and the
 // result can be an element of a second literal that the program reads. Each
 // literal takes the type of the place of the outer read.
+import "std/process";
+
 struct Two[T] { a: T, b: T }
 
 function pr[T](a: T, b: T): T {
@@ -20,7 +22,7 @@ function ret(): f64 {
 }
 
 function main(): i32 {
-  let c = args().len() > 5;
+  let c = process.arguments().len() > 5;
   let a: f64 = [-[-[2, 3][0]][0]][0];
   print(a / 4);
   let b: f64 = [[2, 3][0] * 2][0] + 1;

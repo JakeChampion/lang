@@ -5,6 +5,7 @@ import "testing"
 // Updates before a read-only capture need no shared cell. Later assignments,
 // loop backedges, closure writes, and deferred writes must stay observable.
 const captureTimingProgram = `import "core/map";
+import "std/process";
 @noinline function observe(f: () => i32): i32 { return f(); }
 @noinline function observe_float(f: () => f64): f64 { return f(); }
 @noinline function map_before_read(n: i32): i32 {
@@ -105,11 +106,11 @@ const captureTimingProgram = `import "core/map";
     return 0;
 }
 function main(): i32 {
-    let result: i32 = map_before_read(512 + args().len());
+    let result: i32 = map_before_read(512 + process.arguments().len());
     if (result != 0) { return result; }
-    result = array_before_read(1024 + args().len());
+    result = array_before_read(1024 + process.arguments().len());
     if (result != 0) { return result; }
-    result = fresh_loop(512 + args().len());
+    result = fresh_loop(512 + process.arguments().len());
     if (result != 0) { return result; }
     result = later_assignment();
     if (result != 0) { return result; }
@@ -120,7 +121,7 @@ function main(): i32 {
     if (result != 0) { return result; }
     result = wide_capture();
     if (result != 0) { return result; }
-    result = outer_block_assignment(2 + args().len());
+    result = outer_block_assignment(2 + process.arguments().len());
     if (result != 0) { return result; }
     print("ok");
     return 0;

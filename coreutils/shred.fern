@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -778,7 +779,7 @@ function scan_options(): (Settings, string[]) {
   opts = opts.append(gnu.flag("z", "zero", opt_zero()));
 
   let s = settings_new();
-  let g = gnu.getopt_new(args(), opts, "shred", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "shred", help_text(), 1);
   while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;

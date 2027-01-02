@@ -1,9 +1,11 @@
+import "std/process";
+
 function widened(n: i32): i64 {
   return n;
 }
 
 function main(): i32 {
-  let n: i32 = 0 - args().len();
+  let n: i32 = 0 - process.arguments().len();
   let u: u32 = 4294967295;
   let wide: i64 = 4294967295;
   if (widened(n) != n || n != widened(n)) {

@@ -27,6 +27,7 @@
 // generated code supplies its own dispatcher. The graph is the same for
 // every policy, so there is one copy of it.
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/utf8";
 import "std/array";
@@ -704,5 +705,5 @@ pub function compile(decls: ast.Decl[], prefix: string): Result[string, string] 
 }
 
 function main_code(env: Env): string {
-  "// The policy's own entry point: same command line as vclrun, with this\n" + "// policy compiled in rather than parsed at startup.\n" + "function main(): i32 {\n" + "  let argv: string[] = args();\n" + f"  {backend_list(env)}\n" + "  let d: machine.Driver = machine.Driver { run_sub: run_sub, backends: __b, fetch: machine.mock_fetch };\n" + "  return report.drive(d, argv);\n" + "}\n"
+  "// The policy's own entry point: same command line as vclrun, with this\n" + "// policy compiled in rather than parsed at startup.\n" + "function main(): i32 {\n" + "  let argv: string[] = process.arguments();\n" + f"  {backend_list(env)}\n" + "  let d: machine.Driver = machine.Driver { run_sub: run_sub, backends: __b, fetch: machine.mock_fetch };\n" + "  return report.drive(d, argv);\n" + "}\n"
 }

@@ -5,9 +5,10 @@ import "std/f32";
 import "std/i32";
 import "std/number_parse";
 import "std/opus";
+import "std/process";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 5 {
     eprint("usage: opus-rfc-decode INPUT.bit OUTPUT.s16le RATE CHANNELS");
     return 1;

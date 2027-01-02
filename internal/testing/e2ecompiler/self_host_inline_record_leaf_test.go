@@ -6,7 +6,9 @@ import "testing"
 // wide exceeds the scalar leaf budget. Its result passes through a loop phi,
 // so it needs the shared call-site proof as well as the record field rewrite.
 // keep_scalar must stay a call after its record wrapper is spliced.
-const inlineRecordLeafProgram = `struct Pair { a: i64, b: i64 }
+const inlineRecordLeafProgram = `import "std/process";
+
+struct Pair { a: i64, b: i64 }
 function (x: i64) shift(n: i64): i64 { return x + n; }
 function (p: Pair) shift(n: i64): Pair {
     return Pair { a: p.a.shift(n), b: p.b.shift(n + n) };
@@ -61,9 +63,9 @@ function (p: Pair) wide(): Pair {
     return 0;
 }
 function main(): i32 {
-    let result: i32 = exercise(args().len() as i64);
+    let result: i32 = exercise(process.arguments().len() as i64);
     if (result != 0) { return result; }
-    let kept: i32 = kept_result(args().len() as i64);
+    let kept: i32 = kept_result(process.arguments().len() as i64);
     if (kept != 0) { return kept; }
     print("ok");
     return 0;

@@ -105,7 +105,7 @@ func groupedProgram(fs []groupedFunction) string {
 	for k, f := range fs {
 		b.WriteString(f.source(fmt.Sprintf("f%d", k)))
 	}
-	b.WriteString("function main(): i32 {\n  let n = args().len() - 1;\n  let xs: i32[] = [")
+	b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n  let n = process.arguments().len() - 1;\n  let xs: i32[] = [")
 	for _, x := range groupedInputs {
 		fmt.Fprintf(&b, "%d, ", x)
 	}

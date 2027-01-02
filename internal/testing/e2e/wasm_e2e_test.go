@@ -373,8 +373,10 @@ function main(): i32 {
 }
 
 func TestWASMArgsBuiltin(t *testing.T) {
-	src := `function main(): i32 {
-		let a: string[] = args();
+	src := `import "std/process";
+
+function main(): i32 {
+		let a: string[] = process.arguments();
 		return a.len();
 	}`
 	stdout, _ := invokeWasmtimeWithArgs(t, src, "alpha", "beta")
@@ -397,8 +399,10 @@ func TestWASMArgsBuiltin(t *testing.T) {
 }
 
 func TestWASMArgsBuiltinReadsValue(t *testing.T) {
-	src := `function main(): i32 {
-		let a: string[] = args();
+	src := `import "std/process";
+
+function main(): i32 {
+		let a: string[] = process.arguments();
 		print(a[1]);
 		return 0;
 	}`
@@ -409,8 +413,10 @@ func TestWASMArgsBuiltinReadsValue(t *testing.T) {
 }
 
 func TestWASMArgsBuiltinCopiesLongValue(t *testing.T) {
-	src := `function main(): i32 {
-		let a: string[] = args();
+	src := `import "std/process";
+
+function main(): i32 {
+		let a: string[] = process.arguments();
 		print(a[1]);
 		return 0;
 	}`
@@ -481,8 +487,10 @@ function main(): i32 {
 }
 
 func TestWASMEnvBuiltin(t *testing.T) {
-	src := `function main(): i32 {
-		match (env("LANG_TEST_VAR")) {
+	src := `import "std/process";
+
+function main(): i32 {
+		match (process.variable("LANG_TEST_VAR")) {
 			Some(v) => { write(v); return 0; },
 			None => { return 1; }
 		}
@@ -495,8 +503,10 @@ func TestWASMEnvBuiltin(t *testing.T) {
 }
 
 func TestWASMEnvBuiltinCopiesLongValue(t *testing.T) {
-	src := `function main(): i32 {
-		match (env("LANG_TEST_VAR")) {
+	src := `import "std/process";
+
+function main(): i32 {
+		match (process.variable("LANG_TEST_VAR")) {
 			Some(v) => { write(v); return 0; },
 			None => { return 1; }
 		}
@@ -510,8 +520,10 @@ func TestWASMEnvBuiltinCopiesLongValue(t *testing.T) {
 }
 
 func TestWASMEnvBuiltinMissing(t *testing.T) {
-	src := `function main(): i32 {
-		match (env("LANG_TEST_DEFINITELY_NOT_SET_XYZ_42")) {
+	src := `import "std/process";
+
+function main(): i32 {
+		match (process.variable("LANG_TEST_DEFINITELY_NOT_SET_XYZ_42")) {
 			Some(v) => { return 1; },
 			None => { return 0; }
 		}
@@ -7958,8 +7970,10 @@ func TestCmdLangComponentWrapCliTcpServerWithEnv(t *testing.T) {
 	srcPath := filepath.Join(dir, "envecho.fern")
 	src := `import "std/time";
 ` + e2eharness.NetImports + e2eharness.NetCalls + `
+import "std/process";
+
 function port_from_env(): i32 {
-    match (env("PORT")) {
+    match (process.variable("PORT")) {
         Some(s) => {
             let n: i32 = 0;
             let i: i32 = 0;
@@ -8751,8 +8765,10 @@ function main(): i32 {
 		t.Errorf("now()+print stdout = %q, want %q", out.String(), "tick\n")
 	}
 
-	ae := build("ae", `function main(): i32 {
-    if (args().len() >= 1) { exit(0); return 0; }
+	ae := build("ae", `import "std/process";
+
+function main(): i32 {
+    if (process.arguments().len() >= 1) { exit(0); return 0; }
     exit(3);
     return 3;
 }`)
@@ -8770,8 +8786,10 @@ func TestCmdLangComponentWrapCliWithArgs(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "a.fern")
-	src := []byte(`function main(): i32 {
-    if (args().len() == 3) { return 0; }
+	src := []byte(`import "std/process";
+
+function main(): i32 {
+    if (process.arguments().len() == 3) { return 0; }
     return 1;
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {
@@ -8815,8 +8833,10 @@ func TestCmdLangComponentWrapCliWithEnv(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "e.fern")
-	src := []byte(`function main(): i32 {
-    match (env("FOO")) {
+	src := []byte(`import "std/process";
+
+function main(): i32 {
+    match (process.variable("FOO")) {
         Some(v) => { return 0; },
         None => { return 1; }
     }

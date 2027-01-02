@@ -1,6 +1,7 @@
 // Git's textconv notes cache shares converted blob bytes between commands.
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/clock";
 import "../../coreutils/lib/gnu";
@@ -133,8 +134,8 @@ pub function put(r: refs.Repo, name: string, command: string, oid: string, outpu
 }
 
 function identity(r: refs.Repo, role: string): Result[string, string] {
-  let name = env("GIT_" + role + "_NAME").unwrap_or(r.config.get("user.name").unwrap_or(""));
-  let email = env("GIT_" + role + "_EMAIL").unwrap_or(r.config.get("user.email").unwrap_or(env("EMAIL").unwrap_or("")));
+  let name = process.variable("GIT_" + role + "_NAME").unwrap_or(r.config.get("user.name").unwrap_or(""));
+  let email = process.variable("GIT_" + role + "_EMAIL").unwrap_or(r.config.get("user.email").unwrap_or(process.variable("EMAIL").unwrap_or("")));
   if name == "" || email == "" || (name + email).bytes().any((b: u8): bool => b < 32 || b == b'<' || b == b'>') {
     return Err("invalid cache commit identity");
   }

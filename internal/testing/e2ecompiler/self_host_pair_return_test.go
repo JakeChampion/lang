@@ -311,6 +311,85 @@ function main(): i32 {
 }
 `
 
+// The caller can park, and the callees cannot. body pauses between each call
+// and the first read of its enum element.
+const pairSuspendAreaProg = `import "std/async";
+import "std/bench";
+import "std/clock";
+import "std/time";
+
+struct Work { buf: i32[], n: i32 }
+struct Totals { a: i32, b: i32, c: i32, d: i32, e: i32 }
+
+@noinline function event(own w: Work, k: i32): (Work, Option[i32], bool) {
+  if k % 3 == 0 { return (w, None, false); }
+  (Work { ...w, n: w.n + 1 }, Some(k), k % 7 == 0)
+}
+@noinline function step(own w: Work, k: i32): (Work, Result[i32, i32], bool) {
+  if k % 5 == 0 { return (w, Err(k), false); }
+  if k % 11 == 0 { return (w, Err(0 - k), true); }
+  (Work { ...w, n: w.n + 2 }, Ok(k * 2), k % 7 == 0)
+}
+@noinline function totals(k: i32): Totals { Totals { a: k, b: k + 1, c: k + 2, d: k + 3, e: k + 4 } }
+
+@noinline function pause(on: bool): () {
+  if on {
+    let none: i32[] = [];
+    let _ = async.wait_any(none, Some(clock.instant().add(time.duration_micros(1))));
+  }
+}
+
+// The pause comes between each call and the first read of its enum element.
+@noinline function body(own w: Work, n: i32, on: bool): (Work, i32) {
+  let sum = 0;
+  for k in 0..n {
+    let (w1, o, b) = event(w, k);
+    w = w1;
+    pause(on);
+    sum += match o { Some(v) => v, None => 1 } + (if b { 3 } else { 0 });
+    let t = totals(sum);
+    let (w2, r, last) = step(w, k);
+    w = w2;
+    pause(on && k % 2 == 0);
+    sum += match r { Ok(v) => v, Err(e) => e * 3 };
+    if last { sum += t.a - t.e + w.n; }
+  }
+  sum += w.n;
+  (w, sum)
+}
+
+function fresh(): Work { Work { buf: [1, 2], n: 0 } }
+
+// A task that can park and does not: none of the calls makes a box.
+function quiet(): i32 {
+  let a = bench.alloc_count();
+  let (w, x) = body(fresh(), 10, false);
+  let b = bench.alloc_count();
+  let (w2, y) = body(w, 400, false);
+  let c = bench.alloc_count();
+  if c - b > b - a { return 0 - 2; }
+  x + y + w2.buf[1]
+}
+
+function parked(n: i32): i32 {
+  let (w, x) = body(fresh(), n, true);
+  x + w.buf[1]
+}
+
+function main(): i32 {
+  let first = async.spawn((): i32 => parked(60));
+  let second = async.spawn((): i32 => parked(91));
+  let third = async.spawn((): i32 => quiet());
+  let q = async.block_on(third).unwrap_or(0);
+  let x = async.block_on(first).unwrap_or(0);
+  let y = async.block_on(second).unwrap_or(0);
+  if q == 0 - 2 { return 2; }
+  if q != 232450 || x != 5350 || y != 11736 { return 1; }
+  if __rc_underflow_count() != 0 { return 99; }
+  0
+}
+`
+
 const pairSuspendProg = `import "std/time";
 import "std/clock";
 import "std/async";
@@ -2249,6 +2328,7 @@ function main(): i32 {
 `
 
 const pairRecordHeapAliasProg = `import "std/bench";
+import "std/process";
 
 struct Last { n: i32, s: string }
 struct Both { a: string[], b: string[] }
@@ -2262,7 +2342,7 @@ struct Both { a: string[], b: string[] }
 }
 
 function main(): i32 {
-  let s: string = "held" + args()[0];
+  let s: string = "held" + process.arguments()[0];
   let xs: string[] = [s];
   let before: i64 = bench.alloc_count();
   for i in 0..50 {
@@ -2313,6 +2393,7 @@ function main(): i32 {
 `
 
 const pairValueProg = `import "std/bench";
+import "std/process";
 
 struct Box2 { n: i32, s: string }
 
@@ -2515,7 +2596,7 @@ struct Visitor { visit: (i32, i32) => (i32, i32), bias: i32 }
 }
 
 function main(): i32 {
-  let odd: i32 = args().len() % 2;
+  let odd: i32 = process.arguments().len() % 2;
   let even: i32 = odd + 1;
   let s: string = "hey" + "".to_string();
   let b: Box2 = Box2 { n: 3, s: s };
@@ -2559,6 +2640,7 @@ function main(): i32 {
 const pairValueOutsideProg = `import "core/map";
 import "std/array";
 import "std/async";
+import "std/process";
 import "std/time";
 import "std/clock";
 
@@ -2660,7 +2742,7 @@ function drive[T](t: async.Task[T]): T {
 }
 
 function main(): i32 {
-  let odd: i32 = args().len() % 2;
+  let odd: i32 = process.arguments().len() % 2;
   let even: i32 = odd + 1;
   let s: string = "hey" + "".to_string();
   let b: Box2 = Box2 { n: 3, s: s };
@@ -2691,13 +2773,13 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"empty-return", pairEmptyReturnProg}, {"element-call", pairElementCallProg}, {"element-late", pairElementLateProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"suspend-area", pairSuspendAreaProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"empty-return", pairEmptyReturnProg}, {"element-call", pairElementCallProg}, {"element-late", pairElementLateProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {
 				var stderr string
 				var code int
-				if target == "wasm32-wasi" && (prog.name == "suspend" || prog.name == "unpacked-callees" || prog.name == "value-outside") {
+				if target == "wasm32-wasi" && (prog.name == "suspend" || prog.name == "suspend-area" || prog.name == "unpacked-callees" || prog.name == "value-outside") {
 					src := filepath.Join(t.TempDir(), "main.fern")
 					if err := os.WriteFile(src, []byte(prog.src), 0o644); err != nil {
 						t.Fatal(err)

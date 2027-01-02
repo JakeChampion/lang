@@ -14,6 +14,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/painter";
 import "std/android/ui/scene";
+import "std/process";
 import "std/result";
 
 const W: i32 = 540;
@@ -98,7 +99,7 @@ function gpu_frame(own p: painter.Painter, passes: scene.Pass[], background: i32
 
 // The frames match. With UI_CHECK_PNG set, it writes both as PNG files.
 function same(got: draw.Frame, want: draw.Frame, name: string): bool {
-  if let Some(out) = env("UI_CHECK_PNG") {
+  if let Some(out) = process.variable("UI_CHECK_PNG") {
     let a = testkit.save_png(got, out + "/" + name + "-gpu.png");
     let b = testkit.save_png(want, out + "/" + name + "-cpu.png");
   }

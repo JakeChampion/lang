@@ -7,6 +7,7 @@ import "std/clock";
 import "std/fax";
 import "std/i32";
 import "std/option";
+import "std/process";
 
 function number_of(digits: string): i32 {
   let n = 0;
@@ -30,7 +31,7 @@ function black(rows: [u8]): i64 {
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() != 5 {
     eprint("usage: decode RUNS SCHEME COLUMNS FILE");
     return 2;

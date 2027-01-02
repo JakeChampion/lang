@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 
 // Each call gives the same value.
@@ -146,7 +147,7 @@ function packed(n: i32, level: i32): i32 {
 }
 
 function main(): i32 {
-  let n = args().len() - args().len() + 5;
+  let n = process.arguments().len() - process.arguments().len() + 5;
   print(scaled(n, 1).to_string() + " " + scaled(n + 4, 1).to_string());
   print(two(n, 1).to_string() + " " + two(n, 2).to_string() + " " + two(n, 9).to_string());
   print(taken(n, true).to_string() + " " + apply(taken, n).to_string());

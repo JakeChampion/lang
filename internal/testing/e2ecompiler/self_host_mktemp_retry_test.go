@@ -97,6 +97,8 @@ func mktempRetryMode(full bool) (env, args []string) {
 }
 
 const mktempRetryChecks = `
+import "std/process";
+
 function check_retry(limit: i32, stop: i32, success: bool): () {
   let seen: i32 = 0;
   function candidate(at: i32): (Attempt, bool) {
@@ -137,7 +139,7 @@ function main(): i32 {
   } else {
     assert(attempt_limit() == 238328);
   }
-  let a: string[] = args();
+  let a: string[] = process.arguments();
   if (a.len() > 1 && a[1] == "full") {
     check_retry(attempt_limit(), 0, false);
   } else {

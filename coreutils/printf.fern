@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/io";
+import "std/process";
 import "std/unicode";
 import "std/string";
 import "std/array";
@@ -1096,7 +1097,7 @@ function print_formatted(own p: Pf, s: string, a: Args): (Pf, Args, bool) {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   gnu.sole_help_version(argv, "printf", help_text(), 0);
   let first = 1;
   if argv.len() > 1 && argv[1] == "--" {
@@ -1107,7 +1108,7 @@ pub function main(): i32 {
   }
   let format = argv[first];
   let posix = false;
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       posix = true;
     },

@@ -11,6 +11,7 @@ import (
 func rccertifyCasesSource() string {
 	return `import "./passing"; import "./rccertify"; import "./rcsigs"; import "./ast";
 import "./ssa"; import "./ir"; import "./util";
+import "std/process";
 
 function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
     return ssa.SInst { op: ast.NoOp, ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
@@ -1152,7 +1153,7 @@ function pick(name: string): Case {
 }
 
 function main(): i32 {
-    let av: string[] = args();
+    let av: string[] = process.arguments();
     let c: Case = pick(av[1]);
     // pair1, pair3 and pair7 return a variant in two words whose payload is
     // a reference under tag 0, under tags 0 and 1, and under every tag of

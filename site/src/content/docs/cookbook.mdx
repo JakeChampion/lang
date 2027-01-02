@@ -94,13 +94,15 @@ function save_into(dir: string, name: string, body: string): Result[(), IoError]
 
 ## Read an environment variable
 
-`env` distinguishes "unset" from "set to empty", so it hands back an
+`process.variable` distinguishes "unset" from "set to empty", so it hands back an
 `Option`.
 
 ```fern
+import "std/process";
+
 function main(): i32 {
     let level: string = "info";
-    match env("LOG_LEVEL") {
+    match process.variable("LOG_LEVEL") {
         Some(v) => { level = v; },
         None    => {}
     }
@@ -111,17 +113,18 @@ function main(): i32 {
 
 ## Parse command-line flags
 
-`std/cli` builds a spec, parses `args()` against it, and can print usage
+`std/cli` builds a spec, parses `process.arguments()` against it, and can print usage
 for you.
 
 <FernPlayground
   code={`import "std/cli";
+import "std/process";
 
 function main(): i32 {
     let spec: cli.CliSpec = cli.new("greet", "Say hello")
         .option("name", "n", "who to greet")
         .flag("loud", "l", "shout it");
-    let parsed: cli.CliArgs = match (spec.parse(args())) {
+    let parsed: cli.CliArgs = match (spec.parse(process.arguments())) {
         Ok(a) => a,
         Err(e) => {
             eprint(e.message());

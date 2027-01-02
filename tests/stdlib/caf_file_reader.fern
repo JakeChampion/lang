@@ -6,6 +6,7 @@ import "aac_kernel_check" as ref;
 import "alac_smoke_vectors";
 import "caf_smoke_vectors";
 import "caf_check";
+import "std/process";
 
 function inspect(reader: Reader): Result[file.Index, string] {
   let bytes = match reader.seek(0i64, 2) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
@@ -83,7 +84,7 @@ function read_file(path: string): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

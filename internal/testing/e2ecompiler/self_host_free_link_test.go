@@ -116,6 +116,7 @@ func TestSelfHostHardenFreeListRoundTrip(t *testing.T) {
 // next allocation of that class must decode the box's link.
 const freeLinkStringBoxSrc = `import "std/filesystem";
 import "std/i32";
+import "std/process";
 import "std/string";
 
 enum Kind { Circle(i32), Empty }
@@ -129,7 +130,7 @@ function kind(k: i32): Kind {
 }
 
 function main(): i32 {
-  match (kind(args().len())) {
+  match (kind(process.arguments().len())) {
     Kind.Circle(r) => { print("circle " + r.to_string()); },
     Kind.Empty => { print("empty"); }
   }

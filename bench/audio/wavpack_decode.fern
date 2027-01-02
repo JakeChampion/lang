@@ -5,6 +5,7 @@ import "std/audio/wavpack/input";
 import "std/bench";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -113,7 +114,7 @@ function playback(path: string): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

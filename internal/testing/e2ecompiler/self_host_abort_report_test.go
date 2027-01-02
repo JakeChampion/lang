@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,17 +20,27 @@ var abortReportCases = []struct{ name, src, cause string }{
 	{"array_oob", `function main(): i32 { let xs: i32[] = [10, 20, 30]; return xs[7]; }`, "fern: array index out of range"},
 	{"string_slice_oob", `function main(): i32 { let s: string = "hi"; let t: str = slice_unchecked(s, 1, 9); return t.len(); }`, "fern: string index out of range"},
 	{"string_index_oob", `function main(): i32 { let s: string = "abc"; return s[7] as i32; }`, "fern: string index out of range"},
-	{"string_index_oob_runtime", `function main(): i32 { let s: string = "abc"; return s[args().len() + 6] as i32; }`, "fern: string index out of range"},
-	{"alloc_uninit_size_negative", `function main(): i32 { unsafe { let b = __alloc_u8_uninit(args().len() - 6); return b.len(); } }`, "fern: allocation size out of range"},
-	{"alloc_size_negative", `function main(): i32 { let b: u8[] = __alloc_u8(args().len() - 6); return b.len(); }`, "fern: allocation size out of range"},
+	{"string_index_oob_runtime", `import "std/process";
+
+function main(): i32 { let s: string = "abc"; return s[process.arguments().len() + 6] as i32; }`, "fern: string index out of range"},
+	{"alloc_uninit_size_negative", `import "std/process";
+
+function main(): i32 { unsafe { let b = __alloc_u8_uninit(process.arguments().len() - 6); return b.len(); } }`, "fern: allocation size out of range"},
+	{"alloc_size_negative", `import "std/process";
+
+function main(): i32 { let b: u8[] = __alloc_u8(process.arguments().len() - 6); return b.len(); }`, "fern: allocation size out of range"},
 	{"slice_range_oob", `function main(): i32 { let xs: i32[] = [1, 2, 3]; let ys: [i32] = xs[1:9]; return ys.len(); }`, "fern: slice range out of bounds"},
-	{"byte_slice_range_oob", `function main(): i32 { let xs: u8[] = [1u8, 2u8, 3u8]; let ys: [u8] = xs[1:args().len() + 8]; return ys.len(); }`, "fern: slice range out of bounds"},
-	{"wide_slice_range_oob", `function main(): i32 { let xs: i64[] = [1i64, 2i64]; let ys: [i64] = xs[args().len() + 2:3]; return ys.len(); }`, "fern: slice range out of bounds"},
-	{"byte_view_negative_oob", byteViewReadSrc("args().len() - 2"), "fern: array index out of range"},
-	{"byte_view_past_end_oob", byteViewReadSrc("args().len() + 2"), "fern: array index out of range"},
-	{"buf_push_range_past_end", bufPushRangeSrc("1", "args().len() + 8"), "fern: slice range out of bounds"},
-	{"buf_push_range_negative", bufPushRangeSrc("args().len() - 3", "2"), "fern: slice range out of bounds"},
-	{"buf_push_range_inverted", bufPushRangeSrc("args().len() + 2", "1"), "fern: slice range out of bounds"},
+	{"byte_slice_range_oob", `import "std/process";
+
+function main(): i32 { let xs: u8[] = [1u8, 2u8, 3u8]; let ys: [u8] = xs[1:process.arguments().len() + 8]; return ys.len(); }`, "fern: slice range out of bounds"},
+	{"wide_slice_range_oob", `import "std/process";
+
+function main(): i32 { let xs: i64[] = [1i64, 2i64]; let ys: [i64] = xs[process.arguments().len() + 2:3]; return ys.len(); }`, "fern: slice range out of bounds"},
+	{"byte_view_negative_oob", byteViewReadSrc("process.arguments().len() - 2"), "fern: array index out of range"},
+	{"byte_view_past_end_oob", byteViewReadSrc("process.arguments().len() + 2"), "fern: array index out of range"},
+	{"buf_push_range_past_end", bufPushRangeSrc("1", "process.arguments().len() + 8"), "fern: slice range out of bounds"},
+	{"buf_push_range_negative", bufPushRangeSrc("process.arguments().len() - 3", "2"), "fern: slice range out of bounds"},
+	{"buf_push_range_inverted", bufPushRangeSrc("process.arguments().len() + 2", "1"), "fern: slice range out of bounds"},
 	{"map_snapshot_key_past_end", mapSnapshotPastEndSrc("0"), "fern: array index out of range"},
 	{"map_snapshot_value_past_end", mapSnapshotPastEndSrc("1"), "fern: array index out of range"},
 	{"raw_double_free", `function main(): i32 { unsafe { let p: usize = __alloc(64); __free(p, 64); __free(p, 64); return 0; } }`, "fern: release of memory that is already free"},
@@ -45,17 +56,21 @@ function main(): i32 { let m: Map[i32, i32] = map_new(8); m = m.insert(1, 5); le
 
 func bufPushRangeSrc(lo, hi string) string {
 	return `import "std/builder";
+import "std/process";
 function main(): i32 { let b = builder.new(8); b.push_range("abc", ` + lo + `, ` + hi + `); return b.take().len(); }`
 }
 
 const abortInBoundsSrc = `function main(): i32 { let xs: i32[] = [10, 20, 30]; return xs[1]; }`
 
 func byteViewReadSrc(index string) string {
-	return `function at(bs: [u8], i: i32): u8 { return bs[i]; }
+	return `import "std/process";
+function at(bs: [u8], i: i32): u8 { return bs[i]; }
 function main(): i32 { let xs: u8[] = [10, 20, 30]; return at(xs, ` + index + `) as i32; }`
 }
 
-var abortFrameRe = regexp.MustCompile(`(?m)^  0x[0-9a-f]{16}$`)
+// A line of a backtrace is an address, and a name when a function of the
+// program holds the address.
+var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+))?$`)
 
 var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.(l\d+|c):`)
 
@@ -82,7 +97,7 @@ func checkAbortReports(t *testing.T, cli *selfHostCLI, target string) {
 		}
 	})
 	t.Run("byte_view_last_in_bounds", func(t *testing.T) {
-		stderr, code := cli.exitOf(t, byteViewReadSrc("args().len() + 1"), target)
+		stderr, code := cli.exitOf(t, byteViewReadSrc("process.arguments().len() + 1"), target)
 		if code != 30 || stderr != "" {
 			t.Errorf("exit %d, stderr %q; want 30 and nothing on stderr", code, stderr)
 		}
@@ -109,7 +124,9 @@ func TestSelfHostAbortReportsArm64(t *testing.T) {
 	checkAbortReports(t, buildSelfHostCLI(t), "arm64-linux")
 }
 
-const deepAbortSrc = `@noinline function step(n: i64): i64 { return n + 1; }
+const deepAbortSrc = `import "std/process";
+
+@noinline function step(n: i64): i64 { return n + 1; }
 @noinline function inner(xs: i32[]): i32 { return xs[7]; }
 @noinline function mid(xs: i32[]): i32 {
   let a: i64 = step(xs.len() as i64);
@@ -128,7 +145,7 @@ const deepAbortSrc = `@noinline function step(n: i64): i64 { return n + 1; }
   return ((inner(xs)) as i64 + a + b + c + d + e + f + g + h + i + j + k + l + m) as i32;
 }
 function main(): i32 {
-  let a: i64 = step(args().len() as i64);
+  let a: i64 = step(process.arguments().len() as i64);
   let b: i64 = step(a);
   let c: i64 = step(b);
   let d: i64 = step(c);
@@ -185,18 +202,16 @@ func abortFrames(t *testing.T, bin string, run *exec.Cmd) ([]string, string) {
 		return name
 	}
 	var frames []string
-	for _, line := range abortFrameRe.FindAllString(stderr.String(), -1) {
-		var addr uint64
-		for _, c := range strings.TrimSpace(line)[2:] {
-			addr <<= 4
-			switch {
-			case c >= '0' && c <= '9':
-				addr |= uint64(c - '0')
-			default:
-				addr |= uint64(c-'a') + 10
-			}
+	for _, line := range abortFrameRe.FindAllStringSubmatch(stderr.String(), -1) {
+		addr, err := strconv.ParseUint(line[1], 16, 64)
+		if err != nil {
+			t.Fatal(err)
 		}
-		frames = append(frames, resolve(addr))
+		frame := resolve(addr)
+		frames = append(frames, frame)
+		if want := strings.TrimPrefix(frame, "_start"); line[2] != want {
+			t.Errorf("the report names %q at %s, and the symbol table has %q", line[2], line[1], want)
+		}
 	}
 	return frames, stderr.String()
 }
@@ -255,12 +270,15 @@ func TestSelfHostAbortBacktraceArm64(t *testing.T) {
 }
 
 var helperTrapSrcs = []struct{ name, src, cause string }{
-	{"alloc_u8", `@noinline function mk(n: i32): i32 { let b: u8[] = __alloc_u8(n); return b.len() + 1; }
-function main(): i32 { return mk(args().len() - 6) + 1; }
+	{"alloc_u8", `import "std/process";
+
+@noinline function mk(n: i32): i32 { let b: u8[] = __alloc_u8(n); return b.len() + 1; }
+function main(): i32 { return mk(process.arguments().len() - 6) + 1; }
 `, "fern: allocation size out of range"},
 	{"buf_push_range", `import "std/builder";
+import "std/process";
 @noinline function mk(n: i32): i32 { let b = builder.new(8); b.push_range("abc", 1, n); return b.take().len() + 1; }
-function main(): i32 { return mk(args().len() + 8) + 1; }
+function main(): i32 { return mk(process.arguments().len() + 8) + 1; }
 `, "fern: slice range out of bounds"},
 }
 
@@ -291,9 +309,11 @@ func TestSelfHostAbortHelperFrameAgrees(t *testing.T) {
 	}
 }
 
-const bareTrapSrc = `@noinline function cut(s: string, n: i32): str { return slice_unchecked(s, 1, n); }
+const bareTrapSrc = `import "std/process";
+
+@noinline function cut(s: string, n: i32): str { return slice_unchecked(s, 1, n); }
 @noinline function mid(s: string, n: i32): i32 { let t: str = cut(s, n); return t.len() + 1; }
-function main(): i32 { return mid("hi", args().len() + 8); }
+function main(): i32 { return mid("hi", process.arguments().len() + 8); }
 `
 
 func TestSelfHostAbortBareFrameX86_64(t *testing.T) {

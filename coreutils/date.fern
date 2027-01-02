@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -322,7 +323,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("", "uct", opt_utc()));
   opts = opts.append(gnu.flag("u", "utc", opt_utc()));
   opts = opts.append(gnu.flag("", "universal", opt_utc()));
-  let g = gnu.getopt_new(args(), opts, "date", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "date", help_text(), 1);
   let datestr = "";
   let has_date = false;
   let discarded_date = false;
@@ -443,7 +444,7 @@ pub function main(): i32 {
   }
   let tzstring = "";
   let has_tz = false;
-  match env("TZ") {
+  match process.variable("TZ") {
     Some(v) => {
       tzstring = v;
       has_tz = true;

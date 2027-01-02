@@ -9,6 +9,7 @@ import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/hex";
+import "std/process";
 import "std/utf8";
 import "std/fetch";
 import "std/png";
@@ -47,7 +48,7 @@ function test_fonts(): text.Fonts {
 
 // Saves a picture of the screen when FERN_FILES_PNG names a directory.
 function preview(s: sim.Sim[files.Model, files.Msg], name: string): () {
-  if let Some(dir) = env("FERN_FILES_PNG") {
+  if let Some(dir) = process.variable("FERN_FILES_PNG") {
     let frame = sim.picture(s);
     let saved = testkit.save_png(frame, dir + "/" + name + ".png");
     draw.release(frame);

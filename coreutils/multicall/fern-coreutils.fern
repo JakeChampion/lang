@@ -184,7 +184,7 @@ function own_main(argv: string[]): i32 {
 
 // fern-lint: allow cyclomatic-complexity
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() == 0 {
     return 1;
   }

@@ -3614,7 +3614,7 @@ function colors_on(cfg: Cfg): bool {
   if cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !terminal.is_terminal(1)) {
     return false;
   }
-  match env("TERM") {
+  match process.variable("TERM") {
     Some(t) => t != "dumb",
     None => true,
   }
@@ -3798,7 +3798,7 @@ pub function run_diff(argv: string[]): i32 {
 // output, which stays in memory. The diagnostics go to standard error with
 // the name in argv[0].
 pub function capture_diff(argv: string[]): (i32, u8[]) {
-  let saved = args();
+  let saved = process.arguments();
   process.set_arguments(argv);
   let r = run_with(argv, true);
   process.set_arguments(saved);
@@ -3837,5 +3837,5 @@ function run_with(argv: string[], capture: bool): (i32, u8[]) {
 
 function main(): i32 {
   gnu.open_std_streams(EXIT_TROUBLE);
-  run_diff(args())
+  run_diff(process.arguments())
 }

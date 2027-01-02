@@ -5,6 +5,7 @@ import "std/audio/vorbisfile/seek";
 import "std/audio/wire";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -28,7 +29,7 @@ function peak_rss(): i32 {
 // Measure one fresh open, index, and complete playback through EOF.
 // Supply the same immutable file to each trial.
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 && argv.len() != 3 {
     return 1;
   }

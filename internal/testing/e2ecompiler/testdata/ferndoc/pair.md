@@ -11,6 +11,12 @@ description: "Standard library reference for std/pair."
 pub function c_size(): usize
 ```
 
+## `Pair.c_align`
+
+```fern
+pub function c_align(): usize
+```
+
 ## `Pair.c_at`
 
 ```fern

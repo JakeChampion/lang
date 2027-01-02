@@ -20,7 +20,7 @@ func assignmentsProgram(n int) string {
 		fmt.Fprintf(&b, "  t = (t * 31 + %d) %% 65521;\n", i)
 	}
 	b.WriteString("  return t;\n}\n")
-	b.WriteString("function main(): i32 { return f(args().len()) % 256; }\n")
+	b.WriteString("import \"std/process\";\n\nfunction main(): i32 { return f(process.arguments().len()) % 256; }\n")
 	return b.String()
 }
 

@@ -4,6 +4,7 @@
 //   client PORT NAME CA.pem SIZE
 import "std/net";
 import "std/number_parse";
+import "std/process";
 import "std/quic/conn";
 import "std/quic/frames";
 import "std/tls/verify";
@@ -146,7 +147,7 @@ function ran(c0: conn.Conn, sock: Socket, peer: net.SocketAddr, size: i32): bool
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };

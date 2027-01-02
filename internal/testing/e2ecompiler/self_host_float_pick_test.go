@@ -102,12 +102,14 @@ import "std/f32";
 
 // A NaN from a division has a sign that the processor chooses, so each NaN
 // has one code.
-const floatPickMain = `function code(v: f64): i64 {
+const floatPickMain = `import "std/process";
+
+function code(v: f64): i64 {
     if (v != v) { return 7i64; }
     return f64_bits(v) % 1000003i64;
 }
 function main(): i32 {
-    let zero = (args().len() - 1) as f64;
+    let zero = (process.arguments().len() - 1) as f64;
     let nan = zero / zero;
     let xs: f64[] = [nan, zero, 0.0 - zero, 1.0 / zero, -1.0 / zero, -3.5, 0.25, 254.5, 255.0, 255.5, 1.0e300, -1.0e300, 1.0e-320];
     let acc: i64 = (largest(xs) + largest([zero, -3.5, 254.5, 1.0e300, 255.5]) * 13) as i64 + code(total(9000)) + code(top([1.5 as f32, -7.0 as f32, 3.25 as f32, 0.0 as f32], 2.0 as f32) as f64) * 3i64;

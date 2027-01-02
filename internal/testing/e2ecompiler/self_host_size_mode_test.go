@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-const sizeModeProg = `@noinline function g(a: string): i32 { let t: string = a + "x"; return t.len(); }
+const sizeModeProg = `import "std/process";
+
+@noinline function g(a: string): i32 { let t: string = a + "x"; return t.len(); }
 @noinline function size(xs: i32[]): i32 { return xs.len(); }
 @noinline function h(xs: i32[]): i32 { let ys: i32[] = xs; let zs: i32[] = ys.append(1); return zs.len() + size(xs); }
 function mix(x: i32): i32 {
@@ -27,7 +29,7 @@ function mix2(x: i32): i32 {
 }
 function wrap(x: i32): i32 { return mix2(x) + 1; }
 @noinline function w(a: i32, b: i32): i32 { return wrap(a) + wrap(b); }
-function main(): i32 { return g("abc" + "") + g("") * 10 + h([1, 2, 3]) * 100 + k(args().len(), 2) + w(args().len(), 3) - 5; }
+function main(): i32 { return g("abc" + "") + g("") * 10 + h([1, 2, 3]) * 100 + k(process.arguments().len(), 2) + w(process.arguments().len(), 3) - 5; }
 `
 
 func TestSelfHostSizeMode(t *testing.T) {
