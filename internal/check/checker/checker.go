@@ -22491,7 +22491,7 @@ func (c *checker) floatJoinedLabels(call *ast.Call, fn *ast.FuncDecl, i int, sub
 	want := maps.Clone(sub)
 	for _, tp := range fn.TypeParams {
 		parts, ok := typeParamArgParts(fn, call, tp)
-		if !ok || sub[tp] == nil {
+		if !ok || sub[tp] == nil || c.writtenParams[tp] {
 			continue
 		}
 		for _, path := range numberPaths(sub[tp], nil) {
