@@ -2978,15 +2978,26 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
   let saved = usable & ~((1 << rules.nregs) - 1);
   let order = cmp.sort_by_in_place(spills, (a: i32, b: i32): i32 => weight[b] - weight[a]);
   let homeless = order;
+  // The rounds only take registers, so a value with none free stays without.
+  let full = __alloc_bool(f.nvals);
   // A value in a register can make the move of its phi mate worth a register.
   for _ in 0..3 {
     let left: i32[] = [];
     for v in order {
+      if full[v] || gap_gain(moves, reg_of, hi, weight, v) <= 0 {
+        left = left.append(v);
+        continue;
+      }
       let free = free_in(usable, busy, ranges, rules, v);
+      if free == 0 {
+        full = full.with(v, true);
+        left = left.append(v);
+        continue;
+      }
       if (free & saved) != 0 && wants.best > weight[v] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
       }
-      let r = if free != 0 && gap_gain(moves, reg_of, hi, weight, v) > 0 { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
+      let r = if free != 0 { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
       if r < 0 {
         left = left.append(v);
       } else {

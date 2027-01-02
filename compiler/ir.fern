@@ -5948,10 +5948,11 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
 // or an address which a loop can move. A loop that has none does not change.
 function licm_sites(ops: Op[], totals: SlotUse): i32[] {
   let out = __alloc_i32(ops.len() + 1);
+  let fixed = licm_loads_fixed(ops, totals);
   let n = 0;
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
-    if t == StrLenKind || t == StrDataKind || i > 2 && t == StoreLocalKind && licm_computed_once(ops, totals, i) {
+    if t == StrLenKind || t == StrDataKind || t == StoreLocalKind && licm_computed_once(ops, totals, fixed, i) {
       n += 1;
     }
     out = out.with(i + 1, n);
@@ -5959,9 +5960,57 @@ function licm_sites(ops: Op[], totals: SlotUse): i32[] {
   out
 }
 
-function licm_computed_once(ops: Op[], totals: SlotUse, i: i32): bool {
+// Whether the store at i is the only one of its slot, and stores a pure
+// computation of two operands that the innermost loop around it can hold fixed.
+function licm_computed_once(ops: Op[], totals: SlotUse, fixed: bool[], i: i32): bool {
   let s = ops[i].i32_imm;
-  s >= 0 && totals.stores[s] == 1 && (licm_pure_binary(ops[i - 1].kind_tag) || ops[i - 1].kind_tag == IntCastKind && licm_pure_binary(ops[i - 2].kind_tag))
+  let k = if i > 0 && ops[i - 1].kind_tag == IntCastKind { i - 2 } else { i - 1 };
+  k >= 2 && s >= 0 && totals.stores[s] == 1 && licm_pure_binary(ops[k].kind_tag) && fixed[k - 1] && fixed[k - 2]
+}
+
+// For each op, whether it is a constant, or a load of a slot that the innermost
+// loop around it can hold fixed. A slot with two stores or more stays stored in
+// a loop that has one of them, and in each loop around that loop.
+function licm_loads_fixed(ops: Op[], totals: SlotUse): bool[] {
+  let n = ops.len();
+  let out = __alloc_bool(n);
+  // The start and the end of the innermost loop around each op.
+  let (heads, ends) = (util.minus_ones(n), util.minus_ones(n));
+  let closes = scope_ends(ops);
+  let (head, end) = (-1, n);
+  let last = util.minus_ones(totals.stores.len());
+  for i in 0..n {
+    while head >= 0 && i > end {
+      end = ends[head];
+      head = heads[head];
+    }
+    let o = ops[i];
+    let t = o.kind_tag;
+    heads = heads.with(i, head);
+    ends = ends.with(i, if head < 0 { n } else { end });
+    if t == LoopKind && closes[i] >= 0 {
+      head = i;
+      end = closes[i];
+    } else if (t == StoreLocalKind || t == TeeLocalKind) && o.i32_imm >= 0 {
+      last = last.with(o.i32_imm, i);
+    } else if t == LoadLocalKind && o.i32_imm >= 0 {
+      out = out.with(i, totals.stores[o.i32_imm] < 2 || last[o.i32_imm] < head);
+    } else if t == ConstI32Kind || t == ConstI64Kind {
+      out = out.with(i, true);
+    }
+  }
+  let next = util.filled(totals.stores.len(), n);
+  for back in 0..n {
+    let i = n - 1 - back;
+    let o = ops[i];
+    let t = o.kind_tag;
+    if (t == StoreLocalKind || t == TeeLocalKind) && o.i32_imm >= 0 {
+      next = next.with(o.i32_imm, i);
+    } else if t == LoadLocalKind && out[i] && totals.stores[o.i32_imm] > 1 && heads[i] >= 0 && next[o.i32_imm] < ends[i] {
+      out = out.with(i, false);
+    }
+  }
+  out
 }
 
 function licm_any(sites: i32[], end: i32, at: i32): bool {
