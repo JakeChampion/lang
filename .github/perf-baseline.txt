@@ -45,7 +45,7 @@
 x86_64/array_append.text	2052
 x86_64/array_append.ir	8005589
 x86_64/array_index.text	2099
-x86_64/array_index.ir	10180979
+x86_64/array_index.ir	3933079
 x86_64/array_scale_f64.text	2236
 x86_64/array_scale_f64.ir	21309613
 x86_64/array_with.ir	31137597
@@ -65,7 +65,7 @@ x86_64/deflate_decode.text	12086
 x86_64/deflate_encode.ir	35256233
 x86_64/deflate_encode.text	7253
 x86_64/enum_match.text	1839
-x86_64/enum_match.ir	13050096
+x86_64/enum_match.ir	12375096
 x86_64/http_hello.text	16719
 x86_64/http_hello.ir	19568352
 x86_64/int_loop.text	1125
@@ -105,7 +105,7 @@ x86_64/string_slice.ir	21660113
 x86_64/struct_drop.text	3064
 x86_64/struct_drop.ir	167280244
 x86_64/tokenize.text	1971
-x86_64/tokenize.ir	27500112
+x86_64/tokenize.ir	27010112
 x86_64/utf8_ingest_unchecked.text	9371
 x86_64/utf8_ingest_unchecked.ir	2181253
 x86_64/utf8_ingest_validated.text	9985
@@ -123,8 +123,8 @@ x86_64/utf8_ingest_validated.ir	3582313
 
 aarch64/array_append.text	1732
 aarch64/array_append.ir	12005935
-aarch64/array_index.text	1736
-aarch64/array_index.ir	12321113
+aarch64/array_index.text	1772
+aarch64/array_index.ir	3513213
 aarch64/array_scale_f64.text	1872
 aarch64/array_scale_f64.ir	25339496
 aarch64/array_with.text	1613
@@ -132,9 +132,9 @@ aarch64/array_with.ir	21309961
 aarch64/ascii_scan.text	2538
 aarch64/ascii_scan.ir	39925138
 aarch64/byte_copy_append.text	1821
-aarch64/byte_copy_append.ir	8636141
+aarch64/byte_copy_append.ir	8456735
 aarch64/byte_copy_with.text	1826
-aarch64/byte_copy_with.ir	8158863
+aarch64/byte_copy_with.ir	7951663
 aarch64/call_overhead.text	696
 aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1558
@@ -143,8 +143,8 @@ aarch64/deflate_decode.ir	21157844
 aarch64/deflate_decode.text	11841
 aarch64/deflate_encode.ir	35363607
 aarch64/deflate_encode.text	6975
-aarch64/enum_match.text	1525
-aarch64/enum_match.ir	11250110
+aarch64/enum_match.text	658
+aarch64/enum_match.ir	10350103
 aarch64/http_hello.text	16905
 aarch64/http_hello.ir	21172517
 aarch64/int_loop.text	643
@@ -214,12 +214,12 @@ x86_64/video_qtrle.ir 1237450828
 aarch64/video_qtrle.text 5266
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	2417
-x86_64/hex_encode.ir	34304821
+x86_64/hex_encode.ir	32194158
 aarch64/hex_encode.text	2027
 x86_64/base64_encode.text	2699
 x86_64/base64_encode.ir	55166547
 aarch64/base64_encode.text	2266
-aarch64/hex_encode.ir	31536280
+aarch64/hex_encode.ir	30487704
 aarch64/base64_encode.ir	41224064
 x86_64/hex_decode.text	2940
 x86_64/hex_decode.ir	105717143
@@ -227,7 +227,7 @@ aarch64/hex_decode.text	2548
 x86_64/base64_decode.text	3478
 x86_64/base64_decode.ir	258586028
 aarch64/base64_decode.text	3034
-aarch64/base64_decode.ir	197210549
+aarch64/base64_decode.ir	194965968
 x86_64/gather_many.text	6605
 x86_64/gather_many.ir	32199463
 aarch64/gather_many.text	6498
@@ -238,7 +238,7 @@ aarch64/utf8_validate.ir	197031027
 x86_64/utf8_validate.text	3002
 x86_64/utf8_validate.ir	169041434
 aarch64/array_append.dr	1601015
-aarch64/array_index.dr	2040138
+aarch64/array_index.dr	540238
 aarch64/array_scale_f64.dr	8332522
 aarch64/array_with.dr	1639642
 aarch64/ascii_scan.dr	8499535
@@ -250,7 +250,7 @@ aarch64/call_overhead.dr	187566
 aarch64/closure_call.dr	4842023
 aarch64/deflate_decode.dr	2039576
 aarch64/deflate_encode.dr	5047326
-aarch64/enum_match.dr	225004
+aarch64/enum_match.dr	3
 aarch64/gather_many.dr	9323302
 aarch64/hex_decode.dr	4212834
 aarch64/hex_encode.dr	1061680
@@ -276,7 +276,7 @@ aarch64/string_count_byte.dr	24608650
 aarch64/string_find_byte.dr	12338666
 aarch64/string_rfind_byte.dr	12340743
 aarch64/string_scan.dr	15509910
-aarch64/string_slice.dr	2580011
+aarch64/string_slice.dr	2520010
 aarch64/struct_drop.dr	39240051
 aarch64/tokenize.dr	4610012
 aarch64/utf8_ingest_unchecked.dr	401682
@@ -284,7 +284,7 @@ aarch64/utf8_ingest_validated.dr	698086
 aarch64/utf8_validate.dr	31626180
 aarch64/video_qtrle.dr	91826469
 x86_64/array_append.dr	1601176
-x86_64/array_index.dr	4040143
+x86_64/array_index.dr	540243
 x86_64/array_scale_f64.dr	4248333
 x86_64/array_with.dr	1246
 x86_64/ascii_scan.dr	4474360
@@ -296,7 +296,7 @@ x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4800003
 x86_64/deflate_decode.dr	4084838
 x86_64/deflate_encode.dr	8941213
-x86_64/enum_match.dr	225002
+x86_64/enum_match.dr	2
 x86_64/gather_many.dr	9592575
 x86_64/hex_decode.dr	11554916
 x86_64/hex_encode.dr	2110771
@@ -322,13 +322,13 @@ x86_64/string_count_byte.dr	13913900
 x86_64/string_find_byte.dr	6269916
 x86_64/string_rfind_byte.dr	6277999
 x86_64/string_scan.dr	16463525
-x86_64/string_slice.dr	2580009
+x86_64/string_slice.dr	2520008
 x86_64/struct_drop.dr	41620034
-x86_64/tokenize.dr	4960008
+x86_64/tokenize.dr	4730008
 x86_64/utf8_ingest_unchecked.dr	1178663
 x86_64/utf8_ingest_validated.dr	1332263
 x86_64/utf8_validate.dr	48808203
-x86_64/video_qtrle.dr	197003000
+x86_64/video_qtrle.dr	138127990
 aarch64/draw_blend.text	2005
 aarch64/draw_blend.ir	71775030
 aarch64/draw_blend.dr	6784406
@@ -345,7 +345,7 @@ x86_64/draw_rgba.text	2885
 x86_64/draw_rgba.ir	114152845
 x86_64/draw_rgba.dr	8537410
 x86_64/jpeg_decode.text	23706
-x86_64/jpeg_decode.ir	69543562
+x86_64/jpeg_decode.ir	68681202
 x86_64/jpeg_decode.dr	12442486
 aarch64/draw_fill.text	1994
 aarch64/draw_fill.ir	59845650
@@ -357,7 +357,7 @@ aarch64/draw_rgba.text	2437
 aarch64/draw_rgba.ir	96031007
 aarch64/draw_rgba.dr	6178299
 aarch64/jpeg_decode.text	24491
-aarch64/jpeg_decode.ir	69707349
+aarch64/jpeg_decode.ir	68981713
 aarch64/jpeg_decode.dr	9051267
 aarch64/draw_image.text	2022
 aarch64/draw_image.ir	12161283

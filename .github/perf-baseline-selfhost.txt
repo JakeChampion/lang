@@ -164,7 +164,7 @@ selfhost/arm64-linux/perceus_rbtree_ck.emit	3293
 selfhost/wasm32-wasi/perceus_rbtree_ck.emit	3653
 selfhost/x86-64-linux/video_qtrle.emit 5373
 selfhost/arm64-linux/video_qtrle.emit 5406
-selfhost/wasm32-wasi/video_qtrle.emit 5188
+selfhost/wasm32-wasi/video_qtrle.emit 5272
 selfhost/x86-64-linux/hex_encode.emit	2417
 selfhost/arm64-linux/hex_encode.emit	2133
 selfhost/wasm32-wasi/hex_encode.emit	1529
@@ -179,7 +179,7 @@ selfhost/arm64-linux/base64_decode.emit	3153
 selfhost/wasm32-wasi/base64_decode.emit	3546
 selfhost/x86-64-linux/gather_many.emit	6605
 selfhost/arm64-linux/gather_many.emit	6632
-selfhost/wasm32-wasi/gather_many.emit	6779
+selfhost/wasm32-wasi/gather_many.emit	6904
 selfhost/x86-64-linux/utf8_validate.emit	3002
 selfhost/arm64-linux/utf8_validate.emit	2921
 selfhost/wasm32-wasi/utf8_validate.emit	1919
