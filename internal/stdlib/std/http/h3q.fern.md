@@ -36,7 +36,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 pub function (c: Conn) respond(id: frames.StreamId, resp: HttpResponse): Conn>>
 
-<<9 function __find(ps: Partial[], id: frames.StreamId): i32>>
+<<9 function __find(ps: Partial[], id: frames.StreamId): Option[i32]>>
 ```
 
 ### `module introduction`
@@ -161,10 +161,9 @@ pub function (c: Conn) events_taken(): Conn {
 // holds: for a client, the body of the response so far. It is 0 before the
 // first byte and after the response event.
 pub function (c: Conn) received(id: frames.StreamId): i32 {
-  let i = __find(c.partials, id);
-  if i < 0 {
+  let Some(i) = __find(c.partials, id) else {
     return 0;
-  }
+  };
   c.partials[i].size
 }
 
@@ -451,7 +450,7 @@ function (c: Conn) __whole(id: frames.StreamId, e: h3.Event): Conn {
   let none: qpack.Field[] = [];
   let next = c.__next_for(id);
   let rest = c.partials;
-  if __find(rest, id) >= 0 {
+  if __find(rest, id).is_some() {
     rest = __without(rest, id);
   }
   match e {
@@ -480,10 +479,9 @@ function (c: Conn) __next_for(id: frames.StreamId): i64 {
 }
 
 function (c: Conn) __data(id: frames.StreamId, data: u8[]): Conn {
-  let i = __find(c.partials, id);
-  if i < 0 {
+  let Some(i) = __find(c.partials, id) else {
     return c;
-  }
+  };
   let p = c.partials[i];
   let size = p.size as i64 + data.len() as i64;
   if size > c.max_body || size > 2147483647 {
@@ -497,10 +495,9 @@ function (c: Conn) __data(id: frames.StreamId, data: u8[]): Conn {
 }
 
 function (c: Conn) __with_partial(id: frames.StreamId, f: (Partial) => Partial): Conn {
-  let i = __find(c.partials, id);
-  if i < 0 {
+  let Some(i) = __find(c.partials, id) else {
     return c;
-  }
+  };
   Conn { ...c, partials: c.partials.with(i, f(c.partials[i])) }
 }
 
@@ -521,10 +518,9 @@ function __partial_body(p: Partial): u8[] {
 }
 
 function (c: Conn) __ended(id: frames.StreamId): Conn {
-  let i = __find(c.partials, id);
-  if i < 0 {
+  let Some(i) = __find(c.partials, id) else {
     return c;
-  }
+  };
   let p = c.partials[i];
   let rest = __without(c.partials, id);
   let body = __partial_body(p);
@@ -731,19 +727,17 @@ function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, frame
 }
 ```
 
-### `9 function __find(ps: Partial[], id: frames.StreamId): i32`
+### `9 function __find(ps: Partial[], id: frames.StreamId): Option[i32]`
 
 ```fern
-<<9 function __find(ps: Partial[], id: frames.StreamId): i32>>=
-function __find(ps: Partial[], id: frames.StreamId): i32 {
-  let i = 0;
-  while i < ps.len() {
+<<9 function __find(ps: Partial[], id: frames.StreamId): Option[i32]>>=
+function __find(ps: Partial[], id: frames.StreamId): Option[i32] {
+  for i in 0..ps.len() {
     if ps[i].id == id {
-      return i;
+      return Some(i);
     }
-    i += 1;
   }
-  -1
+  None
 }
 
 function __without_id(ids: frames.StreamId[], id: frames.StreamId): frames.StreamId[] {

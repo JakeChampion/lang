@@ -15787,7 +15787,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		openArg := c.openArrayArg == n
 		c.openArrayArg = nil
 		var elemExpected ast.Type
-		if at, ok := c.expectedType.(ast.ArrayType); ok {
+		switch at := c.expectedType.(type) {
+		case ast.ArrayType:
+			elemExpected = at.Elem
+		case ast.SliceType:
 			elemExpected = at.Elem
 		}
 		c.expectedType = nil
@@ -16930,6 +16933,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		argTypes := make([]ast.Type, len(n.Args))
 		var placeSub map[string]ast.Type
 		for i := range n.Args {
+			// An earlier argument binds what the expected type of the call leaves open.
+			for tp, bound := range sub {
+				if _, ok := hintSub[tp]; !ok {
+					hintSub[tp] = bound
+				}
+			}
 			if i == 0 || recvIsArg0 && i == 1 {
 				placeSub = maps.Clone(sub)
 			}
@@ -16963,7 +16972,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isCall && !containsParamType(pt) && c.mayLeaveTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
-					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
+					} else if !isCall && c.closedHere(pt) && c.givesOpenCall(n.Args[i], s) {
 						// It also binds those of a call that a value block argument gives.
 						c.expectedType = pt
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
@@ -16978,7 +16987,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
 						c.expectedType = pt
-					} else if _, isArray := pt.(ast.ArrayType); isArray {
+					} else if isArrayOrView(pt) {
 						// An array argument gives the parts that an earlier argument leaves open.
 						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !c.holdsOpenEnum(pt) {
 							c.expectedType = pt

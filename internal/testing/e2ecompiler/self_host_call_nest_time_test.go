@@ -215,9 +215,11 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 	}
 	// A new frame does not change the bindings, so inner keeps the number.
 	const sameBindings = "Scope { ...s, names: [], types: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame) }"
+	// Only a return reads the return type of a block, and no memo answer reads it.
+	const blockReturn = "Scope { ...s, ret_type: rt }"
 	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.(?:held_)?step_id\(Step\w+, [^\n]*\))? \}`)
 	for _, line := range found {
-		if line != sameBindings && !numbered.MatchString(line) {
+		if line != sameBindings && line != blockReturn && !numbered.MatchString(line) {
 			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()` or `id: s.step_id(...)`):\n  %s", line)
 		}
 	}

@@ -561,6 +561,9 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	open := c.callNominal(fa.Target, true, s)
 	name := c.callNominal(fa.Target, false, s)
 	if name == "" {
+		name = c.chainNominal(fa.Target, s)
+	}
+	if name == "" {
 		name, _, _ = nominalParts(expected)
 	}
 	ft := c.info.FuncSigs[c.info.Methods[name+"."+fa.Field]]
@@ -610,6 +613,49 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 		return substituteType(ft.Params[0], sub)
 	}
 	return nil
+}
+
+// chainNominal names the struct or enum that a method call e gives, when the
+// chain of its receivers starts at a variant, a struct literal or a local. It
+// is "" for each other expression.
+func (c *checker) chainNominal(e ast.Expr, s *scope) string {
+	call, ok := e.(*ast.Call)
+	if !ok {
+		return ""
+	}
+	fa, ok := call.Callee.(*ast.FieldAccess)
+	if !ok {
+		return ""
+	}
+	owner := c.chainNominal(fa.Target, s)
+	if owner == "" {
+		owner = c.chainStart(fa.Target, s)
+	}
+	ft := c.info.FuncSigs[c.info.Methods[owner+"."+fa.Field]]
+	if owner == "" || ft == nil {
+		return ""
+	}
+	name, _, _ := nominalParts(ft.Result)
+	return name
+}
+
+func (c *checker) chainStart(e ast.Expr, s *scope) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		t, _ := c.identValueBinding(x.Name, s)
+		name, _, _ := nominalParts(t)
+		return name
+	case *ast.StructLit:
+		return x.TypeName
+	case *ast.Call:
+		id, ok := x.Callee.(*ast.Ident)
+		if !ok || id.EnumName == "" && c.isUserFuncOrLocal(id.Name, s) {
+			return ""
+		}
+		vr, _, _ := c.resolveVariant(id.Name, id.EnumName)
+		return vr.enumName
+	}
+	return ""
 }
 
 // bindMapEntry gives each type parameter that sub does not bind the type of
@@ -1440,4 +1486,20 @@ func (c *checker) untypedStructLit(sl *ast.StructLit) bool {
 		}
 	}
 	return false
+}
+
+// isArrayOrView tells whether an array literal can fill a place of type t.
+func isArrayOrView(t ast.Type) bool {
+	switch t.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
+}
+
+// closedHere tells whether t names no type parameter other than those of the
+// function that holds the call.
+func (c *checker) closedHere(t ast.Type) bool {
+	_, open := paramTypeNotIn(t, c.typeParamsInScope())
+	return !open
 }
