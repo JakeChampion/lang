@@ -1384,6 +1384,9 @@ TestSelfHostSSASemanticIRX86_64 5
 TestSelfHostSSASharedArmLoadsTheKeptWord 2
 TestSelfHostSSASpillCost 9
 TestSelfHostSSASubRight 4
+TestSelfHostSSATextAgrees 45
+TestSelfHostSSATextFindsPlantedErrors 90
+TestSelfHostSSATextOfTheCompiler 180
 TestSelfHostSSATrivialPhiVoidReturn 16
 TestSelfHostSSAUnits 8
 TestSelfHostSSAUnitsIRArm64 8

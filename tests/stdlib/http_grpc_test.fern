@@ -10,16 +10,16 @@ import "std/stream";
 function test_framing(): test.TestOutcome {
   let framed = grpc.frame("abc".bytes()).concat(grpc.frame([]));
   let got = hex.encode(framed) + " ";
-  match grpc.next_message(framed) {
+  match grpc.next_message(framed, 0) {
     Ok(first) => {
       match first {
         Some(m) => {
-          got = got + unsafe { string_from_bytes_unchecked(m.0) } + "/" + m.1.len().to_string();
-          match grpc.next_message(m.1) {
+          got = got + unsafe { string_from_bytes_unchecked(m.0) } + "/" + m.1.to_string();
+          match grpc.next_message(framed, m.1) {
             Ok(second) => {
               match second {
                 Some(m2) => {
-                  got = got + " " + m2.0.len().to_string() + "/" + m2.1.len().to_string();
+                  got = got + " " + m2.0.len().to_string() + "/" + m2.1.to_string();
                 },
                 None => {
                   got += " none";
@@ -40,11 +40,11 @@ function test_framing(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  test.assert_eq(got, "00000000036162630000000000 abc/5 0/0")
+  test.assert_eq(got, "00000000036162630000000000 abc/8 0/13")
 }
 
 function partial(bytes: u8[]): string {
-  match grpc.next_message(bytes) {
+  match grpc.next_message(bytes, 0) {
     Ok(m) => {
       match m {
         Some(whole) => {
@@ -63,8 +63,8 @@ function partial(bytes: u8[]): string {
 }
 
 function test_partial_and_refused(): test.TestOutcome {
-  let got = partial(__codec_bytes(hex.decode("00000000"))) + "|" + partial(__codec_bytes(hex.decode("000000000361"))) + "|" + partial(__codec_bytes(hex.decode("0100000000"))) + "|" + partial(__codec_bytes(hex.decode("0080000000")));
-  test.assert_eq(got, "more|more|compressed message|message length past 2 GiB")
+  let got = partial(__codec_bytes(hex.decode("00000000"))) + "|" + partial(__codec_bytes(hex.decode("000000000361"))) + "|" + partial(__codec_bytes(hex.decode("0100000000"))) + "|" + partial(__codec_bytes(hex.decode("0080000000"))) + "|" + partial(__codec_bytes(hex.decode("007fffffff"))) + "|" + partial(__codec_bytes(hex.decode("007ffffffb61")));
+  test.assert_eq(got, "more|more|compressed message|message length past 2 GiB|more|more")
 }
 
 function timeout_text(v: string): string {

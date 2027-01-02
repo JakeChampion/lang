@@ -1,0 +1,129 @@
+// A note as a file for another app: a PNG picture, or a PDF file with pages
+// of A4. The ink is dark on white in each theme. This module does no I/O.
+import "core/cmp";
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "std/pdf";
+import "std/png";
+import "std/result";
+import "./doc";
+import "./ink";
+import "./paper";
+
+@derive(cmp.Eq)
+pub enum Form { Picture, Pdf }
+
+pub struct Parcel { name: string, mime: string, dir: string, bytes: u8[] }
+
+// The space around the ink, in units of the page.
+const EDGE: f64 = 24.0;
+
+// The most pixels in a unit of the page, and in a side of a picture.
+const SHARP: f64 = 3.0;
+
+const SIDE: f64 = 4000.0;
+
+// The dots for each inch of a PDF page, and its margin in points.
+const DPI: f64 = 150.0;
+
+const MARGIN: f64 = 24.0;
+
+// A PDF page has at most this count of pixels in a unit of the page.
+const LARGE: f64 = 1.5;
+
+// A longer note gets smaller, so that it fits in this count of full pages.
+const PAGES: i32 = 12;
+
+function name_of(title: string): string {
+  let plain = title.take(60).replace("/", "-").replace("\n", " ").trim();
+  if plain == "" { "Note" } else { plain }
+}
+
+// The box of the ink. A page with no ink has a small box.
+function box_of(strokes: ink.Stroke[]): ink.Box {
+  let b = doc.bounds(strokes);
+  if b.empty() { ink.Box { x0: 0.0, y0: 0.0, x1: 200.0, y1: 200.0 } } else { b }
+}
+
+// The red, green and blue bytes of `w` by `h` pixels of the page, from the
+// pixel x, y.
+function pixels(strokes: ink.Stroke[], x: i32, y: i32, w: i32, h: i32, scale: f64): u8[] {
+  let f = draw.offscreen(w, h);
+  f.fill(0, 0, w, h, draw.rgb(255, 255, 255));
+  paper.strokes(f, x, y, scale, strokes, false);
+  let from = f.bytes();
+  draw.release(f);
+  let out = __alloc_u8(w * h * 3);
+  for k in 0..w * h {
+    out = out.with(3 * k, from[4 * k]).with(3 * k + 1, from[4 * k + 1]).with(3 * k + 2, from[4 * k + 2]);
+  }
+  out
+}
+
+function picture(strokes: ink.Stroke[]): Option[u8[]] {
+  let b = box_of(strokes);
+  let (wide, high) = (b.x1 - b.x0 + 2.0 * EDGE, b.y1 - b.y0 + 2.0 * EDGE);
+  let scale = SHARP.min(SIDE / wide.max(high));
+  let (w, h) = (((wide * scale).ceil() as i32).max(1), ((high * scale).ceil() as i32).max(1));
+  png.encode_rgb8(w, h, pixels(strokes, ((b.x0 - EDGE) * scale).floor() as i32, ((b.y0 - EDGE) * scale).floor() as i32, w, h, scale)).ok()
+}
+
+// The end of a sheet that starts at the place `from` and has space up to
+// `to`. It is above each stroke that goes across `to`, but a sheet is not less
+// than half full.
+function end_of(strokes: ink.Stroke[], from: f64, to: f64): f64 {
+  let end = to;
+  while true {
+    let up = end;
+    for s in strokes {
+      if s.box.y0 < end && s.box.y1 > end {
+        up = up.min(s.box.y0);
+      }
+    }
+    if up == end {
+      return end;
+    }
+    if up < (from + to) / 2.0 {
+      return to;
+    }
+    end = up;
+  }
+}
+
+// The note is as wide as the sheet or less. It goes on from one sheet to the
+// next.
+function sheets(strokes: ink.Stroke[], title: string): Option[u8[]] {
+  let b = box_of(strokes);
+  let w = ((pdf.A4_WIDTH - 2.0 * MARGIN) * DPI / 72.0) as i32;
+  let h = ((pdf.A4_HEIGHT - 2.0 * MARGIN) * DPI / 72.0) as i32;
+  let scale = LARGE.min(w as f64 / (b.x1 - b.x0).max(1.0)).min((PAGES * h) as f64 / (b.y1 - b.y0).max(1.0));
+  let x = ((b.x0 + b.x1) / 2.0 * scale) as i32 - w / 2;
+  let from = b.y0;
+  let pages: pdf.Page[] = [];
+  while from < b.y1 {
+    let full = from + h as f64 / scale;
+    let to = if full >= b.y1 { b.y1 } else { end_of(strokes, from, full) };
+    let y = (from * scale).floor() as i32;
+    let high = ((to * scale).ceil() as i32 - y).max(1).min(h);
+    let image = pdf.rgb_image(w, high, pixels(strokes, x, y, w, high, scale))?;
+    let up = high as f64 * 72.0 / DPI;
+    pages = pages.append(pdf.Page { width: pdf.A4_WIDTH, height: pdf.A4_HEIGHT, image: image, x: MARGIN, y: pdf.A4_HEIGHT - MARGIN - up, across: w as f64 * 72.0 / DPI, up: up });
+    from = to;
+  }
+  Some(pdf.document_with(pages, pdf.Info { title: title, author: "", creator: "Fern Notes" }))
+}
+
+pub function parcel(title: string, strokes: ink.Stroke[], form: Form): Option[Parcel] {
+  let name = name_of(title);
+  match form {
+    Picture => {
+      let bytes = picture(strokes)?;
+      Some(Parcel { name: name + ".png", mime: "image/png", dir: "Pictures/Fern Notes/", bytes: bytes })
+    },
+    Pdf => {
+      let bytes = sheets(strokes, name)?;
+      Some(Parcel { name: name + ".pdf", mime: "application/pdf", dir: "Documents/Fern Notes/", bytes: bytes })
+    },
+  }
+}

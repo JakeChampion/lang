@@ -1,0 +1,67 @@
+// The right operand of `==` takes the type of the left one, and a step on a
+// map of literals keeps one type with the map. Each form also runs.
+import "core/map";
+import "std/option";
+
+struct Pair[K, V] { k: K, v: V }
+
+function (p: Pair[K, V]) without(k: K): Pair[K, V] {
+  p
+}
+
+// The result of a call of nothing has no value of its own, so each caller
+// gives the type.
+function first[T](xs: Option[T][]): T {
+  match xs[0] {
+    Some(x) => x,
+    None => first(xs.append(None)),
+  }
+}
+
+function empty[T](): T[] {
+  []
+}
+
+function none[T](): Option[T] {
+  None
+}
+
+function compares(on: bool, n: u8): () {
+  let p = (1, 2);
+  let xs = [1];
+  print([n] == empty());
+  print([n] != (if on { empty() } else { [7] }));
+  print([n] == (if on { [7] } else { empty() }));
+  print(Some(n) == none());
+  print(([n], 1) == (empty(), 1));
+  print(xs == (if on { [p.0] } else { empty() }));
+  print(Some(n) == (if on { Some(7) } else { none() }));
+}
+
+function maps(n: u8, wide: i64): () {
+  let m = Map { "a": 1 };
+  let more = m.insert("b", 2);
+  let fewer = more.remove("a");
+  let held: Map[string, u8] = fewer;
+  print(held.get_or("b", 0) + n);
+  print(m.len());
+  let keys = Map { 1: 1.5 };
+  print(keys.contains(n));
+  let half: f32 = keys.insert(7, 2.5).values()[1];
+  print(half);
+  let parts = [Map { "x": 1 }];
+  let typed: Map[string, i64][] = parts;
+  print(typed[0].get_or("x", 0) + wide);
+  let pair = Pair { k: 1, v: 1 };
+  let same = pair.without(n);
+  print(same.k + n);
+  print(same.v + 1);
+}
+
+function main(): i32 {
+  compares(true, 7);
+  compares(false, 7);
+  maps(7, 5000000000);
+  print(first([Some("end")]));
+  0
+}

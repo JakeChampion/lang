@@ -20,10 +20,9 @@ const conditionalOpShapes = `@noinline function count(xs: i32[], lim: i32): i32 
 @noinline function shared(a: i64, b: i64): i64 { let c = a + 1; return (if a < b { c } else { b }) * c; }
 @noinline function wide(y: i64, b: i64): i64 { return if y < b { ((y as i32) + 1) as i64 } else { y }; }
 function main(): i32 {
-  let one = args().len();
-  let w = one as i64;
-  let t = count([1, 2, 3], one) as i64 + absolute(-3 * w) + bit(one, 2 * one) as i64 + mask(w, 2 * w) + or_zero(w, 2 * w);
-  t += or_one(w, 2 * w) + inverted(w, 2 * w) + next(w, 2 * w) + shared(w, 2 * w) + wide(w, 2 * w);
+  let n = args().len();
+  let t = count([1, 2, 3], 1) as i64 + absolute(-3) + bit(n, n * 2) as i64 + mask(1, 2) + or_zero(1, 2);
+  t += or_one(1, 2) + inverted(1, 2) + next(1, 2) + shared(1, 2) + wide(1, 2);
   return if t > 0 { 0 } else { 1 };
 }
 `

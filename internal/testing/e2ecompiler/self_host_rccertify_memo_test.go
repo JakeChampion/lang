@@ -77,12 +77,12 @@ func TestSelfHostRcCertifyMemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code = compileCapturing(t, cli, broken, memo, "FERN_IR_VERIFY=")
-	if code != 5 || !strings.Contains(out, "FERN_RC_CERTIFY: main emits unbalanced reference counting") {
-		t.Fatalf("planted imbalance: exit %d, want 5 naming main\n%s", code, out)
+	if code != 70 || !strings.Contains(out, "FERN_RC_CERTIFY: main emits unbalanced reference counting") {
+		t.Fatalf("planted imbalance: exit %d, want 70 naming main\n%s", code, out)
 	}
 	out, code = compileCapturing(t, cli, broken, memo, "FERN_IR_VERIFY=")
-	if code != 5 {
-		t.Fatalf("planted imbalance after a refusal: exit %d, want 5 again (a refused function is not memoised)\n%s", code, out)
+	if code != 70 {
+		t.Fatalf("planted imbalance after a refusal: exit %d, want 70 again (a refused function is not memoised)\n%s", code, out)
 	}
 
 	out, code = compileCapturing(t, cli, src, "FERN_RC_CERTIFY_MEMO=0", "FERN_IR_VERIFY=1")

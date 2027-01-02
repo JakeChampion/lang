@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "core/cmp";
+import "./internalerror";
 import "./viewerase";
 import "./util";
 import "./lexer";
@@ -3176,6 +3177,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
+      cli_flag("-crash-report", "", "compile in a child process, and when the compiler stops with a trap, a signal or no memory, write a report with the source, the flags, the version and the phase; the exit code is then 70"),
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
       cli_flag("-jobs", "N", "the largest number of processes that check the program, lower it, and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
@@ -3495,8 +3497,8 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
 function host_target(): platforms.Target {
   let name = target_arch() + "-" + target_os();
   let Some(target) = platforms.named(name) else {
-    eprint("fern: internal error: the compiler runs on " + name + ", which is not a target");
-    exit(3);
+    internalerror.stop("start", "the compiler runs on " + name + ", which is not a target");
+    exit(internalerror.INTERNAL_ERROR_EXIT);
   };
   target
 }
@@ -4841,6 +4843,19 @@ function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, 
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
   check_bundle(ld.b, entry_path, target, target_given, jobs)
+}
+
+// The exit status of -check. A diagnostic that the checker gives about itself
+// is an internal error.
+function check_status(st: DiagStyle, c: Checked): i32 {
+  let code = report_checked(st, c);
+  for f in c.findings {
+    if checker.is_internal(f.diag) {
+      let _ = internalerror.report("check", f.diag.message, args());
+      return internalerror.INTERNAL_ERROR_EXIT;
+    }
+  }
+  code
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -8884,6 +8899,7 @@ struct CliFlags {
   stack_limit: string,
   stack_bounds: string,
   phase_report: bool,
+  crash_report: bool,
   quick: bool,
   jobs_text: string,
   have_entry: bool,
@@ -8897,7 +8913,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
+const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-crash-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
 
 const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
@@ -8962,6 +8978,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if f.name == "-phase-report" {
     return CliFlags { ...o, phase_report: f.on };
+  }
+  if f.name == "-crash-report" {
+    return CliFlags { ...o, crash_report: f.on };
   }
   if f.name == "-quick" {
     return CliFlags { ...o, quick: f.on };
@@ -9103,6 +9122,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     stack_limit: "",
     stack_bounds: "",
     phase_report: false,
+    crash_report: false,
     quick: util.quick_on(),
     jobs_text: "",
     have_entry: false,
@@ -9196,6 +9216,55 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ra
   run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.off())
 }
 
+// Runs the command in a child process, and writes the report of an internal
+// error when the child stops without one.
+function run_watched(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
+  let trail = match filesystem.make_temporary_directory("fern-watch") {
+    Ok(dir) => dir + "/phase",
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let side = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let process.InParent(pid) = side else {
+    exit(run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.Clock { ...phasereport.off(), trail: trail }));
+  };
+  let code = match process.wait_for(pid) {
+    Ok(end) => end.code(),
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let phase = match filesystem.read(trail) {
+    Ok(last) => phasereport.running_after(last),
+    Err(_) => phasereport.running_after(""),
+  };
+  let _ = filesystem.remove(trail);
+  let _ = filesystem.remove_directory(util.dir_of(trail));
+  // No phase is left when the program of -run ends this way.
+  if !is_crash(code) || phase.len() == 0 {
+    return code;
+  }
+  let why = "the compiler stopped with status " + util.i32_to_string(code);
+  eprint("fern: internal error: " + why);
+  let _ = internalerror.report(phase, why, av);
+  internalerror.INTERNAL_ERROR_EXIT
+}
+
+// A status of a trap of the runtime, of an arena that cannot grow, or of a
+// signal.
+function is_crash(code: i32): bool {
+  code == 123 || code == 125 || code > 128
+}
+
 // What the steps between the check and the plan read apart from the module.
 struct PrepareSteps { target: platforms.Target, shared: bool, emit: emitforms.Form, export_list: string, jni: JniMethod[], pkg_findings: Finding[], cover_on: bool, files: string[], entry_path: string, optimize: bool, unread_at: util.NameIndex }
 
@@ -9257,9 +9326,12 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if o.status >= 0 {
     return o.status;
   }
+  if o.crash_report && clock.trail.len() == 0 {
+    return run_watched(av, embedded_root, fetcher, raw_floor);
+  }
   let pc = clock;
   if !pc.on {
-    pc = phasereport.start(o.phase_report);
+    pc = phasereport.start(o.phase_report, pc.trail);
   }
   let entry_path = o.entry_path;
   let out_path = o.out_path;
@@ -9560,7 +9632,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if command == CheckCommand {
     let checked = check_bundle(b, entry_path, target, target_given, jobs);
     phasereport.finish(pc, "check");
-    return report_checked(st, checked);
+    return check_status(st, checked);
   }
 
   if command == InterpCommand {

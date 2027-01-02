@@ -20,9 +20,9 @@ func litPoolFixture(nFuncs, nVars int) (src string, wantExit int) {
 		b.WriteString("    return s % 7;\n}\n\n")
 		sum += acc % 7
 	}
-	b.WriteString("function main(): i32 {\n    let one = args().len();\n    let s = 0;\n")
+	b.WriteString("function main(): i32 {\n    let s = 0;\n    let p = args().len();\n")
 	for f := 0; f < nFuncs; f++ {
-		fmt.Fprintf(&b, "    s = s + pool_fn%d(one);\n", f)
+		fmt.Fprintf(&b, "    s = s + pool_fn%d(p);\n", f)
 	}
 	b.WriteString("    return s % 251;\n}\n")
 	return b.String(), sum % 251

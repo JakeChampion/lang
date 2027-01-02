@@ -532,7 +532,7 @@ function main(): i32 { return mix(10); }
 		want: map[string][]string{"x86-64-linux": {`addq \$1, %(\w+)\n\s+movslq`}, "arm64-linux": {`\badd (x\d+), x\d+, #1\n\s+sxtw`}}},
 	{name: "strength_mul_pow2", fn: "times8", exit: 40, src: `
 @noinline function times8(x: i32): i32 { return x * 8; }
-function main(): i32 { return times8(9) + times8(-4); }
+function main(): i32 { return times8(args().len() + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bshl[lq]? \$3,`}, "arm64-linux": {`\bsbfiz x\d+, x\d+, #3, #29\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bimul`}, "arm64-linux": {`\bmul\b`}}},
@@ -557,7 +557,7 @@ function main(): i32 { return caller(3); }
 		forbid: map[string][]string{"x86-64-linux": {`__fn_sq\b`}, "arm64-linux": {`__fn_sq\b`}}},
 	{name: "wrap_in_place", fn: "add3", exit: 12, src: `
 @noinline function add3(a: i32, b: i32, c: i32): i32 { return a + b + c; }
-function main(): i32 { return add3(3, 4, 5) + add3(-1, -2, 3); }
+function main(): i32 { let n = args().len(); return add3(n + 2, n + 3, n + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %(\w+)d?, %\w+`}, "arm64-linux": {`\bsxtw x(\d+), w\d+`}},
 		forbid: map[string][]string{"arm64-linux": {`\bsxtw x4, w4\b`}}},
@@ -572,7 +572,7 @@ function main(): i32 { return sum([3, 5, 7]); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %r\w+, %r\w+`}, "arm64-linux": {`\bsxtw x\d+, w\d+`}},
 		forbid: map[string][]string{"x86-64-linux": {`movq %r\w+, %r\w+\n\s+movslq`}, "arm64-linux": {`\bmov x\d+, x\d+\n\s+sxtw`}}},
-	{name: "match_loads_the_shape_once", fn: "area", exit: 9, src: `
+	{name: "match_loads_the_shape_once", fn: "area", exit: 16, src: `
 enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
 @noinline function area(s: Shape): i32 {
     match (s) {
@@ -582,7 +582,7 @@ enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
         Line(l) => { return l; }
     }
 }
-function main(): i32 { let n = args().len(); let c = area(Circle(n)) + area(Square(n)); return area(Line(7 * n)) + area(Tri(4 * n)) + c - 4; }
+function main(): i32 { let n = args().len(); return area(Line(n + 6)) + area(Tri(n + 3)) + area(Circle(n)) + area(Square(n + 1)); }
 `,
 		want: map[string][]string{
 			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$65537, %r\w+`},
@@ -674,7 +674,8 @@ function main(): i32 {
         a = a.with(i, i as f32);
         b = b.with(4 * i + 3, 63 as u8);
     }
-    return dot(a, 8, b, 32, 40) as i32 - 500 + dot(a, 0, b, 0, 0) as i32;
+    let n = args().len();
+    return dot(a, n + 7, b, n + 31, n + 39) as i32 - 500;
 }
 `,
 		want: map[string][]string{"arm64-linux": {
@@ -837,9 +838,8 @@ const shiftxSrc = `
     return (x << n) ^ (x >> n) ^ (y << m) as i64 ^ (y >> m) as i64 ^ u as i64;
 }
 function main(): i32 {
-    let one: i32 = args().len();
-    let k: i64 = one as i64;
-    return (shifts(0x12345678i64 * k, 0 - 99 * one, 3i64 * k, 37 * one) & 63i64) as i32;
+    let k: i64 = args().len() as i64;
+    return (shifts(0x12345678i64 * k, args().len() - 100, 3i64 * k, args().len() + 36) & 63i64) as i32;
 }
 `
 
@@ -922,7 +922,8 @@ function mix(x: i32, y: i64, s: i32): i64 {
   return (b << BASE) as i64 + c + (s >> BASE) as i64;
 }
 function main(): i32 {
-  return (mix(3, 4i64, 5) + mix(-5, -4i64, -3)) as i32;
+  let n = args().len();
+  return (mix(n + 2, 4i64, n + 4) - 12i64) as i32;
 }
 `
 

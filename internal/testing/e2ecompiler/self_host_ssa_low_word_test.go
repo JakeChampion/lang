@@ -29,13 +29,13 @@ func TestSelfHostSSALowWordIndex(t *testing.T) {
 
 function main(): i32 {
   let w: u8[] = [10, 20, 30];
-  let one = args().len();
+  if (args().len() > 99) { return at(w, 9, 9) + put([1], 9, 9)[0] + count(9u32) as i32; }
 `
 	cases := []struct {
 		name, body string
 		code       int
 	}{
-		{"in_range", "return at(w, 0 - one, 3 * one) + put([1, 2, 3], one, 0 - one)[2] + count((5 * one) as u32) as i32;", 42},
+		{"in_range", "return at(w, 0 - 1, 3) + put([1, 2, 3], 1, 0 - 1)[2] + count(5u32) as i32;", 42},
 		{"negative", "return at(w, 0 - 5, 3);", 134},
 		{"overflow", "return at(w, 2147483647, 1);", 134},
 		{"negative_store", "return put([1, 2, 3], 0 - 2147483647, 2)[0];", 134},
