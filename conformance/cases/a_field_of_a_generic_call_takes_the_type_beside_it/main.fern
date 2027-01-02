@@ -43,5 +43,15 @@ function main(): i32 {
   let sum: u8 = q + id(50) + mk(5).v;
   print(sum);
   print(f + (if q > 100 { id(2) } else { 1 }) + id([3])[0]);
+  let wide: u64 = 1;
+  print(wide + mk(5000000000).v);
+  print(mk(5000000000).v + f);
+  let r = 1.5;
+  r = mk(2).v;
+  print(r / 4.0);
+  let small = 1;
+  small = mk(9).v;
+  let byte: u8 = small;
+  print(byte);
   0
 }

@@ -817,6 +817,7 @@ pub struct Arm64Asm {
   loc_inlines: i32[],
   // The operands of each .fern_inline row.
   inlines: string[],
+  dtypes: string[],
   dvars: string[],
   lab_head: i32[],
   lab_next: i32[],
@@ -888,7 +889,7 @@ function arm64_asm_new(): Arm64Asm {
 
 function arm64_asm_vacant(): Arm64Asm {
   Arm64Asm {
-    code: builder.new(0), text: [], patq: builder.new(0), lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
+    code: builder.new(0), text: [], patq: builder.new(0), lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [],
     lab_head: gas.empty_buckets(), lab_next: [], lab_tail: gas.empty_buckets(),
     fixq: builder.new(0), fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
     relax: false, far: [], far_at: 0, cond_ats: [], far_next: [],
@@ -8375,6 +8376,8 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
         p = Arm64GasProg { ...p, records: p.records.append(a.code.len()) };
       } else if line.starts_with(".fern_var ") {
         a = Arm64Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
+      } else if line.starts_with(".fern_type ") {
+        a = Arm64Asm { ...a, dtypes: a.dtypes.append(slice_unchecked(line, 11, line.len()).to_owned()) };
       } else if line.starts_with(".file ") {
         a = arm64_file_entry(a, line);
       } else if line.starts_with(".cfi_") {

@@ -67,6 +67,7 @@ import "std/dns";
 import "std/i64";
 import "std/hex";
 import "std/utf8";
+import "std/option";
 import "std/url";
 import "std/json";
 import "std/headers";
@@ -810,10 +811,7 @@ function __exchange_of(o: json.JsonObject): Option[__Exchange] {
   if method.len() == 0 || status <= 0 || u.host.len() == 0 {
     return None;
   }
-  let port = u.port;
-  if port == 0 || u.scheme == "https" {
-    port = 80;
-  }
+  let port = if u.scheme == "https" { 80 } else { u.port.unwrap_or(80) };
   let target = u.path;
   if target.len() == 0 {
     target = "/";

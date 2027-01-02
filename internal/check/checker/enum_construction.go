@@ -58,6 +58,8 @@ func (c *checker) settleEnumConstruction(construction *EnumConstruction, hint as
 		sub[param] = hint.Args[i]
 	}
 	declared := ed.Variants[construction.VariantIndex].Payloads
+	// Each copy of the construction holds the same array of payloads.
+	construction.Payloads = make([]ast.Type, len(declared))
 	for i, typ := range declared {
 		construction.Payloads[i] = substituteType(typ, sub)
 	}

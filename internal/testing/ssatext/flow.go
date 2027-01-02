@@ -189,6 +189,34 @@ func Check(text string, m *ISA) (Report, error) {
 	return out, nil
 }
 
+// Kept gives, for each label that `want` picks, the registers that hold at the
+// return of the routine what they held at the label.
+func Kept(text string, m *ISA, want func(label string) bool) (map[string][]string, error) {
+	p, err := parse(text, m)
+	if err != nil {
+		return nil, err
+	}
+	sums := newSummaries(p)
+	out := map[string][]string{}
+	for label := range p.labels {
+		if !want(label) {
+			continue
+		}
+		sum := sums.find(label)
+		if sum.fault != nil {
+			return nil, fmt.Errorf("%s: %v", label, *sum.fault)
+		}
+		kept := []string{}
+		for r, name := range m.regs {
+			if sum.kept&(1<<r) != 0 {
+				kept = append(kept, name)
+			}
+		}
+		out[label] = kept
+	}
+	return out, nil
+}
+
 // summary is what a call to a routine with no notes does.
 type summary struct {
 	kept    uint64 // the registers that hold at the return what they held at the call
@@ -212,10 +240,16 @@ func newSummaries(p *program) *summaries {
 	return &summaries{p: p, known: map[string]*summary{}, decoded: map[string]*inst{}}
 }
 
-// of returns the summary of the routine at a label. Each Fern function keeps
-// the saved registers, and its own walk checks that.
+// plain says if a label is the entry of a Fern function of the program. Such a
+// function keeps the saved registers, and its own walk checks that. A caller
+// can know more about a function of the runtime.
+func (s *summaries) plain(name string) bool {
+	return s.p.byEntry[name] != nil && !strings.HasPrefix(name, "__fn___fern_")
+}
+
+// of returns the summary of the routine at a label.
 func (s *summaries) of(name string) *summary {
-	if s.p.byEntry[name] != nil {
+	if s.plain(name) {
 		return &summary{kept: s.p.isa.saved, returns: true}
 	}
 	s.mu.Lock()
@@ -224,7 +258,7 @@ func (s *summaries) of(name string) *summary {
 }
 
 func (s *summaries) find(name string) *summary {
-	if s.p.byEntry[name] != nil {
+	if s.plain(name) {
 		return &summary{kept: s.p.isa.saved, returns: true}
 	}
 	if k := s.known[name]; k != nil {

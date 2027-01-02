@@ -181,6 +181,18 @@ func TestDWARFMachO(t *testing.T) {
 	}
 }
 
+// TestArm64DarwinLLDBShowsEachType has LLDB show a value of each kind of type,
+// with the script that the repository has for it.
+func TestArm64DarwinLLDBShowsEachType(t *testing.T) {
+	lldb := e2eharness.LLDB(t)
+	bin := buildFernCLI(t)
+	e2eharness.ValuesInLLDB(t, lldb, func(t *testing.T, src, out string) {
+		if o, err := exec.Command(bin, "-g", "-target", "arm64-darwin", "-o", out, src).CombinedOutput(); err != nil {
+			t.Fatalf("-g build: %v\n%s", err, o)
+		}
+	})
+}
+
 func TestArm64DarwinLLDBBreakpointByLine(t *testing.T) {
 	lldb := e2eharness.LLDB(t)
 	bin := buildFernCLI(t)

@@ -263,17 +263,20 @@ func elementNames(e *ast.TuplePatElem) []string {
 }
 
 // An image has the addresses of the statement rows of each line of each file,
-// and the functions with their variables.
+// and the scopes with their variables.
 type image struct {
-	rows  map[string]map[int][]uint64
-	funcs []function
+	rows   map[string]map[int][]uint64
+	scopes []scope
 }
 
-// A function is the code of a subprogram or of an inlined call, at its depth
-// in the tree.
-type function struct {
+// A scope is the code of a subprogram, of an inlined call or of a block, at its
+// depth in the tree. A debugger looks for a name in the block, and then in the
+// scope around it, which is outer. outer is -1 for a subprogram and for an
+// inlined call.
+type scope struct {
 	ranges [][2]uint64
 	depth  int
+	outer  int
 	vars   map[string][][2]uint64
 }
 
@@ -289,12 +292,15 @@ func (img *image) hasCode(file string, lo, hi int) bool {
 func (img *image) readable(name string, pcs []uint64) bool {
 	for _, pc := range pcs {
 		best := -1
-		for i := range img.funcs {
-			if in(img.funcs[i].ranges, pc) && (best < 0 || img.funcs[i].depth > img.funcs[best].depth) {
+		for i := range img.scopes {
+			if in(img.scopes[i].ranges, pc) && (best < 0 || img.scopes[i].depth > img.scopes[best].depth) {
 				best = i
 			}
 		}
-		if best >= 0 && in(img.funcs[best].vars[name], pc) {
+		for best >= 0 && img.scopes[best].vars[name] == nil {
+			best = img.scopes[best].outer
+		}
+		if best >= 0 && in(img.scopes[best].vars[name], pc) {
 			return true
 		}
 	}
@@ -328,7 +334,7 @@ func readImage(path string) (*image, error) {
 	}
 	img := &image{rows: map[string]map[int][]uint64{}}
 	r := d.Reader()
-	// stack has the index in img.funcs of each open entry, or -1.
+	// stack has the index in img.scopes of each open entry, or -1.
 	var stack []int
 	base := uint64(0)
 	for {
@@ -350,14 +356,18 @@ func readImage(path string) (*image, error) {
 			if err := img.addRows(d, e); err != nil {
 				return nil, err
 			}
-		case dwarf.TagSubprogram, dwarf.TagInlinedSubroutine:
+		case dwarf.TagSubprogram, dwarf.TagInlinedSubroutine, dwarf.TagLexDwarfBlock:
 			ranges, err := d.Ranges(e)
 			if err != nil {
 				return nil, err
 			}
 			if len(ranges) > 0 {
-				index = len(img.funcs)
-				img.funcs = append(img.funcs, function{ranges: ranges, depth: len(stack), vars: map[string][][2]uint64{}})
+				outer := -1
+				if e.Tag == dwarf.TagLexDwarfBlock {
+					outer = stack[len(stack)-1]
+				}
+				index = len(img.scopes)
+				img.scopes = append(img.scopes, scope{ranges: ranges, depth: len(stack), outer: outer, vars: map[string][][2]uint64{}})
 			}
 		case dwarf.TagFormalParameter, dwarf.TagVariable:
 			name, _ := e.Val(dwarf.AttrName).(string)
@@ -367,8 +377,8 @@ func readImage(path string) (*image, error) {
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", name, err)
 				}
-				fn := &img.funcs[owner]
-				fn.vars[name] = append(fn.vars[name], ranges...)
+				own := &img.scopes[owner]
+				own.vars[name] = append(own.vars[name], ranges...)
 			}
 		}
 		if e.Children {

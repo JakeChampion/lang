@@ -58,7 +58,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<24 waiting>>
 
-<<30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32>>
+<<30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): Option[i32]>>
 
 <<31 function __timer_pollable(ns: i64): i32>>
 
@@ -180,7 +180,10 @@ pub function end_pairs(own events: i32[], n: i32): i32[] {
 
 ```fern
 <<5 pub struct RealDriver>>=
-pub struct RealDriver { reactor: Cell[i32], signals: Cell[string], ring: Cell[i64] }
+// A signal that the driver watches, and the descriptor that tells of it.
+struct __SignalWatch { sig: names.Signal, fd: i32 }
+
+pub struct RealDriver { reactor: Cell[i32], signals: Cell[__SignalWatch[]], ring: Cell[i64] }
 
 pub const KEEP: i32 = 32;
 
@@ -244,17 +247,17 @@ pub function counted(fd: i32, interest: i32): i32 {
 }
 
 // The index of the first pair of `set` whose number closed after `counted`
-// read its count, or -1.
-pub function stale(set: i32[]): i32 {
+// read its count.
+pub function stale(set: i32[]): Option[i32] {
   let i = 0;
   while i + 1 < set.len() {
     let interest = set[i + 1];
     if (interest & COUNTED) != 0 && interest >> 8 != __closes(set[i]) << 8 >> 8 {
-      return i / 2;
+      return Some(i / 2);
     }
     i += 2;
   }
-  -1
+  None
 }
 
 function __closes(fd: i32): i32 {
@@ -279,7 +282,7 @@ function __eintr(): i32 {
 ```fern
 <<8 pub function real_driver(): RealDriver>>=
 pub function real_driver(): RealDriver {
-  RealDriver { reactor: cell_new(-1), signals: cell_new(""), ring: cell_new(-(1 as i64)) }
+  RealDriver { reactor: cell_new(-1), signals: cell_new([]), ring: cell_new(-(1 as i64)) }
 }
 
 pub function real_driver_io_uring(): RealDriver {
@@ -368,21 +371,13 @@ function __real_wait(d: RealDriver, events: i32[], timeout_ms: i32): i32 {
   reactor_wait(__real_reactor(d), events, timeout_ms)
 }
 
-function __real_signal_fd(d: RealDriver, sig: names.Signal): i32 {
-  for row in d.signals.get().split(";") {
-    let parts = row.split(":");
-    if parts.len() == 2 && parts[0] == sig.number().to_string() {
-      match i32.from_radix(parts[1], 10) {
-        Ok(v) => {
-          return v;
-        },
-        Err(_) => {
-          return -1;
-        }
-      }
+function __real_signal_fd(d: RealDriver, sig: names.Signal): Option[i32] {
+  for w in d.signals.get() {
+    if w.sig == sig {
+      return Some(w.fd);
     }
   }
-  -1
+  None
 }
 
 function __real_reactor(d: RealDriver): i32 {
@@ -454,26 +449,19 @@ impl Driver for RealDriver {
     end_pairs(events, n)
   }
   function (self: RealDriver) watch_signal(sig: names.Signal): Result[(), IoError] {
-    if __real_signal_fd(self, sig) >= 0 {
+    if __real_signal_fd(self, sig).is_some() {
       return Ok(());
     }
     let sfd = __real_ctl(self, 4, sig.number(), 0);
     errno.done(sfd)?;
-    self.signals.set(self.signals.get() + sig.number().to_string() + ":" + sfd.to_string() + ";");
+    self.signals.set(self.signals.get().append(__SignalWatch { sig: sig, fd: sfd }));
     Ok(())
   }
   function (self: RealDriver) unwatch_signal(sig: names.Signal): () {
-    let sfd = __real_signal_fd(self, sig);
-    if sfd < 0 {
+    let Some(sfd) = __real_signal_fd(self, sig) else {
       return;
-    }
-    let kept = "";
-    for row in self.signals.get().split(";") {
-      if row.len() > 0 && !row.starts_with(sig.number().to_string() + ":") {
-        kept = kept + row + ";";
-      }
-    }
-    self.signals.set(kept);
+    };
+    self.signals.set(self.signals.get().filter((w: __SignalWatch): bool => w.sig != sig));
     __real_ctl(self, 5, sig.number(), sfd);
   }
   function (self: RealDriver) watch_parent(): Result[(), IoError] {
@@ -505,7 +493,7 @@ impl Driver for RealDriver {
   }
   function (self: RealDriver) close(): i32 {
     let ring = self.ring.get();
-    self.signals.set("");
+    self.signals.set([]);
     if ring >= 0 as i64 {
       self.ring.set(-(1 as i64));
       return __ring_ctl(ring, 3, 0, 0);
@@ -1463,14 +1451,14 @@ function __host_wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   let left = __host_left_ns(until);
   let woke = __block(set, __host_timeout_ms(until, left));
   // A wait has 2^31-1 ms at most. A deadline past that waits again.
-  while woke < 0 && left > 2147483647 as i64 * 1000000 {
+  while woke.is_none() && left > 2147483647 as i64 * 1000000 {
     left = __host_left_ns(until);
     woke = __block(set, __host_timeout_ms(until, left));
   }
-  if woke >= 0 {
-    return park.Woke(woke);
+  match woke {
+    Some(at) => park.Woke(at),
+    None => park.TimedOut,
   }
-  park.TimedOut
 }
 
 // The nanoseconds from now to the deadline, or 0 for no deadline.
@@ -1510,9 +1498,10 @@ function __ms_until(ns: i64): i32 {
   ms as i32
 }
 
-function __block(set: i32[], timeout_ms: i32): i32 {
+// The index of the pair that is ready, or None when the time is over.
+function __block(set: i32[], timeout_ms: i32): Option[i32] {
   let gone = stale(set);
-  if gone >= 0 {
+  if gone.is_some() {
     return gone;
   }
   let n = set.len() / 2;
@@ -1520,7 +1509,7 @@ function __block(set: i32[], timeout_ms: i32): i32 {
     if timeout_ms > 0 {
       sleep_ms(timeout_ms as i64);
     }
-    return -1;
+    return None;
   }
   for i in 0..n {
     if interest_bits(set[i * 2 + 1]) != 1 {
@@ -1531,11 +1520,11 @@ function __block(set: i32[], timeout_ms: i32): i32 {
 }
 ```
 
-### `30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32`
+### `30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): Option[i32]`
 
 ```fern
-<<30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32>>=
-function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32 {
+<<30 function __wait_readable(set: i32[], n: i32, timeout_ms: i32): Option[i32]>>=
+function __wait_readable(set: i32[], n: i32, timeout_ms: i32): Option[i32] {
   let toks: i32[] = [];
   let i = 0;
   while i < n {
@@ -1557,27 +1546,27 @@ function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32 {
     let dtimer = __drop_pollable(timer);
   }
   if ready >= 0 && ready < n {
-    return ready;
+    return Some(ready);
   }
-  -1
+  None
 }
 
 // One watch for each descriptor, with the interest of each of its pairs. A
 // second watch of a descriptor replaces the first, so one for each pair loses
 // an interest. A wake goes to the lowest pair whose interest is ready.
-function __wait_watched(set: i32[], n: i32, timeout_ms: i32): i32 {
+function __wait_watched(set: i32[], n: i32, timeout_ms: i32): Option[i32] {
   let drv = real_driver();
-  let hit = -1;
+  let hit: Option[i32] = None;
   for i in 0..n {
     if __first_pair(set, i) {
       if let Err(e) = drv.watch(set[i * 2], __all_interest(set, n, set[i * 2])) {
-        if errno.of(e) == __ebadf() && hit < 0 {
-          hit = i;
+        if errno.of(e) == __ebadf() && hit.is_none() {
+          hit = Some(i);
         }
       }
     }
   }
-  if hit < 0 {
+  if hit.is_none() {
     hit = __woken_pair(set, n, drv.wait(n, time.millis_timeout(timeout_ms)));
   }
   for i in 0..n {
@@ -1610,19 +1599,18 @@ function __all_interest(set: i32[], n: i32, fd: i32): reactor.Interest {
 
 // `woke` holds (fd, readiness) pairs: 1 readable, 2 writable, 4 an error or a
 // hang-up, which each interest sees.
-function __woken_pair(set: i32[], n: i32, woke: i32[]): i32 {
-  let hit = -1;
-  let k = 0;
-  while k + 1 < woke.len() {
-    for i in 0..n {
+function __woken_pair(set: i32[], n: i32, woke: i32[]): Option[i32] {
+  for i in 0..n {
+    let k = 0;
+    while k + 1 < woke.len() {
       let wanted = (interest_bits(set[i * 2 + 1]) & woke[k + 1]) != 0 || (woke[k + 1] & 4) != 0;
-      if set[i * 2] == woke[k] && wanted && (hit < 0 || i < hit) {
-        hit = i;
+      if set[i * 2] == woke[k] && wanted {
+        return Some(i);
       }
+      k += 2;
     }
-    k += 2;
   }
-  hit
+  None
 }
 
 // The errno of a descriptor that is not open.
@@ -1720,8 +1708,7 @@ function __irq_wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   }
   __irq_mask();
   while true {
-    let hit = __irq_take(set, n);
-    if hit >= 0 {
+    if let Some(hit) = __irq_take(set, n) {
       __irq_unmask();
       return park.Woke(hit);
     }
@@ -1729,9 +1716,9 @@ function __irq_wait_any(set: i32[], until: Option[time.Instant]): park.Wake {
   }
 }
 
-// The index of the first pair of `set` whose line has fired, or -1. Clears the
-// bit it reports. IRQs are masked here.
-function __irq_take(set: i32[], n: i32): i32 {
+// The index of the first pair of `set` whose line has fired. Clears the bit
+// it reports. IRQs are masked here.
+function __irq_take(set: i32[], n: i32): Option[i32] {
   unsafe {
     let region = __irq_pending();
     let i = 0;
@@ -1742,11 +1729,11 @@ function __irq_take(set: i32[], n: i32): i32 {
       let bits = __mmio_load32(word);
       if (bits & bit) != 0 {
         __mmio_store32(word, bits ^ bit);
-        return i;
+        return Some(i);
       }
       i += 1;
     }
   }
-  -1
+  None
 }
 ```

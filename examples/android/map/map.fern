@@ -31,10 +31,12 @@ import "./journey";
 import "./look";
 import "./lookup";
 import "./modes";
+import "./online";
 import "./panel";
 import "./places";
 import "./roadfile";
 import "./store";
+import "./units";
 
 // What the app needs of the phone. `now` is a clock in ns. `dir` is the
 // directory of the map files. `places` gives the text of places.txt. `locate`
@@ -44,7 +46,8 @@ import "./store";
 // app at work with no window while it gets a text, which is for the notification,
 // and None ends that. `cloud` has the tiles of a server, and `servers` the
 // addresses of those for routes. `lookup` has those of the search. `show` gets
-// None while a page is over the map. The functions after `languages` are those of
+// None while a page is over the map. `clock` gives the local
+// time after some seconds, such as "14:32". The functions after it are those of
 // stage.fern.
 pub struct Device {
   now: () => i64,
@@ -59,6 +62,7 @@ pub struct Device {
   servers: journey.Servers,
   lookup: lookup.Servers,
   languages: string[],
+  clock: (i32) => string,
   show: (Option[look.Look]) => (),
   show_regions: (archive.MapFile[]) => (),
   show_way: (i32[]) => (),
@@ -79,7 +83,7 @@ pub struct Region { path: string, file: archive.MapFile }
 pub struct Chosen { name: string, note: string, x: f64, y: f64 }
 
 @derive(cmp.Eq)
-pub enum Page { Map, Search, Maps, Steps, Download }
+pub enum Page { Map, Search, Maps, Steps, Download, Name }
 
 // The fixes of the phone: none, wanted but not yet allowed, or on.
 @derive(cmp.Eq)
@@ -87,7 +91,8 @@ pub enum Fixes { Silent, Asked, Running }
 
 // `choosing` is true while the search is for the start of a trip. `online` is the
 // permission of the person to use the internet, and `crew` has the workers that
-// get the tiles.
+// get the tiles. `saved` has the places that the person saved, and `name` is the text
+// of the field for the name of one.
 pub struct Model {
   cam: camera.Camera,
   window: Option[Window],
@@ -98,6 +103,8 @@ pub struct Model {
   places: places.Place[],
   found: places.Place[],
   search: lookup.Search,
+  saved: places.Place[],
+  name: string,
   chosen: Option[Chosen],
   me: Option[look.Me],
   fixes: Fixes,
@@ -134,6 +141,10 @@ pub enum Msg {
   Show(i32),
   Delete(i32),
   Unpin,
+  // The name of the chosen place, and the place in the list of the saved ones.
+  Named(string),
+  Keep,
+  Forget,
   Route,
   By(i32),
   Plan(i32),
@@ -142,6 +153,8 @@ pub enum Msg {
   FromMe,
   Online,
   Answered(i32, journey.Answer),
+  // The speed limits of a drive.
+  Limited(i32, i32[]),
   Begin,
   End,
   Address(string),
@@ -170,7 +183,7 @@ pub function start(dev: Device): Model {
     Some(c) => Some(cloud.crew(c)),
     None => None,
   };
-  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
 }
 
 function regions(dev: Device): Region[] {
@@ -280,6 +293,53 @@ function (own m: Model) touched(dev: Device, fs: ui.Finger[]): own Model {
   Model { ...m, hand: h, cam: cam, flight: if h.held() { None } else { m.flight }, follow: m.follow && same && !h.coasting() }
 }
 
+// The latitude and the longitude of the chosen place.
+function (c: Chosen) degrees(): (f64, f64) {
+  let (longitude, latitude) = camera.degrees_of(c.x, c.y);
+  (latitude, longitude)
+}
+
+// How far from a street, in parts of the world, a pin can be for a house of it. It is
+// about one kilometre.
+const HOUSE: f64 = 4.0e-5;
+
+// The name of a new pin: that of the house with an estimate of its place, when the person
+// corrects it.
+function (m: Model) pin_name(c: Chosen): string {
+  match m.chosen {
+    Some(old) => if lookup.missing(old.note) && (old.x - c.x).hypot(old.y - c.y) < HOUSE { old.name } else { c.name },
+    None => c.name,
+  }
+}
+
+// True when the chosen place is in the list of the saved ones.
+function (m: Model) keeps(c: Chosen): bool {
+  m.saved.any((p: places.Place): bool => p.name == c.name) && c.note == places.SAVED
+}
+
+// Saves the chosen place with the name of the field. A place with the same name goes
+// away.
+function (own m: Model) kept(): own Model {
+  let Some(c) = m.chosen else {
+    return m;
+  };
+  if m.name.trim().len() == 0 {
+    return m;
+  }
+  let (latitude, longitude) = c.degrees();
+  let p = places.saved(m.name, latitude, longitude);
+  let rest = m.saved.filter((old: places.Place): bool => old.keys != p.keys);
+  Model { ...m, page: Map, saved: [p].concat(rest), chosen: Some(Chosen { ...c, name: p.name, note: p.country }) }
+}
+
+function (own m: Model) forgot(): own Model {
+  let Some(c) = m.chosen else {
+    return m;
+  };
+  let (latitude, longitude) = c.degrees();
+  Model { ...m, saved: m.saved.filter((p: places.Place): bool => p.name != c.name), chosen: Some(Chosen { ...c, note: places.written(latitude, longitude) }) }
+}
+
 // The place under a long press.
 function pinned_at(cam: camera.Camera, v: camera.View, x: f64, y: f64): Chosen {
   let (px, py) = cam.place(v, x, y);
@@ -292,7 +352,9 @@ function (own m: Model) framed(ns: i64): own Model {
     return m;
   };
   if let Some((h, x, y)) = m.hand.pressed(w.density, ns) {
-    return Model { ...m, hand: h, chosen: Some(pinned_at(m.cam, w.view, x, y)) };
+    let pin = pinned_at(m.cam, w.view, x, y);
+    let name = m.pin_name(pin);
+    return Model { ...m, hand: h, chosen: Some(Chosen { ...pin, name: name }) };
   }
   if let Some(f) = m.flight {
     let (cam, done) = f.at(w.view, ns);
@@ -312,17 +374,26 @@ function (m: Model) towns(dev: Device): places.Place[] {
 
 function (own m: Model) opened(dev: Device, p: Page): own Model {
   let all = if p == Download { m.towns(dev) } else { m.places };
-  Model { ...m, page: p, note: "", places: all, choosing: false }
+  let name = match m.chosen {
+    Some(c) => if c.name == "Pin" { "" } else { c.name },
+    None => "",
+  };
+  let found = if m.query.trim().len() == 0 { m.saved } else { m.found };
+  Model { ...m, page: p, note: "", places: all, choosing: false, name: name, found: found }
 }
 
 function (own m: Model) typed(dev: Device, text: string): own Model {
   let all = if text.len() > 0 { m.towns(dev) } else { m.places };
-  Model { ...m, query: text, places: all, found: places.search(all, text, FOUND), search: m.search.ended() }
+  let found = if text.trim().len() == 0 { m.saved } else { places.search(m.saved.concat(all), text, FOUND) };
+  Model { ...m, query: text, places: all, found: found, search: m.search.ended() }
 }
 
 // Enter takes the first place that has the text. With no such place, it starts
 // the search on the internet.
 function (own m: Model) entered(dev: Device): own Model {
+  if m.query.trim().len() == 0 {
+    return m;
+  }
   let sure = m.found.get(0).map((p: places.Place): bool => places.sure(p, m.query)).unwrap_or(false);
   if sure || !m.searches(dev) { m.picked(dev, 0) } else { m.searched(dev) }
 }
@@ -652,6 +723,9 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     Show(i) => m.shown(dev, i),
     Delete(i) => m.without(i),
     Unpin => Model { ...m, chosen: None, journey: m.journey.ended() },
+    Named(text) => Model { ...m, name: text },
+    Keep => m.kept(),
+    Forget => m.forgot(),
     Route => m.route(dev),
     By(i) => m.by(dev, i),
     Plan(i) => Model { ...m, journey: m.journey.picked(i) }.fitted(dev),
@@ -662,6 +736,7 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
       m.online(dev, on)
     },
     Answered(turn, a) => m.answered(dev, turn, a),
+    Limited(turn, limits) => Model { ...m, journey: m.journey.limited(turn, limits) },
     Begin => m.begun(dev),
     End => m.parked(dev),
     Address(text) => Model { ...m, address: text },
@@ -699,6 +774,12 @@ function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
     return [worker.spawn((): Msg => Found(turn, lookup.find(q)))];
   }
   let j = m.journey;
+  if let journey.Driving(d) = j.stage {
+    if j.rules && m.online && dev.servers.limits != "" {
+      let (turn, url, shape) = (j.turn, dev.servers.limits, d.trip.shape);
+      return [worker.spawn((): Msg => Limited(turn, online.limits(url, shape)))];
+    }
+  }
   if !j.ask {
     return [];
   }
@@ -786,23 +867,30 @@ function acts(): panel.Acts[Msg] {
   panel.Acts { go: Route, begin: Begin, steps: Open(Steps), end: End, start: ChooseStart, by: (i: i32): Msg => By(i), pick: (i: i32): Msg => Plan(i) }
 }
 
-function card(c: Chosen, j: journey.Journey): ui.El[Msg] {
+// The page for the name of a place that the person saves.
+function name_page(m: Model): ui.El[Msg] {
+  let field = ui.field[Msg]("name", m.name, "Home, or an address").on_edit((text: string): Msg => Named(text)).on_submit(Keep).wide();
+  ui.column([ui.app_bar("Save the place", Some(Open(Map)), []), field.padding_xy(16.0, 8.0), ui.row([ui.space[Msg]().grow(1.0), ui.button("Save", Keep)]).padding_xy(20.0, 8.0).wide()]).background(ui.Background).wide().tall()
+}
+
+function card(c: Chosen, j: journey.Journey, kept: bool): ui.El[Msg] {
   let words = ui.column([ui.text[Msg](c.name).sized(18.0).weighted(500).clamped(1), ui.text[Msg](c.note).colored(ui.Muted).wrapped().clamped(4)].take(if c.note == "" { 1 } else { 2 })).spaced(2.0).wide();
   let top = ui.row([words, ui.text_button("Close", Unpin)]).aligned(ui.Center).wide();
-  ui.column([top, panel.trip_part(j, acts())]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+  let keep = if kept { ui.text_button("Remove", Forget) } else { ui.text_button("Save", Open(Name)) };
+  ui.column([top, panel.trip_part(j, acts(), keep)]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }
 
 // The top and the bottom of the map: the search and the card of a place, or the
 // next step and the time of a drive.
-function bars(m: Model, s: ui.Screen): (ui.El[Msg][], ui.El[Msg][]) {
+function bars(m: Model, s: ui.Screen, dev: Device): (ui.El[Msg][], ui.El[Msg][]) {
   if let journey.Driving(d) = m.journey.stage {
-    return ([panel.next_step(d, s.theme.on_primary)], [panel.drive_bar(d, acts())]);
+    return ([panel.next_step(d, s.theme.on_primary, s.theme.primary, m.journey.units)], [panel.drive_bar(d, acts(), dev.clock(d.seconds()), m.journey.units)]);
   }
   if m.journey.drives() {
     return ([], [panel.again_bar(acts())]);
   }
   let low: ui.El[Msg][] = match m.chosen {
-    Some(c) => [card(c, m.journey)],
+    Some(c) => [card(c, m.journey, m.keeps(c))],
     None => [],
   };
   ([search_bar(s)], low)
@@ -815,9 +903,13 @@ function search_bar(s: ui.Screen): ui.El[Msg] {
   ]).aligned(ui.Center).padding_xy(20.0, 6.0).background(ui.Surface).rounded(28.0).wide()
 }
 
-function map_page(m: Model, s: ui.Screen): ui.El[Msg] {
-  let (high, cards) = bars(m, s);
-  let low = [ui.row([ui.space[Msg]().grow(1.0), tools(m, s)]).wide()].concat(cards);
+function map_page(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
+  let (high, cards) = bars(m, s, dev);
+  let side: ui.El[Msg][] = match m.journey.stage {
+    journey.Driving(d) => if d.joined && d.mode != modes.Walk { [panel.speed(m.journey, d)] } else { [] },
+    _ => [],
+  };
+  let low = [ui.row(side.append(ui.space[Msg]().grow(1.0)).append(tools(m, s))).aligned(ui.End).wide()].concat(cards);
   low = low.append(ui.row([ui.text[Msg](credits(m)).sized(11.0).colored(ui.Muted).padding_xy(6.0, 2.0).background(ui.Surface).rounded(6.0)]));
   let over = ui.column(high.append(ui.space[Msg]().grow(1.0)).append(ui.column(low).spaced(12.0).wide())).padding(12.0).wide().tall();
   ui.stack([ui.box[Msg]().wide().tall().on_fingers("map", (fs: ui.Finger[]): Msg => Fingers(fs)), over]).wide().tall()
@@ -830,7 +922,7 @@ function (m: Model) far(p: places.Place): string {
   };
   let (x, y) = camera.place_of(p.longitude, p.latitude);
   let middle = ((y + me.y) / 2.0 * graph.WORLD) as i32;
-  " · " + drive.distance((x - me.x).hypot(y - me.y) * graph.WORLD * graph.metres(middle), false)
+  " · " + m.journey.units.distance((x - me.x).hypot(y - me.y) * graph.WORLD * graph.metres(middle), false)
 }
 
 function found_row(m: Model, i: i32): ui.El[Msg] {
@@ -906,18 +998,19 @@ function download_page(m: Model): ui.El[Msg] {
 function steps_page(m: Model, s: ui.Screen): ui.El[Msg] {
   let kids = [ui.app_bar("Steps", Some(Open(Map)), [])];
   if let Some(t) = m.journey.line() {
-    kids = kids.append(panel.steps[Msg](t, s.theme.ink));
+    kids = kids.append(panel.steps[Msg](t, s.theme.ink, m.journey.units));
   }
   ui.column(kids).background(ui.Background).wide().tall()
 }
 
 pub function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
   match m.page {
-    Map => map_page(m, s),
+    Map => map_page(m, s, dev),
     Search => search_page(m, dev),
     Maps => maps_page(m),
     Steps => steps_page(m, s),
     Download => download_page(m),
+    Name => name_page(m),
   }
 }
 
@@ -961,7 +1054,7 @@ function back(m: Model): Option[Msg] {
 
 function save(m: Model, k: kv.Store): kv.Store {
   let c = m.cam;
-  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online)
+  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online).set("saved", places.kept(m.saved))
 }
 
 function restore(own m: Model, k: kv.Store, dev: Device): own Model {
@@ -974,7 +1067,7 @@ function restore(own m: Model, k: kv.Store, dev: Device): own Model {
     }
   }
   let on = k.flag("online", true);
-  let old = Model { ...m.online(dev, on), address: k.text("address", "") };
+  let old = Model { ...m.online(dev, on), address: k.text("address", ""), saved: places.read_kept(k.text("saved", "")) };
   if ns.len() != 5 { old } else { Model { ...old, cam: camera.Camera { x: ns[0], y: ns[1], zoom: ns[2], turn: ns[3], lean: ns[4] } } }
 }
 
@@ -995,7 +1088,7 @@ function notice(j: journey.Journey): Option[string] {
       return Some(d.approach() + ".");
     }
     let (s, far) = d.next();
-    return Some(f"In {drive.distance(far, false)}, {drive.action(s)}");
+    return Some(f"In {j.units.distance(far, false)}, {drive.action(s)}");
   }
   if j.drives() { Some("The app looks for a new way.") } else { None }
 }

@@ -77,6 +77,8 @@ var BuiltinCaps = map[string]string{
 	"getxattr_bytes":   "fs",
 	"lgetxattr":        "fs",
 	"lgetxattr_bytes":  "fs",
+	"listxattr":        "fs",
+	"llistxattr":       "fs",
 	"setxattr":         "fs",
 	"setxattr_bytes":   "fs",
 	"lsetxattr":        "fs",

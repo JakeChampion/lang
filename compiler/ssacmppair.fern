@@ -1,0 +1,148 @@
+// Join two compares for an AArch64 `ccmp`.
+//
+// That instruction makes the flags of two compares, and then one condition
+// gives the result of both. The emitter joins the three instructions only
+// when no other instruction is between them.
+import "./ir";
+import "./ssa";
+
+// `p && q` of two compares is a select of q or 0, and `p || q` is one of 1 or
+// q. An `and` or an `or` has the same value, and `ccmp` can make it.
+pub function joins(f: ssa.SFunc): ssa.SFunc {
+  let uses: i32[] = [];
+  let defs: ssa.SInst[] = [];
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..f.blocks.len() {
+    let insts = f.blocks[bi].insts;
+    for k in 0..insts.len() {
+      if insts[k].kind_tag != ssa.SelectIns || insts[k].imm != 0 || insts[k].args.len() != 3 {
+        continue;
+      }
+      if defs.len() == 0 {
+        uses = ssa.use_counts(f);
+        defs = ssa.inst_defs(f);
+      }
+      let to = join_of(defs, uses, insts[k]);
+      if to.kind_tag == ssa.BinaryIns {
+        insts = insts.with(k, to);
+        changed = true;
+      }
+    }
+    blocks = blocks.with(bi, ssa.SBlock { ...f.blocks[bi], insts: insts });
+  }
+  if changed { ssa.prune_dead(ssa.SFunc { ...f, blocks: blocks }) } else { f }
+}
+
+// The join that gives the value of the select `ins`, or `ins` itself.
+function join_of(defs: ssa.SInst[], uses: i32[], ins: ssa.SInst): ssa.SInst {
+  let p = ins.args[0];
+  let both = is_constant(defs[ins.args[2]], 0i64);
+  if !both && !is_constant(defs[ins.args[1]], 1i64) {
+    return ins;
+  }
+  let q = if both { ins.args[1] } else { ins.args[2] };
+  if p == q || uses[p] != 1 || uses[q] != 1 || !is_compare(defs[p]) || !is_compare(defs[q]) || !short_operand(defs, defs[p]) && !short_operand(defs, defs[q]) {
+    return ins;
+  }
+  ssa.SInst { ...ins, kind_tag: ssa.BinaryIns, ir_kind: if both { ir.AndKind } else { ir.OrKind }, args: [p, q] }
+}
+
+function is_constant(d: ssa.SInst, c: i64): bool {
+  ssa.is_known_int(d) && ssa.known_int(d) == c
+}
+
+// The immediate of `ccmp` has 5 bits.
+function short_operand(defs: ssa.SInst[], cmp: ssa.SInst): bool {
+  for v in cmp.args {
+    if ssa.is_known_int(defs[v]) && (ssa.known_int(defs[v]) < 0i64 || ssa.known_int(defs[v]) > 31i64) {
+      return false;
+    }
+  }
+  true
+}
+
+// Each pair of compares that one `and` or `or` reads, directly before it.
+pub function beside(f: ssa.SFunc): ssa.SFunc {
+  if !has_join(f) {
+    return f;
+  }
+  let uses = ssa.use_counts(f);
+  let roles = ssa.carry_roles(f, uses);
+  let blocks = f.blocks;
+  let changed = false;
+  // The position after each compare of the block that can move.
+  let at = __alloc_i32(f.nvals);
+  for bi in 0..f.blocks.len() {
+    let insts = f.blocks[bi].insts;
+    let joins: i32[] = [];
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if is_compare(ins) && uses[ins.result] == 1 && ssa.carry_role(roles, ins) == ssa.NoCarry {
+        at = at.with(ins.result, k + 1);
+      }
+      if is_join(ins) && at[ins.args[0]] > 0 && at[ins.args[1]] > 0 && at[ins.args[0]].min(at[ins.args[1]]) < k - 1 {
+        joins = joins.append(k);
+      }
+    }
+    for ins in insts {
+      if is_compare(ins) {
+        at = at.with(ins.result, 0);
+      }
+    }
+    if joins.len() > 0 {
+      blocks = blocks.with(bi, ssa.SBlock { ...f.blocks[bi], insts: moved(insts, joins) });
+      changed = true;
+    }
+  }
+  if changed { ssa.SFunc { ...f, blocks: blocks } } else { f }
+}
+
+pub function is_compare(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.BinaryIns && ir.is_int_cmp_kind(ins.ir_kind) && ins.args.len() == 2 && ins.result >= 0
+}
+
+pub function is_join(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.BinaryIns && (ins.ir_kind == ir.AndKind || ins.ir_kind == ir.OrKind) && ins.args.len() == 2 && ins.args[0] != ins.args[1]
+}
+
+function has_join(f: ssa.SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if is_join(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function moved(insts: ssa.SInst[], joins: i32[]): ssa.SInst[] {
+  let from = insts.map((ins: ssa.SInst): bool => false);
+  let pairs: i32[] = [];
+  for j in joins {
+    for k in 0..j {
+      if insts[k].result >= 0 && (insts[k].result == insts[j].args[0] || insts[k].result == insts[j].args[1]) {
+        from = from.with(k, true);
+        pairs = pairs.append(k);
+      }
+    }
+  }
+  let out: ssa.SInst[] = [];
+  let done = 0;
+  for t in 0..joins.len() {
+    out = kept(out, insts, from, done, joins[t]).append(insts[pairs[2 * t]]).append(insts[pairs[2 * t + 1]]);
+    done = joins[t];
+  }
+  kept(out, insts, from, done, insts.len())
+}
+
+// `out` with the instructions from `lo` to `hi` that do not move.
+function kept(own out: ssa.SInst[], insts: ssa.SInst[], from: bool[], lo: i32, hi: i32): ssa.SInst[] {
+  for k in lo..hi {
+    if !from[k] {
+      out = out.append(insts[k]);
+    }
+  }
+  out
+}

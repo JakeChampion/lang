@@ -1,0 +1,122 @@
+// A destination gives a generic call its type arguments where the types of the
+// arguments do not fit it, and a narrower local then widens in its argument.
+import "std/option";
+import "std/result";
+
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+struct Held {
+  xs: i64[],
+}
+
+struct Box[T] {
+  v: T,
+}
+
+enum Opt[T] {
+  Yes(T),
+  No,
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function wrap[T](a: T): T[] {
+  [a]
+}
+
+function first[T](a: T[], b: T): T[] {
+  a
+}
+
+function pair[T, U](a: T, b: U): (T, U) {
+  (a, b)
+}
+
+function two[T](a: T): Two[T] {
+  Two { a: a, b: a }
+}
+
+function done[T](a: T): Result[T, string] {
+  Ok(a)
+}
+
+function (b: Box[T]) beside[U](u: U): U[] {
+  [u]
+}
+
+function sum(xs: i64[]): i64 {
+  let t: i64 = 0;
+  for x in xs {
+    t = t + x;
+  }
+  t
+}
+
+function returned(g: i32): Option[i64[]] {
+  Some(id([g]))
+}
+
+function tried(g: i32): Option[i64[]] {
+  let r: i64[] = id(Some([g, 1]))?;
+  Some(r)
+}
+
+function composites(g: i32): () {
+  let a: i64[] = id([g]);
+  let b: i64[][] = id([[g], [2]]);
+  let c: (i64, i32) = id((g, 1));
+  let d: Option[i64] = id(Some(g));
+  let e: Two[i64] = id(Two { a: g, b: 1 });
+  let f: i64[] = first([g], 1);
+  let h: Opt[i64] = id(Yes(g));
+  print(f"{sum(a)} {sum(b[0]) + sum(b[1])} {c.0 + 4000000000} {d.unwrap_or(0)} {e.a + e.b} {sum(f)}");
+  if let Yes(v) = h {
+    print(f"{v + 4000000000}");
+  }
+}
+
+function scalars(g: i32, h: f32): () {
+  let a: i64[] = wrap(g + 1);
+  let b: f64[] = wrap(h);
+  let c: (i64, string) = pair(g, "s");
+  let d: Two[i64] = two(g);
+  let e: Result[i64, string] = done(g);
+  let f: i64[] = id(id(wrap(g)));
+  print(f"{sum(a)} {b[0]} {c.0} {c.1} {d.a + d.b} {e.unwrap_or(0)} {sum(f)}");
+}
+
+function places(g: i32): () {
+  let a: i64[] = [];
+  a = id([g]);
+  let b = Held { xs: wrap(g) };
+  let c: i64[] = if g > 3 { id([g]) } else { wrap(1) };
+  let d: i64[][] = [a, wrap(g), id([g])];
+  let e: i64[] = Box { v: 1 }.beside(g);
+  print(f"{sum(a)} {sum(b.xs)} {sum(c)} {sum(d[1]) + sum(d[2])} {sum(e)} {sum(id([g]))}");
+  print(f"{sum(returned(g).unwrap_or([]))} {sum(tried(g).unwrap_or([]))}");
+}
+
+function variants(g: i32): () {
+  let a: Option[i64][] = id([Some(g), None]);
+  let b: Option[(i64, i64)][] = id([Some((g, 1)), Some((2, g)), None]);
+  let c: (i64, Option[i64]) = id((g, None));
+  print(f"{a[0].unwrap_or(0) + 4000000000} {a[1].unwrap_or(5)} {c.0} {c.1.unwrap_or(6)}");
+  for p in b {
+    if let Some((x, y)) = p {
+      print(f"{x + 4000000000} {y}");
+    }
+  }
+}
+
+function main(): i32 {
+  variants(7);
+  composites(7);
+  scalars(7, 2.5);
+  places(7);
+  0
+}

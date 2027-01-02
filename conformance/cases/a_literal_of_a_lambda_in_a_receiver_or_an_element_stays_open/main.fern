@@ -1,0 +1,33 @@
+// The literal that a lambda argument returns stays open when the call is a
+// receiver, an operand, or a part of a tuple or an array.
+import "std/option";
+
+function wrapf[T](f: () => T): Option[T] {
+  Some(f())
+}
+
+function main(): i32 {
+  let q = wrapf(() => 250).unwrap_or(4);
+  let r: u8 = q;
+  print(f"{r + 10}");
+
+  let s: u8 = wrapf(() => 250).unwrap_or(4) + 10;
+  print(f"{s}");
+
+  let o = wrapf(() => 5).or(None);
+  let p: Option[i64] = o;
+  print(f"{p.unwrap_or(0) + 5000000000}");
+
+  let t = (wrapf(() => 7), 2);
+  let u: (Option[u8], i64) = t;
+  print(f"{u.0.unwrap_or(0)} {u.1 + 5000000000}");
+
+  let a = [wrapf(() => 8), None];
+  let b: Option[u8][] = a;
+  print(f"{b[0].unwrap_or(0)} {b[1].unwrap_or(1)}");
+
+  let c = Some("a").map((v: string) => 9).filter((v: u8) => v > 1).unwrap_or(4);
+  let d: u8 = c;
+  print(f"{d}");
+  0
+}
