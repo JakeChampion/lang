@@ -19,12 +19,19 @@ type mktempRetryFault struct {
 
 func newMktempRetryFault(t *testing.T) *mktempRetryFault {
 	t.Helper()
-	dir := t.TempDir()
-	lib := filepath.Join(dir, "collision.dylib")
+	lib := filepath.Join(t.TempDir(), "collision.dylib")
 	cmd := exec.Command("cc", "-O2", "-dynamiclib", "testdata/mktemp_retry_darwin.c", "-o", lib)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build collision interposer: %v\n%s", err, out)
 	}
+	return &mktempRetryFault{lib: lib, fern: mktempRetryBin(t)}
+}
+
+// mktempRetryBin builds mktemp with a candidate that always collides, and that
+// fails at attempt FERN_PROBE_STOP.
+func mktempRetryBin(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
 	source, err := os.ReadFile(filepath.Join(repoRoot(t), "coreutils", "mktemp.fern"))
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +44,7 @@ func newMktempRetryFault(t *testing.T) *mktempRetryFault {
 	}
 	s = strings.Replace(s, candidate, candidate+`
   let stop: i32 = 0;
-  match (env("FERN_PROBE_STOP")) {
+  match (process.variable("FERN_PROBE_STOP")) {
     Some(v) => { match (v.parse[i32]()) { Ok(n) => { stop = n; }, Err(_) => { exit(91); } } },
     None => {}
   }
@@ -61,8 +68,7 @@ function retry_fixture_candidate(at: i32, stop: i32): (Attempt, bool) {
 	if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	bin := e2eharness.CompileSelfHostFile(t, fernTarget(t), path, []string{"FERN_STRICT_IR=1"})
-	return &mktempRetryFault{lib: lib, fern: bin}
+	return e2eharness.CompileSelfHostFile(t, fernTarget(t), path, []string{"FERN_STRICT_IR=1"})
 }
 
 func (f *mktempRetryFault) run(t *testing.T, inv invocation, stop int) (outcome, outcome) {
@@ -85,28 +91,50 @@ func (f *mktempRetryFault) run(t *testing.T, inv invocation, stop int) (outcome,
 	if err != nil || strings.TrimSpace(string(calls)) != strconv.Itoa(count) {
 		t.Fatalf("GNU attempts: got %q (%v), want %d", calls, err, count)
 	}
-	fern := inv
-	fern.env = append(append([]string{}, inv.env...), "FERN_PROBE_STOP="+strconv.Itoa(stop))
-	got := fern.run(t, f.fern, "mktemp")
-	marker := fmt.Sprintf("attempts:%d\n", count)
-	if string(got.stdout) != marker {
-		t.Fatalf("Fern attempt report: got %q, want %q", got.stdout, marker)
-	}
-	got.stdout = nil
+	got := runMktempRetry(t, f.fern, inv, stop, count)
 	if len(want.stdout) != 0 || want.how() != got.how() || string(want.stderr) != string(got.stderr) {
 		t.Fatalf("retry parity: GNU %s stdout=%q stderr=%q; Fern %s stderr=%q", want.how(), want.stdout, want.stderr, got.how(), got.stderr)
 	}
 	return want, got
 }
 
-func TestMktempRetryFaultStop(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("Darwin loader probe; Linux uses the real saturated directory in TestMktempRetryExhaustion")
+// runMktempRetry runs the binary of mktempRetryBin and requires attempts tries.
+func runMktempRetry(t *testing.T, bin string, inv invocation, stop, attempts int) outcome {
+	t.Helper()
+	inv.env = append(append([]string{}, inv.env...), "FERN_PROBE_STOP="+strconv.Itoa(stop))
+	got := inv.run(t, bin, "mktemp")
+	if marker := fmt.Sprintf("attempts:%d\n", attempts); string(got.stdout) != marker {
+		t.Fatalf("Fern attempt report: got %q, want %q", got.stdout, marker)
 	}
-	fault := newMktempRetryFault(t)
+	got.stdout = nil
+	return got
+}
+
+// Darwin compares the run with GNU mktemp under a loader probe. Each
+// other host checks the Fern run alone.
+func TestMktempRetryFaultStop(t *testing.T) {
+	// Each stop is below the attempt limit of its host.
+	stop := 100000
+	var fault *mktempRetryFault
+	var bin string
+	if runtime.GOOS == "darwin" {
+		stop = 1000000
+		fault = newMktempRetryFault(t)
+	} else {
+		bin = mktempRetryBin(t)
+	}
 	for _, args := range [][]string{{"XXX"}, {"-d", "XXX"}, {"-u", "XXX"}, {"-u", "-d", "XXX"}, {"-q", "XXX"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			fault.run(t, invocation{args: args, dir: t.TempDir()}, 1000000)
+			inv := invocation{args: args, dir: t.TempDir()}
+			if fault != nil {
+				fault.run(t, inv, stop)
+				return
+			}
+			got := runMktempRetry(t, bin, inv, stop, stop)
+			quiet := args[0] == "-q"
+			if got.exit != 1 || quiet != (len(got.stderr) == 0) || !quiet && !strings.HasSuffix(string(got.stderr), ": Input/output error\n") {
+				t.Errorf("%s, stderr %q; want exit 1 and the error of the attempt", got.how(), got.stderr)
+			}
 		})
 	}
 }
