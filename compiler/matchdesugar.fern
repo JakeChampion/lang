@@ -351,7 +351,7 @@ pub function stmts_exit(stmts: ast.Stmt[]): bool {
   stmt_exits(stmts[stmts.len() - 1])
 }
 
-function stmt_exits(st: ast.Stmt): bool {
+pub function stmt_exits(st: ast.Stmt): bool {
   match st {
     ast.StmtReturn(_) => {
       return true;
