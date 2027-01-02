@@ -7726,6 +7726,7 @@ function arm64_gas_literal_value(operand: string): Option[i64] {
   gas.number(s)
 }
 
+// The loads of one value share its quad.
 function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   if p.lit_sites.len() == 0 {
     return aw;
@@ -7733,12 +7734,17 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   while (aw.code.len() & 7) != 0 {
     aw.code.push_byte(0);
   }
+  let pool = aw.code.len();
+  let vals: i64[] = [];
   for i in 0..p.lit_sites.len() {
+    let at = vals.index_of(p.lit_vals[i]).unwrap_or(vals.len());
     let site = p.lit_sites[i];
-    let rel = aw.code.len() - site;
-    aw = arm64_queue_patch(aw, site, CompareBranch, rel);
-    arm64_push_word(aw.code, p.lit_vals[i]);
-    arm64_push_word(aw.code, p.lit_vals[i] >> 32);
+    aw = arm64_queue_patch(aw, site, CompareBranch, pool + at * 8 - site);
+    if at == vals.len() {
+      vals = vals.append(p.lit_vals[i]);
+      arm64_push_word(aw.code, p.lit_vals[i]);
+      arm64_push_word(aw.code, p.lit_vals[i] >> 32);
+    }
   }
   aw
 }
