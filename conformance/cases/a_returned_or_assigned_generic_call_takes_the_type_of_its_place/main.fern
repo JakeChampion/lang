@@ -1,0 +1,49 @@
+// A generic call in a return or in an assignment takes its type arguments from
+// the place when the types of its arguments do not fit it.
+function id[T](a: T): T {
+  a
+}
+
+struct Tool {}
+
+function (t: Tool) same[T](a: T): T {
+  a
+}
+
+function returned(n: i32): i64[] {
+  id([n, 2])
+}
+
+function tail(n: i32): i64[] {
+  id(id([n]))
+}
+
+function method(n: i32): i64[] {
+  Tool {}.same([n])
+}
+
+function pair(n: i32): (i64, i64) {
+  id((n, 1))
+}
+
+function assigned(n: i32): i64[] {
+  let a: i64[] = [];
+  a = id([n, n + 1]);
+  a
+}
+
+function main(): i32 {
+  let r = returned(-7).append(9000000000);
+  let t = tail(-8).append(9000000001);
+  let m = method(-9).append(9000000002);
+  let (p, q) = pair(-10);
+  let a = assigned(-11).append(9000000003);
+  let f = (n: i32): i64[] => id([n]);
+  print(f"{r[0]} {r[1]} {r[2]}");
+  print(f"{t[0]} {t[1]}");
+  print(f"{m[0]} {m[1]}");
+  print(f"{p + 9000000000} {q}");
+  print(f"{a[0]} {a[1]} {a[2]}");
+  print(f"{f(-12)[0]}");
+  0
+}

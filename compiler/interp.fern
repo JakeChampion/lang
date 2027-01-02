@@ -45,6 +45,7 @@ import "std/filetime";
 import "std/poll";
 import "std/reactor";
 import "std/process";
+import "std/pty";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -3552,6 +3553,17 @@ function pipe_result_value(r: Result[Pipe, IoError]): Value {
   }
 }
 
+function pty_result_value(r: Result[Pty, IoError]): Value {
+  match r {
+    Ok(p) => {
+      return ok_value(v_struct("Pty", ["r", "w", "slave"], [reader_value(p.r), writer_value(p.w), reader_value(p.slave)]));
+    },
+    Err(e) => {
+      return io_err_value(e);
+    }
+  }
+}
+
 function handle_kind(h: VHandle): string {
   match h.r {
     Some(_) => {
@@ -5300,9 +5312,11 @@ function call_host_proc(name: string, args: Value[]): Value {
   if name == "pipe" {
     return pipe_result_value(process.new_pipe());
   }
-  // The stage0 pin knows neither builtin, so the interpreter cannot call them until the pin moves.
-  if name == "reader_from_fd" || name == "pty_open" {
-    return enosys_error("");
+  if name == "reader_from_fd" {
+    return reader_result_value(process.reader_on(arg_i32(args, 0)));
+  }
+  if name == "pty_open" {
+    return pty_result_value(pty.open());
   }
   if name == "process_alive" {
     return v_bool(process.pid_of(arg_i32(args, 0)).map_or(false, (pid: process.Pid): bool => process.is_alive(pid)));

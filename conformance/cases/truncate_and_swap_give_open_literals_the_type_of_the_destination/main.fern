@@ -1,0 +1,19 @@
+// `truncate` and `swap` keep the element type of the receiver, so the
+// destination or a later stored value gives open literals their type.
+import "std/array";
+
+function main(): i32 {
+  let bytes: u8[] = [1, 2, 3].truncate(2);
+  print(bytes.len());
+  print(bytes[1]);
+  let wide: i64[] = [1, 2].swap(0, 1);
+  print(wide[0] + 5000000000);
+  let floats: f64[] = [1, 2].swap(0, 1);
+  print(floats[1] / 4.0);
+  let grown = [1, 2].truncate(1).append(5000000000);
+  print(grown[0] + grown[1]);
+  let local = [1, 2];
+  let swapped = local.swap(0, 1).append(5000000000);
+  print(swapped[0] + swapped[2]);
+  0
+}
